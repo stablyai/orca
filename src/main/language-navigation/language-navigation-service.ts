@@ -88,14 +88,13 @@ export class LanguageNavigationService {
     return this.releaseWhere((session) => session.clientId === clientId)
   }
 
-  releaseWorkspace(clientId: string, workspaceId: string): Promise<void> {
+  releaseWorkspace(clientId: string, workspaceId: string, providerId?: string): Promise<void> {
     return this.releaseWhere(
-      (session) => session.clientId === clientId && session.workspaceId === workspaceId
+      (session) =>
+        session.clientId === clientId &&
+        session.workspaceId === workspaceId &&
+        (providerId === undefined || session.providerId === providerId)
     )
-  }
-
-  releaseProvider(providerId: string): Promise<void> {
-    return this.releaseWhere((session) => session.providerId === providerId)
   }
 
   async dispose(): Promise<void> {

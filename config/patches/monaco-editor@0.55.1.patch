@@ -66,6 +66,39 @@ diff --git a/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.js b
          // split stuff
          this._splitView.addView({
              onDidChange: Event.None,
+@@ -487,6 +505,8 @@
+         if (this._revealedReference === reference) {
+             return;
+         }
++        const request = this._revealRequest = {};
++        const referencesModel = this._model;
+         this._revealedReference = reference;
+         // Update widget header
+         if (reference.uri.scheme !== Schemas.inMemory) {
+@@ -509,12 +529,13 @@
+             this._tree.reveal(reference);
+         }
+         const ref = await promise;
+-        if (!this._model) {
+-            // disposed
++        if (!this._model || this._model !== referencesModel || this._revealRequest !== request) {
++            // The widget closed or a newer selection owns the preview.
+             ref.dispose();
+             return;
+         }
+         dispose(this._previewModelReference);
++        this._previewModelReference = undefined;
+         // show in editor
+         const model = ref.object;
+         if (model) {
+@@ -526,6 +547,7 @@
+             this._preview.revealRangeInCenter(sel, scrollType);
+         }
+         else {
++            this._revealedReference = undefined;
+             this._preview.setModel(this._previewNotAvailableMessage);
+             ref.dispose();
+         }
 diff --git a/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesTree.js b/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesTree.js
 --- a/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesTree.js
 +++ b/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesTree.js
@@ -94,3 +127,15 @@ diff --git a/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.css 
 +}
 +
  .monaco-editor .reference-zone-widget .ref-tree .reference {
+diff --git a/esm/vs/editor/contrib/gotoSymbol/browser/referencesModel.js b/esm/vs/editor/contrib/gotoSymbol/browser/referencesModel.js
+--- a/esm/vs/editor/contrib/gotoSymbol/browser/referencesModel.js
++++ b/esm/vs/editor/contrib/gotoSymbol/browser/referencesModel.js
+@@ -48,7 +48,7 @@ class FilePreview {
+         this._modelReference.dispose();
+     }
+     preview(range, n = 8) {
+-        const model = this._modelReference.object.textEditorModel;
++        const model = this._modelReference.object?.textEditorModel;
+         if (!model) {
+             return undefined;
+         }

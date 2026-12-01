@@ -1,5 +1,6 @@
 import { posix, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { parse as parseGlob } from 'monaco-editor/esm/vs/base/common/glob.js'
 import type { FsChangeEvent } from '../../shared/file-watch/filesystem-change-event'
 import {
   isCaseInsensitiveRuntimeRoot,
@@ -11,7 +12,12 @@ import { asLanguageServerRecord } from './lsp-stdio-connection'
 import { navigationFilePath, navigationRelativePath } from './language-navigation-paths'
 
 type WatchedFilesChange = { uri: string; type: 1 | 2 | 3 }
-type WatchPattern = { glob: string; base: string; kind: number }
+type WatchPattern = {
+  matches: (path: string) => boolean
+  absolute: boolean
+  base: string
+  kind: number
+}
 type Subscribe = (
   root: string,
   update: (events: FsChangeEvent[]) => void,
@@ -52,10 +58,16 @@ function watchPattern(root: string, value: unknown): WatchPattern | undefined {
   ) {
     return undefined
   }
-  return { glob, base, kind: typeof watcher?.kind === 'number' ? watcher.kind & 7 : 7 }
+  return {
+    matches: parseGlob(glob, { ignoreCase: isCaseInsensitiveRuntimeRoot(root) }),
+    absolute: posix.isAbsolute(glob) || isWindowsAbsolutePathLike(glob),
+    base,
+    kind: typeof watcher?.kind === 'number' ? watcher.kind & 7 : 7
+  }
 }
 
 export class LanguageServerWorkspaceWatch {
+  private closed = false
   private readonly patterns = new Map<string, WatchPattern[]>()
   private subscription?: {
     controller: AbortController
@@ -70,6 +82,9 @@ export class LanguageServerWorkspaceWatch {
   ) {}
 
   async register(params: unknown): Promise<void> {
+    if (this.closed) {
+      throw new Error('Language server watch is closed')
+    }
     const registrations = asLanguageServerRecord(params)?.registrations
     if (!Array.isArray(registrations) || registrations.length > MAX_WATCH_REGISTRATIONS) {
       throw new Error('Invalid watcher registration')
@@ -112,12 +127,17 @@ export class LanguageServerWorkspaceWatch {
       }
     }
     if (this.patterns.size === 0) {
-      void this.dispose()
+      void this.stop()
     }
   }
 
   async dispose(): Promise<void> {
+    this.closed = true
     this.patterns.clear()
+    await this.stop()
+  }
+
+  private async stop(): Promise<void> {
     const subscription = this.subscription
     this.subscription = undefined
     subscription?.controller.abort()
@@ -162,23 +182,16 @@ export class LanguageServerWorkspaceWatch {
         return
       }
       if (
-        patterns.some(({ glob, base, kind }) => {
+        patterns.some(({ matches, absolute, base, kind }) => {
           if (!(kind & flag)) {
             return false
           }
-          const candidate =
-            posix.isAbsolute(glob) || isWindowsAbsolutePathLike(glob)
-              ? insensitive
-                ? normalizeRuntimePathSeparators(path)
-                : path
-              : navigationRelativePath(base, path)
-          return (
-            candidate !== undefined &&
-            posix.matchesGlob(
-              insensitive ? candidate.toLowerCase() : candidate,
-              insensitive ? glob.toLowerCase() : glob
-            )
-          )
+          const candidate = absolute
+            ? insensitive
+              ? normalizeRuntimePathSeparators(path)
+              : path
+            : navigationRelativePath(base, path)
+          return candidate !== undefined && matches(candidate)
         })
       ) {
         changes.push({ uri: pathToFileURL(path).href, type })

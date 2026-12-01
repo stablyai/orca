@@ -13,6 +13,9 @@ import {
 } from '@/components/editor/model-lifetime/identity/editor-model-owner'
 import {
   isLanguageNavigationRelativePath,
+  LANGUAGE_NAVIGATION_MAX_DOCUMENTS,
+  LANGUAGE_NAVIGATION_MAX_DOCUMENT_TEXT,
+  LANGUAGE_NAVIGATION_MAX_SNAPSHOT_TEXT,
   type LanguageNavigationDocument
 } from '../../../../../shared/language-navigation/language-navigation-contract'
 
@@ -114,20 +117,24 @@ export function captureMonacoLanguageNavigationDocuments(
   monaco: typeof Monaco,
   languageForPath: (path: string) => string | undefined,
   sourceLanguage: string
-): LanguageNavigationDocument[] {
+): Map<string, LanguageNavigationDocument> | undefined {
+  if (model.getValueLength() > LANGUAGE_NAVIGATION_MAX_DOCUMENT_TEXT) {
+    return
+  }
   const state = useAppStore.getState()
-  const documents = new Map<string, LanguageNavigationDocument>([
-    [
-      scope.relativePath,
-      {
-        relativePath: scope.relativePath,
-        languageId: sourceLanguage,
-        version: model.getVersionId(),
-        text: model.getValue()
-      }
-    ]
-  ])
+  const text = model.getValue()
+  const documents = new Map<string, LanguageNavigationDocument>()
+  documents.set(scope.relativePath, {
+    relativePath: scope.relativePath,
+    languageId: sourceLanguage,
+    version: model.getVersionId(),
+    text
+  })
+  let size = text.length
   for (const file of state.openFiles) {
+    if (documents.size >= LANGUAGE_NAVIGATION_MAX_DOCUMENTS) {
+      break
+    }
     const draft = state.editorDrafts[file.id]
     const languageId = languageForPath(file.filePath)
     if (
@@ -156,20 +163,40 @@ export function captureMonacoLanguageNavigationDocuments(
     const draftModel = monaco.editor.getModel(
       monaco.Uri.parse(toEditorModelUri(file.filePath, scope.ownerKey))
     )
-    documents.set(relativePath, {
-      relativePath,
-      languageId,
-      version: draftModel?.getVersionId() ?? 0,
-      text: draftModel?.getValue() ?? draft
-    })
+    const length = draftModel?.getValueLength() ?? draft.length
+    if (
+      length > LANGUAGE_NAVIGATION_MAX_DOCUMENT_TEXT ||
+      size + length > LANGUAGE_NAVIGATION_MAX_SNAPSHOT_TEXT
+    ) {
+      continue
+    }
+    const draftText = draftModel?.getValue() ?? draft
+    if (size + draftText.length <= LANGUAGE_NAVIGATION_MAX_SNAPSHOT_TEXT) {
+      documents.set(relativePath, {
+        relativePath,
+        languageId,
+        version: draftModel?.getVersionId() ?? 0,
+        text: draftText
+      })
+      size += draftText.length
+    }
   }
-  return [...documents.values()]
+  return documents
+}
+
+export function findOpenNavigationModelFile(state: AppState, uri: string) {
+  return state.openFiles.find(
+    (file) =>
+      file.mode === 'edit' &&
+      toEditorModelUri(file.filePath, getEditorModelOwnerKey(file, state)) === uri
+  )
 }
 
 export type MonacoLanguageNavigationTarget = {
   scope: MonacoLanguageNavigationScope
   filePath: string
   relativePath: string
+  snapshot?: LanguageNavigationDocument
 }
 
 export function resolveMonacoLanguageNavigationTarget(

@@ -20,13 +20,14 @@ import {
 function normalizeProviders(
   providers: LanguageNavigationProviderMetadata[]
 ): LanguageNavigationProviderMetadata[] {
-  return providers.map(({ id, documents }) => {
+  return providers.map(({ id, revision, documents }) => {
     const entries = Object.entries(documents)
       .map(([extension, language]) => [extension.toLowerCase(), language] as const)
       .filter(([extension]) => /^\.[a-z0-9.]+$/u.test(extension))
-      .sort(([a], [b]) => b.length - a.length)
+      .sort(([a], [b]) => b.length - a.length || a.localeCompare(b))
     return {
       id,
+      revision,
       documents: Object.fromEntries(entries),
       extensions: entries.map(([extension]) => extension)
     }
@@ -78,7 +79,8 @@ export function installMonacoLanguageNavigation(monaco: typeof Monaco): () => vo
       }
     }
   })
-  let catalogRevision = 0
+  let refreshSequence = 0
+  let registeredExtensions: string[] = []
   let disposed = false
   async function fallbackNavigation(
     kind: LanguageNavigationQuery['kind'],
@@ -126,8 +128,17 @@ export function installMonacoLanguageNavigation(monaco: typeof Monaco): () => vo
     const scope = provider && getMonacoLanguageNavigationScope(model)
     const languageId = provider && scope && navigationLanguage(provider, scope.file.filePath)
     let result: LanguageNavigationResult = { kind: 'unavailable' }
-    if (provider && scope && languageId) {
-      const revision = catalogRevision
+    const documents =
+      provider && scope && languageId
+        ? captureMonacoLanguageNavigationDocuments(
+            scope,
+            model,
+            monaco,
+            (path) => navigationLanguage(provider, path),
+            languageId
+          )
+        : undefined
+    if (provider && scope && documents) {
       const modelVersion = model.getVersionId()
       const requestId = createNonSecureContextUuid()
       const workspace = {
@@ -148,13 +159,7 @@ export function installMonacoLanguageNavigation(monaco: typeof Monaco): () => vo
           position: { line: position.lineNumber - 1, character: position.column - 1 },
           kind,
           ...(context ? { includeDeclaration: context.includeDeclaration } : {}),
-          documents: captureMonacoLanguageNavigationDocuments(
-            scope,
-            model,
-            monaco,
-            (path) => navigationLanguage(provider, path),
-            languageId
-          ),
+          documents: [...documents.values()],
           requestId
         })
       } catch {
@@ -167,7 +172,10 @@ export function installMonacoLanguageNavigation(monaco: typeof Monaco): () => vo
         token.isCancellationRequested ||
         model.isDisposed() ||
         model.getVersionId() !== modelVersion ||
-        revision !== catalogRevision
+        JSON.stringify(provider) !==
+          JSON.stringify(
+            providers.find((candidate) => navigationLanguage(candidate, model.uri.path))
+          )
       ) {
         return
       }
@@ -177,7 +185,7 @@ export function installMonacoLanguageNavigation(monaco: typeof Monaco): () => vo
         return
       }
       if (result.kind === 'ok' && (kind !== 'definition' || result.locations.length > 0)) {
-        return locations.toLocations(scope, model, result.locations)
+        return locations.toLocations(scope, model, result.locations, documents)
       }
     }
     try {
@@ -189,25 +197,29 @@ export function installMonacoLanguageNavigation(monaco: typeof Monaco): () => vo
   }
 
   const refresh = async (): Promise<void> => {
-    const revision = ++catalogRevision
+    const sequence = ++refreshSequence
     let next: LanguageNavigationProviderMetadata[]
     try {
       next = normalizeProviders(await languageServersList())
     } catch {
       return
     }
-    if (disposed || revision !== catalogRevision) {
+    if (disposed || sequence !== refreshSequence) {
       return
     }
     providers = next
+    const extensions = [...new Set(providers.flatMap((provider) => provider.extensions))].sort()
+    if (extensions.join(',') === registeredExtensions.join(',')) {
+      return
+    }
+    registeredExtensions = extensions
     for (const subscription of selectors.splice(0)) {
       subscription.dispose()
     }
-    const extensions = [...new Set(providers.flatMap((provider) => provider.extensions))]
     const selector = extensions.flatMap((extension) =>
       ['file', 'vscode-remote'].map((scheme) => ({
         scheme,
-        pattern: `**/*${extension}`,
+        pattern: `**/*${extension.replace(/[a-z]/g, (char) => `[${char}${char.toUpperCase()}]`)}`,
         exclusive: true
       }))
     )

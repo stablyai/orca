@@ -1707,7 +1707,9 @@
               ".ts": "typescript",
               ".tsx": "typescriptreact"
             }
-          ]
+          ],
+          "minProperties": 1,
+          "maxProperties": 32
         },
         "command": {
           "type": "string",

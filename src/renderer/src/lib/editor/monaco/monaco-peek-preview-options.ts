@@ -1,6 +1,6 @@
 import type * as Monaco from 'monaco-editor'
 import { ReferenceWidget as MonacoReferenceWidget } from 'monaco-editor/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.js'
-import { isTemporaryLanguageNavigationPreview } from './monaco-language-navigation-locations'
+import { isTemporaryLanguageNavigationPreview } from './monaco-language-navigation-preview'
 
 type PeekPreviewEditor = Pick<Monaco.editor.ICodeEditor, 'getModel' | 'updateOptions'>
 

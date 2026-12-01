@@ -2,6 +2,10 @@ import { z } from 'zod'
 import { isPluginRepositoryPath } from '../plugins/installation/plugin-path-safety'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
+export const LANGUAGE_NAVIGATION_MAX_DOCUMENTS = 128
+export const LANGUAGE_NAVIGATION_MAX_DOCUMENT_TEXT = 2 * 1024 * 1024
+export const LANGUAGE_NAVIGATION_MAX_SNAPSHOT_TEXT = 4 * 1024 * 1024
+
 const workspaceId = lazyZodSchema(() => z.string().min(1).max(4096))
 const providerId = lazyZodSchema(() => z.string().min(1).max(256))
 export function isLanguageNavigationRelativePath(path: string): boolean {
@@ -30,7 +34,7 @@ const document = lazyZodSchema(() =>
     relativePath,
     languageId: z.string().min(1).max(64),
     version: z.number().int().nonnegative(),
-    text: z.string().max(2 * 1024 * 1024)
+    text: z.string().max(LANGUAGE_NAVIGATION_MAX_DOCUMENT_TEXT)
   })
 )
 
@@ -55,12 +59,13 @@ export const languageNavigationServerQuerySchema = lazyZodSchema(() =>
       position: languageNavigationPositionSchema,
       kind: z.enum(['references', 'implementation', 'definition']),
       includeDeclaration: z.boolean().optional(),
-      documents: z.array(document).max(128)
+      documents: z.array(document).max(LANGUAGE_NAVIGATION_MAX_DOCUMENTS)
     })
     .refine(
       ({ documents }) =>
         new Set(documents.map((entry) => entry.relativePath)).size === documents.length &&
-        documents.reduce((length, entry) => length + entry.text.length, 0) <= 4 * 1024 * 1024
+        documents.reduce((length, entry) => length + entry.text.length, 0) <=
+          LANGUAGE_NAVIGATION_MAX_SNAPSHOT_TEXT
     )
 )
 
@@ -81,7 +86,7 @@ export const languageNavigationRemoteQuerySchema = lazyZodSchema(() =>
 )
 
 export const languageNavigationRemoteReleaseSchema = lazyZodSchema(() =>
-  z.strictObject({ workspaceId, clientSession })
+  z.strictObject({ workspaceId, clientSession, providerId: providerId.optional() })
 )
 
 export const languageNavigationResultSchema = lazyZodSchema(() =>
@@ -105,6 +110,7 @@ export type LanguageNavigationResult = z.infer<typeof languageNavigationResultSc
 
 export type LanguageNavigationProviderMetadata = {
   id: string
+  revision?: string
   extensions: string[]
   documents: Record<string, string>
 }

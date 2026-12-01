@@ -68,7 +68,11 @@ export function registerPluginLanguageNavigationHandlers(
   const verifier = new PluginContentVerifier()
   const { userDataPath } = pluginService.options
 
-  const release = (owner: Owner, matches: (scope: Scope) => boolean): void => {
+  const release = (
+    owner: Owner,
+    matches: (scope: Scope) => boolean,
+    providerOnly = false
+  ): void => {
     for (const { abort, scope } of owner.requests.values()) {
       if (matches(scope)) {
         abort.abort()
@@ -79,19 +83,24 @@ export function registerPluginLanguageNavigationHandlers(
         continue
       }
       owner.scopes.delete(key)
+      const providerId = providerOnly ? scope.providerId : undefined
       if (scope.runtimeEnvironmentId) {
         void callRuntimeEnvironment(
           userDataPath,
           scope.runtimeEnvironmentId,
           'languageNavigation.release',
-          { clientSession: owner.id, workspaceId: scope.workspaceId },
+          {
+            clientSession: owner.id,
+            workspaceId: scope.workspaceId,
+            ...(providerId === undefined ? {} : { providerId })
+          },
           4_000,
           scope.expectedEnvironmentPairingRevision,
           undefined,
           { background: true }
         ).catch(() => undefined)
       } else {
-        void service.releaseWorkspace(owner.id, scope.workspaceId)
+        void service.releaseWorkspace(owner.id, scope.workspaceId, providerId)
       }
     }
   }
@@ -131,7 +140,7 @@ export function registerPluginLanguageNavigationHandlers(
   }
   const stopWatching = pluginService.onChanged(() => {
     for (const owner of owners.values()) {
-      release(owner, (scope) => !currentPlugin(scope, true))
+      release(owner, (scope) => !currentPlugin(scope, true), true)
     }
   })
   pluginService.disposeLanguageNavigation = async () => {
@@ -154,6 +163,7 @@ export function registerPluginLanguageNavigationHandlers(
           return plugin
             ? plugin.manifest.contributes.languageServers.map((server) => ({
                 id: providerId(plugin, server),
+                revision: plugin.consentFingerprint,
                 extensions: Object.keys(server.documents),
                 documents: server.documents
               }))

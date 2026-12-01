@@ -1,29 +1,31 @@
 import type * as Monaco from 'monaco-editor'
 import { StandaloneServices } from 'monaco-editor/esm/vs/editor/standalone/browser/standaloneServices.js'
 import { ICodeEditorService } from 'monaco-editor/esm/vs/editor/browser/services/codeEditorService.js'
-import { ITextModelService } from 'monaco-editor/esm/vs/editor/common/services/resolverService.js'
 import { useAppStore } from '@/store/index'
 import { captureLinkOpenIntent } from '@/lib/links/placement/link-open-intent'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import { EDITOR_FOCUS_REQUEST_TTL_MS } from '@/store/slices/editor/types/pending-editor-reveal'
-import { readRuntimeFilePreview } from '@/runtime/files/reads/runtime-file-read-client'
 import { toEditorModelUri } from '@/components/editor/model-lifetime/identity/editor-model-uri'
 import {
-  getEditorModelOwnerKey,
   resolveEditorModelOwner,
   resolvedEditorModelOwnerKey
 } from '@/components/editor/model-lifetime/identity/editor-model-owner'
-import type { AppState } from '@/store/types'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import type { LanguageNavigationLocation } from '../../../../../shared/language-navigation/language-navigation-contract'
+import type {
+  LanguageNavigationDocument,
+  LanguageNavigationLocation
+} from '../../../../../shared/language-navigation/language-navigation-contract'
 import {
   findMonacoLanguageNavigationEditor,
+  findOpenNavigationModelFile,
   getMonacoLanguageNavigationView,
   isMonacoLanguageNavigationTargetCurrent,
   resolveMonacoLanguageNavigationTarget,
   type MonacoLanguageNavigationScope,
   type MonacoLanguageNavigationTarget
 } from './monaco-language-navigation-scope'
+
+import { installMonacoLanguageNavigationPreview } from './monaco-language-navigation-preview'
 
 type Selection = {
   startLineNumber: number
@@ -38,133 +40,35 @@ type CodeEditorOpenHandler = (
   sideBySide?: boolean
 ) => Promise<Monaco.editor.ICodeEditor | null>
 
-type ModelReference = { object: { textEditorModel: Monaco.editor.ITextModel }; dispose(): void }
-type TextModelService = { createModelReference(resource: Monaco.Uri): Promise<ModelReference> }
-type PreviewModel = {
-  ready: Promise<Monaco.editor.ITextModel>
-  owned: boolean
-  references: number
-}
-
-const temporaryPreviewModels = new WeakSet<Monaco.editor.ITextModel>()
-
-export function isTemporaryLanguageNavigationPreview(model: Monaco.editor.ITextModel): boolean {
-  return temporaryPreviewModels.has(model)
-}
-
-function findOpenModelFile(state: AppState, uri: string) {
-  return state.openFiles.find(
-    (file) =>
-      file.mode === 'edit' &&
-      toEditorModelUri(file.filePath, getEditorModelOwnerKey(file, state)) === uri
-  )
-}
-
 export function installMonacoLanguageNavigationLocations(monaco: typeof Monaco): {
   toLocations: (
     scope: MonacoLanguageNavigationScope,
     sourceModel: Monaco.editor.ITextModel,
-    locations: readonly LanguageNavigationLocation[]
+    locations: readonly LanguageNavigationLocation[],
+    documents: ReadonlyMap<string, LanguageNavigationDocument>
   ) => Monaco.languages.Location[]
   dispose(): void
 } {
   // Monaco passes the original URI object to Peek and the opener. Its scope stays with that result.
   const targets = new WeakMap<Monaco.Uri, MonacoLanguageNavigationTarget>()
-  const previewModels = new Map<string, PreviewModel>()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Monaco registers its text model resolver under ITextModelService; the standalone API omits the service type.
-  const modelResolver = StandaloneServices.get(ITextModelService) as TextModelService
-  const originalModelReference = modelResolver.createModelReference
-
-  const createPreviewModel = async (
+  const hasCurrentRange = (
     resource: Monaco.Uri,
     target: MonacoLanguageNavigationTarget
-  ) => {
-    const { scope, filePath } = target
+  ): boolean => {
+    if (!isMonacoLanguageNavigationTargetCurrent(target)) {
+      return false
+    }
     const state = useAppStore.getState()
-    const file = findOpenModelFile(state, resource.toString())
+    const file = findOpenNavigationModelFile(state, resource.toString())
     const draft = file ? state.editorDrafts[file.id] : undefined
-    const result =
-      draft === undefined
-        ? await readRuntimeFilePreview(
-            {
-              ...scope.operation.context,
-              expectedEnvironmentPairingRevision:
-                scope.operation.provenance.generation.runtimePairingRevision
-            },
-            filePath
-          )
-        : { content: draft, isBinary: false }
-    if (result.isBinary || !isMonacoLanguageNavigationTargetCurrent(target)) {
-      throw new Error('Symbol preview is unavailable.')
+    if (!target.snapshot) {
+      return draft === undefined
     }
-    // Why: opening the target during the read may already have installed its live buffer.
-    const liveModel = monaco.editor.getModel(resource)
-    if (liveModel) {
-      return { model: liveModel, owned: false }
-    }
-    const model = monaco.editor.createModel(result.content, detectLanguage(filePath), resource)
-    temporaryPreviewModels.add(model)
-    return { model, owned: true }
+    const model = monaco.editor.getModel(resource)
+    return (model?.getValue() ?? draft) === target.snapshot.text
   }
 
-  const resolveModelReference: TextModelService['createModelReference'] = async (resource) => {
-    const target = targets.get(resource)
-    if (!target) {
-      return originalModelReference.call(modelResolver, resource)
-    }
-    if (!isMonacoLanguageNavigationTargetCurrent(target)) {
-      throw new Error('Symbol preview is unavailable.')
-    }
-    const key = resource.toString()
-    let preview = previewModels.get(key)
-    if (!preview) {
-      if (monaco.editor.getModel(resource)) {
-        return originalModelReference.call(modelResolver, resource)
-      }
-      const entry: PreviewModel = {
-        owned: false,
-        references: 0,
-        ready: createPreviewModel(resource, target).then(({ model, owned }) => {
-          entry.owned = owned
-          return model
-        })
-      }
-      previewModels.set(key, entry)
-      preview = entry
-    }
-    const entry = preview
-    entry.references += 1
-    try {
-      const model = await entry.ready
-      let released = false
-      return {
-        object: { textEditorModel: model },
-        dispose: () => {
-          if (released) {
-            return
-          }
-          released = true
-          entry.references -= 1
-          queueMicrotask(() => {
-            if (entry.references > 0 || previewModels.get(key) !== entry) {
-              return
-            }
-            previewModels.delete(key)
-            const hasTab = findOpenModelFile(useAppStore.getState(), key)
-            if (entry.owned && !hasTab && !model.isDisposed()) {
-              model.dispose()
-            }
-          })
-        }
-      }
-    } catch (error) {
-      if (previewModels.get(key) === entry) {
-        previewModels.delete(key)
-      }
-      throw error
-    }
-  }
-  modelResolver.createModelReference = resolveModelReference
+  const disposePreview = installMonacoLanguageNavigationPreview(monaco, targets, hasCurrentRange)
 
   let cancelPendingOpen: (() => void) | undefined
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Monaco supplies its code editor service under ICodeEditorService with the navigation handler API.
@@ -179,7 +83,7 @@ export function installMonacoLanguageNavigationLocations(monaco: typeof Monaco):
         !target ||
         !sourceView ||
         (!sideBySide && source?.getModel()?.uri.toString() === resource.toString()) ||
-        !isMonacoLanguageNavigationTargetCurrent(target)
+        !hasCurrentRange(resource, target)
       ) {
         return null
       }
@@ -244,7 +148,7 @@ export function installMonacoLanguageNavigationLocations(monaco: typeof Monaco):
                 viewStateId: shown.viewStateId,
                 canApply: () =>
                   cancelPendingOpen === cancel &&
-                  isMonacoLanguageNavigationTargetCurrent(target) &&
+                  hasCurrentRange(resource, target) &&
                   (useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []).some(
                     (tab) => tab.id === shown.viewStateId && tab.entityId === shown.fileId
                   ),
@@ -276,36 +180,46 @@ export function installMonacoLanguageNavigationLocations(monaco: typeof Monaco):
   )
 
   return {
-    toLocations: (scope, sourceModel, locations) =>
-      locations.flatMap(({ relativePath, range }) => {
-        const target = resolveMonacoLanguageNavigationTarget(scope, relativePath)
-        if (!target) {
-          return []
-        }
-        const uri = monaco.Uri.parse(
-          relativePath === scope.relativePath
-            ? sourceModel.uri.toString()
-            : toEditorModelUri(target.filePath, scope.ownerKey)
-        )
-        targets.set(uri, target)
-        return [
-          {
-            uri,
-            range: new monaco.Range(
-              range.start.line + 1,
-              range.start.character + 1,
-              range.end.line + 1,
-              range.end.character + 1
+    toLocations: (scope, sourceModel, locations, documents) => {
+      const validResources = new Map<string, Monaco.Uri | undefined>()
+      return locations.flatMap(({ relativePath, range }) => {
+        if (!validResources.has(relativePath)) {
+          const target = resolveMonacoLanguageNavigationTarget(scope, relativePath)
+          let resource: Monaco.Uri | undefined
+          if (target) {
+            const uri = monaco.Uri.parse(
+              relativePath === scope.relativePath
+                ? sourceModel.uri.toString()
+                : toEditorModelUri(target.filePath, scope.ownerKey)
             )
+            const resultTarget = { ...target, snapshot: documents.get(relativePath) }
+            if (hasCurrentRange(uri, resultTarget)) {
+              targets.set(uri, resultTarget)
+              resource = uri
+            }
           }
-        ]
-      }),
+          validResources.set(relativePath, resource)
+        }
+        const uri = validResources.get(relativePath)
+        return uri
+          ? [
+              {
+                uri,
+                range: new monaco.Range(
+                  range.start.line + 1,
+                  range.start.character + 1,
+                  range.end.line + 1,
+                  range.end.character + 1
+                )
+              }
+            ]
+          : []
+      })
+    },
     dispose: () => {
       cancelPendingOpen?.()
       opener.dispose()
-      if (modelResolver.createModelReference === resolveModelReference) {
-        modelResolver.createModelReference = originalModelReference
-      }
+      disposePreview()
     }
   }
 }

@@ -60,10 +60,10 @@ export const LANGUAGE_NAVIGATION_METHODS = [
     name: 'languageNavigation.release',
     permission: 'workspace',
     params: languageNavigationRemoteReleaseSchema,
-    handler: ({ workspaceId, clientSession }, context) => {
+    handler: ({ workspaceId, clientSession, providerId }, context) => {
       const clientId = remoteClientId(context, clientSession)
       if (clientId) {
-        void service.releaseWorkspace(clientId, workspaceId)
+        void service.releaseWorkspace(clientId, workspaceId, providerId)
       }
       return null
     }

@@ -7,6 +7,7 @@ export const PLUGIN_LANGUAGE_SERVERS_SINCE = '1.4.277'
 export const PLUGIN_LANGUAGE_SERVER_LIMIT = 8
 
 const since = PLUGIN_LANGUAGE_SERVERS_SINCE
+const MAX_DOCUMENT_MAPPINGS = 32
 
 export const pluginLanguageServerContributionSchema = lazyZodSchema(() =>
   z
@@ -25,14 +26,19 @@ export const pluginLanguageServerContributionSchema = lazyZodSchema(() =>
             .regex(/^[a-zA-Z0-9_-]+$/)
             .max(64)
         )
-        .refine((value) => Object.keys(value).length > 0 && Object.keys(value).length <= 32)
-        .meta(
-          pluginFieldDoc(
+        .refine((value) => {
+          const count = Object.keys(value).length
+          return count >= 1 && count <= MAX_DOCUMENT_MAPPINGS
+        })
+        .meta({
+          ...pluginFieldDoc(
             'File extensions and the LSP language id to send for each extension.',
             since,
             [{ '.ts': 'typescript', '.tsx': 'typescriptreact' }]
-          )
-        ),
+          ),
+          minProperties: 1,
+          maxProperties: MAX_DOCUMENT_MAPPINGS
+        }),
       command: pluginRelativePathSchema.meta(
         pluginPathFieldDoc(
           'Executable for the standard I/O language server. Runs with workspace access.',
