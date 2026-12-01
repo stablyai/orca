@@ -516,7 +516,7 @@ describe('reconciling update results', () => {
     expect(runs()).toBe(1)
   })
 
-  it("settles a v1 host's lost reply once a check reads the CLI at its latest release", async () => {
+  it("keeps a v1 host's lost reply unconfirmed when a check reads the CLI current", async () => {
     const store = legacyPeer('lost-current')
     const target = agentCliUpdateHostTarget('lost-current')
     await loseReply(store, 'lost-current')
@@ -541,12 +541,18 @@ describe('reconciling update results', () => {
         ]
       ])
     })
+    // Passive, then the user's Check: a version read does not prove the updater stopped.
+    callRuntimeRpc.mockResolvedValueOnce({ updates: [], current: ['claude', 'codex'] })
+    await store.getState().checkAgentCliUpdatesOnOpen(target)
     callRuntimeRpc.mockResolvedValueOnce({ updates: [], current: ['claude', 'codex'] })
     await store.getState().checkAgentCliUpdatesOnOpen(target, true)
 
     const host = store.getState().agentCliUpdates.get('lost-current')!
-    // Read at its latest release: the row goes, without claiming the lost attempt was verified.
-    expect(host.runs.claude).toBeUndefined()
+    expect(host.runs.claude).toMatchObject({
+      phase: 'failed',
+      unknown: true,
+      output: expect.stringContaining('does not confirm this update finished')
+    })
     expect(host.updated).toBeUndefined()
     // The updater behind a blocked run may still be running, so its restart guidance stays.
     expect(host.runs.codex).toBe(blocked)

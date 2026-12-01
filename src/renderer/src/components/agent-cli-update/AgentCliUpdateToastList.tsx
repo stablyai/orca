@@ -91,19 +91,34 @@ function CopyButton({
         </Button>
       </TooltipTrigger>
       <TooltipContent side="top">
-        {item.hostKey && host
-          ? t('agentCliUpdate.runInHostTerminal', 'Run in {{host}} terminal', { host })
-          : t('agentCliUpdate.runInLocalTerminal', 'Run in local terminal')}
+        {item.status === 'unknown'
+          ? t('agentCliUpdate.runUnconfirmed', 'Run once no update is still running')
+          : item.hostKey && host
+            ? t('agentCliUpdate.runInHostTerminal', 'Run in {{host}} terminal', { host })
+            : t('agentCliUpdate.runInLocalTerminal', 'Run in local terminal')}
       </TooltipContent>
     </Tooltip>
   )
 }
 
 function Status({ item }: { item: AgentCliUpdateToastItem }): React.JSX.Element | null {
-  const t = useTranslate()
-  if (item.manualCommand && item.status !== 'blocked') {
-    return <CopyButton key={item.manualCommand} command={item.manualCommand} item={item} />
+  if (!item.manualCommand || item.status === 'blocked') {
+    return <StatusIndicator item={item} />
   }
+  const copy = <CopyButton key={item.manualCommand} command={item.manualCommand} item={item} />
+  // An unconfirmed or failed attempt keeps its status beside the command; copying proves nothing.
+  return item.status === 'unknown' || item.status === 'failed' ? (
+    <span className="flex items-center gap-2.5">
+      <StatusIndicator item={item} />
+      {copy}
+    </span>
+  ) : (
+    copy
+  )
+}
+
+function StatusIndicator({ item }: { item: AgentCliUpdateToastItem }): React.JSX.Element | null {
+  const t = useTranslate()
   switch (item.status) {
     case 'queued':
       return (
@@ -184,7 +199,7 @@ function Row({ item }: { item: AgentCliUpdateToastItem }): React.JSX.Element {
     latest: item.to
   })
   return (
-    <div className="items-center min-[319px]:flex min-[319px]:h-8 min-[319px]:gap-2.5 min-[319px]:px-2 max-[319px]:grid max-[319px]:h-10 max-[319px]:grid-cols-[minmax(0,1fr)_3.5rem] max-[319px]:grid-rows-2 max-[319px]:gap-x-1 max-[319px]:gap-y-0 max-[319px]:px-1">
+    <div className="items-center min-[319px]:flex min-[319px]:h-8 min-[319px]:gap-2.5 min-[319px]:px-2 max-[319px]:grid max-[319px]:h-10 max-[319px]:grid-cols-[minmax(0,1fr)_minmax(3.5rem,auto)] max-[319px]:grid-rows-2 max-[319px]:gap-x-1 max-[319px]:gap-y-0 max-[319px]:px-1">
       <span className="min-w-[88px] flex-1 truncate text-[13px] max-[319px]:col-start-1 max-[319px]:row-start-1">
         {agentCliProductName(item.agent, t, 'short')}
       </span>
@@ -203,7 +218,7 @@ function Row({ item }: { item: AgentCliUpdateToastItem }): React.JSX.Element {
         </TooltipTrigger>
         <TooltipContent side="top">{versions}</TooltipContent>
       </Tooltip>
-      <span className="flex w-14 shrink-0 justify-end max-[319px]:col-start-2 max-[319px]:row-span-2 max-[319px]:row-start-1">
+      <span className="flex min-w-14 shrink-0 justify-end max-[319px]:col-start-2 max-[319px]:row-span-2 max-[319px]:row-start-1">
         <Status item={item} />
       </span>
     </div>

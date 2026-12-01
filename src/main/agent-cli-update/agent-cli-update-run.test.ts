@@ -267,6 +267,18 @@ describe('runAgentCliUpdate', () => {
     expect(verify.versions).toEqual({ claude: '2.0.0' })
   })
 
+  it("keeps the host's opt-out even for a verification a client asks for", async () => {
+    found = '/opted-out/bin/claude'
+    onDisk = new Map([[found, '2.0.0']])
+    const verify = { agents: new Set(['claude'] as const), versions: {} }
+
+    expect(await checkAgentCliUpdates({ checkAgentCliUpdates: false }, ['claude'], verify)).toEqual(
+      { updates: [], current: [], disabled: true }
+    )
+    expect(verify.versions).toEqual({})
+    expect(readAgentCliVersion).not.toHaveBeenCalled()
+  })
+
   it('names the CLI Orca reads when the update landed in a copy shadowed by it', async () => {
     onDisk = new Map([
       ['/npm/bin/claude', '1.0.0'],

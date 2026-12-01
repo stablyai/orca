@@ -9,28 +9,28 @@ import {
 } from '../../../../../shared/agent-launch/installation/agent-cli-update'
 import {
   AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS,
-  agentCliUpdateRunsAfterCheck,
-  sameAgentCliUpdates,
   type AgentCliUpdateRun,
   type AgentCliUpdateHost
 } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../../../shared/app-lifecycle/identity/app-version'
+import { isValidAppVersion } from '../../../../../shared/app-lifecycle/identity/app-version'
 import { withTimeoutResult } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
+import { translate } from '@/i18n/i18n'
+import { toast } from 'sonner'
 import {
   agentCliUpdateHostCheckable,
   agentCliUpdateHostKey,
   agentCliUpdateHostOnline,
   agentCliUpdateHostVerifies
 } from './agent-cli-update-target'
-import { legacyLostReplyRun } from './agent-cli-update-legacy-recovery'
+import {
+  readAgentCliUpdateCheckReply,
+  reconcileAgentCliUpdateCheck
+} from './agent-cli-update-check-reply'
 
 // Chat starts come in bursts; one ask per host in this window is enough.
 const CHECK_INTERVAL_MS = 10 * 60_000
@@ -38,6 +38,16 @@ const CHECK_INTERVAL_MS = 10 * 60_000
 const OPEN_CHECK_INTERVAL_MS = 10_000
 
 const LOCAL_TARGET = { kind: 'local' } as const
+
+/** A user's Check found update checks off: here (null), or by the owner of `target`. */
+function announceChecksOff(target: RuntimeClientTarget | null): void {
+  toast.info(
+    target === null
+      ? translate('agentCliUpdate.checksOffHere', 'CLI update checks are off in Settings.')
+      : translate('agentCliUpdate.checksOffOnHost', 'CLI update checks are off on that host.'),
+    { id: 'agent-cli-update-checks-off' }
+  )
+}
 
 export function createAgentCliUpdateChecks(
   get: () => AppState,
@@ -87,6 +97,10 @@ export function createAgentCliUpdateChecks(
     explicit = false
   ): Promise<void> => {
     if (get().settings?.checkAgentCliUpdates === false) {
+      // Turned off here: nothing is asked, and a user's Check says why instead of doing nothing.
+      if (explicit) {
+        announceChecksOff(null)
+      }
       return Promise.resolve()
     }
     const key = agentCliUpdateHostKey(target)
@@ -111,7 +125,9 @@ export function createAgentCliUpdateChecks(
       const run = initialRuns[agent]
       return (
         run?.phase === 'failed' &&
-        (verifies ? !!run.targetVersion : explicit && !!run.unknown && !run.blocked)
+        (verifies
+          ? !!run.targetVersion && isValidAppVersion(run.targetVersion)
+          : explicit && !!run.unknown && !run.blocked)
       )
     })
     const verify = verifies ? reconciles : []
@@ -157,112 +173,20 @@ export function createAgentCliUpdateChecks(
       AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS
     )
       .then((reply) => {
-        if (!current()) {
+        // Turned off while out: the answer must not list offers again.
+        if (!current() || get().settings?.checkAgentCliUpdates === false) {
           return
         }
-        if (!reply.ok || !Array.isArray(reply.value.updates)) {
+        const answer = reply.ok ? readAgentCliUpdateCheckReply(reply.value) : null
+        if (!answer) {
           checkedAt.set(key, 0)
           return
         }
-        const { updates, verifiedVersions, current: atLatest = [] } = reply.value
-        writeHost(key, (host) => {
-          // A failure from before this check is settled when the host read that CLI at its latest
-          // release; a run that changed while the check was out is not this answer's to settle.
-          // A verified version for the same CLI settles it below instead. Without one, `current`
-          // does not confirm a lost reply's cleanup: the host withholds a blocked install's version.
-          const settled = agentCliUpdateRunsAfterCheck(
-            host.runs,
-            atLatest.filter((agent) => {
-              const run = initialRuns[agent]
-              const verifying = verify.includes(agent) && run?.phase === 'failed'
-              return (
-                host.runs[agent] === run &&
-                !(verifying && (run.unknown || verifiedVersions?.[agent]))
-              )
-            }),
-            sentAt
-          )
-          const runs = { ...settled }
-          let changed = settled !== host.runs
-          for (const agent of verify) {
-            const run = runs[agent]
-            const version = verifiedVersions?.[agent]
-            if (
-              run === initialRuns[agent] &&
-              run?.phase === 'failed' &&
-              run.targetVersion &&
-              typeof version === 'string' &&
-              isValidAppVersion(version)
-            ) {
-              if (compareAppVersions(version, run.targetVersion) >= 0) {
-                runs[agent] = { phase: 'verified', attempt: run.attempt, version }
-                changed = true
-              } else if (run.unknown || run.blocked) {
-                runs[agent] = {
-                  phase: 'failed',
-                  attempt: run.attempt,
-                  targetVersion: run.targetVersion,
-                  finishedAt: Date.now(),
-                  output: `Installed version is ${version}. Expected ${run.targetVersion} or newer.`
-                }
-                changed = true
-              }
-            }
-          }
-          // A user's Check is the only way out of a lost reply on a host that cannot verify.
-          if (!verifies) {
-            for (const agent of reconciles) {
-              const run = runs[agent]
-              if (
-                run === initialRuns[agent] &&
-                run?.phase === 'failed' &&
-                !atLatest.includes(agent)
-              ) {
-                const next = legacyLostReplyRun(
-                  run,
-                  updates.find((update) => update.agent === agent),
-                  Date.now()
-                )
-                if (next !== run) {
-                  runs[agent] = next
-                  changed = true
-                }
-              }
-            }
-          }
-          // A response already on the wire must not undo an intervening run.
-          const stale = new Set(
-            AGENT_CLI_UPDATE_AGENTS.filter((agent) => host.runs[agent] !== initialRuns[agent])
-          )
-          const reconciled = stale.size
-            ? [
-                ...updates.filter((update) => !stale.has(update.agent)),
-                ...host.updates.filter((update) => stale.has(update.agent))
-              ]
-            : updates
-          const currentUpdates = reconciled.filter((update) => {
-            const run = runs[update.agent]
-            return (
-              run?.phase !== 'verified' ||
-              !run.version ||
-              compareAppVersions(update.latestVersion, run.version) > 0
-            )
-          })
-          // An agent offered again is behind once more, so its earlier success no longer stands.
-          const offered = host.updated
-            ? currentUpdates.filter((update) => host.updated?.[update.agent])
-            : []
-          let updated = host.updated
-          if (offered.length > 0) {
-            const next = { ...host.updated }
-            offered.forEach((update) => delete next[update.agent])
-            updated = Object.keys(next).length > 0 ? next : undefined
-            changed = true
-          }
-          return !changed && sameAgentCliUpdates(host.updates, currentUpdates)
-            ? host
-            : { updates: currentUpdates, runs, ...(updated ? { updated } : {}) }
-        })
+        if (answer.disabled && explicit) {
+          announceChecksOff(target)
+        }
+        const snapshot = { initialRuns, verify, reconciles, verifies, sentAt }
+        writeHost(key, (host) => reconcileAgentCliUpdateCheck(host, snapshot, answer, Date.now()))
       })
       .finally(() => {
         if (checks.get(key)?.promise === check) {

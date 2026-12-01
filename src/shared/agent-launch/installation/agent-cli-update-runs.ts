@@ -116,8 +116,9 @@ export async function callAgentCliUpdateRun(
 
 /**
  * The runs left once a check sent at `sentAt` read `current` agents at their latest release: their
- * failures from before it are settled (e.g. the CLI was fixed or updated elsewhere). Unchanged runs
- * come back as the same object; an older host's answer has no `current` and drops nothing.
+ * answered failures from before it are settled (e.g. the CLI was fixed or updated elsewhere). A
+ * version read is not proof an updater stopped, so a lost reply or a blocked run stays. Unchanged
+ * runs come back as the same object; an older host's answer has no `current` and drops nothing.
  */
 export function agentCliUpdateRunsAfterCheck(
   runs: AgentCliUpdateHost['runs'],
@@ -127,7 +128,7 @@ export function agentCliUpdateRunsAfterCheck(
   const settled = (current ?? []).filter((agent) => {
     const run = runs[agent]
     // A blocked run's updater may still be running, so its restart guidance stays.
-    return run?.phase === 'failed' && !run.blocked && run.finishedAt <= sentAt
+    return run?.phase === 'failed' && !run.blocked && !run.unknown && run.finishedAt <= sentAt
   })
   if (settled.length === 0) {
     return runs
@@ -148,6 +149,7 @@ export function agentCliUpdatePastFailedAttempt(
   return (
     run?.phase === 'failed' &&
     !!run.targetVersion &&
+    isValidAppVersion(run.targetVersion) &&
     !!update &&
     isValidAppVersion(update.installedVersion) &&
     compareAppVersions(update.installedVersion, run.targetVersion) >= 0

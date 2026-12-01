@@ -121,19 +121,25 @@ export function buildAgentCliUpdateToastItems(
     ? [
         ...targets.map((target, index): AgentCliUpdateToastItem => {
           const row = rowsByKey.get(agentCliUpdateRowKey(target))
+          const update = row?.update
+          // A newer Manual release keeps its Copy beside an attempt whose outcome stays open.
+          const manualCommand =
+            update?.runnable === false &&
+            (phases[index] === 'failed' ||
+              (phases[index] === 'unknown' &&
+                row?.run?.attempt === target.attempt &&
+                agentCliUpdatePastFailedAttempt(row.run, update)))
+              ? update.command || null
+              : null
           return {
             ...target,
+            // The command is for the host's current offer, so its versions are shown with it.
+            ...(manualCommand && update
+              ? { from: update.installedVersion, to: update.latestVersion }
+              : {}),
             key: agentCliUpdateRowKey(target),
             status: phases[index] ?? 'unknown',
-            // A newer Manual release keeps its Copy beside an attempt whose outcome stays open.
-            manualCommand:
-              row?.update?.runnable === false &&
-              (phases[index] === 'failed' ||
-                (phases[index] === 'unknown' &&
-                  row.run?.attempt === target.attempt &&
-                  agentCliUpdatePastFailedAttempt(row.run, row.update)))
-                ? row.update.command || null
-                : null,
+            manualCommand,
             onOpenFailure: failure(target)
           }
         }),

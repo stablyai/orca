@@ -83,9 +83,13 @@ export async function checkAgentCliUpdates(
   settings: AgentCliUpdateSettings,
   requested: readonly string[] = LEGACY_AGENT_CLI_UPDATE_AGENTS,
   verify?: CliVersionVerification
-): Promise<Required<Omit<AgentCliUpdateCheckResult, 'verifiedVersions'>>> {
+): Promise<
+  Required<Omit<AgentCliUpdateCheckResult, 'verifiedVersions' | 'disabled'>> &
+    Pick<AgentCliUpdateCheckResult, 'disabled'>
+> {
+  // The host's own opt-out holds for every client, including a verification it asks for.
   if (settings.checkAgentCliUpdates === false) {
-    return { updates: [], current: [] }
+    return { updates: [], current: [], disabled: true }
   }
   const agents = [...new Set(requested)].filter(
     (agent): agent is AgentCliUpdateAgent =>

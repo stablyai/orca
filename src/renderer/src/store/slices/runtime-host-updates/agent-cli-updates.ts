@@ -98,11 +98,14 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     answered: boolean,
     expectsVerification: boolean
   ): AgentCliUpdateRun => {
+    // No target is an older offer's compatibility case; a malformed one proves nothing.
     const verified =
       result.ok &&
       result.verifiedVersion &&
       isValidAppVersion(result.verifiedVersion) &&
-      (!targetVersion || compareAppVersions(result.verifiedVersion, targetVersion) >= 0)
+      (targetVersion === undefined ||
+        (isValidAppVersion(targetVersion) &&
+          compareAppVersions(result.verifiedVersion, targetVersion) >= 0))
     const run: AgentCliUpdateRun = verified
       ? { phase: 'verified', attempt, version: result.verifiedVersion }
       : result.ok && !expectsVerification && result.verifiedVersion === undefined
@@ -125,7 +128,9 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
         ? host.updates.filter(
             (update) =>
               update.agent !== agent ||
-              (completedVersion && compareAppVersions(update.latestVersion, completedVersion) > 0)
+              (completedVersion &&
+                isValidAppVersion(completedVersion) &&
+                compareAppVersions(update.latestVersion, completedVersion) > 0)
           )
         : host.updates,
       runs: { ...host.runs, [agent]: run },
@@ -152,9 +157,25 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
       })
     },
 
+    // Drops offers and any check still out, but keeps every run: an update already started still
+    // settles from its reply, and an unconfirmed one keeps its guard for when checks come back.
     clearAgentCliUpdates: () => {
       clear()
-      set((state) => (state.agentCliUpdates.size === 0 ? state : { agentCliUpdates: new Map() }))
+      set((state) => {
+        let next: Map<string, AgentCliUpdateHost> | null = null
+        for (const [key, host] of state.agentCliUpdates) {
+          if (host.updates.length === 0) {
+            continue
+          }
+          next ??= new Map(state.agentCliUpdates)
+          if (Object.keys(host.runs).length === 0 && !host.updated) {
+            next.delete(key)
+          } else {
+            next.set(key, { ...host, updates: [] })
+          }
+        }
+        return next ? { agentCliUpdates: next } : state
+      })
     },
 
     runAgentCliUpdate: (target, agent) => {
@@ -217,6 +238,9 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
                     throw new Error(
                       'The update was not sent because its host changed or disconnected.'
                     )
+                  }
+                  if (get().settings?.checkAgentCliUpdates === false) {
+                    throw new Error('The update was not sent because CLI update checks are off.')
                   }
                   const offer = get()
                     .agentCliUpdates.get(key)

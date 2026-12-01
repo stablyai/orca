@@ -31784,7 +31784,11 @@
     "failedStatus": "Failed",
     "cliOnHost": "{{cli}} on {{host}}",
     "unreadAfterUpdate": "Orca could not read the version of {{location}} after the update.",
-    "readsBehindLatest": "Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}."
+    "readsBehindLatest": "Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}.",
+    "checksOffHere": "CLI update checks are off in Settings.",
+    "checksOffOnHost": "CLI update checks are off on that host.",
+    "manualHintUnconfirmed": "If no update is still running, run in a terminal:",
+    "runUnconfirmed": "Run once no update is still running"
   },
   "backgroundWorkerPaused": {
     "title": "Some background work paused after crashing repeatedly",

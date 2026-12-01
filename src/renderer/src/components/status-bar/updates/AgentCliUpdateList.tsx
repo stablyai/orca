@@ -120,10 +120,11 @@ function AgentCliUpdateListRow({
   const online = useAppStore((s) => agentCliUpdateHostOnline(s, row.hostKey))
   // A refused or replaced peer gets no Check; an offline one under the same pairing keeps it.
   const checkable = useAppStore((s) => agentCliUpdateHostCheckable(s, row.hostKey))
-  const manual =
-    online && update && !update.runnable && !(run?.phase === 'failed' && run.blocked)
-      ? update.command
-      : null
+  // A blocked updater may still be running, so its row offers no terminal command; an unconfirmed
+  // one keeps its status beside the command, whose hint says it may still be running.
+  const blocked = run?.phase === 'failed' && run.blocked === true
+  const unconfirmed = run?.phase === 'failed' && run.unknown === true
+  const manual = online && update && !update.runnable && !blocked ? update.command || null : null
   const product = agentCliProductName(row.agent, t, 'short')
   // Repeated Update, Try again and Copy buttons name the CLI and computer they act on, after the
   // visible label so speech and voice control match what is shown.
@@ -135,7 +136,22 @@ function AgentCliUpdateListRow({
   const tryAgain = t('agentCliUpdate.tryAgain', 'Try again')
   const updateLabel = t('agentCliUpdate.update', 'Update')
   const copyLabel = t('agentCliUpdate.copyCommand', 'Copy')
-  const failed = t('agentCliUpdate.failedStatus', 'Failed')
+  const failed = unconfirmed
+    ? t('agentCliUpdate.notConfirmed', 'Not confirmed')
+    : t('agentCliUpdate.failedStatus', 'Failed')
+  const copyButton = manual ? (
+    <Button
+      type="button"
+      variant="outline"
+      size="xs"
+      aria-label={named(copyLabel)}
+      data-attention-row-action=""
+      onClick={() => void copyAgentCliUpdateCommand(manual, t)}
+    >
+      <Copy />
+      {copyLabel}
+    </Button>
+  ) : null
   return (
     <div>
       <div className="flex h-9 items-center gap-2 rounded-md ps-2 pe-1">
@@ -159,10 +175,11 @@ function AgentCliUpdateListRow({
               <button
                 type="button"
                 aria-label={named(failed)}
-                title={t(
-                  'agentCliUpdate.failedChipTooltip',
-                  'Update failed. Click to see details.'
-                )}
+                title={
+                  unconfirmed
+                    ? failed
+                    : t('agentCliUpdate.failedChipTooltip', 'Update failed. Click to see details.')
+                }
                 className="cursor-pointer rounded text-2xs text-destructive hover:underline focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
                 onClick={() =>
                   openAgentCliUpdateFailure({
@@ -191,6 +208,7 @@ function AgentCliUpdateListRow({
                   label={named(t('agentCliUpdate.check', 'Check'))}
                 />
               ) : null}
+              {copyButton}
             </>
           ) : (
             <>
@@ -203,37 +221,31 @@ function AgentCliUpdateListRow({
                   })}
                 </span>
               ) : null}
-              {manual ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  aria-label={named(copyLabel)}
-                  data-attention-row-action=""
-                  onClick={() => void copyAgentCliUpdateCommand(manual, t)}
-                >
-                  <Copy />
-                  {copyLabel}
-                </Button>
-              ) : update?.runnable ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  aria-label={named(updateLabel)}
-                  data-attention-row-action=""
-                  onClick={() => onUpdate(row)}
-                >
-                  {updateLabel}
-                </Button>
-              ) : null}
+              {copyButton ??
+                (update?.runnable ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    aria-label={named(updateLabel)}
+                    data-attention-row-action=""
+                    onClick={() => onUpdate(row)}
+                  >
+                    {updateLabel}
+                  </Button>
+                ) : null)}
             </>
           )}
         </span>
       </div>
       {manual ? (
         <p className="px-2 pb-1.5 text-2xs text-muted-foreground">
-          {t('agentCliUpdate.manualHint', 'Run in a terminal:')}{' '}
+          {unconfirmed
+            ? t(
+                'agentCliUpdate.manualHintUnconfirmed',
+                'If no update is still running, run in a terminal:'
+              )
+            : t('agentCliUpdate.manualHint', 'Run in a terminal:')}{' '}
           <code className="font-mono break-all text-foreground">{manual}</code>
         </p>
       ) : null}

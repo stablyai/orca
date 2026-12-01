@@ -67,4 +67,6 @@ export type AgentCliUpdateCheckResult = {
   updates: AgentCliUpdate[]
   current?: AgentCliUpdateAgent[]
   verifiedVersions?: Partial<Record<AgentCliUpdateAgent, string>>
+  /** The host's owner turned its CLI update checks off, so it read nothing. */
+  disabled?: true
 }
