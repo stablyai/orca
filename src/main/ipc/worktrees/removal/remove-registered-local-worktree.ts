@@ -240,6 +240,15 @@ export async function removeRegisteredLocalWorktree(
           removedPushTarget
         )
         await purgeRemoved(true)
+      } else if (removalResult?.preservedBranch) {
+        // Keep force-delete working for the returned branch without touching the replacement checkout's metadata or remote.
+        rememberPreservedBranchCleanupTarget(
+          args.worktreeId,
+          removalHostId,
+          removalResult,
+          refreshedRegisteredWorktree.head,
+          undefined
+        )
       }
       return { result: removalResult ?? {}, notifyRemoved: !skipPurge }
     }

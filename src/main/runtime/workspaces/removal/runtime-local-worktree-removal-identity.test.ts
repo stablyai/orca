@@ -22,6 +22,7 @@ import {
   loadWorktreeRemovalRecords,
   retryFailedWorktreeRemoval
 } from '../../../workspaces/removal/worktree-background-removal'
+import type * as WorktreeRemoval from '../../../git/worktrees/removal/worktree-removal'
 import type * as WorktreeRemovalTable from '../../../workspaces/removal/worktree-removal-table'
 import {
   closeWorktreeRemovalRecords,
@@ -37,11 +38,21 @@ import {
 } from '../../../workspaces/removal/worktree-trash'
 import { interruptedLocalWorktreeRemovalJob } from './runtime-interrupted-local-worktree-removal'
 import { finishRuntimeLocalWorktreeRemoval } from './runtime-registered-local-worktree-removal'
+import { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
 
 let onTrashRecorded: ((trashPath: string) => Promise<void>) | undefined
+let removeWorktreeFailure: Error | undefined
+vi.mock('../../../git/worktrees/removal/worktree-removal', async (importOriginal) => {
+  const actual = await importOriginal<typeof WorktreeRemoval>()
+  return {
+    ...actual,
+    removeWorktree: (...args: Parameters<typeof actual.removeWorktree>) =>
+      removeWorktreeFailure ? Promise.reject(removeWorktreeFailure) : actual.removeWorktree(...args)
+  }
+})
 vi.mock('../../../workspaces/removal/worktree-removal-table', async (importOriginal) => {
   const actual = await importOriginal<typeof WorktreeRemovalTable>()
   return {
@@ -120,6 +131,7 @@ it('keeps another repo checkout recreated at the path instead of recovering into
         deleteBranch: false,
         closeWatchers: async () => {},
         preserveBranchHead: (value) => value ?? {},
+        rememberPreservedBranch: () => {},
         finishRemoval: async () => {}
       },
       accepted,
@@ -499,6 +511,7 @@ it('does not purge metadata or emit removed when a replacement checkout is regis
         deleteBranch: false,
         closeWatchers: async () => {},
         preserveBranchHead: (value) => value ?? {},
+        rememberPreservedBranch: () => {},
         finishRemoval: async () => {
           purged = true
         }
@@ -516,6 +529,95 @@ it('does not purge metadata or emit removed when a replacement checkout is regis
     expect(purged).toBe(false)
     expect(outcome.notifyRemoved).toBe(false)
   } finally {
+    onTrashRecorded = undefined
+  }
+})
+
+it('remembers a preserved branch for force-delete when a replacement checkout appears during recovery', async () => {
+  const repoPath = join(scratchDir, 'repo')
+  const worktreePath = join(scratchDir, 'checkout')
+  await initRepo(repoPath)
+  await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature'], repoPath)
+  await writeFile(join(worktreePath, 'unmerged.txt'), 'unmerged work\n')
+  await git(['add', '-A'], worktreePath)
+  await git(['commit', '-qm', 'unmerged commit'], worktreePath)
+  const featureHead = (
+    await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: worktreePath })
+  ).stdout.trim()
+  const savedGitFile = await import('node:fs/promises').then((fs) =>
+    fs.readFile(join(worktreePath, '.git'), 'utf8')
+  )
+  await git(['worktree', 'remove', '--force', worktreePath], repoPath)
+  await mkdir(worktreePath, { recursive: true })
+  await writeFile(join(worktreePath, '.git'), savedGitFile)
+  await writeFile(join(worktreePath, 'old.txt'), 'old\n')
+  const gitdir = await readCheckoutMarkerIdentity(worktreePath)
+
+  const store = testRuntimeStore(repoPath)
+  const preservedBranchCleanup = new RuntimePreservedBranchCleanup(() => store)
+  let purged = false
+  removeWorktreeFailure = new Error('Directory not empty')
+  onTrashRecorded = async () => {
+    await git(['worktree', 'add', '-q', worktreePath, '-b', 'replacement'], repoPath)
+    await writeFile(join(worktreePath, 'replacement.txt'), 'keep me\n')
+  }
+  try {
+    const worktreeId = 'repo::checkout'
+    const accepted: GitWorktreeInfo = {
+      path: worktreePath,
+      branch: 'refs/heads/feature',
+      head: featureHead,
+      isMainWorktree: false,
+      isBare: false
+    }
+    const outcome = await finishRuntimeLocalWorktreeRemoval(
+      {
+        repo: { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 },
+        target: { id: worktreeId },
+        removedPushTarget: undefined,
+        store,
+        localOptions: {},
+        force: true,
+        deleteBranch: true,
+        closeWatchers: async () => {},
+        preserveBranchHead: (value, fallbackHead) =>
+          preservedBranchCleanup.preserveHead(value, fallbackHead),
+        rememberPreservedBranch: (result, fallbackHead) => {
+          preservedBranchCleanup.remember(worktreeId, undefined, result, fallbackHead, undefined)
+        },
+        finishRemoval: async () => {
+          purged = true
+        }
+      },
+      accepted,
+      { finish: async () => {} },
+      undefined,
+      () => assertCheckoutNotReplaced({ worktreePath, gitdir }),
+      { expectedMarker: gitdir }
+    )
+
+    expect(purged).toBe(false)
+    expect(outcome.notifyRemoved).toBe(false)
+    expect(outcome.result.preservedBranch).toEqual({
+      branchName: 'feature',
+      head: featureHead
+    })
+
+    const deleted = await preservedBranchCleanup.forceDelete(
+      `id:${worktreeId}`,
+      'feature',
+      featureHead
+    )
+    expect(deleted).toEqual({ deleted: true })
+    await expect(
+      execFileAsync('git', ['rev-parse', '--verify', 'refs/heads/feature'], { cwd: repoPath })
+    ).rejects.toThrow()
+    expect(existsSync(join(worktreePath, 'replacement.txt'))).toBe(true)
+    await expect(
+      execFileAsync('git', ['rev-parse', '--verify', 'refs/heads/replacement'], { cwd: repoPath })
+    ).resolves.toBeTruthy()
+  } finally {
+    removeWorktreeFailure = undefined
     onTrashRecorded = undefined
   }
 })

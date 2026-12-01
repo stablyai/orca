@@ -59,38 +59,47 @@ export function removeRuntimeRegisteredLocalWorktree(
   )
 }
 
-async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
+export type RuntimeLocalWorktreeRemovalFinishArgs = {
   repo: Repo
-  target: RuntimeWorktreeRemovalTarget
-  registeredWorktree: GitWorktreeInfo
+  target: { id: string }
   removedPushTarget: GitPushTarget | undefined
   store: RuntimeStore
   localOptions: LocalProjectWorktreeGitOptions
-  hasLocalOptions: boolean
   force: boolean
-  runHooks: boolean
-  /** Explicit waiver for a FAILED archive hook. Never implied by `force` — see #19334. */
-  allowFailedArchiveHook: boolean
-  allowUnverifiedPtyStop: boolean
   deleteBranch: boolean
-  /** Legacy callers join accepted policy; explicit requests must match it. */
-  requestedDeleteBranch?: boolean
-  acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
-  stopPtys: () => Promise<void>
-  /** Runs after every refusal and the teardown, before any checkout file is deleted. */
-  beforeCheckoutDelete?: (worktree: GitWorktreeInfo) => Promise<void>
   closeWatchers: (path: string) => Promise<void>
   preserveBranchHead: RuntimePreservedBranchCleanup['preserveHead']
+  rememberPreservedBranch: (result: RemoveWorktreeResult, fallbackHead: string | undefined) => void
   finishRemoval: (
     result: RemoveWorktreeResult | undefined,
     rememberBranch: boolean,
     // Archive hooks may move the branch; re-read the fallback head afterward.
     fallbackHead: string | undefined
   ) => void | Promise<void>
-  /** Fired when Git finished, not on acceptance. */
-  onRemoved: () => void
-  publish: () => void
-}): Promise<RemoveWorktreeResult & { warning?: string }> {
+}
+
+async function acceptRuntimeRegisteredLocalWorktreeRemoval(
+  args: RuntimeLocalWorktreeRemovalFinishArgs & {
+    target: RuntimeWorktreeRemovalTarget
+    registeredWorktree: GitWorktreeInfo
+    hasLocalOptions: boolean
+    runHooks: boolean
+    /** Explicit waiver for a FAILED archive hook. Never implied by `force` — see #19334. */
+    allowFailedArchiveHook: boolean
+    allowUnverifiedPtyStop: boolean
+    /** Legacy callers join accepted policy; explicit requests must match it. */
+    requestedDeleteBranch?: boolean
+    acquireWatcherRemoval: (
+      path: string
+    ) => Promise<{ finish: (removed: boolean) => Promise<void> }>
+    stopPtys: () => Promise<void>
+    /** Runs after every refusal and the teardown, before any checkout file is deleted. */
+    beforeCheckoutDelete?: (worktree: GitWorktreeInfo) => Promise<void>
+    /** Fired when Git finished, not on acceptance. */
+    onRemoved: () => void
+    publish: () => void
+  }
+): Promise<RemoveWorktreeResult & { warning?: string }> {
   const { repo, registeredWorktree, localOptions } = args
   const canonicalPath = registeredWorktree.path
   const hooks = getEffectiveHooks(repo)
@@ -194,19 +203,6 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   return background ? worktreeRemovalLifetime.withPreparation(prepare) : prepare()
 }
 
-export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<
-  Parameters<typeof acceptRuntimeRegisteredLocalWorktreeRemoval>[0],
-  | 'repo'
-  | 'removedPushTarget'
-  | 'store'
-  | 'localOptions'
-  | 'force'
-  | 'deleteBranch'
-  | 'closeWatchers'
-  | 'preserveBranchHead'
-  | 'finishRemoval'
-> & { target: { id: string } }
-
 /** Git's delete and everything after it; the refusals and teardown before it already ran. */
 export async function finishRuntimeLocalWorktreeRemoval(
   args: RuntimeLocalWorktreeRemovalFinishArgs,
@@ -218,9 +214,6 @@ export async function finishRuntimeLocalWorktreeRemoval(
 ): Promise<{ result: RemoveWorktreeResult; notifyRemoved: boolean }> {
   const { repo, localOptions } = args
   const canonicalPath = refreshed.path
-  const native = usesNativeWindowsRemoval(canonicalPath, localOptions)
-  const hasInlineGuard =
-    markerOptions.expectedMarker !== undefined || markerOptions.forbidAnyMarker === true
   let removalResult: RemoveWorktreeResult | undefined
   let completed = false
   let skipPurge = false
@@ -239,7 +232,10 @@ export async function finishRuntimeLocalWorktreeRemoval(
       )
     } catch (error) {
       // A refused identity check deleted nothing; recovery must not delete someone else's folder.
-      if (error instanceof CheckoutIdentityRefusal || native) {
+      if (
+        error instanceof CheckoutIdentityRefusal ||
+        usesNativeWindowsRemoval(canonicalPath, localOptions)
+      ) {
         throw error
       }
       let trashed = false
@@ -248,12 +244,11 @@ export async function finishRuntimeLocalWorktreeRemoval(
         return recordWorktreeTrashPath(args.target.id, trashPath)
       }
       const checkReplacedAfterTrash = () =>
-        trashed
-          ? isCheckoutRegisteredOrUnknown(
-              { repoPath: repo.path, worktreePath: canonicalPath },
-              { ...localOptions, signal: checkoutDeleteSignal }
-            )
-          : Promise.resolve(false)
+        trashed &&
+        isCheckoutRegisteredOrUnknown(
+          { repoPath: repo.path, worktreePath: canonicalPath },
+          { ...localOptions, signal: checkoutDeleteSignal }
+        )
       const recovered = await recoverPartialLocalWorktreeRemoval({
         error,
         force: args.force,
@@ -266,7 +261,9 @@ export async function finishRuntimeLocalWorktreeRemoval(
         signal: checkoutDeleteSignal,
         onTrashed,
         ...markerOptions,
-        ...(!hasInlineGuard && beforeCheckoutDelete
+        ...(markerOptions.expectedMarker === undefined &&
+        markerOptions.forbidAnyMarker !== true &&
+        beforeCheckoutDelete
           ? { beforeLeftoverDelete: beforeCheckoutDelete }
           : {})
       })
@@ -310,6 +307,8 @@ export async function finishRuntimeLocalWorktreeRemoval(
         // the Codex pretrust deletion inside it) has finished.
         await args.finishRemoval(removalResult, true, refreshed.head)
       }
+    } else if (removalResult?.preservedBranch) {
+      args.rememberPreservedBranch(removalResult, refreshed.head)
     }
     return { result: removalResult ?? {}, notifyRemoved: !skipPurge }
   } finally {
