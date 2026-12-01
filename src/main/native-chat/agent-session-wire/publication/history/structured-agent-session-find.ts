@@ -24,6 +24,7 @@ type FindSnapshot = {
 
 const completed = new Map<string, FindSnapshot>()
 let expiration: ReturnType<typeof setTimeout> | undefined
+const MAX_CACHED_SCANS = 16
 const MAX_DOCUMENT_BYTES = 32 * 1024 * 1024
 /** Finite pass budget so sustained concurrent writes cannot monopolize the Find permit. */
 const MAX_DELTA_CATCHUP_PASSES = 3
@@ -39,7 +40,7 @@ function retainScan(snapshot: FindSnapshot): void {
   for (const kept of completed.values()) {
     retained += kept.index.retainedBytes
   }
-  while (completed.size > 3 || retained > 48 * 1024 * 1024) {
+  while (completed.size > MAX_CACHED_SCANS || retained > 48 * 1024 * 1024) {
     const oldest = completed.keys().next().value!
     retained -= completed.get(oldest)!.index.retainedBytes
     completed.delete(oldest)

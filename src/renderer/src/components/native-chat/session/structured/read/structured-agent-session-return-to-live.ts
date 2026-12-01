@@ -4,6 +4,8 @@ import {
   type AgentSessionHistoryResult
 } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionState } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { mergeItems } from '../../../../../../../shared/agent-session/view/structured-agent-session-history-state'
+import { mergeSubmissions } from '../../../../../../../shared/agent-session/view/structured-agent-session-item-retention'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 
@@ -40,18 +42,22 @@ function mergeForwardCatchUpPage(
   base: AgentSessionHistoryPage,
   catchUp: AgentSessionHistoryPage
 ): AgentSessionHistoryPage {
-  const removed = new Set(catchUp.removedItemIds)
-  const byId = new Map(
-    base.items.filter((item) => !removed.has(item.itemId)).map((item) => [item.itemId, item])
-  )
-  for (const item of catchUp.items) {
-    byId.set(item.itemId, item)
-  }
+  const items = mergeItems(base.items, catchUp.items, catchUp.removedItemIds)
+  const submissions = mergeSubmissions(base.submissions, catchUp.submissions, items)
+  const rosterById =
+    base.subagentRoster || catchUp.subagentRoster
+      ? new Map(
+          [...(base.subagentRoster ?? []), ...(catchUp.subagentRoster ?? [])].map((entry) => [
+            entry.itemId,
+            entry
+          ])
+        )
+      : undefined
   const nextCursor = catchUp.window.nextCursor
   return {
     ...base,
-    items: [...byId.values()],
-    submissions: [...base.submissions, ...catchUp.submissions],
+    items,
+    submissions,
     window: {
       ...base.window,
       newest: catchUp.window.newest ?? base.window.newest,
@@ -60,9 +66,7 @@ function mergeForwardCatchUpPage(
     // Never advance liveCursor past the consumed window boundary while more forward pages remain.
     liveCursor: catchUp.hasNewer ? nextCursor : (catchUp.liveCursor ?? nextCursor),
     hasNewer: catchUp.hasNewer,
-    ...(catchUp.subagentRoster
-      ? { subagentRoster: [...(base.subagentRoster ?? []), ...catchUp.subagentRoster] }
-      : {}),
+    ...(rosterById ? { subagentRoster: [...rosterById.values()] } : {}),
     ...(!catchUp.hasNewer && catchUp.latestTurn !== undefined
       ? { latestTurn: catchUp.latestTurn }
       : {}),

@@ -473,3 +473,85 @@ it('supersedes a hanging pre-reconnect returnToLive immediately when a new conne
   expect(owner.getState().hasNewer).toBe(false)
   expect(owner.getState().cursor).toEqual({ epoch: 'epoch', sequence: 500 })
 })
+
+it('cancels an in-flight returnToLive when newer historical navigation starts and retries automatically after stale tail', async () => {
+  vi.useFakeTimers()
+  try {
+    const owner = structuredOwner(200)
+    owner.apply({ type: 'history-window', page: structuredPage(1, 40, true) })
+    const delayedTail = Promise.withResolvers<{ ok: true; page: AgentSessionHistoryPage }>()
+    callStructured.mockReturnValueOnce(delayedTail.promise)
+
+    const hydrate = createStructuredAgentSessionReadHydrate({
+      target: { kind: 'local' },
+      sessionId: 'session',
+      getState: owner.getState,
+      apply: owner.apply,
+      setProviderSession: () => {}
+    })
+    hydrate.returnToLive(() => false)
+    // User selects another historical Find window before the tail RPC finishes.
+    hydrate.cancelReturnToLive()
+    owner.apply({ type: 'history-window', page: structuredPage(41, 80, true) })
+    delayedTail.resolve({
+      ok: true,
+      page: {
+        ...structuredPage(301, 500, false),
+        liveCursor: { epoch: 'epoch', sequence: 500 }
+      }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(owner.getState().hasNewer).toBe(true)
+    expect(owner.getState().items[0]?.itemId).toBe('item-41')
+
+    // Stale tail followed by quiet stream: one-shot retry timer finishes recovery with zero recurring wakeups.
+    owner.apply({
+      type: 'event',
+      event: {
+        type: 'batch',
+        sessionId: 'session',
+        batch: {
+          cursor: { epoch: 'epoch', sequence: 501 },
+          items: [structuredMessage(501)],
+          removedItemIds: [],
+          submissions: []
+        }
+      }
+    })
+    let calls = 0
+    callStructured.mockImplementation(async (_target, _method, request) => {
+      calls += 1
+      if (calls <= 6) {
+        // Initial tail + 4 forward catch-up + fresh tail all behind 501 -> returns stale.
+        return {
+          ok: true,
+          page: {
+            ...structuredPage(301, 500, false),
+            direction: request.direction,
+            window: {
+              oldest: { epoch: 'epoch', sequence: 301 },
+              newest: { epoch: 'epoch', sequence: 500 },
+              nextCursor: { epoch: 'epoch', sequence: 500 }
+            },
+            liveCursor: { epoch: 'epoch', sequence: 500 }
+          }
+        }
+      }
+      return {
+        ok: true,
+        page: {
+          ...structuredPage(302, 501, false),
+          liveCursor: { epoch: 'epoch', sequence: 501 }
+        }
+      }
+    })
+    hydrate.returnToLive(() => false)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(owner.getState().hasNewer).toBe(true)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(owner.getState().hasNewer).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})

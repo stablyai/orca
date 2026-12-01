@@ -67,7 +67,14 @@ export function NativeChatFindBar({
     isVisible,
     revealMatch,
     restoredQuery,
-    ...(host.mode === 'host' ? { target: host.target, extraTarget, revealEntry } : {})
+    ...(host.mode === 'host'
+      ? {
+          target: host.target,
+          extraTarget,
+          hostTotalMatches: host.pending ? undefined : host.totalMatches,
+          revealEntry
+        }
+      : {})
   })
   const hostCount = host.mode === 'host' ? host.totalMatches : 0
   const extraCount = host.mode === 'host' ? page.extraMatchCount : 0

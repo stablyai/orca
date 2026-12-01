@@ -15,7 +15,7 @@ import { NATIVE_CHAT_INITIAL_LIMIT } from '../../../viewport/history/native-chat
 import { OLDER_PAGE_ANCHOR_ATTEMPTS } from './structured-agent-session-older-page-read'
 import { catchUpReturnToLivePage } from './structured-agent-session-return-to-live'
 
-const RETURN_TO_LIVE_AUTO_RETRY_COOLDOWN_MS = 1_000
+const RETURN_TO_LIVE_RETRY_DELAYS_MS = [1_000, 2_000, 4_000] as const
 
 function countsTowardInitialHistory(item: AgentJournalRenderItem): boolean {
   return item.body.kind !== 'status' || !item.body.providerFrame
@@ -37,6 +37,14 @@ export function createStructuredAgentSessionReadHydrate({
   let activeReturnStop: (() => boolean) | null = null
   let returnGeneration = 0
   let autoRetryAfter = 0
+  let retryAttempt = 0
+  let retryTimer: ReturnType<typeof setTimeout> | null = null
+  const clearRetryTimer = (): void => {
+    if (retryTimer !== null) {
+      clearTimeout(retryTimer)
+      retryTimer = null
+    }
+  }
   const hydrate = async (shouldStop: () => boolean): Promise<void> => {
     if (!target) {
       return
@@ -115,7 +123,29 @@ export function createStructuredAgentSessionReadHydrate({
       restored = getState().items.filter(countsTowardInitialHistory).length
     }
   }
-  const restoreLiveTail = async (shouldStop: () => boolean): Promise<void> => {
+  const scheduleRetry = (shouldStop: () => boolean): void => {
+    clearRetryTimer()
+    if (
+      shouldStop() ||
+      !getState().hasNewer ||
+      retryAttempt >= RETURN_TO_LIVE_RETRY_DELAYS_MS.length
+    ) {
+      return
+    }
+    const delay = RETURN_TO_LIVE_RETRY_DELAYS_MS[retryAttempt]!
+    retryAttempt += 1
+    autoRetryAfter = Date.now() + delay
+    retryTimer = setTimeout(() => {
+      retryTimer = null
+      if (!shouldStop() && getState().hasNewer) {
+        returnToLive(shouldStop)
+      }
+    }, delay)
+  }
+  const restoreLiveTail = async (
+    shouldStop: () => boolean,
+    outerStop: () => boolean
+  ): Promise<void> => {
     if (shouldStop() || !target) {
       return
     }
@@ -131,6 +161,8 @@ export function createStructuredAgentSessionReadHydrate({
       setProviderSession(result.providerSession)
       if (!result.ok) {
         autoRetryAfter = 0
+        retryAttempt = 0
+        clearRetryTimer()
         apply({
           type: 'event',
           event: {
@@ -152,6 +184,8 @@ export function createStructuredAgentSessionReadHydrate({
       })
       if (caughtUp.status === 'reset') {
         autoRetryAfter = 0
+        retryAttempt = 0
+        clearRetryTimer()
         apply({
           type: 'event',
           event: {
@@ -166,15 +200,17 @@ export function createStructuredAgentSessionReadHydrate({
       }
       if (caughtUp.status === 'ready') {
         autoRetryAfter = 0
+        retryAttempt = 0
+        clearRetryTimer()
         apply({ type: 'return-to-live', page: caughtUp.page })
         return
       }
-      if (caughtUp.status === 'stale') {
-        autoRetryAfter = Date.now() + RETURN_TO_LIVE_AUTO_RETRY_COOLDOWN_MS
+      if (caughtUp.status === 'stale' && !shouldStop()) {
+        scheduleRetry(outerStop)
       }
     } catch {
       if (!shouldStop()) {
-        autoRetryAfter = Date.now() + RETURN_TO_LIVE_AUTO_RETRY_COOLDOWN_MS
+        scheduleRetry(outerStop)
       }
     }
   }
@@ -188,10 +224,15 @@ export function createStructuredAgentSessionReadHydrate({
     if (options?.automatic && Date.now() < autoRetryAfter) {
       return
     }
+    if (!options?.automatic) {
+      clearRetryTimer()
+      retryAttempt = 0
+      autoRetryAfter = 0
+    }
     const id = ++returnGeneration
     const stopped = () => shouldStop() || id !== returnGeneration
     activeReturnStop = stopped
-    void restoreLiveTail(stopped).finally(() => {
+    void restoreLiveTail(stopped, shouldStop).finally(() => {
       if (id === returnGeneration) {
         activeReturnStop = null
       }
@@ -203,6 +244,13 @@ export function createStructuredAgentSessionReadHydrate({
       if (getState().hasNewer) {
         returnToLive(shouldStop, immediate ? undefined : { automatic: true })
       }
+    },
+    cancelReturnToLive(): void {
+      returnGeneration += 1
+      activeReturnStop = null
+      autoRetryAfter = 0
+      retryAttempt = 0
+      clearRetryTimer()
     }
   })
 }

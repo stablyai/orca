@@ -103,7 +103,11 @@ export function NativeChatAssistantMessageRow({
         enablePreview={runtimeContext !== undefined}
       />
       {shownWords ? (
-        <div className="contents" data-native-chat-find-text={!isSystem ? 'true' : undefined}>
+        <div
+          className="contents"
+          data-native-chat-find-text={!isSystem ? 'true' : undefined}
+          data-native-chat-find-streaming={!isSystem && streaming ? 'true' : undefined}
+        >
           <NativeChatPacedMarkdown
             rowKey={message.id}
             savedRevision={message.journalRevision}

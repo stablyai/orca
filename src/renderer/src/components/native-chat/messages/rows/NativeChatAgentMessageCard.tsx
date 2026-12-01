@@ -210,13 +210,15 @@ export function NativeChatAgentMessageCard({
               structured={textAttachmentContent !== undefined}
               runtimeContext={runtimeContext}
               renderText={() => (
-                <NativeChatMarkdown
-                  rowKey={message.id}
-                  content={text}
-                  variant="document"
-                  className="text-sm"
-                  renderCodeBlock={NativeChatCodeBlock}
-                />
+                <div className="contents" data-native-chat-find-text="true">
+                  <NativeChatMarkdown
+                    rowKey={message.id}
+                    content={text}
+                    variant="document"
+                    className="text-sm"
+                    renderCodeBlock={NativeChatCodeBlock}
+                  />
+                </div>
               )}
             />
             {merged.map((earlier) => (

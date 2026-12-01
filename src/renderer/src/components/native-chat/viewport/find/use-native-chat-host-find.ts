@@ -90,6 +90,7 @@ export function useNativeChatHostFind({
     match: NativeChatFindPosition
   } | null>('find-host-active', null)
   const navigationRef = useRef(0)
+  const localNavigationRef = useRef(0)
   const shownRef = useRef(shown)
   useLayoutEffect(() => {
     shownRef.current = shown
@@ -125,6 +126,7 @@ export function useNativeChatHostFind({
     }
     const controller = new AbortController()
     const { query: submitted, start, offset, index } = request
+    const localNavAtStart = localNavigationRef.current
     void run(
       {
         query: submitted,
@@ -142,13 +144,18 @@ export function useNativeChatHostFind({
           return
         }
         if ('error' in outcome) {
-          // Transient superseded scans during active streaming keep host mode and refresh on the next revision.
-          if (outcome.error !== 'superseded') {
+          // A superseded first search with no shown result falls back to DOM Find so pending never wedges.
+          if (outcome.error !== 'superseded' || shownRef.current?.query !== submitted) {
             setFailedQuery(submitted)
           }
           return
         }
         setFailedQuery(null)
+        // A local step superseded this background refresh; keep the newer selection and re-anchor on next refresh.
+        if (request.restoreOnly && localNavigationRef.current !== localNavAtStart) {
+          seenRevisionRef.current = null
+          return
+        }
         setShown({
           query: submitted,
           result: outcome,
@@ -207,6 +214,7 @@ export function useNativeChatHostFind({
     const navigationId = navigationRef.current
     const local = stepNativeChatFindLocally(current.result, current.activeIndex, delta)
     if (local) {
+      localNavigationRef.current += 1
       setShown({ ...current, ...local, navigationId, restoreOnly: false })
       return
     }
@@ -232,6 +240,7 @@ export function useNativeChatHostFind({
         normalized >= candidate.startIndex && normalized < candidate.startIndex + candidate.count
     )
     if (entry) {
+      localNavigationRef.current += 1
       setShown({
         ...current,
         activeIndex: normalized,

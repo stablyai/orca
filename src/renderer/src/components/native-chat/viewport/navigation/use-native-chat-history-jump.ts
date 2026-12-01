@@ -144,7 +144,7 @@ export function useNativeChatHistoryJump({
           budget.pages -= 1
         }
         const result = await committedRef.current.loadEarlier(
-          target.kind === 'item' && pages === 0
+          (target.kind === 'item' || target.kind === 'rail') && pages === 0
             ? { entryId: target.id, returnToLive: true, signal }
             : undefined
         )

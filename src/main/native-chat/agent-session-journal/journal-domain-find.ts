@@ -115,12 +115,14 @@ export function readJournalFindPageInScope(
     request.afterPosition && request.afterPosition.sequence >= floor
       ? request.afterPosition
       : undefined
+  const ceiling = request.revision.sequence
   const headers = afterPosition
     ? db
         .prepare(`SELECT item_id, ordinal, sequence, sequence_index
           FROM journal_items item INDEXED BY journal_items_visible_position
           WHERE session_id=? AND epoch=? AND hidden=0
             AND (sequence, sequence_index, ordinal) > (?, ?, ?)
+            AND sequence<=?
             AND ${SEARCHABLE_VISIBLE}
           ORDER BY sequence, sequence_index, ordinal LIMIT ?`)
         .all(
@@ -128,16 +130,17 @@ export function readJournalFindPageInScope(
           afterPosition.sequence,
           afterPosition.sequenceIndex,
           afterPosition.ordinal,
+          ceiling,
           PAGE_SIZE + 1
         )
     : db
         .prepare(`SELECT item_id, ordinal, sequence, sequence_index
           FROM journal_items item INDEXED BY journal_items_visible_position
           WHERE session_id=? AND epoch=? AND hidden=0
-            AND sequence>=?
+            AND sequence>=? AND sequence<=?
             AND ${SEARCHABLE_VISIBLE}
           ORDER BY sequence, sequence_index, ordinal LIMIT ?`)
-        .all(...prefix, floor, PAGE_SIZE + 1)
+        .all(...prefix, floor, ceiling, PAGE_SIZE + 1)
   const chosen = headers.slice(0, PAGE_SIZE)
   const next = headers.length > PAGE_SIZE ? Number(chosen.at(-1)!.ordinal) : null
   const page = findPage(scope, request.query, chosen, next, floor)

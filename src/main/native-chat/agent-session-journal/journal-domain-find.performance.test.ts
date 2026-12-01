@@ -9,6 +9,11 @@ import { JournalReaderAdmission } from './journal-sql-reader-admission'
 import { journalSqlReads } from './journal-sql-reads'
 import { readJournalSqlPoint } from './journal-sql-point-read'
 import type { JournalSqlPointRead } from './journal-sql-point-read'
+import {
+  countNativeChatFindText,
+  foldNativeChatFindQuery,
+  setNativeChatFindParseObserver
+} from '../../../shared/native-chat/find/native-chat-find-text'
 
 it('updates a written search from the journal changes at N and 10N, including an older revision', async () => {
   for (const size of [100, 1000]) {
@@ -489,4 +494,154 @@ it('bounds delta refresh under continuous writes at N and 10N, admits successors
   }
   // Exact 10x linear work scaling under continuous writes from N=256 to 10N=2560.
   expect(eventPagesBySize).toEqual([12, 120])
+})
+
+it('retains four active searches without cold-scan thrashing across round-robin refreshes at N and 10N', async () => {
+  for (const size of [100, 1000]) {
+    const db = new Database(':memory:')
+    const epoch = 'epoch'
+    const contextEpoch = journalContextEpoch(epoch, 2)
+    try {
+      migrateJournalDomainSchema(db)
+      const sessionIds = ['a', 'b', 'c', 'd'].map((key) => `multi-${key}-${size}`)
+      const coldCalls = new Map<string, number>()
+      const readsBySession = new Map<string, Parameters<typeof findInStructuredAgentSession>[0]>()
+
+      for (const sessionId of sessionIds) {
+        db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence,context_boundary)
+            VALUES(?,'workspace',?,0,1,2)`).run(sessionId, epoch)
+        db.exec('BEGIN')
+        for (let i = 0; i < size; i++) {
+          applyJournalDomainItem(
+            db,
+            { sessionId, epoch },
+            {
+              kind: 'item',
+              identity: { provider: 'orca', clientMessageId: `m-${i}` },
+              body: {
+                kind: 'message',
+                role: 'assistant',
+                blocks: [{ type: 'text', text: i === 0 ? 'initial needle' : 'plain reply' }]
+              },
+              options: { turnScope: { kind: 'thread' }, fence: 1 }
+            },
+            1_900_000_000_000
+          )
+        }
+        db.exec('COMMIT')
+        coldCalls.set(sessionId, 0)
+        readsBySession.set(sessionId, {
+          cursor: async () => ({
+            epoch: contextEpoch,
+            sequence: Number(
+              db
+                .prepare('SELECT last_sequence FROM journal_chat_state WHERE session_id=?')
+                .get(sessionId)!.last_sequence
+            )
+          }),
+          findPage: async (input) => {
+            if (!input.changes && !input.changedIds) {
+              coldCalls.set(sessionId, (coldCalls.get(sessionId) ?? 0) + 1)
+            }
+            return readJournalFindPage(db, sessionId, { kind: 'find-page', ...input })
+          }
+        })
+        expect(
+          await findInStructuredAgentSession(readsBySession.get(sessionId)!, sessionId, {
+            query: 'needle'
+          })
+        ).toMatchObject({ totalMatches: 1 })
+      }
+
+      // Reset cold-scan counters; two round-robin update cycles across all 4 sessions must stay incremental.
+      for (const sessionId of sessionIds) {
+        coldCalls.set(sessionId, 0)
+      }
+      for (let cycle = 1; cycle <= 2; cycle++) {
+        for (const sessionId of sessionIds) {
+          db.exec('BEGIN')
+          applyJournalDomainItem(
+            db,
+            { sessionId, epoch },
+            {
+              kind: 'item',
+              identity: { provider: 'orca', clientMessageId: `added-${cycle}` },
+              body: {
+                kind: 'message',
+                role: 'assistant',
+                blocks: [{ type: 'text', text: 'added needle' }]
+              },
+              options: { turnScope: { kind: 'thread' }, fence: 1 }
+            },
+            1_900_000_000_000
+          )
+          db.exec('COMMIT')
+          expect(
+            await findInStructuredAgentSession(readsBySession.get(sessionId)!, sessionId, {
+              query: 'needle'
+            })
+          ).toMatchObject({ totalMatches: 1 + cycle })
+        }
+      }
+      for (const sessionId of sessionIds) {
+        expect(coldCalls.get(sessionId)).toBe(0)
+      }
+    } finally {
+      db.close()
+    }
+  }
+})
+
+it('reuses stable parsed blocks linearly across append-only growing replies at N and 10N and invalidates on prefix rewrite', () => {
+  const folded = foldNativeChatFindQuery('needle')
+  const parsedBytesByRevisions: number[] = []
+  try {
+    for (const revisions of [100, 1000]) {
+      let parsedBytes = 0
+      setNativeChatFindParseObserver((bytes) => {
+        parsedBytes += bytes
+      })
+      const chunks: string[] = []
+      for (let i = 0; i < revisions; i++) {
+        const suffix =
+          i === 0
+            ? 'needle $\\alpha$ <br> start'
+            : i % 10 === 0
+              ? `section ${i} with $\\beta$ and <b>bold</b>`
+              : `paragraph ${i} ${'x'.repeat(256)}`
+        chunks.push(suffix)
+        const count = countNativeChatFindText(
+          {
+            id: `grow-${revisions}`,
+            role: 'assistant',
+            source: 'transcript',
+            timestamp: 1,
+            blocks: [{ type: 'text', text: chunks.join('\n\n') }]
+          },
+          folded
+        )
+        expect(count).toBe(1)
+      }
+      parsedBytesByRevisions.push(parsedBytes)
+
+      // Control: rewriting an earlier paragraph invalidates that block and updates the count.
+      chunks[0] = 'needle rewritten needle'
+      const rewrittenCount = countNativeChatFindText(
+        {
+          id: `grow-${revisions}`,
+          role: 'assistant',
+          source: 'transcript',
+          timestamp: 1,
+          blocks: [{ type: 'text', text: chunks.join('\n\n') }]
+        },
+        folded
+      )
+      expect(rewrittenCount).toBe(2)
+    }
+  } finally {
+    setNativeChatFindParseObserver(null)
+  }
+  // Linear ~10x scaling (not quadratic ~99x).
+  const ratio = parsedBytesByRevisions[1]! / parsedBytesByRevisions[0]!
+  expect(ratio).toBeLessThan(15)
 })

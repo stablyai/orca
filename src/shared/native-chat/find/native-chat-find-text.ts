@@ -17,8 +17,30 @@ import {
 import { remarkUnknownHtmlAsText } from '../../comment-markdown-unknown-html-as-text'
 import { remarkChatMath } from '../../markdown/chat-markdown-math'
 import { buildLocaleLowercaseIndex } from '../../locale-lowercase-index'
+import { botMentionLabel, botMentionTokens } from '../../bots/bot-mention-context'
+import { BoundedMap } from '../../collections/bounded-map'
 
 const MATH_CLASS_NAMES = new Set(['language-math', 'math-inline', 'math-display'])
+const LINK_REF_DEF = /^[ \t]{0,3}\[[^\]]+\]:/m
+const FENCE_LINE = /^[ \t]{0,3}(`{3,}|~{3,})/
+const HTML_OPEN_TAG = /<([a-z][a-z0-9-]*)\b[^>]*>/gi
+const HTML_CLOSE_TAG = /<\/([a-z][a-z0-9-]*)\s*>/gi
+const VOID_HTML_TAGS = new Set([
+  'area',
+  'base',
+  'br',
+  'col',
+  'embed',
+  'hr',
+  'img',
+  'input',
+  'link',
+  'meta',
+  'param',
+  'source',
+  'track',
+  'wbr'
+])
 
 const markdownParser = unified()
   .use(remarkParse)
@@ -29,6 +51,21 @@ const htmlParser = markdownParser()
   .use(remarkRehype, { allowDangerousHtml: true })
   .use(rehypeRaw)
   .use(rehypeSanitize, commentMarkdownSanitizeSchema)
+
+/** Reuses parsed segments for unchanged completed markdown blocks across streaming revisions. */
+const parsedBlockCache = new BoundedMap<string, readonly string[]>({
+  maxEntries: 2048,
+  maxBytes: 4 * 1024 * 1024,
+  sizeOf: (segments, key) =>
+    128 + 2 * (key.length + segments.reduce((sum, segment) => sum + segment.length, 0))
+})
+
+let parseBytesObserver: ((bytes: number) => void) | null = null
+
+/** Test-only hook for asserting incremental parsed-byte bounds across streaming revisions. */
+export function setNativeChatFindParseObserver(observer: ((bytes: number) => void) | null): void {
+  parseBytesObserver = observer
+}
 
 /** Find reads people's and the agent's words; tools, reasoning and notices stay out, as in the bar. */
 export function nativeChatFindSourceText(message: NativeChatMessage): string | null {
@@ -59,13 +96,45 @@ function isRenderedMathNode(node: Nodes | HtmlNodes, inLink: boolean): boolean {
   return false
 }
 
-function collectSegments(node: Nodes | HtmlNodes, segments: string[], inLink = false): void {
+function botMentionTextFor(node: Nodes | HtmlNodes, source: string): string | null {
+  const { start, end } = node.position ?? {}
+  if (start?.offset === undefined || end?.offset === undefined) {
+    return null
+  }
+  const isBotLink =
+    (node.type === 'link' && node.url.startsWith('bot:')) ||
+    (node.type === 'element' &&
+      node.tagName === 'a' &&
+      typeof node.properties?.href === 'string' &&
+      node.properties.href.startsWith('bot:'))
+  if (!isBotLink) {
+    return null
+  }
+  const [token] = botMentionTokens(source.slice(start.offset, end.offset))
+  return token ? botMentionLabel(token) : null
+}
+
+function collectSegments(
+  node: Nodes | HtmlNodes,
+  source: string,
+  segments: string[],
+  inLink = false
+): void {
   if (
     node.type === 'html' ||
     node.type === 'comment' ||
     node.type === 'raw' ||
     isRenderedMathNode(node, inLink)
   ) {
+    return
+  }
+  const mention = botMentionTextFor(node, source)
+  if (mention !== null) {
+    segments.push(mention)
+    return
+  }
+  if (node.type === 'inlineMath' && inLink) {
+    segments.push(String(node.data?.mathSource ?? node.value))
     return
   }
   if ('value' in node && typeof node.value === 'string') {
@@ -75,16 +144,117 @@ function collectSegments(node: Nodes | HtmlNodes, segments: string[], inLink = f
   if ('children' in node) {
     const childInLink = inLink || node.type === 'link'
     for (const child of node.children) {
-      collectSegments(child, segments, childInLink)
+      collectSegments(child, source, segments, childInLink)
     }
   }
 }
 
+function hasBalancedHtml(text: string): boolean {
+  if (!text.includes('<')) {
+    return true
+  }
+  let depth = 0
+  for (const match of text.matchAll(HTML_OPEN_TAG)) {
+    const tag = match[1]!.toLowerCase()
+    if (!VOID_HTML_TAGS.has(tag) && !match[0].endsWith('/>')) {
+      depth += 1
+    }
+  }
+  for (const _match of text.matchAll(HTML_CLOSE_TAG)) {
+    depth -= 1
+  }
+  return depth === 0
+}
+
+/** Splits source into independently parseable top-level blocks at blank lines outside open fences, math, or HTML. */
+function splitStableMarkdownBlocks(source: string): string[] {
+  if (!source.includes('\n\n') || LINK_REF_DEF.test(source)) {
+    return [source]
+  }
+  const blocks: string[] = []
+  const lines = source.split('\n')
+  let fenceChar: '`' | '~' | null = null
+  let fenceLen = 0
+  let inDollarMath = false
+  let inBracketMath = false
+  let current: string[] = []
+  let currentText = ''
+
+  const flush = (): void => {
+    if (current.length > 0) {
+      blocks.push(current.join('\n'))
+      current = []
+      currentText = ''
+    }
+  }
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!
+    const trimmed = line.trim()
+    if (
+      fenceChar === null &&
+      !inDollarMath &&
+      !inBracketMath &&
+      trimmed === '' &&
+      current.length > 0
+    ) {
+      currentText = current.join('\n')
+      if (hasBalancedHtml(currentText)) {
+        flush()
+        continue
+      }
+    }
+    current.push(line)
+    const fence = FENCE_LINE.exec(line)
+    if (fence) {
+      const marker = fence[1]!
+      if (fenceChar === null && !inDollarMath && !inBracketMath) {
+        fenceChar = marker[0] as '`' | '~'
+        fenceLen = marker.length
+      } else if (fenceChar === marker[0] && marker.length >= fenceLen && trimmed === marker) {
+        fenceChar = null
+        fenceLen = 0
+      }
+      continue
+    }
+    if (fenceChar !== null) {
+      continue
+    }
+    if (trimmed === '$$') {
+      inDollarMath = !inDollarMath
+    } else if (trimmed.startsWith('\\[') && !trimmed.includes('\\]')) {
+      inBracketMath = true
+    } else if (inBracketMath && trimmed.includes('\\]')) {
+      inBracketMath = false
+    }
+  }
+  flush()
+  return blocks.length > 0 ? blocks : [source]
+}
+
+function parseBlockSegments(block: string): readonly string[] {
+  const cached = parsedBlockCache.get(block)
+  if (cached) {
+    return cached
+  }
+  parseBytesObserver?.(block.length)
+  const segments: string[] = []
+  const tree = markdownParser.parse(block)
+  collectSegments(block.includes('<') ? htmlParser.runSync(tree, block) : tree, block, segments)
+  parsedBlockCache.set(block, segments)
+  return segments
+}
+
 /** The text runs a message draws, as find can match them: one per rendered text node. */
 export function nativeChatFindSegments(source: string): string[] {
+  const blocks = splitStableMarkdownBlocks(source)
+  if (blocks.length === 1) {
+    return [...parseBlockSegments(blocks[0]!)]
+  }
   const segments: string[] = []
-  const tree = markdownParser.parse(source)
-  collectSegments(source.includes('<') ? htmlParser.runSync(tree, source) : tree, segments)
+  for (const block of blocks) {
+    segments.push(...parseBlockSegments(block))
+  }
   return segments
 }
 
@@ -109,13 +279,13 @@ export function foldNativeChatFindQuery(query: string): string {
   return buildLocaleLowercaseIndex(query).text
 }
 
-/** Every drawn text run is a literal slice of the source unless an entity or escape rewrote it, so
- *  a source without the query and without either needs no parse. */
+/** Every drawn text run is a literal slice of the source unless an entity, escape, or bot mention rewrote it. */
 export function nativeChatFindSourceMayMatch(source: string, foldedQuery: string): boolean {
   return (
     buildLocaleLowercaseIndex(source).text.includes(foldedQuery) ||
     source.includes('&') ||
-    source.includes('\\')
+    source.includes('\\') ||
+    source.includes('](bot:')
   )
 }
 

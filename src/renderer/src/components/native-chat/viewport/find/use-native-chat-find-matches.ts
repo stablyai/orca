@@ -14,7 +14,11 @@ import {
 } from './native-chat-find-match-position'
 import type { NativeChatFindTarget } from './use-native-chat-host-find'
 import { useNativeChatFindJump } from './use-native-chat-find-jump'
-import { isNativeChatFindMessageRange } from './native-chat-find-target'
+import {
+  isNativeChatFindExtraRange,
+  type NativeChatFindExtraTarget
+} from './native-chat-find-target'
+export type { NativeChatFindExtraTarget }
 import {
   isNativeChatFindTextGrowth,
   nativeChatFindVisibleTextScope,
@@ -27,17 +31,9 @@ const chatFindHighlights = createDomTextSearchHighlights({
   match: 'native-chat-find-match',
   active: 'native-chat-find-active-match'
 })
-
 const TRANSCRIPT_COLUMN_SELECTOR = '[data-native-chat-transcript-column]'
 const TRANSCRIPT_SCROLL_SELECTOR = '[data-native-chat-scroll]'
-/** Streamed text with no match in it grows every frame; re-searching it this often is plenty. */
 const TEXT_GROWTH_SEARCH_DELAY_MS = 120
-
-export type NativeChatFindExtraTarget = {
-  index: number
-  navigationId: number
-  restoreOnly?: boolean
-}
 
 export type NativeChatFindMatches = {
   matchCount: number
@@ -57,6 +53,7 @@ export function useNativeChatFindMatches({
   restoredQuery = null,
   target,
   extraTarget,
+  hostTotalMatches,
   revealEntry
 }: {
   rootRef: React.RefObject<HTMLDivElement | null>
@@ -71,6 +68,8 @@ export function useNativeChatFindMatches({
   target?: NativeChatFindTarget | null
   /** Active visible extra match (expanded tool or reasoning row) when host Find is active. */
   extraTarget?: NativeChatFindExtraTarget | null
+  /** Saved host match count; when 0, unsaved streaming prose remains findable via extraMatches. */
+  hostTotalMatches?: number
   revealEntry?: (entryId: string, sequence?: number) => (() => void) | null
 }): NativeChatFindMatches {
   const [instance] = useState<DomTextSearchInstance>(() => ({}))
@@ -136,10 +135,10 @@ export function useNativeChatFindMatches({
     },
     [activate, revealMatch, showTarget]
   )
-  const hostSelection = useRef({ target, extraTarget, showHostOrExtra })
+  const hostSelection = useRef({ target, extraTarget, hostTotalMatches, showHostOrExtra })
   useLayoutEffect(() => {
-    hostSelection.current = { target, extraTarget, showHostOrExtra }
-  }, [extraTarget, showHostOrExtra, target])
+    hostSelection.current = { target, extraTarget, hostTotalMatches, showHostOrExtra }
+  }, [extraTarget, hostTotalMatches, showHostOrExtra, target])
   useEffect(() => {
     if (isVisible && target !== undefined && searchedQueryRef.current === query) {
       showHostOrExtra(
@@ -165,18 +164,20 @@ export function useNativeChatFindMatches({
       : []
     const geometry = scroller ? nativeChatFindGeometry(scroller) : null
     const matches = geometry ? found.filter((match) => !geometry.clippedAway(match)) : found
+    const includeUnsavedStreaming = hostSelection.current.hostTotalMatches === 0
     const extraMatches =
       hostSelection.current.target !== undefined
-        ? matches.filter((match) => !isNativeChatFindMessageRange(match))
+        ? matches.filter((match) => isNativeChatFindExtraRange(match, includeUnsavedStreaming))
         : []
     foundRef.current = found
     const newQuery = searchedQueryRef.current !== query
+    if (newQuery) {
+      revealedExtraRef.current = -1
+    }
     searchedQueryRef.current = query
     matchesRef.current = matches
     extraMatchesRef.current = extraMatches
-    matchNodesRef.current = new Set(
-      matches.flatMap((match) => [match.startContainer, match.endContainer])
-    )
+    matchNodesRef.current = new Set(matches.flatMap((m) => [m.startContainer, m.endContainer]))
     chatFindHighlights.setMatches(instance, matches)
     setMatchCount(matches.length)
     setExtraMatchCount(extraMatches.length)
@@ -212,6 +213,8 @@ export function useNativeChatFindMatches({
     }
   }, [activate, barRef, instance, keptRef, query, revealMatch, rootRef])
 
+  const hostMode = target !== undefined
+  const hostZeroMatches = hostTotalMatches === 0
   useEffect(() => {
     const root = rootRef.current
     if (!isVisible || !root) {
@@ -223,7 +226,7 @@ export function useNativeChatFindMatches({
     }
     let frame: number | null = null
     let timer: ReturnType<typeof setTimeout> | null = null
-    const runSearch = (): void => {
+    const cancelScheduled = (): void => {
       if (frame !== null) {
         cancelAnimationFrame(frame)
         frame = null
@@ -232,6 +235,9 @@ export function useNativeChatFindMatches({
         clearTimeout(timer)
         timer = null
       }
+    }
+    const runSearch = (): void => {
+      cancelScheduled()
       search()
     }
     let column = root.querySelector(TRANSCRIPT_COLUMN_SELECTOR)
@@ -284,14 +290,9 @@ export function useNativeChatFindMatches({
     return () => {
       observer.disconnect()
       root.removeEventListener('animationend', onAnimationEnd)
-      if (frame !== null) {
-        cancelAnimationFrame(frame)
-      }
-      if (timer !== null) {
-        clearTimeout(timer)
-      }
+      cancelScheduled()
     }
-  }, [isVisible, query, rootRef, search])
+  }, [hostMode, hostZeroMatches, isVisible, query, rootRef, search])
 
   useEffect(() => () => chatFindHighlights.clear(instance), [instance])
 

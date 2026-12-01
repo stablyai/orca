@@ -126,15 +126,13 @@ export function NativeChatUserMessageRow({
         <NativeChatConnectorNoAccessNote messageId={message.id} asker={message.asker} />
       ) : null}
       {from ? (
-        <div className="contents" data-native-chat-find-text="true">
-          <NativeChatAgentMessageCard
-            message={message}
-            from={from}
-            textAttachmentContent={structuredAttachments ? markdown : undefined}
-            runtimeContext={runtimeContext}
-            onRefolded={onRefolded}
-          />
-        </div>
+        <NativeChatAgentMessageCard
+          message={message}
+          from={from}
+          textAttachmentContent={structuredAttachments ? markdown : undefined}
+          runtimeContext={runtimeContext}
+          onRefolded={onRefolded}
+        />
       ) : (
         <NativeChatUserBubble>
           {markdown ? (

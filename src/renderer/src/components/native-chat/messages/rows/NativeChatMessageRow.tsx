@@ -300,14 +300,12 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
         data-native-chat-message-id={message.id}
         data-native-chat-find-entry={message.id}
       >
-        <div className="contents" data-native-chat-find-text="true">
-          <NativeChatAgentMessageCard
-            message={message}
-            from={message.from}
-            runtimeContext={runtimeContext}
-            onRefolded={returnToView}
-          />
-        </div>
+        <NativeChatAgentMessageCard
+          message={message}
+          from={message.from}
+          runtimeContext={runtimeContext}
+          onRefolded={returnToView}
+        />
       </div>
     )
   }

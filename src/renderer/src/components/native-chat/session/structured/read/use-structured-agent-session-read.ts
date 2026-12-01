@@ -44,19 +44,17 @@ export function useStructuredAgentSessionRead(args: {
     nativeChatShowsPromptSuggestions(state.settings)
   )
 
-  const wantsReplyText = showsReplyText && !snapshot.state.hasNewer
-
   useEffect(() => {
     if (isVisible) {
       return owner.activate({
         getState: useAppStore.getState,
-        showsReplyText: wantsReplyText,
+        showsReplyText,
         subscribeRetryNow: (retry) =>
           environmentId ? subscribeRuntimeHostContactRegained(environmentId, retry) : () => {}
       })
     }
     return undefined
-  }, [isVisible, owner, environmentId, showsPromptSuggestions, wantsReplyText])
+  }, [isVisible, owner, environmentId, showsPromptSuggestions, showsReplyText])
   useEffect(() => {
     const observedCursor = snapshot.state.cursor
     if (!isViewed) {

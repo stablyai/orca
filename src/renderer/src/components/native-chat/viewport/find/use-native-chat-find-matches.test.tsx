@@ -309,3 +309,55 @@ it('aligns visible KaTeX math with extra matches while excluding raw TeX syntax 
   expect(latest!.matchCount).toBe(0)
   expect(latest!.extraMatchCount).toBe(0)
 })
+
+it('searches rendered bot mentions and activates the first DOM match when host Find falls back to DOM mode', () => {
+  const mentionMessage = {
+    id: 'm1',
+    role: 'user' as const,
+    source: 'transcript' as const,
+    timestamp: 1,
+    blocks: [{ type: 'text' as const, text: 'Ask [Bot: Helper](bot:helper-id) now' }]
+  }
+  expect(countNativeChatFindText(mentionMessage, foldNativeChatFindQuery('@Helper'))).toBe(1)
+
+  let latest: NativeChatFindMatches | null = null
+  function FallbackTranscript({ target }: { target: NativeChatFindTarget | null | undefined }) {
+    const rootRef = useRef<HTMLDivElement>(null)
+    const barRef = useRef<HTMLElement>(null)
+    const find = useNativeChatFindMatches({
+      rootRef,
+      barRef,
+      query: 'needle',
+      isVisible: true,
+      revealMatch: () => {},
+      target
+    })
+    useLayoutEffect(() => {
+      latest = find
+    })
+    return (
+      <div ref={rootRef}>
+        <div data-native-chat-transcript-column="">
+          <div data-native-chat-find-entry="m1">
+            <div data-native-chat-find-text="true">needle one needle two</div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+  const view = render(
+    <NativeChatViewTabContext value={TAB}>
+      <FallbackTranscript target={null} />
+    </NativeChatViewTabContext>
+  )
+  expect(latest!.matchCount).toBe(2)
+  expect(latest!.activeIndex).toBe(-1)
+  // Falling back from host mode (target: null) to DOM mode (target: undefined) activates match 0.
+  view.rerender(
+    <NativeChatViewTabContext value={TAB}>
+      <FallbackTranscript target={undefined} />
+    </NativeChatViewTabContext>
+  )
+  expect(latest!.matchCount).toBe(2)
+  expect(latest!.activeIndex).toBe(0)
+})

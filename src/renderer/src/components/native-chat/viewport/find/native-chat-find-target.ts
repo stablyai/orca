@@ -3,7 +3,14 @@ import type { NativeChatFindPosition } from '../../../../../../shared/native-cha
 const FIND_ENTRY_ATTRIBUTE = 'data-native-chat-find-entry'
 const FIND_TEXT_SELECTOR = '[data-native-chat-find-text]'
 const FIND_MATH_SELECTOR = '[data-math-source]'
+const FIND_STREAMING_SELECTOR = '[data-native-chat-find-streaming="true"]'
 const TRANSCRIPT_SCROLL_SELECTOR = '[data-native-chat-scroll]'
+
+export type NativeChatFindExtraTarget = {
+  index: number
+  navigationId: number
+  restoreOnly?: boolean
+}
 
 /** Whether a DOM match sits inside host-searched message prose rather than an expanded tool, reasoning, or rendered math node. */
 export function isNativeChatFindMessageRange(range: Range): boolean {
@@ -12,6 +19,22 @@ export function isNativeChatFindMessageRange(range: Range): boolean {
   return (
     element?.closest(FIND_TEXT_SELECTOR) !== null && element?.closest(FIND_MATH_SELECTOR) === null
   )
+}
+
+/** Whether a DOM match belongs to merged extraMatches when host Find is active. */
+export function isNativeChatFindExtraRange(
+  range: Range,
+  includeUnsavedStreaming: boolean
+): boolean {
+  if (!isNativeChatFindMessageRange(range)) {
+    return true
+  }
+  if (!includeUnsavedStreaming) {
+    return false
+  }
+  const node = range.startContainer
+  const element = node instanceof Element ? node : node.parentElement
+  return element?.closest(FIND_STREAMING_SELECTOR) !== null
 }
 
 /** The message the reader is looking at: the first find row reaching into the transcript's view. */
