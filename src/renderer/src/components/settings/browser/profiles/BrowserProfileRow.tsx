@@ -227,6 +227,10 @@ export function BrowserProfileRow({
             variant="ghost"
             size="icon"
             className="size-7 text-muted-foreground hover:text-destructive"
+            aria-label={t(
+              'auto.components.settings.BrowserProfileRow.removeProfile',
+              'Remove profile'
+            )}
             onClick={async () => {
               const ok = await useAppStore.getState().deleteBrowserSessionProfile(profile.id)
               if (ok) {

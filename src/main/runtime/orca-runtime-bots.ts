@@ -1,4 +1,6 @@
 import type { BotSessionHooks } from '../bots/bot-turn-ended'
+import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
+import type { OrcaRuntimeService } from './orca-runtime'
 import { UNSET_BOT_SESSION_HOOKS } from '../bots/bot-session-hooks-unset'
 import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
 import { join } from 'node:path'
@@ -41,9 +43,17 @@ import { pairedBotRosterCache } from '../bots/paired-bot-rosters'
 import type { DispatchRowChange } from './orchestration/db/worker-status-notice'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
+import { readHostBotWorkspacePlace } from '../bots/bot-workspace-place'
+import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../shared/execution-host/execution-host'
+import type { BotWorkspacePlace } from '../../shared/bots/bot-spawned-agent-mute'
 import { backfillInstalledBotBackgroundChats } from '../bots/bot-background-chat-backfill'
 import { runtimeBotItems } from '../bots/runtime-bot-items'
 import { botItemOfReport } from '../bots/bot-item-report-fact'
+import { botItemOwnerOfMail } from '../bots/bot-item-owner-admission'
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
 
 export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands {
@@ -211,6 +221,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
 
   protected override structuredMailReportItem = botItemOfReport(this.botItems)
 
+  protected override structuredMailItemOwner = botItemOwnerOfMail(() => this.bots.list())
+
   abstract deleteAutomation(id: string): Promise<{ removed: boolean; id: string }>
   abstract updateAutomation(id: string, updates: { agentId: Bot['agent'] }): Promise<unknown>
 
@@ -247,6 +259,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
         lookAround: this.lookAround,
         requestTurnEnded: (sessionId, turnId, ended) =>
           this.botSessions.turnEnded(sessionId, turnId, ended),
+        turnReplied: (sessionId, turnId) => this.botSessions.turnReplied(sessionId, turnId),
         recentChats: (botId, sessionId) => this.botSessions.recentChats(botId, sessionId),
         unansweredQuestionNote: (sessionId, botId, clientMessageId) =>
           this.botSessions.unansweredQuestionNote(sessionId, botId, clientMessageId),
@@ -257,13 +270,30 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
       }),
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
-      onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message)
+      onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
+      // The read gate's group membership, so published command availability follows it.
+      sessionMembershipCurrent: (sessionId: string) =>
+        botGroupSessionMembershipCurrent(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService, its sole concrete subclass.
+          this as unknown as OrcaRuntimeService,
+          sessionId
+        )
     }
   }
 
   abstract onChatMessageAdmitted(message: AdmittedMessage): void
 
   abstract isWorkspaceNotificationMuted(workspaceId: string): boolean
+
+  readBotWorkspacePlace(
+    workspaceId: string,
+    executionHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
+  ): BotWorkspacePlace {
+    return readHostBotWorkspacePlace(this.store, workspaceId, executionHostId, () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService.
+      loadedBotGroupHomeFolderIds(this as unknown as OrcaRuntimeService)
+    )
+  }
 
   /** A chat's phone attention: muted by its workspace's filters or its bot's switches, with its group room. */
   protected botAttentionDeliveryDeps() {
@@ -276,6 +306,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
           scope,
           news
         ),
+      readBotWorkspacePlace: (scope: Muted[1]) =>
+        this.readBotWorkspacePlace(scope.workspaceId, scope.executionHostId),
       readBotGroupRoom: (sessionId: string) => this.botSessions.groupRoomOf(sessionId),
       repliesInSlack: (id: string) => !!this.store && sessionRepliesInSlack(this.store, id)
     }

@@ -214,6 +214,7 @@ export function useAgentMessageSenderName(
     customLabel: chat.tab?.customLabel,
     conversationName,
     snapshotName: sender.name,
-    tabLabel: chat.tab?.label
+    tabLabel: chat.tab?.label,
+    address: sender.party.address
   })
 }

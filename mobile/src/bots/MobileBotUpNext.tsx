@@ -8,6 +8,7 @@ import {
   type BotUpNext,
   type Suggestion
 } from '../../../src/shared/bots/bot-look-around'
+import { visibleWithOverflow } from '../../../src/shared/list-overflow'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import {
   LIST_LEADING_INSET,
@@ -100,8 +101,10 @@ export function MobileBotUpNext({
   const upNextStyles = useThemedStyles(upNextStylesSheet)
   const [expanded, setExpanded] = useState(false)
   const { state, items } = upNext
-  const shown = expanded ? items : items.slice(0, SUGGESTION_LIMITS.shown)
-  const hiddenCount = items.length - shown.length
+  const { visible: shown, hiddenCount } = visibleWithOverflow(
+    items,
+    expanded ? items.length : SUGGESTION_LIMITS.shown
+  )
   return (
     <View>
       <SectionHeader

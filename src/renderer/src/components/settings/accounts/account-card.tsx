@@ -1,6 +1,8 @@
+import { Check } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Badge } from '../../ui/badge'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 
 const TAG_VARIANTS = {
   active: 'accountTag',
@@ -41,6 +43,7 @@ export function AccountCard({
   active = false,
   attention,
   detail,
+  tooltip,
   actions,
   onSelect,
   selectDisabled = false
@@ -51,6 +54,8 @@ export function AccountCard({
   active?: boolean
   attention?: boolean | string
   detail?: React.ReactNode
+  /** Optional tooltip for the card's primary area (e.g. last signed-in time), reachable even when disabled. */
+  tooltip?: string
   actions?: React.ReactNode
   onSelect?: () => void
   selectDisabled?: boolean
@@ -58,11 +63,12 @@ export function AccountCard({
   const t = useTranslate()
   const body = (
     <>
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center gap-1.5">
         <span className="truncate text-sm font-medium">{title}</span>
         {tags}
         {active ? (
           <AccountCardTag tone="active">
+            <Check className="size-2.5 stroke-[2.5]" aria-hidden="true" />
             {t('auto.components.settings.AccountsPane.e74831fb6b', 'Active')}
           </AccountCardTag>
         ) : null}
@@ -82,10 +88,28 @@ export function AccountCard({
       ) : null}
     </>
   )
+  const primaryContent = onSelect ? (
+    <button
+      type="button"
+      onClick={() => {
+        if (selectDisabled) {
+          return
+        }
+        onSelect()
+      }}
+      aria-disabled={selectDisabled || undefined}
+      // The stretched hit area makes the card's padding pick the account too; aria-disabled keeps tooltip focus/hover reachable.
+      className="flex w-full min-w-0 flex-1 flex-col gap-0.5 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring after:absolute after:inset-0 after:rounded-md aria-disabled:cursor-default"
+    >
+      {body}
+    </button>
+  ) : (
+    <div className="flex w-full min-w-0 flex-1 flex-col gap-0.5">{body}</div>
+  )
   return (
     <div
       className={cn(
-        'relative rounded-md border px-3 py-2.5 transition-colors',
+        '@container relative rounded-md border px-3 py-2.5 transition-colors',
         attention
           ? 'border-destructive/50 bg-destructive/5'
           : active
@@ -93,22 +117,19 @@ export function AccountCard({
             : cn('border-border/70', onSelect && 'hover:border-border hover:bg-accent/8')
       )}
     >
-      <div className="flex w-full items-center justify-between gap-3 max-md:flex-col max-md:items-start">
-        {onSelect ? (
-          <button
-            type="button"
-            onClick={onSelect}
-            disabled={selectDisabled}
-            // The stretched hit area makes the card's padding pick the account too.
-            className="flex min-w-0 flex-1 flex-col gap-0.5 text-left max-md:w-full after:absolute after:inset-0 after:rounded-md disabled:cursor-default"
-          >
-            {body}
-          </button>
+      <div className="flex w-full min-w-0 items-center justify-between gap-2.5 @max-[420px]:flex-col @max-[420px]:items-start">
+        {tooltip ? (
+          <Tooltip>
+            <TooltipTrigger asChild>{primaryContent}</TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {tooltip}
+            </TooltipContent>
+          </Tooltip>
         ) : (
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5 max-md:w-full">{body}</div>
+          primaryContent
         )}
         {actions ? (
-          <div className="relative flex shrink-0 items-center justify-end gap-1 max-md:w-full max-md:flex-wrap">
+          <div className="relative flex shrink-0 items-center justify-end gap-0.5 @max-[420px]:w-full">
             {actions}
           </div>
         ) : null}
