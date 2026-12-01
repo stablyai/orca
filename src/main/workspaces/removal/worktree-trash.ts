@@ -34,7 +34,7 @@ export type SweepWorktreeTrashOptions = {
   signal?: AbortSignal
 }
 
-/** Delete legacy `.orca-worktree-trash/wt-*` entries from older releases; sibling `.orca-trash-*` folders are only deleted by startup recovery when durably recorded. */
+/** Delete legacy `.orca-worktree-trash/wt-*` entries from older releases; during startup, sibling `.orca-trash-*` folders are deleted only by recovery when durably recorded. */
 export async function sweepStaleWorktreeTrash(
   workspaceRoots: readonly string[],
   options: SweepWorktreeTrashOptions = {}

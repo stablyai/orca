@@ -556,17 +556,24 @@ it('keeps a failed rollback and rescue .orca-trash-* folder intact across restar
   expect(existsSync(join(trappedTrashPath!, 'replacement.txt'))).toBe(true)
   expect((await readWorktreeRemovalRecords(recordsDir))[0]?.trashPath).toBeUndefined()
 
-  try {
-    pendingWorktreeRemovals.clear()
-    failedWorktreeRemovals.clear()
-    await loadWorktreeRemovalRecords(recordsDir)
+  // Reset module state to simulate a fresh process where any process-local rollback set is lost.
+  vi.resetModules()
+  const [freshTrash, freshBackground, freshTable, freshInterrupted] = await Promise.all([
+    import('../../../workspaces/removal/worktree-trash'),
+    import('../../../workspaces/removal/worktree-background-removal'),
+    import('../../../workspaces/removal/worktree-removal-table'),
+    import('./runtime-interrupted-local-worktree-removal')
+  ])
 
-    const sweep = await sweepStaleWorktreeTrash([workspaceRoot])
+  try {
+    await freshBackground.loadWorktreeRemovalRecords(recordsDir)
+
+    const sweep = await freshTrash.sweepStaleWorktreeTrash([workspaceRoot])
     expect(sweep.removed).toBe(0)
     expect(existsSync(join(trappedTrashPath!, 'replacement.txt'))).toBe(true)
 
-    resumeInterruptedWorktreeRemovals((record) =>
-      interruptedLocalWorktreeRemovalJob(record, {
+    freshBackground.resumeInterruptedWorktreeRemovals((record) =>
+      freshInterrupted.interruptedLocalWorktreeRemovalJob(record, {
         store: testRuntimeStore(repoPath),
         acquireWatcherRemoval: async () => ({ finish: async () => {} }),
         closeWatchers: async () => {},
@@ -579,11 +586,11 @@ it('keeps a failed rollback and rescue .orca-trash-* folder intact across restar
         publish: () => {}
       })
     )
-    await waitForPendingWorktreeRemoval(worktreeId)?.catch(() => {})
+    await freshBackground.waitForPendingWorktreeRemoval(worktreeId)?.catch(() => {})
   } finally {
-    pendingWorktreeRemovals.clear()
-    failedWorktreeRemovals.clear()
-    await closeWorktreeRemovalRecords()
+    freshTable.pendingWorktreeRemovals.clear()
+    freshTable.failedWorktreeRemovals.clear()
+    await freshTable.closeWorktreeRemovalRecords()
   }
 
   expect(existsSync(join(trappedTrashPath!, 'replacement.txt'))).toBe(true)
