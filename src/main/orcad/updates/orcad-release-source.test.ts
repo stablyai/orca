@@ -6,7 +6,11 @@ import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { Writable } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
-import { downloadAndExtractOrcadRelease, streamAndHashDownload } from './orcad-release-archive'
+import {
+  assertTarListingSafe,
+  downloadAndExtractOrcadRelease,
+  streamAndHashDownload
+} from './orcad-release-archive'
 import {
   assertVerifiedReleaseUrl,
   fetchWithVerifiedRedirects,
@@ -349,5 +353,74 @@ describe('orcad-release-source', () => {
     ).rejects.toThrow(/stalled/i)
     expect(stalledSink.destroyed).toBe(true)
     expect(stalledSink.listenerCount('drain')).toBe(0)
+
+    // Truncated tar listings must be refused before extraction.
+    expect(() =>
+      assertTarListingSafe(
+        { code: 0, stdout: 'orca-server/VERSION\n', stderr: '', outputTruncated: true },
+        { code: 0, stdout: '-rw-r--r-- 0/0 10 orca-server/VERSION\n', stderr: '' }
+      )
+    ).toThrow(/exceeded inspection limits/i)
+
+    // Caller signal combined with timeoutMs still enforces timeoutMs when caller signal stays un-aborted.
+    const callerAbort = new AbortController()
+    await expect(
+      fetchWithVerifiedRedirects('https://example.invalid/manifest.json', {
+        allowLoopbackHttp: false,
+        signal: callerAbort.signal,
+        timeoutMs: 30,
+        fetcher: async (_input, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener(
+              'abort',
+              () => reject(new Error('combined-timeout-aborted')),
+              { once: true }
+            )
+          })
+      })
+    ).rejects.toThrow(/combined-timeout-aborted/)
+
+    // Non-signal-aware body stream is cancelled on inactivity timeout, and upstream body is cancelled on write failure.
+    let stalledCancelled = false
+    const ignoringBody = new ReadableStream<Uint8Array>({
+      pull() {
+        return new Promise<void>(() => undefined)
+      },
+      cancel() {
+        stalledCancelled = true
+      }
+    })
+    await expect(
+      streamAndHashDownload(new Response(ignoringBody), join(root, 'ignore-abort.tar.gz'), {
+        inactivityTimeoutMs: 30,
+        fileStream: new Writable({
+          write(_chunk, _enc, cb) {
+            cb()
+          }
+        })
+      })
+    ).rejects.toThrow(/stalled/i)
+    expect(stalledCancelled).toBe(true)
+
+    let failedBodyCancelled = false
+    const failingWriteBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1, 2, 3, 4]))
+      },
+      cancel() {
+        failedBodyCancelled = true
+      }
+    })
+    const diskFailSink = new Writable({
+      write(_chunk, _enc, cb) {
+        queueMicrotask(() => cb(new Error('EIO: disk write failed')))
+      }
+    })
+    await expect(
+      streamAndHashDownload(new Response(failingWriteBody), join(root, 'disk-fail.tar.gz'), {
+        fileStream: diskFailSink
+      })
+    ).rejects.toThrow(/EIO/)
+    expect(failedBodyCancelled).toBe(true)
   })
 })

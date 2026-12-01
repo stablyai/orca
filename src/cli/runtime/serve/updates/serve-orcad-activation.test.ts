@@ -627,6 +627,64 @@ describe('supervised headless orcad cutover and rollback', () => {
     expect(runCalls).toBe(1)
   })
 
+  it('resets crash-brake history on activated cutover and keeps it on rollback retry', async () => {
+    let triggerStop: (() => void) | null = null
+    let clearBrakeCalls = 0
+    let cutoverAttempt = 0
+    const priorBrake = {
+      schemaVersion: 1 as const,
+      build: 'test-build',
+      failures: [1_000, 2_000, 3_000, 4_000],
+      gaveUp: null
+    }
+    const exitCode = await superviseServeService({
+      executable: process.execPath,
+      appRoot: '/tmp/app',
+      userDataPath: '/tmp/profile',
+      force: false,
+      readInstallEvidence: async () => ({ kind: 'clear' }),
+      buildIdentity: () => 'test-build',
+      readBrake: () => priorBrake,
+      writeBrake: () => undefined,
+      clearBrake: () => {
+        clearBrakeCalls += 1
+      },
+      setTimer: (cb) => {
+        queueMicrotask(cb)
+        return () => undefined
+      },
+      onStopSignal: (listener) => {
+        triggerStop = listener
+        return () => undefined
+      },
+      log: () => undefined,
+      orcadUpdate: {
+        prepareStart: async () => 'ready',
+        handlePendingActivation: async () => {
+          cutoverAttempt += 1
+          if (cutoverAttempt === 1) {
+            return { kind: 'rolled-back' }
+          }
+          if (cutoverAttempt === 2) {
+            return {
+              kind: 'activated',
+              runChild: async () => {
+                triggerStop?.()
+                return 0
+              }
+            }
+          }
+          return { kind: 'none' }
+        }
+      },
+      runOnce: async () => 0
+    })
+    expect(exitCode).toBe(0)
+    expect(cutoverAttempt).toBe(2)
+    // Rollback (attempt 1) preserves brake history; activated cutover (attempt 2) clears it once.
+    expect(clearBrakeCalls).toBe(1)
+  })
+
   it('registers every runtime src/main import from serve/updates in CLI_MAIN_ENTRY_NAMES and asarUnpack', async () => {
     const repoRoot = resolve(__dirname, '../../../../..')
     const updatesDir = __dirname

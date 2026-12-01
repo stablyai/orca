@@ -42,25 +42,17 @@ export type ExtractedOrcadRelease = {
   bundledNodeExecutablePath: string
 }
 
-async function verifyTarArchiveSafety(archivePath: string): Promise<void> {
-  const [listResult, verboseResult] = await Promise.all([
-    runProcess({
-      program: 'tar',
-      args: ['-tzf', archivePath],
-      timeoutMs: TAR_TIMEOUT_MS,
-      maxOutputBytes: 4 * 1024 * 1024
-    }),
-    runProcess({
-      program: 'tar',
-      args: ['-tvzf', archivePath],
-      timeoutMs: TAR_TIMEOUT_MS,
-      maxOutputBytes: 8 * 1024 * 1024
-    })
-  ])
+export function assertTarListingSafe(
+  listResult: { code: number | null; stdout: string; stderr: string; outputTruncated?: boolean },
+  verboseResult: { code: number | null; stdout: string; stderr: string; outputTruncated?: boolean }
+): void {
   if (listResult.code !== 0 || verboseResult.code !== 0) {
     throw new Error(
       `Could not inspect release archive: ${listResult.stderr || verboseResult.stderr}`
     )
+  }
+  if (listResult.outputTruncated || verboseResult.outputTruncated) {
+    throw new Error('Refusing release archive whose tar listing exceeded inspection limits.')
   }
   for (const rawEntry of listResult.stdout.split(/\r?\n/u)) {
     const entry = rawEntry.trim()
@@ -85,6 +77,24 @@ async function verifyTarArchiveSafety(archivePath: string): Promise<void> {
       throw new Error(`Refusing non-regular entry in release archive: ${rawLine.slice(0, 80)}`)
     }
   }
+}
+
+async function verifyTarArchiveSafety(archivePath: string): Promise<void> {
+  const [listResult, verboseResult] = await Promise.all([
+    runProcess({
+      program: 'tar',
+      args: ['-tzf', archivePath],
+      timeoutMs: TAR_TIMEOUT_MS,
+      maxOutputBytes: 4 * 1024 * 1024
+    }),
+    runProcess({
+      program: 'tar',
+      args: ['-tvzf', archivePath],
+      timeoutMs: TAR_TIMEOUT_MS,
+      maxOutputBytes: 8 * 1024 * 1024
+    })
+  ])
+  assertTarListingSafe(listResult, verboseResult)
 }
 
 export async function downloadAndExtractOrcadRelease(options: {

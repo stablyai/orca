@@ -116,7 +116,7 @@ export function remoteNodeRuntimePresentCommand(
   const verified = quotePosixShell(joinRemotePath(host, runtimeDir, VERIFIED_MARKER))
   const ready = run
     ? `{ orca_rt_out=$(${executable} --version 2>&1); orca_rt_status=$?; ` +
-      `if [ "$orca_rt_out" = ${quotePosixShell(`v${expectedNodeVersion}`)} ]; then echo ${REMOTE_NODE_RUNTIME_READY}; ` +
+      `if [ "$orca_rt_status" -eq 0 ] && [ "$orca_rt_out" = ${quotePosixShell(`v${expectedNodeVersion}`)} ]; then echo ${REMOTE_NODE_RUNTIME_READY}; ` +
       `else echo ${REMOTE_NODE_RUNTIME_SELFTEST_FAILED}; echo "${REMOTE_NODE_RUNTIME_EXIT_PREFIX}$orca_rt_status"; ` +
       `printf '%s\\n' "$orca_rt_out" | head -c 4000; fi; }`
     : `echo ${REMOTE_NODE_RUNTIME_READY}`
@@ -171,7 +171,7 @@ export function promoteRemoteNodeRuntimeCommand(
     `chmod 755 ${stagedBinary}`,
     // Execution detects noexec/libc failures; exit 0 preserves loader diagnostics for classification.
     `{ orca_rt_out=$(${stagedBinary} --version 2>&1); orca_rt_status=$?; ` +
-      `[ "$orca_rt_out" = ${quotePosixShell(`v${expectedVersion}`)} ] || ` +
+      `[ "$orca_rt_status" -eq 0 ] && [ "$orca_rt_out" = ${quotePosixShell(`v${expectedVersion}`)} ] || ` +
       `{ echo ${REMOTE_NODE_RUNTIME_SELFTEST_FAILED}; echo "${REMOTE_NODE_RUNTIME_EXIT_PREFIX}$orca_rt_status"; ` +
       `printf '%s\\n' "$orca_rt_out" | head -c 4000; exit 0; }; }`,
     `mkdir -p ${binDir}`,

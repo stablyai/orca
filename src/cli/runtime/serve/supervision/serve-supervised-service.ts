@@ -27,8 +27,7 @@ import type { ServeBundlePark } from '../../../../shared/remote-runtime/serve-su
 import { createSupervisedParkWatch } from './serve-supervised-park-watch'
 import type { AppImageBuildState } from '../updates/serve-appimage-update'
 import {
-  resolveSupervisedOrcadCutoverOutcome,
-  waitForOrcadUpdateReady,
+  createSupervisedOrcadServiceHooks,
   type SupervisedOrcadUpdate
 } from '../updates/serve-orcad-update-controller'
 
@@ -127,14 +126,15 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
     options.buildIdentity ??
     ((executable: string) => serveBuildIdentity(executable, options.appRoot))
   const writeBrake = options.writeBrake ?? writeServeSupervisorBrake
-
-  // Mid-install missing executables must not reset the crash brake.
+  const resetBrake = (): void => {
+    ;(options.clearBrake ?? clearServeSupervisorBrake)(options.userDataPath)
+    record = null
+  }
   let record: ServeSupervisorBrake | null = (options.readBrake ?? readServeSupervisorBrake)(
     options.userDataPath
   )
   if (options.force) {
-    ;(options.clearBrake ?? clearServeSupervisorBrake)(options.userDataPath)
-    record = null
+    resetBrake()
   }
   const refuseGaveUp = (gaveUp: { reason: string }): number => {
     log(`[serve] Not starting: ${gaveUp.reason} ${SERVE_GAVE_UP_ADVICE}`)
@@ -203,12 +203,17 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
 
   let appImageUpdate = options.appImageUpdate ?? null
   let nextRunOnce: (() => Promise<number>) | null = null
+  const orcadHooks = options.orcadUpdate
+    ? createSupervisedOrcadServiceHooks(options.orcadUpdate, {
+        isStopped: () => stopped,
+        sleep,
+        log,
+        random,
+        onActivated: resetBrake
+      })
+    : null
   try {
-    const ready =
-      !options.orcadUpdate ||
-      (await waitForOrcadUpdateReady(options.orcadUpdate, () => stopped, sleep, log, random)) ===
-        'ready'
-    if (!ready || stopped) {
+    if ((orcadHooks && !(await orcadHooks.waitBootReady())) || stopped) {
       return 0
     }
     let standbyAttempt = 0
@@ -278,13 +283,8 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
         // Desktop update parks do not count against the crash brake.
         continue
       }
-      if (attempt.settled.status === 'fulfilled' && options.orcadUpdate) {
-        const outcome = await resolveSupervisedOrcadCutoverOutcome(
-          options.orcadUpdate,
-          attempt.settled.value,
-          () => stopped,
-          log
-        )
+      if (attempt.settled.status === 'fulfilled' && orcadHooks) {
+        const outcome = await orcadHooks.handleExit(attempt.settled.value)
         if (outcome === 'stop') {
           return 0
         }

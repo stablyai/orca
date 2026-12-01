@@ -11,7 +11,6 @@ import { daemonRuntimeDirFor } from '../../daemon/endpoint/publication/daemon-ru
 import { readOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record-store'
 import {
   assessOrcadLiveDaemonCrossing,
-  CURRENT_ORCAD_DAEMON_PROTOCOL,
   describeDaemonProtocols,
   type OrcadDaemonProtocolFacts
 } from '../../managed-server/activation/orcad-daemon-protocol-crossing'
@@ -38,13 +37,13 @@ export type StagedOrcadCandidate = {
   appVersion: string
   buildHash: string
   remoteDir: string
-  daemonProtocol: OrcadDaemonProtocolFacts
+  daemonProtocol: OrcadDaemonProtocolFacts | null
   liveDaemonProtocols?: readonly number[] | null
 }
 
 export async function assertOrcadTerminalRestartSafe(options: {
   targetVersion: string
-  candidateDaemonProtocol: OrcadDaemonProtocolFacts
+  candidateDaemonProtocol: OrcadDaemonProtocolFacts | null
   hostDaemonProtocols?: readonly number[] | null
   collectTerminalCensus?: () => Promise<OrcadTerminalCensus>
 }): Promise<void> {
@@ -63,8 +62,13 @@ export async function assertOrcadTerminalRestartSafe(options: {
     census.inProcessSessions === 0 &&
     Array.isArray(options.hostDaemonProtocols) &&
     options.hostDaemonProtocols.length === 0
-  if (noDaemonStarted) {
+  if (noDaemonStarted || census.liveSessions === 0) {
     return
+  }
+  if (!options.candidateDaemonProtocol) {
+    throw new Error(
+      `Cannot verify whether active terminal sessions would survive updating to ${options.targetVersion}. Retry once the terminal daemon is healthy or after closing active terminals.`
+    )
   }
   const crossing = assessOrcadLiveDaemonCrossing(
     census,
@@ -260,7 +264,7 @@ export async function stageAndPreflightOrcadRelease(options: {
         runtimeVersion: extracted.nodeVersion
       }
     })
-    const candidateDaemonProtocol = preflight.daemonProtocol ?? CURRENT_ORCAD_DAEMON_PROTOCOL
+    const candidateDaemonProtocol = preflight.daemonProtocol ?? null
     await assertOrcadTerminalRestartSafe({
       targetVersion: options.release.version,
       candidateDaemonProtocol,

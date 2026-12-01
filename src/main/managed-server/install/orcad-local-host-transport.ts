@@ -151,7 +151,11 @@ export function createLocalOrcadHostTransport(
       execOptions: SshExecOptions | undefined,
       closeStdin: boolean
     ): Promise<RemoteCommandChannel> => {
-      if (execOptions?.signal?.aborted || options.signal?.aborted) {
+      const activeSignal =
+        options.signal && execOptions?.signal
+          ? AbortSignal.any([options.signal, execOptions.signal])
+          : (options.signal ?? execOptions?.signal)
+      if (activeSignal?.aborted) {
         throw createSshOperationAbortError()
       }
       const child = spawn({
@@ -165,8 +169,8 @@ export function createLocalOrcadHostTransport(
         channel.close()
         channel.destroy(createSshOperationAbortError())
       }
-      options.signal?.addEventListener('abort', endOnAbort, { once: true })
-      channel.once('close', () => options.signal?.removeEventListener('abort', endOnAbort))
+      activeSignal?.addEventListener('abort', endOnAbort, { once: true })
+      channel.once('close', () => activeSignal?.removeEventListener('abort', endOnAbort))
       const spawnError = (error: Error): void => {
         channel.destroy(error)
       }

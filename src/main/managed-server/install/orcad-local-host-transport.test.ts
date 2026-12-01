@@ -163,8 +163,16 @@ describe('createLocalOrcadHostTransport', () => {
       try {
         process.kill(childPid, 0)
         return true
-      } catch {
-        return false
+      } catch (error) {
+        if (
+          typeof error === 'object' &&
+          error !== null &&
+          'code' in error &&
+          error.code === 'ESRCH'
+        ) {
+          return false
+        }
+        throw error
       }
     }
     await vi.waitFor(
@@ -173,5 +181,17 @@ describe('createLocalOrcadHostTransport', () => {
       },
       { timeout: 3_000 }
     )
+  })
+
+  it('cancels a running command when its per-command execOptions.signal aborts after spawn', async () => {
+    const transport = createLocalOrcadHostTransport()
+    const commandAbort = new AbortController()
+    const channel = await transport.exec('sleep 30', { signal: commandAbort.signal })
+    const closed = new Promise<void>((resolve) => {
+      channel.once('close', () => resolve())
+      channel.once('error', () => resolve())
+    })
+    commandAbort.abort()
+    await expect(closed).resolves.toBeUndefined()
   })
 })

@@ -88,7 +88,9 @@ export async function fetchWithVerifiedRedirects(
       ? options.signal
         ? AbortSignal.any([options.signal, hopController.signal])
         : hopController.signal
-      : (options.signal ?? AbortSignal.timeout(timeoutMs))
+      : options.signal
+        ? AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)])
+        : AbortSignal.timeout(timeoutMs)
     let response: Response
     try {
       response = await fetcher(current, {

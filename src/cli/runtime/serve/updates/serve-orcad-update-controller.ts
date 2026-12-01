@@ -35,12 +35,15 @@ export type SupervisedOrcadUpdate = {
 }
 
 export async function waitForOrcadUpdateReady(
-  orcadUpdate: SupervisedOrcadUpdate,
+  orcadUpdate: SupervisedOrcadUpdate | null | undefined,
   isStopped: () => boolean,
   sleep: (ms: number) => Promise<void>,
   log: (line: string) => void,
   random: () => number
 ): Promise<'ready' | 'stop'> {
+  if (!orcadUpdate) {
+    return 'ready'
+  }
   let pendingAttempt = 0
   while (!isStopped()) {
     const state = await orcadUpdate.prepareStart(isStopped)
@@ -65,6 +68,7 @@ export async function resolveSupervisedOrcadCutoverOutcome(
   exitCode: number,
   isStopped: () => boolean,
   log: (line: string) => void,
+  onActivated?: () => void,
   childPid: number | null = lastServeChildPid()
 ): Promise<'none' | 'stop' | 'retry' | (() => Promise<number>)> {
   const cutover = await orcadUpdate.handlePendingActivation(exitCode, isStopped, childPid)
@@ -78,7 +82,44 @@ export async function resolveSupervisedOrcadCutoverOutcome(
   if (cutover.kind === 'rolled-back') {
     return 'retry'
   }
-  return cutover.kind === 'activated' ? cutover.runChild : 'none'
+  if (cutover.kind === 'activated') {
+    onActivated?.()
+    return cutover.runChild
+  }
+  return 'none'
+}
+
+export function createSupervisedOrcadServiceHooks(
+  orcadUpdate: SupervisedOrcadUpdate,
+  hooks: {
+    isStopped: () => boolean
+    sleep: (ms: number) => Promise<void>
+    log: (line: string) => void
+    random: () => number
+    onActivated: () => void
+  }
+): {
+  waitBootReady: () => Promise<boolean>
+  handleExit: (exitCode: number) => Promise<'none' | 'stop' | 'retry' | (() => Promise<number>)>
+} {
+  return {
+    waitBootReady: async () =>
+      (await waitForOrcadUpdateReady(
+        orcadUpdate,
+        hooks.isStopped,
+        hooks.sleep,
+        hooks.log,
+        hooks.random
+      )) === 'ready',
+    handleExit: (exitCode) =>
+      resolveSupervisedOrcadCutoverOutcome(
+        orcadUpdate,
+        exitCode,
+        hooks.isStopped,
+        hooks.log,
+        hooks.onActivated
+      )
+  }
 }
 
 export function createSupervisedOrcadUpdate(options: {

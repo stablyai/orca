@@ -38,6 +38,7 @@ export async function streamAndHashDownload(
 
   const onStreamError = (error: Error): void => {
     streamError ??= error
+    abortController?.abort(error)
   }
   fileStream.on('error', onStreamError)
 
@@ -100,15 +101,23 @@ export async function streamAndHashDownload(
     })
 
   const reader = response.body.getReader()
+  const onReadAbort = (): void => {
+    void reader.cancel(abortError()).catch(() => undefined)
+  }
+  abortSignal?.addEventListener('abort', onReadAbort, { once: true })
+  if (abortSignal?.aborted) {
+    onReadAbort()
+  }
   try {
     resetStallTimer()
     for (;;) {
+      throwIfFailed()
       const { done, value: rawChunk } = await reader.read()
+      throwIfFailed()
       if (done) {
         break
       }
       resetStallTimer()
-      throwIfFailed()
       const chunk = Buffer.from(rawChunk)
       receivedBytes += chunk.byteLength
       if (receivedBytes > MAX_TARBALL_BYTES) {
@@ -146,11 +155,15 @@ export async function streamAndHashDownload(
       fileStream.end((error?: Error | null) => settle(error ?? streamError))
     })
   } catch (error) {
+    const failure = streamError ?? error
+    abortController?.abort(failure)
+    await reader.cancel(failure).catch(() => undefined)
     // Absorb any late async open/close error emitted after destroy.
     fileStream.on('error', () => undefined)
     fileStream.destroy()
-    throw streamError ?? error
+    throw failure
   } finally {
+    abortSignal?.removeEventListener('abort', onReadAbort)
     reader.releaseLock()
     if (stallTimer) {
       clearTimeout(stallTimer)

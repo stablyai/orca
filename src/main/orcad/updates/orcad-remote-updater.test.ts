@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readRemoteServerInstallFailure } from '../../../shared/remote-runtime/host-updates/remote-server-install-failure-probe'
 import { orcadUpdateNoticePath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { createOrcadRemoteUpdaterController } from './orcad-remote-updater'
-import { stageAndPreflightOrcadRelease } from './orcad-remote-updater-staging'
+import {
+  assertOrcadTerminalRestartSafe,
+  stageAndPreflightOrcadRelease
+} from './orcad-remote-updater-staging'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 
 const tempDirs: string[] = []
@@ -346,6 +349,36 @@ describe('createOrcadRemoteUpdaterController capability gating', () => {
     inProcessSessions = 1
     await expect(controller.adapter.install('rt-1')).rejects.toThrow(/inside the orcad process/)
     expect(shutdownCalls).toBe(0)
+
+    // Missing candidate daemon protocol must block when live daemon terminals exist, but allow when none are open.
+    await expect(
+      assertOrcadTerminalRestartSafe({
+        targetVersion: '1.4.200',
+        candidateDaemonProtocol: null,
+        hostDaemonProtocols: [67],
+        collectTerminalCensus: async () => ({
+          liveSessions: 2,
+          startedSinceActivation: 0,
+          daemonProtocolVersion: 67,
+          daemonProtocolVersions: [67],
+          inProcessSessions: 0
+        })
+      })
+    ).rejects.toThrow(/Cannot verify whether active terminal sessions would survive/)
+    await expect(
+      assertOrcadTerminalRestartSafe({
+        targetVersion: '1.4.200',
+        candidateDaemonProtocol: null,
+        hostDaemonProtocols: [67],
+        collectTerminalCensus: async () => ({
+          liveSessions: 0,
+          startedSinceActivation: 0,
+          daemonProtocolVersion: 67,
+          daemonProtocolVersions: [67],
+          inProcessSessions: 0
+        })
+      })
+    ).resolves.toBeUndefined()
 
     // Once the in-process terminal closes, retrying install() succeeds without re-downloading.
     inProcessSessions = 0
