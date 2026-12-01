@@ -27,14 +27,16 @@ export type DedicatedBotClassification = {
   isBotWorkspace: boolean
   isBotWorker: boolean
   dedicatedBotAutomationFinished: boolean
+  dedicatedBotAutomationActive: boolean
   crossHost: boolean
   automationId?: string
 }
 
-const NOT_BOT: DedicatedBotClassification = {
+export const NOT_BOT_CLASSIFICATION: DedicatedBotClassification = {
   isBotWorkspace: false,
   isBotWorker: false,
   dedicatedBotAutomationFinished: false,
+  dedicatedBotAutomationActive: false,
   crossHost: false
 }
 
@@ -207,7 +209,7 @@ export function classifyDedicatedBotWorktree(args: {
     summary.workspaceKind === 'folder-workspace' ||
     isHandedOverOrManuallyPlaced(summary, workspaceLineageByChildKey)
   ) {
-    return NOT_BOT
+    return NOT_BOT_CLASSIFICATION
   }
   const provenance = readLocalWorktreeMeta(store, summary.worktreeId)?.automationProvenance
   const crossHost = Boolean(
@@ -220,9 +222,8 @@ export function classifyDedicatedBotWorktree(args: {
   if (provenance?.kind === 'created-by-automation') {
     if (provenance.origin === 'client' || crossHost) {
       return {
+        ...NOT_BOT_CLASSIFICATION,
         isBotWorkspace: true,
-        isBotWorker: false,
-        dedicatedBotAutomationFinished: false,
         crossHost: true,
         automationId: provenance.automationId
       }
@@ -235,6 +236,7 @@ export function classifyDedicatedBotWorktree(args: {
         isBotWorkspace: true,
         isBotWorker: false,
         dedicatedBotAutomationFinished: finished,
+        dedicatedBotAutomationActive: !finished,
         crossHost: false,
         automationId: provenance.automationId
       }
@@ -251,9 +253,9 @@ export function classifyDedicatedBotWorktree(args: {
     crossHost && orchestration.crossHostWorkerWorktrees.has(summary.worktreeId)
   const botOwnedWorker = createdByLocalBotWorker || createdByRemoteBotWorker
   return {
+    ...NOT_BOT_CLASSIFICATION,
     isBotWorkspace: botOwnedWorker,
     isBotWorker: botOwnedWorker,
-    dedicatedBotAutomationFinished: false,
     crossHost
   }
 }

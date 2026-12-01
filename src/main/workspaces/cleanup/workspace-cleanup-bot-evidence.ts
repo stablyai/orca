@@ -25,6 +25,7 @@ import { readOrchestrationBotCleanupSnapshot } from './workspace-cleanup-bot-orc
 import {
   classifyDedicatedBotWorktree,
   isClosedPRCacheStaleNow,
+  NOT_BOT_CLASSIFICATION,
   readLocalWorktreeMeta,
   wasUnnestedDuringScan,
   type DedicatedBotClassification
@@ -55,7 +56,8 @@ export type WorkspaceCleanupBotIndex = {
     merge: WorkspaceCleanupMergeEvidence | undefined,
     localFolderKey: string | null,
     folderSiblings: readonly string[],
-    hasHostBlocker?: boolean
+    hasHostBlocker?: boolean,
+    hasEnabledGeneralRule?: boolean
   ) => Promise<{
     isBotWorkspace: boolean
     reasons: WorkspaceCleanupReason[]
@@ -72,14 +74,8 @@ const EMPTY_BOT_INDEX: WorkspaceCleanupBotIndex = {
   evaluate: async () => ({ isBotWorkspace: false, reasons: [], blockers: [] })
 }
 
-const NON_BOT_CLASSIFICATION: DedicatedBotClassification = {
-  isBotWorkspace: false,
-  isBotWorker: false,
-  dedicatedBotAutomationFinished: false,
-  crossHost: false
-}
 const FAIL_CLOSED_BOT_CLASSIFICATION: DedicatedBotClassification = {
-  ...NON_BOT_CLASSIFICATION,
+  ...NOT_BOT_CLASSIFICATION,
   isBotWorkspace: true
 }
 
@@ -138,7 +134,7 @@ export async function collectWorkspaceCleanupBotIndex(args: {
   const classifiedById = new Map(
     summaries.map((summary) => {
       if (wasUnnestedDuringScan(summary.worktreeId, preScanLineage, workspaceLineageByChildKey)) {
-        return [summary.worktreeId, NON_BOT_CLASSIFICATION]
+        return [summary.worktreeId, NOT_BOT_CLASSIFICATION]
       }
       const classified = classifyDedicatedBotWorktree({
         summary,
@@ -253,19 +249,31 @@ export async function collectWorkspaceCleanupBotIndex(args: {
     },
     releasedBotWorkers: () => buildReleasedBotWorkersMap(orchestration, classifiedById),
     automationRuns: () => automationRunsById,
-    evaluate: async (summary, merge, localFolderKey, folderSiblings, hasHostBlocker = false) => {
+    evaluate: async (
+      summary,
+      merge,
+      localFolderKey,
+      folderSiblings,
+      hasHostBlocker = false,
+      hasEnabledGeneralRule = false
+    ) => {
       const classified = classifiedById.get(summary.worktreeId)
-      if (!classified?.isBotWorkspace || isInsideSharedFolder(localFolderKey, folderSiblings)) {
+      if (!classified?.isBotWorkspace) {
         return { isBotWorkspace: false, reasons: [], blockers: [] }
       }
+      const inSharedFolder = isInsideSharedFolder(localFolderKey, folderSiblings)
       const blockers = preGitBlockers(summary, classified, merge)
-      // Skip cold session reads for pinned or already-held worktrees since they are unconditionally kept.
+      // Skip cold session reads for pinned, host-blocked, already-held, or non-qualifying worktrees.
       if (
         !summary.isPinned &&
+        !hasHostBlocker &&
         blockers.length === 0 &&
+        (hasEnabledGeneralRule || (!inSharedFolder && isWorkSettled(summary, classified))) &&
         (await hasUsageLimitWaitForWorktree({
           summary,
           dispatchSessions: orchestration.sessionsByWorktree.get(summary.worktreeId),
+          runtimeStore: store,
+          repo: repos.get(summary.repoId),
           signal
         }))
       ) {
@@ -280,6 +288,9 @@ export async function collectWorkspaceCleanupBotIndex(args: {
         )
       ) {
         return { isBotWorkspace: false, reasons: [], blockers: [] }
+      }
+      if (inSharedFolder) {
+        return { isBotWorkspace: true, reasons: [], blockers: [...new Set(blockers)] }
       }
       const workerHeld = orchestration.workerHeld.has(summary.worktreeId)
       const dedicatedBotWorkerReleased =
@@ -302,11 +313,7 @@ export async function collectWorkspaceCleanupBotIndex(args: {
       ) {
         reasons.push('bot-workspace')
       }
-      return {
-        isBotWorkspace: true,
-        reasons,
-        blockers: [...new Set(blockers)]
-      }
+      return { isBotWorkspace: true, reasons, blockers: [...new Set(blockers)] }
     }
   }
 }

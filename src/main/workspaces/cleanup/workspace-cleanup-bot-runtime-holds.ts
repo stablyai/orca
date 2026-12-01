@@ -1,7 +1,11 @@
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import type { Repo } from '../../../shared/repository/repo-types'
 import type {
   WorkspaceCleanupBlocker,
   WorkspaceCleanupMergeEvidence
@@ -9,8 +13,10 @@ import type {
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { AgentSessionConversationKeys } from '../../runtime/agent-session/records/agent-session-conversation-key-index'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { WorkerCreatedWorktree } from '../../runtime/orchestration/db/worker-dispatch/worker-created-worktrees'
+import { getLocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
 import { collectBotItemHoldBlockers, type BotItemHoldIndex } from './workspace-cleanup-bot-holds'
 import { expandOrchestrationDispatchChain } from './workspace-cleanup-bot-orchestration-reports'
 import type { OrchestrationBotCleanupSnapshot } from './workspace-cleanup-bot-orchestration-snapshot'
@@ -20,6 +26,13 @@ import {
 } from './workspace-cleanup-bot-provenance'
 
 const MAX_LINEAGE_DEPTH = 32
+
+/** Module-level key index matching local git-worktree chats across native and any WSL distro in O(1). */
+const localWorktreeSessionKeys: AgentSessionConversationKeys = ({ location }) =>
+  normalizeExecutionHostId(location.executionHostId) === LOCAL_EXECUTION_HOST_ID &&
+  location.workspaceKind === 'git-worktree'
+    ? [location.workspaceId]
+    : []
 
 /** Worktree IDs targeted by enabled `existing`-mode recurring automations that still need the checkout. */
 export function buildRecurringAutomationTargetSet(store: RuntimeStore): Set<string> {
@@ -37,10 +50,12 @@ export function buildRecurringAutomationTargetSet(store: RuntimeStore): Set<stri
   return targets
 }
 
-/** Checks both published status and cold saved journals across current and prior worktree IDs; fails closed when chat host is absent. */
+/** Checks both published status and cold saved journals across current/prior worktree IDs and WSL distros; fails closed when chat host is absent. */
 export async function hasUsageLimitWaitForWorktree(args: {
   summary: RuntimeWorktreePsSummary
   dispatchSessions: ReadonlySet<string> | undefined
+  runtimeStore?: RuntimeStore
+  repo?: Repo
   signal?: AbortSignal
 }): Promise<boolean> {
   if (args.signal?.aborted) {
@@ -61,28 +76,49 @@ export async function hasUsageLimitWaitForWorktree(args: {
     sessionIds.add(id)
   }
   const store = host.deps?.store
-  if (store?.listWorkspaceSessions) {
-    const wslDistro = parseWslUncPath(args.summary.path)?.distro ?? null
-    const lookupIds = new Set<string>([
-      args.summary.worktreeId,
-      ...(args.summary.priorWorktreeIds ?? [])
-    ])
+  const lookupIds = new Set<string>([
+    args.summary.worktreeId,
+    ...(args.summary.priorWorktreeIds ?? [])
+  ])
+  if (store?.conversationsKeyedBy) {
     for (const workspaceId of lookupIds) {
-      const listed = store.listWorkspaceSessions({
-        executionHostId: LOCAL_EXECUTION_HOST_ID,
-        wslDistro,
-        workspaceId,
-        workspaceKind: 'git-worktree'
-      })
-      if (listed.hasUnreadable) {
-        return true
+      for (const conv of store.conversationsKeyedBy(localWorktreeSessionKeys, workspaceId)) {
+        if (store.isSessionUnreadable?.(conv.sessionId)) {
+          return true
+        }
+        sessionIds.add(conv.sessionId)
       }
-      for (const id of listed.sessionIds) {
-        sessionIds.add(id)
+    }
+  } else if (store?.listWorkspaceSessions) {
+    const distros = new Set<string | null>([parseWslUncPath(args.summary.path)?.distro ?? null])
+    if (args.runtimeStore && args.repo) {
+      const repoWslDistro = getLocalProjectWorktreeGitOptions(
+        args.runtimeStore,
+        args.repo
+      ).wslDistro
+      if (repoWslDistro) {
+        distros.add(repoWslDistro)
+      }
+    }
+    for (const workspaceId of lookupIds) {
+      for (const wslDistro of distros) {
+        const listed = store.listWorkspaceSessions({
+          executionHostId: LOCAL_EXECUTION_HOST_ID,
+          wslDistro,
+          workspaceId,
+          workspaceKind: 'git-worktree'
+        })
+        if (listed.hasUnreadable) {
+          return true
+        }
+        for (const id of listed.sessionIds) {
+          sessionIds.add(id)
+        }
       }
     }
   }
-  const readCold = host.usageLimitContinue?.readColdState ?? host.readUsageLimitContinue
+  const readCold = host.usageLimitContinue?.readColdState
+  const fallbackRead = host.readUsageLimitContinue
   for (const sessionId of sessionIds) {
     if (args.signal?.aborted) {
       return true
@@ -92,13 +128,15 @@ export async function hasUsageLimitWaitForWorktree(args: {
     if (summary?.usageLimitContinue?.state === 'scheduled') {
       return true
     }
-    if (summary?.usageLimitContinue === undefined && readCold) {
+    if (summary?.usageLimitContinue === undefined && (readCold || fallbackRead)) {
       try {
-        const persisted = await readCold(sessionId)
+        const persisted = readCold
+          ? await readCold(sessionId, { signal: args.signal })
+          : await fallbackRead!(sessionId)
         if (args.signal?.aborted) {
           return true
         }
-        if (persisted?.state === 'scheduled') {
+        if (persisted === 'unmigrated' || persisted?.state === 'scheduled') {
           return true
         }
       } catch {
@@ -151,8 +189,8 @@ export function collectNonPRBotBlockers(args: {
   if (args.recurringTargetWorktreeIds.has(summary.worktreeId)) {
     blockers.push('recurring-automation-target')
   }
-  // Retained, active, or paused bot workers block every cleanup rule (including general merged rules).
-  if (orchestration.workerHeld.has(summary.worktreeId)) {
+  // Retained/active/paused bot workers and unfinished bot automations block every cleanup rule (including general merged).
+  if (orchestration.workerHeld.has(summary.worktreeId) || classified.dedicatedBotAutomationActive) {
     blockers.push('live-agent')
   }
   const dispatchIds = orchestration.dispatchesByWorktree.get(summary.worktreeId) ?? new Set()

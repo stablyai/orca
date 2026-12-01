@@ -4,6 +4,7 @@ import type { StructuredAgentSessionHost } from '../host/structured-agent-sessio
 import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
 import {
   readSavedUsageLimitCut,
+  readSavedUsageLimitCutWithoutConversion,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import { isUsageLimitChatOpen } from './structured-agent-session-usage-limit-disposition'
@@ -19,6 +20,8 @@ export function start(
     sessions: context.sessions,
     readLoadedCut: delivery.readUsageLimitCut,
     readSavedCut: (id) => readSavedUsageLimitCut(context.deps.journalDatabase, id),
+    readSavedCutWithoutConversion: (id, options) =>
+      readSavedUsageLimitCutWithoutConversion(context.deps.journalDatabase, id, options),
     serialize: context.serialize,
     send: (params) => host.send({ callerKey: 'trusted-local:usage-limit-continue' }, params),
     publish: delivery.publishStatus,

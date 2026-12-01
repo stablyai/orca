@@ -5,6 +5,11 @@ export type UsageLimitCutReads = {
   sessions: ReadonlyMap<string, unknown>
   /** Reads an unopened chat's saved cut; history-sized, so the sweep budgets it. */
   readSavedCut: (id: string) => Promise<HostUsageLimitCut | null>
+  /** Non-converting, cancellable cold cut read for background cleanup holds. */
+  readSavedCutWithoutConversion?: (
+    id: string,
+    options?: { signal?: AbortSignal }
+  ) => Promise<HostUsageLimitCut | null | 'unmigrated'>
   readLoadedCut: (id: string) => Promise<HostUsageLimitCut | null>
 }
 
@@ -37,6 +42,33 @@ export class UsageLimitColdCuts {
   async read(id: string, cold = false): Promise<HostUsageLimitCut | null> {
     const cut = await this.readJournal(id, cold)
     return cut && this.deps.switchReset(id, cut)
+  }
+
+  /** Cleanup-safe cold read: never promotes legacy conversion and honors AbortSignal. */
+  async readWithoutConversion(
+    id: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<HostUsageLimitCut | null | 'unmigrated'> {
+    if (options?.signal?.aborted) {
+      return 'unmigrated'
+    }
+    if (this.deps.sessions.has(id)) {
+      this.cuts.delete(id)
+      const loaded = await this.deps.readLoadedCut(id)
+      return loaded && this.deps.switchReset(id, loaded)
+    }
+    if (this.cuts.has(id)) {
+      const cached = this.cuts.get(id) ?? null
+      return cached && this.deps.switchReset(id, cached)
+    }
+    if (!this.deps.readSavedCutWithoutConversion) {
+      return 'unmigrated'
+    }
+    const saved = await this.deps.readSavedCutWithoutConversion(id, options)
+    if (saved === 'unmigrated') {
+      return 'unmigrated'
+    }
+    return saved && this.deps.switchReset(id, saved)
   }
 
   /** The sweep reads the journal's own cut: it attributes the chat before a switch can stand in. */

@@ -19,6 +19,7 @@ import {
   buildWorkspaceCleanupRef,
   dirtyEditorWorktreeIds,
   inputWithoutGit,
+  mapWithBoundedConcurrency,
   mergeWorkspaceCleanupBotEvidence,
   needsGitEvidence,
   withHostBlockers
@@ -258,34 +259,34 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         })
       : null
   const scanned = new Set(gitTargets)
-  const botResults = await Promise.all(
-    summaries.map(async (summary) => {
-      const candidate = candidates.get(summary.worktreeId)
-      const baseInput: WorkspaceCleanupEvaluationInput = candidate
-        ? candidate
-        : scanned.has(summary.worktreeId)
-          ? { ...inputWithoutGit(summary), blockers: ['git-status-error'] }
-          : inputWithoutGit(summary)
-      const folderSiblings = membership.siblingsOf(summary)
-      const localFolderKey = membership.localFolderKeyOf(summary)
-      const activeBot =
-        postScanBotIndex && botGitTargetIds.has(summary.worktreeId) ? postScanBotIndex : botIndex
-      const hasHostBlocker = hasLiveHostWorkspaceBlocker(
-        summary,
-        preScanDirtyEditors,
-        LIVE_AGENT_STATES,
-        worktreeIdentityKey(summary.worktreeId)
-      )
-      const bot = await activeBot.evaluate(
-        summary,
-        baseInput.git.merge,
-        localFolderKey,
-        folderSiblings,
-        hasHostBlocker
-      )
-      return { summary, candidate, baseInput, folderSiblings, localFolderKey, bot }
-    })
-  )
+  // Bound cold-journal evaluation concurrency and honor AbortSignal so large fleets never burst uncancellable reads.
+  const botResults = await mapWithBoundedConcurrency(summaries, 2, async (summary) => {
+    const candidate = candidates.get(summary.worktreeId)
+    const baseInput: WorkspaceCleanupEvaluationInput = candidate
+      ? candidate
+      : scanned.has(summary.worktreeId)
+        ? { ...inputWithoutGit(summary), blockers: ['git-status-error'] }
+        : inputWithoutGit(summary)
+    const folderSiblings = membership.siblingsOf(summary)
+    const localFolderKey = membership.localFolderKeyOf(summary)
+    const activeBot =
+      postScanBotIndex && botGitTargetIds.has(summary.worktreeId) ? postScanBotIndex : botIndex
+    const hasHostBlocker = hasLiveHostWorkspaceBlocker(
+      summary,
+      preScanDirtyEditors,
+      LIVE_AGENT_STATES,
+      worktreeIdentityKey(summary.worktreeId)
+    )
+    const bot = await activeBot.evaluate(
+      summary,
+      baseInput.git.merge,
+      localFolderKey,
+      folderSiblings,
+      hasHostBlocker,
+      hasEnabledGeneralWorkspaceCleanupRule(policies.get(summary.repoId)!.rules)
+    )
+    return { summary, candidate, baseInput, folderSiblings, localFolderKey, bot }
+  })
   // Read dirty editors AFTER every async scan/recheck/usage-limit await so late drafts are never missed.
   const finalDirtyEditors = dirtyEditorWorktreeIds(store, runtime)
   return botResults.map(

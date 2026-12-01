@@ -10,7 +10,46 @@ export type BotItemFileLinkCache = {
   byPosixAncestor: Map<string, Set<string>>
 }
 
-const FILE_LINK_BRANCH_LIMIT = 256
+/** Streams open and owed-mail item UIDs directly from partial indexes with no UNION temp B-tree. */
+export function* iterateActiveBotItemUids(db: SyncDatabase): Generator<string> {
+  const seen = new Set<string>()
+  for (const row of db
+    .prepare(`SELECT uid FROM items WHERE status NOT IN ('done', 'canceled')`)
+    .iterate()) {
+    const uid = text(row, 'uid')
+    seen.add(uid)
+    yield uid
+  }
+  for (const row of db.prepare(`SELECT item_uid FROM item_events WHERE mail = 'owed'`).iterate()) {
+    const uid = text(row, 'item_uid')
+    if (!seen.has(uid)) {
+      seen.add(uid)
+      yield uid
+    }
+  }
+}
+
+/** Filters candidate UIDs to those currently open or owing mail using PK + owed partial index. */
+export function filterActiveBotItemUids(db: SyncDatabase, uids: readonly string[]): Set<string> {
+  const active = new Set<string>()
+  if (uids.length === 0) {
+    return active
+  }
+  const rows = db
+    .prepare(
+      `SELECT i.uid FROM items i
+        WHERE i.uid IN (SELECT value FROM json_each(?))
+          AND (
+            i.status NOT IN ('done', 'canceled')
+            OR EXISTS (SELECT 1 FROM item_events e WHERE e.item_uid = i.uid AND e.mail = 'owed')
+          )`
+    )
+    .all(JSON.stringify(uids))
+  for (const row of rows) {
+    active.add(text(row, 'uid'))
+  }
+  return active
+}
 
 /** True only when a closed file-linked item just gained its first owed-mail event (O(1) seek via idx_item_events_mail_owed_item). */
 export function closedFileItemGainedFirstOwedMail(
@@ -79,42 +118,49 @@ function addUid(map: Map<string, Set<string>>, key: string, uid: string): void {
 }
 
 function readOpenOrOwedFileLinks(db: SyncDatabase): SqliteRow[] {
-  // Probe both sides (<256) so neither 100k closed file links nor 100k unrelated open items trigger a broad scan.
-  const fileProbe = db
-    .prepare(`SELECT item_uid, ref FROM item_links WHERE kind = 'file' LIMIT ?`)
-    .all(FILE_LINK_BRANCH_LIMIT)
-  if (fileProbe.length === 0) {
+  // Lockstep both streams so work stays O(min(|fileLinks|, |openOrOwed|)) with no fixed cliff.
+  const fileIter = db.prepare(`SELECT item_uid, ref FROM item_links WHERE kind = 'file'`).iterate()
+  const activeIter = iterateActiveBotItemUids(db)
+  const fileRows: SqliteRow[] = []
+  const activeUids: string[] = []
+  let winner: 'file' | 'active'
+  try {
+    for (;;) {
+      const f = fileIter.next()
+      if (f.done) {
+        winner = 'file'
+        break
+      }
+      fileRows.push(f.value)
+      const a = activeIter.next()
+      if (a.done) {
+        winner = 'active'
+        break
+      }
+      activeUids.push(a.value)
+    }
+  } finally {
+    fileIter.return?.()
+    activeIter.return(undefined)
+  }
+  if (winner === 'file') {
+    if (fileRows.length === 0) {
+      return []
+    }
+    const activeSet = filterActiveBotItemUids(db, [
+      ...new Set(fileRows.map((row) => text(row, 'item_uid')))
+    ])
+    return fileRows.filter((row) => activeSet.has(text(row, 'item_uid')))
+  }
+  if (activeUids.length === 0) {
     return []
   }
-  if (fileProbe.length < FILE_LINK_BRANCH_LIMIT) {
-    const uids = [...new Set(fileProbe.map((row) => text(row, 'item_uid')))]
-    const activeRows = db
-      .prepare(
-        `SELECT i.uid FROM items i
-          WHERE i.uid IN (SELECT value FROM json_each(?))
-            AND (
-              i.status NOT IN ('done', 'canceled')
-              OR EXISTS (SELECT 1 FROM item_events e WHERE e.item_uid = i.uid AND e.mail = 'owed')
-            )`
-      )
-      .all(JSON.stringify(uids))
-    const activeSet = new Set(activeRows.map((row) => text(row, 'uid')))
-    return fileProbe.filter((row) => activeSet.has(text(row, 'item_uid')))
-  }
-  // Dense file history (>=256 file links): always drive from open/owed items via partial indexes so 100k closed file links are never scanned.
   return db
     .prepare(
-      `WITH open_or_owed AS (
-         SELECT uid FROM items WHERE status NOT IN ('done', 'canceled')
-         UNION
-         SELECT item_uid AS uid FROM item_events WHERE mail = 'owed'
-       )
-       SELECT l.item_uid, l.ref
-         FROM open_or_owed o
-         CROSS JOIN item_links l
-        WHERE l.item_uid = o.uid AND l.kind = 'file'`
+      `SELECT item_uid, ref FROM item_links
+        WHERE kind = 'file' AND item_uid IN (SELECT value FROM json_each(?))`
     )
-    .all()
+    .all(JSON.stringify(activeUids))
 }
 
 export function resolveBotItemFileLinkCache(

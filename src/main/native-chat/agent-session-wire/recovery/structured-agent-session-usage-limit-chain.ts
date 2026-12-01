@@ -40,3 +40,22 @@ export async function readSavedUsageLimitCut(
   const epoch = await database.ensureSessionEpoch(id)
   return epoch === null ? null : journalSqlReads(database.readers, id).usageLimitCut()
 }
+
+/**
+ * Reads a migrated chat's usage-limit cut for cleanup without promoting legacy conversions.
+ * Returns `'unmigrated'` when no SQLite epoch exists yet so cleanup fails closed safely.
+ */
+export async function readSavedUsageLimitCutWithoutConversion(
+  database: JournalSqlDatabase,
+  id: string,
+  options?: { signal?: AbortSignal }
+): Promise<HostUsageLimitCut | null | 'unmigrated'> {
+  if (options?.signal?.aborted) {
+    return 'unmigrated'
+  }
+  const epoch = await database.sessionEpoch(id, options)
+  if (epoch === null) {
+    return 'unmigrated'
+  }
+  return journalSqlReads(database.readers, id).usageLimitCut(options)
+}

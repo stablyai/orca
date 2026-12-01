@@ -1,4 +1,5 @@
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { collectUnreadOrchestrationReportDispatches } from './workspace-cleanup-bot-orchestration-unread-reports'
 
 export type OrchestrationBotCleanupSnapshot = {
   readFailed: boolean
@@ -33,9 +34,6 @@ export function emptyOrchestrationBotCleanupSnapshot(
     followUpParents: new Map()
   }
 }
-
-const REPORT_MESSAGE_TYPES_SQL =
-  "('worker_done', 'escalation', 'merge_ready', 'handoff', 'question', 'decision_gate')"
 
 /** Non-breaking indexes so scoped bot cleanup lookups never scan full orchestration history. */
 export const WORKSPACE_CLEANUP_ORCHESTRATION_INDEX_SQL = `
@@ -145,52 +143,13 @@ export function collectOrchestrationPendingQuestionsAndReports(args: {
   }
   if (orchestrationTableExists(db, 'messages')) {
     const hasProvenance = orchestrationTableExists(db, 'message_dispatch_provenance')
-    const fromHandlesJson = JSON.stringify([...dispatchesByFromHandle.keys()])
-    // Dual-probe (<256 unread reports): drive from unread reports when sparse (skips 100k read history) or from provenance when dense (skips 100k unrelated unread reports).
-    const unreadReportProbe = hasProvenance
-      ? db.db
-          .prepare(
-            `SELECT 1 FROM messages WHERE read = 0 AND type IN ${REPORT_MESSAGE_TYPES_SQL} LIMIT 256`
-          )
-          .all()
-      : []
-    const driveFromUnread = unreadReportProbe.length < 256
-    const provenanceBranch = driveFromUnread
-      ? `SELECT m.from_handle, p.dispatch_id AS provenance_dispatch_id
-           FROM messages m
-           CROSS JOIN message_dispatch_provenance p ON p.message_id = m.id
-          WHERE m.read = 0 AND m.type IN ${REPORT_MESSAGE_TYPES_SQL}
-            AND p.dispatch_id IN (SELECT value FROM json_each(?))`
-      : `SELECT m.from_handle, p.dispatch_id AS provenance_dispatch_id
-           FROM message_dispatch_provenance p
-           CROSS JOIN messages m ON m.id = p.message_id
-          WHERE p.dispatch_id IN (SELECT value FROM json_each(?))
-            AND m.read = 0 AND m.type IN ${REPORT_MESSAGE_TYPES_SQL}`
-    const sql = hasProvenance
-      ? `${provenanceBranch}
-         UNION
-         SELECT m.from_handle, NULL AS provenance_dispatch_id
-           FROM messages m
-          WHERE m.read = 0 AND m.from_handle IN (SELECT value FROM json_each(?))
-            AND m.type IN ${REPORT_MESSAGE_TYPES_SQL}`
-      : `SELECT from_handle, NULL AS provenance_dispatch_id
-           FROM messages
-          WHERE read = 0 AND from_handle IN (SELECT value FROM json_each(?))
-            AND type IN ${REPORT_MESSAGE_TYPES_SQL}`
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects from_handle and provenance_dispatch_id.
-    const unread = (
-      hasProvenance
-        ? db.db.prepare(sql).all(dispatchIdsJson, fromHandlesJson)
-        : db.db.prepare(sql).all(fromHandlesJson)
-    ) as { from_handle: string; provenance_dispatch_id: string | null }[]
-    for (const msg of unread) {
-      if (msg.provenance_dispatch_id) {
-        queuedReportDispatches.add(msg.provenance_dispatch_id)
-      }
-      for (const dispatchId of dispatchesByFromHandle.get(msg.from_handle) ?? []) {
-        queuedReportDispatches.add(dispatchId)
-      }
-    }
+    collectUnreadOrchestrationReportDispatches({
+      db,
+      dispatchIdsJson,
+      dispatchesByFromHandle,
+      hasProvenance,
+      queuedReportDispatches
+    })
     if (orchestrationTableExists(db, 'deliveries') && hasProvenance) {
       const matchedRunIds = [
         ...new Set(localRows.map((row) => row.run_id).filter((id): id is string => id !== null))

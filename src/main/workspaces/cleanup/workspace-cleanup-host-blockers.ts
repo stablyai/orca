@@ -18,6 +18,25 @@ import { shortWorkspaceCleanupBranchName } from '../../../shared/workspace-clean
 import type { WorkspaceCleanupWorkspaceRef } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { listClientUnsavedEditorWorktreeIds } from './workspace-cleanup-client-unsaved-editors'
 
+export async function mapWithBoundedConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const results = Array.from<R>({ length: items.length })
+  let nextIndex = 0
+  const count = Math.min(Math.max(1, concurrency), items.length)
+  await Promise.all(
+    Array.from({ length: count }, async () => {
+      while (nextIndex < items.length) {
+        const idx = nextIndex++
+        results[idx] = await worker(items[idx]!, idx)
+      }
+    })
+  )
+  return results
+}
+
 export function buildWorkspaceCleanupRef(
   summary: RuntimeWorktreePsSummary,
   repo: Repo,

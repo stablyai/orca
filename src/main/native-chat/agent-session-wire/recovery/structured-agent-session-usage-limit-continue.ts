@@ -6,7 +6,6 @@ import {
   usageLimitContinueIdentity as identity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
@@ -120,11 +119,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.holds.retain(shown)
   }
 
-  readState = (
-    id: string,
-    read: HostUsageLimitCut | null,
-    includeSuppressed = false
-  ): AgentSessionStatusSummary['usageLimitContinue'] => {
+  readState = (id: string, read: HostUsageLimitCut | null, includeSuppressed = false) => {
     const cut = read && this.holds.withSwitchReset(id, read)
     // A cut Orca can never continue shows only the manual actions, whatever the setting.
     if (!cut || !this.holds.schedulable(id, cut, this.deps.now())) {
@@ -149,9 +144,10 @@ export class StructuredAgentSessionUsageLimitContinue {
     return publishedUsageLimitContinue(cut, hold, state)
   }
 
-  /** Reads usage-limit continue state for cleanup holds, including cold journals and awaiting-room holds. */
-  readColdState = async (id: string): Promise<AgentSessionStatusSummary['usageLimitContinue']> =>
-    this.readState(id, await this.cold.read(id, true), true)
+  readColdState = (id: string, options?: { signal?: AbortSignal }) =>
+    this.cold
+      .readWithoutConversion(id, options)
+      .then((c) => (c === 'unmigrated' ? 'unmigrated' : this.readState(id, c, true)))
 
   /** See usageLimitCutDisposition; the cut read as the journal stands now. */
   disposition = async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> => {
@@ -172,9 +168,8 @@ export class StructuredAgentSessionUsageLimitContinue {
     })
   }
 
-  private eligible(id: string, cut: HostUsageLimitCut): cut is Cut {
-    return this.continuable(id, cut) && this.holds.schedulable(id, cut, this.deps.now())
-  }
+  private eligible = (id: string, cut: HostUsageLimitCut): cut is Cut =>
+    this.continuable(id, cut) && this.holds.schedulable(id, cut, this.deps.now())
 
   private continuable = (id: string, cut: HostUsageLimitCut): boolean =>
     !this.disposed && usageLimitCutContinuable(this.deps.host, id, cut)

@@ -65,8 +65,13 @@ export type StructuredHostStub = {
   ) => Promise<{ state: 'scheduled' | 'off'; resetsAt: number; continueAt?: number } | undefined>
   usageLimitContinue?: {
     readColdState: (
-      sessionId: string
-    ) => Promise<{ state: 'scheduled' | 'off'; resetsAt: number; continueAt?: number } | undefined>
+      sessionId: string,
+      options?: { signal?: AbortSignal }
+    ) => Promise<
+      | { state: 'scheduled' | 'off'; resetsAt: number; continueAt?: number }
+      | undefined
+      | 'unmigrated'
+    >
   }
 }
 

@@ -655,7 +655,7 @@ describe('Option 1 bot worktree auto-cleanup safety holds', () => {
           }
         })
       ).decided
-    ).toEqual({ action: 'keep', cause: 'rules-off' })
+    ).toEqual({ action: 'keep', cause: 'no-rule-matched' })
 
     const reusedFixture = makeBotCleanupGitFixture(resources)
     seedBotWorkerDispatch(db, {

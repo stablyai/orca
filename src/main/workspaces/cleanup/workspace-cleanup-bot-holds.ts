@@ -142,7 +142,7 @@ export function hasOpenPRHold(
       : null
   const allowedNumber = merge !== undefined ? settledNumber : verifiablePreGitNumber
   const selectedRepo = githubPrRepoFromUrl(summary.linkedPR?.url)
-  // Secondary attached reviews in `linkedItems` (any non-GitHub review, different PR number, or different repo) stay held.
+  // Secondary attached reviews in `linkedItems` (any non-GitHub review, different PR number, or different/unproven repo) stay held.
   if (meta?.linkedItems?.length) {
     for (const item of meta.linkedItems) {
       if (item.type !== 'pr' && item.type !== 'mr') {
@@ -151,8 +151,15 @@ export function hasOpenPRHold(
       if (item.provider !== 'github' || allowedNumber === null || item.number !== allowedNumber) {
         return true
       }
+      if (item.repoId !== undefined && item.repoId !== summary.repoId) {
+        return true
+      }
       const itemRepo = githubPrRepoFromUrl(item.url)
-      if (itemRepo !== null && (selectedRepo === null || itemRepo !== selectedRepo)) {
+      if (itemRepo !== null) {
+        if (selectedRepo === null || itemRepo !== selectedRepo) {
+          return true
+        }
+      } else if (item.repoId !== summary.repoId) {
         return true
       }
     }
