@@ -3187,10 +3187,10 @@
         "clearAllLabel_other": "Clear all {{count}} failed workers",
         "commandCount_one": "{{count}} command",
         "commandCount_other": "{{count}} commands",
-        "elsewhereRowStatic_one": "{{chat}}, {{count}} subworker running",
-        "elsewhereRowStatic_other": "{{chat}}, {{count}} subworkers running",
-        "elsewhereRow_one": "{{chat}}, {{count}} subworker running, opens chat",
-        "elsewhereRow_other": "{{chat}}, {{count}} subworkers running, opens chat",
+        "elsewhereRowStatic_one": "{{chat}}, {{count}} worker running",
+        "elsewhereRowStatic_other": "{{chat}}, {{count}} workers running",
+        "elsewhereRow_one": "{{chat}}, {{count}} worker running, opens chat",
+        "elsewhereRow_other": "{{chat}}, {{count}} workers running, opens chat",
         "elsewhereSpoken_one": "{{count}} worker running in other chats",
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
         "moreChats_one": "+{{count}} more chat",
@@ -3198,9 +3198,7 @@
         "newQuestions_one": "{{count}} new worker question waiting on you",
         "newQuestions_other": "{{count}} new worker questions waiting on you",
         "workerCount_one": "{{count}} worker",
-        "workerCount_other": "{{count}} workers",
-        "subworkerCount_one": "{{count}} subworker",
-        "subworkerCount_other": "{{count}} subworkers"
+        "workerCount_other": "{{count}} workers"
       },
       "writeNotice": {
         "agentRefused": "The agent turned this down.",

@@ -22747,11 +22747,10 @@
         "clearFailedWorkers": "清除失敗的工作者",
         "mixedCount": "{{workers}} · {{commands}}",
         "mixedCountSpoken": "{{workers}}，{{commands}}",
-        "elsewhereRow_other": "{{chat}}，{{count}} 個子工作者正在執行，開啟聊天",
-        "elsewhereRowStatic_other": "{{chat}}，{{count}} 個子工作者正在執行",
+        "elsewhereRow_other": "{{chat}}，{{count}} 個工作者正在執行，開啟聊天",
+        "elsewhereRowStatic_other": "{{chat}}，{{count}} 個工作者正在執行",
         "elsewhereSpoken_other": "其他聊天中有 {{count}} 個工作者正在執行",
         "moreChats_other": "還有 {{count}} 個聊天",
-        "subworkerCount_other": "{{count}} 個子工作者",
         "untitledChat": "未命名聊天"
       },
       "webhookSetup": {

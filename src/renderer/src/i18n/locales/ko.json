@@ -22332,11 +22332,10 @@
         "clearFailedWorkers": "실패한 워커 지우기",
         "mixedCount": "{{workers}} · {{commands}}",
         "mixedCountSpoken": "{{workers}}, {{commands}}",
-        "elsewhereRow_other": "{{chat}}, 하위 워커 {{count}}개 실행 중, 채팅 열기",
-        "elsewhereRowStatic_other": "{{chat}}, 하위 워커 {{count}}개 실행 중",
+        "elsewhereRow_other": "{{chat}}, 워커 {{count}}개 실행 중, 채팅 열기",
+        "elsewhereRowStatic_other": "{{chat}}, 워커 {{count}}개 실행 중",
         "elsewhereSpoken_other": "다른 채팅에서 워커 {{count}}개 실행 중",
         "moreChats_other": "채팅 {{count}}개 더",
-        "subworkerCount_other": "하위 워커 {{count}}개",
         "untitledChat": "제목 없는 채팅"
       },
       "webhookSetup": {

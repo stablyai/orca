@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { WorkerDockElsewhereEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
+import { workerDockWorkerCount } from './worker-dock-labels'
 
 /** Up to this many chats show as rows; with more, three rows and "+N more chats". */
 const ALL_ROWS = 4
@@ -132,11 +133,11 @@ export function WorkerDockElsewhereRows({
                 data-worker-dock-open={id}
                 aria-label={t(
                   'components.native-chat.workerDock.elsewhereRow',
-                  '{{chat}}, {{count}} subworkers running, opens chat',
+                  '{{chat}}, {{count}} workers running, opens chat',
                   {
                     chat: title,
                     count: entry.running,
-                    defaultValue_one: '{{chat}}, {{count}} subworker running, opens chat'
+                    defaultValue_one: '{{chat}}, {{count}} worker running, opens chat'
                   }
                 )}
                 title={title}
@@ -153,10 +154,7 @@ export function WorkerDockElsewhereRows({
                   {title}
                 </span>
                 <span className="max-w-24 shrink-0 truncate text-xs text-muted-foreground tabular-nums">
-                  {t('components.native-chat.workerDock.subworkerCount', '{{count}} subworkers', {
-                    count: entry.running,
-                    defaultValue_one: '{{count}} subworker'
-                  })}
+                  {workerDockWorkerCount(t, entry.running)}
                 </span>
                 <ChevronRight
                   aria-hidden="true"
@@ -172,11 +170,11 @@ export function WorkerDockElsewhereRows({
                 <span className="sr-only">
                   {t(
                     'components.native-chat.workerDock.elsewhereRowStatic',
-                    '{{chat}}, {{count}} subworkers running',
+                    '{{chat}}, {{count}} workers running',
                     {
                       chat: title,
                       count: entry.running,
-                      defaultValue_one: '{{chat}}, {{count}} subworker running'
+                      defaultValue_one: '{{chat}}, {{count}} worker running'
                     }
                   )}
                 </span>
@@ -197,10 +195,7 @@ export function WorkerDockElsewhereRows({
                   aria-hidden="true"
                   className="max-w-24 shrink-0 truncate text-xs text-muted-foreground tabular-nums"
                 >
-                  {t('components.native-chat.workerDock.subworkerCount', '{{count}} subworkers', {
-                    count: entry.running,
-                    defaultValue_one: '{{count}} subworker'
-                  })}
+                  {workerDockWorkerCount(t, entry.running)}
                 </span>
               </div>
             )}

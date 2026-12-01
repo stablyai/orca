@@ -21636,11 +21636,10 @@
         "clearFailedWorkers": "清除失败的工作者",
         "mixedCount": "{{workers}} · {{commands}}",
         "mixedCountSpoken": "{{workers}}，{{commands}}",
-        "elsewhereRow_other": "{{chat}}，{{count}} 个子工作者正在运行，打开聊天",
-        "elsewhereRowStatic_other": "{{chat}}，{{count}} 个子工作者正在运行",
+        "elsewhereRow_other": "{{chat}}，{{count}} 个工作者正在运行，打开聊天",
+        "elsewhereRowStatic_other": "{{chat}}，{{count}} 个工作者正在运行",
         "elsewhereSpoken_other": "其他聊天中有 {{count}} 个工作者正在运行",
         "moreChats_other": "还有 {{count}} 个聊天",
-        "subworkerCount_other": "{{count}} 个子工作者",
         "untitledChat": "未命名聊天"
       },
       "webhookSetup": {
