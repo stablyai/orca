@@ -169,7 +169,7 @@ export class InMemoryL12Host implements L12Harness {
 
   async unpushedCommit() {
     if (this.unpushedOverride) {
-      return { baseBranch: this.unpushedOverride, cleanup: async () => {} }
+      return { baseBranch: this.unpushedOverride, refs: [] }
     }
     return this.scratchBranch('l12-unpushed', false)
   }
@@ -208,12 +208,7 @@ export class InMemoryL12Host implements L12Harness {
     }
     return {
       baseBranch: name,
-      cleanup: async () => {
-        this.git('branch', '-D', name)
-        if (tracked) {
-          this.git('update-ref', '-d', `refs/remotes/origin/${name}`)
-        }
-      }
+      refs: [`refs/heads/${name}`, ...(tracked ? [`refs/remotes/origin/${name}`] : [])]
     }
   }
 

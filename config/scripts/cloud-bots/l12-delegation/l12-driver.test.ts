@@ -56,6 +56,7 @@ describe('L12 driver against the in-memory C1d Sandbox Control', () => {
     const evidence = await runL12('R3', host, OPTIONS)
     expect(failed(evidence)).toEqual([])
     expect(host.sc.allocated).toBe(0)
+    expect(evidence.scratchRefs).toEqual([expect.stringMatching(/^refs\/heads\/l12-unpushed-/)])
   })
 
   it('R4: a commit Orca Cloud cannot fetch fails, and never reads as waiting_host', async () => {
@@ -63,6 +64,10 @@ describe('L12 driver against the in-memory C1d Sandbox Control', () => {
     const evidence = await runL12('R4', host, OPTIONS)
     expect(failed(evidence)).toEqual([])
     expect(evidence.entries.map((e) => e.step)).toContain('SC GET (failed)')
+    expect(evidence.scratchRefs).toEqual([
+      expect.stringMatching(/^refs\/heads\/l12-unreachable-/),
+      expect.stringMatching(/^refs\/remotes\/origin\/l12-unreachable-/)
+    ])
   })
 
   it('reports a run that does not hold, instead of passing it', async () => {

@@ -15,6 +15,8 @@ export type L12RunEvidence = {
   attempts: string[]
   /** Branches a worker pushed to the scratch repository in this run, listed for the operator. */
   pushedBranches: string[]
+  /** Local refs this run made for R3/R4 (a scratch branch and fake tracking ref), for cleanup. */
+  scratchRefs: string[]
 }
 
 /** Keys whose values identify an installation or carry a credential; replaced by a short hash or dropped. */
@@ -100,12 +102,21 @@ export class L12Recorder {
       checks: [],
       entries: [],
       attempts: [],
-      pushedBranches: []
+      pushedBranches: [],
+      scratchRefs: []
     }
+  }
+
+  /** Called after every change, so an interrupted run still leaves its evidence (and refs) on disk. */
+  onChange: (evidence: L12RunEvidence) => void = () => {}
+
+  changed(): void {
+    this.onChange(this.evidence)
   }
 
   record(step: string, data: unknown): void {
     this.evidence.entries.push({ step, at: new Date(this.now()).toISOString(), data: redact(data) })
+    this.changed()
   }
 
   check(name: string, ok: boolean, detail?: unknown): boolean {
@@ -114,6 +125,7 @@ export class L12Recorder {
     if (!ok) {
       this.evidence.ok = false
     }
+    this.changed()
     return ok
   }
 }

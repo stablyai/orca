@@ -110,12 +110,7 @@ export function createLiveL12Harness(config: L12LiveConfig): L12Harness {
     }
     return {
       baseBranch: name,
-      cleanup: async () => {
-        await git('branch', '-D', name)
-        if (tracked) {
-          await git('update-ref', '-d', `refs/remotes/origin/${name}`)
-        }
-      }
+      refs: [`refs/heads/${name}`, ...(tracked ? [`refs/remotes/origin/${name}`] : [])]
     }
   }
 

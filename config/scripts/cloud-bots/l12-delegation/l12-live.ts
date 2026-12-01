@@ -11,9 +11,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { L12_RUNS, runL12, type L12Run } from './l12-driver'
+import { L12_RUNS, type L12Run } from './l12-driver'
+import { runL12Live } from './l12-live-run'
 import { createLiveL12Harness, resolveL12RepoPath } from './l12-live-harness'
-import { cleanupL12Branches, ghRepoRead, l12CleanupPlan, verifyL12Target } from './l12-scratch-pin'
+import { cleanupL12Refs, ghRepoRead, l12CleanupPlan, verifyL12Target } from './l12-scratch-pin'
 
 const [command, ...rest] = process.argv.slice(2)
 const { values, positionals } = parseArgs({
@@ -86,55 +87,51 @@ async function runCommand(): Promise<boolean> {
     }
   }
   const target = { orca: required('orca'), environment: values.environment }
-  const { swept } = await verifyL12Target({
-    clone: required('clone'),
-    repoPath: await resolveL12RepoPath(target, required('repo')),
-    env: process.env,
-    readGitHub: ghRepoRead
-  })
-  if (swept.length > 0) {
-    console.log(`Removed scratch refs left by an earlier run: ${swept.join(', ')}`)
-  }
   const minutes = (name: keyof typeof values) => Number(required(name)) * 60_000
   const out = required('out')
-  mkdirSync(out, { recursive: true })
-  const harness = createLiveL12Harness({
-    host,
-    ...target,
-    from: required('from'),
-    clone: required('clone'),
-    db: required('db'),
-    scUrl: scUrl.toString(),
-    scTokenCmd: required('sc-token-cmd'),
-    hostStopCmd: required('host-stop-cmd'),
-    hostStartCmd: required('host-start-cmd'),
-    hostTimeoutMs: minutes('host-timeout-min')
-  })
-  let ok = true
-  for (const r of runs as L12Run[]) {
-    const evidence = await runL12(r, harness, {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '')
+  return runL12Live({
+    // Before the harness exists: --repo must resolve to the pinned scratch clone.
+    verify: async () =>
+      verifyL12Target({
+        clone: required('clone'),
+        repoPath: await resolveL12RepoPath(target, required('repo')),
+        env: process.env,
+        readGitHub: ghRepoRead
+      }),
+    createHarness: () =>
+      createLiveL12Harness({
+        host,
+        ...target,
+        from: required('from'),
+        clone: required('clone'),
+        db: required('db'),
+        scUrl: scUrl.toString(),
+        scTokenCmd: required('sc-token-cmd'),
+        hostStopCmd: required('host-stop-cmd'),
+        hostStartCmd: required('host-start-cmd'),
+        hostTimeoutMs: minutes('host-timeout-min')
+      }),
+    runs: runs as L12Run[],
+    options: {
       repo: required('repo'),
       account: required('account'),
       spec: required('spec'),
       workerTimeoutMs: minutes('worker-timeout-min'),
       settleTimeoutMs: minutes('settle-timeout-min'),
       pollMs: 10_000
-    })
-    const file = join(out, `${r}-${host}-${new Date().toISOString().replace(/[:.]/g, '')}.json`)
-    writeFileSync(file, `${JSON.stringify(evidence, null, 2)}\n`)
-    ok &&= evidence.ok
-    console.log(`${r} (${host}): ${evidence.ok ? 'PASS' : 'FAIL'}  ${file}`)
-    for (const check of evidence.checks.filter((c) => !c.ok)) {
-      console.log(`  failed: ${check.name}${check.detail ? ` (${check.detail})` : ''}`)
-    }
-    if (evidence.pushedBranches.length > 0) {
-      console.log(`  pushed: ${evidence.pushedBranches.join(', ')} (cleanup-branches removes them)`)
-    }
-  }
-  return ok
+    },
+    write: (run, evidence) => {
+      mkdirSync(out, { recursive: true })
+      const file = join(out, `${run}-${host}-${stamp}.json`)
+      writeFileSync(file, `${JSON.stringify(evidence, null, 2)}\n`)
+      return file
+    },
+    log: (line) => console.log(line)
+  })
 }
 
-/** Dry unless --apply; deletes only the branches the given evidence files' attempts pushed. */
+/** Dry unless --apply; deletes only what the given evidence files' runs made: worker branches and scratch refs. */
 async function cleanupCommand(): Promise<boolean> {
   const files = [...(values.evidence ?? []), ...positionals]
   if (files.length === 0) {
@@ -142,9 +139,15 @@ async function cleanupCommand(): Promise<boolean> {
   }
   const clone = required('clone')
   await verifyL12Target({ clone, repoPath: clone, env: process.env, readGitHub: ghRepoRead })
-  const branches = l12CleanupPlan(files)
-  const result = await cleanupL12Branches({ clone, branches, apply: values.apply === true })
-  const record = { at: new Date().toISOString(), apply: values.apply === true, files, ...result }
+  const plan = l12CleanupPlan(files)
+  const result = await cleanupL12Refs({ clone, plan, apply: values.apply === true })
+  const record = {
+    at: new Date().toISOString(),
+    apply: values.apply === true,
+    files,
+    planned: plan,
+    ...result
+  }
   console.log(JSON.stringify(record, null, 2))
   if (values.out) {
     mkdirSync(values.out, { recursive: true })

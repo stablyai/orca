@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { l12DelegationBranch } from './l12-driver'
 import {
   L12_SCRATCH,
-  cleanupL12Branches,
+  cleanupL12Refs,
   l12CleanupPlan,
   verifyL12Target,
   type GitHubRepoRead
@@ -65,21 +65,23 @@ describe('L12 live target pin and branch cleanup', () => {
       ...over
     })
 
-  it('passes the scratch repository, and sweeps only leftover l12 scratch refs', async () => {
+  it('passes the scratch repository, and only lists leftover l12 scratch refs', async () => {
     git('branch', 'l12-unpushed-old')
     git('update-ref', 'refs/remotes/origin/l12-unreachable-old', 'HEAD')
     git('branch', 'keep-me')
-    const { swept } = await verify({
+    const { leftovers } = await verify({
       env: {
         L12_LIVE_GO: '1',
         L12_SCRATCH_REPO: L12_SCRATCH.fullName,
         L12_SCRATCH_REPO_ID: String(L12_SCRATCH.id)
       }
     })
-    expect(swept.sort()).toEqual([
+    expect(leftovers.sort()).toEqual([
       'refs/heads/l12-unpushed-old',
       'refs/remotes/origin/l12-unreachable-old'
     ])
+    // Listed, never deleted.
+    expect(git('for-each-ref', '--format=%(refname)', 'refs/heads/l12-unpushed-old')).not.toBe('')
     expect(git('branch', '--list', 'keep-me')).toContain('keep-me')
   })
 
@@ -114,26 +116,49 @@ describe('L12 live target pin and branch cleanup', () => {
     ).rejects.toThrow(/acme\/renamed/)
   })
 
-  it("cleanup deletes only the branches of the evidence's own attempts, and is dry by default", async () => {
+  it("cleanup deletes only the evidence's own attempt branches and scratch refs, and is dry by default", async () => {
     git('remote', 'set-url', 'origin', origin)
     git('push', '-q', 'origin', 'HEAD:main')
     for (const id of [ATTEMPT, OTHER_ATTEMPT]) {
       git('push', '-q', 'origin', `HEAD:refs/heads/${l12DelegationBranch(id)}`)
     }
-    const file = join(dir, 'R1.json')
-    writeFileSync(file, JSON.stringify({ attempts: [ATTEMPT, 'main', '../x', 'cbd_short'] }))
+    git('branch', 'l12-unreachable-run1')
+    git('update-ref', 'refs/remotes/origin/l12-unreachable-run1', 'HEAD')
+    git('branch', 'l12-unpushed-other-run')
+    const ours = l12DelegationBranch(ATTEMPT)
+    const file = join(dir, 'R4.json')
+    writeFileSync(
+      file,
+      JSON.stringify({
+        attempts: [ATTEMPT, 'main', '../x', 'cbd_short'],
+        scratchRefs: [
+          'refs/heads/l12-unreachable-run1',
+          'refs/remotes/origin/l12-unreachable-run1',
+          'refs/heads/main',
+          'refs/heads/keep-me'
+        ]
+      })
+    )
     const plan = l12CleanupPlan([file])
-    expect(plan).toEqual([l12DelegationBranch(ATTEMPT)])
+    expect(plan).toEqual({
+      branches: [ours],
+      scratchRefs: ['refs/heads/l12-unreachable-run1', 'refs/remotes/origin/l12-unreachable-run1']
+    })
 
-    const dry = await cleanupL12Branches({ clone, branches: plan, apply: false })
-    expect(dry).toEqual({ present: plan, deleted: [] })
-    expect(git('ls-remote', 'origin', `refs/heads/${plan[0]}`)).not.toBe('')
+    const dry = await cleanupL12Refs({ clone, plan, apply: false })
+    expect(dry).toEqual({ present: [ours, ...plan.scratchRefs], deleted: [] })
+    expect(git('ls-remote', 'origin', `refs/heads/${ours}`)).not.toBe('')
+    expect(git('branch', '--list', 'l12-unreachable-run1')).toContain('l12-unreachable-run1')
 
-    const applied = await cleanupL12Branches({ clone, branches: plan, apply: true })
-    expect(applied.deleted).toEqual(plan)
+    const applied = await cleanupL12Refs({ clone, plan, apply: true })
+    expect(applied.deleted).toEqual([ours, ...plan.scratchRefs])
     const left = git('ls-remote', '--heads', 'origin')
-    expect(left).not.toContain(plan[0])
+    expect(left).not.toContain(ours)
     expect(left).toContain(l12DelegationBranch(OTHER_ATTEMPT))
     expect(left).toContain('refs/heads/main')
+    const local = git('for-each-ref', '--format=%(refname)')
+    expect(local).not.toContain('l12-unreachable-run1')
+    expect(local).toContain('refs/heads/l12-unpushed-other-run')
+    expect(local).toContain('refs/heads/main')
   })
 })

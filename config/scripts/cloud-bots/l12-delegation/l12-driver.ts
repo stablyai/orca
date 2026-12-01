@@ -22,7 +22,8 @@ export type L12LocalRows = {
   /** Every cloud delegation this host holds, to prove a refusal reserved nothing. */
   delegationCount: number
 }
-export type L12Scratch = { baseBranch: string; cleanup(): Promise<void> }
+/** A scratch commit's local branch and every ref made for it; the run records them and never deletes them. */
+export type L12Scratch = { baseBranch: string; refs: string[] }
 
 export type L12Harness = {
   /** `desktop` or `orcad`, for the evidence. */
@@ -72,9 +73,13 @@ const TERMINAL = new Set(['succeeded', 'failed', 'timed_out', 'cancelled', 'lost
 export async function runL12(
   run: L12Run,
   harness: L12Harness,
-  options: L12Options
+  options: L12Options,
+  onEvidence?: (evidence: L12RunEvidence) => void
 ): Promise<L12RunEvidence> {
   const rec = new L12Recorder(run, harness.host, () => harness.now())
+  if (onEvidence) {
+    rec.onChange = onEvidence
+  }
   try {
     if (run === 'R1' || run === 'R2') {
       await offlineThenConsumedOnce(harness, options, rec)
@@ -144,57 +149,57 @@ async function offlineThenConsumedOnce(h: L12Harness, o: L12Options, rec: L12Rec
 
 /** R3: a commit only on this computer is refused with how to push it, and nothing is reserved. */
 async function unpushedRefused(h: L12Harness, o: L12Options, rec: L12Recorder) {
-  const scratch = await h.unpushedCommit()
-  try {
-    const before = (await h.localRows({ dispatchId: '', taskId: '' })).delegationCount
-    const started = await h.start({ repo: o.repo, spec: o.spec, baseBranch: scratch.baseBranch })
-    rec.record('start (unpushed)', started)
-    rec.check('start refused', !started.ok)
-    const message = started.ok ? '' : started.message
-    rec.check(
-      'refusal says how to push',
-      message.includes(`git push -u origin ${scratch.baseBranch}`),
-      message
-    )
-    const after = (await h.localRows({ dispatchId: '', taskId: '' })).delegationCount
-    rec.check('nothing reserved', after === before, { before, after })
-  } finally {
-    await scratch.cleanup()
-  }
+  const scratch = await made(rec, h.unpushedCommit())
+  const before = (await h.localRows({ dispatchId: '', taskId: '' })).delegationCount
+  const started = await h.start({ repo: o.repo, spec: o.spec, baseBranch: scratch.baseBranch })
+  rec.record('start (unpushed)', started)
+  rec.check('start refused', !started.ok)
+  const message = started.ok ? '' : started.message
+  rec.check(
+    'refusal says how to push',
+    message.includes(`git push -u origin ${scratch.baseBranch}`),
+    message
+  )
+  const after = (await h.localRows({ dispatchId: '', taskId: '' })).delegationCount
+  rec.check('nothing reserved', after === before, { before, after })
 }
 
 /** R4: a worker that fails in Orca Cloud reads as failed, never as waiting for this host. */
 async function failedNotWaiting(h: L12Harness, o: L12Options, rec: L12Recorder) {
-  const scratch = await h.unreachableCommit()
-  try {
-    const ids = await startAccepted(
-      h,
-      { repo: o.repo, spec: o.spec, baseBranch: scratch.baseBranch },
-      rec,
-      o.account
-    )
-    if (!ids) {
-      return
-    }
-    const finished = await waitForTerminal(h, ids.attemptId, o, rec)
-    if (!finished) {
-      return
-    }
-    rec.check('worker failed in Orca Cloud', finished.state === 'failed', finished.state)
-    rec.check(
-      'SC phase is failed, not waiting_host',
-      delegationPhase(finished) === 'failed',
-      delegationPhase(finished)
-    )
-    rec.check('failure has a code', !!finished.failure?.code, finished.failure)
-    const settled = await waitForSettled(h, ids, o, rec)
-    rec.check('Task failed', settled?.task?.status === 'failed', settled?.task)
-    rec.check('one worker_done mail', settled?.workerDoneMails === 1, settled?.workerDoneMails)
-    const state = settled?.delegation?.attempt_state
-    rec.check('local record shows failed, not waiting_host', state === 'failed', state)
-  } finally {
-    await scratch.cleanup()
+  const scratch = await made(rec, h.unreachableCommit())
+  const ids = await startAccepted(
+    h,
+    { repo: o.repo, spec: o.spec, baseBranch: scratch.baseBranch },
+    rec,
+    o.account
+  )
+  if (!ids) {
+    return
   }
+  const finished = await waitForTerminal(h, ids.attemptId, o, rec)
+  if (!finished) {
+    return
+  }
+  rec.check('worker failed in Orca Cloud', finished.state === 'failed', finished.state)
+  rec.check(
+    'SC phase is failed, not waiting_host',
+    delegationPhase(finished) === 'failed',
+    delegationPhase(finished)
+  )
+  rec.check('failure has a code', !!finished.failure?.code, finished.failure)
+  const settled = await waitForSettled(h, ids, o, rec)
+  rec.check('Task failed', settled?.task?.status === 'failed', settled?.task)
+  rec.check('one worker_done mail', settled?.workerDoneMails === 1, settled?.workerDoneMails)
+  const state = settled?.delegation?.attempt_state
+  rec.check('local record shows failed, not waiting_host', state === 'failed', state)
+}
+
+/** Records a scratch commit's refs before anything else happens, for `cleanup-branches`. */
+async function made(rec: L12Recorder, scratch: Promise<L12Scratch>): Promise<L12Scratch> {
+  const done = await scratch
+  rec.evidence.scratchRefs.push(...done.refs)
+  rec.record('scratch refs', done.refs)
+  return done
 }
 
 type Ids = { dispatchId: string; taskId: string; attemptId: string }
@@ -228,6 +233,7 @@ async function startAccepted(
     return null
   }
   rec.evidence.attempts.push(String(ids.attemptId))
+  rec.changed()
   const row = (await h.localRows(ids as Ids)).delegation
   rec.check('started under the configured account', row?.account === account, row?.account)
   return ids as Ids
