@@ -220,7 +220,7 @@ export function start(
     const opener = message(openerId)
     const at = Math.max(opener.sequence, ...items.map((item) => item.sequence)) + 1
     const said = !prose ? [] : typeof prose === 'string' ? [prose] : prose
-    const end = at + said.length
+    const end = at + Math.max(1, said.length)
     return [
       ...said.map((text, n) => ({
         itemId: n === 0 ? `said-${key}` : `said-${key}-${n}`,
