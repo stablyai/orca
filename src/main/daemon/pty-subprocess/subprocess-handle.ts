@@ -260,6 +260,42 @@ export function createDaemonPtySubprocessHandle(args: {
     },
     onData: (cb) => events.onData(cb),
     onExit: (cb) => events.onExit(cb),
+    getMasterFd: () => {
+      if (process.platform === 'win32' || dead || masterRetired || !('fd' in proc)) {
+        return null
+      }
+      const fd = proc.fd
+      return typeof fd === 'number' && Number.isInteger(fd) && fd >= 0 ? fd : null
+    },
+    releaseMasterFdAfterHandover: () => {
+      if (dead) {
+        return
+      }
+      dead = true
+      masterRetired = true
+      if (
+        '_writeStream' in proc &&
+        typeof proc._writeStream === 'object' &&
+        proc._writeStream !== null &&
+        'dispose' in proc._writeStream &&
+        typeof proc._writeStream.dispose === 'function'
+      ) {
+        try {
+          proc._writeStream.dispose()
+        } catch {}
+      }
+      if (
+        '_socket' in proc &&
+        typeof proc._socket === 'object' &&
+        proc._socket !== null &&
+        'destroy' in proc._socket &&
+        typeof proc._socket.destroy === 'function'
+      ) {
+        try {
+          proc._socket.destroy()
+        } catch {}
+      }
+    },
     dispose: () => {
       if (disposed) {
         return
