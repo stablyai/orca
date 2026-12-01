@@ -143,8 +143,15 @@ export function BotItemQuestionStep({
   })
   const setCheck = (index: number, next: ReadonlySet<string> | undefined): void =>
     setChecks((previous) => ({ ...previous, [index]: next }))
+  /** The shown pick-several line's answer with updated words, keeping held images and skills. */
+  const shownAnswer = (words: string): string | BotItemHeldAnswer => {
+    const pick = shown !== undefined ? picks[shown] : null
+    return pick && (pick.images.length > 0 || pick.skills.length > 0)
+      ? { words, images: pick.images, skills: pick.skills }
+      : words
+  }
   // The line's pick again keeps it and folds the line, as a new pick does.
-  const hold = (index: number, words: string): void => {
+  const hold = (index: number, words: string | BotItemHeldAnswer): void => {
     steps.pick(index, words)
     setCheck(index, undefined)
     moveFocus.current = true
@@ -152,7 +159,7 @@ export function BotItemQuestionStep({
   /** The shown pick-several line's checked rows, held (never posted) before another line shows. True
    *  when a hold was made, which shows in the picks on the next render. */
   const holdShown = (): boolean => {
-    if (shown === undefined || !shownMulti) {
+    if (shown === undefined || !shownMulti || checks[shown] === undefined) {
       return false
     }
     setCheck(shown, undefined)
@@ -163,10 +170,15 @@ export function BotItemQuestionStep({
       }
       return false
     }
-    if (botItemHeldAnswerIsReply(picks[shown], shownWords)) {
+    const next = shownAnswer(shownWords)
+    if (
+      typeof next === 'string'
+        ? botItemHeldAnswerIsReply(picks[shown], next)
+        : picks[shown]?.words === next.words
+    ) {
       return false
     }
-    steps.pick(shown, shownWords, true)
+    steps.pick(shown, next, true)
     return true
   }
   /** The line's held answer when it is your own words, not one of its replies (or, on a pick-several
@@ -210,8 +222,8 @@ export function BotItemQuestionStep({
   }
   const send = (): void => {
     const override =
-      shown !== undefined && shownMulti && (shownWords || shown === reopened)
-        ? { index: shown, words: shownWords || null }
+      shown !== undefined && shownMulti && checks[shown] !== undefined
+        ? { index: shown, words: shownWords ? shownAnswer(shownWords) : null }
         : undefined
     if (steps.send(override) === 'sent' && shown !== undefined) {
       setCheck(shown, undefined)
@@ -294,7 +306,13 @@ export function BotItemQuestionStep({
                 [shown]: update(checkedOf(previous, shown))
               }))
             }
-            onSendChecked={(words) => hold(shown, words)}
+            onSendChecked={() => {
+              if (checks[shown] === undefined && picks[shown]) {
+                hold(shown, picks[shown])
+              } else if (shownWords) {
+                hold(shown, shownAnswer(shownWords))
+              }
+            }}
             onPick={(reply, edit) =>
               edit ? ownWords(shown, reply.label) : hold(shown, reply.label)
             }
@@ -303,7 +321,17 @@ export function BotItemQuestionStep({
               // holds another line's words, both stay put and the box just takes focus.
               const own = ownAnswer(shown)
               if (own && steps.boxEmpty) {
-                ownWords(shown, own)
+                const next =
+                  shownMulti &&
+                  (checks[shown] !== undefined ||
+                    checked !== botItemPicksText(shownDecision.replies, shownChecked))
+                    ? {
+                        ...own,
+                        words: [checked, heldSplit(shown).other].filter(Boolean).join(', ')
+                      }
+                    : own
+                setCheck(shown, undefined)
+                ownWords(shown, next)
                 return
               }
               if (own) {

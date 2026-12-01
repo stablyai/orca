@@ -62,7 +62,7 @@ export type BotItemQuestionSteps = {
   /** A quick reply: picks it, or swaps it for the line's other pick; picked again, it stays.
    *  `holdOnly`: held without posting, though it fills the last open line (another line is about to
    *  reopen). */
-  pick: (index: number, words: string, holdOnly?: boolean) => void
+  pick: (index: number, words: string | BotItemHeldAnswer, holdOnly?: boolean) => void
   /** Editing a line in the comment box takes it over: its pick goes, and the box answers it. */
   bind: (index: number) => void
   /** The picked line shown open to change: the box answers it, its pick kept until a new answer. */
@@ -71,7 +71,10 @@ export type BotItemQuestionSteps = {
   reopen: (index: number) => void
   /** Send: the picks post as one comment, optionally applying the shown line's uncommitted answer
    *  (or clearing it when `words` is null) in the same write. `empty`: none picked; `none`: no line is open. */
-  send: (override?: { index: number; words: string | null }) => 'sent' | 'empty' | 'none'
+  send: (override?: {
+    index: number
+    words: string | BotItemHeldAnswer | null
+  }) => 'sent' | 'empty' | 'none'
   /** No line open, and a send of them on its way (not failed): Send reads as sending until the read. */
   sending: boolean
   /** The comment box has no words or images: a held answer can go back in without mixing. */
@@ -188,24 +191,28 @@ export function useBotItemQuestionSteps(
       post(botItemHeldAnswersComment(shape, next))
     }
   }
-  const pick = useLatestHandler((index: number, words: string, holdOnly?: boolean) => {
-    if (!lines.includes(index)) {
-      return
-    }
-    if (index === reopened) {
-      setReopenedAt(null)
-    }
-    if (!words) {
-      if (held[index]) {
-        hold(stored(index, null))
+  const pick = useLatestHandler(
+    (index: number, next: string | BotItemHeldAnswer, holdOnly?: boolean) => {
+      if (!lines.includes(index)) {
+        return
       }
-      return
+      if (index === reopened) {
+        setReopenedAt(null)
+      }
+      const words = typeof next === 'string' ? next : next.words
+      if (!words) {
+        if (held[index]) {
+          hold(stored(index, null))
+        }
+        return
+      }
+      const answer = typeof next === 'string' ? botItemHeldAnswer(next) : next
+      // Its pick again on a reopened line keeps it, and settles the line as a new answer would.
+      if (!botItemHeldAnswerIsReply(held[index], words) || index === reopened) {
+        holdOrSend(index, answer, false, holdOnly === true)
+      }
     }
-    // Its pick again on a reopened line keeps it, and settles the line as a new answer would.
-    if (!botItemHeldAnswerIsReply(held[index], words) || index === reopened) {
-      holdOrSend(index, botItemHeldAnswer(words), false, holdOnly === true)
-    }
-  })
+  )
   const reopen = useLatestHandler((index: number) => {
     setReopenedAt({ askId, index })
     // A draft keeps the line it started on; an empty box names the reopened line, "Replying to" shown.
@@ -222,17 +229,24 @@ export function useBotItemQuestionSteps(
     }
   })
   const sendPicks = useLatestHandler(
-    (override?: { index: number; words: string | null }): 'sent' | 'empty' | 'none' => {
+    (override?: {
+      index: number
+      words: string | BotItemHeldAnswer | null
+    }): 'sent' | 'empty' | 'none' => {
       const apply = override && eligible(override.index) ? override : null
-      const posting = picks.map((pick, at) =>
-        apply && at === apply.index ? (apply.words ? botItemHeldAnswer(apply.words) : null) : pick
-      )
+      const applied =
+        apply && apply.words
+          ? typeof apply.words === 'string'
+            ? botItemHeldAnswer(apply.words)
+            : apply.words
+          : null
+      const posting = picks.map((pick, at) => (apply && at === apply.index ? applied : pick))
       if (posting.some(Boolean)) {
+        if (reopened !== null) {
+          setReopenedAt(null)
+        }
         if (apply) {
-          if (apply.index === reopened) {
-            setReopenedAt(null)
-          }
-          hold(stored(apply.index, posting[apply.index] ?? null))
+          hold(stored(apply.index, applied))
         }
         const skipped = lines.filter((index) => !posting[index])
         post(botItemHeldAnswersComment(shape, posting), skipped.length ? skipped : undefined)
