@@ -399,7 +399,11 @@ export const automationCardKeyboard = defineFixture({
   }
 })
 
-function openWorker(id: number, title: string, rest?: 'asking-bot'): BotItemLinkView {
+function openWorker(
+  id: number,
+  title: string,
+  rest?: 'asking-bot' | 'unreported'
+): BotItemLinkView {
   return {
     kind: 'dispatch',
     ref: `ctx_${id}`,
@@ -415,13 +419,14 @@ function openWorker(id: number, title: string, rest?: 'asking-bot'): BotItemLink
   }
 }
 
-/** A worker mid-turn spins; one whose turn is over, waiting on its coordinator, rests as the chats tree shows it. */
+/** A worker mid-turn spins; one that ended its turn with no report, or rests on its open ask, shows that instead. */
 export const waitingWorker = defineFixture({
   width: 520,
   store,
   render: () =>
     header([
       openWorker(1, 'Build share link API'),
-      openWorker(2, 'Spec PR: wait for approval', 'asking-bot')
+      openWorker(2, 'Spec PR: wait for approval', 'unreported'),
+      openWorker(3, 'Audit link copy', 'asking-bot')
     ])
 })
