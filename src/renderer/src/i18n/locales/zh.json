@@ -185,7 +185,8 @@
         "gitBlameKeywordBlame": "追溯",
         "gitBlameKeywordAuthor": "作者",
         "gitBlameKeywordCommit": "提交",
-        "gitBlameToggleDescription": "显示光标所在行的作者和修改时间，点击可打开对应的提交"
+        "gitBlameToggleDescription": "显示光标所在行的作者和修改时间，点击可打开对应的提交",
+        "antigravityToggleDescription": "默认关闭。Antigravity 官方不支持此功能，请自行决定是否开启。"
       },
       "menuBarIcon": {
         "description": "在 macOS 菜单栏中保留 Orca 快捷方式和活动指示器",
@@ -5338,7 +5339,8 @@
               "resetCreditBody": "这将消耗此账户的一个 GLM Coding Plan 速率限制重置，并立即重置其五小时用量窗口。",
               "resetUnconfirmed": "重置结果尚未确认。如果响应丢失，重试会复用已保存的操作。",
               "useWeekCard": "使用每周重置"
-            }
+            },
+            "antigravityUsageMenu": "Antigravity 用量"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "连接账户",
@@ -5743,9 +5745,8 @@
             "showUsed": "显示已用用量"
           },
           "AntigravityUsageNoticeRow": {
-            "notShownCompact": "不显示",
-            "notShown": "按 Google 的指引不显示",
-            "why": "为遵循 Google 的指引，Orca 不会读取 Antigravity 的实时配额。用完时仍会显示通知。"
+            "aboutAria": "关于 Antigravity 用量",
+            "whyOptIn": "默认关闭。关闭时，Antigravity 在 Orca 中仍可正常使用。"
           }
         }
       },
@@ -10550,7 +10551,11 @@
             "museUsageDescription": "在状态栏中显示 Muse 订阅配额",
             "muse": "muse",
             "meta": "meta",
-            "e8d2710689": "Muse 使用情况"
+            "e8d2710689": "Muse 使用情况",
+            "ba1f9d39a6": "Antigravity 用量",
+            "antigravityUsageDescription": "在状态栏中显示 Antigravity 用量（默认关闭，可选）。",
+            "antigravityKeyword": "antigravity",
+            "51b0ccd6a2": "google"
           }
         },
         "auto": {
@@ -14334,7 +14339,7 @@
             "reset": "距重置的时间，例如 3h 15m",
             "resetAt": "重置时刻，例如 20:50",
             "optional": "其中的占位符为空时省略该组",
-            "namedUsagePools": "命名用量池，例如 Cursor 套餐池"
+            "namedUsagePools": "命名用量池，例如 Antigravity 和 Cursor 套餐池"
           }
         },
         "editorTypography": {
@@ -17179,7 +17184,6 @@
           "resolveConflictGuidance": "重新打开前，请先在 Git 中解决冲突，或恢复其中一方的内容"
         },
         "EditorPanelHeader": {
-          "fb8331694e": "打开侧面预览",
           "4157f3cbf3": "打开 Markdown 预览",
           "269ce4842b": "复制相对路径",
           "7c08a1f990": "复制路径",
@@ -25307,6 +25311,10 @@
         "settingDescription": "重启后会使用新账户继续每个终端对话；Orca 不知道对应对话时会开始新的对话。忙碌的会话会停止当前工作",
         "unsavedLogin": "agy 之前的登录",
         "freshRestarts_other": "{{count}} 个会开始新的对话，因为 Orca 不知道原来对应的是哪个对话"
+      },
+      "usageMeter": {
+        "title": "显示 Antigravity 用量",
+        "description": "Antigravity 官方不支持。请自行决定是否开启。"
       }
     },
     "claude": {
@@ -26335,7 +26343,8 @@
   },
   "browserTab": {
     "agentDriving": "智能体正在使用此页面",
-    "controlledByHost": "由 {{host}} 控制"
+    "controlledByHost": "由 {{host}} 控制",
+    "pendingPrompt": "页面正在等待响应"
   },
   "nativeChat": {
     "linkedMessageMissing": "找不到该消息",
@@ -27073,7 +27082,12 @@
       "botsOffByTeam": "你的团队已关闭 Bots，因此 Orca 跳过了此次运行",
       "botMissing": "运行这个自动化的机器人已不存在",
       "botFolderMissing": "机器人的文件夹已不可用",
-      "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行"
+      "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行",
+      "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。",
+      "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
+      "newWorkspaceDidNotStart": "新工作区及其代理未在 {{seconds}} 秒内启动。",
+      "chatDidNotTakeRun": "代理的聊天未在 {{seconds}} 秒内接收此运行。",
+      "terminalDidNotStart": "代理的终端未在 {{seconds}} 秒内启动。"
     },
     "extraAgentArgs": {
       "errors": {
@@ -28754,7 +28768,11 @@
           "linked": "{{chat}} 将 {{link}} 关联到 {{items}}"
         },
         "anotherChat": "另一个聊天",
-        "anotherAgent": "另一个智能体"
+        "anotherAgent": "另一个智能体",
+        "forBotLead": "致",
+        "forBot": "致 {{name}}",
+        "itemUpdate": "事项更新",
+        "itemUpdateForBot": "事项更新，致 {{name}}"
       },
       "chatFallback": "聊天",
       "comment": {
@@ -28877,7 +28895,8 @@
         "sending": "正在发送…",
         "changeAnswer": "{{question}}：{{answer}}。更改回答",
         "heldImagesLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 张图片。请先发送目前保留的回答，或移除一些",
-        "heldSkillsLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个技能。请先发送目前保留的回答，或移除一些"
+        "heldSkillsLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个技能。请先发送目前保留的回答，或移除一些",
+        "heldTextLimit": "你的回答会作为一条评论发送，一条评论最多包含 {{max}} 个字符。请缩短某个回答后重试"
       },
       "readMoreClosedFailed": "无法读取更多已关闭的条目",
       "wait": {
@@ -31237,5 +31256,25 @@
     "itemNeedsYou": "需要你",
     "accessContextExpires": "访问请求 · {{source}} · {{left}} 后过期",
     "toDo": "待办"
+  },
+  "antigravity": {
+    "usage": {
+      "toast": {
+        "enabledTitle": "已开启 Antigravity 用量",
+        "enabledDescription": "可随时在用量菜单中关闭。",
+        "disabledTitle": "已关闭 Antigravity 用量",
+        "disabledDescription": "Antigravity 在 Orca 中仍可正常使用。"
+      },
+      "disclaimer": {
+        "title": "显示 Antigravity 用量？",
+        "body": "官方不支持从外部应用查询 Antigravity 用量，因此该功能默认关闭。如您不介意再开启。",
+        "reassure": "关闭时，Antigravity 在 Orca 中仍可正常使用。",
+        "cancel": "取消",
+        "confirm": "开启"
+      },
+      "submenuNote": "官方不支持。已由您自行开启。",
+      "turnOff": "关闭用量",
+      "turnOnAction": "开启…"
+    }
   }
 }

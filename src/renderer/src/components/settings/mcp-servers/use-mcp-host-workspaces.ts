@@ -8,7 +8,8 @@ import { getRepoExecutionHostId } from '../../../../../shared/execution-host/exe
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { isHostIdentityContinued } from '@/runtime/rpc/environment-revisions/host-identity-fence'
+import { isRemovedRuntimeHostId } from '@/store/host-catalog/removed-runtime-host-rows'
 
 export type McpHostWorkspace = { key: string; name: string; kind: 'repo' | 'folder' }
 
@@ -38,21 +39,19 @@ export function useMcpHostWorkspaces(target: RuntimeClientTarget): McpHostWorksp
   )
 }
 
-/** True only while this host's workspace list has not loaded yet (not when it genuinely has zero). */
+/** True until this machine's repo and folder lists have both answered; empty lists count as answered. */
 export function useMcpHostWorkspacesLoading(target: RuntimeClientTarget): boolean {
   const hostId = getRuntimeTargetHostId(target)
-  const environmentId = target.kind === 'environment' ? target.environmentId : null
-  const workspaceSessionReady = useAppStore((state) => state.workspaceSessionReady)
-  const reposFetchGeneration = useAppStore((state) => state.reposFetchGeneration)
-  const hasFolderCatalog = useAppStore((state) =>
-    Boolean(state.folderWorkspaceCatalogByHost[hostId])
-  )
-  const remoteChecking = useRuntimeHostStatusViewSelector(
-    environmentId,
-    (entry) => entry?.snapshot?.verification === 'checking'
-  )
-  if (environmentId === null) {
-    return !workspaceSessionReady && reposFetchGeneration === 0
-  }
-  return remoteChecking && !hasFolderCatalog
+  // Why not the current connection: rows outlive a reconnect, and a refetch that fails after one would lock the toggle for good.
+  return useAppStore((state) => {
+    const repoCatalog = state.repoCatalogByHost[hostId]
+    const folderCatalog = state.folderWorkspaceCatalogByHost[hostId]
+    return !(
+      repoCatalog &&
+      folderCatalog &&
+      !isRemovedRuntimeHostId(hostId, state.removedRuntimeEnvironmentIds) &&
+      isHostIdentityContinued(repoCatalog.identity) &&
+      isHostIdentityContinued(folderCatalog.identity)
+    )
+  })
 }

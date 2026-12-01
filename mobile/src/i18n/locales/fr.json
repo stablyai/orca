@@ -5710,7 +5710,14 @@
       "openingWorkspace": "Ouverture de l'espace de travail",
       "renderProcessGone": "L'espace de travail ne répond plus.",
       "statusUnreadable": "Impossible de lire l'état de cet hôte. Revenez en arrière, puis rouvrez-le.",
-      "tryAgain": "Réessayer"
+      "tryAgain": "Réessayer",
+      "sameBuildFailed": "Votre ordinateur fournit toujours la même version de l’application. Mettez à jour Orca sur votre ordinateur ou consultez le diagnostic.",
+      "generationUnreadableDetail": "Impossible de lire les fichiers en cache de l’application.",
+      "pageFaultDetail": "L’application a rencontré une erreur lors de l’ouverture.",
+      "documentLoadTimeoutDetail": "Le chargement de l’application a pris trop de temps.",
+      "pageReadyTimeoutDetail": "L’application s’est chargée, mais n’a pas terminé son démarrage.",
+      "documentLoadFailedDetail": "Impossible de charger la page.",
+      "diagnostics": "Diagnostic"
     },
     "pageRouteUnavailable": {
       "updateTitle": "Mettre Orca à jour",
@@ -5718,6 +5725,11 @@
       "updateMessageNoHost": "Cet écran nécessite une version plus récente d'Orca.",
       "serverTitle": "Impossible de joindre ce serveur",
       "serverMessage": "Votre téléphone ne parvient pas à joindre le serveur de cet espace de travail via {{host}}."
+    },
+    "iosTooOld": {
+      "update": "Orca nécessite iOS {{version}} ou version ultérieure. Mettez-le à jour dans Réglages > Général > Mise à jour logicielle.",
+      "cannotUpdate": "Orca nécessite iOS {{version}} ou version ultérieure, que cet appareil ne peut pas installer.",
+      "noUpdateOffered": "Si aucune mise à jour n'est proposée, Orca ne peut pas fonctionner sur cet appareil."
     }
   },
   "workspace": {
@@ -5998,7 +6010,12 @@
       "botsOffByTeam": "Les bots sont désactivés par votre équipe ; Orca a donc ignoré cette exécution.",
       "botMissing": "Le bot sous lequel cette automatisation s’exécute n’existe plus.",
       "botFolderMissing": "Le dossier du bot n’est plus disponible.",
-      "botPaused": "{{bot}} est en pause, donc Orca a ignoré cette exécution."
+      "botPaused": "{{bot}} est en pause, donc Orca a ignoré cette exécution.",
+      "earlierRunQueued": "Une exécution planifiée précédente attendait encore de démarrer, Orca a donc ignoré celle-ci.",
+      "precheckDidNotExit": "La vérification préalable ne s'est pas terminée en {{seconds}} s.",
+      "newWorkspaceDidNotStart": "Le nouvel espace de travail et son agent n'ont pas démarré en {{seconds}} s.",
+      "chatDidNotTakeRun": "Le chat de l'agent n'a pas pris cette exécution en {{seconds}} s.",
+      "terminalDidNotStart": "Le terminal de l'agent n'a pas démarré en {{seconds}} s."
     },
     "botTarget": {
       "fieldLabel": "Bot ou projet",
@@ -6696,7 +6713,11 @@
           "linked": "{{chat}} a lié {{link}} à {{items}}"
         },
         "anotherChat": "Un autre chat",
-        "anotherAgent": "Un autre agent"
+        "anotherAgent": "Un autre agent",
+        "forBotLead": "Pour",
+        "forBot": "Pour {{name}}",
+        "itemUpdate": "Mise à jour de l’élément",
+        "itemUpdateForBot": "Mise à jour de l’élément, pour {{name}}"
       },
       "status": {
         "planned": "Planifié",
@@ -6868,7 +6889,8 @@
         "skipped": "Ignorées",
         "notNow": "Pas maintenant",
         "heldImagesLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} photos. Retirez-en quelques-unes et réessayez.",
-        "heldSkillsLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} skills. Retirez-en quelques-uns et réessayez."
+        "heldSkillsLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} skills. Retirez-en quelques-uns et réessayez.",
+        "heldTextLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} caractères. Raccourcissez une réponse et réessayez."
       },
       "wait": {
         "offlineSave": "{{host}} est hors ligne. Votre texte est conservé ; Enregistrer fonctionnera de nouveau à son retour.",

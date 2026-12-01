@@ -185,7 +185,8 @@
         "gitBlameKeywordBlame": "블레임",
         "gitBlameKeywordAuthor": "작성자",
         "gitBlameKeywordCommit": "커밋",
-        "gitBlameToggleDescription": "커서가 있는 줄의 작성자와 경과 시간을 표시합니다. 클릭하면 커밋이 열립니다."
+        "gitBlameToggleDescription": "커서가 있는 줄의 작성자와 경과 시간을 표시합니다. 클릭하면 커밋이 열립니다.",
+        "antigravityToggleDescription": "기본적으로 꺼져 있습니다. Antigravity에서 공식 지원하지 않으므로 판단에 따라 켜세요."
       },
       "menuBarIcon": {
         "description": "macOS 메뉴 바에 Orca 바로가기 및 활동 표시기를 유지합니다.",
@@ -5373,7 +5374,8 @@
               "resetCreditBody": "이 계정의 GLM Coding Plan 속도 제한 재설정 1회를 사용하고 5시간 사용량 기간을 즉시 재설정합니다.",
               "resetUnconfirmed": "재설정이 확인되지 않았습니다. 응답이 유실된 경우 재시도는 저장된 시도를 재사용합니다.",
               "useWeekCard": "주간 재설정 사용"
-            }
+            },
+            "antigravityUsageMenu": "Antigravity 사용량"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "계정 연결",
@@ -5797,9 +5799,8 @@
             "showUsed": "사용한 사용량 표시"
           },
           "AntigravityUsageNoticeRow": {
-            "notShownCompact": "표시 안 함",
-            "notShown": "Google 안내에 따라 표시하지 않음",
-            "why": "Google 안내에 따라 Orca는 Antigravity의 실시간 할당량을 읽지 않습니다. 할당량을 모두 사용하면 계속 알림이 표시됩니다."
+            "aboutAria": "Antigravity 사용량 정보",
+            "whyOptIn": "기본적으로 꺼져 있습니다. 꺼 두어도 Orca에서 Antigravity는 정상적으로 작동합니다."
           }
         }
       },
@@ -10659,7 +10660,11 @@
             "c29089716e": "Kimi 사용량",
             "96e32c1118": "MiniMax 사용량",
             "e8d2710689": "Muse 사용량",
-            "aff6e6afdf": "IDE 글꼴"
+            "aff6e6afdf": "IDE 글꼴",
+            "ba1f9d39a6": "Antigravity 사용량",
+            "antigravityUsageDescription": "상태 표시줄에 Antigravity 사용량을 표시합니다(기본적으로 꺼짐, 선택 사항).",
+            "antigravityKeyword": "antigravity",
+            "51b0ccd6a2": "google"
           }
         },
         "auto": {
@@ -14465,7 +14470,7 @@
             "reset": "초기화까지 남은 시간, 예: 3h 15m",
             "resetAt": "초기화 시각, 예: 20:50",
             "optional": "안의 자리표시자가 비어 있으면 생략됨",
-            "namedUsagePools": "이름이 있는 사용량 풀, 예: Cursor 요금제 풀"
+            "namedUsagePools": "이름이 지정된 사용량 풀(예: Antigravity 및 Cursor 요금제 풀)"
           }
         },
         "RepositoryRemoveProjectSection": {
@@ -17321,7 +17326,6 @@
           "resolveConflictGuidance": "다시 열기 전에 Git에서 충돌을 해결하거나 한쪽 내용을 복원하세요."
         },
         "EditorPanelHeader": {
-          "fb8331694e": "측면으로 미리보기 열기",
           "4157f3cbf3": "Markdown 미리보기 열기",
           "269ce4842b": "상대 경로 복사",
           "7c08a1f990": "경로 복사",
@@ -25605,6 +25609,10 @@
         "settingDescription": "다시 시작하면 각 터미널 대화가 새 계정에서 계속되며, Orca가 대화를 알 수 없으면 새 대화가 시작됩니다. 작업 중인 세션은 진행 중인 작업을 중단합니다.",
         "unsavedLogin": "agy의 이전 로그인",
         "freshRestarts_other": "{{count}}개는 Orca가 어떤 대화였는지 알 수 없어 새 대화를 시작합니다."
+      },
+      "usageMeter": {
+        "title": "Antigravity 사용량 표시",
+        "description": "Antigravity에서 공식 지원하지 않습니다. 판단에 따라 켜세요."
       }
     },
     "claude": {
@@ -26595,7 +26603,8 @@
   },
   "browserTab": {
     "agentDriving": "에이전트가 이 페이지를 사용 중입니다",
-    "controlledByHost": "{{host}}에서 제어 중"
+    "controlledByHost": "{{host}}에서 제어 중",
+    "pendingPrompt": "페이지가 응답을 기다리고 있습니다"
   },
   "quitAndStopAllSessions": {
     "title": "완전히 종료",
@@ -27425,7 +27434,12 @@
       "botsOffByTeam": "팀에서 봇을 꺼 두어 Orca가 이 실행을 건너뛰었습니다.",
       "botMissing": "이 자동화를 실행하는 봇이 더 이상 존재하지 않습니다.",
       "botFolderMissing": "봇의 폴더를 더 이상 사용할 수 없습니다.",
-      "botPaused": "{{bot}}이(가) 일시 중지되어 Orca가 이 실행을 건너뛰었습니다."
+      "botPaused": "{{bot}}이(가) 일시 중지되어 Orca가 이 실행을 건너뛰었습니다.",
+      "earlierRunQueued": "이전 예약 실행이 아직 시작을 기다리고 있어 Orca가 이 실행을 건너뛰었습니다.",
+      "precheckDidNotExit": "사전 검사가 {{seconds}}초 안에 끝나지 않았습니다.",
+      "newWorkspaceDidNotStart": "새 워크스페이스와 에이전트가 {{seconds}}초 안에 시작되지 않았습니다.",
+      "chatDidNotTakeRun": "에이전트의 채팅이 {{seconds}}초 안에 이 실행을 받지 않았습니다.",
+      "terminalDidNotStart": "에이전트의 터미널이 {{seconds}}초 안에 시작되지 않았습니다."
     },
     "extraAgentArgs": {
       "errors": {
@@ -29386,7 +29400,11 @@
           "linked": "{{chat}} · {{link}} 연결함: {{items}}"
         },
         "anotherChat": "다른 채팅",
-        "anotherAgent": "다른 에이전트"
+        "anotherAgent": "다른 에이전트",
+        "forBotLead": "대상:",
+        "forBot": "{{name}} 대상",
+        "itemUpdate": "항목 업데이트",
+        "itemUpdateForBot": "항목 업데이트, {{name}} 대상"
       },
       "chatFallback": "채팅",
       "comment": {
@@ -29506,6 +29524,7 @@
         "changeAnswer": "{{question}}: {{answer}}. 답변 변경",
         "heldImagesLimit": "답변은 댓글 하나로 보내지며, 이미지는 최대 {{max}}개까지 담을 수 있어요. 지금까지 보류된 답변을 먼저 보내거나 일부를 빼 주세요.",
         "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있어요. 지금까지 보류된 답변을 먼저 보내거나 일부를 빼 주세요.",
+        "heldTextLimit": "답변은 댓글 하나로 보내지며, 최대 {{max}}자까지 담을 수 있어요. 답변을 줄이고 다시 시도해 주세요.",
         "suggested": "추천"
       },
       "readMoreClosedFailed": "닫힌 항목을 더 읽지 못했습니다",
@@ -31533,5 +31552,25 @@
     "itemNeedsYou": "확인 필요",
     "accessContextExpires": "액세스 요청 · {{source}} · {{left}} 후 만료",
     "toDo": "할 일"
+  },
+  "antigravity": {
+    "usage": {
+      "toast": {
+        "enabledTitle": "Antigravity 사용량 표시를 켰습니다",
+        "enabledDescription": "사용량 메뉴에서 언제든지 끌 수 있습니다.",
+        "disabledTitle": "Antigravity 사용량 표시를 껐습니다",
+        "disabledDescription": "Orca에서 Antigravity는 계속 정상적으로 작동합니다."
+      },
+      "disclaimer": {
+        "title": "Antigravity 사용량을 표시할까요?",
+        "body": "외부 앱에서 Antigravity 사용량을 확인하는 기능은 공식 지원되지 않아 기본적으로 꺼져 있습니다. 괜찮으신 경우에만 켜세요.",
+        "reassure": "꺼 두어도 Orca에서 Antigravity는 정상적으로 작동합니다.",
+        "cancel": "취소",
+        "confirm": "켜기"
+      },
+      "submenuNote": "공식 지원되지 않습니다. 사용자 판단으로 활성화됨.",
+      "turnOff": "사용량 끄기",
+      "turnOnAction": "켜기…"
+    }
   }
 }
