@@ -1231,7 +1231,6 @@
       "defaultOpensAsChat": "聊天",
       "defaultOpensAsCli": "CLI",
       "save": "儲存",
-      "clearDefault": "清除預設代理程式",
       "autoUnsupported": "使用「替我核准」需要此主機上較新版本的 Orca。",
       "permissionsDescription": "設定代理程式無須詢問即可執行的操作範圍。已自訂啟動參數的代理程式會保留這些參數。",
       "permissionsAutoDescription": "<agents>支援的代理程式</agents>會自行核准安全的操作。",
@@ -1306,7 +1305,6 @@
       "agentActions": "{{agent}} 操作",
       "showAgentDetails": "顯示 {{agent}} 詳細資訊",
       "hideAgentDetails": "隱藏 {{agent}} 詳細資訊",
-      "defaultAutoBadge": "預設 · 自動",
       "newAgentsTitle": "新代理程式",
       "defaultSurfaceServerDescription": "{{host}} 自行啟動代理程式時的預設開啟方式，例如透過它的 CLI 或編排工作行程啟動。你從這台電腦開啟的代理程式，則依照本機的設定。"
     },
@@ -4633,13 +4631,11 @@
         "f58b5c57a6": "新的：",
         "ec8fe71cfc": "更新",
         "44324ef542": "發行說明",
-        "fdd4a364fa": "工作階段不會被中斷。",
         "05ad78a6d1": "Orca v{{value0}} 已準備就緒。",
         "318d3b4bc7": "關閉更新",
         "9abc59f814": "可用更新",
         "aad383aecc": "發行說明",
         "b1d867f4fb": "更新期間你的終端機工作階段不會中斷。",
-        "2d6c3703a9": "更新期間，你的終端機工作階段和大多數聊天不會中斷。",
         "09a55c39b5": "正在安裝...",
         "ea2a41adbe": "你使用的是最新版本。",
         "ba5ffc949c": "正在檢查更新...",
@@ -4682,7 +4678,8 @@
           "statusDownloaded": "更新已準備就緒，可安裝",
           "statusError": "更新錯誤"
         },
-        "b3b02a9d84": "重試"
+        "b3b02a9d84": "重試",
+        "2d6c3703a9": "更新期間，你的終端機工作階段和大多數聊天不會中斷。"
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "移動",
@@ -5667,7 +5664,9 @@
           "TabGroupPanel": {
             "814fb04c43": "正在載入編輯器...",
             "9acaf92093": "窗格操作",
-            "closePaneColumn": "關閉分割窗格"
+            "closePaneColumn": "關閉分割窗格",
+            "addCommand": "新增命令…",
+            "addCommandOnHost": "在 {{value0}} 上新增命令…"
           },
           "AiVaultSessionDropLayer": {
             "dropOntoTerminalPane": "拖放到終端機窗格以恢復此工作階段。",
@@ -5792,17 +5791,9 @@
           "TabBarQuickCommandsButton": {
             "a2c7a33831": "命令",
             "20bbd75896": "無命令",
-            "b82e237a4b": "更多快速命令",
-            "85482c57bc": "執行快速命令",
-            "b775303755": "執行快速命令：{{value0}}",
             "196593b6a9": "刪除 {{value0}}",
             "15529ede69": "編輯 {{value0}}",
-            "1d411fb6a5": "為此存放庫儲存快速命令",
-            "8f1e971966": "新增快速命令",
             "3220e2da27": "該快速命令將從你儲存的清單中刪除。",
-            "37e1bb90ce": "執行：{{value0}}",
-            "77ac113df0": "啟動 {{value0}}: {{value1}}",
-            "7b1c9d6ae1": "執行",
             "be8f0ff166": "刪除",
             "f3a8c2d1e7": "搜尋快速命令...",
             "b4e7f9a2c1": "沒有符合的命令",
@@ -5870,10 +5861,6 @@
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "未讀的代理程式完成通知"
-          },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "命令",
-            "b856c833ae": "{{value0}} 上的命令"
           },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "主機不可用",
@@ -7272,12 +7259,15 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "670864ab52": "使本機 {{value0}} 保持最新",
                   "84c62e4d7f": "無法開啟 {{value0}}",
                   "442552c656": "開啟設定並重試。",
-                  "34a03a6565": "保持 {{value0}} 最新",
-                  "4a18052018": "本機 {{value0}} 落後於 {{value1}}",
-                  "staleLocalBranch_other": "新工作樹已是最新狀態，但本機分支 {{branch}} 落後 {{count}} 個提交，因此 AI 差異比較可能會依據過時的歷史記錄。讓 Orca 自動更新此分支。隨時可在<settings>設定 › {{setting}}</settings>中變更此設定"
+                  "dismiss": "關閉",
+                  "confirmedTitle": "自動同步已開啟",
+                  "confirmedBody": "建立工作區時，Orca 會更新 {{branch}}。<settings>設定</settings>",
+                  "promptTitle": "保持 {{branch}} 最新？",
+                  "promptBody_other": "本機 {{branch}} 落後 <count>{{count}} 個提交</count>。Orca 可以自動同步，讓 AI 差異比較保持準確。",
+                  "notNow": "暫時不要",
+                  "keepUpToDate": "保持最新"
                 }
               }
             }
@@ -8567,11 +8557,6 @@
         "RepoScanUnavailableIndicator": {
           "title": "{{value0}} 的工作樹掃描失敗",
           "retry": "重試掃描",
-          "retained": "現有工作樹將保留，直到掃描成功。按一下警告圖示重試。",
-          "xcodeLicense": "Apple 開發者工具需要接受授權才能執行 Git。",
-          "developerTools": "Apple 命令列開發人員工具遺失或不可用。",
-          "architectureMismatch": "與 Git 相關的可執行檔無法執行，因為其 CPU 架構與此執行主機不相容。為主機架構安裝 Git 和相關工具。",
-          "copyDiagnostics": "複製診斷",
           "wslStoppedTitle": "WSL 發行版 {{value0}} 已停止",
           "wslUnverifiableTitle": "無法確認 WSL 發行版 {{value0}} 正在執行",
           "wslRetained": "正在顯示 Orca 已知的工作樹。Orca 偵測到該發行版執行後會重新整理。",
@@ -9034,8 +9019,6 @@
           "0d9e293a02": "重新整理",
           "c9b33eb5c0": "重新整理中…",
           "13647f9f80": "重新讀取命令殼層的 PATH 並重新偵測已安裝的代理程式",
-          "24e032fa34": "預設",
-          "5f986a9b92": "設定為預設值",
           "cfb3f35775": "參數",
           "6f99bf5dd0": "無預設參數",
           "8fbe1f37c1": "環境",
@@ -10290,9 +10273,6 @@
           "repair": "重新配對…",
           "serverAccessRevoked": "存取權已撤銷",
           "pairedTwice": "與 {{value0}} 為同一台伺服器，已配對兩次。請移除其中一筆，才能編輯其專案。",
-          "removeDefaultServerDescription": "此伺服器是新專案的預設主機。移除前，請在「新專案開啟位置」中選擇其他主機。現有主機工作階段不受影響。",
-          "connectedNewProjectsHint": "已連線至 {{value0}}。若要預設在此建立新專案，請在「新專案開啟位置」中選擇此主機。",
-          "removeDefaultServerBlocked": "此伺服器是新專案的預設主機。移除前，請在「新專案開啟位置」中選擇其他主機。",
           "serverReplaced": "{{value0}} 不是此電腦配對的 Orca 伺服器：Orca 正以其他 SSH 使用者連線至主機，或其伺服器已重新安裝。請在此處開啟 ⋯ 選單並選擇「忘記…」，然後連線至 SSH 主機以配對目前的伺服器。",
           "6f303a89a3": "切換伺服器",
           "4ae8a4a381": "刪除伺服器"
@@ -12970,9 +12950,7 @@
         "providerAccountScope": {
           "remoteServer": "遠端伺服器：{{value0}}",
           "remoteServerRateLimit": "{{value0}} API 額度是從這臺遠端伺服器上的 CLI 取得。請在「設定」上方的「主機」選單中選擇其他主機，以檢視其額度。",
-          "localRateLimit": "{{value0}} API 額度是從這臺桌面用戶端上的 CLI 取得。請在「設定」上方的「主機」選單中選擇伺服器，以檢視其額度。",
-          "remoteServerCredentialsNewProjects": "此供應商的憑證與帳戶檢查由這臺遠端伺服器管理。若要使用其他主機，請變更「設定 > 遠端 Orca 伺服器 > 新專案開啟位置」。",
-          "localCredentialsNewProjects": "此供應商的憑證與帳戶檢查由此桌面用戶端管理。若要使用伺服器，請變更「設定 > 遠端 Orca 伺服器 > 新專案開啟位置」。"
+          "localRateLimit": "{{value0}} API 額度是從這臺桌面用戶端上的 CLI 取得。請在「設定」上方的「主機」選單中選擇伺服器，以檢視其額度。"
         },
         "settingOwnership": {
           "clientDefault": "用戶端預設",
@@ -13401,8 +13379,7 @@
           "headlessServeHelp": "遠端更新已關閉：此伺服器執行 orca serve 時沒有更新監督程式，因此無法自行以新版本重新啟動。請在伺服器上更新 Orca，然後重新啟動其服務。",
           "systemPackageHelp": "遠端更新已關閉：此伺服器上的 Orca 是透過系統套件或其他安裝程式安裝的，必須由它來更新。請用安裝時的方式更新，例如 .deb 或 .rpm 使用 apt 或 dnf。",
           "devBuildHelp": "遠端更新已關閉：此伺服器執行的是開發版本。請從其原始碼目錄更新。",
-          "legacyHelp": "此伺服器無法遠端更新。請在伺服器主機上更新 Orca。",
-          "managedOverSshHelp": "這臺電腦會透過 SSH 更新此伺服器。請在「遠端 Orca 伺服器」中，點選此伺服器所在列的「更新」。"
+          "legacyHelp": "此伺服器無法遠端更新。請在伺服器主機上更新 Orca。"
         },
         "BrowserLinkRoutingSetting": {
           "description": "在 Orca 內建瀏覽器中開啟 Orca 各處的 http(s) 連結。登入頁面和 {{shortcut}} 始終使用系統瀏覽器。",
@@ -14165,7 +14142,6 @@
             "stopIncomplete": "未完成：Orca 無法確認目前的伺服器已結束，因此沒有開始更新。請先檢查主機上 ~/.orca-remote 中伺服器安裝資料夾內的 orcad.log，再重試。",
             "rollbackStopIncomplete": "未完成：Orca 無法確認目前的伺服器已結束，因此沒有回復舊版。請先檢查主機上 ~/.orca-remote 中伺服器安裝資料夾內的 orcad.log，再重試。",
             "failed": "Orca 無法在伺服器上完成此操作。請重試。",
-            "defaultServer": "未完成：此伺服器是新專案的預設主機。停止前，請先在「新專案開啟位置」選擇其他主機。",
             "wslMoveRunning": "未完成：有專案正在移至此伺服器。移動完成後，Orca 會更新它。",
             "recoveryRequired": "未完成：中斷的更新或停止作業正佔用此主機。如果 Orca 提供「恢復」或「取消停止」，請使用後再重試。",
             "snapshotSpace": "未完成：此主機沒有足夠空間存放 Orca 在更新前建立的副本。請釋放主機空間後重試。",
@@ -14473,18 +14449,13 @@
           "sshTunnelChip": "SSH 通道",
           "sshDialogTitle": "透過 SSH 連線至 {{name}}",
           "sshDialogDescription": "無法直接連線至伺服器時可使用此方式。Orca 會透過 SSH 主機建立通道。",
-          "defaultHostLabel": "新專案開啟位置",
           "thisComputer": "此電腦",
-          "defaultHostHelp": "現有專案會保留在原位置。",
-          "defaultHostWebHelp": "此瀏覽器會在所選的伺服器上開啟新專案。",
           "updateAll": "全部更新",
-          "shareRowHint": "讓另一個 Orca 連線到此處。",
           "manageShare": "管理",
           "share": "分享",
           "serversCaption": "伺服器",
           "updatesCount_other": "有 {{count}} 項可用更新",
           "addServer": "新增伺服器",
-          "moreWaysToAdd": "更多新增伺服器的方式",
           "pasteAccessLink": "貼上存取連結",
           "checkForUpdates": "檢查更新",
           "movePaused": "遷移已暫停",
@@ -14497,9 +14468,7 @@
           "loopbackTip": "127.0.0.1 位址只能透過 SSH 通道使用。",
           "lastSeen": "上次上線：{{when}}",
           "retry": "重試",
-          "pasteAccessLinkHelp": "與另一台電腦上正在執行的 Orca 配對。",
           "cloudVm": "雲端虛擬機器",
-          "cloudVmHelp": "依環境範本為每個工作區建立。",
           "addDescriptionShort": "請貼上另一台電腦上「共用此電腦」提供的存取連結。",
           "installHostPlaceholder": "選擇尚未安裝 Orca 的 SSH 主機",
           "oneActiveLink": "1 個有效連結",
@@ -14508,11 +14477,9 @@
           "shownAs": "向其他人顯示為 {{name}}",
           "editName": "編輯",
           "close": "關閉",
-          "noSavedServers": "沒有已儲存的伺服器",
           "hideError": "隱藏錯誤訊息",
           "showError": "顯示錯誤訊息",
           "neverConnected": "從未連線",
-          "defaultHostEmptyLine": "新增伺服器前，新專案會在此電腦上開啟。",
           "installNamePlaceholder": "與 SSH 主機相同",
           "setUpDone": "已在 {{name}} 上完成 Orca 設定。",
           "settingUpInBackground": "正在背景中設定 {{name}} 上的 Orca。完成後會顯示在清單中。",
@@ -16235,8 +16202,8 @@
               },
               "content": {
                 "status": {
-                  "3f425c239c": "該分支沒有任何變化",
-                  "640f6fdb36": "該工作區是乾淨的，且該分支沒有領先 {{value0}} 的變更",
+                  "3f425c239c": "沒有變更",
+                  "640f6fdb36": "沒有領先於 {{value0}} 的變更",
                   "8deb86bbec": "基底",
                   "978eba351e": "搜尋文字過長",
                   "0bce43409f": "請縮短檔案篩選文字。",
@@ -18028,11 +17995,6 @@
           "docLinkAmbiguous": "文件連結不明確",
           "docLinkNotFound": "找不到文件"
         },
-        "MarkdownImageCarousel": {
-          "label": "圖片輪播",
-          "roledescription": "輪播",
-          "unavailable": "無法載入圖片"
-        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "無標題",
           "bbe8369097": "關閉目錄",
@@ -18637,6 +18599,11 @@
           "tooLarge": "{{value0}} 過大，無法在 {{value1}} 中開啟（{{value2}}；上限為 {{value3}}）。",
           "unsupported": "{{value0}} 無法從此檔案的儲存位置讀取它。請更新託管該檔案的 Orca 伺服器，或切換到原始碼。",
           "readFailed": "無法為 {{value1}} 讀取 {{value0}}。{{value2}}"
+        },
+        "MarkdownImageCarousel": {
+          "label": "圖片輪播",
+          "roledescription": "輪播",
+          "unavailable": "無法載入圖片"
         }
       },
       "diff": {
@@ -21030,6 +20997,8 @@
       },
       "agentSurface": {
         "chat": {
+          "shortLabel": "聊天",
+          "shortDescription": "格式化訊息與差異",
           "label": "聊天介面",
           "description": "代理程式在聊天中回覆，並呈現格式化的訊息和差異。",
           "recommended": "推薦",
@@ -21037,6 +21006,7 @@
           "noneDetected": "偵測到的代理程式都無法在聊天介面中使用。"
         },
         "terminal": {
+          "shortDescription": "各個代理程式的 CLI",
           "label": "終端機",
           "description": "各代理程式自己的 CLI，與原版完全相同。支援所有 CLI 代理程式。"
         },
@@ -21332,16 +21302,12 @@
         "historyItemTooLarge": "聊天的這一部分過大，無法顯示。",
         "continuedOutside": "已在此聊天外繼續對話。",
         "continuedOutsideRewound": "已在此聊天外繼續對話。上方較早的回覆已不在此對話的歷史記錄中。",
-        "antigravityOutdated": "您的 Antigravity CLI 版本低於 1.5.15。當此對話進入閒置狀態時，背景子代理可能會被停止；已完成的背景命令可能要在您傳送下一則訊息後才會顯示。請執行 \"agy update\"，然後開始新的對話。",
-        "antigravityUpdated": "Antigravity CLI 已更新。開始新對話即可使用新版本。",
         "stoppedBeforeStart": "已手動停止",
         "dismiss": "關閉",
         "copyError": "複製錯誤",
         "orcaStopUpdate": "此回覆進行期間，{{machine}} 上的 Orca 為更新而重新啟動。",
         "orcaStopQuit": "此回覆進行期間，{{machine}} 上的 Orca 已關閉。",
         "orcaStopCrash": "此回覆進行期間，{{machine}} 上的 Orca 意外停止。",
-        "orcaStopReboot": "{{machine}} 在此回覆進行期間重新啟動了。",
-        "orcaStopRebootUnnamed": "遠端伺服器在此回覆進行期間重新啟動了。",
         "orcaStopRemote": "此回覆進行期間，{{machine}} 上的 Orca 已停止。",
         "orcaStopCanContinue": "你可以在此對話中繼續。",
         "orcaStopUnnamedServer": "遠端伺服器",
@@ -21364,7 +21330,11 @@
         "accountNotMoved": "無法將此聊天移至 {{to}}：{{reason}}",
         "modelFallback": "Claude 已切換模型：{{from}} → {{to}}。",
         "forkedFrom": "分支來源",
-        "forkedFromUnknown": "分支來源：另一個聊天"
+        "forkedFromUnknown": "分支來源：另一個聊天",
+        "antigravityOutdated": "您的 Antigravity CLI 版本低於 1.5.15。當此對話進入閒置狀態時，背景子代理可能會被停止；已完成的背景命令可能要在您傳送下一則訊息後才會顯示。請執行 \"agy update\"，然後開始新的對話。",
+        "antigravityUpdated": "Antigravity CLI 已更新。開始新對話即可使用新版本。",
+        "orcaStopReboot": "{{machine}} 在此回覆進行期間重新啟動了。",
+        "orcaStopRebootUnnamed": "遠端伺服器在此回覆進行期間重新啟動了。"
       },
       "composer": {
         "planMode": "規劃",
@@ -22753,11 +22723,9 @@
         "clearFailedWorkers": "清除失敗的工作者",
         "mixedCount": "{{workers}} · {{commands}}",
         "mixedCountSpoken": "{{workers}}，{{commands}}",
-        "elsewhereChip_other": "其他聊天 {{count}} 個工作者",
+        "elsewhereRow_other": "{{chat}}，{{count}} 個工作者正在執行，開啟聊天",
+        "elsewhereRowStatic_other": "{{chat}}，{{count}} 個工作者正在執行",
         "elsewhereSpoken_other": "其他聊天中有 {{count}} 個工作者正在執行",
-        "elsewhereMoreSpoken_other": "其他聊天中還有 {{count}} 個正在執行",
-        "elsewhereRow_other": "{{chat}}，{{count}} 個執行中，開啟聊天",
-        "elsewhereRowStatic_other": "{{chat}}，{{count}} 個執行中",
         "moreChats_other": "還有 {{count}} 個聊天",
         "otherChats": "其他聊天",
         "untitledChat": "未命名聊天"
@@ -26213,21 +26181,14 @@
       "pid": "PID",
       "idCopied": "已複製 Orca 工作階段 ID",
       "copyFailed": "無法複製 Orca 工作階段 ID",
-      "detailsNamed": "{{terminal}} 的詳細資訊",
       "goToTerminal": "前往終端機",
       "copyId": "複製 Orca 工作階段 ID",
       "refreshBeforeEnd": "重新整理 PTY 後才能結束終端機。",
       "endUnsupported": "無法結束此終端機。其主機不支援必要的安全檢查，請從該終端機的分頁或在其主機上關閉。",
       "checkingTabs": "正在檢查分頁…",
-      "lastProcess": "上次觀測到的行程：{{process}}",
       "ending": "正在結束…",
       "unassigned": "未指派",
-      "thisComputer": "這台電腦",
-      "localOwnedCount_one": "這台電腦上的 {{count}} 個 Orca PTY",
-      "localOwnedCount_other": "這台電腦上的 {{count}} 個 Orca PTY",
-      "withoutTab": "{{count}} 個沒有分頁",
       "observedTime": "上次觀測時間：{{time}}",
-      "failed": "無法驗證：無法重新整理本機終端機。目前顯示上次觀測到的終端機。",
       "retry": "重試",
       "loading": "正在載入終端機…",
       "noLocalOrcaPtys": "沒有本機 Orca PTY",
@@ -26237,11 +26198,7 @@
       "endHint": "結束此終端機及其子行程。",
       "claimed": "代理程式已接管此終端機。請重新整理後再試。",
       "attached": "已有用戶端連線至此終端機。請重新整理後再試。",
-      "unverifiableEnd": "無法驗證：主機無法確認結果。終端機可能仍在執行。",
-      "selectAll": "選擇所有終端機",
-      "selectAllShort": "選擇全部",
-      "endSelected": "結束所選項目（{{count}}）",
-      "selectNamed": "選擇 {{terminal}}"
+      "unverifiableEnd": "無法驗證：主機無法確認結果。終端機可能仍在執行。"
     },
     "resources": "資源",
     "ptys": "PTY",
@@ -27134,8 +27091,6 @@
       "subject": "針對 {{subject}}",
       "contains": "內容包含「{{text}}」",
       "from": "來自 {{people}}",
-      "except": "{{people}} 除外",
-      "project": "在專案 {{projects}} 中",
       "you": "你",
       "onOwnerMessage": "在你傳訊息時",
       "slackThread": "在 {{channel}} 的討論串中",
@@ -27147,20 +27102,22 @@
         "slackChannel_other": "{{count}} 個 Slack 頻道",
         "githubRepo_other": "{{count}} 個存放庫",
         "linearTeam_other": "{{count}} 個 Linear 團隊",
-        "linearProject_one": "一個 Linear 專案",
-        "linearProject_other": "{{count}} 個 Linear 專案",
         "githubSubject": "某個議題或 PR",
         "linearSubject": "某個 Linear 議題",
         "people_other": "{{count}} 個人",
         "slackChannel": "{{count}} 個 Slack 頻道",
         "githubRepo": "{{count}} 個存放庫",
         "linearTeam": "{{count}} 個 Linear 團隊",
-        "people": "{{count}} 個人"
+        "people": "{{count}} 個人",
+        "linearProject_one": "一個 Linear 專案",
+        "linearProject_other": "{{count}} 個 Linear 專案"
       },
       "newDraft": "請設定自動化，觸發條件是 ",
       "addDraft": "請修改自動化「{{name}}」，新增的觸發條件是 ",
       "editDraft": "修改自動化「{{name}}」： ",
-      "nextRun": "由事件觸發執行"
+      "nextRun": "由事件觸發執行",
+      "except": "{{people}} 除外",
+      "project": "在專案 {{projects}} 中"
     },
     "wontFire": "不會執行：需要 {{connectors}} 連接器",
     "eventsWontFire": "僅依排程執行：需要 {{connectors}} 連接器",
@@ -28396,14 +28353,6 @@
         "commentLabel": "{{name}}，{{time}}",
         "replyingTo": "回覆：{{question}}。前往該問題",
         "linked": "連結了 {{links}}",
-        "setWait": "設定了等待 {{name}}",
-        "waitWokeOn": "等待 {{name}} 已喚醒：{{event}}",
-        "waitWoke": "等待 {{name}} 已喚醒",
-        "waitWokeAtDeadline": "等待 {{name}} 在截止時間喚醒",
-        "waitExpired": "等待 {{name}} 未喚醒即已過期",
-        "waitCancelled": "等待 {{name}} 已取消",
-        "openChat": "打開聊天",
-        "onPr": "PR #{{number}}",
         "made": "新增了這個項目",
         "madeNeedsYou": "新增了這個項目，並標記為「需要你」",
         "moved": "將這個項目移到",
@@ -28421,7 +28370,15 @@
         "snoozedBare": "推遲了這個項目",
         "unsnoozed": "取消推遲這個項目",
         "snoozeEnded": "提前結束推遲",
-        "waitingOn": "等待的事項"
+        "waitingOn": "等待的事項",
+        "setWait": "設定了等待 {{name}}",
+        "waitWokeOn": "等待 {{name}} 已喚醒：{{event}}",
+        "waitWoke": "等待 {{name}} 已喚醒",
+        "waitWokeAtDeadline": "等待 {{name}} 在截止時間喚醒",
+        "waitExpired": "等待 {{name}} 未喚醒即已過期",
+        "waitCancelled": "等待 {{name}} 已取消",
+        "openChat": "打開聊天",
+        "onPr": "PR #{{number}}"
       },
       "cancel": {
         "confirmMany": "取消 {{count}} 個",
@@ -28678,7 +28635,6 @@
       "search": "搜尋聊天和工作者",
       "empty": "旁支聊天、Slack 和 Linear 討論串以及自動化執行都會顯示在這裡，並附上各自啟動的工作者。",
       "searchRetry": "重試",
-      "showEightMoreWorkers": "再顯示 8 個工作者",
       "showMoreWorkers_other": "再顯示 {{count}} 個工作者",
       "runningCount": "{{count}} 個執行中",
       "showMoreCount": "再顯示 {{count}} 個",
@@ -28751,7 +28707,7 @@
       "newBot": "新機器人",
       "startFromScratch": "從頭開始",
       "emptyCardTitle": "你的 AI 隊友",
-      "emptyTemplates": "範本",
+      "emptySkip": "跳過",
       "expand": "展開 Bots",
       "collapse": "收合 Bots",
       "summary": "{{action}}，共 {{total}} 個機器人，{{attention}} 個需要你，{{unread}} 個未讀，{{working}} 個工作中",
@@ -30792,8 +30748,8 @@
         "disabledDescription": "Antigravity 在 Orca 中仍可正常使用。"
       },
       "disclaimer": {
-        "title": "顯示 Antigravity 用量？",
-        "body": "官方不支援從外部應用程式查詢 Antigravity 用量，因此此功能預設關閉。若您不介意再開啟。",
+        "title": "在此裝置上顯示 Antigravity 用量？",
+        "body": "官方不支援從外部應用程式查詢 Antigravity 用量，因此此功能預設關閉。開啟後會將此選擇儲存在此裝置上，並檢查此處登入的 agy 帳號；遠端主機各自保留自己的設定。",
         "reassure": "關閉時，Antigravity 在 Orca 中仍可正常使用。",
         "cancel": "取消",
         "confirm": "開啟"

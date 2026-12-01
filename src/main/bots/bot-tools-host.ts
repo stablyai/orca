@@ -172,9 +172,8 @@ export async function botToolProblems(
   // Its chats start without them, so each row says why instead of looking ready.
   const off = acpLaunchSpecFor(cli.agent)?.botToolsOff
   if (off) {
-    return Object.fromEntries(
-      own.map((server) => [server.name, { kind: 'failed', detail: `Off: ${off}.` }])
-    )
+    const detail = `Off: ${off}.`
+    return Object.fromEntries(own.map((server) => [server.name, { kind: 'failed', detail }]))
   }
   const scoped = own.filter((server) => !remote || 'url' in server)
   // Codex runs the owner's stdio server of a taken name instead, even for a tool Orca signs in to.

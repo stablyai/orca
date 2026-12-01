@@ -224,6 +224,7 @@ impl OutboundQueues {
             WatcherToHostMessage::Unsubscribed { id }
             | WatcherToHostMessage::WatchError { id, .. } => {
                 self.events.retain(|(queued_id, _)| queued_id != id);
+                self.control.retain(|ctrl| ctrl.overflow_id != Some(*id));
                 self.overflow_queued.remove(id);
                 self.control.push_back(ControlLine {
                     line,
@@ -423,5 +424,104 @@ mod tests {
 
         queues.set_canary_health(DeliveryHealthState::Healthy);
         assert_eq!(drain_health_states(&mut queues), vec!["healthy"]);
+    }
+
+    #[test]
+    fn fuzz_outbound_queues_state_machine_invariants() {
+        let mut queues = OutboundQueues::new();
+        let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+
+        let mut expected_control_replies: usize = 0;
+        let mut drained_control_replies: usize = 0;
+
+        for step in 0..5_000 {
+            let id = (next() % 6) + 1;
+            match next() % 10 {
+                0..=4 => {
+                    queues.enqueue(&WatcherToHostMessage::Events {
+                        id,
+                        events: vec![WatcherEvent {
+                            kind: "update",
+                            path: format!("/tmp/f{step}"),
+                            is_directory: None,
+                        }],
+                    });
+                }
+                5 => {
+                    queues.enqueue(&WatcherToHostMessage::Overflow { id });
+                }
+                6 => {
+                    expected_control_replies += 1;
+                    queues.enqueue(&WatcherToHostMessage::Subscribed { id });
+                }
+                7 => {
+                    expected_control_replies += 1;
+                    queues.enqueue(&WatcherToHostMessage::Unsubscribed { id });
+                    // Stale Overflow for unsubscribed id must be purged immediately.
+                    assert!(!queues.overflow_queued.contains(&id));
+                    assert!(!queues.control.iter().any(|c| c.overflow_id == Some(id)));
+                }
+                8 => {
+                    let state = match next() % 3 {
+                        0 => DeliveryHealthState::Healthy,
+                        1 => DeliveryHealthState::Stalled,
+                        _ => DeliveryHealthState::Unknown,
+                    };
+                    queues.set_canary_health(state);
+                }
+                _ => {
+                    if let Some(line) = queues.pop_next() {
+                        let parsed: Value = serde_json::from_str(&line).expect("valid ndjson");
+                        if matches!(
+                            parsed.get("op").and_then(Value::as_str),
+                            Some("subscribed" | "unsubscribed")
+                        ) {
+                            drained_control_replies += 1;
+                        }
+                    }
+                }
+            }
+
+            // Formal invariants checked after EVERY transition:
+            assert!(
+                queues.events.len() <= MAX_PENDING_EVENT_BATCHES,
+                "event queue exceeded cap"
+            );
+            assert_eq!(
+                queues.published_health,
+                queues.effective_health(),
+                "published_health diverged from effective_health"
+            );
+            for ctrl in &queues.control {
+                if let Some(ov_id) = ctrl.overflow_id {
+                    assert!(
+                        queues.overflow_queued.contains(&ov_id),
+                        "dangling overflow control entry for id {ov_id}"
+                    );
+                }
+            }
+        }
+
+        while let Some(line) = queues.pop_next() {
+            let parsed: Value = serde_json::from_str(&line).expect("valid ndjson");
+            if matches!(
+                parsed.get("op").and_then(Value::as_str),
+                Some("subscribed" | "unsubscribed")
+            ) {
+                drained_control_replies += 1;
+            }
+        }
+        assert_eq!(
+            drained_control_replies, expected_control_replies,
+            "control replies must NEVER be dropped"
+        );
+        assert!(!queues.queue_stalled);
+        assert!(queues.overflow_queued.is_empty());
     }
 }

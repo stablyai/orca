@@ -10,7 +10,10 @@ import {
 import { pressedStyle } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { MobileSyntaxSegments } from '../../code-presentation/MobileSyntaxSegments'
-import { MobileSourceCopyButton } from '../../code-presentation/MobileSourceCopyButton'
+import {
+  MobileSourceCopyButton,
+  paddedIconButton
+} from '../../code-presentation/MobileSourceCopyButton'
 import { scaledMarkdownText, stylesSheet } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
 import { useThemedStyles } from '../../../theme/themed-styles'
@@ -18,11 +21,14 @@ import { useThemedStyles } from '../../../theme/themed-styles'
 export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   code,
   language,
+  codeText,
   textScale,
   sourceLine
 }: {
   code: string
   language: string | undefined
+  /** The ramp's code size and leading. */
+  codeText: { fontSize: number; lineHeight: number }
   textScale: number
   /** The fence's line in the message; with the chat row it names this block's wrap choice. */
   sourceLine?: number
@@ -44,7 +50,7 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
     () => Array.from({ length: code.split('\n').length }, (_, index) => index + 1).join('\n'),
     [code]
   )
-  const metrics = [styles.codeText, scaledMarkdownText(styles.codeText, textScale)]
+  const metrics = [styles.codeText, codeText, scaledMarkdownText(codeText, textScale)]
   const lines = (
     <MarkdownText
       selectable
@@ -65,24 +71,22 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
         <View style={styles.codeActions}>
           {code ? (
             <Pressable
-              style={({ pressed }) => [
-                styles.codeWrapButton,
-                wrapped && styles.codeWrapButtonOn,
-                pressed && pressedStyle
-              ]}
-              hitSlop={10}
+              style={({ pressed }) => [paddedIconButton, pressed && pressedStyle]}
               accessibilityRole="button"
               accessibilityLabel={wrapLabel}
               accessibilityState={{ selected: wrapped }}
               aria-pressed={wrapped}
               onPress={() => setWrapped(!wrapped)}
             >
-              <TextWrap size={14} color={wrapped ? colors.textPrimary : colors.textMuted} />
+              <View style={[styles.codeWrapButton, wrapped && styles.codeWrapButtonOn]}>
+                <TextWrap size={16} color={wrapped ? colors.textPrimary : colors.textMuted} />
+              </View>
             </Pressable>
           ) : null}
           {code ? (
             <MobileSourceCopyButton
               text={code}
+              padded
               accessibilityLabel={t('components.markdownBlocks.copyCode', 'Copy code')}
             />
           ) : null}
