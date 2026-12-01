@@ -9,7 +9,6 @@ import {
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { isMacPlatform } from '../../pane/routing/native-chat-shortcut'
-import { isPlainJustQueuedEnterKey } from '../../../../../../shared/native-chat/input/composer/native-chat-just-queued-enter-steer'
 import type { NativeChatMentionFiles } from '../pickers/use-native-chat-mention-files'
 import type { NativeChatComposerSendIntent } from '../submit/native-chat-composer-send-intent'
 import {
@@ -152,16 +151,10 @@ export function useNativeChatComposerKeyDown({
         event.preventDefault()
         if (!modified) {
           if (
-            isPlainJustQueuedEnterKey({
-              key: event.key,
-              shiftKey: event.shiftKey,
-              altKey: event.altKey,
-              metaKey: event.metaKey,
-              ctrlKey: event.ctrlKey,
-              repeat: event.repeat,
-              isComposing: isComposing() || event.nativeEvent.isComposing,
-              keyCode: event.keyCode
-            }) &&
+            !event.altKey &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.repeat &&
             draft === '' &&
             !hasAttachments &&
             steerJustQueued?.()

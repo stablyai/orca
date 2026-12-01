@@ -1,5 +1,15 @@
-import { useLayoutEffect, useMemo, type Dispatch, type SetStateAction } from 'react'
-import { isComposerEmptyForJustQueuedEnter } from '../../../../../../shared/native-chat/input/composer/native-chat-just-queued-enter-steer'
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type Dispatch,
+  type SetStateAction
+} from 'react'
+import {
+  didComposerInvalidateJustQueuedEnter,
+  type JustQueuedEnterComposerSnapshot
+} from '../../../../../../shared/native-chat/input/composer/native-chat-just-queued-enter-steer'
 import type { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import type { NativeChatComposerAttachments } from '../../attachments/chips/native-chat-composer-attachment-contract'
@@ -13,7 +23,33 @@ import { useNativeChatComposerKeyDown } from './use-native-chat-composer-keydown
 import { useNativeChatDraftEvents } from './use-native-chat-draft-events'
 
 /** Bind composer keyboard, draft, and IME handlers alongside just-queued Enter disarming. */
-export function useNativeChatComposerInputEvents(args: {
+export function useNativeChatComposerInputEvents({
+  activeSuggestion,
+  attachments,
+  chordSteersHead,
+  chooseEditItem,
+  disabled,
+  dispatchPickerCommand,
+  draft,
+  draftScopeKey,
+  editSessionActive,
+  flushDraftAppends,
+  goalMode,
+  imeEnterGesture,
+  interrupt,
+  isDictating,
+  justQueuedEnter,
+  launchPromptActive,
+  mentions,
+  orcaCommands,
+  picker,
+  recall,
+  send,
+  setActiveSuggestion,
+  setCaret,
+  setDraft,
+  steerHead
+}: {
   draftScopeKey: string
   draft: string
   setDraft: Dispatch<SetStateAction<string>>
@@ -32,7 +68,7 @@ export function useNativeChatComposerInputEvents(args: {
   orcaCommands: ReturnType<typeof useNativeChatComposerCommandPicker>['orcaCommands']
   attachments: Pick<
     NativeChatComposerAttachments,
-    'imageAttachments' | 'pastedTextSaving' | 'flushPendingAttachments'
+    'imageAttachments' | 'pastedTextSaving' | 'flushPendingAttachments' | 'removeImageAttachment'
   >
   recall: NativeChatComposerRecall | undefined
   chooseEditItem: (item: NativeChatPickerItem) => void
@@ -43,71 +79,57 @@ export function useNativeChatComposerInputEvents(args: {
   chordSteersHead: boolean
   flushDraftAppends: () => void
 }) {
-  const {
-    activeSuggestion,
-    attachments,
-    chordSteersHead,
-    chooseEditItem,
-    disabled,
-    dispatchPickerCommand,
-    draft,
-    draftScopeKey,
-    editSessionActive,
-    flushDraftAppends,
-    goalMode,
-    imeEnterGesture,
-    interrupt,
-    isDictating,
-    justQueuedEnter,
-    launchPromptActive,
-    mentions,
-    orcaCommands,
-    picker,
-    recall,
-    send,
-    setActiveSuggestion,
-    setCaret,
-    setDraft,
-    steerHead
-  } = args
-
-  const pickerOpen = mentions.autocomplete.mode !== 'none'
-  const hasImageAttachments = attachments.imageAttachments.length > 0
-  const composerEmptyForJustQueued = isComposerEmptyForJustQueuedEnter({
-    draft,
-    hasAttachments: hasImageAttachments || attachments.pastedTextSaving,
-    pickerOpen,
-    editSessionActive,
-    goalModeActive: goalMode.active,
-    launchPromptActive,
-    disabled,
+  const justQueued = editSessionActive ? undefined : justQueuedEnter
+  const imageIds = attachments.imageAttachments.map((attachment) => attachment.id).join('\0')
+  const blocked =
+    attachments.pastedTextSaving ||
+    mentions.autocomplete.mode !== 'none' ||
+    editSessionActive ||
+    goalMode.active ||
+    launchPromptActive ||
+    disabled ||
     isDictating
-  })
+  const composerEmpty = draft === '' && imageIds === '' && !blocked
 
+  const prevSnapshotRef = useRef<JustQueuedEnterComposerSnapshot | null>(null)
   useLayoutEffect(() => {
-    if (!composerEmptyForJustQueued) {
-      justQueuedEnter?.disarm()
+    const snapshot: JustQueuedEnterComposerSnapshot = {
+      scopeKey: draftScopeKey,
+      draft,
+      imageIds,
+      blocked
     }
-  }, [composerEmptyForJustQueued, justQueuedEnter])
+    const previous = prevSnapshotRef.current
+    prevSnapshotRef.current = snapshot
+    if (
+      previous === null ? !composerEmpty : didComposerInvalidateJustQueuedEnter(previous, snapshot)
+    ) {
+      justQueued?.disarm()
+    }
+  }, [blocked, composerEmpty, draft, draftScopeKey, imageIds, justQueued])
 
-  useLayoutEffect(
-    () => () => {
-      justQueuedEnter?.disarm()
+  useLayoutEffect(() => () => justQueued?.disarm(), [draftScopeKey, justQueued])
+
+  const { removeImageAttachment } = attachments
+  const onRemoveImageAttachment = useCallback(
+    (id: string) => {
+      justQueued?.disarm()
+      removeImageAttachment(id)
     },
-    [draftScopeKey, justQueuedEnter]
+    [justQueued, removeImageAttachment]
   )
 
   const fieldImeEnterGesture = useMemo(
     () => ({
       ...imeEnterGesture,
       setComposing: (active: boolean) => {
-        if (active && !editSessionActive) {
-          justQueuedEnter?.disarm()
+        if (active) {
+          justQueued?.disarm()
         }
         imeEnterGesture.setComposing(active)
       }
     }),
-    [editSessionActive, imeEnterGesture, justQueuedEnter]
+    [imeEnterGesture, justQueued]
   )
 
   const onKeyDown = useNativeChatComposerKeyDown({
@@ -128,12 +150,10 @@ export function useNativeChatComposerInputEvents(args: {
     dismissPicker: picker.dismiss,
     interrupt,
     send,
-    hasAttachments: hasImageAttachments,
+    hasAttachments: imageIds !== '',
     ...(!editSessionActive && steerHead ? { steerHead } : {}),
     chordSteersHead,
-    ...(!editSessionActive && composerEmptyForJustQueued && justQueuedEnter
-      ? { steerJustQueued: justQueuedEnter.trigger }
-      : {}),
+    ...(composerEmpty && justQueued ? { steerJustQueued: justQueued.trigger } : {}),
     setActiveSuggestion: picker.navigateSuggestion,
     setDraft,
     setCaret
@@ -147,8 +167,8 @@ export function useNativeChatComposerInputEvents(args: {
     handleDraftOrCaretChange: picker.handleDraftOrCaretChange,
     flushDraftAppends,
     flushPendingAttachments: attachments.flushPendingAttachments,
-    onUserEdit: editSessionActive ? undefined : justQueuedEnter?.disarm
+    onUserEdit: justQueued?.disarm
   })
 
-  return { onKeyDown, imeEnterGesture: fieldImeEnterGesture, draftEvents }
+  return { onKeyDown, imeEnterGesture: fieldImeEnterGesture, draftEvents, onRemoveImageAttachment }
 }

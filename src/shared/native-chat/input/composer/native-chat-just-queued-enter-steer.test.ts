@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { QueuedMessageCard } from '../../../agent-session/view/structured-agent-session-queued-cards'
 import {
-  armJustQueuedEnterTarget,
-  isComposerEmptyForJustQueuedEnter,
-  isPlainJustQueuedEnterKey,
-  reconcileJustQueuedEnterTarget,
+  armJustQueuedEnterState,
+  createJustQueuedEnterMachineState,
+  didComposerInvalidateJustQueuedEnter,
+  invalidateJustQueuedEnterState,
+  reconcileJustQueuedEnterState,
   steerableJustQueuedMessageId,
+  type JustQueuedEnterComposerSnapshot,
   type JustQueuedEnterSessionState
 } from './native-chat-just-queued-enter-steer'
 
@@ -44,34 +46,14 @@ function sessionState(
   }
 }
 
-function composerState(
-  overrides: Partial<Parameters<typeof isComposerEmptyForJustQueuedEnter>[0]> = {}
-): Parameters<typeof isComposerEmptyForJustQueuedEnter>[0] {
+function snapshot(
+  overrides: Partial<JustQueuedEnterComposerSnapshot> = {}
+): JustQueuedEnterComposerSnapshot {
   return {
+    scopeKey: 'scope-1',
     draft: '',
-    hasAttachments: false,
-    pickerOpen: false,
-    editSessionActive: false,
-    goalModeActive: false,
-    launchPromptActive: false,
-    disabled: false,
-    isDictating: false,
-    ...overrides
-  }
-}
-
-function enterKey(
-  overrides: Partial<Parameters<typeof isPlainJustQueuedEnterKey>[0]> = {}
-): Parameters<typeof isPlainJustQueuedEnterKey>[0] {
-  return {
-    key: 'Enter',
-    shiftKey: false,
-    altKey: false,
-    metaKey: false,
-    ctrlKey: false,
-    repeat: false,
-    isComposing: false,
-    keyCode: 13,
+    imageIds: '',
+    blocked: false,
     ...overrides
   }
 }
@@ -84,209 +66,176 @@ describe('just-queued enter steer state machine', () => {
       pendingQueuedIds: new Set(['m1'])
     })
 
-    const armed = armJustQueuedEnterTarget('m1', sendingState)
+    const begun = invalidateJustQueuedEnterState(createJustQueuedEnterMachineState('session-1'))
+    const armed = armJustQueuedEnterState(begun, 'm1', begun.generation, sendingState)
     expect(armed).toEqual({
+      generation: 1,
       sessionId: 'session-1',
-      messageId: 'm1',
-      contentKey: null,
-      position: null
+      target: { messageId: 'm1', contentKey: null, position: null }
     })
-    // Still sending: cannot steer yet, stays armed.
     expect(steerableJustQueuedMessageId(armed, sendingState)).toBeNull()
 
     // 1-frame gap after RPC ack ('recorded') before journal publication: pendingQueuedIds keeps it armed.
-    const ackedState = sessionState({
-      cards: [older],
-      pendingQueuedIds: new Set(['m1'])
-    })
-    const afterAck = reconcileJustQueuedEnterTarget(armed, ackedState)
-    expect(afterAck).toEqual(armed)
+    const ackedState = sessionState({ cards: [older], pendingQueuedIds: new Set(['m1']) })
+    const afterAck = reconcileJustQueuedEnterState(armed, ackedState)
+    expect(afterAck).toBe(armed)
     expect(steerableJustQueuedMessageId(afterAck, ackedState)).toBeNull()
 
     // Published behind m0: steers m1 specifically, never m0.
     const publishedState = sessionState({
       cards: [older, card('m1', 2, { text: 'follow-up' })]
     })
-    const reconciled = reconcileJustQueuedEnterTarget(afterAck, publishedState)
+    const reconciled = reconcileJustQueuedEnterState(afterAck, publishedState)
     expect(reconciled).toEqual({
+      generation: 1,
       sessionId: 'session-1',
-      messageId: 'm1',
-      contentKey: '["follow-up",null]',
-      position: 2
+      target: { messageId: 'm1', contentKey: '["follow-up",null]', position: 2 }
     })
     expect(steerableJustQueuedMessageId(reconciled, publishedState)).toBe('m1')
 
-    // Once consumed/cleared, a second Enter cannot fire on m0 or m1.
-    expect(steerableJustQueuedMessageId(null, publishedState)).toBeNull()
+    const consumed = invalidateJustQueuedEnterState(reconciled)
+    expect(consumed.target).toBeNull()
+    expect(consumed.generation).toBe(2)
+    expect(steerableJustQueuedMessageId(consumed, publishedState)).toBeNull()
   })
 
-  it('disarms if the pending send settles without becoming a queued card', () => {
+  it('rejects delayed arming after edit back to empty, session switch, or tab hide', () => {
+    const publishedState = sessionState({
+      cards: [card('m0', 1), card('m1', 2, { text: 'follow-up' })]
+    })
     const sendingState = sessionState({
       cards: [card('m1', Number.MAX_SAFE_INTEGER, { hold: 'sending' })],
       pendingQueuedIds: new Set(['m1'])
     })
-    const armed = armJustQueuedEnterTarget('m1', sendingState)
-    expect(armed).not.toBeNull()
 
-    // E.g. admitted immediately into the turn or rejected back to composer: gone from both cards and pendingQueuedIds.
-    const settledState = sessionState({
-      cards: [],
-      pendingQueuedIds: new Set()
-    })
-    expect(reconcileJustQueuedEnterTarget(armed, settledState)).toBeNull()
-    expect(steerableJustQueuedMessageId(armed, settledState)).toBeNull()
-  })
-
-  it('disarms on chat switch, backgrounding, removal, edit, reorder, or unavailable host/card states', () => {
-    const published = sessionState({
-      cards: [card('m0', 1), card('m1', 2, { text: 'hello' })]
-    })
-    const target = armJustQueuedEnterTarget('m1', published)
-    expect(target).not.toBeNull()
-
-    // Chat switch or tab/split inactive
+    const begun = invalidateJustQueuedEnterState(createJustQueuedEnterMachineState('session-1'))
+    const edited = invalidateJustQueuedEnterState(invalidateJustQueuedEnterState(begun))
     expect(
-      reconcileJustQueuedEnterTarget(target, sessionState({ ...published, sessionId: 'session-2' }))
-    ).toBeNull()
-    expect(
-      reconcileJustQueuedEnterTarget(target, sessionState({ ...published, chatActive: false }))
+      armJustQueuedEnterState(edited, 'm1', begun.generation, publishedState).target
     ).toBeNull()
 
-    // Already sent / steered / cancelled / removed
+    const switchedBack = reconcileJustQueuedEnterState(
+      reconcileJustQueuedEnterState(
+        begun,
+        sessionState({ ...sendingState, sessionId: 'session-2' })
+      ),
+      publishedState
+    )
     expect(
-      reconcileJustQueuedEnterTarget(target, sessionState({ cards: [card('m0', 1)] }))
+      armJustQueuedEnterState(switchedBack, 'm1', begun.generation, publishedState).target
     ).toBeNull()
 
-    // Local or remote edit
+    const refocused = reconcileJustQueuedEnterState(
+      reconcileJustQueuedEnterState(begun, sessionState({ ...sendingState, chatActive: false })),
+      publishedState
+    )
     expect(
-      reconcileJustQueuedEnterTarget(target, sessionState({ ...published, editingMessageId: 'm1' }))
-    ).toBeNull()
-    expect(
-      reconcileJustQueuedEnterTarget(
-        target,
-        sessionState({ cards: [card('m0', 1), card('m1', 2, { text: 'edited remotely' })] })
-      )
-    ).toBeNull()
-    expect(
-      reconcileJustQueuedEnterTarget(
-        target,
-        sessionState({
-          cards: [
-            card('m0', 1),
-            card('m1', 2, {
-              text: 'hello',
-              images: [{ type: 'image-ref', path: '/tmp/a.png' }]
-            })
-          ]
-        })
-      )
-    ).toBeNull()
-
-    // Local or remote reorder
-    expect(
-      reconcileJustQueuedEnterTarget(target, sessionState({ ...published, reorderPending: true }))
-    ).toBeNull()
-    expect(
-      reconcileJustQueuedEnterTarget(
-        target,
-        sessionState({ cards: [card('m1', 1, { text: 'hello' }), card('m0', 2)] })
-      )
-    ).toBeNull()
-
-    // Host / session / action unavailability
-    expect(
-      reconcileJustQueuedEnterTarget(target, sessionState({ ...published, queueCapable: false }))
-    ).toBeNull()
-    expect(
-      reconcileJustQueuedEnterTarget(target, sessionState({ ...published, isWorking: false }))
-    ).toBeNull()
-    expect(
-      reconcileJustQueuedEnterTarget(target, sessionState({ ...published, stopping: true }))
-    ).toBeNull()
-    expect(
-      reconcileJustQueuedEnterTarget(target, sessionState({ ...published, steerHeld: true }))
-    ).toBeNull()
-    expect(
-      reconcileJustQueuedEnterTarget(target, sessionState({ ...published, queuePending: true }))
-    ).toBeNull()
-    expect(
-      reconcileJustQueuedEnterTarget(
-        target,
-        sessionState({ ...published, isMessageActionInFlight: (id) => id === 'm1' })
-      )
-    ).toBeNull()
-
-    // Non-steerable card states
-    expect(
-      reconcileJustQueuedEnterTarget(
-        target,
-        sessionState({ cards: [card('m0', 1), card('m1', 2, { text: 'hello', hold: 'paused' })] })
-      )
-    ).toBeNull()
-    expect(
-      reconcileJustQueuedEnterTarget(
-        target,
-        sessionState({
-          cards: [
-            card('m0', 1),
-            card('m1', 2, { text: 'hello', state: 'returned', hold: 'returned' })
-          ]
-        })
-      )
-    ).toBeNull()
-    expect(
-      reconcileJustQueuedEnterTarget(
-        target,
-        sessionState({
-          cards: [
-            card('m0', 1),
-            card('m1', 2, { text: 'hello', command: true, waitsForAgent: true })
-          ]
-        })
-      )
+      armJustQueuedEnterState(refocused, 'm1', begun.generation, publishedState).target
     ).toBeNull()
   })
 
-  it('rejects arming if the card is already non-steerable or session cannot steer', () => {
+  it('prevents an older slow RPC from overwriting a newer send generation', () => {
+    const publishedState = sessionState({
+      cards: [card('m1', 1, { text: 'first' }), card('m2', 2, { text: 'second' })]
+    })
+    const sendA = invalidateJustQueuedEnterState(createJustQueuedEnterMachineState('session-1'))
+    const sendB = invalidateJustQueuedEnterState(sendA)
+    const armedB = armJustQueuedEnterState(sendB, 'm2', sendB.generation, publishedState)
+    expect(steerableJustQueuedMessageId(armedB, publishedState)).toBe('m2')
+
+    const afterLateSendA = armJustQueuedEnterState(armedB, 'm1', sendA.generation, publishedState)
+    expect(afterLateSendA).toBe(armedB)
+    expect(steerableJustQueuedMessageId(afterLateSendA, publishedState)).toBe('m2')
+  })
+
+  it('disarms and bumps generation if the pending send settles unqueued or state invalidates', () => {
+    const sendingState = sessionState({
+      cards: [card('m1', Number.MAX_SAFE_INTEGER, { hold: 'sending' })],
+      pendingQueuedIds: new Set(['m1'])
+    })
+    const begun = invalidateJustQueuedEnterState(createJustQueuedEnterMachineState('session-1'))
+    const armedSending = armJustQueuedEnterState(begun, 'm1', begun.generation, sendingState)
+    const settled = reconcileJustQueuedEnterState(armedSending, sessionState())
+    expect(settled.target).toBeNull()
+    expect(settled.generation).toBeGreaterThan(armedSending.generation)
+
+    const published = sessionState({ cards: [card('m0', 1), card('m1', 2, { text: 'hello' })] })
+    const armed = armJustQueuedEnterState(begun, 'm1', begun.generation, published)
+
+    const invalidatingStates: JustQueuedEnterSessionState[] = [
+      sessionState({ ...published, sessionId: 'session-2' }),
+      sessionState({ ...published, chatActive: false }),
+      sessionState({ cards: [card('m0', 1)] }),
+      sessionState({ ...published, editingMessageId: 'm1' }),
+      sessionState({ cards: [card('m0', 1), card('m1', 2, { text: 'edited remotely' })] }),
+      sessionState({
+        cards: [
+          card('m0', 1),
+          card('m1', 2, { text: 'hello', images: [{ type: 'image-ref', path: '/tmp/a.png' }] })
+        ]
+      }),
+      sessionState({ ...published, reorderPending: true }),
+      sessionState({ cards: [card('m1', 1, { text: 'hello' }), card('m0', 2)] }),
+      sessionState({ ...published, queueCapable: false }),
+      sessionState({ ...published, isWorking: false }),
+      sessionState({ ...published, stopping: true }),
+      sessionState({ ...published, steerHeld: true }),
+      sessionState({ ...published, queuePending: true }),
+      sessionState({ ...published, isMessageActionInFlight: (id) => id === 'm1' }),
+      sessionState({ cards: [card('m0', 1), card('m1', 2, { text: 'hello', hold: 'paused' })] }),
+      sessionState({
+        cards: [
+          card('m0', 1),
+          card('m1', 2, { text: 'hello', state: 'returned', hold: 'returned' })
+        ]
+      }),
+      sessionState({
+        cards: [card('m0', 1), card('m1', 2, { text: 'hello', command: true, waitsForAgent: true })]
+      })
+    ]
+
+    for (const next of invalidatingStates) {
+      const reconciled = reconcileJustQueuedEnterState(armed, next)
+      expect(reconciled.target).toBeNull()
+      expect(reconciled.generation).toBeGreaterThan(armed.generation)
+    }
+
     expect(
-      armJustQueuedEnterTarget(
+      armJustQueuedEnterState(
+        begun,
         'm1',
-        sessionState({
-          cards: [card('m1', 1, { command: true, waitsForAgent: true })]
-        })
-      )
+        begun.generation,
+        sessionState({ cards: [card('m1', 1, { command: true, waitsForAgent: true })] })
+      ).target
     ).toBeNull()
-    expect(armJustQueuedEnterTarget('m1', sessionState({ isWorking: false }))).toBeNull()
-    expect(armJustQueuedEnterTarget('m1', sessionState({ queueCapable: false }))).toBeNull()
-    expect(armJustQueuedEnterTarget('', sessionState())).toBeNull()
+    expect(armJustQueuedEnterState(begun, '', begun.generation, sessionState()).target).toBeNull()
   })
 
-  it('requires a strictly empty composer without attachments, popovers, dictation, or special modes', () => {
-    expect(isComposerEmptyForJustQueuedEnter(composerState())).toBe(true)
-    expect(isComposerEmptyForJustQueuedEnter(composerState({ draft: ' ' }))).toBe(false)
-    expect(isComposerEmptyForJustQueuedEnter(composerState({ draft: 'follow up' }))).toBe(false)
-    expect(isComposerEmptyForJustQueuedEnter(composerState({ hasAttachments: true }))).toBe(false)
-    expect(isComposerEmptyForJustQueuedEnter(composerState({ pickerOpen: true }))).toBe(false)
-    expect(isComposerEmptyForJustQueuedEnter(composerState({ editSessionActive: true }))).toBe(
-      false
-    )
-    expect(isComposerEmptyForJustQueuedEnter(composerState({ goalModeActive: true }))).toBe(false)
-    expect(isComposerEmptyForJustQueuedEnter(composerState({ launchPromptActive: true }))).toBe(
-      false
-    )
-    expect(isComposerEmptyForJustQueuedEnter(composerState({ disabled: true }))).toBe(false)
-    expect(isComposerEmptyForJustQueuedEnter(composerState({ isDictating: true }))).toBe(false)
-  })
+  it('detects invalidating composer snapshot transitions while ignoring send-time clearing to empty', () => {
+    const submitted = snapshot({ draft: 'follow up', imageIds: 'img-1' })
+    const draftOnlyCleared = snapshot({ draft: '', imageIds: 'img-1' })
+    const empty = snapshot()
 
-  it('allows only unmodified non-repeating Enter outside IME composition', () => {
-    expect(isPlainJustQueuedEnterKey(enterKey())).toBe(true)
-    expect(isPlainJustQueuedEnterKey(enterKey({ shiftKey: true }))).toBe(false)
-    expect(isPlainJustQueuedEnterKey(enterKey({ altKey: true }))).toBe(false)
-    expect(isPlainJustQueuedEnterKey(enterKey({ metaKey: true }))).toBe(false)
-    expect(isPlainJustQueuedEnterKey(enterKey({ ctrlKey: true }))).toBe(false)
-    expect(isPlainJustQueuedEnterKey(enterKey({ repeat: true }))).toBe(false)
-    expect(isPlainJustQueuedEnterKey(enterKey({ isComposing: true }))).toBe(false)
-    expect(isPlainJustQueuedEnterKey(enterKey({ keyCode: 229 }))).toBe(false)
-    expect(isPlainJustQueuedEnterKey(enterKey({ key: 'Tab' }))).toBe(false)
+    expect(didComposerInvalidateJustQueuedEnter(submitted, empty)).toBe(false)
+    expect(didComposerInvalidateJustQueuedEnter(submitted, draftOnlyCleared)).toBe(false)
+    expect(didComposerInvalidateJustQueuedEnter(draftOnlyCleared, empty)).toBe(false)
+
+    expect(didComposerInvalidateJustQueuedEnter(empty, snapshot({ draft: 'x' }))).toBe(true)
+    expect(
+      didComposerInvalidateJustQueuedEnter(
+        submitted,
+        snapshot({ draft: 'follow up!', imageIds: 'img-1' })
+      )
+    ).toBe(true)
+    expect(
+      didComposerInvalidateJustQueuedEnter(
+        submitted,
+        snapshot({ draft: 'follow up', imageIds: 'img-1\0img-2' })
+      )
+    ).toBe(true)
+    expect(didComposerInvalidateJustQueuedEnter(empty, snapshot({ scopeKey: 'scope-2' }))).toBe(
+      true
+    )
+    expect(didComposerInvalidateJustQueuedEnter(empty, snapshot({ blocked: true }))).toBe(true)
   })
 })

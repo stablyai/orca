@@ -70,11 +70,10 @@ export function useStructuredNativeChatSubmitReveal(
         ...queuedMessages,
         steer: async () => undefined,
         resume: async () => false,
-        steerHead: undefined,
-        steerMessage: undefined
+        steerHead: undefined
       }
     }
-    const { steerHead, steerMessage } = queuedMessages
+    const { steerHead } = queuedMessages
     return {
       ...queuedMessages,
       steer: (messageId) => {
@@ -86,15 +85,6 @@ export function useStructuredNativeChatSubmitReveal(
         steerHead &&
         (() => {
           const steered = steerHead()
-          if (steered) {
-            revealLatest()
-          }
-          return steered
-        }),
-      steerMessage:
-        steerMessage &&
-        ((messageId) => {
-          const steered = steerMessage(messageId)
           if (steered) {
             revealLatest()
           }

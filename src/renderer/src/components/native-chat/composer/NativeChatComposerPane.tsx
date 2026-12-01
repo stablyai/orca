@@ -237,8 +237,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         clearSkillOrigin,
         setDraft,
         setCaret,
-        onQueuedMessage: editSession ? undefined : justQueuedEnter?.arm,
-        onNonQueuedSend: editSession ? undefined : justQueuedEnter?.disarm
+        justQueuedEnter: editSession ? undefined : justQueuedEnter
       })
     )
 
@@ -395,7 +394,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             goalMode={goalMode}
             onRetrySkills={picker.retrySkills}
             onChooseMentionFile={mentions.chooseMention}
-            onRemoveImageAttachment={attachments.removeImageAttachment}
+            onRemoveImageAttachment={inputEvents.onRemoveImageAttachment}
             onAttach={fileDrops.pickAttachments}
             onSend={send}
             steerPreview={steerChord.preview}

@@ -1,22 +1,34 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
-  armJustQueuedEnterTarget,
-  reconcileJustQueuedEnterTarget,
+  armJustQueuedEnterState,
+  createJustQueuedEnterMachineState,
+  invalidateJustQueuedEnterState,
+  reconcileJustQueuedEnterState,
   steerableJustQueuedMessageId,
-  type JustQueuedEnterSessionState,
-  type JustQueuedEnterTarget
+  type JustQueuedEnterMachineState,
+  type JustQueuedEnterSessionState
 } from '../../../../../shared/native-chat/input/composer/native-chat-just-queued-enter-steer'
 import type { StructuredAgentSessionPendingSend } from '../session/structured/delivery/structured-agent-session-pending-sends'
 import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
 
 export type NativeChatJustQueuedEnterSteer = {
-  arm: (messageId: string) => void
+  beginSend: () => number
+  arm: (messageId: string, generation: number) => void
   disarm: () => void
   trigger: () => boolean
 }
 
-export function useNativeChatJustQueuedEnterSteer(args: {
+export function useNativeChatJustQueuedEnterSteer({
+  sessionId,
+  chatActive,
+  isWorking,
+  stopping,
+  steerHeld,
+  pending,
+  submissions,
+  queuedMessages
+}: {
   sessionId: string
   chatActive: boolean
   isWorking: boolean
@@ -29,17 +41,6 @@ export function useNativeChatJustQueuedEnterSteer(args: {
   composer: NativeChatJustQueuedEnterSteer
   queuedMessages: StructuredAgentSessionQueuedMessagesController
 } {
-  const {
-    chatActive,
-    isWorking,
-    pending,
-    queuedMessages,
-    sessionId,
-    steerHeld,
-    stopping,
-    submissions
-  } = args
-
   const pendingQueuedIds = useMemo(() => {
     const submittedIds = new Set(submissions.map((submission) => submission.clientMessageId))
     return new Set(
@@ -72,102 +73,72 @@ export function useNativeChatJustQueuedEnterSteer(args: {
     [chatActive, isWorking, pendingQueuedIds, queuedMessages, sessionId, steerHeld, stopping]
   )
 
-  const targetRef = useRef<JustQueuedEnterTarget | null>(null)
+  const machineRef = useRef<JustQueuedEnterMachineState>(
+    createJustQueuedEnterMachineState(sessionId)
+  )
   const latestRef = useRef<{
     state: JustQueuedEnterSessionState
-    steerMessage: ((messageId: string) => boolean) | undefined
-  }>({
-    state: sessionState,
-    steerMessage: queuedMessages.steerMessage
-  })
+    steer: (messageId: string) => Promise<void>
+  }>({ state: sessionState, steer: queuedMessages.steer })
 
   useLayoutEffect(() => {
-    latestRef.current = {
-      state: sessionState,
-      steerMessage: queuedMessages.steerMessage
-    }
-    targetRef.current = reconcileJustQueuedEnterTarget(targetRef.current, sessionState)
-  }, [queuedMessages.steerMessage, sessionState])
+    latestRef.current = { state: sessionState, steer: queuedMessages.steer }
+    machineRef.current = reconcileJustQueuedEnterState(machineRef.current, sessionState)
+  }, [queuedMessages.steer, sessionState])
 
-  const arm = useCallback((messageId: string): void => {
-    targetRef.current = armJustQueuedEnterTarget(messageId, latestRef.current.state)
+  const beginSend = useCallback((): number => {
+    machineRef.current = invalidateJustQueuedEnterState(machineRef.current)
+    return machineRef.current.generation
+  }, [])
+
+  const arm = useCallback((messageId: string, generation: number): void => {
+    machineRef.current = armJustQueuedEnterState(
+      machineRef.current,
+      messageId,
+      generation,
+      latestRef.current.state
+    )
   }, [])
 
   const disarm = useCallback((): void => {
-    targetRef.current = null
+    machineRef.current = invalidateJustQueuedEnterState(machineRef.current)
   }, [])
 
   const trigger = useCallback((): boolean => {
-    const { state, steerMessage } = latestRef.current
-    const reconciled = reconcileJustQueuedEnterTarget(targetRef.current, state)
-    targetRef.current = reconciled
+    const { state, steer } = latestRef.current
+    const reconciled = reconcileJustQueuedEnterState(machineRef.current, state)
+    machineRef.current = reconciled
     const messageId = steerableJustQueuedMessageId(reconciled, state)
-    if (!messageId || !steerMessage) {
+    if (!messageId) {
       return false
     }
-    const steered = steerMessage(messageId)
-    if (steered) {
-      targetRef.current = null
-    }
-    return steered
+    machineRef.current = invalidateJustQueuedEnterState(machineRef.current)
+    void steer(messageId)
+    return true
   }, [])
 
   const composer = useMemo<NativeChatJustQueuedEnterSteer>(
-    () => ({ arm, disarm, trigger }),
-    [arm, disarm, trigger]
+    () => ({ beginSend, arm, disarm, trigger }),
+    [arm, beginSend, disarm, trigger]
   )
 
   const wrappedQueuedMessages = useMemo<StructuredAgentSessionQueuedMessagesController>(() => {
+    const disarmBefore =
+      <TArgs extends unknown[], TReturn>(fn: (...fnArgs: TArgs) => TReturn) =>
+      (...fnArgs: TArgs): TReturn => {
+        disarm()
+        return fn(...fnArgs)
+      }
     const { clear, edit, remove, reorder, resume, steer, steerHead } = queuedMessages
     return {
       ...queuedMessages,
-      steer: (messageId) => {
-        disarm()
-        return steer(messageId)
-      },
-      remove: (messageId) => {
-        disarm()
-        return remove(messageId)
-      },
-      edit: (messageId) => {
-        disarm()
-        return edit(messageId)
-      },
-      ...(clear
-        ? {
-            clear: () => {
-              disarm()
-              return clear()
-            }
-          }
-        : {}),
-      ...(resume
-        ? {
-            resume: () => {
-              disarm()
-              return resume()
-            }
-          }
-        : {}),
-      ...(steerHead
-        ? {
-            steerHead: () => {
-              disarm()
-              return steerHead()
-            }
-          }
-        : {}),
-      ...(reorder
-        ? {
-            reorder: {
-              ...reorder,
-              move: (messageId, anchor) => {
-                disarm()
-                return reorder.move(messageId, anchor)
-              }
-            }
-          }
-        : {})
+      steer: disarmBefore(steer),
+      remove: disarmBefore(remove),
+      edit: disarmBefore(edit),
+      clear: disarmBefore(clear),
+      resume: disarmBefore(resume),
+      ...(steerHead ? { steerHead: disarmBefore(steerHead) } : {}),
+      ...(reorder ? { reorder: { ...reorder, move: disarmBefore(reorder.move) } } : {})
     }
   }, [disarm, queuedMessages])
 

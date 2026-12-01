@@ -8,34 +8,24 @@ type JustQueuedEnterCard = Pick<
   'messageId' | 'position' | 'text' | 'images' | 'hold' | 'command' | 'waitsForAgent'
 >
 
-type JustQueuedEnterKeyInput = {
-  readonly key: string
-  readonly shiftKey: boolean
-  readonly altKey: boolean
-  readonly metaKey: boolean
-  readonly ctrlKey: boolean
-  readonly repeat: boolean
-  readonly isComposing: boolean
-  readonly keyCode: number
-}
-
-type JustQueuedEnterComposerInput = {
-  readonly draft: string
-  readonly hasAttachments: boolean
-  readonly pickerOpen: boolean
-  readonly editSessionActive: boolean
-  readonly goalModeActive: boolean
-  readonly launchPromptActive: boolean
-  readonly disabled: boolean
-  readonly isDictating: boolean
-}
-
-export type JustQueuedEnterTarget = {
-  readonly sessionId: string
+type JustQueuedEnterTarget = {
   readonly messageId: string
   /** Snapshot of the published card's body once seen; null while the send is still settling. */
   readonly contentKey: string | null
   readonly position: number | null
+}
+
+export type JustQueuedEnterMachineState = {
+  readonly generation: number
+  readonly sessionId: string
+  readonly target: JustQueuedEnterTarget | null
+}
+
+export type JustQueuedEnterComposerSnapshot = {
+  readonly scopeKey: string
+  readonly draft: string
+  readonly imageIds: string
+  readonly blocked: boolean
 }
 
 export type JustQueuedEnterSessionState = {
@@ -75,115 +65,126 @@ function canSessionSteerJustQueued(state: JustQueuedEnterSessionState): boolean 
   )
 }
 
-/** True only for an unmodified, non-repeating Enter outside IME composition. */
-export function isPlainJustQueuedEnterKey(key: JustQueuedEnterKeyInput): boolean {
+/** True when a composer snapshot transition reflects user/UI activity other than send-time clearing to empty. */
+export function didComposerInvalidateJustQueuedEnter(
+  previous: JustQueuedEnterComposerSnapshot,
+  current: JustQueuedEnterComposerSnapshot
+): boolean {
   return (
-    key.key === 'Enter' &&
-    !key.shiftKey &&
-    !key.altKey &&
-    !key.metaKey &&
-    !key.ctrlKey &&
-    !key.repeat &&
-    !key.isComposing &&
-    key.keyCode !== 229
+    previous.scopeKey !== current.scopeKey ||
+    (current.draft !== '' && current.draft !== previous.draft) ||
+    (current.imageIds !== '' && current.imageIds !== previous.imageIds) ||
+    (!previous.blocked && current.blocked)
   )
 }
 
-/** Strict empty check: even whitespace or pending attachments keep Enter on normal submission. */
-export function isComposerEmptyForJustQueuedEnter(composer: JustQueuedEnterComposerInput): boolean {
-  return (
-    composer.draft === '' &&
-    !composer.hasAttachments &&
-    !composer.pickerOpen &&
-    !composer.editSessionActive &&
-    !composer.goalModeActive &&
-    !composer.launchPromptActive &&
-    !composer.disabled &&
-    !composer.isDictating
-  )
+/** Create the initial monotonic-generation state for empty-Enter queued steer tracking. */
+export function createJustQueuedEnterMachineState(sessionId: string): JustQueuedEnterMachineState {
+  return { generation: 0, sessionId, target: null }
 }
 
-/** Arm the just-queued message ID for one immediate Enter-to-steer follow-up in the active session. */
-export function armJustQueuedEnterTarget(
+/** Clear any armed target and advance generation so in-flight RPCs started earlier cannot arm later. */
+export function invalidateJustQueuedEnterState(
+  machine: JustQueuedEnterMachineState
+): JustQueuedEnterMachineState {
+  return {
+    generation: machine.generation + 1,
+    sessionId: machine.sessionId,
+    target: null
+  }
+}
+
+/** Arm the just-queued message ID only if no invalidating interaction/session event occurred since send start. */
+export function armJustQueuedEnterState(
+  machine: JustQueuedEnterMachineState,
   messageId: string,
+  expectedGeneration: number,
   state: JustQueuedEnterSessionState
-): JustQueuedEnterTarget | null {
+): JustQueuedEnterMachineState {
+  if (machine.generation !== expectedGeneration || machine.sessionId !== state.sessionId) {
+    return machine
+  }
   if (
     messageId === '' ||
     !canSessionSteerJustQueued(state) ||
     state.isMessageActionInFlight(messageId)
   ) {
-    return null
+    return invalidateJustQueuedEnterState(machine)
   }
   const card = state.cards.find((candidate) => candidate.messageId === messageId)
   if (card && card.hold !== 'sending') {
     if (!isPublishedSteerableCard(card)) {
-      return null
+      return invalidateJustQueuedEnterState(machine)
     }
     return {
-      sessionId: state.sessionId,
-      messageId,
-      contentKey: queuedCardContentKey(card),
-      position: card.position
+      ...machine,
+      target: {
+        messageId,
+        contentKey: queuedCardContentKey(card),
+        position: card.position
+      }
     }
   }
   return {
-    sessionId: state.sessionId,
-    messageId,
-    contentKey: null,
-    position: null
+    ...machine,
+    target: { messageId, contentKey: null, position: null }
   }
 }
 
-/** Keep the armed target only while it still belongs to the same unedited, unmoved, steerable queued message. */
-export function reconcileJustQueuedEnterTarget(
-  target: JustQueuedEnterTarget | null,
+/** Advance generation on session/queue invalidation (even when disarmed) and keep valid targets reconciled. */
+export function reconcileJustQueuedEnterState(
+  machine: JustQueuedEnterMachineState,
   state: JustQueuedEnterSessionState
-): JustQueuedEnterTarget | null {
-  if (
-    target === null ||
-    target.sessionId !== state.sessionId ||
-    !canSessionSteerJustQueued(state) ||
-    state.isMessageActionInFlight(target.messageId)
-  ) {
-    return null
+): JustQueuedEnterMachineState {
+  if (machine.sessionId !== state.sessionId || !canSessionSteerJustQueued(state)) {
+    return {
+      generation: machine.generation + 1,
+      sessionId: state.sessionId,
+      target: null
+    }
+  }
+  const { target } = machine
+  if (target === null) {
+    return machine
+  }
+  if (state.isMessageActionInFlight(target.messageId)) {
+    return invalidateJustQueuedEnterState(machine)
   }
   const card = state.cards.find((candidate) => candidate.messageId === target.messageId)
   if (!card) {
     // Bridge the 1-frame window after RPC ack ('recorded') before the journal stream publishes the card.
     return target.contentKey === null && state.pendingQueuedIds.has(target.messageId)
-      ? target
-      : null
+      ? machine
+      : invalidateJustQueuedEnterState(machine)
   }
   if (card.hold === 'sending') {
-    return target.contentKey === null ? target : null
+    return target.contentKey === null ? machine : invalidateJustQueuedEnterState(machine)
   }
   if (!isPublishedSteerableCard(card)) {
-    return null
+    return invalidateJustQueuedEnterState(machine)
   }
   const contentKey = queuedCardContentKey(card)
   if (target.contentKey === null) {
     return {
-      ...target,
-      contentKey,
-      position: card.position
+      ...machine,
+      target: { ...target, contentKey, position: card.position }
     }
   }
   if (target.contentKey !== contentKey || target.position !== card.position) {
-    return null
+    return invalidateJustQueuedEnterState(machine)
   }
-  return target
+  return machine
 }
 
 /** Return the target message ID only once published as a steerable card in the active session. */
 export function steerableJustQueuedMessageId(
-  target: JustQueuedEnterTarget | null,
+  machine: JustQueuedEnterMachineState,
   state: JustQueuedEnterSessionState
 ): string | null {
-  const reconciled = reconcileJustQueuedEnterTarget(target, state)
-  if (!reconciled) {
+  const reconciled = reconcileJustQueuedEnterState(machine, state)
+  if (!reconciled.target) {
     return null
   }
-  const card = state.cards.find((candidate) => candidate.messageId === reconciled.messageId)
+  const card = state.cards.find((candidate) => candidate.messageId === reconciled.target?.messageId)
   return card && isPublishedSteerableCard(card) ? card.messageId : null
 }

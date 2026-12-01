@@ -24,6 +24,7 @@ import {
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { dispatchNativeChatStructuredComposerText } from './native-chat-structured-composer-dispatch'
 import type { NativeChatComposerSendIntent } from './native-chat-composer-send-intent'
+import type { NativeChatJustQueuedEnterSteer } from '../../queue/use-native-chat-just-queued-enter-steer'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
 import { nativeChatAttachImagesAgainReason } from '../../attachments/chips/native-chat-image-reattach'
@@ -54,8 +55,7 @@ export type UseNativeChatStructuredComposerSendArgs = {
   clearSkillOrigin: () => void
   setDraft: (value: string) => void
   setCaret: (caret: number) => void
-  onQueuedMessage?: (messageId: string) => void
-  onNonQueuedSend?: () => void
+  justQueuedEnter?: Pick<NativeChatJustQueuedEnterSteer, 'beginSend' | 'arm' | 'disarm'>
 }
 
 export type NativeChatStructuredComposerSend = (
@@ -74,8 +74,7 @@ export function useNativeChatStructuredComposerSend({
   clearSkillOrigin,
   setDraft,
   setCaret,
-  onQueuedMessage,
-  onNonQueuedSend
+  justQueuedEnter
 }: UseNativeChatStructuredComposerSendArgs): NativeChatStructuredComposerSend {
   return useCallback<NativeChatStructuredComposerSend>(
     async (text, attachments = imageAttachments, intent): Promise<boolean> => {
@@ -209,6 +208,10 @@ export function useNativeChatStructuredComposerSend({
       }
       const prepareAttachments: StructuredAgentSessionAttachmentPreparation | undefined =
         stagedInput ? (input) => stagedInput.prepare(input, structuredTransport) : undefined
+      const sendGeneration = hostCommand ? undefined : justQueuedEnter?.beginSend()
+      if (hostCommand) {
+        justQueuedEnter?.disarm()
+      }
       return dispatchNativeChatStructuredComposerText(
         structuredTransport,
         text,
@@ -230,7 +233,6 @@ export function useNativeChatStructuredComposerSend({
             structuredTransport.onError(error, refusedWhile ? { refusedWhile } : undefined)
           }
           if (!accepted) {
-            onNonQueuedSend?.()
             finishNativeChatComposerSubmission(draftScopeKey, submission, recoversDraft())
             return false
           }
@@ -245,20 +247,18 @@ export function useNativeChatStructuredComposerSend({
           if (
             queued &&
             createdMessageId &&
+            sendGeneration !== undefined &&
             clearedToEmpty &&
             isCurrent() &&
             !isComposing() &&
             remaining.text === '' &&
             remaining.images.length === 0
           ) {
-            onQueuedMessage?.(createdMessageId)
-          } else {
-            onNonQueuedSend?.()
+            justQueuedEnter?.arm(createdMessageId, sendGeneration)
           }
           return true
         })
         .catch((error) => {
-          onNonQueuedSend?.()
           finishNativeChatComposerSubmission(draftScopeKey, submission, recoversDraft())
           if (hostCommand && !isCurrent()) {
             return false
@@ -292,8 +292,7 @@ export function useNativeChatStructuredComposerSend({
       draftScopeKey,
       imageAttachments,
       isComposing,
-      onNonQueuedSend,
-      onQueuedMessage,
+      justQueuedEnter,
       setCaret,
       setDraft,
       structuredTransport
