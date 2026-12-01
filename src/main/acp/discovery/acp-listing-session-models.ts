@@ -86,7 +86,12 @@ export async function readSessionModels(
   assertStructuredAgentResolutionCurrent(operation)
   observeAcpForkSupport(spec.agent, initialized)
   const deletes = Boolean(initialized.agentCapabilities?.sessionCapabilities?.delete)
-  if (!deletes && !listing.sessionFolderArgs && !listing.discardSession) {
+  if (
+    !deletes &&
+    !listing.sessionFolderArgs &&
+    !listing.discardSession &&
+    !listing.ephemeralSession
+  ) {
     throw new Error(`${spec.agent} cannot delete a session, so it lists its models only in chats`)
   }
   const auth = authContext
@@ -105,7 +110,13 @@ export async function readSessionModels(
   }
   const options = new AcpStructuredOptions(spec.dialect)
   options.adoptSession(started.response, 'new')
-  let models = [...options.read().models]
+  const initial = options.read()
+  let models =
+    listing.listingNamesConfiguredModel && launchedModel === undefined
+      ? initial.models.map((row) =>
+          row.id === initial.current.model ? { ...row, isDefault: true } : row
+        )
+      : [...initial.models]
   const attemptedModels: string[] = []
   const partial = () => {
     stopped = true

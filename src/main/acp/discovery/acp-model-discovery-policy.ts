@@ -1,5 +1,6 @@
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
+import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 
 /** Model discovery never authenticates interactively. */
 export type AcpModelDiscovery =
@@ -25,11 +26,23 @@ export type AcpModelDiscovery =
   | AcpSessionModelDiscovery
   | { kind: 'unavailable'; reason: string }
 
-/** Needs session deletion, disposable storage or `discardSession` to leave no history behind. */
+/** A listing session must leave no history behind. */
 export type AcpSessionModelDiscovery = {
   kind: 'session'
   listingNamesConfiguredModel: boolean
   sessionFolderArgs?(folder: string): string[]
+  /** Arguments that keep the listing session in memory on supported releases. */
+  ephemeralSession?: {
+    args: readonly string[]
+    minimumVersion: string
+    env?: Readonly<Record<string, string>>
+    configuredModel?(
+      env: Readonly<Record<string, string>>,
+      runAgent: AcpListingSession['runAgent']
+    ): Promise<string | undefined>
+  }
+  /** The process loads project models from its startup directory, before session/new. */
+  startsInChatFolder?: true
   /** Models follow the account, not the project, so the session runs in a private folder. */
   inPrivateFolder?: true
   /** Starting the agent is heavy, so it lists only when a picker asks, never in warm-up. */
@@ -60,6 +73,10 @@ export function acpListingNeedsChatFolder(discovery: AcpModelDiscovery): boolean
 /** Whether a resting chat's `/` menu can read the agent's commands from a throwaway session in
  *  its folder. */
 export function acpListsCommandsAtRest(discovery: AcpModelDiscovery): boolean {
+  // A model-only listing can disable the hooks and tools that contribute commands.
+  if (discovery.kind === 'session' && discovery.ephemeralSession) {
+    return false
+  }
   return (
     acpListingNeedsChatFolder(discovery) ||
     (discovery.kind === 'session' && discovery.listsCommandsInChatFolder === true)
@@ -70,7 +87,10 @@ export type AcpModelListing = Exclude<AcpModelDiscovery, { kind: 'unavailable' }
 
 /** Whether `acpModelListingForRelease` needs the installed version. */
 export function acpListingDependsOnRelease(discovery: AcpModelDiscovery): boolean {
-  return discovery.kind === 'command' && discovery.supportsVersion !== undefined
+  return (
+    (discovery.kind === 'command' && discovery.supportsVersion !== undefined) ||
+    (discovery.kind === 'session' && discovery.ephemeralSession !== undefined)
+  )
 }
 
 /** How the installed release lists; null when only its chats can. */
@@ -80,6 +100,10 @@ export function acpModelListingForRelease(
 ): AcpModelListing | null {
   if (discovery.kind === 'unavailable') {
     return null
+  }
+  if (discovery.kind === 'session' && discovery.ephemeralSession) {
+    const { minimumVersion } = discovery.ephemeralSession
+    return version !== null && compareAppVersions(version, minimumVersion) >= 0 ? discovery : null
   }
   if (discovery.kind !== 'command' || !discovery.supportsVersion) {
     return discovery
