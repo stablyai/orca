@@ -65,12 +65,15 @@ export type FilledTurn = {
   resumesAt?: number
 }
 
-/** The deliveries a turn answers as an empty turn's retry, by its opener's claim. */
+/** The deliveries a turn answers as an empty turn's retry, by its opener's claim. A retry an older
+ *  build sent names none: once the rows it retried are sent and gone, a request proved steered into
+ *  it later takes its earlier words instead of its no-answer line. Bounded to retries in flight
+ *  across the upgrade, whose turns ended before it with such a steer still unproved. */
 export function emptyRetryOf(
   body: AgentJournalItemBody | undefined
 ): Pick<EndedTurnReplies, 'retried'> {
   const claim = body?.kind === 'message' ? body.connectorClaim : undefined
-  return claim?.emptyRetry ? { retried: claim.origin } : {}
+  return claim?.emptyRetried ? { retried: claim.emptyRetried } : {}
 }
 
 /** Whether the bot's owner sent the message that admitted a row (its journal body's asker): the

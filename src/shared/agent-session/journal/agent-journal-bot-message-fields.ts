@@ -23,9 +23,10 @@ export type AgentJournalConnectorClaim = {
   /** Which cut it is: a restart's, or a usage limit's. */
   cutKind: 'restart' | 'usage_limit'
   origin: AgentJournalConnectorDelivery[]
-  /** An empty turn's one retry (or a continuation of it): its conversations close with no answer
-   *  when it writes none, even once a row it answered is sent and gone. */
-  emptyRetry?: true
+  /** An empty turn's one retry (or a continuation of it): the deliveries it asked again for, whose
+   *  conversations close with no answer when it writes none, even once their rows are sent and
+   *  gone. A chain keeps them as they were, never a conversation it took on since. */
+  emptyRetried?: AgentJournalConnectorDelivery[]
 }
 
 /** What Orca writes on a message it delivers to a bot. */

@@ -19,6 +19,7 @@ import { retryAskerOf } from './external-conversation-turn-ends'
 
 import {
   NOW,
+  SLACK,
   installReplyMatrix,
   admit,
   asked,
@@ -26,6 +27,7 @@ import {
   stampOf,
   submissionOf
 } from './connector-reply-matrix.test-fixture'
+import { dispatched, journalFileReads, recorded } from './connector-reply-journal-file.test-fixture'
 
 // The empty-turn retry over the restart matrix's real journal, fill and recovery.
 
@@ -238,8 +240,8 @@ describe('an empty turn is asked once more, from its live end only', () => {
     expect(p.outcomes()).toEqual({ d1: same, d2: same })
   })
 
-  it('keeps the retry’s one no-answer line for a request steered in, proved only after the first was sent', async () => {
-    const p = asking('accepted')
+  // The outbox sending what is owed, each send accepted (its rows sent, then gone).
+  const outboxOf = (p: ReturnType<typeof start>) => {
     const events: ConnectorReplyEvent[] = []
     const outbox = new ConnectorReplyOutbox('account-a', () => p.journal, {
       owed: () => {},
@@ -253,11 +255,27 @@ describe('an empty turn is asked once more, from its live end only', () => {
         }
       })
     })
-    const sendOwed = async () => {
-      const from = events.length
-      await outbox.drain()
-      await outbox.accepted(events.slice(from))
+    return {
+      sendOwed: async () => {
+        const from = events.length
+        await outbox.drain()
+        await outbox.accepted(events.slice(from))
+      },
+      sent: () => {
+        outbox.retire()
+        return events.map(({ deliveryIds, answerDeliveryId, outcome, prose }) => ({
+          deliveryIds,
+          answerDeliveryId,
+          outcome,
+          prose
+        }))
+      }
     }
+  }
+
+  it('keeps the retry’s one no-answer line for a request steered in, proved only after the first was sent', async () => {
+    const p = asking('accepted')
+    const { sendOwed, sent } = outboxOf(p)
     admit(p.db, 'm1', asked('d1'))
     p.show([p.message('m1'), tool('item:t1', 40), ...p.turn('item:t1', 'm1', 'completed')])
     await liveEnd(p, 'item:t1', 'm1', false)
@@ -276,19 +294,129 @@ describe('an empty turn is asked once more, from its live end only', () => {
     )
     await p.recovery.boot()
     await sendOwed()
-    outbox.retire()
-    expect(
-      events.map(({ deliveryIds, answerDeliveryId, outcome, prose }) => ({
-        deliveryIds,
-        answerDeliveryId,
-        outcome,
-        prose
-      }))
-    ).toEqual([
+    expect(sent()).toEqual([
       { deliveryIds: ['d1'], answerDeliveryId: 'd1', outcome: 'no_answer', prose: undefined },
       { deliveryIds: ['d1', 'd2'], answerDeliveryId: 'd1', outcome: 'no_answer', prose: undefined }
     ])
     expect(p.outcomes()).toEqual({})
+  })
+
+  it('gives another conversation steered into a retry’s chained continuation its own earlier words', async () => {
+    const p = asking('accepted')
+    admit(p.db, 'm1', asked('d1'))
+    p.show([p.message('m1'), tool('item:t1', 40), ...p.turn('item:t1', 'm1', 'completed')])
+    await liveEnd(p, 'item:t1', 'm1', false)
+    admit(p.db, 'r1', asks[0]!)
+    const elsewhere = { ...SLACK, externalId: 'slack:T1:C2:9.9' }
+    const d2 = asked('d2')
+    admit(p.db, 'm2', {
+      ...d2,
+      connectorDelivery: { ...d2.connectorDelivery!, conversation: elsewhere }
+    })
+    p.show(
+      [...p.items(), p.message('r1'), p.message('m2'), ...p.turn('item:t2', 'r1', 'interrupted')],
+      [submissionOf('m2', { answeredInTurn: { via: 'steer', turnItemId: 'item:t2' } })]
+    )
+    const chained = await p.recovery.claimFor('chat-1', {
+      turnId: 'provider-item:t2',
+      kind: 'restart'
+    })
+    expect(chained?.emptyRetried?.map((stamp) => stamp.deliveryId)).toEqual(['d1'])
+    admit(p.db, 'c1', { kind: 'message', role: 'user', blocks: [], connectorClaim: chained! })
+    const said = p.turn('item:t3', 'c1', 'completed', 'Earlier words.')
+    p.show([...p.items(), p.message('c1'), said[0]!, tool('item:t3', 90), said[1]!])
+    await p.recovery.boot()
+    expect(p.outcomes()).toEqual({
+      d1: { outcome: 'no_answer', head: 'd1' },
+      d2: { outcome: 'answered', prose: 'Earlier words.', head: 'd2' }
+    })
+  })
+
+  // In the journal file: a retry whose turn ended with words before a tool, its row sent and gone
+  // before a request steered into it is proved. What the outbox sent.
+  const lateSteer = async (retryAsk: (ask: AgentJournalMessageItem) => AgentJournalMessageItem) => {
+    const p = start({
+      bot: true,
+      continuationsSettled: Promise.resolve(),
+      retry: { send: send('accepted') },
+      journalReads: journalFileReads
+    })
+    const { sendOwed, sent } = outboxOf(p)
+    const row = (turn: string, ordinal: number) =>
+      ({ provider: 'codex', threadId: 'thread', turnId: turn, ordinal }) as const
+    const opened = (turn: string, opener: string, state: 'running' | 'completed') =>
+      recorded(p.db, row(turn, 0), {
+        kind: 'turn',
+        turnId: `provider-${turn}`,
+        state,
+        ...(state === 'completed' ? { outcome: 'success' as const } : {}),
+        startedAt: NOW,
+        userItemId: agentJournalSubmissionKey(opener)
+      })
+    const accepted = (id: string, turn: string) =>
+      dispatched(p.db, {
+        clientMessageId: id,
+        fence: 1,
+        state: 'accepted',
+        providerIdentity: row(turn, 9)
+      })
+    admit(p.db, 'm1', asked('d1'))
+    accepted('m1', 't1')
+    const t1 = opened('t1', 'm1', 'running')
+    recorded(p.db, row('t1', 1), call, t1)
+    opened('t1', 'm1', 'completed')
+    await liveEnd(p, t1, 'm1', false)
+    admit(p.db, 'r1', retryAsk(asks[0]!))
+    accepted('r1', 't2')
+    const t2 = opened('t2', 'r1', 'running')
+    admit(p.db, 'm2', asked('d2'))
+    const words = { kind: 'message', role: 'assistant' } as const
+    recorded(
+      p.db,
+      row('t2', 1),
+      { ...words, blocks: [{ type: 'text', text: 'Earlier words.' }] },
+      t2
+    )
+    recorded(p.db, row('t2', 2), call, t2)
+    opened('t2', 'r1', 'completed')
+    // The retry's live end knows only its claim: d1 is sent and gone before the steer is proved.
+    await p.fillTurn({ ...solo, earlierProse: 'Earlier words.', ...end('r1', t2) })
+    await sendOwed()
+    expect(p.outcomes()).toEqual({ d2: { outcome: null } })
+    dispatched(p.db, {
+      clientMessageId: 'm2',
+      fence: 1,
+      state: 'accepted',
+      providerIdentity: row('t2', 8),
+      answeredInTurn: { turn: row('t2', 0), via: 'steer' }
+    })
+    await p.recovery.boot()
+    await sendOwed()
+    return sent()
+  }
+
+  it('in the journal file, keeps the retry’s no-answer line for a steer proved after the first was sent', async () => {
+    expect(await lateSteer((ask) => ask)).toEqual([
+      { deliveryIds: ['d1'], answerDeliveryId: 'd1', outcome: 'no_answer', prose: undefined },
+      { deliveryIds: ['d1', 'd2'], answerDeliveryId: 'd1', outcome: 'no_answer', prose: undefined }
+    ])
+  })
+
+  it('gives a steer into an older build’s retry, its row already sent, the retry’s earlier words', async () => {
+    // That build's retry names none it retried: the bounded upgrade window emptyRetryOf states.
+    const older = (ask: AgentJournalMessageItem): AgentJournalMessageItem => {
+      const { cutTurnId, cutKind, origin } = ask.connectorClaim!
+      return { ...ask, connectorClaim: { cutTurnId, cutKind, origin } }
+    }
+    expect(await lateSteer(older)).toEqual([
+      { deliveryIds: ['d1'], answerDeliveryId: 'd1', outcome: 'no_answer', prose: undefined },
+      {
+        deliveryIds: ['d1', 'd2'],
+        answerDeliveryId: 'd1',
+        outcome: 'answered',
+        prose: 'Earlier words.'
+      }
+    ])
   })
 
   it('closes under one answer when the ask is refused, with words from before its tool', async () => {

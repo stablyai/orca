@@ -217,7 +217,7 @@ export const storedMessageBody = lazyZodSchema(() =>
         cutTurnId: z.string(),
         cutKind: z.enum(['restart', 'usage_limit']),
         origin: z.array(storedConnectorDelivery),
-        emptyRetry: z.literal(true).optional()
+        emptyRetried: z.array(storedConnectorDelivery).optional()
       })
       .optional(),
     tookOver: z

@@ -80,7 +80,7 @@ export async function claimCut(
     cutTurnId: cut.turnId,
     cutKind: cut.kind,
     origin: [...kept, ...added],
-    ...(chainedClaim?.emptyRetry ? { emptyRetry: true as const } : {})
+    ...(chainedClaim?.emptyRetried ? { emptyRetried: chainedClaim.emptyRetried } : {})
   }
 }
 

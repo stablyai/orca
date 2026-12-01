@@ -33,6 +33,7 @@ import { conversationReplyFill } from './external-conversation-reply-fill'
 import { usageLimitReplyPause } from './external-conversation-reply-pause'
 import { emptyTurnRetry, type EmptyRetrySend } from './external-conversation-reply-empty-retry'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
+import type { journalFileReads } from './connector-reply-journal-file.test-fixture'
 
 // Phase 1 restart matrix harness, desktop side: a real journal file reopened on every "restart", the real
 // admission writer, recovery and fill, a fake clock. Each case asserts the rows' durable outcome.
@@ -157,23 +158,26 @@ export function start(
     bot?: boolean
     /** An empty turn's retry: whether the chat tried a post itself, and how its ask's send goes. */
     retry?: { posted?: boolean; send: EmptyRetrySend }
+    /** The journal reads over the file itself (journalFileReads), not the rows `show` holds. */
+    journalReads?: typeof journalFileReads
   } = {}
 ) {
-  const { bot = false, retry: retrying, ...recoveryOptions } = options
+  const { bot = false, retry: retrying, journalReads, ...recoveryOptions } = options
   const { db, journal } = openJournal()
   let items: AgentJournalRenderItem[] = []
   let submissions: AgentJournalSubmission[] = []
   const observers: (() => void)[] = []
+  const shown = {
+    operationWindow: async () => ({
+      snapshot: { sessionId: 'chat-1', cursor: { epoch: 'e', sequence: 99 }, items, submissions },
+      complete: true
+    }),
+    canonicalItemIds: async (ids: readonly string[]) =>
+      ids.map((itemId) => ({ itemId, canonicalItemId: itemId }))
+  }
   const chat = {
     conversation: async () => ({}),
-    journalReads: async () => ({
-      operationWindow: async () => ({
-        snapshot: { sessionId: 'chat-1', cursor: { epoch: 'e', sequence: 99 }, items, submissions },
-        complete: true
-      }),
-      canonicalItemIds: async (ids: readonly string[]) =>
-        ids.map((itemId) => ({ itemId, canonicalItemId: itemId }))
-    }),
+    journalReads: async () => journalReads?.(db) ?? shown,
     observeJournalPublications: (_sessionId: string, observer: () => void) => {
       observers.push(observer)
       return () => observers.splice(observers.indexOf(observer), 1)

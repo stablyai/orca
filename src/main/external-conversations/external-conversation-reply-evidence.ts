@@ -173,9 +173,16 @@ export async function readReplyEvidence(
       }
       return cutWords.get(cutTurnId) ?? ''
     },
-    // Only turns that could have answered a row still unfilled.
+    // Only turns that could have answered a row still unfilled: a turn's row keeps the place it
+    // opened at, so one a row steered into sits ahead of the row's own message.
     turns: () => {
-      const placed = rows.map((row) => messageOf(row)?.sequence ?? 0).filter((at) => at > 0)
+      const placed = rows
+        .flatMap((row) => {
+          const joined = submissionOf(row)?.answeredInTurn?.turnItemId
+          const turn = joined && snapshot.items.find((item) => item.itemId === joined)
+          return [messageOf(row)?.sequence ?? 0, turn ? turn.sequence : 0]
+        })
+        .filter((at) => at > 0)
       const since = placed.length > 0 ? Math.min(...placed) : Number.POSITIVE_INFINITY
       return snapshot.items.filter(
         (item) => item.sequence >= since && readAgentJournalTurn(item.body)
