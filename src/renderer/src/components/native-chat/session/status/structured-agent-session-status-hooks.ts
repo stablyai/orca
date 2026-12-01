@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
-import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionPendingProviderSwitchSummary,
+  AgentSessionStatusSummary
+} from '../../../../../../shared/agent-session/agent-session-wire'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getStructuredAgentSessionStatusFeed,
@@ -137,6 +140,56 @@ export function useStructuredAgentSessionHostStopping(
   )
 }
 
+export function useStructuredAgentSessionActiveAgent(
+  sessionId: string,
+  target: RuntimeClientTarget
+): string | null {
+  const { feed, subscribe } = useSessionFeed(sessionId, target)
+  return useSyncExternalStore(
+    subscribe,
+    () => feed.getSnapshot().get(sessionId)?.agent ?? null,
+    () => null
+  )
+}
+
+function pendingSwitchKey(pending: AgentSessionPendingProviderSwitchSummary | undefined): string {
+  if (!pending) {
+    return ''
+  }
+  return [
+    pending.agent,
+    pending.model ?? '',
+    pending.effort ?? '',
+    pending.fastMode ?? '',
+    pending.serviceTier ?? ''
+  ].join('\u0000')
+}
+
+export function useStructuredAgentSessionPendingSwitch(
+  sessionId: string,
+  target: RuntimeClientTarget
+): AgentSessionPendingProviderSwitchSummary | null {
+  const { feed, subscribe } = useSessionFeed(sessionId, target)
+  const key = useSyncExternalStore(
+    subscribe,
+    () => pendingSwitchKey(feed.getSnapshot().get(sessionId)?.pendingProviderSwitch),
+    () => ''
+  )
+  return useMemo(() => {
+    if (!key) {
+      return null
+    }
+    const [agent, model, effort, fastMode, serviceTier] = key.split('\u0000')
+    return {
+      agent,
+      ...(model ? { model } : {}),
+      ...(effort ? { effort } : {}),
+      ...(fastMode ? { fastMode } : {}),
+      ...(serviceTier ? { serviceTier } : {})
+    }
+  }, [key])
+}
+
 export function useStructuredAgentSessionHostExecution(
   sessionId: string,
   target: RuntimeClientTarget
@@ -144,11 +197,15 @@ export function useStructuredAgentSessionHostExecution(
   phase: ReturnType<typeof useStructuredAgentSessionHostExecutionPhase>
   stopping: boolean
   optionStamp: string
+  agent: string | null
+  pendingSwitch: AgentSessionPendingProviderSwitchSummary | null
 } {
   return {
     phase: useStructuredAgentSessionHostExecutionPhase(sessionId, target),
     stopping: useStructuredAgentSessionHostStopping(sessionId, target),
-    optionStamp: useStructuredAgentSessionOptionStamp(sessionId, target)
+    optionStamp: useStructuredAgentSessionOptionStamp(sessionId, target),
+    agent: useStructuredAgentSessionActiveAgent(sessionId, target),
+    pendingSwitch: useStructuredAgentSessionPendingSwitch(sessionId, target)
   }
 }
 

@@ -347,6 +347,8 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   /** A message the agent took: a chat keeps, where it has none saved, the options it ran. */
   recordRanOptions?: ReturnType<StructuredAgentSessionRanRecorder>
   turnContext?: StructuredAgentSessionTurnContext | undefined
+  /** Clears record.providerHandoff once the new harness accepts a turn carrying its context. */
+  clearProviderHandoff?: () => Promise<void>
 }
 
 export type StructuredAgentSessionConversationLifetime = ReturnType<

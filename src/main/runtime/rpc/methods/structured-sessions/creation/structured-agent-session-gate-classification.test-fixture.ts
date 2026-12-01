@@ -92,6 +92,10 @@ export const WORK_METHODS = [
     params: { envelope: envelope(), key: 'model', value: 'gpt-live' }
   },
   {
+    method: 'agentSession.switchProvider',
+    params: { envelope: envelope(), agent: 'codex' }
+  },
+  {
     method: 'agentSession.threadGoal',
     params: { envelope: envelope(), change: { kind: 'clear' } }
   },

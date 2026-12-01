@@ -8,6 +8,7 @@ import { agentSessionGoalControlWords } from '../../session/goals/agent-session-
 import { AlertCircle, AlertTriangle, Info, Notebook } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
+import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
 import { NativeChatAutoReviewDenialRow } from './NativeChatAutoReviewDenialRow'
 import { NativeChatPullRequestEventLine } from './NativeChatPullRequestEventLine'
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
@@ -104,6 +105,9 @@ export function NativeChatNoticeRow({
   const look = nativeChatNoticeLook(block)
   if (look.kind === 'forked-from') {
     return <NativeChatForkedFromRow look={look} />
+  }
+  if (look.kind === 'harness-switched') {
+    return <NativeChatHarnessSwitchedRow look={look} />
   }
   if (look.kind === 'divider') {
     const label =

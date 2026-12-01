@@ -82,6 +82,9 @@ export async function beginStructuredAgentSessionInputHandover(
       failureTextContext: failureTextContext,
       record: () => deps.record(sessionId),
       turnContext: deps.turnContext,
+      ...(deps.clearProviderHandoff
+        ? { clearProviderHandoff: () => deps.clearProviderHandoff!(sessionId) }
+        : {}),
 
       admitFreshInput: createFreshInputAdmission(
         deps,

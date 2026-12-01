@@ -66,7 +66,15 @@ export async function admitStructuredAgentSessionSend(
   params: StructuredSendAdmissionParams,
   queueOnly = false
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
-  const captured = captureStructuredExecutionOptions(ctx, params.options, params.selection)
+  const pendingSwitch = context.deps.store.getRecord(ctx.sessionId)?.pendingProviderSwitch
+  const optionCtx = pendingSwitch
+    ? {
+        ...ctx,
+        agent: pendingSwitch.provider,
+        persistedOptions: pendingSwitch.options
+      }
+    : ctx
+  const captured = captureStructuredExecutionOptions(optionCtx, params.options, params.selection)
   if ('refusal' in captured) {
     return { ok: false as const, refusal: captured.refusal }
   }
@@ -93,7 +101,8 @@ export async function admitStructuredAgentSessionSend(
         },
         fromPerson,
         fromAgent: !fromPerson && params.body.from !== undefined,
-        deliveryMode: params.delivery === 'queue-if-active' ? 'queue' : 'steer',
+        // Never steer a message meant for a newly selected harness into the old harness's running turn.
+        deliveryMode: pendingSwitch || params.delivery === 'queue-if-active' ? 'queue' : 'steer',
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined
           ? { continuationOfTurnItemId: params.usageLimitContinuationOfTurnItemId }
