@@ -1094,8 +1094,9 @@
 1 src/main/ripgrep/bundled-ripgrep-spawn.ts
 1 src/main/ripgrep/bundled-ripgrep-text-search.ts
 1 src/main/runtime/agent-session/environment/structured-agent-account-home.ts
+1 src/main/runtime/agent-session/environment/structured-agent-profile-default-env.ts # reads the small profile index once per structured omp session launch (user-initiated); not a hot path
 2 src/main/runtime/agent-session/environment/structured-session-child-env.ts
-2 src/main/runtime/agent-session/installation/runtime-structured-agent-host.ts
+3 src/main/runtime/agent-session/installation/runtime-structured-agent-host.ts # +1: structuredAgentProfileDefaultEnv (one index read + one stat per structured omp launch)
 3 src/main/runtime/agent-session/installation/structured-agent-runtime-metadata.ts
 3 src/main/runtime/agent-session/installation/structured-agent-runtime-registrations.ts # claudeStructuredLaunchPart now names claudeOwnServerNames (one config lookup per launch with host servers)
 1 src/main/runtime/agent-session/installation/structured-agent-session-host-assembly.ts

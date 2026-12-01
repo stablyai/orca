@@ -428,6 +428,7 @@
 2 src/main/rate-limits/providers/opencode-go/opencode-go-api-key-source.ts
 1 src/main/rate-limits/providers/zcode/zcode-usage-credentials.ts
 3 src/main/ripgrep/bundled-ripgrep-path.ts
+1 src/main/runtime/agent-session/environment/structured-agent-profile-default-env.ts # one stat per structured omp session launch (user-initiated) to check the OMP profile exists; not a hot path
 1 src/main/runtime/agent-session/installation/structured-agent-session-attachment-wiring.ts
 8 src/main/runtime/agent-session/ownership/agent-session-claim-identity.ts
 1 src/main/runtime/agent-session/records/agent-session-record-store-slot.ts

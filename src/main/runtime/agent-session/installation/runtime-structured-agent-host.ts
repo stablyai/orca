@@ -12,6 +12,7 @@ import {
   structuredAgentLaunchEnv,
   type StructuredAgentLaunchEnvSettings
 } from '../environment/structured-agent-launch-env'
+import { structuredAgentProfileDefaultEnv } from '../environment/structured-agent-profile-default-env'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { RuntimeWorkspaceCatalog } from '../../workspaces/catalog/workspace-catalog'
 import type { OrcaRuntimeWithRefreshPtyWorktreeRecordsFromController } from '../../terminal/lifecycle/pty-worktree-refresh'
@@ -46,7 +47,13 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     agent: StructuredAgentId,
     settings: Partial<StructuredAgentLaunchEnvSettings>
   ) {
-    return structuredAgentLaunchEnv(agent, settings, this.accounts.hostLaunchEnvFor(agent))
+    return structuredAgentLaunchEnv(
+      agent,
+      settings,
+      this.accounts.hostLaunchEnvFor(agent),
+      process.platform,
+      structuredAgentProfileDefaultEnv(agent)
+    )
   }
 
   protected structuredAgentCatalogDependencies(): StructuredAgentModelCatalogDeps {
