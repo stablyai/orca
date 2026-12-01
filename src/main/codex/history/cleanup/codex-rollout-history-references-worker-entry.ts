@@ -30,7 +30,7 @@ async function run(request: Exclude<CodexRolloutReferencesRequest, { op: 'abort'
     case 'refresh':
       return references.refresh(request.homes)
     case 'refreshBlocked':
-      return references.refreshBlocked(request.homes)
+      return references.refreshBlocked(request.homes, request.targetFolders)
     case 'isReferenced':
       return references.isReferenced(request.rolloutId)
     case 'forget':

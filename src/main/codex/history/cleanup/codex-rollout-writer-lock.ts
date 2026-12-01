@@ -19,11 +19,13 @@ export function extractCodexLockThreadIds(stem: string): string[] {
 
 async function listPresentLockIds(
   locksDir: string,
-  candidateIds: ReadonlySet<string> | null
+  candidateIds: ReadonlySet<string> | null,
+  signal?: AbortSignal
 ): Promise<string[]> {
   if (candidateIds && candidateIds.size <= SMALL_BATCH_LIMIT) {
     const present: string[] = []
     for (const id of candidateIds) {
+      signal?.throwIfAborted()
       const entry = await lstat(join(locksDir, `${id}.lock`)).catch(() => null)
       if (entry?.isFile()) {
         present.push(id)
@@ -31,12 +33,14 @@ async function listPresentLockIds(
     }
     return present
   }
+  signal?.throwIfAborted()
   const names = await readdir(locksDir).catch(() => null)
   if (!names) {
     return []
   }
   const matching: string[] = []
   for (const name of names) {
+    signal?.throwIfAborted()
     const lower = name.toLowerCase()
     if (!lower.endsWith('.lock')) {
       continue
@@ -61,8 +65,10 @@ async function listPresentLockIds(
 export async function sweepStaleCodexWriterLocks(
   homes: readonly string[],
   stems: readonly string[],
-  sweptLockDirs?: Set<string>
+  sweptLockDirs?: Set<string>,
+  signal?: AbortSignal
 ): Promise<void> {
+  signal?.throwIfAborted()
   const candidateIds = sweptLockDirs ? null : new Set<string>()
   if (candidateIds) {
     for (const stem of stems) {
@@ -76,6 +82,7 @@ export async function sweepStaleCodexWriterLocks(
   }
   const seenDirs = sweptLockDirs ?? new Set<string>()
   for (const home of homes) {
+    signal?.throwIfAborted()
     const locks = join(home, WRITER_LOCKS)
     if (await linksIntoWsl(locks)) {
       continue
@@ -85,9 +92,9 @@ export async function sweepStaleCodexWriterLocks(
       continue
     }
     seenDirs.add(resolved)
-    const matching = await listPresentLockIds(resolved, candidateIds)
+    const matching = await listPresentLockIds(resolved, candidateIds, signal)
     if (matching.length > 0) {
-      await sweepStaleThreadLocks(resolved, matching)
+      await sweepStaleThreadLocks(resolved, matching, signal)
     }
   }
 }
@@ -98,7 +105,12 @@ export async function sweepStaleCodexWriterLocks(
  * files left behind on drop are probed via flock/LockFileEx instead of trusting file existence.
  * Homes that keep no lock directory give no such proof, so their rollouts are kept.
  */
-export async function isOpenInCodex(homes: readonly string[], stem: string): Promise<boolean> {
+export async function isOpenInCodex(
+  homes: readonly string[],
+  stem: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  signal?.throwIfAborted()
   const ids = extractCodexLockThreadIds(stem)
   if (ids.length === 0) {
     return true
@@ -106,6 +118,7 @@ export async function isOpenInCodex(homes: readonly string[], stem: string): Pro
   let keepsLocks = false
   const seenDirs = new Set<string>()
   for (const home of homes) {
+    signal?.throwIfAborted()
     const locks = join(home, WRITER_LOCKS)
     if (await linksIntoWsl(locks)) {
       return true
@@ -131,6 +144,7 @@ export async function isOpenInCodex(homes: readonly string[], stem: string): Pro
     seenDirs.add(resolved)
     const presentIds: string[] = []
     for (const id of ids) {
+      signal?.throwIfAborted()
       try {
         const entry = await lstat(join(resolved, `${id}.lock`))
         if (!entry.isFile()) {
@@ -143,7 +157,7 @@ export async function isOpenInCodex(homes: readonly string[], stem: string): Pro
         }
       }
     }
-    if (presentIds.length > 0 && (await holdsAnyThreadLock(resolved, presentIds))) {
+    if (presentIds.length > 0 && (await holdsAnyThreadLock(resolved, presentIds, signal))) {
       return true
     }
   }

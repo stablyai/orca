@@ -1,10 +1,13 @@
-import { lstat, open } from 'node:fs/promises'
+import { open } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { readCodexRolloutBytes } from '../../../native-chat/transcript-history/codex/codex-rollout-history-stream'
 import { splitTranscriptStreamLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
+import type { CodexRolloutRoot } from './codex-rollout-folder-relists'
+import { lstatUnlessAbsent, pathCrossesIntoWsl } from './codex-rollout-path-probes'
 
 const SESSION_META_MAX_BYTES = 16 * 1024 * 1024
 const HEAD_BYTES = 64 * 1024
@@ -96,17 +99,49 @@ export async function readHistoryBase(path: string): Promise<HeaderBase> {
   }
 }
 
-/** Reads a rollout's header, checking its in-place `.zst`/plain twin once if the path vanished. */
-export async function readHistoryBaseOrTwin(
-  path: string
+const ROLLOUT_DATE_PATTERN = /^rollout-(\d{4})-(\d{2})-(\d{2})T/
+
+/**
+ * Reads a rollout's header, probing its in-place `.zst`/plain twin and exact dated/archive
+ * destinations across `roots` if the file vanished (compressed, archived, or unarchived mid-walk).
+ */
+export async function readHistoryBaseOrMoved(
+  path: string,
+  roots: readonly CodexRolloutRoot[]
 ): Promise<{ header: HeaderBase; path: string }> {
   const header = await readHistoryBase(path)
   if (header !== 'vanished') {
     return { header, path }
   }
-  const twin = path.endsWith('.zst') ? path.slice(0, -4) : `${path}.zst`
-  const twinEntry = await lstat(twin).catch(() => null)
-  return twinEntry?.isFile()
-    ? { header: await readHistoryBase(twin), path: twin }
-    : { header: 'vanished', path }
+  const plainName = basename(path).replace(/\.zst$/, '')
+  const dateMatch = ROLLOUT_DATE_PATTERN.exec(plainName)
+  const candidates = new Set<string>([path.endsWith('.zst') ? path.slice(0, -4) : `${path}.zst`])
+  for (const root of roots) {
+    if (root.archive) {
+      candidates.add(join(root.path, plainName))
+      candidates.add(join(root.path, `${plainName}.zst`))
+    } else if (dateMatch) {
+      const folder = join(root.path, dateMatch[1], dateMatch[2], dateMatch[3])
+      candidates.add(join(folder, plainName))
+      candidates.add(join(folder, `${plainName}.zst`))
+    }
+  }
+  candidates.delete(path)
+  for (const candidate of candidates) {
+    if (await pathCrossesIntoWsl(candidate)) {
+      continue
+    }
+    const entry = await lstatUnlessAbsent(candidate)
+    if (entry === undefined) {
+      return { header: 'failed', path: candidate }
+    }
+    if (!entry?.isFile()) {
+      continue
+    }
+    const movedHeader = await readHistoryBase(candidate)
+    if (movedHeader !== 'vanished') {
+      return { header: movedHeader, path: candidate }
+    }
+  }
+  return { header: 'vanished', path }
 }

@@ -338,11 +338,21 @@ describe('deleteCodexRolloutsPermanently with forked chats', () => {
     expect(result.deleted).toBe(2)
     expect(result.failed).toBe(0)
 
-    // An unfinished empty rollout does not abort deleting unrelated old rollouts, and stays
-    // uncached so once its header is written, the next sweep sees the fork and keeps its parent.
+    // A brand-new (<5 s) empty rollout blocks deleting possible parents until the next sweep.
     const unrelated = write(join(home, ...DATED, NAME('b')), rollout('/gone'))
     const forkPath = join(home, ...DATED, NAME('c'))
     writeFileSync(forkPath, '')
+    await deleteCodexRolloutsPermanently(
+      [{ agent: 'codex', filePath: unrelated }],
+      async () => true,
+      async () => ({ homes: [home], protectedRoots: [] })
+    )
+    expect(exists(unrelated)).toBe(true)
+
+    // Past the 5 s header-write window, an unfinished rollout is skipped per file so unrelated
+    // rollouts still delete, while staying uncached so a later header keeps its parent.
+    const sixSecondsAgo = new Date(Date.now() - 6_000)
+    utimesSync(forkPath, sixSecondsAgo, sixSecondsAgo)
     await deleteCodexRolloutsPermanently(
       [{ agent: 'codex', filePath: unrelated }],
       async () => true,
@@ -555,16 +565,12 @@ describe('sweepDeletedWorkspaceChatHistory with large backlog, fresh and vanishi
       listed.push(listedSession(filePath, gone, WRITTEN.toISOString()))
     }
 
-    // One fresh (<10 min) unfinished rollout in today's folder: must be kept and must not abort the sweep.
+    // One fresh (1 min old, past the 5 s header window) unfinished rollout: kept without aborting.
+    const oneMinAgo = new Date(now.getTime() - 60_000)
     const freshPath = join(todayFolder, NUMBERED_NAME(todayDate, 900001))
     writeFileSync(freshPath, '')
-    listed.push(
-      listedSession(
-        freshPath,
-        join(appWorkspaces, 'gone-0'),
-        new Date(now.getTime() - 60_000).toISOString()
-      )
-    )
+    utimesSync(freshPath, oneMinAgo, oneMinAgo)
+    listed.push(listedSession(freshPath, join(appWorkspaces, 'gone-0'), oneMinAgo.toISOString()))
 
     // One rollout that vanishes mid-walk (between readdir and header read): must not clear walkedRoots.
     const vanishingPath = write(
@@ -693,32 +699,28 @@ describe('sweepDeletedWorkspaceChatHistory with large backlog, fresh and vanishi
     const references = (
       await import('../../../codex/history/cleanup/codex-rollout-history-references')
     ).createCodexRolloutHistoryReferences(join(root, 'user-data', 'relist-cap-bases.json'))
-    let totalDeleted = 0
-    for (const filePath of targets) {
-      const result = await deleteCodexRolloutsPermanently(
-        [{ agent: 'codex', filePath }],
-        async () => {
-          // Simulate an external archive arriving before each batch with a settled timestamp.
-          externalBump += 1
-          const stamp = new Date(WRITTEN.getTime() + externalBump * 60_000)
-          utimesSync(archived, stamp, stamp)
-          return true
-        },
-        async () => ({ homes: [home], protectedRoots: [] }),
-        references,
-        async () => true,
-        (reason) => keptReasons.push(reason)
-      )
-      totalDeleted += result.deleted
-    }
+    const result = await deleteCodexRolloutsPermanently(
+      targets.map((filePath) => ({ agent: 'codex', filePath })),
+      async () => {
+        // Simulate an external archive arriving before each deletion with a settled timestamp.
+        externalBump += 1
+        const stamp = new Date(WRITTEN.getTime() + externalBump * 60_000)
+        utimesSync(archived, stamp, stamp)
+        return true
+      },
+      async () => ({ homes: [home], protectedRoots: [] }),
+      references,
+      async () => true,
+      (reason) => keptReasons.push(reason)
+    )
     await references.save()
 
-    expect(totalDeleted).toBe(25)
+    expect(result.deleted).toBe(25)
     expect(keptReasons).toEqual(['relistCap', 'relistCap', 'relistCap'])
     expect(infoLogs.some((line) => line.includes('folder re-list cap reached'))).toBe(true)
   })
 
-  it('discovers a fork written to today right after our own unlink in today', async () => {
+  it('discovers a fork written to today right after our own unlink in the same sweep', async () => {
     root = mkdtempSync(join(tmpdir(), 'orca-codex-history-'))
     vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
     const home = join(root, 'codex')
@@ -738,20 +740,6 @@ describe('sweepDeletedWorkspaceChatHistory with large backlog, fresh and vanishi
     const parent = write(join(todayFolder, NUMBERED_NAME(todayDate, 2)), rollout('/gone'))
     utimesSync(todayFolder, WRITTEN, WRITTEN)
 
-    const references = (
-      await import('../../../codex/history/cleanup/codex-rollout-history-references')
-    ).createCodexRolloutHistoryReferences(join(root, 'user-data', 'own-unlink-bases.json'))
-
-    // Batch 1 unlinks `first` from today's folder.
-    const firstResult = await deleteCodexRolloutsPermanently(
-      [{ agent: 'codex', filePath: first }],
-      async () => true,
-      async () => ({ homes: [home], protectedRoots: [] }),
-      references
-    )
-    expect(firstResult.deleted).toBe(1)
-
-    // Immediately (same clock tick) Codex creates a fork in today's folder referencing `parent`.
     const forkContents = `${JSON.stringify({
       type: 'session_meta',
       payload: {
@@ -759,18 +747,21 @@ describe('sweepDeletedWorkspaceChatHistory with large backlog, fresh and vanishi
         history_base: { thread_id: parentId, end_ordinal_exclusive: 1, end_byte_offset: 10 }
       }
     })}\n`
-    writeFileSync(join(todayFolder, NUMBERED_NAME(todayDate, 3)), forkContents)
 
-    // Batch 2 must re-list today's folder and keep `parent` even though Batch 1 unlinked there.
-    const secondResult = await deleteCodexRolloutsPermanently(
-      [{ agent: 'codex', filePath: parent }],
-      async () => true,
-      async () => ({ homes: [home], protectedRoots: [] }),
-      references
+    // One sweep: immediately after `first` is unlinked from today's folder, Codex writes a fork
+    // referencing `parent` into today's folder; per-unlink settle + refresh must discover it.
+    const result = await deleteCodexRolloutsPermanently(
+      [first, parent].map((filePath) => ({ agent: 'codex', filePath })),
+      async ({ filePath }) => {
+        if (filePath === parent) {
+          writeFileSync(join(todayFolder, NUMBERED_NAME(todayDate, 3)), forkContents)
+        }
+        return true
+      },
+      async () => ({ homes: [home], protectedRoots: [] })
     )
-    await references.save()
 
-    expect(secondResult.deleted).toBe(0)
+    expect(result.deleted).toBe(1)
     expect(exists(first)).toBe(false)
     expect(exists(parent)).toBe(true)
   })

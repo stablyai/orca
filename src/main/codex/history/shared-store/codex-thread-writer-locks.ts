@@ -51,36 +51,41 @@ async function startProbe(
   hold: boolean,
   threadIds: readonly string[] = [],
   onSpawn?: (pid: number) => void,
-  sweepIds: readonly string[] = []
+  sweepIds: readonly string[] = [],
+  signal?: AbortSignal,
+  allowShellFallback = true
 ): Promise<LockHold | null> {
+  if (signal?.aborted) {
+    return null
+  }
   const env = {
     ...process.env,
     ORCA_CODEX_THREAD_IDS: threadIds.join(',').toLowerCase(),
     ORCA_CODEX_SWEEP_IDS: sweepIds.join(',').toLowerCase()
   }
   if (process.platform === 'win32') {
-    return runProbe(
-      {
-        program: windowsPowerShellPath(),
-        args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', POWERSHELL_PROBE],
-        env: {
-          ...env,
-          ORCA_CODEX_THREAD_LOCKS: dirs.join('|'),
-          ORCA_CODEX_HOLD: hold ? '1' : '0'
-        }
-      },
-      hold,
-      onSpawn
-    )
+    const psEnv = {
+      ...env,
+      ORCA_CODEX_THREAD_LOCKS: dirs.join('|'),
+      ORCA_CODEX_HOLD: hold ? '1' : '0'
+    }
+    const args = ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', POWERSHELL_PROBE]
+    return runProbe({ program: windowsPowerShellPath(), args, env: psEnv }, hold, onSpawn, signal)
   }
   const args = [hold ? 'hold' : 'sweep', ...dirs]
   const perl = await runProbe(
     { program: await perlProgram(), args: ['-e', PERL_PROBE, '--', ...args], env },
     hold,
-    onSpawn
+    onSpawn,
+    signal
   )
-  return perl?.answer === 'unavailable'
-    ? runProbe({ program: '/bin/sh', args: ['-c', SH_PROBE, 'sh', ...args], env }, hold, onSpawn)
+  return allowShellFallback && perl?.answer === 'unavailable' && !signal?.aborted
+    ? runProbe(
+        { program: '/bin/sh', args: ['-c', SH_PROBE, 'sh', ...args], env },
+        hold,
+        onSpawn,
+        signal
+      )
     : perl
 }
 
@@ -93,8 +98,12 @@ function isMissingProgram(error: unknown): boolean {
 async function runProbe(
   spec: ProbeSpec,
   hold: boolean,
-  onSpawn?: (pid: number) => void
+  onSpawn?: (pid: number) => void,
+  signal?: AbortSignal
 ): Promise<LockHold | null> {
+  if (signal?.aborted) {
+    return null
+  }
   let child: ChildProcessWithoutNullStreams
   try {
     child = spawnProcess({ ...spec, stdio: 'pipe' })
@@ -141,13 +150,16 @@ async function runProbe(
   // Killing the helper releases all it holds, so one that never answers can't keep Codex waiting.
   // Never once it's ready: a move in progress must not lose its hold.
   let timedOut = false
-  const timer = setTimeout(() => {
+  const abortChild = (): void => {
     timedOut = true
     child.kill()
-  }, PROBE_TIMEOUT_MS)
+  }
+  const timer = setTimeout(abortChild, PROBE_TIMEOUT_MS)
   timer.unref?.()
+  signal?.addEventListener('abort', abortChild, { once: true })
   const answer = await nextLine()
   clearTimeout(timer)
+  signal?.removeEventListener('abort', abortChild)
   // A `ready` read after the kill (still buffered) holds nothing anymore.
   const stillHeld = (): boolean =>
     !timedOut && !child.killed && child.exitCode === null && child.signalCode === null
@@ -257,22 +269,26 @@ const SWEEP_ID_CHUNK = 200
 
 /**
  * Probes whether any of `threadIds` has an actively held OS lock in `locksDir`, removing free
- * stale lock files among them under coordination. Falls back to file presence if no helper runs.
+ * stale lock files among them under coordination. Skips the per-lock shell fallback when Perl or
+ * PowerShell is missing and falls back conservatively to file presence.
  */
 export async function holdsAnyThreadLock(
   locksDir: string,
-  threadIds: readonly string[]
+  threadIds: readonly string[],
+  signal?: AbortSignal
 ): Promise<boolean> {
   if (threadIds.length === 0) {
     return false
   }
-  const probe = await startProbe([locksDir], false, threadIds, undefined, threadIds)
+  signal?.throwIfAborted()
+  const probe = await startProbe([locksDir], false, threadIds, undefined, threadIds, signal, false)
+  signal?.throwIfAborted()
   if (probe && probe.answer !== 'unavailable') {
     return probe.answer !== 'idle'
   }
   for (const id of threadIds) {
-    const present = await lstatIfPresent(join(locksDir, `${id}.lock`)).catch(() => 'error' as const)
-    if (present !== null) {
+    signal?.throwIfAborted()
+    if ((await lstatIfPresent(join(locksDir, `${id}.lock`)).catch(() => 'error')) !== null) {
       return true
     }
   }
@@ -282,11 +298,14 @@ export async function holdsAnyThreadLock(
 /** Removes free stale lock files for `threadIds` in `locksDir` in bounded batches, leaving held locks untouched. */
 export async function sweepStaleThreadLocks(
   locksDir: string,
-  threadIds: readonly string[]
+  threadIds: readonly string[],
+  signal?: AbortSignal
 ): Promise<void> {
   for (let start = 0; start < threadIds.length; start += SWEEP_ID_CHUNK) {
+    signal?.throwIfAborted()
     const chunk = threadIds.slice(start, start + SWEEP_ID_CHUNK)
-    const probe = await startProbe([locksDir], false, [NO_THREAD], undefined, chunk)
+    const probe = await startProbe([locksDir], false, [NO_THREAD], undefined, chunk, signal, false)
+    signal?.throwIfAborted()
     if (probe?.answer === 'unavailable') {
       return
     }

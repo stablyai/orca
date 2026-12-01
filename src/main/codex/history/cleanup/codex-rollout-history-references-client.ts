@@ -101,7 +101,8 @@ export function createCodexRolloutHistoryReferencesClient(
       return outcome === 'ok' || outcome === 'relistCap' ? outcome : 'incomplete'
     },
     // Anything but a plain false skips the candidate: it is kept either way.
-    refreshBlocked: async (homes) => (await call({ op: 'refreshBlocked', homes })) !== false,
+    refreshBlocked: async (homes, targetFolders) =>
+      (await call({ op: 'refreshBlocked', homes, targetFolders })) !== false,
     // Anything but a plain false keeps the rollout.
     isReferenced: async (rolloutId) => (await call({ op: 'isReferenced', rolloutId })) !== false,
     forget: async (rolloutId, paths) => {

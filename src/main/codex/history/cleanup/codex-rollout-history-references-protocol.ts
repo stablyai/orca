@@ -15,8 +15,8 @@ export type CodexRolloutHistoryReferences = {
    * changed. Distinguishes `relistCap` from other incomplete reads.
    */
   refresh(homes: readonly string[]): Promise<RefreshOutcome>
-  /** Whether `refresh` would be refused now, without spending anything: cheap, to ask first. */
-  refreshBlocked(homes: readonly string[]): Promise<boolean>
+  /** Whether `refresh` or an unlink in `targetFolders` would be refused now by the sweep caps. */
+  refreshBlocked(homes: readonly string[], targetFolders?: readonly string[]): Promise<boolean>
   /** Also reads again any deleted fork of it that came back under a name it was deleted from. */
   isReferenced(rolloutId: string): Promise<boolean>
   /**
@@ -31,7 +31,13 @@ export type CodexRolloutHistoryReferences = {
 
 /** Messages between the sweep and the worker holding its Codex fork index. */
 export type CodexRolloutReferencesRequest =
-  | { id: number; op: 'prepare' | 'refresh' | 'refreshBlocked'; homes: readonly string[] }
+  | { id: number; op: 'prepare' | 'refresh'; homes: readonly string[] }
+  | {
+      id: number
+      op: 'refreshBlocked'
+      homes: readonly string[]
+      targetFolders?: readonly string[]
+    }
   | { id: number; op: 'isReferenced'; rolloutId: string }
   | { id: number; op: 'forget'; rolloutId: string; paths: readonly string[] }
   | { id: number; op: 'noteUnlinked'; unlinks: readonly OwnFolderUnlink[] }

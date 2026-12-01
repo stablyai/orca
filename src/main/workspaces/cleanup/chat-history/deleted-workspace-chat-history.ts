@@ -266,7 +266,8 @@ export function deleteChatHistoryOfDeletedWorkspaces(
               references,
               stillGone,
               noteKept,
-              sweptLockDirs
+              sweptLockDirs,
+              signal
             )
           : empty
       return {

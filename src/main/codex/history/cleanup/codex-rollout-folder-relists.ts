@@ -6,6 +6,8 @@ import { createCodexRolloutFolderStamps } from './codex-rollout-folder-stamps'
 import { createNestedWslLinkProbe, statFolderUnlessAbsent } from './codex-rollout-path-probes'
 
 const RELISTS_PER_SWEEP = 25
+// Bounds per-sweep re-list work caused by our own unlinks in recent dated and archived folders.
+const OWN_UNLINKS_PER_SWEEP = 64
 
 /** A real sessions or archived_sessions folder. */
 export type CodexRolloutRoot = { path: string; archive: boolean }
@@ -49,33 +51,36 @@ export type CodexRolloutFolderRelists = {
    * Whether every folder settle names is still current: a fork written into one already read, while
    * later files were still being read, would otherwise go unseen. Call it last.
    */
-  unchanged(
+  unchanged(roots: readonly CodexRolloutRoot[], dates: readonly string[][]): Promise<boolean>
+  /** Whether a refresh or recent-folder unlink would now be refused by the sweep caps. */
+  blocked(
     roots: readonly CodexRolloutRoot[],
     dates: readonly string[][],
-    listedThisPass?: ReadonlyMap<string, bigint>
+    targetFolders?: readonly string[]
   ): Promise<boolean>
-  /** Whether a refresh now would be refused: the cap is spent and a folder needs listing again. */
-  blocked(roots: readonly CodexRolloutRoot[], dates: readonly string[][]): Promise<boolean>
-  /** Lists a folder again when it changed; own unlinks only spend the cap if new entries appear. */
+  /** Lists a folder again when it changed; own unlinks only spend external budget on new entries. */
   relist(
     folder: string,
-    list: (folder: string) => Promise<RelistListingResult>,
-    listedThisPass: Map<string, bigint>
+    list: (folder: string) => Promise<RelistListingResult>
   ): Promise<RelistOutcome>
-  /** Marks a folder mutated by our own unlink so re-verifying it does not spend external budget. */
-  noteOwnUnlink(folder: string): void
+  /** Records folders unlinked for one rollout; tracked folders count against the own-unlink cap. */
+  noteOwnUnlink(folders: readonly string[]): void
   report(): void
 }
 
 /**
  * Re-listing a folder is O(entries): a sweep re-lists at most RELISTS_PER_SWEEP externally changed
- * folders, and later candidates wait for the next sweep.
+ * folders and unlinks at most OWN_UNLINKS_PER_SWEEP rollouts in tracked recent/archived folders;
+ * later candidates in those folders wait for the next sweep while older dated folders proceed.
  */
 export function createCodexRolloutFolderRelists(signal?: AbortSignal): CodexRolloutFolderRelists {
   const stamps = createCodexRolloutFolderStamps()
+  const trackedFolders = new Set<string>()
   const ownMutated = new Set<string>()
   let left = RELISTS_PER_SWEEP
+  let ownUnlinksLeft = OWN_UNLINKS_PER_SWEEP
   let refused = 0
+  let ownRefused = 0
 
   /** Today's dated folders and the archive, skipping any below a link into WSL. */
   const foldersOf = async (roots: readonly CodexRolloutRoot[], dates: readonly string[][]) => {
@@ -84,30 +89,22 @@ export function createCodexRolloutFolderRelists(signal?: AbortSignal): CodexRoll
     for (const root of roots) {
       for (const parts of root.archive ? [[]] : dates) {
         if (!(await linked(root.path, parts))) {
-          folders.push(join(root.path, ...parts))
+          const folder = join(root.path, ...parts)
+          folders.push(folder)
+          trackedFolders.add(folder)
         }
       }
     }
     return folders
   }
 
-  const unchanged = async (
-    roots: readonly CodexRolloutRoot[],
-    dates: readonly string[][],
-    listedThisPass?: ReadonlyMap<string, bigint>
-  ) => {
+  const unchanged = async (roots: readonly CodexRolloutRoot[], dates: readonly string[][]) => {
     for (const folder of await foldersOf(roots, dates)) {
       const entry = await statFolderUnlessAbsent(folder)
-      if (entry === undefined) {
+      // An unsettled stamp proves nothing: a later change in the same tick can share it.
+      if (entry === undefined || (entry && stamps.state(folder, entry) !== 'current')) {
         return false
       }
-      if (!entry || stamps.state(folder, entry) === 'current') {
-        continue
-      }
-      if (listedThisPass?.get(folder) === entry.mtimeNs && stamps.hasIdentity(folder, entry)) {
-        continue
-      }
-      return false
     }
     return true
   }
@@ -132,8 +129,8 @@ export function createCodexRolloutFolderRelists(signal?: AbortSignal): CodexRoll
     settle: async (roots, dates) => {
       const folders = await foldersOf(roots, dates)
       let wait = 0
-      for (const folder of left > 0 ? folders : []) {
-        if (ownMutated.has(folder)) {
+      for (const folder of folders) {
+        if (left === 0 && !ownMutated.has(folder)) {
           continue
         }
         const entry = await statFolderUnlessAbsent(folder)
@@ -145,23 +142,30 @@ export function createCodexRolloutFolderRelists(signal?: AbortSignal): CodexRoll
       return folders
     },
     unchanged,
-    blocked: async (roots, dates) => {
-      if (left > 0) {
-        return false
-      }
-      for (const folder of await foldersOf(roots, dates)) {
-        if (ownMutated.has(folder)) {
-          continue
+    blocked: async (roots, dates, targetFolders = []) => {
+      const folders = await foldersOf(roots, dates)
+      if (left === 0) {
+        for (const folder of folders) {
+          if (ownMutated.has(folder)) {
+            continue
+          }
+          const entry = await statFolderUnlessAbsent(folder)
+          if (entry === undefined || (entry && stamps.state(folder, entry) !== 'current')) {
+            refused += 1
+            return true
+          }
         }
-        const entry = await statFolderUnlessAbsent(folder)
-        if (entry === undefined || (entry && stamps.state(folder, entry) !== 'current')) {
-          refused += 1
+      }
+      if (ownUnlinksLeft === 0 && targetFolders.length > 0) {
+        const tracked = new Set(folders)
+        if (targetFolders.some((folder) => tracked.has(folder))) {
+          ownRefused += 1
           return true
         }
       }
       return false
     },
-    relist: async (folder, list, listedThisPass) => {
+    relist: async (folder, list) => {
       const statAt = Date.now()
       const entry = await statFolderUnlessAbsent(folder)
       const own = ownMutated.has(folder)
@@ -181,32 +185,48 @@ export function createCodexRolloutFolderRelists(signal?: AbortSignal): CodexRoll
         return 'incomplete'
       }
       stamps.listed(folder, entry, statAt)
-      listedThisPass.set(folder, entry.mtimeNs)
       if (own) {
-        if (stamps.state(folder, entry) === 'current') {
-          ownMutated.delete(folder)
-        }
         if (listed.sawNewEntry) {
+          ownMutated.delete(folder)
           if (left === 0) {
             refused += 1
             return 'relistCap'
           }
           left -= 1
+        } else if (stamps.state(folder, entry) === 'current') {
+          ownMutated.delete(folder)
         }
       } else {
         left -= 1
       }
       return 'ok'
     },
-    noteOwnUnlink: (folder) => {
-      ownMutated.add(folder)
+    noteOwnUnlink: (folders) => {
+      let touchedTracked = false
+      for (const folder of folders) {
+        if (trackedFolders.has(folder)) {
+          ownMutated.add(folder)
+          touchedTracked = true
+        }
+      }
+      if (touchedTracked && ownUnlinksLeft > 0) {
+        ownUnlinksLeft -= 1
+      }
     },
     report: () => {
       if (refused > 0) {
         console.info(
-          `[workspace-cleanup] Kept ${refused} Codex rollouts for the next sweep: folder re-list cap reached`
+          `[workspace-cleanup] Kept ${refused} Codex rollouts for the next sweep: ` +
+            'folder re-list cap reached'
         )
         refused = 0
+      }
+      if (ownRefused > 0) {
+        console.info(
+          `[workspace-cleanup] Kept ${ownRefused} recent/archived Codex rollouts for the ` +
+            'next sweep: recent-folder unlink cap reached'
+        )
+        ownRefused = 0
       }
     }
   }

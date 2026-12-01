@@ -27,8 +27,6 @@ export type CodexRolloutFolderState = 'current' | 'unsettled' | 'changed'
 
 export type CodexRolloutFolderStamps = {
   state(folder: string, entry: FolderStat): CodexRolloutFolderState
-  /** Whether the stored stamp's folder identity matches `entry`. */
-  hasIdentity(folder: string, entry: FolderStat): boolean
   /** How long until a listing of a folder with this stamp would be settled. */
   unsettledFor(entry: FolderStat): number
   /** `statAt`: when the stat taken before the listing ran. */
@@ -46,7 +44,6 @@ export function createCodexRolloutFolderStamps(): CodexRolloutFolderStamps {
       }
       return stamp.settled ? 'current' : 'unsettled'
     },
-    hasIdentity: (folder, entry) => stamps.get(folder)?.identity === identityOf(entry),
     unsettledFor: (entry) => {
       const slack = slackFor(entry)
       return Math.min(slack + 1, Math.max(0, entry.mtimeMs + slack + 1 - Date.now()))
