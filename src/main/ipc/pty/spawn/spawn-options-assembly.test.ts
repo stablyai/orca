@@ -97,7 +97,7 @@ describe('Windows missing Git Bash fallback during spawn preparation', () => {
     })
 
     expect(result.spawnOptions.shellOverride).toBe('powershell.exe')
-    expect(result.spawnOptions.command).toBe("claude --plugin-dir 'C:\\Users\\dev\\bob''s plugin'")
+    expect(result.spawnOptions.command).toBe('claude')
   })
 
   it('keeps POSIX quoting and git-bash shellOverride when Git Bash is installed', async () => {
@@ -118,8 +118,6 @@ describe('Windows missing Git Bash fallback during spawn preparation', () => {
     })
 
     expect(result.spawnOptions.shellOverride).toBe('git-bash')
-    expect(result.spawnOptions.command).toBe(
-      `claude --plugin-dir 'C:'"\\\\"'Users'"\\\\"'dev'"\\\\"'bob'"'"'s plugin'`
-    )
+    expect(result.spawnOptions.command).toBe('claude')
   })
 })

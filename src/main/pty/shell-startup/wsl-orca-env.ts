@@ -25,6 +25,7 @@ import {
   RUNTIME_SOURCE_INCARNATION_ENV,
   RUNTIME_SOURCE_PROFILE_PATH_ENV
 } from '../../../shared/remote-runtime/host-catalog/runtime-source-env'
+import { CLAUDE_REFUSED_CONFIG_DIRS_ENV } from '../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { PI_CLIPBOARD_OSC52_ENV } from '../../ipc/pty/host-env/remote-viewer-clipboard-env'
 
 const WSLENV_ENTRY_SEPARATOR = ':'
@@ -127,6 +128,8 @@ export function addOrcaWslInteropEnv(env: Record<string, string>): void {
     ...(env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR?.startsWith('/')
       ? ['ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR/u', 'ORCA_CLAUDE_CONFIG_DIR/u']
       : []),
+    ...(env.CLAUDE_CODE_PLUGIN_DIRS?.startsWith('/') ? ['CLAUDE_CODE_PLUGIN_DIRS/u'] : []),
+    `${CLAUDE_REFUSED_CONFIG_DIRS_ENV}/u`,
     // Forward only Orca's clipboard marker; a host SSH session must not leak into bare guest shells.
     ...(env.SSH_CONNECTION === CODEX_REMOTE_VIEWER_SSH_CONNECTION ? ['SSH_CONNECTION/u'] : []),
     `${PI_CLIPBOARD_OSC52_ENV}/u`,

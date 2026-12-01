@@ -1,5 +1,9 @@
 import { realpath, stat } from 'node:fs/promises'
 import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
+import {
+  LOCAL_CLAUDE_REFUSAL_HOST_KEY,
+  recordAccountPluginRefusal
+} from './claude-account-refusals'
 import { claudeVersionReaches, probeClaudeCliVersion } from './claude-hook-event-versions'
 
 export type ClaudeCliFlag = { readonly option: string; readonly firstVersion: string }
@@ -286,6 +290,19 @@ export function createClaudeCliFlagSupport(
       const { options, perAccount } = refusedOptions(error.message)
       if (options.length === 0) {
         return
+      }
+      if (
+        perAccount &&
+        options.some(
+          (option) =>
+            option === CLAUDE_PLUGIN_DIR_FLAG.option || option === CLAUDE_PLUGIN_DIRS_ENV.option
+        )
+      ) {
+        recordAccountPluginRefusal(
+          LOCAL_CLAUDE_REFUSAL_HOST_KEY,
+          defaultClaudeConfigDir(launch.env),
+          managedRefusalTtlMs
+        )
       }
       void keyOf(launch).then((key) => {
         if (key === null) {
