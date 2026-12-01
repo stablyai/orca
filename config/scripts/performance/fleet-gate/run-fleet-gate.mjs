@@ -25,10 +25,9 @@ import { NEW_ONLY_SCENARIOS, parseArgs } from './fleet-gate-args.mjs'
 import { hotPathChanges, isHotPath } from './fleet-gate-hot-paths.mjs'
 import { installMainProbeIn, resetMainProbe, snapshotMainProbe } from './fleet-gate-main-probe.mjs'
 import { installRendererProbe } from './fleet-gate-renderer-probe.mjs'
-import { burstRows, compareRuns, formatTable, windowMetrics } from './fleet-gate-report.mjs'
+import { burstRows, compareRuns, formatTable } from './fleet-gate-report.mjs'
 import { appMemorySoakIfAsked, appMemorySoakRows } from './fleet-gate-app-memory-soak.mjs'
 import { chatMemoryOnce, chatMemoryRows } from './fleet-gate-chat-memory.mjs'
-import { runCombinedLoad } from './fleet-gate-combined-load.mjs'
 import {
   BURST_CHATS,
   continueAfterRestart,
@@ -42,8 +41,8 @@ import {
 } from './fleet-gate-launch-burst.mjs'
 import {
   closeStartupDialogs,
+  measureScenarioWindow,
   pinClassicWorktreeCards,
-  SCENARIO_SETUP,
   SCENARIOS,
   seedAgentStatuses
 } from './fleet-gate-scenarios.mjs'
@@ -405,85 +404,25 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
     await page.screenshot({ path: path.join(outDir, `${label}-${Date.now()}.png`) }).catch(() => {})
     for (const name of options.scenarios) {
       const windowMs = name === 'idle' ? options.idleWindowMs : options.windowMs
-      let driven
-      let elapsed
-      let main
-      let rendererSnapshot
-      if (name === 'combined-load') {
-        const outcome = await runCombinedLoad({
-          page,
-          windowMs,
-          runDir,
-          stub,
-          measureSegment: async (probeOptions, fn) => {
-            await resetMainProbe(app)
-            await renderer.reset(probeOptions)
-            const started = Date.now()
-            const value = await fn()
-            const segmentElapsedMs = Date.now() - started
-            const segmentMain = await snapshotMainProbe(app)
-            const segmentRenderer = await renderer.snapshot()
-            return {
-              value,
-              elapsedMs: segmentElapsedMs,
-              main: segmentMain,
-              renderer: segmentRenderer
-            }
-          }
-        })
-        driven = outcome.undriven ? { ...outcome.driven, undriven: outcome.undriven } : outcome.driven
-        elapsed = outcome.elapsedMs
-        main = outcome.main
-        rendererSnapshot = outcome.renderer
-      } else {
-        await SCENARIO_SETUP[name]?.(page)
-        await resetMainProbe(app)
-        await renderer.reset()
-        const started = Date.now()
-        driven = await SCENARIOS[name]({ page, userDataDir, windowMs })
-        elapsed = Date.now() - started
-        main = await snapshotMainProbe(app)
-        rendererSnapshot = await renderer.snapshot()
-        // After the snapshot, so a scenario's cleanup (e.g. typing's backspaces) is never measured or counted.
-        await driven.cleanup?.()
+      const record = await measureScenarioWindow({
+        name,
+        app,
+        page,
+        userDataDir,
+        windowMs,
+        runDir,
+        stub,
+        renderer,
+        storeMeasured: result.storeMeasured,
+        resetMainProbe,
+        snapshotMainProbe
+      })
+      if (record.undriven) {
+        result.incomplete.push(`${name}: ${record.undriven}`)
       }
-      const ptyWrites = main?.inByChannel?.['pty:write']?.n ?? 0
-      const undriven =
-        driven.undriven ??
-        (ptyWrites < (driven.ptyWritesNeeded ?? 0)
-          ? `${String(ptyWrites)} of ${String(driven.ptyWritesNeeded)} needed keys reached the terminal`
-          : null)
-      if (undriven) {
-        result.incomplete.push(`${name}: ${undriven}`)
-      }
-      result.windows[name] = {
-        driven: { ...driven, cleanup: undefined },
-        undriven,
-        elapsedMs: elapsed,
-        metrics:
-          main && rendererSnapshot && elapsed > 0
-            ? windowMetrics(
-                main,
-                result.storeMeasured
-                  ? rendererSnapshot
-                  : {
-                      ...rendererSnapshot,
-                      pubs: Number.NaN,
-                      noop: Number.NaN,
-                      wakeups: Number.NaN
-                    },
-                elapsed
-              )
-            : null,
-        topOut: Object.entries(main?.outByChannel ?? {})
-          .slice(0, 3)
-          .map(([channel, row]) => `${channel} ${row.n} (${row.noop} no-op)`),
-        topIn: Object.entries(main?.inByChannel ?? {})
-          .slice(0, 3)
-          .map(([channel, row]) => `${channel} ${row.n}`)
-      }
+      result.windows[name] = record
       console.log(
-        `[fleet-gate] ${label} ${name}: ${JSON.stringify(result.windows[name].metrics)} ${driven.note ?? ''} top M→R ${result.windows[name].topOut.join('; ')}`
+        `[fleet-gate] ${label} ${name}: ${JSON.stringify(record.metrics)} ${record.driven.note ?? ''} top M→R ${record.topOut.join('; ')}`
       )
     }
   } finally {

@@ -3,116 +3,37 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {
+  mergeMainSnapshots,
+  mergeRendererSnapshots,
+  percentile,
+  showCleanChatComposer,
+  showCleanTerminal,
+  summarizeEchoLatencies,
+  typeIntoFocusedComposer,
+  typeIntoFocusedTerminal
+} from './fleet-gate-combined-load-typing.mjs'
+import {
   countLaunches,
   createChatBurst,
   pointClaudeAtStub,
   waitForLaunches
 } from './fleet-gate-launch-burst.mjs'
 
+export { mergeMainSnapshots, mergeRendererSnapshots, percentile, summarizeEchoLatencies }
+
 export const COMBINED_TERMINALS = 25
 export const COMBINED_CHATS = 25
 
 const TERMINAL_TITLE_INTERVAL_MS = 150
-const TYPING_CHARS_PER_SECOND = 10
-const ECHO_TIMEOUT_MS = 15_000
 const MIN_ECHO_SAMPLES = 5
 const MAX_TIMEOUT_SHARE = 0.2
 const STREAM_LOAD_PROMPT = 'fleet gate stream-load'
 const STREAMER_MAX_MS = 180_000
 const STREAM_START_BATCH = 5
 const STREAM_SETTLE_MS = 2_000
-const SURFACE_SETTLE_MS = 1_000
-const TYPED_ALPHABET = 'abcdefghijklmnopqrstuvwxyz'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const shellQuote = (value) => `'${String(value).replaceAll("'", `'\\''`)}'`
-
-/** Nearest-rank percentile (e.g. p = 99 for p99); NaN for empty input. */
-export function percentile(values, p) {
-  const finite = values.filter(Number.isFinite).sort((a, b) => a - b)
-  if (finite.length === 0) {
-    return Number.NaN
-  }
-  const index = Math.min(finite.length - 1, Math.max(0, Math.ceil((p / 100) * finite.length) - 1))
-  return finite[index]
-}
-
-export function summarizeEchoLatencies(samples) {
-  const finite = samples.filter(Number.isFinite)
-  const round1 = (value) => (Number.isFinite(value) ? Math.round(value * 10) / 10 : Number.NaN)
-  return {
-    count: finite.length,
-    p50: round1(percentile(finite, 50)),
-    p95: round1(percentile(finite, 95)),
-    p99: round1(percentile(finite, 99)),
-    max: finite.length > 0 ? round1(Math.max(...finite)) : Number.NaN
-  }
-}
-
-function mergeChannelMaps(maps) {
-  const merged = new Map()
-  for (const record of maps) {
-    for (const [channel, row] of Object.entries(record ?? {})) {
-      const existing = merged.get(channel) ?? { n: 0, bytes: 0, noop: 0 }
-      existing.n += row.n ?? 0
-      existing.bytes += row.bytes ?? 0
-      existing.noop += row.noop ?? 0
-      merged.set(channel, existing)
-    }
-  }
-  return Object.fromEntries([...merged.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 25))
-}
-
-/** Combine main-probe snapshots from back-to-back measured segments of one scenario. */
-export function mergeMainSnapshots(snapshots) {
-  if (snapshots.length === 0) {
-    return null
-  }
-  const sum = (read) => snapshots.reduce((total, item) => total + (read(item) ?? 0), 0)
-  return {
-    invokeCounted: snapshots.every((item) => item.invokeCounted),
-    out: {
-      n: sum((item) => item.out?.n),
-      bytes: sum((item) => item.out?.bytes),
-      noop: sum((item) => item.out?.noop)
-    },
-    in: {
-      n: sum((item) => item.in?.n),
-      bytes: sum((item) => item.in?.bytes)
-    },
-    outByChannel: mergeChannelMaps(snapshots.map((item) => item.outByChannel)),
-    inByChannel: mergeChannelMaps(snapshots.map((item) => item.inByChannel)),
-    stalls100: sum((item) => item.stalls100),
-    stalls500: sum((item) => item.stalls500),
-    stallMaxMs: Math.max(...snapshots.map((item) => item.stallMaxMs ?? 0)),
-    loopDelayP99Ms: Math.max(...snapshots.map((item) => item.loopDelayP99Ms ?? 0)),
-    heapUsedMb: snapshots.at(-1).heapUsedMb
-  }
-}
-
-/** Combine renderer-probe snapshots from back-to-back measured segments of one scenario. */
-export function mergeRendererSnapshots(snapshots) {
-  if (snapshots.length === 0) {
-    return null
-  }
-  const sum = (read) => snapshots.reduce((total, item) => total + (read(item) ?? 0), 0)
-  const taskDurations = snapshots.map((item) => item.taskDurationSec)
-  const hasAllTaskDurations = taskDurations.every((value) => typeof value === 'number')
-  return {
-    pubs: sum((item) => item.pubs),
-    wakeups: sum((item) => item.wakeups),
-    noop: sum((item) => item.noop),
-    longN: sum((item) => item.longN),
-    longMs: sum((item) => item.longMs),
-    longMax: Math.max(...snapshots.map((item) => item.longMax ?? 0)),
-    framesOver50: sum((item) => item.framesOver50),
-    frameCount: sum((item) => item.frameCount),
-    taskDurationSec: hasAllTaskDurations
-      ? taskDurations.reduce((total, value) => total + value, 0)
-      : null,
-    heapUsedMb: snapshots.at(-1).heapUsedMb
-  }
-}
 
 /** Writes the self-stopping terminal workload script: ~6.7 OSC working titles/s + ANSI output lines. */
 function writeTerminalStreamerScript(dir) {
@@ -203,371 +124,33 @@ async function startStreamingTerminals(page, worktrees, scriptPath, stopFile) {
   return { requested: worktrees.length, created: handles.length, handles, errors }
 }
 
-/** Shows a clean workspace's terminal tab and waits until xterm and its live PTY are ready. */
-async function showCleanTerminal(page, worktreeId) {
-  await page.evaluate((target) => {
-    const state = window.__store.getState()
-    if (state.activeView !== 'terminal') {
-      state.setActiveView('terminal')
-    }
-    if (state.activeWorktreeId !== target) {
-      state.setActiveWorktree(target)
-    }
-    const tabs = window.__store.getState().tabsByWorktree?.[target] ?? []
-    if (tabs[0]) {
-      window.__store.getState().setActiveTab?.(tabs[0].id)
-      window.__store.getState().setActiveTabType?.('terminal', target)
-    }
-  }, worktreeId)
-
-  const deadline = Date.now() + 15_000
-  while (Date.now() < deadline) {
-    const ready = await page.evaluate((target) => {
-      const state = window.__store.getState()
-      const tabs = state.tabsByWorktree?.[target] ?? []
-      const activeId = state.activeTabIdByWorktree?.[target] ?? tabs[0]?.id
-      const tab = tabs.find((entry) => entry.id === activeId) ?? tabs[0]
-      const leafId = tab ? state.terminalLayoutsByTabId?.[tab.id]?.activeLeafId : null
-      const ptyId =
-        (tab && leafId ? state.ptyIdsByTabId?.[tab.id]?.[leafId] : null) ?? tab?.ptyId ?? null
-      const textarea = [...document.querySelectorAll('.xterm-helper-textarea')].find(
-        (element) => element.closest('.xterm')?.getClientRects().length
-      )
-      if (!ptyId || !textarea) {
-        return null
-      }
-      textarea.setAttribute('data-fleet-gate-combined-terminal', '1')
-      return { ptyId }
-    }, worktreeId)
-    if (ready) {
-      await page.locator('[data-fleet-gate-combined-terminal="1"]').first().focus()
-      await sleep(SURFACE_SETTLE_MS)
-      // One unmeasured warmup keystroke verifies the shell prompt is booted and echoing.
-      const waitWarmup = page.evaluate(
-        ({ targetPtyId, timeoutMs }) =>
-          new Promise((resolve) => {
-            let done = false
-            const finish = (ok) => {
-              if (done) {
-                return
-              }
-              done = true
-              clearTimeout(timer)
-              unsubscribe?.()
-              resolve(ok)
-            }
-            const timer = setTimeout(() => finish(false), timeoutMs)
-            const unsubscribe = window.api.pty.onData((payload) => {
-              if (
-                payload.id === targetPtyId &&
-                typeof payload.data === 'string' &&
-                payload.data.includes('x')
-              ) {
-                finish(true)
-              }
-            })
-          }),
-        { targetPtyId: ready.ptyId, timeoutMs: 5_000 }
-      )
-      await sleep(50)
-      const [warmed] = await Promise.all([waitWarmup, page.keyboard.type('x')])
-      if (warmed) {
-        await page.keyboard.press('Backspace')
-        await sleep(200)
-      }
-      return ready
-    }
-    await sleep(200)
-  }
-  return null
-}
-
-/** Types into the focused terminal, measuring keystroke-to-pty:data echo latency for each key. */
-async function typeIntoFocusedTerminal({ page, ptyId, windowMs }) {
-  const focused = await page.evaluate(() => {
-    const active = document.activeElement
-    return Boolean(active?.classList?.contains('xterm-helper-textarea') || active?.closest?.('.xterm'))
-  })
-  if (!focused) {
-    return {
-      samples: [],
-      sent: 0,
-      echoed: 0,
-      timedOut: 0,
-      error: 'focused terminal lost keyboard focus'
-    }
-  }
-  await page.evaluate((targetPtyId) => {
-    globalThis.__fleetGateTerminalEcho?.dispose?.()
-    let pending = null
-    const unsubscribe = window.api.pty.onData((payload) => {
-      if (!pending || payload.id !== targetPtyId || typeof payload.data !== 'string') {
-        return
-      }
-      if (payload.data.includes(pending.char)) {
-        const resolve = pending.resolve
-        clearTimeout(pending.timer)
-        pending = null
-        resolve(true)
-      }
-    })
-    globalThis.__fleetGateTerminalEcho = {
-      arm(char, timeoutMs) {
-        if (pending) {
-          clearTimeout(pending.timer)
-          pending.resolve(false)
-          pending = null
-        }
-        pending = { char, resolve: null, timer: null }
-        const promise = new Promise((resolve) => {
-          pending.resolve = resolve
-          pending.timer = setTimeout(() => {
-            if (pending?.resolve === resolve) {
-              pending = null
-              resolve(false)
-            }
-          }, timeoutMs)
-        })
-        globalThis.__fleetGateTerminalEcho.current = promise
-      },
-      wait() {
-        return globalThis.__fleetGateTerminalEcho.current ?? Promise.resolve(false)
-      },
-      dispose() {
-        if (pending) {
-          clearTimeout(pending.timer)
-          pending.resolve(false)
-          pending = null
-        }
-        unsubscribe?.()
-      }
-    }
-  }, ptyId)
-
-  const samples = []
-  let sent = 0
-  let echoed = 0
-  let timedOut = 0
-  try {
+/** Runs one measured segment with main + renderer probes reset before and snapshotted after. */
+export async function measureCombinedLoadWindow({
+  app,
+  page,
+  windowMs,
+  runDir,
+  stub,
+  renderer,
+  resetMainProbe,
+  snapshotMainProbe
+}) {
+  const measureSegment = async (probeOptions, fn) => {
+    await resetMainProbe(app)
+    await renderer.reset(probeOptions)
     const started = Date.now()
-    const deadline = started + windowMs
-    while (Date.now() < deadline) {
-      const char = TYPED_ALPHABET[sent % TYPED_ALPHABET.length]
-      await page.evaluate(
-        ({ expected, timeoutMs }) => globalThis.__fleetGateTerminalEcho.arm(expected, timeoutMs),
-        { expected: char, timeoutMs: ECHO_TIMEOUT_MS }
-      )
-      const t0 = performance.now()
-      const [ok] = await Promise.all([
-        page.evaluate(() => globalThis.__fleetGateTerminalEcho.wait()),
-        page.keyboard.type(char)
-      ])
-      const elapsed = performance.now() - t0
-      sent += 1
-      if (ok) {
-        echoed += 1
-        samples.push(elapsed)
-      } else {
-        timedOut += 1
-      }
-      await sleep(Math.max(0, started + (sent * 1_000) / TYPING_CHARS_PER_SECOND - Date.now()))
-    }
-  } finally {
-    await page.evaluate(() => {
-      globalThis.__fleetGateTerminalEcho?.dispose?.()
-      delete globalThis.__fleetGateTerminalEcho
-    })
-  }
-  return { samples, sent, echoed, timedOut, error: null }
-}
-
-/** Shows a clean workspace's native-chat tab and focuses its composer input. */
-async function showCleanChatComposer(page, preferredWorktreeId, excludedIds) {
-  const activated = await page.evaluate(
-    ({ preferred, excluded }) => {
-      const state = window.__store.getState()
-      if (state.activeView !== 'terminal') {
-        state.setActiveView('terminal')
-      }
-      const skip = new Set(excluded)
-      const findTab = (worktreeId) =>
-        (state.unifiedTabsByWorktree?.[worktreeId] ?? []).find(
-          (candidate) => candidate.contentType === 'agent-session'
-        )
-      let target = preferred
-      let tab = findTab(preferred)
-      if (!tab) {
-        for (const [worktreeId] of Object.entries(state.unifiedTabsByWorktree ?? {})) {
-          if (skip.has(worktreeId)) {
-            continue
-          }
-          const candidate = findTab(worktreeId)
-          if (candidate) {
-            target = worktreeId
-            tab = candidate
-            break
-          }
-        }
-      }
-      if (!tab) {
-        return null
-      }
-      if (state.activeWorktreeId !== target) {
-        state.setActiveWorktree(target)
-      }
-      window.__store.getState().activateTab(tab.id, { worktreeId: target })
-      return { tabId: tab.id, worktreeId: target }
-    },
-    { preferred: preferredWorktreeId, excluded: excludedIds }
-  )
-  if (!activated) {
-    return null
-  }
-
-  const deadline = Date.now() + 15_000
-  while (Date.now() < deadline) {
-    const found = await page.evaluate(() => {
-      const scopes = [...document.querySelectorAll('[data-native-chat-composer-scope]')]
-      for (const scope of scopes) {
-        const input = scope.querySelector(
-          'textarea, [contenteditable]:not([contenteditable="false"])'
-        )
-        if (!input) {
-          continue
-        }
-        const rect = input.getBoundingClientRect()
-        if (rect.width > 0 && rect.height > 0) {
-          input.setAttribute('data-fleet-gate-combined-composer', '1')
-          return true
-        }
-      }
-      return false
-    })
-    if (found) {
-      await page.locator('[data-fleet-gate-combined-composer="1"]').first().click()
-      await sleep(SURFACE_SETTLE_MS)
-      return activated
-    }
-    await sleep(200)
-  }
-  return null
-}
-
-/** Types into the focused chat composer, measuring keystroke-to-DOM-update latency for each key. */
-async function typeIntoFocusedComposer({ page, windowMs }) {
-  const focusCheck = await page.evaluate(() => {
-    const input = document.querySelector('[data-fleet-gate-combined-composer="1"]')
-    const active = document.activeElement
-    if (!input || !active) {
-      return false
-    }
-    return active === input || input.contains(active)
-  })
-  if (!focusCheck) {
+    const value = await fn()
+    const segmentElapsedMs = Date.now() - started
+    const segmentMain = await snapshotMainProbe(app)
+    const segmentRenderer = await renderer.snapshot()
     return {
-      samples: [],
-      sent: 0,
-      echoed: 0,
-      timedOut: 0,
-      error: 'focused chat composer lost keyboard focus'
+      value,
+      elapsedMs: segmentElapsedMs,
+      main: segmentMain,
+      renderer: segmentRenderer
     }
   }
-  await page.evaluate(() => {
-    globalThis.__fleetGateComposerEcho?.dispose?.()
-    const readLength = () => {
-      const input =
-        document.querySelector('[data-fleet-gate-combined-composer="1"]') ??
-        document.activeElement?.closest?.('[contenteditable="true"], textarea')
-      return (input?.value ?? input?.textContent ?? '').length
-    }
-    let pending = null
-    const check = () => {
-      if (!pending) {
-        return
-      }
-      if (readLength() > pending.beforeLen) {
-        const resolve = pending.resolve
-        clearTimeout(pending.timer)
-        pending = null
-        resolve(true)
-      }
-    }
-    const target = document.querySelector('[data-fleet-gate-combined-composer="1"]')
-    const observer = new MutationObserver(check)
-    if (target) {
-      observer.observe(target, { subtree: true, characterData: true, childList: true })
-      target.addEventListener('input', check, true)
-    }
-    globalThis.__fleetGateComposerEcho = {
-      arm(timeoutMs) {
-        if (pending) {
-          clearTimeout(pending.timer)
-          pending.resolve(false)
-          pending = null
-        }
-        const beforeLen = readLength()
-        pending = { beforeLen, resolve: null, timer: null }
-        const promise = new Promise((resolve) => {
-          pending.resolve = resolve
-          pending.timer = setTimeout(() => {
-            if (pending?.resolve === resolve) {
-              pending = null
-              resolve(false)
-            }
-          }, timeoutMs)
-        })
-        globalThis.__fleetGateComposerEcho.current = promise
-      },
-      wait() {
-        return globalThis.__fleetGateComposerEcho.current ?? Promise.resolve(false)
-      },
-      dispose() {
-        if (pending) {
-          clearTimeout(pending.timer)
-          pending.resolve(false)
-          pending = null
-        }
-        observer.disconnect()
-        target?.removeEventListener('input', check, true)
-      }
-    }
-  })
-
-  const samples = []
-  let sent = 0
-  let echoed = 0
-  let timedOut = 0
-  try {
-    const started = Date.now()
-    const deadline = started + windowMs
-    while (Date.now() < deadline) {
-      const char = TYPED_ALPHABET[sent % TYPED_ALPHABET.length]
-      await page.evaluate(
-        (timeoutMs) => globalThis.__fleetGateComposerEcho.arm(timeoutMs),
-        ECHO_TIMEOUT_MS
-      )
-      const t0 = performance.now()
-      const [ok] = await Promise.all([
-        page.evaluate(() => globalThis.__fleetGateComposerEcho.wait()),
-        page.keyboard.type(char)
-      ])
-      const elapsed = performance.now() - t0
-      sent += 1
-      if (ok) {
-        echoed += 1
-        samples.push(elapsed)
-      } else {
-        timedOut += 1
-      }
-      await sleep(Math.max(0, started + (sent * 1_000) / TYPING_CHARS_PER_SECOND - Date.now()))
-    }
-  } finally {
-    await page.evaluate(() => {
-      globalThis.__fleetGateComposerEcho?.dispose?.()
-      delete globalThis.__fleetGateComposerEcho
-    })
-  }
-  return { samples, sent, echoed, timedOut, error: null }
+  return runCombinedLoad({ page, windowMs, runDir, stub, measureSegment })
 }
 
 /**
@@ -642,8 +225,13 @@ export async function runCombinedLoad({ page, windowMs, runDir, stub, measureSeg
     const rendererSnapshots = []
     let totalElapsedMs = 0
 
-    // Segment 1: typing in a focused terminal under 25-terminal + 25-chat streaming load.
-    let terminalResult = { samples: [], sent: 0, echoed: 0, timedOut: 0, error: 'terminal not shown' }
+    let terminalResult = {
+      samples: [],
+      sent: 0,
+      echoed: 0,
+      timedOut: 0,
+      error: 'terminal not shown'
+    }
     const cleanTerminal = await showCleanTerminal(page, focusedTerminalWorktree.id)
     if (cleanTerminal) {
       const seg = await measureSegment({ trackFrames: true }, () =>
@@ -656,8 +244,13 @@ export async function runCombinedLoad({ page, windowMs, runDir, stub, measureSeg
       await page.keyboard.press('Control+c').catch(() => {})
     }
 
-    // Segment 2: typing in a focused chat composer under the same streaming load.
-    let composerResult = { samples: [], sent: 0, echoed: 0, timedOut: 0, error: 'composer not shown' }
+    let composerResult = {
+      samples: [],
+      sent: 0,
+      echoed: 0,
+      timedOut: 0,
+      error: 'composer not shown'
+    }
     const excludedComposerIds = [
       ...terminalWorktrees.map((w) => w.id),
       focusedTerminalWorktree.id,
@@ -687,11 +280,15 @@ export async function runCombinedLoad({ page, windowMs, runDir, stub, measureSeg
       ['composer', composerResult]
     ]) {
       if (res.error) {
-        problems.push(`${label}: ${res.error}`)
+        problems.push(`${String(label)}: ${String(res.error)}`)
       } else if (res.echoed < MIN_ECHO_SAMPLES) {
-        problems.push(`${label}: only ${String(res.echoed)} of ${String(MIN_ECHO_SAMPLES)} echoed keys`)
+        problems.push(
+          `${String(label)}: only ${String(res.echoed)} of ${String(MIN_ECHO_SAMPLES)} echoed keys`
+        )
       } else if (res.sent > 0 && res.timedOut / res.sent > MAX_TIMEOUT_SHARE) {
-        problems.push(`${label}: ${String(res.timedOut)} of ${String(res.sent)} keys timed out`)
+        problems.push(
+          `${String(label)}: ${String(res.timedOut)} of ${String(res.sent)} keys timed out`
+        )
       }
     }
 

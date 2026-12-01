@@ -77,7 +77,7 @@ describe('fleet gate combined-load', () => {
         longMax: 60,
         framesOver50: 2,
         frameCount: 600,
-        taskDurationSec: 3.0,
+        taskDurationSec: 3,
         heapUsedMb: 300
       },
       {
@@ -125,7 +125,11 @@ describe('fleet gate combined-load', () => {
         storeMeasured: true,
         windows: {
           'combined-load': {
-            metrics: makeBaseMetrics({ typingEchoP99Ms: 4.1, rendererBusyPct: 24.0, framesOver50: 1 })
+            metrics: makeBaseMetrics({
+              typingEchoP99Ms: 4.1,
+              rendererBusyPct: 24,
+              framesOver50: 1
+            })
           }
         }
       }

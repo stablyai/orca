@@ -173,7 +173,9 @@ function startStreamLoadTurn() {
           id: randomUUID(),
           role: 'assistant',
           model: 'claude-fake',
-          content: [{ type: 'tool_use', id: toolId, name: 'Read', input: { file_path: 'README.md' } }]
+          content: [
+            { type: 'tool_use', id: toolId, name: 'Read', input: { file_path: 'README.md' } }
+          ]
         }
       })
       write({
@@ -183,13 +185,20 @@ function startStreamLoadTurn() {
         parent_tool_use_id: null,
         message: {
           role: 'user',
-          content: [{ type: 'tool_result', tool_use_id: toolId, content: `step ${String(step)} ok`, is_error: false }]
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: toolId,
+              content: `step ${String(step)} ok`,
+              is_error: false
+            }
+          ]
         }
       })
       openMessage()
       return
     }
-    const delta = `Step ${String(step)}: checking module state and streaming incremental status notes.\n`
+    const delta = `Step ${String(step)}: checking module state and streaming incremental notes.\n`
     openBlockText += delta
     emitStream({
       type: 'content_block_delta',
