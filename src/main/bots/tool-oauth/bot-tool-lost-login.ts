@@ -163,7 +163,9 @@ export function lostBotToolLoginProblems(
         return []
       }
       const problem: BotToolProblem =
-        fix === 'sign-in' ? { kind: 'sign-in' } : { kind: 'failed', detail: BOT_TOOL_LOST_LOGIN }
+        fix === 'sign-in'
+          ? { kind: 'sign-in' }
+          : { kind: 'failed', reason: 'lost-login', detail: BOT_TOOL_LOST_LOGIN }
       return [[server.name, problem]]
     })
   )

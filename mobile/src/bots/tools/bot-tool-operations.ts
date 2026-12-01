@@ -43,6 +43,13 @@ export const botToolsListRead = bindDeferredRpcOperation(
   })
 )
 
+export const BotToolProblemSchema = z.looseObject({
+  kind: z.enum(['sign-in', 'failed', 'unconfirmed']),
+  detail: z.string().optional(),
+  // A reason a newer host adds reads as none, so the row shows the host's text.
+  reason: z.literal('lost-login').optional().catch(undefined)
+})
+
 export const botToolProblemsRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.tools.problems',
@@ -52,13 +59,7 @@ export const botToolProblemsRead = bindDeferredRpcOperation(
     read: rpcResultVariant(
       'bot-tool-problems',
       z.looseObject({
-        problems: z.record(
-          z.string(),
-          z.looseObject({
-            kind: z.enum(['sign-in', 'failed', 'unconfirmed']),
-            detail: z.string().optional()
-          })
-        )
+        problems: z.record(z.string(), BotToolProblemSchema)
       })
     )
   })

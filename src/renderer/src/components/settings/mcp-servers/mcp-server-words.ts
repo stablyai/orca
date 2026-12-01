@@ -1,6 +1,6 @@
 // What a server's row and page say: its title, its line, its status, and who it's on for.
 import type { Translate } from '@/i18n/use-translate'
-import type { BotToolProblem } from '../../../../../shared/bot-tools'
+import { botToolProblemText, type BotToolProblem } from '../../../../../shared/bot-tools'
 import { botToolSignInUnreadable } from '../../../../../shared/bot-tool-sign-in'
 import type { McpAgentProblem, McpServer } from '../../../../../shared/mcp-servers/mcp-servers'
 import { MCP_SERVER_CATALOG } from '../../../../../shared/mcp-servers/mcp-server-catalog'
@@ -88,7 +88,7 @@ export function mcpServerStatus(
     }
   }
   if (problem?.kind === 'failed') {
-    const detail = formatProblemDetail(problem.detail)
+    const detail = formatProblemDetail(botToolProblemText(problem, t))
     const label =
       server.transport === 'command'
         ? detail && COMMAND_NOT_FOUND_PATTERN.test(detail)

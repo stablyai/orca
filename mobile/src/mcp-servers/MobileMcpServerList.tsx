@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react'
 import { Pressable, type HostInstance } from 'react-native'
 import { ArrowDownToLine, Copy, MoreHorizontal, Plus } from 'lucide-react-native'
-import type { BotToolProblem } from '../../../src/shared/bot-tools'
+import { botToolProblemText, type BotToolProblem } from '../../../src/shared/bot-tools'
 import { botToolSignInUnreadable } from '../../../src/shared/bot-tool-sign-in'
 import { mcpMoveRemovesFrom } from '../../../src/shared/mcp-servers/mcp-servers'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
@@ -117,8 +117,11 @@ function McpServerRow(props: {
     : mcpWorkspacesValue(server.workspaces, props.workspaceNames, t, intlLocale)
   const line =
     server.plugin?.name ?? [mcpServerAddress(server, false), where].filter(Boolean).join(' · ')
+  const problemText = botToolProblemText(problem, t)
+  // Orca's own sentence wraps in full; host text keeps one line.
+  const ownWords = failed && problem?.reason !== undefined && problemText !== undefined
   const failureText =
-    problem?.detail?.trim() ||
+    problemText?.trim() ||
     (server.transport === 'command'
       ? t('mcpServers.commandFailed', 'Command not found')
       : t('mcpServers.cantReach', 'Can’t reach {{host}}', {
@@ -145,7 +148,7 @@ function McpServerRow(props: {
         ) : undefined
       }
       subtitleColor={failed ? colors.statusRed : undefined}
-      subtitleLines={1}
+      subtitleLines={ownWords ? 0 : 1}
       leading={<McpServerMark server={server} />}
       // Sign in reads as the row's value; the row opens the server's page, which leads with Sign in.
       value={
