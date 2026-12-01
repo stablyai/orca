@@ -1,4 +1,9 @@
 import { ProviderRelayChatIndex } from './provider-relay-chat-index'
+import {
+  ProviderRelayPendingSpawns,
+  relaySpawnErrorResult,
+  type RelayHostOptions
+} from './provider-relay-pending-spawns'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
@@ -28,26 +33,13 @@ const DISPOSE_WAIT_MS = 3000
 /** Max time spawn may spend in `prepare()` before refusing, strictly under the 2-minute client hold window. */
 export const SPAWN_PREPARE_DEADLINE_MS = 45_000
 
-type RelayHostOptions = {
-  /** `<daemon runtime dir>`; spools and the ownership journal live under its `chat-relay/`. */
-  runtimeDir: string
-  appVersion: string | null
-  entryPath: string | null
-  /** Echoed in spawn and list replies so a client knows which daemon start holds an agent. */
-  daemonInstance?: string | null
-  /** Holds a tool relay front (only where the relay protocol is advertised). */
-  toolRelayFront?: boolean
-  platform?: NodeJS.Platform
-  acceptsWork: () => boolean
-  onLiveCountChanged: () => void
-  log: (event: string, details?: Record<string, unknown>) => void
-  prepareDirectory?: () => Promise<Prepared>
-}
-
 /** Agents this daemon owns for chats; nothing here runs until a client's first `relaySpawn`. */
 export class ProviderRelayHost {
   private readonly relays = new Map<string, ProviderRelay>()
   private readonly byChat = new ProviderRelayChatIndex<ProviderRelay>()
+  private readonly pendingSpawns = new ProviderRelayPendingSpawns(
+    () => void (this.relays.size === 0 && this.options.onLiveCountChanged())
+  )
   private readonly retention = new ProviderRelayEndedRetention<ProviderRelay>((relay) => {
     void (!relay.live && this.remove(relay))
   })
@@ -74,7 +66,13 @@ export class ProviderRelayHost {
 
   /** No live agent, and no call or kept grant at the front; asked last, once otherwise idle. */
   idle(): boolean {
-    return this.liveCount === 0 && this.toolRelayFront?.busy() !== true
+    const busy = this.toolRelayFront?.busy() === true
+    return this.liveCount === 0 && this.pendingSpawns.size === 0 && !busy
+  }
+
+  /** Cancels any spawns this client still has awaiting `prepare()`, releasing their chat reservations. */
+  cancelPendingSpawns(clientId: string): void {
+    this.pendingSpawns.cancelForClient(clientId)
   }
 
   get daemonInstance(): string | null {
@@ -92,11 +90,7 @@ export class ProviderRelayHost {
   }
 
   get runningCount(): number {
-    let running = 0
-    for (const relay of this.relays.values()) {
-      running += relay.live ? 1 : 0
-    }
-    return running
+    return [...this.relays.values()].filter((relay) => relay.live).length
   }
 
   async spawn(
@@ -106,7 +100,8 @@ export class ProviderRelayHost {
     agent?: unknown,
     keep?: unknown,
     /** The agent's tool grants, held in memory for its relay's life (only with a front). */
-    toolGrants?: unknown
+    toolGrants?: unknown,
+    clientId?: string
   ): Promise<ProviderRelaySpawnResult> {
     if (!this.supported || this.disposed || !this.options.acceptsWork()) {
       return { refused: 'unavailable' }
@@ -118,76 +113,82 @@ export class ProviderRelayHost {
     ) {
       throw new Error('Invalid relay launch')
     }
-    const prepareStartMs = performance.now()
-    const { directory, spawn, reaper } = await this.prepare()
-    const timedOut = performance.now() - prepareStartMs > SPAWN_PREPARE_DEADLINE_MS
-    if (this.disposed || !this.options.acceptsWork() || timedOut) {
-      return { refused: 'unavailable' }
-    }
-    const relayId = `r-${process.pid}-${randomUUID()}`
-    const managed = spawn(
-      { command: spec.command, args: spec.args, cwd: spec.cwd, env: spec.env },
-      {
-        site: 'daemon-provider-relay',
-        allowHost: false,
-        platform: this.platform,
-        inheritedEnv: {},
-        ownerExecutable: spec.ownerExecutable
+    const agentName = typeof agent === 'string' && agent.length <= MAX_CHAT_KEY_CHARS ? agent : null
+    // Reserve chatKey before awaiting prepare() so concurrent restarts see the chat as active
+    // and never empty its temp folder or start a duplicate agent into the same TMPDIR.
+    const pending = this.pendingSpawns.reserve(chatKey, agentName, clientId ?? null)
+    try {
+      const prepareStartMs = performance.now()
+      const { directory, spawn, reaper } = await this.prepare()
+      const timedOut = performance.now() - prepareStartMs > SPAWN_PREPARE_DEADLINE_MS
+      if (pending.cancelled || this.disposed || !this.options.acceptsWork() || timedOut) {
+        return { refused: 'unavailable' }
       }
-    )
-    const failure: { error: (Error & { code?: unknown }) | null } = { error: null }
-    managed.child.on('error', (error: Error & { code?: unknown }) => void (failure.error ??= error))
-    const relay = new ProviderRelay({
-      relayId,
-      chatKey,
-      agent: typeof agent === 'string' && agent.length <= MAX_CHAT_KEY_CHARS ? agent : null,
-      managed,
-      // A command the agent moved to its own process group must not outlive a close.
-      tree: reaper(managed.child, {
-        site: 'daemon-provider-relay-close',
-        exited: () => managed.rootVerdict === 'exited',
-        supervised: managed.supervised
-      }),
-      spoolPath: join(directory, `${relayId}.ndjson`),
-      log: this.options.log,
-      onSettled: () => {
-        void (!relay.live && this.toolRelayFront?.forgetKept(relayId))
-        this.removeIfFinished(relay)
-        this.expireWhenAbandoned(relay)
-        this.cap.forget(relay)
-        this.options.onLiveCountChanged()
-      },
-      onDetached: () => {
-        this.expireWhenAbandoned(relay)
-        this.cap.detached(relay)
-      },
-      onIdleUnread: () => this.cap.idleUnread(relay)
-    })
-    // Held once its relay formed, before any I/O, so it goes with that relay and nothing outlives it.
-    this.toolRelayFront?.kept.keep(relayId, chatKey, toolGrants)
-    relay.idleStopPolicy.configure(readProviderRelayDetachPolicy(policy))
-    relay.pending.kept.configure(keep)
-    this.relays.set(relayId, this.byChat.add(relay))
-    await managed.child.ready?.catch(() => {})
-    // Shutdown during the launch closes this agent; the caller must not be told it runs.
-    if (this.disposed || !this.options.acceptsWork()) {
-      this.remove(relay)
-      return { refused: 'unavailable' }
-    }
-    const pid = managed.child.pid
-    if (pid === undefined) {
-      this.remove(relay)
-      const { error } = failure
-      return {
-        spawnError: {
-          code: typeof error?.code === 'string' ? error.code : 'UNKNOWN',
-          message: error?.message ?? 'Provider launch failed'
+      const relayId = `r-${process.pid}-${randomUUID()}`
+      const managed = spawn(
+        { command: spec.command, args: spec.args, cwd: spec.cwd, env: spec.env },
+        {
+          site: 'daemon-provider-relay',
+          allowHost: false,
+          platform: this.platform,
+          inheritedEnv: {},
+          ownerExecutable: spec.ownerExecutable
         }
+      )
+      const failure: { error: (Error & { code?: unknown }) | null } = { error: null }
+      managed.child.on('error', (error: Error & { code?: unknown }) => {
+        failure.error ??= error
+      })
+      const relay = new ProviderRelay({
+        relayId,
+        chatKey,
+        agent: agentName,
+        managed,
+        // A command the agent moved to its own process group must not outlive a close.
+        tree: reaper(managed.child, {
+          site: 'daemon-provider-relay-close',
+          exited: () => managed.rootVerdict === 'exited',
+          supervised: managed.supervised
+        }),
+        spoolPath: join(directory, `${relayId}.ndjson`),
+        log: this.options.log,
+        onSettled: () => {
+          void (!relay.live && this.toolRelayFront?.forgetKept(relayId))
+          this.removeIfFinished(relay)
+          this.expireWhenAbandoned(relay)
+          this.cap.forget(relay)
+          this.options.onLiveCountChanged()
+        },
+        onDetached: () => {
+          this.expireWhenAbandoned(relay)
+          this.cap.detached(relay)
+        },
+        onIdleUnread: () => this.cap.idleUnread(relay)
+      })
+      // Held once its relay formed, before any I/O, so it goes with that relay and nothing outlives it.
+      this.toolRelayFront?.kept.keep(relayId, chatKey, toolGrants)
+      relay.idleStopPolicy.configure(readProviderRelayDetachPolicy(policy))
+      relay.pending.kept.configure(keep)
+      this.relays.set(relayId, this.byChat.add(relay))
+      // Real relay is now indexed; release the pending reservation so listings never double-count.
+      this.pendingSpawns.release(pending)
+      await managed.child.ready?.catch(() => {})
+      // Shutdown during the launch closes this agent; the caller must not be told it runs.
+      if (this.disposed || !this.options.acceptsWork()) {
+        this.remove(relay)
+        return { refused: 'unavailable' }
       }
+      const pid = managed.child.pid
+      if (pid === undefined) {
+        this.remove(relay)
+        return relaySpawnErrorResult(failure.error)
+      }
+      this.options.log('relay-spawned', { relayId, pid })
+      this.cap.spawned(relay)
+      return { relayId, pid }
+    } finally {
+      this.pendingSpawns.release(pending)
     }
-    this.options.log('relay-spawned', { relayId, pid })
-    this.cap.spawned(relay)
-    return { relayId, pid }
   }
 
   /** A second attach takes the relay over; the earlier stream simply stops receiving it. */
@@ -265,16 +266,18 @@ export class ProviderRelayHost {
   }
 
   /** `named`: those relays alone (skipping gone ones), so a few chats' check costs a few rows;
-   *  else `chatKeys`: only those chats' relays (an app from before either filter sends none). */
+   *  else `chatKeys`: only those chats' relays (including active prepare() reservations). */
   list(named?: readonly string[], chatKeys?: unknown): ProviderRelayListResult {
-    return {
-      relays: this.byChat.listed(this.relays, named, chatKeys).map((relay) =>
-        // Its tools answer only through this start's front, which an older app can't serve.
-        this.toolRelayFront?.kept.holds(relay.relayId)
-          ? { ...relay.info(), toolGrants: true, requires: [TOOL_RELAY_FRONT_REQUIREMENT] }
-          : relay.info()
-      )
+    const relays = this.byChat.listed(this.relays, named, chatKeys).map((relay) =>
+      // Its tools answer only through this start's front, which an older app can't serve.
+      this.toolRelayFront?.kept.holds(relay.relayId)
+        ? { ...relay.info(), toolGrants: true as const, requires: [TOOL_RELAY_FRONT_REQUIREMENT] }
+        : relay.info()
+    )
+    if (!named) {
+      relays.push(...this.pendingSpawns.listedForChats(chatKeys))
     }
+    return { relays }
   }
 
   /** Every caller waits for the same cleanup, so a second shutdown path can't overtake the first. */
@@ -285,6 +288,7 @@ export class ProviderRelayHost {
 
   private async disposeOnce(): Promise<void> {
     this.disposed = true
+    this.pendingSpawns.dispose()
     this.toolRelayFront?.dispose()
     this.cap.stop()
     this.retention.dispose()

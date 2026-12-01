@@ -59,8 +59,11 @@ export const chatFolderName = (sessionId: string): string =>
  *  its agent's relay, once known) each names (null: none, so it never got as far as a spawn), until
  *  each is proven unkept and goes. */
 const chatWaiting = new Map<string, Map<string, RunningChatAsk | null>>()
-/** Roots whose folders were listed with every owner read; after that a sweep asks only about the
- *  folders waiting. */
+/** Per root: folder names whose `.orca-chat` owner was unreadable during discovery, retried
+ *  directly on later sweeps without re-listing the whole root. */
+const unreadableOwners = new Map<string, Set<string>>()
+const MAX_UNREADABLE_OWNERS_PER_ROOT = 256
+/** Roots whose folders were listed once; later sweeps retry only waiting and unreadable folders. */
 const scannedRoots = new Set<string>()
 
 const waitingOf = (root: string): Map<string, RunningChatAsk | null> => {
@@ -69,10 +72,16 @@ const waitingOf = (root: string): Map<string, RunningChatAsk | null> => {
   return waiting
 }
 
+const unreadableOf = (root: string): Set<string> => {
+  const names = unreadableOwners.get(root) ?? new Set<string>()
+  unreadableOwners.set(root, names)
+  return names
+}
+
 /** Chat folders whose agent no terminal host runs now go (a chat's agent kept through a restart
  *  goes on in its folder), each removal one its chat's next spawn waits for. The root is listed
- *  again until every owner in it has been read; later sweeps ask the daemons only about the folders
- *  still waiting, until none is. */
+ *  once; any unreadable owner is tracked by folder name and retried directly without re-listing
+ *  the root. */
 async function sweepChatFolders(root: string, logger?: StructuredAgentSessionLogger) {
   const waiting = waitingOf(root)
   if (!scannedRoots.has(root)) {
@@ -80,22 +89,40 @@ async function sweepChatFolders(root: string, logger?: StructuredAgentSessionLog
     if (!chats) {
       return false
     }
-    let unreadable = false
     for (const name of chats) {
       if (!liveLaunch(root, name) && !waiting.has(name)) {
         const owner = await readOwner(join(root, name)).catch(() => undefined)
         if (owner === undefined) {
-          unreadable = true
+          const unreadable = unreadableOf(root)
+          if (unreadable.size < MAX_UNREADABLE_OWNERS_PER_ROOT) {
+            unreadable.add(name)
+          }
         } else {
           waiting.set(name, owner)
         }
       }
     }
-    // An unreadable owner's agent may still run: its folder stays, and a later sweep lists again.
-    if (!unreadable) {
-      scannedRoots.add(root)
+    scannedRoots.add(root)
+  } else {
+    const unreadable = unreadableOwners.get(root)
+    if (unreadable && unreadable.size > 0) {
+      for (const name of unreadable) {
+        if (liveLaunch(root, name) || waiting.has(name)) {
+          unreadable.delete(name)
+          continue
+        }
+        const owner = await readOwner(join(root, name)).catch(() => undefined)
+        if (owner !== undefined) {
+          unreadable.delete(name)
+          waiting.set(name, owner)
+        }
+      }
+      if (unreadable.size === 0) {
+        unreadableOwners.delete(root)
+      }
     }
   }
+  const hasUnreadable = () => (unreadableOwners.get(root)?.size ?? 0) > 0
   // A launch under way owns its folder again; its end puts it back here if it's left behind.
   const asked = [...waiting].filter(([name]) => {
     const live = liveLaunch(root, name)
@@ -105,7 +132,7 @@ async function sweepChatFolders(root: string, logger?: StructuredAgentSessionLog
     return !live
   })
   if (asked.length === 0) {
-    return waiting.size === 0
+    return waiting.size === 0 && !hasUnreadable()
   }
   const running = await providerRelayRunningRelays(
     asked.flatMap(([, owner]) => (owner === null ? [] : [owner]))
@@ -132,7 +159,7 @@ async function sweepChatFolders(root: string, logger?: StructuredAgentSessionLog
     await removingChat.get(join(root, name))
   }
   // An earlier run's agent still running may never be reattached here: its folder waits.
-  return waiting.size === 0
+  return waiting.size === 0 && !hasUnreadable()
 }
 
 /** Sweeps a root's chat folders in the background until one sweep finishes with nothing left to
@@ -145,7 +172,12 @@ export function sweepChatFoldersSoon(root: string, logger?: StructuredAgentSessi
     .catch(() => false)
     .then((swept) => {
       // A launch may have left a folder in the gap since the sweep's own check.
-      if (swept && scannedRoots.has(root) && waitingOf(root).size === 0) {
+      if (
+        swept &&
+        scannedRoots.has(root) &&
+        waitingOf(root).size === 0 &&
+        (unreadableOwners.get(root)?.size ?? 0) === 0
+      ) {
         chatSweeps.set(root, true)
         return
       }
@@ -235,6 +267,7 @@ export function chatFolder(path: string, logger?: StructuredAgentSessionLogger):
 /** A launch ended and left its chat's folder (its agent lost, or never reached): a later sweep
  *  asks the daemons about it, no sooner than any other. */
 export function chatFolderLeftBehind(root: string, chat: string, owner: RunningChatAsk): void {
+  unreadableOwners.get(root)?.delete(chat)
   waitingOf(root).set(chat, owner)
   if (chatSweeps.get(root) === true) {
     chatSweeps.delete(root)

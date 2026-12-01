@@ -29,15 +29,20 @@ const RETRY_FIRST_MS = 2_000
 /** Brennan 11-26 (option C): the backoff ceiling, with no cap while an open chat waits. */
 const RETRY_MAX_MS = 5 * 60_000
 
-/** One daemon start's open waiting chats and its retry: due, or running. */
+/** One daemon start's open waiting chats and its retry: due, running, or event-driven (idle). */
 type InstanceRetry = {
   chats: Set<string>
-  /** When its next ask is due; null while one runs. */
+  /** Waiting chats whose provider uses the recurring idle backoff timer (antigravity is event-driven). */
+  pollingChats: Set<string>
+  /** When its next ask is due; null while running or waiting only on reconnect/demand. */
   dueAt: number | null
+  running: boolean
   attempt: number
   lastStartedAt: number
   /** Its start said hello again while an ask ran: ask once more when that one ends. */
   woken: boolean
+  /** Next tick was triggered by daemon reconnect: reconcile all waiting chats, not only polling ones. */
+  reconnectWake: boolean
   unwatch: () => void
 }
 
@@ -77,19 +82,25 @@ export class StructuredAgentSessionKeptOpens {
   }
 
   adopted(sessionId: string, session: StructuredAgentSessionHostSession): void {
-    const instance = providerRelayRunUnknown(sessionId) ? this.instanceOf(sessionId) : null
+    const record = providerRelayRunUnknown(sessionId) ? this.input.record(sessionId) : null
+    const placement = record ? agentSessionRunPlacement(record) : null
+    const instance = placement?.kind === 'relayed' ? placement.daemon.instance : null
     if (!instance || this.disposed) {
       return
     }
+    const pollsIdle = record?.provider !== 'antigravity'
     this.opened.set(session, session.journal.cursor().sequence + 1)
     let retry = this.retries.get(instance)
     if (!retry) {
       const created: InstanceRetry = {
         chats: new Set<string>(),
-        dueAt: Date.now() + RETRY_FIRST_MS,
+        pollingChats: new Set<string>(),
+        dueAt: pollsIdle ? Date.now() + RETRY_FIRST_MS : null,
+        running: false,
         attempt: 1,
         lastStartedAt: 0,
         woken: false,
+        reconnectWake: false,
         unwatch: () => {}
       }
       created.unwatch = watchProviderRelayInstance(instance, () => this.wake(instance, created))
@@ -98,6 +109,12 @@ export class StructuredAgentSessionKeptOpens {
     }
     // A new waiter joins its start's retry; it never restarts the backoff.
     retry.chats.add(sessionId)
+    if (pollsIdle) {
+      retry.pollingChats.add(sessionId)
+      if (!retry.running && retry.dueAt === null) {
+        retry.dueAt = Date.now() + RETRY_FIRST_MS
+      }
+    }
     this.waitingOn.set(sessionId, instance)
     this.arm(retry.dueAt)
   }
@@ -111,8 +128,12 @@ export class StructuredAgentSessionKeptOpens {
       return
     }
     retry.chats.delete(sessionId)
-    if (retry.chats.size === 0 && retry.dueAt !== null) {
+    retry.pollingChats.delete(sessionId)
+    if (retry.chats.size === 0 && !retry.running) {
       this.end(instance, retry)
+    } else if (retry.pollingChats.size === 0 && !retry.running && !retry.reconnectWake) {
+      retry.dueAt = null
+      this.rearm()
     }
   }
 
@@ -127,23 +148,30 @@ export class StructuredAgentSessionKeptOpens {
     installProviderRelayRunGate(null)
   }
 
-  private instanceOf(sessionId: string): string | null {
-    const record = this.input.record(sessionId)
-    const placement = record ? agentSessionRunPlacement(record) : null
-    return placement?.kind === 'relayed' ? placement.daemon.instance : null
-  }
-
   /** Its start said hello again: ask now, never sooner than 2 s after its last ask began. */
   private wake(instance: string, retry: InstanceRetry): void {
     if (this.disposed || this.retries.get(instance) !== retry) {
       return
     }
-    if (retry.dueAt === null) {
+    retry.reconnectWake = true
+    if (retry.running) {
       retry.woken = true
       return
     }
-    retry.dueAt = Math.min(retry.dueAt, retry.lastStartedAt + RETRY_FIRST_MS)
+    const target = retry.lastStartedAt === 0 ? Date.now() : retry.lastStartedAt + RETRY_FIRST_MS
+    retry.dueAt = retry.dueAt === null ? target : Math.min(retry.dueAt, target)
     this.arm(retry.dueAt)
+  }
+
+  private rearm(): void {
+    let next: number | null = null
+    for (const retry of this.retries.values()) {
+      if (retry.dueAt !== null) {
+        next = next === null ? retry.dueAt : Math.min(next, retry.dueAt)
+      }
+    }
+    this.disarm()
+    this.arm(next)
   }
 
   /**
@@ -181,9 +209,12 @@ export class StructuredAgentSessionKeptOpens {
         next = next === null ? retry.dueAt : Math.min(next, retry.dueAt)
         continue
       }
+      const ids = retry.reconnectWake ? [...retry.chats] : [...retry.pollingChats]
+      retry.reconnectWake = false
       retry.dueAt = null
+      retry.running = true
       retry.lastStartedAt = now
-      void this.retry(retry)
+      void this.retry(retry, ids)
         .catch((error: unknown) => this.warn(instance, error))
         .finally(() => this.reschedule(instance, retry))
     }
@@ -191,6 +222,7 @@ export class StructuredAgentSessionKeptOpens {
   }
 
   private reschedule(instance: string, retry: InstanceRetry): void {
+    retry.running = false
     if (this.disposed || this.retries.get(instance) !== retry) {
       return
     }
@@ -200,7 +232,12 @@ export class StructuredAgentSessionKeptOpens {
     }
     if (retry.woken) {
       retry.woken = false
+      retry.reconnectWake = true
       retry.dueAt = retry.lastStartedAt + RETRY_FIRST_MS
+    } else if (retry.pollingChats.size === 0) {
+      // Event-driven waits (e.g. antigravity) schedule no recurring idle retry timer.
+      retry.dueAt = null
+      return
     } else {
       retry.attempt += 1
       const backoffMs = RETRY_FIRST_MS * 2 ** (retry.attempt - 1)
@@ -230,13 +267,14 @@ export class StructuredAgentSessionKeptOpens {
   }
 
   /** Asks again for this daemon start's open waiting chats; closed or decided ones leave the set. */
-  private async retry(retry: InstanceRetry): Promise<void> {
+  private async retry(retry: InstanceRetry, ids: readonly string[]): Promise<void> {
     await Promise.allSettled(
-      [...retry.chats].map(async (id) => {
+      ids.map(async (id) => {
         const session = this.input.sessions.get(id)
         const record = this.input.record(id)
         if (!session || !this.opened.has(session) || !record) {
           retry.chats.delete(id)
+          retry.pollingChats.delete(id)
           this.waitingOn.delete(id)
           return
         }
@@ -248,6 +286,7 @@ export class StructuredAgentSessionKeptOpens {
         }
         if (verdict !== 'unknown') {
           retry.chats.delete(id)
+          retry.pollingChats.delete(id)
           this.waitingOn.delete(id)
         }
       })

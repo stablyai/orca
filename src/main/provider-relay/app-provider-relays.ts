@@ -324,7 +324,7 @@ async function launchRelayed(
   const spawned = await spawnSettlingUnanswered(channel, chatKey, () =>
     channel.spawn(spec, chatKey, policyFor(markers), markers.agent, relay.keep, front?.kept)
   )
-  if (!('relayId' in spawned)) {
+  if (!spawned || !('relayId' in spawned)) {
     return null
   }
   await refuseMovedProviderRelayFront(relay.chatKey, front, spawned.daemonInstance, () =>

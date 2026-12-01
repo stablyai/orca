@@ -52,7 +52,8 @@ export function answerProviderRelayRequest(
           payload.policy,
           payload.agent,
           payload.keep,
-          payload.toolGrants
+          payload.toolGrants,
+          clientId
         )
         .then((spawned) =>
           'relayId' in spawned

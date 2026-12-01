@@ -152,17 +152,8 @@ export class DaemonServer {
           })
         })
       },
-      onControlReplaced: (clientId) => {
-        this.preparations.cancelForClient(clientId)
-        this.historySeedTransfers.clearOwner(clientId)
-        this.streamDataBatcher.clear(clientId)
-      },
-      onClientDisconnected: (clientId) => {
-        this.preparations.cancelForClient(clientId)
-        this.historySeedTransfers.clearOwner(clientId)
-        this.streamDataBatcher.clear(clientId)
-        this.attachments.detachClientSessions(clientId)
-      },
+      onControlReplaced: (clientId) => this.clearControlClient(clientId, false),
+      onClientDisconnected: (clientId) => this.clearControlClient(clientId, true),
       onStreamDisconnected: (clientId) => {
         this.preparations.cancelForClient(clientId)
         this.streamDataBatcher.clear(clientId)
@@ -235,6 +226,16 @@ export class DaemonServer {
     this.stopStreamBacklogProbe = startDaemonStreamBacklogProbe(
       daemonClientBacklogSampler(this.connections, this.streamDataBatcher, this.transientFactRelay)
     )
+  }
+
+  private clearControlClient(clientId: string, detachSessions: boolean): void {
+    this.preparations.cancelForClient(clientId)
+    this.relays.cancelPendingSpawns(clientId)
+    this.historySeedTransfers.clearOwner(clientId)
+    this.streamDataBatcher.clear(clientId)
+    if (detachSessions) {
+      this.attachments.detachClientSessions(clientId)
+    }
   }
 
   async start(): Promise<void> {

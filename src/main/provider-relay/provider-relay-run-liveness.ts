@@ -10,6 +10,8 @@ import type { AgentSessionProcessIdentity } from '../../shared/agent-session/lif
 import { providerRelayChannel } from './provider-relay-channel'
 import {
   forgetListedProviderRelayChat,
+  hasFreshProviderRelayInstanceListing,
+  keepProviderRelayListing,
   keptProviderRelayOutstanding,
   listProviderRelayInstance,
   beginProviderRelayRunAsk,
@@ -20,6 +22,7 @@ import {
   providerRelayMayKeep,
   providerRelayAgentReattachable
 } from './provider-relay-launch-inventory'
+import { targetedProviderRelayLookup } from './provider-relay-targeted-lookup'
 import {
   providerRelayAttachedByOther,
   sharedProviderRelayPartEnded
@@ -97,15 +100,26 @@ async function decide(
     return 'gone'
   }
   const client = await instanceClient(route.all, placement.daemon.instance, waitMs)
-  const listing = client
+  const lookup = client
     ? await withTimeout(
-        listProviderRelayInstance(client, placement.daemon.instance, fresh, ask === null),
+        !fresh && hasFreshProviderRelayInstanceListing(placement.daemon.instance)
+          ? listProviderRelayInstance(client, placement.daemon.instance, false, ask === null).then(
+              (listing) => (listing ? { info: listing.get(placement.relayId) ?? null } : null)
+            )
+          : targetedProviderRelayLookup(
+              client,
+              placement.daemon.instance,
+              placement.relayId,
+              fresh,
+              ask === null,
+              keepProviderRelayListing
+            ),
         waitMs,
         null
       )
     : null
-  if (client && listing) {
-    const info = listing.get(placement.relayId)
+  if (client && lookup) {
+    const { info } = lookup
     if (
       info &&
       keptProviderRelayOutstanding(info) &&

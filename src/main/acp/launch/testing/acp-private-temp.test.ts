@@ -10,7 +10,7 @@ vi.mock('../../../provider-relay/provider-relay-running-chats', () => ({
   providerRelayRunningRelays: async () => new Map([['kept-chat', ['kept-relay']]])
 }))
 
-const { acpPrivateTempConnect } = await import('../acp-private-temp')
+const { acpPrivateTempConnect, acpRunFolder } = await import('../acp-private-temp')
 const { installProviderRelayRoute } = await import('../../../provider-relay/provider-relay-route')
 const { KeptProviderRelayUnreachableError } =
   await import('../../../provider-relay/provider-relay-kept-rebind')
@@ -130,6 +130,30 @@ describe('ACP private temp folders', () => {
     await expect(temp.beforeDirectSpawn()).rejects.toBeInstanceOf(AgentSessionPreSpawnError)
     expect((await readdir(temp.env.TMPDIR)).sort()).toEqual(['.orca-chat', 'agent.sock'])
 
+    temp.discard()
+    await rm(data, { recursive: true, force: true })
+    await rm(temp.env.TMPDIR, { recursive: true, force: true })
+  })
+
+  it('isolates kept chat temp folders from an older build wiping acp-temp/<agent> on downgrade', async () => {
+    const data = await mkdtemp(join(tmpdir(), 'acp-temp-downgrade-'))
+    const legacyRoot = join(data, 'acp-temp', 'antigravity')
+    const temp = await acpPrivateTempConnect(
+      { spec: { agent: 'antigravity' }, dataDirectory: data, connect: () => ({ onExit() {} }) },
+      () => {},
+      'kept-chat'
+    )
+    await mkdir(temp.env.TMPDIR, { recursive: true })
+    await writeFile(join(temp.env.TMPDIR, '.orca-chat'), 'kept-chat\nkept-relay')
+    await writeFile(join(temp.env.TMPDIR, 'agent.sock'), 'live-socket')
+
+    // Simulate an older build starting an Antigravity task and wiping acp-temp/antigravity.
+    const olderRun = await acpRunFolder(legacyRoot)
+    expect(temp.env.TMPDIR.startsWith(legacyRoot)).toBe(false)
+    expect((await readdir(temp.env.TMPDIR)).sort()).toEqual(['.orca-chat', 'agent.sock'])
+    expect(await readFile(join(temp.env.TMPDIR, 'agent.sock'), 'utf8')).toBe('live-socket')
+
+    await olderRun.remove()
     temp.discard()
     await rm(data, { recursive: true, force: true })
     await rm(temp.env.TMPDIR, { recursive: true, force: true })

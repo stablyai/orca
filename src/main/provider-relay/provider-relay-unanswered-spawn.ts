@@ -2,6 +2,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-h
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import {
   DaemonConnectionLostError,
+  DaemonProtocolError,
   DaemonRequestTimeoutError
 } from '../daemon/protocol/daemon-errors'
 import { readProcessStartTimeMs } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
@@ -145,6 +146,10 @@ async function settle(channel: ProviderRelayChannel | null, chatKey: string): Pr
     }
     throw new KeptProviderRelayUnreachableError(chatKey)
   }
+  if (match && match.pid === null) {
+    // Pending prepare() reservation: stay refused without pinning the synthetic reservation id.
+    throw new KeptProviderRelayUnreachableError(chatKey)
+  }
   if (match && entry.relayId === undefined) {
     // Pin the observed relay so this hold never expires by timeout while it is still running.
     entry.relayId = match.relayId
@@ -238,12 +243,20 @@ export async function settleFailedInitialAttach(
   throw new KeptProviderRelayUnreachableError(chatKey)
 }
 
+function isPreSpawnDaemonProtocolError(error: unknown): boolean {
+  return (
+    !spawnMayHaveStarted(error) &&
+    (error instanceof DaemonProtocolError ||
+      (error instanceof Error && error.name === 'DaemonProtocolError'))
+  )
+}
+
 /** A spawn whose reply is lost refuses the chat's starts until exit is proven; see `settle`. */
 export async function spawnSettlingUnanswered(
   channel: ProviderRelayChannel,
   chatKey: string,
   spawn: () => Promise<Spawned>
-): Promise<Spawned> {
+): Promise<Spawned | null> {
   // Capture daemon identity before spawn: a disconnect clears getDaemonIdentity() before throwing.
   const spawnDaemon = channel.client.getDaemonIdentity()
   const daemonInstance = spawnDaemon?.launchNonce ?? null
@@ -252,6 +265,9 @@ export async function spawnSettlingUnanswered(
     return await spawn()
   } catch (error) {
     if (!spawnMayHaveStarted(error)) {
+      if (isPreSpawnDaemonProtocolError(error)) {
+        return null
+      }
       throw error
     }
     const now = Date.now()

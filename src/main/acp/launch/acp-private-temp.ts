@@ -163,11 +163,15 @@ export async function acpPrivateTempConnect<
   sessionId?: string
 ): Promise<AcpPrivateTemp<Connection>> {
   const { logger } = deps
-  const dataRoot = join(deps.dataDirectory, 'acp-temp', deps.spec.agent)
-  const root = acpTempRoot(dataRoot, logger)
   // Only an agent this app can keep needs a folder that outlives it; elsewhere (serve mode,
   // Windows) each process gets a run folder of its own, as before.
   const chat = sessionId === undefined || !providerRelayRoute() ? null : chatFolderName(sessionId)
+  const legacyDataRoot = join(deps.dataDirectory, 'acp-temp', deps.spec.agent)
+  // Kept chat folders use a separate sibling root so older builds' wipeRootOnce on acp-temp/<agent>
+  // never deletes a live kept agent's temp tree on downgrade.
+  const dataRoot =
+    chat === null ? legacyDataRoot : join(deps.dataDirectory, 'acp-kept-temp', deps.spec.agent)
+  const root = acpTempRoot(dataRoot, logger)
   if (chat !== null) {
     countLaunch(root, chat, 1)
   }
@@ -185,8 +189,8 @@ export async function acpPrivateTempConnect<
       }
     }
   }
-  // Why: runs from before the /tmp root left their folders (about 1 GB each) in the data root.
-  const roots = [...new Set([dataRoot, root])]
+  // Why: runs from before the /tmp root (and before acp-kept-temp) left their folders in acp-temp.
+  const roots = [...new Set([dataRoot, root, legacyDataRoot])]
   await Promise.all(roots.map((at) => sweepOnce(runSweeps, at, () => sweepRunFolders(at, logger))))
   // No launch waits on the daemons' lists; a chat's own folder is never one this sweeps.
   for (const at of roots) {

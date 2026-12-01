@@ -7,6 +7,7 @@ import {
   beginProviderRelayRunAsk,
   noteProviderRelayRunVerdict
 } from '../../../provider-relay/provider-relay-launch-inventory'
+import type { DaemonClient } from '../../../daemon/transport/client/daemon-client'
 import type { ProviderRelayRunRecord } from '../../../provider-relay/app-provider-relays'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import { StructuredAgentSessionKeptOpens } from './structured-agent-session-kept-open-reconciler'
@@ -159,5 +160,134 @@ it.skipIf(process.platform === 'win32')(
     expect(lastHour.size).toBeGreaterThan(0)
     expect(lastHour.size).toBeLessThanOrEqual(12)
     keptOpens.dispose()
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'schedules zero idle retry timers for unreachable Antigravity runs and reconciles on reconnect or demand',
+  async () => {
+    const settle = async () => {
+      for (let i = 0; i < 16; i += 1) {
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+    }
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'))
+    for (const chats of [100, 1_000]) {
+      vi.resetModules()
+      const relays = await import('../../../provider-relay/app-provider-relays')
+      const inventory = await import('../../../provider-relay/provider-relay-launch-inventory')
+      const signals = await import('../../../provider-relay/provider-relay-instance-signals')
+      const { providerRelayRunGate } =
+        await import('../../../provider-relay/provider-relay-run-liveness')
+      const { StructuredAgentSessionKeptOpens: KeptOpens } =
+        await import('./structured-agent-session-kept-open-reconciler')
+
+      relays.registerReattachableProviderRelayAgent('acp:antigravity', {
+        opensEnded: true,
+        provider: 'antigravity'
+      })
+
+      const instance = `agy-start-${chats}`
+      let reachable = false
+      const connectedListeners = new Set<() => void>()
+      const fakeClient = {
+        connectedListeners,
+        getDaemonIdentity: () =>
+          reachable ? { providerRelay: true, pid: 1, startedAtMs: 1, launchNonce: instance } : null,
+        ensureConnectedWithin: async () => {},
+        onEvent: () => () => {},
+        onDisconnected: () => () => {},
+        request: async (type: string) => {
+          if (type === 'relayList') {
+            return { relays: [], daemonInstance: instance }
+          }
+          return {}
+        }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake implements only DaemonClient members used by liveness/reconnect.
+      const client = fakeClient as unknown as DaemonClient
+      signals.watchProviderRelayClient(client)
+      relays.installProviderRelayRoute({
+        current: async () => client,
+        all: async () => [client],
+        appVersion: 'test',
+        idleStopMs: () => null
+      })
+
+      let upstreamReads = 0
+      const settledIds = new Set<string>()
+      const records = new Map<string, ProviderRelayRunRecord>()
+      const sessions = new Map<string, StructuredAgentSessionHostSession>()
+      const keptOpens = new KeptOpens({
+        sessions,
+        serialize: (_id, task) => task(),
+        trackStart: (start) => start,
+        record: (id) => {
+          upstreamReads += 1
+          return records.get(id) ?? null
+        },
+        fence: () => 1,
+        settle: async (id) => {
+          settledIds.add(id)
+        },
+        logger: { warn: () => {} }
+      })
+
+      for (let i = 0; i < chats; i += 1) {
+        const sessionId = `agy-chat-${i}`
+        records.set(sessionId, {
+          sessionId,
+          provider: 'antigravity',
+          location: { executionHostId: LOCAL_EXECUTION_HOST_ID },
+          lastRunPlacement: {
+            fence: 1,
+            kind: 'relayed',
+            relayId: `agy-relay-${i}`,
+            daemon: { instance, pid: process.pid, startedAtMs: 1 },
+            agent: {
+              hostId: LOCAL_EXECUTION_HOST_ID,
+              pid: process.pid,
+              processStartTimeMs: 1,
+              spawnToken: `t-${i}`
+            }
+          }
+        })
+        const open = { child: null, journal: { cursor: () => ({ sequence: 0 }) } }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reconciler reads only journal cursor and child.
+        sessions.set(sessionId, open as unknown as StructuredAgentSessionHostSession)
+        inventory.noteProviderRelayRunVerdict(
+          sessionId,
+          inventory.beginProviderRelayRunAsk(sessionId),
+          'unknown'
+        )
+        keptOpens.adopted(sessionId, sessions.get(sessionId)!)
+      }
+
+      // Zero recurring idle timers for Antigravity waiting workloads.
+      expect(vi.getTimerCount()).toBe(0)
+      upstreamReads = 0
+      await vi.advanceTimersByTimeAsync(2 * 60 * 60_000)
+      await settle()
+      expect(vi.getTimerCount()).toBe(0)
+      expect(upstreamReads).toBe(0)
+
+      // On-demand gate reconciles a chat immediately once daemon is reachable.
+      reachable = true
+      expect(await providerRelayRunGate('agy-chat-0', 'unknown')).toBe('gone')
+      expect(settledIds.has('agy-chat-0')).toBe(true)
+
+      // Daemon reconnect wakes and reconciles the remaining waiting Antigravity chats.
+      for (const listener of connectedListeners) {
+        listener()
+      }
+      await vi.advanceTimersByTimeAsync(0)
+      await settle()
+      expect(settledIds.size).toBe(chats)
+      expect(vi.getTimerCount()).toBe(0)
+
+      keptOpens.dispose()
+      relays.installProviderRelayRoute(null)
+    }
   }
 )

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import {
   DaemonConnectionLostError,
+  DaemonProtocolError,
   DaemonRequestTimeoutError
 } from '../daemon/protocol/daemon-errors'
 import {
@@ -489,6 +490,45 @@ it('holds after close resolves while live and clears after daemon replacement on
   // Original daemon is replaced by a new generation, and both old PIDs are gone: hold clears.
   daemonInstance = 'daemon-new-2'
   daemonPid = 999_999_993
+  await expect(
+    launchRelayedProviderProcess(launch, { chatKey, markers, only: 'reattach' })
+  ).resolves.toBeNull()
+})
+
+it('returns null for direct-launch fallback on a pre-spawn DaemonProtocolError', async () => {
+  const chatKey = 'pre-spawn-protocol-error-chat'
+  const launch = { command: 'agent', args: [], cwd: '/tmp' }
+  const markers = { agent: 'claude', markers: [] }
+  const fakeClient = {
+    ensureConnectedWithin: async () => {},
+    getDaemonIdentity: () => ({
+      providerRelay: true,
+      pid: 1,
+      launchNonce: 'daemon-proto-err'
+    }),
+    onEvent: () => () => {},
+    onDisconnected: () => () => {},
+    request: async (type: string) => {
+      if (type === 'probeProviderCwd') {
+        return { outcome: 'ok' }
+      }
+      if (type === 'relaySpawn') {
+        throw new DaemonProtocolError('Refusing to use provider relay directory with mode 0755')
+      }
+      return {}
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the relay launch path calls only these members
+  const client = fakeClient as unknown as DaemonClient
+  installProviderRelayRoute({
+    current: async () => client,
+    all: async () => [],
+    appVersion: '1.0.0',
+    idleStopMs: () => null
+  })
+
+  await expect(launchRelayedProviderProcess(launch, { chatKey, markers })).resolves.toBeNull()
+  // No unanswered-spawn hold was recorded, so a follow-up check also returns null cleanly.
   await expect(
     launchRelayedProviderProcess(launch, { chatKey, markers, only: 'reattach' })
   ).resolves.toBeNull()
