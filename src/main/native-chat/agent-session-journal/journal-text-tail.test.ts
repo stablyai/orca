@@ -489,7 +489,7 @@ it('skips redundant close saves with text-tail writes off, while still folding p
   midDb.close()
 })
 
-it('folds a queued save when text-tail writes turn on between admission and execution', async () => {
+it('never appends a tail for a queued save admitted while disabled, even when closed before re-enable', async () => {
   setJournalTextTailWrites(false)
   const db = new Database(store())
   const { assembler, pause, resume, drain } = assemblerFixture(db)
@@ -502,7 +502,7 @@ it('folds a queued save when text-tail writes turn on between admission and exec
   })
   await drain()
 
-  // Admit the second save while disabled, then re-enable before the writer runs it.
+  // Admit the second save and close while disabled, then re-enable before the writer drains it.
   pause()
   assembler.apply({
     type: 'text.delta',
@@ -511,13 +511,11 @@ it('folds a queued save when text-tail writes turn on between admission and exec
     text: 'tail'
   })
   assembler.flush()
+  assembler.apply({ type: 'text.close', item: { id: 'm-race' } })
   setJournalTextTailWrites(true)
   resume()
   await drain()
-  expect(tailRows(db)).toBe(1)
 
-  assembler.apply({ type: 'text.close', item: { id: 'm-race' } })
-  await drain()
   expect(tailRows(db)).toBe(0)
   const row = db
     .prepare(

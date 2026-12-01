@@ -104,7 +104,7 @@ export function providerTimelineTextBody(
   }
 }
 
-/** One save of a stream's text; `final` is its last, which folds any appended tail. */
+/** One save of a stream's text; `final` (or disabled tail writes) folds any appended tail. */
 export function providerTimelineTextResolution(
   stream: ProviderTimelineStream,
   text: string,
@@ -115,7 +115,7 @@ export function providerTimelineTextResolution(
     identity: stream.row.identity,
     body: providerTimelineTextBody(stream, text),
     scopeItemIds: stream.scopeItemIds,
-    ...(final ? { final: true as const } : {})
+    ...(final || !JOURNAL_TEXT_TAIL_WRITES ? { final: true as const } : {})
   }
 }
 
