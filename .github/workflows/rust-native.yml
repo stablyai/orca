@@ -48,6 +48,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             native/orca-sidecar/target
+            native/orca-terminal-host/target
             native/windows-cli-launcher/target
             native/windows-agent-hook/target
           key: rust-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/**/Cargo.lock') }}

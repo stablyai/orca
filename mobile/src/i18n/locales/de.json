@@ -419,6 +419,8 @@
     "hostStatus": {
       "continuedOutside": "Außerhalb dieses Chats fortgesetzt.",
       "continuedOutsideRewound": "Außerhalb dieses Chats fortgesetzt. Die obigen früheren Antworten sind nicht mehr im Verlauf dieser Unterhaltung enthalten.",
+      "antigravityOutdated": "Ihre Antigravity CLI ist älter als 1.5.15. Ein Hintergrund-Subagent kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach Ihrer nächsten Nachricht angezeigt. Führen Sie \"agy update\" aus und starten Sie dann einen neuen Chat.",
+      "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starten Sie einen neuen Chat, um die neue Version zu verwenden.",
       "historyItemTooLarge": "Dieser Teil des Chats war zu groß für die Anzeige.",
       "historyRepaired": "Ein Teil des Chatverlaufs konnte nicht geladen werden."
     },
@@ -1618,6 +1620,11 @@
       "disableLineWrap": "Zeilenumbruch deaktivieren",
       "codeLabel": "Code"
     },
+    "markdownCarousel": {
+      "label": "Bildkarussell",
+      "previous": "Vorheriges Bild",
+      "next": "Nächstes Bild"
+    },
     "markdownCallout": {
       "note": "Hinweis",
       "tip": "Tipp",
@@ -1727,6 +1734,8 @@
       "runArchiveTitle": "Archivierungsskript aus {{repoName}} ausführen?",
       "archiveScriptChangedTitle": "Archivierungsskript von {{repoName}} geändert",
       "archiveDescription": "Die orca.yaml dieses Repositorys wird vor dem Löschen des Arbeitsbereichs ausgeführt. Nur ausführen, wenn das Repository vertrauenswürdig ist.",
+      "archiveSharedFolderDescription": "Alle Arbeitsbereiche dieses Projekts teilen sich den Ordner {{folder}}. Das Archiv-Skript aus der orca.yaml dieses Projekts wird dort vor dem Löschen des Arbeitsbereichs ausgeführt. Nur ausführen, wenn das Projekt vertrauenswürdig ist.",
+      "archiveSharedFolderUnnamedDescription": "Alle Arbeitsbereiche dieses Projekts teilen sich einen Ordner. Das Archiv-Skript aus der orca.yaml dieses Projekts wird dort vor dem Löschen des Arbeitsbereichs ausgeführt. Nur ausführen, wenn das Projekt vertrauenswürdig ist.",
       "archiveScriptLabel": "Archivierungsskript",
       "newArchiveScriptLabel": "Neues Archivierungsskript",
       "runOnce": "Einmal ausführen",
@@ -5543,7 +5552,7 @@
       "downloadingLatestApp": "Neueste App wird heruntergeladen",
       "hostProfileUnreadable": "Die Daten dieses Hosts konnten auf dem Gerät nicht gelesen werden. Erneut versuchen.",
       "isolationUnavailable": "Die WebView dieses Geräts ist zu alt, um den Arbeitsbereich sicher zu öffnen.",
-      "isolationUnavailableAndroid": "Orca benötigt Android System WebView oder Chrome 101 oder neuer. Im Play Store aktualisieren oder unter Entwickleroptionen > WebView-Implementierung eine neuere Version wählen.",
+      "isolationUnavailableAndroid": "Orca benötigt Android System WebView oder Chrome 99 oder neuer. Im Play Store aktualisieren oder unter Entwickleroptionen > WebView-Implementierung eine neuere Version wählen.",
       "webViewInUse": "Auf diesem Gerät ist {{name}} {{version}} installiert.",
       "openingWorkspace": "Arbeitsbereich wird geöffnet",
       "renderProcessGone": "Der Arbeitsbereich reagiert nicht mehr.",
@@ -7089,6 +7098,7 @@
       "signInMissing": "{{agent}} ist nicht angemeldet",
       "signInHeld": "Von {{agent}} verwaltet",
       "wontStart": "Startet nicht",
+      "keyMissing": "Gespeicherter Schlüssel fehlt",
       "unconfirmed": "Nicht bestätigt",
       "checkAgain": "Erneut prüfen",
       "uses": "Nutzt",
@@ -7796,6 +7806,7 @@
         "rateLimited": "Zu viele Versuche. Warte eine Minute und versuche es dann erneut.",
         "slackUnavailable": "Slack hat nicht geantwortet. Versuche es erneut.",
         "slackRefused": "Slack hat die Einrichtung der App abgelehnt.",
+        "slackRefusedReason": "Slack hat die Einrichtung der App abgelehnt: {{reason}}",
         "unknownBot": "Orca Cloud kennt diesen Bot noch nicht. Versuche es in einer Minute erneut.",
         "wrongWorkspace": "Die Slack-App dieses Bots ist in einem anderen Workspace. Entferne sie zuerst aus Slack.",
         "notInstalled": "Füge diesen Bot zuerst zu Slack hinzu.",
@@ -8303,7 +8314,6 @@
     "fromPlugins": "Aus Plugins",
     "inYourAgents": "In den Agenteneinstellungen",
     "needsSignIn": "Anmeldung erforderlich",
-    "wontStart": "Startet nicht",
     "signIn": "Anmelden",
     "projectsOnly": "Nur {{projects}}",
     "moreFor": "Weitere Aktionen für {{name}}",
@@ -8353,8 +8363,7 @@
     "workspacesCount": "{{count}} Arbeitsbereiche",
     "workspacesAllButCount": "Alle außer {{count}}",
     "headerMissing": "{{header}} ausfüllen, um diesen Server hinzuzufügen.",
-    "servers": "Server",
-    "unreadable": "Gespeicherte Anmeldung oder Schlüssel lässt sich nicht öffnen. Erneut anmelden."
+    "servers": "Server"
   },
   "hostFolders": {
     "chooseFolderTitle": "Ordner auswählen",

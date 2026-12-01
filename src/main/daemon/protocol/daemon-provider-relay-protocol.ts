@@ -2,6 +2,7 @@
 // downgraded since drives a newer daemon's kept relays with them (hello at that daemon's version).
 import type { ToolRelayFrontKept } from './daemon-tool-relay-front-protocol'
 export const PROVIDER_RELAY_PROTOCOL_VERSION = 63
+export const TOOL_RELAY_FRONT_PROTOCOL_VERSION = 65
 
 export type ProviderRelayCapability =
   | 'providerRelay'
@@ -150,7 +151,13 @@ export const RELAY_LIST_NAMED_MAX = 1024
  * holds the agent without racing a reconnect's new hello. Older daemons omit it.
  */
 export type ProviderRelaySpawnResult =
-  | { relayId: string; pid: number; daemonInstance?: string }
+  | {
+      relayId: string
+      pid: number
+      daemonInstance?: string
+      /** The daemon recorded the agent as a user of the runtime release it runs; older daemons omit it. */
+      releaseUsersRecorded?: true
+    }
   | { spawnError: { code: string; message: string } }
   | { refused: 'stale-bundle' | 'unavailable' }
 

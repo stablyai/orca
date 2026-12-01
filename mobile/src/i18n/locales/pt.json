@@ -426,6 +426,8 @@
     "hostStatus": {
       "continuedOutside": "Continuou fora deste chat.",
       "continuedOutsideRewound": "Continuou fora deste chat. As respostas anteriores acima não fazem mais parte do histórico desta conversa.",
+      "antigravityOutdated": "Sua Antigravity CLI é anterior à versão 1.5.15. Um subagente em segundo plano pode ser interrompido quando este chat fica ocioso, e um comando em segundo plano concluído pode não aparecer até a sua próxima mensagem. Execute \"agy update\" e inicie um novo chat.",
+      "antigravityUpdated": "Antigravity CLI atualizada. Inicie um novo chat para usar a nova versão.",
       "historyItemTooLarge": "Esta parte do chat era grande demais para ser exibida.",
       "historyRepaired": "Não foi possível carregar parte do histórico deste chat."
     },
@@ -1668,6 +1670,11 @@
       "disableLineWrap": "Desativar quebra de linha",
       "codeLabel": "Código"
     },
+    "markdownCarousel": {
+      "label": "Carrossel de imagens",
+      "previous": "Imagem anterior",
+      "next": "Próxima imagem"
+    },
     "markdownCallout": {
       "note": "Nota",
       "tip": "Dica",
@@ -1782,6 +1789,8 @@
       "runArchiveTitle": "Executar o script de arquivamento de {{repoName}}?",
       "archiveScriptChangedTitle": "O script de arquivamento de {{repoName}} foi alterado",
       "archiveDescription": "O orca.yaml deste repositório é executado antes que o espaço de trabalho seja excluído. Execute-o apenas se você confiar neste repositório.",
+      "archiveSharedFolderDescription": "Todos os espaços de trabalho deste projeto compartilham a pasta {{folder}}. O script de arquivamento do orca.yaml deste projeto é executado nela antes que o espaço de trabalho seja excluído. Execute-o apenas se você confiar neste projeto.",
+      "archiveSharedFolderUnnamedDescription": "Todos os espaços de trabalho deste projeto compartilham uma pasta. O script de arquivamento do orca.yaml deste projeto é executado nela antes que o espaço de trabalho seja excluído. Execute-o apenas se você confiar neste projeto.",
       "archiveScriptLabel": "Script de arquivamento",
       "newArchiveScriptLabel": "Novo script de arquivamento",
       "runOnce": "Executar uma vez",
@@ -5696,7 +5705,7 @@
       "downloadingLatestApp": "Baixando a versão mais recente do app",
       "hostProfileUnreadable": "Não foi possível ler os dados deste host no seu dispositivo. Tente novamente.",
       "isolationUnavailable": "O WebView deste dispositivo é antigo demais para abrir o espaço de trabalho com segurança.",
-      "isolationUnavailableAndroid": "O Orca precisa do Android System WebView ou do Chrome 101 ou mais recente. Atualize-o pela Play Store ou escolha uma versão mais recente em Opções do desenvolvedor > Implementação do WebView.",
+      "isolationUnavailableAndroid": "O Orca precisa do Android System WebView ou do Chrome 99 ou mais recente. Atualize-o pela Play Store ou escolha uma versão mais recente em Opções do desenvolvedor > Implementação do WebView.",
       "webViewInUse": "Este dispositivo tem {{name}} {{version}}.",
       "openingWorkspace": "Abrindo espaço de trabalho",
       "renderProcessGone": "O espaço de trabalho parou de responder.",
@@ -7263,6 +7272,7 @@
       "signInMissing": "{{agent}} não está conectado",
       "signInHeld": "Gerenciado por {{agent}}",
       "wontStart": "Não inicia",
+      "keyMissing": "A chave salva está faltando",
       "unconfirmed": "Não confirmado",
       "checkAgain": "Verificar novamente",
       "uses": "Usa",
@@ -7974,6 +7984,7 @@
         "rateLimited": "Muitas tentativas. Aguarde um minuto e tente novamente.",
         "slackUnavailable": "O Slack não respondeu. Tente novamente.",
         "slackRefused": "O Slack se recusou a configurar o app.",
+        "slackRefusedReason": "O Slack se recusou a configurar o app: {{reason}}",
         "unknownBot": "O Orca Cloud ainda não viu este bot. Tente novamente em um minuto.",
         "wrongWorkspace": "O app deste bot no Slack está em outro workspace. Remova-o do Slack primeiro.",
         "notInstalled": "Adicione este bot ao Slack primeiro.",
@@ -8485,7 +8496,6 @@
     "fromPlugins": "De plugins",
     "inYourAgents": "Nos seus agentes",
     "needsSignIn": "Login necessário",
-    "wontStart": "Não inicia",
     "signIn": "Entrar",
     "projectsOnly": "Somente {{projects}}",
     "moreFor": "Mais para {{name}}",
@@ -8535,8 +8545,7 @@
     "workspacesCount": "{{count}} espaços de trabalho",
     "workspacesAllButCount": "Todos, exceto {{count}}",
     "headerMissing": "Preencha {{header}} para adicionar este servidor.",
-    "servers": "Servidores",
-    "unreadable": "O login ou a chave salvos não podem ser abertos. Entre novamente."
+    "servers": "Servidores"
   },
   "hostFolders": {
     "chooseFolderTitle": "Escolher uma pasta",

@@ -37,5 +37,7 @@ export type BotTidyUpRunnerDeps = {
   /** Turns the bot's Tidy-up off after too many failed runs in a row, saying why. */
   turnOff: (bot: Bot, lastError: string) => Promise<void>
   power: BackgroundRunPower
+  /** The bot's Tidy now began waiting for a slot, or its run ended, so its view reads again. */
+  changed?: (botId: string) => void
   now: () => number
 }

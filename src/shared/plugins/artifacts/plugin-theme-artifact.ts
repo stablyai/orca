@@ -210,7 +210,7 @@ function isAllowedThemeTokenValue(token: string, value: string): boolean {
 const themeBaseSchema = z.enum(['light', 'dark'])
 
 const UNPAINTABLE_COLOR =
-  'must be a fixed color: system colors, currentColor and light-dark() change with the color scheme'
+  'must be one complete fixed color (system colors, currentColor and light-dark() change with the color scheme)'
 
 function pluginThemeTokensSchema(strictness: PluginArtifactStrictness) {
   const record = z
