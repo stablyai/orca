@@ -1,6 +1,6 @@
 import type React from 'react'
 import { AlertTriangle, Loader2 } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -49,6 +49,46 @@ function entryHelp(entry: RemoteServerUpdateEntry, t: Translate = translate): st
   return null
 }
 
+/** An offline error is the raw socket error plus network tips; one plain line leads, the raw text is collapsed. */
+function OfflineServerHelp({ details }: { details: string | null }): React.JSX.Element {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="space-y-1.5 text-xs text-muted-foreground">
+      <p className="break-words">
+        {t(
+          'auto.components.settings.RemoteServerUpdateDialog.offlineHelp',
+          'Orca couldn’t reach this server.'
+        )}
+        {details ? (
+          <>
+            {' '}
+            <Button
+              type="button"
+              variant="link-muted"
+              size="inlineText"
+              aria-expanded={open}
+              onClick={() => setOpen((value) => !value)}
+            >
+              {open
+                ? t('auto.components.settings.RemoteServerUpdateDialog.hideDetails', 'Hide details')
+                : t(
+                    'auto.components.settings.RemoteServerUpdateDialog.showDetails',
+                    'Show details'
+                  )}
+            </Button>
+          </>
+        ) : null}
+      </p>
+      {details && open ? (
+        <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words rounded bg-muted px-2 py-1.5 font-mono text-2xs scrollbar-sleek">
+          {details}
+        </pre>
+      ) : null}
+    </div>
+  )
+}
+
 function ServerUpdateRow({
   entry,
   disabled,
@@ -89,7 +129,9 @@ function ServerUpdateRow({
           )}
         />
       ) : null}
-      {help ? (
+      {entry.phase === 'offline' ? (
+        <OfflineServerHelp details={entry.error} />
+      ) : help ? (
         <p
           className={
             entry.phase === 'failed'

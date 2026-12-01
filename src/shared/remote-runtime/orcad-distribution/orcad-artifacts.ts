@@ -162,7 +162,11 @@ export function orcadTemplatePackagedRipgrep(
   if (reference === undefined) {
     return null
   }
-  if (schemaVersion !== 4 || reference !== true || target.startsWith('darwin-')) {
+  if (
+    reference !== true ||
+    (schemaVersion === 4 && target.startsWith('darwin-')) ||
+    (schemaVersion !== 4 && schemaVersion !== 5)
+  ) {
     throw new Error(`Invalid packaged ripgrep reference for ${target}`)
   }
   return orcadRipgrepArtifact(target)
@@ -304,6 +308,38 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
 export const ORCAD_VERSION_FILENAME = '.version'
 export const ORCAD_TEMPLATE_MANIFEST_FILENAME = 'orcad-template.json'
 export const ORCAD_TEMPLATE_TARGETS_DIR = 'targets'
+
+const PACKAGED_COMMON_ALLOWED_PREFIXES = [
+  'app.asar.unpacked/out/mobile-web/',
+  'app.asar.unpacked/out/cli/',
+  'node_modules/'
+] as const
+
+/** Validates a Resources/-relative path used by schemaVersion 5 `packagedCommonPaths`. */
+export function isSafeOrcadPackagedCommonPath(value: unknown): value is string {
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value.includes('\\') ||
+    value.includes('\0') ||
+    value.includes(':')
+  ) {
+    return false
+  }
+  if (!PACKAGED_COMMON_ALLOWED_PREFIXES.some((prefix) => value.startsWith(prefix))) {
+    return false
+  }
+  return value
+    .split('/')
+    .every(
+      (segment) =>
+        segment !== '' &&
+        segment !== '.' &&
+        segment !== '..' &&
+        !segment.endsWith('.') &&
+        !segment.endsWith(' ')
+    )
+}
 
 /** Written last by the installer; its absence means a torn install. */
 export const ORCAD_INSTALL_COMPLETE_FILENAME = '.install-complete'

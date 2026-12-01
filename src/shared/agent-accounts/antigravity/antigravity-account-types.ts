@@ -84,6 +84,8 @@ export type AntigravityChatSignInState = {
   /** The initiating action; absent on older hosts and other clients' flows. */
   intent?: AntigravityChatSignInIntent
   url?: string
+  /** agy launched the browser on this host; only a local desktop client skips opening `url`. */
+  hostOpenedBrowser?: true
   error?: string
 }
 

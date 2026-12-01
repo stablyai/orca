@@ -50,18 +50,17 @@ export class BotItemsReads extends BotItemsTables {
       .flatMap((row) => linkRecordOf(row) ?? [])
   }
 
-  /** Up to `limit` distinct items linking any of these refs, by the ref index: enough to tell
-   *  whether any item but one holds them, without reading every link. */
-  itemsLinking(kind: BotItemLinkKind, refs: readonly string[], limit: number): string[] {
+  /** Distinct items linking any of these refs, by the ref index; `limit` bounds existence checks. */
+  itemsLinking(kind: BotItemLinkKind, refs: readonly string[], limit?: number): string[] {
     if (refs.length === 0) {
       return []
     }
-    return this.db
-      .prepare(
-        `SELECT DISTINCT item_uid FROM item_links WHERE kind = ? AND ref IN (SELECT value FROM json_each(?)) LIMIT ?`
-      )
-      .all(kind, JSON.stringify(refs), limit)
-      .map((row) => String(row.item_uid))
+    const base = `SELECT DISTINCT item_uid FROM item_links WHERE kind = ? AND ref IN (SELECT value FROM json_each(?))`
+    const rows =
+      limit === undefined
+        ? this.db.prepare(base).all(kind, JSON.stringify(refs))
+        : this.db.prepare(`${base} LIMIT ?`).all(kind, JSON.stringify(refs), limit)
+    return rows.map((row) => String(row.item_uid))
   }
 
   /** An item and where its work started (its `made` event's `startedIn`), in one call: what a
@@ -78,6 +77,18 @@ export class BotItemsReads extends BotItemsTables {
       .get(uid)
     const startedIn = made?.started_in
     return { item, startedIn: typeof startedIn === 'string' && startedIn ? startedIn : null }
+  }
+
+  /** Whom the item was added for, as its `made` event kept it; null when the add could not tell. */
+  madeActsFor(uid: string): BotRequestAsker[] | null {
+    const made = this.db
+      .prepare(
+        "SELECT json_extract(data, '$.actsFor') AS acts_for FROM item_events WHERE item_uid = ? AND kind = 'made' ORDER BY id LIMIT 1"
+      )
+      .get(uid)
+    const actsFor: unknown = typeof made?.acts_for === 'string' ? JSON.parse(made.acts_for) : null
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host writes actsFor, from a turn's askers.
+    return Array.isArray(actsFor) ? (actsFor as BotRequestAsker[]) : null
   }
 
   /** Every Dispatch any item links. */

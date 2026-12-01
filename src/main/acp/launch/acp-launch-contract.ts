@@ -41,11 +41,16 @@ export type AcpLaunchAccount = {
   target(): string | null
   /** False for a launch that signs in some other way (a key, gcloud), which no saved account names. */
   usedBy?(launch: { antigravityChatAuth?: AntigravityChatAuthConfig }): boolean
+  /** Billing/auth identity stored on `launchedAccount.accountId` for usage-limit attribution. */
+  launchedId?(
+    launch: { antigravityChatAuth?: AntigravityChatAuthConfig; spec: AcpLaunchSpec },
+    accountKey: string | undefined
+  ): string | undefined
   /** A chat's process spawned on `key` (none: on a login no saved account names); `prepared` when
-   *  its preparation said so. */
+   *  its preparation said so; `relayId` when a terminal host runs it. */
   spawned?(
     process: { onExit(listener: () => void): void },
-    chat: { sessionId: string; key?: string; prepared?: AcpPreparedLogin }
+    chat: { sessionId: string; key?: string; prepared?: AcpPreparedLogin; relayId?: string }
   ): void
 }
 
@@ -68,6 +73,8 @@ export type AcpLaunchSpec = {
     antigravityChatAuth?: AntigravityChatAuthConfig
   ): string[]
   dialect: AcpDialect
+  /** Dialect override when a host-home launch runs under a saved auth method. */
+  dialectForAuth?(auth?: AntigravityChatAuthConfig): AcpDialect
   /** Initialize's fixed identity for an agent that needs one; absent sends Orca's. */
   clientInfo?: Implementation
   loginCommand: readonly string[]
@@ -77,6 +84,8 @@ export type AcpLaunchSpec = {
     antigravityChatAuth?: AntigravityChatAuthConfig
     env: Readonly<Record<string, string>>
   }): string | undefined
+  /** Authenticate before opening or resuming a session instead of waiting for -32000. */
+  authMethodBeforeSession?: true
   authMethodUnavailableMessage?: string
   /** A valid sign-in output line closes the chat signed out. */
   signIn?: Omit<AcpSignInWatch, 'link'>

@@ -65,6 +65,8 @@ export type ChatMailAdmitFacts =
       fenced: boolean
       refusal: string | null
       behindPrompt: boolean
+      /** A turn is running, read in the same snapshot; absent where the reader doesn't say. */
+      turnRunning?: boolean
       /** Agent mail is held behind the chat's failed last turn (see `failed-turn`). */
       failedTurn?: { usageLimit?: UsageLimitHold }
     }

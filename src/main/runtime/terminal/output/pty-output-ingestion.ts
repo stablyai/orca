@@ -262,7 +262,10 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     titleTrackerEntry.chunkTouchedSessionTabs = false
     try {
       for (const payload of agentStatusChunk.payloads) {
-        titleTrackerEntry.pendingFacts.push({ kind: 'agent-status', payload })
+        // Execution hosts own OSC 7501 rows and their facet/hook precedence (matching byte-mode pty-output-processor).
+        if (!agentStatusChunk.programStatusPayloads?.has(payload)) {
+          titleTrackerEntry.pendingFacts.push({ kind: 'agent-status', payload })
+        }
       }
       // Background CLI PTYs may lack pane keys; retain first-party status on the always-addressable PTY record.
       recordPtyExplicitAgentStatus(this.ptysById.get(ptyId), agentStatusChunk)

@@ -1,6 +1,6 @@
 import { fork, spawn, type ChildProcess } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
-import { access, rm } from 'node:fs/promises'
+import { constants as fsConstants, writeFileSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import {
@@ -22,6 +22,10 @@ export type LaunchedWatcherChild = {
 let probedRustSidecarPath: string | null = null
 let rustSidecarProbeStarted = false
 let rustSidecarDisabledAfterFailure = false
+
+export function resetRustSidecarStateForTest(): void {
+  rustSidecarDisabledAfterFailure = false
+}
 
 function isRustSidecarEnabled(): boolean {
   return process.env.ORCA_USE_RUST_WATCHER !== '0'
@@ -45,10 +49,11 @@ function startRustSidecarProbe(): void {
     return
   }
   rustSidecarProbeStarted = true
+  const mode = process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK
   void (async () => {
     for (const candidate of rustSidecarCandidates()) {
       try {
-        await access(candidate)
+        await access(candidate, mode)
         probedRustSidecarPath = candidate
         return
       } catch {
@@ -73,6 +78,18 @@ function resolveRustSidecarPath(allowRustSidecar: boolean): string | null {
   return probedRustSidecarPath
 }
 
+function forkNodeWatcherChild(entryPath: string, canaryDir: string | null): ChildProcess {
+  return fork(entryPath, [], {
+    stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: '1',
+      ...(canaryDir ? { ORCA_WATCHER_CANARY_DIR: canaryDir } : {})
+    },
+    ...(process.platform === 'win32' ? { windowsHide: true } : {})
+  })
+}
+
 export function launchWatcherChild(
   entryPath: string,
   currentCanaryDir: string | null,
@@ -86,33 +103,44 @@ export function launchWatcherChild(
     // Preserve transient capacity errors so callers retry instead of caching the root as unavailable.
     throw new WatcherChildCapacityError()
   }
-  const sidecarPath = resolveRustSidecarPath(allowRustSidecar)
-  if (sidecarPath && currentCanaryDir) {
-    void rm(currentCanaryDir, { recursive: true, force: true }).catch(() => undefined)
-  }
-  const canaryDir = sidecarPath ? null : (currentCanaryDir ?? createWatcherCanaryDirectory())
-  let child: ChildProcess
+  let sidecarPath = resolveRustSidecarPath(allowRustSidecar)
+  let canaryDir: string | null = null
+  let child: ChildProcess | null = null
   try {
-    child = sidecarPath
-      ? spawn(sidecarPath, ['watch'], {
+    canaryDir = currentCanaryDir ?? createWatcherCanaryDirectory()
+    if (sidecarPath) {
+      try {
+        child = spawn(sidecarPath, ['watch'], {
           stdio: ['pipe', 'pipe', 'pipe'],
-          ...(process.platform === 'win32' ? { windowsHide: true } : {})
-        })
-      : fork(entryPath, [], {
-          stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
           env: {
             ...process.env,
-            ELECTRON_RUN_AS_NODE: '1',
             ...(canaryDir ? { ORCA_WATCHER_CANARY_DIR: canaryDir } : {})
           },
           ...(process.platform === 'win32' ? { windowsHide: true } : {})
         })
+      } catch (spawnError) {
+        console.error(
+          '[parcel-watcher-process] failed to spawn orca-sidecar, falling back to Node:',
+          spawnError
+        )
+        rustSidecarDisabledAfterFailure = true
+        sidecarPath = null
+      }
+    }
+    if (!child) {
+      child = forkNodeWatcherChild(entryPath, canaryDir)
+    }
   } catch (error) {
     releaseReservation()
     removeWatcherCanaryDirectory(canaryDir)
     console.error('[parcel-watcher-process] failed to fork watcher process:', error)
     return null
   }
+  // Absorb async pipe errors (e.g. EPIPE when the sidecar exits mid-write) so main never crashes.
+  child.stdin?.on('error', () => undefined)
+  child.stdout?.on('error', () => undefined)
+  child.stderr?.on('error', () => undefined)
+
   const faultHarnessPidFile = process.env.ORCA_WATCHER_CHILD_PID_FILE
   if (faultHarnessPidFile && child.pid) {
     try {
@@ -135,8 +163,8 @@ export function launchWatcherChild(
       try {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: orca-sidecar emits the exact WatcherToHostMessage NDJSON schema.
         onMessage(child, JSON.parse(line) as WatcherToHostMessage)
-      } catch {
-        // Ignore partial or malformed lines; exit handler recovers if sidecar dies.
+      } catch (parseError) {
+        console.error('[parcel-watcher-process] malformed sidecar stdout line:', parseError)
       }
     })
   } else {
@@ -149,8 +177,6 @@ export function launchWatcherChild(
       return
     }
     finalized = true
-    stdoutLines?.close()
-    stdoutLines = null
     signalPhysicalExit()
     releaseReservation()
   }
@@ -162,8 +188,12 @@ export function launchWatcherChild(
     }
     onGone(child)
   })
-  // Spawn failure can emit close without exit; release its physical-process reservation.
-  child.once('close', finalizePhysicalExit)
+  // Close readline on 'close' (not 'exit') so final buffered NDJSON messages finish draining first.
+  child.once('close', () => {
+    stdoutLines?.close()
+    stdoutLines = null
+    finalizePhysicalExit()
+  })
   child.on('exit', (code, signal) => {
     // Any unexpected post-boot crash (not host-signalled teardown) falls back to Node on retry
     // before the supervisor's 3-crash fuse can degrade watching to polling.
