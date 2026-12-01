@@ -3,12 +3,21 @@ import type {
   UsageRateLimitMetadata
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
-  cursorModelsMatchesGrokWeek,
-  cursorPlanSharesGrokQuota
+  cursorPlanSharesGrokQuota,
+  sharedGrokWeekResetAt
 } from '../../../shared/agent-usage/display/grok-cursor-usage-dedupe'
 
 // Weak keys keep the subject-bound email local to the lifetime of the exact reading.
 const emails = new WeakMap<UsageRateLimitMetadata, string>()
+
+export function hasUnifiedGrokBilling(
+  ...sources: { isUnifiedBillingUser?: boolean }[]
+): boolean | undefined {
+  const flags = sources
+    .map((source) => source.isUnifiedBillingUser)
+    .filter((flag) => flag !== undefined)
+  return flags.length ? flags.every((flag) => flag === true) : undefined
+}
 
 export function bindUsageEmail(
   metadata: UsageRateLimitMetadata,
@@ -45,7 +54,7 @@ export function cursorWithSharedGrokPlan(
     cursor?.status !== 'ok' ||
     !cursor.usageMetadata ||
     !cursorPlanSharesGrokQuota(cursor.planType) ||
-    !cursorModelsMatchesGrokWeek(grok.weekly, cursor.buckets)
+    sharedGrokWeekResetAt(grok.weekly, cursor.buckets) === null
   ) {
     return cursor
   }

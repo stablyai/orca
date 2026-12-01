@@ -3,18 +3,21 @@ import type { RateLimitBucket, RateLimitWindow } from '../rate-limits/rate-limit
 
 const RESET_TOLERANCE_MS = 3 * 60_000
 
-export function cursorModelsMatchesGrokWeek(
-  week: RateLimitWindow | null,
+export function sharedGrokWeekResetAt(
+  week: RateLimitWindow | null | undefined,
   buckets: RateLimitBucket[] | undefined
-): boolean {
+): number | null {
   const models = buckets?.find((bucket) => bucket.name === CURSOR_MODELS_BUCKET_NAME)
-  return (
+  if (
     week?.resetsAt != null &&
     models?.resetsAt != null &&
     week.windowMinutes > 0 &&
     week.windowMinutes === models.windowMinutes &&
     Math.abs(week.resetsAt - models.resetsAt) <= RESET_TOLERANCE_MS
-  )
+  ) {
+    return Math.min(week.resetsAt, models.resetsAt)
+  }
+  return null
 }
 
 export function cursorPlanSharesGrokQuota(planType: unknown): boolean {
@@ -36,14 +39,15 @@ type UsageReading = {
 export function mergeGrokBuildUsage<T extends UsageReading>(providers: T[], now = Date.now()): T[] {
   const grok = providers.find((p) => p.provider === 'grok')
   const cursor = providers.find((p) => p.provider === 'cursor')
+  const sharedReset = sharedGrokWeekResetAt(grok?.weekly, cursor?.buckets)
   if (
     grok?.status !== 'ok' ||
     grok.usageMetadata?.isUnifiedBillingUser !== true ||
-    !(typeof grok.weekly?.resetsAt === 'number' && grok.weekly.resetsAt > now) ||
+    sharedReset === null ||
+    sharedReset <= now ||
     cursor?.status !== 'ok' ||
     cursor.usageMetadata?.sharedGrokPlan !== true ||
-    !cursorPlanSharesGrokQuota(cursor.planType) ||
-    !cursorModelsMatchesGrokWeek(grok.weekly, cursor.buckets)
+    !cursorPlanSharesGrokQuota(cursor.planType)
   ) {
     return providers
   }

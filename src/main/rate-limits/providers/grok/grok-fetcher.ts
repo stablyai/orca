@@ -5,7 +5,7 @@ import type {
   UsageRateLimitMetadata
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
-import { bindUsageEmail } from '../grok-cursor-shared-plan'
+import { bindUsageEmail, hasUnifiedGrokBilling } from '../grok-cursor-shared-plan'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import {
   isGrokAccessTokenFresh,
@@ -203,7 +203,7 @@ const FLAT_BILLING_FIELDS: readonly (keyof GrokBillingConfig)[] = [
 
 function resolveBillingConfig(data: GrokBillingResponse): GrokBillingConfig | null {
   if (data.config) {
-    return { isUnifiedBillingUser: data.isUnifiedBillingUser, ...data.config }
+    return { ...data.config, isUnifiedBillingUser: hasUnifiedGrokBilling(data, data.config) }
   }
   return FLAT_BILLING_FIELDS.some((field) => data[field] !== undefined) ? data : null
 }
@@ -271,7 +271,7 @@ async function fetchMonthlyUsageFallback(
   if (outcome.kind === 'result') {
     return outcome
   }
-  const config = outcome.data.config ?? outcome.data
+  const config = resolveBillingConfig(outcome.data) ?? outcome.data
   return { kind: 'window', window: mapMonthlyUsage(config), config }
 }
 
@@ -328,7 +328,7 @@ export async function fetchGrokRateLimits(
     if (fallback.window || zeroWeekly) {
       return billingUsageResult(
         fallback.window ? { monthly: fallback.window } : { weekly: zeroWeekly },
-        config,
+        { ...config, isUnifiedBillingUser: hasUnifiedGrokBilling(config, fallback.config) },
         session
       )
     }
