@@ -101,10 +101,10 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
       missingIds,
       { isQueued: holdsQueuedMessage, operationCreatedAt: turn.operationCreatedAt }
     )
-    if (
-      reason === null ||
-      (reason === 'fallback' && controller.journalItems.length >= NATIVE_CHAT_INITIAL_LIMIT)
-    ) {
+    const restoredCount = controller.journalItems.filter(
+      (item) => item.body.kind !== 'status' || !item.body.providerFrame
+    ).length
+    if (reason === null || (reason === 'fallback' && restoredCount >= NATIVE_CHAT_INITIAL_LIMIT)) {
       return
     }
     autoPagingRef.current.lastAttemptedSequence = oldestSequence
@@ -122,6 +122,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
         autoPagingRef.current.failedAttempts < BOT_GROUP_OLDER_PAGE_RETRIES
       ) {
         const attempt = autoPagingRef.current.failedAttempts
+        const delayMs = BOT_GROUP_OLDER_PAGE_RETRY_BASE_MS * 2 ** attempt
         autoPagingRef.current.failedAttempts += 1
         clearTimeout(retryTimerRef.current)
         retryTimerRef.current = setTimeout(() => {
@@ -131,7 +132,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
           }
           autoPagingRef.current.lastAttemptedSequence = null
           setRetryTick((tick) => tick + 1)
-        }, BOT_GROUP_OLDER_PAGE_RETRY_BASE_MS * 2 ** attempt)
+        }, delayMs)
       }
     })
   }, [
