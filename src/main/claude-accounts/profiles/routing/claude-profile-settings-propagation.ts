@@ -27,6 +27,8 @@ export class ClaudeProfileSettingsPropagation {
   private again = false
   /** The System default settings.json every account folder last synced from. */
   private syncedStamp: string | null = null
+  /** Counts finished account setups, so a pass that overlapped one does not record its stamp. */
+  private setups = 0
 
   constructor(
     private readonly router: Pick<ClaudeProfileRouter, 'userHome' | 'userConfigDir'>,
@@ -48,6 +50,7 @@ export class ClaudeProfileSettingsPropagation {
     const report = await this.args.runSetup({ ...job, ...(await this.jobBase()) })
     if (job.kind === 'setup') {
       // A save between setup's copy and its marker was skipped by the last full sync.
+      this.setups++
       this.syncedStamp = null
     }
     return report
@@ -97,6 +100,7 @@ export class ClaudeProfileSettingsPropagation {
   }
 
   private async syncOnce(): Promise<void> {
+    const setups = this.setups
     const stamp = await this.baseStamp()
     const profileHomes = await this.preparedHomes()
     if (profileHomes.length > 0) {
@@ -106,7 +110,9 @@ export class ClaudeProfileSettingsPropagation {
         return
       }
     }
-    this.syncedStamp = stamp
+    if (setups === this.setups) {
+      this.syncedStamp = stamp
+    }
   }
 
   /** Every set-up account, selected or not, so idle accounts and System default stay current. */
