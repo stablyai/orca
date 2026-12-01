@@ -28,6 +28,7 @@ import type { MobileLinkOpenMode } from '../../storage/preferences'
 import { nativeChatAskRequiresTerminal } from '../../../../src/shared/native-chat/native-chat-agent-support'
 import { tuiAgentDisplayName } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { MobileNativeChatNoticeContext } from './transcript/notices/mobile-native-chat-notice-context'
+import { useMobileChatCliUpdate } from './transcript/notices/use-mobile-chat-cli-update'
 import { useMobileAntigravityChatAccountSheet } from './transcript/notices/MobileAntigravityChatAccountSheet'
 import type { MobileNativeChatImageSource } from './visual/mobile-native-chat-image-preview'
 import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-host-outage'
@@ -152,7 +153,6 @@ function MobileNativeChatOverlayContent({
   const composerTray = useMobileNativeChatComposerTray({
     queued: {
       cards: queued.cards,
-      steerOrder: queued.steerOrder,
       onSend: queued.send,
       onDelete: queued.delete,
       onClearAll: queued.clear,
@@ -165,9 +165,7 @@ function MobileNativeChatOverlayContent({
       sessionKey: queued.sessionKey,
       // Hold steering while Stop ends the turn; use the session’s single display-status decision.
       steerHeld: controller.nativeChatTurnIndicator?.stopping === true,
-      agentWorking: controller.nativeChatTurnActive,
-      agentMail: queued.agentMail,
-      agentMailEditable: queued.agentMailEditable
+      agentWorking: controller.nativeChatTurnActive
     },
     taskList,
     backgroundTasks: controller.nativeChatBackgroundTasks,
@@ -233,6 +231,7 @@ function MobileNativeChatOverlayContent({
     controller.nativeChatUsageLimit?.antigravityAccounts,
     onToast
   )
+  const cliUpdate = useMobileChatCliUpdate({ client: imageSource?.client ?? null, connState })
   const noticeView = useMemo(
     () => ({
       hostName,
@@ -243,6 +242,7 @@ function MobileNativeChatOverlayContent({
       ...(onOpenAccounts ? { openAccounts: onOpenAccounts } : {}),
       ...(accountSignIn ? { accountSignIn } : {}),
       ...(agySheet.open ? { openAntigravityAccounts: agySheet.open } : {}),
+      ...(cliUpdate ? { cliUpdate } : {}),
       ...(continuation
         ? {
             continuation: {
@@ -266,7 +266,8 @@ function MobileNativeChatOverlayContent({
       controller.nativeChatUnresolvedFailureRows,
       onOpenAccounts,
       accountSignIn,
-      agySheet.open
+      agySheet.open,
+      cliUpdate
     ]
   )
   const continueFailed = sendErrorMessage === null && continuation?.failed === true

@@ -117,15 +117,30 @@ function Card({
     pick: (index, words) => {
       setReopened((at) => (at === index ? null : at))
       setPicks((previous) =>
-        previous.map((held, at) =>
-          at === index && !botItemHeldAnswerIsReply(held, words) ? botItemHeldAnswer(words) : held
-        )
+        previous.map((held, at) => {
+          if (at !== index) {
+            return held
+          }
+          if (!words) {
+            return null
+          }
+          return botItemHeldAnswerIsReply(held, words) ? held : botItemHeldAnswer(words)
+        })
       )
     },
     bind: () => {},
     reopened,
     reopen: setReopened,
-    send: () => (picks.some(Boolean) ? 'sent' : lines.length > 0 ? 'empty' : 'none'),
+    send: (override) => {
+      const posting = picks.map((pick, at) =>
+        override && at === override.index
+          ? override.words
+            ? botItemHeldAnswer(override.words)
+            : null
+          : pick
+      )
+      return posting.some(Boolean) ? 'sent' : lines.length > 0 ? 'empty' : 'none'
+    },
     sending: false
   }
   return (
@@ -256,4 +271,39 @@ export const heldWithFiles = defineFixture({
       ]}
     />
   )
+})
+
+const multiPair: BotItemQuestionShape = {
+  body: '',
+  decisions: [
+    {
+      question: 'Which workspaces should I remove?',
+      multi: true,
+      replies: [
+        { label: 'Workspace A', recommended: true },
+        { label: 'Workspace B', recommended: false },
+        { label: 'Workspace C', recommended: false }
+      ]
+    },
+    two.decisions[1]!
+  ]
+}
+
+export const multiFirst = defineFixture({
+  width: 300,
+  render: () => <Card shape={multiPair} picked={none(multiPair)} />,
+  interact: (frame) => {
+    const rows = [...frame.querySelectorAll<HTMLElement>('button[aria-pressed]')]
+    rows[0]?.click()
+    rows[2]?.click()
+  }
+})
+export const multiLast = defineFixture({
+  width: 300,
+  render: () => <Card shape={multiPair} picked={[null, 'Yes, for a month']} />,
+  interact: (frame) => {
+    const rows = [...frame.querySelectorAll<HTMLElement>('button[aria-pressed]')]
+    rows[0]?.click()
+    rows[1]?.click()
+  }
 })

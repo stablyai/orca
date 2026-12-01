@@ -440,6 +440,10 @@
         "moveFailed_other": "Couldn’t move {{count}} items: {{why}}"
       }
     },
+    "list": {
+      "showMoreBots_one": "Show {{count}} more bot",
+      "showMoreBots_other": "Show {{count}} more bots"
+    },
     "memory": {
       "topicLines_one": "{{count}} line",
       "topicLines_other": "{{count}} lines"
@@ -895,8 +899,10 @@
         "removed": "Removed"
       },
       "offer": {
+        "agentUnavailable": "Asks for {{agent}} · {{reason}}. Edit to pick an agent.",
         "askedMany": "Asked to take over {{count}} workspaces",
         "askedOne": "Asked to take over 1 workspace",
+        "asksFor": "Asks for {{agent}}",
         "create": "Create bot",
         "created": "Created",
         "createdAskedMany": "Created · asked to take over {{count}} workspaces",
@@ -914,6 +920,8 @@
         "originTemplate": "From {{template}}, proposed by {{bot}}",
         "rename": "Rename",
         "reports": "Reports",
+        "runsOn": "Runs on {{agent}}",
+        "runsOnLike": "Runs on {{agent}}, like {{bot}}",
         "takesOver": "Takes over",
         "takesOverMany": "Takes over {{count}} workspaces",
         "takesOverOne": "Takes over 1 workspace",
@@ -966,8 +974,6 @@
       "modelFallback": "Claude switched models: {{from}} → {{to}}."
     },
     "queuedMessages": {
-      "moreCount_one": "{{count}} more",
-      "moreCount_other": "{{count}} more",
       "queuedCount_one": "{{count}} queued message",
       "queuedCount_other": "{{count}} queued messages"
     },
@@ -1160,6 +1166,26 @@
       "activeFilters_one": "Workspace options ({{count}} filter active)",
       "activeFilters_other": "Workspace options ({{count}} filters active)"
     }
+  },
+  "mcpServers": {
+    "appliesBusy_one": "Applies to new sessions · {{count}} busy session",
+    "appliesBusy_other": "Applies to new sessions · {{count}} busy sessions",
+    "restartSessions": "Restart {{count}} sessions",
+    "restartSessions_one": "Restart {{count}} session",
+    "restartSessions_other": "Restart {{count}} sessions",
+    "restartSkippedOnly_one": "Couldn’t restart {{count}} session (busy or closed)",
+    "restartSkippedOnly_other": "Couldn’t restart {{count}} sessions (busy or closed)",
+    "restarted": "Restarted {{count}} sessions",
+    "restartedWithSkipped_one": "Restarted {{count}} session · {{skipped}} skipped",
+    "restartedWithSkipped_other": "Restarted {{count}} sessions · {{skipped}} skipped",
+    "restarted_one": "Restarted {{count}} session",
+    "restarted_other": "Restarted {{count}} sessions",
+    "workspacesCount_one": "{{count}} workspace",
+    "workspacesCount_other": "{{count}} workspaces"
+  },
+  "newWorkspace": {
+    "groupProjects_one": "Group · {{count}} project",
+    "groupProjects_other": "Group · {{count}} projects"
   },
   "pullRequest": {
     "commentCard": {

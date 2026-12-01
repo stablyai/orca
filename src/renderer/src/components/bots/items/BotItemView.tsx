@@ -48,6 +48,7 @@ import { BotItemsReadFailed } from './BotItemsReadFailed'
 import { BotItemNavRow } from './BotItemStepper'
 import { BotItemLoading } from './BotItemLoading'
 import { BotItemCloseNote } from './BotItemCloseNote'
+import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
 
 const NO_FOLDERS: never[] = []
 
@@ -331,7 +332,7 @@ export function BotItemBody({
                         snoozing={snoozing}
                         scrollRef={scrollRef}
                       />
-                      <div ref={contentRef} className="flex flex-col gap-4 px-3.5 pt-2">
+                      <div ref={contentRef} className={`flex flex-col gap-4 pt-2 ${GUTTER}`}>
                         {item.description ? (
                           <BotItemClampedText
                             text={item.description}
@@ -394,7 +395,7 @@ export function BotItemBody({
                     {/* A soft edge over the comment box: activity scrolling under it reads as more below. */}
                     <div
                       aria-hidden
-                      className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-linear-to-b from-transparent to-sidebar"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-linear-to-b from-transparent to-[var(--bot-item-surface,var(--sidebar))]"
                     />
                     <NativeChatJumpToLatest visible={showJump} onJump={jumpToLatest} />
                   </div>

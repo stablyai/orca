@@ -45,11 +45,6 @@ const CHANNEL_DESCRIPTIONS: Record<ReleaseChannel, (t: Translate) => string> = {
       'auto.components.settings.ReleaseChannelSection.hourlyDescription',
       'Built every hour from main.'
     ),
-  daily: (t) =>
-    t(
-      'auto.components.settings.ReleaseChannelSection.dailyDescription',
-      'Built once a day from main.'
-    ),
   adhoc: (t) =>
     t(
       'auto.components.settings.ReleaseChannelSection.adhocDescription',
