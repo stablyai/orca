@@ -64,6 +64,15 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     this.providerUsageGate.abort(provider)
   }
 
+  // Off by default until the user explicitly opts in past the Antigravity risk disclaimer.
+  protected isAntigravityUsageEnabled(): boolean {
+    return this.antigravityUsageEnabledResolver?.() ?? false
+  }
+
+  protected antigravityUsageFetchSignal(signal: AbortSignal): AbortSignal {
+    return AbortSignal.any([signal, this.antigravityUsageAbortController.signal])
+  }
+
   protected claudeUsageFetchSignal(signal: AbortSignal): AbortSignal {
     return AbortSignal.any([
       signal,
@@ -100,12 +109,12 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     )
   }
 
-  // Claude's Retry-After binds automated checks; user refreshes may pass.
+  // Claude's Retry-After and Antigravity's interactive sign-in hold bind automated checks; user refreshes may pass.
   protected shouldSkipAutomatedFetch(
     provider: ActiveRateLimitProvider,
     limits: ProviderRateLimits | null
   ): boolean {
-    return provider === 'claude' && this.isRetryAfterActive(limits)
+    return (provider === 'claude' || provider === 'antigravity') && this.isRetryAfterActive(limits)
   }
 
   protected resolveClaudeFetchApply(

@@ -94,6 +94,7 @@ export function createProviderAccountServices(
   rateLimits.setKimiHomeResolver(() =>
     resolveKimiHome(resolveLocalAccountUsageTarget(store.getSettings()))
   )
+  rateLimits.setAntigravityFetchTarget(resolveLocalAccountUsageTarget(store.getSettings()))
   rateLimits.setClaudeFetchTarget(getInitialClaudeRateLimitTarget(store.getSettings()))
   const syncAccountRuntimeTargets = createAccountRuntimeTargetSettingsSync(
     rateLimits,
@@ -120,6 +121,16 @@ export function createProviderAccountServices(
             error
           )
         })
+    }
+    if (updates.antigravityUsageEnabled === false) {
+      rateLimits.discardAntigravityUsage()
+    } else if (updates.antigravityUsageEnabled === true) {
+      void rateLimits.refreshAntigravity().catch((error: unknown) => {
+        console.warn(
+          '[rate-limits] Failed to refresh Antigravity usage after enabling usage meter:',
+          error
+        )
+      })
     }
     // Auto runtime selection remains live as provider settings change.
     void syncAccountRuntimeTargets(updates, settings).catch((error) =>
@@ -227,6 +238,10 @@ export function createProviderAccountServices(
     lastStatusBarItems = nextItems
     rateLimits.reconcileProviderUsage()
   })
+  // Opt-in only: stays off until the user accepts the risk disclaimer.
+  rateLimits.setAntigravityUsageEnabledResolver(
+    () => store.getSettings().antigravityUsageEnabled === true
+  )
   rateLimits.setNetworkProxySettingsResolver(() => store.getSettings())
   rateLimits.setInactiveClaudeAccountsResolver(() => {
     const settings = store.getSettings()

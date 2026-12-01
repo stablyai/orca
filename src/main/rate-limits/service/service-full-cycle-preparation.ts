@@ -1,5 +1,6 @@
 import { ZCODE_PLAN_SITE_BASE_URLS } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { RateLimitServiceFetchPolicy } from './service-fetch-policy'
+import { prepareAntigravityUsageFetch } from './service-antigravity-usage-fetch'
 import type { FetchAllCyclePrepared } from './full-cycle-prepared'
 import type { GatedUsageProvider } from './service-types'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
@@ -167,6 +168,11 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       reset = false
     ) =>
       skipped ? providerDisabledUsageSnapshot(p) : this.withFetchingStatus(reset ? null : prev, p)
+    const antigravityEnabled = this.isAntigravityUsageEnabled()
+    const antigravityGeneration = this.antigravityFetchGeneration
+    const antigravityFetchGated =
+      !antigravityEnabled ||
+      (!options?.force && this.shouldSkipAutomatedFetch('antigravity', previousState.antigravity))
     this.updateState({
       ...previousState,
       claude: this.claudeStateAtCycleStart(previousState.claude),
@@ -186,8 +192,21 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       kimi: this.withFetchingStatus(previousState.kimi, 'kimi'),
       minimax: startSlot(miniMaxDisabled, 'minimax', previousState.minimax, miniMaxConfigChanged),
       grok: startSlot(grokDisabled, 'grok', previousState.grok),
+      antigravity: !antigravityEnabled
+        ? null
+        : antigravityFetchGated
+          ? previousState.antigravity
+          : this.withFetchingStatus(previousState.antigravity, 'antigravity'),
       cursor: startSlot(cursorDisabled, 'cursor', previousState.cursor),
       zcode: startSlot(zcodeSkipped, 'zcode', previousState.zcode, zcodeConfigChanged)
+    })
+    const antigravityResultPromise = prepareAntigravityUsageFetch({
+      signal: this.antigravityUsageFetchSignal(signal),
+      enabled: antigravityEnabled,
+      gated: antigravityFetchGated,
+      previous: previousState.antigravity,
+      target: this.antigravityFetchTarget,
+      networkProxySettings: this.networkProxySettingsResolver?.()
     })
     const missingWslCodexHome =
       codexFetchGated || codexHomePath ? null : this.getMissingWslCodexHomeResult(codexTarget)
@@ -292,12 +311,16 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       zcodeConfigChanged,
       zcodeGeneration,
       zcodeSkipped,
+      antigravityGeneration,
+      antigravityEnabled,
+      antigravityFetchGated,
       claudeFetchGated,
       providerSignals,
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,
       cursorResultPromise,
-      zcodeResultPromise
+      zcodeResultPromise,
+      antigravityResultPromise
     }
   }
 }

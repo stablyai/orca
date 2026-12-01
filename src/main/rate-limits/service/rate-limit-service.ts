@@ -14,6 +14,7 @@ import {
   type ClaudeAuthPreparationResolver,
   type OpenCodeGoRateLimitConfig,
   type MiniMaxRateLimitConfig,
+  type AntigravityUsageEnabledResolver,
   type ClaudeOAuthUsageEnabledResolver,
   type MuseUsageEnabledResolver,
   type GatedUsageProvider,
@@ -23,6 +24,7 @@ import {
   type InactiveCodexAccountInfo
 } from './service-types'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
+import type { LocalAccountRuntimeTarget } from '../../../shared/agent-accounts/local-account-runtime'
 import {
   type ClaudeAccountSelectionTarget,
   normalizeClaudeAccountSelectionTarget
@@ -182,6 +184,25 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       }
     }
     return reEnabled
+  }
+
+  setAntigravityUsageEnabledResolver(resolver: AntigravityUsageEnabledResolver): void {
+    this.antigravityUsageEnabledResolver = resolver
+  }
+
+  setAntigravityFetchTarget(target: LocalAccountRuntimeTarget): void {
+    this.antigravityFetchTarget = target
+  }
+
+  discardAntigravityUsage(): void {
+    this.antigravityUsageAbortController.abort()
+    this.antigravityUsageAbortController = new AbortController()
+    this.antigravityFetchGeneration += 1
+    this.antigravityOnlyFetchQueued = false
+    this.activeFailureStreakByProvider.antigravity = 0
+    if (this.state.antigravity !== null) {
+      this.updateState({ ...this.state, antigravity: null })
+    }
   }
 
   setNetworkProxySettingsResolver(resolver: () => NetworkProxySettings): void {

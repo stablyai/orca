@@ -214,6 +214,9 @@ export function slackCloudFailure(failure: {
   return detail ? { ok: false, error, detail } : { ok: false, error }
 }
 
+// Older services can take one request to check the workspace and one to remove it.
+export const BOT_SLACK_REMOVE_TIMEOUT_MS = 45_000
+
 /** A bare 404 on `${slack}/connect`: a cloud from before Sign in with Slack. */
 export const BOT_SLACK_SIGN_IN_OFF = 'slack_sign_in_off'
 

@@ -59,12 +59,16 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       zcodeConfigChanged,
       zcodeGeneration,
       zcodeSkipped,
+      antigravityGeneration,
+      antigravityEnabled,
+      antigravityFetchGated,
       claudeFetchGated,
       providerSignals,
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,
       cursorResultPromise,
-      zcodeResultPromise
+      zcodeResultPromise,
+      antigravityResultPromise
     } = prepared
     if (signal.aborted) {
       return
@@ -258,8 +262,11 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
                 : this.applyStalePolicy(zcode, previousState.zcode)
     })
 
-    // Published separately so a slow Muse CLI never delays the sibling batch above.
-    const museSettled = await museResultPromise
+    // Published separately so slow CLI probes never delay the sibling batch above.
+    const [museSettled, antigravitySettled] = await Promise.all([
+      museResultPromise,
+      antigravityResultPromise
+    ])
     if (signal.aborted) {
       return
     }
@@ -268,6 +275,18 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const muse = settleSiblingProviderResult('muse', museSettled)
     if (shouldApplyMuse) {
       this.trackActiveFailureStreak('muse', muse)
+    }
+    const shouldApplyAntigravity =
+      antigravityEnabled &&
+      !antigravityFetchGated &&
+      antigravitySettled !== null &&
+      this.isAntigravityUsageEnabled() &&
+      antigravityGeneration === this.antigravityFetchGeneration
+    const antigravity = shouldApplyAntigravity
+      ? settleSiblingProviderResult('antigravity', antigravitySettled)
+      : null
+    if (antigravity) {
+      this.trackActiveFailureStreak('antigravity', antigravity)
     }
     this.lastCodexFullGate =
       !codexDisabled && latestCodexHome.skip
@@ -286,7 +305,14 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
           : providerDisabledUsageSnapshot('muse')
         : shouldApplyMuse
           ? this.applyStalePolicy(muse, museBeforeFetch)
-          : this.state.muse
+          : this.state.muse,
+      antigravity: !this.isAntigravityUsageEnabled()
+        ? null
+        : antigravity
+          ? hasKnownProvenanceChange(previousState.antigravity, antigravity)
+            ? antigravity
+            : this.applyStalePolicy(antigravity, previousState.antigravity)
+          : this.state.antigravity
     })
   }
 
