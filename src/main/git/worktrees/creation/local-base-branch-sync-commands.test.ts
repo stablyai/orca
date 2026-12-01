@@ -3,11 +3,29 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as SyncModule from '../../../../shared/worktree/base-refs/local-base-branch-sync'
 import {
   readLocalBaseBranchSyncStatus,
   syncLocalBaseBranch,
   undoLocalBaseBranchSyncOnHost
 } from './local-base-branch-sync-commands'
+
+// An Undo held at the Git call, so a test can act while it runs.
+const undoGate = vi.hoisted(() => ({
+  hold: undefined as Promise<void> | undefined,
+  entered: undefined as (() => void) | undefined
+}))
+vi.mock('../../../../shared/worktree/base-refs/local-base-branch-sync', async (importOriginal) => {
+  const actual = await importOriginal<typeof SyncModule>()
+  return {
+    ...actual,
+    undoLocalBaseBranchSync: async (...args: Parameters<typeof actual.undoLocalBaseBranchSync>) => {
+      undoGate.entered?.()
+      await undoGate.hold
+      return actual.undoLocalBaseBranchSync(...args)
+    }
+  }
+})
 
 // Real Git through the production runner: the stdin transaction, the post-admission recheck and the receipts.
 
@@ -24,6 +42,9 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+  undoGate.hold = undefined
+  undoGate.entered = undefined
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
@@ -175,5 +196,36 @@ describe('local base branch Sync on the host', () => {
     expect(first).toEqual({ status: 'synced', backupBranch: 'main-backup' })
     expect(repeat).toEqual(first)
     expect(git(repoPath, ['branch', '--list', 'main-backup*'])).toBe('main-backup')
+  })
+
+  it('never expires or evicts a receipt while its Undo runs', async () => {
+    const { repoPath, localOid, remoteOid } = await createRepo()
+    const request = { localBranch: 'main', localOid, remoteOid }
+    const id = 'op-ffffffffffffffff'
+    await syncLocalBaseBranch(operation(repoPath, id), request)
+    let release: () => void = () => {}
+    undoGate.hold = new Promise((resolve) => {
+      release = resolve
+    })
+    const entered = new Promise<void>((resolve) => {
+      undoGate.entered = resolve
+    })
+    const undoing = undoLocalBaseBranchSyncOnHost(operation(repoPath, id))
+    await entered
+
+    // Two hours on, and more settled operations than the table holds.
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2 * 60 * 60 * 1000)
+    for (let index = 0; index < 40; index += 1) {
+      await syncLocalBaseBranch(operation(join(repoPath, 'missing'), `op-fill-${index}`), request)
+    }
+
+    // Still the same operation: its id joins it instead of starting a second write.
+    expect(await syncLocalBaseBranch(operation(repoPath, id), request)).toEqual({
+      status: 'synced',
+      backupBranch: 'main-backup'
+    })
+    expect(git(repoPath, ['branch', '--list', 'main-backup*'])).toBe('main-backup')
+    release()
+    expect(await undoing).toEqual({ status: 'restored', backupBranch: 'main-backup' })
   })
 })

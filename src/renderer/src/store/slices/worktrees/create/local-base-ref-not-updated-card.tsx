@@ -232,8 +232,7 @@ export function backupLine(
       format={format}
       name={backupBranch}
       code
-      // Keeps `backup-2` after the "…": it tells the new branch apart from the synced one.
-      tailLength={Math.max(1, Array.from(backupBranch).length - Array.from(branch).length - 1)}
+      tailLength={backupTailLength(branch, backupBranch)}
     />
   )
 }
@@ -243,4 +242,53 @@ export function branchTitle(
   branch: string
 ): { title: React.ReactNode; titleText: string } {
   return { title: <TextAroundName format={format} name={branch} />, titleText: format(branch) }
+}
+
+/**
+ * Copy that leads with a code-styled name, e.g. "New branch main-backup has your 2 commits".
+ * The name keeps its full width up to 120px (shortening in the middle only past that); the words
+ * after it give way first, then the name down to "x…" plus its tail, then the words before it.
+ */
+export function NameLedLine({
+  format,
+  name,
+  tailLength
+}: {
+  format: (slot: string) => string
+  name: string
+  tailLength: number
+}): React.JSX.Element {
+  const parts = format(NAME_SLOT).split(NAME_SLOT)
+  if (parts.length !== 2) {
+    return <TruncatedLine text={format(name)} />
+  }
+  const [before, after] = parts
+  const chars = Array.from(name)
+  const split = chars.length > tailLength + 2
+  return (
+    <>
+      {before ? <span className="min-w-0 truncate whitespace-pre">{before}</span> : null}
+      <span
+        className="flex max-w-[120px] shrink-[100] whitespace-pre rounded bg-accent px-[3px] font-mono text-[12px] text-popover-foreground"
+        style={{ minWidth: `calc(${split ? tailLength + 2 : chars.length}ch + 6px)` }}
+      >
+        {split ? (
+          <>
+            <span className="min-w-0 truncate">{chars.slice(0, -tailLength).join('')}</span>
+            <span className="shrink-0">{chars.slice(-tailLength).join('')}</span>
+          </>
+        ) : (
+          <span className="min-w-0 truncate">{name}</span>
+        )}
+      </span>
+      {after ? (
+        <span className="min-w-0 shrink-[10000] truncate whitespace-pre">{after}</span>
+      ) : null}
+    </>
+  )
+}
+
+/** Keeps `backup-2` after the "…": it tells the new branch apart from the synced one. */
+export function backupTailLength(branch: string, backupBranch: string): number {
+  return Math.max(1, Array.from(backupBranch).length - Array.from(branch).length - 1)
 }

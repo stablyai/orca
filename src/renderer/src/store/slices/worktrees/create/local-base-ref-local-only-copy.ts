@@ -20,19 +20,15 @@ export function restoredTitle(branch: string): string {
 }
 
 export function syncFailedTitle(branch: string): string {
-  return translate(
-    'auto.store.slices.worktrees.localBaseRefSyncFailed',
-    "Couldn't sync {{value0}}",
-    {
-      value0: branch
-    }
-  )
+  return translate('auto.store.slices.worktrees.localBaseRefSyncFailed', '{{value0}} not synced', {
+    value0: branch
+  })
 }
 
 export function syncUncertainTitle(branch: string): string {
   return translate(
     'auto.store.slices.worktrees.localBaseRefSyncUncertainTitle',
-    "Couldn't confirm the {{value0}} sync",
+    '{{value0}} sync unconfirmed',
     { value0: branch }
   )
 }
@@ -40,7 +36,7 @@ export function syncUncertainTitle(branch: string): string {
 export function undoFailedTitle(branch: string): string {
   return translate(
     'auto.store.slices.worktrees.localBaseRefUndoFailed',
-    "Couldn't undo the {{value0}} sync",
+    '{{value0}} not restored',
     { value0: branch }
   )
 }
@@ -144,18 +140,35 @@ export function checkAgainLabel(checking: boolean): string {
     : translate('auto.store.slices.worktrees.localBaseRefCheckAgain', 'Check again')
 }
 
-/** "Your 2 commits moved to new branch {{backup}}", with the backup name left to the caller. */
+/** "New branch {{backup}} has your 2 commits", with the backup name left to the caller. */
 export function movedToBackupFormat(count: number): (slot: string) => string {
   return (slot) =>
     translate(
       'auto.store.slices.worktrees.localBaseRefSyncedMoved',
-      'Your {{count}} commits moved to new branch {{value0}}',
+      'New branch {{value0}} has your {{count}} commits',
       {
         count,
         value0: slot,
-        defaultValue_one: 'Your {{count}} commit moved to new branch {{value0}}'
+        defaultValue_one: 'New branch {{value0}} has your {{count}} commit'
       }
     )
+}
+
+export function undoUncertainTitle(branch: string): string {
+  return translate(
+    'auto.store.slices.worktrees.localBaseRefUndoUncertainTitle',
+    '{{value0}} restore unconfirmed',
+    { value0: branch }
+  )
+}
+
+/** "Your commits may be on {{backup}}", with the backup name left to the caller. */
+export function mayBeOnBackupFormat(slot: string): string {
+  return translate(
+    'auto.store.slices.worktrees.localBaseRefSyncUncertainNamed',
+    'Your commits may be on {{value0}}',
+    { value0: slot }
+  )
 }
 
 export function stayOnBackupFormat(slot: string): string {
@@ -177,21 +190,17 @@ export function matchesRemoteLine(branch: string, remoteBranch: string): string 
 export function checkedOutAfterLine(branch: string): string {
   return translate(
     'auto.store.slices.worktrees.localBaseRefSyncedCheckedOutAfter',
-    '{{value0}} was checked out as it synced. That checkout’s files were not changed.',
+    'Files in the open {{value0}} checkout weren’t changed.',
     { value0: branch }
   )
 }
 
 export function syncUncertainReason(branch: string, backupBranch: string | undefined): string {
   return backupBranch
-    ? translate(
-        'auto.store.slices.worktrees.localBaseRefSyncUncertainNamed',
-        'If it went through, your commits are on {{value0}}.',
-        { value0: backupBranch }
-      )
+    ? mayBeOnBackupFormat(backupBranch)
     : translate(
         'auto.store.slices.worktrees.localBaseRefSyncUncertain',
-        'If it went through, your commits are on a new branch starting with {{value0}}-backup.',
+        'Your commits may be on a new branch starting with {{value0}}-backup',
         { value0: branch }
       )
 }

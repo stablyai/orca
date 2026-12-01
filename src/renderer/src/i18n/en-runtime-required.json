@@ -1476,8 +1476,8 @@
           "localBaseRefLocalOnlyCommits_other": "{{count}} commits only on local {{value0}}.",
           "localBaseRefSyncTooltip_one": "Move {{count}} commit to a new branch, then match {{value0}}",
           "localBaseRefSyncTooltip_other": "Move {{count}} commits to a new branch, then match {{value0}}",
-          "localBaseRefSyncedMoved_one": "Your {{count}} commit moved to new branch {{value0}}",
-          "localBaseRefSyncedMoved_other": "Your {{count}} commits moved to new branch {{value0}}"
+          "localBaseRefSyncedMoved_one": "New branch {{value0}} has your {{count}} commit",
+          "localBaseRefSyncedMoved_other": "New branch {{value0}} has your {{count}} commits"
         }
       }
     }

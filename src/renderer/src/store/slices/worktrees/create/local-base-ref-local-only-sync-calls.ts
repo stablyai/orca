@@ -42,7 +42,7 @@ export async function settleLostSync(
     if (status.status === 'unknown') {
       break
     }
-    if (status.status !== 'running') {
+    if (status.status === 'synced' || status.status === 'failed' || status.status === 'uncertain') {
       return status
     }
   }

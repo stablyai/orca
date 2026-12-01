@@ -198,10 +198,7 @@ const MID_BRANCH = 'release/2026-q4-hotfixes'
 
 // Stands in for the host's Git: answers Sync with `result` (or never, to hold the Syncing state) and Undo with `undo`.
 const answerSync = (result?: unknown, undo?: unknown) => (): void => {
-  const api = window.api as unknown as {
-    runtime: { call: (args: { method: string }) => Promise<unknown> }
-  }
-  api.runtime.call = ({ method }) => {
+  window.api.runtime.call = ({ method }) => {
     const answer = method === 'git.undoLocalBaseBranchSync' ? undo : result
     return answer === undefined
       ? new Promise(() => {})

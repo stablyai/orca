@@ -106,8 +106,12 @@ export async function syncLocalBaseBranch(
   const git = localBaseBranchGit(options)
   if (receipts.has(scope.operationId)) {
     const owned = await ownedReceipt(git, scope).catch(() => undefined)
-    // A repeated id joins its operation and never writes again.
-    return owned ? await owned.settled : { status: 'failed', reason: 'not_eligible' }
+    if (!owned) {
+      return { status: 'failed', reason: 'not_eligible' }
+    }
+    // A repeated id joins its operation and never writes again; it gets the result as reconciled since.
+    const settled = await owned.settled
+    return owned.result ?? settled
   }
   const now = Date.now()
   pruneReceipts(now)
@@ -133,9 +137,14 @@ export async function syncLocalBaseBranch(
   let result: LocalBaseBranchSyncResult = { status: 'failed', reason: 'error' }
   try {
     if ((await commonDir) !== undefined) {
-      result = await runWithGitReadCacheInvalidation(() =>
-        syncLocalBaseBranchToRemote(git, scope.repoPath, request)
-      )
+      try {
+        result = await runWithGitReadCacheInvalidation(() =>
+          syncLocalBaseBranchToRemote(git, scope.repoPath, request)
+        )
+      } catch {
+        // Once the write could have started, a throw is not proof that nothing changed.
+        result = { status: 'uncertain' }
+      }
     }
     return result
   } finally {
@@ -193,7 +202,13 @@ export async function undoLocalBaseBranchSyncOnHost(
   const git = localBaseBranchGit(options)
   const receipt = await ownedReceipt(git, scope).catch(() => undefined)
   const result = receipt?.result
-  if (!receipt || receipt.undo !== 'unused' || result?.status !== 'synced') {
+  // Recheck with no await in between: the receipt may have expired or been replaced while ownership was read.
+  if (
+    !receipt ||
+    receipts.get(scope.operationId) !== receipt ||
+    receipt.undo !== 'unused' ||
+    result?.status !== 'synced'
+  ) {
     return { status: 'failed', reason: 'not_eligible' }
   }
   receipt.undo = 'running'
