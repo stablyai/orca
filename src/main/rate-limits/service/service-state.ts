@@ -14,10 +14,10 @@ import {
   type OpenCodeGoRateLimitConfig,
   type MiniMaxRateLimitConfig,
   type ClaudeOAuthUsageEnabledResolver,
-  type MuseUsageEnabledResolver,
   type ZcodePlanRateLimitConfig,
   DEFAULT_POLL_MS
 } from './service-types'
+import { ProviderUsageGate } from './provider-usage-gate'
 import type { NormalizedCodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
@@ -128,7 +128,7 @@ export abstract class RateLimitServiceState {
     | (() => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>)
     | null = null
   protected claudeOAuthUsageEnabledResolver: ClaudeOAuthUsageEnabledResolver | null = null
-  protected museUsageEnabledResolver: MuseUsageEnabledResolver | null = null
+  protected readonly providerUsageGate = new ProviderUsageGate()
   protected inactiveClaudeAccountsResolver: (() => InactiveClaudeAccount[]) | null = null
   protected inactiveCodexAccountsResolver: (() => InactiveCodexAccountInfo[]) | null = null
   protected networkProxySettingsResolver: (() => NetworkProxySettings) | null = null

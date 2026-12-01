@@ -72,7 +72,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     signal: AbortSignal
   ): Promise<ProviderRead> {
     // Why null: live statusline data belongs to the desktop's own fetch target, not this read's.
-    if (!this.isClaudeOAuthUsageEnabled()) {
+    if (!this.isProviderUsageEnabled('claude') || !this.isClaudeOAuthUsageEnabled()) {
       return { reading: null }
     }
     const [preparation, { fetchActiveClaudeRateLimits }] = await Promise.all([
@@ -93,6 +93,9 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     target: NormalizedCodexAccountSelectionTarget,
     signal: AbortSignal
   ): Promise<ProviderRead> {
+    if (!this.isProviderUsageEnabled('codex')) {
+      return { reading: null }
+    }
     // The deadline must cover the WSL probes, not just the fetch: raceDeadline rejects a hung one.
     const home = await raceDeadline(this.resolveCodexHome(target), signal)
     if (!home) {

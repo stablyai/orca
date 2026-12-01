@@ -1,5 +1,6 @@
 import { RateLimitServiceInactiveAccounts } from './service-inactive-accounts'
 import { hasUsageWindows } from './service-result-policy'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
   normalizeCodexAccountSelectionTarget,
   type CodexAccountSelectionTarget
@@ -56,6 +57,9 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     provider: 'claude' | 'codex',
     options: { notWithinMs?: number } = {}
   ): boolean {
+    if (!this.isProviderUsageEnabled(provider)) {
+      return false
+    }
     if (provider === 'claude' && !this.isClaudeOAuthUsageEnabled()) {
       return false
     }
@@ -93,6 +97,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
   }
 
   invalidateOpenCodeGoCredentialState(options: { apiKeyCleared?: boolean } = {}): void {
+    this.providerUsageGate.clearConfiguredOnlySkipped('opencode-go')
     this.opencodeFetchGeneration += 1
     // Store/env keys survive cookie changes; only clearing the saved override hides its presence.
     if (options.apiKeyCleared) {
@@ -101,7 +106,9 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     // Invalidate visible and in-flight usage when credentials change.
     this.updateState({
       ...this.state,
-      opencodeGo: this.withFetchingStatus(null, 'opencode-go')
+      opencodeGo: this.isProviderUsageEnabled('opencode-go')
+        ? this.withFetchingStatus(null, 'opencode-go')
+        : providerDisabledUsageSnapshot('opencode-go')
     })
   }
 
@@ -110,16 +117,21 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     // Clear before an old-cookie fetch can return.
     this.updateState({
       ...this.state,
-      minimax: this.withFetchingStatus(null, 'minimax')
+      minimax: this.isProviderUsageEnabled('minimax')
+        ? this.withFetchingStatus(null, 'minimax')
+        : providerDisabledUsageSnapshot('minimax')
     })
   }
 
   invalidateZcodeCredentialState(): void {
+    this.providerUsageGate.clearConfiguredOnlySkipped('zcode')
     this.zcodeFetchGeneration += 1
     // Clear before an old-key fetch can return.
     this.updateState({
       ...this.state,
-      zcode: this.withFetchingStatus(null, 'zcode')
+      zcode: this.isProviderUsageEnabled('zcode')
+        ? this.withFetchingStatus(null, 'zcode')
+        : providerDisabledUsageSnapshot('zcode')
     })
   }
 
@@ -142,6 +154,13 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.activeFailureStreakByProvider.codex = 0
     this.inactiveCodexAccountsGeneration += 1
     this.pruneInactiveCodexState()
+    if (!this.isProviderUsageEnabled('codex')) {
+      this.updateState({
+        ...this.state,
+        codex: providerDisabledUsageSnapshot('codex')
+      })
+      return this.getState()
+    }
     // Preserve inactive debounce: probing every live credential home on each switch risks rotating tokens.
     // Clear active usage immediately so outgoing figures cannot appear under the new account.
     this.updateState({
@@ -158,6 +177,13 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.codexFetchTarget = nextTarget
     this.codexFetchGeneration += 1
     this.activeFailureStreakByProvider.codex = 0
+    if (!this.isProviderUsageEnabled('codex')) {
+      this.updateState({
+        ...this.state,
+        codex: providerDisabledUsageSnapshot('codex')
+      })
+      return this.getState()
+    }
     this.updateState({
       ...this.state,
       codex: this.withFetchingStatus(targetChanged ? null : this.state.codex, 'codex')
@@ -229,6 +255,13 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.liveClaudeUsage = null
     this.usageReadingAccounts.claude = undefined
     this.lastInactiveClaudeFetchAt = 0
+    if (!this.isProviderUsageEnabled('claude')) {
+      this.updateState({
+        ...this.state,
+        claude: providerDisabledUsageSnapshot('claude')
+      })
+      return this.getState()
+    }
     this.updateState({
       ...this.state,
       claude: this.withFetchingStatus(null, 'claude')
@@ -249,6 +282,13 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
       this.lastClaudeAuthSnapshot = null
       this.liveClaudeUsage = null
       this.usageReadingAccounts.claude = undefined
+    }
+    if (!this.isProviderUsageEnabled('claude')) {
+      this.updateState({
+        ...this.state,
+        claude: providerDisabledUsageSnapshot('claude')
+      })
+      return this.getState()
     }
     this.updateState({
       ...this.state,

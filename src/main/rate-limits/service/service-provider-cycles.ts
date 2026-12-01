@@ -1,4 +1,5 @@
 import { RateLimitServiceFullCycleApplication } from './service-full-cycle-application'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFullCycleApplication {
@@ -6,6 +7,11 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     if (signal.aborted) {
       return
     }
+    if (!this.isProviderUsageEnabled('codex')) {
+      this.updateState({ ...this.state, codex: providerDisabledUsageSnapshot('codex') })
+      return
+    }
+    const codexProviderSignal = this.providerUsageAbortSignal('codex')
     const codexTarget = this.codexFetchTarget
     const codexGeneration = this.codexFetchGeneration
     const codexHome = await this.resolveCodexHome(codexTarget)
@@ -17,6 +23,9 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       ) {
         this.updateState({ ...this.state, codex: null })
       }
+      return
+    }
+    if (codexProviderSignal.aborted || !this.isProviderUsageEnabled('codex')) {
       return
     }
     const codexHomePath = codexHome.homePath
@@ -39,7 +48,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
               codexHomePath,
               readingAccount: codexHome.readingAccount,
               networkProxySettings: this.networkProxySettingsResolver?.(),
-              signal
+              signal: this.providerUsageFetchSignal('codex', signal)
             })
           )
     ).catch((err): ProviderRateLimits => ({
@@ -51,11 +60,14 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       status: 'error'
     }))
 
-    if (signal.aborted) {
+    if (signal.aborted || codexProviderSignal.aborted || !this.isProviderUsageEnabled('codex')) {
       return
     }
 
     const latestCodexHome = await this.resolveCodexHome(codexTarget)
+    if (signal.aborted || codexProviderSignal.aborted || !this.isProviderUsageEnabled('codex')) {
+      return
+    }
     if (latestCodexHome.skip && codexGeneration === this.codexFetchGeneration) {
       this.updateState({
         ...this.state,
@@ -85,6 +97,11 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     if (signal.aborted) {
       return
     }
+    if (!this.isProviderUsageEnabled('claude')) {
+      this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })
+      return
+    }
+    const claudeProviderSignal = this.providerUsageAbortSignal('claude')
     // Why: automated checks must honor the endpoint's Retry-After even when live display is available.
     if (!options?.force && this.shouldSkipAutomatedFetch('claude', this.state.claude)) {
       return
@@ -94,7 +111,12 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     // Why: capture before the resolver await so an account switch during it invalidates both the snapshot and the state apply.
     const claudeGeneration = this.claudeFetchGeneration
     const claudeAuthPreparation = await this.claudeAuthPreparationResolver?.(claudeTarget)
-    if (signal.aborted || claudeGeneration !== this.claudeFetchGeneration) {
+    if (
+      signal.aborted ||
+      claudeProviderSignal.aborted ||
+      !this.isProviderUsageEnabled('claude') ||
+      claudeGeneration !== this.claudeFetchGeneration
+    ) {
       return
     }
     this.rememberClaudeAuthSnapshot(claudeAuthPreparation, claudeGeneration, claudeTarget)
@@ -130,12 +152,12 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
         status: 'error'
       }))
 
-    if (signal.aborted) {
+    if (signal.aborted || claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude')) {
       return
     }
 
     const latestClaudeAuthPreparation = await this.claudeAuthPreparationResolver?.(claudeTarget)
-    if (signal.aborted) {
+    if (signal.aborted || claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude')) {
       return
     }
     const latestClaudeProvenance = latestClaudeAuthPreparation?.provenance ?? 'system'
@@ -157,15 +179,25 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     })
   }
 
-  protected async runFetchGrokOnlyCycle(signal: AbortSignal): Promise<void> {
+  protected async runFetchGrokOnlyCycle(
+    signal: AbortSignal,
+    options?: { force?: boolean }
+  ): Promise<void> {
     if (signal.aborted) {
       return
     }
+    if (!options?.force && !this.isProviderUsageEnabled('grok')) {
+      return
+    }
+    const grokProviderSignal = this.providerUsageAbortSignal('grok')
     const [{ readGrokAuthSession }, { fetchGrokRateLimits }] = await Promise.all([
       import('../providers/grok/grok-auth'),
       import('../providers/grok/grok-fetcher')
     ])
-    if (signal.aborted) {
+    if (
+      signal.aborted ||
+      (!options?.force && (grokProviderSignal.aborted || !this.isProviderUsageEnabled('grok')))
+    ) {
       return
     }
     const previousState = this.state
@@ -178,7 +210,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     })
 
     const grok = await fetchGrokRateLimits({
-      signal,
+      signal: options?.force ? signal : this.providerUsageFetchSignal('grok', signal),
       authReadResult: grokAuthReadResult
     }).catch((err): ProviderRateLimits => ({
       provider: 'grok',
@@ -189,7 +221,10 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       status: 'error'
     }))
 
-    if (signal.aborted) {
+    if (
+      signal.aborted ||
+      (!options?.force && (grokProviderSignal.aborted || !this.isProviderUsageEnabled('grok')))
+    ) {
       return
     }
 

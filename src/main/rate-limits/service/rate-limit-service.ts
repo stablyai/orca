@@ -16,9 +16,13 @@ import {
   type MiniMaxRateLimitConfig,
   type ClaudeOAuthUsageEnabledResolver,
   type MuseUsageEnabledResolver,
+  type GatedUsageProvider,
+  type InternalRateLimitState,
+  type ProviderUsagePolicyResolver,
   type ZcodePlanRateLimitConfig,
   type InactiveCodexAccountInfo
 } from './service-types'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
   type ClaudeAccountSelectionTarget,
   normalizeClaudeAccountSelectionTarget
@@ -103,7 +107,67 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   setMuseUsageEnabledResolver(resolver: MuseUsageEnabledResolver): void {
-    this.museUsageEnabledResolver = resolver
+    this.providerUsageGate.setMuseUsageEnabledResolver(resolver)
+  }
+
+  setProviderUsagePolicyResolver(resolver: ProviderUsagePolicyResolver): void {
+    this.providerUsageGate.setProviderUsagePolicyResolver(resolver)
+    this.reconcileProviderUsage()
+  }
+
+  reconcileProviderUsage(options: { triggerRefresh?: boolean } = {}): void {
+    const slots: readonly (readonly [GatedUsageProvider, keyof InternalRateLimitState])[] = [
+      ['claude', 'claude'],
+      ['codex', 'codex'],
+      ['opencode-go', 'opencodeGo'],
+      ['minimax', 'minimax'],
+      ['grok', 'grok'],
+      ['cursor', 'cursor'],
+      ['zcode', 'zcode'],
+      ['muse', 'muse']
+    ]
+    const nextState: InternalRateLimitState = { ...this.state }
+    let stateChanged = false
+    let reEnabled = false
+
+    for (const [provider, slot] of slots) {
+      const policy = this.getProviderUsagePolicy(provider)
+      const disabledSnapshot = providerDisabledUsageSnapshot(provider)
+      if (policy === 'disabled') {
+        if (provider === 'opencode-go' || provider === 'zcode') {
+          this.providerUsageGate.clearConfiguredOnlySkipped(provider)
+        }
+        if (this.state[slot] !== disabledSnapshot) {
+          this.abortProviderUsage(provider)
+          this.activeFailureStreakByProvider[provider] = 0
+          nextState[slot] = disabledSnapshot
+          stateChanged = true
+        }
+        continue
+      }
+      if (policy === 'enabled' && (provider === 'opencode-go' || provider === 'zcode')) {
+        this.providerUsageGate.clearConfiguredOnlySkipped(provider)
+      }
+      if (
+        policy === 'configured-only' &&
+        (provider === 'opencode-go' || provider === 'zcode') &&
+        this.providerUsageGate.isConfiguredOnlySkipped(provider)
+      ) {
+        continue
+      }
+      if (this.state[slot] === disabledSnapshot) {
+        nextState[slot] = null
+        stateChanged = true
+        reEnabled = true
+      }
+    }
+
+    if (stateChanged) {
+      this.updateState(nextState)
+    }
+    if (options.triggerRefresh !== false && reEnabled && this.shouldBackgroundPoll()) {
+      void this.refreshIfWatched()
+    }
   }
 
   setNetworkProxySettingsResolver(resolver: () => NetworkProxySettings): void {
@@ -153,12 +217,20 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   /** Counts a paired client's usage stream so polls run without a focused window; returns its release. */
   addUsageViewer(): () => void {
+    const hadViewer = this.usageViewers > 0
     this.usageViewers += 1
+    if (!hadViewer) {
+      // Clear disabled snapshots so the subscriber's refreshIfStale can fetch immediately without racing.
+      this.reconcileProviderUsage({ triggerRefresh: false })
+    }
     let released = false
     return () => {
       if (!released) {
         released = true
         this.usageViewers -= 1
+        if (this.usageViewers === 0) {
+          this.reconcileProviderUsage()
+        }
       }
     }
   }
@@ -171,7 +243,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     } else {
       this.scheduleDeferredStartupRefresh()
       // Passive terminal usage needs account attribution even without a usage viewer.
-      if (!this.isClaudeOAuthUsageEnabled()) {
+      if (this.isProviderUsageEnabled('claude') && !this.isClaudeOAuthUsageEnabled()) {
         void this.fetchClaudeOnly({ force: true })
       }
     }

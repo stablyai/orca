@@ -1,0 +1,466 @@
+import { EventEmitter } from 'node:events'
+import type { BrowserWindow } from 'electron'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type {
+  ProviderRateLimits,
+  RateLimitState
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { DEFAULT_STATUS_BAR_ITEMS } from '../../../shared/status-bar/status-bar-defaults'
+import type { StatusBarItem } from '../../../shared/ui-chrome/ui-chrome-types'
+import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import { resolveProviderUsagePolicy } from '../../providers/accounts/provider-usage-policy'
+import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-usage-fetch'
+import { fetchInactiveClaudeAccountUsage } from '../providers/claude/claude-managed-account-usage'
+import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
+import { fetchCursorRateLimits } from '../providers/cursor/cursor-fetcher'
+import { readCursorAuthSession } from '../providers/cursor/cursor-auth'
+import { fetchGrokRateLimits } from '../providers/grok/grok-fetcher'
+import { readGrokAuthSession } from '../providers/grok/grok-auth'
+import { fetchKimiRateLimits } from '../providers/kimi/kimi-fetcher'
+import { fetchMiniMaxRateLimits } from '../providers/minimax/minimax-fetcher'
+import { fetchMuseRateLimits } from '../providers/muse/muse-usage-fetcher'
+import { fetchOpenCodeGoUsage } from '../providers/opencode-go/opencode-go-usage-source-selection'
+import { fetchZcodeRateLimits } from '../providers/zcode/zcode-usage-fetcher'
+import { RateLimitService } from './rate-limit-service'
+
+const { okReading } = vi.hoisted(() => ({
+  okReading: (provider: ProviderRateLimits['provider'], usedPercent = 25): ProviderRateLimits => ({
+    provider,
+    session: { usedPercent, windowMinutes: 300, resetsAt: null, resetDescription: null },
+    weekly: null,
+    updatedAt: Date.now(),
+    error: null,
+    status: 'ok'
+  })
+}))
+
+vi.mock('../providers/claude/claude-active-usage-fetch', () => ({
+  fetchActiveClaudeRateLimits: vi.fn()
+}))
+vi.mock('../providers/claude/claude-managed-account-usage', () => ({
+  fetchInactiveClaudeAccountUsage: vi.fn()
+}))
+vi.mock('../providers/codex/codex-fetcher', () => ({
+  fetchCodexRateLimits: vi.fn()
+}))
+vi.mock('../providers/opencode-go/opencode-go-usage-source-selection', () => ({
+  fetchOpenCodeGoUsage: vi.fn()
+}))
+vi.mock('../providers/kimi/kimi-fetcher', () => ({
+  fetchKimiRateLimits: vi.fn()
+}))
+vi.mock('../providers/minimax/minimax-fetcher', () => ({
+  fetchMiniMaxRateLimits: vi.fn()
+}))
+vi.mock('../providers/grok/grok-fetcher', () => ({
+  fetchGrokRateLimits: vi.fn()
+}))
+vi.mock('../providers/grok/grok-auth', () => ({
+  readGrokAuthSession: vi.fn(() => ({ status: 'missing' as const }))
+}))
+vi.mock('../providers/cursor/cursor-fetcher', () => ({
+  fetchCursorRateLimits: vi.fn()
+}))
+vi.mock('../providers/cursor/cursor-auth', () => ({
+  readCursorAuthSession: vi.fn(async () => ({ status: 'missing' as const }))
+}))
+vi.mock('../providers/zcode/zcode-usage-fetcher', () => ({
+  fetchZcodeRateLimits: vi.fn()
+}))
+vi.mock('../providers/muse/muse-usage-fetcher', () => ({
+  fetchMuseRateLimits: vi.fn()
+}))
+vi.mock('../../minimax/minimax-cookie-store', () => ({
+  hasMiniMaxSessionCookie: async () => false
+}))
+vi.mock('../../minimax/minimax-api-key-store', () => ({
+  hasMiniMaxApiKey: async () => false
+}))
+vi.mock('../../zcode/zcode-plan-api-key-store', () => ({
+  hasZcodePlanApiKey: async () => false
+}))
+
+const START_MS = Date.parse('2026-11-30T12:00:00Z')
+
+function createMockWindow(focused = true) {
+  let isFocused = focused
+  const emitter = new EventEmitter()
+  const win = Object.assign(emitter, {
+    isDestroyed: () => false,
+    isVisible: () => true,
+    isMinimized: () => false,
+    isFocused: () => isFocused,
+    webContents: { send: vi.fn() },
+    setFocused: (next: boolean) => {
+      isFocused = next
+    }
+  })
+  return win
+}
+
+type PolicyHarnessState = {
+  disabledTuiAgents: TuiAgent[]
+  statusBarVisible?: boolean
+  statusBarItems?: StatusBarItem[]
+  claudeManagedAccounts?: { id: string }[]
+  codexManagedAccounts?: { id: string }[]
+}
+
+function wirePolicy(service: RateLimitService, state: PolicyHarnessState) {
+  service.setProviderUsagePolicyResolver((provider, context) =>
+    resolveProviderUsagePolicy(
+      provider,
+      {
+        disabledTuiAgents: state.disabledTuiAgents,
+        claudeManagedAccounts: state.claudeManagedAccounts ?? [],
+        codexManagedAccounts: state.codexManagedAccounts ?? []
+      },
+      {
+        statusBarVisible: state.statusBarVisible ?? true,
+        statusBarItems: state.statusBarItems ?? DEFAULT_STATUS_BAR_ITEMS
+      },
+      context
+    )
+  )
+}
+
+describe('RateLimitService disabled and hidden provider usage gating', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(START_MS)
+    vi.mocked(fetchActiveClaudeRateLimits)
+      .mockReset()
+      .mockImplementation(async () => okReading('claude', 11))
+    vi.mocked(fetchInactiveClaudeAccountUsage)
+      .mockReset()
+      .mockImplementation(async () => okReading('claude', 12))
+    vi.mocked(fetchCodexRateLimits)
+      .mockReset()
+      .mockImplementation(async () => okReading('codex', 22))
+    vi.mocked(fetchOpenCodeGoUsage)
+      .mockReset()
+      .mockImplementation(async () => okReading('opencode-go', 33))
+    vi.mocked(fetchKimiRateLimits)
+      .mockReset()
+      .mockImplementation(async () => okReading('kimi', 44))
+    vi.mocked(fetchMiniMaxRateLimits)
+      .mockReset()
+      .mockImplementation(async () => okReading('minimax', 55))
+    vi.mocked(fetchGrokRateLimits)
+      .mockReset()
+      .mockImplementation(async () => okReading('grok', 66))
+    vi.mocked(readGrokAuthSession).mockReset().mockReturnValue({ status: 'missing' })
+    vi.mocked(fetchCursorRateLimits)
+      .mockReset()
+      .mockImplementation(async () => okReading('cursor', 77))
+    vi.mocked(readCursorAuthSession).mockReset().mockResolvedValue({ status: 'missing' })
+    vi.mocked(fetchZcodeRateLimits)
+      .mockReset()
+      .mockImplementation(async () => okReading('zcode', 88))
+    vi.mocked(fetchMuseRateLimits)
+      .mockReset()
+      .mockImplementation(async () => okReading('muse', 99))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('skips fetches and credential probes for all 8 disabled or hidden providers across refresh, focus, and targeted reads', async () => {
+    const service = new RateLimitService()
+    const claudeAuth = vi.fn(async () => ({
+      envPatch: {},
+      provenance: 'system',
+      configDir: '/claude'
+    }))
+    const codexHome = vi.fn(async () => ({ kind: 'ready' as const, codexHomePath: '/codex' }))
+    const openCodeConfig = vi.fn(() => ({ sessionCookie: '', workspaceIdOverride: '' }))
+    const miniMaxConfig = vi.fn(async () => ({
+      sessionCookie: '',
+      groupId: '',
+      models: 'general',
+      endpoint: 'overseas' as const,
+      apiKey: ''
+    }))
+    const zcodeConfig = vi.fn(async () => ({ site: 'zai' as const, apiKey: '' }))
+
+    service.setClaudeAuthPreparationResolver(claudeAuth)
+    service.setCodexHomePathResolver(codexHome)
+    service.setOpenCodeGoConfigResolver(openCodeConfig, async () => '')
+    service.setMiniMaxConfigResolver(miniMaxConfig)
+    service.setZcodePlanConfigResolver(zcodeConfig)
+    service.setInactiveClaudeAccountsResolver(() => [{ id: 'claude-2' }])
+    service.setInactiveCodexAccountsResolver(() => [
+      { id: 'codex-2', resolveHome: () => ({ kind: 'ready', managedHomePath: '/codex-2' }) }
+    ])
+
+    wirePolicy(service, {
+      disabledTuiAgents: [
+        'claude',
+        'codex',
+        'grok',
+        'cursor',
+        'opencode',
+        'opencode2',
+        'zcode',
+        'muse'
+      ],
+      statusBarVisible: false
+    })
+    // Ignore the constructor's initial Grok auth check before the usage policy is attached.
+    vi.mocked(readGrokAuthSession).mockClear()
+
+    const win = createMockWindow(true)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements the BrowserWindow surface attach() uses.
+    service.attach(win as unknown as BrowserWindow)
+
+    try {
+      const state: RateLimitState = await service.refresh()
+      expect(state.claude?.status).toBe('unavailable')
+      expect(state.codex?.status).toBe('unavailable')
+      expect(state.grok?.status).toBe('unavailable')
+      expect(state.cursor?.status).toBe('unavailable')
+      expect(state.opencodeGo?.status).toBe('unavailable')
+      expect(state.zcode?.status).toBe('unavailable')
+      expect(state.muse?.status).toBe('unavailable')
+      expect(state.minimax?.status).toBe('unavailable')
+      // Kimi is owned separately by PR 45974 and stays untouched here.
+      expect(state.kimi?.status).toBe('ok')
+
+      expect(claudeAuth).not.toHaveBeenCalled()
+      expect(codexHome).not.toHaveBeenCalled()
+      expect(openCodeConfig).not.toHaveBeenCalled()
+      expect(miniMaxConfig).not.toHaveBeenCalled()
+      expect(zcodeConfig).not.toHaveBeenCalled()
+      expect(readGrokAuthSession).not.toHaveBeenCalled()
+      expect(readCursorAuthSession).not.toHaveBeenCalled()
+      expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
+      expect(fetchCodexRateLimits).not.toHaveBeenCalled()
+      expect(fetchOpenCodeGoUsage).not.toHaveBeenCalled()
+      expect(fetchMiniMaxRateLimits).not.toHaveBeenCalled()
+      expect(fetchGrokRateLimits).not.toHaveBeenCalled()
+      expect(fetchCursorRateLimits).not.toHaveBeenCalled()
+      expect(fetchZcodeRateLimits).not.toHaveBeenCalled()
+      expect(fetchMuseRateLimits).not.toHaveBeenCalled()
+
+      // Secondary paths must also skip disabled Claude/Codex without probing credentials.
+      expect(service.requestUsageReading('claude')).toBe(false)
+      expect(service.requestUsageReading('codex')).toBe(false)
+      await service.fetchInactiveClaudeAccountsOnOpen()
+      await service.fetchInactiveCodexAccountsOnOpen()
+      expect(fetchInactiveClaudeAccountUsage).not.toHaveBeenCalled()
+      expect(
+        await service.readUsageForRuntimeTarget(
+          { runtime: 'host', wslDistro: null },
+          ['claude', 'codex'],
+          () => ({
+            claude: null,
+            codex: null
+          })
+        )
+      ).toEqual({
+        claude: { accountId: null, reading: null },
+        codex: { accountId: null, reading: null }
+      })
+
+      // Window focus while Kimi is fresh must not re-run a cycle for disabled providers.
+      vi.mocked(fetchKimiRateLimits).mockClear()
+      win.emit('focus')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fetchKimiRateLimits).not.toHaveBeenCalled()
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('preserves separately configured ZCode and OpenCode Go usage while visible and skips unconfigured CLI fallback', async () => {
+    const service = new RateLimitService()
+    const policyState: PolicyHarnessState = {
+      disabledTuiAgents: ['opencode', 'opencode2', 'zcode'],
+      statusBarVisible: true,
+      statusBarItems: [...DEFAULT_STATUS_BAR_ITEMS]
+    }
+    let opencodeCookie = ''
+    let zcodeApiKey = ''
+    const openCodeConfig = vi.fn(() => ({
+      sessionCookie: opencodeCookie,
+      workspaceIdOverride: ''
+    }))
+    const zcodeConfig = vi.fn(async () => ({ site: 'zai' as const, apiKey: zcodeApiKey }))
+
+    service.setOpenCodeGoConfigResolver(openCodeConfig, async () => '')
+    service.setZcodePlanConfigResolver(zcodeConfig)
+    wirePolicy(service, policyState)
+
+    try {
+      // Without saved credentials, disabled agents skip CLI fallback and do not re-probe on repeated focus.
+      const unconfigured = await service.refresh()
+      expect(unconfigured.opencodeGo?.status).toBe('unavailable')
+      expect(unconfigured.zcode?.status).toBe('unavailable')
+      expect(fetchOpenCodeGoUsage).not.toHaveBeenCalled()
+      expect(fetchZcodeRateLimits).not.toHaveBeenCalled()
+
+      openCodeConfig.mockClear()
+      zcodeConfig.mockClear()
+      await service.refreshIfStale()
+      expect(openCodeConfig).not.toHaveBeenCalled()
+      expect(zcodeConfig).not.toHaveBeenCalled()
+
+      // Saving separately configured credentials resumes usage while the status bar shows them.
+      opencodeCookie = 'session=abc'
+      zcodeApiKey = 'plan-key-123'
+      service.invalidateOpenCodeGoCredentialState()
+      service.invalidateZcodeCredentialState()
+      const configured = await service.refresh()
+      expect(configured.opencodeGo?.session?.usedPercent).toBe(33)
+      expect(configured.zcode?.session?.usedPercent).toBe(88)
+      expect(fetchOpenCodeGoUsage).toHaveBeenCalledTimes(1)
+      expect(fetchZcodeRateLimits).toHaveBeenCalledTimes(1)
+
+      // Hiding the status bar with no paired viewer stops both providers again.
+      policyState.statusBarVisible = false
+      service.reconcileProviderUsage()
+      vi.mocked(fetchOpenCodeGoUsage).mockClear()
+      vi.mocked(fetchZcodeRateLimits).mockClear()
+      const hidden = await service.refresh()
+      expect(hidden.opencodeGo?.status).toBe('unavailable')
+      expect(hidden.zcode?.status).toBe('unavailable')
+      expect(fetchOpenCodeGoUsage).not.toHaveBeenCalled()
+      expect(fetchZcodeRateLimits).not.toHaveBeenCalled()
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('preserves MiniMax and managed Claude/Codex accounts for paired viewers and stops on disconnect', async () => {
+    const service = new RateLimitService()
+    const policyState: PolicyHarnessState = {
+      disabledTuiAgents: ['claude', 'codex'],
+      statusBarVisible: false,
+      claudeManagedAccounts: [{ id: 'claude-1' }],
+      codexManagedAccounts: [{ id: 'codex-1' }]
+    }
+    wirePolicy(service, policyState)
+
+    try {
+      // No desktop status bar and no paired viewer: none of the three fetch.
+      const unwatched = await service.refresh()
+      expect(unwatched.claude?.status).toBe('unavailable')
+      expect(unwatched.codex?.status).toBe('unavailable')
+      expect(unwatched.minimax?.status).toBe('unavailable')
+      expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
+      expect(fetchCodexRateLimits).not.toHaveBeenCalled()
+      expect(fetchMiniMaxRateLimits).not.toHaveBeenCalled()
+
+      // A paired viewer shows separately configured accounts and MiniMax.
+      const releaseViewer = service.addUsageViewer()
+      try {
+        const watched = await service.refreshIfStale()
+        expect(watched.claude?.session?.usedPercent).toBe(11)
+        expect(watched.codex?.session?.usedPercent).toBe(22)
+        expect(watched.minimax?.session?.usedPercent).toBe(55)
+      } finally {
+        releaseViewer()
+      }
+
+      // Disconnecting the paired viewer settles them back to unavailable and stops further fetches.
+      vi.mocked(fetchActiveClaudeRateLimits).mockClear()
+      vi.mocked(fetchCodexRateLimits).mockClear()
+      vi.mocked(fetchMiniMaxRateLimits).mockClear()
+      const afterDisconnect = await service.refresh()
+      expect(afterDisconnect.claude?.status).toBe('unavailable')
+      expect(afterDisconnect.codex?.status).toBe('unavailable')
+      expect(afterDisconnect.minimax?.status).toBe('unavailable')
+      expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
+      expect(fetchCodexRateLimits).not.toHaveBeenCalled()
+      expect(fetchMiniMaxRateLimits).not.toHaveBeenCalled()
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('keeps explicit refreshGrok working when Grok is disabled and aborts mid-flight requests on disable without cancelling siblings', async () => {
+    const service = new RateLimitService()
+    const policyState: PolicyHarnessState = {
+      disabledTuiAgents: ['grok'],
+      statusBarVisible: true,
+      statusBarItems: [...DEFAULT_STATUS_BAR_ITEMS]
+    }
+    wirePolicy(service, policyState)
+
+    try {
+      // Explicit Grok refresh from Settings > Accounts still works.
+      const explicit = await service.refreshGrok()
+      expect(explicit.grok?.session?.usedPercent).toBe(66)
+      expect(fetchGrokRateLimits).toHaveBeenCalledTimes(1)
+
+      // Mid-flight MiniMax hide aborts only MiniMax, drops its late result, and lets Codex finish.
+      const started = Promise.withResolvers<AbortSignal | undefined>()
+      const lateMiniMax = Promise.withResolvers<ProviderRateLimits>()
+      vi.mocked(fetchMiniMaxRateLimits).mockImplementationOnce((options) => {
+        started.resolve(options.signal)
+        return lateMiniMax.promise
+      })
+      const pending = service.refresh()
+      const miniMaxSignal = await started.promise
+      policyState.statusBarItems = DEFAULT_STATUS_BAR_ITEMS.filter((item) => item !== 'minimax')
+      service.reconcileProviderUsage()
+      expect(miniMaxSignal?.aborted).toBe(true)
+
+      lateMiniMax.resolve(okReading('minimax', 91))
+      const settled = await pending
+      expect(settled.minimax?.status).toBe('unavailable')
+      expect(settled.codex?.session?.usedPercent).toBe(22)
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('aborts inactive Codex probes on disable and skips fetchers disabled during preparation', async () => {
+    const service = new RateLimitService()
+    const policyState: PolicyHarnessState = {
+      disabledTuiAgents: [],
+      statusBarVisible: true,
+      statusBarItems: [...DEFAULT_STATUS_BAR_ITEMS]
+    }
+    const authGate = Promise.withResolvers<{
+      envPatch: Record<string, string>
+      provenance: string
+      configDir: string
+    }>()
+    service.setClaudeAuthPreparationResolver(() => authGate.promise)
+    wirePolicy(service, policyState)
+
+    try {
+      // Disable Claude while auth preparation is still awaiting: fetcher must never start.
+      const pendingRefresh = service.refresh()
+      await vi.advanceTimersByTimeAsync(0)
+      policyState.disabledTuiAgents = ['claude']
+      service.reconcileProviderUsage()
+      authGate.resolve({ envPatch: {}, provenance: 'system', configDir: '/claude' })
+      const refreshed = await pendingRefresh
+      expect(refreshed.claude?.status).toBe('unavailable')
+      expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
+
+      // Disabling Codex mid-flight during inactive account preview aborts its signal.
+      const inactiveStarted = Promise.withResolvers<AbortSignal | undefined>()
+      const inactiveHold = Promise.withResolvers<ProviderRateLimits>()
+      vi.mocked(fetchCodexRateLimits).mockImplementationOnce((options) => {
+        inactiveStarted.resolve(options?.signal)
+        return inactiveHold.promise
+      })
+      service.setInactiveCodexAccountsResolver(() => [
+        { id: 'codex-2', resolveHome: () => ({ kind: 'ready', managedHomePath: '/codex-2' }) }
+      ])
+      const pendingInactive = service.fetchInactiveCodexAccountsOnOpen()
+      const inactiveSignal = await inactiveStarted.promise
+      policyState.disabledTuiAgents = ['claude', 'codex']
+      service.reconcileProviderUsage()
+      expect(inactiveSignal?.aborted).toBe(true)
+      inactiveHold.resolve(okReading('codex', 40))
+      await pendingInactive
+    } finally {
+      service.stop()
+    }
+  })
+})
