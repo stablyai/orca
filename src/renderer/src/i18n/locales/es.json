@@ -5204,7 +5204,6 @@
             "searchProvider": "Buscar con {{value0}}"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "Comando",
             "20bbd75896": "Sin comandos",
             "196593b6a9": "Quitar {{value0}}",
             "15529ede69": "Editar {{value0}}",
@@ -5216,7 +5215,13 @@
             "53b17a4b1b": "No se pudo copiar",
             "a9a564b7e7": "Copiar {{value0}}",
             "69a1441a21": "Nada que copiar",
-            "192a4616a5": "Acciones del comando rápido"
+            "192a4616a5": "Acciones del comando rápido",
+            "b82e237a4b": "Más comandos rápidos",
+            "85482c57bc": "Ejecutar comando rápido",
+            "b775303755": "Ejecutar comando rápido: {{value0}}",
+            "37e1bb90ce": "Ejecutar: {{value0}}",
+            "77ac113df0": "Iniciar {{value0}}: {{value1}}",
+            "7b1c9d6ae1": "Ejecutar"
           },
           "shell": {
             "icons": {

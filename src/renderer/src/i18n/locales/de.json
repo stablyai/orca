@@ -5910,7 +5910,6 @@
             "omniboxPlaceholderWithHistory": "Offene Tabs, Verlauf, Dateien, URLs und Agenten suchen…"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "Befehl",
             "20bbd75896": "Keine Befehle",
             "196593b6a9": "{{value0}} entfernen",
             "15529ede69": "{{value0}} bearbeiten",
@@ -5922,7 +5921,13 @@
             "53b17a4b1b": "Kopieren fehlgeschlagen",
             "a9a564b7e7": "{{value0}} kopieren",
             "69a1441a21": "Nichts zu kopieren",
-            "192a4616a5": "Aktionen für Schnellbefehle"
+            "192a4616a5": "Aktionen für Schnellbefehle",
+            "b82e237a4b": "Weitere Schnellbefehle",
+            "85482c57bc": "Schnellbefehl ausführen",
+            "b775303755": "Schnellbefehl ausführen: {{value0}}",
+            "37e1bb90ce": "Ausführen: {{value0}}",
+            "77ac113df0": "{{value0}} starten: {{value1}}",
+            "7b1c9d6ae1": "Ausführen"
           },
           "shell": {
             "icons": {
