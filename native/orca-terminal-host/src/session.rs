@@ -122,7 +122,7 @@ pub struct PtySession {
     pause_gate: (Mutex<bool>, Condvar),
     background_gate: Mutex<bool>,
     output: Mutex<SessionOutputState>,
-    master: Mutex<Box<dyn MasterPty + Send>>,
+    master: Mutex<Option<Box<dyn MasterPty + Send>>>,
     writer: Mutex<Box<dyn Write + Send>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
 }
@@ -233,10 +233,34 @@ impl PtySession {
                 pending_seq: 0,
                 pending_overflowed: false,
             }),
-            master: Mutex::new(pair.master),
+            master: Mutex::new(Some(pair.master)),
             writer: Mutex::new(writer),
             killer: Mutex::new(killer),
         });
+
+        #[cfg(windows)]
+        let win_exit_code = {
+            let code_slot: Arc<Mutex<Option<i32>>> = Arc::new(Mutex::new(None));
+            let code_writer = code_slot.clone();
+            let sess_wait = session.clone();
+            let _ = thread::Builder::new()
+                .name(format!("orca-wait-{}", req.session_id))
+                .spawn(move || {
+                    let code = child
+                        .wait()
+                        .map(|status| status.exit_code() as i32)
+                        .unwrap_or(0);
+                    if let Ok(mut slot) = code_writer.lock() {
+                        *slot = Some(code);
+                    }
+                    // Give ConPTY a brief moment to flush final output bytes before closing the pseudo-console.
+                    thread::sleep(Duration::from_millis(40));
+                    if let Ok(mut m) = sess_wait.master.lock() {
+                        *m = None;
+                    }
+                });
+            code_slot
+        };
 
         let session_ref = session.clone();
         let session_id = req.session_id.clone();
@@ -311,9 +335,16 @@ impl PtySession {
                         utf16_len,
                     });
                 }
+                #[cfg(unix)]
                 let exit_code = child
                     .wait()
                     .map(|status| status.exit_code() as i32)
+                    .unwrap_or(0);
+                #[cfg(windows)]
+                let exit_code = win_exit_code
+                    .lock()
+                    .ok()
+                    .and_then(|g| *g)
                     .unwrap_or(0);
                 session_ref.is_alive.store(false, Ordering::Release);
                 on_exit(&session_id, &incarnation_id);
@@ -352,15 +383,17 @@ impl PtySession {
     pub fn resize(&self, cols: u16, rows: u16) -> Result<(), String> {
         let cols = cols.clamp(1, MAX_TERMINAL_COLS);
         let rows = rows.clamp(1, MAX_TERMINAL_ROWS);
-        if let Ok(master) = self.master.lock() {
-            master
-                .resize(PtySize {
-                    rows,
-                    cols,
-                    pixel_width: 0,
-                    pixel_height: 0,
-                })
-                .map_err(|err| format!("PTY resize failed: {err}"))?;
+        if let Ok(master_guard) = self.master.lock() {
+            if let Some(master) = master_guard.as_ref() {
+                master
+                    .resize(PtySize {
+                        rows,
+                        cols,
+                        pixel_width: 0,
+                        pixel_height: 0,
+                    })
+                    .map_err(|err| format!("PTY resize failed: {err}"))?;
+            }
         }
         if let Ok(mut out) = self.output.lock() {
             out.emulator.resize(cols, rows);
@@ -412,7 +445,7 @@ impl PtySession {
                 self.master
                     .lock()
                     .ok()
-                    .and_then(|m| process_inspect::foreground_pgrp(m.as_raw_fd()))
+                    .and_then(|m| m.as_ref().and_then(|inner| process_inspect::foreground_pgrp(inner.as_raw_fd())))
             } else {
                 None
             };
@@ -434,19 +467,21 @@ impl PtySession {
                 // ConPTY repaint nudge: resize rows-1 -> rows without disturbing emulator state.
                 let (cols, rows) = self.size();
                 if rows > 1 {
-                    if let Ok(master) = self.master.lock() {
-                        let _ = master.resize(PtySize {
-                            rows: rows - 1,
-                            cols,
-                            pixel_width: 0,
-                            pixel_height: 0,
-                        });
-                        let _ = master.resize(PtySize {
-                            rows,
-                            cols,
-                            pixel_width: 0,
-                            pixel_height: 0,
-                        });
+                    if let Ok(master_guard) = self.master.lock() {
+                        if let Some(master) = master_guard.as_ref() {
+                            let _ = master.resize(PtySize {
+                                rows: rows - 1,
+                                cols,
+                                pixel_width: 0,
+                                pixel_height: 0,
+                            });
+                            let _ = master.resize(PtySize {
+                                rows,
+                                cols,
+                                pixel_width: 0,
+                                pixel_height: 0,
+                            });
+                        }
                     }
                 }
             }
@@ -517,7 +552,11 @@ impl PtySession {
         }
         #[cfg(unix)]
         {
-            let master_fd = self.master.lock().ok().and_then(|m| m.as_raw_fd());
+            let master_fd = self
+                .master
+                .lock()
+                .ok()
+                .and_then(|m| m.as_ref().and_then(|inner| inner.as_raw_fd()));
             process_inspect::foreground_process_name(master_fd, self.pid)
         }
         #[cfg(not(unix))]

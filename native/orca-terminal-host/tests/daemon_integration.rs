@@ -228,6 +228,22 @@ mod unix_tests {
 
         let mut collected = String::new();
         let mut prev_seq = 0u64;
+        let daemon_pid = daemon.0.id();
+        let watchdog_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let wd_flag = watchdog_done.clone();
+        thread::spawn(move || {
+            for _ in 0..200 {
+                if wd_flag.load(std::sync::atomic::Ordering::Acquire) {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+            let _ = Command::new("taskkill")
+                .args(["/F", "/PID", &daemon_pid.to_string()])
+                .status();
+            panic!("windows_named_pipe_conpty_and_binary_v1_stream_no_deadlock timed out after 20s");
+        });
+
         let deadline = Instant::now() + Duration::from_secs(5);
         while Instant::now() < deadline && !collected.contains("ORCA_RUST_OK") {
             let (kind, meta, data) = read_binary_frame(&mut stream_s);
@@ -594,6 +610,22 @@ mod windows_tests {
                 .expect("spawn orca-terminal-host"),
         );
 
+        let daemon_pid = daemon.0.id();
+        let watchdog_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let wd_flag = watchdog_done.clone();
+        thread::spawn(move || {
+            for _ in 0..200 {
+                if wd_flag.load(std::sync::atomic::Ordering::Acquire) {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+            let _ = Command::new("taskkill")
+                .args(["/F", "/PID", &daemon_pid.to_string()])
+                .status();
+            panic!("windows_named_pipe_conpty_and_binary_v1_stream_no_deadlock timed out after 20s");
+        });
+
         let deadline = Instant::now() + Duration::from_secs(5);
         let token = loop {
             if let Ok(t) = fs::read_to_string(&tok_path) {
@@ -672,6 +704,7 @@ mod windows_tests {
         assert_eq!(read_line_bytes(&mut ctrl)["ok"], true);
         drop(stream);
         drop(ctrl);
+        watchdog_done.store(true, std::sync::atomic::Ordering::Release);
         assert!(daemon.0.wait().unwrap().success());
         let _ = fs::remove_dir_all(&dir);
     }

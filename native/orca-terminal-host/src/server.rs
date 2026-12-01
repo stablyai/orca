@@ -357,17 +357,27 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 },
                 visible_projection_snapshots: None,
             };
-            if write_ndjson_line(&mut writer, &resp).is_err() {
-                return;
-            }
-            // Drop read_half immediately so on Windows synchronous named pipes ReadFile never
-            // competes with WriteFile in the dedicated stream writer thread.
-            drop(reader);
+            // Register StreamClient BEFORE replying to hello so any createOrAttach sent immediately
+            // after the client reads hello is guaranteed to see this stream client (events buffer in tx).
             let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(STREAM_CLIENT_QUEUE_CAP);
             let client = Arc::new(StreamClient { framing, tx });
             if let Ok(mut map) = state.stream_clients.lock() {
                 map.insert(hello.client_id.clone(), client.clone());
             }
+            if write_ndjson_line(&mut writer, &resp).is_err() {
+                if let Ok(mut map) = state.stream_clients.lock() {
+                    if map
+                        .get(&hello.client_id)
+                        .is_some_and(|cur| Arc::ptr_eq(cur, &client))
+                    {
+                        map.remove(&hello.client_id);
+                    }
+                }
+                return;
+            }
+            // Drop read_half immediately so on Windows synchronous named pipes ReadFile never
+            // competes with WriteFile in the dedicated stream writer thread.
+            drop(reader);
             spawn_stream_writer_thread(hello.client_id, writer, rx, client, state);
         }
         "control" => {
