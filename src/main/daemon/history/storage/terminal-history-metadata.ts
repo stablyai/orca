@@ -154,19 +154,26 @@ export function stampTerminalHistoryResizeModelAsync(
   resizeModel: string | null
 ): Promise<void> {
   return runSerializedMetaOp(dir, async () => {
-    const meta = await readTerminalHistoryMetaFromDirAsync(dir)
-    if (!meta || meta.resizeModel === (resizeModel ?? undefined)) {
+    const metaPath = join(dir, 'meta.json')
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const versionBeforeRead = syncMetaWriteVersionByDir.get(dir) ?? 0
+      const meta = await readTerminalHistoryMetaFromDirAsync(dir)
+      if ((syncMetaWriteVersionByDir.get(dir) ?? 0) !== versionBeforeRead) {
+        continue
+      }
+      if (!meta || meta.resizeModel === (resizeModel ?? undefined)) {
+        return
+      }
+      const { resizeModel: _previous, ...rest } = meta
+      const nextMeta = resizeModel ? { ...rest, resizeModel } : rest
+      // Bump version before awaiting so any concurrent sync-version observer detects the write.
+      syncMetaWriteVersionByDir.set(dir, versionBeforeRead + 1)
+      await fsPromises.writeFile(metaPath, JSON.stringify(nextMeta, null, 2), {
+        mode: PRIVATE_FILE_MODE
+      })
+      await tightenPathModeAsync(metaPath, PRIVATE_FILE_MODE)
       return
     }
-    const { resizeModel: _previous, ...rest } = meta
-    const nextMeta = resizeModel ? { ...rest, resizeModel } : rest
-    const metaPath = join(dir, 'meta.json')
-    // Bump version before awaiting so any concurrent sync-version observer detects the write.
-    syncMetaWriteVersionByDir.set(dir, (syncMetaWriteVersionByDir.get(dir) ?? 0) + 1)
-    await fsPromises.writeFile(metaPath, JSON.stringify(nextMeta, null, 2), {
-      mode: PRIVATE_FILE_MODE
-    })
-    await tightenPathModeAsync(metaPath, PRIVATE_FILE_MODE)
   })
 }
 

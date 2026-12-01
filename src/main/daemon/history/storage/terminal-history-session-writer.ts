@@ -117,7 +117,9 @@ export class TerminalHistorySessionWriter {
   async recordProbedCwd(cwd: string): Promise<void> {
     if (this.lastRecordedCwd === null) {
       const meta = await readTerminalHistoryMetaFromDirAsync(this.dir)
-      this.lastRecordedCwd = meta?.lastProbedCwd ?? meta?.cwd ?? null
+      if (this.lastRecordedCwd === null) {
+        this.lastRecordedCwd = meta?.lastProbedCwd ?? meta?.cwd ?? null
+      }
     }
     if (cwd === this.lastRecordedCwd) {
       return

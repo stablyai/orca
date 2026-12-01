@@ -64,12 +64,13 @@ export function isTerminalHistorySessionDirRecoveryProtected(sessionDir: string)
 export async function isTerminalHistorySessionDirRecoveryProtectedAsync(
   sessionDir: string
 ): Promise<boolean> {
-  if (recoveryFrozenSessionDirs.has(resolve(sessionDir))) {
+  const resolved = resolve(sessionDir)
+  if (recoveryFrozenSessionDirs.has(resolved)) {
     return true
   }
   return access(join(sessionDir, RECOVERY_PROTECTION_MARKER)).then(
     () => true,
-    () => false
+    () => recoveryFrozenSessionDirs.has(resolved)
   )
 }
 
