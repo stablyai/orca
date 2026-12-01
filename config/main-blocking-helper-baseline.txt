@@ -371,7 +371,11 @@
 1 src/main/crash-reporting/process-exits/process-gone-recorder.ts
 2 src/main/crash-reporting/reports/crash-feedback-diagnostic-bundle.ts
 1 src/main/crash-reporting/reports/crash-report-store.ts
+5 src/main/cursor-accounts/cursor-account-pool-host.ts # vault and cli-config publish use writeSecureFileAsync so its renameSync stays in the shouldPublish turn; usage read reaches cursor-auth existsSync
+1 src/main/cursor-accounts/cursor-login-selection.ts # launch note calls the pool host, which reaches that same renameSync
+1 src/main/cursor-accounts/cursor-quota-retry.ts # quota retry calls the pool host, which reaches that same renameSync
 1 src/main/cursor-accounts/status.ts
+1 src/main/cursor/cursor-acp-launch-spec.ts # cursor launch prepare calls the pool host, which reaches that same renameSync
 6 src/main/cursor/hook-service.ts
 3 src/main/daemon/admission/automatic-work-run-marker-store.ts
 2 src/main/daemon/admission/daemon-process-growth-monitor.ts
@@ -550,7 +554,7 @@
 11 src/main/index.ts
 2 src/main/ipc/accounts/codex-accounts.ts
 1 src/main/ipc/accounts/codex-config-sync.ts
-1 src/main/ipc/accounts/cursor-accounts.ts
+2 src/main/ipc/accounts/cursor-accounts.ts # pool IPC joins the existing status read, and both reach cursor-auth existsSync or the vault renameSync
 1 src/main/ipc/accounts/grok-accounts.ts
 1 src/main/ipc/accounts/lazy-codex-accounts-handlers.ts # codex account handler charge moved from register-core-handlers; module imports on first invoke, never at boot
 3 src/main/ipc/accounts/zcode-plan-credentials.ts
