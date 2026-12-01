@@ -32,6 +32,11 @@ export function generatedImageUrl(item: CodexThreadItem): string | null {
   return url && url.length <= MAX_IMAGE_REFERENCE_BYTES ? url : null
 }
 
+// Codex passes the Responses API status through, not the app-server's camelCase enum.
+export function isCodexImageGenerationRunningStatus(status: string | null): boolean {
+  return status === 'in_progress' || status === 'generating'
+}
+
 export function codexImageItemBody(item: CodexThreadItem): AgentJournalMessageItem {
   let image: Extract<NativeChatBlock, { type: 'image-ref' }> | null = null
   let text: string
@@ -45,11 +50,9 @@ export function codexImageItemBody(item: CodexThreadItem): AgentJournalMessageIt
     if (item.failure || status === 'failed') {
       text = 'Image generation failed'
     } else if (status !== 'completed') {
-      // Codex passes the Responses API status through, not the app-server's camelCase enum.
-      text =
-        status === 'in_progress' || status === 'generating'
-          ? 'Generating image…'
-          : 'Image generation: preview unavailable'
+      text = isCodexImageGenerationRunningStatus(status)
+        ? 'Generating image…'
+        : 'Image generation: preview unavailable'
     } else {
       const path = imagePath(item, 'savedPath')
       const url = path ? null : generatedImageUrl(item)

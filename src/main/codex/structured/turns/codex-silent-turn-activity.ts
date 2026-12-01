@@ -1,4 +1,5 @@
 import { readRecord, readString } from '../../app-server/codex-item-field-readers'
+import { isCodexImageGenerationRunningStatus } from '../items/codex-image-item-translation'
 import { readCodexThreadItem, type CodexThreadItem } from '../items/codex-thread-item-identity'
 
 export const CODEX_SILENT_TURN_TOOL_ITEM_TYPES: ReadonlySet<string> = new Set([
@@ -119,6 +120,10 @@ export function isCodexSilentTurnSnapshotToolRunning(item: CodexThreadItem): boo
       return false
     }
     return typeof item.status !== 'string' || item.status === 'inProgress'
+  }
+  if (item.type === 'imageGeneration') {
+    const status = readString(item, 'status')
+    return status === 'inProgress' || isCodexImageGenerationRunningStatus(status)
   }
   return item.status === 'inProgress'
 }

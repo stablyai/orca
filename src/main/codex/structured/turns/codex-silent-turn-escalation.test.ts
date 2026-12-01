@@ -247,6 +247,12 @@ describe('Codex silent-turn escalation edge invariants', () => {
         expectsInterrupt: true
       },
       {
+        name: 'completed imageGeneration',
+        turnStatus: 'inProgress',
+        items: [{ type: 'imageGeneration', id: 'img-done', status: 'completed' }],
+        expectsInterrupt: true
+      },
+      {
         name: 'sleep inside completed turn',
         turnStatus: 'completed',
         items: [{ type: 'sleep', id: 'sleep-ended-turn', durationMs: 60 * 60 * 1_000 }],
@@ -293,6 +299,85 @@ describe('Codex silent-turn escalation edge invariants', () => {
       await vi.advanceTimersByTimeAsync(CODEX_SILENT_TURN_BUDGET_MS)
       const interruptCalls = request.mock.calls.filter(([method]) => method === 'turn/interrupt')
       expect(interruptCalls, tc.name).toHaveLength(tc.expectsInterrupt ? 1 : 0)
+      session.silentTurnWatch?.dispose()
+    }
+  })
+
+  it('holds silence watch past 10 minutes on reattach for active imageGeneration statuses and rearms on completion', async () => {
+    for (const status of ['in_progress', 'generating'] as const) {
+      const request = vi.fn(async (method: string) => {
+        if (method === 'thread/turns/list') {
+          return {
+            data: [
+              {
+                id: TURN_ID,
+                status: 'inProgress',
+                items: [{ type: 'imageGeneration', id: `img-${status}`, status }]
+              }
+            ]
+          }
+        }
+        return {}
+      })
+      const snapshot = await readKeptCodexSnapshot({
+        connection: { request },
+        translator: {
+          seedTurnOrdinals: () => {},
+          seedRunningItems: () => [],
+          seedKeptTurns: () => {}
+        },
+        threadId: THREAD_ID,
+        ownServer: false,
+        timeoutMs: 5_000,
+        onError: () => {}
+      })
+      const session = {
+        threadId: THREAD_ID,
+        fence: 1,
+        acquisitionGeneration: `gen-img-${status}`,
+        ended: false,
+        activeTurnIds: new Set<string>([TURN_ID]),
+        abortedTurnIds: new Set<string>(),
+        dispatchEchoes: createCodexDispatchEchoes(),
+        turnOpenWaits: createCodexTurnOpenWaits(),
+        prompts: new CodexPromptRegistry(),
+        backgroundTasks: new CodexBackgroundTaskTracker(THREAD_ID, new CodexSubagentExecutions()),
+        connection: { closed: false, request }
+      } as unknown as CodexSession
+      const sessions = new Map<string, CodexSession>([[`sess-img-${status}`, session]])
+      attachCodexSilentTurnWatch({
+        sessionId: `sess-img-${status}`,
+        session,
+        sessions,
+        deps: {},
+        keptTurns: snapshot.turns
+      })
+      request.mockClear()
+
+      await vi.advanceTimersByTimeAsync(CODEX_SILENT_TURN_BUDGET_MS + 5 * 60_000)
+      expect(request, status).not.toHaveBeenCalledWith(
+        'turn/interrupt',
+        expect.anything(),
+        expect.anything()
+      )
+
+      session.silentTurnWatch?.observeNotification(THREAD_ID, 'item/completed', {
+        threadId: THREAD_ID,
+        turnId: TURN_ID,
+        item: { type: 'imageGeneration', id: `img-${status}`, status: 'completed' }
+      })
+      await vi.advanceTimersByTimeAsync(CODEX_SILENT_TURN_BUDGET_MS - 1)
+      expect(request, status).not.toHaveBeenCalledWith(
+        'turn/interrupt',
+        expect.anything(),
+        expect.anything()
+      )
+      await vi.advanceTimersByTimeAsync(1)
+      expect(request, status).toHaveBeenCalledWith(
+        'turn/interrupt',
+        { threadId: THREAD_ID, turnId: TURN_ID },
+        expect.anything()
+      )
       session.silentTurnWatch?.dispose()
     }
   })
