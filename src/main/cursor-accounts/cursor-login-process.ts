@@ -23,15 +23,35 @@ export function cancelCursorAgentLogin(): void {
   cancelActiveLogin?.()
 }
 
+/** A URL is complete once a delimiter follows it. A match at the end of the buffer may still be growing. */
+export function completeLoginUrls(buffer: string): { urls: string[]; rest: string } {
+  const urls: string[] = []
+  const pattern = new RegExp(LOGIN_URL.source, 'g')
+  let match: RegExpExecArray | null
+  let restAt = 0
+  while ((match = pattern.exec(buffer))) {
+    const end = match.index + match[0].length
+    if (end === buffer.length) {
+      return { urls, rest: buffer.slice(match.index) }
+    }
+    urls.push(match[0])
+    restAt = end
+  }
+  const rest = buffer.slice(restAt)
+  return { urls, rest: rest.length > 2048 ? rest.slice(-2048) : rest }
+}
+
 /** Browser login for one more Cursor account. stdout is not logged; it can carry the sign-in URL. */
 export async function runCursorAgentLogin(options: {
   openUrl: (url: string) => Promise<void>
   command?: string
   timeoutMs?: number
+  killAfterMs?: number
   spawn?: (command: string) => LoginChild
 }): Promise<void> {
   const command = options.command ?? 'cursor-agent'
   const timeoutMs = options.timeoutMs ?? 5 * 60_000
+  const killAfterMs = options.killAfterMs ?? 2_000
   const spawn = options.spawn ?? ((program: string) => spawnLogin(program))
   await new Promise<void>((resolve, reject) => {
     let child: LoginChild
@@ -42,6 +62,7 @@ export async function runCursorAgentLogin(options: {
       return
     }
     const seen = new Set<string>()
+    const buffers = { stdout: '', stderr: '' }
     let settled = false
     let forceKill: ReturnType<typeof setTimeout> | null = null
     const finish = (error?: Error): void => {
@@ -62,31 +83,41 @@ export async function runCursorAgentLogin(options: {
         resolve()
       }
     }
+    const open = (url: string): void => {
+      if (seen.has(url)) {
+        return
+      }
+      seen.add(url)
+      void options.openUrl(url).then(
+        () => undefined,
+        () => cancel()
+      )
+    }
+    const take = (which: 'stdout' | 'stderr', chunk: string, ended: boolean): void => {
+      const source = ended ? `${buffers[which]}${chunk}\n` : `${buffers[which]}${chunk}`
+      const taken = completeLoginUrls(source)
+      buffers[which] = ended ? '' : taken.rest
+      for (const url of taken.urls) {
+        open(url)
+      }
+    }
     const cancel = (): void => {
       forceKill ??= setTimeout(() => {
         child.kill('SIGKILL')
         finish(new Error(SIGN_IN_DID_NOT_FINISH))
-      }, 2_000)
+      }, killAfterMs)
       child.kill()
     }
     cancelActiveLogin = cancel
     const timer = setTimeout(() => {
-      child.kill()
-      finish(new Error(SIGN_IN_DID_NOT_FINISH))
+      cancel()
     }, timeoutMs)
-    const openUrls = (chunk: Buffer): void => {
-      for (const url of chunk.toString('utf8').match(LOGIN_URL) ?? []) {
-        if (seen.has(url)) {
-          continue
-        }
-        seen.add(url)
-        void options.openUrl(url).catch(() => undefined)
-      }
-    }
-    child.stdout?.on('data', openUrls)
-    child.stderr?.on('data', openUrls)
+    child.stdout?.on('data', (chunk) => take('stdout', chunk.toString('utf8'), false))
+    child.stderr?.on('data', (chunk) => take('stderr', chunk.toString('utf8'), false))
     child.on('error', () => finish(new Error(SIGN_IN_DID_NOT_FINISH)))
     child.on('close', (code) => {
+      take('stdout', '', true)
+      take('stderr', '', true)
       finish(code === 0 ? undefined : new Error(SIGN_IN_DID_NOT_FINISH))
     })
   })

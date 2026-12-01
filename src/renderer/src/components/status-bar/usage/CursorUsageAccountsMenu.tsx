@@ -9,6 +9,8 @@ import { Badge } from '@/components/ui/badge'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import type { CursorAccountPoolState } from '../../../../../shared/cursor-accounts/cursor-account-pool-state'
+import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { formatBareUsagePercentage } from './usage-percentage-label'
 
 function whenLabel(ms: number | null, locale: string): string | null {
   if (ms === null) {
@@ -20,10 +22,12 @@ function whenLabel(ms: number | null, locale: string): string | null {
 /** Read-only list of Cursor accounts, in the same order Orca spends them. */
 export function CursorUsageAccountsMenu({
   pool,
+  display,
   triggerContent,
   onManageAccounts
 }: {
   pool: CursorAccountPoolState
+  display: UsagePercentageDisplay
   triggerContent: React.ReactNode
   onManageAccounts: () => void
 }): React.JSX.Element {
@@ -43,7 +47,7 @@ export function CursorUsageAccountsMenu({
             <p className="text-[11.5px] leading-snug text-muted-foreground">
               {t(
                 'auto.components.settings.CursorAccountsSection.sharedPool',
-                'These sign-ins share one pool, so Orca does not rotate them.'
+                'A shared-pool sign-in stays in use. Orca still skips a personal sign-in whose included allowance is gone.'
               )}
             </p>
           ) : null}
@@ -51,11 +55,12 @@ export function CursorUsageAccountsMenu({
             const when = whenLabel(account.usage?.resetsAtMs ?? null, locale)
             const meters = [
               ...(account.usage?.buckets.map(
-                (bucket) => `${bucket.name} ${Math.round(bucket.usedPercent)}%`
+                (bucket) =>
+                  `${bucket.name} ${formatBareUsagePercentage(bucket.usedPercent, display, t)}`
               ) ?? []),
               ...(account.usage?.monthlyPercent !== null && account.usage
                 ? [
-                    `${t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')} ${Math.round(account.usage.monthlyPercent)}%`
+                    `${t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')} ${formatBareUsagePercentage(account.usage.monthlyPercent, display, t)}`
                   ]
                 : [])
             ]

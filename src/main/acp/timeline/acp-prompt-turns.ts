@@ -6,6 +6,7 @@ import {
   type AcpCompactionFrame
 } from '../turns/acp-compaction-turn'
 import type { AcpDialect, AcpTurnEnding } from '../acp-dialects/acp-dialect'
+import { beginCursorReply } from '../acp-dialects/cursor-reply-prefix'
 import { acpPromptFailureEnding } from '../turns/acp-prompt-failure'
 import type { AcpTurnFailures } from './acp-turn-failures'
 import { hookOutcomeRowBody } from '../../../shared/agent-session/journal/agent-session-hook-outcome'
@@ -69,6 +70,7 @@ export class AcpPromptTurns {
     if (this.current) {
       throw new Error('ACP prompt overlaps a prompt or load')
     }
+    beginCursorReply(this.sessionId)
     if (compactionTurn !== undefined) {
       this.current = {
         clientMessageId,

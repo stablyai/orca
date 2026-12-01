@@ -1,6 +1,6 @@
-import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { structuredAgentSessionMessageSendMutation } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { CURSOR_LOGIN_SELECTION } from './cursor-login-selection'
+import { cursorQuotaRetryBlocks } from './cursor-quota-retry-blocks'
 import { setCursorQuotaRetryPending } from './cursor-quota-retry-state'
 import { getCursorAccountPool } from './cursor-account-pool-host'
 
@@ -9,7 +9,7 @@ export async function noteCursorPromptSettled(input: {
   sessionId: string
   turnKey: string
   limited: boolean
-  text: string
+  prompt: readonly unknown[]
 }): Promise<void> {
   const pool = getCursorAccountPool()
   if (!input.limited) {
@@ -24,7 +24,7 @@ export async function noteCursorPromptSettled(input: {
   }
   setCursorQuotaRetryPending(input.sessionId, true)
   try {
-    await resend(input.sessionId, input.turnKey, input.text, decision.nextId)
+    await resend(input.sessionId, input.turnKey, input.prompt, decision.nextId)
   } catch {
     setCursorQuotaRetryPending(input.sessionId, false)
     await pool.clearRetry(input.sessionId)
@@ -35,7 +35,7 @@ export async function noteCursorPromptSettled(input: {
 async function resend(
   sessionId: string,
   turnKey: string,
-  text: string,
+  prompt: readonly unknown[],
   nextId: string
 ): Promise<void> {
   const { getStructuredAgentSessionHost } =
@@ -53,13 +53,12 @@ async function resend(
     () => CURSOR_LOGIN_SELECTION.target() === nextId
   )
   const fence = host.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? 0
-  const body = (text.trim() || NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE).slice(0, 8000)
   const message = structuredAgentSessionMessageSendMutation({
     sessionId,
     clientOperationId: `cursor-quota-retry:${turnKey}`,
     expectedRuntimeFence: fence,
     delivery: 'queue-if-active',
-    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: body }] }
+    body: { kind: 'message', role: 'user', blocks: cursorQuotaRetryBlocks(prompt) }
   })
   const sent = await host.send(
     { callerKey: 'cursor-account-pool' },

@@ -77,7 +77,8 @@ export function StatusBarUsageArea({
     void cursorPool.reload()
     handleRefresh()
   }
-  const soonestResetAtMs = cursorPool.state?.supported ? cursorPool.state.soonestResetAtMs : null
+  const soonestResetAtMs =
+    !remoteOwner && cursorPool.state?.supported ? cursorPool.state.soonestResetAtMs : null
   const cursorResetCaption = soonestResetAtMs
     ? t(
         'auto.components.status.bar.UsageRosterPanel.cursorSoonestReset',
@@ -251,10 +252,11 @@ export function StatusBarUsageArea({
                         />
                       )
                     }
-                    if (p.provider === 'cursor' && cursorPool.state?.supported) {
+                    if (p.provider === 'cursor' && !remoteOwner && cursorPool.state?.supported) {
                       return (
                         <CursorUsageAccountsMenu
                           pool={cursorPool.state}
+                          display={usagePercentageDisplay}
                           triggerContent={rowNode}
                           onManageAccounts={() => handleOpenProviderAccounts('cursor')}
                         />

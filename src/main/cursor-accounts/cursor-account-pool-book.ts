@@ -1,6 +1,7 @@
 import {
   includedPercents,
   isIncludedQuotaExhausted,
+  poolSharesQuota,
   selectConsumingAccount,
   soonestResetAt,
   type CursorConsumptionAccount,
@@ -46,10 +47,12 @@ export function cursorAccountSubject(accessToken: string): string | null {
 export function createCursorAccountBook(
   deps: Pick<
     CursorAccountPoolDeps,
-    'now' | 'fetchUsage' | 'writeVault' | 'writeLogin' | 'clearLogin' | 'readLogin'
+    'now' | 'fetchUsage' | 'writeVault' | 'writeLogin' | 'clearLogin' | 'readLogin' | 'onState'
   >
 ) {
   const readings = new Map<string, Reading>()
+  // The login we kept when every personal allowance was already gone.
+  let keptWhenExhausted: string | null = null
 
   const entries = (vault: CursorStoredVault): CursorConsumptionAccount[] =>
     vault.accounts.map((account) => {
@@ -63,7 +66,13 @@ export function createCursorAccountBook(
     })
 
   const view = (vault: CursorStoredVault, error: string | null = null): CursorAccountPoolState => {
-    const consumingId = selectConsumingAccount(entries(vault))
+    const selected = selectConsumingAccount(entries(vault))
+    const consumingId =
+      selected ??
+      (keptWhenExhausted !== null &&
+      vault.accounts.some((account) => account.id === keptWhenExhausted && account.session)
+        ? keptWhenExhausted
+        : null)
     return {
       supported: true,
       accounts: vault.accounts.map((account) => ({
@@ -79,7 +88,7 @@ export function createCursorAccountBook(
         vault.accounts.map((account) => readings.get(account.id)?.view.resetsAtMs),
         deps.now?.()
       ),
-      sharedPool: entries(vault).some((account) => account.hasSession && account.sharedPool),
+      sharedPool: poolSharesQuota(entries(vault)),
       error
     }
   }
@@ -123,13 +132,14 @@ export function createCursorAccountBook(
         try {
           applyReading(account, await deps.fetchUsage(account.session))
         } catch {
+          const previous = readings.get(account.id)
           readings.set(account.id, {
             includedExhausted: false,
-            sharedPool: false,
+            sharedPool: previous?.sharedPool === true,
             view: {
-              buckets: [],
-              monthlyPercent: null,
-              resetsAtMs: null,
+              buckets: previous?.view.buckets ?? [],
+              monthlyPercent: previous?.view.monthlyPercent ?? null,
+              resetsAtMs: previous?.view.resetsAtMs ?? null,
               error: 'Could not read Cursor usage.'
             }
           })
@@ -174,25 +184,35 @@ export function createCursorAccountBook(
     login: CursorLoginSnapshot | null,
     notify: boolean
   ): Promise<void> => {
-    const id = selectConsumingAccount(entries(vault))
+    const selected = selectConsumingAccount(entries(vault))
     const loginId = login ? cursorAccountSubject(login.accessToken) : null
-    if (loginId !== id) {
-      if (id === null) {
+    const saved = vault.accounts.filter((account) => account.session !== null)
+    const kept =
+      selected ??
+      (saved.length === 0
+        ? null
+        : loginId !== null && saved.some((account) => account.id === loginId)
+          ? loginId
+          : (saved[0]?.id ?? null))
+    keptWhenExhausted = selected === null ? kept : null
+    if (loginId !== kept) {
+      if (kept === null) {
         if (login) {
           await deps.clearLogin(login.accessToken)
         }
       } else {
-        const session = vault.accounts.find((account) => account.id === id)?.session
+        const session = vault.accounts.find((account) => account.id === kept)?.session
         if (session) {
           await deps.writeLogin(session, login?.accessToken ?? null)
         }
       }
     }
     noteCursorLoginSelection(
-      id,
+      kept,
       new Map(vault.accounts.map((account) => [account.id, account.email])),
-      notify && loginId !== id
+      notify && loginId !== kept
     )
+    deps.onState?.(view(vault))
   }
 
   return {

@@ -7,6 +7,10 @@ import {
   currentAcpLaunchAccount
 } from '../launch/acp-structured-launch-preparation'
 import {
+  holdCursorLoginAcrossSpawn,
+  releaseCursorLoginAcrossSpawn
+} from '../../cursor-accounts/cursor-login-selection'
+import {
   acpProcessEnvironment,
   type AcpStructuredLaunch
 } from '../launch/acp-structured-launch-resolution'
@@ -43,6 +47,9 @@ export async function relayAcpStructuredLaunch(
       await beforeHostSpawn?.()
       if (spec.launchAccount) {
         accountReady = await currentAcpLaunchAccount(accountReady, closedBeforeSpawn)
+        if (spec.agent === 'cursor') {
+          holdCursorLoginAcrossSpawn()
+        }
       }
       return accountReady.preparedAccount
     }
@@ -61,6 +68,9 @@ export async function relayAcpStructuredLaunch(
     const ready = relayed
       ? accountReady
       : await shared.beforeSpawn(currentAcpLaunchAccount(accountReady, closedBeforeSpawn))
+    if (!relayed && spec.agent === 'cursor') {
+      holdCursorLoginAcrossSpawn()
+    }
     // A kept agent runs on the login it was spawned on, which its note names.
     const spawning =
       relayed?.reattached && spec.launchAccount
@@ -68,6 +78,7 @@ export async function relayAcpStructuredLaunch(
         : ready
     return { connect, processLaunch, shared, relayed, spawning, discardTemp }
   } catch (error) {
+    releaseCursorLoginAcrossSpawn()
     discardTemp()
     throw error
   }

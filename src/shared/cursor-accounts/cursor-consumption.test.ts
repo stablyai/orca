@@ -54,7 +54,7 @@ it('retries a quota failure once on the next account, then moves on without anot
   expect(retryAfterQuotaFailure(second.accounts, 'c', false).nextId).toBe(null)
 })
 
-it('does not rotate logins that share one enterprise pool', () => {
+it('does not rotate a login that shares one enterprise pool', () => {
   expect(cursorUsageSharesOnePool({ teamUsage: { plan: { used: 1 } } })).toBe(true)
   expect(
     cursorUsageSharesOnePool({
@@ -67,6 +67,28 @@ it('does not rotate logins that share one enterprise pool', () => {
     accounts: shared,
     retry: false,
     nextId: 'a'
+  })
+})
+
+it('skips an exhausted personal login and does not rotate away from a shared one', () => {
+  const personalThenShared = [
+    account('a', { includedExhausted: true }),
+    account('b', { sharedPool: true })
+  ]
+  expect(selectConsumingAccount(personalThenShared)).toBe('b')
+  expect(retryAfterQuotaFailure(personalThenShared, 'a', false)).toMatchObject({
+    retry: true,
+    nextId: 'b'
+  })
+  const sharedThenPersonal = [account('a', { sharedPool: true }), account('b')]
+  expect(selectConsumingAccount(sharedThenPersonal)).toBe('a')
+  expect(retryAfterQuotaFailure(sharedThenPersonal, 'a', false)).toMatchObject({
+    retry: false,
+    nextId: 'a'
+  })
+  expect(retryAfterQuotaFailure(personalThenShared, null, false)).toMatchObject({
+    retry: false,
+    nextId: 'b'
   })
 })
 

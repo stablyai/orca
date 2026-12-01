@@ -3,6 +3,8 @@ import {
   retryAfterQuotaFailure,
   selectConsumingAccount
 } from '../../shared/cursor-accounts/cursor-consumption'
+import { cursorSessionLogin, noteCursorSessionLogin } from './cursor-session-login'
+import { cursorLoginSpawnGate } from './cursor-login-selection'
 import {
   UNSUPPORTED_CURSOR_ACCOUNT_POOL,
   type CursorAccountPoolState
@@ -29,6 +31,8 @@ export type CursorAccountPoolDeps = {
   fetchUsage: (session: CursorLoginSnapshot) => Promise<CursorUsageInput>
   /** Runs `cursor-agent login` and leaves the new login in the keychain. */
   login: () => Promise<void>
+  /** Pushes the public account list after an automatic selection. No secrets. */
+  onState?: (state: CursorAccountPoolState) => void
 }
 
 export type CursorAccountPool = {
@@ -45,11 +49,21 @@ export type CursorAccountPool = {
 
 export function createCursorAccountPool(deps: CursorAccountPoolDeps): CursorAccountPool {
   const book = createCursorAccountBook(deps)
-  let retrySession: string | null = null
+  const retried = new Set<string>()
+  let adding: Promise<CursorAccountPoolState> | null = null
   let tail: Promise<void> = Promise.resolve()
   const unsupported = (): CursorAccountPoolState => UNSUPPORTED_CURSOR_ACCOUNT_POOL
   const exclusive = <T>(task: () => Promise<T>): Promise<T> => {
-    const run = tail.then(task, task)
+    const run = tail.then(
+      async () => {
+        await cursorLoginSpawnGate()
+        return task()
+      },
+      async () => {
+        await cursorLoginSpawnGate()
+        return task()
+      }
+    )
     tail = run.then(
       () => undefined,
       () => undefined
@@ -125,34 +139,19 @@ export function createCursorAccountPool(deps: CursorAccountPoolDeps): CursorAcco
         }
         return book.view(vault)
       }),
-    add: () =>
-      when(async () => {
-        const vault = await load()
-        const before = await deps.readLogin()
-        book.absorb(vault, before)
-        await deps.writeVault(vault)
-        try {
-          await deps.login()
-        } catch (error) {
-          await book.restore(before)
-          return book.view(vault, cursorAccountError(error))
-        }
-        const after = await deps.readLogin()
-        if (!after) {
-          await book.restore(before)
-          return book.view(vault, 'Cursor sign-in did not finish.')
-        }
-        book.absorb(vault, after)
-        const added = cursorAccountSubject(after.accessToken)
-        await book.readUsage(vault, added ? [added] : [])
-        await deps.writeVault(vault)
-        try {
-          await book.install(vault, after, true)
-        } catch (error) {
-          return book.view(vault, cursorAccountError(error))
-        }
-        return book.view(vault)
-      }),
+    add: () => {
+      if (!deps.supported) {
+        return Promise.resolve(unsupported())
+      }
+      if (adding) {
+        return adding
+      }
+      const run = performAdd().finally(() => {
+        adding = null
+      })
+      adding = run
+      return run
+    },
     prepareLaunch: () =>
       deps.supported
         ? exclusive(async () => {
@@ -173,18 +172,23 @@ export function createCursorAccountPool(deps: CursorAccountPoolDeps): CursorAcco
               const vault = await load()
               const login = await deps.readLogin()
               book.absorb(vault, login)
-              const failedId = selectConsumingAccount(book.entries(vault))
               const decision = retryAfterQuotaFailure(
                 book.entries(vault),
-                failedId,
-                retrySession === sessionId
+                cursorSessionLogin(sessionId),
+                retried.has(sessionId)
               )
               for (const account of vault.accounts) {
-                if (decision.accounts.find((item) => item.id === account.id)?.includedExhausted) {
+                const next = decision.accounts.find((item) => item.id === account.id)
+                if (next?.includedExhausted) {
                   account.quotaHeld = true
                 }
               }
-              retrySession = decision.retry ? sessionId : null
+              if (decision.retry) {
+                retried.add(sessionId)
+                if (decision.nextId) {
+                  noteCursorSessionLogin(sessionId, decision.nextId)
+                }
+              }
               await deps.writeVault(vault)
               await book.install(vault, login, false)
               return { retry: decision.retry, nextId: decision.nextId }
@@ -195,9 +199,56 @@ export function createCursorAccountPool(deps: CursorAccountPoolDeps): CursorAcco
         : Promise.resolve({ retry: false, nextId: null }),
     clearRetry: (sessionId) =>
       exclusive(async () => {
-        if (retrySession === sessionId) {
-          retrySession = null
+        retried.delete(sessionId)
+      })
+  }
+
+  async function performAdd(): Promise<CursorAccountPoolState> {
+    let before: CursorLoginSnapshot | null
+    try {
+      before = await exclusive(async () => {
+        const vault = await load()
+        const prior = await deps.readLogin()
+        book.absorb(vault, prior)
+        await deps.writeVault(vault)
+        return prior
+      })
+    } catch (error) {
+      return failed(error)
+    }
+    try {
+      await deps.login()
+    } catch (error) {
+      return exclusive(async () => {
+        try {
+          await book.restore(before)
+          return book.view(await load(), cursorAccountError(error))
+        } catch (restoreError) {
+          return failed(restoreError)
         }
       })
+    }
+    return exclusive(async () => {
+      try {
+        const vault = await load()
+        const after = await deps.readLogin()
+        if (!after) {
+          await book.restore(before)
+          return book.view(vault, 'Cursor sign-in did not finish.')
+        }
+        book.absorb(vault, after)
+        const added = cursorAccountSubject(after.accessToken)
+        await book.readUsage(vault, added ? [added] : [])
+        await deps.writeVault(vault)
+        try {
+          await book.install(vault, after, true)
+        } catch (error) {
+          return book.view(vault, cursorAccountError(error))
+        }
+        return book.view(vault)
+      } catch (error) {
+        return failed(error)
+      }
+    })
   }
 }

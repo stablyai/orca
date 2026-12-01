@@ -82,7 +82,8 @@ export function createCursorAccountsApi(): NonNullable<Partial<PreloadApi>['curs
     remove: hostOnly,
     add: hostOnly,
     cancelAdd: () => Promise.resolve(),
-    refresh: hostOnly
+    refresh: hostOnly,
+    onChanged: () => () => undefined
   }
 }
 

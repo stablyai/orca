@@ -14390,7 +14390,7 @@
           "spending": "In use for new Cursor calls.",
           "saved": "Saved for when the accounts above run out.",
           "loggedOut": "Signed out. This card stays until you remove it.",
-          "sharedPool": "These sign-ins share one pool, so Orca does not rotate them."
+          "sharedPool": "A shared-pool sign-in stays in use. Orca still skips a personal sign-in whose included allowance is gone."
         },
         "UnsealedCredentialNotice": {
           "body": "{{credential}} is stored unencrypted — this system has no OS keyring Orca can use. Anyone who can read your disk or a backup of it can read the credential. Install and unlock gnome-keyring or kwallet, then save it again to seal it."

@@ -4,6 +4,7 @@ import { cursorLoginSubject, type CursorLoginSnapshot } from './cursor-credentia
 import type { CursorStoredVault } from './cursor-account-vault'
 import type { CursorUsageInput } from '../../shared/cursor-accounts/cursor-consumption'
 import { resetCursorLoginSelectionForTests } from './cursor-login-selection'
+import { noteCursorSessionLogin, resetCursorSessionLoginsForTests } from './cursor-session-login'
 
 function token(subject: string): string {
   const header = Buffer.from(JSON.stringify({ alg: 'none' })).toString('base64url')
@@ -51,6 +52,7 @@ function harness(options: {
   loginAs?: CursorLoginSnapshot
   failLogin?: boolean
   unreadable?: boolean
+  failUsage?: Set<string>
 }) {
   let vault: CursorStoredVault = { version: 1, accounts: options.accounts }
   let current: CursorLoginSnapshot | null = options.accounts[0]?.session ?? null
@@ -81,7 +83,13 @@ function harness(options: {
       }
       current = null
     },
-    fetchUsage: async (session) => usage.get(cursorLoginSubject(session.accessToken)) ?? remaining,
+    fetchUsage: async (session) => {
+      const id = cursorLoginSubject(session.accessToken)
+      if (options.failUsage?.has(id)) {
+        throw new Error('offline')
+      }
+      return usage.get(id) ?? remaining
+    },
     login: async () => {
       if (options.failLogin) {
         throw new Error('Cursor sign-in did not finish.')
@@ -102,6 +110,7 @@ function harness(options: {
 
 beforeEach(() => {
   resetCursorLoginSelectionForTests()
+  resetCursorSessionLoginsForTests()
 })
 
 it('installs the next account when the first included allowance is gone', async () => {
@@ -139,6 +148,7 @@ it('retries one quota failure, then a second failure only moves to the account a
       account('user-c', 'c@example.com')
     ]
   })
+  noteCursorSessionLogin('chat-1', 'user-a')
   const first = await rig.pool.onQuotaFailure('chat-1')
   expect(first).toEqual({ retry: true, nextId: 'user-b' })
   expect(rig.subject()).toBe('user-b')
@@ -234,6 +244,67 @@ it('does not rotate a shared pool when a call reports no included allowance', as
     ])
   })
   expect((await rig.pool.list()).consumingId).toBe('user-a')
+  noteCursorSessionLogin('chat-1', 'user-a')
+  expect(await rig.pool.onQuotaFailure('chat-1')).toEqual({ retry: false, nextId: 'user-a' })
+  expect(rig.subject()).toBe('user-a')
+})
+
+it('charges the login the chat launched under, not the login installed for new calls', async () => {
+  const rig = harness({
+    accounts: [account('user-a', 'a@example.com'), account('user-b', 'b@example.com')]
+  })
+  await rig.pool.list()
+  noteCursorSessionLogin('chat-1', 'user-b')
+  expect(await rig.pool.onQuotaFailure('chat-1')).toEqual({ retry: true, nextId: 'user-a' })
+  expect(rig.vault().accounts.find((item) => item.id === 'user-b')?.quotaHeld).toBe(true)
+  expect(rig.vault().accounts.find((item) => item.id === 'user-a')?.quotaHeld).toBe(false)
+  expect(rig.subject()).toBe('user-a')
+})
+
+it('keeps the current login when every saved session has no included allowance', async () => {
+  const rig = harness({
+    accounts: [account('user-a', 'a@example.com'), account('user-b', 'b@example.com')],
+    usage: new Map<string, CursorUsageInput>([
+      ['user-a', exhausted],
+      ['user-b', exhausted]
+    ])
+  })
+  const state = await rig.pool.list()
+  expect(state.consumingId).toBe('user-a')
+  expect(rig.subject()).toBe('user-a')
+})
+
+it('skips an exhausted personal login and does not rotate a later shared pool', async () => {
+  const shared: CursorUsageInput = { ...exhausted, sharedPool: true }
+  const rig = harness({
+    accounts: [account('user-a', 'a@example.com'), account('user-b', 'b@example.com')],
+    usage: new Map<string, CursorUsageInput>([
+      ['user-a', exhausted],
+      ['user-b', shared]
+    ])
+  })
+  expect((await rig.pool.list()).consumingId).toBe('user-b')
+  expect(rig.subject()).toBe('user-b')
+  noteCursorSessionLogin('chat-1', 'user-b')
+  expect(await rig.pool.onQuotaFailure('chat-1')).toEqual({ retry: false, nextId: 'user-b' })
+  expect(rig.subject()).toBe('user-b')
+})
+
+it('keeps a known shared pool when a later usage read fails', async () => {
+  const shared: CursorUsageInput = { ...remaining, sharedPool: true }
+  const failUsage = new Set<string>()
+  const rig = harness({
+    accounts: [account('user-a', 'a@example.com'), account('user-b', 'b@example.com')],
+    usage: new Map<string, CursorUsageInput>([
+      ['user-a', shared],
+      ['user-b', remaining]
+    ]),
+    failUsage
+  })
+  expect((await rig.pool.list()).sharedPool).toBe(true)
+  failUsage.add('user-a')
+  expect((await rig.pool.refresh('user-a')).sharedPool).toBe(true)
+  noteCursorSessionLogin('chat-1', 'user-a')
   expect(await rig.pool.onQuotaFailure('chat-1')).toEqual({ retry: false, nextId: 'user-a' })
   expect(rig.subject()).toBe('user-a')
 })

@@ -9,7 +9,7 @@ import { AcpContextTimeline } from './acp-context-usage'
 import { AcpThreadGoalTimeline } from './acp-thread-goal-timeline'
 import { AcpBackgroundTaskTimeline } from './acp-background-task-timeline'
 import { AcpAgentTurns } from './acp-agent-turns'
-import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
+import { GENERIC_ACP_DIALECT, withCursorReplySession } from '../acp-dialects/acp-dialect'
 import type { AcpDialect, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import type { AcpAgentError } from '../transport/acp-errors'
 import { acpTurnEndEvents, AcpPromptTurns, type AcpPromptOpening } from './acp-prompt-turns'
@@ -180,7 +180,9 @@ export class AcpTimelineTranslator {
     if (this.elicitations.completes(method, this.dialect)) {
       return this.elicitations.complete(params, at)
     }
-    const extension = this.dialect.notification?.(method, params, at)
+    const extension = withCursorReplySession(this.options.sessionId, () =>
+      this.dialect.notification?.(method, params, at)
+    )
     const open = this.prompts.current?.opened ? this.prompts.current.turn : this.activeTurn
     const child = this.children.notification(method, params, extension, this.loading, open, at)
     if (child) {

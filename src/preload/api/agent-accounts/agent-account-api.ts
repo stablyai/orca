@@ -104,6 +104,7 @@ export type CursorAccountsApi = {
   add: () => Promise<CursorAccountPoolState>
   cancelAdd: () => Promise<void>
   refresh: (id?: string) => Promise<CursorAccountPoolState>
+  onChanged: (callback: (state: CursorAccountPoolState) => void) => () => void
 }
 
 export type MinimaxCredentialsApi = {

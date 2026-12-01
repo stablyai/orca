@@ -16,7 +16,7 @@ import {
   type AcpRequestSettlement
 } from './acp-dialect'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
-import { CURSOR_INCLUDED_QUOTA_NOTICE } from '../../../shared/cursor-accounts/cursor-consumption'
+import { cursorQuotaReplyFailure } from './cursor-reply-prefix'
 import { CURSOR_CLI_MODEL_SUFFIX } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-cursor'
 
 const ASK_QUESTION = 'cursor/ask_question'
@@ -235,10 +235,7 @@ export const CURSOR_ACP_DIALECT: AcpDialect = {
   normalizeToolUpdate,
   notification: (method, params) =>
     acpReplyNoticeFailure(method, params, BILLING_NOTICE) ??
-    acpReplyNoticeFailure(method, params, CURSOR_INCLUDED_QUOTA_NOTICE, {}, (notice) => ({
-      stopReason: 'rate_limit',
-      failureDetail: notice
-    })),
+    cursorQuotaReplyFailure(method, params),
   skillDescription: ({ description }) => {
     const untagged = description.replace(SKILL_SCOPE_TAG, '')
     return untagged === description ? null : untagged

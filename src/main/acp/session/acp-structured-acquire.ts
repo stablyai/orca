@@ -16,6 +16,7 @@ import type { AcpStructuredConnection } from '../process/acp-structured-connecti
 import { keptAcpStartTime } from '../process/acp-kept-agent'
 import { keptAcpLaunchPermission } from '../process/acp-kept-launch-permission'
 import { relayAcpStructuredLaunch } from './acp-structured-relay-launch'
+import { releaseCursorLoginAcrossSpawn } from '../../cursor-accounts/cursor-login-selection'
 import { carryOnKeptAcpAgent } from './start/acp-kept-turn'
 import { acpAgentName } from './acp-structured-agent-definitions'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
@@ -116,41 +117,47 @@ export async function acquireAcpStructuredSession(input: {
     await relayed.managed.close().catch(() => undefined)
   }
   const fullAccess = launchPermission.permission === 'full-access'
-  const connection = shared.connecting(connect)(processLaunch, {
-    ...(relayed ? { relayed } : {}),
-    clientInfo: acpClientInfo(spec),
-    // Only a chat can show a URL request's card, so other connections never advertise it.
-    clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
-    retryBusyPrompts: spec.agent === 'omp',
-    ...(spec.signIn ? { signIn: spec.signIn } : {}),
-    ...acpRunRequests(launch, () => session, prompts),
-    onExtensionNotification: (method, params) =>
-      whenLane(() => {
-        relayed?.turns.observeSessionUpdate(params)
-        if (slot.reattaching) {
-          slot.history?.keep(method, params)
-        }
-        const sent = slot.reattaching ? asReattachHistory(params) : params
-        slot.lane?.apply(slot.lane.translator.notification(method, sent, now()))
-      }),
-    onDiagnostic: (message) =>
-      deps.logger?.warn('ACP agent protocol diagnostic', {
-        scope: 'acp-diagnostic',
-        sessionId,
-        message
-      }),
-    // Protocol loss may leave the process alive; stdout EOF alone does not trigger this.
-    onClose: (error) => {
-      session?.historyCatchUp?.abort()
-      input.onConnectionLost(session, error)
-    },
-    // Read final diagnostics at process exit, which may follow stdout EOF.
-    onExit: () => {
-      sharedTools?.end()
-      session?.historyCatchUp?.abort()
-      input.onExit(session)
-    }
-  })
+  let connection: AcpStructuredConnection
+  try {
+    connection = shared.connecting(connect)(processLaunch, {
+      ...(relayed ? { relayed } : {}),
+      clientInfo: acpClientInfo(spec),
+      // Only a chat can show a URL request's card, so other connections never advertise it.
+      clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
+      retryBusyPrompts: spec.agent === 'omp',
+      ...(spec.signIn ? { signIn: spec.signIn } : {}),
+      ...acpRunRequests(launch, () => session, prompts),
+      onExtensionNotification: (method, params) =>
+        whenLane(() => {
+          relayed?.turns.observeSessionUpdate(params)
+          if (slot.reattaching) {
+            slot.history?.keep(method, params)
+          }
+          const sent = slot.reattaching ? asReattachHistory(params) : params
+          slot.lane?.apply(slot.lane.translator.notification(method, sent, now()))
+        }),
+      onDiagnostic: (message) =>
+        deps.logger?.warn('ACP agent protocol diagnostic', {
+          scope: 'acp-diagnostic',
+          sessionId,
+          message
+        }),
+      // Protocol loss may leave the process alive; stdout EOF alone does not trigger this.
+      onClose: (error) => {
+        session?.historyCatchUp?.abort()
+        input.onConnectionLost(session, error)
+      },
+      // Read final diagnostics at process exit, which may follow stdout EOF.
+      onExit: () => {
+        sharedTools?.end()
+        session?.historyCatchUp?.abort()
+        input.onExit(session)
+      }
+    })
+  } catch (error) {
+    releaseCursorLoginAcrossSpawn()
+    throw error
+  }
   if (!spec.permissionModeConfig) {
     options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
   }

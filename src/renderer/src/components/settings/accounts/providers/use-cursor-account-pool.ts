@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import {
-  UNSUPPORTED_CURSOR_ACCOUNT_POOL,
-  type CursorAccountPoolState
-} from '../../../../../../shared/cursor-accounts/cursor-account-pool-state'
+import type { CursorAccountPoolState } from '../../../../../../shared/cursor-accounts/cursor-account-pool-state'
 
 let current: CursorAccountPoolState | null = null
 let inflight: Promise<void> | null = null
@@ -15,12 +12,27 @@ function publish(state: CursorAccountPoolState): void {
   }
 }
 
+function listFailure(error: unknown): CursorAccountPoolState {
+  const message = error instanceof Error ? error.message : 'Could not update the Cursor accounts.'
+  if (current?.supported) {
+    return { ...current, error: message }
+  }
+  return {
+    supported: true,
+    accounts: [],
+    consumingId: null,
+    soonestResetAtMs: null,
+    sharedPool: false,
+    error: message
+  }
+}
+
 export function reloadCursorAccountPool(): Promise<void> {
   if (!inflight) {
     inflight = Promise.resolve()
       .then(() => window.api.cursorAccounts.list())
       .then(publish)
-      .catch(() => publish(UNSUPPORTED_CURSOR_ACCOUNT_POOL))
+      .catch((error: unknown) => publish(listFailure(error)))
       .finally(() => {
         inflight = null
       })
@@ -33,11 +45,13 @@ export function useCursorAccountPool() {
   useEffect(() => {
     const listener = (): void => setState(current)
     listeners.add(listener)
+    const unsubscribe = window.api.cursorAccounts.onChanged(publish)
     if (!current) {
       void reloadCursorAccountPool()
     }
     return () => {
       listeners.delete(listener)
+      unsubscribe()
     }
   }, [])
 

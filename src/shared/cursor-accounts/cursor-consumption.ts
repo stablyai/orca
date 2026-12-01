@@ -72,14 +72,19 @@ export function poolSharesQuota(accounts: readonly CursorConsumptionAccount[]): 
   return accounts.some((account) => account.hasSession && account.sharedPool)
 }
 
-/** First account from the top that still has a session and included allowance. */
+/**
+ * First saved login that can take a new call.
+ * A shared-pool login is eligible even when its meters read full, and it is not skipped.
+ * A personal login is skipped only after its own included allowance is gone.
+ */
 export function selectConsumingAccount(
   accounts: readonly CursorConsumptionAccount[]
 ): string | null {
-  if (poolSharesQuota(accounts)) {
-    return accounts.find((account) => account.hasSession)?.id ?? null
-  }
-  return accounts.find((account) => account.hasSession && !account.includedExhausted)?.id ?? null
+  return (
+    accounts.find(
+      (account) => account.hasSession && (account.sharedPool || !account.includedExhausted)
+    )?.id ?? null
+  )
 }
 
 export type QuotaRetryDecision = {
@@ -88,17 +93,23 @@ export type QuotaRetryDecision = {
   nextId: string | null
 }
 
-/** Mark the failed login exhausted and name the next one. A shared pool never rotates. */
+/**
+ * Mark the login this call actually used, then name who should take the retry.
+ * A shared-pool login is not marked exhausted and is not rotated away from.
+ * A missing login is not charged to whoever is installed now.
+ */
 export function retryAfterQuotaFailure(
   accounts: readonly CursorConsumptionAccount[],
   failedId: string | null,
   alreadyRetried: boolean
 ): QuotaRetryDecision {
-  if (poolSharesQuota(accounts) || failedId === null) {
+  const failed = failedId === null ? undefined : accounts.find((account) => account.id === failedId)
+  // No recorded login, a removed login, or a shared pool: do not mark a different login exhausted.
+  if (failedId === null || !failed || failed.sharedPool) {
     return {
       accounts: accounts.map((account) => ({ ...account })),
       retry: false,
-      nextId: selectConsumingAccount(accounts)
+      nextId: failed?.sharedPool ? failed.id : selectConsumingAccount(accounts)
     }
   }
   const nextAccounts = accounts.map((account) =>

@@ -308,3 +308,5 @@ export type AcpDialect = {
 export type AcpChildStops = { subagents: boolean; backgroundTasks: boolean }
 
 export const GENERIC_ACP_DIALECT: AcpDialect = {}
+
+export { withCursorReplySession } from './cursor-reply-prefix'

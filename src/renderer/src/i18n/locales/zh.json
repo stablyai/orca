@@ -13408,7 +13408,7 @@
           "spending": "正在用于新的 Cursor 调用。",
           "saved": "已保存，上面的账号额度用尽后使用。",
           "loggedOut": "已登出。卡片会保留，直到移除。",
-          "sharedPool": "这些登录共用一个额度池，Orca 不会把它们当成多份额度轮流使用。"
+          "sharedPool": "共用额度池的登录会继续使用。个人登录的套餐额度用尽后，Orca 仍会换到下一个。"
         },
         "ZcodeCliSetupSection": {
           "title": "通过 ZCode 使用 GLM",

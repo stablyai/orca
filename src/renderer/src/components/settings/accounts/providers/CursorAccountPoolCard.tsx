@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   DndContext,
+  KeyboardSensor,
   PointerSensor,
   closestCenter,
   type DragEndEvent,
@@ -10,6 +11,7 @@ import {
 import {
   SortableContext,
   arrayMove,
+  sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy
 } from '@dnd-kit/sortable'
@@ -62,7 +64,8 @@ function AccountRow({
   const locale = useIntlLocale()
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } =
     useSortable({
-      id: account.id
+      id: account.id,
+      disabled: busy
     })
   const when = resetWhen(account.usage?.resetsAtMs ?? null, locale)
   const name =
@@ -78,9 +81,10 @@ function AccountRow({
       <button
         type="button"
         ref={setActivatorNodeRef}
-        className="mt-0.5 inline-flex size-4 shrink-0 cursor-grab items-center justify-center text-muted-foreground"
+        className="mt-0.5 inline-flex size-4 shrink-0 cursor-grab items-center justify-center text-muted-foreground disabled:cursor-not-allowed"
+        disabled={busy}
         {...attributes}
-        {...listeners}
+        {...(busy ? {} : listeners)}
         aria-label={t(
           'auto.components.settings.CursorAccountsSection.dragLabel',
           'Drag to reorder'
@@ -174,9 +178,15 @@ export function CursorAccountPoolCard({
   const refreshRateLimits = useAppStore((s) => s.refreshRateLimits)
   const [busy, setBusy] = useState<string | null>(null)
   const accounts = pool.state?.accounts ?? []
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  )
 
   const onDragEnd = (event: DragEndEvent): void => {
+    if (busy !== null) {
+      return
+    }
     const { active, over } = event
     if (!over || active.id === over.id) {
       return
@@ -201,7 +211,7 @@ export function CursorAccountPoolCard({
         <p className="pb-2 text-xs text-muted-foreground">
           {t(
             'auto.components.settings.CursorAccountsSection.sharedPool',
-            'These sign-ins share one pool, so Orca does not rotate them.'
+            'A shared-pool sign-in stays in use. Orca still skips a personal sign-in whose included allowance is gone.'
           )}
         </p>
       ) : null}

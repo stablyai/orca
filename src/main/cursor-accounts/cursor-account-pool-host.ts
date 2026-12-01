@@ -1,5 +1,6 @@
 import { runProcess } from '@orca/process-host'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { hasSecretStore, getSecretStore } from '../../shared/secure-storage/secret-store'
 import { writeSecureFileAsync } from '../../shared/secure-storage/secure-file-async-write'
@@ -16,8 +17,15 @@ import {
 } from './cursor-macos-login'
 import { createCursorAccountVault } from './cursor-account-vault'
 import { createCursorAccountPool, type CursorAccountPool } from './cursor-account-pool'
+import type { CursorAccountPoolState } from '../../shared/cursor-accounts/cursor-account-pool-state'
 import { runCursorAgentLogin } from './cursor-login-process'
 import { openCursorLoginUrl } from './cursor-login-browser'
+
+let publisher: ((state: CursorAccountPoolState) => void) | null = null
+
+export function setCursorAccountPoolPublisher(next: (state: CursorAccountPoolState) => void): void {
+  publisher = next
+}
 
 const VAULT_FILE = 'cursor-account-vault.json'
 
@@ -75,7 +83,15 @@ async function writeAuthInfo(info: Record<string, unknown> | null): Promise<void
     delete body.authInfo
   }
   await mkdir(dirname(path), { recursive: true })
-  await writeFile(path, `${JSON.stringify(body, null, 2)}\n`, { mode: 0o600 })
+  const contents = `${JSON.stringify(body, null, 2)}\n`
+  const tmp = `${path}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
+  try {
+    await writeFile(tmp, contents, { mode: 0o600 })
+    await rename(tmp, path)
+  } catch (error) {
+    await rm(tmp, { force: true })
+    throw error
+  }
 }
 
 async function seal(plain: string): Promise<string> {
@@ -152,6 +168,7 @@ function createHostPool(): CursorAccountPool {
     writeLogin: (snapshot, expected) => keychain.write(snapshot, expected),
     clearLogin: (expected) => keychain.clear(expected),
     fetchUsage: fetchAccountUsage,
+    onState: (state) => publisher?.(state),
     login: () => runCursorAgentLogin({ openUrl: openCursorLoginUrl })
   })
 }
