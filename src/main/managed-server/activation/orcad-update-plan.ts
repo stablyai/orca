@@ -1,5 +1,6 @@
 import type { OrcadActivationRecord } from './orcad-activation-record'
 import {
+  describeOrcadLiveWork,
   isAnsweredOrcadTerminalCensus,
   type OrcadTerminalCensus
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
@@ -83,6 +84,8 @@ export function planOrcadUpdate(input: {
         'then update.'
     }
   }
+  // Kept chats count in liveSessions like terminals, so a candidate that can't attach strands them too.
+  const { liveSessions } = input.census
   const crossing = assessOrcadLiveDaemonCrossing(
     input.census,
     input.candidateDaemonProtocol,
@@ -96,10 +99,9 @@ export function planOrcadUpdate(input: {
       reason:
         `A terminal daemon on this host speaks ${describeDaemonProtocols(crossing.unattachable)}, ` +
         `which orcad ${input.candidateVersion} cannot attach to. Restarting now would leave ` +
-        'any terminals it runs unreachable. Update when no terminals are running.'
+        'any terminals or chats it runs unreachable. Update when no terminals or chats are running.'
     }
   }
-  const { liveSessions } = input.census
   // The census answered and the candidate proved every daemon generation dead: no daemon terminal can be stranded.
   if (
     liveSessions === null &&
@@ -173,7 +175,7 @@ export function planOrcadUpdate(input: {
       action: 'defer',
       code: 'orcad_update_terminals_running',
       reason:
-        `${liveSessions} terminal${liveSessions === 1 ? ' is' : 's are'} running on this host. ` +
+        `This host has ${describeOrcadLiveWork(liveSessions, input.census.liveRelays)}. ` +
         'The restart would not kill them — the daemon is preserved — but the host would run ' +
         `orcad ${input.candidateVersion} against a daemon forked from ` +
         `${input.record.active ?? 'the previous build'} until they all exit. Update when the ` +
@@ -185,7 +187,7 @@ export function planOrcadUpdate(input: {
       action: 'proceed',
       preservesLiveDaemon: true,
       notes: [
-        `Forced with ${liveSessions} live terminal${liveSessions === 1 ? '' : 's'}. They survive ` +
+        `Forced with ${describeOrcadLiveWork(liveSessions, input.census.liveRelays)}. They survive ` +
           'the restart on the existing daemon; the outgoing version directory stays pinned ' +
           'against GC because that daemon was forked from it.'
       ]

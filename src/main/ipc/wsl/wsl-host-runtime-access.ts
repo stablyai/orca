@@ -14,12 +14,13 @@ export function wslHostRuntimeAccess(getUserDataPath: () => string): WslHostRunt
           await resolveEnvironment(getUserDataPath(), environmentId)
         )
       ),
-    call: async (environmentId, method, params) => {
+    call: async (environmentId, method, params, timeoutMs) => {
       const response = await callRuntimeEnvironment(
         getUserDataPath(),
         environmentId,
         method,
-        params
+        params,
+        timeoutMs
       )
       if (!response.ok) {
         throw new Error(response.error.message)

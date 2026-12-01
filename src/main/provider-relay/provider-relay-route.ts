@@ -11,6 +11,8 @@ export type ProviderRelayRoute = {
   idleStopMs: () => number | null
   /** The daemon start is a newer Orca's that this app couldn't connect to (it only relays chats). */
   heldByNewerOrca?: (daemonInstance: string) => boolean
+  /** Acquires a spawn admission slot before launching a fresh relayed agent; returns release. */
+  admitSpawn?: () => Promise<() => void>
 }
 
 let route: ProviderRelayRoute | null = null
@@ -21,4 +23,17 @@ export function installProviderRelayRoute(installed: ProviderRelayRoute | null):
 
 export function providerRelayRoute(): ProviderRelayRoute | null {
   return route
+}
+
+/** Acquires spawn admission for a fresh launch and always releases it when done. */
+export async function withProviderRelaySpawnAdmission<T>(
+  installed: ProviderRelayRoute,
+  run: () => Promise<T>
+): Promise<T> {
+  const release = await installed.admitSpawn?.()
+  try {
+    return await run()
+  } finally {
+    release?.()
+  }
 }

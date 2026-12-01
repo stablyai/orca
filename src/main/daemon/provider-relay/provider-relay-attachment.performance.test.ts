@@ -50,4 +50,61 @@ describe('paused relay ack nudges', () => {
     expect(vi.getTimerCount()).toBe(0)
     expect(drains.size).toBe(0)
   })
+
+  it('runs no timer at N and 10N paused relays with nothing to ask, and recovers after >6 unanswered nudges', () => {
+    vi.useFakeTimers()
+    for (const relays of [100, 1_000]) {
+      const socket: ProviderRelayStream['socket'] = {
+        write: () => true,
+        once: () => socket,
+        off: () => socket,
+        destroyed: false,
+        writableNeedDrain: false
+      }
+      const attachments = Array.from(
+        { length: relays },
+        (_, index) => new ProviderRelayAttachment('app', { socket }, `r-${index}`, () => {})
+      )
+      // Replaying (nothing ackable yet): no timer at all, however long it takes.
+      for (const attachment of attachments) {
+        attachment.whilePaused(true, () => null)
+      }
+      expect(vi.getTimerCount()).toBe(0)
+      for (const attachment of attachments) {
+        attachment.release()
+      }
+    }
+
+    // STA-20127: a pressure-paused relay whose client temporarily fails to ack for >6 nudges
+    // keeps backing off to 30s and resumes cleanly once the temporary failure clears.
+    let recovered = false
+    let resumed = false
+    let asks = 0
+    const socket: ProviderRelayStream['socket'] = {
+      write: () => {
+        asks += 1
+        if (recovered && !resumed) {
+          resumed = true
+          attachment.whilePaused(false, () => null)
+        }
+        return true
+      },
+      once: () => socket,
+      off: () => socket,
+      destroyed: false,
+      writableNeedDrain: false
+    }
+    const attachment = new ProviderRelayAttachment('app', { socket }, 'r-recover', () => {})
+    attachment.whilePaused(true, () => (resumed ? null : 7))
+    // Advance past >6 unanswered nudge cycles (2+4+8+16+30+30+30+30 = 150s -> 8 asks).
+    vi.advanceTimersByTime(155_000)
+    expect(asks).toBeGreaterThan(6)
+    expect(resumed).toBe(false)
+    // Temporary failure clears; the next backed-off nudge triggers recovery and clears all timers.
+    recovered = true
+    vi.advanceTimersByTime(30_000)
+    expect(resumed).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+    attachment.release()
+  })
 })

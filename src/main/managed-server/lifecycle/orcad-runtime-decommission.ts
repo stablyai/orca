@@ -5,6 +5,7 @@ import type {
   OrcadManagedStopResult
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type { OrcadDaemonRetirementVerdict } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { ORCAD_UPDATE_ADMISSION_FENCE_MS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { removeManagedOrcadEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { findManagedSshTwin } from '../../../shared/remote-runtime/host-catalog/runtime-environment-host-key-match'
@@ -178,7 +179,23 @@ async function stopRemote(
     return { version: null, retirement: null }
   }
   const census = await collectManagedTerminalCensus(userDataPath, environment, record)
-  const result = await decommissionRemoteOrcad({ ...slot, record, census })
+  const result = await decommissionRemoteOrcad({
+    ...slot,
+    record,
+    census,
+    // Fence terminal and relayed-chat spawns inside the remote activation lock so a refused peer never clears another operation's fence.
+    fencedCensus: {
+      recountCensus: () =>
+        collectManagedTerminalCensus(userDataPath, environment, record, undefined, {
+          closeAdmissionForMs: ORCAD_UPDATE_ADMISSION_FENCE_MS
+        }),
+      releaseIncumbentAdmission: async () => {
+        await collectManagedTerminalCensus(userDataPath, environment, record, undefined, {
+          closeAdmissionForMs: 0
+        })
+      }
+    }
+  })
   if (result.outcome === 'refused') {
     return refuse(result.verdict, result.code, result.reason)
   }

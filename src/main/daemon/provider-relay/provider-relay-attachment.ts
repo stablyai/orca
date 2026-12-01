@@ -147,7 +147,9 @@ export class ProviderRelayAttachment {
       }
       return
     }
-    if (this.nudge || this.onDrain) {
+    // Nothing to ask (a replay still reading its spool; its end arms this again): no timer runs.
+    const pending = askedSeq()
+    if (this.nudge || this.onDrain || pending === null) {
       return
     }
     this.nudge = setTimeout(() => {
