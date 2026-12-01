@@ -5,11 +5,11 @@ import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { runtimeChatHost } from '../../../../external-conversations/external-conversation-chat'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { readBotChats } from '../bots-chats'
+import { callerBotChat } from '../bots-chats'
 
 /**
- * With no --runs-in, a wait or recurring automation made from one of its bot's chats other than its
- * Home Chat runs in that chat, whoever asked. Gone by the time it runs, it runs in the Home Chat.
+ * A wait using chat, or a recurring automation with no --runs-in, can bind to the bot's calling chat.
+ * If that chat is gone by the time it runs, it runs in the Home Chat.
  * A wait a thread's turn made answers in that thread, as that turn's workers report there. One
  * made from a group room the bot is a member of runs in that room, and is refused once it left.
  */
@@ -34,16 +34,18 @@ export async function targetInCallerChat(
   if (bot?.id !== target.botId) {
     return target
   }
-  const self = (await readBotChats(runtime, bot, caller)).find((chat) => chat.self)
-  if (!self || self.home) {
+  const chat = await callerBotChat(runtime, bot, caller)
+  if (!chat) {
     return target
   }
   const toConversation =
     once &&
-    runtime.getExternalConversationSeam()?.conversationTurn(runtimeChatHost(runtime), self.id)
+    runtime
+      .getExternalConversationSeam()
+      ?.conversationTurn(runtimeChatHost(runtime), chat.sessionId)
   return {
     ...target,
     runsIn: 'chat',
-    chat: { sessionId: self.id, homeIfGone: true, ...(toConversation ? { toConversation } : {}) }
+    chat: { sessionId: chat.id, homeIfGone: true, ...(toConversation ? { toConversation } : {}) }
   }
 }

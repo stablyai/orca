@@ -8,23 +8,22 @@ import {
   type AgentSessionRecordReader
 } from './structured-session-lineage'
 
+type ClearLineageReader = Pick<
+  AgentSessionRecordReader,
+  'listRecords' | 'lineageRevision' | 'listClearedFrom'
+>
+
 /** Address by the /clear root to preserve Runs and mail; without records, retain the supplied id. */
 export function canonicalOrcaSessionId(
   orcaSessionId: OrcaSessionId,
-  store: Pick<
-    AgentSessionRecordReader,
-    'listRecords' | 'lineageRevision'
-  > | null = readAgentSessionRecordStore()
+  store: ClearLineageReader | null = readAgentSessionRecordStore()
 ): OrcaSessionId {
   return createCanonicalOrcaSessionResolver(store)(orcaSessionId)
 }
 
 /** A chat row's Orca session ID: its conversation's /clear root, from one lineage index. */
 export function createChatOrcaSessionIdResolver(
-  store: Pick<
-    AgentSessionRecordReader,
-    'listRecords' | 'lineageRevision'
-  > | null = readAgentSessionRecordStore()
+  store: ClearLineageReader | null = readAgentSessionRecordStore()
 ): (sessionId: string) => string {
   const root = createCanonicalOrcaSessionResolver(store)
   return (sessionId) => (isOrcaSessionId(sessionId) ? root(sessionId) : sessionId)
@@ -34,10 +33,15 @@ export function createChatOrcaSessionIdResolver(
 const clearEdgesByRevision = new WeakMap<object, ReadonlyMap<string, string>>()
 
 export function createCanonicalOrcaSessionResolver(
-  store: Pick<AgentSessionRecordReader, 'listRecords' | 'lineageRevision'> | null
+  store: ClearLineageReader | null
 ): (id: OrcaSessionId) => OrcaSessionId {
   if (!store) {
     return (id) => id
+  }
+  const indexedPredecessors = store.listClearedFrom
+  if (indexedPredecessors) {
+    return (id) =>
+      canonicalOrcaSessionFromPredecessor(id, (session) => indexedPredecessors(session).at(-1))
   }
   const revision = store.lineageRevision?.()
   let clearedFrom = revision ? clearEdgesByRevision.get(revision) : undefined
@@ -62,14 +66,21 @@ export function canonicalOrcaSessionFromEdges(
   orcaSessionId: OrcaSessionId,
   clearedFrom: ReadonlyMap<string, string>
 ): OrcaSessionId {
+  return canonicalOrcaSessionFromPredecessor(orcaSessionId, (id) => clearedFrom.get(id))
+}
+
+function canonicalOrcaSessionFromPredecessor(
+  orcaSessionId: OrcaSessionId,
+  predecessor: (id: string) => string | undefined
+): OrcaSessionId {
   // The visited set bounds corrupt chains; valid clear lineage is acyclic.
   let root: string = orcaSessionId
   const earlier = new Set([root])
-  let prior = clearedFrom.get(root)
+  let prior = predecessor(root)
   while (prior && !earlier.has(prior)) {
     earlier.add(prior)
     root = prior
-    prior = clearedFrom.get(root)
+    prior = predecessor(root)
   }
   // Record ids are minted as Orca session ids; one that is not cannot name the conversation.
   return isOrcaSessionId(root) ? root : orcaSessionId
