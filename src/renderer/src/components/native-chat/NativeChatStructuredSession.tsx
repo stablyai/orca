@@ -30,6 +30,8 @@ import {
 import { useNativeChatImageRuntimeContext } from './media/images/native-chat-image-runtime-context'
 import { useStructuredNativeChatPaneCommands } from './pane/actions/use-structured-native-chat-pane-commands'
 import { useNativeChatSurface } from './use-native-chat-surface'
+import { NativeChatHostFindContext } from './viewport/find/native-chat-host-find'
+import { useStructuredNativeChatHostFind } from './viewport/find/use-structured-native-chat-host-find'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from './NativeChatSurface'
 import type { NativeChatStructuredViewProps } from './native-chat-view-types'
 import { useNativeChatInterruptedContinuation } from './usage/NativeChatInterruptedContinue'
@@ -164,6 +166,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     conversationShown: viewState.kind === 'ready',
     ...paneCommands
   })
+  const hostFind = useStructuredNativeChatHostFind(props.target, props.sessionId, controller)
   const forks = useNativeChatPaneFork(props, controller, ownerWorktreeId)
   const transport = useNativeChatStructuredComposerTransport({
     props,
@@ -241,7 +244,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 <NativeChatContextClearFade
                   clearing={controller.contextClear.clearing && viewState.kind !== 'error'}
                   overlay={
-                    <NativeChatSurfaceFindBar surface={surface} isVisible={props.isVisible} />
+                    <NativeChatHostFindContext value={hostFind}>
+                      <NativeChatSurfaceFindBar surface={surface} isVisible={props.isVisible} />
+                    </NativeChatHostFindContext>
                   }
                 >
                   {viewState.kind !== 'ready' ? (

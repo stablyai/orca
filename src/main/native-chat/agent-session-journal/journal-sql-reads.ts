@@ -13,6 +13,7 @@ import type { JournalSqlWorkRead, JournalSqlWorkResult } from './journal-work-re
 import type { AgentSessionJournalReads } from './journal-reads'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
+import { withJournalSqlFindReads, type JournalSqlFindReads } from './journal-find-reads'
 import type {
   JournalAcpHistory,
   JournalAcpHistoryItems,
@@ -112,7 +113,7 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     operation: JournalSqlQueueRead,
     options?: { signal?: AbortSignal }
   ): Promise<JournalSqlQueueReadResult>
-}
+} & JournalSqlFindReads
 
 const VISIT_PAGE = 256
 
@@ -154,7 +155,7 @@ export function journalSqlReads(
   const item = async (itemId: string) => (await read({ kind: 'item', itemId })).item
   const provenance = async (itemId: string) =>
     (await read({ kind: 'item-provenance', itemId })).provenance
-  return {
+  return withJournalSqlFindReads(readers, sessionId, {
     mailObservation: async (attempt) =>
       (await read({ kind: 'mail-observation', attempt })).observation,
     forkBoundary: async (itemId, inheritedAnchor, compareSubmissions) =>
@@ -313,5 +314,5 @@ export function journalSqlReads(
         afterOrdinal = page.nextOrdinal
       }
     }
-  }
+  })
 }

@@ -114,6 +114,12 @@ export type NativeChatFindMatches = {
   /** -1 when there is no match. */
   activeIndex: number
   step: (direction: 1 | -1) => void
+  /** Makes this drawn match the active one and brings it into view. */
+  select: (index: number) => void
+  /** The drawn matches of the latest search, in document order. */
+  matches: () => readonly Range[]
+  /** Bumped by every search, whether or not the count changed. */
+  version: number
 }
 
 export function useNativeChatFindMatches({
@@ -135,6 +141,7 @@ export function useNativeChatFindMatches({
   const [instance] = useState<DomTextSearchInstance>(() => ({}))
   const [matchCount, setMatchCount] = useState(0)
   const [activeIndex, setActiveIndex] = useState(-1)
+  const [version, setVersion] = useState(0)
   const matchesRef = useRef<readonly Range[]>([])
   const activeIndexRef = useRef(-1)
   const anchorRef = useRef<MatchAnchor | null>(null)
@@ -176,6 +183,7 @@ export function useNativeChatFindMatches({
     )
     chatFindHighlights.setMatches(instance, matches)
     setMatchCount(matches.length)
+    setVersion((count) => count + 1)
     const kept = keptRef.current
     resumingRef.current = resumingRef.current && !newQuery && kept?.query === query
     const keptIndex = resumingRef.current && kept ? keptMatchIndex(matches, kept) : -1
@@ -303,5 +311,15 @@ export function useNativeChatFindMatches({
     [activate, revealMatch, search]
   )
 
-  return { matchCount, activeIndex, step }
+  const select = useCallback(
+    (index: number) => {
+      resumingRef.current = false
+      activate(matchesRef.current, index)
+      revealMatch(matchesRef.current[index])
+    },
+    [activate, revealMatch]
+  )
+  const matches = useCallback(() => matchesRef.current, [])
+
+  return { matchCount, activeIndex, step, select, matches, version }
 }

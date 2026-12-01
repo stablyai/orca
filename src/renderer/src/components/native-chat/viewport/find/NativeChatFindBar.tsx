@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import './native-chat-find.css'
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -6,6 +6,8 @@ import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatFind } from './use-native-chat-find'
 import { useNativeChatFindMatches } from './use-native-chat-find-matches'
+import { useNativeChatHostFind } from './use-native-chat-host-find'
+import { NativeChatHostFindContext } from './native-chat-host-find'
 
 export function NativeChatFindBar({
   find,
@@ -18,13 +20,21 @@ export function NativeChatFindBar({
   const { query, setQuery, close, rootRef, barRef, inputRef, takeOpenFocus, revealMatch } = find
   // A bar restored with its chat doesn't jump to a match: the reader's place comes back instead.
   const [restored] = useState(() => !find.isOpenedHere())
-  const { matchCount, activeIndex, step } = useNativeChatFindMatches({
+  const drawn = useNativeChatFindMatches({
     rootRef,
     barRef,
     query,
     isVisible,
     revealMatch,
     restoredQuery: restored ? query : null
+  })
+  const { matchCount, activeIndex, step } = useNativeChatHostFind({
+    host: useContext(NativeChatHostFindContext),
+    query,
+    isVisible,
+    rootRef,
+    dom: drawn,
+    revealRow: find.revealRow
   })
 
   const opened = useRef(false)

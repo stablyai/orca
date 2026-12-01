@@ -8,14 +8,14 @@ import {
 import type { Components, Options as MarkdownOptions } from 'react-markdown'
 import {
   commentMarkdownSanitizeSchema,
-  commentMarkdownAllowedTagNames,
-  commentMarkdownUrlTransform
-} from './comment-markdown-sanitize'
+  commentMarkdownAllowedTagNames
+} from '../../../../shared/markdown/comment-markdown-sanitize-schema'
+import { commentMarkdownUrlTransform } from './comment-markdown-sanitize'
 import {
   commentMarkdownRemarkPlugins as remarkPlugins,
   doubleTildeStrikethrough
-} from './comment-markdown-remark-plugins'
-import { remarkChatMath } from './chat-markdown-math'
+} from '../../../../shared/markdown/comment-markdown-remark-plugins'
+import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
 import { copyChatMathSelection } from './chat-markdown-math-selection'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { type Options as SanitizeSchema } from 'rehype-sanitize'
@@ -32,7 +32,11 @@ import {
 } from '../../../../shared/native-chat/file-access/native-chat-file-link-tree'
 import { CommentMarkdownBlockLineContext } from './comment-markdown-code-renderers'
 import { MARKDOWN_CLOSING_FENCE, remarkMarkdownClosingFence } from './comment-markdown-code-fence'
-import { htmlRendersAsText, remarkUnknownHtmlAsText } from './comment-markdown-unknown-html-as-text'
+import { htmlRendersAsText } from '../../../../shared/markdown/comment-markdown-unknown-html-as-text'
+import {
+  commentMarkdownRehypePlugins,
+  unknownHtmlAsTextRemarkPlugins
+} from '../../../../shared/markdown/chat-markdown-pipeline'
 import { CommentMarkdownWords } from './CommentMarkdownWords'
 import {
   MemoizedMarkdown,
@@ -67,16 +71,10 @@ export function remarkGitHubReferences(
   return () => (tree) => linkGitHubReferences(tree, defaultRepo)
 }
 
-// Escape HTML before remark-breaks so newlines inside it still break.
-const unknownHtmlAsTextRemarkPlugins = [
-  remarkUnknownHtmlAsText(commentMarkdownAllowedTagNames),
-  ...remarkPlugins
-]
 const unknownHtmlRendersAsText = (html: string): boolean =>
   htmlRendersAsText(html, commentMarkdownAllowedTagNames)
 
-// GitHub comments use raw HTML; parse it then sanitize before rendering.
-const rehypePlugins: MarkdownPlugins = [rehypeRaw, [rehypeSanitize, commentMarkdownSanitizeSchema]]
+const rehypePlugins: MarkdownPlugins = commentMarkdownRehypePlugins
 
 /** Keep extensions stable per surface; new objects rebuild components and remount their contents. */
 export type CommentMarkdownExtension = {

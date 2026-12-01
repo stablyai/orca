@@ -1,5 +1,5 @@
-import { buildLocaleLowercaseIndex } from '../../../../shared/locale-lowercase-index'
-import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
+import { buildLocaleLowercaseIndex } from '../locale-lowercase-index'
+import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
 
 export const TEXT_SEARCH_QUERY_MAX_BYTES = 2 * 1024
 
