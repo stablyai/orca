@@ -18,10 +18,10 @@ import {
 
 export type StructuredAgentContextUsage = {
   tokenUsage?: { scope: 'session' | 'response'; counts: AgentSessionTokenUsage }
-  usedTokens: number
-  windowTokens: number
+  usedTokens: number | null
+  windowTokens: number | null
   /** Rounded and unclamped, so an over-limit session reads above 100. */
-  percentage: number
+  percentage: number | null
   /** True when the count comes from the last response rather than a report. */
   estimated: boolean
   /** The provider's breakdown; empty for an estimate. */
@@ -109,7 +109,16 @@ function summarizeStructuredAgentContextFacts({
   }
   // `unknown`, or a kind a newer host writes that this client cannot measure.
   if (fact?.kind !== 'estimate') {
-    return null
+    return fact?.kind === 'unknown' && fact.totalUsage
+      ? {
+          tokenUsage: { scope: 'session', counts: fact.totalUsage },
+          usedTokens: null,
+          windowTokens: null,
+          percentage: null,
+          estimated: false,
+          categories: []
+        }
+      : null
   }
   // The writer holds estimates back across a model change, so the newest window is this model's.
   if (!window) {

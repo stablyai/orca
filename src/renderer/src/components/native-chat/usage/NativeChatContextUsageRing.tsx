@@ -7,7 +7,7 @@ import {
   contextUsageRingReadout,
   formatContextTokenCount,
   keyContextUsageRows,
-  type NativeChatContextUsageSummary
+  type NativeChatMeasuredContextUsage
 } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 
 const RING_SIZE = 16
@@ -96,7 +96,7 @@ function ContextUsageRowList({
 export function NativeChatContextUsageRing({
   usage
 }: {
-  usage: NativeChatContextUsageSummary
+  usage: NativeChatMeasuredContextUsage
 }): React.JSX.Element {
   const t = useTranslate()
   const { filled, critical, used, window } = contextUsageRingReadout(usage)

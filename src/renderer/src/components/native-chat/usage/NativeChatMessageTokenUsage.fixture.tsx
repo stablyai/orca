@@ -1,5 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { MessageRow } from '../messages/rows/NativeChatMessageRow'
+import { NativeChatBotAnswerContext } from '../messages/rows/native-chat-bot-answer-context'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 
 const message: NativeChatMessage = {
@@ -65,3 +66,17 @@ export const answers = answerFixture()
 export const narrow = answerFixture(320)
 export const unavailable = answerFixture(640, true)
 export const streaming = answerFixture(640, false, true)
+export const nothingToReport = defineFixture({
+  width: 320,
+  render: () => (
+    <div className="native-chat-appearance bg-chat-pane p-4">
+      <NativeChatBotAnswerContext value={true}>
+        <MessageRow
+          message={{ ...message, blocks: [{ type: 'text', text: 'NO_REPLY' }] }}
+          expandSignal={false}
+          onScrollMessageToTop={() => {}}
+        />
+      </NativeChatBotAnswerContext>
+    </div>
+  )
+})

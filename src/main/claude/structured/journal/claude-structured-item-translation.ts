@@ -116,8 +116,7 @@ export function claudeMessageBody(envelope: ClaudeMessageEnvelope): AgentJournal
     ? {
         kind: 'message',
         role: envelope.role,
-        blocks,
-        ...(envelope.usage ? { usage: envelope.usage } : {})
+        blocks
       }
     : null
 }

@@ -39,4 +39,10 @@ export const response = footerFixture({
 })
 export const unavailable = footerFixture(null)
 export const contextOnly = footerFixture({ ...usage, tokenUsage: undefined })
+export const sessionWithoutContext = footerFixture({
+  ...usage,
+  usedTokens: null,
+  windowTokens: null,
+  percentage: null
+})
 export const overLimit = footerFixture({ ...usage, usedTokens: 280_000, percentage: 109 })

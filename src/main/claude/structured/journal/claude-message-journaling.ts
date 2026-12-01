@@ -44,6 +44,7 @@ import type { ClaudeAssistantFailures } from './claude-assistant-failures'
 import type { ClaudeUsageLimits } from './claude-usage-limits'
 import type { ClaudeThreadGoal } from './claude-thread-goal'
 import { journalClaudeCompaction } from './claude-journal-compactions'
+import type { ClaudeMessageTokenUsage } from './claude-message-token-usage'
 
 export type ClaudeMessageJournalContext = {
   sink: StructuredAgentSessionEventSink
@@ -61,6 +62,7 @@ export type ClaudeMessageJournalContext = {
   assistantFailures: ClaudeAssistantFailures
   usageLimits: ClaudeUsageLimits
   threadGoal: ClaudeThreadGoal
+  messageUsage: ClaudeMessageTokenUsage
 }
 
 export function journalClaudeStream(
@@ -168,12 +170,16 @@ export function journalClaudeMessage(
       if (!streamed && envelope.messageId && message[CLAUDE_RELAY_CONTINUATION_KEY]) {
         ctx.streamedBlocks.holdUnplaced({ ...envelope, messageId: envelope.messageId }, (row) => {
           ctx.sink.appendItem(row, body, { ...stamp(row, body), lifecycle: true })
+          if (body.kind === 'message') {
+            ctx.messageUsage.move(envelope, identity, row, body)
+          }
           ctx.sink.appendTombstone(identity, { lifecycle: true })
         })
       }
     }
     changed = true
   }
+  ctx.messageUsage.observe(envelope, identity, body?.kind === 'message' ? body : null)
   const stopHookFeedback = claudeEnvelopeStopHookFeedbackRow(envelope)
   if (stopHookFeedback) {
     const goalCheck = ctx.threadGoal.recordGoalCheck(envelope)

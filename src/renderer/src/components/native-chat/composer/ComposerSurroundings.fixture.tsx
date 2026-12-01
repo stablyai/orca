@@ -1,5 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { NativeChatNoticeRow } from '../messages/notices/NativeChatNoticeRow'
+import { NativeChatComposerFooter } from './controls/NativeChatComposerFooter'
+import type { NativeChatContextUsageSummary } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 import { workerDockFixturePane } from '../tools/tasks/dock/worker-dock-pane-fixture'
 import {
   FindBar,
@@ -32,6 +34,23 @@ const limitHit: UsageLimitFixtureState = {
 }
 const resetPassed: UsageLimitFixtureState = { agent: 'Codex', window: 'session', resetIn: -1 }
 
+const tokenUsage: NativeChatContextUsageSummary = {
+  usedTokens: 64_000,
+  windowTokens: 256_000,
+  percentage: 25,
+  estimated: false,
+  rows: [],
+  tokenUsage: {
+    scope: 'session',
+    counts: {
+      inputTokens: 80_000,
+      cacheReadInputTokens: 240_000,
+      cacheCreationInputTokens: 0,
+      outputTokens: 12_000
+    }
+  }
+}
+
 // Scrolls a little above the end, so Jump to latest shows while the transcript's last rows stay in view.
 async function showJumpToLatest(frame: HTMLElement): Promise<void> {
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
@@ -60,7 +79,20 @@ function scene(width: number, { open = false, question = false, usage }: Scene) 
                 hosted: true,
                 dockTranscript: true,
                 promptReplacesComposer: true,
-                composer: <RealComposer />,
+                composer: (
+                  <RealComposer
+                    workspaceFooter={
+                      <NativeChatComposerFooter
+                        terminalTabId="fixture-composer"
+                        structuredTransport={{
+                          worktreeId: 'fixture-composer',
+                          runtimeEnvironmentId: null
+                        }}
+                        contextUsageSummary={tokenUsage}
+                      />
+                    }
+                  />
+                ),
                 transcriptEnd: <NativeChatNoticeRow agentName={usage.agent} block={block} />
               }
             )

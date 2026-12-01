@@ -2,6 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
   formatContextTokenCount,
+  hasMeasuredContextUsage,
   type NativeChatContextUsageSummary
 } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 import {
@@ -42,7 +43,7 @@ export function NativeChatTokenUsageMetrics({
     {
       id: 'context',
       label: t('components.native-chat.contextUsage.title', 'Context'),
-      value: context
+      value: hasMeasuredContextUsage(context)
         ? `${context.estimated ? '≈' : ''}${context.percentage}% (${formatContextTokenCount(context.usedTokens)}/${formatContextTokenCount(context.windowTokens)})`
         : '—'
     }

@@ -11,6 +11,7 @@ below it, must consider every component around it:
 - question card (replaces the composer; the goal banner hides while it shows)
 - queued messages
 - the composer itself (`editor/NativeChatComposerField.tsx`)
+- the token usage footer (`../usage/NativeChatTokenUsageFooter.tsx`)
 - the usage-limit notice (`../usage/NativeChatUsageLimitRow.tsx`)
 
 For each change, check:

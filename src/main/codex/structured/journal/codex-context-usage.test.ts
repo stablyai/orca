@@ -35,6 +35,39 @@ describe('Codex context and cumulative token accounting', () => {
     expect(contextTokensFromUsage(summary!.tokenUsage!.counts)).toBe(320_000)
   })
 
+  it.each([{ last: { totalTokens: 64_000 } }, { modelContextWindow: 256_000 }, {}])(
+    'preserves session totals without a complete context measurement: %j',
+    (context) => {
+      const facts = readCodexContextUsage(
+        {
+          tokenUsage: {
+            ...context,
+            total: { inputTokens: 320_000, cachedInputTokens: 240_000, outputTokens: 12_000 }
+          }
+        },
+        2
+      )
+      const decoded = AgentSessionContextUsageSchema.parse(JSON.parse(JSON.stringify(facts)))
+      const summary = selectStructuredAgentContextUsage([], decoded)
+      expect(summary).toEqual({
+        usedTokens: null,
+        windowTokens: null,
+        percentage: null,
+        estimated: false,
+        categories: [],
+        tokenUsage: {
+          scope: 'session',
+          counts: {
+            inputTokens: 80_000,
+            cacheReadInputTokens: 240_000,
+            cacheCreationInputTokens: 0,
+            outputTokens: 12_000
+          }
+        }
+      })
+    }
+  )
+
   it.each([
     { inputTokens: -1, outputTokens: 2 },
     { inputTokens: 10, cachedInputTokens: 11, outputTokens: 2 },

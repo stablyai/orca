@@ -42,14 +42,14 @@ export function readCodexContextUsage(
   const usage = readRecord(readRecord(params).tokenUsage)
   // Every request reads at least the instructions, so zero is no measurement.
   const usedTokens = positiveCount(readRecord(usage.last).totalTokens)
-  if (usedTokens === null) {
-    return null
-  }
   const windowTokens = positiveCount(usage.modelContextWindow)
   const totalUsage = readCodexTokenUsage(usage.total)
-  if (windowTokens === null) {
+  if (usedTokens === null && !totalUsage) {
+    return null
+  }
+  if (usedTokens === null || windowTokens === null) {
     // The reading the journal already holds may be measured against another model's window.
-    return { used: { kind: 'unknown', capturedAt } }
+    return { used: { kind: 'unknown', capturedAt, ...(totalUsage ? { totalUsage } : {}) } }
   }
   return {
     used: {

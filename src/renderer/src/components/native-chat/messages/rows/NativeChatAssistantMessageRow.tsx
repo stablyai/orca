@@ -145,7 +145,7 @@ export function NativeChatAssistantMessageRow({
           )}
         />
       ) : null}
-      {!isSystem && !streaming && (shownWords || hasImages) ? (
+      {!isSystem && !streaming && (shownWords || hasImages || quiet.nothingToReport) ? (
         <NativeChatMessageTokenUsage message={message} />
       ) : null}
     </div>

@@ -47,7 +47,11 @@ const Used = lazyZodSchema(() =>
       capturedAt: CapturedAt
     }),
     z.object({ kind: z.literal('estimate'), usage: TokenUsage, capturedAt: CapturedAt }),
-    z.object({ kind: z.literal('unknown'), capturedAt: CapturedAt })
+    z.object({
+      kind: z.literal('unknown'),
+      capturedAt: CapturedAt,
+      totalUsage: TokenUsage.optional()
+    })
   ])
 )
 

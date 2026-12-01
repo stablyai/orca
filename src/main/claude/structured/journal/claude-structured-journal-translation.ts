@@ -3,10 +3,7 @@ import { adoptKeptClaudeWork } from '../../relay/claude-kept-turn'
 import { ClaudeTaskInvocations } from '../../background-tasks/claude-task-invocations'
 import { ClaudeJournalBoundDelivery } from './claude-journal-bound-delivery'
 import type * as contract from './claude-journal-translator-contract'
-import {
-  claudeStreamingMessageBody,
-  type ClaudeToolUse
-} from './claude-structured-item-translation'
+import * as translation from './claude-structured-item-translation'
 import { publishClaudeTurnActivity } from '../turns/claude-turn-activity'
 import {
   claudeProviderFrameKind,
@@ -20,6 +17,7 @@ import { ClaudeSubagentIdentities } from '../../subagents/claude-subagent-identi
 import { ClaudeJournaledSubagents } from '../../subagents/claude-subagent-journaled-identities'
 import type { ClaudeStopCheck } from '../../claude-stop-readings'
 import { createClaudeStreamedBlockRegistry } from './claude-streamed-block-identity'
+import { ClaudeMessageTokenUsage } from './claude-message-token-usage'
 import * as checkpoints from './claude-streamed-text-checkpoints'
 import {
   claudeFrameParentRef,
@@ -50,7 +48,7 @@ export function createClaudeJournalTranslator(
   const coverage = createClaudeFinalOutputCoverage(deps.sink)
   deps = { ...deps, sink: coverage.sink }
   const delivery = deps.delivery ?? new ClaudeJournalBoundDelivery(deps.sink)
-  const tools = new Map<string, ClaudeToolUse>()
+  const tools = new Map<string, translation.ClaudeToolUse>()
   const turnScope = () => turn.turnScope
   const prompts = new ClaudeJournalPrompts({
     ...deps,
@@ -101,10 +99,11 @@ export function createClaudeJournalTranslator(
     ...(deps.schedule ? { schedule: deps.schedule } : {}),
     producer: subagents.linkage,
     sink: deps.sink,
-    liveBody: (text) => claudeStreamingMessageBody(text),
+    liveBody: translation.claudeStreamingMessageBody,
     persist: (identity, text, options, ended, onCommitted) => {
       const scoped = { ...options, turnScope: turnScope(), ...(ended ? { lifecycle: true } : {}) }
-      deps.sink.appendItem(identity, claudeStreamingMessageBody(text), scoped, onCommitted)
+      const body = translation.claudeStreamingMessageBody(text)
+      deps.sink.appendItem(identity, body, scoped, onCommitted)
       deps.sink.publish()
     }
   })
@@ -123,6 +122,7 @@ export function createClaudeJournalTranslator(
     sink: deps.sink,
     tools,
     streamedBlocks,
+    messageUsage: new ClaudeMessageTokenUsage(deps.sink),
     streamedText,
     streamedThinking,
     subagents,
@@ -300,6 +300,7 @@ export function createClaudeJournalTranslator(
       tools.clear()
       prompts.clear()
       streamedBlocks.clear()
+      messageContext.messageUsage.clear()
       corrections.abandon()
       subagents.dispose()
       backgroundTasks.dispose()
