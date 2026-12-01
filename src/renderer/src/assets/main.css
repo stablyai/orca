@@ -1132,7 +1132,7 @@ body[data-modal-overlay-open]
    width when a list starts or stops overflowing. Custom bars draw no track or arrow buttons, so a
    list that fits shows only empty space. Chromium ignores ::-webkit-scrollbar while either standard
    scrollbar property is set, so both stay auto (overriding .scrollbar-sleek, hover included) and
-   hover only recolors the thumb. */
+   the thumb stays visible at rest whenever the list overflows. */
 .worktree-sidebar-scrollbar,
 .worktree-sidebar-scrollbar:hover,
 .scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar {
@@ -1150,31 +1150,24 @@ body[data-modal-overlay-open]
 }
 
 .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb {
-  background-color: transparent;
-  background-clip: padding-box;
-  /* Why: no right inset — a 3px transparent right border left a visible strip
-     beside the sidebar resize seam that read like a gap in the drag handle. */
-  border: solid transparent;
-  border-width: 3px 0 3px 0;
-}
-
-.scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb,
-.worktree-sidebar-scrollbar:hover::-webkit-scrollbar-thumb {
+  min-height: 28px;
   background-color: color-mix(in srgb, var(--muted-foreground, #737373) 28%, transparent);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 9999px;
 }
 
-.scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:hover,
-.worktree-sidebar-scrollbar:hover::-webkit-scrollbar-thumb:hover {
+.worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
   background-color: color-mix(in srgb, var(--muted-foreground, #737373) 48%, transparent);
 }
 
-.scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:active,
-.worktree-sidebar-scrollbar:hover::-webkit-scrollbar-thumb:active {
+.worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:active {
   background-color: color-mix(in srgb, var(--foreground, #171717) 36%, transparent);
 }
 
 /* Why: a drag shouldn't flash the thumb; the lane keeps its width so nothing reflows. */
-.worktree-sidebar-scrollbar[data-sidebar-drag-active]::-webkit-scrollbar-thumb {
+.worktree-sidebar-scrollbar[data-sidebar-drag-active]::-webkit-scrollbar-thumb,
+[data-sidebar-drag-active] .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb {
   background-color: transparent !important;
 }
 

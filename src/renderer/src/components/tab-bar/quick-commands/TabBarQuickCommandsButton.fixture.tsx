@@ -50,11 +50,15 @@ const MANY_COMMANDS: TerminalQuickCommand[] = Array.from({ length: 20 }, (_, ind
   scope: index < 14 ? { type: 'repo', repoId: REPO_ID } : { type: 'global' }
 }))
 
-function storeWithCommands(commands: TerminalQuickCommand[]) {
+function storeWithCommands(commands: TerminalQuickCommand[], recentCommandId?: string) {
+  const recentQuickCommandIdByGroup: Record<string, string> = recentCommandId
+    ? { [GROUP_ID]: recentCommandId }
+    : {}
   return {
     repos: [FIXTURE_REPO],
     activeWorktreeId: WORKTREE_ID,
     activeGroupIdByWorktree: { [WORKTREE_ID]: GROUP_ID },
+    recentQuickCommandIdByGroup,
     settings: {
       ...getDefaultSettings('/tmp'),
       terminalQuickCommands: commands
@@ -136,26 +140,26 @@ function TabStripToolbarHarness({
 }
 
 export const empty = defineFixture({
-  width: 480,
+  width: 560,
   store: storeWithCommands([]),
   render: () => <TabStripToolbarHarness />
 })
 
 export const emptyMenuOpen = defineFixture({
-  width: 480,
+  width: 560,
   store: storeWithCommands([]),
   render: () => <TabStripToolbarHarness />,
   interact: (frame) => openDropdownTrigger(frame, '[data-pane-actions-menu-trigger]')
 })
 
 export const oneCommand = defineFixture({
-  width: 480,
+  width: 560,
   store: storeWithCommands(ONE_COMMAND),
   render: () => <TabStripToolbarHarness />
 })
 
 export const oneCommandMenuOpen = defineFixture({
-  width: 480,
+  width: 560,
   store: storeWithCommands(ONE_COMMAND),
   render: () => <TabStripToolbarHarness />,
   interact: async (frame) => {
@@ -169,9 +173,15 @@ export const oneCommandMenuOpen = defineFixture({
   }
 })
 
+export const manyCommandsLastUsed = defineFixture({
+  width: 560,
+  store: storeWithCommands(MANY_COMMANDS, 'cmd-2'),
+  render: () => <TabStripToolbarHarness />
+})
+
 export const manyCommandsMenuOpen = defineFixture({
-  width: 480,
-  store: storeWithCommands(MANY_COMMANDS),
+  width: 560,
+  store: storeWithCommands(MANY_COMMANDS, 'cmd-2'),
   render: () => <TabStripToolbarHarness />,
   interact: async (frame) => {
     await openDropdownTrigger(frame, '[data-quick-commands-trigger]')
@@ -182,6 +192,12 @@ export const manyCommandsMenuOpen = defineFixture({
       await new Promise((resolve) => setTimeout(resolve, 40))
     }
   }
+})
+
+export const compactWithCommands = defineFixture({
+  width: 360,
+  store: storeWithCommands(ONE_COMMAND),
+  render: () => <TabStripToolbarHarness />
 })
 
 export const narrowEmpty = defineFixture({
@@ -198,7 +214,7 @@ export const narrowWithCommands = defineFixture({
 })
 
 export const splitPaneWithCommands = defineFixture({
-  width: 480,
+  width: 560,
   store: storeWithCommands(ONE_COMMAND),
   render: () => <TabStripToolbarHarness hasSplitGroups={true} />,
   interact: (frame) => openDropdownTrigger(frame, '[data-pane-actions-menu-trigger]')

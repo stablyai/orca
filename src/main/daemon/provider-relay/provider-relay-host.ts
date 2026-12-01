@@ -1,4 +1,3 @@
-import { ProviderRelayChatIndex } from './provider-relay-chat-index'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
@@ -44,7 +43,6 @@ type RelayHostOptions = {
 /** Agents this daemon owns for chats; nothing here runs until a client's first `relaySpawn`. */
 export class ProviderRelayHost {
   private readonly relays = new Map<string, ProviderRelay>()
-  private readonly byChat = new ProviderRelayChatIndex<ProviderRelay>()
   private readonly retention = new ProviderRelayEndedRetention<ProviderRelay>((relay) => {
     if (!relay.live) {
       this.remove(relay)
@@ -166,7 +164,7 @@ export class ProviderRelayHost {
     this.toolRelayFront?.kept.keep(relayId, chatKey, toolGrants)
     relay.idleStopPolicy.configure(readProviderRelayDetachPolicy(policy))
     relay.pending.kept.configure(keep)
-    this.relays.set(relayId, this.byChat.add(relay))
+    this.relays.set(relayId, relay)
     await managed.child.ready?.catch(() => {})
     // Shutdown during the launch closes this agent; the caller must not be told it runs.
     if (this.disposed || !this.options.acceptsWork()) {
@@ -263,11 +261,13 @@ export class ProviderRelayHost {
     await this.requireRelay(relayId).detach(clientId, readProviderRelayDetachPolicy(policy))
   }
 
-  /** `named`: those relays alone (skipping gone ones), so a few chats' check costs a few rows;
-   *  else `chatKeys`: only those chats' relays (an app from before either filter sends none). */
-  list(named?: readonly string[], chatKeys?: unknown): ProviderRelayListResult {
+  /** `named`: those relays alone (skipping gone ones), so a few chats' check costs a few rows. */
+  list(named?: readonly string[]): ProviderRelayListResult {
+    const relays = named
+      ? named.flatMap((relayId) => this.relays.get(relayId) ?? [])
+      : [...this.relays.values()]
     return {
-      relays: this.byChat.listed(this.relays, named, chatKeys).map((relay) =>
+      relays: relays.map((relay) =>
         // Its tools answer only through this start's front, which an older app can't serve.
         this.toolRelayFront?.kept.holds(relay.relayId)
           ? { ...relay.info(), toolGrants: true, requires: [TOOL_RELAY_FRONT_REQUIREMENT] }
@@ -289,7 +289,6 @@ export class ProviderRelayHost {
     this.retention.dispose()
     const relays = [...this.relays.values()]
     this.relays.clear()
-    this.byChat.clear()
     await waitAtMost(Promise.all(relays.map((relay) => relay.dispose())), DISPOSE_WAIT_MS)
   }
 
@@ -323,7 +322,7 @@ export class ProviderRelayHost {
     this.retention.clear(relay)
     this.toolRelayFront?.forgetKept(relay.relayId)
     if (this.registered(relay)) {
-      this.byChat.removeFrom(this.relays, relay)
+      this.relays.delete(relay.relayId)
       void relay.dispose()
       this.options.onLiveCountChanged()
     }

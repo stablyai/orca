@@ -697,6 +697,7 @@ const ORCA_CLI_AUTOMATIONS_REFERENCE_MARKDOWN = [
   "ORCA automations edit <automationId> --trigger weekdays --time 09:30 --fresh-session --json",
   "ORCA automations run <automationId> --json",
   "ORCA automations runs --id <automationId> --json",
+  "ORCA automations cancel-run <automationId> --run <runId> --json   # a run still shown as running; its agent keeps going",
   "ORCA automations remove <automationId> --json   # or: automations delete",
   "```",
   "",

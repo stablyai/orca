@@ -2658,6 +2658,7 @@
           "grokAuthUnreadable": "Grok の認証ファイルを読み取れません",
           "grokBillingConfigMissing": "Grok の課金レスポンスに設定が含まれていませんでした",
           "grokBillingUsageMissing": "Grok の課金レスポンスにクレジット使用量が含まれていませんでした",
+          "grokBuild2UsageUnsupported": "Grok Build 2.0 でサインインした場合、Grok の使用量はまだ表示できません",
           "grokNotSignedIn": "Grok にサインインしていません — grok login を実行してください",
           "grokSignInExpired": "Grok のサインインの有効期限が切れました — Orca を実行しているコンピュータで grok を実行し、求められたらサインインしてください。チャットメッセージを送る必要はありません。",
           "grokUsageFailedHttp": "Grok の使用量リクエストに失敗しました（HTTP {{status}}）",
@@ -5113,7 +5114,6 @@
             "searchProvider": "{{value0}} で検索"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "コマンド",
             "20bbd75896": "コマンドはありません",
             "196593b6a9": "{{value0}} を削除",
             "15529ede69": "{{value0}}を編集",
@@ -5125,7 +5125,13 @@
             "53b17a4b1b": "コピーできませんでした",
             "a9a564b7e7": "{{value0}} をコピー",
             "69a1441a21": "コピーする内容がありません",
-            "192a4616a5": "クイックコマンドの操作"
+            "192a4616a5": "クイックコマンドの操作",
+            "b82e237a4b": "よりクイックなコマンド",
+            "85482c57bc": "クイックコマンドを実行する",
+            "b775303755": "クイックコマンドを実行します: {{value0}}",
+            "37e1bb90ce": "実行: {{value0}}",
+            "77ac113df0": "{{value0}} を開始: {{value1}}",
+            "7b1c9d6ae1": "実行"
           },
           "shell": {
             "icons": {
@@ -27030,7 +27036,8 @@
       "precheckDidNotExit": "事前チェックが {{seconds}} 秒以内に終了しませんでした。",
       "newWorkspaceDidNotStart": "新しいワークスペースとその Agent が {{seconds}} 秒以内に開始しませんでした。",
       "chatDidNotTakeRun": "Agent のチャットが {{seconds}} 秒以内にこの実行を受け取りませんでした。",
-      "terminalDidNotStart": "Agent のターミナルが {{seconds}} 秒以内に開始しませんでした。"
+      "terminalDidNotStart": "Agent のターミナルが {{seconds}} 秒以内に開始しませんでした。",
+      "runCancelled": "Orca が完了を確認する前にキャンセルされました。"
     },
     "extraAgentArgs": {
       "errors": {

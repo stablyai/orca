@@ -34,10 +34,7 @@ export function useMobileNewBrowserProfile(client: RpcClient | null, sheetOpen: 
         ? null
         : liveProfileId === null
           ? t('session.browserProfile.workspaceDefault', 'Workspace default')
-          : labelFor(liveProfileId),
-    /** A tab's profile name; null when the host doesn't say or lists no profiles. */
-    tabLabel: (tabProfileId: string | undefined) =>
-      tabProfileId && profiles.length > 0 ? labelFor(tabProfileId) : null
+          : labelFor(liveProfileId)
   }
 }
 
