@@ -251,9 +251,9 @@ export class ProviderRelayHost {
   /** Remove only when root+tree exit is proven, or root had already exited with no prior unproven close. */
   async close(relayId: unknown, grace: unknown): Promise<boolean> {
     const relay = this.requireRelay(relayId)
-    const [wasLive, wasUnproven] = [relay.live, relay.closeState.treeCloseUnproven]
-    const { root, tree } = await relay.close(grace === 'brief' ? 'brief' : undefined)
-    if ((root !== 'exited' || tree !== 'exited') && (root !== 'exited' || wasLive || wasUnproven)) {
+    const wasLive = relay.live
+    const result = await relay.close(grace === 'brief' ? 'brief' : undefined)
+    if (!relay.closeState.canRemove(wasLive, result)) {
       return false
     }
     this.remove(relay)

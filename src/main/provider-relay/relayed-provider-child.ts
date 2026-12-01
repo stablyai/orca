@@ -7,7 +7,7 @@ import type {
   ProviderRelayDetachPolicy,
   ProviderRelayExit
 } from '../daemon/protocol/daemon-provider-relay-protocol'
-import type { ProviderRelayChannel } from './provider-relay-channel'
+import { providerRelayClosed, type ProviderRelayChannel } from './provider-relay-channel'
 import {
   letGoOfExitedRelay,
   sendRelayedChunks,
@@ -214,13 +214,12 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     return true
   }
 
-  close(grace?: 'brief'): Promise<void> {
+  close(grace?: 'brief'): Promise<boolean> {
     this.releaseOutput()
-    if (this.state === 'exited' || this.handedOff) {
-      return Promise.resolve()
+    if (this.handedOff) {
+      return Promise.resolve(true)
     }
-    const done = (): void => {}
-    return this.options.channel.close(this.relayId, grace).then(done, done)
+    return this.options.channel.close(this.relayId, grace).then(providerRelayClosed, () => false)
   }
 
   /** Everything handed on is durable and acked, so a later attach replays nothing twice. */
