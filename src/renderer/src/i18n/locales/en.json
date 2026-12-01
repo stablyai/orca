@@ -31102,6 +31102,7 @@
         "description": "description",
         "doneMeans": "Done means",
         "doneMeansLower": "done means",
+        "priority": "priority",
         "title": "title"
       },
       "filter": {
@@ -31151,6 +31152,13 @@
         "confirm_other": "Cancel {{count}} stale items?",
         "confirmWhy": "Reason sent to the bot: “{{reason}}” Nothing is deleted.",
         "reason": "No activity for {{count}} days."
+      },
+      "priority": {
+        "group": "{{group}} · {{priority}}",
+        "high": "High",
+        "low": "Low",
+        "normal": "Normal",
+        "urgent": "Urgent"
       },
       "status": {
         "canceled": "Canceled",

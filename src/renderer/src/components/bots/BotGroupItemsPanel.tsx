@@ -6,7 +6,7 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { Bot } from '../../../../shared/bot-types'
 import { botGroupSessionIds, type BotGroup } from '../../../../shared/bots/bot-group'
-import { BOT_ITEM_GROUP_IDS, type BotItemFilter } from '../../../../shared/bots/bot-item-groups'
+import { botItemListSections, type BotItemFilter } from '../../../../shared/bots/bot-item-groups'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import { BotGroupPanelHeader } from './BotGroupPanelHeader'
 import { useBotGroupMembers } from './use-bot-group-members'
@@ -71,8 +71,8 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const back = (): void => {
     facePictures.retryFailed()
     const left = walk.close()
-    const listed = BOT_ITEM_GROUP_IDS.flatMap((id) =>
-      merged.list.groups[id].map((item) => item.uid)
+    const listed = botItemListSections(merged.list.groups).flatMap(({ items }) =>
+      items.map((item) => item.uid)
     )
     setReturnTo(left ? botItemWalkReturnRow(left.walk, left.uid, listed) : null)
   }

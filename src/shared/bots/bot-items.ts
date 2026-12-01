@@ -14,6 +14,23 @@ export const BOT_ITEM_STATUSES = [
 ] as const
 export type BotItemStatus = (typeof BOT_ITEM_STATUSES)[number]
 
+export const BOTS_ITEM_PRIORITY_RUNTIME_CAPABILITY = 'bots.item-priority.v1' as const
+export const BOT_ITEM_PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const
+export type BotItemPriority = (typeof BOT_ITEM_PRIORITIES)[number]
+
+export const BOT_ITEM_PRIORITY_STATUS_ORDER: readonly BotItemStatus[] = [
+  'needs_you',
+  'working',
+  'waiting',
+  'planned',
+  'done',
+  'canceled'
+]
+
+export function botItemPriority(value: unknown): BotItemPriority {
+  return BOT_ITEM_PRIORITIES.find((priority) => priority === value) ?? 'normal'
+}
+
 export const BOT_ITEM_OPEN_STATUSES: readonly BotItemStatus[] = [
   'planned',
   'working',
@@ -245,6 +262,7 @@ export type BotItem = {
   description: string | null
   doneMeans: string | null
   status: BotItemStatus
+  priority?: BotItemPriority
   /** `gone`: the host read its chats and this one's record is deleted, so its comments take no attachments. */
   chat: { id: string; kind: BotItemChatKind; title: string | null; gone?: true }
   madeBy: { botId: string; name: string | null; chatId: string } | null

@@ -2,7 +2,7 @@
 // when it opened. In Closed, items not paged in yet count toward the total and are read as the walk
 // reaches them; items arriving later (new, or moved since) show in the list after Back.
 import type { BotItem } from './bot-items'
-import { BOT_ITEM_GROUP_IDS, type BotItemGroups } from './bot-item-groups'
+import { botItemListSections, type BotItemGroups } from './bot-item-groups'
 
 export type BotItemWalk = {
   /** Known members in list order: the loaded ones, then Closed ones as their pages arrive. */
@@ -23,12 +23,14 @@ export function botItemWalkOf(
   closedTotal: number,
   uid: string
 ): BotItemWalk | null {
-  const id = BOT_ITEM_GROUP_IDS.find((group) => groups[group].some((item) => item.uid === uid))
-  if (!id) {
+  const section = botItemListSections(groups).find(({ items }) =>
+    items.some((item) => item.uid === uid)
+  )
+  if (!section) {
     return null
   }
-  const uids = groups[id].map((item) => item.uid)
-  const unloaded = id === 'closed' ? Math.max(0, closedTotal - uids.length) : 0
+  const uids = section.items.map((item) => item.uid)
+  const unloaded = section.id === 'closed' ? Math.max(0, closedTotal - uids.length) : 0
   return { uids, total: uids.length + unloaded }
 }
 

@@ -4,7 +4,7 @@ import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
-  BOT_ITEM_GROUP_IDS,
+  botItemListSections,
   BOT_ITEM_NO_FILTER,
   filterBotItems,
   groupBotItems,
@@ -73,13 +73,27 @@ const isClosedStatus = (item: BotItem): boolean =>
   item.status === 'done' || item.status === 'canceled'
 
 function SectionWalk({
+  priorities = false,
   initialOpen = null,
   named = false
 }: {
+  priorities?: boolean
   initialOpen?: string | null
   named?: boolean
 }) {
-  const [seed, setSeed] = useState(walkSeed)
+  const [seed, setSeed] = useState(() =>
+    priorities
+      ? walkSeed.map((item, index) => ({
+          ...item,
+          priority:
+            index === 3
+              ? ('urgent' as const)
+              : index === 1
+                ? ('high' as const)
+                : ('normal' as const)
+        }))
+      : walkSeed
+  )
   // Closed rows read so far, by uid: the first page shows at open, Show more and Next read more.
   const [loaded, setLoaded] = useState<ReadonlySet<string>>(
     () => new Set(walkClosed.slice(0, 5).map((row) => row.uid))
@@ -114,7 +128,7 @@ function SectionWalk({
   const walk = useBotItemWalk(list, `fixture:section-walk:${named ? 'group' : 'bot'}`)
   const back = (): void => {
     const left = walk.close()
-    const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => groups[id].map((row) => row.uid))
+    const listed = botItemListSections(groups).flatMap(({ items }) => items.map((row) => row.uid))
     setReturnTo(left ? botItemWalkReturnRow(left.walk, left.uid, listed) : null)
   }
   const opened = useRef(false)
@@ -255,3 +269,5 @@ export const sectionWalkOnlyGroup = defineFixture({
   width: 252,
   render: () => <SectionWalk initialOpen={walkSeed[7].uid} named />
 })
+
+export const priorityList = defineFixture({ width: 392, render: () => <SectionWalk priorities /> })

@@ -89,7 +89,7 @@ import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../../shared/brows
 import { darkSwitchRuntimeCapabilities } from '../construction/dark-switch-runtime-capabilities'
 import { supportsDurableTerminalPromptDelivery } from '../terminal/input/durable-terminal-prompt-delivery-support'
 import { RuntimeWorkspaceChangeEvents } from '../workspaces/catalog/runtime-workspace-change-events'
-import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../../shared/bots/bot-item-version-capability'
+import { BOTS_ITEM_RUNTIME_CAPABILITIES } from '../../../shared/bots/bot-item-version-capability'
 import { resolveAvailableWindowsTerminalShell } from '../../../shared/shell/launch/windows-terminal-shell'
 import { readCachedGitBashAvailability } from '../../pty/shell-startup/git-bash'
 
@@ -185,7 +185,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           (capability !== USAGE_CREDENTIALS_RUNTIME_CAPABILITY || hasUsageRateLimits) &&
           (capability !== MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY || hostAccountSignIn)
       )
-      capabilities.push(BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY)
+      capabilities.push(...BOTS_ITEM_RUNTIME_CAPABILITIES)
       if (hasOffscreen || hasHeadlessCommands) {
         capabilities.push(BROWSER_HEADLESS_RUNTIME_CAPABILITY)
       }

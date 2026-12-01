@@ -28,7 +28,7 @@ import { BotGroupItemsPanel } from './BotGroupItemsPanel'
 import { setBotSettingsPlace, useBotSettingsPlace } from './settings-view/bot-settings-place'
 import { BotSettingsView } from './settings-view/BotSettingsView'
 import {
-  BOT_ITEM_GROUP_IDS,
+  botItemListSections,
   BOT_ITEM_NO_FILTER,
   botItemsByDispatch,
   type BotItemFilter
@@ -142,7 +142,9 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
   useBotItemOpenRequest(bot, openItem)
   const back = (): void => {
     const left = walk.close()
-    const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => list.groups[id].map((item) => item.uid))
+    const listed = botItemListSections(list.groups).flatMap(({ items }) =>
+      items.map((item) => item.uid)
+    )
     setReturnTo(left ? botItemWalkReturnRow(left.walk, left.uid, listed) : null)
   }
   const scroll = React.useRef<HTMLDivElement | null>(null)

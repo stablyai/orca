@@ -14,6 +14,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
 import { botItemActivityAt, type BotItem } from '../../../../../shared/bots/bot-items'
+import { botItemPriorityName } from '../../../../../shared/bots/bot-item-status-name'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
@@ -62,6 +63,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   description: skipped,
   doneMeans: skipped,
   status: (a, b) => a.status === b.status,
+  priority: (a, b) => a.priority === b.priority,
   chat: (a, b) => structuralValuesEqual(a.chat, b.chat),
   madeBy: (a, b) => structuralValuesEqual(a.madeBy, b.madeBy),
   // A question is one item event, which never changes once written; a host on another release reads it
@@ -204,6 +206,9 @@ function BotItemRowView({
                   )}
                 >
                   {item.title}
+                </span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {botItemPriorityName(item.priority, t)}
                 </span>
                 {/* Only open rows have hover actions, so only they give the age up to them. */}
                 <span

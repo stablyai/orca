@@ -8,6 +8,7 @@ import {
   salvagingArray
 } from '../validation/zod-salvage'
 import {
+  BOT_ITEM_PRIORITIES,
   BOT_ITEM_STATUSES,
   type BotItem,
   type BotItemActor,
@@ -143,6 +144,7 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
     description: z.string().nullable(),
     doneMeans: z.string().nullable(),
     status: statusSchema,
+    priority: openEnum(BOT_ITEM_PRIORITIES, 'normal').default('normal'),
     chat: z.looseObject({
       id: z.string(),
       kind: openEnum(CHAT_KINDS, 'chat'),

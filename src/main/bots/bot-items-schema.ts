@@ -5,6 +5,7 @@ import type {
   BotItemActor,
   BotItemChatKind,
   BotItemLinkKind,
+  BotItemPriority,
   BotItemStatus
 } from '../../shared/bots/bot-items'
 
@@ -126,6 +127,10 @@ export const BOT_ITEMS_MIGRATIONS: readonly string[] = [
   DROP TABLE item_links;
   ALTER TABLE item_links_next RENAME TO item_links;
   CREATE INDEX idx_item_links_ref ON item_links(kind, ref);
+  `,
+  `
+  ALTER TABLE items ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal'
+    CHECK (priority IN ('urgent', 'high', 'normal', 'low'));
   `
 ]
 
@@ -177,6 +182,7 @@ export type BotItemRecord = {
   description: string | null
   doneMeans: string | null
   status: BotItemStatus
+  priority: BotItemPriority
   questionEvent: number | null
   /** Waiting: the status event that set it, whose note is what it waits on. */
   waitEvent: number | null

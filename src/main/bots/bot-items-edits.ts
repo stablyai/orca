@@ -20,6 +20,7 @@ import { BotItemsReads } from './bot-items-reads'
 import type { BotItemRecord } from './bot-items-schema'
 
 type TextField = 'title' | 'description' | 'doneMeans'
+type EditedField = TextField | 'priority'
 
 const WAIT_WORDS = {
   missing: '--status waiting needs --note "<what it waits on>".',
@@ -39,12 +40,13 @@ export class BotItemsEdits extends BotItemsReads {
     now: number
   ): BotItemWriteOutcome {
     const uid = input.uid ?? randomUUID()
+    const priority = input.priority ?? 'normal'
     const next = this.db.prepare('SELECT COALESCE(MAX(number), 0) + 1 AS next FROM items').get()
     this.db
       .prepare(
         `INSERT INTO items (uid, number, owner_bot_id, chat_id, source, made_by, title, description,
-           done_means, status, version, last_event_id, last_activity_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`
+           done_means, status, priority, version, last_event_id, last_activity_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?)`
       )
       .run(
         uid,
@@ -57,6 +59,7 @@ export class BotItemsEdits extends BotItemsReads {
         input.description ?? null,
         input.doneMeans ?? null,
         input.status,
+        priority,
         now,
         now,
         now
@@ -68,6 +71,7 @@ export class BotItemsEdits extends BotItemsReads {
       {
         title: input.title,
         status: input.status,
+        priority,
         ...(input.description !== undefined ? { description: input.description } : {}),
         ...(input.doneMeans !== undefined ? { doneMeans: input.doneMeans } : {}),
         ...(input.links.length > 0 ? { links: input.links.map(linkWords) } : {}),
@@ -110,7 +114,7 @@ export class BotItemsEdits extends BotItemsReads {
       )
     }
     const mail = mailsItemChat(item, actor)
-    const fields: Partial<Record<TextField, { from: string | null; to: string | null }>> = {}
+    const fields: Partial<Record<EditedField, { from: string | null; to: string | null }>> = {}
     for (const field of ['title', 'description', 'doneMeans'] as const) {
       const value = changes[field]
       // An empty description or done-means clears it; a title is never empty.
@@ -118,6 +122,9 @@ export class BotItemsEdits extends BotItemsReads {
       if (to !== undefined && to !== item[field]) {
         fields[field] = { from: item[field], to }
       }
+    }
+    if (changes.priority !== undefined && changes.priority !== item.priority) {
+      fields.priority = { from: item.priority, to: changes.priority }
     }
     const edited = Object.keys(fields).length > 0
     const commentText = changes.comment?.trim() ? changes.comment : undefined
@@ -182,12 +189,20 @@ export class BotItemsEdits extends BotItemsReads {
 
   private writeFields(
     item: BotItemRecord,
-    fields: Partial<Record<TextField, { to: string | null }>>
+    fields: Partial<Record<EditedField, { to: string | null }>>
   ): void {
     const value = (field: TextField) => (fields[field] ? fields[field].to : item[field])
     this.db
-      .prepare('UPDATE items SET title = ?, description = ?, done_means = ? WHERE uid = ?')
-      .run(value('title') ?? item.title, value('description'), value('doneMeans'), item.uid)
+      .prepare(
+        'UPDATE items SET title = ?, description = ?, done_means = ?, priority = ? WHERE uid = ?'
+      )
+      .run(
+        value('title') ?? item.title,
+        value('description'),
+        value('doneMeans'),
+        fields.priority?.to ?? item.priority,
+        item.uid
+      )
   }
 }
 
