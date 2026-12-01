@@ -159,10 +159,11 @@ export function countUnreadWorktreesInBucket(
 export function countUnreadParentsKeptByChildren(
   ownedElsewhere: readonly Worktree[],
   childrenByParent: ReadonlyMap<string, readonly Worktree[]>,
-  sources: WorktreeCountSources
+  sources: WorktreeCountSources,
+  shownCache?: Map<string, boolean>
 ): number {
   const pairings = sources.hiddenOtherDevicePairings
-  const shown = new Map<string, boolean>()
+  const shown = shownCache ?? new Map<string, boolean>()
   const markStackShown = (
     stack: readonly { identity: string | null; children: readonly Worktree[]; nextIndex: number }[]
   ): void => {

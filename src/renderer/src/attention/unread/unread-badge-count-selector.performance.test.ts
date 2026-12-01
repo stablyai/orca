@@ -305,13 +305,22 @@ it.each([12, 120])(
     const worktreesByRepo: Record<string, Worktree[]> = {}
     const owned = { runtimeOwnerEnvironmentId: 'env-0' }
     const hiddenParentId = 'repo-hidden::/wt-parent'
+    const otherHiddenId = 'repo-hidden-other::/wt-other'
     const shownChildId = 'repo-child::/wt-child'
 
-    const hiddenParent = withFlagAndArchiveReads(
+    const hiddenParent = makeWorktree({
+      id: hiddenParentId,
+      repoId: 'repo-hidden',
+      instanceId: 'inst-parent',
+      isUnread: true,
+      creatorProvenance: { kind: 'host' },
+      ...owned
+    })
+    const otherHidden = withFlagAndArchiveReads(
       makeWorktree({
-        id: hiddenParentId,
-        repoId: 'repo-hidden',
-        instanceId: 'inst-parent',
+        id: otherHiddenId,
+        repoId: 'repo-hidden-other',
+        instanceId: 'inst-other',
         isUnread: true,
         creatorProvenance: { kind: 'host' },
         ...owned
@@ -342,6 +351,7 @@ it.each([12, 120])(
       }
     )
     worktreesByRepo['repo-hidden'] = [hiddenParent]
+    worktreesByRepo['repo-hidden-other'] = [otherHidden]
     worktreesByRepo['repo-child'] = [shownChild]
 
     for (let repoIndex = 0; repoIndex < repoCount; repoIndex += 1) {
@@ -449,7 +459,8 @@ it.each([12, 120])(
     expect(unrelatedFlagReads).toBe(0)
     expect(unrelatedArchiveReads).toBe(0)
 
-    // 4. Correctness control: clearing/raising unread on the hidden parent updates keptParentCount.
+    // 4. Flipping a retained hidden parent in BOTH directions (while another hidden unread row exists)
+    // updates keptParentCount with O(changed keys) and zero unrelated repo/lineage scans.
     const afterParentRead = applyWorktreeUpdates(store.getState().worktreesByRepo, hiddenParentId, {
       isUnread: false
     })
@@ -457,37 +468,57 @@ it.each([12, 120])(
     instrumentBucketKeyReads(afterParentRead, () => {
       bucketKeyReads += 1
     })
+    unrelatedFlagReads = 0
+    unrelatedArchiveReads = 0
     store.setState({ worktreesByRepo: afterParentRead })
     expect(select(store.getState())).toBe(initialCount + 1)
     expect(bucketKeyReads).toBe(1)
-
-    // 5. Deleting a repo bucket while no hidden unread rows exist subtracts its count with 0 bucket reads.
-    const afterDelete = replaceRecordEntries<Worktree[]>(store.getState().worktreesByRepo, [
-      ['repo-1', null]
-    ])
-    bucketKeyReads = 0
-    instrumentBucketKeyReads(afterDelete, () => {
-      bucketKeyReads += 1
-    })
-    store.setState({ worktreesByRepo: afterDelete })
-    expect(select(store.getState())).toBe(initialCount - 1)
-    expect(bucketKeyReads).toBe(0)
+    expect(unrelatedFlagReads).toBe(0)
+    expect(unrelatedArchiveReads).toBe(0)
 
     const afterParentUnread = applyWorktreeUpdates(
       store.getState().worktreesByRepo,
       hiddenParentId,
       { isUnread: true }
     )
+    bucketKeyReads = 0
+    instrumentBucketKeyReads(afterParentUnread, () => {
+      bucketKeyReads += 1
+    })
+    unrelatedFlagReads = 0
+    unrelatedArchiveReads = 0
     store.setState({ worktreesByRepo: afterParentUnread })
+    expect(select(store.getState())).toBe(initialCount + 2)
+    expect(bucketKeyReads).toBe(1)
+    expect(unrelatedFlagReads).toBe(0)
+    expect(unrelatedArchiveReads).toBe(0)
+
+    // 5. Deleting a repo bucket subtracts its unread count accurately.
+    const afterDelete = replaceRecordEntries<Worktree[]>(store.getState().worktreesByRepo, [
+      ['repo-1', null]
+    ])
+    store.setState({ worktreesByRepo: afterDelete })
     expect(select(store.getState())).toBe(initialCount)
 
-    // 6. Correctness control: archiving the shown child drops the kept parent from the badge count.
-    const afterChildArchived = applyWorktreeUpdates(
-      store.getState().worktreesByRepo,
-      shownChildId,
-      { isArchived: true }
-    )
-    store.setState({ worktreesByRepo: afterChildArchived })
+    // 6. Correctness control: archiving the shown child while the parent is read invalidates the cached
+    // lineage graph so raising the parent afterwards does not count it as kept.
+    store.setState({
+      worktreesByRepo: applyWorktreeUpdates(store.getState().worktreesByRepo, hiddenParentId, {
+        isUnread: false
+      })
+    })
+    expect(select(store.getState())).toBe(initialCount - 1)
+    store.setState({
+      worktreesByRepo: applyWorktreeUpdates(store.getState().worktreesByRepo, shownChildId, {
+        isArchived: true
+      })
+    })
+    expect(select(store.getState())).toBe(initialCount - 1)
+    store.setState({
+      worktreesByRepo: applyWorktreeUpdates(store.getState().worktreesByRepo, hiddenParentId, {
+        isUnread: true
+      })
+    })
     expect(select(store.getState())).toBe(initialCount - 1)
 
     // 7. Correctness control: an unannotated map replacement still falls back cleanly.
@@ -502,3 +533,78 @@ it.each([12, 120])(
     expect(select(store.getState())).toBe(initialCount - 3)
   }
 )
+
+it('refreshes kept hidden parent counts when ownLineageInstallationId hydrates', () => {
+  const store = createTestStore()
+  store.getState().setRuntimeEnvironments([environment('env-0', 'dev-0')])
+  const remoteInstallId = '11111111-1111-4111-8111-111111111111'
+  const desktopInstallId = '22222222-2222-4222-8222-222222222222'
+  store.getState().setRuntimeEnvironmentStatus('env-0', {
+    status: {
+      ...status('env-0'),
+      pairedDeviceId: 'dev-0',
+      hostDescriptor: { installationId: remoteInstallId }
+    },
+    checkedAt: (checkedAt += 1)
+  })
+  const remoteParent = makeWorktree({
+    id: 'repo-remote::/wt-parent',
+    repoId: 'repo-remote',
+    hostId: 'runtime:env-0',
+    runtimeOwnerEnvironmentId: 'env-0',
+    instanceId: 'inst-remote-parent',
+    isUnread: true,
+    creatorProvenance: { kind: 'host' }
+  })
+  const localChild = makeWorktree({
+    id: 'repo-local::/wt-child',
+    repoId: 'repo-local',
+    hostId: 'local',
+    instanceId: 'inst-local-child',
+    isUnread: false
+  })
+  const otherLocal = makeWorktree({
+    id: 'repo-other::/wt-other',
+    repoId: 'repo-other',
+    hostId: 'local',
+    isUnread: false
+  })
+  store.setState({
+    hideWorkspacesFromOtherDevices: true,
+    ownLineageInstallationId: undefined,
+    worktreesByRepo: {
+      'repo-remote': [remoteParent],
+      'repo-local': [localChild],
+      'repo-other': [otherLocal]
+    },
+    crossStoreLineageByStoreKey: {
+      '': {
+        'worktree:repo-local::/wt-child': {
+          childWorkspaceKey: 'worktree:repo-local::/wt-child',
+          childInstanceId: 'inst-local-child',
+          parent: {
+            installationId: remoteInstallId,
+            workspaceKey: 'worktree:repo-remote::/wt-parent',
+            instanceId: 'inst-remote-parent'
+          },
+          origin: 'manual',
+          capture: { source: 'manual-action', confidence: 'explicit' },
+          createdAt: 1
+        }
+      }
+    }
+  })
+
+  const select = createUnreadBadgeCountSelector()
+  expect(select(store.getState())).toBe(0)
+
+  store.setState({ ownLineageInstallationId: desktopInstallId })
+  expect(select(store.getState())).toBe(1)
+
+  store.setState({
+    worktreesByRepo: applyWorktreeUpdates(store.getState().worktreesByRepo, otherLocal.id, {
+      isUnread: true
+    })
+  })
+  expect(select(store.getState())).toBe(2)
+})

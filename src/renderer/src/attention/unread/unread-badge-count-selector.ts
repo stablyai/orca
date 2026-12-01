@@ -86,6 +86,9 @@ export function createUnreadBadgeCountSelector(): (state: AppState) => number {
   let pairings: ReadonlyMap<string, string> | null = null
   const bucketCounts = new Map<string, BucketCount>()
   const ownedElsewhereByRepo = new Map<string, readonly Worktree[]>()
+  const keptCountByRepo = new Map<string, number>()
+  let cachedChildrenByParent: ReadonlyMap<string, readonly Worktree[]> | null = null
+  const shownByIdentity = new Map<string, boolean>()
   let worktreeCount = 0
   let keptParentCount = 0
   let folderCount = 0
@@ -110,7 +113,15 @@ export function createUnreadBadgeCountSelector(): (state: AppState) => number {
       reposStale ||
       selectWorktreesByRepo(previous) !== selectWorktreesByRepo(state)
     const foldersStale = previous === undefined || scopeStale || !sameFolderInputs(previous, state)
-    let lineageWorktreesStale = false
+    const lineageMetaStale =
+      previous !== undefined &&
+      (previous.worktreeLineageById !== state.worktreeLineageById ||
+        previous.crossStoreLineageByStoreKey !== state.crossStoreLineageByStoreKey ||
+        previous.workspaceLineageByChildKey !== state.workspaceLineageByChildKey ||
+        previous.ownLineageInstallationId !== state.ownLineageInstallationId ||
+        previous.removedRuntimeEnvironmentIds !== state.removedRuntimeEnvironmentIds)
+    let lineageGraphStale = reposStale || lineageMetaStale
+    let changedOwnedElsewhereRepos: string[] | null = null
     let scope: WorktreeCountScope | null = null
     // Why lazy: an unchanged write builds no host scope.
     const scopeOf = (): WorktreeCountScope =>
@@ -128,7 +139,7 @@ export function createUnreadBadgeCountSelector(): (state: AppState) => number {
             ? readRecordChanges(buckets, selectWorktreesByRepo(previous))
             : null
         if (changes?.kind === 'addressed') {
-          const hadOwnedElsewhere = ownedElsewhereByRepo.size > 0
+          const trackLineageGraph = cachedChildrenByParent !== null
           // Why addressed: an unread flip touches only its changed repo keys without walking every repo bucket.
           for (const repoId of changes.keys) {
             const prior = bucketCounts.get(repoId)
@@ -138,11 +149,11 @@ export function createUnreadBadgeCountSelector(): (state: AppState) => number {
                 worktreeCount -= prior.count
                 bucketCounts.delete(repoId)
                 ownedElsewhereByRepo.delete(repoId)
-                if (
-                  hadOwnedElsewhere &&
-                  (prior.ownedElsewhere.length > 0 || prior.bucket.length > 0)
-                ) {
-                  lineageWorktreesStale = true
+                if (prior.ownedElsewhere.length > 0) {
+                  ;(changedOwnedElsewhereRepos ??= []).push(repoId)
+                }
+                if (trackLineageGraph && prior.bucket.length > 0) {
+                  lineageGraphStale = true
                 }
               }
               continue
@@ -162,19 +173,20 @@ export function createUnreadBadgeCountSelector(): (state: AppState) => number {
               ownedElsewhereByRepo.delete(repoId)
             }
             if (
-              hadOwnedElsewhere &&
-              !lineageWorktreesStale &&
-              (!sameOwnedElsewhere(
+              !sameOwnedElsewhere(
                 prior?.ownedElsewhere ?? NOT_OWNED_ELSEWHERE,
                 cached.ownedElsewhere
-              ) ||
-                !sameBucketLineageVisibility(prior?.bucket, bucket))
+              )
             ) {
-              lineageWorktreesStale = true
+              ;(changedOwnedElsewhereRepos ??= []).push(repoId)
             }
-          }
-          if (!hadOwnedElsewhere && ownedElsewhereByRepo.size > 0) {
-            lineageWorktreesStale = true
+            if (
+              trackLineageGraph &&
+              !lineageGraphStale &&
+              !sameBucketLineageVisibility(prior?.bucket, bucket)
+            ) {
+              lineageGraphStale = true
+            }
           }
         } else {
           if (reposStale) {
@@ -214,7 +226,7 @@ export function createUnreadBadgeCountSelector(): (state: AppState) => number {
             }
           }
           worktreeCount = total
-          lineageWorktreesStale = true
+          lineageGraphStale = true
         }
       }
       if (foldersStale) {
@@ -227,25 +239,44 @@ export function createUnreadBadgeCountSelector(): (state: AppState) => number {
         })
       }
     }
-    // Why only with hidden unread rows: the lineage walk exists for them alone. Lineage can change without a
-    // bucket write; host health cannot rerun it, as that write is hot.
-    if (ownedElsewhereByRepo.size === 0) {
+    if (lineageGraphStale) {
+      cachedChildrenByParent = null
+      shownByIdentity.clear()
+      keptCountByRepo.clear()
       keptParentCount = 0
-    } else if (
-      lineageWorktreesStale ||
-      previous?.worktreeLineageById !== state.worktreeLineageById ||
-      previous?.crossStoreLineageByStoreKey !== state.crossStoreLineageByStoreKey ||
-      previous?.workspaceLineageByChildKey !== state.workspaceLineageByChildKey
-    ) {
-      const ownedElsewhere: Worktree[] = []
-      for (const rows of ownedElsewhereByRepo.values()) {
-        ownedElsewhere.push(...rows)
+    }
+    const updateRepoKeptCount = (
+      repoId: string,
+      childrenByParent: ReadonlyMap<string, readonly Worktree[]>
+    ): void => {
+      keptParentCount -= keptCountByRepo.get(repoId) ?? 0
+      const rows = ownedElsewhereByRepo.get(repoId)
+      const kept = rows
+        ? countUnreadParentsKeptByChildren(rows, childrenByParent, scopeOf(), shownByIdentity)
+        : 0
+      if (kept > 0) {
+        keptCountByRepo.set(repoId, kept)
+        keptParentCount += kept
+      } else {
+        keptCountByRepo.delete(repoId)
       }
-      keptParentCount = countUnreadParentsKeptByChildren(
-        ownedElsewhere,
-        selectSidebarChildrenByParentIdentity(state, state.runtimeStatusByEnvironmentId),
-        scopeOf()
+    }
+    // Why cached graph: unread flips on hidden parents do not change lineage structure or row visibility.
+    if (ownedElsewhereByRepo.size === 0) {
+      keptCountByRepo.clear()
+      keptParentCount = 0
+    } else if (cachedChildrenByParent === null) {
+      cachedChildrenByParent = selectSidebarChildrenByParentIdentity(
+        state,
+        state.runtimeStatusByEnvironmentId
       )
+      for (const repoId of ownedElsewhereByRepo.keys()) {
+        updateRepoKeptCount(repoId, cachedChildrenByParent)
+      }
+    } else if (changedOwnedElsewhereRepos !== null) {
+      for (const repoId of changedOwnedElsewhereRepos) {
+        updateRepoKeptCount(repoId, cachedChildrenByParent)
+      }
     }
     previousState = state
     return worktreeCount + keptParentCount + folderCount
