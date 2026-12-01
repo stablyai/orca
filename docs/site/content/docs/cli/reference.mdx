@@ -515,3 +515,5 @@ orca agent hooks off --json
 - Read terminal state before sending input unless the next input is obvious.
 - Use worktree comments for progress checkpoints. See [Worktree checkpoints](/docs/cli/worktree-checkpoints).
 - Use [Orchestration](/docs/cli/orchestration) for tracked multi-agent dispatches instead of ad hoc terminal prompts.
+
+A worker inspection and `worker-list --full` include the acquired account when the host has a validated account record. An absent account is unknown; paired-server records do not yet synchronize this field.

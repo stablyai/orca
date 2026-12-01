@@ -1,3 +1,4 @@
+import { workerAcquiredAccount } from '../../../../orchestration/workers/lifecycle/worker-acquired-account'
 import type { z } from 'zod'
 import { ORCHESTRATION_FLEET_PAGE_MAX } from '../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import type { WorkerTerminalListState } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
@@ -276,6 +277,7 @@ async function projectWorkerListPageWithFilteredSnapshot(
       agentTerminalHandle: row.agentTerminalHandle,
       terminalState: row.terminalState,
       coordinatedFrom: row.coordinatedFrom,
+      acquiredAccount: workerAcquiredAccount(row, db),
       resource: row.resource ? exposeWorkerTerminalResource(row.resource) : null,
       // Emit only derived ownership; resource identity/release fields already live on the row.
       projection: {

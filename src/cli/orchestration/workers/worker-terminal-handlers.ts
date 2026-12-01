@@ -221,10 +221,13 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
                 const autoRelease = projection?.autoReleaseAt
                   ? ` auto-release=${projection.autoReleaseAt}`
                   : ''
+                const account = worker.acquiredAccount
+                  ? ` account=${worker.acquiredAccount.provider}:${worker.acquiredAccount.accountId}`
+                  : ''
                 const coordinatedFrom = worker.coordinatedFrom
                   ? ` coordinated from ${worker.coordinatedFrom}`
                   : ''
-                return `${worker.dispatchId} task=${worker.taskId} [${worker.workerState}${details} terminal=${worker.terminalState ?? 'none'}${autoRelease}${next}${coordinatedFrom}`
+                return `${worker.dispatchId} task=${worker.taskId} [${worker.workerState}${details} terminal=${worker.terminalState ?? 'none'}${autoRelease}${next}${account}${coordinatedFrom}`
               })
               .join('\n')
       const counts = Object.entries(value.counts)
