@@ -7,6 +7,7 @@ import {
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import { AcpAgentError } from '../transport/acp-errors'
+import type { PromptResponse } from '../generated/acp-protocol.generated'
 import type {
   AcpSteerMode,
   AcpStructuredTurnsDeps,
@@ -25,11 +26,14 @@ export class AcpPendingSteers {
   private inFlight: AcpTurnSend | null = null
   private stopped = 0
   private ended = false
+  // A steer that took a turn over before the turn's row opened joins it once the row opens.
+  private joining: { clientMessageId: string; opener: string } | null = null
+  private watchingOpens = false
 
   constructor(
     private readonly deps: Pick<
       AcpStructuredTurnsDeps,
-      'connection' | 'steeringSessionId' | 'settle' | 'agentName'
+      'connection' | 'steeringSessionId' | 'settle' | 'agentName' | 'lane'
     >,
     private readonly turns: {
       /** A prompt runs, or a model command owns the prompt slot. */
@@ -74,6 +78,45 @@ export class AcpPendingSteers {
         this.inFlight = next.send
         void this.inject(next.send, sessionId, turn)
       }
+    }
+  }
+
+  /** Without the extension a steer cancels the running prompt; that prompt's turn then continues
+   *  as the steer's prompt, which joins it as a steer the way an injection does, so the turn ends
+   *  once, answering both. A Stop withdraws held steers first, so a stopped turn ends as before.
+   *  `finish` settles the cancelled prompt and starts the next; false: the turn ends here. */
+  handOff(cancelled: AcpTurnSend, result: PromptResponse, finish: () => void): boolean {
+    const next = this.queue[0]
+    const { translator } = this.deps.lane
+    if (
+      result.stopReason !== 'cancelled' ||
+      next?.mode !== 'cancel' ||
+      this.inFlight ||
+      this.ended ||
+      !translator.handOffPrompt(cancelled.clientMessageId)
+    ) {
+      return false
+    }
+    this.accept(cancelled.clientMessageId)
+    finish()
+    const opener = translator.promptTakenOver(next.send.clientMessageId)
+    if (opener !== null) {
+      this.joining = { clientMessageId: next.send.clientMessageId, opener }
+      this.joinTurn()
+    }
+    return opener !== null
+  }
+
+  private joinTurn(): void {
+    const { lane } = this.deps
+    const joining = this.joining
+    const turn = joining && lane.promptTurnIdentity(joining.opener)
+    if (joining && turn) {
+      this.joining = null
+      this.accept(joining.clientMessageId, turn)
+    } else if (joining && !this.watchingOpens) {
+      this.watchingOpens = true
+      lane.onTurnOpened(() => this.joinTurn())
     }
   }
 

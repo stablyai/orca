@@ -172,11 +172,51 @@ async function openChat(
     const journal = rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)!.journal
     return (await journal.reads.input({ kind: 'linked-to', messageId: draft })).submissions
   }
+  const journal = () => rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)!.journal
+  // The chat's turn rows, oldest first, once `count` of them have ended.
+  const endedTurns = async (count: number) => {
+    const read = async () => {
+      const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+      return (history.ok ? history.page.items : []).flatMap((item) =>
+        item.body.kind === 'turn' ? [item.body] : []
+      )
+    }
+    await eventually(async () => {
+      const turns = await read()
+      expect(turns.filter((turn) => turn.state !== 'running')).toHaveLength(count)
+    })
+    return read()
+  }
+  // The sends a turn answered, as connector replies and bot requests read them.
+  const answeredBy = async (turn: { turnId: string }) => {
+    const { messages } = await journal().reads.turnAttribution(turn.turnId, Number.MAX_SAFE_INTEGER)
+    return (messages ?? []).map((item) => item.itemId)
+  }
+  // The journal key of the send a queued card was handed over as.
+  const sentAs = async (draft: string) =>
+    (await submissions(draft)).map((submission) =>
+      agentJournalSubmissionKey(submission.clientMessageId)
+    )
   const methods = () =>
     agent.frames
       .map(({ method }) => method)
       .filter((method) => method === PROMPT || method === CANCEL || method === EXTENSION)
-  return { rig, agent, agentsList, adapter, request, finish, mail, submissions, methods, send }
+  return {
+    rig,
+    agent,
+    agentsList,
+    adapter,
+    request,
+    finish,
+    mail,
+    submissions,
+    methods,
+    send,
+    first,
+    endedTurns,
+    answeredBy,
+    sentAs
+  }
 }
 
 describe('ACP orchestration mail steering', () => {
@@ -301,19 +341,101 @@ describe('ACP orchestration mail steering', () => {
     expect(chat.methods()).toEqual([PROMPT, EXTENSION, PROMPT])
   })
 
-  it('keeps a Steer of waiting mail cancelling the turn when the agent has no steering extension', async () => {
-    const chat = await openChat(undefined)
-    const draft = await chat.mail()
-    expect(await chat.rig.sendNow(draft)).toMatchObject({ ok: true })
-    await chat.request(CANCEL)
-    await chat.finish('cancelled')
-    const next = await chat.request(PROMPT, 1)
-    expect(next.params).toEqual({ sessionId: SESSION, prompt: [{ type: 'text', text: MAIL_TEXT }] })
-    chat.agent.reply(next, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'accepted' }])
+  describe('without the steering extension, a Steer cancels the prompt and continues its turn', () => {
+    it('answers both messages with the one turn the first opened', async () => {
+      const chat = await openChat(undefined)
+      chat.agent.notify('session/update', {
+        sessionId: SESSION,
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'On it.' } }
+      })
+      const draft = await chat.mail()
+      expect(await chat.rig.sendNow(draft)).toMatchObject({ ok: true })
+      await chat.request(CANCEL)
+      chat.agent.reply(chat.first, { stopReason: 'cancelled' })
+      const next = await chat.request(PROMPT, 1)
+      expect(next.params).toEqual({
+        sessionId: SESSION,
+        prompt: [{ type: 'text', text: MAIL_TEXT }]
+      })
+      chat.agent.reply(next, { stopReason: 'end_turn' })
+      const [turn] = await chat.endedTurns(1)
+      expect(turn).toMatchObject({
+        userItemId: agentJournalSubmissionKey(chat.send.id),
+        state: 'completed',
+        outcome: 'success'
+      })
+      expect(await chat.answeredBy(turn)).toEqual([
+        agentJournalSubmissionKey(chat.send.id),
+        ...(await chat.sentAs(draft))
+      ])
+      expect(chat.methods()).toEqual([PROMPT, CANCEL, PROMPT])
     })
-    expect(chat.methods()).toEqual([PROMPT, CANCEL, PROMPT])
+
+    it('keeps two Steers in a row in that one turn', async () => {
+      const chat = await openChat(undefined)
+      const drafts = [await chat.mail(), await chat.mail()]
+      expect(await chat.rig.sendNow(drafts[0])).toMatchObject({ ok: true })
+      await chat.request(CANCEL)
+      expect(await chat.rig.sendNow(drafts[1])).toMatchObject({ ok: true })
+      chat.agent.reply(chat.first, { stopReason: 'cancelled' })
+      const second = await chat.request(PROMPT, 1)
+      await chat.request(CANCEL, 1)
+      chat.agent.reply(second, { stopReason: 'cancelled' })
+      chat.agent.reply(await chat.request(PROMPT, 2), { stopReason: 'end_turn' })
+      const [turn] = await chat.endedTurns(1)
+      expect(turn).toMatchObject({ state: 'completed', outcome: 'success' })
+      expect(await chat.answeredBy(turn)).toEqual([
+        agentJournalSubmissionKey(chat.send.id),
+        ...(await chat.sentAs(drafts[0])),
+        ...(await chat.sentAs(drafts[1]))
+      ])
+    })
+
+    it('fails the turn when the prompt that continues it fails', async () => {
+      const chat = await openChat(undefined)
+      const draft = await chat.mail()
+      expect(await chat.rig.sendNow(draft)).toMatchObject({ ok: true })
+      await chat.request(CANCEL)
+      chat.agent.reply(chat.first, { stopReason: 'cancelled' })
+      chat.agent.fail(await chat.request(PROMPT, 1), -32603, 'Internal error')
+      const [turn] = await chat.endedTurns(1)
+      expect(turn).toMatchObject({
+        userItemId: agentJournalSubmissionKey(chat.send.id),
+        outcome: 'failure'
+      })
+    })
+
+    it('never ends the turn as done when the agent exits during the prompt that continues it', async () => {
+      const chat = await openChat(undefined)
+      const draft = await chat.mail()
+      expect(await chat.rig.sendNow(draft)).toMatchObject({ ok: true })
+      await chat.request(CANCEL)
+      chat.agent.reply(chat.first, { stopReason: 'cancelled' })
+      await chat.request(PROMPT, 1)
+      chat.agent.close()
+      const [turn] = await chat.endedTurns(1)
+      expect(turn).toMatchObject({ userItemId: agentJournalSubmissionKey(chat.send.id) })
+      expect(turn.outcome).not.toBe('success')
+    })
+
+    it('ends the turn as stopped when Stop lands during the Steer', async () => {
+      const chat = await openChat(undefined)
+      const draft = await chat.mail()
+      expect(await chat.rig.sendNow(draft)).toMatchObject({ ok: true })
+      await chat.request(CANCEL)
+      const stopped = chat.rig.stop()
+      // Stop's own cancel: the agent answers the prompt only after it.
+      await chat.request(CANCEL, 1)
+      chat.agent.reply(chat.first, { stopReason: 'cancelled' })
+      expect(await stopped).toMatchObject({ ok: true })
+      const [turn] = await chat.endedTurns(1)
+      expect(turn).toMatchObject({
+        userItemId: agentJournalSubmissionKey(chat.send.id),
+        state: 'interrupted',
+        outcome: 'cancellation'
+      })
+      expect(chat.methods()).toEqual([PROMPT, CANCEL, CANCEL])
+    })
   })
 
   it('admits mail mid-turn only for OMP with initialize support', async () => {

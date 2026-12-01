@@ -253,7 +253,7 @@ export class AcpStructuredTurns {
     }
     answered.then(
       (result) => {
-        if (this.active !== send) {
+        if (this.active !== send || this.steers.handOff(send, result, () => this.finish(send))) {
           return
         }
         const cancelled = this.stopAt !== null || this.steerCancel.isCancelled(send)

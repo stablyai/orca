@@ -13,6 +13,10 @@ import type { SessionUpdate } from '../generated/acp-protocol.generated'
 
 export type AcpPromptTurn = {
   clientMessageId: string
+  /** The send that opened the turn; a steer that took the turn over (handOff) runs another prompt. */
+  opener: string
+  /** Offered to the next prompt, which continues the turn in place of opening one. */
+  handedOff?: boolean
   turn: string
   requestedAt: number
   opened: boolean
@@ -66,12 +70,18 @@ export class AcpPromptTurns {
     compactionTurn?: string,
     adopted = false
   ): { promptId: string; events: ProviderTimelineEvent[] } {
+    if (this.current?.handedOff) {
+      // The steer runs as the next prompt of the turn its send was handed.
+      this.current = { ...this.current, clientMessageId, handedOff: false, durationMs: undefined }
+      return { promptId: this.current.turn, events: [] }
+    }
     if (this.current) {
       throw new Error('ACP prompt overlaps a prompt or load')
     }
     if (compactionTurn !== undefined) {
       this.current = {
         clientMessageId,
+        opener: clientMessageId,
         turn: compactionTurn,
         requestedAt: at,
         opened: true,
@@ -80,9 +90,39 @@ export class AcpPromptTurns {
       return { promptId: compactionTurn, events: [] }
     }
     const turn = acpPromptTurnId(clientMessageId)
-    this.current = { clientMessageId, turn, requestedAt: at, opened: adopted }
+    this.current = {
+      clientMessageId,
+      opener: clientMessageId,
+      turn,
+      requestedAt: at,
+      opened: adopted
+    }
     const injected = this.dialect.injectedPromptIdentity === true
     return { promptId: turn, events: injected || adopted ? [] : this.start(turn, at) }
+  }
+
+  /** Offers a prompt Orca cancelled to take a newer message to that message's prompt, which then
+   *  continues its turn instead of ending it; never a host command's. */
+  handOff(clientMessageId: string): boolean {
+    const prompt = this.current
+    if (prompt?.clientMessageId !== clientMessageId || prompt.compaction) {
+      return false
+    }
+    prompt.handedOff = true
+    return true
+  }
+
+  /** The turn's opener when `clientMessageId`'s prompt took over a handed-off turn, else null; an
+   *  offer nothing took is withdrawn, so the turn ends as before. */
+  takenOver(clientMessageId: string): string | null {
+    const prompt = this.current
+    if (prompt?.handedOff) {
+      prompt.handedOff = false
+      return null
+    }
+    return prompt?.clientMessageId === clientMessageId && prompt.opener !== clientMessageId
+      ? prompt.opener
+      : null
   }
 
   /** Hook refusal ends immediately; normal completion waits for the prompt reply. */
@@ -144,7 +184,13 @@ export class AcpPromptTurns {
 
   /** Only discard refusals received before the turn opens. */
   refuse(clientMessageId: string): boolean {
-    if (this.current?.clientMessageId !== clientMessageId || this.current.opened) {
+    const prompt = this.current
+    // A refused prompt that took a turn over fails that turn.
+    if (
+      prompt?.clientMessageId !== clientMessageId ||
+      prompt.opened ||
+      prompt.opener !== clientMessageId
+    ) {
       return false
     }
     this.current = undefined
@@ -161,7 +207,7 @@ export class AcpPromptTurns {
       { type: 'turn.open', turn, at },
       {
         type: 'input.accepted',
-        clientMessageId: prompt.clientMessageId,
+        clientMessageId: prompt.opener,
         requestedAt: prompt.requestedAt,
         join: { thread: this.sessionId, turn }
       }

@@ -94,6 +94,10 @@ export class AcpTimelineTranslator {
     return prompt
   }
 
+  // A prompt Orca cancelled for a newer message hands its turn to it (AcpPromptTurns.handOff).
+  handOffPrompt = (id: string): boolean => this.prompts.handOff(id)
+  promptTakenOver = (id: string): string | null => this.prompts.takenOver(id)
+
   /** The lane ends unprompted work on quiet, Stop or a send. */
   endAgentTurn(at: number, stopReason = 'end_turn'): ProviderTimelineEvent[] {
     const turn = this.agentTurns.take(this.activeTurn, at, stopReason)
