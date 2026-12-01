@@ -133,10 +133,7 @@ export default function PerforceCopiesModal() {
         ) : null}
         {listing && listing.copies.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            {translate(
-              'perforce.copies.none',
-              'No copies yet. Each workspace you create in this project gets its own copy.'
-            )}
+            {translate('perforce.copies.none', 'No copies yet.')}
           </p>
         ) : null}
         {listing && listing.copies.length > 0 ? (
@@ -149,7 +146,10 @@ export default function PerforceCopiesModal() {
                     <div className="flex items-center gap-2">
                       <span className="truncate font-medium">{copy.name}</span>
                       <Badge variant={problem ? 'destructive' : 'secondary'}>
-                        {problem ?? translate('perforce.copies.statusReady', 'Ready')}
+                        {problem ??
+                          (listing.serverChecked
+                            ? translate('perforce.copies.statusReady', 'Ready')
+                            : translate('perforce.copies.statusUnchecked', 'Not checked'))}
                       </Badge>
                     </div>
                     <div className="truncate text-xs text-muted-foreground">
