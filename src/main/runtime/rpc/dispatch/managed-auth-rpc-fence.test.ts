@@ -28,8 +28,12 @@ describe('managedAuthRpcFence', () => {
     })
 
     expect(isRpcMethodAllowedUnderManagedGate('orcaAccount.signIn.start')).toBe(true)
-    expect(isRpcMethodAllowedUnderManagedGate('system.health')).toBe(true)
+    expect(isRpcMethodAllowedUnderManagedGate('status.get')).toBe(true)
     expect(isRpcMethodAllowedUnderManagedGate('workspace.list')).toBe(false)
+
+    expect(
+      managedAuthRpcFence({ id: '0', method: 'status.get', params: {}, authToken: 'test' }, META)
+    ).toBeNull()
 
     expect(
       managedAuthRpcFence(

@@ -1,11 +1,3 @@
-import type { OrcaCloudCapabilities } from './orca-cloud-capabilities'
-import type {
-  OrcaCloudOrgSummary,
-  OrcaProfileAuthState,
-  OrcaProfileAuthStatus,
-  OrcaProfileCloudSummary
-} from './orca-profiles'
-
 export const DEFAULT_MANAGED_OFFLINE_GRACE_HOURS = 72
 export const MAX_MANAGED_OFFLINE_GRACE_HOURS = 720
 
@@ -30,6 +22,7 @@ export type OrcaManagedPolicyLoadState =
 
 export type OrcaManagedAuthGateReason =
   | 'sign-in-required'
+  | 'org-switch-required'
   | 'org-mismatch'
   | 'offline-grace-expired'
   | 'policy-invalid'
@@ -39,6 +32,7 @@ export type OrcaManagedAuthGateState = {
   blocked: boolean
   reason?: OrcaManagedAuthGateReason
   allowedOrgIds?: string[]
+  suggestedOrgId?: string
   ssoDomainHint?: string
   offlineGraceHours: number
   source: OrcaManagedPolicySource
@@ -210,89 +204,4 @@ export function parseRawManagedPolicy(
       source
     }
   }
-}
-
-export function sessionMatchesAllowedOrgs(
-  organizations: readonly OrcaCloudOrgSummary[] | undefined,
-  activeOrgId: string | undefined,
-  allowedOrgIds: readonly string[] | undefined
-): boolean {
-  if (!allowedOrgIds || allowedOrgIds.length === 0) {
-    return true
-  }
-  const allowed = new Set(allowedOrgIds)
-  if (activeOrgId) {
-    return allowed.has(activeOrgId)
-  }
-  return Boolean(organizations?.some((org) => allowed.has(org.orgId)))
-}
-
-export function findPreferredAllowedOrgId(
-  organizations: readonly OrcaCloudOrgSummary[] | undefined,
-  activeOrgId: string | undefined,
-  allowedOrgIds: readonly string[] | undefined
-): string | undefined {
-  if (!allowedOrgIds || allowedOrgIds.length === 0) {
-    return activeOrgId
-  }
-  const allowed = new Set(allowedOrgIds)
-  if (activeOrgId && allowed.has(activeOrgId)) {
-    return activeOrgId
-  }
-  return organizations?.find((org) => allowed.has(org.orgId))?.orgId
-}
-
-export function evaluateManagedAuthGate(
-  loadState: OrcaManagedPolicyLoadState,
-  auth: {
-    state: OrcaProfileAuthState
-    cloud?: OrcaProfileCloudSummary
-    organizations?: OrcaCloudOrgSummary[]
-    capabilities?: OrcaCloudCapabilities
-  },
-  now = Date.now()
-): OrcaManagedAuthGateState | undefined {
-  if (loadState.status === 'none') {
-    return undefined
-  }
-  if (loadState.status === 'invalid') {
-    return {
-      managed: true,
-      blocked: true,
-      reason: 'policy-invalid',
-      offlineGraceHours: DEFAULT_MANAGED_OFFLINE_GRACE_HOURS,
-      source: loadState.source,
-      error: loadState.error
-    }
-  }
-  const { policy } = loadState
-  const base = {
-    managed: true as const,
-    ...(policy.allowedOrgIds ? { allowedOrgIds: policy.allowedOrgIds } : {}),
-    ...(policy.ssoDomainHint ? { ssoDomainHint: policy.ssoDomainHint } : {}),
-    offlineGraceHours: policy.offlineGraceHours,
-    source: policy.source
-  }
-  if (auth.state !== 'connected' || !auth.cloud) {
-    return { ...base, blocked: true, reason: 'sign-in-required' }
-  }
-  if (
-    !sessionMatchesAllowedOrgs(auth.organizations, auth.cloud.activeOrgId, policy.allowedOrgIds)
-  ) {
-    return { ...base, blocked: true, reason: 'org-mismatch' }
-  }
-  const refreshedAt = auth.capabilities?.refreshedAt
-  const graceMs = policy.offlineGraceHours * 60 * 60 * 1000
-  if (
-    typeof refreshedAt === 'number' &&
-    Number.isFinite(refreshedAt) &&
-    now - refreshedAt > graceMs
-  ) {
-    return { ...base, blocked: true, reason: 'offline-grace-expired' }
-  }
-  return { ...base, blocked: false }
-}
-
-export function isManagedAuthBlocked(auth: OrcaProfileAuthStatus | null | undefined): boolean {
-  return auth?.managedGate?.blocked === true
 }

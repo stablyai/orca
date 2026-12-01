@@ -4,13 +4,8 @@ import type { RpcEnvelopeMeta, RpcRequest, RpcResponse } from '../core'
 import { errorResponse } from '../responses/rpc-response'
 
 const MANAGED_GATE_ALLOWED_PREFIXES = ['orcaAccount.']
-const MANAGED_GATE_ALLOWED_METHODS = new Set([
-  'ping',
-  'system.health',
-  'system.version',
-  'runtime.info',
-  'runtime.status'
-])
+// `status.get` is called first by `orca auth login` before `orcaAccount.signIn.start`.
+const MANAGED_GATE_ALLOWED_METHODS = new Set(['status.get'])
 
 export function isRpcMethodAllowedUnderManagedGate(methodName: string): boolean {
   if (MANAGED_GATE_ALLOWED_METHODS.has(methodName)) {
@@ -23,6 +18,8 @@ export function managedAuthGateErrorMessage(gate: OrcaManagedAuthGateState): str
   switch (gate.reason) {
     case 'policy-invalid':
       return `Orca is locked because the device's organization policy is invalid (${gate.error ?? 'unknown error'}). Contact your IT administrator.`
+    case 'org-switch-required':
+      return 'Switch to an organization approved for this device before using Orca (`orca auth login`).'
     case 'org-mismatch':
       return 'Orca is managed by your organization. Sign in with an account belonging to an approved organization (`orca auth login`).'
     case 'offline-grace-expired':

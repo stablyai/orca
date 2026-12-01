@@ -5,10 +5,8 @@ import { Button } from '@/components/ui/button'
 import { SecuritySurface } from '@/components/ui/security-surface'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import {
-  isManagedAuthBlocked,
-  type OrcaManagedAuthGateState
-} from '../../../../shared/orca-profiles/orca-managed-policy'
+import type { OrcaManagedAuthGateState } from '../../../../shared/orca-profiles/orca-managed-policy'
+import { isManagedAuthBlocked } from '../../../../shared/orca-profiles/orca-managed-auth-gate'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from './OrcaSignInProgress'
 
 function gateHeading(
@@ -22,6 +20,17 @@ function gateHeading(
         description: t(
           'auto.components.ManagedSignInGate.invalidDescription',
           'This device has an invalid Orca managed configuration. Contact your IT administrator to fix the policy.'
+        )
+      }
+    case 'org-switch-required':
+      return {
+        title: t(
+          'auto.components.ManagedSignInGate.orgSwitchTitle',
+          'Switch to an approved organization'
+        ),
+        description: t(
+          'auto.components.ManagedSignInGate.orgSwitchDescription',
+          'Your active organization is not approved for this device. Switch to an approved organization to continue.'
         )
       }
     case 'org-mismatch':
@@ -73,8 +82,10 @@ export function ManagedSignInGate({
   const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
   const fetchAuthStatus = useAppStore((state) => state.fetchOrcaProfileAuthStatus)
   const refreshAuth = useAppStore((state) => state.refreshCurrentOrcaProfileAuth)
+  const selectOrg = useAppStore((state) => state.selectOrcaProfileOrg)
   const signOut = useAppStore((state) => state.signOutCurrentOrcaProfile)
   const [refreshing, setRefreshing] = useState(false)
+  const [switchingOrg, setSwitchingOrg] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
 
   useEffect(() => {
@@ -91,7 +102,11 @@ export function ManagedSignInGate({
   const { title, description } = gateHeading(gate, t)
   const isInvalidPolicy = gate.reason === 'policy-invalid'
   const isOfflineExpired = gate.reason === 'offline-grace-expired'
+  const isOrgSwitch = gate.reason === 'org-switch-required' && Boolean(gate.suggestedOrgId)
   const isOrgMismatch = gate.reason === 'org-mismatch'
+  const suggestedOrgName =
+    gate.suggestedOrgId &&
+    authStatus.organizations?.find((org) => org.orgId === gate.suggestedOrgId)?.name
   const inlineError =
     isInvalidPolicy && gate.error ? gate.error : (authStatus.credentialError ?? undefined)
 
@@ -99,6 +114,17 @@ export function ManagedSignInGate({
     setRefreshing(true)
     void refreshAuth().finally(() => {
       setRefreshing(false)
+    })
+  }
+
+  const handleSwitchOrg = (): void => {
+    const targetOrgId = gate.suggestedOrgId
+    if (!targetOrgId) {
+      return
+    }
+    setSwitchingOrg(true)
+    void selectOrg(targetOrgId).finally(() => {
+      setSwitchingOrg(false)
     })
   }
 
@@ -142,7 +168,7 @@ export function ManagedSignInGate({
               <p className="text-sm leading-5 text-muted-foreground">{description}</p>
             </div>
 
-            {isOrgMismatch && authStatus.cloud?.email ? (
+            {(isOrgMismatch || isOrgSwitch) && authStatus.cloud?.email ? (
               <p className="rounded-md border border-border bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
                 {t(
                   'auto.components.ManagedSignInGate.signedInAs',
@@ -177,6 +203,27 @@ export function ManagedSignInGate({
                       <OrcaSignInButton variant="secondary" disabled={!authStatus.configured}>
                         {t('auto.components.ManagedSignInGate.signInAgain', 'Sign in again')}
                       </OrcaSignInButton>
+                    </>
+                  ) : isOrgSwitch ? (
+                    <>
+                      <Button type="button" disabled={switchingOrg} onClick={handleSwitchOrg}>
+                        {switchingOrg ? <Loader2 className="size-4 animate-spin" /> : null}
+                        {suggestedOrgName
+                          ? t(
+                              'auto.components.ManagedSignInGate.switchToNamedOrg',
+                              'Switch to {{org}}',
+                              { org: suggestedOrgName }
+                            )
+                          : t('auto.components.ManagedSignInGate.switchOrg', 'Switch organization')}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        disabled={signingOut}
+                        onClick={handleSignOut}
+                      >
+                        {t('auto.components.ManagedSignInGate.signOut', 'Sign out')}
+                      </Button>
                     </>
                   ) : (
                     <>

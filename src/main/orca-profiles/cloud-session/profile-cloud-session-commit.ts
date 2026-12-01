@@ -2,7 +2,7 @@ import type {
   OrcaProfileCloudSummary,
   OrcaProfileListState
 } from '../../../shared/orca-profiles/orca-profiles'
-import { sessionMatchesAllowedOrgs } from '../../../shared/orca-profiles/orca-managed-policy'
+import { hasAllowedOrgMembership } from '../../../shared/orca-profiles/orca-managed-auth-gate'
 import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import { revokeOrcaCloudSession } from '../cloud-auth/profile-cloud-client'
@@ -92,7 +92,7 @@ function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
   }
   if (
     managedState.status === 'active' &&
-    !sessionMatchesAllowedOrgs(
+    !hasAllowedOrgMembership(
       exchange.organizations,
       exchange.cloud.activeOrgId,
       managedState.policy.allowedOrgIds

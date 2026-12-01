@@ -21291,7 +21291,11 @@
         "refreshSession": "Refresh session",
         "signInAgain": "Sign in again",
         "signInAction": "Sign in with your organization",
-        "signOut": "Sign out"
+        "signOut": "Sign out",
+        "orgSwitchTitle": "Switch to an approved organization",
+        "orgSwitchDescription": "Your active organization is not approved for this device. Switch to an approved organization to continue.",
+        "switchToNamedOrg": "Switch to {{org}}",
+        "switchOrg": "Switch organization"
       }
     },
     "i18n": {

@@ -1,5 +1,5 @@
 import type { OrcaProfileAuthStatus } from '../../../shared/orca-profiles/orca-profiles'
-import { evaluateManagedAuthGate } from '../../../shared/orca-profiles/orca-managed-policy'
+import { evaluateManagedAuthGate } from '../../../shared/orca-profiles/orca-managed-auth-gate'
 import type { ActiveOrcaProfileState } from '../profile-index-store'
 import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
 import { getOrcaCloudAuthConfig, isOrcaCloudDevAuthEnabled } from './profile-cloud-auth-config'

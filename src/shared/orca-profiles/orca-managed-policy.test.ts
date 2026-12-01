@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { evaluateManagedAuthGate } from './orca-managed-auth-gate'
 import {
   DEFAULT_MANAGED_OFFLINE_GRACE_HOURS,
-  evaluateManagedAuthGate,
   parseRawManagedPolicy,
   type OrcaManagedPolicyLoadState
 } from './orca-managed-policy'
@@ -111,6 +111,48 @@ describe('evaluateManagedAuthGate', () => {
         now
       )?.reason
     ).toBe('org-mismatch')
+
+    expect(
+      evaluateManagedAuthGate(
+        activePolicy,
+        {
+          state: 'connected',
+          cloud: {
+            cloudProfileId: 'p1',
+            userId: 'u1',
+            email: 'alex@acme.com',
+            activeOrgId: 'org_other',
+            linkedAt: now
+          },
+          organizations: [
+            { orgId: 'org_other', name: 'Other' },
+            { orgId: 'org_acme', name: 'Acme' }
+          ],
+          capabilities: { flags: {}, refreshedAt: now }
+        },
+        now
+      )
+    ).toMatchObject({ blocked: true, reason: 'org-switch-required', suggestedOrgId: 'org_acme' })
+
+    const futureAt = now + 10 * 60 * 1000
+    expect(
+      evaluateManagedAuthGate(
+        activePolicy,
+        {
+          state: 'connected',
+          cloud: {
+            cloudProfileId: 'p1',
+            userId: 'u1',
+            email: 'user@acme.com',
+            activeOrgId: 'org_acme',
+            linkedAt: now
+          },
+          organizations: [{ orgId: 'org_acme', name: 'Acme' }],
+          capabilities: { flags: {}, refreshedAt: futureAt }
+        },
+        now
+      )?.reason
+    ).toBe('offline-grace-expired')
 
     const expiredAt = now - 73 * 60 * 60 * 1000
     expect(

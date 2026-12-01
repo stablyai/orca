@@ -117,12 +117,21 @@ async function readMacOsManagedPolicy(
   return { status: 'none' }
 }
 
+function trustedWindowsRegExePath(): string {
+  const sysRoot = process.env.SystemRoot?.trim()
+  if (sysRoot && /^[A-Za-z]:\\Windows$/i.test(sysRoot)) {
+    return `${sysRoot}\\System32\\reg.exe`
+  }
+  return 'C:\\Windows\\System32\\reg.exe'
+}
+
 async function readWindowsManagedPolicy(
   regKey: string = WINDOWS_MANAGED_POLICY_REG_KEY
 ): Promise<OrcaManagedPolicyLoadState> {
+  const regExe = trustedWindowsRegExePath()
   try {
     const result = await runProcess({
-      program: 'reg.exe',
+      program: regExe,
       args: ['query', regKey],
       timeoutMs: OS_TOOL_TIMEOUT_MS
     })
@@ -134,8 +143,14 @@ async function readWindowsManagedPolicy(
       }
     }
     if (result.code !== 0) {
-      const stderr = result.stderr.toLowerCase()
-      if (stderr.includes('unable to find') || stderr.includes('not found')) {
+      // Locale-independent check: HKLM\SOFTWARE\Policies exists on every Windows install.
+      // If querying it succeeds, reg.exe works and the Orca policy subkey is genuinely absent.
+      const parentCheck = await runProcess({
+        program: regExe,
+        args: ['query', 'HKLM\\SOFTWARE\\Policies'],
+        timeoutMs: OS_TOOL_TIMEOUT_MS
+      })
+      if (parentCheck.code === 0 && !parentCheck.timedOut) {
         return { status: 'none' }
       }
       return {

@@ -3,10 +3,8 @@ import {
   getGoverningTeamCapabilities,
   type OrcaCloudTeamFeatureFlag
 } from '../../../shared/orca-profiles/orca-cloud-team-policy'
-import {
-  evaluateManagedAuthGate,
-  type OrcaManagedAuthGateState
-} from '../../../shared/orca-profiles/orca-managed-policy'
+import type { OrcaManagedAuthGateState } from '../../../shared/orca-profiles/orca-managed-policy'
+import { evaluateManagedAuthGate } from '../../../shared/orca-profiles/orca-managed-auth-gate'
 import type { OrcaProfileSummary } from '../../../shared/orca-profiles/orca-profiles'
 import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-store'
 import { sessionBelongsToProfile } from '../cloud-session/profile-cloud-session-identity'
