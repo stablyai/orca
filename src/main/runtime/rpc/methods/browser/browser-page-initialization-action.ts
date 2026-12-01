@@ -11,8 +11,7 @@ export const BROWSER_PAGE_INITIALIZATION_ACTION_METHODS = [
       await runtime.actOnClientPageInitialization(params)
       const snapshot = projectSessionTabsForClient(
         await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId, {
-          includeInitialSurfaceLaunch: true,
-          includeAgentSenders: clientKind !== 'mobile'
+          includeInitialSurfaceLaunch: true
         }),
         clientKind,
         clientCapabilities,

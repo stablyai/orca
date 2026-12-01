@@ -66,8 +66,11 @@ function byteToFormat(value: number): BrowserScreencastFormat | null {
   return null
 }
 
+const TEXT_ENCODER = new TextEncoder()
+const TEXT_DECODER = new TextDecoder()
+
 function encodeJson(value: unknown): Uint8Array {
-  return new TextEncoder().encode(JSON.stringify(value))
+  return TEXT_ENCODER.encode(JSON.stringify(value))
 }
 
 function decodeJson(bytes: Uint8Array): unknown {
@@ -75,7 +78,7 @@ function decodeJson(bytes: Uint8Array): unknown {
     return null
   }
   try {
-    const content = new TextDecoder().decode(bytes)
+    const content = TEXT_DECODER.decode(bytes)
     assertJsonTextStructureWithinLimits(content, BROWSER_SCREENCAST_METADATA_JSON_STRUCTURE_LIMITS)
     return JSON.parse(content) as unknown
   } catch {

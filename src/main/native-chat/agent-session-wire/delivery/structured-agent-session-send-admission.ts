@@ -30,6 +30,7 @@ export type StructuredSendAdmissionParams = {
   personsMessage?: true
   usageLimitContinuationOfTurnItemId?: string
   expectedContinuationLaunch?: JournalContinuationLaunch
+  expectedEpoch?: string
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
   admitting?: () => void
 }
@@ -99,7 +100,8 @@ export async function admitStructuredAgentSessionSend(
           : {}),
         ...(params.expectedContinuationLaunch
           ? { expectedContinuationLaunch: params.expectedContinuationLaunch }
-          : {})
+          : {}),
+        ...(params.expectedEpoch !== undefined ? { expectedEpoch: params.expectedEpoch } : {})
       },
       () => {
         try {
