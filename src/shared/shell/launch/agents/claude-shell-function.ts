@@ -21,7 +21,8 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
     __orca_claude_plugins="\${CLAUDE_CODE_PLUGIN_DIRS:-}"
     # Why: a Windows path means a Windows Claude, which splits this list on semicolons; Git Bash (bash 4+) compares any case.
     case "$__orca_plugin$__orca_view" in [A-Za-z]:*) __orca_sep=';'; __orca_account="\${__orca_account,,}" ;; esac
-    case "$__orca_nl\${ORCA_CLAUDE_REFUSED_CONFIG_DIRS:-}$__orca_nl" in *"$__orca_nl\${__orca_account%/}$__orca_nl"*)
+    __orca_account="\${__orca_account%"\${__orca_account##*[!/]}"}"
+    case "$__orca_nl\${ORCA_CLAUDE_REFUSED_CONFIG_DIRS:-}$__orca_nl" in *"$__orca_nl$__orca_account$__orca_nl"*)
       __orca_rest="$__orca_claude_plugins$__orca_sep" __orca_claude_plugins=
       while [ -n "$__orca_rest" ]; do
         __orca_dir="\${__orca_rest%%"$__orca_sep"*}" __orca_rest="\${__orca_rest#*"$__orca_sep"}"

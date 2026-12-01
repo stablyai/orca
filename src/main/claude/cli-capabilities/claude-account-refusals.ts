@@ -1,6 +1,6 @@
 import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { claudeBackgroundArgs } from '../../../shared/text-generation/launch/claude-background-run-isolation'
 import { withCliRuntimeOnPathAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
@@ -27,10 +27,12 @@ const NO_INPUT = /input must be provided/i
 export type ClaudeRefusalHost = string
 type Verdict = 'refused' | 'allowed' | 'unknown'
 
+/** `current` turns false once the account is forgotten; check it before starting the child. */
 export type ClaudeAccountProbe = (
   host: ClaudeRefusalHost,
   folder: string,
-  pluginDir: string
+  pluginDir: string,
+  current: () => boolean
 ) => Promise<string | null>
 
 export function createClaudeAccountRefusals(deps: {
@@ -41,11 +43,12 @@ export function createClaudeAccountRefusals(deps: {
   const known = new Map<string, { verdict: Verdict; expiresAt: number }>()
   const running = new Map<string, Promise<void>>()
   const queued = new Map<string, (started: boolean) => void>()
+  const forgotten = new Map<string, number>()
   let active = 0
   const keyOf = (host: ClaudeRefusalHost, folder: string) => {
     const trimmed = folder.replace(/(?<=.)[\\/]+$/, '')
-    // Windows names one folder in any case.
-    return `${host}\n${host === 'local' && process.platform === 'win32' ? trimmed.toLowerCase() : trimmed}`
+    // Windows names one folder in any case and with either separator.
+    return `${host}\n${host === 'local' && process.platform === 'win32' ? trimmed.toLowerCase().replaceAll('/', '\\') : trimmed}`
   }
   const remember = (key: string, verdict: Verdict) => {
     known.delete(key)
@@ -60,7 +63,13 @@ export function createClaudeAccountRefusals(deps: {
   }
   const fresh = (key: string) => {
     const entry = known.get(key)
-    return entry && deps.now() < entry.expiresAt ? entry.verdict : undefined
+    if (!entry || deps.now() >= entry.expiresAt) {
+      return undefined
+    }
+    // Reads keep an account in use from eviction.
+    known.delete(key)
+    known.set(key, entry)
+    return entry.verdict
   }
   // Resolves false when forget() drops the probe before it started.
   const takeSlot = (key: string) => {
@@ -79,24 +88,8 @@ export function createClaudeAccountRefusals(deps: {
       next[1](true)
     }
   }
-  const run = async (key: string, host: ClaudeRefusalHost, folder: string, pluginDir: string) => {
-    // Outside the slot, so a stalled mount stalls only its own account.
-    if (!(await deps.folderExists(host, folder))) {
-      remember(key, 'unknown')
-      return
-    }
-    if (!(await takeSlot(key))) {
-      return
-    }
-    let output: string | null = null
-    try {
-      output = await deps.probe(host, folder, pluginDir)
-    } finally {
-      // Released only once the child has closed; a started probe is never cancelled.
-      releaseSlot()
-    }
-    remember(
-      key,
+  const settle = (key: string, current: () => boolean, output: string | null) => {
+    const verdict =
       output === null
         ? 'unknown'
         : MANAGED_SIDELOAD_REFUSAL.test(output)
@@ -104,7 +97,28 @@ export function createClaudeAccountRefusals(deps: {
           : NO_INPUT.test(output)
             ? 'allowed'
             : 'unknown'
-    )
+    // An inconclusive probe must not clear a refusal native chat learned meanwhile.
+    if (current() && !(verdict === 'unknown' && fresh(key) === 'refused')) {
+      remember(key, verdict)
+    }
+  }
+  const run = async (key: string, host: ClaudeRefusalHost, folder: string, pluginDir: string) => {
+    const generation = forgotten.get(key)
+    const current = () => forgotten.get(key) === generation
+    // Outside the slot, so a stalled mount stalls only its own account.
+    const exists = await deps.folderExists(host, folder)
+    if (!current() || !exists || !(await takeSlot(key))) {
+      settle(key, current, null)
+      return
+    }
+    let output: string | null = null
+    try {
+      output = current() ? await deps.probe(host, folder, pluginDir, current) : null
+    } finally {
+      // Released only once the child has closed; a started probe is never cancelled.
+      releaseSlot()
+    }
+    settle(key, current, output)
   }
 
   return {
@@ -124,13 +138,18 @@ export function createClaudeAccountRefusals(deps: {
         return
       }
       const probe = run(key, host, folder, pluginDir)
-        .catch(() => remember(key, 'unknown'))
+        .catch(() => {
+          if (fresh(key) !== 'refused') {
+            remember(key, 'unknown')
+          }
+        })
         .finally(() => running.delete(key))
       running.set(key, probe)
     },
     /** Before an account folder is deleted, so a probe cannot recreate it. */
     forget: async (host: ClaudeRefusalHost, folder: string) => {
       const key = keyOf(host, folder)
+      forgotten.set(key, (forgotten.get(key) ?? 0) + 1)
       queued.get(key)?.(false)
       queued.delete(key)
       const probe = running.get(key)
@@ -149,32 +168,39 @@ export function createClaudeAccountRefusals(deps: {
 
 export type ClaudeAccountRefusals = ReturnType<typeof createClaudeAccountRefusals>
 
-let claudeBinary: Promise<string | null> | undefined
-// One lookup per run; a missing CLI is looked up again once its unknown verdict expires.
-async function hostClaudeBinary(): Promise<string | null> {
-  claudeBinary ??= resolveAgentCommandAsync('claude').then(
-    (command) =>
-      isAbsolute(command) && !command.startsWith(WINDOWS_ONLY_AGENT_CLI_DIR) ? command : null,
-    () => null
-  )
-  const command = await claudeBinary
-  if (command === null) {
-    claudeBinary = undefined
+let claudeBinary: { command: Promise<string | null>; expiresAt: number } | undefined
+// Shared by every account on this host; re-resolved on the verdicts' TTLs so installs and removals are seen.
+function hostClaudeBinary(): Promise<string | null> {
+  if (!claudeBinary || performance.now() >= claudeBinary.expiresAt) {
+    const command = resolveAgentCommandAsync('claude').then(
+      (resolved) =>
+        isAbsolute(resolved) && !resolved.startsWith(WINDOWS_ONLY_AGENT_CLI_DIR) ? resolved : null,
+      () => null
+    )
+    const entry = { command, expiresAt: Infinity }
+    claudeBinary = entry
+    void command.then((found) => {
+      entry.expiresAt = performance.now() + (found ? CLAUDE_MANAGED_REFUSAL_TTL_MS : UNKNOWN_TTL_MS)
+    })
   }
-  return command
+  return claudeBinary.command
 }
 
 // Exit 3: no such folder; 4: no `timeout` to bound the guest CLI.
 const WSL_PROBE_SCRIPT =
-  'f=$1; p=$2; shift 2; [ -d "$f" ] || exit 3; command -v timeout >/dev/null || exit 4; export CLAUDE_CONFIG_DIR="$f"; exec timeout -k 2 10 claude --plugin-dir "$p" --print "$@"'
+  'f=$1; p=$2; shift 2; [ -d "$f" ] || exit 3; command -v timeout >/dev/null || exit 4; [ "$f" = "$HOME/.claude" ] && unset CLAUDE_CONFIG_DIR || export CLAUDE_CONFIG_DIR="$f"; exec timeout -k 2 10 claude --plugin-dir "$p" --print "$@"'
 
 async function probeClaudeAccount(
   host: ClaudeRefusalHost,
   folder: string,
-  pluginDir: string
+  pluginDir: string,
+  current: () => boolean
 ): Promise<string | null> {
   const args = ['--plugin-dir', pluginDir, '--print', ...claudeBackgroundArgs()]
   if (host.startsWith('wsl:')) {
+    if (!current()) {
+      return null
+    }
     const result = await runWslProcess({
       script: WSL_PROBE_SCRIPT,
       args: [folder, pluginDir, ...claudeBackgroundArgs()],
@@ -182,7 +208,9 @@ async function probeClaudeAccount(
       loginPath: 'preferred',
       timeoutMs: PROBE_TIMEOUT_MS
     })
-    return result.code === 3 || result.code === 4 ? null : `${result.stdout}\n${result.stderr}`
+    return result.timedOut || result.code === 3 || result.code === 4
+      ? null
+      : `${result.stdout}\n${result.stderr}`
   }
   const program = await hostClaudeBinary()
   if (!program) {
@@ -190,15 +218,28 @@ async function probeClaudeAccount(
   }
   const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: folder }
   delete env.CLAUDE_CODE_PLUGIN_DIRS
+  // The default folder is a different identity (state file, Keychain item) once named explicitly.
+  if (samePath(folder, join(homedir(), '.claude'))) {
+    delete env.CLAUDE_CONFIG_DIR
+  }
+  const childEnv = await withCliRuntimeOnPathAsync(program, env)
+  if (!current()) {
+    return null
+  }
   const result = await runProcess({
     program,
     args,
     cwd: homedir(),
-    env: await withCliRuntimeOnPathAsync(program, env),
+    env: childEnv,
     terminationBarrier: true,
     timeoutMs: PROBE_TIMEOUT_MS
   })
   return result.timedOut ? null : `${result.stdout}\n${result.stderr}`
+}
+
+function samePath(a: string, b: string): boolean {
+  const [left, right] = [resolve(a), resolve(b)]
+  return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right
 }
 
 export const claudeAccountRefusals = createClaudeAccountRefusals({

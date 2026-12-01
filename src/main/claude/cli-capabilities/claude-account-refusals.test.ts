@@ -37,3 +37,38 @@ describe('claude account refusals', () => {
     expect(refusals.refusedFolders('local')).toEqual(['/b'])
   })
 })
+
+describe('claude account refusals after removal', () => {
+  it('never starts a probe for a forgotten account and keeps a newer refusal over an inconclusive probe', async () => {
+    let folderChecked: (exists: boolean) => void = () => {}
+    const started: string[] = []
+    const children = new Map<string, (output: string | null) => void>()
+    const refusals = createClaudeAccountRefusals({
+      probe: (_host, folder) => {
+        started.push(folder)
+        return new Promise((resolve) => children.set(folder, resolve))
+      },
+      folderExists: (_host, folder) =>
+        folder === '/slow'
+          ? new Promise((resolve) => (folderChecked = resolve))
+          : Promise.resolve(true),
+      now: () => 0
+    })
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+    refusals.ensureProbed('local', '/slow', '/view')
+    refusals.ensureProbed('local', '/b', '/view')
+    await settle()
+    // Bounded removal wait elapses while the folder check is still pending.
+    const removal = refusals.forget('local', '/slow')
+    folderChecked(true)
+    await removal
+    await settle()
+    expect(started).toEqual(['/b'])
+
+    refusals.recordRefused('local', '/b')
+    children.get('/b')?.(null)
+    await settle()
+    expect(refusals.isRefused('local', '/b')).toBe(true)
+  })
+})

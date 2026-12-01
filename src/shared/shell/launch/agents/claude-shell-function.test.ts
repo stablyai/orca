@@ -38,7 +38,7 @@ describe.each(shells)('$shell claude wrapper', ({ shell, path, wrapper }) => {
         path,
         [
           '-c',
-          `source ${script}; CLAUDE_CONFIG_DIR=${root}/refused claude; CLAUDE_CONFIG_DIR=${root}/allowed claude`
+          `source ${script}; CLAUDE_CONFIG_DIR=${root}/refused// claude; CLAUDE_CONFIG_DIR=${root}/allowed claude`
         ],
         {
           encoding: 'utf8',

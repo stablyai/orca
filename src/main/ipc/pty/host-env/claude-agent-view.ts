@@ -62,7 +62,10 @@ export function applyClaudeAgentViewEnv(
   if (!paths.includes(cached.pluginDir) && !claudeAccountRefusals.isRefused('local', account)) {
     paths.push(cached.pluginDir)
   }
-  env.CLAUDE_CODE_PLUGIN_DIRS = paths.join(delimiter)
+  // Unset stays unset for a refused account with no plugins of its own.
+  if (paths.length > 0 || env.CLAUDE_CODE_PLUGIN_DIRS !== undefined) {
+    env.CLAUDE_CODE_PLUGIN_DIRS = paths.join(delimiter)
+  }
   env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR = cached.pluginDir
   env.ORCA_CLAUDE_CONFIG_DIR = cached.configDir
 }
@@ -85,13 +88,13 @@ function applyClaudeRefusedConfigDirsEnv(
 ): void {
   claudeAccountRefusals.ensureProbed(host, account, pluginDir)
   const refused = claudeAccountRefusals.refusedFolders(host)
-  // Windows folders are keyed lowercase; Git Bash also names them /c/... .
+  // Windows folders are keyed lowercase; a pane may spell them with / or, in Git Bash, as /c/... .
   const forms =
     host === 'local' && process.platform === 'win32'
-      ? refused.flatMap((dir) => [
-          dir,
-          dir.replace(/^([a-z]):[\\/]?/, '/$1/').replaceAll('\\', '/')
-        ])
+      ? refused.flatMap((dir) => {
+          const slashed = dir.replaceAll('\\', '/')
+          return [dir, slashed, slashed.replace(/^([a-z]):\/?/, '/$1/')]
+        })
       : refused
   if (forms.length > 0) {
     env.ORCA_CLAUDE_REFUSED_CONFIG_DIRS = forms.join('\n')
