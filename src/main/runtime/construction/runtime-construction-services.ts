@@ -100,9 +100,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract flushScheduledMobileSessionTabsChanged(worktreeId: string): void
   abstract touchMobileSessionTabsForWorktree(
     worktreeId: string,
-    options?: {
-      immediate?: boolean
-    }
+    options?: { immediate?: boolean; statusPaneKeys?: readonly string[]; terminalOnly?: boolean }
   ): void
   protected abstract readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
   protected abstract repointPendingMessagesForHandle(handle: string): void

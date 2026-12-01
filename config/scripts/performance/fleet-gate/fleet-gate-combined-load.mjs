@@ -35,7 +35,8 @@ const STREAM_MOUNT_SETTLE_MS = 120
 const STREAM_SETTLE_MS = 1_500
 const MIN_ACTIVE_TITLE_STREAMS = 20
 const MIN_SIDE_EFFECT_PER_SEC = 40
-const MIN_CHAT_SUBSCRIPTION_PER_SEC = 40
+// 25 streaming chats emit ~20 status transitions/s on agentSession.subscribeStatus once redundant tab frames are suppressed.
+const MIN_CHAT_SUBSCRIPTION_PER_SEC = 10
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const shellQuote = (value) => `'${String(value).replaceAll("'", `'\\''`)}'`
