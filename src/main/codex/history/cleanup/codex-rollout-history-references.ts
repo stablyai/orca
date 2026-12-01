@@ -3,11 +3,7 @@ import type { Dirent } from 'node:fs'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
-import {
-  checkPendingRolloutStat,
-  readRolloutHeaderStatus,
-  type PendingRolloutStat
-} from './codex-rollout-history-base-header'
+import { readRolloutHeaderStatus } from './codex-rollout-history-base-header'
 import { isNamedOn, recentDates } from './codex-rollout-recent-dates'
 import { linksIntoWsl, lstatUnlessAbsent, statUnlessAbsent } from './codex-rollout-path-probes'
 import type { OwnFolderUnlink } from './codex-rollout-folder-stamps'
@@ -29,11 +25,12 @@ const PENDING_RETRY_MS = 5000
 const STAT_CHECK_CAP = 16
 
 /** A folder, rollout or link to read again: it couldn't be settled yet. */
+type PendingStat = { path: string; size: number; mtimeMs: number }
 type Pending = {
   kind: 'folder' | 'rollout' | 'link'
   rolloutId: string | null
   recursive: boolean
-  stat?: PendingRolloutStat
+  stat?: PendingStat
 }
 type VisitOutcome = 'settled' | 'unfinished' | 'blocking'
 
@@ -237,10 +234,8 @@ export function createCodexRolloutHistoryReferences(
       } else if (recent && pendingRollouts.size > 0 && pendingRollouts.size <= STAT_CHECK_CAP) {
         for (const [path, entry] of Array.from(pendingRollouts)) {
           signal?.throwIfAborted()
-          const state = await checkPendingRolloutStat(path, entry.stat)
-          if (state === 'wsl') {
-            pendingRollouts.delete(path)
-          } else if (state === 'changed') {
+          const st = await statUnlessAbsent(entry.stat?.path ?? path)
+          if (!st || st.size !== entry.stat?.size || st.mtimeMs !== entry.stat?.mtimeMs) {
             await visit(path, entry, visited)
           }
         }

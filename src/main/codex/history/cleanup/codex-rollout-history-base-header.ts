@@ -168,33 +168,12 @@ export async function readHistoryBaseOrMoved(
   return { header: 'vanished', path }
 }
 
-export type PendingRolloutStat = { path: string; size: number; mtimeMs: number }
-
 export type RolloutHeaderStatus =
   | { kind: 'settled'; base: string | null }
   | { kind: 'vanished' }
   | { kind: 'headerless' }
   | { kind: 'blocking' }
   | { kind: 'unfinished'; statPath: string; size: number; mtimeMs: number }
-
-/** Checks whether a pending unfinished rollout changed on disk, guarding WSL link boundaries. */
-export async function checkPendingRolloutStat(
-  path: string,
-  prev: PendingRolloutStat | undefined
-): Promise<'wsl' | 'changed' | 'unchanged'> {
-  const statPath = prev?.path ?? path
-  if (
-    (await pathCrossesIntoWsl(path)) ||
-    (statPath !== path && (await pathCrossesIntoWsl(statPath)))
-  ) {
-    return 'wsl'
-  }
-  const entry = await statUnlessAbsent(statPath)
-  if (!entry || entry.size !== prev?.size || entry.mtimeMs !== prev?.mtimeMs) {
-    return 'changed'
-  }
-  return 'unchanged'
-}
 
 /** Classifies a rollout header, re-probing moved destinations if it vanishes mid-read. */
 export async function readRolloutHeaderStatus(

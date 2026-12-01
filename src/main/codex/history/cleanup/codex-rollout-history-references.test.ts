@@ -14,9 +14,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { checkPendingRolloutStat } from './codex-rollout-history-base-header'
 import { createCodexRolloutHistoryReferences } from './codex-rollout-history-references'
-import * as pathProbes from './codex-rollout-path-probes'
 import { deleteCodexRolloutsPermanently } from './codex-rollout-permanent-delete'
 
 let onReaddir: ((folder: string) => void) | null = null
@@ -380,16 +378,6 @@ describe('codex rollout history reference index safety and caps', () => {
 
     expect(result.deleted).toBe(0)
     expect(exists(parent)).toBe(true)
-  })
-
-  it('guards WSL link boundaries in checkPendingRolloutStat before statting', async () => {
-    vi.spyOn(pathProbes, 'pathCrossesIntoWsl').mockResolvedValueOnce(true)
-    const state = await checkPendingRolloutStat('/nonexistent/retargeted-link.jsonl', {
-      path: '/nonexistent/retargeted-link.jsonl',
-      size: 0,
-      mtimeMs: 0
-    })
-    expect(state).toBe('wsl')
   })
 
   it('skips reopening unchanged pending rollouts during folder relists', async () => {
