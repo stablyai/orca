@@ -12,7 +12,7 @@ export const memoryApi = {
   getSnapshot: (
     admission?: ResourceViewAdmission | StatusBarMemoryRefresh
   ): Promise<MemorySnapshot> => ipcRenderer.invoke('memory:getSnapshot', admission),
-  setResourceViewActive: (active: boolean, sequence: number): Promise<void> =>
+  setResourceViewActive: (active: boolean, sequence: number): Promise<boolean> =>
     ipcRenderer.invoke('memory:setResourceViewActive', active, sequence),
   readPerfNoticeSignals: (): Promise<PerfNoticeSignals> =>
     ipcRenderer.invoke('memory:readPerfNoticeSignals'),

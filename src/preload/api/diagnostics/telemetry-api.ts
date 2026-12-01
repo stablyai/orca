@@ -43,7 +43,8 @@ export type MemoryApi = {
     admission?: ResourceViewAdmission | StatusBarMemoryRefresh
   ) => Promise<MemorySnapshot>
   /** The Resources view is showing (or not) in this window; `sequence` increases per call so a late close can't end a newer open. */
-  setResourceViewActive: (active: boolean, sequence: number) => Promise<void>
+  /** Resolves true only when main applied an open lease. */
+  setResourceViewActive: (active: boolean, sequence: number) => Promise<boolean>
   readPerfNoticeSignals: () => Promise<PerfNoticeSignals | null>
   countHiddenBrowserPages: (hiddenForMs: number) => Promise<number>
   resourceWindowVisible: () => Promise<boolean>

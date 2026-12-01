@@ -45,7 +45,8 @@ export function registerMemoryHandlers(store: Store, ipc: IpcHandleRegistrar = i
     if (typeof sequence !== 'number' || !Number.isSafeInteger(sequence)) {
       throw new Error('invalid_lease_sequence')
     }
-    setResourceViewLease(event.sender, active === true, sequence)
+    // true only when main applied an open: the panel's confirmation that it owns sampling.
+    return setResourceViewLease(event.sender, active === true, sequence) && active === true
   })
   ipc.handle('memory:readPerfNoticeSignals', () => readPerfNoticeSignals(store))
   ipc.handle('memory:countHiddenBrowserPages', (_event, hiddenForMs: unknown) =>

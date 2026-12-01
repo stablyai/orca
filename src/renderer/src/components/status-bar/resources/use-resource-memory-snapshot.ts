@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { useAppStore } from '../../../store/index'
 import { acceptMemorySnapshot } from './accept-memory-snapshot'
 import { isResourceViewInactive } from '../../../../../shared/diagnostics/resource-view-admission'
+import { acquireResourceViewLease } from './resource-view-lease-acquisition'
 
 // One renderer, one counter: each lease call is newer than every earlier one from this document.
 let leaseSequence = 0
@@ -10,15 +11,20 @@ export function useResourceMemorySnapshot(active: boolean): () => Promise<void> 
   const lifetime = useRef<{
     active: boolean
     epoch: number
+    /** The epoch whose lease main confirmed; no fresh sample starts for any other. */
+    confirmedEpoch: number
     inFlight: { epoch: number; promise: Promise<void> } | null
   }>({
     active: false,
     epoch: 0,
+    confirmedEpoch: -1,
     inFlight: null
   })
   const refresh = useCallback(async (): Promise<void> => {
     const current = lifetime.current
-    if (!current.active) {
+    // Covers the first sample, every timer tick and manual refresh: pending, rejected or lost
+    // acquisition keeps showing the stored snapshot (or none) and starts nothing.
+    if (!current.active || current.confirmedEpoch !== current.epoch) {
       return
     }
     const epoch = current.epoch
@@ -59,22 +65,24 @@ export function useResourceMemorySnapshot(active: boolean): () => Promise<void> 
     if (!active) {
       return
     }
-    // The panel owns sampling once main accepts this lease, so its first sweep waits for that.
+    // The panel samples only once main confirms this opening's lease.
     const epoch = current.epoch
-    void window.api.memory
-      .setResourceViewActive(true, ++leaseSequence)
-      .catch(() => {})
-      .then(() => {
+    const cancelAcquisition = acquireResourceViewLease(
+      () => {
         if (current.active && current.epoch === epoch) {
+          current.confirmedEpoch = epoch
           void refresh()
         }
-      })
+      },
+      () => ++leaseSequence
+    )
     const timer = window.setInterval(() => {
       void refresh()
     }, 2_000)
     return () => {
       current.active = false
       current.epoch++
+      cancelAcquisition()
       window.clearInterval(timer)
       void window.api.memory.setResourceViewActive(false, ++leaseSequence).catch(() => {})
     }

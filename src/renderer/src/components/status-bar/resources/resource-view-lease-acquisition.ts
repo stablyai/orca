@@ -1,0 +1,57 @@
+/** A reply not back by then counts as lost; that attempt failed. */
+export const LEASE_ACK_TIMEOUT_MS = 5_000
+/** Waits before the 2nd and 3rd attempts; after the 3rd failure the view stays unowned until reopened. */
+export const LEASE_RETRY_DELAYS_MS = [1_000, 4_000] as const
+
+/**
+ * Asks main for this view's Resources lease and calls `onConfirmed` once, only on main's explicit
+ * acceptance. A rejected, failed or lost reply retries with a newer sequence, at most three attempts
+ * in all; a late reply to an attempt already given up confirms nothing. Returns a cancel.
+ */
+export function acquireResourceViewLease(
+  onConfirmed: () => void,
+  nextSequence: () => number
+): () => void {
+  let cancelled = false
+  const timers = new Set<ReturnType<typeof setTimeout>>()
+  const later = (run: () => void, ms: number): void => {
+    const timer = setTimeout(() => {
+      timers.delete(timer)
+      run()
+    }, ms)
+    timers.add(timer)
+  }
+  const attempt = (index: number): void => {
+    if (cancelled) {
+      return
+    }
+    let settled = false
+    const finish = (accepted: boolean): void => {
+      if (settled || cancelled) {
+        return
+      }
+      settled = true
+      if (accepted) {
+        onConfirmed()
+        return
+      }
+      const delay = LEASE_RETRY_DELAYS_MS[index]
+      if (delay !== undefined) {
+        later(() => attempt(index + 1), delay)
+      }
+    }
+    later(() => finish(false), LEASE_ACK_TIMEOUT_MS)
+    window.api.memory.setResourceViewActive(true, nextSequence()).then(
+      (accepted) => finish(accepted === true),
+      () => finish(false)
+    )
+  }
+  attempt(0)
+  return () => {
+    cancelled = true
+    for (const timer of timers) {
+      clearTimeout(timer)
+    }
+    timers.clear()
+  }
+}

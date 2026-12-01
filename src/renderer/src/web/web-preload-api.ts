@@ -118,8 +118,8 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     },
     memory: {
       getSnapshot: () => Promise.resolve(createEmptyMemorySnapshot()),
-      // The web client starts no local sweeps, so it has no lease to hold.
-      setResourceViewActive: () => Promise.resolve(),
+      // The web client has no local sweeps to arbitrate; its view owns its (empty) samples.
+      setResourceViewActive: () => Promise.resolve(true),
       // The web client reads no local host, so it has nothing to warn about.
       readPerfNoticeSignals: () => Promise.resolve(null),
       countHiddenBrowserPages: () => Promise.resolve(0),
