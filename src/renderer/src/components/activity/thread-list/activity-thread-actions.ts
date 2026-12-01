@@ -15,6 +15,13 @@ import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected
 import type { AppState } from '@/store/types'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { openFloatingActivityThread } from './activity-floating-thread-target'
+import { beginActivitySurfaceReveal } from '@/lib/workspace/activation/activity-surface-reveal'
+
+export type ActivityThreadOpen = {
+  signal: AbortSignal
+  composerSignal: AbortSignal
+  release: () => void
+}
 
 // Use the scope filter’s focused-host fallback; local would misroute hostless runtime-owned workspaces.
 function getActivityThreadExecutionHostId(
@@ -63,7 +70,7 @@ export function createActivityThreadActions({
   markThreadUnread: (thread: AgentPaneThread) => void
   markThreadsRead: (threads: readonly AgentPaneThread[]) => void
   markThreadsUnread: (threads: readonly AgentPaneThread[]) => void
-  selectThread: (thread: AgentPaneThread, signal?: AbortSignal, release?: () => void) => void
+  selectThread: (thread: AgentPaneThread, open?: ActivityThreadOpen) => void
   jumpToWorkspace: (thread: AgentPaneThread) => void
   markAllThreadsRead: () => void
 } {
@@ -83,14 +90,11 @@ export function createActivityThreadActions({
 
   const markThreadUnread = (thread: AgentPaneThread): void => markThreadsUnread([thread])
 
-  const activateThreadTarget = (
-    thread: AgentPaneThread,
-    signal?: AbortSignal,
-    release?: () => void
-  ): void => {
+  const activateThreadTarget = (thread: AgentPaneThread, open?: ActivityThreadOpen): void => {
+    const signal = open?.signal
     const isFloatingTerminal = thread.worktree.id === FLOATING_TERMINAL_WORKTREE_ID
-    if (isFloatingTerminal && signal) {
-      openFloatingActivityThread(thread, signal, release)
+    if (isFloatingTerminal && open) {
+      openFloatingActivityThread(thread, open)
       return
     }
     const executionHostId = getActivityThreadExecutionHostId(
@@ -115,7 +119,7 @@ export function createActivityThreadActions({
       activateStructuredAgentSessionTab({
         worktreeId: thread.worktree.id,
         tabId: thread.tab.id,
-        ...(signal ? { signal } : {})
+        ...(open ? { signal: open.signal, composerSignal: open.composerSignal } : {})
       })
     ) {
       if (isFloatingTerminal) {
@@ -150,17 +154,27 @@ export function createActivityThreadActions({
     )
   }
 
-  const selectThread = (
-    thread: AgentPaneThread,
-    signal?: AbortSignal,
-    release?: () => void
-  ): void => {
+  const selectThread = (thread: AgentPaneThread, open?: ActivityThreadOpen): void => {
+    const signal = open?.signal
     if (signal?.aborted) {
       return
     }
     setSelectedPaneKey?.(thread.paneKey)
     if (!signal?.aborted) {
-      activateThreadTarget(thread, signal, release)
+      if (!open || thread.worktree.id === FLOATING_TERMINAL_WORKTREE_ID) {
+        activateThreadTarget(thread, open)
+        return
+      }
+      const reveal = beginActivitySurfaceReveal(thread.worktree.id, thread.tab.id, open.signal)
+      try {
+        activateThreadTarget(thread, {
+          ...open,
+          signal: reveal.signal,
+          composerSignal: AbortSignal.any([reveal.signal, open.composerSignal])
+        })
+      } finally {
+        reveal.commit()
+      }
     }
   }
 

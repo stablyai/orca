@@ -1,48 +1,15 @@
-import { resolveBrowserWorkspaceOwner } from '@/lib/browser/workspace/browser-workspace-source-resolution'
+import { isVisibleBrowserPage } from '@/components/browser-pane/assemble-chrome/browser-pane-page-selection'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import { useAppStore } from '@/store'
-import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 
 const MODIFIER_KEYS = new Set(['Alt', 'AltGraph', 'CapsLock', 'Control', 'Fn', 'Meta', 'Shift'])
 const GUEST_SELECTOR = 'iframe, webview'
-
-function isVisibleBrowserPage(browserPageId: string): boolean {
-  const state = useAppStore.getState()
-  const isActiveInGroup = (worktreeId: string): boolean => {
-    const owner = resolveBrowserWorkspaceOwner(state, browserPageId, worktreeId)
-    if (!owner) {
-      return false
-    }
-    const browser = state.browserTabsByWorktree[worktreeId]?.find(
-      (tab) => tab.id === owner.workspaceId
-    )
-    if (!browser || (browser.activePageId ?? browser.id) !== browserPageId) {
-      return false
-    }
-    const wrapper = state.unifiedTabsByWorktree[worktreeId]?.find(
-      (tab) => tab.contentType === 'browser' && tab.entityId === owner.workspaceId
-    )
-    return Boolean(
-      wrapper &&
-      state.groupsByWorktree[worktreeId]?.some(
-        (group) => group.id === wrapper.groupId && group.activeTabId === wrapper.id
-      )
-    )
-  }
-  return Boolean(
-    (state.activeView === 'terminal' &&
-      state.activeWorktreeId &&
-      isActiveInGroup(state.activeWorktreeId)) ||
-    (selectFloatingWorkspacePanelVisible(state) && isActiveInGroup(FLOATING_TERMINAL_WORKTREE_ID))
-  )
-}
 
 function watchActivityInboxOutsideInput(
   root: HTMLElement,
   actionsTarget: HTMLElement | null | undefined,
   signal: AbortSignal,
-  release: () => void
+  release: () => void,
+  cancelComposerFocus: () => void
 ): () => void {
   const doc = root.ownerDocument
   const view = doc.defaultView
@@ -57,6 +24,7 @@ function watchActivityInboxOutsideInput(
         !(target instanceof view.Element && target.closest('[data-sidebar-workspace-footer]'))
       : root.contains(target) || actionsTarget?.contains(target) === true)
   const onPointerDown = (event: PointerEvent): void => {
+    cancelComposerFocus()
     if (!insideActivity(event.target)) {
       release()
     }
@@ -69,6 +37,9 @@ function watchActivityInboxOutsideInput(
       isImeOwnedKeyboardEvent(event)
     ) {
       return
+    }
+    if (event.key === 'Tab') {
+      cancelComposerFocus()
     }
     if (!insideActivity(event.target) || event.metaKey || event.ctrlKey || event.altKey) {
       release()
@@ -103,7 +74,7 @@ function watchActivityInboxOutsideInput(
   view.addEventListener('focus', onFocus, { capture: true, signal })
   view.addEventListener('blur', onBlur, { signal })
   const unsubscribe = view.api?.ui?.onBrowserPagePointerDown?.(({ browserPageId }) => {
-    if (!signal.aborted && isVisibleBrowserPage(browserPageId)) {
+    if (!signal.aborted && isVisibleBrowserPage(doc, browserPageId)) {
       release()
     }
   })
@@ -128,12 +99,19 @@ export function runActivityInboxOpen(
   actionsTarget: HTMLElement | null | undefined,
   signal: AbortSignal,
   release: () => void,
+  cancelComposerFocus: () => void,
   open: () => void
 ): void {
   let finishOpening: (() => void) | undefined
   try {
     if (root) {
-      finishOpening = watchActivityInboxOutsideInput(root, actionsTarget, signal, release)
+      finishOpening = watchActivityInboxOutsideInput(
+        root,
+        actionsTarget,
+        signal,
+        release,
+        cancelComposerFocus
+      )
     }
     if (!signal.aborted) {
       open()

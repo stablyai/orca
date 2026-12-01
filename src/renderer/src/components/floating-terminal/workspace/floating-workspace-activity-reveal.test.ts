@@ -2,19 +2,29 @@
 
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
+import {
+  activitySurfaceRevealReady,
+  getActivitySurfaceReveal
+} from '@/lib/workspace/activation/activity-surface-reveal'
+import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import { FLOATING_TERMINAL_WORKTREE_ID as worktreeId } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import {
   getFloatingWorkspacePanelAction,
   registerFloatingWorkspaceActivityRevealOwner,
   requestFloatingWorkspaceActivityReveal,
-  suppressFloatingWorkspaceRevealFocus,
   supersedeFloatingWorkspaceActivityReveal
 } from './floating-workspace-activity-reveal'
 
 beforeEach(() => {
   useAppStore.setState({
     settings: { ...getDefaultSettings('/tmp'), floatingTerminalEnabled: true },
-    floatingWorkspacePanelOpen: false
+    floatingWorkspacePanelOpen: false,
+    tabsByWorktree: {
+      [worktreeId]: [makeTab({ id: 'target', worktreeId, createdAt: 1 })]
+    },
+    activeTabIdByWorktree: { [worktreeId]: 'target' },
+    activeTabTypeByWorktree: { [worktreeId]: 'terminal' }
   })
 })
 
@@ -46,7 +56,7 @@ it('does not open for a selection interrupted by an independent panel action', (
   }
 })
 
-it('keeps default reveal focus suppressed when input interrupts a visible panel before delivery', () => {
+it('keeps a canceled reveal through readiness and retires it before a normal revisit', async () => {
   const attempt = new AbortController()
   let delivered = false
   const unregister = registerFloatingWorkspaceActivityRevealOwner(() => {
@@ -67,9 +77,11 @@ it('keeps default reveal focus suppressed when input interrupts a visible panel 
     })
     expect(useAppStore.getState().floatingWorkspacePanelOpen).toBe(true)
     expect(delivered).toBe(false)
-    expect(suppressFloatingWorkspaceRevealFocus('target')).toBe(true)
-    supersedeFloatingWorkspaceActivityReveal()
-    expect(suppressFloatingWorkspaceRevealFocus('target')).toBe(false)
+    const reveal = getActivitySurfaceReveal('floating', 'target')
+    expect(reveal?.tabId).toBe('target')
+    activitySurfaceRevealReady(reveal)
+    await Promise.resolve()
+    expect(getActivitySurfaceReveal('floating', 'target')).toBeUndefined()
   } finally {
     unregister()
   }

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, expect, it } from 'vitest'
 import type { NativeChatComposerHandle } from '../native-chat-composer-types'
@@ -50,25 +50,33 @@ function Composer({
   )
 }
 
-it('leaves later input focus alone when a delivered reclaim is canceled before its retry', () => {
-  const frames: (() => void)[] = []
-  const scheduleFrame = (callback: () => void): void => {
-    frames.push(callback)
-  }
-  const surface = render(<Composer visible={false} scheduleFrame={scheduleFrame} />)
-  const attempt = new AbortController()
-  captureNativeChatComposerFocusIntent(attempt.signal).request('test-composer-tab')
-  surface.rerender(<Composer visible scheduleFrame={scheduleFrame} />)
-  expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Composer input' }))
-  expect(frames.length).toBeGreaterThan(0)
-
-  const later = screen.getByRole('button', { name: 'Later control' })
-  later.focus()
-  attempt.abort()
-  act(() => {
-    for (const frame of frames.splice(0)) {
-      frame()
+it.each(['activity abort', 'Tab'])(
+  'leaves later input focus alone when %s interrupts a delivered reclaim',
+  (interruption) => {
+    const frames: (() => void)[] = []
+    const scheduleFrame = (callback: () => void): void => {
+      frames.push(callback)
     }
-  })
-  expect(document.activeElement).toBe(later)
-})
+    const surface = render(<Composer visible={false} scheduleFrame={scheduleFrame} />)
+    const attempt = new AbortController()
+    captureNativeChatComposerFocusIntent(attempt.signal).request('test-composer-tab')
+    surface.rerender(<Composer visible scheduleFrame={scheduleFrame} />)
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Composer input' }))
+    expect(frames.length).toBeGreaterThan(0)
+
+    const later = screen.getByRole('button', { name: 'Later control' })
+    later.focus()
+    if (interruption === 'Tab') {
+      fireEvent.keyDown(later, { key: 'Tab' })
+      expect(attempt.signal.aborted).toBe(false)
+    } else {
+      attempt.abort()
+    }
+    act(() => {
+      for (const frame of frames.splice(0)) {
+        frame()
+      }
+    })
+    expect(document.activeElement).toBe(later)
+  }
+)

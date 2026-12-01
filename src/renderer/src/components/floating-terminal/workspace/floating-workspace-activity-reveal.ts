@@ -1,5 +1,10 @@
 import { useAppStore } from '@/store'
 import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
+import {
+  beginActivitySurfaceReveal,
+  cancelActivitySurfaceReveal
+} from '@/lib/workspace/activation/activity-surface-reveal'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 
 type PanelOwner = { open: (signal: AbortSignal) => void }
 type Reveal = {
@@ -14,22 +19,16 @@ let panelOwner: PanelOwner | undefined
 let panelAction = new AbortController()
 let pendingReveal: Reveal | undefined
 let cancelPendingReveal: (() => void) | undefined
-let activeReveal: { tabId: string } | undefined
 
 export function supersedeFloatingWorkspaceActivityReveal(): void {
   const previous = panelAction
   panelAction = new AbortController()
-  activeReveal = undefined
+  cancelActivitySurfaceReveal(FLOATING_TERMINAL_WORKTREE_ID)
   previous.abort()
 }
 
 export function getFloatingWorkspacePanelAction(): AbortSignal {
   return panelAction.signal
-}
-
-export function suppressFloatingWorkspaceRevealFocus(tabId?: string): boolean {
-  // Preserve ownership through late mount even if the input that requested this reveal was canceled.
-  return activeReveal !== undefined && (tabId === undefined || tabId === activeReveal.tabId)
 }
 
 function deliverReveal(): void {
@@ -43,28 +42,26 @@ function deliverReveal(): void {
   if (state.settings?.floatingTerminalEnabled !== true) {
     return
   }
-  const previousReveal = activeReveal
-  const ownReveal = { tabId: reveal.tabId }
-  activeReveal = ownReveal
+  const activation = beginActivitySurfaceReveal(
+    FLOATING_TERMINAL_WORKTREE_ID,
+    reveal.tabId,
+    reveal.signal
+  )
+  const { signal } = activation
   try {
-    if (!reveal.select(reveal.signal) || reveal.signal.aborted) {
+    if (!reveal.select(signal) || signal.aborted) {
       return
     }
     if (!selectFloatingWorkspacePanelVisible(useAppStore.getState())) {
-      owner.open(reveal.signal)
+      owner.open(signal)
     }
-    if (!reveal.signal.aborted && selectFloatingWorkspacePanelVisible(useAppStore.getState())) {
-      reveal.deliver(reveal.signal)
+    if (!signal.aborted && selectFloatingWorkspacePanelVisible(useAppStore.getState())) {
+      reveal.deliver(signal)
     }
   } catch (error) {
     reveal.onError(error)
   } finally {
-    if (
-      activeReveal === ownReveal &&
-      !selectFloatingWorkspacePanelVisible(useAppStore.getState())
-    ) {
-      activeReveal = previousReveal
-    }
+    activation.commit()
   }
 }
 

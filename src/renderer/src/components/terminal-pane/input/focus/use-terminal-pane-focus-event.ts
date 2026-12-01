@@ -5,20 +5,22 @@ import { handleFocusTerminalPaneDetail } from './focus-terminal-pane-event'
 import { surfaceStaleAgentRow } from '../../agent-status/stale-agent-row'
 import { useAppStore } from '@/store'
 import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
-import { registerFloatingTerminalFocusReceiver } from './floating-terminal-focus-readiness'
+import { registerActivityTerminalFocusReceiver } from './activity-terminal-focus-readiness'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { registerActivitySurfaceReadiness } from '@/lib/workspace/activation/activity-surface-reveal'
 
 export function useTerminalPaneFocusEvent({
   tabId,
   worktreeId,
   managerRef,
-  floatingReady,
+  readyManager,
   scheduleFollowOutputIfNeeded,
   toggleExpandPane
 }: {
   tabId: string
   worktreeId?: string
   managerRef: React.RefObject<PaneManager | null>
-  floatingReady: PaneManager | null
+  readyManager: PaneManager | null
   scheduleFollowOutputIfNeeded: (paneId: number) => void
   toggleExpandPane: (paneId: number) => void
 }): void {
@@ -40,21 +42,29 @@ export function useTerminalPaneFocusEvent({
     const onFocusPane = (event: Event): void =>
       receive((event as CustomEvent<FocusTerminalPaneDetail | undefined>).detail)
     window.addEventListener(FOCUS_TERMINAL_PANE_EVENT, onFocusPane)
-    const unregister = floatingReady
-      ? registerFloatingTerminalFocusReceiver(tabId, (detail) => {
-          if (
-            managerRef.current === floatingReady &&
-            selectFloatingWorkspacePanelVisible(useAppStore.getState())
-          ) {
-            receive(detail)
-          }
-        })
-      : undefined
+    const surface = worktreeId === FLOATING_TERMINAL_WORKTREE_ID ? 'floating' : 'main'
+    const unregisterReadiness =
+      readyManager && worktreeId
+        ? registerActivitySurfaceReadiness(surface, tabId, worktreeId)
+        : undefined
+    const unregister =
+      readyManager && worktreeId
+        ? registerActivityTerminalFocusReceiver(worktreeId, tabId, (detail) => {
+            if (
+              managerRef.current === readyManager &&
+              (worktreeId !== FLOATING_TERMINAL_WORKTREE_ID ||
+                selectFloatingWorkspacePanelVisible(useAppStore.getState()))
+            ) {
+              receive(detail)
+            }
+          })
+        : undefined
     return () => {
       window.removeEventListener(FOCUS_TERMINAL_PANE_EVENT, onFocusPane)
       unregister?.()
+      unregisterReadiness?.()
     }
     // toggleExpandPane only reads refs, like the expand listener above, so it is not re-subscribed on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tabId, worktreeId, managerRef, floatingReady, scheduleFollowOutputIfNeeded])
+  }, [tabId, worktreeId, managerRef, readyManager, scheduleFollowOutputIfNeeded])
 }

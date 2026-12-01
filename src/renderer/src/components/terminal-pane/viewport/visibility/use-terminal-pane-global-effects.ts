@@ -23,7 +23,7 @@ import {
   noteWorktreeSurfaceVisibility
 } from '@/lib/pane-manager/terminal-rendering/hidden-worktree-webgl-budget'
 import { activePaneIsCoveredByNativeChat } from '../../chat/native-chat-covered-pane'
-import { suppressFloatingWorkspaceRevealFocus } from '@/components/floating-terminal/workspace/floating-workspace-activity-reveal'
+import { getActivitySurfaceReveal } from '@/lib/workspace/activation/activity-surface-reveal'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 
 type UseTerminalPaneGlobalEffectsArgs = {
@@ -76,7 +76,7 @@ export function useTerminalPaneGlobalEffects({
   const hiddenReasonRef = useRef<TerminalHiddenReason | null>(null)
   const warmedWhileHiddenRef = useRef(false)
   const rendererVisible = isVisible && isWorktreeActive
-  const isFloatingWorkspace = worktreeId === FLOATING_TERMINAL_WORKTREE_ID
+  const surface = worktreeId === FLOATING_TERMINAL_WORKTREE_ID ? 'floating' : 'main'
   // Watch leaf → PTY rebinds even without activity/visibility changes so main grants the live PTY its interactive reserve.
   const activeLeafPtyId = useAppStore((state) => {
     const layout = state.terminalLayoutsByTabId[tabId]
@@ -143,7 +143,7 @@ export function useTerminalPaneGlobalEffects({
         (wasVisible || hiddenReasonRef.current === 'tab')
       resumeTerminalVisibility({
         manager,
-        isActive: isActive && !(isFloatingWorkspace && suppressFloatingWorkspaceRevealFocus(tabId)),
+        isActive: isActive && !getActivitySurfaceReveal(surface, tabId, worktreeId),
         // Tab-wide chat covers only its chat leaf; active split terminals still need reveal focus.
         isChatViewMode: isChatViewMode && activePaneIsCoveredByNativeChat(manager),
         wasVisible,
@@ -202,7 +202,8 @@ export function useTerminalPaneGlobalEffects({
     }
   }, [
     tabId,
-    isFloatingWorkspace,
+    surface,
+    worktreeId,
     isActive,
     isChatViewMode,
     isWorktreeActive,
@@ -232,7 +233,7 @@ export function useTerminalPaneGlobalEffects({
     tabId,
     worktreeId,
     managerRef,
-    floatingReady: isFloatingWorkspace && rendererVisible && isActive ? terminalManager : null,
+    readyManager: rendererVisible && isActive ? terminalManager : null,
     scheduleFollowOutputIfNeeded,
     toggleExpandPane
   })

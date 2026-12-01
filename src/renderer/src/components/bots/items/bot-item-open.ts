@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
 
-type Request = { bot: string; uid: string }
+type Request = { bot: string; uid: string; signal?: AbortSignal; retire: () => void }
 
 let request: Request | null = null
 const listeners = new Set<() => void>()
@@ -17,20 +17,30 @@ export function openBotItem(bot: BotRef, uid: string, signal?: AbortSignal): voi
   if (signal?.aborted) {
     return
   }
-  const next = { bot: botRefKey(bot), uid }
-  request = next
-  useAppStore.getState().setRightSidebarTab('bot-activity')
-  if (!signal?.aborted) {
-    useAppStore.getState().setRightSidebarOpen(true)
-  }
-  if (signal?.aborted) {
+  request?.retire()
+  const retire = (): void => {
+    signal?.removeEventListener('abort', abort)
     if (request === next) {
       request = null
+    }
+  }
+  const abort = (): void => {
+    const wasPending = request === next
+    retire()
+    if (wasPending) {
       announce()
     }
-    return
   }
-  announce()
+  const next = { bot: botRefKey(bot), uid, signal, retire }
+  request = next
+  signal?.addEventListener('abort', abort, { once: true })
+  useAppStore.getState().setRightSidebarTab('bot-activity')
+  if (request === next) {
+    useAppStore.getState().setRightSidebarOpen(true)
+  }
+  if (request === next) {
+    announce()
+  }
 }
 
 /** Whether `bot`'s panel is about to open straight into one item instead of showing its Items list. */
@@ -49,9 +59,11 @@ export function useBotItemOpenRequest(bot: BotRef, open: (uid: string) => void):
   const key = botRefKey(bot)
   useEffect(() => {
     if (pending && pending.bot === key && request === pending) {
-      request = null
+      pending.retire()
       announce()
-      open(pending.uid)
+      if (!pending.signal?.aborted && request === null) {
+        open(pending.uid)
+      }
     }
   }, [pending, key, open])
 }

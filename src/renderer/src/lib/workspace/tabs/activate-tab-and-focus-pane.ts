@@ -2,6 +2,7 @@ import { useAppStore } from '@/store/index'
 import { resolveActiveTabOwnerWorktreeId } from '@/store/terminals/ownership/active-tab-owner-worktree'
 import { endSidebarListKeyboardNavigation } from '@/lib/text-input/focus/editable-focus-preservation'
 import { FOCUS_TERMINAL_PANE_EVENT, type FocusTerminalPaneDetail } from '@/constants/terminal'
+import { requestActivityTerminalLeafFocus } from '@/components/terminal-pane/input/focus/activity-terminal-focus-readiness'
 
 let cancelPendingFocusPaneFrame: (() => void) | undefined
 
@@ -36,6 +37,13 @@ export function activateTabAndFocusPane(
     return
   }
   cancelPendingFocusPaneFrame?.()
+  if (signal && opts?.worktreeId) {
+    if (leafId !== null) {
+      endSidebarListKeyboardNavigation()
+    }
+    requestActivityTerminalLeafFocus({ ...opts, worktreeId: opts.worktreeId, tabId, leafId })
+    return
+  }
   if (leafId === null) {
     return
   }

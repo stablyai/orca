@@ -8,15 +8,15 @@ import {
   getFloatingWorkspacePanelAction,
   requestFloatingWorkspaceActivityReveal
 } from '@/components/floating-terminal/workspace/floating-workspace-activity-reveal'
-import { requestFloatingTerminalLeafFocus } from '@/components/terminal-pane/input/focus/floating-terminal-focus-readiness'
+import { requestActivityTerminalLeafFocus } from '@/components/terminal-pane/input/focus/activity-terminal-focus-readiness'
 import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import { endSidebarListKeyboardNavigation } from '@/lib/text-input/focus/editable-focus-preservation'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
+import type { ActivityThreadOpen } from './activity-thread-actions'
 
 export function openFloatingActivityThread(
   thread: AgentPaneThread,
-  attempt: AbortSignal,
-  release?: () => void
+  { signal: attempt, composerSignal, release }: ActivityThreadOpen
 ): void {
   const unavailable = floatingWorkspaceUnavailableReason()
   if (unavailable) {
@@ -41,7 +41,7 @@ export function openFloatingActivityThread(
   const leafId = parsed?.tabId === tabId ? parsed.leafId : null
   let isStructuredChat = false
   const onError = (error: unknown): void => {
-    release?.()
+    release()
     console.error('[activity] Could not open floating agent', error)
   }
   const requestReveal = (): void => {
@@ -82,10 +82,15 @@ export function openFloatingActivityThread(
       },
       deliver: (focusSignal) => {
         if (isStructuredChat) {
-          captureNativeChatComposerFocusIntent(focusSignal, { floating: true }).request(tabId)
-        } else if (leafId) {
-          endSidebarListKeyboardNavigation()
-          requestFloatingTerminalLeafFocus({
+          captureNativeChatComposerFocusIntent(AbortSignal.any([focusSignal, composerSignal]), {
+            floating: true
+          }).request(tabId)
+        } else {
+          if (leafId) {
+            endSidebarListKeyboardNavigation()
+          }
+          requestActivityTerminalLeafFocus({
+            worktreeId,
             tabId,
             leafId,
             signal: focusSignal,

@@ -36,6 +36,7 @@ export function activateStructuredAgentSessionTab(args: {
   tabId: string
   target?: RuntimeClientTarget
   signal?: AbortSignal
+  composerSignal?: AbortSignal
   deferComposerFocus?: boolean
 }): boolean {
   const state = useAppStore.getState()
@@ -62,7 +63,7 @@ export function activateStructuredAgentSessionTab(args: {
   }
   if (!signal?.aborted && !args.deferComposerFocus) {
     if (signal) {
-      captureNativeChatComposerFocusIntent(signal).request(tab.id)
+      captureNativeChatComposerFocusIntent(args.composerSignal ?? signal).request(tab.id)
     } else {
       requestNativeChatComposerFocus(tab.id)
     }

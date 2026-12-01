@@ -22,7 +22,10 @@ import { installTerminalPaneMountEvents } from './terminal-pane-mount-events'
 import { cleanupTerminalPaneMount } from './terminal-pane-mount-cleanup'
 import type { UseTerminalPaneLifecycleDeps } from './terminal-pane-lifecycle-types'
 import type { TerminalPaneLifecycleRefs } from './use-terminal-pane-lifecycle-refs'
-import { suppressFloatingWorkspaceRevealFocus } from '@/components/floating-terminal/workspace/floating-workspace-activity-reveal'
+import {
+  activitySurfaceRevealGeneration,
+  getActivitySurfaceReveal
+} from '@/lib/workspace/activation/activity-surface-reveal'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 
 export function useTerminalPaneMountLifecycle(
@@ -155,12 +158,16 @@ function mountTerminalPane(
   const releaseWebviewDragPassthrough: { current: (() => void) | null } = {
     current: null
   }
-  const suppressMountFocus =
-    deps.worktreeId === FLOATING_TERMINAL_WORKTREE_ID &&
-    suppressFloatingWorkspaceRevealFocus(deps.tabId)
+  const surface = deps.worktreeId === FLOATING_TERMINAL_WORKTREE_ID ? 'floating' : 'main'
+  const suppressMountFocus = Boolean(getActivitySurfaceReveal(surface, deps.tabId, deps.worktreeId))
   let mounting = true
-  const queueResizeAll = (focusActive: boolean): void =>
-    preparation.queueResizeAll(focusActive && !(mounting && suppressMountFocus))
+  const queueResizeAll = (focusActive: boolean): void => {
+    const generation = activitySurfaceRevealGeneration(surface)
+    preparation.queueResizeAll(
+      focusActive && !(mounting && suppressMountFocus),
+      mounting ? () => generation === activitySurfaceRevealGeneration(surface) : undefined
+    )
+  }
   const managerContext = {
     deps,
     refs,

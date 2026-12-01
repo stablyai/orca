@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { subscribeAgentSubjectReads } from '@/attention/agent-subject-read-actions'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { FOCUS_TERMINAL_PANE_EVENT } from '@/constants/terminal'
+import { registerActivityTerminalFocusReceiver } from '@/components/terminal-pane/input/focus/activity-terminal-focus-readiness'
 import { useAppStore } from '@/store'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { makePersistedUI } from '@/store/slices/ui/ui-slice-test-harness'
@@ -187,8 +187,9 @@ it('does not dispatch terminal focus when an already queued frame runs after out
   vi.stubGlobal('cancelAnimationFrame', () => {})
   const destination = screen.getByRole('button', { name: 'Activity header' })
   const nextControl = screen.getByRole('button', { name: 'Another surface' })
-  const takeFocus = (): void => destination.focus()
-  window.addEventListener(FOCUS_TERMINAL_PANE_EVENT, takeFocus)
+  const unregister = registerActivityTerminalFocusReceiver(workspace.id, first.id, () =>
+    destination.focus()
+  )
   try {
     fireEvent.click(row('First task')!)
     expect(useAppStore.getState().activeTabIdByWorktree[workspace.id]).toBe(first.id)
@@ -203,6 +204,6 @@ it('does not dispatch terminal focus when an already queued frame runs after out
     expect(document.activeElement).toBe(nextControl)
     expect(row('First task')).toBeNull()
   } finally {
-    window.removeEventListener(FOCUS_TERMINAL_PANE_EVENT, takeFocus)
+    unregister()
   }
 })

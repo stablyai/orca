@@ -101,6 +101,7 @@ export function useNativeChatSurface({
     useNativeChatLinkActions(fileLinkContext, rootRef, { sessionId, isVisible })
   const rootInput = useNativeChatRootInputRouting({
     tabId,
+    worktreeId: fileLinkContext?.worktreeId,
     rootRef,
     composerRef,
     questionAnswerInputRef,

@@ -132,10 +132,8 @@ export function captureNativeChatComposerFocusIntent(
   const timeout = setTimeout(cancel, PENDING_FOCUS_MS)
   pendingFocusRequest = pending
   signal?.addEventListener('abort', cancel, { once: true })
-  if (!signal) {
-    document.addEventListener('pointerdown', cancel, true)
-    document.addEventListener('keydown', cancelForNavigation, true)
-  }
+  document.addEventListener('pointerdown', cancel, true)
+  document.addEventListener('keydown', cancelForNavigation, true)
   return {
     request: (tabId, text) => {
       if (pendingFocusRequest !== pending) {
