@@ -1,4 +1,6 @@
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
+import { reopenClosedWorkspaceTab } from '@/components/terminal/tab-lifecycle/reopen-closed-workspace-tab'
+import { showClientCreationActionError } from '@/lib/workspace/creation/surface-policy/client-creation-action-error'
 import { replayAppKeyDown } from '@/lib/keyboard/app-keyboard-router'
 import { resolveFloatingWorkspaceBrowserWorkspaceId } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import {
@@ -63,6 +65,15 @@ export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
     window.api.ui.onSwitchRecentTab(() => {
       dispatchWorkspaceTabCommand({ type: 'previous-recent' })
+    })
+  )
+  unsubs.push(
+    window.api.ui.onReopenClosedTab(() => {
+      try {
+        reopenClosedWorkspaceTab(useAppStore.getState().activeWorktreeId)
+      } catch (error) {
+        showClientCreationActionError(error)
+      }
     })
   )
 }

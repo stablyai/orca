@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { useTitlebarContextMenu } from './use-titlebar-context-menu'
 
 function MinimizeMaximizeButtons(): React.JSX.Element {
   const t = useTranslate()
@@ -53,6 +54,7 @@ function MinimizeMaximizeButtons(): React.JSX.Element {
 // Windows/Linux replace native chrome with renderer controls.
 export function WindowControls({ closeOnly }: { closeOnly: boolean }): React.JSX.Element {
   const t = useTranslate()
+  useTitlebarContextMenu()
   return (
     <div className="window-controls">
       {!closeOnly && <MinimizeMaximizeButtons />}
