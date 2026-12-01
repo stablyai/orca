@@ -51,8 +51,7 @@ export function structuredMailSource(input: {
   /** Shared per-batch cache of resolved connector turn origins so folded cards avoid repeated walks. */
   connectorOriginCache?: Map<string, DispatchContextRow['creator_turn_source']>
 }): AgentMessageSource & { orchestration: OrchestrationMailNotice } {
-  const connectorOriginCache =
-    input.connectorOriginCache ?? new Map<string, DispatchContextRow['creator_turn_source']>()
+  const connectorOriginCache = input.connectorOriginCache ?? new Map()
   const groups = new Map<
     string,
     { message: MailSourceMessage; report: ReportFact; recorded: WorkerIdentity | null }[]
@@ -65,9 +64,8 @@ export function structuredMailSource(input: {
       message.answer_sender_snapshot ?? null,
       recorded?.dispatchId ?? null
     ])
-    let group = groups.get(key)
-    if (!group) {
-      group = []
+    const group = groups.get(key) ?? []
+    if (!groups.has(key)) {
       groups.set(key, group)
     }
     group.push({ message, report: reportFact(message), recorded })
@@ -270,10 +268,7 @@ export function withConversationNotes(
 
 /** The Dispatch whose start outcome this is when Orca itself wrote it: only the runtime mints that
  *  id, and the Dispatch is the one recorded when the mail was filed, not one the mail claims. */
-function orcaStartOutcome(
-  message: MailSourceMessage,
-  recorded: WorkerIdentity | null
-): string | undefined {
+function orcaStartOutcome(message: MailSourceMessage, recorded: WorkerIdentity | null) {
   return message.type === 'escalation' &&
     recorded &&
     message.id === startOutcomeReportId(recorded.dispatchId)
@@ -282,10 +277,7 @@ function orcaStartOutcome(
 }
 
 /** The worker this mail was recorded from when it was written. */
-function recordedWorker(
-  db: OrchestrationDb | null,
-  message: MailSourceMessage
-): WorkerIdentity | null {
+function recordedWorker(db: OrchestrationDb | null, message: MailSourceMessage) {
   try {
     return db ? readMessageSenderDispatch(db, message.id) : null
   } catch {
@@ -297,24 +289,22 @@ function recordedWorker(
 type ReportFact = { kind: 'mail' } | { kind: 'invalid' } | { kind: 'valid'; dispatchId: string }
 
 function reportFact(message: MailSourceMessage): ReportFact {
-  if (message.type !== 'worker_done') {
-    return { kind: 'mail' }
+  if (message.type !== 'worker_done' || !message.payload) {
+    return message.type !== 'worker_done' ? { kind: 'mail' } : { kind: 'invalid' }
   }
-  if (message.payload) {
-    try {
-      const payload: unknown = JSON.parse(message.payload)
-      if (
-        typeof payload === 'object' &&
-        payload !== null &&
-        'dispatchId' in payload &&
-        typeof payload.dispatchId === 'string' &&
-        payload.dispatchId.length > 0
-      ) {
-        return { kind: 'valid', dispatchId: payload.dispatchId }
-      }
-    } catch {
-      // Invalid evidence stays unknown; delivery and the other messages remain intact.
+  try {
+    const payload: unknown = JSON.parse(message.payload)
+    if (
+      typeof payload === 'object' &&
+      payload !== null &&
+      'dispatchId' in payload &&
+      typeof payload.dispatchId === 'string' &&
+      payload.dispatchId.length > 0
+    ) {
+      return { kind: 'valid', dispatchId: payload.dispatchId }
     }
+  } catch {
+    // Invalid evidence stays unknown; delivery and the other messages remain intact.
   }
   return { kind: 'invalid' }
 }
