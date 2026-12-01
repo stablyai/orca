@@ -15,7 +15,7 @@ import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connectio
 import { readableWslDistroCliRefusal } from '../hosts/wsl-distro-cli-refusal'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import { linearNotConnectedRecovery } from '../linear/linear-not-connected-recovery'
-import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
+import { formatOrchestrationErrorLine } from './orchestration-error-line'
 
 type ContextRecovery = { nextSteps: readonly string[] } & Record<string, unknown>
 
@@ -173,17 +173,6 @@ export function reportCliError(error: unknown, json: boolean, context: CliErrorC
   } else {
     console.error(formatCliError(error, context))
   }
-}
-
-// Agents that read only stderr, or pipe stdout through tail, must still see the failure.
-// Host text can carry ESC or CR; escape it so the line cannot rewrite the caller's terminal.
-export function formatOrchestrationErrorLine(
-  code: string,
-  message: string,
-  level: 'error' | 'warning' = 'error'
-): string {
-  const firstLine = message.split(/\r?\n/)[0] ?? ''
-  return `${level}: ${escapeTerminalControlCharacters(code, true)}: ${escapeTerminalControlCharacters(firstLine, true)}`
 }
 
 function cliErrorJsonResponse(

@@ -84,7 +84,7 @@ beforeAll(async () => {
       if (!input.endsWith('\n')) {
         return
       }
-      const frame = JSON.parse(input) as Frame
+      const frame = parseFrame(input)
       frames.push(frame)
       const handler =
         script[frame.method] ??
@@ -106,7 +106,7 @@ beforeAll(async () => {
       runtimeId: RUNTIME_ID,
       pid: process.pid,
       authToken: 'fixture',
-      startedAt: Date.now(),
+      startedAt: 1_700_000_000_000,
       transports: [{ kind: process.platform === 'win32' ? 'named-pipe' : 'unix', endpoint }]
     }),
     { mode: 0o600 }
@@ -186,8 +186,42 @@ async function run(argv: string[]) {
     trades: sent.filter((frame) => frame.method === 'agentSession.toolCaller'),
     targets: sent.filter((frame) => frame.method.startsWith('orchestration.')),
     sent,
-    json: () => JSON.parse(out.join('\n')) as Record<string, unknown>
+    json: () => parseRecord(out.join('\n'))
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function parseRecord(text: string): Record<string, unknown> {
+  const value: unknown = JSON.parse(text)
+  if (!isRecord(value)) {
+    throw new Error(`expected a JSON object: ${text}`)
+  }
+  return value
+}
+
+function parseFrame(text: string): Frame {
+  const value = parseRecord(text)
+  if (typeof value.id !== 'string' || typeof value.method !== 'string') {
+    throw new Error(`unexpected runtime frame: ${text}`)
+  }
+  return {
+    id: value.id,
+    method: value.method,
+    params: value.params,
+    orchestrationRequestId:
+      typeof value.orchestrationRequestId === 'string' ? value.orchestrationRequestId : undefined
+  }
+}
+
+function at(value: unknown, ...path: string[]): unknown {
+  let current = value
+  for (const key of path) {
+    current = isRecord(current) ? current[key] : undefined
+  }
+  return current
 }
 
 function receiptReply(result: unknown): Reply {
@@ -531,7 +565,10 @@ describe('thrown errors keep the error shape', () => {
     const result = await run(['worker-release', '--dispatch', 'd1', '--full', '--json'])
     expect(result.exitCode).toBe(1)
     expect(result.sent).toEqual([])
-    expect(result.json()).toMatchObject({ ok: false, error: { code: 'session_tool_caller_missing' } })
+    expect(result.json()).toMatchObject({
+      ok: false,
+      error: { code: 'session_tool_caller_missing' }
+    })
     expect(result.json()).not.toHaveProperty('result')
     expect(result.err).toEqual([])
   })
@@ -611,34 +648,34 @@ describe('thrown errors keep the error shape', () => {
       expect(result.targets).toHaveLength(1)
       expect(requestId).toEqual(explicit ? EXPLICIT_ID : expect.stringMatching(UUID))
       expect(result.exitCode).toBe(1)
-      const output = result.json() as {
-        ok: boolean
+      const output = result.json()
+      expect(output).not.toHaveProperty('result')
+      expect(output).toMatchObject({
+        ok: false,
         error: {
-          code: string
-          message: string
+          code: 'runtime_unavailable',
+          message: expect.stringContaining('may already have taken effect'),
           data: {
-            orchestrationRequestId: string
-            recovery: { disposition: string; queryCommand: string[]; retryCommand: string[] }
+            orchestrationRequestId: requestId,
+            recovery: {
+              disposition: 'outcome_unknown',
+              queryCommand: [
+                'orca',
+                'orchestration',
+                'request-show',
+                '--request',
+                requestId,
+                '--json'
+              ]
+            }
           }
         }
-      }
-      expect(output.ok).toBe(false)
-      expect(output).not.toHaveProperty('result')
-      expect(output.error.code).toBe('runtime_unavailable')
-      expect(output.error.message).toContain('may already have taken effect')
-      expect(output.error.data.orchestrationRequestId).toBe(requestId)
-      expect(output.error.data.recovery.disposition).toBe('outcome_unknown')
-      expect(output.error.data.recovery.queryCommand).toEqual([
-        'orca',
-        'orchestration',
-        'request-show',
-        '--request',
-        requestId,
-        '--json'
-      ])
-      const retry = output.error.data.recovery.retryCommand
-      expect(retry.slice(-2)).toEqual(['--retry-request', requestId])
-      expect(retry.filter((arg) => arg === '--retry-request')).toHaveLength(1)
+      })
+      const retry = at(output, 'error', 'data', 'recovery', 'retryCommand')
+      expect(Array.isArray(retry)).toBe(true)
+      const retryArgs: unknown[] = Array.isArray(retry) ? retry : []
+      expect(retryArgs.slice(-2)).toEqual(['--retry-request', requestId])
+      expect(retryArgs.filter((arg) => arg === '--retry-request')).toHaveLength(1)
       expect(result.err).toEqual([])
     })
   }
@@ -649,9 +686,9 @@ describe('thrown errors keep the error shape', () => {
     expect(result.exitCode).toBe(1)
     expect(result.targets).toEqual([])
     expect(result.probes).toHaveLength(1)
-    const output = result.json() as { error: { code: string; data?: { recovery?: unknown } } }
-    expect(output.error.code).toBe('orchestration_migration_required')
-    expect(output.error.data?.recovery).toBeUndefined()
+    const output = result.json()
+    expect(at(output, 'error', 'code')).toBe('orchestration_migration_required')
+    expect(at(output, 'error', 'data', 'recovery')).toBeUndefined()
     expect(output).not.toHaveProperty('result')
     expect(result.err).toEqual([])
   })
@@ -669,19 +706,16 @@ describe('full-output printer', () => {
   }
 
   // Loaded here, not imported at the top, so the rest of the file still runs before the fix.
-  async function loadPrinter() {
-    const view: Record<string, unknown> = await import('../agent-view')
-    expect(typeof view.printFullOrchestrationResult).toBe('function')
-    return view.printFullOrchestrationResult as (
-      response: unknown,
-      json: boolean,
-      text: (result: WorkerReleaseReceipt) => string,
-      failure: { code: string; message: string; exitCode?: number; level?: 'error' | 'warning' } | undefined
-    ) => void
+  async function printFull(...args: unknown[]): Promise<void> {
+    const view: Record<string, unknown> = await import('../agent-view.js')
+    const print = view.printFullOrchestrationResult
+    expect(typeof print).toBe('function')
+    if (typeof print === 'function') {
+      Reflect.apply(print, undefined, args)
+    }
   }
 
   it('reports ok:false without mutating the frozen response', async () => {
-    const print = await loadPrinter()
     const response = deepFreeze({
       id: 'req',
       ok: true as const,
@@ -692,18 +726,20 @@ describe('full-output printer', () => {
     const lines: string[] = []
     vi.spyOn(console, 'log').mockImplementation((line: unknown) => lines.push(String(line)))
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    print(response, true, formatWorkerRelease, { code: 'release_unknown', message: 'line A' })
+    await printFull(response, true, formatWorkerRelease, {
+      code: 'release_unknown',
+      message: 'line A'
+    })
     expect(response).toEqual(snapshot)
     expect(JSON.parse(lines.join('\n'))).toEqual({ ...snapshot, ok: false })
   })
 
   it('keeps ok:true and exit 0 for an explicit exit-zero warning', async () => {
-    const print = await loadPrinter()
     const lines: string[] = []
     const errors: string[] = []
     vi.spyOn(console, 'log').mockImplementation((line: unknown) => lines.push(String(line)))
     vi.spyOn(console, 'error').mockImplementation((line: unknown) => errors.push(String(line)))
-    print(
+    await printFull(
       { id: 'req', ok: true, result: releaseUnknown, _meta: { runtimeId: RUNTIME_ID } },
       true,
       formatWorkerRelease,
