@@ -15,7 +15,6 @@ import { TerminalPaneNativeChatPortal } from '../chat/TerminalPaneNativeChatPort
 import { TerminalPaneSleepingPortals } from '../session-restore/spawn-deferral/TerminalPaneSleepingPortals'
 import { TerminalPaneCodexRestartPortals } from './TerminalPaneCodexRestartPortals'
 import { TerminalPaneMobileDriverPortals } from '../mobile-driver/TerminalPaneMobileDriverPortals'
-import { getHeldPaneViewport } from '../mobile-driver/held-pane-viewport'
 import { TerminalPaneProcessExitPortals } from '../process-exit/TerminalPaneProcessExitPortals'
 import { TerminalPaneSshReconnectPortals } from '../pty-transport/recovery/ssh/TerminalPaneSshReconnectPortals'
 import { TerminalPaneRecoveryPortals } from '../pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals'
@@ -279,7 +278,6 @@ export function TerminalPaneSurface({
           hiddenStartupStyle={hiddenStartupStyle}
           managerRef={managerRef}
           paneTransportsRef={paneTransportsRef}
-          getHeldViewport={(pane) => getHeldPaneViewport(controller, pane)}
           canShowTerminal={activePaneIsChatLeaf}
           onShowTerminal={handleToggleNativeChat}
           canResumeInNewNativeChat={activePaneCanResumeInChat}

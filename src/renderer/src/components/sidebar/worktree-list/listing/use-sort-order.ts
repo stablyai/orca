@@ -23,6 +23,7 @@ import {
   getWorktreeIdFromHostIdentity
 } from '../../../../../../shared/worktree/host-qualified-identity'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 
 // Compute settled order synchronously; selection side effects must not reorder rows under the user.
 function useSettledSidebarWorktreeSortOrder(args: {
@@ -47,8 +48,11 @@ function useSettledSidebarWorktreeSortOrder(args: {
   const recomputedSort = useMemo(() => {
     const state = useAppStore.getState()
     const ranking = rankWorktreesForSort({
-      worktrees: getIndexedAllWorktrees(selectWorktreesByRepo(state)).filter(
-        (worktree) => !worktree.isArchived
+      worktrees: withWorkspaceActivityStamps(
+        getIndexedAllWorktrees(selectWorktreesByRepo(state)).filter(
+          (worktree) => !worktree.isArchived
+        ),
+        state
       ),
       sortBy,
       latched: sessionHasHadLiveSmartSignal.current,

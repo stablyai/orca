@@ -235,7 +235,23 @@ export function botChatSessions(deps: BotChatDependencies) {
       deliver(host, admitting, botId, sessionId, text, from, run)
     )
 
-  return { ensure, reset, withChat, sendToChat: send, sendToSession }
+  /** An owner's card answer into `sessionId`, or into the Chat; `sending` runs as the host's send starts. */
+  const sendCardAnswer = (
+    botId: string,
+    sessionId: string | undefined,
+    text: string,
+    sending: () => void
+  ): Promise<Delivered> =>
+    deliverUnderLock(botId, async (host, bot, admitting) => {
+      const send: StructuredAgentTurnHost['send'] = (...args) => {
+        sending()
+        return admitting.send(...args)
+      }
+      const chat = sessionId ?? (await open(host, bot))
+      return deliver(host, { ...admitting, send }, botId, chat, text, 'card-answer')
+    })
+
+  return { ensure, reset, withChat, sendToChat: send, sendToSession, sendCardAnswer }
 }
 
 /** The selector native chat resolves a bot's home folder workspace by. */

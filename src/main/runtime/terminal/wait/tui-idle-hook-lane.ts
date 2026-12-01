@@ -8,7 +8,6 @@ import {
   hookLeadTurnState,
   type HookTurnState
 } from '../../../../shared/agent-status/lifecycle/hook-lead-turn-state'
-import { tailLineAt, type TerminalTailLineSource } from '../output/tail/terminal-tail-state'
 
 /** The main agent's hook turn plus permission-arbiter blocked verdict, with a generic prompt for hook waits lacking recognized text. */
 export type TuiIdleHookTurn = {
@@ -26,7 +25,7 @@ const CODEX_PROPOSED_PLAN_HEADER = 'Proposed Plan'
 
 /** Scans newest-first so the common hit (this turn's plan) returns early. */
 export function retainedTailIncludes(
-  lines: TerminalTailLineSource,
+  lines: readonly string[],
   partialLine: string,
   text: string
 ): boolean {
@@ -34,7 +33,7 @@ export function retainedTailIncludes(
     return true
   }
   for (let i = lines.length - 1; i >= 0; i--) {
-    if (tailLineAt(lines, i).includes(text)) {
+    if (lines[i].includes(text)) {
       return true
     }
   }
