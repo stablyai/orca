@@ -1,5 +1,5 @@
-import React, { useId } from 'react'
-import { Ban, Plus, Terminal } from 'lucide-react'
+import React, { useCallback, useEffect, useId, useRef } from 'react'
+import { Plus, Terminal } from 'lucide-react'
 import { isDigitIndexActionId } from '../../../../../shared/keybindings/definitions'
 import { formatKeybinding } from '../../../../../shared/keybindings/formatting'
 import { isDoubleTapBinding } from '../../../../../shared/keybindings/normalization'
@@ -17,9 +17,7 @@ import { TruncatedSidebarLabel } from '../../ui/truncated-sidebar-label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { ShortcutBindingSubRow } from './ShortcutBindingSubRow'
 import { ShortcutRecorderButton } from './ShortcutRecorderButton'
-import { ShortcutRemoveButton } from './ShortcutRemoveButton'
-import { ShortcutResetButton } from './ShortcutResetButton'
-import { ShortcutRowActionsMenu } from './ShortcutRowActionsMenu'
+import { ShortcutRowActionButtons, ShortcutRowActionsMenu } from './ShortcutRowActionsMenu'
 import type { ShortcutTerminalStatus } from './shortcut-terminal-status'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -83,10 +81,42 @@ export function ShortcutCommandBlock({
   const canEnable = isDisabled && previousBindings.length > 0
   const canAppend = !clearOnly && hasBinding && !showAppendSlot
   const canDisable = !clearOnly && hasBinding
-  const handleAppend = (): void => onAppendBinding(item.id)
-  const handleReset = (button: HTMLButtonElement): void => onResetAction(item.id, button)
-  const handleDisable = (): void => onDisableAction(item.id)
-  const handleRemovePrimary = (): void => onRemoveBindingAt(item.id, 0)
+  const hasWideActions = canAppend || modified || canDisable || isMulti
+  const showNarrowMenu = !clearOnly && (hasBinding || !showAppendSlot) && hasWideActions
+  const fallbackActionButtonRef = useRef<HTMLButtonElement | null>(null)
+  const pendingMenuFallbackFocusRef = useRef(false)
+
+  useEffect(() => {
+    if (!pendingMenuFallbackFocusRef.current || showNarrowMenu) {
+      return
+    }
+    pendingMenuFallbackFocusRef.current = false
+    const target = fallbackActionButtonRef.current
+    if (!target) {
+      return
+    }
+    const active = document.activeElement
+    if (!active || active === document.body || !active.isConnected) {
+      target.focus()
+    }
+  }, [showNarrowMenu, hasBinding, showAppendSlot])
+
+  const handleAppend = useCallback(() => onAppendBinding(item.id), [item.id, onAppendBinding])
+  const handleMenuReset = useCallback(
+    (button: HTMLButtonElement) => {
+      pendingMenuFallbackFocusRef.current = true
+      onResetAction(item.id, button)
+    },
+    [item.id, onResetAction]
+  )
+  const handleMenuOpen = useCallback(() => {
+    pendingMenuFallbackFocusRef.current = false
+  }, [])
+  const handleDisable = useCallback(() => onDisableAction(item.id), [item.id, onDisableAction])
+  const handleRemovePrimary = useCallback(
+    () => onRemoveBindingAt(item.id, 0),
+    [item.id, onRemoveBindingAt]
+  )
 
   const doubleTapHint = platform === 'darwin' ? '⇧⇧' : '⇧ ⇧'
   const recordingMessage = t(
@@ -139,18 +169,22 @@ export function ShortcutCommandBlock({
       <div className="group/shortcut -mx-2 flex flex-col gap-1 rounded-md px-2 py-1 transition-colors hover:bg-accent/40 focus-within:bg-accent/40 has-[[data-state=open]]:bg-accent/40 @max-[416px]/shortcut-row:py-1.5">
         <div className="flex min-h-7 items-center gap-3 @max-[416px]/shortcut-row:flex-col @max-[416px]/shortcut-row:items-stretch @max-[416px]/shortcut-row:gap-1.5">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-            <TruncatedSidebarLabel
-              text={item.title}
-              checkVerticalTruncation
+            <span
               className={cn(
-                'text-sm @max-[416px]/shortcut-row:basis-full @max-[416px]/shortcut-row:whitespace-normal @max-[416px]/shortcut-row:line-clamp-2',
+                'min-w-0 @max-[416px]/shortcut-row:basis-full',
                 isDisabled ? 'text-muted-foreground' : 'text-foreground'
               )}
-              tooltipSide="top"
-              tooltipSideOffset={4}
-            />
+            >
+              <TruncatedSidebarLabel
+                variant="shortcutTitle"
+                text={item.title}
+                checkVerticalTruncation
+                tooltipSide="top"
+                tooltipSideOffset={4}
+              />
+            </span>
             {modified && !clearOnly ? (
-              <Badge variant="outline" className="shrink-0 text-2xs">
+              <Badge variant="outline">
                 {t('auto.components.settings.ShortcutCommandBlock.287e07ddde', 'Modified')}
               </Badge>
             ) : null}
@@ -160,17 +194,14 @@ export function ShortcutCommandBlock({
               </span>
             ) : null}
             {isDisabled ? (
-              <Badge variant="outline" className="shrink-0 text-2xs text-muted-foreground">
+              <Badge variant="comingSoon">
                 {t('auto.components.settings.ShortcutCommandBlock.3c83cd7d1c', 'Disabled')}
               </Badge>
             ) : null}
             {terminalStatus && hasBinding ? (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Badge
-                    variant="outline"
-                    className="shrink-0 gap-1 border-border/70 text-2xs text-muted-foreground"
-                  >
+                  <Badge variant="comingSoon">
                     <Terminal className="size-3" />
                     {terminalStatus.label}
                   </Badge>
@@ -182,98 +213,42 @@ export function ShortcutCommandBlock({
             ) : null}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1 @max-[416px]/shortcut-row:w-full @max-[416px]/shortcut-row:min-w-0 @max-[416px]/shortcut-row:shrink @max-[416px]/shortcut-row:flex-nowrap @max-[416px]/shortcut-row:items-start @max-[416px]/shortcut-row:justify-end">
+          <div
+            className={cn(
+              'flex shrink-0 items-center gap-1 @max-[416px]/shortcut-row:w-full @max-[416px]/shortcut-row:min-w-0 @max-[416px]/shortcut-row:shrink @max-[416px]/shortcut-row:flex-nowrap @max-[416px]/shortcut-row:items-start @max-[416px]/shortcut-row:justify-end @max-[416px]/shortcut-row:empty:hidden',
+              !clearOnly && !hasBinding && showAppendSlot && '@max-[416px]/shortcut-row:hidden'
+            )}
+          >
             {/* Show Reset for every modified action, including disabled actions; reveal controls on hover/focus. */}
-            <div
-              className={cn(
-                'flex shrink-0 items-center gap-0.5 empty:hidden',
-                !clearOnly &&
-                  'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 can-hover:group-hover/shortcut:pointer-events-auto can-hover:group-hover/shortcut:opacity-100 can-hover:group-focus-within/shortcut:pointer-events-auto can-hover:group-focus-within/shortcut:opacity-100 @max-[416px]/shortcut-row:hidden'
-              )}
-            >
-              {canAppend ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      className="text-muted-foreground hover:text-foreground"
-                      aria-label={t(
-                        'auto.components.settings.ShortcutCommandBlock.a0e2ef0e61',
-                        'Add another shortcut for {{value0}}',
-                        { value0: item.title }
-                      )}
-                      onClick={handleAppend}
-                    >
-                      <Plus className="size-3" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="top" sideOffset={4}>
-                    {t(
-                      'auto.components.settings.ShortcutCommandBlock.245c83af24',
-                      'Add another shortcut'
-                    )}
-                  </TooltipContent>
-                </Tooltip>
-              ) : null}
-              {modified ? (
-                <ShortcutResetButton
-                  actionId={item.id}
-                  title={item.title}
-                  clearOnly={clearOnly}
-                  dashboardOffStatusId={dashboardOffStatusId}
-                  dashboardOffLabel={dashboardOffLabel}
-                  onResetAction={onResetAction}
-                />
-              ) : null}
-              {canDisable ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      className="text-muted-foreground hover:text-destructive"
-                      aria-label={t(
-                        'auto.components.settings.ShortcutCommandBlock.a799f90f82',
-                        'Disable {{value0}}',
-                        { value0: item.title }
-                      )}
-                      onClick={handleDisable}
-                    >
-                      <Ban className="size-3" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="top" sideOffset={4}>
-                    {t(
-                      'auto.components.settings.ShortcutCommandBlock.25e6e76618',
-                      'Disable shortcut'
-                    )}
-                  </TooltipContent>
-                </Tooltip>
-              ) : null}
-              {isMulti ? (
-                <ShortcutRemoveButton
-                  actionId={item.id}
-                  title={item.title}
-                  bindingIndex={0}
-                  onRemove={onRemoveBindingAt}
-                />
-              ) : null}
-            </div>
+            <ShortcutRowActionButtons
+              actionId={item.id}
+              title={item.title}
+              clearOnly={clearOnly}
+              dashboardOffStatusId={dashboardOffStatusId}
+              dashboardOffLabel={dashboardOffLabel}
+              canAppend={canAppend}
+              modified={modified}
+              canDisable={canDisable}
+              isMulti={isMulti}
+              onAppend={handleAppend}
+              onResetAction={onResetAction}
+              onDisable={handleDisable}
+              onRemoveBindingAt={onRemoveBindingAt}
+            />
 
-            {!clearOnly ? (
+            {showNarrowMenu ? (
               <ShortcutRowActionsMenu
                 title={item.title}
+                hasBinding={hasBinding}
                 canAppend={canAppend}
                 canReset={modified}
                 canDisable={canDisable}
                 canRemove={isMulti}
                 onAppend={handleAppend}
-                onReset={handleReset}
+                onReset={handleMenuReset}
                 onDisable={handleDisable}
                 onRemove={handleRemovePrimary}
+                onMenuOpen={handleMenuOpen}
               />
             ) : null}
 
@@ -281,10 +256,10 @@ export function ShortcutCommandBlock({
             {!clearOnly && !hasBinding && !showAppendSlot ? (
               canEnable ? (
                 <Button
+                  ref={fallbackActionButtonRef}
                   type="button"
-                  variant="ghost"
+                  variant="ghost-muted"
                   size="xs"
-                  className="text-muted-foreground hover:text-foreground"
                   aria-label={t(
                     'auto.components.settings.ShortcutCommandBlock.482a60225d',
                     'Enable {{value0}}',
@@ -298,16 +273,16 @@ export function ShortcutCommandBlock({
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
+                      ref={fallbackActionButtonRef}
                       type="button"
-                      variant="ghost"
+                      variant="ghost-muted"
                       size="icon-xs"
-                      className="text-muted-foreground hover:text-foreground"
                       aria-label={t(
                         'auto.components.settings.ShortcutCommandBlock.01481b964c',
                         'Add shortcut for {{value0}}',
                         { value0: item.title }
                       )}
-                      onClick={() => onAppendBinding(item.id)}
+                      onClick={handleAppend}
                     >
                       <Plus className="size-3" />
                     </Button>
