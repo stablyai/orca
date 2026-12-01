@@ -12,7 +12,7 @@ import { useBotPickSearch } from './use-bot-pick-search'
 const mocks = vi.hoisted(() => ({
   bots: new Array<Bot>(),
   openBotGroup: vi.fn(async (_group: BotGroup) => {}),
-  rpc: vi.fn(async (_target: unknown, method: string, _params?: unknown) =>
+  rpc: vi.fn(async (_target: unknown, method: string, _params?: unknown): Promise<object> =>
     method === 'bots.roster' ? { bots: [] } : { group }
   )
 }))
