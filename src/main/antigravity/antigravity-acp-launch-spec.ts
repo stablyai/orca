@@ -41,7 +41,6 @@ import { antigravityBillingAccountId } from './agy-usage-limit-accounts'
 import { restoreSelectedAntigravityAccount } from './native-account-launch'
 import { discardAgyListingSession } from './agy-listing-session-discard'
 import { antigravityChatNamingHome } from './antigravity-chat-naming-home'
-import { AGY_ACP_CLIENT_INFO } from './antigravity-acp-runtime-probe'
 import {
   AGY_SKIP_PERMISSIONS_FLAG,
   ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION,
@@ -101,7 +100,6 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   command: 'agy',
   ignoreAgentCommandSetting: true,
   args: ({ fullAccess }) => ['acp', ...(fullAccess ? [AGY_SKIP_PERMISSIONS_FLAG] : [])],
-  clientInfo: AGY_ACP_CLIENT_INFO,
   // Match terminal and quota launches: a background updater steals focus on Windows (#27390)
   // and can replace agy mid-probe.
   env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
