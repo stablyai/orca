@@ -6,6 +6,7 @@ import type {
 import type { WorkerApprovalPayload } from '../../../../shared/orchestration/approvals/worker-approval-payload'
 import { OrchestrationDb } from '../db/orchestration-db'
 import { RuntimeOrchestrationSenderNames } from '../mailbox/senders/runtime-orchestration-sender-names'
+import { approvalReportId } from '../workers/approvals/worker-approval-report'
 import { CrewChanges } from './crew-changes'
 import { subscribeOrchestrationWorkerApprovals } from './runtime-crew-read-model'
 
@@ -63,7 +64,7 @@ function seedWorkerApproval(options: {
        VALUES (?, 'run_legacy_local', ?, ?, 'Approval needed', 'Allow?', 'escalation', ?)`
     )
     .run(
-      `msg_stop_${options.approvalId}`,
+      approvalReportId(dispatch.id, options.approvalId, 'open'),
       `dispatch:${dispatch.id}`,
       coordinatorParty,
       JSON.stringify({ approval })
