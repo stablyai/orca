@@ -24,20 +24,22 @@ export type HotPathDispatchDelta = {
 /** Reads the compact live subset needed to seed the in-memory hot-path projection once on DB attach. */
 export function readHotPathProjectionSnapshot(this: OrchestrationDb): HotPathProjectionSnapshot {
   const hasAnyDispatchContexts = this.hasAnyDispatchContexts()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over dispatch_contexts matches DispatchContextRow.
-  const activeDispatches = hasAnyDispatchContexts
-    ? (this.db
+  const activeDispatchesRows = hasAnyDispatchContexts
+    ? this.db
         .prepare("SELECT * FROM dispatch_contexts WHERE status IN ('pending', 'dispatched')")
-        .all() as DispatchContextRow[])
+        .all()
     : []
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over worker_terminal_resources matches WorkerTerminalResourceRow.
-  const liveWorkerTerminals = hasAnyDispatchContexts
-    ? (this.db
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over dispatch_contexts matches DispatchContextRow.
+  const activeDispatches = activeDispatchesRows as DispatchContextRow[]
+  const liveTerminalRows = hasAnyDispatchContexts
+    ? this.db
         .prepare(
           "SELECT * FROM worker_terminal_resources WHERE ownership_state <> 'released' AND release_state <> 'released'"
         )
-        .all() as WorkerTerminalResourceRow[])
+        .all()
     : []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over worker_terminal_resources matches WorkerTerminalResourceRow.
+  const liveWorkerTerminals = liveTerminalRows as WorkerTerminalResourceRow[]
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selected columns match the Pick<RunRow, ...> projection.
   const runs = this.db
     .prepare(

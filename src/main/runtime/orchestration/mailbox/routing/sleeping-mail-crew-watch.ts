@@ -21,10 +21,12 @@ export class SleepingMailCrewWatch {
   constructor(
     private readonly runtimeChanges: () => CrewChanges,
     private readonly publish: (scope: SleepingMailScope) => void,
-    private readonly owedMailboxes: () => Iterable<string>
+    private readonly owedMailboxes: () => Iterable<string>,
+    private readonly onWanted?: (wanted: boolean) => void
   ) {}
 
   sync(wanted: boolean): void {
+    this.onWanted?.(wanted)
     if (wanted && !this.stop) {
       const changed = (facets: CrewInvalidation): void => {
         if (facets.has('traffic') || facets.has('topology') || facets.has('records')) {

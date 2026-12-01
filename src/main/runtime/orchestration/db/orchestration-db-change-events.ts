@@ -141,7 +141,7 @@ export class OrchestrationDbChangeBus {
     if (batch.length === 0) {
       return
     }
-    for (const listener of [...this.listeners]) {
+    for (const listener of this.listeners) {
       try {
         listener(batch)
       } catch (error) {

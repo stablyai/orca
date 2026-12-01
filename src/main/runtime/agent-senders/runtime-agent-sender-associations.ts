@@ -9,36 +9,29 @@ import type {
   AgentSenderPublication,
   AgentSenderRevision
 } from '../../../shared/orchestration/mailbox/agent-sender-associations'
-import { readLiveAgentSenderPanes, type AgentSenderPane } from './agent-sender-live-panes'
+import { readLiveAgentSenderPanes } from './agent-sender-live-panes'
 import {
   withPreparedAgentSenderPrincipals,
   type AgentSenderPrincipal
 } from './agent-sender-principals'
-import { readAgentSenderSessions } from './agent-sender-chat-sessions'
-import { AgentSenderRefreshGate, type PreparedGenerationRead } from './agent-sender-refresh-gate'
+import { AgentSenderRefreshGate } from './agent-sender-refresh-gate'
 import {
-  buildChatSenderKey,
-  buildTerminalSenderKey,
-  buildTerminalSenderScope,
-  stripDispatchActorRows
-} from './agent-sender-terminal-scope'
-import {
-  AgentSenderWorkerHistory,
-  type AgentSenderWorkers
-} from './runtime-agent-sender-worker-history'
+  prepareAgentSenderTerminalSnapshot,
+  readAgentSenderTerminals,
+  refreshChatSenders,
+  resolveAgentSenderTerminalInputs,
+  withdrawUnprovedWorkers,
+  type PreparedAgentSenderTerminalSnapshot
+} from './agent-sender-terminal-snapshot'
+import { AgentSenderWorkerHistory } from './runtime-agent-sender-worker-history'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
-import {
-  AgentSenderPublisher,
-  sameAgentSenderKey as same,
-  type AgentSenderScope
-} from './runtime-agent-sender-publication'
+import { AgentSenderPublisher, type AgentSenderScope } from './runtime-agent-sender-publication'
 
 /** Publishes where each sender a card saves runs now: the terminal its handle names, the worker
  *  lineage a Dispatch continued into, and chats by session. Terminal and chat inputs rebuild
  *  separately, only when the facts they read change; status ticks and leases rebuild nothing. */
 export class RuntimeAgentSenderAssociations {
   private database: OrchestrationDb | null = null
-  /** Kept per database connection, whose triggers mark what each write can change. */
   private workerHistory = new AgentSenderWorkerHistory()
   private principalsRead = ''
   private pairing = -1
@@ -61,7 +54,6 @@ export class RuntimeAgentSenderAssociations {
       ...this.work
     }
   }
-  /** The process each handle was first seen running; a respawn that kept the handle is not it. */
   private readonly handleIncarnations = new AgentSenderHandleIncarnations()
   private readonly gate = new AgentSenderRefreshGate()
   private terminalKey: unknown[] = []
@@ -77,24 +69,7 @@ export class RuntimeAgentSenderAssociations {
 
   private publicationTail: Promise<void> = Promise.resolve()
   private preparedPrincipals: { values: AgentSenderPrincipal[] } | { error: unknown } | undefined
-  private preparedTerminalSnapshot:
-    | {
-        readonly db: OrchestrationDb | null
-        readonly checked: ReturnType<AgentSenderRefreshGate['check']>
-        readonly terminalFastHit: true
-      }
-    | {
-        readonly db: OrchestrationDb | null
-        readonly checked: ReturnType<AgentSenderRefreshGate['check']>
-        readonly terminalFastHit: false
-        readonly preparedGeneration: PreparedGenerationRead
-        readonly panes: Map<string, AgentSenderPane & { original: boolean }>
-        readonly terminalKey: unknown[]
-        readonly terminalChanged: boolean
-        readonly workers: AgentSenderWorkers
-        readonly workersError?: unknown
-      }
-    | undefined
+  private preparedTerminalSnapshot: PreparedAgentSenderTerminalSnapshot | undefined
   private readyRefreshScheduled = false
 
   /** Coalesces DB-ready refreshes into one prepared publication so `build()` never runs unprepared. */
@@ -114,29 +89,45 @@ export class RuntimeAgentSenderAssociations {
     consume: () => T extends PromiseLike<unknown> ? never : T,
     prepare = true
   ): Promise<T> {
-    const result = this.publicationTail.then((): T | Promise<T> => {
-      if (prepare) {
-        const db = this.deps.getDb()
-        if (
-          this.gate.canReusePrincipals(
-            db,
-            this.database,
-            this.deps.pairingGeneration(),
-            this.pairing
-          )
-        ) {
-          this.preparedPrincipals = { values: db ? this.principals : [] }
-          this.preparedTerminalSnapshot = this.prepareTerminalSnapshot(db)
-        } else {
-          return this.prepareAndConsume(consume)
-        }
-      }
+    const runConsume = (): T => {
       try {
         return consume()
       } finally {
         this.preparedPrincipals = undefined
         this.preparedTerminalSnapshot = undefined
       }
+    }
+    const result = this.publicationTail.then((): T | Promise<T> => {
+      if (!prepare) {
+        return runConsume()
+      }
+      const db = this.deps.getDb()
+      const prepareFor = (targetDb: OrchestrationDb | null) =>
+        prepareAgentSenderTerminalSnapshot({
+          ...this.snapshotParams(targetDb),
+          install: this.installDatabaseIfChanged(targetDb)
+        })
+      if (
+        this.gate.canReusePrincipals(db, this.database, this.deps.pairingGeneration(), this.pairing)
+      ) {
+        this.preparedPrincipals = { values: db ? this.principals : [] }
+        this.preparedTerminalSnapshot = prepareFor(db)
+        return runConsume()
+      }
+      return withPreparedAgentSenderPrincipals(
+        this.deps,
+        {
+          db: this.database,
+          generation: this.principalsRead,
+          pairing: this.pairing,
+          values: this.principals
+        },
+        (prepared) => {
+          this.preparedPrincipals = prepared
+          this.preparedTerminalSnapshot = prepareFor(this.deps.getDb())
+          return runConsume()
+        }
+      )
     })
     this.publicationTail = result.then(
       () => {},
@@ -145,83 +136,35 @@ export class RuntimeAgentSenderAssociations {
     return result
   }
 
-  private prepareAndConsume<T>(
-    consume: () => T extends PromiseLike<unknown> ? never : T
-  ): Promise<T> {
-    const cached = {
-      db: this.database,
-      generation: this.principalsRead,
-      pairing: this.pairing,
-      values: this.principals
-    }
-    return withPreparedAgentSenderPrincipals(this.deps, cached, (prepared) => {
-      this.preparedPrincipals = prepared
-      this.preparedTerminalSnapshot = this.prepareTerminalSnapshot(this.deps.getDb())
-      try {
-        return consume()
-      } finally {
-        this.preparedPrincipals = undefined
-        this.preparedTerminalSnapshot = undefined
-      }
-    })
-  }
-
-  private prepareTerminalSnapshot(db: OrchestrationDb | null) {
-    const install = db !== this.database
-    if (install) {
-      this.database = db
-      this.workerHistory = new AgentSenderWorkerHistory()
-      this.principalsRead = ''
-      this.principals = []
-      this.gate.resetForDatabaseChange()
-    }
-    const checked = this.gate.check(this.deps, db, install, this.failedKey.length > 0)
-    if (checked.terminalFastHit) {
-      return {
-        db,
-        checked,
-        terminalFastHit: true as const
-      }
-    }
-    const preparedGeneration = this.gate.prepareGeneration(
-      db,
-      install,
-      checked.dbTriggersUnchanged,
-      () => {
-        this.generationReads++
-      }
-    )
-    const panes = this.livePanes()
-    const terminalKey = buildTerminalSenderKey(
-      preparedGeneration.generation?.history,
-      preparedGeneration.generation?.principals,
-      checked.pairing,
-      checked.peerFingerprint,
-      panes
-    )
-    const terminalChanged =
-      !same(terminalKey, this.terminalKey) && !same(terminalKey, this.failedKey)
-    let workers: AgentSenderWorkers = { workers: [], remote: [] }
-    let workersError: unknown
-    if (terminalChanged && db) {
-      try {
-        this.historyReads++
-        workers = this.workerHistory.read(db, [...panes.values()], this.work)
-      } catch (error) {
-        workersError = error
-      }
-    }
+  private snapshotParams(db: OrchestrationDb | null) {
     return {
       db,
-      checked,
-      terminalFastHit: false as const,
-      preparedGeneration,
-      panes,
-      terminalKey,
-      terminalChanged,
-      workers,
-      ...(workersError !== undefined ? { workersError } : {})
+      deps: this.deps,
+      gate: this.gate,
+      workerHistory: this.workerHistory,
+      work: this.work,
+      terminalKey: this.terminalKey,
+      failedKey: this.failedKey,
+      livePanes: () => this.livePanes(),
+      onGenerationRead: () => {
+        this.generationReads++
+      },
+      onHistoryRead: () => {
+        this.historyReads++
+      }
     }
+  }
+
+  private installDatabaseIfChanged(db: OrchestrationDb | null): boolean {
+    if (db === this.database) {
+      return false
+    }
+    this.database = db
+    this.workerHistory = new AgentSenderWorkerHistory()
+    this.principalsRead = ''
+    this.principals = []
+    this.gate.resetForDatabaseChange()
+    return true
   }
 
   /** Display bookkeeping: a failure preserves ordinary rows but withdraws unproved workers. */
@@ -229,38 +172,21 @@ export class RuntimeAgentSenderAssociations {
     try {
       this.refresh()
     } catch (error) {
-      this.terminal = {
-        ...this.terminal,
-        associations: stripDispatchActorRows(this.terminal.associations)
-      }
-      const current = this.publisher.current()
-      if (current.associations.some((row) => row.dispatchActor === true)) {
-        // Unread custody cannot prove any worker, including historical aliases; a relevant change retries.
-        this.publisher.publish({
-          ...current,
-          associations: stripDispatchActorRows(current.associations),
-          attachments: [...current.attachments]
-        })
-      }
-      console.warn('[runtime] Sender identity publication failed', error)
+      this.terminal = withdrawUnprovedWorkers(this.terminal, this.publisher, error)
     }
     return worktreeId ? this.publisher.scope(worktreeId) : this.publisher.current()
   }
 
-  /** A window graph reply carries the rows only when the window's applied base is stale. */
   buildForGraph(base: AgentSenderRevision | undefined) {
     this.build()
     return this.publisher.forGraph(base)
   }
-  /** The scope a client frame carries; remembered so a refresh republishes only changed worktrees. */
   buildForFrame = (worktreeId: string): AgentSenderPublication =>
     this.buildForFramePass()(worktreeId)
-  /** One refresh for a synchronous pass that frames many worktrees: each reads that one result. */
   buildForFramePass(): (worktreeId: string) => AgentSenderPublication {
     this.build()
     return (worktreeId) => this.publisher.frame(worktreeId)
   }
-
   acknowledgeFrame = (worktreeId: string, scope: AgentSenderPublication): void =>
     this.publisher.acknowledgeFrame(worktreeId, scope)
   retireScope = (worktreeId: string): void => this.publisher.retireScope(worktreeId)
@@ -276,7 +202,6 @@ export class RuntimeAgentSenderAssociations {
     }
   }
   scopeCountsForTest = () => this.publisher.scopeCountsForTest()
-  /** Worktrees whose scope differs from the one their last frame carried; an unframed one has no stale client. */
   changedScopes(worktreeIds: Iterable<string>): string[] {
     this.build()
     return this.publisher.changedScopes(worktreeIds)
@@ -308,80 +233,65 @@ export class RuntimeAgentSenderAssociations {
     // Consume the prepared snapshot once so a second build() in the same turn sees settled gate state.
     if (snapshot) {
       this.preparedTerminalSnapshot = undefined
+      if (snapshot.kind === 'error') {
+        throw snapshot.error
+      }
     }
-    const install = !snapshot && db !== this.database
-    if (install) {
-      this.database = db
-      this.workerHistory = new AgentSenderWorkerHistory()
-      this.principalsRead = ''
-      this.principals = []
-      this.gate.resetForDatabaseChange()
-    }
+    const install = !snapshot && this.installDatabaseIfChanged(db)
     const checked =
       snapshot?.checked ?? this.gate.check(this.deps, db, install, this.failedKey.length > 0)
-    const { pairing, peerFingerprint, records } = checked
+    const { pairing, peerFingerprint } = checked
     if (checked.terminalFastHit && checked.chatFastHit) {
       return
     }
-    let chatsChanged = false
-    if (!checked.chatFastHit) {
-      const chatKey = buildChatSenderKey(
-        checked.chatListRecords,
-        checked.chatIdentityRevision,
-        records
-      )
-      chatsChanged = !same(chatKey, this.chatKey)
-      if (chatsChanged) {
+    const chatState = refreshChatSenders({
+      checked,
+      chatKey: this.chatKey,
+      chats: this.chats,
+      gate: this.gate,
+      work: this.work,
+      onChatRead: () => {
         this.chatReads++
-        this.chats = readAgentSenderSessions(records, this.work)
-        this.chatKey = chatKey
       }
-      this.gate.recordChat(checked.chatListRecords, checked.chatIdentityRevision)
-    }
+    })
+    this.chatKey = chatState.chatKey
+    this.chats = chatState.chats
+    const chatsChanged = chatState.changed
     if (checked.terminalFastHit) {
       if (chatsChanged) {
         this.publishCurrent(db, peerFingerprint)
       }
       return
     }
-    let generation: PreparedGenerationRead['generation']
-    let panes: Map<string, AgentSenderPane & { original: boolean }>
-    let terminalKey: unknown[]
-    let terminalChanged: boolean
-    let preparedWorkers: { workers: AgentSenderWorkers; error?: unknown } | undefined
-    if (snapshot && !snapshot.terminalFastHit) {
-      this.gate.commitGeneration(checked.inTransaction, snapshot.preparedGeneration)
-      generation = snapshot.preparedGeneration.generation
-      panes = snapshot.panes
-      terminalKey = snapshot.terminalKey
-      terminalChanged = snapshot.terminalChanged
-      preparedWorkers = {
-        workers: snapshot.workers,
-        ...('workersError' in snapshot ? { error: snapshot.workersError } : {})
-      }
-    } else {
-      generation = this.gate.readGeneration(
-        db,
-        install,
-        checked.dbTriggersUnchanged,
-        checked.inTransaction,
-        () => {
-          this.generationReads++
-        }
-      )
-      panes = this.livePanes()
-      terminalKey = buildTerminalSenderKey(
-        generation?.history,
-        generation?.principals,
-        pairing,
-        peerFingerprint,
-        panes
-      )
-      terminalChanged = !same(terminalKey, this.terminalKey) && !same(terminalKey, this.failedKey)
-    }
+    const base = this.snapshotParams(db)
+    const { generation, panes, terminalKey, terminalChanged, preparedWorkers } =
+      resolveAgentSenderTerminalInputs({ ...base, snapshot, install, checked })
     try {
       if (terminalChanged) {
-        this.readTerminals(db, generation?.principals ?? '', panes, terminalKey, preparedWorkers)
+        try {
+          const updated = readAgentSenderTerminals({
+            ...base,
+            principalsGeneration: generation?.principals ?? '',
+            principalsRead: this.principalsRead,
+            pairing: this.deps.pairingGeneration(),
+            cachedPairing: this.pairing,
+            preparedPrincipals: this.preparedPrincipals,
+            panes,
+            preparedWorkers
+          })
+          if (updated.nextPrincipals) {
+            this.principals = updated.nextPrincipals.principals
+            this.principalsRead = updated.nextPrincipals.principalsRead
+            this.pairing = updated.nextPrincipals.pairing
+          }
+          this.terminalKey = terminalKey
+          this.failedKey = []
+          this.terminal = updated.terminal
+        } catch (error) {
+          this.failedKey = terminalKey
+          this.gate.invalidateAfterTerminalFailure()
+          throw error
+        }
       } else if (
         db !== null &&
         generation?.principals === this.principalsRead &&
@@ -397,59 +307,9 @@ export class RuntimeAgentSenderAssociations {
         mainSurfacesRevision: checked.mainSurfacesRevision
       })
     } finally {
-      // A failed terminal read still publishes the chats read with it, beside the last good
-      // terminal rows; publishing unchanged rows moves no revision.
       if (terminalChanged || chatsChanged) {
         this.publishCurrent(db, peerFingerprint)
       }
     }
-  }
-
-  private readTerminals(
-    db: OrchestrationDb | null,
-    principalsGeneration: string,
-    panes: Map<string, AgentSenderPane & { original: boolean }>,
-    key: unknown[],
-    preparedWorkers?: { workers: AgentSenderWorkers; error?: unknown }
-  ): void {
-    let read: AgentSenderWorkers = { workers: [], remote: [] }
-    try {
-      if (db) {
-        if (preparedWorkers) {
-          if ('error' in preparedWorkers && preparedWorkers.error !== undefined) {
-            throw preparedWorkers.error
-          }
-          read = preparedWorkers.workers
-        } else {
-          this.historyReads++
-          read = this.workerHistory.read(db, [...panes.values()], this.work)
-        }
-        // Federated Dispatches and pairings name principals; worker writes never reread them.
-        const pairing = this.deps.pairingGeneration()
-        if (principalsGeneration !== this.principalsRead || pairing !== this.pairing) {
-          const prepared = this.preparedPrincipals
-          if (!prepared) {
-            throw new Error('Sender publication requires prepared principals')
-          }
-          if ('error' in prepared) {
-            throw prepared.error
-          }
-          this.principals = prepared.values
-          this.principalsRead = principalsGeneration
-          this.pairing = pairing
-          this.gate.notePrincipalsCommitted(db)
-        } else {
-          this.gate.notePrincipalsUnchanged(db)
-        }
-      }
-    } catch (error) {
-      // The next identity change retries.
-      this.failedKey = key
-      this.gate.invalidateAfterTerminalFailure()
-      throw error
-    }
-    this.terminalKey = key
-    this.failedKey = []
-    this.terminal = buildTerminalSenderScope(panes, read)
   }
 }

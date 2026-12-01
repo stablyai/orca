@@ -45,17 +45,12 @@ export class RuntimeOrchestrationHotPathProjection {
   constructor() {
     // Minimal in-memory view satisfying the read methods consulted by structured-worker-authority
     // and structured-session-mail-target with zero SQLite queries.
-    const self = this
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the hot-path read methods below are accessed by structuredMailboxCustody / resolveStructuredWorkerAuthority.
     this.memoryDbView = {
-      getRun(runId: string) {
-        return self.runsById.get(runId)
-      },
-      getDispatchContextById(dispatchId: string) {
-        return self.activeDispatchesById.get(dispatchId)
-      },
-      findActiveDispatchForAssignee(handle: string, paneKey?: string) {
-        for (const dispatch of self.activeDispatchesById.values()) {
+      getRun: (runId: string) => this.runsById.get(runId),
+      getDispatchContextById: (dispatchId: string) => this.activeDispatchesById.get(dispatchId),
+      findActiveDispatchForAssignee: (handle: string, paneKey?: string) => {
+        for (const dispatch of this.activeDispatchesById.values()) {
           if (dispatch.status !== 'dispatched' && dispatch.status !== 'pending') {
             continue
           }
@@ -68,18 +63,12 @@ export class RuntimeOrchestrationHotPathProjection {
         }
         return undefined
       },
-      getWorkerTerminalResourceByHandle(handle: string) {
-        return self.terminalByHandle.get(handle)
-      },
-      getWorkerTerminalResourceByProcessIncarnation(incarnation: string) {
-        return self.terminalByIncarnation.get(incarnation)
-      },
-      hasRecordedStructuredWorkerSession(sessionId: string, incarnation: string) {
-        return (
-          self.recordedStructuredSessionIds.has(sessionId) ||
-          self.terminalByIncarnation.has(incarnation)
-        )
-      }
+      getWorkerTerminalResourceByHandle: (handle: string) => this.terminalByHandle.get(handle),
+      getWorkerTerminalResourceByProcessIncarnation: (incarnation: string) =>
+        this.terminalByIncarnation.get(incarnation),
+      hasRecordedStructuredWorkerSession: (sessionId: string, incarnation: string) =>
+        this.recordedStructuredSessionIds.has(sessionId) ||
+        this.terminalByIncarnation.has(incarnation)
     } as unknown as OrchestrationDb
   }
 
@@ -184,7 +173,11 @@ export class RuntimeOrchestrationHotPathProjection {
     this.hasDispatches = snapshot.hasAnyDispatchContexts
     for (const dispatch of snapshot.activeDispatches) {
       this.activeDispatchesById.set(dispatch.id, dispatch)
-      if (dispatch.assignee_orca_session_id && dispatch.assignee_handle && isStructuredWorkerHandle(dispatch.assignee_handle)) {
+      if (
+        dispatch.assignee_orca_session_id &&
+        dispatch.assignee_handle &&
+        isStructuredWorkerHandle(dispatch.assignee_handle)
+      ) {
         this.recordedStructuredSessionIds.add(dispatch.assignee_orca_session_id)
       }
     }
@@ -201,7 +194,11 @@ export class RuntimeOrchestrationHotPathProjection {
     const { dispatch, terminal } = db.readHotPathDispatchDelta(dispatchId)
     if (dispatch && (dispatch.status === 'pending' || dispatch.status === 'dispatched')) {
       this.activeDispatchesById.set(dispatch.id, dispatch)
-      if (dispatch.assignee_orca_session_id && dispatch.assignee_handle && isStructuredWorkerHandle(dispatch.assignee_handle)) {
+      if (
+        dispatch.assignee_orca_session_id &&
+        dispatch.assignee_handle &&
+        isStructuredWorkerHandle(dispatch.assignee_handle)
+      ) {
         this.recordedStructuredSessionIds.add(dispatch.assignee_orca_session_id)
       }
       if (!this.runsById.has(dispatch.run_id)) {

@@ -9,39 +9,40 @@ import type {
 } from '../../shared/bots/bot-group'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import {
-  appendBotGroupMessage,
-  bindBotGroupWorker,
   deleteBotGroup,
   ensureBotGroupTables,
-  findBotGroupMailLine,
   getBotGroup,
+  listBotGroupListing,
+  listBotGroups,
+  listLegacyBotGroups,
+  putBotGroup,
+  runBotGroupTransaction,
+  setBotGroupLatest,
+  setBotGroupSidebarOrder,
+  type BotGroupLatestOrder,
+  type BotGroupStoreDbMethods,
+  type PendingGroupTurn
+} from '../runtime/orchestration/db/bot-groups/bot-group-store-db'
+import {
+  appendBotGroupMessage,
+  bindBotGroupWorker,
+  findBotGroupMailLine,
   getBotGroupMessage,
   getBotGroupOperationMessage,
   getBotGroupPendingContext,
   getBotGroupRemoteAskMessage,
   getBotGroupWorkerOperation,
-  listBotGroupListing,
   listBotGroupMessages,
   listBotGroupRoomMessages,
-  listBotGroups,
-  listLegacyBotGroups,
   listPendingBotGroupTurns,
   markBotGroupOperationsDelivered,
-  putBotGroup,
   retargetBotGroupMessage,
-  runBotGroupTransaction,
-  setBotGroupLatest,
-  setBotGroupSidebarOrder,
-  updateBotGroupMessage,
-  type BotGroupLatestOrder,
-  type BotGroupStoreDbMethods,
-  type PendingGroupTurn
-} from '../runtime/orchestration/db/bot-groups/bot-group-store-db'
+  updateBotGroupMessage
+} from '../runtime/orchestration/db/bot-groups/bot-group-messages-db'
 
 export type { BotGroupLatestOrder, PendingGroupTurn }
 
-type BotGroupStoreBackend = Pick<
-  BotGroupStoreDbMethods,
+type BotGroupStoreBackendKeys =
   | 'ensureBotGroupTables'
   | 'listBotGroups'
   | 'listBotGroupListing'
@@ -66,7 +67,10 @@ type BotGroupStoreBackend = Pick<
   | 'runBotGroupTransaction'
   | 'updateBotGroupMessage'
   | 'findBotGroupMailLine'
->
+
+type BotGroupStoreBackend = {
+  [K in BotGroupStoreBackendKeys]: OmitThisParameter<BotGroupStoreDbMethods[K]>
+}
 
 function isBotGroupStoreBackend(
   source: OrchestrationDb | Database | BotGroupStoreBackend
@@ -94,7 +98,8 @@ function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
       listBotGroupRoomMessages.call(conn, groupId, threadId, limit, beforeSequence),
     getBotGroupMessage: (id) => getBotGroupMessage.call(conn, id),
     getBotGroupRemoteAskMessage: (requestId) => getBotGroupRemoteAskMessage.call(conn, requestId),
-    getBotGroupOperationMessage: (operationId) => getBotGroupOperationMessage.call(conn, operationId),
+    getBotGroupOperationMessage: (operationId) =>
+      getBotGroupOperationMessage.call(conn, operationId),
     appendBotGroupMessage: (message, contexts) =>
       appendBotGroupMessage.call(conn, message, contexts),
     retargetBotGroupMessage: (messageId, operationId) =>

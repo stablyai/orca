@@ -31,7 +31,7 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
       name: 'Test Group',
       folderWorkspaceId: 'folder-1',
       members: [{ botId: 'bot-1', sessionId: 'sess-1' }],
-      createdAt: '2026-11-30T00:00:00.000Z'
+      createdAt: 1_700_000_000_000
     })
     expect(db.botGroupExists('group-1')).toBe(true)
     expect(store.get('group-1').name).toBe('Test Group')
@@ -39,10 +39,18 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
     store.append({
       id: 'mail:sess-1:msg-1',
       groupId: 'group-1',
-      author: { kind: 'user' },
+      author: { kind: 'owner' },
       text: 'hello',
-      createdAt: '2026-11-30T00:00:00.000Z',
-      turns: [{ botId: 'bot-1', sessionId: 'sess-1', operationId: 'op-1' }]
+      createdAt: 1_700_000_000_001,
+      turns: [
+        {
+          botId: 'bot-1',
+          botName: 'Bot 1',
+          avatar: null,
+          agent: 'codex',
+          operationId: 'op-1'
+        }
+      ]
     })
     expect(store.mailLine('sess-1', 'msg-1')?.id).toBe('mail:sess-1:msg-1')
 
@@ -53,8 +61,9 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
     })
     db.insertMessage({
       runId: run.id,
-      fromHandle: 'term_coord',
-      toHandle: botGroupRoomMailAddress('group-1'),
+      from: 'term_coord',
+      to: botGroupRoomMailAddress('group-1'),
+      subject: 'answer',
       type: 'status',
       body: 'answer',
       threadId: 'req-1'
@@ -80,23 +89,22 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
         maxDepth: 2
       })
       const resource = db.createWorkerTerminalResourceStatement({
-        originDispatchId: dispatch.id,
-        ownerDispatchId: dispatch.id,
+        dispatchId: dispatch.id,
         terminalHandle: `worker-${suffix}`,
         paneKey: `tab:leaf-${suffix}`,
+        processIncarnation: `inc-${suffix}`,
         worktreeId: 'wt-1',
         hostScope: 'local',
-        mintedByOrca: true
+        ownership: 'owned'
       })
-      db.createStartingWorkerDispatch({
-        dispatchId: dispatch.id,
-        taskId: task.id,
-        runId: run.id,
-        agent: 'codex',
-        agentTerminalHandle: `worker-${suffix}`,
-        paneKey: `tab:leaf-${suffix}`,
-        worktreeId: 'wt-1'
-      })
+      db.db
+        .prepare(
+          `INSERT INTO worker_dispatches (
+            dispatch_id, task_id, run_id, agent, state, agent_terminal_handle,
+            pane_key, worktree_id, created_at, updated_at
+          ) VALUES (?, ?, ?, 'codex', 'done', ?, ?, 'wt-1', datetime('now'), datetime('now'))`
+        )
+        .run(dispatch.id, task.id, run.id, `worker-${suffix}`, `tab:leaf-${suffix}`)
       db.completeDispatch(dispatch.id)
       db.armWorkerTerminalAutoReleaseStatement(dispatch.id, 1_000)
       return { dispatch, resource }
@@ -112,7 +120,7 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
       [first.resource.id, second.resource.id, third.resource.id].sort()
     )
 
-    // Simulate runtime filtering: first is in-turn (suspended), second is concurrently kept/retained before commit.
+    // Simulate runtime filtering: first is in-turn (suspended), second is concurrently kept before commit.
     db.suspendWorkerTerminalAutoRelease(first.resource.pane_key!)
     db.db
       .prepare("UPDATE worker_terminal_resources SET ownership_state = 'kept' WHERE id = ?")
@@ -147,7 +155,7 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
     const dispatch = db.createDispatchContext({
       taskId: task.id,
       assigneeHandle: 'worker-1',
-      creator: { kind: 'orca_session', sessionId: 'orca_session_id:sess-creator' },
+      creator: { kind: 'session', sessionId: 'orca_session_id:sess-creator' },
       maxDepth: 2
     })
     db.flushChangeEvents()
@@ -168,15 +176,17 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
     // mailReadWanted=false suppresses mailRead events; true emits them post-commit.
     const msg1 = db.insertMessage({
       runId: run.id,
-      fromHandle: 'term_coord',
-      toHandle: 'worker-1',
+      from: 'term_coord',
+      to: 'worker-1',
+      subject: 'one',
       type: 'status',
       body: 'one'
     })
     const msg2 = db.insertMessage({
       runId: run.id,
-      fromHandle: 'term_coord',
-      toHandle: 'worker-1',
+      from: 'term_coord',
+      to: 'worker-1',
+      subject: 'two',
       type: 'status',
       body: 'two'
     })
@@ -214,13 +224,13 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
       maxDepth: 2
     })
     db.createWorkerTerminalResourceStatement({
-      originDispatchId: dispatch.id,
-      ownerDispatchId: dispatch.id,
+      dispatchId: dispatch.id,
       terminalHandle: 'worker-1',
       paneKey: 'tab:pane-1',
+      processIncarnation: 'inc-1',
       worktreeId: 'wt-1',
       hostScope: 'local',
-      mintedByOrca: true
+      ownership: 'owned'
     })
     await Promise.resolve()
 
@@ -240,10 +250,8 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
       getLeaves: () => [],
       getPtys: () => [],
       getSessionRecords: () => null,
-      getTerminalPaneKey: () => null,
-      getTerminalProcessIncarnation: () => null,
-      getTerminalHandleForPaneKey: () => null,
-      getMainSurfaces: () => null,
+      readLeafHandle: () => null,
+      readPtyHandles: () => () => null,
       peerFingerprint: () => undefined,
       pairingGeneration: () => 0,
       principal: () => undefined

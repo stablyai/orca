@@ -55,7 +55,6 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
             if (!claimed) {
               return false
             }
-            this.syncSleepingMailWatches()
             claimedId = claimed.mailWake?.id
             const resumed =
               (await Promise.resolve(
@@ -110,7 +109,6 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
   protected settleMailWakeAttempt(record: SleptMailRecord): void {
     if (this.mailWakeAttempts.settle(record)) {
       this.mailWakeInvocations.release(record.mailWake?.id)
-      this.syncSleepingMailWatches()
       this.publishSleepingMail({ panes: [record.paneKey] })
     }
   }
@@ -126,7 +124,8 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
   private readonly sleepingMailCrewWatch = new SleepingMailCrewWatch(
     () => this.crewChanges,
     (scope) => this.publishSleepingMail(scope),
-    () => this.sleptMailboxWake.trackedMailboxes()
+    () => this.sleptMailboxWake.trackedMailboxes(),
+    (wanted) => this._orchestrationDb?.setMailReadWanted(wanted)
   )
 
   protected watchSleepingMail(): void {
@@ -143,7 +142,7 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
       (host) => this.retrySleptMailboxWakes(undefined, host)
     )
     this.subscribeAgentStatusRowChanges((paneKey) => this.watchMailWakeInvocations(paneKey))
-    this.syncSleepingMailWatches()
+    this.sleepingMailCrewWatch.sync(this.owesAnySleepingMail())
     this.store?.onWorkspaceSessionWritten?.((hostId) => {
       const live = () => this.store?.getWorkspaceSessionHostIds?.() ?? ['local']
       const index = this.sleepingRecordIndex
@@ -154,7 +153,7 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
           this.onSleepingRecordChanged(pane)
         }
         if (changed.size) {
-          this.syncSleepingMailWatches()
+          this.sleepingMailCrewWatch.sync(this.owesAnySleepingMail())
           queueMicrotask(() => this.publishSleepingMail({ panes: changed }))
         }
       }
@@ -246,22 +245,12 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
     panes: new Set<string>()
   }
 
-  private sleepingMailPanes(): Set<string> {
-    return new Set([...this.sleepingRecords.keys(), ...this.mailWakeAttempts.panes()])
-  }
-
   protected owesAnySleepingMail(): boolean {
     return (
       this.sleepingRecords.size > 0 ||
       this.mailWakeAttempts.size > 0 ||
       this.sleptMailboxWake.hasTrackedMail
     )
-  }
-
-  private syncSleepingMailWatches(): void {
-    const wanted = this.owesAnySleepingMail()
-    this.sleepingMailCrewWatch.sync(wanted)
-    this._orchestrationDb?.setMailReadWanted(wanted)
   }
 
   /** Coalesces what changed into one pass: named mailboxes and panes, or every sleeping pane. */
@@ -302,8 +291,9 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
         }
         const [wake, direct] = [this.sleptMailboxWake, this.sleptPaneInboxes]
         wake.inPass(() => {
+          const allPanes = new Set([...this.sleepingRecords.keys(), ...this.mailWakeAttempts.panes()])
           const affected = full
-            ? inboxes.reconcileSleepingMail(wake, this.sleepingMailPanes(), direct, mailboxes)
+            ? inboxes.reconcileSleepingMail(wake, allPanes, direct, mailboxes)
             : inboxes.refreshSleepingMailScope(wake, mailboxes, panes, direct)
           for (const pane of affected) {
             const attempt = this.mailWakeAttempts.get(pane)
@@ -323,7 +313,7 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
         /* The runtime can close its database before a queued publication. */
       } finally {
         this.publishHeldWorktrees()
-        this.syncSleepingMailWatches()
+        this.sleepingMailCrewWatch.sync(this.owesAnySleepingMail())
         this.sleepingMailPublicationQueued = false
         if (pending.full || pending.mailboxes.size || pending.panes.size) {
           this.publishSleepingMail({})
