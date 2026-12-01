@@ -13,7 +13,9 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { zstdCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { buildChatHistorySweepSummary } from '../../../workspaces/cleanup/chat-history/chat-history-sweep-summary'
 import {
   createCodexRolloutDeleteKeptCounts,
   deleteCodexRolloutsPermanently
@@ -97,6 +99,8 @@ function createInProcessReferencesWorker(data: CodexRolloutReferencesWorkerData)
     switch (request.op) {
       case 'scan':
         return refs.scan(request.homes)
+      case 'getIncompleteReasons':
+        return refs.getIncompleteReasons ? refs.getIncompleteReasons() : []
       case 'isReferenced':
         return refs.isReferenced(request.rolloutId)
       case 'hasAttachedChild':
@@ -349,6 +353,115 @@ describe('codex-rollout-history-references edge cases', () => {
       expect(exists(parent)).toBe(true)
     } finally {
       await client.close()
+    }
+  })
+
+  it('keeps an empty plain rollout and its parent beside a compressed copy and logs the reason in sweep summary', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-empty-plain-zst-'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+    const home = join(root, 'codex')
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+
+    const parentId = uuid(2001)
+    const parent = write(join(home, ...DATED, NAMED(2001)), paginatedRollout('/gone'))
+    const emptyPlain = write(join(home, ...DATED, NAMED(2002)), '')
+    const compressedSibling = write(
+      join(home, ...DATED, `${NAMED(2002)}.zst`),
+      zstdCompressSync(forkRollout('/live', parentId))
+    )
+
+    const kept = createCodexRolloutDeleteKeptCounts()
+    const result = await deleteCodexRolloutsPermanently(
+      [
+        { agent: 'codex', filePath: parent },
+        { agent: 'codex', filePath: emptyPlain }
+      ],
+      async () => true,
+      async () => ({ homes: [home], protectedRoots: [] }),
+      undefined,
+      async () => true,
+      { referenceScope: 'backfill', kept }
+    )
+    const summary = buildChatHistorySweepSummary({
+      listed: 2,
+      transcripts: result,
+      groupKept: { stillExists: 0, notInParent: 0, listedClaim: 0, stillAllowedFalse: 0 },
+      idleGrace: 0,
+      resumedElsewhere: 0,
+      unreadable: 0,
+      codexKept: kept
+    })
+
+    expect(result.deleted).toBe(0)
+    expect(exists(parent)).toBe(true)
+    expect(exists(emptyPlain)).toBe(true)
+    expect(exists(compressedSibling)).toBe(true)
+    expect(kept.emptyPlainWithCompressedSibling).toBe(2)
+    expect(summary.kept.emptyPlainWithCompressedSibling).toBe(2)
+  })
+
+  it('keeps parent when a fork is restored from archived_sessions into an already-walked sessions dir and logs the reason', async () => {
+    for (const restoreSubdir of [
+      ['sessions', '2026', '11', '01'],
+      ['sessions', '2026', '10', '15']
+    ]) {
+      root = mkdtempSync(join(tmpdir(), 'orca-codex-restore-mid-scan-'))
+      vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+      const home = join(root, 'codex')
+      mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+
+      const parentId = uuid(3001)
+      const parent = write(join(home, ...DATED, NAMED(3001)), paginatedRollout('/gone'))
+      const restoreDir = join(home, ...restoreSubdir)
+      mkdirSync(restoreDir, { recursive: true })
+      const archivedFork = write(
+        join(home, 'archived_sessions', NAMED(3002)),
+        forkRollout('/live', parentId)
+      )
+      const restoreDirReal = realpathSync(restoreDir)
+      const restoredFork = join(restoreDir, NAMED(3002))
+      let restoredMidScan = false
+
+      const references = createCodexRolloutHistoryReferences(
+        join(root, 'user-data', 'codex-rollout-history-bases.json'),
+        undefined,
+        {
+          onDirectoryListed: (dir) => {
+            if (!restoredMidScan && dir === restoreDirReal) {
+              restoredMidScan = true
+              renameSync(archivedFork, restoredFork)
+            }
+          }
+        }
+      )
+
+      const kept = createCodexRolloutDeleteKeptCounts()
+      const result = await deleteCodexRolloutsPermanently(
+        [{ agent: 'codex', filePath: parent }],
+        async () => true,
+        async () => ({ homes: [home], protectedRoots: [] }),
+        references,
+        async () => true,
+        { referenceScope: 'backfill', kept }
+      )
+      const summary = buildChatHistorySweepSummary({
+        listed: 1,
+        transcripts: result,
+        groupKept: { stillExists: 0, notInParent: 0, listedClaim: 0, stillAllowedFalse: 0 },
+        idleGrace: 0,
+        resumedElsewhere: 0,
+        unreadable: 0,
+        codexKept: kept
+      })
+
+      expect(restoredMidScan).toBe(true)
+      expect(exists(restoredFork)).toBe(true)
+      expect(result.deleted).toBe(0)
+      expect(exists(parent)).toBe(true)
+      expect(kept.archiveRestoredDuringScan).toBe(1)
+      expect(summary.kept.archiveRestoredDuringScan).toBe(1)
+      rmSync(root, { recursive: true, force: true })
+      root = undefined
     }
   })
 })

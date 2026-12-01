@@ -8,7 +8,10 @@ import {
 } from '../../../worker-threads/worker-thread-entry-path'
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
 import type { FreedForkParents } from './codex-rollout-fork-links'
-import type { CodexRolloutHistoryReferences } from './codex-rollout-history-references'
+import type {
+  CodexForkIndexIncompleteReason,
+  CodexRolloutHistoryReferences
+} from './codex-rollout-history-references'
 import type {
   CodexRolloutReferencesRequest,
   CodexRolloutReferencesResponse,
@@ -64,6 +67,20 @@ async function anyRootAppeared(roots: readonly string[]): Promise<boolean> {
   return false
 }
 
+function isIncompleteReasonList(
+  value: unknown
+): value is readonly CodexForkIndexIncompleteReason[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (item) =>
+        item === 'readError' ||
+        item === 'emptyPlainWithCompressedSibling' ||
+        item === 'archiveRestoredDuringScan'
+    )
+  )
+}
+
 function isFreedForkParents(value: unknown): value is FreedForkParents {
   return (
     typeof value === 'object' &&
@@ -92,6 +109,7 @@ export function createCodexRolloutHistoryReferencesClient(
   let worker: ReferencesWorker | null = null
   let failure: Error | null = null
   const scannedHomes = new Map<string, { complete: boolean; absentRoots: string[] }>()
+  let cachedReasons: readonly CodexForkIndexIncompleteReason[] | null = null
 
   const fail = (error: Error): void => {
     failure ??= error
@@ -157,6 +175,7 @@ export function createCodexRolloutHistoryReferencesClient(
         scannedHomes.delete(key)
       }
       const absentBefore = await findAbsentRoots(homes)
+      cachedReasons = null
       let complete = (await call({ op: 'scan', homes })) === true
       const absentAfter = await findAbsentRoots(homes)
       // If a root was absent before scan and appeared during scan, re-scan once so the worker walks it.
@@ -165,6 +184,14 @@ export function createCodexRolloutHistoryReferencesClient(
       }
       scannedHomes.set(key, { complete, absentRoots: absentAfter })
       return complete
+    },
+    getIncompleteReasons: async () => {
+      if (cachedReasons !== null) {
+        return cachedReasons
+      }
+      const value = await call({ op: 'getIncompleteReasons' })
+      cachedReasons = isIncompleteReasonList(value) ? value : []
+      return cachedReasons
     },
     isReferenced: async (rolloutId) => (await call({ op: 'isReferenced', rolloutId })) !== false,
     hasAttachedChild: async (threadId) =>

@@ -92,7 +92,16 @@ async function deleteRollout(
     }
     if (ctx.references && ctx.historyModes.get(rolloutId) !== 'legacy') {
       if (!(await ctx.references.scan(homes))) {
-        ctx.kept.forkIndexIncomplete += 1
+        const reasons = (await ctx.references.getIncompleteReasons?.()) ?? []
+        if (reasons.includes('emptyPlainWithCompressedSibling')) {
+          ctx.kept.emptyPlainWithCompressedSibling += 1
+        }
+        if (reasons.includes('archiveRestoredDuringScan')) {
+          ctx.kept.archiveRestoredDuringScan += 1
+        }
+        if (reasons.length === 0 || reasons.includes('readError')) {
+          ctx.kept.forkIndexIncomplete += 1
+        }
         return 'done'
       }
       if (threadId && (await ctx.references.hasAttachedChild(threadId))) {
