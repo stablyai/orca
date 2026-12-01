@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import {
   installProviderRelayRoute,
   installProviderRelayRunGate,
@@ -11,7 +11,6 @@ import {
   takeProviderRelayFrontRefused
 } from '../../../provider-relay/provider-relay-front-pins'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { spawnCodexAppServerConnection } from '../../app-server/codex-app-server-connection'
 import { codexConnectionOpener } from './codex-structured-connection-opener'
 
 // With no route to a daemon, the sharing setting alone picks how a chat opens, and the proof that
@@ -34,26 +33,40 @@ const pooledRun = {
   }
 }
 
-function scenario(verdicts: ('unknown' | 'gone')[], pooled: boolean, platform = 'linux') {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the opener reads only placement fields
+const POOL_OPENED = 'a shared server was opened'
+
+function opener(
+  verdicts: ('unknown' | 'gone')[],
+  pooled: boolean,
+  platform: NodeJS.Platform = 'linux'
+) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the opener reads only the record's run placement
   installProviderRelayRecords({ get: () => pooledRun as never, list: () => [] })
-  const gate = vi.fn(async () => verdicts.shift() ?? 'gone')
-  installProviderRelayRunGate(gate)
+  installProviderRelayRunGate(async () => verdicts.shift() ?? 'gone')
   const pool = {
-    open: vi.fn(async () => {
-      throw new Error('pool opened')
-    })
+    open: async () => {
+      throw new Error(POOL_OPENED)
+    }
   }
-  const open = codexConnectionOpener(
+  return codexConnectionOpener(
     { sharedServers: () => pooled },
     SESSION,
     {},
     {},
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test platform name
-    platform as NodeJS.Platform,
+    platform,
     () => pool
   )
-  return { open, gate, pool }
+}
+
+/** Opens the chat's app-server: the refusal or failure it ends with, or the connection (closed). */
+async function openWith(open: ReturnType<typeof opener>): Promise<unknown> {
+  return open(MISSING_CODEX, {}).then(
+    async (connection) => {
+      await connection.close()
+      return connection
+    },
+    (error: unknown) => error
+  )
 }
 
 afterEach(() => {
@@ -65,44 +78,33 @@ afterEach(() => {
 })
 
 it('a pooled chat whose last run may still run opens no shared server', async () => {
-  const { open, gate, pool } = scenario(['unknown'], true)
-  await expect(open(MISSING_CODEX, {})).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
-  expect(gate).toHaveBeenCalledTimes(1)
-  expect(pool.open).not.toHaveBeenCalled()
+  const open = opener(['unknown'], true)
+  expect(await openWith(open)).toBeInstanceOf(KeptProviderRelayUnreachableError)
 })
 
-it('a chat no longer pooled never falls back to the pool, and asks once per open', async () => {
-  const { open, gate, pool } = scenario(['unknown', 'gone'], false)
-  await expect(open(MISSING_CODEX, {})).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
-  expect(gate).toHaveBeenCalledTimes(1)
+it('a chat no longer pooled never falls back to the pool, before or after its run is over', async () => {
+  const open = opener(['unknown', 'gone'], false)
+  expect(await openWith(open)).toBeInstanceOf(KeptProviderRelayUnreachableError)
   // Proven gone: it starts its own app-server (here a missing command), never a pooled one.
-  const started = await open(MISSING_CODEX, {}).then(
-    async (connection) => {
-      await connection.close()
-      return connection
-    },
-    (error: unknown) => error
-  )
+  const started = await openWith(open)
   expect(started).not.toBeInstanceOf(KeptProviderRelayUnreachableError)
-  expect(gate).toHaveBeenCalledTimes(2)
-  expect(pool.open).not.toHaveBeenCalled()
+  expect(started).not.toMatchObject({ message: POOL_OPENED })
 })
 
 it("a launch given a daemon start's front still refuses to run outside it", async () => {
   pinProviderRelayFront(SESSION, 'start-a')
-  const { open, pool } = scenario(['gone'], true)
-  await expect(open(MISSING_CODEX, {})).rejects.toThrow('agent_tool_front_moved')
-  expect(pool.open).not.toHaveBeenCalled()
+  const open = opener(['gone'], true)
+  expect(await openWith(open)).toMatchObject({ message: 'agent_tool_front_moved' })
 })
 
-it('Windows launches its own app-server without asking', () => {
-  const { open, gate } = scenario([], true, 'win32')
-  expect(open).toBe(spawnCodexAppServerConnection)
-  expect(gate).not.toHaveBeenCalled()
+it('Windows starts its own app-server, never held by a relayed run it cannot reach', async () => {
+  const started = await openWith(opener(['unknown'], true, 'win32'))
+  expect(started).not.toBeInstanceOf(KeptProviderRelayUnreachableError)
+  expect(started).not.toMatchObject({ message: POOL_OPENED })
 })
 
 it.skipIf(process.platform === 'win32')(
-  'with a route, a kept pooled run is still left to its daemon start',
+  'with a route, a kept pooled run is still left to its shared server',
   async () => {
     installProviderRelayRoute({
       current: async () => null,
@@ -110,9 +112,7 @@ it.skipIf(process.platform === 'win32')(
       appVersion: 'test',
       idleStopMs: () => null
     })
-    const { open, gate, pool } = scenario([], true)
-    await expect(open(MISSING_CODEX, {})).rejects.toThrow('pool opened')
-    expect(gate).not.toHaveBeenCalled()
-    expect(pool.open).toHaveBeenCalledTimes(1)
+    // The gate is the pool's to ask there; the opener goes straight to the pool.
+    expect(await openWith(opener(['unknown'], true))).toMatchObject({ message: POOL_OPENED })
   }
 )

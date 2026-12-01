@@ -1,23 +1,17 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import {
-  installProviderRelayRoute,
-  setProviderRelayRunPlacement
-} from '../../../provider-relay/app-provider-relays'
+import { installProviderRelayRoute } from '../../../provider-relay/app-provider-relays'
 import { installProviderRelayRecords } from '../../../provider-relay/provider-relay-placed-records'
-import { providerRelayRoute } from '../../../provider-relay/provider-relay-route'
 import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
-import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
-import { createQueuedMessageTestRig } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { HOST_TEST_SESSION as SESSION } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { INSTANCE } from '../../../native-chat/agent-session-wire/host/testing/provider-relay-kept-run.test-fixture'
 import { CodexSharedServer } from './codex-shared-server'
-import { chat, launch, startThread } from './codex-shared-server-pool-fixture'
+import { chat as chatHandlers, launch } from './codex-shared-server-pool-fixture'
 import {
   failNextScriptedOpen,
+  leavingChat,
   relayedPool,
   resetScriptedRelays,
-  scriptedRelays,
-  settleTurns
+  settleTurns,
+  type LeavingChat
 } from './codex-shared-server-relayed.test-fixture'
 
 vi.mock('../codex-app-server-relay', async (original) =>
@@ -28,7 +22,7 @@ vi.mock('../codex-app-server-relay', async (original) =>
 // work of a chat still leaving it: that chat's run stays where its daemon start can answer for it.
 
 const HANDED_BACK = 'codex app-server handed back to its daemon'
-const rigs: { dispose: () => Promise<void> }[] = []
+const chats: LeavingChat[] = []
 
 afterEach(async () => {
   vi.useRealTimers()
@@ -36,73 +30,17 @@ afterEach(async () => {
   installProviderRelayRoute(null)
   installProviderRelayRecords(null)
   resetScriptedRelays()
-  await Promise.all(rigs.splice(0).map((rig) => rig.dispose()))
+  await Promise.all(chats.splice(0).map((leaving) => leaving.dispose()))
 })
 
-/**
- * Chats A and B on one relayed server. A has a thread and is leaving: its release is past the
- * point where it left the server's leases, held in the process sweep. B has left.
- */
-async function leavingChat(beforeBLeaves?: () => void) {
-  const sweepA = Promise.withResolvers<boolean>()
-  let leaseA = ''
-  const swept = vi.fn(async (leaseId: string) => (leaseId === leaseA ? sweepA.promise : true))
-  const pool = relayedPool(swept)
-  const exits = vi.spyOn(CodexSharedServer.prototype, 'exitedWith')
-  const connA = await pool.open(launch(), chat().handlers, { sessionId: SESSION, skillRoots: [] })
-  const connB = await pool.open(launch(), chat().handlers, { sessionId: 'chat-b', skillRoots: [] })
-  await startThread(connA)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a pool's connection is its lease
-  leaseA = (connA as unknown as { id: string }).id
-  setProviderRelayRunPlacement(SESSION, {
-    kind: 'relayed',
-    relayId: 'pool-relay',
-    daemon: { instance: INSTANCE, pid: 7, startedAtMs: 1 },
-    workload: leaseA
-  })
-  // The record is the host's, made outside the route: its attach must not look for kept agents.
-  const route = providerRelayRoute()
-  installProviderRelayRoute(null)
-  const rig = await createQueuedMessageTestRig()
-  rigs.push(rig)
-  installProviderRelayRoute(route)
-  // Chat B has no record here; its own part's end is proven and none of this test's business.
-  const partEnded = vi.fn(async (id: string, part: string) => {
-    if (id === SESSION) {
-      await rig.store.updateRecord(id, { kind: 'pooled-run-part-ended', workload: part })
-    }
-  })
-  installProviderRelayRecords({
-    get: (id) => rig.store.getRecord(id),
-    list: () => rig.store.listRecords(),
-    endPooledRunPart: partEnded
-  })
-  const closedA = connA.close()
-  await vi.waitFor(() => expect(swept).toHaveBeenCalledWith(leaseA))
-  beforeBLeaves?.()
-  // The last chat here leaving starts the server's idle wait before it goes back to its daemon.
-  await connB.close()
-  return {
-    relay: scriptedRelays()[0]!,
-    exits,
-    partEnded,
-    closedA,
-    sweepA,
-    leaseA,
-    placement: () => agentSessionRunPlacement(rig.store.getRecord(SESSION)!),
-    pool
-  }
-}
-
-type Leaving = Awaited<ReturnType<typeof leavingChat>>
-
-/** The relay drops; its reattach waits on the daemon until the test fails it. */
-function dropRelay(chat: Leaving) {
-  chat.relay.channel.sink().disconnected()
+async function leaving(beforeBLeaves?: () => void): Promise<LeavingChat> {
+  const chat = await leavingChat(beforeBLeaves ? { beforeBLeaves } : {})
+  chats.push(chat)
+  return chat
 }
 
 /** What the pool's hand-back does once its idle wait and open-work read are done. */
-async function handBack(server: CodexSharedServer) {
+async function handBack(server: CodexSharedServer): Promise<boolean> {
   const handed = await server.keep.handToDaemon(null)
   if (handed) {
     server.exitedWith(new Error(HANDED_BACK))
@@ -110,28 +48,27 @@ async function handBack(server: CodexSharedServer) {
   return handed
 }
 
-async function finishRelease(chat: Leaving) {
-  chat.sweepA.resolve(true)
-  await chat.closedA
-  await Promise.all(chat.partEnded.mock.results.map((result) => result.value))
+/** The relay drops, and a held line waits for its ack, so a detach's flush can't finish yet. */
+async function dropRelayWithFlushHeld(chat: LeavingChat) {
+  chat.relay.channel.sink().disconnected()
+  chat.relay.durable.hold = Promise.withResolvers<void>()
+  chat.relay.channel.emit(JSON.stringify({ method: 'account/updated', params: {} }))
+  await settleTurns()
 }
 
-function serverOf(chat: Leaving): CodexSharedServer {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pool's one server
-  return (chat.pool as unknown as { servers: Map<string, CodexSharedServer[]> }).servers
-    .values()
-    .next().value?.[0] as CodexSharedServer
+function expectExits(chat: LeavingChat, lost: boolean[]) {
+  expect(chat.exits.mock.calls.map(([error]) => providerOutcomeLost(error))).toEqual(lost)
 }
 
 it.skipIf(process.platform === 'win32')(
   "a relay lost with its daemon reaches the server's exit marked as lost",
   async () => {
-    const chat = await leavingChat()
-    dropRelay(chat)
+    const chat = await leaving()
+    chat.relay.channel.sink().disconnected()
     chat.relay.connect.reject(new Error('the daemon is gone'))
     await vi.waitFor(() => expect(chat.exits).toHaveBeenCalled())
-    expect(providerOutcomeLost(chat.exits.mock.calls[0]![0])).toBe(true)
-    await finishRelease(chat)
+    expectExits(chat, [true])
+    await chat.finishRelease()
   }
 )
 
@@ -142,115 +79,117 @@ it.skipIf(process.platform === 'win32')(
     const exits = vi.spyOn(CodexSharedServer.prototype, 'exitedWith')
     failNextScriptedOpen(new Error('the daemon refused the spawn'))
     await expect(
-      pool.open(launch(), chat().handlers, { sessionId: SESSION, skillRoots: [] })
-    ).rejects.toThrow()
-    expect(exits).toHaveBeenCalledTimes(1)
-    expect(providerOutcomeLost(exits.mock.calls[0]![0])).toBe(false)
+      pool.open(launch(), chatHandlers().handlers, { sessionId: SESSION, skillRoots: [] })
+    ).rejects.toThrow('the daemon refused the spawn')
+    expect(exits.mock.calls.map(([error]) => providerOutcomeLost(error))).toEqual([false])
   }
 )
 
 it.skipIf(process.platform === 'win32')(
-  'a hand-back while the relay reconnects keeps the leaving chat run, whichever exit lands first',
+  'a reconnect failing before a refused hand-off settles: the lost exit comes first, and the run is kept',
   async () => {
-    for (const failsBeforeDetachSettles of [true, false]) {
-      const chat = await leavingChat()
-      const server = serverOf(chat)
-      dropRelay(chat)
-      let handing: Promise<boolean>
-      if (failsBeforeDetachSettles) {
-        // The detach's flush waits on a line the reader took but no ack covered yet.
-        chat.relay.durable.hold = Promise.withResolvers<void>()
-        const calls = chat.relay.durable.calls
-        chat.relay.channel.emit(JSON.stringify({ method: 'account/updated', params: {} }))
-        await settleTurns()
-        handing = handBack(server)
-        await vi.waitFor(() => expect(chat.relay.durable.calls).toBeGreaterThan(calls))
-        chat.relay.connect.reject(new Error('another daemon start answered'))
-        await settleTurns()
-        chat.relay.durable.hold.resolve()
-      } else {
-        handing = handBack(server)
-        await handing
-        chat.relay.connect.reject(new Error('another daemon start answered'))
-      }
-      expect(await handing).toBe(true)
-      await settleTurns()
-      await finishRelease(chat)
-      expect(chat.partEnded).not.toHaveBeenCalledWith(SESSION, expect.anything())
-      expect(chat.placement()).toMatchObject({ kind: 'relayed', workload: chat.leaseA })
-      expect(server.keep.endedChats.has(SESSION)).toBe(false)
-      // Failing before the detach settled, the reattach still ended the child as lost.
-      expect(chat.relay.child.outcomeLost === true).toBe(failsBeforeDetachSettles)
-      await Promise.all(rigs.splice(0).map((rig) => rig.dispose()))
-      resetScriptedRelays()
-      chat.exits.mockRestore()
-    }
+    const chat = await leaving()
+    await dropRelayWithFlushHeld(chat)
+    chat.relay.detachFails = new Error('the daemon no longer knows this relay')
+    const calls = chat.relay.durable.calls
+    const handing = handBack(chat.server)
+    await vi.waitFor(() => expect(chat.relay.durable.calls).toBeGreaterThan(calls))
+    chat.relay.connect.reject(new Error('another daemon start answered'))
+    await settleTurns()
+    chat.relay.durable.hold!.resolve()
+    // The refused detach request is swallowed: the stream drop already detached it daemon-side.
+    expect(await handing).toBe(true)
+    await chat.finishRelease()
+    expect(chat.relay.child.outcomeLost).toBe(true)
+    expectExits(chat, [true, false])
+    expect(chat.exits.mock.calls[1]![0].message).toBe(HANDED_BACK)
+    chat.expectRunKept()
   }
 )
 
 it.skipIf(process.platform === 'win32')(
-  "an observed exit, with or without a hand-back after it, ends the leaving chat's part",
+  'a reconnect failing after the hand-off settled: only the hand-back exits, and the run is kept',
   async () => {
-    for (const handBackAfter of [false, true]) {
-      const chat = await leavingChat()
-      const server = serverOf(chat)
-      chat.relay.channel.sink().exit({ code: 0, signal: null })
-      if (handBackAfter) {
-        // The child already ended: nothing is handed back, and the flags are clear by its exit.
-        expect(await handBack(server)).toBe(false)
-      }
-      await vi.waitFor(() => expect(chat.exits).toHaveBeenCalled())
-      expect(providerOutcomeLost(chat.exits.mock.calls[0]![0])).toBe(false)
-      await finishRelease(chat)
-      expect(chat.partEnded).toHaveBeenCalledWith(SESSION, chat.leaseA)
-      expect(chat.placement()?.kind).toBe('direct')
-      await Promise.all(rigs.splice(0).map((rig) => rig.dispose()))
-      resetScriptedRelays()
-      chat.exits.mockRestore()
-    }
+    const chat = await leaving()
+    chat.relay.channel.sink().disconnected()
+    expect(await handBack(chat.server)).toBe(true)
+    chat.relay.connect.reject(new Error('another daemon start answered'))
+    await settleTurns()
+    await chat.finishRelease()
+    expect(chat.relay.child.outcomeLost).toBeUndefined()
+    // The hand-back's exit, then its reap's close reporting that same exit (dropped): none is lost.
+    expectExits(chat, [false, false])
+    expect(chat.exits.mock.calls[0]![0].message).toBe(HANDED_BACK)
+    chat.expectRunKept()
   }
 )
 
 it.skipIf(process.platform === 'win32')(
-  "the pool's own idle hand-back keeps the leaving chat's run, whichever exit lands first",
+  "the pool's idle hand-back, with a reconnect failing before it settles, keeps the run",
   async () => {
-    for (const failsBeforeDetachSettles of [true, false]) {
-      const chat = await leavingChat(() =>
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-      )
-      const server = serverOf(chat)
-      const handTo = vi.spyOn(server.keep, 'handToDaemon')
-      dropRelay(chat)
-      if (failsBeforeDetachSettles) {
-        chat.relay.durable.hold = Promise.withResolvers<void>()
-      }
-      // Its idle wait ends: the open work is read (its replies are lines no ack covers yet), then
-      // the server goes back to its daemon.
-      await vi.advanceTimersByTimeAsync(60_000)
-      await vi.waitFor(() => expect(handTo).toHaveBeenCalledTimes(1))
-      if (failsBeforeDetachSettles) {
-        await settleTurns()
-        chat.relay.connect.reject(new Error('another daemon start answered'))
-        await settleTurns()
-        chat.relay.durable.hold!.resolve()
-        expect(await handTo.mock.results[0]!.value).toBe(true)
-      } else {
-        expect(await handTo.mock.results[0]!.value).toBe(true)
-        chat.relay.connect.reject(new Error('another daemon start answered'))
-      }
-      await settleTurns()
-      vi.useRealTimers()
-      await finishRelease(chat)
-      expect(
-        chat.exits.mock.calls.some(([error]) => error.message === HANDED_BACK) ||
-          chat.relay.child.outcomeLost === true
-      ).toBe(true)
-      expect(chat.partEnded).not.toHaveBeenCalledWith(SESSION, expect.anything())
-      expect(chat.placement()).toMatchObject({ kind: 'relayed', workload: chat.leaseA })
-      expect(chat.relay.child.outcomeLost === true).toBe(failsBeforeDetachSettles)
-      await Promise.all(rigs.splice(0).map((rig) => rig.dispose()))
-      resetScriptedRelays()
-      chat.exits.mockRestore()
-    }
+    const chat = await leaving(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }))
+    const handing = vi.spyOn(chat.server.keep, 'handToDaemon')
+    chat.relay.channel.sink().disconnected()
+    // Its open-work replies are lines no ack covers yet: the hand-off's flush waits on them.
+    chat.relay.durable.hold = Promise.withResolvers<void>()
+    await vi.advanceTimersByTimeAsync(60_000)
+    await vi.waitFor(() => expect(handing).toHaveBeenCalledTimes(1))
+    await settleTurns()
+    chat.relay.connect.reject(new Error('another daemon start answered'))
+    await settleTurns()
+    chat.relay.durable.hold.resolve()
+    expect(await handing.mock.results[0]!.value).toBe(true)
+    await settleTurns()
+    vi.useRealTimers()
+    await chat.finishRelease()
+    expectExits(chat, [true, false])
+    chat.expectRunKept()
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  "the pool's idle hand-back, refused by the daemon and then losing its relay, keeps the run",
+  async () => {
+    const chat = await leaving(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }))
+    const handing = vi.spyOn(chat.server.keep, 'handToDaemon')
+    chat.relay.channel.sink().disconnected()
+    chat.relay.detachFails = new Error('the daemon no longer knows this relay')
+    await vi.advanceTimersByTimeAsync(60_000)
+    await vi.waitFor(() => expect(handing).toHaveBeenCalledTimes(1))
+    expect(await handing.mock.results[0]!.value).toBe(true)
+    chat.relay.connect.reject(new Error('another daemon start answered'))
+    await settleTurns()
+    vi.useRealTimers()
+    await chat.finishRelease()
+    // The hand-back's exit, then its reap's close reporting that same exit (dropped): none is lost.
+    expectExits(chat, [false, false])
+    expect(chat.exits.mock.calls[0]![0].message).toBe(HANDED_BACK)
+    chat.expectRunKept()
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  "an observed exit ends the leaving chat's part",
+  async () => {
+    const chat = await leaving()
+    chat.relay.channel.sink().exit({ code: 0, signal: null })
+    await vi.waitFor(() => expect(chat.exits).toHaveBeenCalled())
+    await chat.finishRelease()
+    expectExits(chat, [false])
+    expect(chat.placement()?.kind).toBe('direct')
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  "an observed exit just before a hand-back still ends the leaving chat's part",
+  async () => {
+    const chat = await leaving()
+    chat.relay.channel.sink().exit({ code: 0, signal: null })
+    // The child already ended: nothing is handed back, and no hand-off flag is up at its exit.
+    expect(await handBack(chat.server)).toBe(false)
+    await vi.waitFor(() => expect(chat.exits).toHaveBeenCalled())
+    await chat.finishRelease()
+    expectExits(chat, [false])
+    expect(chat.placement()?.kind).toBe('direct')
   }
 )
