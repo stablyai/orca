@@ -11,6 +11,7 @@ import type { Store } from '../persistence/loading-store/store'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type { ZcodeResetType } from './zcode-reset-credits'
 import { ZcodeResetCreditCoordinator } from './zcode-reset-credit-coordinator'
+import { zcodeResetCreditScope } from './zcode-reset-credit-scope'
 
 const fakeStore = () => {
   const history: ZcodeResetCreditAttempts[] = []
@@ -53,7 +54,7 @@ describe('zcode reset credit coordinator', () => {
       rateLimits: service,
       readAccountId: () => 'account-a'
     })
-    await coordinator.consumeCurrent('FIVE_HOUR')
+    await coordinator.consumeCurrent('FIVE_HOUR', zcodeResetCreditScope('account-a'))
     expect(service.consumeZcodeResetCredit).toHaveBeenCalledWith(
       'FIVE_HOUR',
       expect.any(String),
@@ -82,10 +83,12 @@ describe('zcode reset credit coordinator', () => {
       rateLimits: service,
       readAccountId: () => 'account-a'
     })
-    await expect(coordinator.consumeCurrent('FIVE_HOUR')).rejects.toThrow('gateway 502')
+    await expect(
+      coordinator.consumeCurrent('FIVE_HOUR', zcodeResetCreditScope('account-a'))
+    ).rejects.toThrow('gateway 502')
     expect(store.history).toHaveLength(1)
     fail = false
-    await coordinator.consumeCurrent('FIVE_HOUR')
+    await coordinator.consumeCurrent('FIVE_HOUR', zcodeResetCreditScope('account-a'))
     const [firstKey, secondKey] = service.consumeZcodeResetCredit.mock.calls.map((call) => call[1])
     expect(firstKey).toBe(secondKey)
     expect(store.history.at(-1)?.pending).toEqual([])
@@ -106,8 +109,8 @@ describe('zcode reset credit coordinator', () => {
       readAccountId: () => 'account-a'
     })
     const pending = [
-      coordinator.consumeCurrent('FIVE_HOUR'),
-      coordinator.consumeCurrent('FIVE_HOUR')
+      coordinator.consumeCurrent('FIVE_HOUR', zcodeResetCreditScope('account-a')),
+      coordinator.consumeCurrent('FIVE_HOUR', zcodeResetCreditScope('account-a'))
     ]
     await vi.waitFor(() => expect(service.consumeZcodeResetCredit).toHaveBeenCalledTimes(1))
     finish()
@@ -135,10 +138,10 @@ describe('zcode reset credit coordinator', () => {
       readAccountId: () => accountId
     })
 
-    const first = coordinator.consumeCurrent('FIVE_HOUR')
+    const first = coordinator.consumeCurrent('FIVE_HOUR', zcodeResetCreditScope('account-a'))
     await vi.waitFor(() => expect(service.consumeZcodeResetCredit).toHaveBeenCalledOnce())
     accountId = 'account-b'
-    const second = coordinator.consumeCurrent('FIVE_HOUR')
+    const second = coordinator.consumeCurrent('FIVE_HOUR', zcodeResetCreditScope('account-b'))
     finishFirst()
     await Promise.all([first, second])
 
@@ -164,13 +167,15 @@ describe('zcode reset credit coordinator', () => {
     })
 
     // FIVE_HOUR fails (its key stays pending), then WEEK succeeds.
-    const failure = await coordinator.consumeCurrent('FIVE_HOUR').then(
-      () => null,
-      (error: unknown) => error
-    )
+    const failure = await coordinator
+      .consumeCurrent('FIVE_HOUR', zcodeResetCreditScope('account-a'))
+      .then(
+        () => null,
+        (error: unknown) => error
+      )
     expect(failure).toBeInstanceOf(Error)
     const fiveHourKey = store.state.pending.find((a) => a.resetType === 'FIVE_HOUR')?.idempotencyKey
-    await coordinator.consumeCurrent('WEEK')
+    await coordinator.consumeCurrent('WEEK', zcodeResetCreditScope('account-a'))
 
     expect(store.state.pending).toEqual([
       {
@@ -182,7 +187,7 @@ describe('zcode reset credit coordinator', () => {
     ])
     // The failed type's retry still reuses its original key.
     failFiveHour = false
-    await coordinator.consumeCurrent('FIVE_HOUR')
+    await coordinator.consumeCurrent('FIVE_HOUR', zcodeResetCreditScope('account-a'))
     expect(service.consumeZcodeResetCredit).toHaveBeenLastCalledWith(
       'FIVE_HOUR',
       fiveHourKey,
@@ -200,9 +205,13 @@ describe('zcode reset credit coordinator', () => {
       readAccountId: () => accountId
     })
 
-    await expect(coordinator.consumeCurrent('FIVE_HOUR')).rejects.toThrow('gateway 502')
+    await expect(
+      coordinator.consumeCurrent('FIVE_HOUR', zcodeResetCreditScope('account-a'))
+    ).rejects.toThrow('gateway 502')
     accountId = 'account-b'
-    await expect(coordinator.consumeCurrent('FIVE_HOUR')).rejects.toThrow('another CLI account')
+    await expect(
+      coordinator.consumeCurrent('FIVE_HOUR', zcodeResetCreditScope('account-b'))
+    ).rejects.toThrow('another CLI account')
     expect(service.consumeZcodeResetCredit).toHaveBeenCalledTimes(1)
   })
 
@@ -217,8 +226,12 @@ describe('zcode reset credit coordinator', () => {
       rateLimits: service,
       readAccountId: () => 'account-a'
     })
-    await expect(coordinator.consumeCurrent('WEEK')).rejects.toThrow('corrupt')
-    await expect(coordinator.consumeCurrent('WEEK')).rejects.toThrow('corrupt')
+    await expect(
+      coordinator.consumeCurrent('WEEK', zcodeResetCreditScope('account-a'))
+    ).rejects.toThrow('corrupt')
+    await expect(
+      coordinator.consumeCurrent('WEEK', zcodeResetCreditScope('account-a'))
+    ).rejects.toThrow('corrupt')
     expect(service.consumeZcodeResetCredit).not.toHaveBeenCalled()
   })
 })

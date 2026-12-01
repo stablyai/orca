@@ -5336,6 +5336,7 @@
               "weekCardBody": "这将消耗此账户的一个 GLM Coding Plan 每周速率限制重置，并立即重置其每周用量窗口。",
               "resetCreditTitle": "使用速率限制重置？",
               "resetCreditBody": "这将消耗此账户的一个 GLM Coding Plan 速率限制重置，并立即重置其五小时用量窗口。",
+              "resetUnconfirmed": "重置结果尚未确认。如果响应丢失，重试会复用已保存的操作。",
               "useWeekCard": "使用每周重置"
             }
           },

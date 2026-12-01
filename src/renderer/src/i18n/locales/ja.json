@@ -5334,6 +5334,7 @@
               "weekCardBody": "このアカウントの GLM Coding Plan 週間レート制限リセットを1回使用し、週間使用量ウィンドウをすぐにリセットします。",
               "resetCreditTitle": "レート制限リセットを使用しますか？",
               "resetCreditBody": "このアカウントの GLM Coding Plan レート制限リセットを1回使用し、5時間の使用量ウィンドウをすぐにリセットします。",
+              "resetUnconfirmed": "リセットを確認できませんでした。応答が失われた場合、再試行では保存済みの試行を再利用します。",
               "useWeekCard": "週間リセットを使用"
             }
           },

@@ -23,6 +23,7 @@ import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-c
 import { formatResetCreditExpiry } from './usage/provider-usage-panel'
 
 type ResetCreditType = 'FIVE_HOUR' | 'WEEK'
+type ResetConfirmation = { resetType: ResetCreditType; expectedScope: string }
 
 /** The per-window confirm copy; the GLM plan issues five-hour and weekly cards separately. */
 function confirmCopyOf(resetType: ResetCreditType): { title: string; body: string } {
@@ -61,55 +62,79 @@ export function ZcodeResetCreditAction({
   const skipConfirm = useAppStore((s) => s.settings?.skipZcodeResetCreditConfirm)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const [isRedeeming, setIsRedeeming] = React.useState(false)
-  const [pendingType, setPendingType] = React.useState<ResetCreditType | null>(null)
+  const [pending, setPending] = React.useState<ResetConfirmation | null>(null)
+  const [failure, setFailure] = React.useState<string | null>(null)
   const [skipFuture, setSkipFuture] = React.useState(false)
+  const redeemingRef = React.useRef(false)
   const mountedRef = React.useRef(true)
   React.useEffect(() => {
+    mountedRef.current = true
     return () => {
       mountedRef.current = false
     }
   }, [])
 
   const credits = zcode.rateLimitResetCredits
+  const scope = credits?.confirmationScope
   const count = credits?.availableCount ?? null
   const weekCount = credits?.weekAvailableCount ?? 0
   const expiry = count !== null ? formatResetCreditExpiry(credits?.nextExpiresAt, count) : null
   const weekExpiry =
     weekCount > 0 ? formatResetCreditExpiry(credits?.weekNextExpiresAt, weekCount) : null
 
-  const redeem = async (resetType: ResetCreditType): Promise<void> => {
-    if (isRedeeming) {
-      return
+  const redeem = async (intent: ResetConfirmation, remember = false): Promise<boolean> => {
+    if (redeemingRef.current || intent.expectedScope !== scope) {
+      return false
     }
+    redeemingRef.current = true
     setIsRedeeming(true)
+    setFailure(null)
+    let success = false
     try {
-      await consumeZcodeResetCredit(resetType)
+      if (remember) {
+        await updateSettings({ skipZcodeResetCreditConfirm: true })
+      }
+      await consumeZcodeResetCredit(intent.resetType, intent.expectedScope)
+      success = true
     } catch (error) {
-      console.error('Failed to use a zcode rate-limit reset from the status bar:', error)
+      if (mountedRef.current) {
+        setFailure(error instanceof Error ? error.message : String(error))
+      }
     }
+    redeemingRef.current = false
     if (mountedRef.current) {
       setIsRedeeming(false)
     }
+    return success
   }
 
   const requestReset = (resetType: ResetCreditType): void => {
-    if (skipConfirm) {
-      void redeem(resetType)
+    if (!scope || zcode.status !== 'ok') {
       return
     }
+    const intent = { resetType, expectedScope: scope }
     setSkipFuture(false)
-    setPendingType(resetType)
+    setFailure(null)
+    if (skipConfirm) {
+      void redeem(intent).then((success) => {
+        if (!success && mountedRef.current) {
+          setPending(intent)
+        }
+      })
+      return
+    }
+    setPending(intent)
   }
 
   if (count === null || (count === 0 && weekCount === 0)) {
     return null
   }
-  const confirming = pendingType !== null
-  const confirmCopy = pendingType !== null ? confirmCopyOf(pendingType) : null
+  const confirming = pending !== null && pending.expectedScope === scope
+  const confirmCopy = pending !== null ? confirmCopyOf(pending.resetType) : null
 
   return (
     <>
-      <Dialog open={confirming} onOpenChange={(open) => !open && setPendingType(null)}>
+      <Dialog open={confirming} onOpenChange={(open) => !open && setPending(null)}>
         <DialogContent
           surface="security"
           className="z-[80] sm:max-w-[420px]"
@@ -120,6 +145,17 @@ export function ZcodeResetCreditAction({
             <DialogTitle>{confirmCopy?.title}</DialogTitle>
             <DialogDescription>{confirmCopy?.body}</DialogDescription>
           </DialogHeader>
+          {failure ? (
+            <div role="alert" className="flex flex-col gap-1 text-xs">
+              <p className="text-destructive">{failure}</p>
+              <p className="text-muted-foreground">
+                {t(
+                  'auto.components.status.bar.StatusBar.zcode.resetUnconfirmed',
+                  'The reset was not confirmed. If the reply was lost, retry uses the saved attempt.'
+                )}
+              </p>
+            </div>
+          ) : null}
           <label className="flex cursor-pointer items-center gap-2 rounded-sm px-1 py-1 text-xs text-foreground/80 transition-colors hover:text-foreground">
             <Checkbox
               checked={skipFuture}
@@ -128,30 +164,23 @@ export function ZcodeResetCreditAction({
             <span>{t('auto.components.status.bar.StatusBar.f077f586db', "Don't ask again")}</span>
           </label>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setPendingType(null)}>
+            <Button variant="ghost" onClick={() => setPending(null)}>
               {t('auto.components.status.bar.StatusBar.c0e972d726', 'Cancel')}
             </Button>
             <Button
               onClick={() => {
                 void (async () => {
-                  if (pendingType === null) {
+                  if (pending === null) {
                     return
                   }
-                  if (skipFuture) {
-                    try {
-                      await updateSettings({ skipZcodeResetCreditConfirm: true })
-                    } catch (error) {
-                      console.error('Failed to save zcode rate-limit reset preference:', error)
-                    }
-                  }
-                  await redeem(pendingType)
-                  if (mountedRef.current) {
-                    setPendingType(null)
+                  const success = await redeem(pending, skipFuture)
+                  if (success && mountedRef.current) {
+                    setPending(null)
                     setSkipFuture(false)
                   }
                 })()
               }}
-              disabled={isRedeeming}
+              disabled={isRedeeming || !scope || zcode.status !== 'ok'}
             >
               {isRedeeming ? (
                 <Loader2 className="size-4 animate-spin" />
@@ -178,9 +207,7 @@ export function ZcodeResetCreditAction({
                 { value0: count }
               )}
         </div>
-        {expiry ? (
-          <div className="text-[11px] font-normal text-muted-foreground">{expiry}</div>
-        ) : null}
+        {expiry ? <div className="text-2xs font-normal text-muted-foreground">{expiry}</div> : null}
         {weekCount > 0 ? (
           <>
             <div>
@@ -196,14 +223,14 @@ export function ZcodeResetCreditAction({
                   )}
             </div>
             {weekExpiry ? (
-              <div className="text-[11px] font-normal text-muted-foreground">{weekExpiry}</div>
+              <div className="text-2xs font-normal text-muted-foreground">{weekExpiry}</div>
             ) : null}
           </>
         ) : null}
       </DropdownMenuLabel>
       {count > 0 ? (
         <DropdownMenuItem
-          disabled={isRedeeming}
+          disabled={isRedeeming || !scope || zcode.status !== 'ok'}
           onSelect={(event) => {
             event.preventDefault()
             requestReset('FIVE_HOUR')
@@ -217,7 +244,7 @@ export function ZcodeResetCreditAction({
       ) : null}
       {weekCount > 0 ? (
         <DropdownMenuItem
-          disabled={isRedeeming}
+          disabled={isRedeeming || !scope || zcode.status !== 'ok'}
           onSelect={(event) => {
             event.preventDefault()
             requestReset('WEEK')

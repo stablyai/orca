@@ -648,6 +648,7 @@
     "auto.components.status.bar.StatusBar.zcode.oneWeekCard",
     "auto.components.status.bar.StatusBar.zcode.resetCreditBody",
     "auto.components.status.bar.StatusBar.zcode.resetCreditTitle",
+    "auto.components.status.bar.StatusBar.zcode.resetUnconfirmed",
     "auto.components.status.bar.StatusBar.zcode.useWeekCard",
     "auto.components.status.bar.StatusBar.zcode.weekCardBody",
     "auto.components.status.bar.StatusBar.zcode.weekCardTitle",

@@ -4852,6 +4852,7 @@
               "weekCardBody": "Isso usa uma redefinição semanal do limite do GLM Coding Plan nesta conta e redefine imediatamente sua janela de uso semanal.",
               "resetCreditTitle": "Usar uma redefinição do limite?",
               "resetCreditBody": "Isso usa uma redefinição do limite do GLM Coding Plan nesta conta e redefine imediatamente sua janela de uso de cinco horas.",
+              "resetUnconfirmed": "A redefinição não foi confirmada. Se a resposta foi perdida, a nova tentativa reutiliza a tentativa salva.",
               "useWeekCard": "Usar redefinição semanal"
             }
           },

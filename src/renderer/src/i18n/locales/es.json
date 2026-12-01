@@ -5438,6 +5438,7 @@
               "weekCardBody": "Esto consume un restablecimiento semanal del límite de uso de GLM Coding Plan para esta cuenta y restablece de inmediato su ventana de uso semanal.",
               "resetCreditTitle": "¿Usar un restablecimiento del límite de uso?",
               "resetCreditBody": "Esto consume un restablecimiento del límite de uso de GLM Coding Plan para esta cuenta y restablece de inmediato su ventana de uso de cinco horas.",
+              "resetUnconfirmed": "No se confirmó el restablecimiento. Si se perdió la respuesta, el reintento usa el intento guardado.",
               "useWeekCard": "Usar restablecimiento semanal"
             }
           },

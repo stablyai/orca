@@ -5810,6 +5810,7 @@
               "weekCardBody": "Cela utilise une réinitialisation hebdomadaire de la limite GLM Coding Plan pour ce compte et réinitialise immédiatement sa fenêtre d’utilisation hebdomadaire.",
               "resetCreditTitle": "Utiliser une réinitialisation de la limite ?",
               "resetCreditBody": "Cela utilise une réinitialisation de la limite GLM Coding Plan pour ce compte et réinitialise immédiatement sa fenêtre d’utilisation de cinq heures.",
+              "resetUnconfirmed": "La réinitialisation n’a pas été confirmée. Si la réponse a été perdue, la nouvelle tentative réutilise la tentative enregistrée.",
               "useWeekCard": "Utiliser la réinitialisation hebdomadaire"
             }
           },

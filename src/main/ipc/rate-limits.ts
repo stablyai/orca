@@ -28,12 +28,18 @@ export function registerRateLimitHandlers(
   ipc.handle('rateLimits:consumeCodexResetCredit', () =>
     codexAccounts.consumeCurrentRateLimitResetCredit()
   )
-  ipc.handle('rateLimits:consumeZcodeResetCredit', (_event, resetType?: string) => {
-    if (resetType !== undefined && resetType !== 'FIVE_HOUR' && resetType !== 'WEEK') {
-      throw new Error(`unknown zcode reset type: ${resetType}`)
+  ipc.handle(
+    'rateLimits:consumeZcodeResetCredit',
+    (_event, resetType: string, expectedScope: unknown) => {
+      if (resetType !== 'FIVE_HOUR' && resetType !== 'WEEK') {
+        throw new Error('Unknown ZCode reset type')
+      }
+      if (typeof expectedScope !== 'string') {
+        throw new Error('Refresh ZCode usage before confirming a reset.')
+      }
+      return zcodeResetCredits.consumeCurrent(resetType, expectedScope)
     }
-    return zcodeResetCredits.consumeCurrent(resetType ?? 'FIVE_HOUR')
-  })
+  )
   ipc.handle('rateLimits:refreshClaudeForTarget', (_event, target: RateLimitRuntimeTarget) =>
     rateLimits.refreshClaudeForTarget(target)
   )
