@@ -54,7 +54,11 @@ export type MobileWebShellSessionView = {
   // Explain fallback beside the running page without replacing it.
   readonly updateNotice: MobileWebShellUpdateNotice | null
   readonly retry: () => void
-  readonly reportShellFailure: (reason: MobileWebShellReportedFailure, reclaimed?: boolean) => void
+  readonly reportShellFailure: (
+    reason: MobileWebShellReportedFailure,
+    reclaimed?: boolean,
+    detail?: string
+  ) => void
   readonly reportDocumentStarted: () => void
   readonly reportDocumentLoaded: () => void
   readonly reportPageReady: () => void
@@ -279,8 +283,13 @@ export function useMobileWebShellSession(args: {
   )
 
   const reportShellFailure = useCallback(
-    (reason: MobileWebShellReportedFailure, reclaimed = false) => {
-      const event = { type: 'shell-failed', reason, reclaimed } as const
+    (reason: MobileWebShellReportedFailure, reclaimed = false, detail?: string) => {
+      const event = {
+        type: 'shell-failed',
+        reason,
+        reclaimed,
+        ...(detail ? { detail } : {})
+      } as const
       // Profile reads come from the screen, not the view, so no retired document can send one.
       return reason === 'host-profile-unreadable'
         ? dispatch(epochRef.current, event)
@@ -289,28 +298,15 @@ export function useMobileWebShellSession(args: {
     [dispatch, reportFromView]
   )
 
-  const reportDocumentStarted = useCallback(
-    () => reportFromView({ type: 'document-started' }),
-    [reportFromView]
-  )
-
-  const reportDocumentLoaded = useCallback(
-    () => reportFromView({ type: 'document-loaded' }),
-    [reportFromView]
-  )
-
-  const reportPageReady = useCallback(
-    () => reportFromView({ type: 'page-ready' }),
-    [reportFromView]
-  )
-
-  const reportPagePainted = useCallback(
-    () => reportFromView({ type: 'page-painted' }),
-    [reportFromView]
-  )
-
-  const reportPageBackClaim = useCallback(
-    (claimed: boolean) => reportFromView({ type: 'page-back-claim', claimed }),
+  const viewReporters = useMemo(
+    () => ({
+      reportDocumentStarted: () => reportFromView({ type: 'document-started' }),
+      reportDocumentLoaded: () => reportFromView({ type: 'document-loaded' }),
+      reportPageReady: () => reportFromView({ type: 'page-ready' }),
+      reportPagePainted: () => reportFromView({ type: 'page-painted' }),
+      reportPageBackClaim: (claimed: boolean) =>
+        reportFromView({ type: 'page-back-claim', claimed })
+    }),
     [reportFromView]
   )
 
@@ -332,11 +328,7 @@ export function useMobileWebShellSession(args: {
     updateNotice: sessionRef.current.updateNotice,
     retry,
     reportShellFailure,
-    reportDocumentStarted,
-    reportDocumentLoaded,
-    reportPageReady,
-    reportPagePainted,
-    reportPageBackClaim,
+    ...viewReporters,
     reportSwapSafe,
     backClaimed
   }

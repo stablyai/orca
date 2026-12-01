@@ -29,7 +29,8 @@ export type PhoneSlackSetupStep =
   | { kind: 'other-user'; teamId: string }
   | { kind: 'uncertain'; teamId: string }
   | { kind: 'installed'; teamId: string }
-  | { kind: 'failed'; code: string }
+  /** `detail`: Slack's own reason for a refusal. */
+  | { kind: 'failed'; code: string; detail?: string }
 
 const INSTALL_POLL_MS = 3_000
 const INSTALL_POLL_FOR_MS = 10 * 60_000
@@ -130,7 +131,7 @@ export function usePhoneSlackSetup(props: {
       )
       if (!result.ok) {
         if (result.error !== 'grant_expired') {
-          show({ kind: 'failed', code: result.error })
+          show({ kind: 'failed', code: result.error, detail: result.detail })
           return
         }
         // A token lapsed only where this bot's app was made with one, as its latest read says.
