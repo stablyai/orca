@@ -139,7 +139,6 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       onSend()
     }
   }
-  const [hintOpen, setHintOpen] = useState(false)
   const sendHint =
     sendReason ??
     (!stops && alternateSend
@@ -151,6 +150,12 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
             shortcut: getScreenSubmitShortcutLabel()
           })
       : null)
+  // Open belongs to the hint it opened for: any change of hint (to none and back included) closes it, so a
+  // hover that ended while it was closed or hintless never reopens it (a closed Radix tooltip skips that close).
+  const [hintTip, setHintTip] = useState({ hint: sendHint, open: false })
+  if (hintTip.hint !== sendHint) {
+    setHintTip({ hint: sendHint, open: false })
+  }
   const steerPreviewLabel =
     steerPreview === 'queue'
       ? t('components.native-chat.composer.previewQueue', 'Queue')
@@ -325,7 +330,10 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           </NativeChatComposerPrimaryButton>
         ) : (
           // One parent with or without a hint: Send must not remount when its hold reason appears.
-          <Tooltip open={sendHint ? hintOpen : false} onOpenChange={setHintOpen}>
+          <Tooltip
+            open={sendHint !== null && hintTip.hint === sendHint && hintTip.open}
+            onOpenChange={(open) => setHintTip({ hint: sendHint, open: open && sendHint !== null })}
+          >
             <TooltipTrigger asChild>
               {/* A disabled button gets no pointer events, so the wrapper carries the hover. */}
               <span className="inline-flex">{sendButton}</span>
