@@ -3724,11 +3724,6 @@
         "sendingNotConfigured": "sending diagnostics is not configured for this build"
       }
     },
-    "general": {
-      "about": {
-        "title": "Orca Updates"
-      }
-    },
     "mcp": {
       "serverCount_one": "{{count}} server",
       "serverCount_other": "{{count}} servers"
