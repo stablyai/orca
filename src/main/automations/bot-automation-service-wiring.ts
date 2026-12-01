@@ -5,7 +5,11 @@ import type { AutomationBotLauncher } from './launch/automation-launch'
 import { runtimeBotAutomationSessions } from '../bots/bot-automation-sessions'
 import { bindLookAroundToAutomations } from '../bots/bot-look-around-runtime'
 import { bindGoogleTriggersToAutomations } from '../google/google-trigger-runtime'
-import { runtimeBotRunRefusals, runtimeBotRunResults } from '../bots/bot-run-results'
+import {
+  runtimeBotRunRefusals,
+  runtimeBotRunResults,
+  runtimeBotRunsNotLaunched
+} from '../bots/bot-run-results'
 import { runtimeBotWaits } from '../bots/bot-waits'
 import { runtimeChatHost } from '../external-conversations/external-conversation-chat'
 
@@ -72,7 +76,8 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
   )
   return {
     botDispatcher,
-    onRunRefused: runtimeBotRunRefusals(runtime)
+    onRunRefused: runtimeBotRunRefusals(runtime),
+    onRunNotLaunched: runtimeBotRunsNotLaunched(runtime)
   }
 }
 
