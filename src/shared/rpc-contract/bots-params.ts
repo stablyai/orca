@@ -34,6 +34,15 @@ export const BotChatTreeRead = lazyZodSchema(() =>
     finishedAfter: z.object({ at: z.number(), key: z.string() }).optional()
   })
 )
+export const BotWorktreeChat = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot id'),
+    worktree: requiredString('Missing worktree'),
+    worktreeEnvironmentId: OptionalString,
+    chatId: z.string().min(1).nullable().optional()
+  })
+)
+
 export type BotChatTreeParams = z.infer<typeof BotChatTreeRead>
 
 /** Every chat and worker of the bot matched on its host: names, last messages and, with the session

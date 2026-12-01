@@ -1,3 +1,4 @@
+import type { WorktreeBotChat } from './worktree-bot-chat'
 import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from './bot-chat-tree'
 
 export type BotSidebarChatGroup<T> = { chat: BotChatTreeChat; workspaces: T[] }
@@ -7,12 +8,49 @@ export function botSidebarListedChats(chats: readonly BotChatTreeChat[]): BotCha
   return chats.filter((chat) => !chat.closed && chat.tab !== false)
 }
 
+type WorkspaceChatPlacement = { id: string; botChat?: WorktreeBotChat }
+
+function explicitWorkspaceChat(
+  workspace: WorkspaceChatPlacement,
+  botHomeWorkspaceId?: string
+): string | undefined {
+  const assigned = workspace.botChat
+  return assigned?.chatId && assigned.homeWorkspaceId === botHomeWorkspaceId
+    ? assigned.chatId
+    : undefined
+}
+
+export function assignedWorkspaceChat(
+  workspace: WorkspaceChatPlacement,
+  workspaceChats: Readonly<Record<string, string>>,
+  botHomeWorkspaceId?: string
+): string | undefined {
+  return explicitWorkspaceChat(workspace, botHomeWorkspaceId) ?? workspaceChats[workspace.id]
+}
+
+export function botWorkspaceChatReader(
+  chats: readonly BotChatTreeChat[],
+  workspaceChats: Readonly<Record<string, string>>,
+  botHomeWorkspaceId?: string
+): (workspace: WorkspaceChatPlacement) => string | undefined {
+  const homeId = chats.find((chat) => chat.origin === 'home' && !chat.closed)?.chatId
+  const listed = new Set(botSidebarListedChats(chats).map((chat) => chat.chatId))
+  return (workspace) => {
+    const assigned = explicitWorkspaceChat(workspace, botHomeWorkspaceId)
+    if (assigned) {
+      return listed.has(assigned) ? assigned : homeId
+    }
+    return workspaceChats[workspace.id] ?? homeId
+  }
+}
+
 /** The sidebar's chats (those with an open tab) in the panel's order, each with the bot workspaces its
  *  workers have, live ones first. One no chat has goes under Home Chat; one whose chat has no tab is left out. */
-export function groupBotWorkspacesByChat<T extends { id: string }>(
+export function groupBotWorkspacesByChat<T extends { id: string; botChat?: WorktreeBotChat }>(
   chats: readonly BotChatTreeChat[],
   workspaces: readonly T[],
-  workspaceChats: Readonly<Record<string, string>>
+  workspaceChats: Readonly<Record<string, string>>,
+  botHomeWorkspaceId?: string
 ): BotSidebarChatGroup<T>[] {
   const open = botSidebarListedChats(chats)
   const listed = [
@@ -23,9 +61,9 @@ export function groupBotWorkspacesByChat<T extends { id: string }>(
   const byChatId = new Map(groups.map((group) => [group.chat.chatId, group]))
   // Within a chat, a workspace waiting on the owner leads, then running ones; Smart order otherwise.
   const ranked = rankBotWorkspacesByLive(chats, workspaces)
-  const homeId = chats.find((chat) => chat.origin === 'home' && !chat.closed)?.chatId
+  const chatOf = botWorkspaceChatReader(chats, workspaceChats, botHomeWorkspaceId)
   for (const workspace of ranked) {
-    const chatId = workspaceChats[workspace.id] ?? homeId
+    const chatId = chatOf(workspace)
     ;(chatId === undefined ? undefined : byChatId.get(chatId))?.workspaces.push(workspace)
   }
   return groups

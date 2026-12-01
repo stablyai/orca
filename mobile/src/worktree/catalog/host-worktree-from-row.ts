@@ -6,6 +6,7 @@ import type { Worktree } from '../workspace-list/workspace-list-types'
 export function asHostWorktree(row: Worktree, hostId: ExecutionHostId): HostWorktree {
   return {
     id: row.worktreeId,
+    ...(row.botChat ? { botChat: row.botChat } : {}),
     hostId,
     ...(row.worktreeInstanceId ? { instanceId: row.worktreeInstanceId } : {}),
     repoId: row.repoId,

@@ -197,3 +197,33 @@ export const runListed = runFixture(false)
 
 /** Opened from a notification: the same row, selected in place. */
 export const runOpen = runFixture(true)
+
+const inheritedChats = () => [
+  chat(
+    'home',
+    'Home Chat',
+    'home',
+    { running: [worker('inherited-project', 'running', 'handed-over')] },
+    { tab: true }
+  ),
+  chat('project', 'Project coordination', 'side', {}, { tab: true })
+]
+
+export const inheritedBeforeAssignment = fixtureFor(inheritedChats(), {
+  home: 'open',
+  project: 'open'
+})
+export const inheritedAfterAssignment = fixtureFor(
+  inheritedChats(),
+  { home: 'open', project: 'open' },
+  false,
+  undefined,
+  { 'inherited-project': 'project' }
+)
+export const inheritedAfterClear = fixtureFor(
+  inheritedChats(),
+  { home: 'open', project: 'open' },
+  false,
+  undefined,
+  { 'inherited-project': null }
+)

@@ -98,7 +98,11 @@ export function hostBotWorkerCounts(
 }
 
 /** One worker's workspace by its id, and its lines: its own first, then its children's. */
-export type HostBotWorkerBranch = { id: string; lines: WorkspaceListItem[] }
+export type HostBotWorkerBranch = {
+  id: string
+  lines: WorkspaceListItem[]
+  botChat?: HostWorktree['botChat']
+}
 
 /** A bot's worker lines under its row, each worker followed by its own children. */
 export function hostBotWorkerLines(args: {
@@ -179,6 +183,8 @@ export function hostBotWorkerLines(args: {
     workers: byRoot.flatMap(({ root }) => root ?? []),
     allLines: byRoot.flatMap(({ lines }) => lines),
     lines: shown.flatMap(({ lines }) => lines),
-    branches: shown.flatMap(({ root, lines }) => (root ? [{ id: root.worktreeId, lines }] : []))
+    branches: shown.flatMap(({ root, lines }) =>
+      root ? [{ id: root.worktreeId, lines, botChat: root.botChat }] : []
+    )
   }
 }

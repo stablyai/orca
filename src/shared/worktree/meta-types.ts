@@ -1,3 +1,4 @@
+import type { WorktreeBotChat } from '../bots/worktree-bot-chat'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { TaskSourceContext } from '../work-items/task-source-context'
 import type { EphemeralVmCheckoutMode } from '../workspace-setup/orca-yaml-hook-types'
@@ -24,6 +25,8 @@ export type ArchivedCheckout = {
 }
 
 export type WorktreeMeta = {
+  /** Explicit sidebar placement; null chatId restores dispatch-derived placement. */
+  botChat?: WorktreeBotChat
   /** Immutable per-workspace-instance ID used to reject stale lineage after path reuse. */
   instanceId?: string
   /** See Worktree.projectId. Persisted for project-first workspace ownership. */

@@ -67,6 +67,7 @@ export function mergeWorktree(
           : meta?.displayName && meta.displayName.trim() !== branchShort
             ? 'fixed'
             : 'automatic',
+    ...(meta?.botChat ? { botChat: meta.botChat } : {}),
     comment: meta?.comment || '',
     linkedIssue: meta?.linkedIssue ?? null,
     linkedPR: meta?.linkedPR ?? null,

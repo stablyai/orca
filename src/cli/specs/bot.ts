@@ -11,6 +11,18 @@ const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orc
 
 export const BOT_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['bot', 'worktree-chat'],
+    summary: 'Read, assign or clear the chat placement of a workspace already attached to a bot',
+    usage:
+      'orca bot worktree-chat --bot <name> --worktree <selector> [--worktree-environment <id>] [--chat <id|null>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'worktree', 'worktree-environment', 'chat'],
+    notes: [
+      'Run on the bot host. --worktree-environment is the exact paired environment id on that host; omitted selects that host itself. No other host is searched.',
+      'Without --chat, reads the stored placement. --chat takes an open chat id from `orca bot chats --bot <name>`; null clears the override and restores dispatch placement.',
+      'Only worktrees already attached directly to this bot home can be assigned. Terminals and ownership stay in place. A saved chat that is closed or no longer listed shows its workspace under Home.'
+    ]
+  },
+  {
     path: ['bot', 'create'],
     summary:
       'Propose a new bot to your owner as a card in your chat; it is created only when they accept',

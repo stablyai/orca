@@ -99,7 +99,8 @@ export function fixtureFor(
   folds: Record<string, 'open' | 'folded'> = {},
   botFolded = false,
   /** One worker, selected, with this many child workspaces of its own. */
-  selected?: { worker: string; children: number }
+  selected?: { worker: string; children: number },
+  placements: Readonly<Record<string, string | null>> = {}
 ) {
   const tree = treeOf(chats)
   const line = (id: string) => {
@@ -109,7 +110,16 @@ export function fixtureFor(
       instanceId: `${name}-instance`,
       repoId: 'repo-1',
       path: `/${name}`,
-      displayName: name
+      displayName: name,
+      ...(Object.hasOwn(placements, name)
+        ? {
+            botChat: {
+              homeWorkspaceId: folderWorkspaceKey(BOT.folderWorkspaceId),
+              homeInstallationId: 'fixture-installation',
+              chatId: placements[name]!
+            }
+          }
+        : {})
     })
   }
   const lines = Object.keys(tree.workspaceChats).map(line)

@@ -38,6 +38,7 @@ import { waitsForWorktreeRemoval } from '../../workspace-client-views/worktree-r
 import { queueWorkspaceDelete } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
 import { WORKTREE_SLEEP_METHOD } from './worktree-sleep-method'
 import { WORKTREE_SHOW_METHOD } from './worktree-show-method'
+import { WORKTREE_SET_BOT_CHAT_METHOD } from './worktree-set-bot-chat-method'
 import { WORKTREE_SET_METHOD } from './worktree-set-method'
 import { runApprovedCreatedWorktreeSetup } from '../../../workspaces/creation/created-worktree-approved-setup'
 import { worktreeCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
@@ -174,6 +175,7 @@ export const WORKTREE_METHODS = [
     }
   }),
   WORKTREE_SET_METHOD,
+  WORKTREE_SET_BOT_CHAT_METHOD,
   defineMethod({
     name: 'worktree.persistSortOrder',
     permission: 'workspace',

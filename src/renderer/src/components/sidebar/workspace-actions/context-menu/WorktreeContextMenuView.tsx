@@ -12,6 +12,7 @@ import {
   shouldUseNativeContextMenu
 } from './worktree-context-menu-policy'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
+import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 
 const LazyWorktreeContextMenuPopup = lazyWithRetry(
   () =>
@@ -25,6 +26,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
   const {
     children,
     contextMenuOpenedAtRef,
+    rememberContextMenuFocus,
     effectiveSelectedWorktrees,
     menuOpen,
     onContextMenuSelect,
@@ -44,6 +46,13 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
 
   function openContextMenu(event: React.MouseEvent<HTMLDivElement>, fromPortal = false): void {
     event.preventDefault()
+    const active = document.activeElement
+    rememberContextMenuFocus(
+      active instanceof HTMLElement && event.currentTarget.contains(active)
+        ? active
+        : (event.currentTarget.querySelector<HTMLElement>('[tabindex="0"], button') ??
+            event.currentTarget)
+    )
     contextMenuOpenedAtRef.current = Date.now()
     window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
     setDeveloperMenuRevealed(event.altKey)
@@ -60,7 +69,37 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     <div
       ref={scopeRef}
       className="relative"
+      tabIndex={-1}
+      data-worktree-context-menu-identity={getWorktreeHostIdentity(worktree)}
       {...{ [WORKTREE_CONTEXT_MENU_SCOPE_ATTR]: 'worktree' }}
+      onKeyDownCapture={(event) => {
+        if (
+          event.repeat ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          !(event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) ||
+          !isEventTargetInsideCurrentTarget(event.currentTarget, event.target) ||
+          shouldUseNativeContextMenu(event.target) ||
+          shouldIgnoreNestedWorktreeContextMenuScope(event.currentTarget, event.target)
+        ) {
+          return
+        }
+        event.preventDefault()
+        event.stopPropagation()
+        const bounds = event.currentTarget.getBoundingClientRect()
+        if (event.target instanceof HTMLElement) {
+          event.target.dispatchEvent(
+            new MouseEvent('contextmenu', {
+              bubbles: true,
+              cancelable: true,
+              button: 2,
+              clientX: bounds.left,
+              clientY: bounds.bottom
+            })
+          )
+        }
+      }}
       onContextMenuCapture={(event) => {
         if (
           !isEventTargetInsideCurrentTarget(event.currentTarget, event.target) ||

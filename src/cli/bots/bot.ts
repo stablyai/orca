@@ -1,3 +1,4 @@
+import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { Bot } from '../../shared/bot-types'
 import {
   BOT_ROSTER_COMMANDS,
@@ -9,7 +10,11 @@ import {
 } from '../../shared/bot-roster'
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -83,6 +88,17 @@ export async function findBot(
 }
 
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
+  'bot worktree-chat': async ({ flags, client, json }) => {
+    const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
+    const chat = getPresentStringFlag(flags, 'chat')
+    const result = await client.call<{ worktree: RuntimeWorktreeRecord }>('bots.worktreeChat', {
+      botId: bot.id,
+      worktree: getRequiredStringFlag(flags, 'worktree'),
+      worktreeEnvironmentId: getPresentStringFlag(flags, 'worktree-environment'),
+      ...(chat !== undefined ? { chatId: chat === 'null' ? null : chat } : {})
+    })
+    printResult(result, json, ({ worktree }) => `chat: ${worktree.botChat?.chatId ?? 'unassigned'}`)
+  },
   'bot new-chat': async ({ flags, client, json }) => {
     const selector = getOptionalStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined

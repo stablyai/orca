@@ -28,6 +28,7 @@ import {
 } from './WorktreeContextMenuSubMenus'
 import { shouldRevealWorktreeDeveloperMenu } from './worktree-context-menu-policy'
 import { WorktreeHandToBotMenuItem } from '@/components/bots/hand-to-bot/WorktreeHandToBotMenuItem'
+import { WorktreeMoveToChatMenuItem } from '@/components/bots/move-to-chat/WorktreeMoveToChatMenuItem'
 import {
   shouldShowWorktreeContextMenuDeleteShortcut,
   useWorktreeContextMenuDeleteShortcut
@@ -125,6 +126,7 @@ export function WorktreeContextMenuPopup({
           onMouseUpCapture={suppressOpeningPointerEvent}
           onClickCapture={suppressOpeningPointerEvent}
           onCloseAutoFocus={handleCloseAutoFocus}
+          onEscapeKeyDown={model.handleContextMenuEscape}
         >
           {/* Why: the highlighted card already names a single worktree. */}
           {isMultiContext && (
@@ -193,6 +195,13 @@ export function WorktreeContextMenuPopup({
           />
           {!isMultiContext && (
             <WorktreeHandToBotMenuItem worktree={worktree} disabled={isDeleting} />
+          )}
+          {!isMultiContext && (
+            <WorktreeMoveToChatMenuItem
+              worktree={worktree}
+              disabled={isDeleting}
+              returnFocus={model.contextMenuFocusRef.current}
+            />
           )}
           {!isMultiContext && (
             <>

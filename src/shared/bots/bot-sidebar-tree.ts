@@ -1,3 +1,4 @@
+import type { WorktreeBotChat } from './worktree-bot-chat'
 // A bot's chats in the left list with the workspaces their workers made: one model the desktop sidebar
 // and the phone's host list both draw, so order, folds, paging and trailing text never diverge.
 import { visibleWithOverflow } from '../list-overflow'
@@ -64,11 +65,12 @@ export function botListsUnderRow(row: { folded: boolean; hostDown: boolean }): b
 }
 
 /** A bot's sidebar chats from the host's read: the chats with an open tab, each with its workspaces. */
-export function buildBotSidebarTree<T extends { id: string }>(input: {
+export function buildBotSidebarTree<T extends { id: string; botChat?: WorktreeBotChat }>(input: {
   /** In `orderBotChats` order. */
   chats: readonly BotChatTreeChat[]
   /** The bot's workspaces in the list's order, hidden ones already left out. */
   workspaces: readonly T[]
+  botHomeWorkspaceId?: string
   workspaceChats: Readonly<Record<string, string>>
   /** This client's fold per chat id; undefined stays folded, live or not. */
   foldOf: (chatId: string) => BotChatFold | undefined
@@ -76,7 +78,12 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
   stepsOf: (chatId: string) => number
   activeLineId: string | null
 }): BotSidebarTree<T> {
-  const groups = groupBotWorkspacesByChat(input.chats, input.workspaces, input.workspaceChats)
+  const groups = groupBotWorkspacesByChat(
+    input.chats,
+    input.workspaces,
+    input.workspaceChats,
+    input.botHomeWorkspaceId
+  )
   const liveIds = botLiveWorkspaceIds(input.chats)
   const chats = groups.map(({ chat, workspaces }): BotSidebarChatView<T> => {
     const foldable = workspaces.length > 0

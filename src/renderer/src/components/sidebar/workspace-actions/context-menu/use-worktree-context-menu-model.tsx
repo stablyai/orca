@@ -39,6 +39,7 @@ import { useWorktreeContextMenuSecondaryActions } from './use-worktree-context-m
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { getWorktreeContextMenuBatchLabels } from './workspace-batch-action-labels'
 import { useTranslate } from '@/i18n/use-translate'
+import { useWorktreeContextMenuFocus } from './use-worktree-context-menu-focus'
 
 export type WorktreeContextMenuProps = {
   worktree: Worktree
@@ -338,27 +339,12 @@ export function useWorktreeContextMenuModel({
       updateWorktreeLineage
     })
 
-  const handleCloseAutoFocus = useCallback(
-    (event: Event) => {
-      // Suppress Radix focus restoration to a hidden trigger that can scroll the virtual list after Sleep/Delete.
-      event.preventDefault()
-      if (pendingParentPickerRef.current) {
-        window.setTimeout(openPendingParentPicker, 0)
-        return
-      }
-      const sidebar = scopeRef.current?.closest('[data-worktree-sidebar]')
-      if (!(sidebar instanceof HTMLElement)) {
-        return
-      }
-      const active = sidebar.ownerDocument.activeElement
-      // Why: an outside click, or a dialog opened by an item, already owns focus (#46550).
-      if (active && active !== sidebar.ownerDocument.body && !sidebar.contains(active)) {
-        return
-      }
-      sidebar.focus({ preventScroll: true })
-    },
-    [openPendingParentPicker]
-  )
+  const {
+    contextMenuFocusRef,
+    rememberContextMenuFocus,
+    handleContextMenuEscape,
+    handleCloseAutoFocus
+  } = useWorktreeContextMenuFocus({ scopeRef, pendingParentPickerRef, openPendingParentPicker })
 
   return {
     ...commands,
@@ -370,6 +356,9 @@ export function useWorktreeContextMenuModel({
     contentClassName,
     contextDeletePending,
     contextMenuOpenedAtRef,
+    contextMenuFocusRef,
+    rememberContextMenuFocus,
+    handleContextMenuEscape,
     contextWorkspaceStatus,
     createGroupDialogOpen,
     cyclicLineageIds,
