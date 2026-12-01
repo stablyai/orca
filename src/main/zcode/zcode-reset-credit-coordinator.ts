@@ -14,6 +14,7 @@ type ZcodeResetCreditCoordinatorDependencies = {
   store: Pick<Store, 'getZcodeResetCreditAttempts' | 'replaceZcodeResetCreditAttemptsAndFlush'>
   rateLimits: Pick<RateLimitService, 'consumeZcodeResetCredit'>
   readAccountId?: () => string | null | Promise<string | null>
+  onAttemptsChanged?: () => void
 }
 
 const readCurrentAccountId = (): Promise<string | null> =>
@@ -31,6 +32,28 @@ export class ZcodeResetCreditCoordinator {
   >()
 
   constructor(private readonly dependencies: ZcodeResetCreditCoordinatorDependencies) {}
+
+  async getRecovery(): Promise<
+    { confirmationScope: string; pendingTypes: ZcodeResetType[] } | undefined
+  > {
+    if (this.stateError) {
+      return undefined
+    }
+    const accountId = await (this.dependencies.readAccountId ?? readCurrentAccountId)()
+    if (!accountId) {
+      return undefined
+    }
+    const pendingTypes = this.readAttempts()
+      .pending.filter((attempt) => attempt.accountId === accountId)
+      .map((attempt) => attempt.resetType)
+    if (
+      pendingTypes.length === 0 ||
+      accountId !== (await (this.dependencies.readAccountId ?? readCurrentAccountId)())
+    ) {
+      return undefined
+    }
+    return { confirmationScope: zcodeResetCreditScope(accountId), pendingTypes }
+  }
 
   async consumeCurrent(
     resetType: ZcodeResetType,
@@ -50,7 +73,7 @@ export class ZcodeResetCreditCoordinator {
     if (running) {
       return running
     }
-    const operation = this.queue.then(() => this.consume(resetType, accountId))
+    const operation = this.queue.then(() => this.consume(resetType, accountId, expectedScope))
     this.inFlight.set(operationKey, operation)
     this.queue = operation.then(
       () => undefined,
@@ -68,7 +91,8 @@ export class ZcodeResetCreditCoordinator {
 
   private async consume(
     resetType: ZcodeResetType,
-    requestedAccountId: string
+    requestedAccountId: string,
+    expectedScope: string
   ): Promise<Awaited<ReturnType<RateLimitService['consumeZcodeResetCredit']>>> {
     if (this.stateError) {
       throw this.stateError
@@ -81,6 +105,9 @@ export class ZcodeResetCreditCoordinator {
     }
     if (accountId !== requestedAccountId) {
       throw new Error('zcode reset-credit CLI account changed before redemption')
+    }
+    if (expectedScope !== zcodeResetCreditScope(accountId)) {
+      throw new Error('The ZCode reset confirmation is stale. Refresh usage and confirm again.')
     }
     if (pending && pending.accountId !== accountId) {
       throw new Error('zcode reset-credit retry belongs to another CLI account')
@@ -98,6 +125,10 @@ export class ZcodeResetCreditCoordinator {
       })
     }
     try {
+      const currentAccountId = await (this.dependencies.readAccountId ?? readCurrentAccountId)()
+      if (currentAccountId !== accountId || expectedScope !== zcodeResetCreditScope(accountId)) {
+        throw new Error('The ZCode reset confirmation is stale. Refresh usage and confirm again.')
+      }
       const state = await this.dependencies.rateLimits.consumeZcodeResetCredit(
         resetType,
         idempotencyKey,
@@ -109,7 +140,10 @@ export class ZcodeResetCreditCoordinator {
         (attempt) => attempt.resetType !== resetType
       )
       await this.persist({ version: 2, pending: remaining })
-      return state
+      return {
+        ...state,
+        zcode: state.zcode ? { ...state.zcode, zcodeResetRecovery: await this.getRecovery() } : null
+      }
     } catch (error) {
       // Why: keep the pending key — the server may still have spent the card, so the next
       // attempt must reuse the key for its dedupe instead of drawing a fresh one.
@@ -139,6 +173,7 @@ export class ZcodeResetCreditCoordinator {
   }): Promise<void> {
     try {
       await this.dependencies.store.replaceZcodeResetCreditAttemptsAndFlush(next)
+      this.dependencies.onAttemptsChanged?.()
     } catch (error) {
       if (profileStateWriterFailureOutcome(error) === 'indeterminate') {
         this.stateError = new Error(

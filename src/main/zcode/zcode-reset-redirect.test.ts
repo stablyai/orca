@@ -3,7 +3,11 @@ import { createServer, type Server } from 'node:http'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fetchZcodeResetCredits } from './zcode-reset-credits'
+import {
+  fetchZcodeResetCredits,
+  requestZcodeResetOpportunity,
+  redeemZcodeResetCredit
+} from './zcode-reset-credits'
 
 async function listen(server: Server): Promise<string> {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -65,6 +69,21 @@ it('never forwards reset credentials through an HTTP redirect', async () => {
     await expect(fetchZcodeResetCredits(options)).resolves.toMatchObject({ availableCount: 0 })
     redirect = true
     await expect(fetchZcodeResetCredits(options)).resolves.toBeNull()
+    await expect(
+      requestZcodeResetOpportunity({
+        credentialStorePath: path,
+        credentialHost: options.host,
+        idempotencyKey: 'synthetic-opportunity'
+      })
+    ).rejects.toThrow()
+    await expect(
+      redeemZcodeResetCredit({
+        credentialStorePath: path,
+        credentialHost: options.host,
+        idempotencyKey: 'synthetic-redemption',
+        resetType: 'FIVE_HOUR'
+      })
+    ).rejects.toThrow()
     expect(forwarded).toBe(0)
   } finally {
     vi.unstubAllGlobals()

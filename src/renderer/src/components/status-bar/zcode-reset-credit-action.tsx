@@ -21,9 +21,16 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '../../store'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { formatResetCreditExpiry } from './usage/provider-usage-panel'
+import type { RemoteUsageOwner } from './usage/use-owner-usage-rate-limits'
 
 type ResetCreditType = 'FIVE_HOUR' | 'WEEK'
-type ResetConfirmation = { resetType: ResetCreditType; expectedScope: string }
+type ResetContext = { scope: string | undefined; owner: string; ready: boolean }
+type ResetConfirmation = {
+  resetType: ResetCreditType
+  expectedScope: string
+  context: ResetContext
+  recovery: boolean
+}
 
 /** The per-window confirm copy; the GLM plan issues five-hour and weekly cards separately. */
 function confirmCopyOf(resetType: ResetCreditType): { title: string; body: string } {
@@ -53,9 +60,13 @@ function confirmCopyOf(resetType: ResetCreditType): { title: string; body: strin
 /** The zcode reset-credit (重置卡) block for the provider details menu: inventory label, the
  *  redeem actions, and their confirm dialog. Renders nothing while no inventory is reported. */
 export function ZcodeResetCreditAction({
-  zcode
+  zcode,
+  remoteOwner = null,
+  remoteUnreachable = false
 }: {
   zcode: ProviderRateLimits
+  remoteOwner?: RemoteUsageOwner | null
+  remoteUnreachable?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const consumeZcodeResetCredit = useAppStore((s) => s.consumeZcodeResetCredit)
@@ -75,15 +86,34 @@ export function ZcodeResetCreditAction({
   }, [])
 
   const credits = zcode.rateLimitResetCredits
-  const scope = credits?.confirmationScope
-  const count = credits?.availableCount ?? null
+  const recovery = zcode.zcodeResetRecovery
+  const scope = recovery?.confirmationScope ?? credits?.confirmationScope
+  const owner =
+    remoteOwner?.environmentId ?? remoteOwner?.wslDistro ?? (remoteOwner ? 'unresolved' : 'local')
+  const ready =
+    !remoteOwner &&
+    !remoteUnreachable &&
+    Boolean(scope) &&
+    (zcode.status === 'ok' || Boolean(recovery))
+  const context = React.useMemo<ResetContext>(
+    () => ({ scope, owner, ready }),
+    [scope, owner, ready]
+  )
+  const contextRef = React.useRef<ResetContext | null>(null)
+  React.useLayoutEffect(() => {
+    contextRef.current = context
+    return () => {
+      contextRef.current = null
+    }
+  }, [context])
+  const count = credits?.availableCount ?? 0
   const weekCount = credits?.weekAvailableCount ?? 0
   const expiry = count !== null ? formatResetCreditExpiry(credits?.nextExpiresAt, count) : null
   const weekExpiry =
     weekCount > 0 ? formatResetCreditExpiry(credits?.weekNextExpiresAt, weekCount) : null
 
   const redeem = async (intent: ResetConfirmation, remember = false): Promise<boolean> => {
-    if (redeemingRef.current || intent.expectedScope !== scope) {
+    if (redeemingRef.current || contextRef.current !== intent.context || !intent.context.ready) {
       return false
     }
     redeemingRef.current = true
@@ -94,10 +124,12 @@ export function ZcodeResetCreditAction({
       if (remember) {
         await updateSettings({ skipZcodeResetCreditConfirm: true })
       }
-      await consumeZcodeResetCredit(intent.resetType, intent.expectedScope)
-      success = true
+      if (contextRef.current === intent.context && intent.context.ready) {
+        await consumeZcodeResetCredit(intent.resetType, intent.expectedScope)
+        success = true
+      }
     } catch (error) {
-      if (mountedRef.current) {
+      if (contextRef.current === intent.context) {
         setFailure(error instanceof Error ? error.message : String(error))
       }
     }
@@ -109,15 +141,20 @@ export function ZcodeResetCreditAction({
   }
 
   const requestReset = (resetType: ResetCreditType): void => {
-    if (!scope || zcode.status !== 'ok') {
+    if (!scope || !context.ready || contextRef.current !== context) {
       return
     }
-    const intent = { resetType, expectedScope: scope }
+    const intent = {
+      resetType,
+      expectedScope: scope,
+      context,
+      recovery: recovery?.pendingTypes.includes(resetType) ?? false
+    }
     setSkipFuture(false)
     setFailure(null)
-    if (skipConfirm) {
+    if (skipConfirm && !intent.recovery) {
       void redeem(intent).then((success) => {
-        if (!success && mountedRef.current) {
+        if (!success && contextRef.current === intent.context) {
           setPending(intent)
         }
       })
@@ -126,10 +163,10 @@ export function ZcodeResetCreditAction({
     setPending(intent)
   }
 
-  if (count === null || (count === 0 && weekCount === 0)) {
+  if (count === 0 && weekCount === 0 && !recovery?.pendingTypes.length) {
     return null
   }
-  const confirming = pending !== null && pending.expectedScope === scope
+  const confirming = pending !== null && pending.context === context && context.ready
   const confirmCopy = pending !== null ? confirmCopyOf(pending.resetType) : null
 
   return (
@@ -143,7 +180,14 @@ export function ZcodeResetCreditAction({
         >
           <DialogHeader>
             <DialogTitle>{confirmCopy?.title}</DialogTitle>
-            <DialogDescription>{confirmCopy?.body}</DialogDescription>
+            <DialogDescription>
+              {pending?.recovery
+                ? t(
+                    'auto.components.status.bar.StatusBar.zcode.resetUnconfirmed',
+                    'The reset was not confirmed. If the reply was lost, retry uses the saved attempt.'
+                  )
+                : confirmCopy?.body}
+            </DialogDescription>
           </DialogHeader>
           {failure ? (
             <div role="alert" className="flex flex-col gap-1 text-xs">
@@ -174,13 +218,13 @@ export function ZcodeResetCreditAction({
                     return
                   }
                   const success = await redeem(pending, skipFuture)
-                  if (success && mountedRef.current) {
+                  if (success && contextRef.current === pending.context) {
                     setPending(null)
                     setSkipFuture(false)
                   }
                 })()
               }}
-              disabled={isRedeeming || !scope || zcode.status !== 'ok'}
+              disabled={isRedeeming || !context.ready}
             >
               {isRedeeming ? (
                 <Loader2 className="size-4 animate-spin" />
@@ -189,7 +233,9 @@ export function ZcodeResetCreditAction({
               )}
               {isRedeeming
                 ? t('auto.components.status.bar.StatusBar.25d8bbde69', 'Using reset…')
-                : t('auto.components.status.bar.StatusBar.e159fc1fd7', 'Reset now')}
+                : pending?.recovery
+                  ? t('statusBar.attention.retry', 'Retry')
+                  : t('auto.components.status.bar.StatusBar.e159fc1fd7', 'Reset now')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -228,9 +274,9 @@ export function ZcodeResetCreditAction({
           </>
         ) : null}
       </DropdownMenuLabel>
-      {count > 0 ? (
+      {count > 0 || recovery?.pendingTypes.includes('FIVE_HOUR') ? (
         <DropdownMenuItem
-          disabled={isRedeeming || !scope || zcode.status !== 'ok'}
+          disabled={isRedeeming || !context.ready}
           onSelect={(event) => {
             event.preventDefault()
             requestReset('FIVE_HOUR')
@@ -239,19 +285,23 @@ export function ZcodeResetCreditAction({
           {isRedeeming ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : null}
           {isRedeeming
             ? t('auto.components.status.bar.StatusBar.25d8bbde69', 'Using reset…')
-            : t('auto.components.status.bar.StatusBar.e159fc1fd7', 'Reset now')}
+            : recovery?.pendingTypes.includes('FIVE_HOUR')
+              ? t('statusBar.attention.retry', 'Retry')
+              : t('auto.components.status.bar.StatusBar.e159fc1fd7', 'Reset now')}
         </DropdownMenuItem>
       ) : null}
-      {weekCount > 0 ? (
+      {weekCount > 0 || recovery?.pendingTypes.includes('WEEK') ? (
         <DropdownMenuItem
-          disabled={isRedeeming || !scope || zcode.status !== 'ok'}
+          disabled={isRedeeming || !context.ready}
           onSelect={(event) => {
             event.preventDefault()
             requestReset('WEEK')
           }}
         >
           {isRedeeming ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : null}
-          {t('auto.components.status.bar.StatusBar.zcode.useWeekCard', 'Use weekly reset')}
+          {recovery?.pendingTypes.includes('WEEK')
+            ? `${t('statusBar.attention.retry', 'Retry')} — ${t('auto.components.status.bar.StatusBar.zcode.useWeekCard', 'Use weekly reset')}`
+            : t('auto.components.status.bar.StatusBar.zcode.useWeekCard', 'Use weekly reset')}
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuSeparator />
