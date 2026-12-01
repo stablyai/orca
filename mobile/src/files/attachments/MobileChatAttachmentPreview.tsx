@@ -7,10 +7,12 @@ import {
 } from './mobile-chat-attachment-read'
 import { useMemo, useState, useEffect, useCallback } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import { ChevronLeft } from 'lucide-react-native'
+import { NavBar } from '../../components/nav-bar/NavBar'
+import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { AttachmentTextScrollView } from './AttachmentTextScrollView'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
-import { useSessionListLongPressProps } from '../../navigation/session-list-long-press-props'
 import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
 import { createAttachmentTextPreviewHook } from '../../../../src/shared/attachment-text/use-attachment-text-preview'
 import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
@@ -31,7 +33,6 @@ const useAttachmentTextPreview = createAttachmentTextPreviewHook({
 export function MobileChatAttachmentPreview({ params }: { params: MobileFilePreviewRouteParams }) {
   const styles = useThemedStyles(chatAttachmentPreviewStylesSheet)
   const t = useMobileTranslation()
-  const sessionListLongPress = useSessionListLongPressProps()
   const locale = intlLocaleFor(useMobileUiLocale())
   const { client, state } = useWorkspaceClient(params.hostId)
   const router = useWorkspaceRouteHandoff()
@@ -75,18 +76,12 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
     }
   }
 
-  const action = (
-    label: string,
-    disabled: boolean,
-    onActivate: () => void,
-    toSessionList = false
-  ) => (
+  const action = (label: string, disabled: boolean, onActivate: () => void) => (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onActivate}
-      {...(toSessionList ? sessionListLongPress : {})}
       style={[styles.backButton, disabled && styles.saveButtonDisabled]}
     >
       <Text style={styles.meta}>{label}</Text>
@@ -94,33 +89,31 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
   )
   return (
     <SafeAreaView edges={['bottom']} style={styles.container}>
+      {/* The file preview's bar: back, then the attachment's name with its size under it. */}
       <SafeAreaView edges={['top']} style={styles.header}>
-        <View style={styles.topBar}>
-          {action(
-            t('common.back', 'Back'),
-            false,
-            () => {
-              source.dispose()
-              router.back()
-            },
-            true
+        <NavBar
+          leading={
+            <NavBarButton
+              icon={ChevronLeft}
+              accessibilityLabel={t('common.back', 'Back')}
+              onPress={() => {
+                source.dispose()
+                router.back()
+              }}
+            />
+          }
+          title={chatTextAttachmentName(
+            path,
+            t('chat.textAttachmentPreview.pastedText', 'Pasted text')
           )}
-          <View style={styles.titleBlock}>
-            <Text numberOfLines={1} style={styles.title}>
-              {chatTextAttachmentName(
-                path,
-                t('chat.textAttachmentPreview.pastedText', 'Pasted text')
-              )}
-            </Text>
-            <Text style={styles.meta}>
-              {source.size === null
-                ? t('chat.textAttachmentPreview.textAttachment', 'Text attachment')
-                : t('chat.textAttachmentPreview.byteSize', '{{size}} bytes', {
-                    size: source.size.toLocaleString(locale)
-                  })}
-            </Text>
-          </View>
-        </View>
+          subtitle={
+            source.size === null
+              ? t('chat.textAttachmentPreview.textAttachment', 'Text attachment')
+              : t('chat.textAttachmentPreview.byteSize', '{{size}} bytes', {
+                  size: source.size.toLocaleString(locale)
+                })
+          }
+        />
       </SafeAreaView>
       <View style={styles.topBar}>
         {action(t('common.copy', 'Copy'), busy || !smallCopy, () => void copy())}

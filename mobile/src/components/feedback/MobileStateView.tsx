@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { CircleAlert, SearchX, WifiOff, type LucideIcon } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -6,7 +6,12 @@ import { feedback, radii, spacing, type, typography, pressedStyle } from '../../
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { describeLoadError } from './load-error-description'
+import { useMotionState } from '../motion/page-motion'
+import { MotionView } from '../motion/css-transition'
+import { EASE_OUT } from '../motion/sheet-motion-values'
+import { MOTION_ROLES } from '../motion/motion-roles'
 
+const { contentSwap } = MOTION_ROLES
 // (44 - 32) / 2: the button's real touch target reaches 44 pt.
 const ACTION_TARGET_PADDING = 6
 
@@ -46,8 +51,26 @@ export function MobileStateView({
 }: MobileStateViewProps) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
+  // A wait shorter than the delay draws nothing, so a fast load doesn't flash a spinner.
+  const [waited, setWaited] = useState(false)
+  useEffect(() => {
+    if (!loading) {
+      setWaited(false)
+      return undefined
+    }
+    const timer = setTimeout(() => setWaited(true), contentSwap.spinnerDelayMs)
+    return () => clearTimeout(timer)
+  }, [loading])
+  const appear = useMotionState(
+    { opacity: loading && !waited ? 0 : 1 },
+    // Only the delayed entrance fades; a view that turns into a wait hides at once.
+    { duration: loading && waited ? contentSwap.spinnerFadeMs : 0, curve: EASE_OUT }
+  )
   return (
-    <View style={[styles.state, { paddingBottom: spacing.xl + bottomInset }]}>
+    <MotionView
+      ref={appear.ref}
+      style={[styles.state, { paddingBottom: spacing.xl + bottomInset }, appear.style]}
+    >
       {loading ? (
         <ActivityIndicator size="small" color={colors.textSecondary} />
       ) : Icon ? (
@@ -67,7 +90,7 @@ export function MobileStateView({
         <MobileStateButton label={action.label} onPress={action.onPress} />
       ) : null}
       {children ? <View style={styles.children}>{children}</View> : null}
-    </View>
+    </MotionView>
   )
 }
 

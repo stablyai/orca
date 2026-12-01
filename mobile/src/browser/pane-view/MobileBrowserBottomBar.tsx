@@ -277,7 +277,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.borderSubtle,
-    backgroundColor: colors.bgPanel
+    backgroundColor: colors.chatCanvas
   },
   row: {
     flexDirection: 'row',

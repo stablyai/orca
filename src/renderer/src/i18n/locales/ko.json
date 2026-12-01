@@ -4962,7 +4962,9 @@
           "TabGroupPanel": {
             "814fb04c43": "편집기 로드 중...",
             "9acaf92093": "창 작업",
-            "closePaneColumn": "분할 창 닫기"
+            "closePaneColumn": "분할 창 닫기",
+            "addCommand": "명령 추가…",
+            "addCommandOnHost": "{{value0}}에 명령 추가…"
           },
           "AiVaultSessionDropLayer": {
             "dropOntoTerminalPane": "이 세션을 재개하려면 터미널 창에 놓으세요.",
@@ -5087,17 +5089,9 @@
           "TabBarQuickCommandsButton": {
             "a2c7a33831": "명령",
             "20bbd75896": "명령 없음",
-            "b82e237a4b": "빠른 명령 더 보기",
-            "85482c57bc": "빠른 명령 실행",
-            "b775303755": "빠른 명령 실행: {{value0}}",
             "196593b6a9": "{{value0}} 제거",
             "15529ede69": "{{value0}} 편집",
-            "1d411fb6a5": "이 저장소에 대한 빠른 명령 저장",
-            "8f1e971966": "빠른 명령 추가",
             "3220e2da27": "이 빠른 명령은 저장된 목록에서 제거됩니다.",
-            "37e1bb90ce": "실행: {{value0}}",
-            "77ac113df0": "{{value0}} 시작: {{value1}}",
-            "7b1c9d6ae1": "실행",
             "be8f0ff166": "삭제",
             "f3a8c2d1e7": "빠른 명령 검색...",
             "b4e7f9a2c1": "일치하는 명령 없음",
@@ -5165,10 +5159,6 @@
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "읽지 않은 에이전트 완료"
-          },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "명령",
-            "b856c833ae": "{{value0}}에 대한 명령"
           },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "호스트를 사용할 수 없음",
@@ -29640,7 +29630,7 @@
       "newBot": "새 봇",
       "startFromScratch": "처음부터 시작",
       "emptyCardTitle": "나의 AI 팀원",
-      "emptyTemplates": "템플릿",
+      "emptySkip": "건너뛰기",
       "expand": "봇 확장",
       "collapse": "봇 축소",
       "summary": "{{action}}, 봇 {{total}}개, 확인 필요 {{attention}}개, 읽지 않음 {{unread}}개, 작업 중 {{working}}개",

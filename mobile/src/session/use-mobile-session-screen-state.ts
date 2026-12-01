@@ -3,8 +3,6 @@ import type { ToastContent } from '../components/feedback/toast-content'
 import { useState, useRef, useMemo } from 'react'
 import { useTerminalSplitLayout } from '../terminal/session/pane-layout/use-terminal-split-layout'
 import { createLiveInputCapture } from '../terminal/session/input-controls/live-input-capture'
-import { Animated } from 'react-native'
-import type { MobileAnimatedValue } from '../platform/animated-handles'
 import { DEFAULT_LINK_OPEN_MODE, type MobileLinkOpenMode } from '../storage/preferences'
 import type { TerminalKeyboardAvoidanceMetrics } from '../terminal/webview/terminal-webview-contract'
 import {
@@ -107,9 +105,7 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
   const [dictationMode, setDictationMode] = useState<string | undefined>('toggle')
   const [dictationEnabled, setDictationEnabled] = useState(true)
   const [toast, setToast] = useState<ToastContent | null>(null)
-  const toastOpacityRef = useRef<MobileAnimatedValue>(new Animated.Value(0))
   const toastHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const toastSeqRef = useRef(0)
   return {
     ...terminalSplitLayout,
     terminals,
@@ -211,9 +207,7 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     setDictationEnabled,
     toast,
     setToast,
-    toastOpacityRef,
-    toastHideTimerRef,
-    toastSeqRef
+    toastHideTimerRef
   }
 }
 

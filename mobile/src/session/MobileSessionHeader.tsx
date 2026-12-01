@@ -60,7 +60,6 @@ export function MobileSessionHeader({
     terminalResume,
     connState,
     statusDot,
-    nativeChatController,
     activeSessionTabId,
     openSessionTabActionSheetAfterKeyboardDismiss
   } = controller
@@ -162,9 +161,8 @@ export function MobileSessionHeader({
         <View ref={keepsKeyboard}>
           <SafeAreaView
             style={[
+              // Every tab is one ground from the top: the header sits on the canvas, with no line under it.
               styles.sessionChrome,
-              // A chat is one ground from the top: its header sits on the canvas, with no line under it.
-              nativeChatController.showNativeChat && styles.sessionChromeOnChat,
               topChrome.space && {
                 paddingLeft: topChrome.space.left,
                 paddingRight: topChrome.space.right,
@@ -189,7 +187,7 @@ export function MobileSessionHeader({
 }
 
 const barStyles = StyleSheet.create({
-  // The session chrome already draws the background and the line under the bar.
+  // The session chrome already draws the background.
   inChrome: {
     backgroundColor: 'transparent',
     borderBottomWidth: 0
