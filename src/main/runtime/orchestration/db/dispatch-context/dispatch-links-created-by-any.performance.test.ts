@@ -8,6 +8,10 @@ import {
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { OrchestrationDb } from '../orchestration-db'
 import { DISPATCH_LINKS_CREATED_BY_ANY_SQL } from './dispatch-context-store'
+import {
+  DISPATCH_LINKS_CREATED_BY_PANES_SQL,
+  DISPATCH_LINKS_CREATED_BY_SESSIONS_SQL
+} from './dispatch-links-by-id'
 
 describe('listDispatchLinksCreatedByAny performance contract', () => {
   const dbs: OrchestrationDb[] = []
@@ -60,13 +64,21 @@ describe('listDispatchLinksCreatedByAny performance contract', () => {
       )
       .run(remoteBothId, run.id, remoteTask.id, session1, 'tab-1:leaf-1')
 
-    const plan = db.db
-      .prepare(`EXPLAIN QUERY PLAN ${DISPATCH_LINKS_CREATED_BY_ANY_SQL}`)
-      .all(JSON.stringify([session1]), JSON.stringify(['tab-1:leaf-1']))
-      .map((row) => String(row.detail ?? ''))
-
-    expect(plan.some((line) => line.includes('USE TEMP B-TREE'))).toBe(false)
-    expect(plan.some((line) => line.includes('MERGE (UNION)'))).toBe(false)
+    for (const [sql, params] of [
+      [
+        DISPATCH_LINKS_CREATED_BY_ANY_SQL,
+        [JSON.stringify([session1]), JSON.stringify(['tab-1:leaf-1'])]
+      ],
+      [DISPATCH_LINKS_CREATED_BY_SESSIONS_SQL, [JSON.stringify([session1])]],
+      [DISPATCH_LINKS_CREATED_BY_PANES_SQL, [JSON.stringify(['tab-1:leaf-1'])]]
+    ] as const) {
+      const plan = db.db
+        .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+        .all(...params)
+        .map((row) => String(row.detail ?? ''))
+      expect(plan.some((line) => line.includes('USE TEMP B-TREE'))).toBe(false)
+      expect(plan.some((line) => line.includes('MERGE (UNION)'))).toBe(false)
+    }
 
     // Correctness control: returns each matching dispatch once (local + remote) and short-circuits empty inputs.
     const links = db.listDispatchLinksCreatedByAny({
@@ -76,6 +88,12 @@ describe('listDispatchLinksCreatedByAny performance contract', () => {
     expect(links.map((link) => link.id).sort()).toEqual(
       [bothId, paneOnlyId, remoteBothId, sessionOnlyId].sort()
     )
+    expect(
+      db
+        .listDispatchLinksCreatedByAny({ orcaSessionIds: [session1], paneKeys: [] })
+        .map((link) => link.id)
+        .sort()
+    ).toEqual([bothId, remoteBothId, sessionOnlyId].sort())
     expect(
       db
         .listDispatchLinksCreatedByAny({ orcaSessionIds: [], paneKeys: ['tab-1:leaf-1'] })

@@ -1,6 +1,10 @@
 import { rendererStatusGraphAccepted } from '../agent-status/renderer-status-publication'
 import { syncedPaneTitleFields } from '@/store/terminals/tabs/presentation/renderer-owned-pane-title'
-import { getEagerPtyBufferHandle } from '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
+import {
+  getEagerPtyBufferHandle,
+  getEagerPtyBufferIds,
+  hasEagerPtyBuffers
+} from '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
 import { warnTerminalLifecycleAnomaly } from '@/components/terminal-pane/layout/reconciliation/terminal-lifecycle-diagnostics'
 import {
   collectParkedTerminalWatcherPtyIds,
@@ -30,6 +34,7 @@ import {
   mobilePublicationEpoch,
   NO_TRANSPORT_GRACE_MS
 } from './graph-state'
+import { collectLiveUnmountedTerminalTabs } from './parked-terminal-tab-candidates'
 import {
   findRegisteredTerminalTab,
   getMountedTerminalTabRegisteredAt,
@@ -163,11 +168,14 @@ export async function syncRuntimeGraph(): Promise<void> {
 
   // Unmounted automation/parked tabs publish saved leaves only with live eager-buffer/watcher proof.
   const parkedWatcherPtyIds = collectParkedTerminalWatcherPtyIds()
-  for (const [worktreeId, tabs] of Object.entries(state.tabsByWorktree)) {
-    for (const tab of tabs) {
-      if (ambiguousTerminalTabIds.has(tab.id)) {
-        continue
-      }
+  if (parkedWatcherPtyIds.size > 0 || hasEagerPtyBuffers()) {
+    const candidateTabs = collectLiveUnmountedTerminalTabs(
+      state,
+      parkedWatcherPtyIds,
+      getEagerPtyBufferIds(),
+      ambiguousTerminalTabIds
+    )
+    for (const { worktreeId, tab } of candidateTabs) {
       const layout = state.terminalLayoutsByTabId[tab.id]
       if (
         findRegisteredTerminalTab(tab.id, worktreeId) !== null ||

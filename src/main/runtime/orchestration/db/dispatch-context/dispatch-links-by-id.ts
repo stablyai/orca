@@ -105,6 +105,20 @@ const DISPATCH_LINKS_BY_IDS_SQL = `
   SELECT ${REMOTE_DISPATCH_LINK_COLUMNS} FROM remote_dispatches rd ${REMOTE_DISPATCH_LINK_JOINS}
   WHERE rd.dispatch_id IN (SELECT value FROM json_each(?1))`
 
+export const DISPATCH_LINKS_CREATED_BY_SESSIONS_SQL = `
+  SELECT ${DISPATCH_LINK_COLUMNS} FROM dispatch_contexts d ${DISPATCH_LINK_JOINS}
+  WHERE d.creator_orca_session_id IN (SELECT value FROM json_each(?1))
+  UNION ALL
+  SELECT ${REMOTE_DISPATCH_LINK_COLUMNS} FROM remote_dispatches rd ${REMOTE_DISPATCH_LINK_JOINS}
+  WHERE rd.creator_orca_session_id IN (SELECT value FROM json_each(?1))`
+
+export const DISPATCH_LINKS_CREATED_BY_PANES_SQL = `
+  SELECT ${DISPATCH_LINK_COLUMNS} FROM dispatch_contexts d ${DISPATCH_LINK_JOINS}
+  WHERE d.creator_pane_key IN (SELECT value FROM json_each(?1))
+  UNION ALL
+  SELECT ${REMOTE_DISPATCH_LINK_COLUMNS} FROM remote_dispatches rd ${REMOTE_DISPATCH_LINK_JOINS}
+  WHERE rd.creator_pane_key IN (SELECT value FROM json_each(?1))`
+
 /** These Dispatches, as `listDispatchLinksCreatedByAny` reads them; an unknown id is left out. */
 export function listDispatchLinksByIds(
   this: OrchestrationDb,
