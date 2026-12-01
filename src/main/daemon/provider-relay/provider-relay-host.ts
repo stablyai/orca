@@ -266,10 +266,11 @@ export class ProviderRelayHost {
   /** `named`: those relays alone (skipping gone ones), so a few chats' check costs a few rows;
    *  else `chatKeys`: only those chats' relays (an app from before either filter sends none). */
   list(named?: readonly string[], chatKeys?: unknown): ProviderRelayListResult {
+    const kept = this.toolRelayFront?.kept
     return {
       relays: this.byChat.listed(this.relays, named, chatKeys).map((relay) =>
         // Its tools answer only through this start's front, which an older app can't serve.
-        this.toolRelayFront?.kept.holds(relay.relayId)
+        kept?.holds(relay.relayId)
           ? { ...relay.info(), toolGrants: true, requires: [TOOL_RELAY_FRONT_REQUIREMENT] }
           : relay.info()
       )
