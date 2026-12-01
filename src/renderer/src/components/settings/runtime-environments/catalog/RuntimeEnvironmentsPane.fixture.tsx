@@ -3,6 +3,8 @@ import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/rem
 import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '@/store/index'
@@ -15,11 +17,11 @@ import { RuntimeEnvironmentsPane } from './RuntimeEnvironmentsPane'
 // Stateful harness for interaction checks: the real pane, its dialogs and the update dialog,
 // with window.api stubbed and every call recorded on window.__runtimeServersLog.
 
-type FixtureWindow = Window & { __runtimeServersLog?: string[]; __ORCA_WEB_CLIENT__?: boolean }
+let runtimeServersLog: string[] = []
 
 function log(entry: string): void {
-  const target = window as FixtureWindow
-  target.__runtimeServersLog = [...(target.__runtimeServersLog ?? []), entry]
+  runtimeServersLog = [...runtimeServersLog, entry]
+  Reflect.set(window, '__runtimeServersLog', runtimeServersLog)
 }
 
 function environment(id: string, address: string): PublicKnownRuntimeEnvironment {
@@ -35,7 +37,7 @@ function environment(id: string, address: string): PublicKnownRuntimeEnvironment
   }
 }
 
-const servers = [
+const servers: PublicKnownRuntimeEnvironment[] = [
   { ...environment('dev-box', 'ws://192.0.2.12:6768'), connectionDependency: 'ssh-tunnel' },
   environment('gpu-runner', 'ws://192.0.2.13:6768'),
   environment('home-desktop', 'ws://192.0.2.14:6768')
@@ -65,13 +67,18 @@ function update(
   }
 }
 
-function okStatus(selector: string): unknown {
+function okStatus(selector: string): RuntimeRpcResponse<RuntimeStatus> {
   return {
     id: 'fixture',
     _meta: { runtimeId: selector },
     ok: true,
     result: {
       runtimeId: selector,
+      rendererGraphEpoch: 1,
+      graphStatus: 'ready',
+      authoritativeWindowId: null,
+      liveTabCount: 0,
+      liveLeafCount: 0,
       appVersion: '1.8.0',
       machineName: selector,
       hostPlatform: 'linux',
@@ -104,38 +111,45 @@ function installApi(
   listSettles: boolean,
   web: boolean
 ): () => void {
-  const target = window as FixtureWindow
-  const previousWeb = target.__ORCA_WEB_CLIENT__
+  const previousWeb = Object.getOwnPropertyDescriptor(window, '__ORCA_WEB_CLIENT__')
   const previousApi = window.api
-  target.__runtimeServersLog = []
-  target.__ORCA_WEB_CLIENT__ = web
-  // The fixture bridge wraps every object read. The managed catalog depends on a stable API object.
-  window.api = Object.assign(Object.create(previousApi) as typeof window.api, {
-    runtimeEnvironments: {
-      ...previousApi.runtimeEnvironments,
-      list: () => (listSettles ? Promise.resolve(saved) : new Promise<never>(() => {})),
-      getStatus: async ({ selector }: { selector: string }) => {
-        if (unreachable.has(selector)) {
-          throw new Error('connect ECONNREFUSED')
-        }
-        return okStatus(selector)
-      },
-      connect: async ({ selector }: { selector: string }) => {
-        log(`connect:${selector}`)
-        unreachable.delete(selector)
-        return okStatus(selector)
-      },
-      managedOrcad: { listPendingMigrations: async () => [] }
+  runtimeServersLog = []
+  Reflect.set(window, '__runtimeServersLog', runtimeServersLog)
+  Reflect.set(window, '__ORCA_WEB_CLIENT__', web)
+  const baseManagedOrcad = previousApi.runtimeEnvironments.managedOrcad
+  const runtimeEnvironments: typeof window.api.runtimeEnvironments = {
+    ...previousApi.runtimeEnvironments,
+    list: () => (listSettles ? Promise.resolve(saved) : new Promise<never>(() => {})),
+    getStatus: async ({ selector }) => {
+      if (unreachable.has(selector)) {
+        throw new Error('connect ECONNREFUSED')
+      }
+      return okStatus(selector)
     },
-    mobile: {
-      ...previousApi.mobile,
-      onDevicesChanged: () => () => {},
-      listRuntimeAccessGrants: async () => ({ grants: [] })
-    }
-  })
+    connect: async ({ selector }) => {
+      log(`connect:${selector}`)
+      unreachable.delete(selector)
+      return okStatus(selector)
+    },
+    managedOrcad: baseManagedOrcad
+      ? { ...baseManagedOrcad, listPendingMigrations: async () => [] }
+      : undefined
+  }
+  const mobile: typeof window.api.mobile = {
+    ...previousApi.mobile,
+    onDevicesChanged: () => () => {},
+    listRuntimeAccessGrants: async () => ({ grants: [] })
+  }
+  // The fixture bridge wraps every object read. The managed catalog depends on a stable API object.
+  const nextApi: typeof window.api = Object.create(previousApi)
+  window.api = Object.assign(nextApi, { runtimeEnvironments, mobile })
   return () => {
     window.api = previousApi
-    target.__ORCA_WEB_CLIENT__ = previousWeb
+    if (previousWeb) {
+      Object.defineProperty(window, '__ORCA_WEB_CLIENT__', previousWeb)
+    } else {
+      Reflect.deleteProperty(window, '__ORCA_WEB_CLIENT__')
+    }
   }
 }
 
@@ -150,7 +164,11 @@ function Harness({
 }): React.JSX.Element {
   const [activeId, setActiveId] = useState<string | null>(initialActiveId)
   useEffect(() => restoreApi, [restoreApi])
-  const settings = { activeRuntimeEnvironmentId: activeId } as GlobalSettings
+  const settings: GlobalSettings = {
+    ...getDefaultSettings('/tmp'),
+    machineName: 'work-laptop',
+    activeRuntimeEnvironmentId: activeId
+  }
   return (
     <RuntimeServersPageProvider>
       <SettingsSection
