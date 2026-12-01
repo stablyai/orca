@@ -17,7 +17,10 @@ import type {
   StructuredPointerDeliveryDependencies
 } from './structured-mailbox-pointer-host-contract'
 import { structuredMailCardBody } from '../structured-mail/structured-mail-batch'
-import { takeSplitSource, type StructuredMailAdmissionCache } from './structured-mail-card-resend'
+import {
+  takeSplitSource,
+  type StructuredMailAdmissionCache
+} from './structured-mail-admission-cache'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
@@ -337,5 +340,3 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
   }
   return 'next'
 }
-
-export { resendStructuredMailCards } from './structured-mail-card-resend'
