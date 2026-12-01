@@ -98,6 +98,15 @@ export async function readVerifiedDirectoryStep(
   }
 }
 
+function shortNameFirstChar(basename: string): string {
+  const stripped = basename.replace(/^[\s.]+/, '')
+  return (stripped[0] ?? '').toLowerCase()
+}
+
+function shortLeafParentKey(parentFold: string, basename: string): string {
+  return `${parentFold}|${shortNameFirstChar(basename)}`
+}
+
 export function recordPinnedIdentity(
   pins: PinnedDirectoryIdentities,
   step: VerifiedDirectoryStep
@@ -122,16 +131,14 @@ export function recordPinnedIdentity(
     existingCanonical === undefined || existingCanonical === step.identity ? step.identity : null
   bucket.set(canonical, nextCanonical)
 
-  if (
-    process.platform === 'win32' &&
-    SHORT_NAME_BASENAME_PATTERN.test(getPathOps(key).basename(key))
-  ) {
+  const baseName = getPathOps(key).basename(key)
+  if (process.platform === 'win32' && SHORT_NAME_BASENAME_PATTERN.test(baseName)) {
     const parentCanonical = getPathOps(canonical).dirname(canonical)
-    const parentFold = foldCanonicalPath(parentCanonical)
-    let shortBucket = pins.shortLeafByParentFold.get(parentFold)
+    const shortKey = shortLeafParentKey(foldCanonicalPath(parentCanonical), baseName)
+    let shortBucket = pins.shortLeafByParentFold.get(shortKey)
     if (!shortBucket) {
       shortBucket = new Map()
-      pins.shortLeafByParentFold.set(parentFold, shortBucket)
+      pins.shortLeafByParentFold.set(shortKey, shortBucket)
     }
     shortBucket.set(key, next)
   }
@@ -176,31 +183,32 @@ export function applyPinnedIdentities(
   return pinned
 }
 
-async function hasConflictingCanonicalPin(
-  canonicalPath: string,
+async function hasConflictingCanonicalAlias(
+  normalizedCanonical: string,
   identity: string,
   pins: PinnedDirectoryIdentities
 ): Promise<boolean> {
-  const normalizedCanonical = normalizeSweepPath(canonicalPath)
   const bucket = pins.byCanonicalFold.get(foldCanonicalPath(normalizedCanonical))
-  if (bucket) {
-    // Exact canonical hit is O(1) and avoids scanning distinct case-sensitive siblings or sibling short-name pins.
-    const exactCanonical = bucket.get(normalizedCanonical)
-    if (exactCanonical !== undefined) {
-      return exactCanonical === null || (Boolean(exactCanonical) && identity !== exactCanonical)
-    }
-    for (const [pinnedCanonical, pinnedIdentity] of bucket) {
-      const aliasCurrent = await readRealDirectoryIdentity(pinnedCanonical)
-      if (aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)) {
-        return true
+  if (bucket && bucket.size === 1) {
+    // On case-insensitive volumes, at most one on-disk spelling exists per folded key (multi-pin alias conflicts are already in revokedIdentities).
+    const firstEntry = bucket.entries().next().value
+    if (firstEntry) {
+      const [pinnedCanonical, pinnedIdentity] = firstEntry
+      if (pinnedCanonical !== normalizedCanonical) {
+        const aliasCurrent = await readRealDirectoryIdentity(pinnedCanonical)
+        if (aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)) {
+          return true
+        }
       }
     }
   }
   if (pins.shortLeafByParentFold.size > 0) {
-    const parentFold = foldCanonicalPath(
-      getPathOps(normalizedCanonical).dirname(normalizedCanonical)
+    const pathOps = getPathOps(normalizedCanonical)
+    const shortKey = shortLeafParentKey(
+      foldCanonicalPath(pathOps.dirname(normalizedCanonical)),
+      pathOps.basename(normalizedCanonical)
     )
-    const shortLeaves = pins.shortLeafByParentFold.get(parentFold)
+    const shortLeaves = pins.shortLeafByParentFold.get(shortKey)
     if (shortLeaves) {
       for (const [pinnedShortPath, pinnedIdentity] of shortLeaves) {
         const aliasCurrent = await readRealDirectoryIdentity(pinnedShortPath)
@@ -222,6 +230,7 @@ export async function verifyDirectoryChain(
     return null
   }
   const bound: VerifiedDirectoryStep[] = []
+  const unpinnedCanonicalChecks: { normalizedCanonical: string; identity: string }[] = []
   for (const step of steps) {
     const current = await readVerifiedDirectoryStep(step.path)
     if (!current) {
@@ -239,11 +248,17 @@ export async function verifyDirectoryChain(
       if (identity && pins.revokedIdentities.has(identity)) {
         return null
       }
-      if (
-        current.canonicalPath &&
-        (await hasConflictingCanonicalPin(current.canonicalPath, identity, pins))
-      ) {
-        return null
+      if (current.canonicalPath) {
+        const normalizedCanonical = normalizeSweepPath(current.canonicalPath)
+        const bucket = pins.byCanonicalFold.get(foldCanonicalPath(normalizedCanonical))
+        const exactCanonical = bucket?.get(normalizedCanonical)
+        if (exactCanonical !== undefined) {
+          if (exactCanonical === null || (exactCanonical && identity !== exactCanonical)) {
+            return null
+          }
+        } else {
+          unpinnedCanonicalChecks.push({ normalizedCanonical, identity })
+        }
       }
     }
     bound.push({
@@ -251,6 +266,14 @@ export async function verifyDirectoryChain(
       ...(identity ? { identity } : {}),
       ...(current.canonicalPath ? { canonicalPath: current.canonicalPath } : {})
     })
+  }
+  // Defer alias fallback probes until every step in the chain exists, avoiding extra stats when `.orca-worktree-trash` is absent.
+  if (pins && unpinnedCanonicalChecks.length > 0) {
+    for (const { normalizedCanonical, identity } of unpinnedCanonicalChecks) {
+      if (await hasConflictingCanonicalAlias(normalizedCanonical, identity, pins)) {
+        return null
+      }
+    }
   }
   return bound
 }
