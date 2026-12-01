@@ -100,9 +100,13 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
           if (scan.ok) {
             return { kind: 'rows', worktrees: scan.worktrees }
           }
+          // Publish Git's own error, as a desktop-started flight does; joined readers classify it.
           return scan.trueEmpty
             ? { kind: 'true-empty' }
-            : { kind: 'failed', error: new Error(`worktree list failed for ${repo.path}`) }
+            : {
+                kind: 'failed',
+                error: scan.error ?? new Error(`worktree list failed for ${repo.path}`)
+              }
         },
         ...(store
           ? worktreeCatalogHygienePlan(store as unknown as Store, repo, gitOptions, claimsHygiene)

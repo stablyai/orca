@@ -117,8 +117,9 @@ export abstract class OrcaRuntimeWithBindPtyIncarnationHandle extends OrcaRuntim
     return {
       issueLeafHandle: (leaf) => this.issueHandle(leaf),
       issuePtyHandle: (pty) => this.issuePtyHandle(pty),
+      // Lazy: runtime-service-state initializes agentProjections before this subclass initializes terminalIdentity.
       ...readIssuedTerminalHandlesFromIdentity(
-        this.terminalIdentity,
+        () => this.terminalIdentity,
         (tabId, leafId) => this.getLeafKey(tabId, leafId),
         () => this.runtimeId,
         ORCA_LAYOUT_OWNER_IS_MAIN ? () => startedMainTerminalSurfaces(this)?.surfaces() : undefined

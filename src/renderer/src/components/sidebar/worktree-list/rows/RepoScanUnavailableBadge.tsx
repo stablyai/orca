@@ -1,7 +1,9 @@
 import React from 'react'
-import { TriangleAlert } from 'lucide-react'
+import { ChevronDown, ChevronUp, Copy, TriangleAlert } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
+import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -22,28 +24,40 @@ export function RepoScanUnavailableBadge({
   const t = useTranslate()
   const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
   const [pending, setPending] = React.useState(false)
+  const [open, setOpen] = React.useState(false)
+  const [detailsOpen, setDetailsOpen] = React.useState(false)
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
+  const cardRef = React.useRef<HTMLDivElement>(null)
+  // Set while focus returns to the icon, so that focus does not reopen the card it just left.
+  const returningFocusRef = React.useRef(false)
+  const escapingRef = React.useRef(false)
+  const detailsId = React.useId()
   const title = t(
     'auto.components.sidebar.RepoScanUnavailableIndicator.title',
     'Worktree scan failed for {{value0}}',
     { value0: repo.displayName }
   )
   const retryLabel = t('auto.components.sidebar.RepoScanUnavailableIndicator.retry', 'Retry scan')
+  const cardTitle = t(
+    'auto.components.sidebar.RepoScanUnavailableIndicator.cardTitle',
+    "Couldn't scan worktrees"
+  )
   const { executionHostId, isLocalMac, kind: failureKind, reason } = failure
-  const failureMessageByKind: Partial<Record<WorktreeScanFailureKind, string>> = {
+  const causeByKind: Partial<Record<WorktreeScanFailureKind, string>> = {
     'xcode-license': t(
-      'auto.components.sidebar.RepoScanUnavailableIndicator.xcodeLicense',
-      'Apple developer tools require license acceptance before Git can run.'
+      'auto.components.sidebar.RepoScanUnavailableIndicator.xcodeLicenseCause',
+      'Accept the Xcode license to run Git.'
     ),
     'developer-tools': t(
-      'auto.components.sidebar.RepoScanUnavailableIndicator.developerTools',
-      'Apple command-line developer tools are missing or unavailable.'
+      'auto.components.sidebar.RepoScanUnavailableIndicator.developerToolsCause',
+      'Apple developer tools are missing.'
     ),
     'architecture-mismatch': t(
-      'auto.components.sidebar.RepoScanUnavailableIndicator.architectureMismatch',
-      'A Git-related executable could not run because its CPU architecture is incompatible with this execution host. Install Git and related tools for the host architecture.'
+      'auto.components.sidebar.RepoScanUnavailableIndicator.architectureMismatchCause',
+      "Git doesn't match this host's CPU."
     )
   }
-  const failureMessage = failureMessageByKind[failureKind] ?? reason
+  const cause = causeByKind[failureKind]
   const diagnosticText = [
     `Repository: ${repo.displayName}`,
     ...(isLocalMac
@@ -51,11 +65,62 @@ export function RepoScanUnavailableBadge({
       : [`Execution host: ${executionHostId}`]),
     `Failure: ${reason}`
   ].join('\n')
+
+  const retry = (): void => {
+    if (pending) {
+      return
+    }
+    setPending(true)
+    void fetchWorktrees(repo.id, { executionHostId }).finally(() => setPending(false))
+  }
+
+  const returnFocusToTrigger = (): void => {
+    returningFocusRef.current = true
+    triggerRef.current?.focus()
+    returningFocusRef.current = false
+  }
+
+  const focusIsInCard = (): boolean => !!cardRef.current?.contains(document.activeElement)
+
+  const handleOpenChange = (next: boolean): void => {
+    const escaping = escapingRef.current
+    escapingRef.current = false
+    if (!next && focusIsInCard()) {
+      // Why: a pointer drifting off the card must not pull it from under keyboard focus; Escape still closes.
+      if (isKeyboardOrVirtualFocus() && !escaping) {
+        return
+      }
+      // A card closing under focus would drop focus to the page; keep it on the icon.
+      returnFocusToTrigger()
+    }
+    setOpen(next)
+  }
+
+  const handleCardKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    // Why: the card is portaled, so React would bubble its keys to the header's collapse toggle.
+    event.stopPropagation()
+    if (event.key !== 'Tab') {
+      return
+    }
+    const controls = [...(cardRef.current?.querySelectorAll<HTMLElement>('button') ?? [])]
+    if (controls.length === 0) {
+      return
+    }
+    if (event.shiftKey && event.target === controls[0]) {
+      event.preventDefault()
+      returnFocusToTrigger()
+    } else if (!event.shiftKey && event.target === controls.at(-1)) {
+      // Tab continues from the icon to whatever follows it in the sidebar, and the card closes.
+      returnFocusToTrigger()
+    }
+  }
+
   return (
     <TooltipProvider disableHoverableContent={false}>
-      <Tooltip>
+      <Tooltip open={open} onOpenChange={handleOpenChange}>
         <TooltipTrigger asChild>
           <button
+            ref={triggerRef}
             type="button"
             data-repo-header-action=""
             className={cn(
@@ -64,46 +129,122 @@ export function RepoScanUnavailableBadge({
             )}
             aria-label={`${title}. ${retryLabel}`}
             aria-busy={pending}
-            disabled={pending}
-            onKeyDown={stopRepoHeaderKeyboardToggle}
+            // Why not disabled: focus returns here from the card, and a disabled button cannot take it.
+            aria-disabled={pending}
+            onKeyDown={(event) => {
+              stopRepoHeaderKeyboardToggle(event)
+              if (open && event.key === 'Tab' && !event.shiftKey) {
+                const first = cardRef.current?.querySelector<HTMLElement>('button')
+                if (first) {
+                  event.preventDefault()
+                  first.focus()
+                }
+              }
+            }}
+            onFocus={(event) => {
+              if (returningFocusRef.current) {
+                event.preventDefault()
+              }
+            }}
+            onBlur={(event) => {
+              // Why: moving focus into the card must not close it.
+              if (
+                event.relatedTarget instanceof Node &&
+                cardRef.current?.contains(event.relatedTarget)
+              ) {
+                event.preventDefault()
+              }
+            }}
             onPointerDown={handleRepoHeaderActionPointerDown}
             onClick={(event) => {
               event.preventDefault()
               event.stopPropagation()
-              setPending(true)
-              void fetchWorktrees(repo.id, {
-                executionHostId
-              }).finally(() => setPending(false))
+              retry()
             }}
           >
             <TriangleAlert className="size-3.5" aria-hidden="true" />
           </button>
         </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={6} className="pointer-events-auto max-w-72">
-          <div className="space-y-1">
-            <div className="font-medium">{title}</div>
-            <div className="break-words text-muted-foreground">{failureMessage}</div>
-            <div className="text-muted-foreground">
-              {t(
-                'auto.components.sidebar.RepoScanUnavailableIndicator.retained',
-                'Existing worktrees are kept until a scan succeeds. Click the warning icon to retry.'
-              )}
-            </div>
-            <div className="flex items-center justify-start gap-3 border-t border-border/60 pt-1">
-              <button
-                type="button"
-                className="text-xs underline"
+        <TooltipContent
+          ref={cardRef}
+          // Why notice-card: the sidebar is itself a lifted surface, so the card steps up from it as toasts do.
+          variant="notice-card"
+          side="bottom"
+          sideOffset={8}
+          collisionPadding={8}
+          aria-label={cause ? `${cardTitle}. ${cause}` : cardTitle}
+          data-repo-scan-failure-card=""
+          onKeyDown={handleCardKeyDown}
+          onEscapeKeyDown={() => {
+            escapingRef.current = true
+          }}
+          onBlur={(event) => {
+            const next = event.relatedTarget
+            if (
+              next instanceof Node &&
+              !cardRef.current?.contains(next) &&
+              !triggerRef.current?.contains(next)
+            ) {
+              setOpen(false)
+            }
+          }}
+          // Why: React bubbles portal events to the project header, whose handlers would collapse or drag it.
+          onPointerDown={stopHeaderEvent}
+          onMouseDown={stopHeaderEvent}
+          onClick={stopHeaderEvent}
+          onDoubleClick={stopHeaderEvent}
+          onContextMenu={stopHeaderEvent}
+          onWheel={stopHeaderEvent}
+        >
+          <div className="text-[13px] leading-[18px] font-medium">{cardTitle}</div>
+          {cause ? <div className="mt-0.5 truncate text-muted-foreground">{cause}</div> : null}
+          <div className="mt-2.5 flex items-center justify-end gap-1.5">
+            <Button
+              variant="ghost-muted"
+              size="xs"
+              className="mr-auto -ml-1.5"
+              aria-expanded={detailsOpen}
+              aria-controls={detailsOpen ? detailsId : undefined}
+              onClick={() => setDetailsOpen((value) => !value)}
+            >
+              {t('auto.components.sidebar.RepoScanUnavailableIndicator.details', 'Details')}
+              {detailsOpen ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+            </Button>
+            <Button
+              variant="outline"
+              size="xs"
+              aria-disabled={pending}
+              aria-busy={pending}
+              onClick={retry}
+            >
+              {t('auto.components.sidebar.RepoScanUnavailableIndicator.retryButton', 'Retry')}
+            </Button>
+          </div>
+          {detailsOpen ? (
+            <div id={detailsId} className="relative mt-2 rounded-md border border-border">
+              <div className="max-h-24 overflow-auto p-1.5 pr-6 font-mono text-[11px] leading-[15px] break-all text-muted-foreground scrollbar-sleek">
+                {reason}
+              </div>
+              <Button
+                variant="ghost-muted"
+                size="icon-xs"
+                className="absolute top-1 right-1 size-[18px]"
+                aria-label={t(
+                  'auto.components.sidebar.RepoScanUnavailableIndicator.copyDetails',
+                  'Copy details'
+                )}
                 onClick={() => void window.api.ui.writeClipboardText(diagnosticText)}
               >
-                {t(
-                  'auto.components.sidebar.RepoScanUnavailableIndicator.copyDiagnostics',
-                  'Copy diagnostics'
-                )}
-              </button>
+                <Copy aria-hidden="true" />
+              </Button>
             </div>
-          </div>
+          ) : null}
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>
   )
+}
+
+function stopHeaderEvent(event: React.SyntheticEvent): void {
+  event.stopPropagation()
 }

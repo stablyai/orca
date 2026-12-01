@@ -46,6 +46,42 @@ export class CodexAppServerTimeoutError extends Error {
   }
 }
 
+const JSON_RPC_METHOD_NOT_FOUND = -32601
+
+export function isCodexAppServerUnsupportedError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'CodexAppServerUnsupportedError'
+}
+
+// Only method-not-found responses prove absence rather than a transient failure.
+export function isCodexMethodNotFoundError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) {
+    return false
+  }
+  const { code, message } = error as { code?: unknown; message?: unknown }
+  return (
+    code === JSON_RPC_METHOD_NOT_FOUND ||
+    /method not found/i.test(typeof message === 'string' ? message : '')
+  )
+}
+
+export function toCodexAppServerResponseError(
+  method: string,
+  error: { code?: number; message?: string }
+): Error {
+  if (isCodexMethodNotFoundError(error)) {
+    return new CodexAppServerUnsupportedError(
+      `codex app-server does not support ${method}: ${error.message ?? 'method not found'}`
+    )
+  }
+  // Kept structured, so callers tell a refused request (e.g. an unknown method variant) from a failure.
+  return new CodexAppServerRequestError(
+    method,
+    typeof error.code === 'number' ? error.code : null,
+    `codex app-server ${method} failed: ${error.message ?? 'unknown error'}`,
+    error.message
+  )
+}
+
 /** This Codex has no such RPC: method-not-found, or serde's unknown-variant refusal. */
 export function isCodexMethodRefusal(error: unknown): boolean {
   return (

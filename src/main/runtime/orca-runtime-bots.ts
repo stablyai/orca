@@ -53,6 +53,7 @@ import type { BotWorkspacePlace } from '../../shared/bots/bot-spawned-agent-mute
 import { backfillInstalledBotBackgroundChats } from '../bots/bot-background-chat-backfill'
 import { runtimeBotItems } from '../bots/runtime-bot-items'
 import { botItemOfReport } from '../bots/bot-item-report-fact'
+import { botItemOwnerOfMail } from '../bots/bot-item-owner-admission'
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
 
 export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands {
@@ -219,6 +220,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
   })
 
   protected override structuredMailReportItem = botItemOfReport(this.botItems)
+
+  protected override structuredMailItemOwner = botItemOwnerOfMail(() => this.bots.list())
 
   abstract deleteAutomation(id: string): Promise<{ removed: boolean; id: string }>
   abstract updateAutomation(id: string, updates: { agentId: Bot['agent'] }): Promise<unknown>
