@@ -102,9 +102,16 @@ function drawnCircle(button: { props: { children?: unknown } }): {
 }
 
 function chevronsIn(circle: { props: { children?: unknown } }): { props: { size?: number } }[] {
-  return [circle.props.children].flat().filter((child): child is { type: unknown; props: { size?: number } } => {
-    return child != null && typeof child === 'object' && 'type' in child && hostNamed(child.type, 'ChevronLeft')
-  })
+  return [circle.props.children]
+    .flat()
+    .filter((child): child is { type: unknown; props: { size?: number } } => {
+      return (
+        child != null &&
+        typeof child === 'object' &&
+        'type' in child &&
+        hostNamed(child.type, 'ChevronLeft')
+      )
+    })
 }
 
 function backs(root: ReactTestRenderer) {
