@@ -122,7 +122,10 @@ export function recordPinnedIdentity(
     existingCanonical === undefined || existingCanonical === step.identity ? step.identity : null
   bucket.set(canonical, nextCanonical)
 
-  if (SHORT_NAME_BASENAME_PATTERN.test(getPathOps(key).basename(key))) {
+  if (
+    process.platform === 'win32' &&
+    SHORT_NAME_BASENAME_PATTERN.test(getPathOps(key).basename(key))
+  ) {
     const parentCanonical = getPathOps(canonical).dirname(canonical)
     const parentFold = foldCanonicalPath(parentCanonical)
     let shortBucket = pins.shortLeafByParentFold.get(parentFold)
@@ -181,18 +184,15 @@ async function hasConflictingCanonicalPin(
   const normalizedCanonical = normalizeSweepPath(canonicalPath)
   const bucket = pins.byCanonicalFold.get(foldCanonicalPath(normalizedCanonical))
   if (bucket) {
-    // Exact canonical hit is O(1) and avoids scanning distinct case-sensitive siblings in the same folded bucket.
+    // Exact canonical hit is O(1) and avoids scanning distinct case-sensitive siblings or sibling short-name pins.
     const exactCanonical = bucket.get(normalizedCanonical)
     if (exactCanonical !== undefined) {
-      if (exactCanonical === null || (exactCanonical && identity !== exactCanonical)) {
+      return exactCanonical === null || (Boolean(exactCanonical) && identity !== exactCanonical)
+    }
+    for (const [pinnedCanonical, pinnedIdentity] of bucket) {
+      const aliasCurrent = await readRealDirectoryIdentity(pinnedCanonical)
+      if (aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)) {
         return true
-      }
-    } else {
-      for (const [pinnedCanonical, pinnedIdentity] of bucket) {
-        const aliasCurrent = await readRealDirectoryIdentity(pinnedCanonical)
-        if (aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)) {
-          return true
-        }
       }
     }
   }

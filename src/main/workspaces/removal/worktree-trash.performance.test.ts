@@ -47,7 +47,7 @@ describe('worktree-trash legacy sweep linear scaling contract', () => {
 
   async function measureLstatsForRepoCount(
     repoCount: number,
-    options: { withLegacyTrash: boolean; aliasedCase?: boolean }
+    options: { withLegacyTrash: boolean; aliasedCase?: boolean; shortNameLike?: boolean }
   ): Promise<number> {
     const scratchDir = await mkdtemp(join(tmpdir(), 'orca-worktree-trash-perf-'))
     createdDirs.push(scratchDir)
@@ -59,7 +59,9 @@ describe('worktree-trash legacy sweep linear scaling contract', () => {
     const repos: Repo[] = []
     await Promise.all(
       Array.from({ length: repoCount }, async (_, i) => {
-        const lowerName = `repo-${String(i).padStart(3, '0')}`
+        const lowerName = options.shortNameLike
+          ? `app${String(i).padStart(3, '0')}~1`
+          : `repo-${String(i).padStart(3, '0')}`
         const repoName = options.aliasedCase ? lowerName.toUpperCase() : lowerName
         const repoPath = join(scratchDir, 'repos', repoName)
         repos.push(makeLocalRepo(i, repoPath))
@@ -113,5 +115,27 @@ describe('worktree-trash legacy sweep linear scaling contract', () => {
 
     expect(probes12).toBeGreaterThan(0)
     expect(probes120).toBeLessThanOrEqual(probes12 * 12)
+  })
+
+  it('scales lstatBigInt probes linearly from 12 to 120 nested repos with short-name-like basenames', async () => {
+    const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    try {
+      const probes12 = await measureLstatsForRepoCount(12, {
+        withLegacyTrash: false,
+        shortNameLike: true
+      })
+      const probes120 = await measureLstatsForRepoCount(120, {
+        withLegacyTrash: false,
+        shortNameLike: true
+      })
+
+      expect(probes12).toBeGreaterThan(0)
+      expect(probes120).toBeLessThanOrEqual(probes12 * 12)
+    } finally {
+      if (originalPlatform) {
+        Object.defineProperty(process, 'platform', originalPlatform)
+      }
+    }
   })
 })
