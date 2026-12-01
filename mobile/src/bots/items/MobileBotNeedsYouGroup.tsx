@@ -359,7 +359,7 @@ export function MobileBotNeedsYouGroup({
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
       />
-      {folded ? null : <WorkerApprovalStreams asks={asks} client={client} disabled={disabled} />}
+      {folded ? null : <WorkerApprovalStreams {...{ rows, shown, client, disabled }} />}
       {folded ? null : (
         <ListGroup separatorInset={LIST_LEADING_INSET}>
           {[

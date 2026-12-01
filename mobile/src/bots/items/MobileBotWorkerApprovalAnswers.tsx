@@ -39,13 +39,17 @@ function subscribe(listener: () => void): () => void {
 
 type StreamProps = { client: RpcClient | null; disabled: boolean }
 
+/** One stream per coordinator chat with a waiting worker among the rows shown (not the folded ones). */
 export function WorkerApprovalStreams({
-  asks,
+  rows,
+  shown,
   ...props
-}: StreamProps & { asks: readonly PhoneAsk[] }) {
+}: StreamProps & { rows: readonly { key: string; ask?: PhoneAsk }[]; shown: ReadonlySet<string> }) {
   const coordinators = new Set(
-    asks.flatMap((ask) =>
-      ask.open && 'worker' in ask.open && ask.open.worker.dispatchId ? [ask.open.coordinator] : []
+    rows.flatMap(({ key, ask }) =>
+      shown.has(key) && ask?.open && 'worker' in ask.open && ask.open.worker.dispatchId
+        ? [ask.open.coordinator]
+        : []
     )
   )
   return [...coordinators].map((id) => (
