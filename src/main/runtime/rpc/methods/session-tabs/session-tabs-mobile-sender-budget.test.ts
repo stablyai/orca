@@ -102,21 +102,19 @@ function buildTabsSnapshot(
 }
 
 function getSubscribeMethod() {
-  for (const method of SESSION_TAB_METHODS) {
-    if (method.name === 'session.tabs.subscribe') {
-      return method
-    }
+  const method = SESSION_TAB_METHODS.find((entry) => entry.name === 'session.tabs.subscribe')
+  if (!method) {
+    throw new Error('session.tabs.subscribe not found')
   }
-  throw new Error('session.tabs.subscribe not found')
+  return method
 }
 
 function getListMethod() {
-  for (const method of SESSION_TAB_METHODS) {
-    if (method.name === 'session.tabs.list') {
-      return method
-    }
+  const method = SESSION_TAB_METHODS.find((entry) => entry.name === 'session.tabs.list')
+  if (!method) {
+    throw new Error('session.tabs.list not found')
   }
-  throw new Error('session.tabs.list not found')
+  return method
 }
 
 class BudgetTestRuntime extends OrcaRuntimeService {
@@ -335,7 +333,7 @@ describe('mobile session.tabs agentSenderAssociations frame budget', () => {
     expect(extremeReply.agentSenderAssociations).toBeUndefined()
   })
 
-  it('keeps mobile session.tabs.subscribeAll census frames within MOBILE_BRIDGE_MAX_FRAME_BYTES', async () => {
+  it('keeps the sender scopes that fit a mobile session.tabs.subscribeAll census and retries the omitted one', async () => {
     const wtA = 'repo::/wt-a'
     const wtB = 'repo::/wt-b'
     const sendersA = buildSenderPublication(1_800, 1, wtA)
@@ -359,10 +357,18 @@ describe('mobile session.tabs agentSenderAssociations frame budget', () => {
         events.push(asEventRecord(event))
       }
     )
+    runtime.pushUpdate(buildTabsSnapshot(2, sendersB, { worktree: wtB, title: 'Tick' }))
     controller.abort()
 
     const census = events.find((event) => event.type === 'snapshots')
-    expect(census).toBeDefined()
     expect(bridgeEventUtf8Bytes(census, 1)).toBeLessThanOrEqual(MOBILE_BRIDGE_MAX_FRAME_BYTES)
+    expect(census?.snapshots).toMatchObject([{ worktree: wtA }, { worktree: wtB }])
+    const [censusA, censusB] = Array.isArray(census?.snapshots)
+      ? census.snapshots.map(asEventRecord)
+      : []
+    expect(censusA?.agentSenderAssociations).toEqual(sendersA)
+    expect(censusB?.agentSenderAssociations).toBeUndefined()
+    const update = events.find((event) => event.type === 'updated')
+    expect(update?.agentSenderAssociations).toEqual(sendersB)
   })
 })

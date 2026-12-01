@@ -1,7 +1,4 @@
-import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
-import { createSessionTabsRetirementProofDelta } from './session-tabs-retirement-proof-delta'
 import type { AgentSenderPublication } from '../../../../../shared/orchestration/mailbox/agent-sender-associations'
-import type { RuntimeMobileSessionRetiredTerminalSurface } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   measureJsonWithinByteLimit,
   SENDER_ASSOCIATIONS_FIELD_OVERHEAD_BYTES,
@@ -12,9 +9,6 @@ type SenderCarrier = {
   worktree: string
   removed?: true
   agentSenderAssociations?: AgentSenderPublication
-}
-type StreamFrame = SenderCarrier & {
-  retiredTerminalSurfaces?: RuntimeMobileSessionRetiredTerminalSurface[]
 }
 
 type WorktreeSenderState =
@@ -102,35 +96,45 @@ export function createSessionTabsSenderDelta(maxFrameBytes?: number): SessionTab
     if (!census.snapshots.some((snapshot) => snapshot.agentSenderAssociations !== undefined)) {
       return census
     }
-    if (measureJsonWithinByteLimit(census, maxFrameBytes) !== null) {
-      for (const snapshot of census.snapshots) {
-        const revision = snapshot.agentSenderAssociations?.revision
-        if (snapshot.removed === true || !revision) {
-          stateByWorktree.delete(snapshot.worktree)
-        } else {
-          stateByWorktree.set(snapshot.worktree, {
-            key: `${revision.epoch}\0${revision.revision}`,
-            status: 'delivered'
-          })
-        }
+    const markDelivered = (snapshot: TSnapshot): void => {
+      const revision = snapshot.agentSenderAssociations?.revision
+      if (snapshot.removed === true || !revision) {
+        stateByWorktree.delete(snapshot.worktree)
+      } else {
+        stateByWorktree.set(snapshot.worktree, {
+          key: `${revision.epoch}\0${revision.revision}`,
+          status: 'delivered'
+        })
       }
+    }
+    if (measureJsonWithinByteLimit(census, maxFrameBytes) !== null) {
+      census.snapshots.forEach(markDelivered)
       return census
     }
+    const bare = census.snapshots.map(stripAgentSenderAssociations)
+    const bareBytes = measureJsonWithinByteLimit({ ...census, snapshots: bare }, maxFrameBytes)
+    // Keep the scopes that fit; an omitted one stays unmarked so that worktree's next frame retries it.
+    let remaining = bareBytes === null ? -1 : maxFrameBytes - bareBytes
     return {
       ...census,
-      snapshots: census.snapshots.map(stripAgentSenderAssociations)
+      snapshots: census.snapshots.map((snapshot, index) => {
+        const publication = snapshot.agentSenderAssociations
+        if (!publication) {
+          return snapshot
+        }
+        const senderBytes = measureJsonWithinByteLimit(
+          publication,
+          remaining - SENDER_ASSOCIATIONS_FIELD_OVERHEAD_BYTES
+        )
+        if (senderBytes === null) {
+          return bare[index]
+        }
+        remaining -= senderBytes + SENDER_ASSOCIATIONS_FIELD_OVERHEAD_BYTES
+        markDelivered(snapshot)
+        return snapshot
+      })
     }
   }
 
   return { applyFrame, applyCensus }
-}
-
-/** Each session-tab stream's frame deltas: retirement proofs, then sender scopes. */
-export function createSessionTabsStreamDelta(
-  clientCapabilities: readonly RuntimeCapability[] | undefined,
-  maxFrameBytes?: number
-) {
-  const proofs = createSessionTabsRetirementProofDelta(clientCapabilities)
-  const senders = createSessionTabsSenderDelta(maxFrameBytes)
-  return <TFrame extends StreamFrame>(frame: TFrame): TFrame => senders.applyFrame(proofs(frame))
 }
