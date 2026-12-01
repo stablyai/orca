@@ -136,7 +136,9 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
     watchPluginGitChanged({
       runtime,
       events: pluginService,
-      resolveWorkspaceId: (worktreeId) => pluginGitChangedWorkspaceId(store, worktreeId)
+      resolveWorkspaceId: (worktreeId) => pluginGitChangedWorkspaceId(store, worktreeId),
+      // A move the watcher could not attribute still names every checkout the catalog listed.
+      resolveRepoWorktreeIds: (repoId) => runtime.repoWorktreeIds(repoId)
     })
   )
   registerRollback(runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle))
