@@ -17,8 +17,9 @@ const ICON_STATUSES = new Set<WorktreeStatus | null>(['monitoring', 'permission'
 // The quiet statuses a sleeping home shows as a moon.
 const QUIET_STATUSES = new Set<WorktreeStatus | null>(['active', 'done', 'inactive'])
 // A real stop (. ! ? 。 …) or a colon, possibly inside closing quotes or brackets, spaced as French
-// « … » is; a bare ")" is not one.
-const ALREADY_STOPPED = /[\p{Sentence_Terminal}\u2026:\uFF1A][\s\p{Pe}\p{Pf}"']*$/u
+// « … » is; a bare ")" is not one. Pi too: German „…“ closes with U+201C, an "initial" quote.
+const ALREADY_STOPPED =
+  /[\p{Sentence_Terminal}\u2026:\uFF1A][\s\p{Pi}\p{Pe}\p{Pf}"'\uFF02\uFF07]*$/u
 const TRAILING_MARKS = /[\p{P}\p{S}]+$/u
 
 export type BotAvatarBadgeState = {
