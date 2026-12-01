@@ -37,7 +37,65 @@ export function cloudBotStateFailureCopy(
         'cloudBots.status.admissionClosed',
         'Orca Cloud isn’t taking new bot work for this team right now. Try again later.'
       )
-    default:
+    // Every other code reads as the shared copy. One case each and no default, so a code added to
+    // the wire later fails to compile here until it's placed. `unknown` is the wire's fallback for a
+    // code this build doesn't know (openEnum).
+    case 'invalid_request':
+    case 'unsupported_version':
+    case 'request_id_conflict':
+    case 'not_found':
+    case 'unauthenticated':
+    case 'team_required':
+    case 'forbidden':
+    case 'capability_required':
+    case 'not_member':
+    case 'bot_name_taken':
+    case 'etag_conflict':
+    case 'admins_only':
+    case 'secret_not_swappable':
+    case 'environment_has_secrets':
+    case 'repo_not_accessible':
+    case 'bot_not_enabled':
+    case 'capacity':
+    case 'budget':
+    case 'spend_cap_reached':
+    case 'rate_limited':
+    case 'run_stopped':
+    case 'run_finished':
+    case 'attempt_seen_mismatch':
+    case 'takeover_conflict':
+    case 'takeover_not_active':
+    case 'writer_generation_mismatch':
+    case 'publication_writing':
+    case 'approval_stale':
+    case 'approver_not_independent':
+    case 'approve_denied':
+    case 'not_a_question':
+    case 'image_unsupported':
+    case 'ref_unreachable':
+    case 'attempt_conflict':
+    case 'entitlement':
+    case 'consumer_mismatch':
+    case 'consume_generation_mismatch':
+    case 'agent_login_unavailable':
+    case 'agent_usage_limited':
+    case 'not_holder':
+    case 'not_publishable':
+    case 'merge_not_armed':
+    case 'merge_policy_unmet':
+    case 'artifact_expired':
+    case 'taken_over':
+    case 'route_scope_not_owned':
+    case 'route_managed_by_schedule':
+    case 'push_too_large':
+    case 'unavailable':
+    case 'internal':
+    case 'signed_out':
+    case 'not_available':
+    case 'unreachable':
+    case 'mfa_required':
+    case 'invalid_params':
+    case 'unknown':
       return cloudBotsFailureCopy(failure, t)
   }
 }

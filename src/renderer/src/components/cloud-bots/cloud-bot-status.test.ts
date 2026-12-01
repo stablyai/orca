@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cloudBotStateFailureCopy, isStalePolicyRev } from './cloud-bot-status'
+import { cloudBotsFailureCopy } from './cloud-bots-call'
 
 const t = (_key: string, fallback: string, options?: Record<string, unknown>): string =>
   fallback.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(options?.[name] ?? ''))
@@ -46,5 +47,10 @@ describe('turning a cloud bot on: refusals in plain words', () => {
         /plan|paid|billing|enterprise/i
       )
     }
+  })
+
+  it('reads a code this build does not know (the wire fallback) as the shared copy', () => {
+    const failure = { code: 'unknown', message: 'Something new', status: 400 } as const
+    expect(cloudBotStateFailureCopy(failure, 'Claude', t)).toBe(cloudBotsFailureCopy(failure, t))
   })
 })
