@@ -8,8 +8,6 @@ type PendingEntry = {
   snapshot: SessionTabsInventoryChange
   changeSequence: number
   delivery?: 'reconciliation'
-  /** True if a coalesced intermediate snapshot differed from the stream's last published content. */
-  forceEmit?: boolean
 }
 
 export type SessionTabsInventoryCoalescer = {
@@ -26,12 +24,10 @@ export type SessionTabsInventoryCoalescer = {
 export function createSessionTabsInventoryCoalescer(options: {
   intervalMs?: number
   isClosed: () => boolean
-  hasChangedContent?: (snapshot: SessionTabsInventoryChange) => boolean
   publish: (
     snapshot: SessionTabsInventoryChange,
     changeSequence: number,
-    delivery?: 'reconciliation',
-    forceEmit?: boolean
+    delivery?: 'reconciliation'
   ) => boolean
 }): SessionTabsInventoryCoalescer {
   const intervalMs = options.intervalMs ?? SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS
@@ -78,7 +74,7 @@ export function createSessionTabsInventoryCoalescer(options: {
       if (options.isClosed()) {
         break
       }
-      if (options.publish(item.snapshot, item.changeSequence, item.delivery, item.forceEmit)) {
+      if (options.publish(item.snapshot, item.changeSequence, item.delivery)) {
         anyEmitted = true
       }
     }
@@ -105,50 +101,30 @@ export function createSessionTabsInventoryCoalescer(options: {
             snapshot.removed !== true &&
             existing.snapshot.publicationEpoch !== snapshot.publicationEpoch
           ) {
-            options.publish(
-              existing.snapshot,
-              existing.changeSequence,
-              existing.delivery,
-              existing.forceEmit
-            )
+            options.publish(existing.snapshot, existing.changeSequence, existing.delivery)
             if (options.isClosed()) {
               return
             }
           }
         }
-        options.publish(snapshot, changeSequence, delivery, true)
+        options.publish(snapshot, changeSequence, delivery)
         return
       }
       if (existing && existing.snapshot.publicationEpoch !== snapshot.publicationEpoch) {
         pendingByWorktree.delete(snapshot.worktree)
-        options.publish(
-          existing.snapshot,
-          existing.changeSequence,
-          existing.delivery,
-          existing.forceEmit
-        )
+        options.publish(existing.snapshot, existing.changeSequence, existing.delivery)
         if (options.isClosed()) {
           return
         }
       }
       if (timer === null) {
-        const emitted = options.publish(snapshot, changeSequence, delivery, false)
+        const emitted = options.publish(snapshot, changeSequence, delivery)
         if (emitted && !options.isClosed()) {
           armCooldown()
         }
         return
       }
-      // If a replaced pending snapshot carried changed content (A -> B -> A), emit A at the newer version so a concurrent list refresh at B recovers.
-      const forceEmit =
-        existing !== undefined &&
-        existing.snapshot.publicationEpoch === snapshot.publicationEpoch &&
-        (existing.forceEmit === true || options.hasChangedContent?.(existing.snapshot) === true)
-      pendingByWorktree.set(snapshot.worktree, {
-        snapshot,
-        changeSequence,
-        delivery,
-        ...(forceEmit ? { forceEmit: true } : {})
-      })
+      pendingByWorktree.set(snapshot.worktree, { snapshot, changeSequence, delivery })
     },
     flushAll(): void {
       clearTimer()

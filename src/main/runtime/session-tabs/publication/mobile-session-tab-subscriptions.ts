@@ -152,4 +152,11 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
     this.clientSessionTabSelections.forgetClient(clientNavigationId)
     this.clientHostedPageReconciliation.forgetClient(clientNavigationId)
   }
+
+  getMobileSessionTabsContentRevision(
+    worktreeId: string,
+    scope?: MobileSessionTabSubscription['scope']
+  ): number {
+    return this.mobileSessionTabsByWorktree.contentRevision(worktreeId, scope)
+  }
 }
