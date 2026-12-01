@@ -20,31 +20,31 @@ export type UsageLimitFacts = Partial<ChatWorkerUsageLimit> & {
   remindAt?: number
   /** Orca may still continue it but could not say when. */
   unconfirmed?: true
+  ended?: 'disabled' | 'failed'
 }
 
-/** Read for the failed turn: a later or other cut never continues it. Null when unreadable. */
-export async function readChatWorkerUsageLimit(
+/** Read the failed turn, then decide while recording its report, without yielding to an outcome. */
+export async function prepareChatWorkerUsageLimit(
   sessionId: string,
   turnItemId: string
-): Promise<ChatWorkerUsageLimit | null> {
+): Promise<(() => ChatWorkerUsageLimit) | null> {
   const host = getStructuredAgentSessionHost()
   if (!host) {
     return null
   }
   try {
-    const [state, disposition] = await Promise.all([
-      host.readUsageLimitContinue(sessionId),
-      host.usageLimitContinue.disposition(sessionId, turnItemId)
-    ])
-    const known = state?.turnItemId === turnItemId ? state : undefined
-    const continues = disposition === 'pending'
-    return {
-      continues,
-      ...(known ? { resetsAt: known.resetsAt } : {}),
-      ...(continues && known?.state === 'scheduled'
-        ? { continuesAt: known.continueAt ?? known.resetsAt }
-        : {}),
-      ...(known?.state === 'cancelled' ? { cancelled: true as const } : {})
+    const read = await host.usageLimitContinue.readTurn(sessionId, turnItemId)
+    return () => {
+      const { state, disposition } = read()
+      const continues = disposition === 'pending'
+      return {
+        continues,
+        ...(state ? { resetsAt: state.resetsAt } : {}),
+        ...(continues && state?.state === 'scheduled'
+          ? { continuesAt: state.continueAt ?? state.resetsAt }
+          : {}),
+        ...(state?.state === 'cancelled' ? { cancelled: true as const } : {})
+      }
     }
   } catch {
     return null

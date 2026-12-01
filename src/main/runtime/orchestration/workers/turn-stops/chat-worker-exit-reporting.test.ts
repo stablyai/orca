@@ -8,6 +8,7 @@ import { AcpStructuredLane } from '../../../../acp/journal/acp-structured-lane'
 import { deferred } from '../../../../acp/process/testing/acp-scripted-agent.test-support'
 import { providerTimelineSink } from '../../../../native-chat/agent-session-timeline/provider-timeline-plan'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { AgentSessionPreDispatchError } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-operation-settlement'
 import { recordingStructuredAgentSessionLogger } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import {
   HOST_TEST_LOCATION,
@@ -33,6 +34,7 @@ import {
   reportChatWorkerProviderDeath
 } from './chat-worker-provider-death'
 import { observeChatWorkerWorking } from './chat-worker-turn-stops'
+import { reportUsageLimitContinueEnded } from './chat-worker-usage-limit-outcome'
 import {
   ChatWorkerUsageLimitStalls,
   USAGE_LIMIT_STALL_MARGIN_MS,
@@ -90,10 +92,11 @@ async function startWorker({
   database.markWorkerDispatchReady(dispatch.id)
 
   const clock = { now: NOW }
+  const wakes: string[] = []
   const timers: { run: () => unknown; at: number }[] = []
   const deps = {
     getDb: () => database,
-    notify: () => {},
+    notify: (_handle: string, type: string) => void wakes.push(type),
     isWaitingForMail: () => false,
     usageLimitStall: {
       arm: (dispatchId: string) => stalls.arm(dispatchId),
@@ -151,15 +154,21 @@ async function startWorker({
       runId: run.id
     })
   const reports: Promise<void>[] = []
+  const settingsListeners = new Set<() => void>()
   const current = await createQueuedMessageTestRig({
     sessionId: SESSION,
     restartable: true,
+    now: () => clock.now,
     hostDeps: {
       usageLimitAutoContinue: {
         isEnabled: () => autoContinue.enabled,
         isWorkspaceAsleep: () => false,
-        subscribe: () => () => {}
+        subscribe: (listener) => {
+          settingsListeners.add(listener)
+          return () => void settingsListeners.delete(listener)
+        }
       },
+      onUsageLimitContinueEnded: (outcome) => reportUsageLimitContinueEnded(outcome, deps),
       onRequestFailure: (failure) => {
         const request = unavailableErrorRead
           ? { ...failure, read: () => Promise.reject(new Error('journal read unavailable')) }
@@ -265,8 +274,26 @@ async function startWorker({
     await new Promise<void>((resolve) => setImmediate(resolve))
     await Promise.all(reports)
     return database
-      .getUnreadRunMailbox(run.id, 20, ['escalation'])
+      .getRunMailboxHistory(run.id, 20, ['escalation', 'status'])
+      .reverse()
       .map(({ payload }) => JSON.parse(payload ?? 'null'))
+  }
+  const setAutoContinue = (enabled: boolean) => {
+    autoContinue.enabled = enabled
+    settingsListeners.forEach((listener) => listener())
+  }
+  const prepareCancelContinue = async () => {
+    const cut = await journal.reads.usageLimitCut()
+    if (!cut?.resetsAt) {
+      throw new Error('expected a scheduled continue')
+    }
+    const { turnItemId, resetsAt } = cut
+    return () =>
+      current.host.usageLimitContinue.cancel({ sessionId: SESSION, turnItemId, resetsAt })
+  }
+  const tickAt = async (at: number) => {
+    clock.now = at
+    await current.host.usageLimitContinue.tick()
   }
   const resume = async () => {
     const followUp = current.send('Continue the same task', undefined, {
@@ -305,7 +332,12 @@ async function startWorker({
     restart,
     armedStalls,
     pendingTimers,
-    mailWorker
+    mailWorker,
+    wakes,
+    unread: () => database.getUnreadRunMailbox(run.id),
+    setAutoContinue,
+    prepareCancelContinue,
+    tickAt
   }
 }
 
@@ -400,7 +432,7 @@ it('wakes on a proven exit when the journal detail read fails and leaves an expl
   expect(await worker.readReports()).toHaveLength(1)
 })
 
-it('escalates a usage limit once while Orca keeps continuing the worker, and again once it stops', async () => {
+it('leaves a task note without a wake while Orca can continue, and wakes for a limit with auto-continue off', async () => {
   const autoContinue = { enabled: true }
   const worker = await startWorker({ autoContinue })
   const resetsAt = new Date(NOW + 60_000).toISOString()
@@ -408,11 +440,17 @@ it('escalates a usage limit once while Orca keeps continuing the worker, and aga
   expect(await worker.readReports()).toMatchObject([
     { failureKind: 'usageLimitReached', resetsAt, continuesAt: resetsAt, orcaContinues: true }
   ])
+  expect(worker.database.getDispatchContextById(worker.dispatch.id)?.progress_note).toContain(
+    `Orca is scheduled to continue this worker at ${resetsAt}`
+  )
+  expect(worker.unread()).toEqual([])
+  expect(worker.wakes).toEqual([])
 
   // The continued turn meets the same limit while Orca still continues it: no second escalation.
   observeChatWorkerWorking(SESSION, worker.deps)
   await worker.finishAtUsageLimit('continued')
   expect(await worker.readReports()).toHaveLength(1)
+  expect(worker.wakes).toEqual([])
 
   // Orca no longer continues it: the next limit escalates once more, with the reset.
   autoContinue.enabled = false
@@ -422,7 +460,44 @@ it('escalates a usage limit once while Orca keeps continuing the worker, and aga
   expect(reports).toHaveLength(2)
   expect(reports[1]).toMatchObject({ failureKind: 'usageLimitReached', resetsAt })
   expect(reports[1]).not.toHaveProperty('orcaContinues')
+  expect(worker.wakes).toEqual(['escalation'])
 })
+
+it.each(['cancelled', 'disabled', 'failed'] as const)(
+  'wakes once when the scheduled automatic continue is %s',
+  async (outcome) => {
+    const worker = await startWorker({ autoContinue: { enabled: true } })
+    const reset = NOW + 60_000
+    await worker.finishAtUsageLimit()
+    await worker.readReports()
+    expect(worker.wakes).toEqual([])
+
+    if (outcome === 'cancelled') {
+      // A new host still honors the saved promise, including for a chat it has not loaded.
+      const cancelContinue = await worker.prepareCancelContinue()
+      await worker.current.restartHostProcess()
+      setStructuredAgentSessionHost(worker.current.host)
+      worker.restart()
+      expect(worker.wakes).toEqual([])
+      await cancelContinue()
+      await cancelContinue()
+    } else if (outcome === 'disabled') {
+      worker.setAutoContinue(false)
+      worker.setAutoContinue(false)
+    } else {
+      vi.spyOn(worker.current.host, 'send').mockRejectedValue(
+        new AgentSessionPreDispatchError('admission failed')
+      )
+      for (const offset of [1, 2, 4, 8, 16]) {
+        await worker.tickAt(reset + offset * 60_000)
+      }
+    }
+    expect(worker.wakes).toEqual(['escalation'])
+    expect(worker.unread()).toHaveLength(1)
+    await worker.advanceTo(reset + 2 * 60 * 60_000)
+    expect(worker.wakes).toEqual(['escalation'])
+  }
+)
 
 // Invariant: a coordinator whose worker Orca promised to continue is woken again within a bounded
 // time if the hold never lifts, exactly once per limit, across a restart too.

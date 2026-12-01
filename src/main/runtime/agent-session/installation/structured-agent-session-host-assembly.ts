@@ -94,6 +94,7 @@ export async function installOnJournal(
       : {}),
     logger: deps.logger,
     ...(deps.onRequestFailure ? { onRequestFailure: deps.onRequestFailure } : {}),
+    onUsageLimitContinueEnded: deps.onUsageLimitContinueEnded,
     ...(deps.onIdleProviderDeath ? { onIdleProviderDeath: deps.onIdleProviderDeath } : {}),
     ...(deps.onUserClosedProvider ? { onUserClosedProvider: deps.onUserClosedProvider } : {}),
     observeCommittedRows: observePRWatchCommittedRows,

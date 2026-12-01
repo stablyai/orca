@@ -3,8 +3,15 @@ import type { AgentSessionRecordStore } from '../../../runtime/agent-session/rec
 import type { sendStructuredAgentSessionTurn } from '../operations/structured-agent-session-host-mutations'
 import type { UsageLimitCutReads } from './structured-agent-session-usage-limit-cold-cuts'
 
+export type UsageLimitContinueEnded =
+  | { reason: 'disabled' }
+  | { reason: 'cancelled' | 'failed' | 'unconfirmed'; sessionId: string; turnItemId: string }
+
 export type UsageLimitContinueDeps = UsageLimitCutReads & {
-  host: Pick<HostDeps, 'usageLimitAutoContinue' | 'logger' | 'launchAccountHome'> & {
+  host: Pick<
+    HostDeps,
+    'usageLimitAutoContinue' | 'onUsageLimitContinueEnded' | 'logger' | 'launchAccountHome'
+  > & {
     store: Pick<
       AgentSessionRecordStore,
       | 'listVisibleSessionIds'

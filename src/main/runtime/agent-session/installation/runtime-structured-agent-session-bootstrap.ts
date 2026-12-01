@@ -16,6 +16,7 @@ import { structuredChatNamingDeps } from '../naming/structured-chat-naming-runti
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { chatWorkerTurnStopReporter } from '../../orchestration/workers/turn-stops/chat-worker-turn-stops'
+import { reportUsageLimitContinueEnded } from '../../orchestration/workers/turn-stops/chat-worker-usage-limit-outcome'
 import {
   structuredWorkerOpenTaskTitle,
   structuredWorkerOwesWork
@@ -167,6 +168,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       prepareLaunchAccountHome: (record, launchDirectory) =>
         context.prepareStructuredAgentLaunchAccountHome(record, launchDirectory),
       onRequestFailure: (failure) => context.onStructuredRequestFailureForErrorMail(failure),
+      onUsageLimitContinueEnded: (outcome) =>
+        reportUsageLimitContinueEnded(outcome, context.workerTurnStopReportDeps),
       onIdleProviderDeath: (death) => context.onStructuredIdleProviderDeathForMail(death),
       onUserClosedProvider: (closed) => context.onStructuredUserClosedProviderForMail(closed),
       readWorkerDockPresence: (sessionId) =>

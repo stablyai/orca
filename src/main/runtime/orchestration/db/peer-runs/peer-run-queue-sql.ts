@@ -149,10 +149,11 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
       DROP TRIGGER IF EXISTS trg_peer_run_task_status;
       DROP TRIGGER IF EXISTS trg_peer_run_correction;
       CREATE TRIGGER trg_peer_run_mail_insert AFTER INSERT ON messages
-      WHEN NEW.to_handle LIKE 'run:%' AND NEW.type <> 'heartbeat'
+      WHEN NEW.to_handle LIKE 'run:%' AND NEW.type <> 'heartbeat' AND NEW.delivery_contract <> 'audit_only'
       ${trigger(peerRunMailStatements('NEW'))}
       CREATE TRIGGER trg_peer_run_mail_reroute AFTER UPDATE OF to_handle ON messages
       WHEN NEW.to_handle LIKE 'run:%' AND NEW.to_handle <> OLD.to_handle AND NEW.type <> 'heartbeat'
+        AND NEW.delivery_contract <> 'audit_only'
       ${trigger(peerRunMailStatements('NEW'))}
       CREATE TRIGGER trg_peer_run_dispatch_insert AFTER INSERT ON dispatch_contexts
       ${trigger(peerRunDispatchStateStatements('NEW.id', false, 'NULL'))}

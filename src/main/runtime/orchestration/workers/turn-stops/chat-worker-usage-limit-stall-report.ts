@@ -16,6 +16,7 @@ export type UsageLimitStall = {
   since: number
   promised?: number
   due: number
+  passive: boolean
   error: string
   /** Reminders already sent for this hold. */
   links: number
@@ -38,13 +39,14 @@ export type StallOutlook = {
   /** Orca may still continue it but could not say when (an unloaded chat, an account awaiting
    *  room, an unreadable schedule): the reminder says so and is the last. */
   unconfirmed: true | undefined
+  ended?: 'disabled' | 'failed'
 }
 
 /** The stall report for its promise; its stable id makes a resend, after a restart too, a no-op. */
 export function sendUsageLimitStall(
   db: OrchestrationDb,
   stall: UsageLimitStall,
-  { later, remindAt, cancelled, unconfirmed }: StallOutlook,
+  { later, remindAt, cancelled, unconfirmed, ended }: StallOutlook,
   deps: WorkerTurnStopReportDeps
 ): boolean {
   const { dispatch, error, since, promised } = stall
@@ -65,7 +67,8 @@ export function sendUsageLimitStall(
           ...(later !== undefined ? { continuesAt: later } : {}),
           ...(remindAt !== undefined ? { remindAt } : {}),
           ...(cancelled ? { cancelled } : {}),
-          ...(unconfirmed ? { unconfirmed } : {})
+          ...(unconfirmed ? { unconfirmed } : {}),
+          ...(ended ? { ended } : {})
         },
         facts: {
           // Keeps a repeat limit quiet: the coordinator now knows Orca could not continue it.
@@ -74,7 +77,8 @@ export function sendUsageLimitStall(
           stalledSince: iso(since),
           ...(later !== undefined ? { continuesAt: iso(later) } : {}),
           ...(remindAt !== undefined ? { remindAt: iso(remindAt) } : {}),
-          ...(cancelled ? { continueCancelled: true } : {})
+          ...(cancelled ? { continueCancelled: true } : {}),
+          ...(ended ? { continueEnded: ended } : {})
         }
       }
     },

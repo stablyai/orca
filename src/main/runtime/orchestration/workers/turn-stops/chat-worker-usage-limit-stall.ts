@@ -1,4 +1,4 @@
-import { readChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
+import { prepareChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
 import { openDispatchIds } from './restart-worker-stop-report'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import {
@@ -252,8 +252,8 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
         this.schedule(dispatchId, report, before.due)
         return
       }
-      const current = before.turn
-        ? await readChatWorkerUsageLimit(before.turn.sessionId, before.turn.turnItemId)
+      const readLimit = before.turn
+        ? await prepareChatWorkerUsageLimit(before.turn.sessionId, before.turn.turnItemId)
         : null
       // The read awaited: the worker may have moved on, or been released, meanwhile.
       const stall = owns() ? this.read(dispatchId, report) : null
@@ -267,6 +267,7 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
         this.schedule(dispatchId, report, now)
         return
       }
+      const current = readLimit?.() ?? null
       const later = laterContinue(current, now)
       // Just started, Orca's sweep may not have reached a continue that is due: let it.
       if (

@@ -149,5 +149,9 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   ) => Promise<AgentSessionAccountHome | null>
 } & Pick<
     StructuredAgentSessionHostDeps,
-    'onRequestFailure' | 'onIdleProviderDeath' | 'onUserClosedProvider' | 'statusSink'
+    | 'onRequestFailure'
+    | 'onUsageLimitContinueEnded'
+    | 'onIdleProviderDeath'
+    | 'onUserClosedProvider'
+    | 'statusSink'
   >

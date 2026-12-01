@@ -15,7 +15,7 @@ import { observeWorker } from './worker-presence-report'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { redactFailure } from './worker-turn-stop-wording'
 import { presenceReportId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
-import { readChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
+import { prepareChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
 import { parsePayload } from './chat-worker-usage-limit-stall-report'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
@@ -136,10 +136,11 @@ export async function escalateChatWorkerError(
     const { kind } = error
     const text = redactFailure(error.text)
     const detail = error.detail && redactFailure(error.detail)
-    const limit =
+    const readLimit =
       kind === 'usageLimitReached' && request.kind === 'turn'
-        ? await readChatWorkerUsageLimit(request.sessionId, request.id)
+        ? await prepareChatWorkerUsageLimit(request.sessionId, request.id)
         : null
+    const limit = readLimit?.()
     for (const { dispatch, from } of targets) {
       // The journal read awaited: the Dispatch may have settled, or the worker moved on.
       const current = db.getDispatchContextById(dispatch.id)

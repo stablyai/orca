@@ -1,19 +1,19 @@
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import {
-  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   switchFreeIdentity as attemptIdentity,
   usageLimitContinueIdentity as identity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
-import { publishedUsageLimitContinue } from './structured-agent-session-usage-limit-published'
+import {
+  readUsageLimitContinueState,
+  type UsageLimitContinueAttempt as Attempt
+} from './structured-agent-session-usage-limit-published'
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
 import {
-  cancelsCut,
   usageLimitCutContinuable,
   isUsageLimitChatOpen,
   openUsageLimitChats,
@@ -25,9 +25,6 @@ import {
 export const USAGE_LIMIT_CONTINUE_SENDS_PER_PASS = 2
 
 type Cut = HostUsageLimitCut & { resetsAt: number; turnEndedAt: number }
-/** `identity` names the journal's cut, not a reset a switch or room derived: a reading that comes
- *  and goes never clears an unconfirmed send. */
-type Attempt = { identity: string; count: number; at: number; unconfirmed?: boolean }
 
 export { readSavedUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 
@@ -69,6 +66,9 @@ export class StructuredAgentSessionUsageLimitContinue {
       // Other settings writes change nothing published here.
       if (this.enabled() !== enabled) {
         enabled = !enabled
+        if (!enabled) {
+          this.deps.host.onUsageLimitContinueEnded?.({ reason: 'disabled' })
+        }
         this.told.forEach((listener) => listener())
         void this.publishScheduled().catch((error: unknown) =>
           this.deps.host.logger.warn('publishing usage-limit schedules failed', {
@@ -120,38 +120,29 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.holds.retain(shown)
   }
 
-  readState = (
-    id: string,
-    read: HostUsageLimitCut | null
-  ): AgentSessionStatusSummary['usageLimitContinue'] => {
-    const cut = read && this.holds.withSwitchReset(id, read)
-    // A cut Orca can never continue shows only the manual actions, whatever the setting.
-    if (!cut || !this.holds.schedulable(id, cut, this.deps.now())) {
-      return undefined
-    }
-    const hold = this.holds.verdict(id, cut, this.deps.now())
-    const cancel = this.deps.host.store.getRecord(id)?.usageLimitContinueCancel
-    const attempt = this.attempts.get(id)
-    const state = cancelsCut(cancel, cut)
-      ? 'cancelled'
-      : cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
-          (attempt?.identity === attemptIdentity(cut) &&
-            (attempt.count >= 5 || attempt.unconfirmed))
-        ? 'failed'
-        : this.eligible(id, cut)
-          ? 'scheduled'
-          : 'off'
-    // An unknown reset has no time to promise, yet fresh room still releases it: say nothing.
-    // A relaunch's stand-in reset is no reset at all, so it never reads as "can continue now".
-    if (hold.awaitingRoom || (hold.unknownReset && state === 'scheduled')) {
-      return undefined
-    }
-    return publishedUsageLimitContinue(cut, hold, state)
-  }
+  readState = (id: string, read: HostUsageLimitCut | null) =>
+    readUsageLimitContinueState(id, read, {
+      holds: this.holds,
+      now: this.deps.now(),
+      cancel: this.deps.host.store.getRecord(id)?.usageLimitContinueCancel,
+      attempt: this.attempts.get(id),
+      eligible: (cut) => this.continuable(id, cut)
+    })
 
   /** See usageLimitCutDisposition; the cut read as the journal stands now. */
-  disposition = async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> => {
+  disposition = async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> =>
+    this.cutDisposition(id, turnItemId, await this.cold.read(id, true))
+
+  /** Read the cut once and decide from live settings and attempts when the caller records it. */
+  readTurn = async (id: string, turnItemId: string) => {
     const cut = await this.cold.read(id, true)
+    return () => ({
+      disposition: this.cutDisposition(id, turnItemId, cut),
+      state: cut?.turnItemId === turnItemId ? this.readState(id, cut) : undefined
+    })
+  }
+
+  private cutDisposition(id: string, turnItemId: string, cut: HostUsageLimitCut | null) {
     const record = this.deps.host.store.getRecord(id)
     const attempt = this.attempts.get(id)
     return usageLimitCutDisposition({
@@ -185,6 +176,9 @@ export class StructuredAgentSessionUsageLimitContinue {
         turnItemId: input.turnItemId,
         resetsAt: input.resetsAt
       })
+      if (!this.disposed) {
+        this.deps.host.onUsageLimitContinueEnded?.({ ...input, reason: 'cancelled' })
+      }
       this.deps.publish(input.sessionId)
     })
 
@@ -341,6 +335,14 @@ export class StructuredAgentSessionUsageLimitContinue {
         scope: 'usage-limit-continue',
         sessionId: id,
         error
+      })
+    }
+    const unconfirmed = this.attempts.get(id)?.unconfirmed
+    if (!this.disposed && (unconfirmed || attempt.count >= 5)) {
+      this.deps.host.onUsageLimitContinueEnded?.({
+        sessionId: id,
+        turnItemId: cut.turnItemId,
+        reason: unconfirmed ? 'unconfirmed' : 'failed'
       })
     }
     this.deps.publish(id)

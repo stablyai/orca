@@ -8,7 +8,7 @@ import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
 // One screenful: enough to show the agent's last words or error banner without flooding the inbox.
 const LAST_OUTPUT_MAX_CHARS = 2_000
 
-export const WORKER_STOP_SUBJECTS: Record<WorkerTurnStopReason, string> = {
+const WORKER_STOP_SUBJECTS: Record<WorkerTurnStopReason, string> = {
   finished: 'Worker stopped without reporting',
   errored: 'Worker stopped on an error without reporting',
   'needs-input': 'Worker is waiting on a prompt',
@@ -19,6 +19,25 @@ export const WORKER_STOP_SUBJECTS: Record<WorkerTurnStopReason, string> = {
   'never-ready': 'Worker never became ready',
   'start-failed': "Worker couldn't start",
   'background-wait': 'Worker is still waiting on its background task'
+}
+
+export function workerStopSubject(stop: WorkerTurnStop): string {
+  if (stop.approval) {
+    return 'Worker is waiting for permission'
+  }
+  if (stop.requestError?.usageLimit?.stalledSince !== undefined) {
+    return 'Worker is still on its usage limit'
+  }
+  if (stop.requestError?.kind === 'usageLimitReached') {
+    return 'Worker hit its usage limit'
+  }
+  if (stop.startEvidence?.mailNotice) {
+    return "Worker's mailbox notice may not have been submitted"
+  }
+  if (stop.startEvidence?.continuePrompt) {
+    return "Worker's continue prompt may not have been submitted"
+  }
+  return WORKER_STOP_SUBJECTS[stop.reason]
 }
 
 /** The worker went away, or its start ended without it: never deliberate. */
@@ -75,13 +94,18 @@ function describeUsageLimitNextStep(
       more
         ? 'if it is still stopped 15 minutes after that, Orca tells you once more.'
         : 'Orca sends no further reminder.'
-    const now = limit.cancelled
-      ? 'A person cancelled its automatic continue, so Orca will not continue it and sends no further reminder.'
-      : limit.continuesAt !== undefined
-        ? `It now plans to continue it at ${at(limit.continuesAt)}; ${once(limit.remindAt !== undefined)}`
-        : limit.unconfirmed
-          ? 'Orca could not confirm a later continue for it, and sends no further reminder.'
-          : 'It has not been able to, and sends no further reminder while this limit holds.'
+    const now =
+      limit.ended === 'disabled'
+        ? 'Automatic continue was turned off.'
+        : limit.ended === 'failed'
+          ? 'Orca could not start the automatic continue after retrying.'
+          : limit.cancelled
+            ? 'A person cancelled its automatic continue, so Orca will not continue it and sends no further reminder.'
+            : limit.continuesAt !== undefined
+              ? `It now plans to continue it at ${at(limit.continuesAt)}; ${once(limit.remindAt !== undefined)}`
+              : limit.unconfirmed
+                ? 'Orca could not confirm a later continue for it, and sends no further reminder.'
+                : 'It has not been able to, and sends no further reminder while this limit holds.'
     return [
       `It stopped on its usage limit at ${at(limit.stalledSince)}. ${expected}, but it is still stopped. ${now}`,
       `Stop and retry it on another agent, or wait. To retry, ${move}.`

@@ -11,11 +11,12 @@ import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import { describeApprovalClosed } from './worker-approval-text'
-import { describeStop, WORKER_STOP_SUBJECTS } from './worker-turn-stop-wording'
+import { describeStop, workerStopSubject } from './worker-turn-stop-wording'
 import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
 import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
 import type { UsageLimitStallTimers } from './chat-worker-usage-limit-stall'
+import { recordUsageLimitNote } from './chat-worker-usage-limit-note'
 
 export type WorkerTurnStopReason =
   | 'finished'
@@ -164,8 +165,7 @@ export function isDeliberateRest(
   )
 }
 
-/** Writes a stop report under `id`; `stored` runs in the same transaction as a local report's mail.
- *  True when the report is in the coordinator's mail, or queued for its Run home. */
+/** Writes a stop report under `id`; `stored` runs in the same transaction as the report. */
 export function sendWorkerReport(
   db: OrchestrationDb,
   target: WorkerTurnStopDispatch,
@@ -175,17 +175,6 @@ export function sendWorkerReport(
   stored: () => void = () => {}
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
-  const subject = stop.approval
-    ? 'Worker is waiting for permission'
-    : stop.requestError?.usageLimit?.stalledSince !== undefined
-      ? 'Worker is still on its usage limit'
-      : stop.requestError?.kind === 'usageLimitReached'
-        ? 'Worker hit its usage limit'
-        : stop.startEvidence?.mailNotice
-          ? "Worker's mailbox notice may not have been submitted"
-          : stop.startEvidence?.continuePrompt
-            ? "Worker's continue prompt may not have been submitted"
-            : WORKER_STOP_SUBJECTS[stop.reason]
   const payload = {
     dispatchId,
     handle: stop.from,
@@ -197,22 +186,34 @@ export function sendWorkerReport(
     return false
   }
   const woken: [string, string][] = []
+  const usageLimit = stop.requestError?.usageLimit
+  const continuesAt = usageLimit?.continues === true ? usageLimit.continuesAt : undefined
+  let noted = false
   let sent: boolean
   try {
     // The report and the record of having sent it commit together.
     sent = runLifecycleWriteTransaction(db.db, 'worker_stop_report', () => {
-      const inMail =
-        target.kind === 'local'
-          ? mailWorkerReport(db, target.dispatch, stop, { id, subject, payload }, deps, woken)
-          : relayWorkerReport(db, target.attachment, stop, { id, subject, payload }, deps)
-      if (inMail) {
+      const mail = { id, subject: workerStopSubject(stop), payload }
+      noted =
+        target.kind === 'local' &&
+        continuesAt !== undefined &&
+        recordUsageLimitNote(db, target.dispatch, stop.from, mail, continuesAt)
+      const recorded =
+        noted ||
+        (target.kind === 'local'
+          ? mailWorkerReport(db, target.dispatch, stop, mail, deps, woken)
+          : relayWorkerReport(db, target.attachment, stop, mail, deps))
+      if (recorded) {
         stored()
       }
-      return inMail
+      return recorded
     })
   } catch (error) {
     console.warn('[orchestration] failed to send a worker stop report', dispatchId, error)
     return false
+  }
+  if (sent && noted) {
+    db.workerDockSources.changedDispatchProgress(dispatchId)
   }
   // Committed is sent: a wake that fails does not unsend it.
   for (const [handle, type] of woken) {

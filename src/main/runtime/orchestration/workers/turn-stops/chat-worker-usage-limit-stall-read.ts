@@ -85,6 +85,7 @@ export function readUsageLimitStall(
     since,
     ...(promised !== undefined ? { promised } : {}),
     due,
+    passive: report.delivery_contract === 'audit_only',
     error: typeof payload.error === 'string' ? payload.error : 'Usage limit reached',
     links,
     ...(turn ? { turn } : {})

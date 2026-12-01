@@ -17,6 +17,7 @@ import type {
   StructuredAgentSessionIdleDeath,
   StructuredAgentSessionRequestFailure
 } from '../observations/structured-agent-session-request-failures'
+import type { UsageLimitContinueEnded } from '../recovery/structured-agent-session-usage-limit-continue-deps'
 import type { StructuredAgentSessionCommandHandoverContext } from '../operations/structured-agent-session-command-turn'
 import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
 import type { StructuredAgentSessionDeliveryOrder } from '../delivery/structured-agent-session-delivery-order'
@@ -251,6 +252,8 @@ export type StructuredAgentSessionHostDeps = {
    *  drop exactly the failures nobody sees in the UI. */
   logger: StructuredAgentSessionLogger
   onRequestFailure?: (failure: StructuredAgentSessionRequestFailure) => void
+  /** A scheduled continue reached an outcome that may require a coordinator to act. */
+  onUsageLimitContinueEnded?: (outcome: UsageLimitContinueEnded) => void
   /** A provider died on its own with no running or failed request to carry the news. */
   onIdleProviderDeath?: (death: StructuredAgentSessionIdleDeath) => void
   /** A person's close ended a running provider; must not throw. */
