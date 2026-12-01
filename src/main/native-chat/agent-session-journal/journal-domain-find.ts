@@ -1,4 +1,5 @@
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { buildLocaleLowercaseIndex } from '../../../shared/locale-lowercase-index'
 import { projectStructuredItemToNativeChat } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   nativeChatFindSource,
@@ -22,9 +23,16 @@ const SEARCHABLE = `hidden=0 AND kind='message' AND root=1 AND subagent_row=0
 
 /** One keyset page of searchable rows since the latest /clear, where the transcript starts. */
 export function readJournalFindRows(
-  { db, prefix }: JournalSqlScope,
+  { db, prefix, epoch }: JournalSqlScope,
   { after }: JournalFindRowsRead
 ): JournalFindRowsResult {
+  const head = db
+    .prepare('SELECT last_sequence FROM journal_chat_state WHERE session_id=? AND epoch=?')
+    .get(...prefix)
+  const revision = { epoch, sequence: Number(head?.last_sequence ?? 0) }
+  if (after === undefined) {
+    return { kind: 'find-rows', revision, rows: [], done: true }
+  }
   const clear = db
     .prepare(
       `SELECT sequence FROM journal_items INDEXED BY journal_items_context_clear
@@ -53,6 +61,7 @@ export function readJournalFindRows(
     }))
   return {
     kind: 'find-rows',
+    revision,
     rows: rows.slice(0, JOURNAL_FIND_ROWS_PAGE),
     done: rows.length <= JOURNAL_FIND_ROWS_PAGE
   }
@@ -60,11 +69,11 @@ export function readJournalFindRows(
 
 /** Each row's drawn prose text, parsed here on the reader rather than on main. */
 export function readJournalFindTexts(
-  { db, prefix }: JournalSqlScope,
+  { db, prefix, epoch }: JournalSqlScope,
   { itemIds }: JournalFindTextsRead
 ): JournalFindTextsResult {
   const payload = db.prepare(
-    `SELECT payload_json FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND ${SEARCHABLE}`
+    `SELECT payload_json, revision FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND ${SEARCHABLE}`
   )
   const texts: JournalFindTextsResult['texts'] = []
   for (const itemId of itemIds.slice(0, JOURNAL_FIND_TEXTS_PAGE)) {
@@ -77,7 +86,11 @@ export function readJournalFindTexts(
     const message = projectStructuredItemToNativeChat(hydrateJournalTextTail(db, prefix, item))
     const source = message && nativeChatFindSource(message)
     // Folded once here, so main counts with plain index scans and no per-match allocation.
-    texts.push({ itemId, text: source ? nativeChatFindText(source).toLocaleLowerCase() : '' })
+    texts.push({
+      itemId,
+      revision: Number(row.revision),
+      text: source ? buildLocaleLowercaseIndex(nativeChatFindText(source), false).text : ''
+    })
   }
-  return { kind: 'find-texts', texts }
+  return { kind: 'find-texts', epoch, texts }
 }

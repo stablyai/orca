@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
+import { findTextMatchRanges } from '../../../shared/text-search/text-match-ranges'
 import { findInStructuredAgentSession } from './structured-agent-session-find'
 import { findJournal } from './structured-agent-session-find.test-fixture'
 
@@ -41,4 +42,50 @@ it('finds drawn text in settled prose only, in transcript order, by occurrence',
     complete: false,
     match: { itemId: 'm6', occurrence: 0, index: -1 }
   })
+})
+
+it('counts texts that do not all fit in one cache chunk on consecutive queries', async () => {
+  journal = findJournal()
+  const text = `needle other ${'x'.repeat(256 * 1024)}`
+  for (let sequence = 1; sequence <= 128; sequence++) {
+    journal.say(sequence, 'user', text)
+  }
+  const find = (query: string) => findInStructuredAgentSession(journal.reads, 'eviction', { query })
+  expect((await find('needle')).totalMatches).toBe(128)
+  expect((await find('other')).totalMatches).toBe(128)
+})
+
+it('uses the same per-character sigma folding as DOM Find', async () => {
+  journal = findJournal()
+  journal.say(1, 'user', 'ΟΣ')
+  const find = (query: string) => findInStructuredAgentSession(journal.reads, 'sigma', { query })
+  expect((await find('Σ')).totalMatches).toBe(1)
+  expect((await find('ς')).totalMatches).toBe(0)
+  expect(findTextMatchRanges('ΟΣ', 'Σ')).toEqual([{ start: 1, end: 2 }])
+  expect(findTextMatchRanges('ΟΣ', 'ς')).toEqual([])
+})
+
+it('cancels a first-hit scan during a single oversized row', async () => {
+  journal = findJournal()
+  journal.say(1, 'user', 'a'.repeat(3 * 2 ** 20 - 1))
+  const controller = new AbortController()
+  const findTexts = journal.reads.findTexts
+  journal.reads.findTexts = async (...args) => {
+    const result = await findTexts(...args)
+    setImmediate(() => controller.abort(new Error('Find closed')))
+    return result
+  }
+  await expect(
+    findInStructuredAgentSession(
+      journal.reads,
+      'cancel-during-row',
+      { query: 'a', firstOnly: true },
+      controller.signal
+    )
+  ).rejects.toThrow('Find closed')
+  journal.reads.findTexts = findTexts
+  const result = await findInStructuredAgentSession(journal.reads, 'cancel-during-row', {
+    query: 'aaa'
+  })
+  expect(result.totalMatches).toBe(1_048_575)
 })

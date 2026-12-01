@@ -40,7 +40,7 @@ export function buildContextualLocaleLowercaseIndex(original: string): LocaleLow
   return { text, originalStartByNormalizedOffset: starts, originalEndByNormalizedOffset: ends }
 }
 
-export function buildLocaleLowercaseIndex(text: string): LocaleLowercaseIndex {
+export function buildLocaleLowercaseIndex(text: string, trackOffsets = true): LocaleLowercaseIndex {
   // ASCII has no contextual casing or multi-unit characters, so every offset stays identical.
   if (!/[\u0080-\uffff]/.test(text)) {
     return {
@@ -58,7 +58,11 @@ export function buildLocaleLowercaseIndex(text: string): LocaleLowercaseIndex {
   for (const char of text) {
     const normalizedChar = char.toLocaleLowerCase()
     const originalEnd = originalOffset + char.length
-    if (!originalStartByNormalizedOffset && (char.length !== 1 || normalizedChar.length !== 1)) {
+    if (
+      trackOffsets &&
+      !originalStartByNormalizedOffset &&
+      (char.length !== 1 || normalizedChar.length !== 1)
+    ) {
       originalStartByNormalizedOffset = Array.from({ length: originalOffset }, (_, index) => index)
       originalEndByNormalizedOffset = Array.from(
         { length: originalOffset },

@@ -1,6 +1,9 @@
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import { unrefTimer } from '../../../shared/timers/unref-timer'
-import { countNativeChatFindMatches } from '../../../shared/native-chat/find/native-chat-find-match-count'
+import { setImmediate } from 'node:timers/promises'
+import { buildLocaleLowercaseIndex } from '../../../shared/locale-lowercase-index'
+import {
+  NATIVE_CHAT_FIND_SEGMENT_BREAK,
+  scanNativeChatFindMatches
+} from '../../../shared/native-chat/find/native-chat-find-match-count'
 import type {
   NativeChatFindEntry,
   NativeChatFindInput,
@@ -8,129 +11,78 @@ import type {
 } from '../../../shared/native-chat/find/native-chat-session-find'
 import {
   JOURNAL_FIND_TEXTS_PAGE,
-  type JournalFindRow
+  type JournalFindRow,
+  type JournalSqlFindReads
 } from '../agent-session-journal/journal-find-reads'
-import type { JournalSqlReads } from '../agent-session-journal/journal-sql-reads'
+import {
+  findCounts,
+  findRowKey,
+  holdFindCache,
+  openFindRows
+} from './structured-agent-session-find-cache'
 
-type Reads = Pick<JournalSqlReads, 'findRows' | 'findTexts'>
-/** Set-only: a row's text at a revision never changes, so nothing is mutated in place. */
-type FindCache = {
-  texts: BoundedMap<string, string>
-  counts: BoundedMap<string, Map<string, number>>
-  holds: number
-  idle?: ReturnType<typeof setTimeout>
-}
+const YIELD_CHARS = 2 ** 20
+const MAX_COMPLETE_COUNT_ROWS = 2 ** 18
 
-const IDLE_MS = 60_000
-const caches = new Map<string, FindCache>()
-
-// Kept only while Find asks: dropped a minute after its last request, so a closed Find holds nothing.
-function hold(sessionId: string): { cache: FindCache; release: () => void } {
-  let cache = caches.get(sessionId)
-  if (!cache) {
-    cache = {
-      texts: new BoundedMap({
-        maxEntries: 100_000,
-        maxBytes: 32 * 2 ** 20,
-        sizeOf: (text, key) => 2 * (text.length + key.length)
-      }),
-      // A few recent queries' per-row counts: typing back and forth stays cached.
-      counts: new BoundedMap({ maxEntries: 4 }),
-      holds: 0
-    }
-    caches.set(sessionId, cache)
-  }
-  const held = cache
-  clearTimeout(held.idle)
-  held.holds++
-  return {
-    cache: held,
-    release: () => {
-      if (--held.holds === 0) {
-        held.idle = setTimeout(
-          () => caches.get(sessionId) === held && caches.delete(sessionId),
-          IDLE_MS
-        )
-        unrefTimer(held.idle)
-      }
-    }
-  }
-}
-
-const rowKey = (row: Pick<JournalFindRow, 'itemId' | 'revision'>): string =>
-  `${row.itemId}:${row.revision}`
-const yieldToMain = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
-
-async function readRows(reads: Reads, signal?: AbortSignal): Promise<JournalFindRow[]> {
-  const rows: JournalFindRow[] = []
-  for (;;) {
-    signal?.throwIfAborted()
-    const page = await reads.findRows(rows.at(-1) ?? null, signal)
-    rows.push(...page.rows)
-    if (page.done) {
-      return rows
-    }
-  }
-}
-
-/** Text scanned on main between yields, so one long chat never holds the event loop. */
-const YIELD_CHARS = 2 * 2 ** 20
-
-/** Counts per row, a chunk at a time; only rows not yet parsed this Find session reach the reader. */
 async function countRows(
-  reads: Reads,
-  cache: FindCache,
+  cache: ReturnType<typeof holdFindCache>['cache'],
+  opened: Awaited<ReturnType<typeof openFindRows>>,
   query: string,
   rows: readonly JournalFindRow[],
-  until: (count: number) => boolean,
+  firstOnly: boolean,
   signal?: AbortSignal
-): Promise<number[]> {
-  const folded = query.toLocaleLowerCase()
-  let counts = cache.counts.get(folded)
-  if (!counts) {
-    counts = new Map()
-    cache.counts.set(folded, counts)
+): Promise<number[] | Uint32Array> {
+  signal?.throwIfAborted()
+  const folded = buildLocaleLowercaseIndex(query, false).text
+  if (!folded || folded.includes(NATIVE_CHAT_FIND_SEGMENT_BREAK)) {
+    return rows.map(() => 0)
+  }
+  const counts = findCounts(cache, folded)
+  let completeKey =
+    !firstOnly && rows.length <= MAX_COMPLETE_COUNT_ROWS ? opened.snapshotKey : undefined
+  if (completeKey !== undefined && counts.complete?.key === completeKey) {
+    return counts.complete.counts
   }
   const found: number[] = []
   let scanned = 0
   for (let at = 0; at < rows.length; at += JOURNAL_FIND_TEXTS_PAGE) {
     signal?.throwIfAborted()
-    const chunk = rows.slice(at, at + JOURNAL_FIND_TEXTS_PAGE)
-    // Counted from this read's own texts: the cache may not keep them all.
-    const read = new Map<string, string>()
-    const missing = chunk.filter((row) => !counts.has(rowKey(row)) && !cache.texts.has(rowKey(row)))
-    if (missing.length > 0) {
-      for (const { itemId, text } of (
-        await reads.findTexts(
-          missing.map((row) => row.itemId),
-          signal
-        )
-      ).texts) {
-        read.set(itemId, text)
-      }
-    }
-    for (const row of chunk) {
-      const key = rowKey(row)
-      let count = counts.get(key)
-      if (count === undefined) {
-        const text = read.get(row.itemId) ?? cache.texts.get(key) ?? ''
-        if (read.has(row.itemId)) {
-          cache.texts.set(key, text)
+    const chunk = rows.slice(at, at + JOURNAL_FIND_TEXTS_PAGE).map((row) => {
+      const key = findRowKey(opened.epoch, row)
+      return { row, key, cached: counts.byRow.get(key) }
+    })
+    const missing = chunk.filter(({ cached }) => cached === undefined)
+    const texts = missing.length > 0 ? await opened.readTexts(missing) : undefined
+    for (const { key, cached } of chunk) {
+      let count = cached ?? 0
+      const text = cached === undefined ? texts?.get(key) : undefined
+      if (text !== undefined) {
+        for (let from = 0; from <= text.length - folded.length;) {
+          const span = Math.min(text.length - from, YIELD_CHARS - scanned)
+          // Carry enough lookahead for a match that starts before this slice ends.
+          const slice = text.slice(from, from + span + folded.length - 1)
+          const scannedMatches = scanNativeChatFindMatches(slice, folded)
+          count += scannedMatches.count
+          from += Math.max(span, scannedMatches.end)
+          scanned += span
+          if (scanned >= YIELD_CHARS) {
+            scanned = 0
+            await setImmediate()
+            signal?.throwIfAborted()
+          }
         }
-        scanned += text.length
-        count = countNativeChatFindMatches(text, folded)
-        counts.set(key, count)
+        counts.byRow.set(key, count)
+      } else if (cached === undefined) {
+        completeKey = undefined
       }
       found.push(count)
-      if (until(count)) {
+      if (firstOnly && count > 0) {
         return found
       }
-      if (scanned >= YIELD_CHARS) {
-        scanned = 0
-        await yieldToMain()
-        signal?.throwIfAborted()
-      }
     }
+  }
+  if (completeKey !== undefined) {
+    counts.complete = { key: completeKey, counts: Uint32Array.from(found) }
   }
   return found
 }
@@ -141,19 +93,21 @@ function firstFrom(rows: readonly JournalFindRow[], anchor: number | undefined):
 }
 
 export async function findInStructuredAgentSession(
-  reads: Reads,
+  reads: JournalSqlFindReads,
   sessionId: string,
   input: NativeChatFindInput,
   signal?: AbortSignal
 ): Promise<NativeChatFindResult> {
-  const { cache, release } = hold(sessionId)
+  const { cache, release } = holdFindCache(sessionId)
+  let opened: Awaited<ReturnType<typeof openFindRows>> | undefined
   try {
-    const rows = await readRows(reads, signal)
+    opened = await openFindRows(reads, cache, signal)
+    const { rows } = opened
     if (input.firstOnly) {
       // The anchor's rows first, then the top: the reader sees a hit before the whole chat is counted.
       const start = firstFrom(rows, input.anchor)
       const order = [...rows.slice(start), ...rows.slice(0, start)]
-      const counts = await countRows(reads, cache, input.query, order, (count) => count > 0, signal)
+      const counts = await countRows(cache, opened, input.query, order, true, signal)
       const hit = order[counts.length - 1]
       const match =
         hit && counts.at(-1)! > 0
@@ -161,7 +115,7 @@ export async function findInStructuredAgentSession(
           : null
       return { totalMatches: 0, complete: false, match, before: 0, covered: [] }
     }
-    const counts = await countRows(reads, cache, input.query, rows, () => false, signal)
+    const counts = await countRows(cache, opened, input.query, rows, false, signal)
     const starts: number[] = []
     let total = 0
     for (const count of counts) {
@@ -204,6 +158,7 @@ export async function findInStructuredAgentSession(
           }
     return { totalMatches: total, complete: true, match, before, covered }
   } finally {
+    opened?.release()
     release()
   }
 }

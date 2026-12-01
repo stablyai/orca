@@ -1,3 +1,4 @@
+import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type { JournalSqlReads } from './journal-sql-reads'
 
@@ -12,17 +13,23 @@ export type JournalFindRow = {
   ordinal: number
   revision: number
 }
-export type JournalFindRowsRead = { kind: 'find-rows'; after: JournalFindRow | null }
-export type JournalFindRowsResult = { kind: 'find-rows'; rows: JournalFindRow[]; done: boolean }
+export type JournalFindRowsRead = { kind: 'find-rows'; after?: JournalFindRow | null }
+export type JournalFindRowsResult = {
+  kind: 'find-rows'
+  revision: AgentJournalCursor
+  rows: JournalFindRow[]
+  done: boolean
+}
 export type JournalFindTextsRead = { kind: 'find-texts'; itemIds: readonly string[] }
 export type JournalFindTextsResult = {
   kind: 'find-texts'
+  epoch: string
   /** Each row's drawn text, case-folded. */
-  texts: { itemId: string; text: string }[]
+  texts: { itemId: string; revision: number; text: string }[]
 }
 
 export type JournalSqlFindReads = {
-  findRows(after: JournalFindRow | null, signal?: AbortSignal): Promise<JournalFindRowsResult>
+  findRows(after?: JournalFindRow | null, signal?: AbortSignal): Promise<JournalFindRowsResult>
   findTexts(itemIds: readonly string[], signal?: AbortSignal): Promise<JournalFindTextsResult>
 }
 

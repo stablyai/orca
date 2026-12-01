@@ -7,12 +7,13 @@ import type { JournalSqlFindReads } from '../agent-session-journal/journal-find-
 export function findJournal() {
   const fixture = messageFixture()
   const textReads: string[] = []
+  let headerPages = 0
   const say = (
     sequence: number,
     role: AgentJournalMessageItem['role'],
     text: string,
     state?: AgentJournalMessageItem['state']
-  ) =>
+  ) => {
     fixture.seedItem({
       itemId: `m${sequence}`,
       revision: 1,
@@ -26,11 +27,20 @@ export function findJournal() {
       },
       turnScope: { kind: 'thread' }
     })
+    fixture.db
+      .prepare('UPDATE journal_chat_state SET last_sequence=? WHERE session_id=?')
+      .run(sequence, target.sessionId)
+  }
   const point = (operation: Parameters<typeof readJournalSqlPoint>[1]['operation']) =>
     readJournalSqlPoint(fixture.db, { sessionId: target.sessionId, operation })
   const reads: JournalSqlFindReads = {
     findRows: async (after) => {
-      const result = point({ kind: 'find-rows', after })
+      if (after !== undefined) {
+        headerPages++
+      }
+      const result = point(
+        after === undefined ? { kind: 'find-rows' } : { kind: 'find-rows', after }
+      )
       if (result.kind !== 'find-rows') {
         throw new Error(result.kind)
       }
@@ -45,5 +55,5 @@ export function findJournal() {
       return result
     }
   }
-  return { db: fixture.db, say, reads, textReads }
+  return { db: fixture.db, say, reads, textReads, headerPages: () => headerPages }
 }

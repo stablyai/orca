@@ -8,6 +8,7 @@ import {
   type DomTextSearchScope
 } from '@/lib/text-search/dom-text-search-highlights'
 import { nativeChatFindGeometry } from './native-chat-find-visibility'
+import { NATIVE_CHAT_FIND_FOLD_ATTRIBUTE } from './native-chat-find-query'
 
 // Must match the ::highlight() selectors in native-chat-find.css.
 const chatFindHighlights = createDomTextSearchHighlights({
@@ -135,7 +136,7 @@ export function useNativeChatFindMatches({
   /** The query a restored bar came back with: already searched, so it reveals nothing on its own. */
   restoredQuery?: string | null
   /** After each search, with its matches: a caller picks its own match among them. */
-  onSearched?: (matches: readonly Range[]) => void
+  onSearched?: (matches: readonly Range[], allMatches: readonly Range[]) => void
 }): NativeChatFindMatches {
   const [instance] = useState<DomTextSearchInstance>(() => ({}))
   const [matchCount, setMatchCount] = useState(0)
@@ -187,12 +188,12 @@ export function useNativeChatFindMatches({
     if (keptIndex !== -1) {
       resumingRef.current = false
       activate(matches, keptIndex)
-      return
+      return found
     }
     const anchor = anchorRef.current
     if (!newQuery && matches.length > 0 && anchor?.node.isConnected) {
       activate(matches, survivingMatchIndex(matches, anchor))
-      return
+      return found
     }
     // A new query, or the active match's row scrolled out of the window: start from what is on screen.
     const bar = barRef.current?.getBoundingClientRect() ?? null
@@ -201,6 +202,7 @@ export function useNativeChatFindMatches({
     if (newQuery && first.index !== -1 && !first.inView) {
       revealMatch(matches[first.index])
     }
+    return found
   }, [activate, barRef, instance, keptRef, query, revealMatch, rootRef])
   // Latest caller's handler, so a new one each render never re-runs the search effect.
   const onSearchedRef = useRef(onSearched)
@@ -208,8 +210,8 @@ export function useNativeChatFindMatches({
     onSearchedRef.current = onSearched
   })
   const search = useCallback(() => {
-    searchDrawn()
-    onSearchedRef.current?.(matchesRef.current)
+    const found = searchDrawn()
+    onSearchedRef.current?.(matchesRef.current, found)
   }, [searchDrawn])
 
   useEffect(() => {
@@ -277,7 +279,7 @@ export function useNativeChatFindMatches({
       characterData: true,
       attributes: true,
       // Disclosures; row positioning writes `style` on every scroll and is not a content change.
-      attributeFilter: ['hidden', 'open', 'data-state']
+      attributeFilter: ['hidden', 'open', 'data-state', NATIVE_CHAT_FIND_FOLD_ATTRIBUTE]
     })
     return () => {
       observer.disconnect()
