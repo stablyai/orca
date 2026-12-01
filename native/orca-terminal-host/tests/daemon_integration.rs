@@ -1007,6 +1007,41 @@ mod windows_tests {
             "expected ORCA_WIN_OK over Windows binary-v1 pipe, got: {collected:?}"
         );
 
+        // Interactive PowerShell session + notify_ write + file sentinel verification.
+        let sentinel = dir.join("ps_sentinel.txt");
+        let create_ps = format!(
+            "{}\n",
+            json!({ "id": "ps1", "type": "createOrAttach", "payload": { "sessionId": "w-ps", "cols": 100, "rows": 24, "cwd": dir.to_string_lossy() } })
+        );
+        ctrl.write_all(create_ps.as_bytes()).unwrap();
+        let ps_resp = read_line_bytes(&mut ctrl);
+        assert_eq!(ps_resp["ok"], true, "interactive PS createOrAttach failed: {ps_resp}");
+        thread::sleep(Duration::from_millis(800));
+        let cmd_line = format!(
+            "Set-Content -LiteralPath '{}' -Value 'WIN_PS_OK'\r",
+            sentinel.to_string_lossy()
+        );
+        let write_ps = format!(
+            "{}\n",
+            json!({ "id": "notify_1", "type": "write", "payload": { "sessionId": "w-ps", "data": cmd_line } })
+        );
+        ctrl.write_all(write_ps.as_bytes()).unwrap();
+        let ps_deadline = Instant::now() + Duration::from_secs(10);
+        let mut sentinel_text = String::new();
+        while Instant::now() < ps_deadline {
+            if let Ok(t) = fs::read_to_string(&sentinel) {
+                if t.contains("WIN_PS_OK") {
+                    sentinel_text = t;
+                    break;
+                }
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        assert!(
+            sentinel_text.contains("WIN_PS_OK"),
+            "interactive PowerShell write did not execute sentinel command"
+        );
+
         let sd = format!(
             "{}\n",
             json!({ "id": "2", "type": "shutdown", "payload": { "killSessions": true } })
