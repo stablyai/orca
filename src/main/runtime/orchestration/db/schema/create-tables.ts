@@ -22,6 +22,9 @@ export function createTables(this: OrchestrationDb): void {
   if (this.hasColumn('structured_mail_sends', 'fence')) {
     this.db.exec('ALTER TABLE structured_mail_sends DROP COLUMN fence')
   }
+  if (!this.hasColumn('structured_mail_sends', 'delegated_from_session_id')) {
+    this.db.exec('ALTER TABLE structured_mail_sends ADD COLUMN delegated_from_session_id TEXT')
+  }
   // Unreleased builds of remote-owned workers kept an orphan-lookup fence on placements and had no settled-here mark.
   for (const column of ['reserved_by_runtime', 'outcome_unknown']) {
     if (this.hasColumn('remote_placements', column)) {

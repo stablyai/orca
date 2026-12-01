@@ -66,7 +66,9 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       deps,
       authority: this.authority,
       replyFollowUp: this.replyFollowUp,
-      redeliver: (mailboxHandle) => this.redeliver(mailboxHandle)
+      redeliver: (mailboxHandle) => this.redeliver(mailboxHandle),
+      parkAdditional: (mailboxHandle, sessionId) =>
+        this.parking.parkAdditional(mailboxHandle, sessionId)
     }
   }
 
@@ -278,9 +280,15 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       const selectedFor = target.sessionId
       if (batch.length === 0) {
         this.burst.end(mailboxHandle)
-        if (mailCustody.hasStructuredMailSends(db, mailboxHandle)) {
-          // Cards still in the chat: their handover or deletion is read on this session's next edge.
+        const pendingSends = db.getStructuredMailSends(mailboxHandle)
+        if (pendingSends.length > 0) {
+          // Cards still in chats (including routed item sessions): watch every session holding one.
           this.parking.park(mailboxHandle, target.sessionId, currentReservedTypes)
+          for (const row of pendingSends) {
+            if (row.session_id !== target.sessionId) {
+              this.parking.parkAdditional(mailboxHandle, row.session_id, currentReservedTypes)
+            }
+          }
         } else {
           this.parking.unpark(mailboxHandle)
           this.forgetSettled(mailboxHandle)

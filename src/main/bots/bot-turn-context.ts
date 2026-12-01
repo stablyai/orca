@@ -74,7 +74,9 @@ export function createBotTurnContext(
    *  In progress items nothing runs for, each said once until it changes. */
   unansweredQuestionNote: BotTurnNoteRead = async () => null,
   /** Current metadata, so a rename also reaches an already-running chat. */
-  currentBotName: (botId: string) => string | null = () => null
+  currentBotName: (botId: string) => string | null = () => null,
+  /** Scoped item snapshot for an item-scoped work turn; replaces bot-wide work and recent-chat notes. */
+  itemTurnSnapshot: (sessionId: string, botId: string) => Promise<string | null> = async () => null
 ): BotTurnContext {
   const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
@@ -135,10 +137,11 @@ export function createBotTurnContext(
         return null
       }
       const receiptVersion = record.version(stored.botId)
-      const [entry, memory, topics, unanswered] = await Promise.all([
+      const [entry, memory, topics, itemSnapshot, unanswered] = await Promise.all([
         relinked(sessionId, stored),
         fs.readText(join(stored.folder, 'MEMORY.md')),
         readTopics(stored.folder),
+        itemTurnSnapshot(sessionId, stored.botId).catch(() => null),
         unansweredQuestionNote(sessionId, stored.botId).catch(() => null)
       ])
       update(sessionId, {
@@ -149,8 +152,12 @@ export function createBotTurnContext(
       })
       const rules = firstRun.rules(stored.botId, sessionId)
       const skillsNow = skillsUpdate(entry)
-      const text = [rules, skillsNow?.text, unanswered?.text].filter(Boolean)
-      const taken = withNoteGiven(unanswered, () =>
+      const text = [
+        rules,
+        skillsNow?.text,
+        itemSnapshot ?? unanswered?.text
+      ].filter(Boolean)
+      const taken = withNoteGiven(itemSnapshot ? null : unanswered, () =>
         skillsNow ? update(sessionId, { skills: skillsNow.skills }) : undefined
       )
       const plan = text.length === 0 ? null : { text: text.join('\n\n'), given: taken }
@@ -162,9 +169,10 @@ export function createBotTurnContext(
         return null
       }
       const receiptVersion = record.version(stored.botId)
-      const [entry, files, work, topics, recent, unanswered] = await Promise.all([
+      const [entry, files, itemSnapshot, work, topics, recent, unanswered] = await Promise.all([
         relinked(sessionId, stored),
         readBotHomeFiles(fs, stored.folder),
+        itemTurnSnapshot(sessionId, stored.botId).catch(() => null),
         workNote(sessionId, message).catch(() => null),
         readTopics(stored.folder),
         recentChats(stored.botId, sessionId).catch(() => null),
@@ -184,7 +192,7 @@ export function createBotTurnContext(
       const memoryNow =
         memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory) : null
       const topicsNow = entry.topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
-      const others = recent && recent.key !== entry.recentChats ? recent.text : null
+      const others = !itemSnapshot && recent && recent.key !== entry.recentChats ? recent.text : null
       const soulNow = soul !== entry.soul ? botSoulUpdateText(files.soul) : null
       // The row names only a file that differs from what the chat last had, not a resume's resend.
       const hadSoul = entry.soul ?? entry.lastHad.soul
@@ -193,7 +201,9 @@ export function createBotTurnContext(
         ...(soul !== hadSoul ? ['soul' as const] : []),
         ...((memoryNow && memory !== hadMemory) || topicsNow ? ['memory' as const] : [])
       ]
-      const workNotes = [work, unanswered?.text].filter(Boolean)
+      const workNotes = itemSnapshot
+        ? [itemSnapshot]
+        : [work, unanswered?.text].filter(Boolean)
       const updates = [soulNow, memoryNow, topicsNow, skillsNow?.text, others].filter(Boolean)
       if (updates.length === 0 && !rules && workNotes.length === 0) {
         return withOrcaRules(sessionId, entry, held, null)
@@ -203,14 +213,14 @@ export function createBotTurnContext(
         ...(changed.length > 0
           ? { note: botContextNoteBody({ botId: entry.botId, changed }) }
           : {}),
-        given: withNoteGiven(unanswered, () =>
+        given: withNoteGiven(itemSnapshot ? null : unanswered, () =>
           update(sessionId, {
             soul,
             memory,
             memoryText: botMemoryKnown(entry.memoryText, files.memory),
             memoryRecord,
             topics,
-            ...(recent ? { recentChats: recent.key } : {}),
+            ...(!itemSnapshot && recent ? { recentChats: recent.key } : {}),
             ...(skillsNow ? { skills: skillsNow.skills } : {})
           })
         )

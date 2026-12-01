@@ -27,7 +27,7 @@ import type { StructuredAgentSessionRequestFailure } from '../native-chat/agent-
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
 
-/** A bot session's turn ended, its work too: settle the request it answered. */
+/** A bot session's turn ended, its work too: settle the request it answered and any item work turn. */
 export function botTurnEnded(
   runtime: OrcaRuntimeService,
   sessionId: string,
@@ -37,6 +37,9 @@ export function botTurnEnded(
   void import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
     .then(({ settleBotRequestTurn }) => settleBotRequestTurn(runtime, sessionId, turnId, ended))
     .catch((error: unknown) => console.warn('[bots] could not settle a bot request turn', error))
+  void runtime.botItemTurns
+    .turnEnded(sessionId, turnId, ended)
+    .catch((error: unknown) => console.warn('[bots] could not settle an item work turn', error))
 }
 
 /** A bot session's reply is final: raise its group room and note the reply there. */
@@ -62,6 +65,8 @@ export type BotSessionHooks = {
    *  chat's own Needs you items and on In progress items nothing runs for (each once per chat until
    *  it changes), for a turn starting now. */
   unansweredQuestionNote: BotTurnNoteRead
+  /** Scoped item snapshot for an item-scoped work turn; null for other sessions. */
+  itemTurnSnapshot: (sessionId: string, botId: string) => Promise<string | null>
   /** A bot's chats on this host, closed ones too, each with whether it takes mail. */
   chatsOf: (bot: Bot, sessionId: string) => Promise<BotChatRow[]>
   /** Stores an owner item change's mail for its chat; true once nothing is owed. */
@@ -122,8 +127,11 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
     // A stalled read never holds a message back: past the bound, this turn goes without it.
     // With the bot's live work, which rides the same resend-on-change key; a slow live-work read
     // keeps what the chat last got.
-    recentChats: async (botId, sessionId) =>
-      joinedTurnSections(
+    recentChats: async (botId, sessionId) => {
+      if (runtime.botItemTurns.isItemTurnSession(sessionId)) {
+        return null
+      }
+      return joinedTurnSections(
         sections,
         sessionId,
         await Promise.all([
@@ -137,9 +145,13 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
           ),
           activeWorkSlot(runtime, botId)
         ])
-      ),
+      )
+    },
     // Like the recent chats: a failed or stalled read means no note this turn, never a held message.
     unansweredQuestionNote: async (sessionId, botId, clientMessageId) => {
+      if (runtime.botItemTurns.isItemTurnSession(sessionId)) {
+        return null
+      }
       const [unanswered, work] = await Promise.all([
         withTimeout(
           unansweredQuestionNote(sessionId).catch(() => null),
@@ -197,6 +209,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
       const { readBotChats } = await import('../runtime/rpc/methods/bots-chats')
       return readBotChats(runtime, bot, sessionId, true)
     },
+    itemTurnSnapshot: (sessionId, botId) => runtime.botItemTurns.turnSnapshot(sessionId, botId),
     sendItemMail: async (mail) => {
       const { sendBotItemMail } = await import('../runtime/rpc/methods/bots-items-mail')
       return sendBotItemMail(runtime, mail)

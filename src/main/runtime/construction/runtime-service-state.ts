@@ -254,6 +254,8 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
       getMessageWaiters: (mailboxHandle) => this.messageWaiters.get(mailboxHandle),
       resolveStructuredTarget: (handle) => this.resolveStructuredMailboxTarget(handle),
       redeliver: (handle) => this.deliverPendingMessagesForHandle(handle),
+      routeTarget: (input) => this.structuredMailRouteTarget?.(input) ?? Promise.resolve(null),
+      mayRouteTarget: (db, m) => this.structuredMailMayRouteTarget?.(db, m) ?? false,
       getCliCommand: localOrchestrationCliCommand,
       replyFollowUp: (db, m, s) => this.structuredMailReplyFollowUp?.(db, m, s),
       reportItem: (db, m) => this.structuredMailReportItem?.(db, m) ?? Promise.resolve(null),

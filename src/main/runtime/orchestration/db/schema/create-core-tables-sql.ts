@@ -220,11 +220,12 @@ CREATE TABLE IF NOT EXISTS structured_pointer_operations (
 -- One row per orchestration message a chat session holds but has not yet been handed. Persisted
 -- because the operation id is the send's idempotency key and the only way to find its queued card.
 CREATE TABLE IF NOT EXISTS structured_mail_sends (
-  mailbox_handle TEXT NOT NULL,
-  message_id     TEXT NOT NULL,
-  session_id     TEXT NOT NULL,
-  operation_id   TEXT NOT NULL,
-  minted_at_ms   INTEGER NOT NULL,
+  mailbox_handle            TEXT NOT NULL,
+  message_id                TEXT NOT NULL,
+  session_id                TEXT NOT NULL,
+  operation_id              TEXT NOT NULL,
+  minted_at_ms              INTEGER NOT NULL,
+  delegated_from_session_id TEXT,
   PRIMARY KEY (mailbox_handle, message_id)
 );
 CREATE INDEX IF NOT EXISTS idx_structured_mail_sends_session ON structured_mail_sends(session_id);
