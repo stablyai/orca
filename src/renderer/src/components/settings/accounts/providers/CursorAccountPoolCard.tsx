@@ -30,6 +30,21 @@ function resetWhen(ms: number | null, locale: string): string | null {
   return new Date(ms).toLocaleDateString(locale, { month: 'short', day: 'numeric' })
 }
 
+async function runAccountAction(
+  key: string,
+  work: () => Promise<void>,
+  setBusy: (value: string | null) => void,
+  refreshRateLimits: () => Promise<void>
+): Promise<void> {
+  setBusy(key)
+  try {
+    await work()
+    await refreshRateLimits()
+  } finally {
+    setBusy(null)
+  }
+}
+
 function AccountRow({
   account,
   busy,
@@ -161,16 +176,6 @@ export function CursorAccountPoolCard({
   const accounts = pool.state?.accounts ?? []
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
 
-  const run = async (key: string, work: () => Promise<void>): Promise<void> => {
-    setBusy(key)
-    try {
-      await work()
-      await refreshRateLimits()
-    } finally {
-      setBusy(null)
-    }
-  }
-
   const onDragEnd = (event: DragEndEvent): void => {
     const { active, over } = event
     if (!over || active.id === over.id) {
@@ -182,7 +187,12 @@ export function CursorAccountPoolCard({
     if (from === -1 || to === -1) {
       return
     }
-    void run('reorder', () => pool.reorder(arrayMove(ids, from, to)))
+    void runAccountAction(
+      'reorder',
+      () => pool.reorder(arrayMove(ids, from, to)),
+      setBusy,
+      refreshRateLimits
+    )
   }
 
   return (
@@ -205,9 +215,30 @@ export function CursorAccountPoolCard({
               key={account.id}
               account={account}
               busy={busy !== null}
-              onLogout={() => void run(account.id, () => pool.logout(account.id))}
-              onRemove={() => void run(account.id, () => pool.remove(account.id))}
-              onRefresh={() => void run(account.id, () => pool.refresh(account.id))}
+              onLogout={() =>
+                void runAccountAction(
+                  account.id,
+                  () => pool.logout(account.id),
+                  setBusy,
+                  refreshRateLimits
+                )
+              }
+              onRemove={() =>
+                void runAccountAction(
+                  account.id,
+                  () => pool.remove(account.id),
+                  setBusy,
+                  refreshRateLimits
+                )
+              }
+              onRefresh={() =>
+                void runAccountAction(
+                  account.id,
+                  () => pool.refresh(account.id),
+                  setBusy,
+                  refreshRateLimits
+                )
+              }
             />
           ))}
         </SortableContext>
@@ -225,7 +256,7 @@ export function CursorAccountPoolCard({
             void pool.cancelAdd()
             return
           }
-          void run('add', () => pool.add())
+          void runAccountAction('add', () => pool.add(), setBusy, refreshRateLimits)
         }}
       >
         {busy === 'add' ? <Loader2 className="size-3 animate-spin" /> : <Plus className="size-3" />}
