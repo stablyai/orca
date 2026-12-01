@@ -110,7 +110,10 @@ export type UiCommandEventApi = {
   onOpenFeatureTour: (callback: () => void) => () => void
   onOpenCrashReport: (callback: () => void) => () => void
   onToggleLeftSidebar: (callback: () => void) => () => void
-  onToggleRightSidebar: (callback: () => void) => () => void
+  /** `preferBrowserAddressBar` is set when the shortcut also matches `browser.focusAddressBar`. */
+  onToggleRightSidebar: (
+    callback: (options?: { preferBrowserAddressBar?: boolean }) => void
+  ) => () => void
   /** `openOnly` comes from the View menu item, which opens but never closes the palette. */
   onToggleWorktreePalette: (callback: (options?: { openOnly?: boolean }) => void) => () => void
   onToggleFloatingTerminal: (callback: () => void) => () => void
@@ -145,7 +148,12 @@ export type UiCommandEventApi = {
   ) => () => void
   replyTabSetProfile: (reply: { requestId: string; error?: string }) => void
   onRequestTabClose: (
-    callback: (data: { requestId: string; tabId: string | null; worktreeId?: string }) => void
+    callback: (data: {
+      requestId: string
+      tabId: string | null
+      worktreeId?: string
+      allowClientHosted?: boolean
+    }) => void
   ) => () => void
   replyTabClose: (reply: {
     requestId: string
