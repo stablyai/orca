@@ -36,6 +36,7 @@ type BotGroupHistoryPagingOptions = {
   holdsQueuedMessage: (operationId: string) => boolean
   loadOlder: () => Promise<NativeChatOlderPageResult>
   retainHistory: () => () => void
+  trimHistory: () => void
 }
 
 export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptions): void {
@@ -54,11 +55,21 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
     groupTurnItems,
     holdsQueuedMessage,
     loadOlder,
-    retainHistory
+    retainHistory,
+    trimHistory
   } = opts
   const oldestSequence = journalItems[0]?.sequence ?? null
 
-  useEffect(() => (visible ? retainHistory() : undefined), [visible, retainHistory])
+  useEffect(() => {
+    if (!visible) {
+      return
+    }
+    const release = retainHistory()
+    return () => {
+      release()
+      trimHistory()
+    }
+  }, [visible, retainHistory, trimHistory])
 
   const missingState = useMemo(
     () =>
@@ -78,6 +89,7 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
   )
 
   const activeRunRef = useRef(0)
+  const missingKeyRef = useRef('')
   const [pagingTick, setPagingTick] = useState(0)
   const [retryWait, setRetryWait] = useState<{ runId: number; delayMs: number } | null>(null)
   const pagingRef = useRef<BotGroupPagingTracker | null>(null)
@@ -107,6 +119,7 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
   )
 
   useEffect(() => {
+    missingKeyRef.current = missingState.missingKey
     const hostKey = target.kind === 'environment' ? target.environmentId : 'local'
     const sessionKey = `${hostKey}:${sessionId}:${epoch ?? ''}:${olderHistoryGeneration}`
     let paging = pagingRef.current
@@ -204,13 +217,16 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
       )
     }
 
+    const startedMissingKey = missingState.missingKey
     const tryLegacyFallback = (): void => {
       if (
-        missingState.missingPrecedesLoaded &&
+        (missingState.missingPrecedesLoaded || !missingState.hasTurnRows) &&
         paging.legacyPages < BOT_GROUP_LEGACY_FALLBACK_PAGES
       ) {
         paging.legacyPages += 1
         runLoadOlder()
+      } else if (missingKeyRef.current !== startedMissingKey) {
+        setPagingTick((tick) => tick + 1)
       } else {
         paging.settledKey = boundaryKey
       }
@@ -246,6 +262,9 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
           paging.failedAttempts = 0
           paging.targetSequence = earliestSequence
           runLoadOlder()
+        } else if (missingKeyRef.current !== startedMissingKey) {
+          paging.targetSequence = null
+          setPagingTick((tick) => tick + 1)
         } else {
           paging.targetSequence = null
           paging.settledKey = boundaryKey
@@ -278,6 +297,7 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
     missingState.missingKey,
     missingState.admittedOnPage,
     missingState.missingPrecedesLoaded,
+    missingState.hasTurnRows,
     target,
     sessionId,
     pagingTick

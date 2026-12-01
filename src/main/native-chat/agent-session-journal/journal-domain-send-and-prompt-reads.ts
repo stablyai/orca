@@ -4,7 +4,9 @@ import type {
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
-import { operationSends } from './journal-operation-window-sends'
+import { journalDomainQueueRow } from './journal-domain-queue-rows'
+import { sendHeads, type Send } from './journal-operation-window-sends'
+import { SEND_QUEUED_CARD_SQL } from './database/journal-submission-window-indexes'
 import { readJournalDomainSourceItems } from './journal-domain-source-items'
 import type { JournalSqlScope } from './journal-sql-scope'
 import { JOURNAL_ENDED_TURN_COUNTS } from './database/journal-ended-turn-counts'
@@ -133,7 +135,8 @@ export function readJournalDomainOperationSent(
 }
 
 /** Earliest visible sequence of any accepted send in `operationIds` strictly before `beforeSequence`
- *  (and above the latest `/clear` floor), found by index without scanning the conversation. */
+ *  (and above the latest `/clear` floor), found by index without scanning the conversation or
+ *  walking shared-card attribution families. */
 export function readJournalDomainEarliestAcceptedOperationSequence(
   scope: JournalSqlScope,
   operationIds: readonly string[],
@@ -155,7 +158,43 @@ export function readJournalDomainEarliestAcceptedOperationSequence(
   if (beforeSequence <= floor + 1) {
     return null
   }
-  const sends = operationSends(scope, { operationIds })
+  const uniqueIds = [...new Set(operationIds)]
+  const directIds = new Set<string>()
+  for (const operationId of uniqueIds) {
+    directIds.add(operationId)
+    const consumedAs = journalDomainQueueRow(scope.db, scope, operationId)?.card.consumedAs
+    if (consumedAs) {
+      directIds.add(consumedAs)
+    }
+  }
+  const byMessageId = new Map<string, Send>()
+  const matchedIds = new Set<string>()
+  for (const send of sendHeads(
+    scope,
+    "AND dispatch_state='accepted' AND message_id IN (SELECT value FROM json_each(?))",
+    [JSON.stringify([...directIds])],
+    'journal_submission_head'
+  )) {
+    byMessageId.set(send.messageId, send)
+    matchedIds.add(send.messageId)
+    if (send.queuedMessageId) {
+      matchedIds.add(send.queuedMessageId)
+    }
+  }
+  for (const operationId of uniqueIds) {
+    if (matchedIds.has(operationId)) {
+      continue
+    }
+    for (const send of sendHeads(
+      scope,
+      `AND dispatch_state='accepted' AND ${SEND_QUEUED_CARD_SQL}=?`,
+      [operationId],
+      'journal_submission_queued_card',
+      1
+    )) {
+      byMessageId.set(send.messageId, send)
+    }
+  }
   let earliest: number | null = null
   const note = (sequence: number): void => {
     if (
@@ -167,22 +206,33 @@ export function readJournalDomainEarliestAcceptedOperationSequence(
     }
   }
   const openerStmt = scope.db
-    .prepare(`SELECT sequence FROM journal_items INDEXED BY journal_items_opener
-    WHERE session_id=? AND epoch=? AND hidden=0 AND opener_item_id=? AND root=1 AND turn_id IS NOT NULL`)
-  for (const send of sends) {
-    if (send.dispatchState !== 'accepted') {
-      continue
-    }
+    .prepare(`SELECT MIN(sequence) AS sequence FROM journal_items INDEXED BY journal_items_opener
+    WHERE session_id=? AND epoch=? AND hidden=0 AND opener_item_id=? AND root=1 AND turn_id IS NOT NULL
+    AND sequence>? AND sequence<?`)
+  const probedKeys = new Set<string>()
+  for (const send of byMessageId.values()) {
     for (const position of send.positions) {
       note(position)
     }
+    if (earliest === floor + 1) {
+      return earliest
+    }
+    const upper = earliest ?? beforeSequence
     const keys = [
       agentJournalSubmissionKey(send.messageId),
       ...(send.providerItemId ? [send.providerItemId] : [])
     ]
     for (const key of keys) {
-      for (const row of openerStmt.all(...scope.prefix, key)) {
+      if (probedKeys.has(key)) {
+        continue
+      }
+      probedKeys.add(key)
+      const row = openerStmt.get(...scope.prefix, key, floor, upper)
+      if (row && row.sequence !== null && row.sequence !== undefined) {
         note(Number(scope.examined(row).sequence))
+        if (earliest === floor + 1) {
+          return earliest
+        }
       }
     }
   }

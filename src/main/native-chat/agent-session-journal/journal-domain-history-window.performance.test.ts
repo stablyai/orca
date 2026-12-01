@@ -305,4 +305,41 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
       large.close()
     }
   })
+
+  it('keeps earlier-operations lookup constant across shared queued-card families at N=100 and N=1000', () => {
+    const buildSharedCardFamily = (familySize: number): Database => {
+      const db = buildToolHeavyJournal(familySize, 0)
+      db.prepare(
+        `UPDATE journal_submission_attempts
+         SET payload_json = json_set(payload_json, '$.queuedMessageId', 'shared-card')
+         WHERE session_id='chat' AND epoch='epoch' AND current=1`
+      ).run()
+      return db
+    }
+    const small = buildSharedCardFamily(100)
+    const large = buildSharedCardFamily(1000)
+    try {
+      const measure = (db: Database, opId: string) => {
+        const scope = new JournalSqlScope(db, 'chat', 'epoch')
+        const earliest = readJournalDomainEarliestAcceptedOperationSequence(scope, [opId], 50)
+        return { earliest, examined: scope.work.rows }
+      }
+      const directSmall = measure(small, 'op-0')
+      const directLarge = measure(large, 'op-0')
+      expect(directSmall.earliest).toBe(1)
+      expect(directLarge.earliest).toBe(1)
+      expect(directLarge.examined).toBe(directSmall.examined)
+      expect(directLarge.examined).toBeLessThanOrEqual(4)
+
+      const queuedSmall = measure(small, 'shared-card')
+      const queuedLarge = measure(large, 'shared-card')
+      expect(queuedSmall.earliest).toBe(1)
+      expect(queuedLarge.earliest).toBe(1)
+      expect(queuedLarge.examined).toBe(queuedSmall.examined)
+      expect(queuedLarge.examined).toBeLessThanOrEqual(4)
+    } finally {
+      small.close()
+      large.close()
+    }
+  })
 })

@@ -13,6 +13,7 @@ import type {
   AgentSessionSubscribeEvent
 } from '../../../../shared/agent-session/agent-session-wire'
 import { AGENT_SESSION_INITIAL_HISTORY_LIMIT } from '../../../../shared/agent-session/agent-session-wire'
+import { MAX_RETAINED_OWN_ITEMS } from '../../../../shared/agent-session/view/structured-agent-session-item-retention'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 const mocks = vi.hoisted(() => ({
@@ -48,13 +49,13 @@ type SyntheticJournal = {
   operationIds: string[]
 }
 
-/** 100 rows across four complete 25-row turns; the newest 75 rows start cleanly at turn 2. */
-function build100RowJournal(): SyntheticJournal {
+/** Complete 25-row turns (default 4 turns = 100 rows; newest 75 rows start cleanly at turn 2). */
+function build100RowJournal(turnCount = 4): SyntheticJournal {
   const items: AgentJournalRenderItem[] = []
   const submissions: AgentJournalSubmission[] = []
   const operationIds: string[] = []
   let sequence = 1
-  for (let turn = 1; turn <= 4; turn += 1) {
+  for (let turn = 1; turn <= turnCount; turn += 1) {
     const operationId = `op-${turn}`
     const turnItemId = `turn-${turn}`
     const promptItemId = agentJournalSubmissionKey(operationId)
@@ -257,6 +258,10 @@ function installSyntheticServer(
       req: AgentSessionHistoryRequest,
       resolveDefault: () => AgentSessionHistoryResult
     ) => Promise<AgentSessionHistoryResult> | AgentSessionHistoryResult
+    onEarlierOperations?: (
+      query: EarlierOperationsQuery,
+      resolveDefault: () => { earliestSequence: number | null }
+    ) => Promise<{ earliestSequence: number | null }> | { earliestSequence: number | null }
   } = {}
 ) {
   const historyRequests: AgentSessionHistoryRequest[] = []
@@ -339,30 +344,36 @@ function installSyntheticServer(
             code: 'method_not_found'
           })
         }
-        let earliest: number | null = null
-        for (const opId of query.operationIds) {
-          const sub = journal.submissions.find(
-            (s) => s.clientMessageId === opId || s.queuedMessageId === opId
-          )
-          if (!sub || sub.dispatchState !== 'accepted') {
-            continue
-          }
-          const promptKey = agentJournalSubmissionKey(sub.clientMessageId)
-          for (const item of journal.items) {
-            const matches =
-              item.itemId === promptKey ||
-              item.itemId === sub.providerItemId ||
-              (item.body.kind === 'turn' && item.body.userItemId === promptKey)
-            if (
-              matches &&
-              item.sequence < query.beforeSequence &&
-              (earliest === null || item.sequence < earliest)
-            ) {
-              earliest = item.sequence
+        const resolveDefault = (): { earliestSequence: number | null } => {
+          let earliest: number | null = null
+          for (const opId of query.operationIds) {
+            const sub = journal.submissions.find(
+              (s) => s.clientMessageId === opId || s.queuedMessageId === opId
+            )
+            if (!sub || sub.dispatchState !== 'accepted') {
+              continue
+            }
+            const promptKey = agentJournalSubmissionKey(sub.clientMessageId)
+            for (const item of journal.items) {
+              const matches =
+                item.itemId === promptKey ||
+                item.itemId === sub.providerItemId ||
+                (item.body.kind === 'turn' && item.body.userItemId === promptKey)
+              if (
+                matches &&
+                item.sequence < query.beforeSequence &&
+                (earliest === null || item.sequence < earliest)
+              ) {
+                earliest = item.sequence
+              }
             }
           }
+          return { earliestSequence: earliest }
         }
-        return { earliestSequence: earliest }
+        if (options.onEarlierOperations) {
+          return options.onEarlierOperations(query, resolveDefault)
+        }
+        return resolveDefault()
       }
       if (method === 'agentSession.options') {
         return { options: {}, capabilities: {} }
@@ -681,5 +692,152 @@ describe('BotGroupSessionReader on unified bounded history path', () => {
     expect(server.earlierOperationsCalls).toHaveLength(2)
     expect(server.earlierOperationsCalls[0]?.operationIds).toHaveLength(128)
     expect(server.earlierOperationsCalls[1]?.operationIds).toContain('op-1')
+  })
+
+  it('trims expanded history when hidden, preserves a surviving visible reader, and recovers on reopen', async () => {
+    const sessionId = 'bot-group-member-trim-on-hide'
+    // 48 turns * 25 rows = 1,200 rows (> MAX_RETAINED_OWN_ITEMS = 1,024) so trim visibly contracts the window.
+    const journal = build100RowJournal(48)
+    installSyntheticServer(sessionId, journal)
+    const boxA: { current: BotGroupSession | null } = { current: null }
+    const boxB: { current: BotGroupSession | null } = { current: null }
+    const turn = { sessionId, agent: 'codex' as const, operationIds: journal.operationIds }
+    const pair = (visA: boolean, visB: boolean) => (
+      <>
+        <BotGroupSessionReader
+          target={TARGET}
+          turn={turn}
+          visible={visA}
+          report={(_id, session) => {
+            boxA.current = session
+          }}
+        />
+        <BotGroupSessionReader
+          target={TARGET}
+          turn={turn}
+          visible={visB}
+          report={(_id, session) => {
+            boxB.current = session
+          }}
+        />
+      </>
+    )
+
+    const view = render(pair(true, true))
+    await waitFor(() => {
+      expect(boxA.current?.journalItems.length).toBe(1200)
+      expect(boxB.current?.journalItems.length).toBe(1200)
+    })
+
+    // Hide Reader A while Reader B stays visible: surviving reader keeps the expanded window.
+    view.rerender(pair(false, true))
+    expect(boxB.current?.journalItems.length).toBe(1200)
+
+    // Hide Reader B as well: no reader retains history, so the owner trims back to MAX_RETAINED_OWN_ITEMS.
+    view.rerender(pair(false, false))
+    await waitFor(() => {
+      expect(boxA.current?.journalItems.length).toBeLessThanOrEqual(MAX_RETAINED_OWN_ITEMS)
+    })
+
+    // Reopen Reader A: pages back all 1,200 rows cleanly.
+    view.rerender(pair(true, false))
+    await waitFor(() => {
+      expect(boxA.current?.journalItems.length).toBe(1200)
+      expect(boxA.current?.groupTurnItems('op-1').length).toBe(25)
+    })
+  })
+
+  it('recovers an older turn behind 400 status rows on an older host returning method_not_found', async () => {
+    const sessionId = 'bot-group-member-legacy-status-tail'
+    const base = build100RowJournal()
+    const turn1 = base.items.slice(0, 3)
+    const turn1Sub = base.submissions[0]!
+    const statusItems: AgentJournalRenderItem[] = Array.from({ length: 400 }, (_, index) => ({
+      itemId: `status-${index + 1}`,
+      revision: 1,
+      sequence: 4 + index,
+      observedAt: 20_000 + index,
+      body: { kind: 'status', text: `progress ${index + 1}` }
+    }))
+    const journal: SyntheticJournal = {
+      items: [...turn1, ...statusItems],
+      submissions: [turn1Sub],
+      operationIds: ['op-1']
+    }
+    installSyntheticServer(sessionId, journal, { legacyHost: true })
+    let latest: BotGroupSession | null = null
+
+    render(
+      <BotGroupSessionReader
+        target={TARGET}
+        turn={{ sessionId, agent: 'codex', operationIds: ['op-1'] }}
+        visible
+        report={(_id, session) => {
+          latest = session
+        }}
+      />
+    )
+
+    await waitFor(() => {
+      expect(latest?.groupTurnItems('op-1').length).toBe(3)
+    })
+  })
+
+  it('re-queries newly revealed operationIds added while an earlierOperations lookup is in flight', async () => {
+    const sessionId = 'bot-group-member-in-flight-op-change'
+    const journal = build100RowJournal()
+    const gate: { release: (() => void) | null } = { release: null }
+    let firstLookupStarted = false
+    const server = installSyntheticServer(sessionId, journal, {
+      onEarlierOperations: (query, resolveDefault) => {
+        if (!firstLookupStarted && query.operationIds.includes('brand-new-op')) {
+          firstLookupStarted = true
+          return new Promise((resolve) => {
+            gate.release = () => resolve(resolveDefault())
+          })
+        }
+        return resolveDefault()
+      }
+    })
+    let latest: BotGroupSession | null = null
+
+    const view = render(
+      <BotGroupSessionReader
+        target={TARGET}
+        turn={{ sessionId, agent: 'codex', operationIds: ['op-2', 'op-3', 'op-4', 'brand-new-op'] }}
+        visible
+        report={(_id, session) => {
+          latest = session
+        }}
+      />
+    )
+
+    await waitFor(() => {
+      expect(gate.release).not.toBeNull()
+    })
+
+    // While the first lookup is still pending, reveal an older operation (e.g. Load earlier messages).
+    view.rerender(
+      <BotGroupSessionReader
+        target={TARGET}
+        turn={{
+          sessionId,
+          agent: 'codex',
+          operationIds: ['op-1', 'op-2', 'op-3', 'op-4', 'brand-new-op']
+        }}
+        visible
+        report={(_id, session) => {
+          latest = session
+        }}
+      />
+    )
+
+    gate.release?.()
+
+    await waitFor(() => {
+      expect(latest?.journalItems.length).toBe(100)
+      expect(latest?.groupTurnItems('op-1').length).toBe(25)
+    })
+    expect(server.earlierOperationsCalls.length).toBeGreaterThanOrEqual(2)
   })
 })

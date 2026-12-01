@@ -55,7 +55,8 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     groupTurnItems,
     holdsQueuedMessage: controller.queuedMessages.holds,
     loadOlder: controller.loadOlder,
-    retainHistory: controller.retainHistory
+    retainHistory: controller.retainHistory,
+    trimHistory: controller.trimHistory
   })
   const session = useMemo(() => ({ ...controller, groupTurnItems }), [controller, groupTurnItems])
   useEffect(() => {

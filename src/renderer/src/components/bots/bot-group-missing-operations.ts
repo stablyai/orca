@@ -22,6 +22,7 @@ export type BotGroupMissingOperations = {
   missingKey: string
   admittedOnPage: boolean
   missingPrecedesLoaded: boolean
+  hasTurnRows: boolean
 }
 
 export type BotGroupPagingTracker = {
@@ -71,7 +72,12 @@ export function classifyMissingBotGroupOperations(
   oldestSequence: number | null
 ): BotGroupMissingOperations {
   if (operationIds.length === 0) {
-    return { missingKey: '', admittedOnPage: false, missingPrecedesLoaded: false }
+    return {
+      missingKey: '',
+      admittedOnPage: false,
+      missingPrecedesLoaded: false,
+      hasTurnRows: false
+    }
   }
   const submissionById = new Map<string, AgentJournalSubmission>()
   for (const submission of submissions) {
@@ -119,7 +125,8 @@ export function classifyMissingBotGroupOperations(
   return {
     missingKey: candidates.map((entry) => entry.id).join('\n'),
     admittedOnPage,
-    missingPrecedesLoaded: candidates.some((entry) => entry.index < lastLoadedIndex)
+    missingPrecedesLoaded: candidates.some((entry) => entry.index < lastLoadedIndex),
+    hasTurnRows
   }
 }
 
