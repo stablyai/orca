@@ -39,10 +39,7 @@ import {
 } from './documents/profile-state-complete-replacements'
 import { ProfileStateBackupRotation } from './backup/profile-state-backup-rotation'
 import { ensureProfileStateAuthorityMarker } from './database/profile-state-authority-marker'
-import type {
-  AutomationRunPersistedBase,
-  ProfileStateWriterInitialization
-} from './writer/profile-state-writer-protocol'
+import type { ProfileStateWriterInitialization } from './writer/profile-state-writer-protocol'
 import { ProfileStateLegacyDocumentRefresh } from './document-parts/profile-state-legacy-document-refresh'
 
 /** Reuse one writable handle; fenced domain commits preserve unchanged normalized rows. */
@@ -97,9 +94,10 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     const opened = openProfileStateDatabaseReadOnly(this.databasePath, this.profileId)
     try {
       const snapshot = readAcceptedProfileStateParsedSnapshot(opened.db, rawJson)
-      return snapshot
-        ? this.createInitialState(snapshot.revision, snapshot.state, snapshot.automationRunsBase)
-        : undefined
+      if (snapshot === undefined) {
+        return undefined
+      }
+      return this.createInitialState(snapshot.revision, snapshot.state)
     } finally {
       opened.db.close()
     }
@@ -110,12 +108,19 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     if (!this.writableDatabase && !existsSync(this.databasePath)) {
       return this.createInitialState(0, undefined)
     }
-    const snapshot = this.withReadableDatabase((db) => readProfileStateParsedSnapshot(db))
-    return this.createInitialState(
-      snapshot.revision,
-      snapshot.revision === 0 ? undefined : snapshot.state,
-      snapshot.revision === 0 ? undefined : snapshot.automationRunsBase
-    )
+    const opened =
+      this.writableDatabase ?? openProfileStateDatabaseReadOnly(this.databasePath, this.profileId)
+    try {
+      const snapshot = readProfileStateParsedSnapshot(opened.db)
+      return this.createInitialState(
+        snapshot.revision,
+        snapshot.revision === 0 ? undefined : snapshot.state
+      )
+    } finally {
+      if (opened !== this.writableDatabase) {
+        opened.db.close()
+      }
+    }
   }
 
   readSerializedState(): string | undefined {
@@ -125,9 +130,17 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
       this.observedRevision = 0
       return undefined
     }
-    const snapshot = this.withReadableDatabase((db) => readProfileStateSnapshot(db))
-    this.observedRevision = snapshot.revision
-    return snapshot.revision === 0 ? undefined : snapshot.json
+    const opened =
+      this.writableDatabase ?? openProfileStateDatabaseReadOnly(this.databasePath, this.profileId)
+    try {
+      const snapshot = readProfileStateSnapshot(opened.db)
+      this.observedRevision = snapshot.revision
+      return snapshot.revision === 0 ? undefined : snapshot.json
+    } finally {
+      if (opened !== this.writableDatabase) {
+        opened.db.close()
+      }
+    }
   }
 
   writeSerializedDomains(
@@ -271,39 +284,24 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
 
   private createInitialState(
     revision: number,
-    value: Record<string, unknown> | undefined,
-    automationRunsBase?: AutomationRunPersistedBase
+    value: Record<string, unknown> | undefined
   ): ProfileStateAuthorityInitialState<ProfileStateSqliteAuthority> {
-    let consumed = false
-    let pendingValue = value
+    let pending: { revision: number; value: Record<string, unknown> | undefined } | undefined = {
+      revision,
+      value
+    }
     this.observedRevision = revision
     return {
       authority: this,
-      ...(automationRunsBase ? { automationRunsBase } : {}),
       takeParsedState: () => {
         this.assertActive()
-        if (consumed) {
+        const snapshot = pending
+        if (snapshot === undefined) {
           throw new Error('Profile state startup snapshot has already been consumed')
         }
-        consumed = true
-        const nextValue = pendingValue
-        pendingValue = undefined
-        this.observedRevision = revision
-        return nextValue
-      }
-    }
-  }
-
-  private withReadableDatabase<T>(
-    read: (db: NonNullable<ProfileStateSqliteAuthority['openDatabase']>) => T
-  ): T {
-    const opened =
-      this.writableDatabase ?? openProfileStateDatabaseReadOnly(this.databasePath, this.profileId)
-    try {
-      return read(opened.db)
-    } finally {
-      if (opened !== this.writableDatabase) {
-        opened.db.close()
+        pending = undefined
+        this.observedRevision = snapshot.revision
+        return snapshot.value
       }
     }
   }

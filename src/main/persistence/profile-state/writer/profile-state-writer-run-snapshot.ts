@@ -7,10 +7,8 @@ import type { ParsedAutomationRunsReplacement } from '../automation-runs/profile
 import { ProfileStateWriterError } from './profile-state-writer-errors'
 import {
   AUTOMATION_RUN_SNAPSHOT_MISS,
-  type AutomationRunDelta,
-  type AutomationRunPersistedBase
+  type AutomationRunDelta
 } from './profile-state-writer-protocol'
-import type { RehydratedAutomationRunSnapshot } from './profile-state-writer-run-rehydrate'
 
 type RunHistory = {
   payloads: string[]
@@ -30,10 +28,7 @@ export class WriterAutomationRunSnapshot {
   }
 
   /** Rebuilds the history a write names; the snapshot is dropped until that write commits. */
-  resolve(
-    request: { runPayloads?: readonly string[]; runDelta?: AutomationRunDelta },
-    rehydrate?: (base: AutomationRunPersistedBase) => RehydratedAutomationRunSnapshot | undefined
-  ): RunHistory {
+  resolve(request: { runPayloads?: readonly string[]; runDelta?: AutomationRunDelta }): RunHistory {
     const held = this.held
     this.held = undefined
     const history: RunHistory = { payloads: [], entries: [], values: [] }
@@ -44,18 +39,7 @@ export class WriterAutomationRunSnapshot {
       return history
     }
     const delta = request.runDelta
-    if (!delta) {
-      throw snapshotMiss()
-    }
-    const source:
-      | { payloads: readonly string[]; entries: readonly (AutomationRunEntry | undefined)[] }
-      | undefined =
-      held && delta.base !== undefined && held.id === delta.base
-        ? held
-        : delta.persistedBase && rehydrate
-          ? rehydrate(delta.persistedBase)
-          : undefined
-    if (!source) {
+    if (!delta || !held || held.id !== delta.base) {
       throw snapshotMiss()
     }
     for (const segment of delta.segments) {
@@ -64,12 +48,12 @@ export class WriterAutomationRunSnapshot {
         continue
       }
       const [start, count] = segment
-      if (start + count > source.payloads.length) {
+      if (start + count > held.payloads.length) {
         throw snapshotMiss()
       }
       for (let index = start; index < start + count; index++) {
-        history.payloads.push(source.payloads[index])
-        history.entries.push(source.entries[index])
+        history.payloads.push(held.payloads[index])
+        history.entries.push(held.entries[index])
       }
       history.values.length = history.payloads.length
     }

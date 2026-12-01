@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import type { AutomationRunPersistedBase } from '../writer/profile-state-writer-protocol'
 
 export type ProfileStateDocument = {
   domain: string
@@ -11,10 +10,7 @@ export type ProfileStateDocument = {
 }
 
 export type ProfileStateValidatedDocument = Omit<ProfileStateDocument, 'payload'>
-export type ProfileStateParsedDocument = ProfileStateValidatedDocument & {
-  value: unknown
-  automationRunsBase?: AutomationRunPersistedBase
-}
+export type ProfileStateParsedDocument = ProfileStateValidatedDocument & { value: unknown }
 
 export class ProfileStateDocumentCorruptionError extends Error {
   readonly code = 'corrupt-document' as const

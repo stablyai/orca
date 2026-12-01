@@ -40,19 +40,9 @@ export type ProfileStateWriterCommand =
 
 /** A new run's JSON, or `[start, count]` runs kept in order from the base history. */
 export type AutomationRunSegment = string | readonly [start: number, count: number]
-/** Identifies the committed per-run history in SQLite so a cold/post-idle worker can rehydrate it. */
-export type AutomationRunPersistedBase = {
-  revision: number
-  contentHash: string
-  count: number
-}
 /** The writer lacks the base history a `runDelta` names; nothing was written. */
 export const AUTOMATION_RUN_SNAPSHOT_MISS = 'profile-state-writer-run-snapshot'
-export type AutomationRunDelta = {
-  base?: number
-  persistedBase?: AutomationRunPersistedBase
-  segments: readonly AutomationRunSegment[]
-}
+export type AutomationRunDelta = { base: number; segments: readonly AutomationRunSegment[] }
 
 export type ProfileStateWriterRequest = ProfileStateWriterCommand & { id: number }
 export type ProfileStateWriterFailureOutcome = 'known-failure' | 'indeterminate'
@@ -67,13 +57,7 @@ export type ProfileStateWriterErrorData = {
   cause?: { code?: string; errcode?: number; message: string }
 }
 export type ProfileStateWriterResponse =
-  | {
-      id: number
-      ok: true
-      revision: number
-      exportedRevision?: number | null
-      automationRunsBase?: AutomationRunPersistedBase
-    }
+  | { id: number; ok: true; revision: number; exportedRevision?: number | null }
   | { id: number; ok: false; error: ProfileStateWriterErrorData }
 
 export function isProfileStateRevision(value: unknown): value is number {
@@ -142,23 +126,10 @@ export function isProfileStateWriterRequest(value: unknown): value is ProfileSta
   }
 }
 
-function isAutomationRunPersistedBase(value: unknown): value is AutomationRunPersistedBase {
-  return (
-    isRecord(value) &&
-    isProfileStateRevision(value.revision) &&
-    value.revision >= 1 &&
-    typeof value.contentHash === 'string' &&
-    /^[a-f0-9]{64}$/.test(value.contentHash) &&
-    isProfileStateRevision(value.count)
-  )
-}
-
 function isAutomationRunDelta(value: unknown): value is AutomationRunDelta {
   return (
     isRecord(value) &&
-    (value.base !== undefined || value.persistedBase !== undefined) &&
-    (value.base === undefined || isProfileStateRevision(value.base)) &&
-    (value.persistedBase === undefined || isAutomationRunPersistedBase(value.persistedBase)) &&
+    isProfileStateRevision(value.base) &&
     Array.isArray(value.segments) &&
     value.segments.every(
       (segment: unknown) =>
@@ -201,8 +172,6 @@ export function isProfileStateWriterResponse(value: unknown): value is ProfileSt
     ? isProfileStateRevision(value.revision) &&
         (value.exportedRevision === undefined ||
           value.exportedRevision === null ||
-          isProfileStateRevision(value.exportedRevision)) &&
-        (value.automationRunsBase === undefined ||
-          isAutomationRunPersistedBase(value.automationRunsBase))
+          isProfileStateRevision(value.exportedRevision))
     : value.ok === false && isErrorData(value.error)
 }

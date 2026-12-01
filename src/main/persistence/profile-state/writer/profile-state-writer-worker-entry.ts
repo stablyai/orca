@@ -9,7 +9,6 @@ import {
 import {
   isProfileStateWriterInitialization,
   isProfileStateWriterRequest,
-  type AutomationRunPersistedBase,
   type ProfileStateWriterRequest,
   type ProfileStateWriterResponse
 } from './profile-state-writer-protocol'
@@ -18,11 +17,6 @@ import {
   forgetCommittedProfileStateDomains,
   profileStateWriterPatching
 } from '../documents/profile-state-patched-domains'
-import { AUTOMATION_RUNS_ARRAY } from '../automation-runs/profile-state-automation-runs-model'
-import {
-  readAutomationRunsPersistedBase,
-  rehydrateAutomationRunSnapshotFromSqlite
-} from './profile-state-writer-run-rehydrate'
 
 import {
   automationRunValues,
@@ -155,7 +149,6 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
     throw new Error('Profile state writer is not initialized')
   }
   let exportedRevision: number | null | undefined
-  let automationRunsBase: AutomationRunPersistedBase | undefined
   switch (request.command) {
     case 'write-state':
       runSnapshot.forget()
@@ -179,14 +172,7 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
       })
       break
     case 'write-automation': {
-      const currentAuthority = authority
-      const history = runSnapshot.resolve(request, (persistedBase) => {
-        currentAuthority.assertCurrentRevision()
-        const db = currentAuthority.openDatabase
-        return db
-          ? rehydrateAutomationRunSnapshotFromSqlite(db, currentAuthority.revision, persistedBase)
-          : undefined
-      })
+      const history = runSnapshot.resolve(request)
       const incoming = parsedAutomationRuns(history)
       // Run-row deltas and split-domain patches commit atomically in one transaction.
       authority.writeSerializedDomains(request.replacements, {
@@ -195,13 +181,6 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
         patching: profileStateWriterPatching
       })
       runSnapshot.commit(request.runSnapshot, history)
-      if (incoming?.presence === AUTOMATION_RUNS_ARRAY && authority.openDatabase) {
-        automationRunsBase = readAutomationRunsPersistedBase(
-          authority.openDatabase,
-          authority.revision,
-          incoming.runs.length
-        )
-      }
       break
     }
     case 'assert-revision':
@@ -231,8 +210,7 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
     id: request.id,
     ok: true,
     revision: authority.revision,
-    ...(exportedRevision === undefined ? {} : { exportedRevision }),
-    ...(automationRunsBase === undefined ? {} : { automationRunsBase })
+    ...(exportedRevision === undefined ? {} : { exportedRevision })
   }
 }
 

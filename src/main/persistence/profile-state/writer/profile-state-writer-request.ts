@@ -33,12 +33,6 @@ export function isExpectedProfileStateWriterSuccess(
   ) {
     return false
   }
-  if (
-    response.automationRunsBase !== undefined &&
-    (command !== 'write-automation' || response.automationRunsBase.revision > response.revision)
-  ) {
-    return false
-  }
   if (command === 'export-json') {
     return response.exportedRevision !== undefined && response.exportedRevision !== null
   }

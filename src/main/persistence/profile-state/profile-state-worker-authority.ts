@@ -5,20 +5,15 @@ import type {
 import { ProfileStateBackupRotation } from './backup/profile-state-backup-rotation'
 import { runProfileStateBackupWorker } from './backup/profile-state-backup-worker'
 import { quarantineProfileStateDatabase } from './recovery/profile-state-database-quarantine'
-import type {
-  AutomationRunSnapshotSeed,
-  ProfileStateWriteWorkerClient
-} from './writer/profile-state-writer-worker-client'
-import { closedProfileStateWriterError } from './writer/profile-state-writer-errors'
-import type {
-  AutomationRunPersistedBase,
-  ProfileStateWriterInitialization
-} from './writer/profile-state-writer-protocol'
+import type { ProfileStateWriteWorkerClient } from './writer/profile-state-writer-worker-client'
 import {
-  abortedProfileStateWriterError,
+  closedProfileStateWriterError,
+  ProfileStateWriterError
+} from './writer/profile-state-writer-errors'
+import type { ProfileStateWriterInitialization } from './writer/profile-state-writer-protocol'
+import {
   closeIndeterminateProfileStateWriter,
-  createProfileStateWriter,
-  finishCloseProfileStateAuthority
+  createProfileStateWriter
 } from './writer/profile-state-writer-failure-recovery'
 import {
   closeIdleProfileStateWriter,
@@ -38,12 +33,6 @@ export type ProfileStateWorkerAuthorityOptions = {
   writerIdleStopMs?: number
 }
 
-type WriteMethod =
-  | 'writeSerializedDomains'
-  | 'writeSerializedAutomationRuns'
-  | 'writeCompleteSerializedDomains'
-type WriteArgs<K extends WriteMethod> = Parameters<AsyncProfileStateAuthority[K]>
-
 /** Main owns backup scheduling; the worker owns every live SQL command while it runs. */
 export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   readonly asynchronous = true
@@ -56,7 +45,6 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   private stoppedFailure: Error | undefined
   private backups: ProfileStateBackupRotation
   private closing: Promise<void> | undefined
-  private seededRunSnapshot: AutomationRunSnapshotSeed | undefined
 
   constructor(
     private readonly initialization: ProfileStateWriterInitialization,
@@ -77,12 +65,6 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
     return this.writer?.ready ?? Promise.resolve()
   }
 
-  seedAutomationRunSnapshot(persisted: AutomationRunPersistedBase, runs: readonly unknown[]): void {
-    const copied = Array.from(runs)
-    this.seededRunSnapshot = { persisted, runs: copied }
-    this.writer?.seedAutomationRunSnapshot(persisted, copied)
-  }
-
   readSerializedState(): never {
     throw new Error('Live profile state requires its admitted startup snapshot')
   }
@@ -100,27 +82,37 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   async abort(): Promise<void> {
     this.idleStop.cancel()
     // Set before waiting so neither this abort's fault nor a retirement under way is recovered by a reopen.
-    this.stoppedFailure ??= abortedProfileStateWriterError()
-    await this.stopping
-    await this.writer?.abort()
+    this.stoppedFailure ??= new ProfileStateWriterError(
+      'profile-state-writer-aborted',
+      'Profile state writer was aborted',
+      'known-failure'
+    )
+    if (this.stopping) {
+      await this.stopping
+    }
+    if (this.writer) {
+      return this.writer.abort()
+    }
   }
 
   assertCurrentRevision(): Promise<void> {
     return this.run((writer) => writer.assertCurrentRevision()).then(() => {})
   }
 
-  writeSerializedDomains(...args: WriteArgs<'writeSerializedDomains'>): Promise<void> {
+  writeSerializedDomains(
+    ...args: Parameters<AsyncProfileStateAuthority['writeSerializedDomains']>
+  ): Promise<void> {
     return this.run((writer) => writer.writeSerializedDomains(...args)).then(() => {})
   }
 
   writeSerializedAutomationRuns(
-    ...args: WriteArgs<'writeSerializedAutomationRuns'>
+    ...args: Parameters<AsyncProfileStateAuthority['writeSerializedAutomationRuns']>
   ): Promise<void> {
     return this.run((writer) => writer.writeSerializedAutomationRuns(...args)).then(() => {})
   }
 
   writeCompleteSerializedDomains(
-    ...args: WriteArgs<'writeCompleteSerializedDomains'>
+    ...args: Parameters<AsyncProfileStateAuthority['writeCompleteSerializedDomains']>
   ): Promise<void> {
     return this.run((writer) => writer.writeCompleteSerializedDomains(...args)).then(() => {})
   }
@@ -155,12 +147,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   close(options: { refreshLegacyDocuments?: boolean } = {}): Promise<void> {
     this.idleStop.cancel()
     this.writer?.stopAdmission()
-    this.closing ??= finishCloseProfileStateAuthority(
-      this.backups,
-      this.stopping,
-      () => this.writer,
-      options.refreshLegacyDocuments !== false
-    )
+    this.closing ??= this.finishClose(options.refreshLegacyDocuments !== false)
     return this.closing
   }
 
@@ -179,7 +166,6 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
           throw this.stoppedFailure
         }
         consumed = true
-        this.seededRunSnapshot = undefined
         this.writer = this.createWriter({ ...this.initialization, revision }, true)
         this.backups = this.createBackups()
         this.closing = undefined
@@ -198,14 +184,35 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
 
   async quarantineDatabase(quarantineRoot?: string, reason?: string) {
     await this.close({ refreshLegacyDocuments: false })
-    const { databasePath, profileId } = this.initialization
-    return quarantineProfileStateDatabase(databasePath, profileId, quarantineRoot, reason)
+    return quarantineProfileStateDatabase(
+      this.initialization.databasePath,
+      this.initialization.profileId,
+      quarantineRoot,
+      reason
+    )
+  }
+
+  private async finishClose(refreshLegacyDocuments: boolean): Promise<void> {
+    this.backups.stop()
+    // A stop already under way owns the writer; let it finish before deciding what is left to close.
+    const writerClosed = this.stopping
+      ? this.stopping.then(() => this.writer?.close({ refreshLegacyDocuments }))
+      : this.writer?.close({ refreshLegacyDocuments })
+    const settled = await Promise.allSettled([this.backups.drain(), writerClosed])
+    for (const result of settled) {
+      if (result.status === 'rejected') {
+        throw result.reason
+      }
+    }
   }
 
   private createBackups(): ProfileStateBackupRotation {
-    const { databasePath, profileId } = this.initialization
-    return new ProfileStateBackupRotation(databasePath, profileId, Date.now, (job, signal) =>
-      runProfileStateBackupWorker(job, { workerPath: this.options.backupWorkerPath, signal })
+    return new ProfileStateBackupRotation(
+      this.initialization.databasePath,
+      this.initialization.profileId,
+      Date.now,
+      (job, signal) =>
+        runProfileStateBackupWorker(job, { workerPath: this.options.backupWorkerPath, signal })
     )
   }
 
@@ -235,8 +242,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
     this.reopenPolicy.admit()
     const writer = this.createWriter(
       { ...this.initialization, revision: this.requireStoppedRevision() },
-      false,
-      this.seededRunSnapshot
+      false
     )
     this.writer = writer
     this.reopenPolicy.recordAttempt()
@@ -264,15 +270,13 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
 
   private createWriter(
     initialization: ProfileStateWriterInitialization,
-    reportInitializationFailure = false,
-    runSnapshotSeed?: AutomationRunSnapshotSeed
+    reportInitializationFailure = false
   ): ProfileStateWriteWorkerClient {
     return createProfileStateWriter(
       initialization,
       this.options,
       reportInitializationFailure,
-      (writer, error) => this.handleIndeterminateWriterFailure(writer, error),
-      runSnapshotSeed
+      (writer, error) => this.handleIndeterminateWriterFailure(writer, error)
     )
   }
 
@@ -288,7 +292,6 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
           return false
         }
         this.writer = null
-        this.seededRunSnapshot = undefined
         this.stoppedRevision = revision
         this.reopenPolicy.recoverFrom(error)
         return true
@@ -306,7 +309,6 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
       () => this.writer === writer && !this.closing && this.inFlight === 0 && !this.stopping,
       (revision) => {
         if (this.writer === writer) {
-          this.seededRunSnapshot = writer.committedAutomationRunSnapshot
           this.writer = null
           this.stoppedRevision = revision
         }
