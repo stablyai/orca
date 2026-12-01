@@ -49,11 +49,10 @@ export function MobileSessionActiveContent(props: {
   const t = useMobileTranslation()
   const executionHost = useWorkspaceExecutionHost()
   const [paneFrame, setPaneFrame] = useState({ width: 0, height: 0 })
-  const windowWidth = useWindowDimensions().width
   const paneDirection = terminalPaneDirection(
     paneFrame,
     controller.terminalSplitLayout,
-    windowWidth
+    useWindowDimensions().width
   )
   const {
     hostId,
@@ -347,6 +346,7 @@ export function MobileSessionActiveContent(props: {
                     controller={nativeChatController}
                     imageSource={nativeChatImageSource}
                     worktreePath={controller.worktreePath}
+                    worktreeHostId={controller.worktreeHostId}
                     connState={controller.connState}
                     activeSessionTabId={controller.activeSessionTab?.id}
                     onOpenFile={handleNativeChatFileTap}
