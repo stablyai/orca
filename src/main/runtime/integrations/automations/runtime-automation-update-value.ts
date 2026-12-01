@@ -9,6 +9,14 @@ export function hasRuntimeAutomationUpdateValue<K extends keyof RuntimeAutomatio
   return Object.hasOwn(updates, key) && updates[key] !== undefined
 }
 
+export function hasRuntimeAutomationTargetChange(updates: RuntimeAutomationUpdateInput): boolean {
+  return (
+    hasRuntimeAutomationUpdateValue(updates, 'repo') ||
+    hasRuntimeAutomationUpdateValue(updates, 'workspace') ||
+    hasRuntimeAutomationUpdateValue(updates, 'workspaceMode')
+  )
+}
+
 /** The fields an update sets, as they are; the target and the bot's rules are worked out apart. */
 export function copyRuntimeAutomationPatchValues(
   updates: RuntimeAutomationUpdateInput,

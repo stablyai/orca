@@ -31,6 +31,8 @@ import {
 
 export * from './automation-selector-params'
 
+export const OnNoReusableSession = lazyZodSchema(() => z.enum(['skip']).optional())
+
 // Why strict: null or a non-string must fail rather than fall back to "omitted", which preserves.
 const ExtraAgentArgs = lazyZodSchema(() =>
   z.string({ message: 'Extra agent arguments must be text.' }).optional()
@@ -124,6 +126,7 @@ export const AutomationCreate = lazyZodSchema(() =>
       setupDecision: SetupDecision,
       setupTrustHash: z.string().max(128).optional(),
       reuseSession: OptionalBoolean,
+      onNoReusableSession: OnNoReusableSession,
       timezone: OptionalString,
       timezoneExplicit: OptionalBoolean,
       rrule: AutomationSchedule,
@@ -163,6 +166,7 @@ export const AutomationUpdateFields = lazyZodSchema(() =>
       setupDecision: SetupDecision,
       setupTrustHash: z.string().max(128).optional(),
       reuseSession: OptionalBoolean,
+      onNoReusableSession: OnNoReusableSession,
       timezone: OptionalString,
       timezoneExplicit: OptionalBoolean,
       rrule: AutomationSchedule.optional(),

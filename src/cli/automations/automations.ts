@@ -25,6 +25,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { resolveAutomationDestination, routeAutomationCreate } from './automation-destination'
+import { resolveAutomationMutationState } from './automation-mutation-state'
 import {
   AUTOMATION_RUNS_PAGE_SIZE,
   automationRunsRpc,
@@ -41,11 +42,15 @@ import {
   getOptionalProviderFlag,
   getPromptFlag,
   getProviderFlag,
-  getReuseSessionFlag,
   getScheduleFlag,
   getSourceContextFlag,
   getWorkspaceModeFlag
 } from './automation-handler-flags'
+import {
+  assertOnNoReusableSessionReuse,
+  automationCreateSessionReuseFlags,
+  automationSessionReuseFlags
+} from './automation-session-reuse-flags'
 import { getExtraAgentArgsFlag } from './automation-extra-agent-args-flag'
 import { getPrecheckFlag, readPrecheckFlags, resolvePrecheck } from './automation-precheck-flag'
 import { assertAutomationFieldsSupported } from './automation-host-support'
@@ -103,15 +108,6 @@ async function resolveDefaultTarget(
   }
 }
 
-// Read the authoritative owner for fencing; older hosts omit it and impose no precondition.
-async function resolveAutomationMutationState(
-  client: Parameters<CommandHandler>[0]['client'],
-  id: string
-): Promise<AutomationShowPayload> {
-  const result = await client.call<AutomationShowPayload>('automation.show', { id })
-  return result.result
-}
-
 export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
   ...AUTOMATION_EVENT_TRIGGER_HANDLERS,
   'automations list': async ({ client, json }) => {
@@ -157,7 +153,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       workspace: target.workspace,
       workspaceMode,
       baseBranch: getBaseBranchFlag(flags) ?? undefined,
-      reuseSession: getReuseSessionFlag(flags),
+      ...automationCreateSessionReuseFlags(flags),
       ...getTimezoneFlags(flags),
       enabled: getEnabledFlag(flags),
       missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
@@ -196,6 +192,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const agentEdit = getBotAgentSetupEdit(flags)
     const sourceContext = getSourceContextFlag(flags)
     const id = getRequiredStringFlag(flags, 'id')
+    const sessionReuse = automationSessionReuseFlags(flags)
     // Built before the owner read so a contradictory flag still fails without a runtime call.
     const precheckFlags = readPrecheckFlags(flags)
     const updates = {
@@ -210,7 +207,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       workspace: target.workspace,
       workspaceMode: getWorkspaceModeFlag(flags),
       baseBranch: getBaseBranchFlag(flags),
-      reuseSession: getReuseSessionFlag(flags),
+      ...sessionReuse,
       ...getTimezoneFlags(flags),
       enabled: getEnabledFlag(flags),
       missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
@@ -234,6 +231,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
         ? await findBot(client, current.bot.botId)
         : undefined
     const bot = editedBotTarget(current, botEdits, agentEdit, liveBot)
+    assertOnNoReusableSessionReuse(sessionReuse, current)
     // Owner fencing covers the source host; moves must fence the destination too.
     const destination = await resolveAutomationDestination(client, target)
     const result = await client.call<{ automation: Automation }>('automation.update', {

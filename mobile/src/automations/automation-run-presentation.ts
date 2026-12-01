@@ -133,6 +133,9 @@ const COPY: Record<
     t('automations.runFailures.hooksReviewBlocked', EN.hooksReviewBlocked),
   agentNeverStarted: (_params, t) =>
     t('automations.runFailures.agentNeverStarted', EN.agentNeverStarted),
+  sessionBusy: (_params, t) => t('automations.runFailures.sessionBusy', EN.sessionBusy),
+  sessionNotReusable: (_params, t) =>
+    t('automations.runFailures.sessionNotReusable', EN.sessionNotReusable),
   agentNoCompletion: (_params, t) =>
     t('automations.runFailures.agentNoCompletion', EN.agentNoCompletion),
   agentInterrupted: (_params, t) =>

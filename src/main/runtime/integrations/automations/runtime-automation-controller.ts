@@ -32,6 +32,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { TriggerPeopleSearch } from '../../../automations/bot-trigger-people'
 import { NO_CLOUD_TRIGGERS } from '../../../automations/bot-trigger-people'
 import type { BotChatLookup, RuntimeAutomationTargetResolvers } from './runtime-automation-target'
+import { assertAutomationSessionReusePolicy } from './runtime-automation-session-reuse'
 
 export class RuntimeAutomationController {
   private service: AutomationService | null = null
@@ -151,9 +152,7 @@ export class RuntimeAutomationController {
       : await resolveRuntimeAutomationTarget(this.resolvers, input)
     beforeWrite?.()
     assertAutomationRunContextMatchesTarget(input.runContext, target.repo)
-    if (input.reuseSession && target.workspaceMode !== 'existing') {
-      throw new Error('Session reuse requires an existing workspace target.')
-    }
+    assertAutomationSessionReusePolicy({ ...input, workspaceMode: target.workspaceMode })
     const { on: rules, bot: botTarget } = await botAutomationCreateRules(this, bot, input)
     const chosen = destination ?? input.destination
     return await this.webhooks.save(bot && { botId: bot.id }, rules, async (on, id) => {
@@ -179,6 +178,7 @@ export class RuntimeAutomationController {
           setupDecision: input.setupDecision,
           setupTrustHash: input.setupTrustHash,
           reuseSession: input.reuseSession,
+          onNoReusableSession: input.onNoReusableSession,
           timezone: input.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
           timezoneExplicit: input.timezoneExplicit,
           rrule: input.rrule,
@@ -206,7 +206,11 @@ export class RuntimeAutomationController {
     const updateAutomation = store.updateAutomation.bind(store)
     const current = this.show(id)
     const [
-      { copyRuntimeAutomationPatchValues, hasRuntimeAutomationUpdateValue },
+      {
+        copyRuntimeAutomationPatchValues,
+        hasRuntimeAutomationUpdateValue,
+        hasRuntimeAutomationTargetChange
+      },
       { assertAutomationBotAtWrite, assertThreadReplies, resolveRuntimeAutomationTarget },
       { assertAutomationRunContextMatchesTarget },
       { assertBotPlacesUnchanged },
@@ -220,10 +224,7 @@ export class RuntimeAutomationController {
     ])
     const patch: AutomationUpdateInput = {}
     copyRuntimeAutomationPatchValues(updates, patch)
-    const targetChanged =
-      hasRuntimeAutomationUpdateValue(updates, 'repo') ||
-      hasRuntimeAutomationUpdateValue(updates, 'workspace') ||
-      hasRuntimeAutomationUpdateValue(updates, 'workspaceMode')
+    const targetChanged = hasRuntimeAutomationTargetChange(updates)
     const botChanged = hasRuntimeAutomationUpdateValue(updates, 'bot')
     if (current.bot ? targetChanged : botChanged) {
       throw new Error('An automation cannot move between a bot and a project.')
@@ -261,9 +262,7 @@ export class RuntimeAutomationController {
       )
       assertAutomationRunContextMatchesTarget(updates.runContext, repo)
     }
-    if (!targetChanged && patch.reuseSession && current.workspaceMode !== 'existing') {
-      throw new Error('Session reuse requires an existing workspace target.')
-    }
+    assertAutomationSessionReusePolicy(current, patch, targetChanged)
     const owner = current.bot ? { botId: current.bot.botId, current } : null
     return await this.webhooks.save(owner, patch.on, async (on) => {
       // Checked with the write, so a pass that read it earlier never overwrites a newer edit.
