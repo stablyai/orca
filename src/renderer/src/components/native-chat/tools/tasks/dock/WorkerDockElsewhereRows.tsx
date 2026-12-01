@@ -104,12 +104,15 @@ export function workerDockElsewhereChip<Chip extends { label: string; spoken: st
 }
 
 /** Work running in chats this chat handed work to: one read-only row per chat, which opens that
- *  chat. Stop, Clear and approvals stay in the chat that started the workers. */
+ *  chat. Stop, Clear and approvals stay in the chat that started the workers. `divided` draws the
+ *  line that sets them apart from this chat's own rows above. */
 export function WorkerDockElsewhereRows({
   entries,
+  divided,
   onOpen
 }: {
   entries: readonly WorkerDockElsewhereEntry[]
+  divided: boolean
   onOpen: (entry: WorkerDockElsewhereEntry, opener: HTMLElement) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -122,11 +125,11 @@ export function WorkerDockElsewhereRows({
       data-worker-dock-elsewhere=""
       role="group"
       aria-label={t('components.native-chat.workerDock.otherChats', 'Other chats')}
-      className="mt-0.5 border-t border-border pt-1"
+      className={cn(divided && 'mt-0.5 border-t border-border pt-1')}
     >
       <div
         aria-hidden="true"
-        className="flex h-6 items-end pb-0.5 pl-8 text-2xs text-muted-foreground"
+        className="flex h-6 items-end px-2 pb-0.5 text-2xs text-muted-foreground"
       >
         {t('components.native-chat.workerDock.otherChats', 'Other chats')}
       </div>
