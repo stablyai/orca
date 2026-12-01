@@ -1693,14 +1693,11 @@ html.native-shell .app-layout {
   background: var(--split-divider-hover);
 }
 
-/* Shared Design D drag-handle visual (tab-group thin splits + right side panel):
-   quiet 1px line at rest; on hover/drag, a 10px tinted band, 2px accent line, and 4x28px grip pill. */
+/* Shared drag-handle visual (tab-group thin splits + right side panel):
+   quiet 1px line at rest; on hover/drag/focus-visible, a 10px tinted band and 2px accent line. */
 .panel-drag-handle-band {
   position: absolute;
   pointer-events: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   border-radius: 4px;
   background-color: transparent;
   transition: background-color 120ms ease;
@@ -1760,26 +1757,8 @@ html.native-shell .app-layout {
   opacity: 0;
 }
 
-.panel-drag-handle-band::after {
-  content: '';
-  position: relative;
-  border-radius: 3px;
-  background-color: var(--split-divider-hover);
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-
-.panel-drag-handle.is-vertical > .panel-drag-handle-band::after {
-  width: 4px;
-  height: 28px;
-}
-
-.panel-drag-handle.is-horizontal > .panel-drag-handle-band::after {
-  width: 28px;
-  height: 4px;
-}
-
 .panel-drag-handle:hover > .panel-drag-handle-band,
+.panel-drag-handle:focus-visible > .panel-drag-handle-band,
 .panel-drag-handle.is-dragging > .panel-drag-handle-band,
 .panel-drag-handle[data-seam-hover] > .panel-drag-handle-band,
 .panel-drag-handle[data-gutter-hover] > .panel-drag-handle-band {
@@ -1787,6 +1766,7 @@ html.native-shell .app-layout {
 }
 
 .panel-drag-handle:hover > .panel-drag-handle-band::before,
+.panel-drag-handle:focus-visible > .panel-drag-handle-band::before,
 .panel-drag-handle.is-dragging > .panel-drag-handle-band::before,
 .panel-drag-handle[data-seam-hover] > .panel-drag-handle-band::before,
 .panel-drag-handle[data-gutter-hover] > .panel-drag-handle-band::before {
@@ -1795,6 +1775,7 @@ html.native-shell .app-layout {
 }
 
 .panel-drag-handle.is-vertical:hover > .panel-drag-handle-band::before,
+.panel-drag-handle.is-vertical:focus-visible > .panel-drag-handle-band::before,
 .panel-drag-handle.is-vertical.is-dragging > .panel-drag-handle-band::before,
 .panel-drag-handle.is-vertical[data-seam-hover] > .panel-drag-handle-band::before,
 .panel-drag-handle.is-vertical[data-gutter-hover] > .panel-drag-handle-band::before {
@@ -1802,29 +1783,21 @@ html.native-shell .app-layout {
 }
 
 .panel-drag-handle.is-horizontal:hover > .panel-drag-handle-band::before,
+.panel-drag-handle.is-horizontal:focus-visible > .panel-drag-handle-band::before,
 .panel-drag-handle.is-horizontal.is-dragging > .panel-drag-handle-band::before,
 .panel-drag-handle.is-horizontal[data-seam-hover] > .panel-drag-handle-band::before,
 .panel-drag-handle.is-horizontal[data-gutter-hover] > .panel-drag-handle-band::before {
   height: 2px;
 }
 
-.panel-drag-handle:hover > .panel-drag-handle-band::after,
-.panel-drag-handle.is-dragging > .panel-drag-handle-band::after,
-.panel-drag-handle[data-seam-hover] > .panel-drag-handle-band::after,
-.panel-drag-handle[data-gutter-hover] > .panel-drag-handle-band::after {
-  opacity: 1;
-}
-
 /* Crossing a thin seam should not flash it; the highlight waits for a resting pointer, but a drag shows it at once. */
 .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band,
-.tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::before,
-.tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::after {
+.tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::before {
   transition-delay: var(--divider-hover-delay);
 }
 
 .tab-group-split-resize-handle.is-thin.is-dragging > .panel-drag-handle-band,
-.tab-group-split-resize-handle.is-thin.is-dragging > .panel-drag-handle-band::before,
-.tab-group-split-resize-handle.is-thin.is-dragging > .panel-drag-handle-band::after {
+.tab-group-split-resize-handle.is-thin.is-dragging > .panel-drag-handle-band::before {
   /* Dropping the transition also cancels a hover delay still pending from a quick grab. */
   transition: none;
 }
@@ -1832,10 +1805,8 @@ html.native-shell .app-layout {
 @media (prefers-reduced-motion: reduce) {
   .panel-drag-handle-band,
   .panel-drag-handle-band::before,
-  .panel-drag-handle-band::after,
   .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band,
-  .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::before,
-  .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::after {
+  .tab-group-split-resize-handle.is-thin:hover > .panel-drag-handle-band::before {
     transition: none;
     transition-delay: 0s;
   }
