@@ -86,6 +86,7 @@ function read(
     case 'naming-prompt':
     case 'automation-run':
     case 'bot-memory-sources':
+    case 'recent-personal-input-times':
     case 'automation-result-notes':
     case 'operation-window':
     case 'turn-attribution':

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BotItem, BotItemEvent } from '../../shared/bots/bot-items'
-import { formatBotItemShow } from './bot-items-format'
+import { formatBotItemList, formatBotItemShow } from './bot-items-format'
 
 const item: BotItem = {
   uid: 'i-1',
@@ -68,5 +68,87 @@ describe('formatBotItemShow', () => {
     expect(rendered).not.toContain('a wait ended')
     expect(rendered).toContain('e1  made "Header polish"')
     expect(rendered).toContain('e3  Orca: Wait on PR #48061 woke when CI finished · chat item-chat')
+  })
+})
+
+describe('formatBotItemList catch-up', () => {
+  it('labels Current snapshot when there is no prior owner message or cutoff is unavailable', () => {
+    const noPrior = formatBotItemList(
+      {
+        botId: 'b1',
+        botName: 'Helper',
+        items: [item],
+        counts: { working: 1 },
+        catchUp: { cutoffAt: null }
+      },
+      10_000
+    )
+    expect(noPrior).toContain('Current snapshot')
+
+    const unavailable = formatBotItemList(
+      {
+        botId: 'b1',
+        botName: 'Helper',
+        items: [item],
+        counts: { working: 1 },
+        catchUp: { cutoffAt: null, unavailable: true }
+      },
+      10_000
+    )
+    expect(unavailable).toContain('unavailable (Current snapshot)')
+  })
+
+  it('keeps an open decision older than the cutoff and marks a finished item changed after it', () => {
+    const cutoffAt = 5_000
+    const oldDecision: BotItem = {
+      ...item,
+      uid: 'i-old-ask',
+      number: 42,
+      title: 'Export format',
+      status: 'needs_you',
+      question: {
+        eventId: 'e1',
+        text: 'Choose CSV (recommended) or JSON.',
+        at: 2_000,
+        body: 'CSV works in Excel.',
+        decisions: [
+          {
+            question: 'Which export format?',
+            replies: [
+              { label: 'CSV', recommended: true },
+              { label: 'JSON', recommended: false }
+            ]
+          }
+        ]
+      },
+      lastActivityAt: 2_000,
+      updatedAt: 2_000
+    }
+    const doneAfterCutoff: BotItem = {
+      ...item,
+      uid: 'i-done-after',
+      number: 53,
+      title: 'Restore export totals',
+      status: 'done',
+      lastActivityAt: 8_000,
+      updatedAt: 8_000,
+      closedAt: 8_000
+    }
+
+    const rendered = formatBotItemList(
+      {
+        botId: 'b1',
+        botName: 'Helper',
+        items: [doneAfterCutoff, oldDecision],
+        counts: { done: 1, needs_you: 1 },
+        catchUp: { cutoffAt }
+      },
+      10_000
+    )
+
+    expect(rendered).toContain('Catch-up cutoff:')
+    expect(rendered).toContain('42  Needs you  Export format')
+    expect(rendered).not.toContain('42  Needs you  Export format  Home Chat  0m  (changed after cutoff)')
+    expect(rendered).toContain('53  Done  Restore export totals  Home Chat  0m  (changed after cutoff)')
   })
 })

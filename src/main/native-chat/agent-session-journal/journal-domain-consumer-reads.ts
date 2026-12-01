@@ -38,11 +38,14 @@ import {
   readJournalDomainTurnAttribution,
   type JournalTurnAttribution
 } from './journal-domain-turn-attribution'
+import { readJournalSqlRecentPersonalInputTimes } from './journal-sql-accepted-inputs'
 export type JournalConsumerRead =
   | { kind: 'naming-prompt'; hostStartedAt?: number }
   | { kind: 'automation-run'; messageId: string; inputIds: readonly string[] }
   /** Where a bot chat's person messages after `after` came from; all of them when null. */
   | { kind: 'bot-memory-sources'; after: number | null }
+  /** Newest accepted personal-input timestamps (`submitted_at`), newest first. */
+  | { kind: 'recent-personal-input-times'; limit: number }
   /** Automation-result notes since the last clear, with the sends that read them. */
   | { kind: 'automation-result-notes' }
   | { kind: 'operation-window'; anchors: JournalOperationWindowAnchors }
@@ -62,6 +65,7 @@ export type JournalConsumerReadResult =
   | { kind: 'naming-prompt'; prompt: string }
   | { kind: 'automation-run'; snapshot: AgentJournalSnapshot }
   | { kind: 'bot-memory-sources'; sources: BotMemorySources }
+  | { kind: 'recent-personal-input-times'; times: number[] }
   | { kind: 'automation-result-notes'; snapshot: AgentJournalSnapshot }
   | { kind: 'operation-window'; window: JournalOperationWindow }
   | { kind: 'turn-attribution'; attribution: JournalTurnAttribution }
@@ -94,6 +98,16 @@ export function readJournalDomainConsumer(
     return {
       kind: operation.kind,
       first: readJournalDomainFirstSubmittedPrompt(scope, operation.sinceMs)
+    }
+  }
+  if (operation.kind === 'recent-personal-input-times') {
+    return {
+      kind: operation.kind,
+      times: readJournalSqlRecentPersonalInputTimes(
+        scope.db,
+        scope.prefix,
+        Math.max(0, Math.min(10, Math.trunc(operation.limit)))
+      )
     }
   }
   const floor = Number(

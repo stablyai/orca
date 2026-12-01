@@ -27,6 +27,24 @@ export function readJournalSqlAcceptedInputs(
   }
 }
 
+/** Newest accepted personal-input submission times (`submitted_at`), newest first, up to `limit`. */
+export function readJournalSqlRecentPersonalInputTimes(
+  db: Database.Database,
+  prefix: readonly [string, string],
+  limit: number
+): number[] {
+  if (limit <= 0) {
+    return []
+  }
+  const rows = db
+    .prepare(`SELECT submitted_at FROM journal_submission_attempts
+    WHERE session_id=? AND epoch=? AND dispatch_state='accepted' AND accepted_sequence IS NOT NULL
+      AND admitted_personal=1 AND current=1
+    ORDER BY accepted_sequence DESC, ordinal DESC LIMIT ?`)
+    .all(...prefix, limit)
+  return rows.map((row) => Number(row.submitted_at)).filter((at) => Number.isFinite(at) && at > 0)
+}
+
 export const JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS = `
   (SELECT accepted_sequence FROM journal_submission_attempts
     WHERE session_id=head.session_id AND epoch=head.epoch AND dispatch_state='accepted'

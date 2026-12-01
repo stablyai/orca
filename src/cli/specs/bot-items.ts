@@ -130,12 +130,14 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     hidden: true,
     summary: "List a bot's items, newest change first",
     usage:
-      'orca bot item list [--bot <name>] [--status <s>[,<s>]] [--all] [--chat <id>|--here] [--link <ref>] [--limit <n>] [--cursor <c>] [--json]',
+      'orca bot item list [--bot <name>] [--status <s>[,<s>]] [--all] [--catch-up] [--chat <id>|--here] [--link <ref>] [--limit <n>] [--cursor <c>] [--json]',
+    booleanFlags: ['catch-up'],
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'bot',
       'status',
       'all',
+      'catch-up',
       'chat',
       'here',
       'link',
@@ -143,7 +145,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
       'cursor'
     ],
     notes: [
-      'Open items (Needs you, In progress, Waiting, Planned) by default; --all adds closed ones; --status picks exact statuses and wins over --all.',
+      'Open items (Needs you, In progress, Waiting, Planned) by default; --all adds closed ones; --catch-up adds closed ones, any older Needs you items, and the previous Home owner message cutoff; --status picks exact statuses and wins over --all and --catch-up.',
       '--link <ref> lists only items linking that PR, URL or file; a PR URL and pr:<owner/repo#n> match.',
       '50 a page (at most 100 with --limit); pass the printed --cursor for the next page.'
     ]

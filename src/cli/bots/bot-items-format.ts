@@ -28,6 +28,7 @@ export type BotItemListView = {
   botName: string
   items: BotItem[]
   counts: Partial<Record<BotItemStatus, number>>
+  catchUp?: { cutoffAt: number | null; unavailable?: true }
   nextCursor?: string
 }
 
@@ -128,21 +129,40 @@ function snoozedUntil(item: BotItem, now: number): string | null {
     : null
 }
 
-export function formatBotItemRow(item: BotItem, now: number): string {
+function catchUpHeader(catchUp: NonNullable<BotItemListView['catchUp']>): string {
+  if (catchUp.unavailable) {
+    return 'Catch-up cutoff: unavailable (Current snapshot)'
+  }
+  if (catchUp.cutoffAt === null) {
+    return 'Catch-up cutoff: none (Current snapshot)'
+  }
+  return `Catch-up cutoff: ${formatLocalTime(catchUp.cutoffAt)}`
+}
+
+export function formatBotItemRow(
+  item: BotItem,
+  now: number,
+  cutoffAt: number | null = null
+): string {
   const what = [item.title, ...linkSummary(item.links)].join(' · ')
   const until = snoozedUntil(item, now)
   const snoozed = until ? `\n    snoozed ${snoozedWords(until)}` : ''
   const question = item.question ? `\n    asks: ${item.question.text.split('\n')[0]}` : ''
   const wait = item.wait ? `\n    waits on: ${item.wait.text}` : ''
-  return `${item.number}  ${STATUS_WORDS[item.status]}  ${what}  ${chatWords(item)}  ${age(item.updatedAt, now)}${snoozed}${question}${wait}`
+  const changed = cutoffAt !== null && item.lastActivityAt > cutoffAt ? '  (changed after cutoff)' : ''
+  return `${item.number}  ${STATUS_WORDS[item.status]}  ${what}  ${chatWords(item)}  ${age(item.updatedAt, now)}${changed}${snoozed}${question}${wait}`
 }
 
 export function formatBotItemList(view: BotItemListView, now: number): string {
+  const cutoffAt = view.catchUp?.cutoffAt ?? null
+  const header = view.catchUp ? [catchUpHeader(view.catchUp)] : []
   const rows =
     view.items.length === 0
       ? [`${view.botName} has no items here.`]
-      : view.items.map((item) => formatBotItemRow(item, now))
-  return [...rows, ...(view.nextCursor ? [`More: --cursor ${view.nextCursor}`] : [])].join('\n')
+      : view.items.map((item) => formatBotItemRow(item, now, cutoffAt))
+  return [...header, ...rows, ...(view.nextCursor ? [`More: --cursor ${view.nextCursor}`] : [])].join(
+    '\n'
+  )
 }
 
 function linkLine(link: BotItemLinkView): string {

@@ -189,13 +189,18 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(botId ? { botId } : {}),
       ...(status ? { statuses: status.split(',').map(statusFlag) } : {}),
       ...(flags.has('all') ? { all: true } : {}),
+      ...(flags.has('catch-up') ? { catchUp: true } : {}),
       ...(flags.has('here') ? { here: true } : {}),
       ...optional('chat', getOptionalStringFlag(flags, 'chat')),
       ...optional('link', getOptionalStringFlag(flags, 'link')),
       ...(limit !== undefined ? { limit } : {}),
       ...optional('cursor', getOptionalStringFlag(flags, 'cursor'))
     })
-    print(result, json, (value) => formatBotItemList(value, Date.now()))
+    const view =
+      flags.has('catch-up') && result.result.catchUp === undefined
+        ? { ...result.result, catchUp: { cutoffAt: null, unavailable: true as const } }
+        : result.result
+    print({ ...result, result: view }, json, (value) => formatBotItemList(value, Date.now()))
   },
   'bot item show': async ({ flags, client, json }) => {
     const result = await callBots<BotItemShowView>(client, 'bots.items.show', {
