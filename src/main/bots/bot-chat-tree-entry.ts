@@ -2,31 +2,14 @@
 // check, the sessions and panes whose changes are this bot's.
 import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { Bot } from '../../shared/bot-types'
-import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
 import type { AgentSessionRecordReader } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { sessionTabClosedCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
-import type { BotBackgroundRuns } from './bot-background-run-records'
 import type { BotHomeRecords, RecordWorkspaceChange } from './bot-home-records'
 import {
   botChatBaseChat,
   type BotChatBaseBuild,
-  type BotChatBaseContext,
-  type BotChatInputs
+  type BotChatBaseContext
 } from './bot-chat-tree-base'
-
-export type BotChatTreeIndexDeps = {
-  bots: () => readonly Bot[]
-  records: () => AgentSessionRecordReader | null
-  db: () => OrchestrationDb
-  backgroundRuns: BotBackgroundRuns
-  inputs: (bot: Bot) => BotChatInputs
-  /** A change the index tied to bots; the host sends it as a notice. */
-  changed: (scope: BotChangeScope) => void
-  /** Whether the host is quiet (nothing streaming), so a full check can run. */
-  idle?: () => boolean
-  now?: () => number
-}
 
 /** What of a record its chat row shows; a commit that leaves this as it was (a lease renewal, say)
  *  changes no chat. */

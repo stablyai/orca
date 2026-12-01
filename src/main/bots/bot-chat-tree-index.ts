@@ -10,6 +10,7 @@ import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import type { AgentSessionRecordReader } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { DispatchRowChange } from '../runtime/orchestration/db/worker-status-notice'
+import type { BotBackgroundRuns } from './bot-background-run-records'
 import {
   botChatInputsKey,
   buildBotChatBase,
@@ -25,18 +26,26 @@ import {
   indexBotChatTreeCreators,
   newBotChatTreeEntry,
   refreshBotChatTreeSessions,
-  type BotChatTreeEntry,
-  type BotChatTreeIndexDeps
+  type BotChatTreeEntry
 } from './bot-chat-tree-entry'
 import { BotHomeRecords, type RecordWorkspaceChange } from './bot-home-records'
 import { BotDispatchChanges } from './bot-dispatch-changes'
-import { BotDispatchOwnerIndex } from './bot-dispatch-owner-index'
 
-export type { BotChatTreeIndexDeps }
+export type BotChatTreeIndexDeps = {
+  bots: () => readonly Bot[]
+  records: () => AgentSessionRecordReader | null
+  db: () => OrchestrationDb
+  backgroundRuns: BotBackgroundRuns
+  inputs: (bot: Bot) => BotChatInputs
+  /** A change the index tied to bots; the host sends it as a notice. */
+  changed: (scope: BotChangeScope) => void
+  /** Whether the host is quiet (nothing streaming), so a full check can run. */
+  idle?: () => boolean
+  now?: () => number
+}
 
 export class BotChatTreeIndex {
   private readonly entries = new Map<string, BotChatTreeEntry>()
-  private readonly dispatchOwners = new BotDispatchOwnerIndex()
   private readonly records = new BotHomeRecords((changes, tabsChanged) =>
     this.recordsChanged(changes, tabsChanged)
   )
@@ -115,7 +124,6 @@ export class BotChatTreeIndex {
       this.records
     )
     this.entries.set(bot.id, entry)
-    this.dispatchOwners.sync(bot.id, entry.build.placement)
     this.fullChecks.track(bot.id)
     return entry
   }
@@ -158,7 +166,6 @@ export class BotChatTreeIndex {
     for (const id of this.entries.keys()) {
       if (!ids.has(id)) {
         this.entries.delete(id)
-        this.dispatchOwners.deleteBot(id)
         this.fullChecks.forget(id)
       }
     }
@@ -237,7 +244,6 @@ export class BotChatTreeIndex {
       const entry = this.entries.get(botId)
       if (entry) {
         indexBotChatTreeCreators(entry)
-        this.dispatchOwners.sync(botId, entry.build.placement)
       }
     }
     // A Dispatch no kept bot places may be a never-read bot's.
@@ -276,13 +282,8 @@ export class BotChatTreeIndex {
     return this.readEveryBot() ? among.filter(placed).map(({ id }) => id) : null
   }
 
-  /** O(1) owning bots of a Dispatch from the warm index; checks unread bots only on a miss. */
-  indexedOwnersOf(dispatchId: string): string[] | null {
-    return this.dispatchOwners.owners(dispatchId) ?? this.ownersOf([dispatchId], true)
-  }
-
   botOfDispatch(dispatchId: string): string | null {
-    return this.dispatchOwners.owners(dispatchId)?.[0] ?? null
+    return this.find((entry) => entry.build.placement.has(dispatchId))
   }
 
   botOfWorktree(worktreeId: string): string | null {
@@ -347,7 +348,6 @@ export class BotChatTreeIndex {
     this.records.stop()
     this.fullChecks.dispose()
     this.entries.clear()
-    this.dispatchOwners.clear()
   }
 }
 
