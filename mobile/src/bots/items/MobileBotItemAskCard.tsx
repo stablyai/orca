@@ -197,6 +197,7 @@ export function useMobileBotItemAskSlot({
   /** Folds the card to its strip, as Not now does. */
   fold: () => void
 } {
+  const t = useMobileTranslation()
   const [folded, setFolded] = useState<string | null>(null)
   // As chat's card, it waits while dictation runs or lands in the box.
   const mic = useContext(BotItemCommentMicContext)
