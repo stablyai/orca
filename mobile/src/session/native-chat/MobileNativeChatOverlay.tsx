@@ -12,6 +12,7 @@ import type { MobileNativeChatController } from './mobile-native-chat-controller
 import { useMobileNativeChatFiles } from './links/use-mobile-native-chat-files'
 import type { MobileNativeChatStructuredComposer } from './composer/commands/mobile-native-chat-structured-composer'
 import { useMobileNativeChatComposerTray } from './composer/menus/use-mobile-native-chat-composer-tray'
+import { MobileAgentMessageDockContext } from './transcript/agent-messages/mobile-agent-message-context'
 import { useMobileNativeChatVisualRenderer } from './visual/MobileNativeChatVisual'
 import { MobileNativeChatVisualContext } from './visual/mobile-native-chat-visual-context'
 import { MobileNativeChatRootItemSourceContext } from './transcript/projection/mobile-native-chat-item-read'
@@ -131,6 +132,10 @@ export function MobileNativeChatOverlayContent({
   )
   const taskList = useMemo(() => nativeChatDockedTaskList(folded), [folded])
   const streaming = controller.nativeChatStreamingText ?? null
+  const dockWorkers = useMemo(
+    () => new Map(controller.nativeChatWorkerDock.map((row) => [row.dispatchId, row])),
+    [controller.nativeChatWorkerDock]
+  )
   const queued = controller.nativeChatQueued
   const composerTray = useMobileNativeChatComposerTray({
     queued: {
@@ -384,7 +389,9 @@ export function MobileNativeChatOverlayContent({
   )
   return (
     <MobileMarkdownSlackPeopleContext.Provider value={slackPeople}>
-      {chat}
+      <MobileAgentMessageDockContext.Provider value={dockWorkers}>
+        {chat}
+      </MobileAgentMessageDockContext.Provider>
       {agySheet.sheet}
     </MobileMarkdownSlackPeopleContext.Provider>
   )

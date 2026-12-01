@@ -36,6 +36,7 @@ import { pressedStyle, spacing, typography } from '../../../../theme/mobile-them
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import {
   MobileAgentMessageOpenContext,
+  useMobileAgentMessageBadge,
   useMobileAgentMessageName,
   useMobileAgentMessageView
 } from './mobile-agent-message-context'
@@ -185,6 +186,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
   const resolvedSenderName = useMobileAgentMessageName(sender, senderDispatchId)
   const senderName = foldedMailSenderLabel(sender, resolvedSenderName, unnamed)
   const view = useMobileAgentMessageView(sender, dispatchId)
+  const badge = useMobileAgentMessageBadge(sender, view.dot, dispatchId)
   const words = mobileAgentMessageLead(heading, t)
   const kind = kindWord(heading, t)
   const preview = useMemo(() => agentMessagePreviewLine(text).line, [text])
@@ -228,7 +230,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
         )
       }
       // The live state never marks a row failed: a restarted worker would un-fail it. Waiting mail shows no status.
-      badge={!isItemMail && !waiting && view.dot === 'working' ? 'running' : null}
+      badge={isItemMail || waiting ? null : (badge ?? (view.dot === 'working' ? 'running' : null))}
       label={`${spokenHead}${waiting ? `, ${t('chat.agentMessage.row.notSentYet', 'not sent yet')}` : ''}${
         preview ? `: ${preview}` : ''
       }`}

@@ -20,8 +20,17 @@ import {
   agentMessageWaitingQueuedId
 } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
+import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
+import {
+  senderActivityBadge,
+  sessionWorkerActivityBadge
+} from '../../../../../../shared/orchestration/workers/worker-activity-badge'
 import { useAgentMessageSenderName } from '../agent-senders/native-chat-agent-message-sender-label'
-import { useAgentMessageSenderOpens } from '../agent-senders/native-chat-agent-message-sender-view'
+import {
+  useAgentMessageSenderOpens,
+  useAgentMessageSenderView
+} from '../agent-senders/native-chat-agent-message-sender-view'
+import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
@@ -59,6 +68,15 @@ export function NativeChatFoldedMailCard({
   const fallback = agentMessageRowFallback(heading, t)
   const waiting = message.queued === true
   const waitingId = agentMessageWaitingQueuedId(message)
+  const sender = folded.singleSender && !waiting ? folded.shownSenders[0] : undefined
+  const workers = useNativeChatWorkers()
+  const worker = sender ? agentMessageSessionWorker(message, workers) : undefined
+  const view = useAgentMessageSenderView(worker ? undefined : sender, worktreeId, target)
+  const badge = worker
+    ? sessionWorkerActivityBadge(worker)
+    : sender?.relation === 'worker' || sender?.party.address.startsWith('dispatch:')
+      ? senderActivityBadge(view.dot)
+      : null
   const countLabel = t('components.native-chat.agentMessage.foldedCount', '{{count}} messages', {
     count: folded.messageCount
   })
@@ -81,14 +99,25 @@ export function NativeChatFoldedMailCard({
   return (
     <NativeChatAgentMessageRow
       className={waiting ? 'w-full opacity-70' : 'w-full'}
-      iconStack
+      iconStack={!badge}
+      badge={badge}
       icon={
-        <FoldedMailIconStack
-          senders={folded.shownSenders}
-          overflow={folded.overflowSenderCount}
-          worktreeId={worktreeId}
-          target={target}
-        />
+        badge && sender ? (
+          <FoldedMailSenderGlyph
+            sender={sender}
+            worktreeId={worktreeId}
+            target={target}
+            size={14}
+            botTileClassName={BOT_ROW_TILE}
+          />
+        ) : (
+          <FoldedMailIconStack
+            senders={folded.shownSenders}
+            overflow={folded.overflowSenderCount}
+            worktreeId={worktreeId}
+            target={target}
+          />
+        )
       }
       kind={null}
       lead={lead}
@@ -100,11 +129,11 @@ export function NativeChatFoldedMailCard({
           className="min-w-0 truncate"
           data-testid="folded-mail-names"
         >
-          {folded.shownSenders.map((sender, index) => (
-            <Fragment key={sender.party.address}>
+          {folded.shownSenders.map((shown, index) => (
+            <Fragment key={shown.party.address}>
               {index > 0 ? ', ' : null}
               <FoldedMailSenderText
-                sender={sender}
+                sender={shown}
                 worktreeId={worktreeId}
                 target={target}
                 fallback={fallback}

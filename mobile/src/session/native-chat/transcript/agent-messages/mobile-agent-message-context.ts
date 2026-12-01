@@ -16,6 +16,11 @@ import {
 } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-resolution'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import { agentDotState } from '../../../../worktree/agent-lineage/agent-row-display'
+import type { WorkerDockEntry } from '../../../../../../src/shared/orchestration/dock/worker-dock'
+import {
+  senderActivityBadge,
+  workerDockActivityBadge
+} from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
 import {
   createMobileAgentSenderStore,
   mobileAgentSenderStore,
@@ -32,6 +37,7 @@ type ResolvedTabMatch = {
   facts: MobileIndexedTab | undefined
   now: number
   isChat: boolean
+  dispatchActor?: boolean
 }
 
 function legacyTabForSender(
@@ -88,7 +94,8 @@ export function createMobileAgentMessageSource(
       match = {
         facts,
         now: scope?.now ?? 0,
-        isChat: Boolean(location.sessionId) || facts?.tab.type === 'agent-session'
+        isChat: Boolean(location.sessionId) || facts?.tab.type === 'agent-session',
+        dispatchActor: location.dispatchActor
       }
     } else if (resolution.kind === 'legacy') {
       match = legacyTabForSender(activeStore.readLiveTabScope(host, worktree), sender)
@@ -161,7 +168,10 @@ export function createMobileAgentMessageSource(
       const activity = agentMessageActivitySender(sender, dispatchId)
       const activeMatch = activity ? resolveLiveMatch(activity, undefined) : undefined
       const liveMatch = activeMatch?.facts ? activeMatch : resolveLiveMatch(sender, dispatchId)
-      const status = activeMatch?.facts ? tabStatusFor(activeMatch.facts.tab) : undefined
+      const status =
+        activeMatch?.facts || liveMatch.dispatchActor
+          ? tabStatusFor(liveMatch.facts?.tab)
+          : undefined
       const liveAgentType = liveMatch.facts?.agentType
       const next = liveMatch.facts
         ? agentMessageSenderView(
@@ -184,6 +194,25 @@ export const MobileAgentMessageContext = createContext<ReturnType<
 export const MobileAgentMessageOpenContext = createContext<
   ((from: AgentMessageSource, sender: Sender) => void) | undefined
 >(undefined)
+export const MobileAgentMessageDockContext = createContext<ReadonlyMap<string, WorkerDockEntry>>(
+  new Map()
+)
+
+export function useMobileAgentMessageBadge(
+  sender: Sender | undefined,
+  dot: AgentMessageSenderView['dot'],
+  dispatchId?: string
+) {
+  const dock = useContext(MobileAgentMessageDockContext)
+  const address = sender?.party.address
+  const id = dispatchId ?? (address?.startsWith('dispatch:') ? address.slice(9) : undefined)
+  const row = id ? dock.get(id) : undefined
+  if (row) {
+    return workerDockActivityBadge(row)
+  }
+  return id || sender?.relation === 'worker' ? senderActivityBadge(dot) : null
+}
+
 const noopSubscribe = () => () => {}
 
 export function useMobileAgentMessageName(

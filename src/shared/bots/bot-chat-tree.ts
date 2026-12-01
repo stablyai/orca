@@ -121,12 +121,13 @@ export function chatWaitingCount(chat: BotChatTreeChat): number {
   return chat.running.filter((worker) => worker.state === 'needs-you').length
 }
 
-/** A chat's workers still running, not counting those waiting on the owner or out of sight. */
+export function botChatTreeWorkerIsWorking(worker: BotChatTreeWorker): boolean {
+  return worker.state === 'running' && !worker.waitsOnBackground
+}
+
+/** A chat's workers still working, using the available rows to exclude workers known to be resting. */
 export function chatRunningCount(chat: BotChatTreeChat): number {
-  // A worker its host can't see is not counted as running.
-  const notRunning = chat.running.filter(
-    (worker) => worker.state === 'needs-you' || worker.state === 'unreachable'
-  ).length
+  const notRunning = chat.running.filter((worker) => !botChatTreeWorkerIsWorking(worker)).length
   return chat.runningTotal - notRunning
 }
 
