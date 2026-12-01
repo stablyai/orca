@@ -95,9 +95,9 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
     registerRollback,
     createPluginGitHostRelay({
       userDataPath: getRuntimeEnvironmentRegistryRoot(),
-      // Rows the desktop already read: the raw worktree id a paired server knows a row by.
+      // A plugin call can arrive before any workspace context read, so a miss refreshes once.
       resolvePairedWorktreeId: (environmentId, instanceId) =>
-        runtime.pairedWorktreeId(toRuntimeExecutionHostId(environmentId), instanceId),
+        runtime.pairedWorktreeIdResolved(toRuntimeExecutionHostId(environmentId), instanceId),
       callRuntimeEnvironment
     })
   )

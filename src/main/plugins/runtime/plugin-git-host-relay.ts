@@ -8,10 +8,11 @@ export const PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS = 15_000
 export type PluginGitHostRelayDeps = {
   userDataPath: string
   /**
-   * The raw worktree id a paired server knows a row by, from the rows the desktop already read;
-   * null when none names this instance yet, which the route refuses rather than guesses.
+   * The raw worktree id a paired server knows a row by. Null when no row names this instance,
+   * which the route refuses rather than guesses; a desktop that has not read the rows yet answers
+   * after one bounded refresh inside the implementation.
    */
-  resolvePairedWorktreeId(environmentId: string, instanceId: string): string | null
+  resolvePairedWorktreeId(environmentId: string, instanceId: string): Promise<string | null>
   /** `callRuntimeEnvironment`, injectable so a test can answer without a server. */
   callRuntimeEnvironment: (
     userDataPath: string,
