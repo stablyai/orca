@@ -1,29 +1,18 @@
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { runProcess } from '@orca/process-host'
-import {
-  hasReachedAppVersion,
-  parseCliVersion
-} from '../../../../shared/app-lifecycle/identity/app-version'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import { windowsLocalAppDataBinDirectories } from '../../../acp/launch/acp-windows-install-directories'
 import { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
 import { withConfiguredProxyEnv } from '../../../network/configured-proxy-child-env'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
-import {
-  ANTIGRAVITY_MIN_USAGE_VERSION,
-  ANTIGRAVITY_PROBE_ENV,
-  ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
-  ANTIGRAVITY_VERSION_ARGS,
-  ANTIGRAVITY_VERSION_TIMEOUT_MS
-} from './antigravity-usage-command'
+import { ANTIGRAVITY_ACP_ARGS, ANTIGRAVITY_PROBE_ENV } from './antigravity-usage-command'
 
-const MAX_CACHED_HOST_VERSIONS = 16
+const MAX_CACHED_UNADVERTISED_BINARIES = 16
 
-// Keyed by runner so production `runProcess` shares one bounded cache while test mocks stay isolated.
-const verifiedHostVersionsByRunner = new WeakMap<typeof runProcess, Map<string, string>>()
+// Skip repeat `agy acp` spawns while an unchanged host binary does not advertise `_meta.antigravity.quota`.
+const unadvertisedHostBinaries = new Map<string, true>()
 
 function readEnvCaseInsensitive(env: NodeJS.ProcessEnv, key: string): string | undefined {
   const direct = env[key]
@@ -39,7 +28,7 @@ function readEnvCaseInsensitive(env: NodeJS.ProcessEnv, key: string): string | u
   return undefined
 }
 
-function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+export function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   const defined: Record<string, string> = {}
   for (const [key, value] of Object.entries(env)) {
     if (value !== undefined) {
@@ -104,6 +93,20 @@ function envWithInstallDirectoriesOnPath(
   return nextEnv
 }
 
+function alternateCaseAutoUpdateKeys(
+  baseEnv: NodeJS.ProcessEnv,
+  inheritedEnv: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform
+): string[] {
+  if (platform !== 'win32') {
+    return []
+  }
+  return [...new Set([...Object.keys(baseEnv), ...Object.keys(inheritedEnv)])].filter(
+    (key) =>
+      key.toUpperCase() === 'AGY_CLI_DISABLE_AUTO_UPDATE' && key !== 'AGY_CLI_DISABLE_AUTO_UPDATE'
+  )
+}
+
 /** Build the host probe env, scrubbing alternate-case Windows updater flags so disable always wins. */
 export function buildAntigravityHostProbeEnv(
   baseEnv: NodeJS.ProcessEnv,
@@ -139,7 +142,7 @@ export async function resolveAntigravityHostProgram(
   })
 }
 
-async function hostBinaryFingerprint(program: string): Promise<string | null> {
+export async function hostBinaryFingerprint(program: string): Promise<string | null> {
   try {
     const info = await stat(program)
     return info.isFile()
@@ -150,75 +153,54 @@ async function hostBinaryFingerprint(program: string): Promise<string | null> {
   }
 }
 
-export type AntigravityVersionProbeResult = {
-  code: number | null
-  signal?: NodeJS.Signals | null
-  stdout: string
-  stderr: string
-  timedOut: boolean
+export function isHostAntigravityAcpQuotaUnadvertised(fingerprint: string | null): boolean {
+  return fingerprint !== null && unadvertisedHostBinaries.has(fingerprint)
 }
 
-/** Skip repeat `agy --version` spawns while the host binary stat fingerprint is unchanged. */
-export async function verifyHostAntigravityVersion(
-  program: string,
-  runCommand: typeof runProcess,
-  probeVersion: () => Promise<AntigravityVersionProbeResult>
-): Promise<{ supported: true; version: string } | { supported: false; version: string | null }> {
-  const fingerprint = await hostBinaryFingerprint(program)
-  const cache = verifiedHostVersionsByRunner.get(runCommand)
+export function markHostAntigravityAcpQuotaUnadvertised(fingerprint: string | null): void {
+  if (fingerprint === null) {
+    return
+  }
+  if (unadvertisedHostBinaries.has(fingerprint)) {
+    return
+  }
+  if (unadvertisedHostBinaries.size >= MAX_CACHED_UNADVERTISED_BINARIES) {
+    const oldest = unadvertisedHostBinaries.keys().next().value
+    if (oldest !== undefined) {
+      unadvertisedHostBinaries.delete(oldest)
+    }
+  }
+  unadvertisedHostBinaries.set(fingerprint, true)
+}
+
+export function clearHostAntigravityAcpQuotaUnadvertised(fingerprint: string | null): void {
   if (fingerprint !== null) {
-    const cachedVersion = cache?.get(fingerprint)
-    if (cachedVersion) {
-      return { supported: true, version: cachedVersion }
-    }
+    unadvertisedHostBinaries.delete(fingerprint)
   }
-  const versionRun = await probeVersion()
-  const version =
-    versionRun.code === 0 && !versionRun.timedOut && !versionRun.signal
-      ? parseCliVersion(versionRun.stdout.trim() ? versionRun.stdout : versionRun.stderr)
-      : null
-  if (!version || !hasReachedAppVersion(version, ANTIGRAVITY_MIN_USAGE_VERSION)) {
-    return { supported: false, version }
-  }
-  if (fingerprint !== null) {
-    let runnerCache = cache
-    if (!runnerCache) {
-      runnerCache = new Map<string, string>()
-      verifiedHostVersionsByRunner.set(runCommand, runnerCache)
-    }
-    if (runnerCache.size >= MAX_CACHED_HOST_VERSIONS) {
-      const oldest = runnerCache.keys().next().value
-      if (oldest !== undefined) {
-        runnerCache.delete(oldest)
-      }
-    }
-    runnerCache.set(fingerprint, version)
-  }
-  return { supported: true, version }
 }
 
-export type HostAntigravityRunner = {
-  run: (args: readonly string[], timeoutMs: number) => Promise<AntigravityVersionProbeResult>
-  verifyVersion: () => Promise<
-    { supported: true; version: string } | { supported: false; version: string | null }
-  >
+export type HostAntigravityAcpLaunch = {
+  command: string
+  args: string[]
+  env: Record<string, string>
+  envToDelete: string[]
+  fingerprint: string | null
 }
 
-export async function prepareHostAntigravityRunner(
+export async function prepareHostAntigravityAcpLaunch(
   command: string,
   options: {
     platform?: NodeJS.Platform
     resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
     resolveCommand?: typeof resolveCommandOnLocalPath
-    runCommand?: typeof runProcess
     networkProxySettings?: NetworkProxySettings
-    signal?: AbortSignal
   }
-): Promise<HostAntigravityRunner | null> {
+): Promise<HostAntigravityAcpLaunch | null> {
   const platform = options.platform ?? process.platform
   const resolveEnvironment = options.resolveEnvironment ?? (() => hostShellEnvironment())
+  const baseEnv = await resolveEnvironment()
   // Why the env agent launches use: agy lives on the login-shell or saved Windows PATH, not Electron's.
-  const env = buildAntigravityHostProbeEnv(await resolveEnvironment(), platform)
+  const env = buildAntigravityHostProbeEnv(baseEnv, platform)
   const program = await resolveAntigravityHostProgram(command, {
     platform,
     env,
@@ -229,21 +211,12 @@ export async function prepareHostAntigravityRunner(
   }
   // agy is a Go CLI that reads only proxy env vars; WSL runs keep the guest's own proxy env.
   const probeEnv = withConfiguredProxyEnv(env, options.networkProxySettings) ?? env
-  const runCommand = options.runCommand ?? runProcess
-  const run: HostAntigravityRunner['run'] = (args, timeoutMs) =>
-    runCommand({
-      program,
-      args,
-      env: probeEnv,
-      timeoutMs,
-      maxOutputBytes: ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
-      signal: options.signal
-    })
+  const fingerprint = await hostBinaryFingerprint(program)
   return {
-    run,
-    verifyVersion: () =>
-      verifyHostAntigravityVersion(program, runCommand, () =>
-        run(ANTIGRAVITY_VERSION_ARGS, ANTIGRAVITY_VERSION_TIMEOUT_MS)
-      )
+    command: program,
+    args: [...ANTIGRAVITY_ACP_ARGS],
+    env: definedEnv(probeEnv),
+    envToDelete: alternateCaseAutoUpdateKeys(baseEnv, process.env, platform),
+    fingerprint
   }
 }
