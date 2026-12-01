@@ -3438,6 +3438,7 @@
           "grokAuthUnreadable": "Grok kimlik doğrulama dosyası okunamadı",
           "grokBillingConfigMissing": "Grok faturalandırma yanıtında yapılandırma bilgisi yok",
           "grokBillingUsageMissing": "Grok faturalandırma yanıtında kredi kullanımı bilgisi yok",
+          "grokBuild2UsageUnsupported": "Grok Build 2.0 ile açılan oturumlarda Grok kullanım bilgisi henüz gösterilemiyor",
           "grokNotSignedIn": "Grok’ta oturum açılmamış. grok login komutunu çalıştırın.",
           "grokSignInExpired": "Grok oturumunun süresi doldu. Orca’nın çalıştığı bilgisayarda grok komutunu çalıştırın ve istenirse oturum açın. Sohbet mesajı göndermeniz gerekmez.",
           "grokUsageFailedHttp": "Grok kullanım isteği başarısız oldu (HTTP {{status}})",

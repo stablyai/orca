@@ -6085,6 +6085,7 @@
           "kimiCredentialsUnreadable": "Kimi の認証情報を読み取れません",
           "kimiUsageRequestFailed": "Kimi の使用量リクエストに失敗しました",
           "grokUsageRequestFailed": "Grok の使用量リクエストに失敗しました",
+          "grokBuild2UsageUnsupported": "Grok Build 2.0 でサインインした場合、Grok の使用量はまだ表示できません",
           "rpcTimeout": "RPC がタイムアウトしました",
           "rpcFailed": "RPC に失敗しました",
           "signInWithChatgpt": "ChatGPT でサインイン",

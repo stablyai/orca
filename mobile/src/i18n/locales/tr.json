@@ -6103,6 +6103,7 @@
           "kimiCredentialsUnreadable": "Kimi kimlik bilgileri okunamadı",
           "kimiUsageRequestFailed": "Kimi kullanım isteği başarısız oldu",
           "grokUsageRequestFailed": "Grok kullanım isteği başarısız oldu",
+          "grokBuild2UsageUnsupported": "Grok Build 2.0 ile açılan oturumlarda Grok kullanım bilgisi henüz gösterilemiyor",
           "rpcTimeout": "RPC zaman aşımına uğradı",
           "rpcFailed": "RPC işlemi başarısız oldu",
           "signInWithChatgpt": "ChatGPT ile oturum aç",
