@@ -1,11 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
-import { AGENT_TOOL_DECISION_HEADER } from '../tool-events/agent-tool-plugin-hooks'
+import {
+  AGENT_TOOL_DECISION_HEADER,
+  CLAUDE_PERMISSION_HOLD_BUDGET_MS,
+  CLAUDE_PERMISSION_REQUEST_DECISION
+} from '../../../shared/agent-hook-listener/transport/agent-hook-decision-headers'
 
-/** Sent by hook scripts that wait for, and print, Orca's answer to a Claude Code PermissionRequest. */
-export const CLAUDE_PERMISSION_REQUEST_DECISION = 'claude-permission-request-v1'
-// Why 122 s: past Claude's 2:00 auto-block, inside the script's 126 s curl and the entry's 130 s timeout.
-export const CLAUDE_PERMISSION_HOLD_BUDGET_MS = 122_000
+export { CLAUDE_PERMISSION_HOLD_BUDGET_MS, CLAUDE_PERMISSION_REQUEST_DECISION }
 
 export type ClaudePermissionVerdict = { behavior: 'allow' } | { behavior: 'deny'; message: string }
 
@@ -106,6 +107,89 @@ export class ClaudePermissionHookHolds {
 
   set(holds: ClaudePermissionHolds | null): void {
     this.holds = holds
+  }
+
+  observe(event: AgentHookEventPayload): void {
+    this.holds?.observe(event)
+  }
+
+  /** Holds a PermissionRequest whose HTTP socket lives in the ingest utility host. */
+  holdHosted(
+    decisionHeader: string | undefined,
+    event: AgentHookEventPayload,
+    writeReply: (body: string) => void,
+    registerCancel: (onCancel: () => void) => void,
+    budgetMs = CLAUDE_PERMISSION_HOLD_BUDGET_MS
+  ): boolean {
+    const holds = this.holds
+    holds?.observe(event)
+    if (
+      !holds ||
+      event.hookEventName !== 'PermissionRequest' ||
+      decisionHeader !== CLAUDE_PERMISSION_REQUEST_DECISION
+    ) {
+      return false
+    }
+    let drain: (() => void) | undefined
+    const admitted = holds.admit({
+      event,
+      promptId: event.providerPromptId,
+      openChannel: () => {
+        let replied = false
+        const endListeners: ((why: ClaudePermissionHoldEnd) => void)[] = []
+        const end = (why: ClaudePermissionHoldEnd): void => {
+          for (const listener of endListeners.splice(0)) {
+            listener(why)
+          }
+        }
+        const finish = (verdict: ClaudePermissionVerdict | null): boolean => {
+          if (replied) {
+            return false
+          }
+          replied = true
+          clearTimeout(budget)
+          if (drain) {
+            this.drains.delete(drain)
+          }
+          writeReply(claudePermissionReply(verdict))
+          return true
+        }
+        const budget = setTimeout(() => {
+          if (finish(null)) {
+            end('budget')
+          }
+        }, budgetMs)
+        budget.unref?.()
+        registerCancel(() => {
+          if (!replied) {
+            replied = true
+            clearTimeout(budget)
+            if (drain) {
+              this.drains.delete(drain)
+            }
+            end('hook-gone')
+          }
+        })
+        drain = () => {
+          if (finish(null)) {
+            end('quit')
+          }
+        }
+        return {
+          answer: (verdict) => {
+            endListeners.length = 0
+            return Promise.resolve(finish(verdict))
+          },
+          onEnd: (listener) => {
+            endListeners.push(listener)
+          }
+        }
+      }
+    })
+    if (admitted && drain) {
+      this.drains.add(drain)
+    }
+    return admitted
   }
 
   /** True when the runtime kept the request; otherwise the server answers as it always has. */

@@ -130,6 +130,8 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     return committed
   }
 
+  protected onStatusHooksConfigChanged(): void {}
+
   setStatusHooksEnabled(enabled: boolean): void {
     if (enabled === this.statusHooksEnabled) {
       return
@@ -143,7 +145,8 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
       this.clearAllTranscriptPolls()
     }
     this.statusHooksEnabled = enabled
-    if (enabled && this.server) {
+    this.onStatusHooksConfigChanged()
+    if (enabled && this.hasActiveTransport()) {
       void this.initializeStatusHookOwner().catch((error: unknown) => {
         console.error('[agent-hooks] status initialization failed', error)
       })

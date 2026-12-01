@@ -96,7 +96,10 @@ export function pluginRuntimeDelegate(
 export function bindPluginRuntime(
   service: PluginService,
   runtime: OrcaRuntimeService,
-  hookServer: { getStatusSnapshot(): readonly PluginAgentStatusRow[] },
+  hookServer: {
+    getStatusSnapshot(): readonly PluginAgentStatusRow[]
+    syncPluginToolDecisionInterest?: () => void
+  },
   methodsOrConfig:
     | DispatcherOptions['methods']
     | Pick<DispatcherOptions, 'methods' | 'lazyGroups'> = DEFAULT_RPC_DISPATCH_CONFIG,
@@ -112,6 +115,8 @@ export function bindPluginRuntime(
   )
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)
+  hookServer.syncPluginToolDecisionInterest?.()
+  service.onChanged(() => hookServer.syncPluginToolDecisionInterest?.())
   installPluginOpenedTerminalPruning(service)
   installPluginAutomationOwnershipEnd(service, runtime)
   installPluginMcpServerSync(service, () => {

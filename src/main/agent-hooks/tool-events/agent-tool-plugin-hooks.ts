@@ -9,9 +9,12 @@ import {
 } from '../../plugins/hooks/plugin-hook-dispatch'
 import { readAgentToolCall, type AgentToolCallOwner } from './agent-tool-call-reader'
 
-/** Sent by hook scripts that print Orca's answer as Claude Code's PreToolUse decision. */
-export const AGENT_TOOL_DECISION_HEADER = 'x-orca-hook-decision'
-export const CLAUDE_PRE_TOOL_USE_DECISION = 'claude-pre-tool-use-v1'
+import {
+  AGENT_TOOL_DECISION_HEADER,
+  CLAUDE_PRE_TOOL_USE_DECISION
+} from '../../../shared/agent-hook-listener/transport/agent-hook-decision-headers'
+
+export { AGENT_TOOL_DECISION_HEADER, CLAUDE_PRE_TOOL_USE_DECISION }
 // Why 6 s: the script waits 8 s at most, so Orca answers (or passes) before it gives up.
 const DECISION_BUDGET_MS = 6_000
 

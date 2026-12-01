@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { BrowserWindow, ipcMain } from 'electron'
+import { BrowserWindow, ipcMain, MessageChannelMain, utilityProcess } from 'electron'
 import {
   BACKGROUND_WORKER_IS_PAUSED_CHANNEL,
   BACKGROUND_WORKER_PAUSED_CHANNEL,
@@ -23,6 +23,8 @@ import { resolveObservabilityConsent } from '../observability'
 import { getLogsDirectory } from '../observability/logs-directory'
 import { setHeavyWorkerHost } from '../utility-worker-host/heavy-worker-spawn'
 import { HEAVY_WORKER_HOST_NAME } from '../utility-worker-host/heavy-worker-host-name'
+import { AGENT_HOOK_INGEST_HOST_NAME } from '../agent-hooks/host/agent-hook-ingest-host-name'
+import { setAgentHookIngestHostSpawner } from '../agent-hooks/host/agent-hook-ingest-host-spawn'
 
 const CRASH_LIMIT = 3
 const CRASH_WINDOW_MS = 5 * 60_000
@@ -109,5 +111,39 @@ export function installElectronHeavyWorkerHost(): void {
         : host.spawn({ filename, name, workerData, ...largeSendLog() }),
     retry: () => host.retry(),
     pauseMessage: () => host.pauseMessage
+  })
+}
+
+/**
+ * Stateless HTTP listener and payload parser for agent hooks; keeps socket accept, body assembly,
+ * and JSON parsing off Electron main while all hook state stays on main.
+ */
+export function installElectronAgentHookIngestHost(): void {
+  const ingestEntry = (): string =>
+    resolveWorkerThreadEntryPath(
+      currentWorkerEntryLayout(__dirname),
+      'agent-hook-ingest-host-entry.js'
+    )
+  setAgentHookIngestHostSpawner(() => {
+    const { port1, port2 } = new MessageChannelMain()
+    const child = utilityProcess.fork(ingestEntry(), [], {
+      serviceName: AGENT_HOOK_INGEST_HOST_NAME,
+      stdio: ['ignore', 'ignore', 'pipe']
+    })
+    child.stderr?.on('data', (chunk: Buffer) => {
+      console.error(`[${AGENT_HOOK_INGEST_HOST_NAME}]`, String(chunk).trimEnd())
+    })
+    // A V8 fatal error is always followed by exit, which main supervises; unheard, it would throw.
+    child.on('error', () => undefined)
+    child.postMessage({ type: 'init' }, [port2])
+    return {
+      port: port1,
+      onExit: (listener) => {
+        child.once('exit', listener)
+      },
+      kill: () => {
+        child.kill()
+      }
+    }
   })
 }

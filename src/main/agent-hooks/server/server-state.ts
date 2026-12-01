@@ -69,6 +69,14 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
     isPlaced(row: EnrichedAgentHookEventPayload): boolean | undefined
   } | null = null
 
+  protected isTransportListening(): boolean {
+    return this.server?.listening === true
+  }
+
+  protected hasActiveTransport(): boolean {
+    return Boolean(this.server)
+  }
+
   setTerminalPaneLifecycle(
     lifecycle: NonNullable<AgentHookServerState['terminalPaneLifecycle']>
   ): void {
