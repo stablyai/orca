@@ -2287,12 +2287,10 @@
     },
     "pairedServerAccess": {
       "thisServer": "diesem Server",
-      "thisComputer": "diesem Computer",
-      "title": "Agenten auf {{server}} dürfen Bots auf {{host}} Nachrichten senden",
-      "updateServer": "Orca auf {{server}} aktualisieren",
-      "pairingDescription": "Agenten und Bots auf {{server}} können lokalen Bots ohne Rückfrage Nachrichten senden.",
-      "description": "Erlaubt Coding-Agenten, Workern und Bots auf {{server}}, Bots auf {{host}} ohne Rückfrage Nachrichten zu senden. Wird gelöscht, wenn du {{server}} entfernst.",
-      "active": "Aktiv"
+      "sectionTitle": "Nachrichten von anderen Computern",
+      "tooltip": "Agenten auf erlaubten Computern können Bots hier Nachrichten und Anfragen senden.",
+      "switchLabel": "Agenten auf {{server}} erlauben, Bots hier Nachrichten zu senden",
+      "updateServer": "Orca auf {{server}} aktualisieren"
     }
   },
   "menu": {
@@ -22975,8 +22973,8 @@
         "title": "{{from}} möchte {{to}} auf diesem Computer eine Nachricht senden",
         "allow": "Erlauben",
         "notNow": "Nicht jetzt",
-        "serverTitle": "Agenten auf {{server}} erlauben, Bots auf diesem Computer Nachrichten zu senden?",
-        "serverTitlePills": "Agenten auf <server>{{server}}</server> erlauben, Bots auf diesem Computer Nachrichten zu senden?"
+        "serverTitle": "Agenten auf {{server}} erlauben, Bots hier Nachrichten zu senden?",
+        "serverTitlePills": "Agenten auf <server>{{server}}</server> erlauben, Bots hier Nachrichten zu senden?"
       },
       "clientAsk": {
         "declined": "Abgelehnt",
@@ -29023,7 +29021,7 @@
       "whereItRuns": "{{need}} · dort öffnen, wo es läuft",
       "pairedAsk": "{{from}} möchte {{name}} eine Nachricht senden",
       "pairedAskThisServer": "diesem Server",
-      "pairedServerAccess": "Agenten auf {{server}} erlauben, Bots auf diesem Computer Nachrichten zu senden?"
+      "pairedServerAccess": "Agenten auf {{server}} erlauben, Bots hier Nachrichten zu senden?"
     },
     "panel": {
       "idle": "Inaktiv",

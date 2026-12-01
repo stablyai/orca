@@ -3198,12 +3198,10 @@
     },
     "pairedServerAccess": {
       "thisServer": "este servidor",
-      "thisComputer": "este computador",
-      "title": "Permitir que agentes em {{server}} enviem mensagens aos bots em {{host}}",
-      "updateServer": "Atualize o Orca em {{server}}",
-      "pairingDescription": "Agentes e bots em {{server}} podem enviar mensagens aos bots locais sem perguntar.",
-      "description": "Permite que agentes de código, workers e bots em {{server}} enviem mensagens aos bots em {{host}} sem perguntar. É apagado se você remover {{server}}.",
-      "active": "Ativo"
+      "sectionTitle": "Mensagens de outros computadores",
+      "tooltip": "Agentes em computadores permitidos podem enviar mensagens e pedidos aos bots daqui.",
+      "switchLabel": "Permitir que agentes em {{server}} enviem mensagens aos bots daqui",
+      "updateServer": "Atualize o Orca em {{server}}"
     }
   },
   "auto": {
@@ -24024,8 +24022,8 @@
         "title": "{{from}} quer enviar uma mensagem para {{to}} neste computador",
         "allow": "Permitir",
         "notNow": "Agora não",
-        "serverTitle": "Permitir que agentes em {{server}} enviem mensagens aos bots deste computador?",
-        "serverTitlePills": "Permitir que agentes em <server>{{server}}</server> enviem mensagens aos bots deste computador?"
+        "serverTitle": "Permitir que agentes em {{server}} enviem mensagens aos bots daqui?",
+        "serverTitlePills": "Permitir que agentes em <server>{{server}}</server> enviem mensagens aos bots daqui?"
       },
       "clientAsk": {
         "declined": "Recusado",
@@ -29840,7 +29838,7 @@
       "permissionTool": "Permissão · {{tool}}",
       "whereItRuns": "{{need}} · abra onde ele é executado",
       "pairedAskThisServer": "este servidor",
-      "pairedServerAccess": "Permitir que agentes em {{server}} enviem mensagens aos bots deste computador?"
+      "pairedServerAccess": "Permitir que agentes em {{server}} enviem mensagens aos bots daqui?"
     },
     "panel": {
       "needYou_many": "{{count}} precisam de você",

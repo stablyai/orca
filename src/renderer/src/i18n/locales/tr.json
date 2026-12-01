@@ -2287,12 +2287,10 @@
     },
     "pairedServerAccess": {
       "thisServer": "bu sunucu",
-      "thisComputer": "bu bilgisayar",
-      "title": "{{server}} üzerindeki ajanların {{host}} üzerindeki botlara mesaj göndermesine izin ver",
-      "updateServer": "{{server}} üzerindeki Orca’yı güncelleyin",
-      "pairingDescription": "{{server}} üzerindeki ajanlar ve botlar, sormadan yerel botlara mesaj gönderebilir.",
-      "description": "{{server}} üzerindeki kodlama ajanlarının, worker’ların ve botların sormadan {{host}} üzerindeki botlara mesaj göndermesine izin verir. {{server}} kaldırılırsa temizlenir.",
-      "active": "Etkin"
+      "sectionTitle": "Diğer bilgisayarlardan gelen mesajlar",
+      "tooltip": "İzin verilen bilgisayarlardaki ajanlar buradaki botlara mesaj ve istek gönderebilir.",
+      "switchLabel": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin ver",
+      "updateServer": "{{server}} üzerindeki Orca’yı güncelleyin"
     }
   },
   "menu": {
@@ -23001,8 +22999,8 @@
         "title": "{{from}}, bu bilgisayarda {{to}} ile iletişim kurmak istiyor",
         "allow": "İzin ver",
         "notNow": "Şimdi değil",
-        "serverTitle": "{{server}} üzerindeki ajanların bu bilgisayardaki botlara mesaj göndermesine izin verilsin mi?",
-        "serverTitlePills": "<server>{{server}}</server> üzerindeki ajanların bu bilgisayardaki botlara mesaj göndermesine izin verilsin mi?"
+        "serverTitle": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?",
+        "serverTitlePills": "<server>{{server}}</server> üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?"
       },
       "clientAsk": {
         "declined": "Reddedildi",
@@ -28968,7 +28966,7 @@
       "whereItRuns": "{{need}} · çalıştığı yerde açın",
       "pairedAsk": "{{from}}, {{name}} ile iletişim kurmak istiyor",
       "pairedAskThisServer": "bu sunucu",
-      "pairedServerAccess": "{{server}} üzerindeki ajanların bu bilgisayardaki botlara mesaj göndermesine izin verilsin mi?"
+      "pairedServerAccess": "{{server}} üzerindeki ajanların buradaki botlara mesaj göndermesine izin verilsin mi?"
     },
     "panel": {
       "needYou_one": "{{count}} sizi bekliyor",

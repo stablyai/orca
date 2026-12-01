@@ -775,10 +775,8 @@ import {
 import { WorkerStartParams } from './orchestration/orchestration-worker-start-params'
 import { WorkerDispatchParams as WorkerDispatchParamsOfOrchestrationWorkerStopParams } from './orchestration/orchestration-worker-stop-params'
 import {
-  PairedServerAllowancesParams,
   PairedServerAskDecideParams,
   PairedServerAskListParams,
-  PairedServerDisallowParams,
   PairedServerServersParams,
   PairedServerSetAccessParams
 } from './paired-server-asks-params'
@@ -2091,9 +2089,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.workerStop': WorkerDispatchParamsOfOrchestrationWorkerStopParams,
   'orchestration.workerTerminalUserInput': OrchestrationWorkerSubjectParams,
   'orchestration.workerTranscript': WorkerTranscriptParams,
-  'pairedServerAsks.allowances': PairedServerAllowancesParams,
   'pairedServerAsks.decide': PairedServerAskDecideParams,
-  'pairedServerAsks.disallow': PairedServerDisallowParams,
   'pairedServerAsks.list': PairedServerAskListParams,
   'pairedServerAsks.servers': PairedServerServersParams,
   'pairedServerAsks.setServerAccess': PairedServerSetAccessParams,

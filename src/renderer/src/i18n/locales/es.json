@@ -1560,12 +1560,10 @@
     },
     "pairedServerAccess": {
       "thisServer": "este servidor",
-      "thisComputer": "este equipo",
-      "title": "Permitir que los agentes de {{server}} envíen mensajes a los bots de {{host}}",
-      "updateServer": "Actualiza Orca en {{server}}",
-      "pairingDescription": "Los agentes y bots de {{server}} pueden enviar mensajes a los bots locales sin preguntar.",
-      "description": "Permite que los agentes de código, workers y bots de {{server}} envíen mensajes a los bots de {{host}} sin preguntar. Se borra si quitas {{server}}.",
-      "active": "Activo"
+      "sectionTitle": "Mensajes de otros equipos",
+      "tooltip": "Los agentes de los equipos permitidos pueden enviar mensajes y solicitudes a los bots de aquí.",
+      "switchLabel": "Permitir que los agentes de {{server}} envíen mensajes a los bots de aquí",
+      "updateServer": "Actualiza Orca en {{server}}"
     }
   },
   "menu": {
@@ -22472,8 +22470,8 @@
         "title": "{{from}} quiere enviar un mensaje a {{to}} en este equipo",
         "allow": "Permitir",
         "notNow": "Ahora no",
-        "serverTitle": "¿Permitir que los agentes de {{server}} envíen mensajes a los bots de este equipo?",
-        "serverTitlePills": "¿Permitir que los agentes de <server>{{server}}</server> envíen mensajes a los bots de este equipo?"
+        "serverTitle": "¿Permitir que los agentes de {{server}} envíen mensajes a los bots de aquí?",
+        "serverTitlePills": "¿Permitir que los agentes de <server>{{server}}</server> envíen mensajes a los bots de aquí?"
       },
       "clientAsk": {
         "declined": "Rechazada",
@@ -29744,7 +29742,7 @@
       "whereItRuns": "{{need}} · ábrelo donde se ejecuta",
       "pairedAsk": "{{from}} quiere enviar un mensaje a {{name}}",
       "pairedAskThisServer": "este servidor",
-      "pairedServerAccess": "¿Permitir que los agentes de {{server}} envíen mensajes a los bots de este equipo?"
+      "pairedServerAccess": "¿Permitir que los agentes de {{server}} envíen mensajes a los bots de aquí?"
     },
     "panel": {
       "idle": "Inactivo",

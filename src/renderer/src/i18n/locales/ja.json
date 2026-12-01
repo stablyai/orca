@@ -1532,12 +1532,10 @@
     },
     "pairedServerAccess": {
       "thisServer": "このサーバー",
-      "thisComputer": "このコンピューター",
-      "title": "{{server}} の Agentが {{host}} のボットにメッセージを送ることを許可",
-      "updateServer": "{{server}} の Orca を更新してください",
-      "pairingDescription": "{{server}} の Agentとボットは、確認なしでローカルのボットにメッセージを送れます。",
-      "description": "{{server}} のコーディング Agent、ワーカー、ボットが確認なしで {{host}} のボットにメッセージを送れるようにします。{{server}} を削除すると解除されます。",
-      "active": "有効"
+      "sectionTitle": "他のコンピューターからのメッセージ",
+      "tooltip": "許可したコンピューターの Agentは、ここのボットにメッセージやリクエストを送れます。",
+      "switchLabel": "{{server}} の Agentがここのボットにメッセージを送ることを許可",
+      "updateServer": "{{server}} の Orca を更新してください"
     }
   },
   "menu": {
@@ -22074,8 +22072,8 @@
         "title": "{{from}} がこのコンピュータ上の {{to}} にメッセージを送ろうとしています",
         "allow": "許可",
         "notNow": "今はしない",
-        "serverTitle": "{{server}} の Agentがこのコンピュータのボットにメッセージを送ることを許可しますか？",
-        "serverTitlePills": "<server>{{server}}</server> の Agentがこのコンピュータのボットにメッセージを送ることを許可しますか？"
+        "serverTitle": "{{server}} の Agentがここのボットにメッセージを送ることを許可しますか？",
+        "serverTitlePills": "<server>{{server}}</server> の Agentがここのボットにメッセージを送ることを許可しますか？"
       },
       "clientAsk": {
         "declined": "拒否しました",
@@ -28926,7 +28924,7 @@
       "whereItRuns": "{{need}} · 実行元のコンピュータで開いてください",
       "pairedAsk": "{{from}} が {{name}} にメッセージを送ろうとしています",
       "pairedAskThisServer": "このサーバー",
-      "pairedServerAccess": "{{server}} の Agentがこのコンピュータのボットにメッセージを送ることを許可しますか？"
+      "pairedServerAccess": "{{server}} の Agentがここのボットにメッセージを送ることを許可しますか？"
     },
     "panel": {
       "idle": "アイドル",

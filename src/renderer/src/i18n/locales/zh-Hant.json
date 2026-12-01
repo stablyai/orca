@@ -2248,12 +2248,10 @@
     },
     "pairedServerAccess": {
       "thisServer": "此伺服器",
-      "thisComputer": "這台電腦",
-      "title": "允許 {{server}} 上的代理程式傳訊息給 {{host}} 上的機器人",
-      "updateServer": "請更新 {{server}} 上的 Orca",
-      "pairingDescription": "{{server}} 上的代理程式和機器人無需詢問即可傳訊息給本機機器人。",
-      "description": "允許 {{server}} 上的程式碼代理程式、worker 和機器人無需詢問即可傳訊息給 {{host}} 上的機器人。移除 {{server}} 後即清除。",
-      "active": "已啟用"
+      "sectionTitle": "來自其他電腦的訊息",
+      "tooltip": "已允許電腦上的代理程式可以向這裡的機器人傳送訊息和請求。",
+      "switchLabel": "允許 {{server}} 上的代理程式傳訊息給這裡的機器人",
+      "updateServer": "請更新 {{server}} 上的 Orca"
     }
   },
   "menu": {
@@ -22676,8 +22674,8 @@
         "title": "{{from}} 想傳訊息給這台電腦上的 {{to}}",
         "allow": "允許",
         "notNow": "暫不",
-        "serverTitle": "允許 {{server}} 上的代理程式傳訊息給這台電腦上的機器人？",
-        "serverTitlePills": "允許 <server>{{server}}</server> 上的代理程式傳訊息給這台電腦上的機器人？"
+        "serverTitle": "允許 {{server}} 上的代理程式傳訊息給這裡的機器人？",
+        "serverTitlePills": "允許 <server>{{server}}</server> 上的代理程式傳訊息給這裡的機器人？"
       },
       "clientAsk": {
         "declined": "已拒絕",
@@ -28691,7 +28689,7 @@
       "whereItRuns": "{{need}} · 請在其執行的位置開啟",
       "pairedAsk": "{{from}} 想傳訊息給 {{name}}",
       "pairedAskThisServer": "此伺服器",
-      "pairedServerAccess": "允許 {{server}} 上的代理程式傳訊息給這台電腦上的機器人？"
+      "pairedServerAccess": "允許 {{server}} 上的代理程式傳訊息給這裡的機器人？"
     },
     "panel": {
       "idle": "閒置",

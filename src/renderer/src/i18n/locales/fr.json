@@ -1938,12 +1938,10 @@
     },
     "pairedServerAccess": {
       "thisServer": "ce serveur",
-      "thisComputer": "cet ordinateur",
-      "title": "Autoriser les agents de {{server}} à écrire aux bots de {{host}}",
-      "updateServer": "Mettez à jour Orca sur {{server}}",
-      "pairingDescription": "Les agents et bots de {{server}} peuvent écrire aux bots locaux sans demander.",
-      "description": "Autorise les agents de code, workers et bots de {{server}} à écrire aux bots de {{host}} sans demander. Effacé si vous retirez {{server}}.",
-      "active": "Actif"
+      "sectionTitle": "Messages d’autres ordinateurs",
+      "tooltip": "Les agents des ordinateurs autorisés peuvent envoyer des messages et des demandes aux bots d’ici.",
+      "switchLabel": "Autoriser les agents de {{server}} à écrire aux bots d’ici",
+      "updateServer": "Mettez à jour Orca sur {{server}}"
     }
   },
   "menu": {
@@ -22840,8 +22838,8 @@
         "title": "{{from}} veut envoyer un message à {{to}} sur cet ordinateur",
         "allow": "Autoriser",
         "notNow": "Pas maintenant",
-        "serverTitle": "Autoriser les agents de {{server}} à écrire aux bots de cet ordinateur ?",
-        "serverTitlePills": "Autoriser les agents de <server>{{server}}</server> à écrire aux bots de cet ordinateur ?"
+        "serverTitle": "Autoriser les agents de {{server}} à écrire aux bots d’ici ?",
+        "serverTitlePills": "Autoriser les agents de <server>{{server}}</server> à écrire aux bots d’ici ?"
       },
       "clientAsk": {
         "declined": "Refusé",
@@ -29502,7 +29500,7 @@
       "whereItRuns": "{{need}} · ouvrez-le là où il s’exécute",
       "pairedAsk": "{{from}} veut envoyer un message à {{name}}",
       "pairedAskThisServer": "ce serveur",
-      "pairedServerAccess": "Autoriser les agents de {{server}} à écrire aux bots de cet ordinateur ?"
+      "pairedServerAccess": "Autoriser les agents de {{server}} à écrire aux bots d’ici ?"
     },
     "panel": {
       "idle": "Inactif",

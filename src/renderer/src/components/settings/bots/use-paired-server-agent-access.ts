@@ -4,12 +4,11 @@ import { ownBotHost } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import {
   PairedServerServersResult,
   type PairedServerListItem
-} from '../../../../../../shared/rpc-contract/paired-server-asks-params'
+} from '../../../../../shared/rpc-contract/paired-server-asks-params'
 
 const NO_SERVERS: ReadonlyMap<string, PairedServerListItem> = new Map()
 
@@ -24,34 +23,9 @@ export async function setPairedServerAgentAccess(
   })
 }
 
-/** A pairing dialog's switch, once the server is saved: never turns an existing server off. */
-export function allowPairedServerAgentsAfterPairing(environmentId: string): void {
-  setPairedServerAgentAccess(environmentId, true).catch((error: unknown) =>
-    toast.error(error instanceof Error ? error.message : String(error))
-  )
-}
-
-/** Whether a server's Orca can't take the switch: this computer's own read of it, else the
- *  capabilities its row's status probe found; null while neither knows. */
-export function pairedServerAccessUnsupported(
-  server: Pick<PairedServerListItem, 'supported'> | undefined,
-  probedCapabilities: readonly string[] | undefined
-): boolean | null {
-  if (server?.supported != null) {
-    return !server.supported
-  }
-  return probedCapabilities
-    ? !probedCapabilities.includes(ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY)
-    : null
-}
-
 /** Each paired server's switch as this computer keeps it, by environment id; read again when the
- *  paired servers change (one is added or removed) and when a server's prompt is answered anywhere.
- *  Nothing is read while `enabled` is false. */
-export function usePairedServerAgentAccess(
-  enabled: boolean,
-  environmentIds: readonly string[]
-): {
+ *  paired servers change (one is added or removed) and when a server's prompt is answered anywhere. */
+export function usePairedServerAgentAccess(environmentIds: readonly string[]): {
   servers: ReadonlyMap<string, PairedServerListItem>
   setAccess: (environmentId: string, allowed: boolean) => void
 } {
@@ -79,12 +53,9 @@ export function usePairedServerAgentAccess(
   }, [])
   const pairedKey = environmentIds.join('\n')
   useEffect(() => {
-    if (!enabled) {
-      return
-    }
     read()
     return onBotsChanged(read, LOCAL_EXECUTION_HOST_ID, { kinds: ['chats'] })
-  }, [enabled, read, pairedKey])
+  }, [read, pairedKey])
   const setAccess = useCallback(
     (environmentId: string, allowed: boolean) => {
       setServers((current) => {

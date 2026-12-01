@@ -21,6 +21,8 @@ import { readClientAskOutcome } from '../messaging/client-ask-card'
 import { importPairedServerItem } from '../../../../orchestration/federation/paired-server-asks/paired-server-ask-import'
 import { structuredMailMessage } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
 import type { RpcContext } from '../../../core'
+import { RpcDispatcher } from '../../../dispatcher'
+import { PAIRED_SERVER_ASKS_METHODS } from '../../paired-server-asks/paired-server-asks-methods'
 import { ORCHESTRATION_REPLY_METHOD } from '../messaging/reply-method'
 import { makeTestBot } from '../../../../../bots/bot.test-fixture'
 import type * as RecipientRouting from '../messaging/recipient-routing'
@@ -174,7 +176,10 @@ describe('agents on a paired server messaging an agent on this computer', () => 
 
       await vi.waitFor(() => expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(2))
       expect(withChat.mock.calls.map(([botId]) => botId).sort()).toEqual(['docs', 'notes'])
-      expect(access()).toBe('allowed')
+      // Its switch in Settings › Bots reads on.
+      expect(await call('pairedServerAsks.servers', {})).toMatchObject({
+        servers: [{ environmentId: 'env_s', access: 'allowed' }]
+      })
       expect(await cards()).toEqual([])
       await vi.waitFor(() =>
         expect(connectedClientRosters(rig.server.runtime)[0]?.bots).toEqual([
@@ -346,23 +351,28 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     expect(access()).toBeNull()
   })
 
-  it("answers a released phone's per-agent list from the switch, and its remove turns it off", async () => {
+  it("an older phone's per-agent server list is gone, so the phone hides it and the switch stays", async () => {
     await listening()
-    const list = () => call('pairedServerAsks.allowances', { botId: 'notes' })
-    expect(await list()).toEqual({ servers: [] })
-
     await setAccess(true)
-    // The switch covers every agent here, so any agent's list names the server.
-    expect(await list()).toEqual({
-      servers: [{ serverKey: 'fingerprint_s', environmentId: 'env_s', serverName: 'Build Box' }]
+    const dispatcher = new RpcDispatcher({
+      runtime: rig.computer.runtime,
+      methods: PAIRED_SERVER_ASKS_METHODS
     })
-
-    await expect(
-      call('pairedServerAsks.disallow', { botId: 'notes', serverKey: 'fingerprint_s' }, true)
-    ).rejects.toThrow('Only a person')
-    await call('pairedServerAsks.disallow', { botId: 'notes', serverKey: 'fingerprint_s' })
-    expect(access()).toBe('dismissed')
-    expect(await list()).toEqual({ servers: [] })
+    for (const [method, params] of [
+      ['pairedServerAsks.allowances', { botId: 'docs' }],
+      ['pairedServerAsks.disallow', { botId: 'docs', serverKey: 'fingerprint_s' }]
+    ] as const) {
+      const request = { id: method, authToken: 'local', method, params }
+      expect(await dispatcher.dispatch(request, { caller: { kind: 'desktop' } })).toMatchObject({
+        ok: false,
+        error: { code: 'method_not_found' }
+      })
+      // A phone's read fails, which its Who can ask takes as nothing to show.
+      expect(await dispatcher.dispatch(request, { callerScope: { kind: 'mobile' } })).toMatchObject(
+        { ok: false }
+      )
+    }
+    expect(access()).toBe('allowed')
   })
 
   it('lists each paired server with its switch', async () => {
@@ -373,6 +383,7 @@ describe('agents on a paired server messaging an agent on this computer', () => 
           environmentId: 'env_s',
           serverName: 'Build Box',
           serverKey: 'fingerprint_s',
+          platform: process.platform,
           access: null,
           supported: true
         }

@@ -1534,12 +1534,10 @@
     },
     "pairedServerAccess": {
       "thisServer": "此服务器",
-      "thisComputer": "此电脑",
-      "title": "允许 {{server}} 上的代理向 {{host}} 上的机器人发送消息",
-      "updateServer": "请更新 {{server}} 上的 Orca",
-      "pairingDescription": "{{server}} 上的代理和机器人无需询问即可向本地机器人发送消息。",
-      "description": "允许 {{server}} 上的编码代理、worker 和机器人无需询问即可向 {{host}} 上的机器人发送消息。移除 {{server}} 后将清除。",
-      "active": "已启用"
+      "sectionTitle": "来自其他电脑的消息",
+      "tooltip": "已允许电脑上的代理可以向这里的机器人发送消息和请求。",
+      "switchLabel": "允许 {{server}} 上的代理向这里的机器人发送消息",
+      "updateServer": "请更新 {{server}} 上的 Orca"
     }
   },
   "menu": {
@@ -22038,8 +22036,8 @@
         "title": "{{from}} 想给此计算机上的 {{to}} 发消息",
         "allow": "允许",
         "notNow": "暂不",
-        "serverTitle": "允许 {{server}} 上的代理向此电脑上的机器人发送消息？",
-        "serverTitlePills": "允许 <server>{{server}}</server> 上的代理向此电脑上的机器人发送消息？"
+        "serverTitle": "允许 {{server}} 上的代理向这里的机器人发送消息？",
+        "serverTitlePills": "允许 <server>{{server}}</server> 上的代理向这里的机器人发送消息？"
       },
       "clientAsk": {
         "declined": "已拒绝",
@@ -28592,7 +28590,7 @@
       "whereItRuns": "{{need}} · 请在它运行的位置打开",
       "pairedAsk": "{{from}} 想要给 {{name}} 发消息",
       "pairedAskThisServer": "此服务器",
-      "pairedServerAccess": "允许 {{server}} 上的代理向此电脑上的机器人发送消息？"
+      "pairedServerAccess": "允许 {{server}} 上的代理向这里的机器人发送消息？"
     },
     "chats": {
       "untitled": "新聊天",

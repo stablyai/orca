@@ -2396,12 +2396,10 @@
     },
     "pairedServerAccess": {
       "thisServer": "this server",
-      "thisComputer": "this computer",
-      "title": "Let agents on {{server}} message bots on {{host}}",
-      "updateServer": "Update Orca on {{server}}",
-      "pairingDescription": "Agents and bots on {{server}} can message local bots without asking.",
-      "description": "Allows coding agents, workers, and bots on {{server}} to message bots on {{host}} without asking. Cleared if you remove {{server}}.",
-      "active": "Active"
+      "sectionTitle": "Messages from other computers",
+      "tooltip": "Agents on allowed computers can send messages and requests to bots here.",
+      "switchLabel": "Let agents on {{server}} message bots here",
+      "updateServer": "Update Orca on {{server}}"
     }
   },
   "menu": {
@@ -23336,8 +23334,8 @@
         "title": "{{from}} wants to message {{to}} on this computer",
         "allow": "Allow",
         "notNow": "Not now",
-        "serverTitle": "Let agents on {{server}} message bots on this computer?",
-        "serverTitlePills": "Let agents on <server>{{server}}</server> message bots on this computer?"
+        "serverTitle": "Let agents on {{server}} message bots here?",
+        "serverTitlePills": "Let agents on <server>{{server}}</server> message bots here?"
       },
       "clientAsk": {
         "declined": "Declined",
@@ -30670,7 +30668,7 @@
       "whereItRuns": "{{need}} · open it where it runs",
       "pairedAsk": "{{from}} wants to message {{name}}",
       "pairedAskThisServer": "this server",
-      "pairedServerAccess": "Let agents on {{server}} message bots on this computer?"
+      "pairedServerAccess": "Let agents on {{server}} message bots here?"
     },
     "upcoming": {
       "empty": "Ask {{name}} in chat to run something on a schedule or when something happens.",

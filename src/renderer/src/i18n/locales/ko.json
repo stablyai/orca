@@ -1541,12 +1541,10 @@
     },
     "pairedServerAccess": {
       "thisServer": "이 서버",
-      "thisComputer": "이 컴퓨터",
-      "title": "{{server}}의 에이전트가 {{host}}의 봇에게 메시지를 보내도록 허용",
-      "updateServer": "{{server}}의 Orca를 업데이트하세요",
-      "pairingDescription": "{{server}}의 에이전트와 봇이 묻지 않고 로컬 봇에게 메시지를 보낼 수 있습니다.",
-      "description": "{{server}}의 코딩 에이전트, 워커, 봇이 묻지 않고 {{host}}의 봇에게 메시지를 보낼 수 있습니다. {{server}}를 제거하면 해제됩니다.",
-      "active": "활성"
+      "sectionTitle": "다른 컴퓨터에서 온 메시지",
+      "tooltip": "허용된 컴퓨터의 에이전트는 여기 있는 봇에게 메시지와 요청을 보낼 수 있습니다.",
+      "switchLabel": "{{server}}의 에이전트가 여기 있는 봇에게 메시지를 보내도록 허용",
+      "updateServer": "{{server}}의 Orca를 업데이트하세요"
     }
   },
   "menu": {
@@ -22256,8 +22254,8 @@
         "title": "{{from}}이(가) 이 컴퓨터의 {{to}}에게 메시지를 보내려고 합니다",
         "allow": "허용",
         "notNow": "나중에",
-        "serverTitle": "{{server}}의 에이전트가 이 컴퓨터의 봇에게 메시지를 보내도록 허용할까요?",
-        "serverTitlePills": "<server>{{server}}</server>의 에이전트가 이 컴퓨터의 봇에게 메시지를 보내도록 허용할까요?"
+        "serverTitle": "{{server}}의 에이전트가 여기 있는 봇에게 메시지를 보내도록 허용할까요?",
+        "serverTitlePills": "<server>{{server}}</server>의 에이전트가 여기 있는 봇에게 메시지를 보내도록 허용할까요?"
       },
       "clientAsk": {
         "declined": "거절됨",
@@ -29614,7 +29612,7 @@
       "whereItRuns": "{{need}} · 실행 중인 곳에서 여세요",
       "pairedAsk": "{{from}}이(가) {{name}}에게 메시지를 보내려고 합니다",
       "pairedAskThisServer": "이 서버",
-      "pairedServerAccess": "{{server}}의 에이전트가 이 컴퓨터의 봇에게 메시지를 보내도록 허용할까요?"
+      "pairedServerAccess": "{{server}}의 에이전트가 여기 있는 봇에게 메시지를 보내도록 허용할까요?"
     },
     "panel": {
       "idle": "유휴",
