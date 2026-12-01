@@ -25,7 +25,7 @@ function fakeDeps(
     local,
     forwarded,
     callLocal: local,
-    resolvePairedWorktreeId: () => options.pairedWorktreeId ?? null,
+    resolvePairedWorktreeId: async () => options.pairedWorktreeId ?? null,
     callRuntimeEnvironment: forwarded
   }
 }
@@ -46,42 +46,44 @@ describe('parseWorktreeIdentityKey', () => {
 })
 
 describe('resolveWorkspaceAddress', () => {
-  it('TC-001-5 正常：本机 identity 走本进程，选择器原样保留', () => {
-    const address = resolveWorkspaceAddress(fakeDeps(), 'identity:wt2:local:inst-1')
+  it('TC-001-5 正常：本机 identity 走本进程，选择器原样保留', async () => {
+    const address = await resolveWorkspaceAddress(fakeDeps(), 'identity:wt2:local:inst-1')
     expect(address).toEqual({ kind: 'local', selector: 'identity:wt2:local:inst-1' })
   })
 
-  it('TC-001-6 正常：配对 identity 先换成服务端认识的原始 id 再转发', () => {
+  it('TC-001-6 正常：配对 identity 先换成服务端认识的原始 id 再转发', async () => {
     const deps = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
-    expect(resolveWorkspaceAddress(deps, 'identity:wt2:runtime%3Aenv-1:inst-9')).toEqual({
+    expect(await resolveWorkspaceAddress(deps, 'identity:wt2:runtime%3Aenv-1:inst-9')).toEqual({
       kind: 'runtime',
       environmentId: 'env-1',
       selector: 'id:repo::/home/dev/app'
     })
   })
 
-  it('TC-001-7 边界：裸 worktree id 按本机 id 选择器处理', () => {
-    expect(resolveWorkspaceAddress(fakeDeps(), 'repo::/Users/dev/app')).toEqual({
+  it('TC-001-7 边界：裸 worktree id 按本机 id 选择器处理', async () => {
+    expect(await resolveWorkspaceAddress(fakeDeps(), 'repo::/Users/dev/app')).toEqual({
       kind: 'local',
       selector: 'id:repo::/Users/dev/app'
     })
   })
 
-  it('TC-001-8 异常：SSH 主机明确拒绝，不回落本机', () => {
-    expect(() => resolveWorkspaceAddress(fakeDeps(), 'identity:wt2:ssh%3Atarget-1:inst')).toThrow(
-      PluginHostCallError
-    )
+  it('TC-001-8 异常：SSH 主机明确拒绝，不回落本机', async () => {
+    await expect(
+      resolveWorkspaceAddress(fakeDeps(), 'identity:wt2:ssh%3Atarget-1:inst')
+    ).rejects.toThrow(PluginHostCallError)
   })
 
-  it('TC-001-9 异常：配对行缺失时拒绝，不猜路径', () => {
+  it('TC-001-9 异常：配对行缺失时拒绝，不猜路径', async () => {
     const deps = fakeDeps({ pairedWorktreeId: null })
-    expect(() => resolveWorkspaceAddress(deps, 'identity:wt2:runtime%3Aenv-1:inst-9')).toThrow(
-      PluginHostCallError
-    )
+    await expect(
+      resolveWorkspaceAddress(deps, 'identity:wt2:runtime%3Aenv-1:inst-9')
+    ).rejects.toThrow(PluginHostCallError)
   })
 
-  it('TC-001-10 异常：folder 工作区没有 git', () => {
-    expect(() => resolveWorkspaceAddress(fakeDeps(), 'folder:abc')).toThrow(PluginHostCallError)
+  it('TC-001-10 异常：folder 工作区没有 git', async () => {
+    await expect(resolveWorkspaceAddress(fakeDeps(), 'folder:abc')).rejects.toThrow(
+      PluginHostCallError
+    )
   })
 })
 
