@@ -1,8 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { sweepCodexThreadLockFolder } from '../shared-store/codex-thread-writer-locks'
 import { createCodexWriterLockSession, hasCodexWriterLock } from './codex-rollout-writer-lock'
 
 const THREAD_ID = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a51'
@@ -101,12 +102,90 @@ describe('createCodexWriterLockSession', () => {
         }
       }
 
-      // On 'unavailable', home2 skips spawning too; on 'unknown', each home probes once (not 50x).
       expect(sweepLockFolder).toHaveBeenCalledTimes(outcome === 'unavailable' ? 1 : 2)
       expect(openCount).toBe(1)
       expect(closedCount).toBe(49)
     }
   })
+
+  it('keeps everything fail-safe when no home has a thread-writer-locks directory', async () => {
+    const home = makeTempHome()
+    const sweepLockFolder = vi.fn(async () => 'swept' as const)
+    const session = createCodexWriterLockSession({ sweepLockFolder })
+    await session.prepare([home])
+    expect(await session.isOpen([home], STEM)).toBe(true)
+    expect(sweepLockFolder).not.toHaveBeenCalled()
+  })
+
+  it('still checks locks created mid-sweep in a home whose lock directory was initially absent', async () => {
+    const homeWithLocks = makeTempHome()
+    const homeInitiallyAbsent = makeTempHome()
+    mkdirSync(join(homeWithLocks, 'thread-writer-locks'), { recursive: true })
+
+    const sweepLockFolder = vi.fn(async () => 'swept' as const)
+    const session = createCodexWriterLockSession({ sweepLockFolder })
+    await session.prepare([homeWithLocks, homeInitiallyAbsent])
+    expect(await session.isOpen([homeWithLocks, homeInitiallyAbsent], STEM)).toBe(false)
+
+    // Codex creates thread-writer-locks and opens THREAD_ID mid-sweep in the second home.
+    const lateLocks = join(homeInitiallyAbsent, 'thread-writer-locks')
+    mkdirSync(lateLocks, { recursive: true })
+    writeFileSync(join(lateLocks, `${THREAD_ID}.lock`), '')
+    expect(await session.isOpen([homeWithLocks, homeInitiallyAbsent], STEM)).toBe(true)
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'deduplicates sweeps across ancestor and home symlinks pointing to one physical lock dir',
+    async () => {
+      const container = makeTempHome()
+      const realHome = join(container, 'real-home')
+      mkdirSync(join(realHome, 'thread-writer-locks'), { recursive: true })
+      const aliases = [realHome]
+      for (let i = 1; i <= 5; i++) {
+        const alias = join(container, `alias-${i}`)
+        symlinkSync(realHome, alias)
+        aliases.push(alias)
+      }
+
+      const sweepLockFolder = vi.fn(async () => 'swept' as const)
+      const session = createCodexWriterLockSession({ sweepLockFolder })
+      await session.prepare(aliases)
+      expect(sweepLockFolder).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it('stops admitting later home probes immediately when AbortSignal fires during preparation', async () => {
+    const homes = Array.from({ length: 5 }, () => {
+      const home = makeTempHome()
+      mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+      return home
+    })
+    const controller = new AbortController()
+    const sweepLockFolder = vi.fn(async () => {
+      controller.abort()
+      return 'swept' as const
+    })
+    const session = createCodexWriterLockSession({ sweepLockFolder })
+    await expect(session.prepare(homes, [], controller.signal)).rejects.toThrow()
+    expect(sweepLockFolder).toHaveBeenCalledTimes(1)
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'returns unavailable instead of running the shell per-lock fallback when perl is missing',
+    async () => {
+      const home = makeTempHome()
+      const locks = join(home, 'thread-writer-locks')
+      mkdirSync(locks, { recursive: true })
+      writeFileSync(join(locks, `${THREAD_ID}.lock`), '')
+
+      const result = await sweepCodexThreadLockFolder(locks, [], {
+        perlPath: join(home, 'nonexistent-perl-binary')
+      })
+      expect(result).toBe('unavailable')
+      // Lock file was not touched via sh fallback.
+      expect(await hasCodexWriterLock([home], STEM)).toBe(true)
+    }
+  )
 
   it.skipIf(process.platform === 'win32')(
     'unlinks stale .lock files once while keeping actively flock-held locks',

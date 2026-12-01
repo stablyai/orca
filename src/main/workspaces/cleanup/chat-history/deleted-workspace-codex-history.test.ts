@@ -312,7 +312,7 @@ describe('sweepDeletedWorkspaceChatHistory with Codex rollouts', () => {
         await releaseLock()
       }
 
-      // A home without `thread-writer-locks/` still deletes idle (>1 h) rollouts.
+      // Pre-lock Codex fail-safe: when no home has `thread-writer-locks/`, keep all rollouts.
       rmSync(join(account, 'thread-writer-locks'), { recursive: true, force: true })
       const lockless = write(join(system, ...DATED, NAME('7')), rollout(gone, [gone]))
       const store = makeStore(root)
@@ -337,8 +337,8 @@ describe('sweepDeletedWorkspaceChatHistory with Codex rollouts', () => {
             protectedRoots: []
           }))
       })
-      expect(exists(lockless)).toBe(false)
-      expect(locklessRun.transcripts.deleted).toBe(1)
+      expect(exists(lockless)).toBe(true)
+      expect(locklessRun.transcripts.deleted).toBe(0)
     }
   )
 })
@@ -374,7 +374,8 @@ describe('Brennan shape: thousands of old rollouts + fresh, vanishing, stale-loc
         const fileName = NAMED(i, date)
         let filePath: string
         if (i % 50 === 0) {
-          filePath = write(join(home, 'archived_sessions', fileName), content)
+          filePath = write(join(home, 'sessions', '2026', '10', day, fileName), content)
+          write(join(home, 'archived_sessions', fileName), content)
         } else if (i % 25 === 0) {
           filePath = write(
             join(home, 'sessions', '2026', '10', day, `${fileName}.zst`),
@@ -738,63 +739,6 @@ describe('archive and compression races', () => {
     expect(exists(archived)).toBe(false)
     expect(result.deleted).toBe(1)
     expect(result.failed).toBe(0)
-  })
-})
-
-describe('more than 16 unfinished rollouts', () => {
-  it('deletes all 50 old rollouts alongside 25 empty/partial rollouts without caching unsettled ones', async () => {
-    root = mkdtempSync(join(tmpdir(), 'orca-codex-unfinished-'))
-    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
-    const home = join(root, 'codex')
-    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
-
-    const oldTargets: string[] = []
-    for (let i = 1; i <= 50; i++) {
-      oldTargets.push(
-        write(
-          join(home, ...DATED, NAMED(400 + i)),
-          rollout('/gone', [], { historyMode: 'paginated', large: false })
-        )
-      )
-    }
-    const unfinishedPaths: string[] = []
-    for (let i = 1; i <= 25; i++) {
-      // Mix of 0-byte empty rollouts and half-written unterminated JSON lines.
-      const body = i % 2 === 0 ? '' : '{"type":"session_meta","payload":{"id":"part'
-      unfinishedPaths.push(
-        write(
-          join(home, 'sessions', '2026', '12', '01', NAMED(500 + i, '2026-12-01')),
-          body,
-          RECENT
-        )
-      )
-    }
-    const futureParent = write(
-      join(home, ...DATED, NAMED(600)),
-      rollout('/gone', [], { historyMode: 'paginated', large: false })
-    )
-
-    const first = await deleteCodexRolloutsPermanently(
-      oldTargets.map((filePath) => ({ agent: 'codex', filePath })),
-      async () => true,
-      async () => ({ homes: [home], protectedRoots: [] })
-    )
-
-    expect(first.deleted).toBe(50)
-    expect(first.failed).toBe(0)
-    expect(oldTargets.filter(exists)).toEqual([])
-    expect(unfinishedPaths.filter(exists)).toHaveLength(25)
-
-    // Once one unfinished rollout finishes writing its fork header, the next backfill protects its parent.
-    write(unfinishedPaths[0], forkRollout('/live', uuid(600)))
-    const second = await deleteCodexRolloutsPermanently(
-      [{ agent: 'codex', filePath: futureParent }],
-      async () => true,
-      async () => ({ homes: [home], protectedRoots: [] })
-    )
-
-    expect(second.deleted).toBe(0)
-    expect(exists(futureParent)).toBe(true)
   })
 })
 

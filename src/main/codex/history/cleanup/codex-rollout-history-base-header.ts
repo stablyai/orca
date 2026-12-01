@@ -1,5 +1,4 @@
 import { open } from 'node:fs/promises'
-import { setTimeout as delay } from 'node:timers/promises'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { extractString } from '../../../../shared/text/trimmed-string'
@@ -9,19 +8,18 @@ import { splitTranscriptStreamLines } from '../../../native-chat/transcript-stre
 
 const SESSION_META_MAX_BYTES = 16 * 1024 * 1024
 const HEAD_BYTES = 64 * 1024
-const RETRY_DELAY_MS = 50
-const MAX_TRANSITION_RETRIES = 2
 
 export type RolloutHistoryMode = 'legacy' | 'paginated' | null
 
 export type RolloutHeader =
   | {
-      settled: true
+      kind: 'settled'
       base: string | null
       attachedTo: string | null
       historyMode: RolloutHistoryMode
     }
-  | { settled: false }
+  | { kind: 'unfinished' }
+  | { kind: 'error' }
 
 const REQUIRED_META_FIELDS = ['session_id', 'id', 'timestamp', 'cwd', 'originator', 'cli_version']
 
@@ -71,7 +69,7 @@ async function streamRolloutHeader(path: string): Promise<RolloutHeader> {
     if (trimmed) {
       const settled = settleLine(trimmed)
       if (settled) {
-        return { settled: true, ...settled }
+        return { kind: 'settled', ...settled }
       }
       if (fallbackMode === null) {
         const record = parseJsonObject(trimmed)
@@ -84,8 +82,8 @@ async function streamRolloutHeader(path: string): Promise<RolloutHeader> {
     trailingComplete = terminated || !trimmed
   }
   return completeLines && trailingComplete
-    ? { settled: true, base: null, attachedTo: null, historyMode: fallbackMode }
-    : { settled: false }
+    ? { kind: 'settled', base: null, attachedTo: null, historyMode: fallbackMode }
+    : { kind: 'unfinished' }
 }
 
 async function readOnce(path: string): Promise<RolloutHeader> {
@@ -106,7 +104,7 @@ async function readOnce(path: string): Promise<RolloutHeader> {
       if (trimmed) {
         const settled = settleLine(trimmed)
         if (settled) {
-          return { settled: true, ...settled }
+          return { kind: 'settled', ...settled }
         }
         if (readWholeFile && fallbackMode === null) {
           const record = parseJsonObject(trimmed)
@@ -120,8 +118,8 @@ async function readOnce(path: string): Promise<RolloutHeader> {
     }
     if (readWholeFile) {
       return completeLines && trailingComplete
-        ? { settled: true, base: null, attachedTo: null, historyMode: fallbackMode }
-        : { settled: false }
+        ? { kind: 'settled', base: null, attachedTo: null, historyMode: fallbackMode }
+        : { kind: 'unfinished' }
     }
   }
   return streamRolloutHeader(path)
@@ -133,27 +131,27 @@ function siblingRepresentationPath(path: string): string {
 
 /**
  * Reads `history_base`, `attached_thread` parent, and `history_mode` from a rollout header.
- * Retries/falls back across `.jsonl` <-> `.jsonl.zst` transitions; empty, unreadable, or vanished
- * files return `{ settled: false }` so callers skip them per file without aborting a scan.
+ * Falls back immediately to the `.jsonl`/`.jsonl.zst` sibling on `ENOENT` (zero sleep).
+ * Empty, partial, or vanished files return `{ kind: 'unfinished' }`; OS/decode read errors
+ * (`EIO`, `EACCES`, corrupt zstd) return `{ kind: 'error' }` so callers mark scans incomplete.
  */
 export async function readRolloutHeader(
   path: string,
   signal?: AbortSignal
 ): Promise<RolloutHeader> {
+  signal?.throwIfAborted()
   const sibling = siblingRepresentationPath(path)
-  for (let attempt = 0; attempt <= MAX_TRANSITION_RETRIES; attempt++) {
-    for (const candidate of [path, sibling]) {
-      try {
-        return await readOnce(candidate)
-      } catch (error) {
-        if (!isDefinitiveAbsence(error)) {
-          return { settled: false }
-        }
+  for (const candidate of [path, sibling]) {
+    try {
+      return await readOnce(candidate)
+    } catch (error) {
+      if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+        throw error
+      }
+      if (!isDefinitiveAbsence(error)) {
+        return { kind: 'error' }
       }
     }
-    if (attempt < MAX_TRANSITION_RETRIES) {
-      await delay(RETRY_DELAY_MS, undefined, { signal })
-    }
   }
-  return { settled: false }
+  return { kind: 'unfinished' }
 }

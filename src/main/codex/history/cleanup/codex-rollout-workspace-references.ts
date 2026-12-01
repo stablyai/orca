@@ -53,6 +53,7 @@ export async function buildWorkspaceLocalReferences(
   const targetThreadIds = new Set<string>()
   let hasNonLegacyTarget = false
 
+  let complete = true
   for (const target of targets) {
     signal?.throwIfAborted()
     const rolloutId = codexPhysicalRolloutId(target.filePath)
@@ -61,7 +62,10 @@ export async function buildWorkspaceLocalReferences(
       targetThreadIds.add(threadId)
     }
     const header = await readRolloutHeader(target.filePath, signal)
-    if (rolloutId && header.settled) {
+    if (header.kind === 'error') {
+      complete = false
+      hasNonLegacyTarget = true
+    } else if (rolloutId && header.kind === 'settled') {
       historyModes.set(rolloutId, header.historyMode)
       if (header.historyMode !== 'legacy') {
         hasNonLegacyTarget = true
@@ -73,7 +77,6 @@ export async function buildWorkspaceLocalReferences(
     }
   }
 
-  let complete = true
   if (hasNonLegacyTarget && targetThreadIds.size > 0) {
     for (const home of homes) {
       const archivedDir = join(home, 'archived_sessions')
@@ -97,7 +100,9 @@ export async function buildWorkspaceLocalReferences(
           continue
         }
         const header = await readRolloutHeader(join(archivedDir, entry.name), signal)
-        if (header.settled) {
+        if (header.kind === 'error') {
+          complete = false
+        } else if (header.kind === 'settled') {
           seen.add(rolloutId)
           forks.link(rolloutId, header.base, header.attachedTo, threadId)
         }
@@ -133,8 +138,8 @@ export async function allTargetsAreExplicitlyLegacy(
       return false
     }
     const header = await readRolloutHeader(target.filePath, signal)
-    if (!header.settled || header.historyMode !== 'legacy') {
-      if (header.settled) {
+    if (header.kind !== 'settled' || header.historyMode !== 'legacy') {
+      if (header.kind === 'settled') {
         historyModes.set(rolloutId, header.historyMode)
       }
       return false

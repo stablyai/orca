@@ -58,6 +58,7 @@ type DeleteRolloutContext = {
   kept: CodexRolloutDeleteKeptCounts
   deletedPaths: string[]
   released: WaitKey[]
+  signal?: AbortSignal
 }
 
 async function deleteRollout(
@@ -74,7 +75,7 @@ async function deleteRollout(
       ctx.result.failed += 1
       return 'done'
     }
-    if (await ctx.writerLocks.isOpen(homes, stem)) {
+    if (await ctx.writerLocks.isOpen(homes, stem, ctx.signal)) {
       ctx.kept.openInCodex += 1
       return 'done'
     }
@@ -133,7 +134,7 @@ async function deleteRollout(
         found,
         versions,
         protectedRoots,
-        isOpen: () => ctx.writerLocks.isOpen(homes, stem),
+        isOpen: () => ctx.writerLocks.isOpen(homes, stem, ctx.signal),
         onRemoved: (state) => {
           removed.push(state)
           ctx.deletedPaths.push(state.path)
@@ -227,7 +228,7 @@ export async function deleteCodexRolloutsPermanently(
         referenceScope === 'workspace'
           ? targets.flatMap((target) => extractCodexLockIds(target.filePath))
           : []
-      await writerLocks.prepare(initialHomes, sweepIds)
+      await writerLocks.prepare(initialHomes, sweepIds, options.signal)
     }
     const resolved = await resolveCodexSweepReferences({
       referenceScope,
@@ -237,7 +238,7 @@ export async function deleteCodexRolloutsPermanently(
       sweepReferences,
       isOpen: async (homes, filePath) => {
         const stem = rolloutStem(homes, filePath)
-        return !stem || writerLocks.isOpen(homes, stem)
+        return !stem || writerLocks.isOpen(homes, stem, options.signal)
       },
       createBackfillReferences: () =>
         createCodexRolloutHistoryReferences(codexRolloutHistoryCachePath(), options.signal),
@@ -259,7 +260,8 @@ export async function deleteCodexRolloutsPermanently(
         result,
         kept,
         deletedPaths,
-        released
+        released,
+        signal: options.signal
       }
       for (const target of pending) {
         const outcome = await deleteRollout(target, ctx)

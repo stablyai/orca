@@ -1,0 +1,260 @@
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  createCodexRolloutDeleteKeptCounts,
+  deleteCodexRolloutsPermanently
+} from './codex-rollout-permanent-delete'
+import { createCodexRolloutHistoryReferences } from './codex-rollout-history-references'
+import { rolloutStem } from './codex-rollout-names'
+
+const WRITTEN = new Date('2026-01-01T12:00:00.000Z')
+const RECENT = new Date('2026-01-02T11:59:50.000Z')
+const DATED = ['sessions', '2026', '11', '01']
+const uuid = (n: number): string => `${n.toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`
+const NAMED = (n: number, date = '2026-11-01'): string =>
+  `rollout-${date}T10-00-00-${uuid(n)}.jsonl`
+
+let root: string | undefined
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  if (root) {
+    rmSync(root, { recursive: true, force: true })
+    root = undefined
+  }
+})
+
+function write(path: string, contents: string, mtime: Date = WRITTEN): string {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, contents)
+  utimesSync(path, mtime, mtime)
+  return path
+}
+
+function paginatedRollout(cwd: string): string {
+  return `${JSON.stringify({
+    type: 'session_meta',
+    payload: {
+      session_id: 's',
+      id: 'thread',
+      timestamp: WRITTEN.toISOString(),
+      cwd,
+      originator: 'codex_cli_rs',
+      cli_version: '0.172.0',
+      history_mode: 'paginated'
+    }
+  })}\n`
+}
+
+function forkRollout(cwd: string, parentId: string): string {
+  return `${JSON.stringify({
+    type: 'session_meta',
+    payload: {
+      session_id: 'f',
+      id: 'fork',
+      timestamp: WRITTEN.toISOString(),
+      cwd,
+      originator: 'codex_cli_rs',
+      cli_version: '0.172.0',
+      history_mode: 'paginated',
+      history_base: { thread_id: parentId, end_ordinal_exclusive: 1, end_byte_offset: 10 }
+    }
+  })}\n`
+}
+
+function exists(path: string): boolean {
+  try {
+    lstatSync(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+describe('codex-rollout-history-references edge cases', () => {
+  it('discovers a fork moved into a newly created archived_sessions dir during the sessions walk', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-new-archive-'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+    const home = join(root, 'codex')
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+    // Deliberately do NOT create archived_sessions before scan starts.
+    const parent = write(join(home, ...DATED, NAMED(305)), paginatedRollout('/gone'))
+    const activeFork = write(
+      join(home, 'sessions', '2026', '11', '03', NAMED(306, '2026-11-03')),
+      forkRollout('/live', uuid(305))
+    )
+    const activeForkDirReal = realpathSync(dirname(activeFork))
+    const archivedDir = join(home, 'archived_sessions')
+    const archivedFork = join(archivedDir, NAMED(306, '2026-11-03'))
+    let createdAndMoved = false
+    const references = createCodexRolloutHistoryReferences(
+      join(root, 'user-data', 'codex-rollout-history-bases.json'),
+      undefined,
+      {
+        onDirectoryListed: (dir) => {
+          if (!createdAndMoved && dir === activeForkDirReal) {
+            createdAndMoved = true
+            mkdirSync(archivedDir, { recursive: true })
+            renameSync(activeFork, archivedFork)
+          }
+        }
+      }
+    )
+
+    const result = await deleteCodexRolloutsPermanently(
+      [{ agent: 'codex', filePath: parent }],
+      async () => true,
+      async () => ({ homes: [home], protectedRoots: [] }),
+      references
+    )
+
+    expect(createdAndMoved).toBe(true)
+    expect(exists(parent)).toBe(true)
+    expect(exists(archivedFork)).toBe(true)
+    expect(result.deleted).toBe(0)
+  })
+
+  it('keeps rolloutStem scoped to sessions/ and rejects archive-only paths', () => {
+    const home = join(tmpdir(), 'orca-stem-home')
+    const archivedOnly = join(home, 'archived_sessions', NAMED(309))
+    const dated = join(home, ...DATED, NAMED(309))
+    expect(rolloutStem([home], archivedOnly)).toBeNull()
+    expect(rolloutStem([home], dated)).toBe(`2026/11/01/${NAMED(309)}`)
+  })
+
+  it('skips 100 mid-scan vanished files without serial retry sleeps', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-vanish-burst-'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+    const home = join(root, 'codex')
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+
+    const target = write(join(home, ...DATED, NAMED(350)), paginatedRollout('/gone'))
+    const burstDir = join(home, 'sessions', '2026', '11', '04')
+    const vanishing = Array.from({ length: 100 }, (_, index) =>
+      write(join(burstDir, NAMED(351 + index, '2026-11-04')), '')
+    )
+    const burstDirReal = realpathSync(burstDir)
+    let unlinkedAll = false
+    const references = createCodexRolloutHistoryReferences(
+      join(root, 'user-data', 'codex-rollout-history-bases.json'),
+      undefined,
+      {
+        onDirectoryListed: (dir) => {
+          if (!unlinkedAll && dir === burstDirReal) {
+            unlinkedAll = true
+            for (const filePath of vanishing) {
+              unlinkSync(filePath)
+            }
+          }
+        }
+      }
+    )
+
+    const timeoutSpy = vi.spyOn(globalThis, 'setTimeout')
+    try {
+      const result = await deleteCodexRolloutsPermanently(
+        [{ agent: 'codex', filePath: target }],
+        async () => true,
+        async () => ({ homes: [home], protectedRoots: [] }),
+        references
+      )
+
+      expect(unlinkedAll).toBe(true)
+      expect(result.deleted).toBe(1)
+      expect(timeoutSpy.mock.calls.filter(([, ms]) => ms === 50)).toHaveLength(0)
+    } finally {
+      timeoutSpy.mockRestore()
+    }
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'marks the scan incomplete and keeps parents when a rollout header hits a read error',
+    async () => {
+      root = mkdtempSync(join(tmpdir(), 'orca-codex-read-err-'))
+      vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+      const home = join(root, 'codex')
+      mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+
+      const parent = write(join(home, ...DATED, NAMED(380)), paginatedRollout('/gone'))
+      const unreadableFork = write(join(home, ...DATED, NAMED(381)), forkRollout('/live', uuid(380)))
+      chmodSync(unreadableFork, 0o000)
+
+      const kept = createCodexRolloutDeleteKeptCounts()
+      try {
+        const result = await deleteCodexRolloutsPermanently(
+          [{ agent: 'codex', filePath: parent }],
+          async () => true,
+          async () => ({ homes: [home], protectedRoots: [] }),
+          undefined,
+          async () => true,
+          { referenceScope: 'backfill', kept }
+        )
+
+        expect(result.deleted).toBe(0)
+        expect(exists(parent)).toBe(true)
+        expect(kept.forkIndexIncomplete).toBe(1)
+      } finally {
+        chmodSync(unreadableFork, 0o644)
+      }
+    }
+  )
+
+  it('deletes all 50 old rollouts alongside 25 empty/partial rollouts without caching unsettled ones', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-unfinished-'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+    const home = join(root, 'codex')
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+
+    const oldTargets: string[] = []
+    for (let i = 1; i <= 50; i++) {
+      oldTargets.push(write(join(home, ...DATED, NAMED(400 + i)), paginatedRollout('/gone')))
+    }
+    const unfinishedPaths: string[] = []
+    for (let i = 1; i <= 25; i++) {
+      const body = i % 2 === 0 ? '' : '{"type":"session_meta","payload":{"id":"part'
+      unfinishedPaths.push(
+        write(
+          join(home, 'sessions', '2026', '12', '01', NAMED(500 + i, '2026-12-01')),
+          body,
+          RECENT
+        )
+      )
+    }
+    const futureParent = write(join(home, ...DATED, NAMED(600)), paginatedRollout('/gone'))
+
+    const first = await deleteCodexRolloutsPermanently(
+      oldTargets.map((filePath) => ({ agent: 'codex', filePath })),
+      async () => true,
+      async () => ({ homes: [home], protectedRoots: [] })
+    )
+
+    expect(first.deleted).toBe(50)
+    expect(first.failed).toBe(0)
+    expect(oldTargets.filter(exists)).toEqual([])
+    expect(unfinishedPaths.filter(exists)).toHaveLength(25)
+
+    // Once one unfinished rollout finishes writing its fork header, the next backfill protects its parent.
+    write(unfinishedPaths[0], forkRollout('/live', uuid(600)))
+    const second = await deleteCodexRolloutsPermanently(
+      [{ agent: 'codex', filePath: futureParent }],
+      async () => true,
+      async () => ({ homes: [home], protectedRoots: [] })
+    )
+
+    expect(second.deleted).toBe(0)
+    expect(exists(futureParent)).toBe(true)
+  })
+})
