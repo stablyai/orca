@@ -155,6 +155,8 @@ export function useTerminalWebViewController(
         confirmWebReady(false)
       } else if (msg.type === 'ready') {
         promises.resolveReady()
+      } else if (msg.type === 'write-parsed' && typeof msg.ackId === 'number') {
+        writeCoalescer.ackParsed(msg.ackId)
       } else if (msg.type === 'cell-box') {
         cellBoxRef.current = readTerminalCellBox(msg)
         if (msg.refit === true) {

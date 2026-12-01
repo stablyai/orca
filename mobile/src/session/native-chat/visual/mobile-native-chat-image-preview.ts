@@ -61,33 +61,111 @@ async function withImageReadSlot<T>(signal: AbortSignal, read: () => Promise<T>)
 }
 
 const TOO_LARGE = Symbol('too large for one reply')
+const MAX_CACHED_CHAT_IMAGES = 40
+const MAX_CACHED_CHAT_IMAGE_CHARS = 24 * 1024 * 1024
+
+type ClientImageCache = {
+  entries: Map<string, string>
+  chars: number
+  inFlight: Map<string, Promise<string | null>>
+}
+
+// Per-client bounded LRU + in-flight dedup prevents FlatList recycling and tab switches from re-downloading multi-MB host images,
+// while automatically isolating hosts and releasing cache entries when a client disconnects.
+const chatImageCacheByClient = new WeakMap<RpcClient, ClientImageCache>()
+
+function cacheForClient(client: RpcClient): ClientImageCache {
+  let cache = chatImageCacheByClient.get(client)
+  if (!cache) {
+    cache = { entries: new Map(), chars: 0, inFlight: new Map() }
+    chatImageCacheByClient.set(client, cache)
+  }
+  return cache
+}
+
+function readCachedChatImage(cache: ClientImageCache, key: string): string | undefined {
+  const cached = cache.entries.get(key)
+  if (cached === undefined) {
+    return undefined
+  }
+  cache.entries.delete(key)
+  cache.entries.set(key, cached)
+  return cached
+}
+
+function writeCachedChatImage(cache: ClientImageCache, key: string, uri: string): void {
+  if (uri.length > MAX_CACHED_CHAT_IMAGE_CHARS / 2) {
+    return
+  }
+  const existing = cache.entries.get(key)
+  if (existing !== undefined) {
+    cache.chars -= existing.length
+    cache.entries.delete(key)
+  }
+  cache.entries.set(key, uri)
+  cache.chars += uri.length
+  while (cache.entries.size > MAX_CACHED_CHAT_IMAGES || cache.chars > MAX_CACHED_CHAT_IMAGE_CHARS) {
+    const oldestKey = cache.entries.keys().next().value
+    if (oldestKey === undefined) {
+      break
+    }
+    const oldestValue = cache.entries.get(oldestKey)
+    cache.entries.delete(oldestKey)
+    if (oldestValue !== undefined) {
+      cache.chars -= oldestValue.length
+    }
+  }
+}
 
 // Null on any failure, including older hosts that refuse these methods to phones: the row keeps its placeholder.
 export async function readHostChatImage(
-  { client, worktreeId }: MobileNativeChatImageSource,
+  source: MobileNativeChatImageSource,
   path: string,
   signal: AbortSignal
 ): Promise<string | null> {
-  try {
-    const options = { timeoutMs: 15_000, budgetSpansConnect: true }
-    const image = await withImageReadSlot(signal, async () => {
-      if (!isAgentSessionAttachmentStorePath(path)) {
-        return hostImageRead.interpret(
-          await hostImageRead.request(client, { worktree: `id:${worktreeId}`, path }, options)
-        )
-      }
-      const reply = await storedImageRead.request(client, { path }, options)
-      return !reply.ok && reply.error.message === 'file_too_large'
-        ? TOO_LARGE
-        : storedImageRead.interpret(reply)
-    })
-    if (image === TOO_LARGE) {
-      return await readStoredImageInRanges(client, path, signal)
-    }
-    return image?.isImage && image.content ? buildImageDataUri(image.mimeType, image.content) : null
-  } catch {
-    return null
+  const cache = cacheForClient(source.client)
+  const cacheKey = `${source.worktreeId}\0${path}`
+  const cached = readCachedChatImage(cache, cacheKey)
+  if (cached !== undefined) {
+    return cached
   }
+  const existing = cache.inFlight.get(cacheKey)
+  if (existing) {
+    return existing
+  }
+  const load = (async (): Promise<string | null> => {
+    const { client, worktreeId } = source
+    try {
+      const options = { timeoutMs: 15_000, budgetSpansConnect: true }
+      const image = await withImageReadSlot(signal, async () => {
+        if (!isAgentSessionAttachmentStorePath(path)) {
+          return hostImageRead.interpret(
+            await hostImageRead.request(client, { worktree: `id:${worktreeId}`, path }, options)
+          )
+        }
+        const reply = await storedImageRead.request(client, { path }, options)
+        return !reply.ok && reply.error.message === 'file_too_large'
+          ? TOO_LARGE
+          : storedImageRead.interpret(reply)
+      })
+      const uri =
+        image === TOO_LARGE
+          ? await readStoredImageInRanges(client, path, signal)
+          : image?.isImage && image.content
+            ? buildImageDataUri(image.mimeType, image.content)
+            : null
+      if (uri !== null) {
+        writeCachedChatImage(cache, cacheKey, uri)
+      }
+      return uri
+    } catch {
+      return null
+    } finally {
+      cache.inFlight.delete(cacheKey)
+    }
+  })()
+  cache.inFlight.set(cacheKey, load)
+  return load
 }
 
 /** A stored image too large for one reply, from hosts that read attachments in ranges; older hosts

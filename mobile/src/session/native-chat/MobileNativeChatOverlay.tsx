@@ -2,7 +2,7 @@ import type { ChatAccountSignIn } from '../../accounts/sign-in/use-chat-account-
 import { slackPeopleOf } from '../../../../src/shared/connectors/slack-mention-tokens'
 import { MobileQueuedMessageComposerContext } from './input/queued-messages/mobile-queued-message-composer-context'
 import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/parsing/mobile-markdown-mentions'
-import { Activity, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Activity, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
@@ -80,12 +80,12 @@ type Props = {
 // Hide the last chat behind its terminal instead of unmounting it, so returning keeps its rows and parsed markdown.
 export function MobileNativeChatOverlay(props: Props): React.JSX.Element | null {
   const shown = props.controller.showNativeChat
-  // While hidden, the live lane is starved to an empty chat; draw the last shown props so the hidden tree does no work.
-  const [lastShown, setLastShown] = useState<Props | null>(null)
-  if (shown && lastShown !== props) {
-    setLastShown(props)
+  // Keep last shown props in a ref instead of calling setState during render (which forced a double render on every chunk).
+  const lastShownRef = useRef<Props | null>(null)
+  if (shown) {
+    lastShownRef.current = props
   }
-  const drawn = shown ? props : lastShown
+  const drawn = shown ? props : lastShownRef.current
   // The same element while hidden lets React skip the hidden tree.
   const content = useMemo(
     () => (drawn ? <MobileNativeChatOverlayContent {...drawn} /> : null),
