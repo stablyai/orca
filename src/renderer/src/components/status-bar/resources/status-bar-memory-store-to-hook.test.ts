@@ -40,25 +40,40 @@ afterEach(() => {
 })
 
 describe('store to status bar across a wall clock step back (C1-05)', () => {
-  it('a valid reading with a lower timestamp is accepted and shown, matching the panel', () => {
+  const STEP_BACK = 3_600_000
+  const fresh = () => snapshotOf(2 * GB, T - STEP_BACK)
+  // Taken before the step: stamped ahead of the clock once it goes back, and newer than the first.
+  const delayed = () => snapshotOf(5 * GB, T + 10_000)
+
+  function showFirstThenStepBack() {
     const hook = renderHook(() => useBadgeAndPanel())
     act(() => {
       acceptMemorySnapshot(snapshotOf(GB, T))
     })
     expect(hook.result.current).toEqual({ badge: '1.0 GB', panel: '1.0 GB' })
+    vi.setSystemTime(T - STEP_BACK)
+    return hook
+  }
 
-    // The wall clock goes back an hour: the shown reading is now stamped in the future.
-    vi.setSystemTime(T - 3_600_000)
-    // A delayed answer from before the step is still refused.
+  it('delayed answer first, then the fresh one: the fresh lower stamp is shown, badge = panel', () => {
+    const hook = showFirstThenStepBack()
+    act(() => {
+      acceptMemorySnapshot(delayed())
+      acceptMemorySnapshot(fresh())
+    })
+    expect(hook.result.current).toEqual({ badge: '2.0 GB', panel: '2.0 GB' })
+  })
+
+  it('fresh one first, then the delayed answer: the delayed one cannot replace it, badge = panel', () => {
+    const hook = showFirstThenStepBack()
+    act(() => {
+      acceptMemorySnapshot(fresh())
+    })
     let delayedAccepted = true
     act(() => {
-      delayedAccepted = acceptMemorySnapshot(snapshotOf(5 * GB, T - 10_000))
+      delayedAccepted = acceptMemorySnapshot(delayed())
     })
     expect(delayedAccepted).toBe(false)
-    // A fresh sweep after the step carries a lower stamp; it must replace the future one.
-    act(() => {
-      acceptMemorySnapshot(snapshotOf(2 * GB, T - 3_600_000))
-    })
     expect(hook.result.current).toEqual({ badge: '2.0 GB', panel: '2.0 GB' })
   })
 })
