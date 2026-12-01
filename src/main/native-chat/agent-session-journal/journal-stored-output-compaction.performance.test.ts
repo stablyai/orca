@@ -1,6 +1,10 @@
-// Bounded slice cost contract for stored-output v2 compaction: one slice at N (400) and 10N (4,000)
-// rows does O(1) bounded work (<= 512 headers scanned, <= 32 rows rewritten) and zero blob
-// decompressions when stripping legacy inline previews on <= 64 KiB rows.
+// Bounded slice cost contract for stored-output v2 compaction:
+// 1. At N (400) and 10N (4,000) legacy preview rows, one writer slice does O(1) bounded work
+//    (<= 512 headers scanned, <= 32 rows rewritten, <= 32 blob validations).
+// 2. At N (400) and 10N (4,000) already-stripped rows, one writer slice does 0 writes and 0
+//    blob decompressions.
+// 3. An oversized 32 MiB inline tool output is handed off via oversizedRowId without loading or
+//    parsing its JSON inside the writer transaction.
 import type * as Zlib from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
@@ -28,7 +32,7 @@ vi.mock('node:zlib', async (load) => {
 
 const TARGET = { sessionId: 'chat-perf', epoch: 'epoch-1' }
 
-function seedLegacyPreviewRows(count: number): Database.Database {
+function seedStoredRows(count: number, withLegacyPreview: boolean): Database.Database {
   const db = new Database(':memory:')
   migrateJournalDomainSchema(db)
   db.prepare(
@@ -57,9 +61,9 @@ function seedLegacyPreviewRows(count: number): Database.Database {
     }
   }
   const stored = storeJournalItemOutput(template)!
-  const legacyItem: AgentJournalRenderItem = JSON.parse(JSON.stringify(stored.item))
-  if (legacyItem.body.kind === 'tool-call' && legacyItem.body.output) {
-    legacyItem.body.output.head = `${text.slice(0, 512)}\n…\n${text.slice(-512)}`
+  const rowItem: AgentJournalRenderItem = JSON.parse(JSON.stringify(stored.item))
+  if (withLegacyPreview && rowItem.body.kind === 'tool-call' && rowItem.body.output) {
+    rowItem.body.output.head = `${text.slice(0, 512)}\n…\n${text.slice(-512)}`
   }
   const wireBytes = Buffer.byteLength(JSON.stringify(template), 'utf8')
 
@@ -73,11 +77,11 @@ function seedLegacyPreviewRows(count: number): Database.Database {
   runJournalTransaction(db, () => {
     for (let i = 1; i <= count; i++) {
       const payload = {
-        ...legacyItem,
+        ...rowItem,
         itemId: `tool-${i}`,
         sequence: i,
         observedAt: i,
-        body: { ...legacyItem.body, callId: `tool-${i}` }
+        body: { ...rowItem.body, callId: `tool-${i}` }
       }
       insert.run(
         TARGET.sessionId,
@@ -98,24 +102,25 @@ function seedLegacyPreviewRows(count: number): Database.Database {
 
 afterEach(() => {
   decompressCalls.count = 0
+  vi.restoreAllMocks()
 })
 
 describe('stored-output v2 compaction slice cost contract', () => {
-  it('bounds one slice to O(1) rows with zero blob decompressions at N (400) and 10N (4,000)', () => {
-    const results: { count: number; cursor: number; stripped: number; decompressions: number }[] =
-      []
+  it('bounds one writer slice to O(1) work at N (400) and 10N (4,000) for legacy and already-stripped rows', () => {
     for (const count of [400, 4_000]) {
-      const db = seedLegacyPreviewRows(count)
+      const legacyDb = seedStoredRows(count, true)
       try {
         decompressCalls.count = 0
-        const page = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
+        const page = runJournalTransaction(legacyDb, () =>
+          compactJournalStoredOutputPage(legacyDb, true)
+        )
         const cursor = Number(
-          db
+          legacyDb
             .prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
             .get(JOURNAL_STORED_OUTPUT_CURSOR)!.value
         )
         const stripped = Number(
-          db
+          legacyDb
             .prepare(
               `SELECT COUNT(*) AS count FROM journal_items
                WHERE length(json_extract(payload_json, '$.body.output.head')) = 0`
@@ -127,14 +132,66 @@ describe('stored-output v2 compaction slice cost contract', () => {
         expect(cursor).toBeLessThanOrEqual(512)
         expect(stripped).toBeGreaterThan(0)
         expect(stripped).toBeLessThanOrEqual(32)
-        expect(decompressCalls.count).toBe(0)
-        results.push({ count, cursor, stripped, decompressions: decompressCalls.count })
+        expect(decompressCalls.count).toBeLessThanOrEqual(32)
       } finally {
-        db.close()
+        legacyDb.close()
+      }
+
+      const cleanDb = seedStoredRows(count, false)
+      try {
+        decompressCalls.count = 0
+        const page = runJournalTransaction(cleanDb, () =>
+          compactJournalStoredOutputPage(cleanDb, true)
+        )
+        expect(page).toEqual({ kind: 'stored-output-compaction', more: true })
+        expect(decompressCalls.count).toBe(0)
+      } finally {
+        cleanDb.close()
       }
     }
-    // 10x table growth does not increase work done per slice.
-    expect(results[1]!.stripped).toBeLessThanOrEqual(32)
-    expect(results[1]!.cursor).toBeLessThanOrEqual(512)
+  })
+
+  it('hands off a 32 MiB inline tool row without parsing JSON inside the writer transaction', () => {
+    const db = new Database(':memory:')
+    try {
+      migrateJournalDomainSchema(db)
+      db.prepare(
+        `INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+         VALUES(?,?,?,?,1)`
+      ).run(TARGET.sessionId, 'workspace-perf', TARGET.epoch, 1)
+      const hugeOutput = 'x'.repeat(32 * 1024 * 1024)
+      const payload = JSON.stringify({
+        itemId: 'huge-32m',
+        revision: 1,
+        sequence: 1,
+        observedAt: 1,
+        body: {
+          kind: 'tool-call',
+          name: 'shell',
+          callId: 'huge-32m',
+          input: { command: 'cat huge.log' },
+          state: 'failed',
+          output: {
+            head: hugeOutput,
+            byteLength: hugeOutput.length,
+            digest: 'd-huge',
+            truncated: false
+          }
+        }
+      })
+      db.prepare(
+        `INSERT INTO journal_items(
+          session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence,
+          hidden, kind, lifecycle_state, wire_version, payload_json
+        ) VALUES(?, ?, 'huge-32m', 1, 1, 1, 0, 1, 0, 'tool-call', 'failed', ?, ?)`
+      ).run(TARGET.sessionId, TARGET.epoch, AGENT_SESSION_ITEM_WIRE_VERSION, payload)
+
+      const parseSpy = vi.spyOn(JSON, 'parse')
+      const page = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
+      expect(page).toEqual({ kind: 'stored-output-compaction', more: true, oversizedRowId: 1 })
+      expect(parseSpy).not.toHaveBeenCalled()
+    } finally {
+      db.close()
+    }
   })
 })

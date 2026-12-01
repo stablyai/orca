@@ -13,6 +13,13 @@ import {
   settleJournalLazyOutputs,
   storeJournalItemOutput
 } from './journal-stored-output'
+import {
+  ContinuedTranscriptMarkers,
+  readContinuedFileExcerpt
+} from '../conversation-context/agent-session-continued-transcript'
+import { projectStructuredAgentSessionMessages } from '../../../shared/agent-session/view/structured-agent-session-message-projection'
+import { projectSavedChatContextItems } from '../conversation-context/agent-session-saved-prompt-text'
+import { buildAgentSessionHandoffContext } from '../../../shared/native-chat/transcript/agent-session-handoff-context'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
 // Three UTF-8 bytes per character: the row passes 64 KiB in bytes, not in characters.
@@ -213,6 +220,68 @@ it('handles legacy stored markers without jsonBytes by emitting the inline previ
       )
     }
   } finally {
+    db.close()
+  }
+})
+
+it('recovers start and end diagnostic excerpts for Copy Context from spilled compressed tool outputs and diffs', async () => {
+  const toolText = `DIAG-TOOL-START\n${'tool output body line\n'.repeat(2_000)}DIAG-TOOL-END`
+  const diffText = `DIAG-DIFF-START\n${'+added unified diff line\n'.repeat(4_000)}DIAG-DIFF-END`
+  const tool = makeTool('tool-diag', 10, toolText)
+  const diff: AgentJournalRenderItem = {
+    itemId: 'diff-diag',
+    revision: 1,
+    sequence: 11,
+    observedAt: 11,
+    body: {
+      kind: 'diff',
+      path: 'src/app.ts',
+      patch: {
+        head: diffText,
+        byteLength: Buffer.byteLength(diffText, 'utf8'),
+        digest: 'd-diff-diag',
+        truncated: false
+      }
+    }
+  }
+  const db = openDb([tool, diff], true)
+  const dir = mkdtempSync(join(tmpdir(), 'continuation-handoff-excerpt-'))
+  try {
+    const read = readJournalDomainContinuation(db, target, { kind: 'continuation-context' })
+    settleJournalLazyOutputs(read)
+    expect(read.kind).toBe('continuation-context')
+    if (read.kind !== 'continuation-context') {
+      return
+    }
+    expect(read.context.continued).toHaveLength(2)
+
+    const markers = new ContinuedTranscriptMarkers()
+    const items = [...read.context.items]
+    const excerpts = new Map<number, string>()
+    for (const [index, part] of read.context.continued.entries()) {
+      items[part.index] = markers.mark(items[part.index]!, index)
+      const spillPath = join(dir, `${part.itemId}.spill`)
+      const spilled = readJournalDomainContinuation(db, target, {
+        kind: 'continuation-spill',
+        spill: { itemId: part.itemId, revision: part.revision, field: part.field, path: spillPath }
+      })
+      expect(spilled.kind).toBe('continuation-spill')
+      excerpts.set(index, await readContinuedFileExcerpt(spillPath))
+    }
+
+    const messages = projectStructuredAgentSessionMessages(
+      items,
+      [],
+      read.context.submissions,
+      projectSavedChatContextItems
+    )
+    const handoff = buildAgentSessionHandoffContext(markers.excerpts(messages, excerpts))
+    expect(handoff).toContain('DIAG-TOOL-START')
+    expect(handoff).toContain('DIAG-TOOL-END')
+    expect(handoff).toContain('DIAG-DIFF-START')
+    expect(handoff).toContain('DIAG-DIFF-END')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
     db.close()
   }
 })

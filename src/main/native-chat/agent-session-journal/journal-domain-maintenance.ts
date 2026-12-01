@@ -2,6 +2,7 @@ import { journalForkStageEpochs } from './journal-fork-stage-state'
 import { settleJournalRetirePending } from './database/journal-retire-pending'
 import type Database from '../../sqlite/sync-database'
 import type { JournalStoredOutputCompaction } from './journal-stored-output-compaction'
+import type { JournalStoredOutputPreparedRow } from './journal-stored-output-oversized'
 
 export type JournalDomainMaintenance =
   | { kind: 'domain-retired-prune'; sessionId: string; epoch: string | null; generation: number }
@@ -9,6 +10,7 @@ export type JournalDomainMaintenance =
   | { kind: 'compaction-state' }
   | { kind: 'compaction-complete'; now: number }
   | { kind: 'stored-output-compaction' }
+  | { kind: 'stored-output-commit-prepared'; prepared: JournalStoredOutputPreparedRow }
 
 export type JournalDomainMaintenanceResult =
   | { kind: 'domain-retired'; deleted: number; more: boolean }

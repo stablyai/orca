@@ -13,6 +13,10 @@ import {
   JOURNAL_STORED_OUTPUT_CURSOR
 } from './journal-stored-output-compaction'
 import {
+  commitPreparedStoredOutputRow,
+  prepareOversizedStoredOutputRow
+} from './journal-stored-output-oversized'
+import {
   hydrateJournalItemOutput,
   storeJournalItemOutput,
   settleJournalLazyOutputs
@@ -213,6 +217,12 @@ function drainCompaction(db: Database.Database): number {
   for (;;) {
     const result = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
     slices++
+    if (result.oversizedRowId !== undefined) {
+      const prepared = prepareOversizedStoredOutputRow(db, result.oversizedRowId)
+      runJournalTransaction(db, () => commitPreparedStoredOutputRow(db, prepared, true))
+      slices++
+      continue
+    }
     if (!result.more) {
       return slices
     }
@@ -295,7 +305,7 @@ it('strips duplicate previews, preserves hydrated parity including v1.4.265, and
   const runningTool = makeToolItem('running-tool', 7, 'running line\n'.repeat(200), 'running')
   insertRawRow(db, runningTool, { ordinal: 7 })
 
-  // 8. Corrupt output_blob row (must keep its existing inline fallback preview untouched).
+  // 8. Corrupt output_blob rows: >64 KiB tool, <=64 KiB tool, and diff must ALL keep fallback previews.
   const corruptText = 'corrupt fallback output\n'.repeat(3_500)
   const corruptTool = makeToolItem('corrupt-blob', 8, corruptText)
   const corruptLegacy = legacyStoredRow(corruptTool, corruptText)
@@ -306,9 +316,29 @@ it('strips duplicate previews, preserves hydrated parity including v1.4.265, and
     wireBytes: Buffer.byteLength(JSON.stringify(corruptTool), 'utf8')
   })
 
+  const smallCorruptText = 'small corrupt output\n'.repeat(200)
+  const smallCorruptTool = makeToolItem('corrupt-small-blob', 9, smallCorruptText)
+  const smallCorruptLegacy = legacyStoredRow(smallCorruptTool, smallCorruptText)
+  insertRawRow(db, smallCorruptTool, {
+    ordinal: 9,
+    payloadJson: smallCorruptLegacy.payloadJson,
+    blob: Buffer.from([1, 0, 0, 0]),
+    wireBytes: Buffer.byteLength(JSON.stringify(smallCorruptTool), 'utf8')
+  })
+
+  const corruptDiffText = '+corrupt diff line\n'.repeat(200)
+  const corruptDiff = makeDiffItem('corrupt-diff-blob', 10, corruptDiffText)
+  const corruptDiffLegacy = legacyStoredRow(corruptDiff, corruptDiffText)
+  insertRawRow(db, corruptDiff, {
+    ordinal: 10,
+    payloadJson: corruptDiffLegacy.payloadJson,
+    blob: Buffer.from([1, 0, 0, 0]),
+    wireBytes: Buffer.byteLength(JSON.stringify(corruptDiff), 'utf8')
+  })
+
   // 9. Inline tool-call with wire_version = NULL (must compact without reintroducing wire_version/wire_bytes).
-  const nullWireTool = makeToolItem('null-wire', 9, 'null wire output\n'.repeat(200))
-  insertRawRow(db, nullWireTool, { ordinal: 9, wireVersion: null })
+  const nullWireTool = makeToolItem('null-wire', 11, 'null wire output\n'.repeat(200))
+  insertRawRow(db, nullWireTool, { ordinal: 11, wireVersion: null })
 
   // Snapshot hydrated output before compaction for parity checks.
   const beforeUnderCap = structuredClone(
@@ -392,11 +422,21 @@ it('strips duplicate previews, preserves hydrated parity including v1.4.265, and
   expect(runningAfter.output_blob).toBeNull()
   expect(JSON.parse(String(runningAfter.payload_json))).toEqual(runningTool)
 
-  // Check corrupt blob kept its fallback preview intact.
+  // Check corrupt blobs (>64 KiB tool, <=64 KiB tool, and diff) ALL kept their fallback previews intact.
   const corruptAfter = readRow(db, 'corrupt-blob')
   const corruptRaw: AgentJournalRenderItem = JSON.parse(String(corruptAfter.payload_json))
   expect(corruptRaw.body.kind === 'tool-call' && corruptRaw.body.output?.head).toBe(
     corruptLegacy.preview
+  )
+  const smallCorruptAfter = readRow(db, 'corrupt-small-blob')
+  const smallCorruptRaw: AgentJournalRenderItem = JSON.parse(String(smallCorruptAfter.payload_json))
+  expect(smallCorruptRaw.body.kind === 'tool-call' && smallCorruptRaw.body.output?.head).toBe(
+    smallCorruptLegacy.preview
+  )
+  const corruptDiffAfter = readRow(db, 'corrupt-diff-blob')
+  const corruptDiffRaw: AgentJournalRenderItem = JSON.parse(String(corruptDiffAfter.payload_json))
+  expect(corruptDiffRaw.body.kind === 'diff' && corruptDiffRaw.body.patch.head).toBe(
+    corruptDiffLegacy.preview
   )
 
   // Check wire_version = NULL stayed NULL while compressing output.
@@ -490,4 +530,57 @@ it('caps finished tool-call outputs before storing during row import', () => {
   const hydrated = hydrateJournalItemOutput(raw, blob)
   expect(hydrated).toEqual(capJournalToolOutput(item, undefined))
   expect(hydrateV14265Shape(raw, blob)).toEqual(capJournalToolOutput(item, undefined))
+})
+
+it('hands oversized >512 KiB rows off the writer, slices >16 MiB rows in SQLite, and guards commits by revision', () => {
+  const db = openDb()
+  const hugeText = `EDGE-START-😀-${'x'.repeat(17 * 1024 * 1024)}-😀-EDGE-END`
+  const hugeItem = makeToolItem('huge-17m', 1, hugeText, 'failed')
+  insertRawRow(db, hugeItem, { ordinal: 1 })
+  const rowid = Number(
+    db.prepare('SELECT rowid FROM journal_items WHERE item_id=?').get('huge-17m')!.rowid
+  )
+
+  // Writer slice must hand off without loading the 17 MiB row or advancing cursor past it.
+  const first = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
+  expect(first).toEqual({
+    kind: 'stored-output-compaction',
+    more: true,
+    oversizedRowId: rowid
+  })
+  const cursorBeforeCommit = Number(
+    db
+      .prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
+      .get(JOURNAL_STORED_OUTPUT_CURSOR)!.value
+  )
+  expect(cursorBeforeCommit).toBeLessThan(rowid)
+
+  // Reader prepares the capped + compressed row via bounded SQLite edge slices.
+  const prepared = prepareOversizedStoredOutputRow(db, rowid)
+  expect(prepared.action).toBe('update')
+
+  // Simulate a concurrent revision bump on another row: stale prepared commit must not clobber it.
+  const concurrentItem = makeToolItem('concurrent-2m', 2, 'y'.repeat(2_500_000), 'failed')
+  insertRawRow(db, concurrentItem, { ordinal: 2 })
+  const concurrentRowId = Number(
+    db.prepare('SELECT rowid FROM journal_items WHERE item_id=?').get('concurrent-2m')!.rowid
+  )
+  const stalePrepared = prepareOversizedStoredOutputRow(db, concurrentRowId)
+  expect(stalePrepared.action).toBe('update')
+  db.prepare('UPDATE journal_items SET revision=revision+1 WHERE rowid=?').run(concurrentRowId)
+
+  // Commit the 17 MiB row and verify exact capJournalToolOutput parity.
+  runJournalTransaction(db, () => commitPreparedStoredOutputRow(db, prepared, true))
+  const afterHuge = readRow(db, 'huge-17m')
+  const afterHugeBlob = expectBlob(afterHuge.output_blob)
+  const afterHugeRaw: AgentJournalRenderItem = JSON.parse(String(afterHuge.payload_json))
+  expect(afterHugeRaw.body.kind === 'tool-call' && afterHugeRaw.body.output?.head).toBe('')
+  expect(hydrateJournalItemOutput(afterHugeRaw, afterHugeBlob)).toEqual(
+    capJournalToolOutput(hugeItem, undefined)
+  )
+
+  // Stale commit on concurrent-2m must leave the newer revision untouched while advancing cursor.
+  runJournalTransaction(db, () => commitPreparedStoredOutputRow(db, stalePrepared, true))
+  const afterConcurrent = readRow(db, 'concurrent-2m')
+  expect(afterConcurrent.output_blob).toBeNull()
 })

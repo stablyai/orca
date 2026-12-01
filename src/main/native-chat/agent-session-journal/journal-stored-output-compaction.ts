@@ -23,18 +23,22 @@ const PAGE_BYTES = 512 * 1024
 const PAGE_MS = 5
 const MIN_ROW_BYTES = 512
 
-export type JournalStoredOutputCompaction = { kind: 'stored-output-compaction'; more: boolean }
+export type JournalStoredOutputCompaction = {
+  kind: 'stored-output-compaction'
+  more: boolean
+  /** Row exceeding the writer slice byte bound; prepared on a reader before a bounded commit. */
+  oversizedRowId?: number
+}
 
-function payloadText(item: AgentJournalRenderItem): string | undefined {
-  const body = item.body
-  return body.kind === 'tool-call'
-    ? body.output?.head
-    : body.kind === 'diff'
-      ? body.patch.head
+export function storedOutputPayloadText(item: AgentJournalRenderItem): string | undefined {
+  return item.body.kind === 'tool-call'
+    ? item.body.output?.head
+    : item.body.kind === 'diff'
+      ? item.body.patch.head
       : undefined
 }
 
-function stripStoredPreview(
+export function stripStoredOutputPreview(
   item: AgentJournalRenderItem,
   jsonBytes?: number
 ): AgentJournalRenderItem {
@@ -63,6 +67,31 @@ function stripStoredPreview(
       : item
 }
 
+export function storeVerifiedOutput(
+  item: AgentJournalRenderItem
+): { payload: string; blob: Buffer } | null {
+  const stored = storeJournalItemOutput(item)
+  if (!stored) {
+    return null
+  }
+  const payload = JSON.stringify(stored.item)
+  const restored = hydrateJournalItemOutput(JSON.parse(payload), stored.blob)
+  if (storedOutputPayloadText(restored) !== storedOutputPayloadText(item)) {
+    throw new Error('stored tool output did not read back as written')
+  }
+  return { payload, blob: stored.blob }
+}
+
+export function storedOutputMayExceedCap(item: AgentJournalRenderItem): boolean {
+  const info = journalStoredOutputMarker(item)
+  if (!info || item.body.kind !== 'tool-call' || item.body.state === 'running') {
+    return false
+  }
+  return info.marker.jsonBytes !== undefined
+    ? info.marker.jsonBytes - 2 > JOURNAL_TOOL_OUTPUT_CAP_BYTES
+    : info.marker.truncated || info.payload.byteLength > JOURNAL_TOOL_OUTPUT_CAP_BYTES
+}
+
 function prepareStatements(db: Database.Database) {
   return {
     selectInline: db.prepare('SELECT payload_json, wire_bytes FROM journal_items WHERE rowid=?'),
@@ -86,19 +115,6 @@ function prepareStatements(db: Database.Database) {
 
 type CompactionStatements = ReturnType<typeof prepareStatements>
 
-function storeVerified(item: AgentJournalRenderItem): { payload: string; blob: Buffer } | null {
-  const stored = storeJournalItemOutput(item)
-  if (!stored) {
-    return null
-  }
-  const payload = JSON.stringify(stored.item)
-  const restored = hydrateJournalItemOutput(JSON.parse(payload), stored.blob)
-  if (payloadText(restored) !== payloadText(item)) {
-    throw new Error('stored tool output did not read back as written')
-  }
-  return { payload, blob: stored.blob }
-}
-
 function writeCappedRow(
   stmts: CompactionStatements,
   rowid: number,
@@ -106,7 +122,7 @@ function writeCappedRow(
   capped: AgentJournalRenderItem
 ): void {
   const cappedPayload = JSON.stringify(capped)
-  const stored = storeVerified(capped)
+  const stored = storeVerifiedOutput(capped)
   const wire = journalDomainItemWire(capped, cappedPayload)
   const payload = stored ? stored.payload : cappedPayload
   const blob = stored ? stored.blob : null
@@ -139,7 +155,7 @@ function compactInlineRow(
     writeCappedRow(stmts, rowid, wireVersion, capped)
     return true
   }
-  const stored = storeVerified(item)
+  const stored = storeVerifiedOutput(item)
   if (!stored) {
     return false
   }
@@ -167,34 +183,24 @@ function compactStoredRow(
   if (!info) {
     return false
   }
-  const mayExceedCap =
-    item.body.kind === 'tool-call' &&
-    item.body.state !== 'running' &&
-    (info.marker.jsonBytes !== undefined
-      ? info.marker.jsonBytes - 2 > JOURNAL_TOOL_OUTPUT_CAP_BYTES
-      : info.marker.truncated || info.payload.byteLength > JOURNAL_TOOL_OUTPUT_CAP_BYTES)
-  if (!mayExceedCap) {
-    const stripped = stripStoredPreview(item)
-    if (stripped === item) {
-      return false
-    }
-    stmts.updatePayload.run(JSON.stringify(stripped), rowid)
-    return true
+  const mayExceedCap = storedOutputMayExceedCap(item)
+  if (!mayExceedCap && info.payload.head === '') {
+    return false
   }
+  // Validate output_blob before stripping any surviving inline preview so corrupt blobs keep fallback text.
   const blobRow = stmts.selectBlob.get(rowid)
   const blob = blobRow?.output_blob instanceof Uint8Array ? blobRow.output_blob : null
   const hydrated = hydrateJournalItemOutput(item, blob)
   if (hasJournalStoredOutput(hydrated)) {
-    // Unreadable blob keeps its existing inline preview rather than dropping fallback text.
     return false
   }
-  const capped = capJournalToolOutput(hydrated, undefined)
+  const capped = mayExceedCap ? capJournalToolOutput(hydrated, undefined) : hydrated
   if (capped === hydrated) {
-    const text = payloadText(hydrated)
+    const text = storedOutputPayloadText(hydrated)
     const jsonBytes =
       info.marker.jsonBytes ??
       (text !== undefined ? Buffer.byteLength(JSON.stringify(text), 'utf8') : undefined)
-    const stripped = stripStoredPreview(item, jsonBytes)
+    const stripped = stripStoredOutputPreview(item, jsonBytes)
     if (stripped === item) {
       return false
     }
@@ -205,9 +211,18 @@ function compactStoredRow(
   return true
 }
 
+export function saveStoredOutputCursor(db: Database.Database, cursor: number): void {
+  db.prepare(`INSERT INTO agent_session_store_meta(key,value) VALUES(?,?)
+    ON CONFLICT(key) DO UPDATE SET value=excluded.value`).run(
+    JOURNAL_STORED_OUTPUT_CURSOR,
+    String(cursor)
+  )
+}
+
 /**
  * Compacts inline tool outputs and diffs into compressed row blobs, strips duplicate inline
- * previews from existing stored-output rows, and retroactively enforces the 64 KiB tool-output cap.
+ * previews from verified stored-output rows, and retroactively enforces the 64 KiB tool-output cap.
+ * Rows exceeding `PAGE_BYTES` are handed off via `oversizedRowId` so the writer stays bounded.
  */
 export function compactJournalStoredOutputPage(
   db: Database.Database,
@@ -222,8 +237,6 @@ export function compactJournalStoredOutputPage(
     .get(JOURNAL_STORED_OUTPUT_CURSOR)
   let cursor = saved ? Number(saved.value) : 0
   const stmts = prepareStatements(db)
-  // Lengths and NULL tests come from record headers, so skipped rows never load their text. Headers
-  // are read lazily: a page cut short by its budget never fetches the rows the next page starts at.
   const headers = db
     .prepare(`SELECT rowid, kind, lifecycle_state, wire_version,
       octet_length(output_blob) IS NULL AS inline,
@@ -236,11 +249,11 @@ export function compactJournalStoredOutputPage(
   let rows = 0
   let bytes = 0
   let more = false
+  let oversizedRowId: number | undefined
   for (const header of headers) {
     if (
       rows >= PAGE_ROWS ||
       inspected >= INSPECT_ROWS ||
-      // Time counts from the first header, so a page of skipped rows also stops on time.
       (scanned > 0 && performance.now() - started >= PAGE_MS)
     ) {
       more = true
@@ -262,6 +275,11 @@ export function compactJournalStoredOutputPage(
       continue
     }
     const size = payloadBytes + Number(header.blob_bytes)
+    if (size > PAGE_BYTES) {
+      more = true
+      oversizedRowId = Number(header.rowid)
+      break
+    }
     if (inspected > 0 && bytes + size > PAGE_BYTES) {
       more = true
       break
@@ -271,22 +289,20 @@ export function compactJournalStoredOutputPage(
     inspected++
     bytes += size
     try {
-      const changed = inline
-        ? compactInlineRow(stmts, cursor, wireVersion)
-        : compactStoredRow(stmts, cursor, wireVersion)
-      if (changed) {
+      if (
+        inline
+          ? compactInlineRow(stmts, cursor, wireVersion)
+          : compactStoredRow(stmts, cursor, wireVersion)
+      ) {
         rows++
       }
     } catch (error) {
-      // A row that can't be stored cleanly stays as-is; rethrowing would retry this page forever.
       console.warn('[agent-session-journal] kept a saved tool output as-is', error)
     }
   }
   more ||= scanned === SCAN_ROWS
-  db.prepare(`INSERT INTO agent_session_store_meta(key,value) VALUES(?,?)
-    ON CONFLICT(key) DO UPDATE SET value=excluded.value`).run(
-    JOURNAL_STORED_OUTPUT_CURSOR,
-    String(cursor)
-  )
-  return { kind: 'stored-output-compaction', more }
+  saveStoredOutputCursor(db, cursor)
+  return oversizedRowId !== undefined
+    ? { kind: 'stored-output-compaction', more, oversizedRowId }
+    : { kind: 'stored-output-compaction', more }
 }

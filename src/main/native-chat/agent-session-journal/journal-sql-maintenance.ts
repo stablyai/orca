@@ -32,6 +32,7 @@ import {
   type JournalDomainMaintenanceResult
 } from './journal-domain-maintenance'
 import { compactJournalStoredOutputPage } from './journal-stored-output-compaction'
+import { commitPreparedStoredOutputRow } from './journal-stored-output-oversized'
 import { pruneJournalSqlEventTail, type JournalSqlEventTailResult } from './journal-sql-event-tail'
 import {
   discardJournalDomainImportPage,
@@ -249,5 +250,7 @@ export function applyJournalSqlMaintenance(
       return null
     case 'stored-output-compaction':
       return compactJournalStoredOutputPage(db)
+    case 'stored-output-commit-prepared':
+      return commitPreparedStoredOutputRow(db, operation.prepared)
   }
 }
