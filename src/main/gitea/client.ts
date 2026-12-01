@@ -1,12 +1,10 @@
 import {
   deriveGiteaCommitStatus,
   mapGiteaPullRequest,
-  mapGiteaPullRequestState,
   type GiteaPullRequestInfo,
   type RawGiteaCombinedStatus,
   type RawGiteaPullRequest
 } from './pull-request-mappers'
-import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-default-branch'
 import { getGiteaRepoRef, type GiteaRepoRef } from './repository-ref'
 import { invalidateGiteaPullRequestScan, scanGiteaPullRequests } from './pull-request-scan-cache'
 import {
@@ -14,6 +12,10 @@ import {
   type HostedReviewExecutionOptions
 } from '../source-control/hosted-review-git-options'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
+import {
+  isHiddenGiteaBranchPullRequest,
+  type GiteaBranchLookup
+} from './branch-pull-request-visibility'
 
 const REQUEST_TIMEOUT_MS = 5000
 // Forgejo may spend several seconds loading reviewers for one pulls page.
@@ -240,7 +242,7 @@ export async function getGiteaPullRequestForBranch(
   branch: string,
   linkedPRNumber?: number | null,
   connectionId?: string | null,
-  options: HostedReviewExecutionOptions = {},
+  options: GiteaBranchLookup = {},
   throwOnFailure = false
 ): Promise<GiteaPullRequestInfo | null> {
   const branchName = branch.replace(/^refs\/heads\//, '')
@@ -280,19 +282,20 @@ export async function getGiteaPullRequestForBranch(
       MAX_PULL_REQUEST_PAGES
     )
     const raw = pullRequests.find((item) => matchesBranch(item, branchName))
-    if (raw) {
-      const hideOnDefaultBranch = await shouldHideNonOpenReviewOnDefaultBranch({
-        state: mapGiteaPullRequestState(raw),
-        reviewNumber: raw.number ?? null,
-        linkedReviewNumber: linkedPRNumber,
+    if (
+      raw &&
+      !(await isHiddenGiteaBranchPullRequest({
+        raw,
+        repo,
         branchName,
+        linkedPRNumber,
         repoPath,
         connectionId,
-        localGitOptions: getHostedReviewLocalGitOptions(options)
-      })
-      if (!hideOnDefaultBranch) {
-        return normalizePullRequest(repo, raw)
-      }
+        options,
+        request: (path, searchParams) => requestJson(repo, path, { searchParams }, true)
+      }))
+    ) {
+      return normalizePullRequest(repo, raw)
     }
   }
 
@@ -314,7 +317,7 @@ export function getGiteaPullRequestForBranchOrThrow(
   branch: string,
   linkedPRNumber?: number | null,
   connectionId?: string | null,
-  options: HostedReviewExecutionOptions = {}
+  options: GiteaBranchLookup = {}
 ): Promise<GiteaPullRequestInfo | null> {
   return getGiteaPullRequestForBranch(repoPath, branch, linkedPRNumber, connectionId, options, true)
 }

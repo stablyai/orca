@@ -17,6 +17,9 @@ export type RawGiteaPullRequest = {
     label?: string | null
     sha?: string | null
   } | null
+  base?: {
+    ref?: string | null
+  } | null
 }
 
 export type GiteaPullRequestInfo = {

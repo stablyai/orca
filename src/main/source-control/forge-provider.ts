@@ -279,7 +279,7 @@ const giteaForgeProvider = {
       input.branch,
       input.linkedReviewNumber ?? null,
       forgeConnectionId(input),
-      ...hostedReviewExecutionArgs(input)
+      input
     )
     return pr ? mapGiteaReview(pr) : null
   },
