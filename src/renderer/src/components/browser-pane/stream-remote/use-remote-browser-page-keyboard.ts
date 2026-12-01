@@ -15,6 +15,7 @@ import {
   getRemoteBrowserKeyboardShortcut,
   getRemoteBrowserKeypressKey,
   isRemoteBrowserProxyTextKey,
+  shouldRefreshRemoteTabInfoAfterKey,
   takeRemoteBrowserProxyText
 } from './remote-browser-keyboard'
 import {
@@ -173,13 +174,7 @@ export function useRemoteBrowserPageKeyboard({
           return
         }
         await callRuntimeRpc(target, 'browser.keypress', { ...params, key }, rpcOptions)
-        if (
-          key === 'Enter' ||
-          key === 'Meta+r' ||
-          key === 'Meta+Shift+r' ||
-          key === 'Control+r' ||
-          key === 'Control+Shift+r'
-        ) {
+        if (shouldRefreshRemoteTabInfoAfterKey(key)) {
           scheduleRemoteTabInfoRefresh(operationToken, 400)
         }
         // A focused select opens its list on the host, where the frame cannot show it.
@@ -218,7 +213,11 @@ export function useRemoteBrowserPageKeyboard({
   const handleRemoteScreenshotKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>): void => {
     noteKeyDownStart()
     // Keys the input method composes with, and Option or AltGr characters, reach the proxy as text.
-    if (isEditableKeyboardTarget(event.target) || isRemoteBrowserProxyTextKey(event.nativeEvent)) {
+    if (
+      event.defaultPrevented ||
+      isEditableKeyboardTarget(event.target) ||
+      isRemoteBrowserProxyTextKey(event.nativeEvent)
+    ) {
       return
     }
     // The annotate chord arms the picker here; typing it into the page too would double-act.
