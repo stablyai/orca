@@ -132,6 +132,9 @@ export async function beginSubmissionHandover(
                 released,
                 false
               )
+              if (attempt?.signal.aborted !== true && ownsChild()) {
+                await rideAlong.prepareCatchUp(attempt?.signal)
+              }
               unwritten = attempt?.signal.aborted === true
               outcome = unwritten
                 ? cancelledDispatch(queued)

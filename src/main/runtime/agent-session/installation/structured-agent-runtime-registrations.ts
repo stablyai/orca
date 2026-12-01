@@ -48,7 +48,9 @@ function savedProviderTurns(context: StructuredAgentAdapterContext): SavedProvid
   const { readers } = context.journalDatabase
   return {
     hasProviderTurn: (sessionId, nativeId, sinceFence) =>
-      journalSqlReads(readers, sessionId).hasProviderTurn(nativeId, sinceFence)
+      journalSqlReads(readers, sessionId).hasProviderTurn(nativeId, sinceFence),
+    hasRecordedItem: (sessionId, itemId) =>
+      journalSqlReads(readers, sessionId).hasRecordedItem(itemId)
   }
 }
 
@@ -238,6 +240,12 @@ function createAcpAdapter(
       },
       ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
       onDispatchSettledLate: followUps.onDispatchSettledLate,
+      persistResumePoint: async ({ sessionId, fence, handle }) => {
+        await context.store.updateRecord(sessionId, {
+          kind: 'resume-point',
+          args: { fence, handle, now: Date.now() }
+        })
+      },
       logger: deps.logger,
       onEvent: context.deliverLifecycle
     })

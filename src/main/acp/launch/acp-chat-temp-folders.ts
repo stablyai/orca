@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import {
@@ -57,7 +58,8 @@ export const chatFolderName = (sessionId: string): string =>
  *  its agent's relay, once known) each names (null: none, so it never got as far as a spawn), until
  *  each is proven unkept and goes. */
 const chatWaiting = new Map<string, Map<string, RunningChatAsk | null>>()
-/** Roots whose folders were listed once; after that a sweep asks only about the folders waiting. */
+/** Roots whose folders were listed with every owner read; after that a sweep asks only about the
+ *  folders waiting. */
 const scannedRoots = new Set<string>()
 
 const waitingOf = (root: string): Map<string, RunningChatAsk | null> => {
@@ -68,7 +70,8 @@ const waitingOf = (root: string): Map<string, RunningChatAsk | null> => {
 
 /** Chat folders whose agent no terminal host runs now go (a chat's agent kept through a restart
  *  goes on in its folder), each removal one its chat's next spawn waits for. The root is listed
- *  once; later sweeps ask the daemons only about the folders still waiting, until none is. */
+ *  again until every owner in it has been read; later sweeps ask the daemons only about the folders
+ *  still waiting, until none is. */
 async function sweepChatFolders(root: string, logger?: StructuredAgentSessionLogger) {
   const waiting = waitingOf(root)
   if (!scannedRoots.has(root)) {
@@ -76,12 +79,21 @@ async function sweepChatFolders(root: string, logger?: StructuredAgentSessionLog
     if (!chats) {
       return false
     }
+    let unreadable = false
     for (const name of chats) {
       if (!liveLaunch(root, name) && !waiting.has(name)) {
-        waiting.set(name, await readOwner(join(root, name)))
+        const owner = await readOwner(join(root, name)).catch(() => undefined)
+        if (owner === undefined) {
+          unreadable = true
+        } else {
+          waiting.set(name, owner)
+        }
       }
     }
-    scannedRoots.add(root)
+    // An unreadable owner's agent may still run: its folder stays, and a later sweep lists again.
+    if (!unreadable) {
+      scannedRoots.add(root)
+    }
   }
   // A launch under way owns its folder again; its end puts it back here if it's left behind.
   const asked = [...waiting].filter(([name]) => {
@@ -132,7 +144,7 @@ export function sweepChatFoldersSoon(root: string, logger?: StructuredAgentSessi
     .catch(() => false)
     .then((swept) => {
       // A launch may have left a folder in the gap since the sweep's own check.
-      if (swept && waitingOf(root).size === 0) {
+      if (swept && scannedRoots.has(root) && waitingOf(root).size === 0) {
         chatSweeps.set(root, true)
         return
       }
@@ -155,7 +167,12 @@ async function writeOwner(path: string, owner: string): Promise<void> {
 }
 
 async function readOwner(path: string): Promise<RunningChatAsk | null> {
-  const owner = await readFile(join(path, OWNER_FILE), 'utf8').catch(() => null)
+  const owner = await readFile(join(path, OWNER_FILE), 'utf8').catch((error: unknown) => {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  })
   const [chatKey, relayId] = owner?.split('\n') ?? []
   return chatKey ? { chatKey, ...(relayId ? { relayId } : {}) } : null
 }
@@ -177,7 +194,8 @@ export async function recordChatFolderRelay(
 /** Empties the chat's folder for its fresh agent; false when another chat's name is on it. */
 export async function emptyChatFolder(path: string, sessionId: string): Promise<boolean> {
   await removingChat.get(path)
-  const owner = await readOwner(path)
+  // Its name is this chat's hash, so an owner it can't read is taken for this chat's own.
+  const owner = await readOwner(path).catch(() => null)
   if (owner !== null && owner.chatKey !== sessionId) {
     return false
   }

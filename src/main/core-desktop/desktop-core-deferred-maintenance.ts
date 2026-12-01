@@ -85,19 +85,12 @@ export function scheduleDeferredMaintenance(
   // Finish recorded deletes and old trash left across crashes; defer disk sweeps so they do not compete with first paint/catalog hydration.
   afterFirstWindow(() => {
     releaseProviderMaintenance()
-    void Promise.all([
-      import('../workspaces/removal/worktree-trash'),
-      import('../workspaces/removal/worktree-removal-table')
-    ])
-      .then(
-        ([
-          { collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash },
-          { tryClaimWorktreeTrashPath }
-        ]) =>
-          sweepStaleWorktreeTrash(
-            collectWorktreeTrashSweepRoots(store.getRepos(), store.getSettings()),
-            { tryClaim: tryClaimWorktreeTrashPath, signal: worktreeRemovalLifetime.signal }
-          )
+    void import('../workspaces/removal/worktree-trash')
+      .then(({ collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash }) =>
+        sweepStaleWorktreeTrash(
+          collectWorktreeTrashSweepRoots(store.getRepos(), store.getSettings()),
+          { signal: worktreeRemovalLifetime.signal }
+        )
       )
       .catch((error) => {
         console.warn('[worktrees] Failed to sweep leftover worktree directories:', error)

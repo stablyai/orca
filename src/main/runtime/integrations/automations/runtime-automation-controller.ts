@@ -34,7 +34,8 @@ import { NO_CLOUD_TRIGGERS } from '../../../automations/bot-trigger-people'
 import type { BotChatLookup, RuntimeAutomationTargetResolvers } from './runtime-automation-target'
 
 export class RuntimeAutomationController {
-  private service: AutomationService | null = null
+  /** Null until the runtime starts automations. */
+  service: AutomationService | null = null
   /** Set once this host can make webhooks. */
   readonly webhooks = new AutomationWebhookSaves()
 
@@ -76,14 +77,14 @@ export class RuntimeAutomationController {
     return this.store.listAutomations()
   }
 
-  listRuns(automationId?: string): AutomationRun[] {
+  listRuns(automationId?: string) {
     if (!this.store?.listAutomationRuns) {
       throw new Error('runtime_unavailable')
     }
     return this.store.listAutomationRuns(automationId)
   }
 
-  listRunsByAutomation(automationIds: readonly string[]): Map<string, AutomationRun[]> {
+  listRunsByAutomation(automationIds: readonly string[]) {
     if (!this.store?.listAutomationRunsByAutomation) {
       throw new Error('runtime_unavailable')
     }

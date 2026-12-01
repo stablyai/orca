@@ -1,4 +1,8 @@
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import {
+  useLiveRuntimePaneTitles,
+  useLiveTerminalTabTitle
+} from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 import { getAgentRowConversationName } from '../../../../../shared/agent-status/presentation/agent-row-conversation-name'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
@@ -59,13 +63,25 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
   const conversationName = chatNaming.name
   // Parse once per render; selectors run on every store write and must stay allocation-free.
   const ownLeafId = cannotOwnTabName ? null : parsePaneKey(agent.paneKey)?.leafId
+  const baselinePaneTitles = useAppStateValue((s) =>
+    cannotOwnTabName ? undefined : s.runtimePaneTitlesByTabId?.[agent.tab.id]
+  )
+  const livePaneTitles = useLiveRuntimePaneTitles(
+    cannotOwnTabName ? null : agent.tab.id,
+    baselinePaneTitles
+  )
+  const baseTab = liveTab ?? agent.tab
+  const liveTerminalTitle = useLiveTerminalTabTitle(
+    cannotOwnTabName ? null : agent.tab.id,
+    baseTab.title
+  )
   // Select this split pane’s primitive title so sibling focus/title changes cannot rename or re-render its row.
   const paneLiveTitle = useAppStateValue((s) =>
     cannotOwnTabName
       ? undefined
       : resolveAgentRowPaneLiveTitle(
           s.terminalLayoutsByTabId?.[agent.tab.id],
-          s.runtimePaneTitlesByTabId?.[agent.tab.id],
+          livePaneTitles,
           ownLeafId,
           agent.runtimePaneId
         )
@@ -81,8 +97,10 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
     return { name: structuredName, forked: chatNaming.forkSourceId !== null }
   }
   // Why: attributed rows can arrive before their tab metadata.
+  const effectiveTab =
+    liveTerminalTitle !== baseTab.title ? { ...baseTab, title: liveTerminalTitle } : baseTab
   const name = getAgentRowConversationName(
-    liveTab ?? agent.tab,
+    effectiveTab,
     agent.agentType,
     generatedTitlesEnabled,
     paneLiveTitle,

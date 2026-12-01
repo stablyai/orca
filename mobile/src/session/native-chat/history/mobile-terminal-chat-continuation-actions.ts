@@ -50,7 +50,6 @@ export function resolveMobileTerminalChatContinuation(args: {
 
 export function getMobileTerminalChatContinuationActions(args: {
   continuation: MobileTerminalChatContinuation | null
-  onDismiss: () => void
   onContinue: (continuation: MobileTerminalChatContinuation) => void
   t: Translate
 }): ActionSheetAction[] {
@@ -64,7 +63,6 @@ export function getMobileTerminalChatContinuationActions(args: {
       label: args.t('session.terminalChatContinuation.continueInChat', 'Continue in chat'),
       icon: MessageSquare,
       onPress: () => {
-        args.onDismiss()
         args.onContinue(continuation)
       }
     }

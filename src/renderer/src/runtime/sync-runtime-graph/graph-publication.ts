@@ -36,6 +36,11 @@ import {
   mountedTerminalTabEntries
 } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import {
+  readLiveRuntimePaneTitle,
+  readLiveRuntimePaneTitles,
+  readLiveTerminalTabTitle
+} from '@/store/keyed-subscriptions/live-tab-title-store'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { changedActiveGroups } from './active-group-publication'
 import {
@@ -142,7 +147,8 @@ export async function syncRuntimeGraph(): Promise<void> {
           ptyId: savedPtyId
         })
       }
-      const paneTitles = state.runtimePaneTitlesByTabId[registeredTab.tabId] ?? {}
+      const paneTitles =
+        readLiveRuntimePaneTitles(state.runtimePaneTitlesByTabId, registeredTab.tabId) ?? {}
       const paneTitleRevs =
         state.runtimePaneTitleAuthoritativeRevisionByTabId?.[registeredTab.tabId]
       graph.leaves.push({
@@ -155,7 +161,8 @@ export async function syncRuntimeGraph(): Promise<void> {
         title: resolveRuntimeTerminalTitle(
           tab,
           generatedTitlesEnabled,
-          state.runtimePaneTitlesByTabId[registeredTab.tabId]?.[pane.id] ?? tab.title
+          readLiveRuntimePaneTitle(state.runtimePaneTitlesByTabId, registeredTab.tabId, pane.id) ??
+            readLiveTerminalTabTitle(tab.id, tab.title)
         )
       })
     }
@@ -198,7 +205,8 @@ export async function syncRuntimeGraph(): Promise<void> {
       const publishedLeafIds = new Set(liveLeaves.map(([leafId]) => leafId))
       const savedActiveLeafId = layout?.activeLeafId
       const parkedPaneIdsByPtyId = getParkedTerminalWatcherPaneIdsByPtyId(tab.id)
-      const parkedPaneTitles = state.runtimePaneTitlesByTabId[tab.id] ?? {}
+      const parkedPaneTitles =
+        readLiveRuntimePaneTitles(state.runtimePaneTitlesByTabId, tab.id) ?? {}
       const parkedPaneTitleRevs = state.runtimePaneTitleAuthoritativeRevisionByTabId?.[tab.id]
       graph.tabs.push({
         tabId: tab.id,
