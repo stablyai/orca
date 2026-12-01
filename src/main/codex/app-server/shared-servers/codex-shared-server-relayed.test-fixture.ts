@@ -1,4 +1,4 @@
-import { vi } from 'vitest'
+import { expect, vi } from 'vitest'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type * as CodexRelay from '../codex-app-server-relay'
@@ -11,9 +11,22 @@ import {
 import { RelayedProviderChild } from '../../../provider-relay/relayed-provider-child'
 import { relayedManagedProcess } from '../../../provider-relay/relayed-managed-process'
 import { policyFor, track } from '../../../provider-relay/provider-relay-attached-agents'
-import { installProviderRelayRoute } from '../../../provider-relay/app-provider-relays'
+import {
+  installProviderRelayRoute,
+  setProviderRelayRunPlacement
+} from '../../../provider-relay/app-provider-relays'
+import { installProviderRelayRecords } from '../../../provider-relay/provider-relay-placed-records'
+import { providerRelayRoute } from '../../../provider-relay/provider-relay-route'
+import type { AgentSessionRunDaemon } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import { createQueuedMessageTestRig } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { HOST_TEST_SESSION } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { INSTANCE } from '../../../native-chat/agent-session-wire/host/testing/provider-relay-kept-run.test-fixture'
+import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
+import { CodexSharedServer } from './codex-shared-server'
+import { CodexSharedServerLease } from './codex-shared-server-lease'
 import { CodexSharedServerPool } from './codex-shared-server-pool'
-import { withKnownVersion } from './codex-shared-server-pool-fixture'
+import { chat, launch, startThread, withKnownVersion } from './codex-shared-server-pool-fixture'
 
 /**
  * Shared Codex servers relayed through a scripted daemon channel: each server is a real
@@ -38,6 +51,8 @@ export type ScriptedRelay = {
   requests: string[]
   /** A promise here delays the reply to that request until it settles. */
   replyAfter: ((method: string) => Promise<void> | undefined) | null
+  /** Set: the daemon refuses the hand-off request (the stream drop detaches it anyway). */
+  detachFails: Error | null
 }
 
 const scripted: { relays: ScriptedRelay[]; failOpen: Error | null } = { relays: [], failOpen: null }
@@ -108,6 +123,12 @@ async function openScripted(
   const channel = fakeProviderRelayChannel({
     attach: async () => EMPTY_RELAY_ATTACH,
     connect: () => connect.promise,
+    detach: async () => {
+      if (answering.relay?.detachFails) {
+        throw answering.relay.detachFails
+      }
+      return {}
+    },
     write: async (_relayId, data) => {
       for (const line of data.split('\n').filter(Boolean)) {
         const { method } = RequestLine.parse(JSON.parse(line))
@@ -138,7 +159,8 @@ async function openScripted(
     durable,
     heldWrites,
     requests: [],
-    replyAfter: null
+    replyAfter: null,
+    detachFails: null
   }
   answering.relay = relay
   await relay.child.start(0)
@@ -188,3 +210,112 @@ export function resetScriptedRelays(): void {
   scripted.relays = []
   scripted.failOpen = null
 }
+
+export function leaseOf(connection: CodexAppServerConnection): CodexSharedServerLease {
+  if (!(connection instanceof CodexSharedServerLease)) {
+    throw new Error('a pool connection is its lease')
+  }
+  return connection
+}
+
+function serverOf(lease: CodexSharedServerLease): CodexSharedServer {
+  if (!(lease.host instanceof CodexSharedServer)) {
+    throw new Error("the lease's host is not a shared server")
+  }
+  return lease.host
+}
+
+/**
+ * Chats A and B on one relayed server, with A's run recorded on it in a real host's store. A has
+ * a thread and is leaving: its release is past the point where it left the server's leases, held
+ * in the process sweep. B leaves too unless `bStays`.
+ */
+export async function leavingChat(
+  options: {
+    bStays?: boolean
+    /** The daemon start the run is placed under. */
+    runDaemon?: AgentSessionRunDaemon
+    beforeBLeaves?: () => void
+  } = {}
+) {
+  const sweepA = Promise.withResolvers<boolean>()
+  const sweepReached = Promise.withResolvers<void>()
+  let leaseA = ''
+  const pool = relayedPool(async (leaseId) => {
+    if (leaseId !== leaseA) {
+      return true
+    }
+    sweepReached.resolve()
+    return sweepA.promise
+  })
+  const exits = vi.spyOn(CodexSharedServer.prototype, 'exitedWith')
+  const connA = leaseOf(
+    await pool.open(launch(), chat().handlers, { sessionId: HOST_TEST_SESSION, skillRoots: [] })
+  )
+  const connB = leaseOf(
+    await pool.open(launch(), chat().handlers, { sessionId: 'chat-b', skillRoots: [] })
+  )
+  await startThread(connA)
+  leaseA = connA.id
+  setProviderRelayRunPlacement(HOST_TEST_SESSION, {
+    kind: 'relayed',
+    relayId: 'pool-relay',
+    daemon: options.runDaemon ?? { instance: INSTANCE, pid: 7, startedAtMs: 1 },
+    workload: leaseA
+  })
+  // The record is the host's, made outside the route: its attach must not look for kept agents.
+  const route = providerRelayRoute()
+  installProviderRelayRoute(null)
+  const rig = await createQueuedMessageTestRig()
+  installProviderRelayRoute(route)
+  // Chat B has no record here; its own part's end is proven and none of these tests' business.
+  const partsEnded: Promise<void>[] = []
+  installProviderRelayRecords({
+    get: (id) => rig.store.getRecord(id),
+    list: () => rig.store.listRecords(),
+    endPooledRunPart: (id, part) => {
+      const ended =
+        id === HOST_TEST_SESSION
+          ? rig.store
+              .updateRecord(id, { kind: 'pooled-run-part-ended', workload: part })
+              .then(() => {})
+          : Promise.resolve()
+      partsEnded.push(ended)
+      return ended
+    }
+  })
+  const leaving = connA.close()
+  await sweepReached.promise
+  options.beforeBLeaves?.()
+  if (!options.bStays) {
+    // The last chat here leaving starts the server's idle wait before it goes back to its daemon.
+    await connB.close()
+  }
+  const server = serverOf(connA)
+  return {
+    relay: scriptedRelays()[0]!,
+    server,
+    leaseB: connB,
+    exits,
+    leaseA,
+    store: rig.store,
+    /** A's release finishes, and any part it ended is written. */
+    finishRelease: async () => {
+      sweepA.resolve(true)
+      await leaving
+      await Promise.all(partsEnded)
+    },
+    placement: () => agentSessionRunPlacement(rig.store.getRecord(HOST_TEST_SESSION)!),
+    /** The run is still where its daemon start can answer for it. */
+    expectRunKept: () => {
+      expect(agentSessionRunPlacement(rig.store.getRecord(HOST_TEST_SESSION)!)).toMatchObject({
+        kind: 'relayed',
+        workload: leaseA
+      })
+      expect(server.keep.endedChats.has(HOST_TEST_SESSION)).toBe(false)
+    },
+    dispose: () => rig.dispose()
+  }
+}
+
+export type LeavingChat = Awaited<ReturnType<typeof leavingChat>>
