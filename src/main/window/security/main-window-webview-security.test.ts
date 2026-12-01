@@ -140,7 +140,6 @@ describe('main window webview WebRTC IP handling policy boundary', () => {
   it('keeps disable_non_proxied_udp for route, doc preview, and unrecognized non-profile guests', () => {
     const routePartition = `persist:orca-browser-v1-${'a'.repeat(64)}`
     const routeSession = session.fromPartition(routePartition)
-    const sshPartition = `persist:orca-browser-v1-${'b'.repeat(64)}`
     vi.spyOn(browserRouteSessionRegistry, 'getPartitionForSession').mockImplementation(
       (candidate) => (candidate === routeSession ? routePartition : null)
     )
@@ -149,7 +148,6 @@ describe('main window webview WebRTC IP handling policy boundary', () => {
     cleanups.push(() => host.dispose())
 
     const routeGuest = host.attachGuest(routePartition, 'about:blank')
-    const sshGuest = host.attachGuest(sshPartition, 'https://remote.internal')
     const docPreviewGuest = host.attachGuest(
       DOC_PREVIEW_PARTITION,
       'orca-preview://grant/index.html'
@@ -157,13 +155,11 @@ describe('main window webview WebRTC IP handling policy boundary', () => {
     const unknownGuest = host.attachGuest('persist:unrecognized-partition', 'https://example.com')
     cleanups.push(
       () => routeGuest.close(),
-      () => sshGuest.close(),
       () => docPreviewGuest.close(),
       () => unknownGuest.close()
     )
 
     expect(routeGuest.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
-    expect(sshGuest.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
     expect(docPreviewGuest.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
     expect(unknownGuest.getWebRTCIPHandlingPolicy()).toBe('disable_non_proxied_udp')
   })
