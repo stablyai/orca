@@ -2,7 +2,6 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 import type {
   ActiveRateLimitProvider,
   GatedUsageProvider,
-  MiniMaxResolvedConfig,
   MuseUsageEnabledResolver,
   OpenCodeGoResolvedConfig,
   ProviderUsagePolicy,
@@ -16,14 +15,6 @@ export function hasOpenCodeGoConfiguredCredential(config: OpenCodeGoResolvedConf
     Boolean(config.apiKey.trim()) ||
     config.apiKeyError !== null ||
     config.apiKeyReadSkipped
-  )
-}
-
-export function hasMiniMaxConfiguredCredential(result: MiniMaxResolvedConfig): boolean {
-  return (
-    Boolean(result.config.sessionCookie.trim()) ||
-    Boolean(result.config.apiKey.trim()) ||
-    result.error !== null
   )
 }
 
@@ -116,11 +107,10 @@ export class ProviderUsageGate {
     force: boolean
   ): { raw: ProviderUsagePolicy; effective: ProviderUsagePolicy; preSkipped: boolean } {
     const raw = this.getPolicy(provider, hasPairedViewer)
-    const effective = force && raw === 'disabled' ? 'configured-only' : raw
     return {
       raw,
-      effective,
-      preSkipped: this.isConfiguredOnlyPreSkipped(provider, effective, force)
+      effective: raw,
+      preSkipped: this.isConfiguredOnlyPreSkipped(provider, raw, force)
     }
   }
 
@@ -141,7 +131,7 @@ export class ProviderUsageGate {
     hasCredential: boolean
   ): boolean {
     if (cycle.raw === 'disabled') {
-      return !hasCredential
+      return true
     }
     if (cycle.effective === 'configured-only' && !hasCredential) {
       this.configuredOnlySkipped.add(provider)

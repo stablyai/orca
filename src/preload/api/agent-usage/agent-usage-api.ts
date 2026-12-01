@@ -78,6 +78,7 @@ export type RateLimitsApi = {
   refreshGrok: () => Promise<RateLimitState>
   refreshCursor: () => Promise<RateLimitState>
   refreshOpenCodeGo: () => Promise<RateLimitState>
+  refreshZcode: () => Promise<RateLimitState>
   /** Null when this client cannot read another runtime's accounts (web). */
   readUsageForRuntimeTarget: (
     target: RateLimitRuntimeTarget,

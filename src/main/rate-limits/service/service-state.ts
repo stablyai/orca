@@ -79,6 +79,7 @@ export abstract class RateLimitServiceState {
   protected grokOnlyFetchQueued = false
   protected cursorOnlyFetchQueued = false
   protected openCodeGoOnlyFetchQueued = false
+  protected zcodeOnlyFetchQueued = false
   protected activeFetchAbortControllers = new Set<AbortController>()
   protected fetchIdleResolvers: (() => void)[] = []
   protected codexFetchGeneration = 0

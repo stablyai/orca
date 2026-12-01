@@ -13,6 +13,7 @@ export type RateLimitSlice = {
   refreshGrokRateLimits: () => Promise<void>
   refreshCursorRateLimits: () => Promise<void>
   refreshOpenCodeGoRateLimits: () => Promise<void>
+  refreshZcodeRateLimits: () => Promise<void>
   refreshClaudeRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   refreshCodexRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   consumeCodexRateLimitResetCredit: () => Promise<void>
@@ -66,6 +67,15 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       set({ rateLimits: state })
     } catch (error) {
       console.error('Failed to refresh OpenCode Go usage:', error)
+    }
+  },
+
+  refreshZcodeRateLimits: async () => {
+    try {
+      const state = await window.api.rateLimits.refreshZcode()
+      set({ rateLimits: state })
+    } catch (error) {
+      console.error('Failed to refresh ZCode usage:', error)
     }
   },
 

@@ -332,22 +332,23 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       expect(fetchOpenCodeGoUsage).toHaveBeenCalledTimes(1)
       expect(fetchZcodeRateLimits).toHaveBeenCalledTimes(1)
 
-      // Hiding the status bar with no paired viewer stops background polling for both providers.
+      // Hiding the status bar with no paired viewer stops both background and global refresh.
       policyState.statusBarVisible = false
       service.reconcileProviderUsage()
       vi.mocked(fetchOpenCodeGoUsage).mockClear()
       vi.mocked(fetchZcodeRateLimits).mockClear()
-      const hidden = await service.refreshIfStale()
+      const hidden = await service.refresh()
       expect(hidden.opencodeGo?.status).toBe('unavailable')
       expect(hidden.zcode?.status).toBe('unavailable')
       expect(fetchOpenCodeGoUsage).not.toHaveBeenCalled()
       expect(fetchZcodeRateLimits).not.toHaveBeenCalled()
 
-      // Explicit refresh in Settings > Accounts still refreshes saved credentials when hidden.
-      const forcedHidden = await service.refresh()
-      expect(forcedHidden.opencodeGo?.session?.usedPercent).toBe(33)
-      expect(forcedHidden.zcode?.session?.usedPercent).toBe(88)
+      // Dedicated single-provider refreshes from Settings > Accounts still refresh when hidden.
+      const forcedOpenCode = await service.refreshOpenCodeGo()
+      expect(forcedOpenCode.opencodeGo?.session?.usedPercent).toBe(33)
       expect(fetchOpenCodeGoUsage).toHaveBeenCalledTimes(1)
+      const forcedZcode = await service.refreshZcode()
+      expect(forcedZcode.zcode?.session?.usedPercent).toBe(88)
       expect(fetchZcodeRateLimits).toHaveBeenCalledTimes(1)
     } finally {
       service.stop()
@@ -577,10 +578,11 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       expect(fetchCodexRateLimits).not.toHaveBeenCalled()
       expect(fetchKimiRateLimits).not.toHaveBeenCalled()
 
-      // Disabling Claude preserves its suspended Retry-After deadline for native-chat recovery.
+      // Disabling Claude preserves its suspended Retry-After deadline and readable snapshot for native-chat recovery.
       policyState.disabledTuiAgents = ['claude', 'codex', 'opencode', 'opencode2', 'zcode']
       service.reconcileProviderUsage()
       expect(service.requestUsageReading('claude')).toBe(false)
+      expect(service.usageReading('claude')?.session?.usedPercent).toBe(100)
       expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
 
       // Switching Codex accounts while disabled clears the outgoing reading source so recovery can bootstrap B.
@@ -605,9 +607,27 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
 
     try {
       // Dedicated explicit refreshes work for disabled+hidden Cursor and OpenCode Go while global refresh skips them.
+      vi.mocked(fetchCursorRateLimits).mockResolvedValueOnce({
+        ...okReading('cursor', 77),
+        usageMetadata: { authProvenance: 'cursor-acct-a' }
+      })
       const cursorState = await service.refreshCursor()
       expect(cursorState.cursor?.session?.usedPercent).toBe(77)
       expect(fetchCursorRateLimits).toHaveBeenCalledTimes(1)
+
+      // Switching Cursor accounts when the new account fails must not keep the previous account's windows.
+      vi.mocked(fetchCursorRateLimits).mockResolvedValueOnce({
+        provider: 'cursor',
+        session: null,
+        weekly: null,
+        updatedAt: Date.now(),
+        error: '429',
+        status: 'error',
+        usageMetadata: { authProvenance: 'cursor-acct-b' }
+      })
+      const cursorSwitched = await service.refreshCursor()
+      expect(cursorSwitched.cursor?.status).toBe('error')
+      expect(cursorSwitched.cursor?.session).toBeNull()
 
       const opencodeState = await service.refreshOpenCodeGo()
       expect(opencodeState.opencodeGo?.session?.usedPercent).toBe(33)

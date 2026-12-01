@@ -60,7 +60,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       zcodeGeneration,
       zcodeSkipped,
       claudeFetchGated,
-      forcedConfiguredRefresh,
       providerSignals,
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,
@@ -95,8 +94,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const codexEnabledNow = this.isProviderUsageEnabled('codex')
     const opencodeEnabledNow = this.isProviderUsageEnabled('opencode-go')
     const miniMaxEnabledNow = this.isProviderUsageEnabled('minimax')
-    const opencodeAllowedNow = opencodeEnabledNow || (forcedConfiguredRefresh && !opencodeSkipped)
-    const miniMaxAllowedNow = miniMaxEnabledNow || (forcedConfiguredRefresh && !miniMaxDisabled)
     // Skips have no provenance and must not reattribute in-flight usage to System Default (#STA-4422).
     const shouldApplyCodex =
       !codexFetchGated &&
@@ -120,12 +117,12 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       this.isSameClaudeTarget(claudeTarget, this.claudeFetchTarget)
     const shouldApplyOpencode =
       !opencodeSkipped &&
-      opencodeAllowedNow &&
+      opencodeEnabledNow &&
       !providerSignals['opencode-go'].aborted &&
       opencodeGeneration === this.opencodeFetchGeneration
     const shouldApplyMiniMax =
       !miniMaxDisabled &&
-      miniMaxAllowedNow &&
+      miniMaxEnabledNow &&
       !providerSignals.minimax.aborted &&
       miniMaxGeneration === this.minimaxFetchGeneration
 
@@ -167,7 +164,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             ? codexStateBeforeFetch
             : this.state.codex,
       opencodeGo:
-        !opencodeAllowedNow || this.providerUsageGate.isConfiguredOnlySkipped('opencode-go')
+        !opencodeEnabledNow || this.providerUsageGate.isConfiguredOnlySkipped('opencode-go')
           ? providerDisabledUsageSnapshot('opencode-go')
           : shouldApplyOpencode
             ? opencodeConfigChanged
@@ -175,7 +172,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
               : this.applyStalePolicy(opencodeGo, previousState.opencodeGo)
             : this.state.opencodeGo,
       kimi: this.applyStalePolicy(kimi, previousState.kimi),
-      minimax: !miniMaxAllowedNow
+      minimax: !miniMaxEnabledNow
         ? providerDisabledUsageSnapshot('minimax')
         : shouldApplyMiniMax
           ? miniMaxConfigChanged
@@ -197,7 +194,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const grokEnabledNow = this.isProviderUsageEnabled('grok')
     const cursorEnabledNow = this.isProviderUsageEnabled('cursor')
     const zcodeEnabledNow = this.isProviderUsageEnabled('zcode')
-    const zcodeAllowedNow = zcodeEnabledNow || (forcedConfiguredRefresh && !zcodeSkipped)
     const shouldApplyGrok = !grokDisabled && grokEnabledNow && !providerSignals.grok.aborted
     const shouldApplyCursor = !cursorDisabled && cursorEnabledNow && !providerSignals.cursor.aborted
     const grok = settleSiblingProviderResult('grok', grokSettled)
@@ -216,7 +212,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         : settledZcode
     const shouldApplyZcode =
       !zcodeSkipped &&
-      zcodeAllowedNow &&
+      zcodeEnabledNow &&
       !providerSignals.zcode.aborted &&
       zcodeGeneration === this.zcodeFetchGeneration
     // Discard Cursor stale usage only for a known account change; unidentified transient failures retain their last reading.
@@ -251,7 +247,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             : this.applyStalePolicy(cursor, previousState.cursor)
           : this.state.cursor,
       zcode:
-        !zcodeAllowedNow || this.providerUsageGate.isConfiguredOnlySkipped('zcode')
+        !zcodeEnabledNow || this.providerUsageGate.isConfiguredOnlySkipped('zcode')
           ? providerDisabledUsageSnapshot('zcode')
           : !shouldApplyZcode
             ? this.state.zcode

@@ -4,7 +4,6 @@ import type { FetchAllCyclePrepared } from './full-cycle-prepared'
 import type { GatedUsageProvider } from './service-types'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
-  hasMiniMaxConfiguredCredential,
   hasOpenCodeGoConfiguredCredential,
   hasZcodeConfiguredCredential
 } from './provider-usage-gate'
@@ -68,9 +67,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       ? { skip: true, homePath: null }
       : await this.resolveCodexHome(codexTarget)
     const openCodeGoConfig =
-      opencodeCycle.preSkipped ||
-      (!force && isBlocked('opencode-go')) ||
-      providerSignals['opencode-go'].aborted
+      opencodeCycle.preSkipped || isBlocked('opencode-go')
         ? EMPTY_OPENCODE_GO_CONFIG
         : await this.resolveOpenCodeGoConfig()
     const opencodeSkippedAtPrep = this.providerUsageGate.settleConfiguredOnlySkip(
@@ -78,12 +75,11 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       opencodeCycle,
       hasOpenCodeGoConfiguredCredential(openCodeGoConfig)
     )
-    const miniMaxConfigResult =
-      providerSignals.minimax.aborted || (!force && isBlocked('minimax'))
-        ? EMPTY_MINIMAX_CONFIG_RESULT
-        : await this.resolveMiniMaxConfig()
+    const miniMaxConfigResult = isBlocked('minimax')
+      ? EMPTY_MINIMAX_CONFIG_RESULT
+      : await this.resolveMiniMaxConfig()
     const zcodePlanConfigResult =
-      zcodeCycle.preSkipped || (!force && isBlocked('zcode')) || providerSignals.zcode.aborted
+      zcodeCycle.preSkipped || isBlocked('zcode')
         ? EMPTY_ZCODE_PLAN_CONFIG_RESULT
         : await this.resolveZcodePlanConfig()
     const zcodePlanApiKey = zcodePlanConfigResult.config.apiKey
@@ -100,17 +96,11 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     }
     const claudeDisabled = claudeDisabledAtStart || isBlocked('claude')
     const codexDisabled = isBlocked('codex')
-    const opencodeSkipped =
-      opencodeSkippedAtPrep ||
-      providerSignals['opencode-go'].aborted ||
-      (!force && isBlocked('opencode-go'))
-    const miniMaxDisabled =
-      providerSignals.minimax.aborted ||
-      (isBlocked('minimax') && (!force || !hasMiniMaxConfiguredCredential(miniMaxConfigResult)))
+    const opencodeSkipped = opencodeSkippedAtPrep || isBlocked('opencode-go')
+    const miniMaxDisabled = isBlocked('minimax')
     const grokDisabled = isBlocked('grok')
     const cursorDisabled = isBlocked('cursor')
-    const zcodeSkipped =
-      zcodeSkippedAtPrep || providerSignals.zcode.aborted || (!force && isBlocked('zcode'))
+    const zcodeSkipped = zcodeSkippedAtPrep || isBlocked('zcode')
     const codexFetchGated = codexDisabled || codexHome.skip
     const codexHomePath = codexHome.homePath
     const codexProvenance = codexFetchGated
@@ -299,7 +289,6 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       zcodeGeneration,
       zcodeSkipped,
       claudeFetchGated,
-      forcedConfiguredRefresh: force,
       providerSignals,
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,

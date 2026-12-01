@@ -91,6 +91,19 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
+  protected async fetchZcodeOnly(options?: { force?: boolean }): Promise<void> {
+    if (this.isFetching) {
+      if (options?.force) {
+        this.zcodeOnlyFetchQueued = true
+        return this.waitForFetchIdle()
+      }
+      return
+    }
+    return this.runFetchQueue((signal) =>
+      this.runFetchZcodeOnlyCycle(signal, { force: options?.force ?? false })
+    )
+  }
+
   private async runFetchQueue(first: FetchCycle): Promise<void> {
     this.isFetching = true
     try {
@@ -134,6 +147,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     if (this.openCodeGoOnlyFetchQueued) {
       this.openCodeGoOnlyFetchQueued = false
       return (signal) => this.runFetchOpenCodeGoOnlyCycle(signal, { force: true })
+    }
+    if (this.zcodeOnlyFetchQueued) {
+      this.zcodeOnlyFetchQueued = false
+      return (signal) => this.runFetchZcodeOnlyCycle(signal, { force: true })
     }
     return null
   }
