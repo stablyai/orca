@@ -36,12 +36,22 @@ export function normalizeLoadedWorkspaceDirSetting(
   settings: Partial<GlobalSettings>,
   defaults: GlobalSettings
 ): Partial<GlobalSettings> {
-  const normalized = normalizeWorkspaceDirSetting(settings)
+  let normalized = normalizeWorkspaceDirSetting(settings)
+  if (settings.workspaceDirHistory) {
+    normalized = {
+      ...normalized,
+      workspaceDirHistory: settings.workspaceDirHistory.map((layout) =>
+        typeof layout === 'string'
+          ? { path: layout, nestWorkspaces: settings.nestWorkspaces ?? defaults.nestWorkspaces }
+          : layout
+      )
+    }
+  }
   if (normalized.workspaceDir === settings.workspaceDir) {
     return normalized
   }
   const history = buildWorkspaceDirHistoryForUpdate(
-    { ...defaults, ...settings },
+    { ...defaults, ...settings, workspaceDirHistory: normalized.workspaceDirHistory },
     { workspaceDir: normalized.workspaceDir }
   )
   return history ? { ...normalized, workspaceDirHistory: history } : normalized
