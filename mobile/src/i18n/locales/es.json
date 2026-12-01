@@ -5710,7 +5710,14 @@
       "openingWorkspace": "Abriendo espacio de trabajo",
       "renderProcessGone": "El espacio de trabajo dejó de responder.",
       "statusUnreadable": "No se pudo leer el estado de este host. Vuelve atrás y ábrelo de nuevo.",
-      "tryAgain": "Reintentar"
+      "tryAgain": "Reintentar",
+      "sameBuildFailed": "Tu ordenador sigue sirviendo la misma compilación de la aplicación. Actualiza Orca en tu ordenador o revisa el diagnóstico.",
+      "generationUnreadableDetail": "No se pudieron leer los archivos en caché de la aplicación.",
+      "pageFaultDetail": "La aplicación encontró un error al abrirse.",
+      "documentLoadTimeoutDetail": "La aplicación tardó demasiado en cargar.",
+      "pageReadyTimeoutDetail": "La aplicación se cargó, pero no terminó de iniciarse.",
+      "documentLoadFailedDetail": "No se pudo cargar la página.",
+      "diagnostics": "Diagnóstico"
     },
     "pageRouteUnavailable": {
       "updateTitle": "Actualiza Orca",
@@ -5718,6 +5725,11 @@
       "updateMessageNoHost": "Esta pantalla necesita una versión más reciente de Orca.",
       "serverTitle": "No se puede acceder a este servidor",
       "serverMessage": "Tu teléfono no puede acceder al servidor de este espacio de trabajo a través de {{host}}."
+    },
+    "iosTooOld": {
+      "update": "Orca necesita iOS {{version}} o posterior. Actualízalo en Ajustes > General > Actualización de software.",
+      "cannotUpdate": "Orca necesita iOS {{version}} o posterior, que este dispositivo no puede instalar.",
+      "noUpdateOffered": "Si no se ofrece ninguna actualización, Orca no puede ejecutarse en este dispositivo."
     }
   },
   "workspace": {
@@ -5998,7 +6010,12 @@
       "botsOffByTeam": "Tu equipo desactivó los bots, así que Orca omitió esta ejecución.",
       "botMissing": "El bot con el que se ejecuta esta automatización ya no existe.",
       "botFolderMissing": "La carpeta del bot ya no está disponible.",
-      "botPaused": "{{bot}} está en pausa, así que Orca omitió esta ejecución."
+      "botPaused": "{{bot}} está en pausa, así que Orca omitió esta ejecución.",
+      "earlierRunQueued": "Una ejecución programada anterior aún esperaba para iniciarse, así que Orca omitió esta.",
+      "precheckDidNotExit": "La comprobación previa no terminó en {{seconds}} s.",
+      "newWorkspaceDidNotStart": "El nuevo espacio de trabajo y su agente no se iniciaron en {{seconds}} s.",
+      "chatDidNotTakeRun": "El chat del agente no aceptó esta ejecución en {{seconds}} s.",
+      "terminalDidNotStart": "La terminal del agente no se inició en {{seconds}} s."
     },
     "botTarget": {
       "fieldLabel": "Bot o proyecto",
@@ -6696,7 +6713,11 @@
           "linked": "{{chat}} enlazó {{link}} a {{items}}"
         },
         "anotherChat": "Otro chat",
-        "anotherAgent": "Otro agente"
+        "anotherAgent": "Otro agente",
+        "forBotLead": "Para",
+        "forBot": "Para {{name}}",
+        "itemUpdate": "Actualización de elemento",
+        "itemUpdateForBot": "Actualización de elemento, para {{name}}"
       },
       "status": {
         "planned": "Planificado",
@@ -6868,7 +6889,8 @@
         "skipped": "Omitidas",
         "notNow": "Ahora no",
         "heldImagesLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} fotos. Quita algunas e inténtalo de nuevo.",
-        "heldSkillsLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} habilidades. Quita algunas e inténtalo de nuevo."
+        "heldSkillsLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} habilidades. Quita algunas e inténtalo de nuevo.",
+        "heldTextLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} caracteres. Acorta una respuesta e inténtalo de nuevo."
       },
       "wait": {
         "offlineSave": "{{host}} está sin conexión. Lo que escribiste se conserva; Guardar volverá a funcionar cuando vuelva.",

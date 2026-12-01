@@ -5576,7 +5576,14 @@
       "openingWorkspace": "워크스페이스 여는 중",
       "renderProcessGone": "워크스페이스가 응답하지 않습니다.",
       "statusUnreadable": "이 호스트의 상태를 읽지 못했습니다. 뒤로 돌아가 다시 열어 보세요.",
-      "tryAgain": "다시 시도"
+      "tryAgain": "다시 시도",
+      "sameBuildFailed": "컴퓨터에서 여전히 같은 앱 빌드를 제공하고 있습니다. 컴퓨터에서 Orca를 업데이트하거나 진단을 확인하세요.",
+      "generationUnreadableDetail": "캐시된 앱 파일을 읽을 수 없습니다.",
+      "pageFaultDetail": "앱을 여는 중 오류가 발생했습니다.",
+      "documentLoadTimeoutDetail": "앱을 불러오는 데 시간이 너무 오래 걸렸습니다.",
+      "pageReadyTimeoutDetail": "앱을 불러왔지만 시작을 완료하지 못했습니다.",
+      "documentLoadFailedDetail": "페이지를 불러올 수 없습니다.",
+      "diagnostics": "진단"
     },
     "pageRouteUnavailable": {
       "updateTitle": "Orca 업데이트",
@@ -5585,6 +5592,11 @@
       "serverTitle": "이 서버에 연결할 수 없음",
       "serverMessage": "휴대폰에서 {{host}}을(를) 통해 이 워크스페이스의 서버에 연결할 수 없습니다.",
       "updateFeature": "이 화면을 사용하려면 더 최신 버전이 필요합니다."
+    },
+    "iosTooOld": {
+      "update": "Orca를 사용하려면 iOS {{version}} 이상이 필요합니다. 설정 > 일반 > 소프트웨어 업데이트에서 업데이트하세요.",
+      "cannotUpdate": "Orca를 사용하려면 iOS {{version}} 이상이 필요하지만 이 기기에는 설치할 수 없습니다.",
+      "noUpdateOffered": "업데이트가 표시되지 않으면 이 기기에서는 Orca를 실행할 수 없습니다."
     }
   },
   "workspace": {
@@ -5860,7 +5872,12 @@
       "botsOffByTeam": "팀에서 봇을 꺼 두어 Orca가 이 실행을 건너뛰었습니다.",
       "botMissing": "이 자동화를 실행하는 봇이 더 이상 존재하지 않습니다.",
       "botFolderMissing": "봇의 폴더를 더 이상 사용할 수 없습니다.",
-      "botPaused": "{{bot}}이(가) 일시 중지되어 Orca가 이 실행을 건너뛰었습니다."
+      "botPaused": "{{bot}}이(가) 일시 중지되어 Orca가 이 실행을 건너뛰었습니다.",
+      "earlierRunQueued": "이전 예약 실행이 아직 시작을 기다리고 있어 Orca가 이 실행을 건너뛰었습니다.",
+      "precheckDidNotExit": "사전 검사가 {{seconds}}초 안에 끝나지 않았습니다.",
+      "newWorkspaceDidNotStart": "새 워크스페이스와 에이전트가 {{seconds}}초 안에 시작되지 않았습니다.",
+      "chatDidNotTakeRun": "에이전트의 채팅이 {{seconds}}초 안에 이 실행을 받지 않았습니다.",
+      "terminalDidNotStart": "에이전트의 터미널이 {{seconds}}초 안에 시작되지 않았습니다."
     },
     "botTarget": {
       "fieldLabel": "봇 또는 프로젝트",
@@ -7412,7 +7429,11 @@
           "linked": "{{chat}} · {{link}} 연결함: {{items}}"
         },
         "anotherChat": "다른 채팅",
-        "anotherAgent": "다른 에이전트"
+        "anotherAgent": "다른 에이전트",
+        "forBotLead": "대상:",
+        "forBot": "{{name}} 대상",
+        "itemUpdate": "항목 업데이트",
+        "itemUpdateForBot": "항목 업데이트, {{name}} 대상"
       },
       "status": {
         "planned": "예정",
@@ -7614,7 +7635,8 @@
         "skipped": "건너뜀",
         "notNow": "나중에",
         "heldImagesLimit": "답변은 댓글 하나로 보내지며, 사진은 최대 {{max}}장까지 담을 수 있어요. 일부를 빼고 다시 시도해 주세요.",
-        "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있어요. 일부를 빼고 다시 시도해 주세요."
+        "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있어요. 일부를 빼고 다시 시도해 주세요.",
+        "heldTextLimit": "답변은 댓글 하나로 보내지며, 최대 {{max}}자까지 담을 수 있어요. 답변을 줄이고 다시 시도해 주세요."
       }
     },
     "needs": {

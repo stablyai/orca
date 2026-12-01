@@ -47,8 +47,11 @@ export function MobileMcpWorkspacesPage(props: {
     [props.workspaces]
   )
   const knownNames = useMemo(
-    () => new Map(props.workspaces.map((workspace) => [workspace.key, workspace.name])),
-    [props.workspaces]
+    () =>
+      props.workspacesLoaded
+        ? new Map(props.workspaces.map((workspace) => [workspace.key, workspace.name]))
+        : null,
+    [props.workspaces, props.workspacesLoaded]
   )
   const all = isAllMcpWorkspaces(chosen, knownNames)
   const laterLabel = t('mcpServers.workspacesAddedLater', 'Workspaces added later')
