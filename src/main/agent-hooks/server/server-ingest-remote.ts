@@ -1,5 +1,4 @@
 import { normalizeHostTurnRevision } from '../../../shared/agent-hook-listener/transport/agent-hook-interrupt-reconciliation'
-import { readAgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence'
 import { trackEmptyPaneKeyHook } from './server-transport-rules'
 import { normalizeAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
 import { restoreShedStatusFields } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
@@ -100,23 +99,18 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       return
     }
     let tabId = paneKey !== physicalPaneKey ? parsedPaneKey.tabId : reportedTabId
+    const { hostTurnEnd, claudeSettledRequests, ...envelopeFields } =
+      normalizeRemoteEnvelopeFields(envelope)
     const {
       hookEventName,
       source,
       providerPromptId,
-      grokPromptBoundary,
       opensTurn,
-      hostTurnEnd,
       compactTrigger,
       worktreeId,
-      promptInteractionKey,
-      toolUseId,
-      claudeSettledRequests,
-      toolAgentId,
-      teammateName,
-      toolAgentType,
-      providerSession
-    } = normalizeRemoteEnvelopeFields(envelope)
+      providerSession,
+      agentPresence
+    } = envelopeFields
     if (envelope.statusUnavailable === true && envelope.payload === null) {
       const previous = this.state.lastStatusByPaneKey.get(paneKey)
       if (
@@ -155,7 +149,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
     )
     if (
       envelope.providerSessionOnly === true &&
-      !readAgentProcessPresence(envelope.agentPresence)?.ended &&
+      !agentPresence?.ended &&
       !isValidPiProviderSessionOnly(providerSession, normalizedPayload.agentType)
     ) {
       return
@@ -164,6 +158,17 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
     const effectiveSource =
       source ??
       (envelope.source === undefined && validatedPayload.agentType === 'omp' ? 'omp' : undefined)
+    const remoteRootProof = this.relaySessions.rootProof(
+      trimmedConnectionId,
+      physicalPaneKey,
+      envelope.agentPresence
+    )
+    const retainedLaunchTokenHash = envelope.launchToken?.trim()
+      ? undefined
+      : this.retainedOwnerLaunchTokenHash(paneKey, {
+          worktreeId,
+          connectionId: trimmedConnectionId
+        })
     const statusDisposition = this.getAgentStatusDisposition(paneKey, {
       source: effectiveSource,
       rawSource: envelope.source,
@@ -172,12 +177,9 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       hasExplicitPrompt: envelope.hasExplicitPrompt === true,
       opensTurn,
       launchToken: envelope.launchToken,
-      retainedLaunchTokenHash: envelope.launchToken?.trim()
-        ? undefined
-        : this.retainedOwnerLaunchTokenHash(paneKey, {
-            worktreeId,
-            connectionId: trimmedConnectionId
-          })
+      processRooted: remoteRootProof.rooted === true,
+      rootEvidenceUnavailable: !agentPresence?.process,
+      retainedLaunchTokenHash
     })
     if (statusDisposition === 'suppress') {
       return
@@ -252,9 +254,11 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       expectedEnv: this.env
     })
     const event: IncomingAgentHookEvent = {
+      ...envelopeFields,
+      ...hostTurnEnd,
+      ...remoteRootProof,
+      ...(claudeSettledRequests ? { claudeSettledRequests } : {}),
       paneKey,
-      agentPresence: readAgentProcessPresence(envelope.agentPresence),
-      ...this.relaySessions.rootProof(trimmedConnectionId, physicalPaneKey, envelope.agentPresence),
       source: effectiveSource,
       ...(restartedAuthority?.authorityRestartId
         ? { authorityRestartId: restartedAuthority.authorityRestartId }
@@ -262,24 +266,10 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       hostTurnRevision: normalizeHostTurnRevision(envelope.hostTurnRevision),
       launchToken: statusDisposition === 'restart' ? undefined : envelope.launchToken,
       tabId,
-      worktreeId,
       connectionId: trimmedConnectionId,
       hasExplicitPrompt: envelope.hasExplicitPrompt === true ? true : undefined,
-      promptInteractionKey,
-      hookEventName,
-      providerPromptId,
-      grokPromptBoundary,
-      opensTurn,
-      compactTrigger,
-      toolUseId,
-      ...(claudeSettledRequests ? { claudeSettledRequests } : {}),
-      toolAgentId,
-      teammateName,
-      toolAgentType,
-      providerSession,
       providerSessionOnly: envelope.providerSessionOnly === true ? true : undefined,
       isReplay: envelope.isReplay === true ? true : undefined,
-      ...hostTurnEnd,
       claudeRunningNonAgentTask:
         typeof envelope.claudeRunningNonAgentTask === 'boolean'
           ? envelope.claudeRunningNonAgentTask
