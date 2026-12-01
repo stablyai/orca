@@ -194,7 +194,7 @@ export const ORCHESTRATION_SEND_METHODS = [
       if (!isGroupAddress(to)) {
         const passiveNote = recordWorkerStatusNoteIfOwnCoordinator(
           { db, dispatchId: routing.dispatchId, finished: Boolean(finished), from, senderPaneKey },
-          { to, params, recordMutationReceipt, withSendWarnings }
+          { to, params, forItem, recordMutationReceipt, withSendWarnings }
         )
         if (passiveNote) {
           return passiveNote
