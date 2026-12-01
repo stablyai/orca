@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, truncate, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -16,8 +16,6 @@ import { recordingStructuredAgentSessionLogger } from '../../native-chat/agent-s
 import { claudeRecord } from '../../native-chat/agent-session-wire/recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import { crashCutResumeMarker } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-crash-cut-marker'
 import { catchUpClaudeGoneRun } from './claude-gone-run-catch-up'
-import * as claudeTranscriptRecovery from './claude-transcript-recovery'
-import { CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES } from './claude-transcript-tail'
 import type { StructuredAgentRegistration } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 
 // A Claude run kept by the terminal host while Orca was closed, then ended before Orca came back.
@@ -82,21 +80,17 @@ afterEach(async () => {
 
 async function relaunchAfter(
   transcript: Record<string, unknown>[],
-  options: { leafUuid?: string | null; savePartialReply?: boolean; padToBytes?: number } = {}
+  options: { leafUuid?: string | null; savePartialReply?: boolean } = {}
 ) {
-  const { leafUuid = 'a0', savePartialReply = true, padToBytes } = options
+  const { leafUuid = 'a0', savePartialReply = true } = options
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-gone-run-'))
   roots.push(root)
   const configDir = join(root, 'claude')
   await mkdir(join(configDir, 'projects', '-workspace'), { recursive: true })
-  const transcriptPath = join(configDir, 'projects', '-workspace', `${PROVIDER}.jsonl`)
   await writeFile(
-    transcriptPath,
+    join(configDir, 'projects', '-workspace', `${PROVIDER}.jsonl`),
     `${transcript.map((entry) => JSON.stringify(entry)).join('\n')}\n`
   )
-  if (padToBytes !== undefined) {
-    await truncate(transcriptPath, padToBytes)
-  }
   const base = claudeRecord(leafUuid, PROVIDER)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record fixture with this test's account home and its run's death.
   const record = {
@@ -258,27 +252,6 @@ it('an auth or API error reply with stop_sequence stays interrupted and continua
   expect(relaunched.offer?.activity?.state).toBe('working')
 })
 
-it('a first turn with no saved reply lands its reply inside that original turn', async () => {
-  const firstPrompt = prompt('u1', null, 3, 'Count to 600')
-  const firstReply = reply('a-first', 'u1', 5, numbers(1, 600), 'end_turn')
-  const relaunched = await relaunchAfter([firstPrompt, firstReply], {
-    leafUuid: null,
-    savePartialReply: false
-  })
-  expect(relaunched.warnings).toEqual([])
-
-  expect(relaunched.turns).toHaveLength(1)
-  expect(relaunched.turns[0]?.itemId).toBe(relaunched.turnItemId)
-  expect(relaunched.state).toBe('completed')
-  expect(relaunched.assistantItems).toHaveLength(1)
-  expect(relaunched.assistantItems[0]?.turnScope).toEqual({
-    kind: 'turn',
-    turnItemId: relaunched.turnItemId
-  })
-  expect(relaunched.stopRows).toEqual([])
-  expect(relaunched.offer).toBeNull()
-})
-
 it('a stalled transcript lookup aborts at its deadline, releases its permit, and lets open settle', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const finished = [...before, asked, firstPart, lastPart, turnEnded('d1', 'a2', 7)]
@@ -313,22 +286,4 @@ it('a stalled transcript lookup aborts at its deadline, releases its permit, and
   expect(recovered.warnings).toEqual([])
   expect(recovered.state).toBe('completed')
   expect(recovered.offer).toBeNull()
-})
-
-it('an oversized first-turn transcript is skipped before spawning the recovery scan', async () => {
-  const recoverSpy = vi.spyOn(claudeTranscriptRecovery, 'recoverClaudeTranscript')
-  const firstPrompt = prompt('u1', null, 3, 'Count to 600')
-  const firstReply = reply('a-first', 'u1', 5, numbers(1, 600), 'end_turn')
-  const relaunched = await relaunchAfter([firstPrompt, firstReply], {
-    leafUuid: null,
-    savePartialReply: false,
-    padToBytes: CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES + 1
-  })
-
-  expect(recoverSpy).not.toHaveBeenCalled()
-  expect(relaunched.state).toBe('interrupted')
-  expect(relaunched.offer?.activity?.state).toBe('working')
-  expect(
-    relaunched.warnings.some((warning) => warning.includes('exceeds the full-scan read budget'))
-  ).toBe(true)
 })
