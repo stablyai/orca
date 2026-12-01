@@ -162,4 +162,32 @@ describe('the editor document, from markdown and back', () => {
     expect(html).toContain('<td>1 | 2</td><td>3</td>')
     expect(currentMarkdown(scope)).toBe(markdown)
   })
+
+  it('writes a bare URL back as it was read, not as a link to itself', () => {
+    const markdown = [
+      'See https://example.com/docs for more.',
+      '[docs]: https://example.com/docs',
+      '[setup](https://example.com/setup) and [https://example.com](https://example.com)'
+    ].join('\n\n')
+    const { scope, editor, html } = surface(markdown)
+
+    expect(html).toContain('>https://example.com/docs</a> for more.')
+    expect(currentMarkdown(scope)).toBe(markdown)
+
+    // Fixing a typo inside the URL edits the link's text, not its href; the typed text is what saves.
+    editor.querySelector('a')!.textContent = 'https://example.com/guide'
+    expect(currentMarkdown(scope).split('\n\n')[0]).toBe('See https://example.com/guide for more.')
+
+    // Relabeling it keeps the URL as a link.
+    editor.querySelector('a')!.textContent = 'the docs'
+    expect(currentMarkdown(scope).split('\n\n')[0]).toBe(
+      'See [the docs](https://example.com/docs) for more.'
+    )
+
+    // Marking part of the URL keeps the link, so the marks never become part of its address.
+    editor.querySelector('a')!.innerHTML = 'https://example.com/<b>docs</b>'
+    expect(currentMarkdown(scope).split('\n\n')[0]).toBe(
+      'See [https://example.com/**docs**](https://example.com/docs) for more.'
+    )
+  })
 })

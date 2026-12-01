@@ -1,0 +1,48 @@
+import { defineMethod, type RpcContext } from '../../../core'
+import type { LocalBaseBranchSyncCall } from '../../../../integrations/git/runtime-git-sync-commands'
+import {
+  GitLocalBaseBranchSync,
+  GitLocalBaseBranchSyncOperation
+} from '../../../../../../shared/rpc-contract/source-control/git-params'
+
+// Why the caller: an operation's status and Undo answer only the client that started it.
+function localBaseBranchSyncCall(
+  operation: { worktree: string; repoId: string; operationId: string },
+  context: RpcContext
+): LocalBaseBranchSyncCall {
+  return {
+    ...operation,
+    callerId: context.pairedDeviceId ?? context.clientId ?? 'host-owner'
+  }
+}
+
+/** The "main not updated" card's Sync, its lost-reply status and its one Undo. */
+export const GIT_LOCAL_BASE_BRANCH_SYNC_METHODS = [
+  defineMethod({
+    name: 'git.syncLocalBaseBranch',
+    permission: 'workspace',
+    params: GitLocalBaseBranchSync,
+    handler: async ({ localBranch, localOid, remoteOid, ...operation }, context) =>
+      context.runtime.syncRuntimeLocalBaseBranch(localBaseBranchSyncCall(operation, context), {
+        localBranch,
+        localOid,
+        remoteOid
+      })
+  }),
+  defineMethod({
+    name: 'git.localBaseBranchSyncStatus',
+    permission: 'workspace',
+    params: GitLocalBaseBranchSyncOperation,
+    handler: async (operation, context) =>
+      context.runtime.readRuntimeLocalBaseBranchSyncStatus(
+        localBaseBranchSyncCall(operation, context)
+      )
+  }),
+  defineMethod({
+    name: 'git.undoLocalBaseBranchSync',
+    permission: 'workspace',
+    params: GitLocalBaseBranchSyncOperation,
+    handler: async (operation, context) =>
+      context.runtime.undoRuntimeLocalBaseBranchSync(localBaseBranchSyncCall(operation, context))
+  })
+]

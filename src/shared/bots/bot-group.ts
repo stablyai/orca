@@ -128,13 +128,14 @@ function submissionOf(snapshot: GroupJournal, operationId: string) {
 
 /** Native chat's own turn attribution, read per group operation: the operation's turn rows plus
  *  the workers it started. */
-export function indexBotGroupJournal(snapshot: GroupJournal) {
-  const openedBy = new Map(
-    [...structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)].map(([turn, anchor]) => [
-      anchor,
-      turn
-    ])
+export function indexBotGroupJournal(
+  snapshot: GroupJournal,
+  turnAnchors: ReadonlyMap<string, string> = structuredAgentTurnAnchors(
+    snapshot.items,
+    snapshot.submissions
   )
+) {
+  const openedBy = new Map([...turnAnchors].map(([turn, anchor]) => [anchor, turn]))
   const items = new Map(snapshot.items.map((item) => [item.itemId, item]))
   const byTurn = new Map<string, AgentJournalRenderItem[]>()
   const workers = new Map<string, AgentJournalRenderItem>()
@@ -196,14 +197,18 @@ export function botGroupOperationAdmitted(snapshot: GroupJournal, operationId: s
 
 export function createBotGroupJournalIndexer() {
   const retained = new Map<string, AgentJournalRenderItem[]>()
-  return (snapshot: GroupJournal, operationIds: readonly string[]) => {
+  return (
+    snapshot: GroupJournal,
+    operationIds: readonly string[],
+    turnAnchors?: ReadonlyMap<string, string>
+  ) => {
     const allowed = new Set(operationIds)
     for (const id of retained.keys()) {
       if (!allowed.has(id)) {
         retained.delete(id)
       }
     }
-    const read = indexBotGroupJournal(snapshot)
+    const read = indexBotGroupJournal(snapshot, turnAnchors)
     return (operationId: string, workers: readonly string[] = []) => {
       const next = read(operationId, workers)
       const previous = retained.get(operationId)

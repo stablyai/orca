@@ -2692,6 +2692,7 @@
           "grokAuthUnreadable": "Grok 인증 파일을 읽을 수 없습니다",
           "grokBillingConfigMissing": "Grok 결제 응답에 설정이 없습니다",
           "grokBillingUsageMissing": "Grok 결제 응답에 크레딧 사용량이 없습니다",
+          "grokBuild2UsageUnsupported": "Grok Build 2.0으로 로그인한 경우 아직 Grok 사용량을 확인할 수 없습니다",
           "grokNotSignedIn": "Grok에 로그인하지 않았습니다. grok login을 실행하세요",
           "grokSignInExpired": "Grok 로그인이 만료되었습니다. Orca가 실행 중인 컴퓨터에서 grok을 실행하고, 요청하면 로그인하세요. 채팅 메시지는 보내지 않아도 됩니다.",
           "grokUsageFailedHttp": "Grok 사용량 요청에 실패했습니다 (HTTP {{status}})",
@@ -5144,7 +5145,6 @@
             "searchProvider": "{{value0}}에서 검색"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "명령",
             "20bbd75896": "명령 없음",
             "196593b6a9": "{{value0}} 제거",
             "15529ede69": "{{value0}} 편집",
@@ -5156,7 +5156,13 @@
             "53b17a4b1b": "복사하지 못함",
             "a9a564b7e7": "{{value0}} 복사",
             "69a1441a21": "복사할 내용 없음",
-            "192a4616a5": "빠른 명령 작업"
+            "192a4616a5": "빠른 명령 작업",
+            "b82e237a4b": "빠른 명령 더 보기",
+            "85482c57bc": "빠른 명령 실행",
+            "b775303755": "빠른 명령 실행: {{value0}}",
+            "37e1bb90ce": "실행: {{value0}}",
+            "77ac113df0": "{{value0}} 시작: {{value1}}",
+            "7b1c9d6ae1": "실행"
           },
           "shell": {
             "icons": {
