@@ -25,7 +25,11 @@ import {
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { StructuredAgentSessionRequestFailure } from '../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
+import type { StructuredMailTargetRouter } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import { createBotIdleItemChatRouter } from './bot-idle-item-chat'
+import { runtimeBotItemTurnRouter } from './bot-item-turn-runtime'
 
 /** A bot session's turn ended, its work too: settle the request it answered. */
 export function botTurnEnded(
@@ -66,6 +70,10 @@ export type BotSessionHooks = {
   chatsOf: (bot: Bot, sessionId: string) => Promise<BotChatRow[]>
   /** Stores an owner item change's mail for its chat; true once nothing is owed. */
   sendItemMail: (mail: BotItemMail) => Promise<boolean>
+  /** Routes eligible item mail and item-origin worker reports into item-scoped work turns. */
+  routeItemTurn: StructuredMailTargetRouter
+  mayRouteItemTurn: (db: OrchestrationDb, message: MessageRow, targetSessionId: string) => boolean
+  forgetItemTurnSession: (sessionId: string) => void
 }
 
 /** The turn's live-work slot; a slow or failed read keeps what the chat last got (undefined). */
@@ -109,8 +117,14 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
   const needsYouSaid = new Map<string, string>()
   const bots = createBotLookupIndex(() => runtime.bots.list())
   const routeIdleItem = createBotIdleItemChatRouter()
+  const itemTurns = runtimeBotItemTurnRouter(runtime)
   return {
-    turnEnded: (sessionId, turnId, ended) => botTurnEnded(runtime, sessionId, turnId, ended),
+    turnEnded: (sessionId, turnId, ended) => {
+      botTurnEnded(runtime, sessionId, turnId, ended)
+      void itemTurns
+        .turnEnded(sessionId, turnId, ended)
+        .catch((error: unknown) => console.warn('[bots] could not settle an item work turn', error))
+    },
     turnReplied: (sessionId, turnId) => botTurnReplied(runtime, sessionId, turnId),
     requestFailed: (failure) =>
       void import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
@@ -122,8 +136,11 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
     // A stalled read never holds a message back: past the bound, this turn goes without it.
     // With the bot's live work, which rides the same resend-on-change key; a slow live-work read
     // keeps what the chat last got.
-    recentChats: async (botId, sessionId) =>
-      joinedTurnSections(
+    recentChats: async (botId, sessionId) => {
+      if (itemTurns.isItemTurnSession(sessionId)) {
+        return null
+      }
+      return joinedTurnSections(
         sections,
         sessionId,
         await Promise.all([
@@ -137,9 +154,14 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
           ),
           activeWorkSlot(runtime, botId)
         ])
-      ),
+      )
+    },
     // Like the recent chats: a failed or stalled read means no note this turn, never a held message.
     unansweredQuestionNote: async (sessionId, botId, clientMessageId) => {
+      if (itemTurns.isItemTurnSession(sessionId)) {
+        const snapshot = await itemTurns.turnSnapshot(sessionId, botId).catch(() => null)
+        return snapshot ? { text: snapshot, given: () => {} } : null
+      }
       const [unanswered, work] = await Promise.all([
         withTimeout(
           unansweredQuestionNote(sessionId).catch(() => null),
@@ -200,6 +222,10 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
     sendItemMail: async (mail) => {
       const { sendBotItemMail } = await import('../runtime/rpc/methods/bots-items-mail')
       return sendBotItemMail(runtime, mail)
-    }
+    },
+    routeItemTurn: itemTurns.routeTarget,
+    mayRouteItemTurn: (db, message, targetSessionId) =>
+      itemTurns.mayRoute(db, message, targetSessionId),
+    forgetItemTurnSession: (sessionId) => itemTurns.forgetSession(sessionId)
   }
 }

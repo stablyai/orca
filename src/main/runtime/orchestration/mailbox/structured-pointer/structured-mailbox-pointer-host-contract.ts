@@ -86,12 +86,34 @@ export type StructuredMailReportItem = (
 /** The owning bot of an Orca-authored item-mail message, read synchronously from persisted payload metadata; null when absent. */
 export type StructuredMailItemOwner = (message: MessageRow) => BotItemOwner | null
 
+/** A routing decision at mail admission: run this message in a dedicated session (such as an
+ *  item-scoped work session) while keeping fallback to the mailbox's default target on refusal. */
+export type StructuredMailRouteDecision = {
+  target: StructuredPointerTarget
+  routed: boolean
+  onAdmitted?: (operationId: string, members: readonly MessageRow[]) => void
+  onSettled?: (admitted: boolean) => void
+}
+
+export type StructuredMailTargetRouter = (input: {
+  db: OrchestrationDb
+  mailboxHandle: string
+  defaultTarget: StructuredPointerTarget
+  message: MessageRow
+}) => Promise<StructuredMailRouteDecision | null>
+
 export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationMessageWaiter> = {
   getDb: () => OrchestrationDb | null
   getMessageWaiters: (mailboxHandle: string) => ReadonlySet<TWaiter> | undefined
   /** Resolve dispatch or direct-worker mail to its session; null delegates to the PTY lane. */
   resolveStructuredTarget: (mailboxHandle: string) => StructuredPointerTarget | null
   redeliver?: (mailboxHandle: string) => void
+  /** Optional per-message target router at admission (e.g. item-scoped bot work turns). */
+  routeTarget?: StructuredMailTargetRouter
+  /** Synchronous pre-check so routable messages are never folded into a default-target card. */
+  mayRouteTarget?: (db: OrchestrationDb, message: MessageRow, targetSessionId: string) => boolean
+  /** Notified when a session is forgotten so routers can release retained per-session state. */
+  onSessionForgotten?: (sessionId: string) => void
   /** Whether nothing can own the mailbox again; read from the database unless a test supplies it. */
   mailboxEnded?: (mailboxHandle: string) => boolean
   /** Why no chat resolves a mailbox; read from the database unless a test supplies it. */

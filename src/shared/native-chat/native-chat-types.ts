@@ -1,4 +1,5 @@
 import type { BotTidyUpNote } from '../bots/bot-tidy-up'
+import type { BotItemTurnReplyNote } from '../bots/bot-item-turn-note'
 import type { TookOverNotice } from './took-over-notice'
 import type {
   NativeChatBotCardFields,
@@ -89,6 +90,8 @@ export type NativeChatTextBlock = {
   botContext?: BotContextNote
   /** A tidy-up changed the bot's memory: the line offers its summary. */
   tidyUp?: BotTidyUpNote
+  /** An item-scoped work turn's reply shown passively in Home with a clickable item link. */
+  itemTurnReply?: BotItemTurnReplyNote
 } & NativeChatBotCardFields
 
 /** Tool arguments remain unknown because provider shapes differ; renderers preview the serialized payload. */

@@ -273,6 +273,20 @@ export const storedBotStatusNotes = {
   botContext: lazyZodSchema(() => storedBotContextNote.optional()),
   botMemoryUpdated: lazyZodSchema(() => BotMemoryUpdatedNoteSchema.optional()),
   tidyUp: lazyZodSchema(() => z.object({ botId: z.string(), changes: z.number() }).optional()),
+  itemTurnReply: lazyZodSchema(() =>
+    z
+      .object({
+        deliveryKey: z.string(),
+        itemUid: z.string(),
+        itemNumber: z.number(),
+        itemTitle: z.string(),
+        sessionId: z.string(),
+        outcome: z.enum(['finished', 'failed']),
+        reply: z.string(),
+        at: z.number()
+      })
+      .optional()
+  ),
   connectorOffer: lazyZodSchema(() => storedConnectorOffer.optional()),
   handoffOffer: lazyZodSchema(() => legacyHandoffOffer.optional()),
   botCreateOffer: lazyZodSchema(() => storedBotCreateOffer.optional()),

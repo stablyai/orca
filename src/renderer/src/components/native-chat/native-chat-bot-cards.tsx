@@ -6,6 +6,7 @@ import {
   nativeChatBotCardOf,
   type NativeChatMessageBotCard
 } from '../../../../shared/native-chat/bot-cards/native-chat-bot-card-kind'
+import { NativeChatBotItemTurnReplyRow } from './bot-items/NativeChatBotItemTurnReplyRow'
 
 const NativeChatBotBlockCardSurface = lazy(() =>
   import('./NativeChatBotCardSurface').then((module) => ({
@@ -25,6 +26,9 @@ export function nativeChatBotCard(
   messageId: string,
   timestamp: number | null = null
 ): React.JSX.Element | null {
+  if (block.itemTurnReply) {
+    return <NativeChatBotItemTurnReplyRow note={block.itemTurnReply} />
+  }
   const card = nativeChatBotCardOf(block)
   if (!card) {
     return null

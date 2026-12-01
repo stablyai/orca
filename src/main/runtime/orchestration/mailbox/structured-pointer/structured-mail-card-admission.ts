@@ -24,8 +24,9 @@ import * as mailCustody from '../structured-mail/structured-mail-custody'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 import { botItemMailImageBlocks } from '../structured-mail/bot-item-mail-images'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
-import { readReportItems, startItemReads, withItemReads } from './structured-mail-report-items'
+import { readReportItems, startItemReads } from './structured-mail-report-items'
 import { isFyi } from '../structured-mail/structured-mail-coalesce'
+import { tryAdmitRoutedMailCard } from './structured-mail-card-resend'
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
 
@@ -34,6 +35,7 @@ export type StructuredMailCardAdmission<TWaiter extends OrchestrationMessageWait
   authority: mailCustody.StructuredMailAuthority
   replyFollowUp: StructuredMailFollowUp
   redeliver: (mailboxHandle: string) => void
+  parkAdditional?: (mailboxHandle: string, sessionId: string) => void
 }
 
 function isResend(
@@ -52,7 +54,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   mailboxHandle: string,
   target: StructuredPointerTarget,
   input: readonly MessageRow[] | readonly mailCustody.StructuredMailResend[],
-  senderSnapshot: SenderSnapshotResolver
+  senderSnapshot: SenderSnapshotResolver,
+  delegatedFromSessionId?: string | null,
+  onAdmitted?: (operationId: string, members: readonly MessageRow[]) => void
 ): Promise<StructuredMailAdmitStep> {
   const sessionId = target.sessionId
   const again = isResend(input) ? input : null
@@ -114,7 +118,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
         mailboxHandle,
         target,
         [{ ...one, renew: true }],
-        senderSnapshot
+        senderSnapshot,
+        delegatedFromSessionId,
+        onAdmitted
       )
       if (step === 'park') {
         return step
@@ -137,7 +143,8 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       message_id: message.id,
       session_id: sessionId,
       operation_id: index === 0 ? operationId : structuredMailCardMemberId(operationId, index),
-      minted_at_ms: mintedAt
+      minted_at_ms: mintedAt,
+      delegated_from_session_id: delegatedFromSessionId ?? null
     }
     const previous = again?.find(({ row }) => row.message_id === message.id)?.row.operation_id
     if (db.reserveStructuredMailSend(attempt, previous, whole)) {
@@ -197,9 +204,11 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       return last.owed === 'unavailable' ? 'park' : 'next'
     case 'queued':
       db.moveStructuredMailSends(attempts, operationId)
+      onAdmitted?.(operationId, current)
       return 'next'
     case 'sent':
       attempts = db.moveStructuredMailSends(attempts, operationId)
+      onAdmitted?.(operationId, current)
       // In doubt, including a resend the host answered from an earlier admission: never again.
       if (outcome.state === 'accepted' || outcome.state === 'unknown') {
         // One observation of the card answers for every message on it.
@@ -259,12 +268,32 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
       }
       // The first message's own guidance, as its own card would wait for it.
       await ctx.deps.reportItem?.(db, head)
+      const routedStep = await tryAdmitRoutedMailCard(
+        ctx,
+        db,
+        mailboxHandle,
+        target,
+        head,
+        senderSnapshot,
+        admit
+      )
+      if (routedStep !== null) {
+        at += 1
+        if (routedStep === 'park') {
+          return routedStep
+        }
+        continue
+      }
       // Only into a chat this card would start a turn in; a working chat never waits to fold.
       let fold = first && !solo(head) && at + 1 < batch.length && (await idle().catch(() => false))
       if (fold && isFyi(head)) {
         // Behind an FYI, wait for the guidance of what may fold: up to the first message that needs
         // action, and never past one that goes as its own card.
-        const solos = batch.findIndex((message, index) => index > at && solo(message))
+        const solos = batch.findIndex(
+          (message, index) =>
+            index > at &&
+            (solo(message) || (ctx.deps.mayRouteTarget?.(db, message, target.sessionId) ?? false))
+        )
         const action = batch.findIndex((message, index) => index > at && !isFyi(message))
         const through = Math.min(
           solos === -1 ? batch.length : solos,
@@ -280,6 +309,7 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
         fold &&
         end < batch.length &&
         !solo(batch[end]!) &&
+        !(ctx.deps.mayRouteTarget?.(db, batch[end]!, target.sessionId) ?? false) &&
         offered(batch[end]!) === offered(head) &&
         ready(batch[end]!.id)
       ) {
@@ -305,42 +335,4 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
   return 'next'
 }
 
-/** Earlier cards made again, each as one card, oldest first by their messages' sequence. */
-export async function resendStructuredMailCards<TWaiter extends OrchestrationMessageWaiter>(
-  base: StructuredMailCardAdmission<TWaiter>,
-  db: OrchestrationDb,
-  mailboxHandle: string,
-  target: StructuredPointerTarget,
-  resend: readonly mailCustody.StructuredMailResend[],
-  senderSnapshot: SenderSnapshotResolver
-): Promise<StructuredMailAdmitStep> {
-  const ctx = withItemReads(base)
-  const mine = resend.filter((again) => again.row.session_id === target.sessionId)
-  // Only the sequences, to order the cards; each card reads its own messages when it is made.
-  const sequences = new Map<string, number>()
-  for (let at = 0; at < mine.length; at += 256) {
-    const ids = mine.slice(at, at + 256).map(({ row }) => row.message_id)
-    for (const row of db.db
-      .prepare(`SELECT id, sequence FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`)
-      .all(...ids)) {
-      sequences.set(String(row.id), Number(row.sequence))
-    }
-  }
-  const cards = new Map<string, { first: number; rows: mailCustody.StructuredMailResend[] }>()
-  for (const again of mine) {
-    const sequence = sequences.get(again.row.message_id) ?? Number.MAX_SAFE_INTEGER
-    const card = cards.get(again.row.operation_id) ?? { first: sequence, rows: [] }
-    card.first = Math.min(card.first, sequence)
-    card.rows.push(again)
-    cards.set(again.row.operation_id, card)
-  }
-  for (const card of [...cards.values()].toSorted((a, b) => a.first - b.first)) {
-    if (
-      (await admitStructuredMailCard(ctx, db, mailboxHandle, target, card.rows, senderSnapshot)) ===
-      'park'
-    ) {
-      return 'park'
-    }
-  }
-  return 'next'
-}
+export { resendStructuredMailCards } from './structured-mail-card-resend'

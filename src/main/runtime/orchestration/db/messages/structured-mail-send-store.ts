@@ -11,19 +11,38 @@ export type StructuredMailSendRow = {
   session_id: string
   operation_id: string
   minted_at_ms: number
+  /** Mailbox owner session id that delegated this send to a routed item-turn session; absent for direct sends. */
+  delegated_from_session_id?: string | null
 }
 
-const SEND_COLUMNS = 'mailbox_handle, message_id, session_id, operation_id, minted_at_ms'
+const SEND_COLUMNS =
+  'mailbox_handle, message_id, session_id, operation_id, minted_at_ms, delegated_from_session_id'
 
 /** A saved send, read column by column: a row whose values don't fit is not one this build wrote. */
 function readStructuredMailSendRow(row: SqliteRow): StructuredMailSendRow | undefined {
-  const { mailbox_handle, message_id, session_id, operation_id, minted_at_ms } = row
+  const {
+    mailbox_handle,
+    message_id,
+    session_id,
+    operation_id,
+    minted_at_ms,
+    delegated_from_session_id
+  } = row
   return typeof mailbox_handle === 'string' &&
     typeof message_id === 'string' &&
     typeof session_id === 'string' &&
     typeof operation_id === 'string' &&
     typeof minted_at_ms === 'number'
-    ? { mailbox_handle, message_id, session_id, operation_id, minted_at_ms }
+    ? {
+        mailbox_handle,
+        message_id,
+        session_id,
+        operation_id,
+        minted_at_ms,
+        ...(typeof delegated_from_session_id === 'string'
+          ? { delegated_from_session_id }
+          : { delegated_from_session_id: null })
+      }
     : undefined
 }
 
@@ -131,8 +150,8 @@ export function reserveStructuredMailSend(
         ? this.db
             .prepare(
               `INSERT INTO structured_mail_sends
-                 (mailbox_handle, message_id, session_id, operation_id, minted_at_ms)
-               VALUES (?, ?, ?, ?, ?)
+                 (mailbox_handle, message_id, session_id, operation_id, minted_at_ms, delegated_from_session_id)
+               VALUES (?, ?, ?, ?, ?, ?)
                ON CONFLICT(mailbox_handle, message_id) DO NOTHING`
             )
             .run(
@@ -140,18 +159,20 @@ export function reserveStructuredMailSend(
               row.message_id,
               row.session_id,
               row.operation_id,
-              row.minted_at_ms
+              row.minted_at_ms,
+              row.delegated_from_session_id ?? null
             ).changes === 1
         : this.db
             .prepare(
               `UPDATE structured_mail_sends
-                  SET session_id = ?, operation_id = ?, minted_at_ms = ?
+                  SET session_id = ?, operation_id = ?, minted_at_ms = ?, delegated_from_session_id = ?
                 WHERE mailbox_handle = ? AND message_id = ? AND operation_id = ?`
             )
             .run(
               row.session_id,
               row.operation_id,
               row.minted_at_ms,
+              row.delegated_from_session_id ?? null,
               row.mailbox_handle,
               row.message_id,
               replacing

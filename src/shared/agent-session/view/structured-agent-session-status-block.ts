@@ -11,6 +11,7 @@ import { automationResultNoteOf } from '../../bots/bot-automation-result-note'
 import { botMemoryUpdatedNoteOf } from '../../bots/bot-memory-updated-note'
 import { botContextNoteOf } from '../../bots/bot-context-note'
 import { tidyUpNoteOf } from '../../bots/bot-tidy-up'
+import { itemTurnReplyNoteOf } from '../../bots/bot-item-turn-note'
 import { connectorOfferOf } from '../../bots/bot-connector-offer'
 import { botCreateOfferOf } from '../../bots/bot-proposal'
 import { botImportDoneOf, botImportPlanOf } from '../../bots/bot-import-cards'
@@ -35,6 +36,7 @@ export function structuredAgentSessionStatusBlock(
   const botContext = botContextNoteOf(body)
   const botMemoryUpdated = botMemoryUpdatedNoteOf(body)
   const tidyUp = tidyUpNoteOf(body)
+  const itemTurnReply = itemTurnReplyNoteOf(body)
   const connectorOffer = connectorOfferOf(body)
   const botCreateOffer = botCreateOfferOf(body)
   const botImportPlan = botImportPlanOf(body)
@@ -64,6 +66,7 @@ export function structuredAgentSessionStatusBlock(
     ...(botContext ? { botContext } : {}),
     ...(botMemoryUpdated ? { botMemoryUpdated } : {}),
     ...(tidyUp ? { tidyUp } : {}),
+    ...(itemTurnReply ? { itemTurnReply } : {}),
     ...(connectorOffer ? { connectorOffer } : {}),
     ...(botCreateOffer ? { botCreateOffer } : {}),
     ...(botImportPlan ? { botImportPlan } : {}),

@@ -68,7 +68,18 @@ export function structuredMailOwed(input: {
     }
     const target = input.resolve(mailboxHandle)
     if (target) {
-      return target.sessionId === input.sessionId ? 'owed' : 'stale'
+      if (target.sessionId === input.sessionId) {
+        return 'owed'
+      }
+      // A routed item-turn session is authorized only for rows delegated to it by the current owner.
+      return input.messageIds.every((id) => {
+        const row = db.getStructuredMailSend(mailboxHandle, id)
+        return (
+          row?.session_id === input.sessionId && row.delegated_from_session_id === target.sessionId
+        )
+      })
+        ? 'owed'
+        : 'stale'
     }
     // A terminal, a released worker or another host holds it; a restart still restoring it holds it here.
     return input.unresolved(mailboxHandle) === 'elsewhere' ? 'stale' : 'unavailable'

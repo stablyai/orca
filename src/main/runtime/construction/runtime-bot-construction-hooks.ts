@@ -4,8 +4,11 @@ import type { createStructuredMailboxPointerHost } from '../orchestration/mailbo
 import type {
   StructuredMailFollowUp,
   StructuredMailItemOwner,
-  StructuredMailReportItem
+  StructuredMailReportItem,
+  StructuredMailTargetRouter
 } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
+import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
+import type { MessageRow } from '../orchestration/db/orchestration-records'
 import { RuntimeConstructionServices } from './runtime-construction-services'
 
 /** Bot hooks the construction classes call; later runtime classes implement them. */
@@ -23,6 +26,25 @@ export abstract class RuntimeBotConstructionHooks extends RuntimeConstructionSer
 
   // The owning bot of Orca-authored item mail, read synchronously from persisted payload metadata.
   protected structuredMailItemOwner?: StructuredMailItemOwner
+
+  // Routes eligible item mail and item-origin worker reports into item-scoped work sessions.
+  protected structuredMailRouteTarget?: StructuredMailTargetRouter
+  protected structuredMailMayRouteTarget?: (
+    db: OrchestrationDb,
+    message: MessageRow,
+    targetSessionId: string
+  ) => boolean
+  protected onStructuredSessionForgotten?: (sessionId: string) => void
+
+  protected structuredMailRoutingDeps() {
+    return {
+      routeTarget: (i: Parameters<StructuredMailTargetRouter>[0]) =>
+        this.structuredMailRouteTarget?.(i) ?? Promise.resolve(null),
+      mayRouteTarget: (db: OrchestrationDb, m: MessageRow, s: string) =>
+        this.structuredMailMayRouteTarget?.(db, m, s) ?? false,
+      onSessionForgotten: (s: string) => this.onStructuredSessionForgotten?.(s)
+    }
+  }
 
   // The chat's bound conversation and whether its answer to this mail lands there; null if unbound.
   protected chatConversationPlace?(

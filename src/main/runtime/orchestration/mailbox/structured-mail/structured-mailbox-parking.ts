@@ -7,9 +7,9 @@ export type ParkedMailbox = {
 }
 
 export class StructuredMailboxParking {
-  /** Retain the parked session id: transient resolution failure must not erase unrelated workers' retry edges. */
+  /** Retain the parked session ids: transient resolution failure must not erase unrelated workers' retry edges. */
   private readonly parked = new Map<string, Map<string, ParkedMailbox>>()
-  private readonly sessionOf = new Map<string, string>()
+  private readonly sessionsOf = new Map<string, Set<string>>()
   /** Sessions with parked mail hear their own journal, coordinators included, not only status edges. */
   private readonly watches = new Map<string, () => void>()
 
@@ -22,13 +22,67 @@ export class StructuredMailboxParking {
   ) {}
 
   park(mailboxHandle: string, sessionId: string, reservedTypes?: ReadonlySet<string>): void {
-    if (this.sessionOf.get(mailboxHandle) !== sessionId) {
-      this.unpark(mailboxHandle)
+    this.reconcile(mailboxHandle, [sessionId], reservedTypes)
+  }
+
+  /** Reconcile watches for `targetSessionId` plus any delegated sessions holding cards from this mailbox. */
+  parkMailbox(
+    db: { getStructuredMailSends: (handle: string) => readonly { session_id: string }[] },
+    mailboxHandle: string,
+    targetSessionId: string,
+    reservedTypes?: ReadonlySet<string>
+  ): void {
+    const sessions = new Set<string>([targetSessionId])
+    for (const row of db.getStructuredMailSends(mailboxHandle)) {
+      sessions.add(row.session_id)
     }
+    this.reconcile(mailboxHandle, sessions, reservedTypes)
+  }
+
+  /** Reconcile the exact set of sessions watched for `mailboxHandle` without recreating unchanged watches. */
+  reconcile(
+    mailboxHandle: string,
+    sessionIds: Iterable<string>,
+    reservedTypes?: ReadonlySet<string>
+  ): void {
+    const desired = new Set(sessionIds)
+    const existing = this.sessionsOf.get(mailboxHandle)
+    if (existing) {
+      for (const prev of existing) {
+        if (!desired.has(prev)) {
+          existing.delete(prev)
+          const own = this.parked.get(prev)
+          own?.delete(mailboxHandle)
+          if (!own?.size) {
+            this.forget(prev)
+          }
+        }
+      }
+      if (existing.size === 0) {
+        this.sessionsOf.delete(mailboxHandle)
+      }
+    }
+    for (const sessionId of desired) {
+      this.parkAdditional(mailboxHandle, sessionId, reservedTypes)
+    }
+  }
+
+  /** Watch an additional session (such as a routed item-turn session) for this mailbox without
+   *  dropping watches on other sessions still holding cards from the same mailbox. */
+  parkAdditional(
+    mailboxHandle: string,
+    sessionId: string,
+    reservedTypes?: ReadonlySet<string>
+  ): void {
     const own = this.parked.get(sessionId) ?? new Map<string, ParkedMailbox>()
     own.set(mailboxHandle, { sessionId, reservedTypes })
     this.parked.set(sessionId, own)
-    this.sessionOf.set(mailboxHandle, sessionId)
+    let sessions = this.sessionsOf.get(mailboxHandle)
+    if (!sessions) {
+      sessions = new Set()
+      this.sessionsOf.set(mailboxHandle, sessions)
+    }
+    sessions.add(sessionId)
     if (!this.watches.has(sessionId)) {
       this.watches.set(
         sessionId,
@@ -39,15 +93,17 @@ export class StructuredMailboxParking {
 
   /** A session's watch ends with its last parked mailbox, retargeted ones included. */
   unpark(mailboxHandle: string): void {
-    const sessionId = this.sessionOf.get(mailboxHandle)
-    if (sessionId === undefined) {
+    const sessions = this.sessionsOf.get(mailboxHandle)
+    if (!sessions) {
       return
     }
-    this.sessionOf.delete(mailboxHandle)
-    const own = this.parked.get(sessionId)
-    own?.delete(mailboxHandle)
-    if (!own?.size) {
-      this.forget(sessionId)
+    this.sessionsOf.delete(mailboxHandle)
+    for (const sessionId of sessions) {
+      const own = this.parked.get(sessionId)
+      own?.delete(mailboxHandle)
+      if (!own?.size) {
+        this.forget(sessionId)
+      }
     }
   }
 
@@ -57,7 +113,11 @@ export class StructuredMailboxParking {
 
   forget(sessionId: string): void {
     for (const mailboxHandle of this.parked.get(sessionId)?.keys() ?? []) {
-      this.sessionOf.delete(mailboxHandle)
+      const sessions = this.sessionsOf.get(mailboxHandle)
+      sessions?.delete(sessionId)
+      if (sessions && sessions.size === 0) {
+        this.sessionsOf.delete(mailboxHandle)
+      }
     }
     this.parked.delete(sessionId)
     this.watches.get(sessionId)?.()

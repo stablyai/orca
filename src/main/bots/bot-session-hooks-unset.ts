@@ -9,5 +9,8 @@ export const UNSET_BOT_SESSION_HOOKS: BotSessionHooks = {
   recentChats: async () => null,
   unansweredQuestionNote: async () => null,
   chatsOf: async () => [],
-  sendItemMail: async () => false
+  sendItemMail: async () => false,
+  routeItemTurn: async () => null,
+  mayRouteItemTurn: () => false,
+  forgetItemTurnSession: () => {}
 }
