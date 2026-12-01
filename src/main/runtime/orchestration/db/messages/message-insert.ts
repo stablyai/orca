@@ -118,7 +118,9 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
     workerDockDelegationWake(this).queue(delegated, id)
   }
   // Mail filed in a peer Run is queued home by trigger in this statement.
-  notifyPeerMailQueued(this.db)
+  if (msg.deliveryContract !== 'audit_only') {
+    notifyPeerMailQueued(this.db)
+  }
   return exposeMessageTimestamps(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
     this.db

@@ -67,13 +67,17 @@ function lastReportWasUsageLimit(
 ): boolean {
   const row = db.db
     .prepare(
-      `SELECT id, sequence,
+      `SELECT id, sequence, delivery_contract,
          CASE WHEN json_valid(payload) THEN json_extract(payload, '$.failureKind') END AS kind,
          CASE WHEN json_valid(payload) THEN json_extract(payload, '$.dispatchId') END AS dispatch
          FROM messages WHERE to_handle = ? AND from_handle = ? ORDER BY sequence DESC LIMIT 1`
     )
     .get(dispatchReportMailbox(db, dispatch), from)
-  if (row?.kind !== 'usageLimitReached' || row.dispatch !== dispatch.id) {
+  if (
+    row?.kind !== 'usageLimitReached' ||
+    row.dispatch !== dispatch.id ||
+    row.delivery_contract === 'audit_only'
+  ) {
     return false
   }
   const cutoff = escalationSequence(db, dispatch.id, row)
@@ -82,7 +86,10 @@ function lastReportWasUsageLimit(
   }
   const sentSince = db.db
     .prepare(
-      'SELECT 1 FROM messages WHERE to_handle = ? AND sequence > ? AND from_handle != ? LIMIT 1'
+      `SELECT 1 FROM messages
+        WHERE to_handle = ? AND sequence > ? AND from_handle != ?
+          AND delivery_contract <> 'audit_only'
+        LIMIT 1`
     )
     // A background task's wake is no new work.
     .get(`dispatch:${dispatch.id}`, cutoff, BACKGROUND_WAKE_SENDER)
@@ -95,8 +102,9 @@ function escalationSequence(
   dispatchId: string,
   latest: { id?: unknown; sequence?: unknown }
 ): number | undefined {
-  const row = typeof latest.id === 'string' ? db.getMessageById(latest.id) : null
-  if (parsePayload(row?.payload ?? null)?.stalledSince === undefined) {
+  const row = typeof latest.id === 'string' ? db.getMessageById(latest.id) : undefined
+  const payload = parsePayload(row?.payload ?? null)
+  if (payload?.stalledSince === undefined) {
     return typeof latest.sequence === 'number' ? latest.sequence : undefined
   }
   const generation = readWorkerPresence(db, dispatchId)?.reportedGeneration
@@ -151,19 +159,21 @@ export async function escalateChatWorkerError(
       ) {
         continue
       }
+      const quiet =
+        limit?.continues &&
+        limit.continuesAt === undefined &&
+        lastReportWasUsageLimit(db, current, from)
       observeWorker(
         db,
-        { kind: 'local', dispatch },
+        { kind: 'local', dispatch: current },
         {
           presence: 'at-rest',
           fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
           legacyStopKey: `request:${request.kind}:${request.id}`,
           legacyReportId: escalationId(dispatch.id, request),
-          // The limit was the worker's last news and Orca still continues it: no news. Safe for any
-          // turn because coordinator mail waits behind a usage-limited turn (readFailedTurnHold).
-          ...(limit?.continues && lastReportWasUsageLimit(db, dispatch, from)
-            ? { unreported: true as const }
-            : {}),
+          // A concrete schedule gets a passive receipt with its own deadline. Otherwise an already
+          // delivered limit covers a repeat as long as the coordinator sent nothing new.
+          ...(quiet ? { unreported: true as const } : {}),
           rest: {
             from,
             reason: 'errored',

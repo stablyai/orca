@@ -33,6 +33,16 @@ export class UsageLimitColdCuts {
     return this.cuts.has(id)
   }
 
+  /** Only loaded chats have a published schedule to refresh. */
+  async publishLoaded(publish: (id: string) => void): Promise<void> {
+    for (const id of this.deps.sessions.keys()) {
+      const cut = await this.readForSweep(id)
+      if (cut && cut !== 'unreadable') {
+        publish(id)
+      }
+    }
+  }
+
   /** The cut as the journal stands now, with a switch standing in for an unknown reset. */
   async read(id: string, cold = false): Promise<HostUsageLimitCut | null> {
     const cut = await this.readJournal(id, cold)

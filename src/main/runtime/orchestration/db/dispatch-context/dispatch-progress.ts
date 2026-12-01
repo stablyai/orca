@@ -5,7 +5,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 /** Update progress_note/progress_updated_at on an active dispatch inside an existing transaction. */
 export function updateDispatchProgressNoteInTransaction(
   db: OrchestrationDb,
-  params: { dispatchId: string; note: string; at?: string }
+  params: { dispatchId: string; note: string; at?: string; starting?: true }
 ): boolean {
   const at = params.at ?? new Date().toISOString()
   const updated = db.withProgressOnlyWorkerStatusNotice(() =>
@@ -13,9 +13,9 @@ export function updateDispatchProgressNoteInTransaction(
       .prepare(
         `UPDATE dispatch_contexts
             SET progress_note = ?, progress_updated_at = ?
-          WHERE id = ? AND status = 'dispatched'`
+          WHERE id = ? AND (status = 'dispatched' OR (status = 'pending' AND ?))`
       )
-      .run(params.note, at, params.dispatchId)
+      .run(params.note, at, params.dispatchId, params.starting ? 1 : 0)
   )
   return updated.changes === 1
 }

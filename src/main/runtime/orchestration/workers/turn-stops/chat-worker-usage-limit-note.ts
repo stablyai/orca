@@ -16,7 +16,9 @@ export function recordUsageLimitNote(
   }
   const at = new Date(continuesAt).toISOString()
   const note = `Usage limit reached. Orca is scheduled to continue this worker at ${at}.`
-  if (!updateDispatchProgressNoteInTransaction(db, { dispatchId: dispatch.id, note })) {
+  if (
+    !updateDispatchProgressNoteInTransaction(db, { dispatchId: dispatch.id, note, starting: true })
+  ) {
     return false
   }
   // The stall reminder uses the same durable report ID as a waking usage-limit report.

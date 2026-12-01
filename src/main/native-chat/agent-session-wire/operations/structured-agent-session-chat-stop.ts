@@ -208,6 +208,13 @@ export function mutateWithChatStop<TValue>(
     if (!accepted.ok) {
       return accepted
     }
+    if (withdrawnCut) {
+      context.deps.onUsageLimitContinueEnded?.({
+        reason: 'cancelled',
+        sessionId,
+        turnItemId: withdrawnCut.turnItemId
+      })
+    }
     for (const abort of operations) {
       abort()
       reached = true

@@ -4,8 +4,12 @@ import type { sendStructuredAgentSessionTurn } from '../operations/structured-ag
 import type { UsageLimitCutReads } from './structured-agent-session-usage-limit-cold-cuts'
 
 export type UsageLimitContinueEnded =
-  | { reason: 'disabled' }
-  | { reason: 'cancelled' | 'failed' | 'unconfirmed'; sessionId: string; turnItemId: string }
+  | { reason: 'disabled'; continuingSessionId?: string }
+  | {
+      reason: 'cancelled' | 'failed' | 'unconfirmed' | 'continued' | 'disabled'
+      sessionId: string
+      turnItemId: string
+    }
 
 export type UsageLimitContinueDeps = UsageLimitCutReads & {
   host: Pick<

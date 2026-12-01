@@ -24,6 +24,19 @@ export const USAGE_LIMIT_STALL_STARTUP_DEFER_MS = 10 * 60_000
  *  limit (USAGE_LIMIT_CONTINUE_CHAIN_LIMIT); the reminder at this cap is worded as the last. */
 export const MAX_PROMISES = 8
 
+/** The setting can end reported request rests, never the fleet of working Dispatches. */
+export function reportedRequestRestIds(db: OrchestrationDb): string[] {
+  return db.db
+    .prepare(
+      `SELECT p.dispatch_id FROM worker_presence p INDEXED BY worker_presence_request_rest
+         JOIN dispatch_contexts d ON d.id = p.dispatch_id
+        WHERE p.presence = 'resting' AND p.fence GLOB 'request:*' AND p.reported_generation IS NOT NULL
+          AND d.status IN ('pending', 'dispatched')`
+    )
+    .all()
+    .flatMap((row) => (typeof row.dispatch_id === 'string' ? [row.dispatch_id] : []))
+}
+
 /** The worker is still at rest on a failed request, and the rest its coordinator last heard of is
  *  Orca's promise to continue it. Mail to it waits behind the limit (readFailedTurnHold), so only the
  *  worker resuming, stopping or settling ends this. Every read is by id. */

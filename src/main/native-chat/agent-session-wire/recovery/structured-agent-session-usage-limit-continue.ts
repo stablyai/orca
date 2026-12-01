@@ -1,4 +1,7 @@
-import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+import type {
+  UsageLimitContinueDeps,
+  UsageLimitContinueEnded
+} from './structured-agent-session-usage-limit-continue-deps'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import {
   switchFreeIdentity as attemptIdentity,
@@ -26,8 +29,6 @@ export const USAGE_LIMIT_CONTINUE_SENDS_PER_PASS = 2
 
 type Cut = HostUsageLimitCut & { resetsAt: number; turnEndedAt: number }
 
-export { readSavedUsageLimitCut } from './structured-agent-session-usage-limit-chain'
-
 /** Scheduling is derived from the current cut; only a person's cancellation survives restart. */
 export class StructuredAgentSessionUsageLimitContinue {
   private timer: ReturnType<typeof setInterval> | undefined
@@ -36,6 +37,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   private running = false
   private tickAgain = false
   private disposed = false
+  private sendingSessionId?: string
   private readonly attempts = new Map<string, Attempt>()
   private readonly holds = new UsageLimitAccountHolds()
   private readonly cold: UsageLimitColdCuts
@@ -67,29 +69,25 @@ export class StructuredAgentSessionUsageLimitContinue {
       if (this.enabled() !== enabled) {
         enabled = !enabled
         if (!enabled) {
-          this.deps.host.onUsageLimitContinueEnded?.({ reason: 'disabled' })
+          this.report({ reason: 'disabled', continuingSessionId: this.sendingSessionId })
         }
         this.told.forEach((listener) => listener())
-        void this.publishScheduled().catch((error: unknown) =>
-          this.deps.host.logger.warn('publishing usage-limit schedules failed', {
-            scope: 'usage-limit-continue',
-            error
-          })
-        )
+        void this.cold
+          .publishLoaded(this.deps.publish)
+          .catch((error: unknown) => this.warn('publishing usage-limit schedules failed', error))
       }
     })
   }
 
   private enabled = (): boolean => this.deps.host.usageLimitAutoContinue?.isEnabled() === true
 
-  /** Only a loaded chat with a cut has a schedule whose state can change; an unknown reset gains
-   *  or loses one as the chat's account moves. */
-  private async publishScheduled(): Promise<void> {
-    for (const id of this.deps.sessions.keys()) {
-      const cut = await this.cold.readForSweep(id)
-      if (cut !== 'unreadable' && cut !== null) {
-        this.deps.publish(id)
-      }
+  private warn(message: string, error: unknown, sessionId?: string): void {
+    this.deps.host.logger.warn(message, { scope: 'usage-limit-continue', error, sessionId })
+  }
+
+  private report(outcome: UsageLimitContinueEnded): void {
+    if (!this.disposed) {
+      this.deps.host.onUsageLimitContinueEnded?.(outcome)
     }
   }
 
@@ -176,9 +174,7 @@ export class StructuredAgentSessionUsageLimitContinue {
         turnItemId: input.turnItemId,
         resetsAt: input.resetsAt
       })
-      if (!this.disposed) {
-        this.deps.host.onUsageLimitContinueEnded?.({ ...input, reason: 'cancelled' })
-      }
+      this.report({ ...input, reason: 'cancelled' })
       this.deps.publish(input.sessionId)
     })
 
@@ -232,18 +228,23 @@ export class StructuredAgentSessionUsageLimitContinue {
         }
       }
       // Publish after attribution so account or auth-method moves update loaded chats in the same tick.
-      await this.publishScheduled()
+      await this.cold.publishLoaded(this.deps.publish)
       due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
       // One at a time, since a cold send can start an agent process; the rest stay due for later
       // passes, so a reset that frees many chats does not start their agents all at once.
-      for (const next of due.slice(0, USAGE_LIMIT_CONTINUE_SENDS_PER_PASS)) {
-        await this.send(next.id, next.cut)
+      for (const { id, cut } of due.slice(0, USAGE_LIMIT_CONTINUE_SENDS_PER_PASS)) {
+        this.sendingSessionId = id
+        try {
+          await this.send(id, cut)
+        } finally {
+          this.sendingSessionId = undefined
+          if (!this.enabled()) {
+            this.report({ reason: 'disabled', sessionId: id, turnItemId: cut.turnItemId })
+          }
+        }
       }
     } catch (error) {
-      this.deps.host.logger.warn('usage-limit continue sweep failed', {
-        scope: 'usage-limit-continue',
-        error
-      })
+      this.warn('usage-limit continue sweep failed', error)
     } finally {
       this.running = false
       if (this.tickAgain && !this.disposed) {
@@ -314,6 +315,7 @@ export class StructuredAgentSessionUsageLimitContinue {
         }
       })
       if (result.ok) {
+        this.report({ reason: 'continued', sessionId: id, turnItemId: cut.turnItemId })
         return
       }
       if (result.refusal.details?.reason === 'continuationSuperseded') {
@@ -329,14 +331,10 @@ export class StructuredAgentSessionUsageLimitContinue {
       // An exception cannot prove the message was refused before acceptance; never send it twice.
       attempt.unconfirmed = !(error instanceof AgentSessionPreDispatchError)
       this.attempts.set(id, attempt)
-      this.deps.host.logger.warn('automatic continue could not be confirmed', {
-        scope: 'usage-limit-continue',
-        sessionId: id,
-        error
-      })
+      this.warn('automatic continue could not be confirmed', error, id)
     }
-    if (!this.disposed && (attempt.unconfirmed || attempt.count >= 5)) {
-      this.deps.host.onUsageLimitContinueEnded?.({
+    if (attempt.unconfirmed || attempt.count >= 5) {
+      this.report({
         sessionId: id,
         turnItemId: cut.turnItemId,
         reason: attempt.unconfirmed ? 'unconfirmed' : 'failed'

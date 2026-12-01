@@ -16,6 +16,8 @@ CREATE TABLE IF NOT EXISTS worker_presence (
 );
 CREATE INDEX IF NOT EXISTS worker_presence_undecided ON worker_presence(dispatch_id)
   WHERE report IS NOT NULL AND presence != 'working';
+CREATE INDEX IF NOT EXISTS worker_presence_request_rest ON worker_presence(dispatch_id)
+  WHERE presence = 'resting' AND fence GLOB 'request:*' AND reported_generation IS NOT NULL;
 `
 
 export type WorkerPresence = 'working' | 'resting' | 'prompt' | 'gone'
