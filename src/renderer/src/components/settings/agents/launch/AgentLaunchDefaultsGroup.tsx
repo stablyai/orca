@@ -1,6 +1,7 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { AGENT_DEFAULT_SECTION_ID, AGENT_PERMISSIONS_SECTION_ID } from '../agents-search'
+import { AGENT_PERMISSIONS_SECTION_ID } from '../agents-search'
+import { AGENT_DEFAULT_SECTION_ID } from './default-agent-search'
 
 export function AgentLaunchDefaultsGroup({
   description,

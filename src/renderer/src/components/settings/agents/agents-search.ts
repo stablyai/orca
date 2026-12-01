@@ -37,6 +37,7 @@ import {
   getCodexHistorySharingTitle
 } from './behavior/codex-history-sharing-copy'
 import { getDeleteAgentHistorySearchEntry } from './behavior/delete-agent-history-search'
+import { getDefaultAgentSearchEntry } from './launch/default-agent-search'
 import { translate } from '@/i18n/i18n'
 import {
   searchKeywords,
@@ -106,7 +107,6 @@ export const AGENTS_INSTALLED_SECTION_ID = 'agents-installed'
 
 /** The top Chat or Terminal tiles that set this computer's default. */
 export const AGENT_DEFAULT_SURFACE_SECTION_ID = 'agents-default-surface'
-export const AGENT_DEFAULT_SECTION_ID = 'agents-default-agent'
 export const AGENT_PERMISSIONS_SECTION_ID = 'agents-permissions'
 const AGENT_WORKSPACE_TRUST_SEARCH_ENTRY_ID = 'agent-workspace-trust'
 const AGENT_RUNTIME_SEARCH_ENTRY_ID = 'agent-runtime'
@@ -225,20 +225,7 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     description: getAgentAwakeDescription(),
     keywords: getAgentAwakeSearchKeywords()
   },
-  {
-    targetSectionId: AGENT_DEFAULT_SECTION_ID,
-    title: translate('settings.agents.defaultAgentTitle', 'Default agent'),
-    description: translate(
-      'settings.agents.hostDefaults',
-      'Defaults for new agents on the selected host.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.agents.search.d8f3a8b8a0', 'default'),
-      ...translateSearchKeyword('auto.components.settings.agents.search.96ba2373b6', 'agent'),
-      ...translateSearchKeyword('settings.agents.defaultAgentAuto', 'Auto'),
-      ...translateSearchKeyword('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')
-    ]
-  },
+  getDefaultAgentSearchEntry(),
   {
     targetSectionId: AGENT_PERMISSIONS_SECTION_ID,
     title: translate('auto.components.settings.agents.search.788559d398', 'Agent permissions'),
