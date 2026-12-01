@@ -1,13 +1,7 @@
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
-import {
-  type RuntimeEnvironmentSetupFailure,
-  runtimeEnvironmentSetupFailure
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environment-subscription-setup'
-import { assertCrewSourceCurrent } from '../subscriptions/runtime-environment-subscription-setup'
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { desktopRuntimeClientCapabilities } from '../connections/runtime-environment-shared-control-policy'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
   resolveManagedRuntimeEnvironment,
   type ManagedRuntimeCallPreparation
@@ -27,6 +21,12 @@ import {
 } from './runtime-environment-support-routing'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
+// A browser pane on a host's page or dev server is use the host's idle probes cannot see.
+const HOLDING_STREAMS: ReadonlySet<string> = new Set([
+  'browser.screencast',
+  'network.browserTunnel',
+  'browser.clientHost.attach'
+])
 
 export async function subscribeRuntimeEnvironment(
   userDataPath: string,
@@ -46,11 +46,7 @@ export async function subscribeRuntimeEnvironment(
   },
   isCurrent: () => boolean = () => true,
   signal?: AbortSignal,
-  preparation?: ManagedRuntimeCallPreparation,
-  crewAttempt?: {
-    assertCurrent: () => Promise<void>
-    observeFailure: (failure: RuntimeEnvironmentSetupFailure) => void
-  }
+  preparation?: ManagedRuntimeCallPreparation
 ): Promise<RemoteRuntimeTransportSubscription> {
   let completeTimed = (): void => {}
   const callbacks = {
@@ -69,15 +65,14 @@ export async function subscribeRuntimeEnvironment(
       rawCallbacks.onClose()
     }
   }
-  await crewAttempt?.assertCurrent()
-  const environment = crewAttempt
-    ? await resolveEnvironment(userDataPath, selector)
-    : await resolveManagedRuntimeEnvironment(userDataPath, selector, preparation, method, signal)
-  await crewAttempt?.assertCurrent()
+  const environment = await resolveManagedRuntimeEnvironment(
+    userDataPath,
+    selector,
+    preparation,
+    method,
+    signal
+  )
   throwIfSignalAborted(signal)
-  if (crewAttempt) {
-    assertCrewSourceCurrent(environment)
-  }
   const pairedConnection = getPreferredPairedRuntimeConnection(environment)
   const effectiveTimeoutMs = timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS
   let markedUsed = false
@@ -90,16 +85,6 @@ export async function subscribeRuntimeEnvironment(
   }
   const callbacksWithMarkUsed = {
     onResponse: (response: Rpc.RuntimeRpcResponse<unknown>) => {
-      if (
-        crewAttempt &&
-        response._meta?.runtimeId != null &&
-        response._meta.runtimeId !== environment.runtimeId
-      ) {
-        throw new RemoteRuntimeClientError(
-          'runtime_environment_changed',
-          'Runtime environment identity changed; refresh and try again'
-        )
-      }
       if (response.ok === true) {
         markUsedOnce(response._meta.runtimeId)
       }
@@ -133,26 +118,22 @@ export async function subscribeRuntimeEnvironment(
           signal
         })
       }
-      const subscription = await subscribeRemoteRuntimeTransport(
+      return await subscribeRemoteRuntimeTransport(
         pairedConnection,
         method,
         params,
         effectiveTimeoutMs,
         callbacksWithMarkUsed,
-        { clientCapabilities: ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES, signal }
-      )
-      if (crewAttempt) {
-        try {
-          throwIfSignalAborted(signal)
-          await crewAttempt.assertCurrent()
-          throwIfSignalAborted(signal)
-          assertCrewSourceCurrent(environment)
-        } catch (error) {
-          subscription.close()
-          throw error
+        {
+          // Passive like the control socket, except browser streams: no idle probe sees a page.
+          clientCapabilities:
+            HOLDING_STREAMS.has(method) && !preparation?.background
+              ? ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+              : desktopRuntimeClientCapabilities(environment.id),
+          idlePassive: preparation?.background,
+          signal
         }
-      }
-      return subscription
+      )
     } catch (error) {
       if (error instanceof Error && error.name !== 'AbortError') {
         error.message = withRuntimeUnreachableHint(
@@ -161,7 +142,6 @@ export async function subscribeRuntimeEnvironment(
           pairedConnection.endpoint
         )
       }
-      crewAttempt?.observeFailure(runtimeEnvironmentSetupFailure(error, 'subscription'))
       throw error
     }
   }

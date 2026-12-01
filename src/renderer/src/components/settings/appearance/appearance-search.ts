@@ -1,7 +1,8 @@
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { getTerminalAppearanceSearchEntries } from '../terminal/terminal-search'
-import { getSidebarEntries } from './appearance-sidebar-search'
+import { getSidebarEntries, getWorkspaceCardLayoutEntry } from './appearance-sidebar-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
@@ -107,7 +108,7 @@ export const getLanguageEntries = createLocalizedCatalog((): SettingsSearchEntry
   }
 ])
 
-export const getZoomEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
+const getZoomEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.37e6b58b0e', 'UI zoom'),
     description: translate(
@@ -121,6 +122,8 @@ export const getZoomEntries = createLocalizedCatalog((): SettingsSearchEntry[] =
     ]
   }
 ])
+
+export const getZoomEntries = () => (isWebClientLocation() ? [] : getZoomEntryCatalog())
 
 export const getTypographyEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
@@ -286,6 +289,7 @@ type AppearancePaneSearchOptions = {
   showSystemTray?: boolean
   showMenuBarIcon?: boolean
   showTilingWindowMode?: boolean
+  showWorkspaceCardLayout?: boolean
 }
 
 export function getAppearancePaneSearchEntries(
@@ -305,6 +309,7 @@ export function getAppearancePaneSearchEntries(
     ...getReduceVisualEffectsEntries(),
     ...getStatusBarEntries(),
     ...getSidebarEntries(),
+    ...(options.showWorkspaceCardLayout ? [getWorkspaceCardLayoutEntry()] : []),
     ...getAppIconEntries(),
     ...getSystemTrayEntries(options),
     ...getMenuBarIconEntries(options)

@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -19,18 +20,30 @@ export function botPlaceClient(paired: RpcClient, place: BotHomePlace): RpcClien
     : scopeRpcClientToExecutionHost(paired, place.executionHost)
 }
 
-/** Opens a bot's Home on its paired computer's screen; the host starts its Home Chat first, which
- *  never fails the open. `homeDraft` lands in that chat's composer. */
-export function useOpenBotHome(): (place: BotHomePlace, bot: HostBot, homeDraft?: string) => void {
+/** Opens a bot's Home on its paired computer's screen, on its Home Chat whatever tab was last
+ *  shown; the host starts that chat first, which never fails the open. `homeDraft` lands in that
+ *  chat's composer. `current` false by the time the host answers drops the open. `standalone`
+ *  opens it in place of that computer's list, for Home, whose bot lists span computers. */
+export function useOpenBotHome({ standalone = false } = {}): (
+  place: BotHomePlace,
+  bot: HostBot,
+  options?: { homeDraft?: string; current?: () => boolean }
+) => void {
   const openMobileSession = useOpenMobileSession()
   const clients = useRpcClientContext()
   return useCallback(
-    (place, bot, homeDraft) => {
-      const openHome = () =>
+    (
+      place: BotHomePlace,
+      bot: HostBot,
+      { homeDraft, current }: { homeDraft?: string; current?: () => boolean } = {}
+    ) => {
+      const openHome = (homeChatId?: string | null) =>
         openMobileSession({
           hostId: place.pairedHostId,
           worktreeId: botHomeWorktreeId(bot),
           name: bot.name,
+          ...(homeChatId ? { paneKey: chatPaneKey(homeChatId) } : {}),
+          standalone,
           ...(homeDraft ? { homeDraft } : {}),
           ...(place.executionHost === LOCAL_EXECUTION_HOST_ID
             ? {}
@@ -43,8 +56,12 @@ export function useOpenBotHome(): (place: BotHomePlace, bot: HostBot, homeDraft?
         openHome()
         return
       }
-      void ensureBotHomeChat(botPlaceClient(client, place), bot.id).then(openHome)
+      void ensureBotHomeChat(botPlaceClient(client, place), bot.id).then(({ sessionId }) => {
+        if (current?.() !== false) {
+          openHome(sessionId)
+        }
+      })
     },
-    [clients, openMobileSession]
+    [clients, openMobileSession, standalone]
   )
 }

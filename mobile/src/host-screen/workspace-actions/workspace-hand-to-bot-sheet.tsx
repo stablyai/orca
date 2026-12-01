@@ -8,9 +8,9 @@ import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGro
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
@@ -59,7 +59,8 @@ export function WorkspaceHandToBotSheet({
   onHandedOver: (bot: ListedBot, sessionId: string) => void
   onClose: () => void
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const made = seed?.made?.bot
   const [goal, setGoal] = useState(seed?.goal ?? '')
@@ -124,7 +125,6 @@ export function WorkspaceHandToBotSheet({
                 <Plus size={16} color={colors.textSecondary} />
               </View>
             }
-            navigates
             disabled={busy}
             onPress={() => onNewBot(goal)}
           />
@@ -188,7 +188,7 @@ export function WorkspaceHandToBotSheet({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   bots: { maxHeight: 300 },
   newTile: {
     width: 28,

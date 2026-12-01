@@ -1,18 +1,19 @@
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { getNewWorktreeCardStyleSearchEntry } from './new-worktree-card-style-search-entry'
 import { getAppRailSearchEntry } from '../../app-rail/app-rail-search-entry'
+import { getActivityCenterSearchEntry } from '../../activity/settings/activity-center-search-entry'
 import { getEphemeralVmsSearchEntry } from '../virtual-machines/recipes/ephemeral-vms-search'
 import { getWslHostsExperimentalSearchEntry } from '../wsl/hosts/wsl-hosts-experimental-search'
-import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
-/** Only a macOS or Linux desktop's own chats read the switch: Windows keeps one server per chat,
- *  and a web client's chats run on a host the switch never reaches. */
+/** Only a desktop's own chats read the switch: a web client's chats run on a host the switch
+ *  never reaches. */
 export function sharedCodexServersSettingAvailable(): boolean {
-  return !isWebClientLocation() && !isWindowsUserAgent()
+  return !isWebClientLocation()
 }
 
 export const getExperimentalSearchEntry = createLocalizedCatalog(
@@ -217,18 +218,52 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
       },
       newWorktreeCardStyle: getNewWorktreeCardStyleSearchEntry(),
       appRail: getAppRailSearchEntry(),
+      activityCenter: getActivityCenterSearchEntry(),
       ephemeralVms: getEphemeralVmsSearchEntry()
     }) satisfies Record<string, SettingsSearchEntry>
 )
 
-export const getExperimentalPaneSearchEntries = createLocalizedCatalog(
-  (): SettingsSearchEntry[] => [
-    ...Object.entries(getExperimentalSearchEntry()).flatMap(([key, entry]) =>
-      key === 'sharedCodexServers' && !sharedCodexServersSettingAvailable() ? [] : [entry]
+/** Experiments new users no longer see. Their rows and search entries stay only for people who
+ *  already turned them on, so nobody loses a feature they use. */
+export type OptInOnlyExperimentKey = 'agentDashboard' | 'terminalAttention'
+
+export type OptInOnlyExperimentVisibility = Record<OptInOnlyExperimentKey, boolean>
+
+export function getOptInOnlyExperimentVisibility(
+  settings:
+    | Partial<
+        Pick<GlobalSettings, 'experimentalAgentDashboardPopout' | 'experimentalTerminalAttention'>
+      >
+    | null
+    | undefined
+): OptInOnlyExperimentVisibility {
+  return {
+    agentDashboard: settings?.experimentalAgentDashboardPopout === true,
+    terminalAttention: settings?.experimentalTerminalAttention === true
+  }
+}
+
+function isOptInOnlyExperimentKey(key: string): key is OptInOnlyExperimentKey {
+  return key === 'agentDashboard' || key === 'terminalAttention'
+}
+
+const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
+  (): [string, SettingsSearchEntry][] =>
+    Object.entries(getExperimentalSearchEntry()).filter(
+      ([key]) => key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()
+    )
+)
+
+export function getExperimentalPaneSearchEntries(
+  optInOnlyVisibility: OptInOnlyExperimentVisibility
+): SettingsSearchEntry[] {
+  return [
+    ...getAvailableExperimentalSearchEntries().flatMap(([key, entry]) =>
+      isOptInOnlyExperimentKey(key) && !optInOnlyVisibility[key] ? [] : [entry]
     ),
     // Index WSL toggles only on Windows desktops that expose them.
     ...(typeof window !== 'undefined' && window.api?.runtimeEnvironments?.wslHosts
       ? [getWslHostsExperimentalSearchEntry()]
       : [])
   ]
-)
+}

@@ -20,6 +20,8 @@ import {
   createStructuredAgentSessionOwnerProbe,
   createStructuredAgentSessionOwnerProbes
 } from '../ownership/structured-agent-session-owner-probe'
+import { installProviderRelayDurability } from '../../../provider-relay/app-provider-relays'
+import { installProviderRelayRecords } from '../../../provider-relay/provider-relay-placed-records'
 import type { StructuredAgentAdapterContext } from './structured-agent-runtime-registration-types'
 import { STRUCTURED_AGENT_RUNTIME_REGISTRATIONS } from './structured-agent-runtime-registrations'
 import { createStructuredAgentSessionLifecycleDelivery } from '../lifecycle/structured-agent-session-lifecycle-delivery'
@@ -28,6 +30,7 @@ import type { CatalogOwner } from '../model-catalog/structured-agent-model-catal
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
+import { toolFreeSession } from '../../../bots/bot-look-around-policy'
 
 export async function installOnJournal(
   deps: StructuredAgentSessionRuntimeDeps,
@@ -86,12 +89,19 @@ export async function installOnJournal(
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.canSwitchAntigravityAccount
+      ? { canSwitchAntigravityAccount: deps.canSwitchAntigravityAccount }
+      : {}),
     logger: deps.logger,
     ...(deps.onRequestFailure ? { onRequestFailure: deps.onRequestFailure } : {}),
     ...(deps.onIdleProviderDeath ? { onIdleProviderDeath: deps.onIdleProviderDeath } : {}),
+    ...(deps.onUserClosedProvider ? { onUserClosedProvider: deps.onUserClosedProvider } : {}),
     observeCommittedRows: observePRWatchCommittedRows,
     ...(deps.onSessionStatusChanged ? { onSessionStatusChanged: deps.onSessionStatusChanged } : {}),
     ...(deps.readWorkerDockPresence ? { readWorkerDockPresence: deps.readWorkerDockPresence } : {}),
+    ...(deps.sessionMembershipCurrent
+      ? { sessionMembershipCurrent: deps.sessionMembershipCurrent }
+      : {}),
     ...(deps.statusSink ? { statusSink: deps.statusSink } : {}),
     ...(deps.conversationNaming
       ? { conversationNaming: withProviderNaming(deps.conversationNaming, nameProvider) }
@@ -106,8 +116,21 @@ export async function installOnJournal(
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
     ...(deps.launchAccountHome ? { launchAccountHome: deps.launchAccountHome } : {}),
     ...(deps.launchTools ? { launchTools: deps.launchTools } : {}),
+    toolFreeSession: (sessionId) => toolFreeSession(deps.readOnlySession?.(sessionId) ?? null),
     ...(deps.assertNoTerminalWriter ? { assertNoTerminalWriter: deps.assertNoTerminalWriter } : {}),
     ...(catalogOwner.modelCatalog ? { modelCatalog: catalogOwner.modelCatalog } : {})
+  })
+  // Relayed output is acked once the writes covering it landed; streamed text is flushed only on
+  // ask. A forced ack (the daemon's ask, a hand-off) saves all streamed text, deferrable included.
+  installProviderRelayDurability((sessionId, force) =>
+    force ? host.flushStreamedEvents(sessionId) : host.flushStreamedEvents(sessionId, true)
+  )
+  // A kept shared agent reads which chats' runs it still carries.
+  installProviderRelayRecords({
+    get: store.getRecord,
+    list: store.listRecords,
+    endPooledRunPart: (sessionId, workload) =>
+      store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload })
   })
   if (deps.attentionDelivery) {
     const installed = host
@@ -147,6 +170,19 @@ export async function installOnJournal(
       }
     })
   }
+  const turnReplied = deps.turnContext?.turnReplied
+  if (turnReplied) {
+    // Held ends too: a reply is final when its turn ends, even if a later turn supersedes it before its work finishes.
+    host.subscribeTurnCompletions({
+      id: 'host-turn-replied',
+      includeHeld: true,
+      emit: (event) => {
+        if (event.type === 'completion') {
+          turnReplied(event.completion.sessionId, event.completion.turnId)
+        }
+      }
+    })
+  }
   let turnAttention:
     | ReturnType<NonNullable<StructuredAgentSessionRuntimeDeps['createTurnAttention']>>
     | undefined
@@ -169,6 +205,9 @@ export async function installOnJournal(
       stateDirectory: deps.stateDirectory,
       store,
       journalDatabase,
+      retainedUploadIds: deps.owedItemAttachmentUploads
+        ? (root) => deps.owedItemAttachmentUploads!(deps.stateDirectory, root)
+        : undefined,
       logger: deps.logger
     })
     stopVisualsSweep = deps.nativeChatVisuals

@@ -1,11 +1,13 @@
 // The card a bot shows with `orca bot create --offer`: a new bot it proposes. Nothing is made until
 // the owner presses Create bot (or creates from Edit); the card then reads Created, from the bots there are.
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { recomputeOn } from '../../../../hooks/recompute-on'
 import { Text, View } from 'react-native'
 import { Check, ChevronDown, ChevronUp } from 'lucide-react-native'
 import { isBotMascotId } from '../../../../../../src/shared/bot-avatar'
-import { isBotAgent } from '../../../../../../src/shared/bot-types'
 import {
+  type BotOfferAgentCheck,
+  botCreateOfferAgent,
   botCreateOfferOrigin,
   botCreateOfferTakenOver,
   botCreateOfferView,
@@ -23,10 +25,9 @@ import { publishHostBot, useHostBotById, useHostBotsEntry } from '../../../../bo
 import { mobileBotAvatarSource } from '../../../../bots/host-bot-row-facts'
 import { workspaceLineageRead, type PhoneBot } from '../../../../bots/host-bots-operations'
 import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
-import { publishBotLink } from '../../../../bots/pending-bot-link'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { colors, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
+import { spacing, typography } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
@@ -34,15 +35,54 @@ import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePil
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { mobileBotCreateOfferSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
-import { useMobileBotOfferAnswer } from './use-mobile-bot-offer-answer'
 import {
   BOT_CARD_AVATAR_SIZE,
   MobileBotCardActions,
   MobileBotCardFrame,
   MobileBotCardMeta
 } from './MobileBotCardFrame'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useNewBotAgentChoices } from '../../../../bots/MobileNewBotPickers'
+import {
+  forgetOfferAgentChoices,
+  readOfferAgentChoices,
+  type NewBotAgentChoices
+} from '../../../../bots/new-bot-host-reads'
+import type { Translate } from '../../../../i18n/mobile-i18n'
+import type { BotAgent } from '../../../../../../src/shared/bot-types'
+import { botAgentLabel } from '../../../../bots/mobile-bot-sheet-copy'
+import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 
 const NO_BOTS: readonly PhoneBot[] = []
+
+/** Whether `host` can run the agent a card asks for, from its New bot answer; a failed read is
+ *  never able, and the host's own reason is said in the phone's words. */
+function offerAgentCheck(
+  asked: BotAgent | undefined,
+  choices: NewBotAgentChoices | null,
+  t: Translate,
+  computer: string
+): BotOfferAgentCheck {
+  if (!asked) {
+    return { kind: 'ready' }
+  }
+  if (!choices) {
+    return { kind: 'checking' }
+  }
+  const said = choices.unavailable?.[asked]
+  if (!choices.failed && choices.agents.includes(asked) && said === undefined) {
+    return { kind: 'ready' }
+  }
+  const reason =
+    choices.failed || said === 'check-failed'
+      ? t('chat.botCards.offer.checkFailed', 'Couldn’t check {{computer}}', { computer })
+      : said === 'off'
+        ? t('chat.botCards.offer.agentOff', 'Off in Agent settings on {{computer}}', { computer })
+        : said === undefined || said === 'not-installed' || said === 'not-on-host'
+          ? t('chat.botCards.offer.notOnComputer', 'Not on {{computer}}', { computer })
+          : t('chat.botCards.offer.cantRunOn', 'Can’t run on {{computer}}', { computer })
+  return { kind: 'unavailable', reason }
+}
 
 /** How many of the asked-for workspaces are under the new bot now; read once it exists. */
 function useTakenOver(
@@ -91,6 +131,8 @@ export function MobileBotCreateOfferCard({
   fallback: string
   fontScale: number
 }): React.JSX.Element {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const say = mobileBotCreateOfferSay(t)
   const host = useMobileBotCardHost()
@@ -101,10 +143,21 @@ export function MobileBotCreateOfferCard({
   const [open, setOpen] = useMobileNativeChatDisclosure(`bot-create-card:${cardId}`, false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const answer = useMobileBotOfferAnswer(offer.botId, cardId)
   const state = proposer ? botCreateOfferState(offer, proposer, bots) : null
   const created = state?.kind === 'created' ? bots.find((bot) => bot.id === state.botId) : undefined
   const taken = useTakenOver(client, created?.folderWorkspaceId, offer.proposal.worktrees)
+  // Only an open card that asks for an agent asks the computer whether it can run it.
+  const asked = offer.proposal.agent
+  // Tapping a card that can't run its agent asks again (an agent installed, a computer back since).
+  const [askedAgain, setAskedAgain] = useState(0)
+  const read = useMemo(
+    () => recomputeOn([askedAgain], () => (from: RpcClient) => readOfferAgentChoices(from)),
+    [askedAgain]
+  )
+  const choices = useNewBotAgentChoices(
+    asked && (state?.kind === 'open' || state?.kind === 'nameTaken') ? client : null,
+    read
+  )
   if (!proposer || !state || !host) {
     return (
       <Text style={[styles.fallback, scaledType(typography.bodySize, fontScale)]}>{fallback}</Text>
@@ -115,12 +168,23 @@ export function MobileBotCreateOfferCard({
     botTemplateText(text, t)
   )
   const fromOffer = { botId: proposer.id, offerId: offer.offerId }
-  // The new bot runs on its proposer's agent. One this build doesn't know isn't made directly; Edit picks one.
-  const agent = isBotAgent(proposer.agent) ? proposer.agent : null
+  // The agent the card asks for, never swapped for another, else its proposer's. A proposer's agent
+  // this build doesn't know isn't made directly; Edit picks one.
+  const runs = view.open
+    ? botCreateOfferAgent(
+        proposal,
+        proposer,
+        offerAgentCheck(asked, choices, t, host.hostLabel),
+        botAgentLabel,
+        say
+      )
+    : null
+  const agent = runs?.create === 'ready' ? runs.agent : null
   const edit = () =>
     host.editOffer({
       proposal,
-      ...(agent ? { agent } : {}),
+      ...(runs ? { agent: runs.agent } : {}),
+      ...(asked ? { askedBy: proposer.name } : {}),
       fromOffer,
       origin: botCreateOfferOrigin(proposal, proposer.name, say, (text) =>
         botTemplateText(text, t)
@@ -136,7 +200,6 @@ export function MobileBotCreateOfferCard({
     }
     setBusy(true)
     setError(null)
-    answer.clearError()
     // The host makes one bot per card, however many devices press.
     void botCreate
       .request(
@@ -166,7 +229,18 @@ export function MobileBotCreateOfferCard({
       avatar={avatar}
       heading={t('chat.botCards.offer.heading', 'New bot')}
       title={view.title}
-      trailing={null}
+      trailing={
+        runs ? (
+          <View
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel={runs.label}
+            style={styles.agentIcon}
+          >
+            <MobileAgentIcon agentId={runs.agent} size={14} />
+          </View>
+        ) : null
+      }
       meta={
         <View style={styles.metaLine}>
           {view.line.kind === 'created' ? <Check size={12} color={colors.textMuted} /> : null}
@@ -177,7 +251,15 @@ export function MobileBotCreateOfferCard({
         </View>
       }
       fontScale={fontScale}
-      onToggle={() => setOpen(!open)}
+      onToggle={() => {
+        setOpen(!open)
+        if (runs?.create === 'unavailable') {
+          if (client && choices?.unavailable?.[runs.agent] === 'check-failed') {
+            forgetOfferAgentChoices(client, choices)
+          }
+          setAskedAgain(askedAgain + 1)
+        }
+      }}
       expanded={open}
       testID={`bot-create-offer-card:${cardId}`}
     >
@@ -199,7 +281,17 @@ export function MobileBotCreateOfferCard({
           {view.open.note}
         </MobileBotCardMeta>
       ) : null}
-      {view.open && view.open.actions !== 'rename' && !agent ? (
+      {runs?.warning ? (
+        <View style={styles.warning}>
+          <View style={styles.warningDot} />
+          <View style={styles.warningText}>
+            <MobileBotCardMeta fontScale={fontScale} lines={3}>
+              {runs.warning}
+            </MobileBotCardMeta>
+          </View>
+        </View>
+      ) : null}
+      {view.open && view.open.actions !== 'rename' && !runs ? (
         <MobileBotCardMeta fontScale={fontScale} lines={2}>
           {t(
             'chat.botCards.offer.unknownAgent',
@@ -208,22 +300,11 @@ export function MobileBotCreateOfferCard({
           )}
         </MobileBotCardMeta>
       ) : null}
-      {(error ?? answer.error) ? (
-        <Text style={[styles.error, scaledType(typography.metaSize, fontScale)]}>
-          {error ?? answer.error}
-        </Text>
+      {error ? (
+        <Text style={[styles.error, scaledType(typography.metaSize, fontScale)]}>{error}</Text>
       ) : null}
       {view.open ? (
         <MobileBotCardActions>
-          {answer.dismissed ? null : (
-            <MobileNativeChatNoticePill
-              label={t('chat.botCards.offer.notNow', 'Not now')}
-              onPress={() => {
-                setError(null)
-                answer.dismiss()
-              }}
-            />
-          )}
           {view.open.actions === 'rename' ? (
             <MobileNativeChatNoticePill label={say('rename')} onPress={edit} />
           ) : (
@@ -242,7 +323,7 @@ export function MobileBotCreateOfferCard({
         <MobileBotCardActions>
           <MobileNativeChatNoticePill
             label={say('open')}
-            onPress={() => publishBotLink({ kind: 'bot', botId: created.id })}
+            onPress={() => host.openBotHome(created)}
           />
         </MobileBotCardActions>
       ) : null}
@@ -250,7 +331,7 @@ export function MobileBotCreateOfferCard({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   fallback: { color: colors.textMuted },
   metaLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   chevron: { marginLeft: 'auto' },
@@ -262,5 +343,9 @@ const styles = themedStyleSheet(() => ({
   },
   detail: { color: colors.textPrimary },
   detailLabel: { color: colors.textMuted },
-  error: { color: colors.statusRed }
+  error: { color: colors.statusRed },
+  agentIcon: { marginLeft: 'auto' },
+  warning: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm - 2 },
+  warningDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.statusAmber },
+  warningText: { flex: 1, minWidth: 0 }
 }))

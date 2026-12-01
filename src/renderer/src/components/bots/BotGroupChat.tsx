@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
+import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { useBotGroupTranscript } from './use-bot-group-transcript'
 import { useBotGroupRoomRead } from './use-bot-group-room-read'
 import {
@@ -61,15 +62,19 @@ export function BotGroupChat({
   const t = useTranslate()
   const groups = useBotGroups()
   const place = findBotGroupRoom(groups, roomId)
+  const placeGroup = place?.group
   const threadId = place?.threadId
-  const found = place ? botGroupRoom(place.group, threadId) : undefined
-  // A thread's tab takes its name once the host names it from the first post.
-  const threadTitle = place?.group.threads?.find((thread) => thread.id === threadId)?.title
+  // Thread rooms derive a `{ ...group, members }` view; memoize so `readers` stays stable while transcript data is loading.
+  const found = useMemo(
+    () => (placeGroup ? botGroupRoom(placeGroup, threadId) : undefined),
+    [placeGroup, threadId]
+  )
+  const roomName = placeGroup ? botGroupRoomLabel(placeGroup, threadId) : undefined
   useEffect(() => {
-    if (threadTitle) {
-      useAppStore.getState().setTabLabel(tabId, threadTitle)
+    if (roomName) {
+      useAppStore.getState().setTabLabel(tabId, roomName)
     }
-  }, [tabId, threadTitle])
+  }, [tabId, roomName])
   const bots = useBots()
 
   const [error, setError] = useState<string | null>(null)
@@ -276,6 +281,7 @@ export function BotGroupChat({
           <NativeChatTranscriptViewport
             scrollRef={follow.scrollRef}
             scrollerProps={follow.scrollerProps}
+            toolRunScroll={follow.toolRunScroll}
             forwardedGesture={follow.forwardedGesture}
             showJump={follow.showJump}
             onJump={follow.jumpToLatest}
@@ -287,7 +293,10 @@ export function BotGroupChat({
               tabId={tabId}
               isVisible={isVisible}
             >
-              <NativeChatTranscriptColumn ref={follow.contentRef} className="space-y-6 py-6">
+              <NativeChatTranscriptColumn
+                ref={follow.contentRef}
+                className="space-y-6 overflow-x-clip py-6"
+              >
                 {data?.hasEarlier ? (
                   <Button variant="ghost" size="sm" onClick={loadEarlier}>
                     {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}

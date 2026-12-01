@@ -9,13 +9,9 @@ import {
   legacyDestinationIdentity,
   legacyFilePresent,
   legacyCompanionsPresent,
-  removeLeftoverLegacyCompanions
+  removeLeftoverLegacyCompanions as removeLeftovers
 } from './journal-legacy-retirement-files'
-import {
-  LEGACY_PROOF_LAYOUT,
-  type LegacySourceHeld,
-  type LegacySourceRetiring
-} from './journal-legacy-retirement-state'
+import type { LegacySourceHeld, LegacySourceRetiring } from './journal-legacy-retirement-state'
 import {
   acquireJournalLegacyFileLock,
   createJournalLegacyFileEligibility
@@ -23,27 +19,15 @@ import {
 import type { JournalSqlOwner } from './journal-sql-owner'
 import {
   LegacyJournalRetirementReporter,
+  LegacyJournalRetirementLaunchReport,
   legacyProofFailureOutcome,
   type LegacyJournalRetirementOutcome
 } from './journal-legacy-retirement-outcome'
-import { LEGACY_JOURNAL_RETIREMENT_DELETES } from './journal-legacy-retirement-deletion'
+import { legacyJournalRetirementDeletes } from './journal-legacy-retirement-rollout'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type { JournalSqlConversions } from './journal-sql-conversions'
 import { JournalLegacyProof, type LegacyProofObservation } from './journal-legacy-proof'
-import {
-  absorbedWal,
-  deletedBefore,
-  observeLegacySource,
-  heldFor,
-  laterVersion,
-  legacySourceUnchanged,
-  walkedFor,
-  type FinishedWalk,
-  legacyProofWaits,
-  provenOutcome,
-  readRetirementState,
-  sourceBytes
-} from './journal-legacy-retirement-held'
+import * as legacy from './journal-legacy-retirement-held'
 
 /**
  * Deletes the original journal once this store provably holds all of it, read from content: on a
@@ -61,16 +45,22 @@ export class JournalLegacyRetirement {
   private retryAt = 0
   private retryDelay = 60_000
   private done = false
+  private readonly launchReport = new LegacyJournalRetirementLaunchReport()
   private readonly reporter: LegacyJournalRetirementReporter
   private activeMs = 0
-  private readonly waits = legacyProofWaits()
-  private firstAttemptAt: number | undefined
+  private readonly waits = legacy.legacyProofWaits()
+  private startedAt: number | undefined
   // What the proof read this launch, so a failed attempt still reports the file's size.
   private observed: (LegacyProofObservation & { walBytes: string }) | undefined
   // The first finished walk this launch: a retry walks only from saved progress, so counts less.
-  private finishedWalk: FinishedWalk | undefined
+  private finishedWalk: legacy.FinishedWalk | undefined
   // Removing the side files a removal cut short left, after the main file was gone.
   private leftovers = false
+  /** This install's rollout cohort, read again at each attempt and right before deleting. */
+  private readonly resolveDeletes: () => boolean
+  private deletes: boolean
+  // Done because a cohort that keeps the file finished its proof; a later admission reopens it.
+  private kept = false
 
   constructor(
     private readonly directory: string,
@@ -87,10 +77,12 @@ export class JournalLegacyRetirement {
     rest: (started: number) => Promise<void> = async () => {},
     private readonly eligibility = createJournalLegacyFileEligibility(),
     private readonly version = journalRunningOrcaVersion(),
-    private readonly deletes = LEGACY_JOURNAL_RETIREMENT_DELETES
+    deletes: boolean | (() => boolean) = legacyJournalRetirementDeletes
   ) {
     this.filename = journalDatabasePath(directory)
-    this.reporter = new LegacyJournalRetirementReporter(writer, version, deletes)
+    this.resolveDeletes = typeof deletes === 'function' ? deletes : () => deletes
+    this.deletes = this.resolveDeletes()
+    this.reporter = new LegacyJournalRetirementReporter(writer, version, () => this.deletes)
     this.proof = new JournalLegacyProof(
       writer,
       readers,
@@ -117,75 +109,87 @@ export class JournalLegacyRetirement {
       } else if (this.leftovers) {
         await this.outcome({ outcome: 'deferred', defer: 'leftover_files' }).catch(() => {})
       } else {
-        const removing = this.proof.finished && this.deletes
         const failed = legacyProofFailureOutcome(
           error,
-          walkedFor(this.finishedWalk, this.observed) ?? this.proof.walked,
-          removing,
+          legacy.walkedFor(this.finishedWalk, this.observed) ?? this.proof.walked,
+          this.proof.finished && this.deletes,
           this.stopped.signal.aborted
         )
-        const bytes = this.observed ? sourceBytes(this.observed) : null
-        await this.outcome({ ...failed, sourceBytes: bytes, activeMs: this.activeMs }).catch(
-          () => {}
-        )
+        failed.sourceBytes = this.observed ? legacy.sourceBytes(this.observed) : null
+        failed.activeMs = this.activeMs
+        await this.outcome(failed).catch(() => {})
       }
       this.later()
-      const reason = error instanceof Error ? error.message : String(error)
-      if (this.diagnosed !== reason) {
-        this.diagnosed = reason
+      const message = error instanceof Error ? error.message : String(error)
+      if (this.diagnosed !== message) {
+        this.diagnosed = message
         this.report(error)
       }
     }
   }
 
   private async attempt(): Promise<void> {
+    if (this.done && this.kept && !this.stopped.signal.aborted && this.resolveDeletes()) {
+      this.done = this.kept = false
+      this.proof.forgetFinished()
+    }
     if (this.done && !this.stopped.signal.aborted) {
-      // Rides the maintenance tick: a report the usage client refused goes once it would take it.
       return this.reporter.resendUnsent()
     }
     if (this.done || this.stopped.signal.aborted || performance.now() < this.retryAt) {
       return
     }
+    this.deletes = this.resolveDeletes()
+    if (this.launchReport.reported) {
+      return
+    }
+    const present = await legacyFilePresent(this.filename)
+    // Main skips ownership only when the original is present and the version is unknown.
+    if ((!present || this.version !== null) && !this.ownsProfile()) {
+      return this.launchReport.defer('not_owner', this.deletes)
+    }
     // No other Orca runs this profile while we hold its lock, so an absent original stays absent.
-    if (!(await legacyFilePresent(this.filename))) {
-      // Only the profile's owner reads its store, and reports for it.
-      if (!this.ownsProfile()) {
-        this.done = true
-        return
-      }
-      const saved = await readRetirementState(this.writer)
-      this.reporter.saved(saved.reported)
+    if (!present) {
+      const { reported, retirement } = await legacy.readRetirementState(this.writer)
+      this.reporter.saved(reported)
       if (await legacyCompanionsPresent(this.filename)) {
-        // Finishing a removal cut short deletes too, so a build that keeps the file keeps these.
+        // Finishing a removal cut short deletes too, so a cohort that keeps the file keeps these.
+        this.deletes = this.resolveDeletes()
         if (!this.deletes) {
-          this.done = true
+          this.done = this.kept = true
           return this.outcome({ outcome: 'deferred', defer: 'leftover_files' })
         }
         this.leftovers = true
-        await removeLeftoverLegacyCompanions(this.filename, absorbedWal(saved.retirement))
+        let paused = false
+        await removeLeftovers(this.filename, legacy.absorbedWal(retirement), () => {
+          if (this.resolveDeletes()) {
+            return true
+          }
+          paused = true
+          return false
+        })
         // A WAL this store never proved absorbed stays, so the file isn't fully gone.
         if (await legacyCompanionsPresent(this.filename)) {
           this.done = true
+          this.kept = paused || !this.resolveDeletes()
           return this.outcome({ outcome: 'deferred', defer: 'leftover_files' })
         }
       }
       this.done = true
       return this.outcome({
-        outcome: deletedBefore(saved.retirement) ? 'deleted_before' : 'absent'
+        outcome: legacy.deletedBefore(retirement) ? 'deleted_before' : 'absent'
       })
     }
-    // None of these change while this process runs, so a refusal here waits for the next launch.
-    if (this.version === null || !this.ownsProfile()) {
-      this.done = true
-      return
+    if (this.version === null) {
+      return this.launchReport.defer('no_version', this.deletes)
     }
-    this.firstAttemptAt ??= performance.now()
-    const saved = await readRetirementState(this.writer)
+    this.startedAt ??= performance.now()
+    const saved = await legacy.readRetirementState(this.writer)
     this.reporter.saved(saved.reported)
     // Retirement runs on an update: the version that copied the profile, or an older one, keeps it.
-    const later = laterVersion(this.version, saved.convertedBy)
+    const later = legacy.laterVersion(this.version, saved.convertedBy)
     const observation = later
-      ? await observeLegacySource(this.filename, this.directory, saved)
+      ? await legacy.observeLegacySource(this.filename, this.directory, saved)
       : null
     if (!observation || this.proof.refused(saved.retirement, observation)) {
       this.done = true
@@ -197,17 +201,17 @@ export class JournalLegacyRetirement {
               reason,
               artifact: this.proof.refusalArtifact ?? 'unknown',
               completeness: 'partial',
-              sourceBytes: observation ? sourceBytes(observation) : null
+              sourceBytes: observation ? legacy.sourceBytes(observation) : null
             }
           : { outcome: 'deferred', defer: later ? 'not_reconciled' : 'same_version' }
       )
     }
     this.observed = observation
     // Proven before and held: a build that keeps the file reads that instead of walking again.
-    const held = heldFor(saved.retirement, observation)
+    const held = legacy.heldFor(saved.retirement, observation)
     if (held && !this.deletes) {
-      this.done = true
-      return this.outcome(provenOutcome('proof_complete', held, observation, null, true))
+      this.done = this.kept = true
+      return this.outcome(legacy.provenOutcome('proof_complete', held, observation, null, true))
     }
     await this.eligibility.present()
     await this.eligibility.check(this.filename, this.stopped.signal)
@@ -221,20 +225,21 @@ export class JournalLegacyRetirement {
       this.activeMs += performance.now() - started - (this.waits.waitedMs() - waited)
     }
     // Every early return below waits out the backoff: no helper or full-sync commit each minute.
-    if (!(await legacySourceUnchanged(this.filename, this.directory, observation))) {
+    if (!(await legacy.legacySourceUnchanged(this.filename, this.directory, observation))) {
       return this.later()
     }
-    const walked = walkedFor(this.finishedWalk, observation) ?? this.proof.walked
+    const walked = legacy.walkedFor(this.finishedWalk, observation) ?? this.proof.walked
     this.finishedWalk = { proof: observation.proof, store: observation.store, walked }
     const proven: LegacySourceHeld = {
       version: 2,
       phase: 'held',
-      layout: LEGACY_PROOF_LAYOUT,
+      layout: this.proof.layout,
       proof: observation.proof,
       store: observation.store,
       counts: walked.counts,
       whole: walked.whole
     }
+    this.deletes = this.resolveDeletes() // a kill switch during the walk stops before any commit
     if (!this.deletes) {
       return this.hold(proven, observation, walked.resumed)
     }
@@ -244,7 +249,7 @@ export class JournalLegacyRetirement {
     }
     const signal = AbortSignal.any([recycled.signal, this.stopped.signal])
     let lease: Awaited<ReturnType<typeof acquireJournalLegacyFileLock>> | undefined
-    let removal: Partial<LegacyJournalRetirementOutcome> | undefined
+    let removal: Partial<LegacyJournalRetirementOutcome>
     try {
       // One full-sync commit makes every converted row durable before the original goes.
       const destination = await legacyDestinationIdentity(journalDomainDatabasePath(this.directory))
@@ -254,7 +259,7 @@ export class JournalLegacyRetirement {
       const retiring: LegacySourceRetiring = {
         version: 2,
         phase: 'retiring',
-        layout: LEGACY_PROOF_LAYOUT,
+        layout: this.proof.layout,
         proof: observation.proof,
         store: observation.store
       }
@@ -273,7 +278,8 @@ export class JournalLegacyRetirement {
       if (
         !lease.held() ||
         !this.ownsProfile() ||
-        !(await legacySourceUnchanged(this.filename, this.directory, observation))
+        !(await legacy.legacySourceUnchanged(this.filename, this.directory, observation)) ||
+        !this.resolveDeletes() // last: nothing awaited between it and the delete
       ) {
         return this.later()
       }
@@ -281,7 +287,7 @@ export class JournalLegacyRetirement {
       if (!this.done) {
         this.later()
       }
-      removal = provenOutcome(
+      removal = legacy.provenOutcome(
         this.done ? 'deleted' : 'delete_failed',
         proven,
         observation,
@@ -297,9 +303,7 @@ export class JournalLegacyRetirement {
       }
     }
     // Reported once the lock and the reader gate are released: reporting waits on the writer.
-    if (removal) {
-      await this.outcome(removal)
-    }
+    await this.outcome(removal)
   }
 
   /** The proof finished and this build keeps the file: saved, so later launches don't walk again. */
@@ -308,23 +312,15 @@ export class JournalLegacyRetirement {
     observation: LegacyProofObservation & { walBytes: string },
     resumed: boolean
   ): Promise<void> {
-    if (
-      (await this.writer.maintain({
-        kind: 'legacy-retirement-save',
-        value: JSON.stringify(proven),
-        durable: false
-      })) !== true
-    ) {
-      // Reported and retried like one that threw: unsaved, the next launch would walk again.
-      throw new Error('legacy retirement hold was not acknowledged')
-    }
-    this.done = true
-    await this.outcome(provenOutcome('proof_complete', proven, observation, this.activeMs, resumed))
+    await legacy.saveLegacyRetirementHold(this.writer, proven)
+    this.done = this.kept = true
+    await this.outcome(
+      legacy.provenOutcome('proof_complete', proven, observation, this.activeMs, resumed)
+    )
   }
 
   private outcome(fields: Partial<LegacyJournalRetirementOutcome>): Promise<void> {
-    const elapsedMs =
-      this.firstAttemptAt === undefined ? null : performance.now() - this.firstAttemptAt
+    const elapsedMs = this.startedAt === undefined ? null : performance.now() - this.startedAt
     return this.reporter.report({ elapsedMs, ...fields })
   }
 

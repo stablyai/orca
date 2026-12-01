@@ -4,18 +4,27 @@ import type { BotItemsCallWrap, BotItemsOp, BotItemsRemote } from './bot-items-o
 
 const READ_OPS: ReadonlySet<BotItemsOp> = new Set<BotItemsOp>([
   'get',
+  'getStatus',
   'byNumber',
   'links',
   'events',
   'eventsBefore',
   'linksTo',
+  'itemsLinking',
+  'reportFact',
+  'madeActsFor',
   'linkedDispatchRefs',
+  'workingDispatchItemUids',
   'usageLimitWaitUids',
   'list',
   'needsYou',
   'viewRows',
+  'showRows',
+  'closes',
   'latestEventId',
-  'owedMail'
+  'ownerCommentByRequest',
+  'owedMail',
+  'owedCommentAttachmentUploads'
 ])
 
 export type TrackedBotItems = {

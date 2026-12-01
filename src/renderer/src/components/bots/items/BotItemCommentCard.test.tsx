@@ -1,14 +1,22 @@
 // @vitest-environment happy-dom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
+import {
+  botItemHeldAnswer,
+  writeBotItemHeldAnswers
+} from '../../../../../shared/bots/bot-item-held-answers'
+import { botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
+import { writeNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
 import { BotItemActivityList } from './BotItemActivityList'
+import { botItemHeldAnswersScope } from './bot-item-held-answers'
+import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 
-// A body's height follows its text: a question's long context overflows its 8-line cut, a reply does not.
+// A body's height follows its text, as a cut would measure it: long text would overflow 8 lines, a reply would not.
 const sizes = ['scrollHeight', 'clientHeight'] as const
 const saved = sizes.map((key) => Object.getOwnPropertyDescriptor(HTMLElement.prototype, key))
 function tall(node: HTMLElement): number {
@@ -66,37 +74,320 @@ function Activity({ item, events }: { item: BotItem; events: BotItemEvent[] }): 
   )
 }
 
-const toggle = (name: string): HTMLElement[] => screen.queryAllByRole('button', { name })
+const toggles = (): HTMLElement[] => screen.queryAllByRole('button', { name: /^Show (more|less)$/ })
+const shownWhole = (id: string): boolean => {
+  const card = document.querySelector<HTMLElement>(`[data-bot-item-comment-id="${id}"]`)!
+  return card.textContent!.split('Context line.').length - 1 === 20
+}
 
-it('keeps an answered question whole until the item is opened again', () => {
+it('shows a long question and a long comment whole, with no Show more or Show less', () => {
   const first = ask('q1', 1)
-  const second = ask('q2', 3)
-  const { rerender, unmount } = render(<Activity item={asking('q1')} events={[first]} />)
-  // Open: whole, with no fold to offer.
-  expect(toggle('Show more')).toHaveLength(0)
-  expect(toggle('Show less')).toHaveLength(0)
+  const long: BotItemEvent = {
+    id: 'c1',
+    kind: 'commented',
+    actor: { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' },
+    data: { text: `A long note.\n${'Context line.\n'.repeat(20)}` },
+    at: 0
+  }
+  const { rerender, unmount } = render(<Activity item={asking('q1')} events={[long, first]} />)
+  expect(toggles()).toHaveLength(0)
+  expect(shownWhole('c1')).toBe(true)
+  expect(shownWhole('q1')).toBe(true)
 
-  // Answered (here or on another device) while shown: still whole, foldable.
-  const answered = [first, reply('r1', 'q1', 2)]
+  // Answered while shown, and opened again later: still whole, still nothing to fold.
+  const answered = [long, first, reply('r1', 'q1', 2)]
   rerender(<Activity item={asking(null)} events={answered} />)
-  expect(toggle('Show less')).toHaveLength(1)
-  expect(toggle('Show more')).toHaveLength(0)
-
-  // The next question opens whole; once answered, both stay whole.
-  rerender(<Activity item={asking('q2')} events={[...answered, second]} />)
-  expect(toggle('Show less')).toHaveLength(1)
-  const all = [...answered, second, reply('r2', 'q2', 4)]
-  rerender(<Activity item={asking(null)} events={all} />)
-  expect(toggle('Show less')).toHaveLength(2)
-
-  // Show less still folds one.
-  fireEvent.click(toggle('Show less')[0]!)
-  expect(toggle('Show more')).toHaveLength(1)
-  expect(toggle('Show less')).toHaveLength(1)
-
-  // Opened again: folded like any older comment.
+  expect(toggles()).toHaveLength(0)
   unmount()
-  render(<Activity item={asking(null)} events={all} />)
-  expect(toggle('Show more')).toHaveLength(2)
-  expect(toggle('Show less')).toHaveLength(0)
+  render(<Activity item={asking(null)} events={answered} />)
+  expect(toggles()).toHaveLength(0)
+  expect(shownWhole('c1')).toBe(true)
+  // No cut is left on either body.
+  for (const id of ['c1', 'q1']) {
+    const card = document.querySelector(`[data-bot-item-comment-id="${id}"]`)!
+    expect(card.querySelector('[class*="max-h-[152px]"]')).toBeNull()
+  }
+})
+
+const askOf = (id: string, prompts: string[], at: number): BotItemEvent => ({
+  id,
+  kind: 'commented',
+  actor: { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' },
+  data: {
+    text: id,
+    ask: {
+      questions: prompts.map((prompt) => ({ prompt, options: [{ label: 'Yes' }, { label: 'No' }] }))
+    }
+  },
+  at
+})
+const NO_ACTIONS = {
+  send: () => {},
+  edit: () => {},
+  restore: () => true,
+  type: () => {}
+}
+const replacedLabel = (): HTMLElement[] =>
+  screen.queryAllByRole('button', { name: 'Replaced by a newer question' })
+
+it('a replaced ask with answers held on it still reads replaced, and leads to the waiting ask', () => {
+  Element.prototype.scrollIntoView ??= () => {}
+  const old = askOf('q1', ['Which region?', 'Keep the old index?'], 1)
+  const live = askOf('q2', ['Roll out everywhere?'], 2)
+  const shape = botItemQuestionShape(old.data)
+  writeNativeChatDraftCache(
+    botItemHeldAnswersScope(fixtureCos, 'uid-1', 'q1'),
+    writeBotItemHeldAnswers(shape, [botItemHeldAnswer('Yes'), botItemHeldAnswer('No')])
+  )
+  const item = makeTestBotItem(1, {
+    status: 'needs_you',
+    question: { eventId: 'q2', text: 'Roll out everywhere?' }
+  })
+  render(
+    <TooltipProvider>
+      <BotItemActivityList
+        bot={fixtureCos}
+        item={item}
+        events={[old, live]}
+        quickReplies={NO_ACTIONS}
+      />
+    </TooltipProvider>
+  )
+  // The held answers still show, to recover, under the replaced label.
+  expect(screen.getAllByText(/not sent yet/)).toHaveLength(2)
+  expect(replacedLabel()).toHaveLength(1)
+  fireEvent.click(replacedLabel()[0]!)
+  expect(document.activeElement?.getAttribute('data-bot-item-comment-id')).toBe('q2')
+})
+
+it('a replaced ask leads nowhere once no ask waits, even with a Needs you move in the Activity', () => {
+  const old = askOf('q1', ['Which region?', 'Keep the old index?'], 1)
+  const live = askOf('q2', ['Roll out everywhere?'], 2)
+  const moved: BotItemEvent = {
+    id: 's1',
+    kind: 'status',
+    actor: { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' },
+    data: { from: 'working', to: 'needs_you' },
+    at: 4
+  }
+  const events = [old, live, reply('r2', 'q2', 3), moved]
+  render(
+    <Activity item={makeTestBotItem(1, { status: 'needs_you', question: null })} events={events} />
+  )
+  expect(screen.getByText('Replaced by a newer question')).toBeTruthy()
+  expect(replacedLabel()).toHaveLength(0)
+})
+
+it('words sent from the box with picks on several questions show once, as a comment quoting none', () => {
+  const asked = askOf('q1', ['Build B?', 'Also later?'], 1)
+  const waiting = makeTestBotItem(1, {
+    status: 'needs_you',
+    question: { eventId: 'q1', text: 'q1' }
+  })
+  const posted: BotItemEvent[] = []
+  const { result } = renderHook(() =>
+    useBotItemQuestionSteps(
+      fixtureCos,
+      waiting,
+      [asked],
+      (text, _paths, questionId, plain) =>
+        void posted.push({
+          id: 'r1',
+          kind: 'commented',
+          actor: { kind: 'owner' },
+          data: {
+            text,
+            ...(questionId ? { answers: questionId } : {}),
+            ...(plain ? { plain } : {})
+          },
+          at: 2
+        }),
+      []
+    )
+  )
+  act(() => result.current.steps!.pick(0, 'Yes'))
+  // The box's × closed, so it names no line: the pick goes with the words, in one comment.
+  act(() => void result.current.fromBox('what is the later part', [], null))
+  expect(posted).toHaveLength(1)
+  render(<Activity item={makeTestBotItem(1, { status: 'working' })} events={[asked, ...posted]} />)
+  const own = document.querySelector<HTMLElement>('[data-bot-item-comment-id="r1"]')!
+  expect(own.textContent).toContain('what is the later part')
+  // The picks read on the ask's lines alone, and the comment replies to no single question.
+  expect(own.textContent).not.toMatch(/Build B\?|Also later\?/)
+  expect(screen.queryAllByRole('button', { name: /^Replying to/ })).toHaveLength(0)
+  expect(screen.getAllByText(/Build B\?/)).toHaveLength(1)
+})
+
+it("shows an open ask's long context whole over its reply rows", () => {
+  const asked: BotItemEvent = {
+    ...askOf('q1', ['Merge it now?'], 1),
+    data: {
+      text: 'q1',
+      ask: {
+        context: `Why it waits.\n${'Context line.\n'.repeat(20)}`,
+        questions: [{ prompt: 'Merge it now?', options: [{ label: 'Yes' }, { label: 'No' }] }]
+      }
+    }
+  }
+  render(
+    <TooltipProvider>
+      <BotItemActivityList
+        bot={fixtureCos}
+        item={makeTestBotItem(1, {
+          status: 'needs_you',
+          question: { eventId: 'q1', text: 'Merge it now?' }
+        })}
+        events={[asked]}
+        quickReplies={NO_ACTIONS}
+      />
+    </TooltipProvider>
+  )
+  expect(toggles()).toHaveLength(0)
+  expect(shownWhole('q1')).toBe(true)
+  const card = document.querySelector('[data-bot-item-comment-id="q1"]')!
+  expect(card.querySelector('.line-clamp-2')).toBeNull()
+})
+
+it('opens an answered ask whole from its answer line, with no Show more', () => {
+  const asked: BotItemEvent = {
+    ...askOf('q1', ['Merge it now?'], 1),
+    data: {
+      text: 'q1',
+      ask: {
+        context: `Why it waited.\n${'Context line.\n'.repeat(20)}`,
+        questions: [{ prompt: 'Merge it now?', options: [{ label: 'Yes' }, { label: 'No' }] }]
+      }
+    }
+  }
+  render(<Activity item={asking(null)} events={[asked, reply('r1', 'q1', 2)]} />)
+  fireEvent.click(screen.getByRole('button', { name: /^Answered/ }))
+  expect(toggles()).toHaveLength(0)
+  expect(shownWhole('q1')).toBe(true)
+  const card = document.querySelector('[data-bot-item-comment-id="q1"]')!
+  expect(card.querySelector('[class*="max-h-[152px]"]')).toBeNull()
+})
+
+it('keeps an owner answer chronological under You and never shows it under the bot name', () => {
+  const asked = askOf('q1', ['Approve the release plan?'], 1)
+  const followUp: BotItemEvent = {
+    id: 'c2',
+    kind: 'commented',
+    actor: { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' },
+    data: { text: 'Uploaded the latest staging log.' },
+    at: 2
+  }
+  const ownerAnswer: BotItemEvent = {
+    id: 'r1',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'No, stop all work on this', answers: 'q1' },
+    at: 3
+  }
+  const item = makeTestBotItem(1, {
+    owner: { botId: fixtureCos.id, name: fixtureCos.name },
+    status: 'working',
+    question: null
+  })
+  render(<Activity item={item} events={[asked, followUp, ownerAnswer]} />)
+
+  const cards = [...document.querySelectorAll<HTMLElement>('[data-bot-item-comment-id]')]
+  expect(cards.map((node) => node.getAttribute('data-bot-item-comment-id'))).toEqual([
+    'q1',
+    'c2',
+    'r1'
+  ])
+  const askCard = cards[0]!
+  const answerCard = cards[2]!
+  expect(askCard.textContent).toContain(fixtureCos.name)
+  expect(askCard.querySelector('button[aria-expanded="false"]')?.textContent).toContain(
+    'Approve the release plan?'
+  )
+  expect(askCard.querySelector('button[aria-expanded="false"]')?.textContent).not.toContain(
+    'No, stop all work on this'
+  )
+  expect(answerCard.textContent).toContain('You')
+  expect(answerCard.textContent).toContain('No, stop all work on this')
+  expect(
+    answerCard.querySelector('button[aria-label^="Replying to: Approve the release plan?"]')
+  ).toBeTruthy()
+})
+
+it('shows a pending owner answer immediately under You while the host read is in flight', () => {
+  const asked = askOf('q1', ['Have you scanned the QR?'], 1)
+  const followUp: BotItemEvent = {
+    id: 'c2',
+    kind: 'commented',
+    actor: { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' },
+    data: { text: 'Fresh QR generated.' },
+    at: 2
+  }
+  const shape = botItemQuestionShape(asked.data)
+  const pendingEvent: BotItemEvent = {
+    id: 'pending:1',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'Done' },
+    at: 3
+  }
+  render(
+    <TooltipProvider>
+      <BotItemActivityList
+        bot={fixtureCos}
+        item={makeTestBotItem(1, {
+          status: 'needs_you',
+          question: { eventId: 'q1', text: 'Have you scanned the QR?' }
+        })}
+        events={[asked, followUp]}
+        pending={{
+          shown: [
+            {
+              event: pendingEvent,
+              paths: [],
+              after: 2,
+              eventId: null,
+              requestId: 'req-1',
+              questionId: 'q1',
+              plain: false,
+              intent: { askId: 'q1', shape, answers: ['Done'] },
+              failed: false
+            }
+          ],
+          send: () => {},
+          retry: () => {},
+          discard: () => {}
+        }}
+        quickReplies={{
+          ...NO_ACTIONS,
+          sent: new Map([['q1', ['Done']]])
+        }}
+      />
+    </TooltipProvider>
+  )
+  const cards = [...document.querySelectorAll<HTMLElement>('[data-bot-item-comment-id]')]
+  expect(cards.map((node) => node.getAttribute('data-bot-item-comment-id'))).toEqual([
+    'q1',
+    'c2',
+    'pending:1'
+  ])
+  expect(cards[2]!.textContent).toContain('You')
+  expect(cards[2]!.textContent).toContain('Done')
+})
+
+it('folds a multi-question ask as answered count while keeping the owner reply card under You', () => {
+  const asked = askOf('q1', ['Region?', 'Ship now?'], 1)
+  const ownerAnswer: BotItemEvent = {
+    id: 'r1',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: 'Region? → Yes\nShip now? → No', answers: 'q1' },
+    at: 2
+  }
+  render(<Activity item={asking(null)} events={[asked, ownerAnswer]} />)
+  const askCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="q1"]')!
+  const answerCard = document.querySelector<HTMLElement>('[data-bot-item-comment-id="r1"]')!
+  expect(askCard.querySelector('button[aria-expanded="false"]')?.textContent).toContain(
+    '2 of 2 answered'
+  )
+  expect(answerCard.textContent).toContain('You')
+  expect(answerCard.textContent).toContain('Region? → Yes')
 })

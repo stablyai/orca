@@ -7,6 +7,7 @@ import { useAppStore } from '../../../store/index'
 import { Card } from '../../ui/card'
 import { Button } from '../../ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
 import { UpdateCardStateContent } from './UpdateCardStateContent'
 import { buildUpdateCardErrorModel } from './update-card-error-model'
@@ -185,7 +186,9 @@ export function UpdateCard(): React.JSX.Element | null {
       onEnableHttp1Compatibility: handleEnableHttp1Compatibility,
       onRetryDownload: handleUpdate,
       onRecheck: () => void window.api.updater.check({ includePrerelease: false }),
-      onInstallRetry: handleInstallRetry
+      onInstallRetry: handleInstallRetry,
+      // Resolves once quit is requested; a cancelled quit leaves this recovery in place.
+      onQuitToInstall: () => void window.api.app.quit().catch(console.error)
     },
     t
   )
@@ -277,10 +280,16 @@ export function UpdateCard(): React.JSX.Element | null {
           <div className="flex items-center gap-3 p-3">
             <div className="flex-1 min-w-0">
               <p className="text-xs text-muted-foreground">
-                {t(
-                  'auto.components.UpdateCard.b1d867f4fb',
-                  "Your terminal sessions won't be interrupted during the update."
-                )}
+                {/* Chats are kept through an update only where the terminal host keeps their agents. */}
+                {isWindowsUserAgent()
+                  ? t(
+                      'auto.components.UpdateCard.b1d867f4fb',
+                      "Your terminal sessions won't be interrupted during the update."
+                    )
+                  : t(
+                      'auto.components.UpdateCard.2d6c3703a9',
+                      "Your terminal sessions and most chats won't be interrupted during the update."
+                    )}
               </p>
             </div>
             <Button

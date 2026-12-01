@@ -1,4 +1,5 @@
 import { sendSharedControlRequest } from './remote-runtime-shared-control-connection-actions'
+import { observeRemoteRuntimeHostStatusCapabilities } from '../remote-runtime-client-framing'
 import type { RuntimeRequestGuard } from '../rpc/runtime-rpc-envelope'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import { requestSharedControl } from '../requests/remote-runtime-shared-control-requests'
@@ -27,14 +28,17 @@ export class SharedControlRequests {
     timeoutMs: number,
     envelope?: Parameters<typeof requestSharedControl>[0]['envelope'],
     signal?: AbortSignal,
-    send?: Pick<Parameters<typeof requestSharedControl>[0], 'beforeSend' | 'prepareRequest'> & {
+    send?: Pick<
+      Parameters<typeof requestSharedControl>[0],
+      'beforeSend' | 'prepareRequest' | 'idlePassive'
+    > & {
       prepareGuard?: RuntimeRequestGuard
       /** Bounds the whole request while socket readiness keeps timeoutMs, so an unreachable host fails fast. */
       responseTimeoutMs?: number
     }
   ): ReturnType<typeof requestSharedControl<TResult>> {
     const { responseTimeoutMs, ...sendOptions } = send ?? {}
-    return requestSharedControl<TResult>({
+    const pending = requestSharedControl<TResult>({
       ...sendOptions,
       prepareGuard: send?.prepareGuard
         ? () => send.prepareGuard!(this.host.connection())
@@ -55,6 +59,18 @@ export class SharedControlRequests {
         }),
       retireRequestId: (requestId) => this.host.retiredRequestIds.retire(requestId),
       signal
+    })
+    if (method !== 'status.get') {
+      return pending
+    }
+    return pending.then((response) => {
+      if (response.ok) {
+        observeRemoteRuntimeHostStatusCapabilities(
+          this.host.connection().hostPublicKeyB64,
+          response.result
+        )
+      }
+      return response
     })
   }
   async subscribe<TResult>(

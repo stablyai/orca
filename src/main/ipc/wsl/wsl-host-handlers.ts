@@ -1,4 +1,8 @@
 import { canCreateWslHostService } from './wsl-host-service-availability'
+import {
+  isWslHostIdleStopped,
+  withWslHostIdleStop
+} from '../../wsl/host-lifecycle/wsl-host-idle-stop'
 import { WSL_HOST_HANDLER_CHANNELS } from './wsl-host-handler-channels'
 export { WSL_HOST_HANDLER_CHANNELS } from './wsl-host-handler-channels'
 import { ipcMain } from 'electron'
@@ -98,9 +102,9 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
       )
     }
   })
-  const onChange: typeof created.handleConnectionChange = (...args) =>
+  const onChange: typeof created.handleConnectionChange = (distro, connection, status) =>
     created
-      .handleConnectionChange(...args)
+      .handleConnectionChange(distro, connection, withWslHostIdleStop(distro, connection, status))
       .catch((error: unknown) =>
         console.warn('[wsl-hosts] Could not publish connection change', error)
       )
@@ -122,6 +126,14 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
       statuses: () => created.getStatuses(),
       records: async () => await readWslHostRecordsQuietly(args.getUserDataPath()),
       connector,
+      // A phone may wake a host Orca itself stopped idle, never one the user stopped.
+      wakeIdleStopped: async (environmentId) => {
+        if (!isWslHostIdleStopped(environmentId)) {
+          return false
+        }
+        await created.ensureForRuntimeCall(environmentId, () => true, true)
+        return true
+      },
       ...runGate
     })
   )
@@ -150,7 +162,7 @@ async function startService(args: WslHostHandlerArgs): Promise<WslHostService | 
         }
       }
     }
-    if ('nativeChatAutoName' in updates) {
+    if ('nativeChatAutoName' in updates || 'antigravityChatNaming' in updates) {
       for (const status of created.getStatuses()) {
         if (status.state === 'ready') {
           pushHostChatAutoName(args.getUserDataPath, status.environmentId, args.store)
@@ -237,7 +249,7 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
   handle('wslHosts:remove', async (_event, request: { environmentId: string }) => {
     if (args.store.getSettings().activeRuntimeEnvironmentId === request.environmentId) {
       throw new Error(
-        'This server is the default host for new projects. Choose another one under New projects open on before removing it.'
+        'This server is the default host for new projects. Make another host the default in Remote Orca servers settings before removing it.'
       )
     }
     return wsl.remove(request.environmentId)

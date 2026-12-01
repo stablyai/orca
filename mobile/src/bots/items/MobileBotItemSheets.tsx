@@ -1,7 +1,8 @@
-// The sheets an item opens over the bot panel: a row's long-press actions (the desktop's hover ✓ and ⋯),
-// the status picker, Move to for a selection, Cancel with one reason, Waiting with what it waits on,
-// Stale's Cancel all, and Snooze.
-import { useState } from 'react'
+// What an item opens over the bot panel: a row's long-press menu hanging from the row (the desktop's
+// hover ✓ and ⋯), then the sheets its steps open: the status picker, Move to for a selection, Waiting with what it waits on, Stale's Cancel all, and
+// Snooze. Cancel, like every other move, happens at once.
+import { useState, type RefObject } from 'react'
+import type { HostInstance } from 'react-native'
 import {
   CircleCheck,
   CircleSlash,
@@ -20,6 +21,7 @@ import {
 } from '../../../../src/shared/bots/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
+import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { ActionSheetModal, type ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { TextInputSheetContent } from '../../components/sheets/TextInputModal'
@@ -35,16 +37,15 @@ import {
 } from './MobileBotItemSnoozeSheets'
 
 export type BotItemSheet =
-  | { kind: 'row'; item: BotItem }
+  | { kind: 'row'; item: BotItem; anchor: RefObject<HostInstance | null> }
   | { kind: 'status'; item: BotItem }
   | { kind: 'move'; items: readonly BotItem[] }
-  | { kind: 'cancel'; items: readonly BotItem[] }
   | { kind: 'wait'; items: readonly BotItem[] }
   | { kind: 'stale'; items: readonly BotItem[]; reason: string }
   | BotItemSnoozeSheet
 
 export function botItemChatName(item: BotItem, t: Translate): string {
-  return item.chat.kind === 'home'
+  return item.chat.kind === 'home' || item.chat.gone === true
     ? t('bots.items.homeChat', 'Home Chat')
     : (item.chat.title ?? t('bots.items.chatFallback', 'Chat'))
 }
@@ -60,8 +61,8 @@ function statusActions(
     label: botItemStatusName(status, t),
     renderIcon: () => <MobileBotItemStatusIcon status={status} size={12} />,
     checked: status === current,
-    // Canceled and Waiting open their note sheet once this one has gone.
-    closeBeforePress: status === 'canceled' || status === 'waiting',
+    // Waiting opens its note sheet once this one has gone.
+    closeBeforePress: status === 'waiting',
     onPress: () => {
       // Waiting again edits what it waits on.
       if (status !== current || status === 'waiting') {
@@ -83,7 +84,7 @@ export function MobileBotItemSheets({
 }: {
   sheet: BotItemSheet | null
   setSheet: (sheet: BotItemSheet | null) => void
-  /** The host answers: off, a reason is kept and Cancel waits for it. */
+  /** The host answers: off, what Waiting waits on is kept until it does. */
   online: boolean
   hostName: string
   /** Long-press → Select starts multi-select with this row checked. */
@@ -98,13 +99,14 @@ export function MobileBotItemSheets({
   const waiting = useRouteCapability(BOTS_ITEM_WAITING_CAPABILITY)
   const close = () => setSheet(null)
   const toStatus = (items: readonly BotItem[]) => (status: BotItemStatus) =>
-    status === 'canceled'
-      ? setSheet({ kind: 'cancel', items })
-      : status === 'waiting'
-        ? setSheet({ kind: 'wait', items })
-        : void move(items, status)
+    status === 'waiting' ? setSheet({ kind: 'wait', items }) : void move(items, status)
 
-  const row = sheet?.kind === 'row' ? sheet.item : null
+  // The menu keeps its row while it fades out after the sheet moved on.
+  const [menu, setMenu] = useState<Extract<BotItemSheet, { kind: 'row' }> | null>(null)
+  if (sheet?.kind === 'row' && sheet !== menu) {
+    setMenu(sheet)
+  }
+  const row = menu?.item ?? null
   const rowActions: ActionSheetAction[] = row
     ? [
         ...(onSelect
@@ -138,35 +140,37 @@ export function MobileBotItemSheets({
         {
           id: 'chat',
           label: t('bots.items.menu.openChat', 'Open {{chat}}', { chat: botItemChatName(row, t) }),
-          icon: row.chat.kind === 'home' ? House : MessageSquare,
+          icon: row.chat.kind === 'home' || row.chat.gone === true ? House : MessageSquare,
           closeBeforePress: true,
           onPress: () => onOpenChat(row)
-        },
-        ...(isOpenBotItemStatus(row.status)
-          ? [
-              {
-                id: 'cancel',
-                label: t('bots.items.menu.cancelShort', 'Cancel'),
-                icon: CircleSlash,
-                closeBeforePress: true,
-                onPress: () => setSheet({ kind: 'cancel', items: [row] })
-              }
-            ]
-          : [])
+        }
       ]
     : []
+  const rowCancel: ActionSheetAction[] =
+    row && isOpenBotItemStatus(row.status)
+      ? [
+          {
+            id: 'cancel',
+            label: t('bots.items.menu.cancelShort', 'Cancel'),
+            icon: CircleSlash,
+            onPress: () => void move([row], 'canceled')
+          }
+        ]
+      : []
 
   const status = sheet?.kind === 'status' ? sheet.item : null
   const moving = sheet?.kind === 'move' ? sheet.items : null
   const stale = sheet?.kind === 'stale' ? sheet : null
   return (
     <>
-      <ActionSheetModal
-        visible={row !== null}
-        title={row?.title}
-        actions={rowActions}
-        onClose={() => setSheet(sheet?.kind === 'row' ? null : sheet)}
-      />
+      {menu ? (
+        <PullDownMenu
+          visible={sheet?.kind === 'row'}
+          anchorRef={menu.anchor}
+          groups={[rowActions, rowCancel]}
+          onClose={() => setSheet(sheet?.kind === 'row' ? null : sheet)}
+        />
+      ) : null}
       <ActionSheetModal
         visible={status !== null}
         title={t('bots.items.field.status', 'Status')}
@@ -205,29 +209,19 @@ export function MobileBotItemSheets({
         setSheet={setSheet}
         snooze={snooze}
       />
-      {(['canceled', 'waiting'] as const).map((to) => (
-        <StatusNoteSheet
-          key={to}
-          to={to}
-          items={
-            sheet?.kind === 'cancel' && to === 'canceled'
-              ? sheet.items
-              : sheet?.kind === 'wait' && to === 'waiting'
-                ? sheet.items
-                : null
+      <WaitNoteSheet
+        items={sheet?.kind === 'wait' ? sheet.items : null}
+        online={online}
+        hostName={hostName}
+        onClose={close}
+        onDone={async (items, note) => {
+          if (await move(items, 'waiting', note)) {
+            close()
+            return true
           }
-          online={online}
-          hostName={hostName}
-          onClose={close}
-          onDone={async (items, note) => {
-            if (await move(items, to, note)) {
-              close()
-              return true
-            }
-            return false
-          }}
-        />
-      ))}
+          return false
+        }}
+      />
       <ConfirmModal
         visible={stale !== null}
         title={t('bots.items.stale.confirm', 'Cancel {{count}} stale items?', {
@@ -254,17 +248,14 @@ export function MobileBotItemSheets({
   )
 }
 
-/** Cancel with a reason the bot sees, or Waiting with what it waits on. The text stays in the field
- *  until the host takes it. */
-function StatusNoteSheet({
-  to,
+/** Waiting with what it waits on. The text stays in the field until the host takes it. */
+function WaitNoteSheet({
   items,
   online,
   hostName,
   onClose,
   onDone
 }: {
-  to: 'canceled' | 'waiting'
   items: readonly BotItem[] | null
   online: boolean
   hostName: string
@@ -281,23 +272,19 @@ function StatusNoteSheet({
     if (items !== null) {
       // Waiting again on one Waiting item starts from what it waits on.
       const [only] = items
-      setNote((to === 'waiting' && items.length === 1 && only?.wait?.text) || '')
+      setNote((items.length === 1 && only?.wait?.text) || '')
     }
   }
   const count = items?.length ?? 0
-  const words = noteSheetCopy(to, t, count, items?.[0]?.title ?? '')
+  const title = items?.[0]?.title ?? ''
   return (
     <BottomDrawer visible={items !== null} onClose={onClose}>
       <TextInputSheetContent
-        title={words.title}
-        message={words.why}
+        title={t('bots.items.wait.placeholder', 'Waiting on')}
+        subtitle={count === 1 ? title : t('bots.items.wait.count', '{{count}} items', { count })}
         value={note}
-        onChangeText={(text) =>
-          setNote(to === 'waiting' ? text.slice(0, BOT_ITEM_LIMITS.wait) : text)
-        }
-        placeholder={words.placeholder}
-        cancelLabel={words.keep}
-        submitLabel={words.confirm}
+        onChangeText={(text) => setNote(text.slice(0, BOT_ITEM_LIMITS.wait))}
+        placeholder={t('bots.items.wait.placeholder', 'Waiting on')}
         busy={busy}
         submitBlocked={!online}
         notice={
@@ -305,7 +292,11 @@ function StatusNoteSheet({
             ? null
             : {
                 icon: WifiOff,
-                text: words.offline(hostName)
+                text: t(
+                  'bots.items.wait.offlineSave',
+                  '{{host}} is offline. What you typed is kept; Save works again when it’s back.',
+                  { host: hostName }
+                )
               }
         }
         onSubmit={(text) => {
@@ -319,57 +310,4 @@ function StatusNoteSheet({
       />
     </BottomDrawer>
   )
-}
-
-function noteSheetCopy(
-  to: 'canceled' | 'waiting',
-  t: Translate,
-  count: number,
-  title: string
-): {
-  title: string
-  why: string | undefined
-  placeholder: string
-  keep: string
-  confirm: string
-  offline: (host: string) => string
-} {
-  if (to === 'waiting') {
-    return {
-      title:
-        count > 1
-          ? t('bots.items.wait.titleMany', 'What are {{count}} items waiting on?', { count })
-          : t('bots.items.wait.titleOne', 'What is {{title}} waiting on?', { title }),
-      why: undefined,
-      placeholder: t('bots.items.wait.placeholder', 'Waiting on'),
-      keep: t('bots.items.wait.keep', 'Cancel'),
-      confirm: t('bots.items.wait.confirm', 'Set Waiting'),
-      offline: (host) =>
-        t(
-          'bots.items.wait.offline',
-          '{{host}} is offline. What you typed is kept; Set Waiting works again when it’s back.',
-          { host }
-        )
-    }
-  }
-  const confirm =
-    count > 1
-      ? t('bots.items.cancel.confirmMany', 'Cancel {{count}}', { count })
-      : t('bots.items.cancel.confirmOne', 'Cancel item')
-  return {
-    title:
-      count > 1
-        ? t('bots.items.cancel.titleMany', 'Cancel {{count}} items?', { count })
-        : t('bots.items.cancel.titleOne', 'Cancel {{title}}?', { title }),
-    why: t('bots.items.cancel.why', 'The bot sees the reason. Nothing is deleted.'),
-    placeholder: t('bots.items.cancel.placeholder', 'Reason'),
-    keep: t('bots.items.cancel.keep', 'Keep'),
-    confirm,
-    offline: (host) =>
-      t(
-        'bots.items.cancel.offline',
-        '{{host}} is offline. Your reason is kept; {{action}} works again when it’s back.',
-        { host, action: confirm }
-      )
-  }
 }

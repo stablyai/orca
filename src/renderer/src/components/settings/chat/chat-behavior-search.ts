@@ -147,12 +147,37 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       )
     ]
   },
+  composerDetails: {
+    targetSectionId: 'chat-composer-details',
+    title: translate(
+      'components.settings.nativeChat.displayFolderAndBranchDetailsTitle',
+      'Display folder and branch details'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.composerDetailsSearchComposer',
+        'composer'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.composerDetailsSearchRow',
+        'bottom row'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.composerDetailsSearchBranch',
+        'branch'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.composerDetailsSearchFolder',
+        'folder'
+      )
+    ]
+  },
   promptSuggestions: {
     targetSectionId: 'chat-prompt-suggestions',
     title: translate('components.settings.nativeChat.promptSuggestionsTitle', 'Suggested prompts'),
     description: translate(
       'components.settings.nativeChat.promptSuggestionsCopy',
-      'After Claude replies, its guess at your next message shows in the empty message box. Press Tab to use it. Each guess is an extra request that counts toward your Claude usage.'
+      "After Claude or Codex replies, its guess at your next message shows in the empty message box. Press Tab to use it. Each guess is an extra request that counts toward that agent's usage."
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -162,7 +187,11 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ...translateSearchKeyword(
         'components.settings.nativeChat.promptSuggestionsSearchGhost',
         'ghost text'
-      )
+      ),
+      // Russian wording for both the old «промпт» and the glossary «запрос» spellings; users search either.
+      'Предлагаемые промпты',
+      'следующий промпт',
+      'следующий запрос'
     ]
   },
   shellEnvironment: {

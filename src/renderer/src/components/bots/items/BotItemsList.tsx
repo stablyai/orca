@@ -15,6 +15,8 @@ import {
 import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_GROUP_ROWS,
+  botItemGroupNextStep,
+  botItemGroupPageStep,
   BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT,
   isBotItemUnseen,
   type BotItemGroupId,
@@ -25,6 +27,7 @@ import { BotPanelSectionHeader } from '../BotPanelSection'
 import { useBotPanelFold, type BotPanelFoldId } from '../use-bot-panel-fold'
 import { BotNeedsYouSection, type BotNeedsYouAsks } from '../BotNeedsYouSection'
 import { botNeedsYouCount } from '../../../../../shared/bots/bot-now'
+import { shownRowCount } from '../../../../../shared/list-overflow'
 import { BotItemRow, type BotItemRowAction } from './BotItemRow'
 import { useBotItemStatusNotes } from './BotItemStatusNoteDialog'
 import { BotItemSelectionPill } from './BotItemSelectionPill'
@@ -150,7 +153,7 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
     } else if (action.kind === 'done') {
       void move([item], 'done')
     } else {
-      notes.move([item], 'canceled')
+      void move([item], 'canceled')
     }
   })
 
@@ -246,14 +249,16 @@ function BotItemGroup({
   // emptying) moves the groups below, even with the list's height unchanged (rows aging from one group
   // into another): they measure again before it's painted. A folded group's count changes nothing;
   // other height changes reach them through the list's resize, a frame later.
-  const drawnRows = open ? (id === 'needs_you' ? items.length : Math.min(shown, items.length)) : -1
-  const present = items.length > 0 || (id === 'needs_you' && owner.outside.count > 0)
+  const total = id === 'closed' ? Math.max(closedTotal, items.length) : items.length
+  const listed = Math.min(items.length, shownRowCount(total, shown))
+  const drawnRows = open ? (id === 'needs_you' ? items.length : listed) : -1
+  const present = items.length > 0
   const hasAllClear = allClear != null
   useLayoutEffect(() => viewport.flush(), [drawnRows, present, hasAllClear, viewport])
   // Only an open window draws rows: a folded group, or Needs you, copies none.
   const shownItems = useMemo(
-    () => (open && id !== 'needs_you' ? items.slice(0, shown) : []),
-    [open, id, items, shown]
+    () => (open && id !== 'needs_you' ? items.slice(0, listed) : []),
+    [open, id, items, listed]
   )
   const section = useRef<HTMLElement | null>(null)
   const unfold = useLatestHandler(() => setOpen(true))
@@ -261,19 +266,17 @@ function BotItemGroup({
     items,
     focusUid,
     focusIndex,
-    shown,
+    shown: listed,
     open,
     unfold
   })
   const [confirming, setConfirming] = useState(false)
   const [reading, setReading] = useState(false)
   const needsYou = id === 'needs_you'
-  const total = id === 'closed' ? Math.max(closedTotal, items.length) : items.length
   // Needs you counts the rows it lists, asks first; runs a sign-in stopped are context, not counted.
   const count = needsYou ? botNeedsYouCount(asks.needs.length, items.length) : total
   // A group's Needs you also says what its bots need elsewhere, which its count leaves out.
-  const outside = needsYou ? owner.outside.count : 0
-  if (count === 0 && outside === 0) {
+  if (count === 0) {
     return null
   }
   const row = (item: BotItem, tabbable?: boolean): React.JSX.Element => (
@@ -298,14 +301,20 @@ function BotItemGroup({
   )
   const fresh =
     id === 'closed' ? items.filter((item) => isBotItemUnseen(item, owner.seenOf(item))) : []
-  const more = total - Math.min(shown, items.length)
+  const more = total - listed
   const showMore = async (): Promise<void> => {
-    if (shown + BOT_ITEM_GROUP_ROWS > items.length && onMoreClosed && id === 'closed') {
+    const next = botItemGroupNextStep({
+      shown,
+      step: botItemGroupPageStep(shown, items.length),
+      loaded: items.length,
+      total
+    })
+    if (next.read && onMoreClosed && id === 'closed') {
       setReading(true)
       await onMoreClosed().catch((error: unknown) => toast.error(botErrorMessage(error)))
       setReading(false)
     }
-    setShown(shown + Math.max(BOT_ITEM_GROUP_ROWS, items.length))
+    setShown(next.shown)
   }
   return (
     <section ref={section} className="flex flex-col gap-0.5">
@@ -403,24 +412,6 @@ function BotItemGroup({
             </button>
           ) : null}
         </>
-      ) : null}
-      {open && outside > 0 ? (
-        <p className="py-0.5 pl-8 pr-2 text-xs text-muted-foreground">
-          {owner.outside.of === 'room'
-            ? t('bots.groups.items.outsideRoom', '{{count}} more outside this room', {
-                count: outside,
-                defaultValue_one: '{{count}} more outside this room'
-              })
-            : owner.outside.of === 'thread'
-              ? t('bots.groups.items.outsideThread', '{{count}} more outside this thread', {
-                  count: outside,
-                  defaultValue_one: '{{count}} more outside this thread'
-                })
-              : t('bots.groups.items.outside', '{{count}} more outside this group', {
-                  count: outside,
-                  defaultValue_one: '{{count}} more outside this group'
-                })}
-        </p>
       ) : null}
     </section>
   )

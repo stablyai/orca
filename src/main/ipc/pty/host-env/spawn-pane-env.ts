@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs'
+import { mkdir } from 'node:fs/promises'
 import {
   buildJcodeRuntimeDirEnv,
   JCODE_RUNTIME_DIR_ENV_KEY
@@ -72,18 +72,18 @@ export function stampPtySpawnPaneEnv(
   applyScrubSafeAgentEnvAliases(env)
 }
 
-/** Window local providers validate asynchronously; daemon spawns retain their synchronous preparation. */
-export function selectWindowJcodeRuntimeDir(
+/** Window local providers validate asynchronously; daemon spawns prepare the directory asynchronously here. */
+export async function selectWindowJcodeRuntimeDir(
   paneKey: string,
   isDaemonHostSpawn: boolean
-): string | undefined {
+): Promise<string | undefined> {
   const runtimeDir = buildJcodeRuntimeDirEnv(paneKey)?.[JCODE_RUNTIME_DIR_ENV_KEY]
   if (runtimeDir === undefined) {
     return undefined
   }
   if (isDaemonHostSpawn) {
     try {
-      mkdirSync(runtimeDir, { recursive: true })
+      await mkdir(runtimeDir, { recursive: true })
     } catch {
       // Directory failure must not prevent an ordinary shell from opening.
       return undefined

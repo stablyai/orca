@@ -1,3 +1,4 @@
+import type { LiveTextReaders } from '../../journal-ingress/structured-agent-session-event-sink'
 import type { HostUsageLimitCut } from '../../recovery/structured-agent-session-usage-limit-chain'
 import { readForkMarker } from '../history/agent-session-fork-marker'
 import { StructuredAgentSessionJournalObservers } from '../../observations/structured-agent-session-journal-observers'
@@ -67,7 +68,7 @@ export class StructuredAgentSessionClientDelivery {
       onJournalActivity: (sessionId: string, activity?: boolean, inputChanged?: boolean) => void
     },
     onAgentStarted: (sessionId: string) => void,
-    onChildWorkChanged: (sessionId: string) => void,
+    private readonly onChildWorkChanged: (sessionId: string) => void,
     // Current clients interpret an absent opening roster as no tasks.
     readBackgroundTasks: NonNullable<SubscriberFieldHooks['readBackgroundTasks']>,
     starting?: (sessionId: string) => boolean,
@@ -79,7 +80,7 @@ export class StructuredAgentSessionClientDelivery {
       id: string,
       cut: HostUsageLimitCut | null
     ) => AgentSessionStatusSummary['usageLimitContinue'],
-    readLiveText?: (id: string) => readonly AgentJournalRenderItem[]
+    readLiveText?: (id: string, readers?: LiveTextReaders) => readonly AgentJournalRenderItem[]
   ) {
     this.requestFailures = createStructuredAgentSessionHostRequestFailures(sessions, deps)
     this.savedStatus = new StructuredAgentSessionSavedStatus(deps)
@@ -110,6 +111,7 @@ export class StructuredAgentSessionClientDelivery {
     this.subscribers = new AgentSessionSubscribers({
       ...(readLiveText ? { readLiveText } : {}),
       readForkJournal: (id) => this.sessions.get(id)?.journal,
+      readSessionJournal: (id) => this.sessions.get(id)?.journal,
       readForkMarker: (sessionId) => readForkMarker(this.deps().store, sessionId),
       readCommands: (sessionId, commandsOnRequest) =>
         this.readCommands(sessionId, commandsOnRequest),
@@ -188,15 +190,14 @@ export class StructuredAgentSessionClientDelivery {
   readChildWork = (sessionId: string): AgentChildWorkView[] | undefined =>
     this.statusFeed.readChildWork(sessionId)
 
+  readCommandDetail = (id: string, child: string) => this.statusFeed.readCommandDetail(id, child)
+
   childWorkOpen = (sessionId: string): boolean => this.statusFeed.childWorkOpen(sessionId)
 
-  captureChildWorkStops = (
-    sessionId: string,
-    handleIds: readonly string[]
-  ): CapturedChildWorkStops => this.statusFeed.captureChildWorkStops(sessionId, handleIds)
+  captureChildWorkStops = (id: string, handleIds: readonly string[]): CapturedChildWorkStops =>
+    this.statusFeed.captureChildWorkStops(id, handleIds)
 
-  childWorkIncomplete = (sessionId: string): boolean =>
-    this.statusFeed.childWorkIncomplete(sessionId)
+  childWorkIncomplete = (id: string): boolean => this.statusFeed.childWorkIncomplete(id)
 
   publishStatusAndSettlement = (sessionId: string): void => {
     this.publications?.publish(sessionId, 'operational')
@@ -240,9 +241,9 @@ export class StructuredAgentSessionClientDelivery {
     this.publishJournal(sessionId, journal, false)
   }
 
-  readCurrentWork = async (sessionId: string) => {
+  readCurrentWork = async (sessionId: string, options?: { signal?: AbortSignal }) => {
     const journal = this.sessions.get(sessionId)?.journal
-    return journal ? this.currentWork(sessionId, journal) : null
+    return journal ? this.currentWork(sessionId, journal, options?.signal) : null
   }
 
   publishRestored = (sessionId: string): void => {
@@ -266,6 +267,8 @@ export class StructuredAgentSessionClientDelivery {
 
   subscribeStatus = (subscriber: StatusSubscriber) => this.statusFeed.subscribe(subscriber)
   forgetStatus = (sessionId: string): void => this.statusFeed.forget(sessionId)
+  removeStatus: StructuredAgentSessionStatusFeed['remove'] = (sessions) =>
+    this.statusFeed.remove(sessions)
 
   readStatusSummary = (sessionId: string): AgentSessionStatusSummary | undefined =>
     this.statusFeed.readPublished(sessionId)
@@ -288,6 +291,9 @@ export class StructuredAgentSessionClientDelivery {
     }
     // Reopen rebaselines instead of reannouncing the prior turn.
     this.turnCompletionFeed.forget(sessionId)
+    // Readers outlive the conversation: re-derive what they may open now, before the journal
+    // closes or anything awaits.
+    this.onChildWorkChanged(sessionId)
   }
 
   async closeAll(): Promise<void> {
@@ -320,8 +326,8 @@ export class StructuredAgentSessionClientDelivery {
   }
 
   // Called inside queue admission too: misses must use direct readers, never admit/readInOrder.
-  private currentWork(sessionId: string, journal: AgentSessionJournal) {
-    return this.statusFeed.journalProjection.work(sessionId, journal)
+  private currentWork(sessionId: string, journal: AgentSessionJournal, signal?: AbortSignal) {
+    return this.statusFeed.journalProjection.work(sessionId, journal, signal)
   }
 
   private settlementReading(sessionId: string, journal: AgentSessionJournal) {

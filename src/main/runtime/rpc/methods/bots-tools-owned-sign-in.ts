@@ -38,7 +38,7 @@ function signInOwner(callerSessionId: string | undefined, context: RpcContext): 
 }
 
 /** Fixed copy for a sign-in failure; never provider text. */
-async function inHostWords<T>(work: () => Promise<T>): Promise<T> {
+export async function inHostWords<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work()
   } catch (error) {
@@ -54,11 +54,13 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
     handler: async (params, context): Promise<BotToolSignInAttemptView> => {
       const owner = signInOwner(params.callerSessionId, context)
       const folder = botHomeFolder(targetBot(params, context))
-      const key = await ownedSignInKey(folder, params.name)
-      if (!key) {
-        throw new InvalidArgumentError('Orca doesn’t sign in to this tool.')
-      }
-      return inHostWords(() => startBotToolSignInAttempt(owner, key, params.mode))
+      return inHostWords(async () => {
+        const key = await ownedSignInKey(folder, params.name, { signal: context.signal })
+        if (!key) {
+          throw new InvalidArgumentError('Orca doesn’t sign in to this tool.')
+        }
+        return startBotToolSignInAttempt(owner, key, params.mode)
+      })
     }
   }),
   defineMethod({

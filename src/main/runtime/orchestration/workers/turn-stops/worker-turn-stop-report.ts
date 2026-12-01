@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
+import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
 import { rejectedReportInTurn } from '../../db/messages/rejected-worker-report'
 import type {
   DispatchContextRow,
@@ -12,8 +13,9 @@ import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/
 import { describeApprovalClosed } from './worker-approval-text'
 import { describeStop, WORKER_STOP_SUBJECTS } from './worker-turn-stop-wording'
 import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
-import { workerBackgroundWaitDueAt } from './worker-background-wait-notice'
 import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
+import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
+import type { UsageLimitStallTimers } from './chat-worker-usage-limit-stall'
 
 export type WorkerTurnStopReason =
   | 'finished'
@@ -24,7 +26,9 @@ export type WorkerTurnStopReason =
   | 'start-unconfirmed'
   | 'start-blocked'
   | 'never-ready'
-  /** The turn ended while background tasks the worker started still run: news only once it outlasts the bound. */
+  /** The start failed before its worker ran, so nothing of it was lost. */
+  | 'start-failed'
+  /** The turn ended while background tasks the worker started still run: passive presence, not a stop alert. */
   | 'background-wait'
 
 export type WorkerTurnStop = {
@@ -33,6 +37,8 @@ export type WorkerTurnStop = {
   reason: WorkerTurnStopReason
   /** Coordinator mail the worker had taken when the stop was seen; mail it takes later is its next turn's. */
   mailTaken?: number
+  /** Highest sequence among coordinator messages consumed when the stop was seen. */
+  latestCoordinatorSequence?: number
   lastOutput: string | undefined
   /** For `needs-input`: the turn ended asking for a reply, which a message answers; else a prompt does. */
   awaitsReply?: boolean
@@ -40,7 +46,9 @@ export type WorkerTurnStop = {
   approval?: WorkerApprovalPayload
   /** When the stopping turn began, on this host's clock; absent when unknown, which mutes nothing. */
   turnStartedAt?: number
-  /** Why the worker went away, for an `exited` or `lost` stop. */
+  /** Highest message (or relay) sequence before the stopping turn began; rejects prior-turn reports in the same second. */
+  turnStartedAfterSequence?: number
+  /** Why the worker went away, for an `exited`, `lost` or `start-failed` stop. */
   cause?: string
   /** An exited chat: mail starts it again, keeping its history. */
   restartsOnMail?: true
@@ -61,7 +69,7 @@ export type WorkerTurnStop = {
   requestError?: WorkerRequestError
   /** For `background-wait`: when the turn ended, what its background tasks run, and the pane whose
    *  row showed it (absent on a paired server's relayed copy). */
-  backgroundWait?: AgentBackgroundWait & { paneKey?: string; chat?: true }
+  backgroundWait?: AgentBackgroundWait & { paneKey?: string; chat?: true; fallbackPending?: true }
 }
 
 /** What the report of a rest, as opposed to a worker gone, carries. */
@@ -71,7 +79,9 @@ export type WorkerRestFact =
   | 'awaitsReply'
   | 'approval'
   | 'turnStartedAt'
+  | 'turnStartedAfterSequence'
   | 'mailTaken'
+  | 'latestCoordinatorSequence'
   | 'requestError'
   | 'startSurface'
   | 'startEvidence'
@@ -83,6 +93,8 @@ export type WorkerRequestError = {
   detail?: string
   /** The shared failure kind, when the failure was typed. */
   kind?: string
+  /** A usage limit's reset and, when Orca continues the worker by itself, when (epoch ms). */
+  usageLimit?: UsageLimitFacts
   /** A terminal's failure, held back like its other rests while it waits for mail; a chat's is not. */
   heldByWaits?: true
   /** What the coordinator's mail carries about the failed request. */
@@ -104,41 +116,50 @@ export type WorkerTurnStopReportDeps = {
   coordinatorApprovals?: () => boolean
   /** A chat whose turn ended while its own background tasks run: its background waits own that rest. */
   chatWaitsOnBackground?: (sessionId: string) => boolean
-  /** Whether a recorded background wait's pane still shows it; unknown reads as yes. */
-  backgroundWaitShown?: (wait: { since: number; paneKey?: string; chat?: true }) => boolean
+  /** A person stopped this chat's background work at or after `since`. */
+  backgroundStopRequestedSince?: (sessionId: string, since: number) => boolean
+  /** Subscribe to live background-stop requests so pending fallback wakes settle durably at once. */
+  onBackgroundStopRequested?: (listener: (sessionId: string) => void) => () => void
+  /** Binds the runtime's pending-fallback check into `chatWaitsOnBackground`. */
+  bindPendingFallback?: (hasPendingFallback: (paneKey: string) => boolean) => void
+  /** A chat worker's usage limit Orca promised to continue: its coordinator hears again if it never does. */
+  usageLimitStall?: UsageLimitStallTimers
 }
 
 export function workerTurnStopDispatchId(target: WorkerTurnStopDispatch): string {
   return target.kind === 'local' ? target.dispatch.id : target.attachment.dispatch_id
 }
 
-/** Waiting on mail, or a clean finish resting on its own question, rejected report or helpers, is deliberate.
- *  So is waiting on its own background task, until the wait outlasts the bound. A failed request a chat showed never is. */
+/** Waiting on mail or a live background task, or a clean finish that already reported or rests on its
+ *  own question, rejected report or helpers, is deliberate. A failed request a chat showed never is. */
 export function isDeliberateRest(
   db: OrchestrationDb,
   target: WorkerTurnStopDispatch,
-  stop: Pick<WorkerTurnStop, 'reason' | 'turnStartedAt' | 'requestError' | 'backgroundWait'>,
-  deps: Pick<WorkerTurnStopReportDeps, 'isWaitingForMail' | 'backgroundWaitShown'>
+  stop: Pick<
+    WorkerTurnStop,
+    | 'reason'
+    | 'turnStartedAt'
+    | 'turnStartedAfterSequence'
+    | 'mailTaken'
+    | 'latestCoordinatorSequence'
+    | 'requestError'
+    | 'backgroundWait'
+  >,
+  deps: Pick<WorkerTurnStopReportDeps, 'isWaitingForMail'>
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
   if (stop.requestError && !stop.requestError.heldByWaits) {
     return false
   }
-  // Held until its bound; a wait its pane no longer shows waits for its timer to settle it unsent.
-  const wait = stop.reason === 'background-wait' ? stop.backgroundWait : undefined
-  if (
-    wait &&
-    (Date.now() < workerBackgroundWaitDueAt(wait.since) ||
-      deps.backgroundWaitShown?.(wait) === false)
-  ) {
+  if (stop.reason === 'background-wait') {
     return true
   }
-  // Past its bound, a background wait is still deliberate for every reason a clean finish is.
   return (
     deps.isWaitingForMail(`dispatch:${dispatchId}`) ||
-    ((stop.reason === 'finished' || stop.reason === 'background-wait') &&
+    (stop.reason === 'finished' &&
       (db.awaitsAnswerToLatestQuestion(dispatchId) ||
         rejectedReportInTurn(db, dispatchId, stop.turnStartedAt) ||
+        hasOutboundCoordinatorReport(db, target, stop) ||
         (target.kind === 'local' && db.hasOpenHelperDispatch(dispatchId))))
   )
 }
@@ -156,11 +177,15 @@ export function sendWorkerReport(
   const dispatchId = workerTurnStopDispatchId(target)
   const subject = stop.approval
     ? 'Worker is waiting for permission'
-    : stop.requestError?.kind === 'usageLimitReached'
-      ? 'Worker hit its usage limit'
-      : stop.startEvidence?.continuePrompt
-        ? "Worker's continue prompt may not have been submitted"
-        : WORKER_STOP_SUBJECTS[stop.reason]
+    : stop.requestError?.usageLimit?.stalledSince !== undefined
+      ? 'Worker is still on its usage limit'
+      : stop.requestError?.kind === 'usageLimitReached'
+        ? 'Worker hit its usage limit'
+        : stop.startEvidence?.mailNotice
+          ? "Worker's mailbox notice may not have been submitted"
+          : stop.startEvidence?.continuePrompt
+            ? "Worker's continue prompt may not have been submitted"
+            : WORKER_STOP_SUBJECTS[stop.reason]
   const payload = {
     dispatchId,
     handle: stop.from,
@@ -197,6 +222,7 @@ export function sendWorkerReport(
       console.warn('[orchestration] waking for a worker stop report failed', handle, error)
     }
   }
+  deps.usageLimitStall?.reported(dispatchId, sent ? stop.requestError?.facts : undefined)
   return sent
 }
 
@@ -291,20 +317,18 @@ export function isFailedLeadTurnFence(fence: string | null): fence is string {
   return fence?.startsWith(FAILED_LEAD_FENCE_PREFIX) === true
 }
 
+function shortHash(parts: unknown[]): string {
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 24)
+}
+
 /** A stable message id: writing the same report twice is a no-op. */
 export function stopReportId(dispatchId: string, stopKey: string): string {
-  return `msg_stop_${createHash('sha256')
-    .update(JSON.stringify([dispatchId, stopKey]))
-    .digest('hex')
-    .slice(0, 24)}`
+  return `msg_stop_${shortHash([dispatchId, stopKey])}`
 }
 
 /** One stable id per rest: writing it twice, here or at a Run home, is a no-op. */
 export function presenceReportId(dispatchId: string, generation: number): string {
-  return `msg_rest_${createHash('sha256')
-    .update(JSON.stringify([dispatchId, generation]))
-    .digest('hex')
-    .slice(0, 24)}`
+  return `msg_rest_${shortHash([dispatchId, generation])}`
 }
 
 /** Approvals open and close on their own, so each keeps one report whatever the worker does meanwhile. */

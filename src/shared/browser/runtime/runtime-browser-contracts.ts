@@ -1,5 +1,6 @@
 import type { BrowserPageAnnotation } from '../element-grab/browser-grab-types'
 import type { BrowserAgentPointerPoint } from '../automation/browser-agent-activity-contract'
+import type { RuntimeFileReadChunkResult } from '../../file-content/runtime-file-read'
 import type {
   BrowserCertificateFailure,
   BrowserCookieImportResult,
@@ -105,6 +106,8 @@ export type BrowserScreencastReadyResult = {
   tab: BrowserTabInfo
   // Echo of `frameAck: 1`: the host holds frames until the viewer acks them.
   frameAck?: true
+  // Echo of `binaryControl: 1`: the host accepts binary Ack and UpdateViewport control frames on this stream.
+  binaryControl?: true
   /** Present only when asked with `pointerEvents: 1`; older hosts omit it. */
   pointer?: BrowserScreencastPointer
   /** Echo of `contextMenus: 1`: right presses reach the page and its menus arrive as `contextMenu`. */
@@ -159,7 +162,14 @@ export type BrowserScreencastDriverResult = {
 /** Sent only to viewers that asked with `downloads: 1`: a page's download starting and ending, as a local window hears them. */
 export type BrowserScreencastDownloadResult =
   | { type: 'downloadRequested'; download: BrowserDownloadRequestedEvent }
-  | { type: 'downloadFinished'; download: BrowserDownloadFinishedEvent }
+  | {
+      type: 'downloadFinished'
+      download: BrowserDownloadFinishedEvent
+      // Only for a viewer that asked with `downloadCopyStreams: 1`: browser.downloadCopyStream sends the saved file once.
+      copyId?: string
+    }
+/** Sent only to a viewer that asked with `prints: 1`, when its own input made the page call print(); it reads the PDF printed then with browser.readPrintPdf. */
+export type BrowserScreencastPrintResult = { type: 'print'; printId: string; title: string }
 export type BrowserScreencastErrorResult = { type: 'error'; message: string }
 
 export type BrowserScreencastResult =
@@ -175,6 +185,7 @@ export type BrowserScreencastResult =
   | BrowserScreencastAgentCursorResult
   | BrowserScreencastDriverResult
   | BrowserScreencastDownloadResult
+  | BrowserScreencastPrintResult
   | BrowserScreencastErrorResult
 
 export type BrowserEvalResult = { result: string; origin: string }
@@ -182,6 +193,8 @@ export type BrowserEvalResult = { result: string; origin: string }
 export type BrowserTabInfo = {
   generation?: number
   browserPageId: string
+  /** The workspace tab showing this page: what Copy Tab ID copies as `orcaTabId`. Older hosts omit it. */
+  unifiedTabId?: string
   index: number
   url: string
   title: string
@@ -259,6 +272,8 @@ export type BrowserClearResult = { cleared: string }
 export type BrowserSelectAllResult = { selected: string }
 export type BrowserKeypressResult = { pressed: string }
 export type BrowserPdfResult = { data: string }
+/** One slice of a print handed to the viewer; the last slice releases it on the host. */
+export type BrowserReadPrintPdfResult = RuntimeFileReadChunkResult
 
 export type BrowserCookie = {
   name: string
