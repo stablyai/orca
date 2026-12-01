@@ -48,6 +48,15 @@ const RANGE_LABELS: Record<CodexUsageRange, string> = {
 }
 
 export function CodexUsagePane(): React.JSX.Element {
+  return (
+    <div className="space-y-4">
+      <CodexVoiceUsageCard />
+      <CodexTokenUsagePane />
+    </div>
+  )
+}
+
+function CodexTokenUsagePane(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const scanState = useAppStore((state) => state.codexUsageScanState)
@@ -215,8 +224,6 @@ export function CodexUsagePane(): React.JSX.Element {
             'Reasoning tokens are shown for visibility, but cost is calculated from uncached input, cached input, and output only.'
           )}
         </p>
-
-        <CodexVoiceUsageCard />
 
         <CodexUsageDetails
           daily={daily}
