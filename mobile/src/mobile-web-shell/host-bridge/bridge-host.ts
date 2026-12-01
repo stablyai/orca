@@ -334,10 +334,11 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     publishUiLocale: (next) => {
       routes.publishUiLocale(next, deliverable())
     },
-    sendAppFrame: (frame) =>
-      pageReaders.deliverAppFrame(frame, deliverable(), send, (round) =>
-        options.onPageSwapSafe?.(!requests.hasPending(), round)
-      ),
+    sendAppFrame: (frame) => {
+      if (pageReaders.reads(frame.type) && deliverable()) {
+        send({ v: BRIDGE_PROTOCOL_VERSION, ...frame })
+      }
+    },
     sendBack: back.send,
     readSessionBack: () => ({
       ...back.read(),
