@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import type { BotItemBotActor } from '../../../bots/bot-items-input'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
@@ -8,7 +8,10 @@ const BOT: BotItemBotActor = { kind: 'bot', botId: 'bot-1', chatId: 'home-1' }
 
 describe('bots.items.list catchUp', () => {
   const stores: BotItemsStore[] = []
-  afterEach(() => stores.splice(0).forEach((store) => store.dispose()))
+  afterEach(() => {
+    vi.useRealTimers()
+    stores.splice(0).forEach((store) => store.dispose())
+  })
 
   it('includes closed items, respects limit, and uses explicit --since across pages without journal reads', async () => {
     const store = BotItemsStore.open(':memory:')
@@ -146,17 +149,16 @@ describe('bots.items.list catchUp', () => {
     expect(page2.items.map((item) => item.uid)).toEqual([oldAsk.uid])
     expect(page2.nextCursor).toBeUndefined()
 
-    const before = Date.now()
+    const fixedNow = 1_700_000_000_000
+    vi.useFakeTimers()
+    vi.setSystemTime(fixedNow)
     const rawDefault = await listMethod.handler(
       { botId: BOT.botId, catchUp: true, limit: 2 },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub provides only the runtime fields bots.items.list reads.
       rpcContext as never
     )
-    const after = Date.now()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
     const defaultResult = rawDefault as ListResult
-    expect(defaultResult.catchUp?.explicit).toBeUndefined()
-    expect(defaultResult.catchUp?.cutoffAt).toBeGreaterThanOrEqual(before - 24 * 60 * 60 * 1000)
-    expect(defaultResult.catchUp?.cutoffAt).toBeLessThanOrEqual(after - 24 * 60 * 60 * 1000)
+    expect(defaultResult.catchUp).toEqual({ cutoffAt: fixedNow - 24 * 60 * 60 * 1000 })
   })
 })
