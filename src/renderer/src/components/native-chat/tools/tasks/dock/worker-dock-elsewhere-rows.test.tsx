@@ -185,3 +185,33 @@ it('a live update keeps a windowed list where one jump scrolled it among the oth
   act(() => rerender(tray({ ...props, workerRows: new Map(own.map((r) => [r.id, { ...r }])) })))
   expect(list.scrollTop).toBe(1500)
 })
+
+it('the chat in view stays put when this chat’s first worker arrives and its note goes away', () => {
+  laidOut()
+  const list = () => viewport()
+  // Where a row shows in the viewport: its offset in the rows' container, plus anything scrolled
+  // above that container (the note, when it sits in the list), less the scroll.
+  const shownAt = (id: string) => {
+    const row = document
+      .querySelector(`[data-worker-dock-row="${id}"]`)!
+      .closest<HTMLElement>('[data-index]')!
+    const above = list().querySelector(':scope > p') ? 30 : 0
+    return above + row.offsetTop - list().scrollTop
+  }
+  const props = { elsewhere: chats(12), incomplete: true }
+  const { rerender } = render(tray(props))
+  list().scrollTop = 300
+  fireEvent.scroll(list())
+  const before = shownAt('elsewhere:chat-6')
+  const own = [worker('a')]
+  act(() =>
+    rerender(
+      tray({
+        ...props,
+        workerIdentities: own,
+        workerRows: new Map(own.map((r) => [r.id, r]))
+      })
+    )
+  )
+  expect(shownAt('elsewhere:chat-6')).toBe(before)
+})

@@ -335,6 +335,12 @@ export function WorkerDockRoster(props: {
               </div>
             ) : null}
             <div className="flex flex-col p-1.5">
+              {/* Above the scrolling list, so row positions there are the list's own. */}
+              {unlisted || unread ? (
+                <p className="flex h-[30px] shrink-0 items-center px-2 text-xs text-muted-foreground">
+                  {workerDockEmptyCopy(t, unlisted).note}
+                </p>
+              ) : null}
               <div
                 ref={viewport}
                 id={id}
@@ -365,11 +371,6 @@ export function WorkerDockRoster(props: {
                   }
                 }}
               >
-                {unlisted || unread ? (
-                  <p className="flex h-[30px] items-center px-2 text-xs text-muted-foreground">
-                    {workerDockEmptyCopy(t, unlisted).note}
-                  </p>
-                ) : null}
                 <div style={{ height: small ? 'auto' : rowWindow.totalSize, position: 'relative' }}>
                   <WorkerDockGroupedRows
                     items={items}
