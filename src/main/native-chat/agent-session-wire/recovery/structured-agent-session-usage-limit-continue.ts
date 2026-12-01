@@ -149,6 +149,10 @@ export class StructuredAgentSessionUsageLimitContinue {
     return publishedUsageLimitContinue(cut, hold, state)
   }
 
+  /** Reads usage-limit continue state for any session, including cold/unattached saved journals. */
+  readColdState = async (id: string): Promise<AgentSessionStatusSummary['usageLimitContinue']> =>
+    this.readState(id, await this.cold.read(id, true))
+
   /** See usageLimitCutDisposition; the cut read as the journal stands now. */
   disposition = async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> => {
     const cut = await this.cold.read(id, true)

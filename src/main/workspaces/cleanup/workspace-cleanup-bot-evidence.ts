@@ -8,7 +8,6 @@ import type {
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorkspaceLineage } from '../../../shared/worktree/lineage-types'
 import type { BotItemCleanupRef } from '../../bots/bot-items-reads'
-import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { WorkerCreatedWorktree } from '../../runtime/orchestration/db/worker-dispatch/worker-created-worktrees'
@@ -18,12 +17,10 @@ import {
   buildRecurringAutomationTargetSet,
   buildReleasedBotWorkersMap,
   collectNonPRBotBlockers,
-  hasUsageLimitWaitForWorktree
+  hasUsageLimitWaitForWorktree,
+  loadBotAutomationRunsForWorktrees
 } from './workspace-cleanup-bot-runtime-holds'
-import {
-  emptyOrchestrationBotCleanupSnapshot,
-  readOrchestrationBotCleanupSnapshot
-} from './workspace-cleanup-bot-orchestration-snapshot'
+import { readOrchestrationBotCleanupSnapshot } from './workspace-cleanup-bot-orchestration-snapshot'
 import {
   classifyDedicatedBotWorktree,
   isClosedPRCacheStaleNow,
@@ -63,36 +60,38 @@ export type WorkspaceCleanupBotIndex = {
   }>
 }
 
+const EMPTY_BOT_INDEX: WorkspaceCleanupBotIndex = {
+  isBotCandidate: () => false,
+  isEligibleForPRBackfill: () => false,
+  needsGitScanForBot: () => false,
+  releasedBotWorkers: () => new Map(),
+  evaluate: async () => ({ isBotWorkspace: false, reasons: [], blockers: [] })
+}
+
 /** Collects bot worktree provenance and safety holds once per cleanup evaluation/recheck, scoped to bot-placed `summaries`. */
 export async function collectWorkspaceCleanupBotIndex(args: {
   store: RuntimeStore
   runtime: OrcaRuntimeService
   summaries: readonly RuntimeWorktreePsSummary[]
   repos: ReadonlyMap<string, Repo>
-  now: number
   loadBotItems: boolean
   preScanLineage?: Readonly<Record<string, WorkspaceLineage | undefined>>
+  signal?: AbortSignal
 }): Promise<WorkspaceCleanupBotIndex> {
-  const { store, runtime, summaries, repos, now, loadBotItems, preScanLineage } = args
+  const { store, runtime, summaries, repos, loadBotItems, preScanLineage, signal } = args
+  if (signal?.aborted || summaries.length === 0) {
+    return EMPTY_BOT_INDEX
+  }
   const bots = store.getBots?.() ?? []
   const botHomeFolderKeys = new Set(bots.map((bot) => `folder:${bot.folderWorkspaceId}`))
   const automations = store.listAutomations?.() ?? []
   const hasBotSurface = bots.length > 0 || automations.some((a) => a.bot !== undefined)
-  if (!hasBotSurface || summaries.length === 0) {
-    return {
-      isBotCandidate: () => false,
-      isEligibleForPRBackfill: () => false,
-      needsGitScanForBot: () => false,
-      releasedBotWorkers: () => new Map(),
-      evaluate: async () => ({ isBotWorkspace: false, reasons: [], blockers: [] })
-    }
+  if (!hasBotSurface) {
+    return EMPTY_BOT_INDEX
   }
   const workspaceLineageByChildKey = store.getAllWorkspaceLineage?.() ?? {}
   const baselineLineage = preScanLineage ?? { ...workspaceLineageByChildKey }
-  const automationsById = new Map(automations.map((a) => [a.id, a]))
-  const automationRunsById = new Map((store.listAutomationRuns?.() ?? []).map((r) => [r.id, r]))
-  const recurringTargetWorktreeIds = buildRecurringAutomationTargetSet(store)
-  // Scope orchestration SQL strictly to summaries currently placed under a bot so unused bots never read human worker history.
+  // Scope orchestration SQL & automation run lookups strictly to summaries currently placed under a bot.
   const scopedWorktreeIds = new Set(
     summaries
       .filter(
@@ -105,22 +104,21 @@ export async function collectWorkspaceCleanupBotIndex(args: {
       )
       .map((s) => s.worktreeId)
   )
-  // Ensure the lazy chat host is installed before reading bot provenance/usage-limit waits when bot checkouts exist.
-  if (
-    scopedWorktreeIds.size > 0 &&
-    !getStructuredAgentSessionHost() &&
-    typeof runtime.ensureStructuredAgentSessionHost === 'function'
-  ) {
-    await runtime.ensureStructuredAgentSessionHost().catch(() => {})
+  if (scopedWorktreeIds.size === 0) {
+    return EMPTY_BOT_INDEX
   }
-  const orchestration =
-    scopedWorktreeIds.size > 0
-      ? readOrchestrationBotCleanupSnapshot(
-          () => runtime.getExistingOrchestrationDb?.() ?? null,
-          bots,
-          scopedWorktreeIds
-        )
-      : emptyOrchestrationBotCleanupSnapshot(false)
+  const automationsById = new Map(automations.map((a) => [a.id, a]))
+  const automationRunsById = loadBotAutomationRunsForWorktrees(
+    store,
+    scopedWorktreeIds,
+    automationsById
+  )
+  const recurringTargetWorktreeIds = buildRecurringAutomationTargetSet(store)
+  const orchestration = readOrchestrationBotCleanupSnapshot(
+    () => runtime.getExistingOrchestrationDb?.() ?? null,
+    bots,
+    scopedWorktreeIds
+  )
 
   const classifiedById = new Map(
     summaries.map((summary) => [
@@ -243,10 +241,9 @@ export async function collectWorkspaceCleanupBotIndex(args: {
       const blockers = preGitBlockers(summary, classified, merge)
       if (
         await hasUsageLimitWaitForWorktree({
-          runtime,
           summary,
           dispatchSessions: orchestration.sessionsByWorktree.get(summary.worktreeId),
-          now
+          signal
         })
       ) {
         blockers.push('usage-limit-waiting')
@@ -297,10 +294,10 @@ export async function recheckScannedBotCleanupIndex(args: {
   summaries: readonly RuntimeWorktreePsSummary[]
   repos: ReadonlyMap<string, Repo>
   scannedBotIds: ReadonlySet<string>
-  now: number
   preScanLineage: Readonly<Record<string, WorkspaceLineage | undefined>>
+  signal?: AbortSignal
 }): Promise<WorkspaceCleanupBotIndex | null> {
-  if (args.scannedBotIds.size === 0) {
+  if (args.scannedBotIds.size === 0 || args.signal?.aborted) {
     return null
   }
   return collectWorkspaceCleanupBotIndex({
@@ -308,8 +305,8 @@ export async function recheckScannedBotCleanupIndex(args: {
     runtime: args.runtime,
     summaries: args.summaries.filter((s) => args.scannedBotIds.has(s.worktreeId)),
     repos: args.repos,
-    now: args.now,
     loadBotItems: true,
-    preScanLineage: args.preScanLineage
+    preScanLineage: args.preScanLineage,
+    signal: args.signal
   })
 }

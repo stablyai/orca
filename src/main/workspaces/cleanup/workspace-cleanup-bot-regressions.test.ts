@@ -26,6 +26,10 @@ import {
 import { readOrchestrationBotCleanupSnapshot } from './workspace-cleanup-bot-orchestration-snapshot'
 import { selectBotPRBackfillIds, wasUnnestedDuringScan } from './workspace-cleanup-bot-provenance'
 import { RepoUpdatePersistenceOperations } from '../../persistence/tracking-repos/repo-update-operations'
+import {
+  listEnabledWorkspaceCleanupRules,
+  shouldEvaluateWorkspaceCleanupForRules
+} from './workspace-cleanup-enabled-rules'
 import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
 import {
   BOT_CLEANUP_NOW,
@@ -519,7 +523,7 @@ describe('Option 1 bot worktree auto-cleanup pass-2 regression and perf invarian
     expect(logRes.verdict.action).toBe('keep')
     expect(logRes.workspace.input.blockers).toContain('ignored-files')
 
-    // 2. Uninstalled lazy chat host fails closed on finished bot automation; lazy ensureStructuredAgentSessionHost installs host and catches persisted wait.
+    // 2. Absent chat host fails closed without installing; cold unattached wait (11 min past reset) under priorWorktreeIds holds.
     const hostFixture = makeBotCleanupGitFixture(resources)
     const botAuto = {
       id: 'auto-lazy',
@@ -559,19 +563,8 @@ describe('Option 1 bot worktree auto-cleanup pass-2 regression and perf invarian
       } as never
     })
     structuredHostMock.host = null
+    let installCalls = 0
     const noHostRes = await evaluateBotCleanupHarness({
-      fixture: hostFixture,
-      automations: [botAuto],
-      automationRuns: [botAutoRun],
-      worktreeMeta: botAutoMeta,
-      summaryOverrides: { bot: 'Eng Bot' },
-      skipDefaultStructuredHost: true
-    })
-    expect(noHostRes.verdict.action).toBe('keep')
-    expect(noHostRes.workspace.input.blockers).toContain('usage-limit-waiting')
-
-    let installedOnDemand = false
-    const lazyWaitRes = await evaluateBotCleanupHarness({
       fixture: hostFixture,
       automations: [botAuto],
       automationRuns: [botAutoRun],
@@ -579,21 +572,32 @@ describe('Option 1 bot worktree auto-cleanup pass-2 regression and perf invarian
       summaryOverrides: { bot: 'Eng Bot' },
       skipDefaultStructuredHost: true,
       ensureStructuredAgentSessionHost: async () => {
-        installedOnDemand = true
-        structuredHostMock.host = makeStructuredHostStub({
-          workspaceSessionIds: ['sess-wait'],
-          readUsageLimitContinue: async (id) =>
-            id === 'sess-wait'
-              ? { state: 'scheduled', resetsAt: BOT_CLEANUP_NOW + 60_000 }
-              : undefined
-        })
+        installCalls += 1
       }
     })
-    expect(installedOnDemand).toBe(true)
-    expect(lazyWaitRes.verdict.action).toBe('keep')
-    expect(lazyWaitRes.workspace.input.blockers).toContain('usage-limit-waiting')
+    expect(installCalls).toBe(0)
+    expect(noHostRes.verdict.action).toBe('keep')
+    expect(noHostRes.workspace.input.blockers).toContain('usage-limit-waiting')
 
-    // 3. Equivalent WSL drvfs spellings match open-item file holds.
+    structuredHostMock.host = makeStructuredHostStub({
+      workspaceSessionsById: { 'prior-wt-id': ['sess-cold-wait'] },
+      readUsageLimitContinue: async () => undefined,
+      readColdUsageLimitContinue: async (id) =>
+        id === 'sess-cold-wait'
+          ? { state: 'scheduled', resetsAt: BOT_CLEANUP_NOW - 11 * 60_000 }
+          : undefined
+    })
+    const coldWaitRes = await evaluateBotCleanupHarness({
+      fixture: hostFixture,
+      automations: [botAuto],
+      automationRuns: [botAutoRun],
+      worktreeMeta: botAutoMeta,
+      summaryOverrides: { bot: 'Eng Bot', priorWorktreeIds: ['prior-wt-id'] }
+    })
+    expect(coldWaitRes.verdict.action).toBe('keep')
+    expect(coldWaitRes.workspace.input.blockers).toContain('usage-limit-waiting')
+
+    // 3. Equivalent WSL drvfs (both directions) & Windows namespace paths match open-item file holds.
     const drvfsItems = [
       {
         uid: 'i-wsl-unc',
@@ -615,14 +619,16 @@ describe('Option 1 bot worktree auto-cleanup pass-2 regression and perf invarian
       }
     ]
     const drvfsIdx = buildBotItemHoldIndex(drvfsItems, [
-      { worktreeId: 'wt-drvfs', path: '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\Work\\Task' }
+      { worktreeId: 'wt-drvfs', path: '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\Work\\Task' },
+      { worktreeId: 'wt-posix-drvfs', path: '/mnt/c/work/task' }
     ])
     expect(drvfsIdx.byWorktreeFile.get('wt-drvfs')?.size).toBe(3)
+    expect(drvfsIdx.byWorktreeFile.get('wt-posix-drvfs')?.size).toBe(3)
+    expect(isFilePathInsideWorktree('\\\\?\\C:\\Work\\Task\\report.md', 'C:\\Work\\Task')).toBe(
+      true
+    )
     expect(
-      isFilePathInsideWorktree(
-        'C:\\Work\\Task\\summary.md',
-        '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\Work\\Task'
-      )
+      isFilePathInsideWorktree('\\\\?\\UNC\\server\\share\\task\\r.md', '\\\\server\\share\\task')
     ).toBe(true)
 
     // 4. Unnest during openItemCleanupRefs() await holds the settled bot worktree.
@@ -781,57 +787,67 @@ describe('Option 1 bot worktree auto-cleanup pass-2 regression and perf invarian
     })
     expect(batch2).toContain('repo::/wt/z-stale-closed')
 
-    // 7. Targeted openItemCleanupRefs(filter) returns only matching open/owed items (0 unrelated out of 500) and invalidates file cache on write.
+    // 7. Targeted openItemCleanupRefs(filter) matches zero-padded PRs (#0777), skips unrelated title edits, and skips unused-bot inventory & keepWhen churn.
     const targetedStore = BotItemsStore.open(':memory:')
     resources.openItemStores.push(targetedStore)
     const botActor = { kind: 'bot' as const, botId: 'bot-1', chatId: 'chat-1' }
-    for (let i = 0; i < 500; i++) {
+    const addTargeted = (
+      title: string,
+      links: { kind: 'dispatch' | 'url' | 'pr' | 'file'; ref: string }[]
+    ) =>
       targetedStore.add(
         {
           ownerBotId: 'bot-1',
           chatId: 'chat-1',
           source: { kind: 'home', title: 'Home Chat' },
-          title: `Unrelated ${i}`,
+          title,
           status: 'working',
-          links: [{ kind: 'dispatch', ref: `d-unrelated-${i}` }]
+          links
         },
         botActor,
         BOT_CLEANUP_NOW
       )
+    let unrelatedUid = ''
+    for (let i = 0; i < 100; i++) {
+      unrelatedUid = addTargeted(`Unrelated ${i}`, [{ kind: 'dispatch', ref: `d-${i}` }]).uid
     }
-    const matchedItem = targetedStore.add(
-      {
-        ownerBotId: 'bot-1',
-        chatId: 'chat-1',
-        source: { kind: 'home', title: 'Home Chat' },
-        title: 'Target item',
-        status: 'working',
-        links: [{ kind: 'url', ref: 'https://github.com/Acme/App/pull/777/files' }]
-      },
-      botActor,
-      BOT_CLEANUP_NOW
-    )
+    const matchedUrlItem = addTargeted('Target URL item', [
+      { kind: 'url', ref: 'https://github.com/Acme/App/pull/0777/files' }
+    ])
+    const matchedPaddedPr = addTargeted('Target padded PR', [{ kind: 'pr', ref: 'acme/app#0777' }])
     const targetedRefs = targetedStore.openItemCleanupRefs({
       dispatchRefs: ['d-none'],
-      prUrlPrefixes: ['https://github.com/acme/app/pull/777'],
+      prNumbers: [777],
       worktreePaths: ['/work/wt-clean']
     })
-    expect(targetedRefs.map((r) => r.uid)).toEqual([matchedItem.uid])
-    expect(targetedStore.openItemCleanupRefs({ worktreePaths: ['/work/wt-clean'] })).toEqual([])
-    const lateFileItem = targetedStore.add(
-      {
-        ownerBotId: 'bot-1',
-        chatId: 'chat-1',
-        source: { kind: 'home', title: 'Home Chat' },
-        title: 'Late file hold',
-        status: 'working',
-        links: [{ kind: 'file', ref: '/work/wt-clean/out.md' }]
-      },
-      botActor,
-      BOT_CLEANUP_NOW
+    expect(targetedRefs.map((r) => r.uid).sort()).toEqual(
+      [matchedUrlItem.uid, matchedPaddedPr.uid].sort()
     )
+    targetedStore.set(unrelatedUid, { title: 'Edited unrelated title' }, botActor, BOT_CLEANUP_NOW)
+    expect(targetedStore.openItemCleanupRefs({ worktreePaths: ['/work/wt-clean'] })).toEqual([])
+    const lateFileItem = addTargeted('Late file hold', [
+      { kind: 'file', ref: '/work/wt-clean/out.md' }
+    ])
     expect(
       targetedStore.openItemCleanupRefs({ worktreePaths: ['/work/wt-clean'] }).map((r) => r.uid)
     ).toEqual([lateFileItem.uid])
+
+    // Unused bot (0 lineage edges under bot home) skips evaluation; keepWhen change does not alter bot-only rule signature.
+    const unusedBotStore = partialRuntimeStore({
+      getRepos: () => [cursorRepo],
+      getBots: () => [makeBotFixture()],
+      getAllWorkspaceLineage: () => ({}),
+      getAllCrossStoreWorkspaceLineage: () => ({}),
+      getSettings: () => ({ workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules() })
+    })
+    expect(shouldEvaluateWorkspaceCleanupForRules(unusedBotStore)).toBe(false)
+    const sigAny = listEnabledWorkspaceCleanupRules(unusedBotStore)
+    const uncommittedStore = partialRuntimeStore({
+      getRepos: () => [cursorRepo],
+      getSettings: () => ({
+        workspaceCleanupPolicy: { ...getDefaultWorkspaceCleanupRules(), keepWhen: 'uncommitted' }
+      })
+    })
+    expect([...listEnabledWorkspaceCleanupRules(uncommittedStore)]).toEqual([...sigAny])
   })
 })

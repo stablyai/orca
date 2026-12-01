@@ -8,6 +8,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
+  hasEnabledGeneralWorkspaceCleanupRule,
   hasEnabledWorkspaceCleanupRule,
   type WorkspaceCleanupRules
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
@@ -173,10 +174,15 @@ export function WorkspaceCleanupSettingsPane({
       return 'host-unavailable'
     }
     const nextRules = change(latest)
-    const checked =
-      request && hasEnabledWorkspaceCleanupRule(nextRules)
-        ? await previewNewRemovals(latest, nextRules, !enabling)
-        : { rows: [], nextPreview: null }
+    // Bot cleanup is always lossless, so changing keepWhen only needs preview when a general rule is enabled.
+    const needsPreview =
+      request !== null &&
+      (request.kind === 'disable-ignored-files'
+        ? hasEnabledGeneralWorkspaceCleanupRule(nextRules)
+        : hasEnabledWorkspaceCleanupRule(nextRules))
+    const checked = needsPreview
+      ? await previewNewRemovals(latest, nextRules, !enabling)
+      : { rows: [], nextPreview: null }
     if (!mountedRef.current) {
       return 'unmounted'
     }
@@ -295,7 +301,7 @@ export function WorkspaceCleanupSettingsPane({
     }
     const nextRules = change.change(latest)
     const checked =
-      change.kind === 'disable-ignored-files' && !hasEnabledWorkspaceCleanupRule(nextRules)
+      change.kind === 'disable-ignored-files' && !hasEnabledGeneralWorkspaceCleanupRule(nextRules)
         ? { rows: [], nextPreview: null }
         : await previewNewRemovals(latest, nextRules)
     if (!checked || !mountedRef.current) {

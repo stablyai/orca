@@ -1,4 +1,5 @@
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   hasEnabledGeneralWorkspaceCleanupRule,
   resolveWorkspaceCleanupPolicy,
@@ -15,8 +16,12 @@ export function listEnabledWorkspaceCleanupRules(store: RuntimeStore): Set<strin
     const { rules } = resolveWorkspaceCleanupPolicy(settings, repo)
     for (const key of WORKSPACE_CLEANUP_RULE_KEYS) {
       if (rules[key].enabled) {
-        // keepWhen decides what counts as local work, so loosening it can make a workspace removable.
-        enabled.add(`${repo.id}:${key}:${JSON.stringify(rules[key])}:${rules.keepWhen}`)
+        // botWorkspaces is always lossless so keepWhen changes do not alter its eligibility.
+        enabled.add(
+          key === 'botWorkspaces'
+            ? `${repo.id}:${key}:${JSON.stringify(rules[key])}`
+            : `${repo.id}:${key}:${JSON.stringify(rules[key])}:${rules.keepWhen}`
+        )
       }
     }
   }
@@ -39,15 +44,33 @@ export function hasEnabledGeneralWorkspaceCleanupRules(
   return false
 }
 
-/** False on human-only hosts with zero bots, zero bot automations, and no general cleanup rules enabled. */
+/** True only when at least one worktree is currently nested beneath a bot home folder (so unused bots skip fleet inventory). */
+function hasBotPlacedWorktreeLineage(store: RuntimeStore): boolean {
+  const bots = store.getBots?.() ?? []
+  if (bots.length === 0) {
+    return false
+  }
+  const botHomeKeys = new Set(bots.map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
+  for (const edge of Object.values(store.getAllWorkspaceLineage?.() ?? {})) {
+    if (edge && botHomeKeys.has(edge.parentWorkspaceKey)) {
+      return true
+    }
+  }
+  for (const edge of Object.values(store.getAllCrossStoreWorkspaceLineage?.() ?? {})) {
+    if (edge && botHomeKeys.has(edge.parent.workspaceKey)) {
+      return true
+    }
+  }
+  return false
+}
+
+/** False on human-only and unused-bot hosts with no general cleanup rules enabled. */
 export function shouldEvaluateWorkspaceCleanupForRules(
   store: RuntimeStore,
   globalRules?: WorkspaceCleanupRules
 ): boolean {
   return (
-    hasEnabledGeneralWorkspaceCleanupRules(store, globalRules) ||
-    (store.getBots?.().length ?? 0) > 0 ||
-    (store.listAutomations?.() ?? []).some((automation) => automation.bot !== undefined)
+    hasEnabledGeneralWorkspaceCleanupRules(store, globalRules) || hasBotPlacedWorktreeLineage(store)
   )
 }
 

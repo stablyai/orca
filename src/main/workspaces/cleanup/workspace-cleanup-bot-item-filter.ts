@@ -23,17 +23,15 @@ export function buildBotItemCleanupRefFilter(args: {
 }): BotItemCleanupRefFilter {
   const itemUids = new Set<string>()
   const dispatchRefs = new Set<string>()
-  const prRefs = new Set<string>()
-  const prUrlPrefixes = new Set<string>()
+  const prNumbers = new Set<number>()
   const urlRefs = new Set<string>()
   const automationRefs = new Set<string>()
   const worktreePaths = new Set<string>()
   const prCache = args.store.getGitHubCache?.()?.pr ?? {}
 
   const addPr = (number?: number, url?: string): void => {
-    if (typeof number === 'number' && Number.isFinite(number)) {
-      prRefs.add(`#${number}`)
-      prRefs.add(String(number))
+    if (typeof number === 'number' && Number.isInteger(number) && number > 0) {
+      prNumbers.add(number)
     }
     if (!url) {
       return
@@ -44,16 +42,9 @@ export function buildBotItemCleanupRefFilter(args: {
     }
     urlRefs.add(trimmed)
     const canonical = botItemPrRefOfUrl(trimmed)
-    if (!canonical) {
-      return
-    }
-    prRefs.add(canonical)
-    const parsed = parseBotItemPrRef(canonical)
-    if (parsed) {
-      prRefs.add(`#${parsed.number}`)
-      prRefs.add(String(parsed.number))
-      prUrlPrefixes.add(`https://github.com/${parsed.repo}/pull/${parsed.number}`)
-      prUrlPrefixes.add(`http://github.com/${parsed.repo}/pull/${parsed.number}`)
+    const parsed = canonical ? parseBotItemPrRef(canonical) : null
+    if (parsed && parsed.number > 0) {
+      prNumbers.add(parsed.number)
     }
   }
 
@@ -107,8 +98,7 @@ export function buildBotItemCleanupRefFilter(args: {
   return {
     ...(itemUids.size > 0 ? { itemUids: [...itemUids] } : {}),
     ...(dispatchRefs.size > 0 ? { dispatchRefs: [...dispatchRefs] } : {}),
-    ...(prRefs.size > 0 ? { prRefs: [...prRefs] } : {}),
-    ...(prUrlPrefixes.size > 0 ? { prUrlPrefixes: [...prUrlPrefixes] } : {}),
+    ...(prNumbers.size > 0 ? { prNumbers: [...prNumbers] } : {}),
     ...(urlRefs.size > 0 ? { urlRefs: [...urlRefs] } : {}),
     ...(automationRefs.size > 0 ? { automationRefs: [...automationRefs] } : {}),
     ...(worktreePaths.size > 0 ? { worktreePaths: [...worktreePaths] } : {})

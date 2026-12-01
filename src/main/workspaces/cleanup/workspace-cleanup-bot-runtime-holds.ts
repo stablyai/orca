@@ -1,4 +1,5 @@
-import { usageLimitStopOf } from '../../../shared/bots/bot-usage-limit-stop'
+import type { Automation } from '../../../shared/automations/automation-definition'
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type {
@@ -9,12 +10,14 @@ import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { WorkerCreatedWorktree } from '../../runtime/orchestration/db/worker-dispatch/worker-created-worktrees'
 import { collectBotItemHoldBlockers, type BotItemHoldIndex } from './workspace-cleanup-bot-holds'
 import { expandOrchestrationDispatchChain } from './workspace-cleanup-bot-orchestration-reports'
 import type { OrchestrationBotCleanupSnapshot } from './workspace-cleanup-bot-orchestration-snapshot'
-import type { DedicatedBotClassification } from './workspace-cleanup-bot-provenance'
+import {
+  readLocalWorktreeMeta,
+  type DedicatedBotClassification
+} from './workspace-cleanup-bot-provenance'
 
 const MAX_LINEAGE_DEPTH = 32
 
@@ -34,26 +37,19 @@ export function buildRecurringAutomationTargetSet(store: RuntimeStore): Set<stri
   return targets
 }
 
-/** Checks both in-memory status summary and persisted journal usage-limit wait; fails closed if chat host cannot install. */
+/** Checks both published status and cold saved journals across current and prior worktree IDs; fails closed when chat host is absent. */
 export async function hasUsageLimitWaitForWorktree(args: {
-  runtime?: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>
   summary: RuntimeWorktreePsSummary
   dispatchSessions: ReadonlySet<string> | undefined
-  now: number
+  signal?: AbortSignal
 }): Promise<boolean> {
-  let host = getStructuredAgentSessionHost()
+  if (args.signal?.aborted) {
+    return true
+  }
+  const host = getStructuredAgentSessionHost()
+  // Never promote/install the persistent chat host from cleanup (avoids background timers & shutdown races); fail closed until installed.
   if (!host) {
-    if (typeof args.runtime?.ensureStructuredAgentSessionHost === 'function') {
-      try {
-        await args.runtime.ensureStructuredAgentSessionHost()
-        host = getStructuredAgentSessionHost()
-      } catch {
-        return true
-      }
-    }
-    if (!host) {
-      return true
-    }
+    return true
   }
   const sessionIds = new Set<string>()
   for (const agent of args.summary.agents) {
@@ -66,28 +62,40 @@ export async function hasUsageLimitWaitForWorktree(args: {
   }
   const store = host.deps?.store
   if (store?.listWorkspaceSessions) {
-    const listed = store.listWorkspaceSessions({
-      executionHostId: LOCAL_EXECUTION_HOST_ID,
-      wslDistro: parseWslUncPath(args.summary.path)?.distro ?? null,
-      workspaceId: args.summary.worktreeId,
-      workspaceKind: 'git-worktree'
-    })
-    if (listed.hasUnreadable) {
-      return true
-    }
-    for (const id of listed.sessionIds) {
-      sessionIds.add(id)
+    const wslDistro = parseWslUncPath(args.summary.path)?.distro ?? null
+    const lookupIds = new Set<string>([
+      args.summary.worktreeId,
+      ...(args.summary.priorWorktreeIds ?? [])
+    ])
+    for (const workspaceId of lookupIds) {
+      const listed = store.listWorkspaceSessions({
+        executionHostId: LOCAL_EXECUTION_HOST_ID,
+        wslDistro,
+        workspaceId,
+        workspaceKind: 'git-worktree'
+      })
+      if (listed.hasUnreadable) {
+        return true
+      }
+      for (const id of listed.sessionIds) {
+        sessionIds.add(id)
+      }
     }
   }
+  const readCold = host.usageLimitContinue?.readColdState ?? host.readUsageLimitContinue
   for (const sessionId of sessionIds) {
-    const summary = host.readStatusSummary?.(sessionId)
-    if (usageLimitStopOf(summary, args.now) !== null) {
+    if (args.signal?.aborted) {
       return true
     }
-    if (summary === undefined && host.readUsageLimitContinue) {
+    const summary = host.readStatusSummary?.(sessionId)
+    // Honor the full recovery scheduled state rather than the shorter UI countdown cutoff.
+    if (summary?.usageLimitContinue?.state === 'scheduled') {
+      return true
+    }
+    if (summary === undefined && readCold) {
       try {
-        const persisted = await host.readUsageLimitContinue(sessionId)
-        if (persisted && usageLimitStopOf({ usageLimitContinue: persisted }, args.now) !== null) {
+        const persisted = await readCold(sessionId)
+        if (persisted?.state === 'scheduled') {
           return true
         }
       } catch {
@@ -165,4 +173,43 @@ export function collectNonPRBotBlockers(args: {
     })
   )
   return blockers
+}
+
+/** Loads automation runs strictly for referenced local bot automations, avoiding full history scans on worker-only targets. */
+export function loadBotAutomationRunsForWorktrees(
+  store: RuntimeStore,
+  scopedWorktreeIds: ReadonlySet<string>,
+  automationsById: ReadonlyMap<string, Automation>
+): Map<string, AutomationRun> {
+  const neededAutomationIds = new Set<string>()
+  for (const worktreeId of scopedWorktreeIds) {
+    const provenance = readLocalWorktreeMeta(store, worktreeId)?.automationProvenance
+    if (
+      provenance?.kind === 'created-by-automation' &&
+      provenance.origin !== 'client' &&
+      provenance.executionTargetType === 'local' &&
+      provenance.executionTargetId === 'local' &&
+      automationsById.get(provenance.automationId)?.bot !== undefined
+    ) {
+      neededAutomationIds.add(provenance.automationId)
+    }
+  }
+  const automationRunsById = new Map<string, AutomationRun>()
+  if (neededAutomationIds.size === 0) {
+    return automationRunsById
+  }
+  if (typeof store.listAutomationRunsByAutomation === 'function') {
+    for (const runs of store.listAutomationRunsByAutomation([...neededAutomationIds]).values()) {
+      for (const run of runs) {
+        automationRunsById.set(run.id, run)
+      }
+    }
+  } else if (typeof store.listAutomationRuns === 'function') {
+    for (const automationId of neededAutomationIds) {
+      for (const run of store.listAutomationRuns(automationId)) {
+        automationRunsById.set(run.id, run)
+      }
+    }
+  }
+  return automationRunsById
 }

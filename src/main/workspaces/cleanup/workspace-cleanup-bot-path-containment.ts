@@ -17,8 +17,20 @@ function drvfsDriveKeyFromLinuxPath(linuxPath: string): string | null {
   return drive ? normalizeRuntimePathForComparison(win32.normalize(drive)) : null
 }
 
+function stripWindowsNamespacePrefix(value: string): string {
+  const normalizedSlashes = value.replace(/\//g, '\\')
+  if (/^\\\\[?.]\\UNC\\/i.test(normalizedSlashes)) {
+    return `\\\\${normalizedSlashes.slice(8)}`
+  }
+  if (/^\\\\[?.]\\[A-Za-z]:\\/.test(normalizedSlashes)) {
+    return normalizedSlashes.slice(4)
+  }
+  return value
+}
+
 function collapseAbsolutePath(value: string): string {
-  const wsl = parseWslUncPath(value)
+  const stripped = stripWindowsNamespacePrefix(value)
+  const wsl = parseWslUncPath(stripped)
   if (wsl) {
     const normalizedLinux = posix.normalize(wsl.linuxPath)
     const drvfs = toWindowsWslDrivePath(normalizedLinux)
@@ -27,13 +39,13 @@ function collapseAbsolutePath(value: string): string {
     }
     return `//wsl.localhost/${wsl.distro.toLowerCase()}${normalizedLinux}`
   }
-  if (isWindowsAbsolutePathLike(value)) {
-    return win32.normalize(value.replace(/\//g, '\\'))
+  if (isWindowsAbsolutePathLike(stripped)) {
+    return win32.normalize(stripped.replace(/\//g, '\\'))
   }
-  return posix.normalize(value)
+  return posix.normalize(stripped)
 }
 
-/** Canonical comparison key matching Orca's cross-platform path rules: NFC, `..` collapse, Windows/UNC/drvfs case fold, WSL distro fold, and macOS APFS case fold. */
+/** Canonical comparison key matching Orca's cross-platform path rules: NFC, `..` collapse, Windows/UNC/namespace/drvfs case fold, WSL distro fold, and macOS APFS case fold. */
 export function canonicalBotWorktreePathKey(value: string): string | null {
   if (!value || !isAbsolutePathLike(value)) {
     return null
@@ -46,18 +58,22 @@ export function canonicalBotWorktreePathKey(value: string): string | null {
   return key
 }
 
-/** Canonical path keys that identify a worktree root (includes WSL Linux key for non-drvfs WSL paths). */
+/** Canonical path keys that identify a worktree root (includes WSL Linux key and symmetric drvfs drive key for `/mnt/<drive>/...`). */
 export function botWorktreePathLookupKeys(worktreePath: string): {
   canonicalKey: string | null
   wslLinuxKey: string | null
+  drvfsKey: string | null
 } {
   const canonicalKey = canonicalBotWorktreePathKey(worktreePath)
-  const wsl = parseWslUncPath(worktreePath)
+  const stripped = stripWindowsNamespacePrefix(worktreePath)
+  const wsl = parseWslUncPath(stripped)
   const wslLinuxKey =
     wsl && !toWindowsWslDrivePath(posix.normalize(wsl.linuxPath))
       ? normalizeRuntimePathForComparison(posix.normalize(wsl.linuxPath))
       : null
-  return { canonicalKey, wslLinuxKey }
+  const isPosixRaw = stripped.startsWith('/') && !stripped.startsWith('//')
+  const drvfsKey = isPosixRaw ? drvfsDriveKeyFromLinuxPath(stripped) : null
+  return { canonicalKey, wslLinuxKey, drvfsKey }
 }
 
 /** All ancestor keys a linked file path can match (including drvfs Windows-drive key for `/mnt/<drive>/...` POSIX spellings). */
@@ -69,10 +85,11 @@ export function botFileLinkAncestorLookupKeys(filePath: string): {
   if (!key) {
     return { canonicalAncestors: [], isPosixRaw: false }
   }
-  const isPosixRaw = filePath.startsWith('/') && !filePath.startsWith('//')
+  const stripped = stripWindowsNamespacePrefix(filePath)
+  const isPosixRaw = stripped.startsWith('/') && !stripped.startsWith('//')
   const ancestors = new Set(botWorktreeAncestorPathKeys(key))
   if (isPosixRaw) {
-    const drvfsKey = drvfsDriveKeyFromLinuxPath(filePath)
+    const drvfsKey = drvfsDriveKeyFromLinuxPath(stripped)
     if (drvfsKey) {
       for (const ancestor of botWorktreeAncestorPathKeys(drvfsKey)) {
         ancestors.add(ancestor)
@@ -92,16 +109,18 @@ export function isFilePathInsideWorktree(filePath: string, worktreePath: string)
   ) {
     return false
   }
-  const worktreeWsl = parseWslUncPath(worktreePath)
+  const strippedWorktree = stripWindowsNamespacePrefix(worktreePath)
+  const strippedFile = stripWindowsNamespacePrefix(filePath)
+  const worktreeWsl = parseWslUncPath(strippedWorktree)
   if (worktreeWsl) {
     const wtLinux = posix.normalize(worktreeWsl.linuxPath)
     const wtDrvfs = drvfsDriveKeyFromLinuxPath(wtLinux)
     if (wtDrvfs) {
-      const fileKeys = botFileLinkAncestorLookupKeys(filePath).canonicalAncestors
+      const fileKeys = botFileLinkAncestorLookupKeys(strippedFile).canonicalAncestors
       return fileKeys.includes(wtDrvfs)
     }
     const wtLinuxKey = normalizeRuntimePathForComparison(wtLinux)
-    const fileWsl = parseWslUncPath(filePath)
+    const fileWsl = parseWslUncPath(strippedFile)
     if (fileWsl) {
       return (
         fileWsl.distro.toLowerCase() === worktreeWsl.distro.toLowerCase() &&
@@ -112,20 +131,24 @@ export function isFilePathInsideWorktree(filePath: string, worktreePath: string)
       )
     }
     return (
-      filePath.startsWith('/') &&
-      !filePath.startsWith('//') &&
-      isPathInsideOrEqual(wtLinuxKey, normalizeRuntimePathForComparison(posix.normalize(filePath)))
+      strippedFile.startsWith('/') &&
+      !strippedFile.startsWith('//') &&
+      isPathInsideOrEqual(
+        wtLinuxKey,
+        normalizeRuntimePathForComparison(posix.normalize(strippedFile))
+      )
     )
   }
-  const rootKey = canonicalBotWorktreePathKey(worktreePath)
+  const { canonicalKey: rootKey, drvfsKey } = botWorktreePathLookupKeys(strippedWorktree)
   if (!rootKey) {
     return false
   }
-  const fileWsl = parseWslUncPath(filePath)
+  const fileWsl = parseWslUncPath(strippedFile)
   if (fileWsl && !toWindowsWslDrivePath(posix.normalize(fileWsl.linuxPath))) {
     return false
   }
-  return botFileLinkAncestorLookupKeys(filePath).canonicalAncestors.includes(rootKey)
+  const ancestors = botFileLinkAncestorLookupKeys(strippedFile).canonicalAncestors
+  return ancestors.includes(rootKey) || (drvfsKey !== null && ancestors.includes(drvfsKey))
 }
 
 export function botWorktreeAncestorPathKeys(pathKey: string): string[] {
@@ -176,9 +199,12 @@ export function buildBotWorktreeFileHoldMap(
     }
   }
   for (const summary of summaries) {
-    const { canonicalKey, wslLinuxKey } = botWorktreePathLookupKeys(summary.path)
+    const { canonicalKey, wslLinuxKey, drvfsKey } = botWorktreePathLookupKeys(summary.path)
     if (canonicalKey) {
       addId(worktreesByPathKey, canonicalKey, summary.worktreeId)
+    }
+    if (drvfsKey && drvfsKey !== canonicalKey) {
+      addId(worktreesByPathKey, drvfsKey, summary.worktreeId)
     }
     if (wslLinuxKey) {
       addId(wslWorktreesByLinuxKey, wslLinuxKey, summary.worktreeId)

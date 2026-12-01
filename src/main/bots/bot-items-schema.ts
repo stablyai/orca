@@ -141,6 +141,13 @@ const BOT_ITEMS_INDEX_SQL = `
   CREATE INDEX IF NOT EXISTS idx_items_open ON items(uid) WHERE status NOT IN ('done', 'canceled');
   CREATE INDEX IF NOT EXISTS idx_item_events_mail_owed_item ON item_events(item_uid) WHERE mail = 'owed';
   CREATE INDEX IF NOT EXISTS idx_item_links_kind_ref_nocase ON item_links(kind, ref COLLATE NOCASE);
+  CREATE INDEX IF NOT EXISTS idx_item_links_pr_number ON item_links(
+    CASE
+      WHEN instr(lower(ref), '/pull/') > 0 THEN CAST(substr(ref, instr(lower(ref), '/pull/') + 6) AS INTEGER)
+      WHEN instr(ref, '#') > 0 THEN CAST(substr(ref, instr(ref, '#') + 1) AS INTEGER)
+      ELSE CAST(ref AS INTEGER)
+    END
+  ) WHERE kind IN ('pr', 'url');
 `
 
 /** Runs the steps a file lacks; false when a newer Orca wrote it, so it must stay read-only. */

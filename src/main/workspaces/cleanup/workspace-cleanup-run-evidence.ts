@@ -191,8 +191,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     runtime,
     summaries,
     repos,
-    now,
-    loadBotItems: true
+    loadBotItems: true,
+    signal
   })
   if (
     !hasGeneralRules &&
@@ -250,8 +250,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     summaries,
     repos,
     scannedBotIds: botGitTargetIds,
-    now,
-    preScanLineage
+    preScanLineage,
+    signal
   })
   const scanned = new Set(gitTargets)
   const botResults = await Promise.all(

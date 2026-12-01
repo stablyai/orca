@@ -11,6 +11,7 @@ import {
 } from '../../shared/bots/bot-items'
 import { BOT_ITEM_SNOOZE_MAX_MS } from '../../shared/bots/bot-item-snooze'
 import { BotItemError } from './bot-item-error'
+import { owedEventsTouchFileItem } from './bot-items-cleanup-query'
 import { BotItemsWrites } from './bot-items-writes'
 import {
   assertBotItemText,
@@ -321,11 +322,16 @@ export class BotItemsOwner extends BotItemsWrites {
 
   markMailSent(eventIds: readonly number[]): void {
     this.transaction(() => {
+      const idsJson = JSON.stringify(eventIds)
+      const touchesFileItem = eventIds.length > 0 && owedEventsTouchFileItem(this.db, idsJson)
       this.db
         .prepare(
           "UPDATE item_events SET mail = 'sent' WHERE mail = 'owed' AND id IN (SELECT value FROM json_each(?))"
         )
-        .run(JSON.stringify(eventIds))
+        .run(idsJson)
+      if (touchesFileItem) {
+        this.cleanupFileLinkVersion += 1
+      }
     })
   }
 }

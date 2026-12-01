@@ -63,14 +63,23 @@ export type StructuredHostStub = {
   readUsageLimitContinue?: (
     sessionId: string
   ) => Promise<{ state: 'scheduled' | 'off'; resetsAt: number; continueAt?: number } | undefined>
+  usageLimitContinue?: {
+    readColdState: (
+      sessionId: string
+    ) => Promise<{ state: 'scheduled' | 'off'; resetsAt: number; continueAt?: number } | undefined>
+  }
 }
 
 export function makeStructuredHostStub(
   overrides: {
     workspaceSessionIds?: string[]
+    workspaceSessionsById?: Record<string, string[]>
     hasUnreadable?: boolean
     readStatusSummary?: StructuredHostStub['readStatusSummary']
     readUsageLimitContinue?: StructuredHostStub['readUsageLimitContinue']
+    readColdUsageLimitContinue?: NonNullable<
+      StructuredHostStub['usageLimitContinue']
+    >['readColdState']
   } = {}
 ): StructuredHostStub {
   const botRecord = {
@@ -94,14 +103,20 @@ export function makeStructuredHostStub(
         getConversation: (id: string) => (id === BOT_STARTER_SESSION_ID ? botRecord : null),
         listConversations: () => [botRecord],
         getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [BOT_STARTER_SESSION_ID] }),
-        listWorkspaceSessions: () => ({
-          sessionIds: overrides.workspaceSessionIds ?? [],
+        listWorkspaceSessions: (location) => ({
+          sessionIds:
+            overrides.workspaceSessionsById?.[location.workspaceId] ??
+            overrides.workspaceSessionIds ??
+            [],
           hasUnreadable: overrides.hasUnreadable ?? false
         })
       }
     },
     readStatusSummary: overrides.readStatusSummary,
-    readUsageLimitContinue: overrides.readUsageLimitContinue
+    readUsageLimitContinue: overrides.readUsageLimitContinue,
+    ...(overrides.readColdUsageLimitContinue
+      ? { usageLimitContinue: { readColdState: overrides.readColdUsageLimitContinue } }
+      : {})
   }
 }
 

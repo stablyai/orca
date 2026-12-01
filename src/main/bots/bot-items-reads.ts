@@ -112,7 +112,12 @@ export class BotItemsReads extends BotItemsTables {
 
   /** Open items (and closed items with undelivered owed mail) with their links, for workspace cleanup holds. */
   openItemCleanupRefs(filter?: BotItemCleanupRefFilter): BotItemCleanupRef[] {
-    return queryOpenItemCleanupRefs(this.db, filter, this.cleanupFileLinkCache)
+    return queryOpenItemCleanupRefs(
+      this.db,
+      filter,
+      this.cleanupFileLinkCache,
+      this.cleanupFileLinkVersion
+    )
   }
 
   /** In progress items that link at least one Dispatch: the only non-waiting items a usage-limit stop can move. */

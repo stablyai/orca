@@ -7,6 +7,7 @@ import {
   type BotItemStatus
 } from '../../shared/bots/bot-items'
 import { BotItemError } from './bot-item-error'
+import { itemHasFileLink } from './bot-items-cleanup-query'
 import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
 import { hasKeptWaitingAsks, waitingAskOf } from './bot-item-waiting-ask-keep'
 import { eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
@@ -18,6 +19,8 @@ export class BotItemsTables {
   /** A write is running: reads in it don't keep waiting asks, so a keep can never fail or slow it. */
   private writing = false
   private keeps: boolean | null = null
+  /** Incremented only when a write affects `kind='file'` links or open/owed state of a file-linked item. */
+  protected cleanupFileLinkVersion = 0
 
   constructor(
     protected readonly db: SyncDatabase,
@@ -127,6 +130,9 @@ export class BotItemsTables {
          WHERE uid = ?`
       )
       .run(id, now, now, Number(actor.kind !== 'owner'), id, uid)
+    if (mail && itemHasFileLink(this.db, uid)) {
+      this.cleanupFileLinkVersion += 1
+    }
     return id
   }
 
@@ -206,6 +212,9 @@ export class BotItemsTables {
         closed ? now : null,
         uid
       )
+    if (itemHasFileLink(this.db, uid)) {
+      this.cleanupFileLinkVersion += 1
+    }
   }
 
   /** A move to Waiting and its status event, whose note says what it waits on. */
@@ -265,8 +274,15 @@ export class BotItemsTables {
       `INSERT INTO item_links (item_uid, kind, ref, added_event) VALUES (?, ?, ?, ?)
        ON CONFLICT (item_uid, kind, ref) DO NOTHING`
     )
+    let addedFileLink = false
     for (const link of fresh.values()) {
       insert.run(uid, link.kind, link.ref, eventId)
+      if (link.kind === 'file') {
+        addedFileLink = true
+      }
+    }
+    if (addedFileLink) {
+      this.cleanupFileLinkVersion += 1
     }
   }
 }
