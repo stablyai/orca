@@ -117,6 +117,7 @@ export async function reuseAutomationChat(
         error,
         automation.agentId
       )
+      gate.accept({ ...accepted })
       if (host && accepted.chatSessionId) {
         await openReusedAutomationChat(runtime, host, accepted.chatSessionId)
       }
