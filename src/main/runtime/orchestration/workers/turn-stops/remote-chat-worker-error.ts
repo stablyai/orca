@@ -4,7 +4,7 @@ import type { StructuredAgentSessionRequestFailure } from '../../../../native-ch
 import { resolveStructuredWorkerIdentityForSession } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { observeWorker } from './worker-presence-report'
-import { settleFailedWorkerTurn, settleOrReportFailedTurn } from './worker-turn-failure-settlement'
+import { settleFailedWorkerTurn } from './worker-turn-failure-settlement'
 import {
   workerTurnStopDispatchId,
   type WorkerRequestError,
@@ -59,45 +59,38 @@ export function reportRemoteChatWorkerError(
   // Read again after the journal read: the worker may have reported, been stopped, or moved on, and a
   // busy agent's failure is stale.
   const dispatchId = workerTurnStopDispatchId(remote.target)
-  const current = () => {
-    const now = chatWorkerRemoteAttachment(request.sessionId, db)
-    return now &&
-      workerTurnStopDispatchId(now.target) === dispatchId &&
-      !movedOnSince(db, dispatchId, facts.seen) &&
-      facts.idle()
-      ? now
-      : null
-  }
-  const worker = current()
-  if (!worker) {
+  const worker = chatWorkerRemoteAttachment(request.sessionId, db)
+  if (
+    !worker ||
+    workerTurnStopDispatchId(worker.target) !== dispatchId ||
+    movedOnSince(db, dispatchId, facts.seen) ||
+    !facts.idle()
+  ) {
     return
   }
-  settleOrReportFailedTurn(
+  const settled = settleFailedWorkerTurn(
+    db,
+    worker.target,
+    { ...turnFailure, from: worker.worker },
+    facts.deps
+  )
+  // A database that failed the settlement would fail the rest report too: it is logged, as on main.
+  if (settled !== 'refused') {
+    return
+  }
+  observeWorker(
+    db,
+    worker.target,
     {
-      settle: () => {
-        const now = current()
-        return now
-          ? settleFailedWorkerTurn(db, now.target, { ...turnFailure, from: now.worker }, facts.deps)
-          : 'settled'
-      },
-      report: () =>
-        observeWorker(
-          db,
-          worker.target,
-          {
-            presence: 'at-rest',
-            fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
-            legacyStopKey: `request:${request.kind}:${request.id}`,
-            rest: {
-              from: worker.worker,
-              reason: 'errored',
-              lastOutput: undefined,
-              requestError: facts.requestError
-            }
-          },
-          facts.deps
-        ),
-      stillCurrent: () => current() !== null
+      presence: 'at-rest',
+      fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
+      legacyStopKey: `request:${request.kind}:${request.id}`,
+      rest: {
+        from: worker.worker,
+        reason: 'errored',
+        lastOutput: undefined,
+        requestError: facts.requestError
+      }
     },
     facts.deps
   )

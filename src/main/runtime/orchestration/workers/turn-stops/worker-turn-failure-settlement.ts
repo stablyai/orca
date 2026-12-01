@@ -212,39 +212,3 @@ function relayRemoteAttempt(
     outcome: 'failed'
   })
 }
-
-// Long enough for a writer holding the lock to finish; a single retry, so failures cannot pile up.
-const RETRY_WRITE_AFTER_MS = 30_000
-
-/** Settles the failed turn, else lets `report` tell it as a rest. A write the database itself failed
- *  is not followed by another write now, which would wait on the same lock: it is tried once more later. */
-export function settleOrReportFailedTurn(
-  attempt: {
-    settle: () => TurnFailureSettlement
-    report: () => void
-    /** Read again before the later try: the worker may have moved on or been settled meanwhile. */
-    stillCurrent: () => boolean
-  },
-  deps: Pick<WorkerTurnStopReportDeps, 'retryWriteLater'>
-): void {
-  const outcome = attempt.settle()
-  if (outcome === 'refused') {
-    attempt.report()
-    return
-  }
-  if (outcome === 'settled') {
-    return
-  }
-  const later =
-    deps.retryWriteLater ??
-    ((run: () => void) => void setTimeout(run, RETRY_WRITE_AFTER_MS).unref?.())
-  later(() => {
-    try {
-      if (attempt.stillCurrent() && attempt.settle() === 'refused') {
-        attempt.report()
-      }
-    } catch (error) {
-      console.warn('[orchestration] retrying a failed worker turn settlement failed', error)
-    }
-  })
-}

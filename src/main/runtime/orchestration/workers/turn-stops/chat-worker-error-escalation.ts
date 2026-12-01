@@ -20,11 +20,7 @@ import {
   type WorkerRequestError,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
-import {
-  endsWorkerAttempt,
-  settleFailedWorkerTurn,
-  settleOrReportFailedTurn
-} from './worker-turn-failure-settlement'
+import { endsWorkerAttempt, settleFailedWorkerTurn } from './worker-turn-failure-settlement'
 import {
   REQUEST_FENCE,
   chatWorkerRemoteAttachment,
@@ -281,28 +277,17 @@ export async function escalateChatWorkerError(
           },
           deps
         )
+      // A database that failed the settlement would fail the rest report too: it is logged, as on main.
       if (turnFailure) {
-        settleOrReportFailedTurn(
-          {
-            settle: () =>
-              settleFailedWorkerTurn(
-                db,
-                { kind: 'local', dispatch: current },
-                { ...turnFailure, from },
-                deps
-              ),
-            report,
-            stillCurrent: () => {
-              const now = db.getDispatchContextById(dispatch.id)
-              return (
-                (now?.status === 'pending' || now?.status === 'dispatched') &&
-                now.assignee_handle === dispatch.assignee_handle &&
-                !movedOnSince(db, dispatch.id, seen.get(dispatch.id))
-              )
-            }
-          },
+        const settled = settleFailedWorkerTurn(
+          db,
+          { kind: 'local', dispatch: current },
+          { ...turnFailure, from },
           deps
         )
+        if (settled === 'refused') {
+          report()
+        }
         continue
       }
       report()

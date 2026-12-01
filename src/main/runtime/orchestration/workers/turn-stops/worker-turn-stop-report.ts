@@ -125,8 +125,6 @@ export type WorkerTurnStopReportDeps = {
   bindPendingFallback?: (hasPendingFallback: (paneKey: string) => boolean) => void
   /** A chat worker's usage limit Orca promised to continue: its coordinator hears again if it never does. */
   usageLimitStall?: UsageLimitStallTimers
-  /** Runs a write the database failed once more, later and off the caller's stack; defaults to a timer. */
-  retryWriteLater?: (run: () => void) => void
 }
 
 export function workerTurnStopDispatchId(target: WorkerTurnStopDispatch): string {

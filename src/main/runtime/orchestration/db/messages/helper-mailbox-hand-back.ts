@@ -5,13 +5,14 @@ import type { OrchestrationDb } from '../orchestration-db'
 export type MailHandBack = { mailbox: string; messageIds: string[]; types: string[] }
 
 /** Mailbox ownership is authoritative; payload and sender fields can be absent. Unary + keeps the
- *  planner on the mailbox index rather than walking the whole Run's history. */
+ *  planner on the mailbox index, and each candidate's question is looked up by its id, so neither the
+ *  Run's mail nor its questions are walked. */
 export const HELPER_MAIL_HAND_BACK_SQL = `SELECT id, type FROM messages
   WHERE +run_id = ? AND to_handle = ? AND (
     (read = 0 AND delivery_contract = 'current_delivery'
       AND type IN ('worker_done', 'escalation', 'status'))
-    OR id IN (
-      SELECT message_id FROM question_threads WHERE run_id = ? AND status = 'pending'))`
+    OR EXISTS (
+      SELECT 1 FROM question_threads q WHERE q.message_id = messages.id AND q.status = 'pending'))`
 
 /** Transfer unread reports and unanswered helper questions, including read ones, to the settled creator's Run. */
 export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): void {
@@ -34,7 +35,7 @@ export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): vo
     return
   }
   const mailbox = `dispatch:${dispatchId}`
-  const rows = db.db.prepare(HELPER_MAIL_HAND_BACK_SQL).all(runId, mailbox, runId)
+  const rows = db.db.prepare(HELPER_MAIL_HAND_BACK_SQL).all(runId, mailbox)
   if (rows.length === 0) {
     return
   }
