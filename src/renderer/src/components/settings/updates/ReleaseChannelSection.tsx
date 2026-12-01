@@ -1,10 +1,11 @@
 import type React from 'react'
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Download, Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
 import { Button } from '../../ui/button'
 import { ReleaseBuildPicker } from './ReleaseBuildPicker'
+import { useRefreshFocusHandoff } from './use-refresh-focus-handoff'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import {
@@ -39,9 +40,28 @@ export function ReleaseChannelSection(): React.JSX.Element {
   const [rowRetryActive, setRowRetryActive] = useState(false)
   const channelLabelId = useId()
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const pickerContentRef = useRef<HTMLDivElement>(null)
   const rowRefreshRef = useRef<HTMLButtonElement>(null)
-  const restoreFocusTarget = useRef<'trigger' | 'rowRefresh' | null>(null)
   const prevChannelRef = useRef<ReleaseChannel | null>(null)
+  const [versionLoading, setVersionLoading] = useState(false)
+  const hasBuilds = Boolean(builds && builds.length > 0)
+  // Keep row Refresh mounted through empty/error retries and version-to-build recovery so focus stays stable.
+  const showRowRefresh =
+    !hasBuilds &&
+    (settledOnce ||
+      loadError !== null ||
+      rowRetryActive ||
+      (appVersion !== null && getVersionChannel(appVersion) === null))
+  const refreshing = loading || versionLoading
+  const { armFrom: armRefreshFocus, clear: clearPendingFocus } = useRefreshFocusHandoff({
+    hasBuilds,
+    refreshing,
+    settledOnce,
+    showRowRefresh,
+    triggerRef,
+    pickerContentRef,
+    rowRefreshRef
+  })
 
   const platform = getShortcutPlatform()
   const arch = window.api?.platform?.get?.()?.arch
@@ -57,7 +77,6 @@ export function ReleaseChannelSection(): React.JSX.Element {
   // build list would have been, and the list's Refresh retries it.
   // Only the newest lookup may settle, so a slow earlier one can't overwrite a retry.
   const versionRequest = useRef(0)
-  const [versionLoading, setVersionLoading] = useState(false)
   const loadVersion = useCallback((): void => {
     const request = ++versionRequest.current
     const current = (): boolean => request === versionRequest.current
@@ -71,6 +90,7 @@ export function ReleaseChannelSection(): React.JSX.Element {
             setAppVersion(version)
             if (getVersionChannel(version) === null) {
               setRowRetryActive(false)
+              clearPendingFocus()
             }
           }
         },
@@ -78,6 +98,7 @@ export function ReleaseChannelSection(): React.JSX.Element {
           if (current()) {
             setLoadError({ message: errorMessage(error) })
             setRowRetryActive(false)
+            clearPendingFocus()
           }
         }
       )
@@ -86,7 +107,7 @@ export function ReleaseChannelSection(): React.JSX.Element {
           setVersionLoading(false)
         }
       })
-  }, [])
+  }, [clearPendingFocus])
   useEffect(loadVersion, [loadVersion])
 
   // Version resolution and rapid clicks can overlap loads; reject earlier requests that finish on the wrong channel.
@@ -152,14 +173,14 @@ export function ReleaseChannelSection(): React.JSX.Element {
     prevChannelRef.current = activeChannel
     // Preserve row-retry focus handoff across the initial version-to-build chain; clear on channel switches.
     if (channelChanged) {
-      restoreFocusTarget.current = null
+      clearPendingFocus()
       setRowRetryActive(false)
     }
     setSettledOnce(false)
     setBuilds(null)
     setSelectedTag(null)
     void loadBuilds(activeChannel)
-  }, [activeChannel, appVersion, runningChannel, loadBuilds])
+  }, [activeChannel, appVersion, runningChannel, loadBuilds, clearPendingFocus])
 
   const selectedBuild = useMemo(
     () => builds?.find((build) => build.tag === selectedTag) ?? null,
@@ -211,48 +232,11 @@ export function ReleaseChannelSection(): React.JSX.Element {
     DEV_CHANNEL_PLATFORM_LABEL
   )
 
-  const hasBuilds = Boolean(builds && builds.length > 0)
-  // Keep row Refresh mounted through empty/error retries and version-to-build recovery so focus stays stable.
-  const showRowRefresh = !hasBuilds && (settledOnce || shownError !== null || rowRetryActive)
-  const refreshing = loading || versionLoading
-
-  useLayoutEffect(() => {
-    if (refreshing) {
-      return
-    }
-    const doc = triggerRef.current?.ownerDocument ?? rowRefreshRef.current?.ownerDocument
-    const active = doc?.activeElement ?? null
-    const focusDropped = active === null || active === doc?.body
-    const focusInClosingPicker =
-      active instanceof Element && Boolean(active.closest('[data-slot="popover-content"]'))
-    if (hasBuilds && restoreFocusTarget.current === 'trigger') {
-      restoreFocusTarget.current = null
-      if (focusDropped) {
-        triggerRef.current?.focus()
-      }
-    } else if (!hasBuilds && showRowRefresh && restoreFocusTarget.current === 'rowRefresh') {
-      restoreFocusTarget.current = null
-      if (focusDropped || focusInClosingPicker) {
-        rowRefreshRef.current?.focus()
-      }
-    } else if (hasBuilds && restoreFocusTarget.current === 'rowRefresh') {
-      // Populated picker refresh stayed populated; focus never left the picker.
-      restoreFocusTarget.current = null
-    } else if (!hasBuilds && settledOnce && restoreFocusTarget.current === 'trigger') {
-      // Row retry settled empty or failed; row Refresh remained mounted.
-      restoreFocusTarget.current = null
-    }
-  }, [hasBuilds, refreshing, settledOnce, showRowRefresh])
-
-  const clearPendingFocus = useCallback((): void => {
-    restoreFocusTarget.current = null
-  }, [])
-
   const handleRefresh = (source: 'row' | 'picker'): void => {
     if (refreshing) {
       return
     }
-    restoreFocusTarget.current = source === 'row' ? 'trigger' : 'rowRefresh'
+    armRefreshFocus(source)
     if (source === 'row') {
       setRowRetryActive(true)
     }
@@ -304,6 +288,7 @@ export function ReleaseChannelSection(): React.JSX.Element {
             <ReleaseBuildPicker
               key={activeChannel}
               triggerRef={triggerRef}
+              contentRef={pickerContentRef}
               builds={builds ?? []}
               selectedTag={selectedTag}
               runningVersion={appVersion}

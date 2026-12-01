@@ -45,7 +45,8 @@ export function ReleaseBuildPicker({
   refreshing = false,
   disabled,
   placeholder,
-  triggerRef
+  triggerRef,
+  contentRef
 }: {
   builds: readonly ReleaseBuild[]
   selectedTag: string | null
@@ -57,7 +58,8 @@ export function ReleaseBuildPicker({
   refreshing?: boolean
   disabled: boolean
   placeholder: string
-  triggerRef?: React.Ref<HTMLButtonElement>
+  triggerRef?: React.RefObject<HTMLButtonElement | null>
+  contentRef?: React.RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
   const buildLabel = t('auto.components.settings.ReleaseBuildPicker.build', 'Build')
@@ -88,15 +90,23 @@ export function ReleaseBuildPicker({
   const filtered = entries.filter((entry) => terms.every((term) => entry.searchText.includes(term)))
   const selected = entries.find((entry) => entry.tag === selectedTag)
 
+  const handleSurfaceBlur = (event: React.FocusEvent): void => {
+    const next = event.relatedTarget instanceof Node ? event.relatedTarget : null
+    if (next === null) {
+      return
+    }
+    if (contentRef?.current?.contains(next) || triggerRef?.current?.contains(next)) {
+      return
+    }
+    onRefreshFocusLost?.()
+  }
+
   return (
     <Popover
       open={open && !disabled}
       onOpenChange={(nextOpen) => {
         setQuery('')
         setOpen(nextOpen)
-        if (!nextOpen) {
-          onRefreshFocusLost?.()
-        }
       }}
     >
       <PopoverTrigger asChild>
@@ -109,6 +119,7 @@ export function ReleaseBuildPicker({
           aria-label={buildLabel}
           aria-expanded={open && !disabled}
           disabled={disabled}
+          onBlur={handleSurfaceBlur}
           className="min-w-0 flex-1 justify-between"
         >
           <span className={cn('truncate', !selected && 'text-muted-foreground')}>
@@ -118,9 +129,11 @@ export function ReleaseBuildPicker({
         </Button>
       </PopoverTrigger>
       <PopoverContent
+        ref={contentRef}
         align="start"
         aria-label={searchLabel}
         className="w-[var(--radix-popover-trigger-width)]"
+        onBlur={handleSurfaceBlur}
         onCloseAutoFocus={(event) => {
           if (disabled) {
             event.preventDefault()
@@ -151,12 +164,6 @@ export function ReleaseBuildPicker({
                   onClick={() => {
                     if (!refreshing) {
                       onRefresh()
-                    }
-                  }}
-                  onBlur={(event) => {
-                    // Only a real focus move to another control forfeits focus handoff.
-                    if (event.relatedTarget !== null) {
-                      onRefreshFocusLost?.()
                     }
                   }}
                   // cmdk picks its highlighted row on Enter; isolate this button's activation keys.
