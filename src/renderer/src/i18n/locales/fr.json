@@ -7113,14 +7113,17 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "670864ab52": "Mise à jour du {{value0}} local en cours",
                   "84c62e4d7f": "Impossible d'activer {{value0}}",
                   "442552c656": "Ouvrez les paramètres et réessayez.",
-                  "34a03a6565": "Garder {{value0}} à jour",
-                  "4a18052018": "Le {{value0}} local est en retard sur {{value1}}",
-                  "staleLocalBranch_one": "Votre nouveau worktree est à jour, mais la branche locale {{branch}} a {{count}} commit de retard. Les diffs de l’IA peuvent donc utiliser un historique obsolète. Laissez Orca la maintenir à jour automatiquement. Vous pouvez modifier ce réglage à tout moment dans <settings>Paramètres › {{setting}}</settings>",
-                  "staleLocalBranch_other": "Votre nouveau worktree est à jour, mais la branche locale {{branch}} a {{count}} commits de retard. Les diffs de l’IA peuvent donc utiliser un historique obsolète. Laissez Orca la maintenir à jour automatiquement. Vous pouvez modifier ce réglage à tout moment dans <settings>Paramètres › {{setting}}</settings>",
-                  "staleLocalBranch_many": "Votre nouveau worktree est à jour, mais la branche locale {{branch}} a {{count}} commits de retard. Les diffs de l’IA peuvent donc utiliser un historique obsolète. Laissez Orca la maintenir à jour automatiquement. Vous pouvez modifier ce réglage à tout moment dans <settings>Paramètres › {{setting}}</settings>"
+                  "dismiss": "Fermer",
+                  "confirmedTitle": "Synchronisation auto activée",
+                  "confirmedBody": "Orca met à jour {{branch}} lorsque vous créez un espace de travail. <settings>Paramètres</settings>",
+                  "promptTitle": "Maintenir {{branch}} à jour ?",
+                  "promptBody_one": "La branche locale {{branch}} a <count>{{count}} commit de retard</count>. Orca peut la synchroniser pour que les diffs IA restent précis.",
+                  "promptBody_other": "La branche locale {{branch}} a <count>{{count}} commits de retard</count>. Orca peut la synchroniser pour que les diffs IA restent précis.",
+                  "promptBody_many": "La branche locale {{branch}} a <count>{{count}} commits de retard</count>. Orca peut la synchroniser pour que les diffs IA restent précis.",
+                  "notNow": "Pas maintenant",
+                  "keepUpToDate": "Maintenir à jour"
                 }
               }
             }

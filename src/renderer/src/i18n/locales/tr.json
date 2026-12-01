@@ -7389,13 +7389,16 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "670864ab52": "Yerel {{value0}} güncel tutuluyor",
                   "84c62e4d7f": "{{value0}} açılamadı",
                   "442552c656": "Ayarlar'ı açın ve tekrar deneyin.",
-                  "34a03a6565": "{{value0}} referansını güncel tut",
-                  "4a18052018": "Yerel {{value0}}, {{value1}} referansının gerisinde",
-                  "staleLocalBranch_other": "Yeni worktree'niz güncel, ancak yerel {{branch}} branch'i {{count}} commit geride olduğu için AI diff'leri güncel olmayan geçmişe dayanabilir. Orca'nın bu branch'i otomatik olarak güncel tutmasını sağlayın. Bunu <settings>Ayarlar › {{setting}}</settings> bölümünden istediğiniz zaman değiştirebilirsiniz",
-                  "staleLocalBranch_one": "Yeni worktree'niz güncel, ancak yerel {{branch}} branch'i {{count}} commit geride olduğu için AI diff'leri güncel olmayan geçmişe dayanabilir. Orca'nın bu branch'i otomatik olarak güncel tutmasını sağlayın. Bunu <settings>Ayarlar › {{setting}}</settings> bölümünden istediğiniz zaman değiştirebilirsiniz"
+                  "dismiss": "Kapat",
+                  "confirmedTitle": "Otomatik eşitleme açık",
+                  "confirmedBody": "Çalışma alanı oluşturduğunuzda Orca {{branch}} dalını günceller. <settings>Ayarlar</settings>",
+                  "promptTitle": "{{branch}} güncel tutulsun mu?",
+                  "promptBody_one": "Yerel {{branch}} <count>{{count}} commit geride</count>. AI diff'lerinin doğru kalması için Orca senkronize edebilir.",
+                  "promptBody_other": "Yerel {{branch}} <count>{{count}} commit geride</count>. AI diff'lerinin doğru kalması için Orca senkronize edebilir.",
+                  "notNow": "Şimdi değil",
+                  "keepUpToDate": "Güncel tut"
                 }
               }
             }

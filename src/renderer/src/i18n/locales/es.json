@@ -6741,14 +6741,17 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "670864ab52": "Manteniendo {{value0}} local actualizado",
                   "84c62e4d7f": "No se pudo activar {{value0}}",
                   "442552c656": "Abre Ajustes e inténtalo de nuevo.",
-                  "34a03a6565": "Mantener {{value0}} actualizado",
-                  "4a18052018": "{{value0}} local está detrás de {{value1}}",
-                  "staleLocalBranch_one": "Tu nuevo worktree está actualizado, pero la rama local {{branch}} está {{count}} commit por detrás, por lo que las diferencias generadas por IA pueden compararse con un historial desactualizado. Deja que Orca la mantenga actualizada automáticamente. Puedes cambiarlo cuando quieras en <settings>Ajustes › {{setting}}</settings>",
-                  "staleLocalBranch_other": "Tu nuevo worktree está actualizado, pero la rama local {{branch}} está {{count}} commits por detrás, por lo que las diferencias generadas por IA pueden compararse con un historial desactualizado. Deja que Orca la mantenga actualizada automáticamente. Puedes cambiarlo cuando quieras en <settings>Ajustes › {{setting}}</settings>",
-                  "staleLocalBranch_many": "Tu nuevo worktree está actualizado, pero la rama local {{branch}} está {{count}} commits por detrás, por lo que las diferencias generadas por IA pueden compararse con un historial desactualizado. Deja que Orca la mantenga actualizada automáticamente. Puedes cambiarlo cuando quieras en <settings>Ajustes › {{setting}}</settings>"
+                  "dismiss": "Descartar",
+                  "confirmedTitle": "Sincronización automática activada",
+                  "confirmedBody": "Orca actualiza {{branch}} cuando creas un workspace. <settings>Ajustes</settings>",
+                  "promptTitle": "¿Mantener {{branch}} actualizado?",
+                  "promptBody_one": "{{branch}} local está <count>{{count}} commit por detrás</count>. Orca puede sincronizarlo para que las diferencias de IA sigan siendo precisas.",
+                  "promptBody_other": "{{branch}} local está <count>{{count}} commits por detrás</count>. Orca puede sincronizarlo para que las diferencias de IA sigan siendo precisas.",
+                  "promptBody_many": "{{branch}} local está <count>{{count}} commits por detrás</count>. Orca puede sincronizarlo para que las diferencias de IA sigan siendo precisas.",
+                  "notNow": "Ahora no",
+                  "keepUpToDate": "Mantener actualizado"
                 }
               }
             }

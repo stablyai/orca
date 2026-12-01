@@ -7389,13 +7389,16 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "670864ab52": "Lokaler Branch {{value0}} wird aktuell gehalten",
                   "84c62e4d7f": "{{value0}} konnte nicht aktiviert werden",
                   "442552c656": "Einstellungen öffnen und erneut versuchen.",
-                  "34a03a6565": "{{value0}} aktuell halten",
-                  "4a18052018": "Lokaler Branch {{value0}} liegt hinter {{value1}}",
-                  "staleLocalBranch_one": "Der neue Worktree ist aktuell, aber der lokale Branch {{branch}} liegt {{count}} Commit zurück. KI-Diffs vergleichen daher möglicherweise mit einem veralteten Verlauf. Orca kann ihn automatisch aktuell halten. Dies lässt sich jederzeit unter <settings>Einstellungen › {{setting}}</settings> ändern",
-                  "staleLocalBranch_other": "Der neue Worktree ist aktuell, aber der lokale Branch {{branch}} liegt {{count}} Commits zurück. KI-Diffs vergleichen daher möglicherweise mit einem veralteten Verlauf. Orca kann ihn automatisch aktuell halten. Dies lässt sich jederzeit unter <settings>Einstellungen › {{setting}}</settings> ändern"
+                  "dismiss": "Schließen",
+                  "confirmedTitle": "Auto-Sync ist aktiviert",
+                  "confirmedBody": "Orca aktualisiert {{branch}}, wenn du einen Workspace erstellst. <settings>Einstellungen</settings>",
+                  "promptTitle": "{{branch}} aktuell halten?",
+                  "promptBody_one": "Lokaler Branch {{branch}} liegt <count>{{count}} Commit zurück</count>. Orca kann ihn synchronisieren, damit KI-Diffs genau bleiben.",
+                  "promptBody_other": "Lokaler Branch {{branch}} liegt <count>{{count}} Commits zurück</count>. Orca kann ihn synchronisieren, damit KI-Diffs genau bleiben.",
+                  "notNow": "Nicht jetzt",
+                  "keepUpToDate": "Aktuell halten"
                 }
               }
             }
