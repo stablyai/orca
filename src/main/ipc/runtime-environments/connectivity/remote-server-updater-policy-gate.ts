@@ -30,6 +30,7 @@ import {
   type RemoteServerPolicySettingsReader,
   type RemoteServerReleaseDeps
 } from '../../../updater/releases/remote-server-release-policy'
+import { isPinnedInstallAllowedByDelay } from '../../../updater/releases/updater-pinned-remote-target'
 import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
 import { callRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
 
@@ -54,6 +55,9 @@ const fail = (
 
 const blockedByPolicy = (method: string, runtimeId: string | null) =>
   fail(method, 'remote_update_policy_blocked', updaterFailureText('teamUpdatePolicy'), runtimeId)
+
+const cancelled = (method: string, runtimeId: string | null) =>
+  fail(method, 'remote_runtime_unavailable', 'The update request was cancelled.', runtimeId)
 
 const snap = (
   method: string,
@@ -93,12 +97,7 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
   const policyContext = options.getPolicyContext()
   const hostStatus = await options.getHostStatus()
   if (signal?.aborted) {
-    return fail(
-      method,
-      'remote_runtime_unavailable',
-      'The update request was cancelled.',
-      runtimeId
-    )
+    return cancelled(method, runtimeId)
   }
   if (!hostStatus) {
     if (isTeamUpdatesDisabled(policyContext.teamPolicy)) {
@@ -121,7 +120,7 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
     hostStatus.capabilities?.includes(REMOTE_SERVER_UPDATE_PINNED_CAPABILITY) === true
   const hostRuntimeId = hostStatus.runtimeId
 
-  if (isTeamUpdatesDisabled(effectiveTeam, currentVersion || undefined)) {
+  if (isTeamUpdatesDisabled(effectiveTeam)) {
     return blockedByPolicy(method, hostRuntimeId)
   }
   if (!supportsPinned) {
@@ -149,9 +148,28 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
       parsed.data.expectedVersion,
       policyContext
     )
-    return verdict === 'allow'
-      ? { kind: 'forward', params: parsed.data }
-      : blockedByPolicy(method, hostRuntimeId)
+    if (verdict !== 'allow') {
+      return blockedByPolicy(method, hostRuntimeId)
+    }
+    if (
+      teamManaged &&
+      parsed.data.expectedVersion &&
+      !(await isPinnedInstallAllowedByDelay({
+        currentVersion,
+        expectedVersion: parsed.data.expectedVersion,
+        hostPlatform: hostStatus.hostPlatform,
+        installMode: hostStatus.remoteUpdateSupport?.installMode,
+        team: effectiveTeam,
+        memberChannel: policyContext.memberChannel,
+        getUpdateDelayDays: policyContext.getUpdateDelayDays,
+        fetchReleaseTags: options.deps?.fetchReleaseTags,
+        now: options.deps?.now,
+        signal
+      }))
+    ) {
+      return blockedByPolicy(method, hostRuntimeId)
+    }
+    return { kind: 'forward', params: parsed.data }
   }
 
   const parsed = getCompiledSchema(UpdaterCheckParams).safeParse(options.params ?? {})
@@ -183,43 +201,33 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
     { ...options.deps, signal }
   )
   if (signal?.aborted) {
-    return fail(
-      method,
-      'remote_runtime_unavailable',
-      'The update request was cancelled.',
-      hostRuntimeId
-    )
+    return cancelled(method, hostRuntimeId)
   }
 
-  switch (resolved.kind) {
-    case 'disabled':
-      return blockedByPolicy(method, hostRuntimeId)
-    case 'not-available':
-      return snap(method, hostStatus, {
-        state: 'not-available',
-        userInitiated: true,
-        ...(resolved.delayedUpdate ? { delayedUpdate: resolved.delayedUpdate } : {})
-      })
-    case 'not-ready':
-      return snap(method, hostStatus, {
-        state: 'error',
-        ...updaterCodedMessage('releaseNotReady'),
-        userInitiated: true
-      })
-    case 'unavailable':
-      return snap(method, hostStatus, {
-        state: 'error',
-        ...updaterCodedMessage('updateServerUnreachable'),
-        userInitiated: true
-      })
-    case 'target':
-      return {
-        kind: 'forward',
-        params: {
-          targetTag: resolved.targetTag,
-          ...(isPerfPrereleaseTag(resolved.targetTag) ? { includePerfPrerelease: true } : {})
-        }
-      }
+  if (resolved.kind === 'disabled') {
+    return blockedByPolicy(method, hostRuntimeId)
+  }
+  if (resolved.kind === 'not-available') {
+    return snap(method, hostStatus, {
+      state: 'not-available',
+      userInitiated: true,
+      ...(resolved.delayedUpdate ? { delayedUpdate: resolved.delayedUpdate } : {})
+    })
+  }
+  if (resolved.kind === 'not-ready' || resolved.kind === 'unavailable') {
+    const code = resolved.kind === 'not-ready' ? 'releaseNotReady' : 'updateServerUnreachable'
+    return snap(method, hostStatus, {
+      state: 'error',
+      ...updaterCodedMessage(code),
+      userInitiated: true
+    })
+  }
+  return {
+    kind: 'forward',
+    params: {
+      targetTag: resolved.targetTag,
+      ...(isPerfPrereleaseTag(resolved.targetTag) ? { includePerfPrerelease: true } : {})
+    }
   }
 }
 
@@ -268,19 +276,24 @@ export async function dispatchRemoteServerUpdaterPolicy(options: {
     getPolicyContext: () =>
       options.method === 'updater.check'
         ? readDesktopRemoteServerPolicyContext(options.settingsReader)
-        : readTeamRemoteServerPolicyContext(),
+        : readTeamRemoteServerPolicyContext(options.settingsReader),
     getHostStatus: async () => {
-      const snapshot = getRuntimeEnvironmentStatusSnapshot(options.environmentId)
-      const cached =
-        snapshot &&
-        (options.expectedPairingRevision === undefined ||
-          snapshot.pairingRevision === options.expectedPairingRevision) &&
-        (options.expectedRuntimeId === undefined ||
-          snapshot.status?.runtimeId === options.expectedRuntimeId)
-          ? snapshot.status
-          : null
-      if (cached?.appVersion) {
-        return cached
+      if (options.method !== 'updater.install') {
+        const snapshot = getRuntimeEnvironmentStatusSnapshot(options.environmentId)
+        const cached =
+          snapshot &&
+          !snapshot.retired &&
+          snapshot.verification === 'verified' &&
+          snapshot.transport === 'ready' &&
+          (options.expectedPairingRevision === undefined ||
+            snapshot.pairingRevision === options.expectedPairingRevision) &&
+          (options.expectedRuntimeId === undefined ||
+            snapshot.status?.runtimeId === options.expectedRuntimeId)
+            ? snapshot.status
+            : null
+        if (cached?.appVersion) {
+          return cached
+        }
       }
       const response = await callRuntimeEnvironment(
         options.userDataPath,

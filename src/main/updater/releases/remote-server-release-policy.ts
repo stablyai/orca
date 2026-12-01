@@ -69,12 +69,16 @@ export type RemoteServerReleaseDeps = {
   signal?: AbortSignal
 }
 
-export function readTeamRemoteServerPolicyContext(): RemoteServerPolicyContext {
+export function readTeamRemoteServerPolicyContext(
+  settingsReader?: RemoteServerPolicySettingsReader | null
+): RemoteServerPolicyContext {
   return {
     teamPolicy: getActiveTeamCapabilities()?.teamPolicy,
     emergencyFloor: getEmergencyUpdateFloor(),
     memberChannel: null,
-    getUpdateDelayDays: null
+    getUpdateDelayDays: settingsReader
+      ? () => normalizeUpdateDelayDays(settingsReader.getSettings().updateDelayDays)
+      : null
   }
 }
 
@@ -119,7 +123,7 @@ export function applyClientUpdatePolicyToStatus(
   if (!managesUpdates(effectiveTeam)) {
     return status
   }
-  if (isTeamUpdatesDisabled(effectiveTeam, currentVersion || undefined)) {
+  if (isTeamUpdatesDisabled(effectiveTeam)) {
     return {
       ...status,
       remoteUpdateSupport: { ...support, automatic: false, reason: 'updates-disabled-by-policy' }
@@ -191,7 +195,7 @@ export function validatePinnedInstallPolicy(
   policyContext: RemoteServerPolicyContext
 ): 'allow' | 'disabled' | 'policy-blocked' {
   const effectiveTeam = effectiveTeamPolicyForServer(policyContext, currentVersion)
-  if (isTeamUpdatesDisabled(effectiveTeam, currentVersion || undefined)) {
+  if (isTeamUpdatesDisabled(effectiveTeam)) {
     return 'disabled'
   }
   if (!managesUpdates(effectiveTeam)) {
@@ -228,7 +232,7 @@ export async function resolveRemoteServerReleaseTarget(
     return { kind: 'unavailable' }
   }
   const effectiveTeam = effectiveTeamPolicyForServer(policyContext, currentVersion)
-  if (isTeamUpdatesDisabled(effectiveTeam, currentVersion)) {
+  if (isTeamUpdatesDisabled(effectiveTeam)) {
     return { kind: 'disabled' }
   }
   const variant: UpdateCheckVariant = effectiveTeam?.updateChannel

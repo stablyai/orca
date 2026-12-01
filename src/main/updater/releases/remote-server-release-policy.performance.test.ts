@@ -32,6 +32,8 @@ const {
     getRuntimeEnvironmentStatusSnapshotMock: vi.fn((environmentId: string) => ({
       environmentId,
       pairingRevision: 1,
+      verification: 'verified',
+      transport: 'ready',
       status: {
         runtimeId: 'rt_1',
         rendererGraphEpoch: 1,
@@ -221,9 +223,26 @@ describe('remote-server-release-policy perf contracts', () => {
     )
     expect(coldResults.every((res) => res.tags[0] === 'v2.1.0')).toBe(true)
     expect(listMainRepoReleaseBuildsUntilMock).toHaveBeenCalledTimes(3)
+
+    // Concurrent failed cold walks coalesce into 1 attempt rather than fanning out per caller.
+    listMainRepoReleaseBuildsUntilMock.mockRejectedValueOnce(new Error('rate limited'))
+    const failedResults = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        fetchNewerReleaseTagsWithReadiness('2.0.0', 1, {
+          includePrerelease: false,
+          minReleaseAgeMs: 7 * DAY_MS,
+          now: NOW,
+          platform: 'freebsd',
+          probeManifestStatus: probe,
+          skipDaemonProtocolHold: true
+        })
+      )
+    )
+    expect(failedResults.every((res) => res.tags.length === 0)).toBe(true)
+    expect(listMainRepoReleaseBuildsUntilMock).toHaveBeenCalledTimes(4)
   })
 
-  it('uses O(1) keyed status snapshot lookup instead of scanning all paired hosts', async () => {
+  it('uses O(1) keyed verified snapshot lookup for download instead of scanning all paired hosts', async () => {
     getRuntimeEnvironmentStatusSnapshotMock.mockClear()
     getRuntimeEnvironmentStatusSnapshotsMock.mockClear()
     const { dispatchRemoteServerUpdaterPolicy } =
@@ -235,11 +254,11 @@ describe('remote-server-release-policy perf contracts', () => {
         environmentId: `env_${i}`,
         runtimeId: 'rt_1',
         expectedPairingRevision: 1,
-        method: 'updater.install',
-        params: { expectedVersion: '2.1.0' },
+        method: 'updater.download',
+        params: undefined,
         settingsReader: null
       })
-      expect(decision).toEqual({ kind: 'forward', params: { expectedVersion: '2.1.0' } })
+      expect(decision).toEqual({ kind: 'forward', params: undefined })
     }
     expect(getRuntimeEnvironmentStatusSnapshotMock).toHaveBeenCalledTimes(10)
     expect(getRuntimeEnvironmentStatusSnapshotsMock).not.toHaveBeenCalled()

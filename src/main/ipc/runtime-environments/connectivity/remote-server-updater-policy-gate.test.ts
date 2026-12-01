@@ -137,14 +137,14 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
     expect(legacy).toEqual({ kind: 'forward', params: { includePrerelease: true } })
   })
 
-  it('enforces disableUpdates on updater.check, updater.download, and updater.install', async () => {
+  it('enforces disableUpdates on updater.check, updater.download, and updater.install even with an unmet minimumVersion', async () => {
     for (const method of ['updater.check', 'updater.download', 'updater.install'] as const) {
       const decision = await enforceRemoteServerUpdaterPolicy({
         method,
         params: method === 'updater.install' ? { expectedVersion: '2.1.0' } : {},
         runtimeId: 'rt_host',
         getPolicyContext: () => ({
-          teamPolicy: { orgIds: ['org'], disableUpdates: true },
+          teamPolicy: { orgIds: ['org'], disableUpdates: true, minimumVersion: '2.1.0' },
           emergencyFloor: null,
           memberChannel: null,
           getUpdateDelayDays: () => 0
@@ -158,7 +158,15 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
     }
   })
 
-  it('host atomically refuses updater.install when a second client replaced the downloaded version', async () => {
+  it('host atomically refuses updater.install on version mismatch and desktop blocks un-aged installs under team delay', async () => {
+    const fetchReleaseTags = async () => ({
+      tags: ['v2.1.0'],
+      state: 'ready' as const,
+      releaseDelay: {
+        heldRelease: { tag: 'v2.2.0', version: '2.2.0', releasedAt: Date.now() - 3_600_000 },
+        isTagOldEnough: (tag: string) => tag === 'v2.1.0'
+      }
+    })
     const decision = await enforceRemoteServerUpdaterPolicy({
       method: 'updater.install',
       params: { expectedVersion: '2.1.0' },
@@ -169,9 +177,28 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
         memberChannel: null,
         getUpdateDelayDays: () => 0
       }),
-      getHostStatus: async () => hostStatus()
+      getHostStatus: async () => hostStatus(),
+      deps: { fetchReleaseTags }
     })
     expect(decision).toEqual({ kind: 'forward', params: { expectedVersion: '2.1.0' } })
+
+    const unagedInstall = await enforceRemoteServerUpdaterPolicy({
+      method: 'updater.install',
+      params: { expectedVersion: '2.2.0' },
+      runtimeId: 'rt_host',
+      getPolicyContext: () => ({
+        teamPolicy: { orgIds: ['org'], updateDelayDays: 7 },
+        emergencyFloor: null,
+        memberChannel: null,
+        getUpdateDelayDays: () => 0
+      }),
+      getHostStatus: async () => hostStatus(),
+      deps: { fetchReleaseTags }
+    })
+    expect(unagedInstall.kind).toBe('respond')
+    if (unagedInstall.kind === 'respond' && !unagedInstall.response.ok) {
+      expect(unagedInstall.response.error.code).toBe('remote_update_policy_blocked')
+    }
 
     // Second client replaced the host's download with disallowed 2.2.0 before install arrived.
     const host = new TestHostUpdater('2.2.0')
@@ -347,26 +374,22 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
     expect(mismatched.error).toBe('remote_update_version_mismatch')
   })
 
-  it('checkForRemoteServerUpdate resumes matching in-flight downloads and preserves pending team restart pin', () => {
+  it('checkForRemoteServerUpdate rejects busy downloads and never substitutes a different pending version for pinnedVersion', () => {
     const downloadingHost = new TestHostUpdater('2.1.0')
     downloadingHost.setStatus({ state: 'downloading', version: '2.1.0', percent: 42 })
-    expect(downloadingHost.runCheck('v2.1.0')).toMatchObject({
-      pinnedVersion: '2.1.0',
-      pinnedVersionSupported: true,
-      status: { state: 'downloading', version: '2.1.0', percent: 42 }
-    })
-    expect(() => downloadingHost.runCheck('v2.2.0')).toThrow()
+    expect(() => downloadingHost.runCheck('v2.1.0')).toThrow()
 
     const teamRestartHost = new TestHostUpdater('2.1.0')
     teamRestartHost.setStatus({
       state: 'downloaded',
-      version: '2.1.0',
+      version: '2.2.0',
       requiredByTeam: true,
       teamRestart: { deadlineAt: Date.now() + 60_000, phase: 'ready' }
     })
-    expect(teamRestartHost.runCheck('v2.2.0')).toMatchObject({
+    expect(teamRestartHost.runCheck('v2.1.0')).toMatchObject({
       pinnedVersion: '2.1.0',
-      status: { state: 'downloaded', version: '2.1.0' }
+      pinnedVersionSupported: true,
+      status: { state: 'downloaded', version: '2.2.0' }
     })
   })
 })

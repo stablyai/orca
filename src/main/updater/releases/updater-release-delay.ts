@@ -14,8 +14,9 @@ type OlderReleasesCacheEntry = {
   expiresAt: number
   exhaustive: boolean
 }
+type OlderReleasesInFlightResult = { tags: DatedReleaseTag[]; exhaustive: boolean } | null
 const olderReleasesCache = new Map<string, OlderReleasesCacheEntry>()
-const olderReleasesInFlight = new Map<string, Promise<DatedReleaseTag[] | null>>()
+const olderReleasesInFlight = new Map<string, Promise<OlderReleasesInFlightResult>>()
 
 export type DatedReleaseTag = {
   tag: string
@@ -113,52 +114,54 @@ export async function fetchOlderReleaseTags(
   const targetPlatform = options.platform ?? process.platform
   const targetArch = targetPlatform === process.platform ? process.arch : undefined
   const cacheKey = `${targetPlatform}\0${targetArch ?? ''}\0${options.requiredAsset ?? ''}`
-  const cached = olderReleasesCache.get(cacheKey)
-  if (cached && cached.expiresAt > now && (cached.exhaustive || settlesDelay(cached.tags))) {
-    return cached.tags
+  for (;;) {
+    const cached = olderReleasesCache.get(cacheKey)
+    if (cached && cached.expiresAt > now && (cached.exhaustive || settlesDelay(cached.tags))) {
+      return cached.tags
+    }
+    const existing = olderReleasesInFlight.get(cacheKey)
+    if (existing) {
+      const shared = await raceWithAbort(existing, options.signal)
+      if (options.signal?.aborted || shared === null) {
+        return null
+      }
+      if (shared.exhaustive || settlesDelay(shared.tags)) {
+        return shared.tags
+      }
+      // Loop back through cache/in-flight acquisition so deeper waiters coalesce into one walk.
+      continue
+    }
+    const load = (async (): Promise<OlderReleasesInFlightResult> => {
+      try {
+        const builds = await listMainRepoReleaseBuildsUntil(
+          (listed) => settlesDelay(listed.map(toDatedReleaseTag)),
+          targetPlatform,
+          targetArch,
+          { requiredAsset: options.requiredAsset }
+        )
+        const tags = builds.map(toDatedReleaseTag)
+        const exhaustive = !settlesDelay(tags)
+        // An unsettled list ran to the last page or the cap, so refetching within the TTL finds nothing more.
+        olderReleasesCache.set(cacheKey, {
+          tags,
+          expiresAt: now + OLDER_RELEASES_TTL_MS,
+          exhaustive
+        })
+        return { tags, exhaustive }
+      } catch {
+        // Rate limits or outages keep the Atom-only result, which holds the update (fail closed).
+        return null
+      }
+    })()
+    olderReleasesInFlight.set(cacheKey, load)
+    void load.finally(() => {
+      if (olderReleasesInFlight.get(cacheKey) === load) {
+        olderReleasesInFlight.delete(cacheKey)
+      }
+    })
+    const result = await raceWithAbort(load, options.signal)
+    return result?.tags ?? null
   }
-  const existing = olderReleasesInFlight.get(cacheKey)
-  if (existing) {
-    const shared = await raceWithAbort(existing, options.signal)
-    if (options.signal?.aborted) {
-      return null
-    }
-    const after = olderReleasesCache.get(cacheKey)
-    if (after && after.expiresAt > now && (after.exhaustive || settlesDelay(after.tags))) {
-      return after.tags
-    }
-    if (shared && settlesDelay(shared)) {
-      return shared
-    }
-  }
-  const load = (async (): Promise<DatedReleaseTag[] | null> => {
-    try {
-      const builds = await listMainRepoReleaseBuildsUntil(
-        (listed) => settlesDelay(listed.map(toDatedReleaseTag)),
-        targetPlatform,
-        targetArch,
-        { requiredAsset: options.requiredAsset }
-      )
-      const tags = builds.map(toDatedReleaseTag)
-      // An unsettled list ran to the last page or the cap, so refetching within the TTL finds nothing more.
-      olderReleasesCache.set(cacheKey, {
-        tags,
-        expiresAt: now + OLDER_RELEASES_TTL_MS,
-        exhaustive: !settlesDelay(tags)
-      })
-      return tags
-    } catch {
-      // Rate limits or outages keep the Atom-only result, which holds the update (fail closed).
-      return null
-    }
-  })()
-  olderReleasesInFlight.set(cacheKey, load)
-  void load.finally(() => {
-    if (olderReleasesInFlight.get(cacheKey) === load) {
-      olderReleasesInFlight.delete(cacheKey)
-    }
-  })
-  return raceWithAbort(load, options.signal)
 }
 
 function toDatedReleaseTag({ tag, version, publishedAt }: ReleaseBuild): DatedReleaseTag {
@@ -166,7 +169,7 @@ function toDatedReleaseTag({ tag, version, publishedAt }: ReleaseBuild): DatedRe
   return { tag, version, releasedAt: Number.isNaN(releasedAt) ? null : releasedAt }
 }
 
-function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T | null> {
+export function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T | null> {
   if (!signal) {
     return promise
   }

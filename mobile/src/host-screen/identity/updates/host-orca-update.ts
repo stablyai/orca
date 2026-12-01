@@ -165,9 +165,10 @@ export async function downloadHostOrcaUpdate(
         ? { ...withoutInstall(entry), name }
         : startEntry(hostId, name, snapshot)
     const isRelayedServer = hostOrcaUpdateTarget(hostId).server !== null
+    // Re-check unvetted `available` offers through desktop policy; `downloading`/`downloaded` resume and still enforce policy on `updater.install`.
+    const skipRelayedAvailableFrom = isRelayedServer && snapshot.status.state === 'available'
     return downloadRemoteServerUpdate(start, transport, onProgress(hostId, owner), {
-      // Relayed servers must check through the desktop's policy gate instead of resuming an unvetted host offer.
-      ...(isRelayedServer ? {} : { from: snapshot }),
+      ...(skipRelayedAvailableFrom ? {} : { from: snapshot }),
       timing: PHONE_UPDATE_TIMING
     })
   })

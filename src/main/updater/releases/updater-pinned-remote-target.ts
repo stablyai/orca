@@ -12,7 +12,13 @@ import {
   releaseSelectionPolicy,
   type TeamUpdatePolicy
 } from './updater-release-policy'
-import { getPlatformManifestStatus, type PlatformManifestStatus } from './updater-release-readiness'
+import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+import {
+  getPlatformManifestStatus,
+  isLinuxHeadlessServerTarget,
+  ORCA_SERVER_SHA256SUMS_ASSET,
+  type PlatformManifestStatus
+} from './updater-release-readiness'
 
 export type HostPinnedTargetResult =
   | { kind: 'ready'; tag: string; includePrerelease: boolean; delayedUpdate: DelayedUpdate | null }
@@ -22,7 +28,58 @@ export type HostPinnedTargetResult =
   | { kind: 'unavailable' }
   | { kind: 'daemon-protocol-held'; tag: string }
 
-/** Host-side validation of an exact client-pinned targetTag; probes only that tag's manifest once. */
+/** Verifies an already-downloaded version still clears the active team release delay before install. */
+export async function isPinnedInstallAllowedByDelay(options: {
+  currentVersion: string
+  expectedVersion: string
+  hostPlatform?: NodeJS.Platform
+  installMode?: RemoteServerUpdateInstallMode
+  team: TeamUpdatePolicy | undefined
+  memberChannel: ReleaseChannel | null
+  getUpdateDelayDays: (() => number) | null
+  fetchReleaseTags?: typeof fetchNewerReleaseTagsWithReadiness
+  now?: () => number
+  signal?: AbortSignal
+}): Promise<boolean> {
+  if (!managesUpdates(options.team)) {
+    return true
+  }
+  const selection = releaseSelectionPolicy({
+    team: options.team,
+    variant: 'default',
+    version: options.currentVersion,
+    includePrerelease: isPrereleaseVersion(options.expectedVersion),
+    memberChannel: options.memberChannel,
+    ignoreDelay: false,
+    getUpdateDelayDays: options.getUpdateDelayDays
+  })
+  if (selection.delayDays <= 0) {
+    return true
+  }
+  const tag = `v${normalizeTagToVersion(options.expectedVersion)}`
+  const fetchTags = options.fetchReleaseTags ?? fetchNewerReleaseTagsWithReadiness
+  const result = await fetchTags(options.currentVersion, 1, {
+    includePrerelease: selection.includePrerelease,
+    ...(selection.minimumVersion ? { minimumVersion: selection.minimumVersion } : {}),
+    minReleaseAgeMs: updateDelayDaysToMs(selection.delayDays),
+    now: (options.now ?? Date.now)(),
+    probeManifestStatus: async () => ({ readiness: 'ready', daemonProtocolVersion: null }),
+    ...(options.hostPlatform ? { platform: options.hostPlatform } : {}),
+    ...(isLinuxHeadlessServerTarget(options)
+      ? { requiredAsset: ORCA_SERVER_SHA256SUMS_ASSET }
+      : {}),
+    skipDaemonProtocolHold: true,
+    signal: options.signal
+  })
+  if (!result.releaseDelay) {
+    return false
+  }
+  return (
+    result.releaseDelay.isTagOldEnough(tag) ||
+    (selection.minimumVersion !== undefined && result.tags.includes(tag))
+  )
+}
+
 export async function resolveHostPinnedRemoteTarget(options: {
   rawTag: string
   currentVersion: string

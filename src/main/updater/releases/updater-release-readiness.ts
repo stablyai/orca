@@ -9,13 +9,15 @@ import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runti
 import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
 import { isWindowsArm64 } from '../../windows-arm64'
 import { compareVersions, isValidVersion } from './updater-fallback'
-import type { DatedReleaseTag } from './updater-release-delay'
+import { raceWithAbort, type DatedReleaseTag } from './updater-release-delay'
 
 const ATOM_FEED_URL = 'https://github.com/stablyai/orca/releases.atom'
 // Atom includes stable and prerelease tags without channel filtering.
 const ENTRY_RE = /<entry>([\s\S]*?)<\/entry>/g
 const TAG_HREF_RE = /href="https:\/\/github\.com\/stablyai\/orca\/releases\/tag\/([^"]+)"/
 const ENTRY_UPDATED_RE = /<updated>([^<]+)<\/updated>/
+let inFlightFeedFetch: Promise<DatedReleaseTag[] | null> | null = null
+const inFlightAssetHeads = new Map<string, Promise<ReleaseReadiness>>()
 
 export async function fetchReleaseFeedTags(
   signal?: AbortSignal
@@ -23,32 +25,42 @@ export async function fetchReleaseFeedTags(
   if (signal?.aborted) {
     return null
   }
-  try {
-    const fetchSignal = signal
-      ? AbortSignal.any([AbortSignal.timeout(FETCH_TIMEOUT_MS), signal])
-      : AbortSignal.timeout(FETCH_TIMEOUT_MS)
-    const res = await net.fetch(ATOM_FEED_URL, { signal: fetchSignal })
-    if (!res.ok) {
+  const existing = inFlightFeedFetch
+  if (existing) {
+    return raceWithAbort(existing, signal)
+  }
+  const load = (async (): Promise<DatedReleaseTag[] | null> => {
+    try {
+      const res = await net.fetch(ATOM_FEED_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+      if (!res.ok) {
+        return null
+      }
+      const body = await res.text()
+      const tags: DatedReleaseTag[] = []
+      for (const entry of body.matchAll(ENTRY_RE)) {
+        const tag = entry[1].match(TAG_HREF_RE)?.[1]
+        if (!tag) {
+          continue
+        }
+        const version = normalizeTagToVersion(tag)
+        if (isValidVersion(version)) {
+          const releasedAt = Date.parse(entry[1].match(ENTRY_UPDATED_RE)?.[1] ?? '')
+          tags.push({ tag, version, releasedAt: Number.isNaN(releasedAt) ? null : releasedAt })
+        }
+      }
+      tags.sort((left, right) => compareVersions(right.version, left.version))
+      return tags
+    } catch {
       return null
     }
-    const body = await res.text()
-    const tags: DatedReleaseTag[] = []
-    for (const entry of body.matchAll(ENTRY_RE)) {
-      const tag = entry[1].match(TAG_HREF_RE)?.[1]
-      if (!tag) {
-        continue
-      }
-      const version = normalizeTagToVersion(tag)
-      if (isValidVersion(version)) {
-        const releasedAt = Date.parse(entry[1].match(ENTRY_UPDATED_RE)?.[1] ?? '')
-        tags.push({ tag, version, releasedAt: Number.isNaN(releasedAt) ? null : releasedAt })
-      }
+  })()
+  inFlightFeedFetch = load
+  void load.finally(() => {
+    if (inFlightFeedFetch === load) {
+      inFlightFeedFetch = null
     }
-    tags.sort((left, right) => compareVersions(right.version, left.version))
-    return tags
-  } catch {
-    return null
-  }
+  })
+  return raceWithAbort(load, signal)
 }
 
 const RELEASES_DOWNLOAD_BASE = 'https://github.com/stablyai/orca/releases/download'
@@ -173,6 +185,11 @@ async function getReleaseAssetReadiness(
   if (signal?.aborted) {
     return 'unavailable'
   }
+  const key = `${tag}\0${assetName}\0${forceManualRedirect ? 1 : 0}`
+  const existing = inFlightAssetHeads.get(key)
+  if (existing) {
+    return (await raceWithAbort(existing, signal)) ?? 'unavailable'
+  }
   const isRelativeAsset = !/^https?:\/\//i.test(assetName)
   const isGitHubReleaseAsset =
     forceManualRedirect ||
@@ -182,20 +199,25 @@ async function getReleaseAssetReadiness(
   const assetUrl = isRelativeAsset
     ? getReleaseAssetUrl(tag, assetName.split('/').findLast(Boolean) ?? assetName)
     : assetName
-  // Why: net.fetch HEAD leaves its response without an error listener, so a proxy 407 would crash main.
-  const response = await requestReleaseHead(
-    assetUrl,
-    isGitHubReleaseAsset ? 'manual' : 'follow',
-    signal
-  )
-  if (!response) {
-    return 'unavailable'
-  }
-  const ready =
-    response.redirectUrl !== undefined
-      ? response.statusCode >= 300 && response.statusCode < 400
-      : response.statusCode >= 200 && response.statusCode < 300
-  return response.statusCode === 404 ? 'not-ready' : ready ? 'ready' : 'unavailable'
+  const load = (async (): Promise<ReleaseReadiness> => {
+    // Why: net.fetch HEAD leaves its response without an error listener, so a proxy 407 would crash main.
+    const response = await requestReleaseHead(assetUrl, isGitHubReleaseAsset ? 'manual' : 'follow')
+    if (!response) {
+      return 'unavailable'
+    }
+    const ready =
+      response.redirectUrl !== undefined
+        ? response.statusCode >= 300 && response.statusCode < 400
+        : response.statusCode >= 200 && response.statusCode < 300
+    return response.statusCode === 404 ? 'not-ready' : ready ? 'ready' : 'unavailable'
+  })()
+  inFlightAssetHeads.set(key, load)
+  void load.finally(() => {
+    if (inFlightAssetHeads.get(key) === load) {
+      inFlightAssetHeads.delete(key)
+    }
+  })
+  return (await raceWithAbort(load, signal)) ?? 'unavailable'
 }
 
 export const ORCA_SERVER_SHA256SUMS_ASSET = 'orca-server-sha256sums.txt'
