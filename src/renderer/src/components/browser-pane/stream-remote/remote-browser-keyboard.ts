@@ -144,3 +144,16 @@ export function isRemoteBrowserLineBreakInput(event: {
   }
   return event.currentTarget.value === '\n' || event.currentTarget.value === '\r\n'
 }
+
+const REMOTE_TAB_REFRESH_KEYS = new Set([
+  'Enter',
+  'Meta+r',
+  'Meta+Shift+r',
+  'Control+r',
+  'Control+Shift+r'
+])
+
+/** True when a forwarded key can navigate or reload the remote page. */
+export function shouldRefreshRemoteTabInfoAfterKey(key: string): boolean {
+  return REMOTE_TAB_REFRESH_KEYS.has(key)
+}

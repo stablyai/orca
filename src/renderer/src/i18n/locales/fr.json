@@ -29251,7 +29251,11 @@
           "linked": "{{chat}} a lié {{link}} à {{items}}"
         },
         "anotherChat": "Un autre chat",
-        "anotherAgent": "Un autre agent"
+        "anotherAgent": "Un autre agent",
+        "forBotLead": "Pour",
+        "forBot": "Pour {{name}}",
+        "itemUpdate": "Mise à jour de l’élément",
+        "itemUpdateForBot": "Mise à jour de l’élément, pour {{name}}"
       },
       "chatFallback": "Chat",
       "comment": {

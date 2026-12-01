@@ -6539,7 +6539,11 @@
           "linked": "{{chat}}將 {{link}} 連結到 {{items}}"
         },
         "anotherChat": "另一個聊天",
-        "anotherAgent": "另一個代理程式"
+        "anotherAgent": "另一個代理程式",
+        "forBotLead": "致",
+        "forBot": "致 {{name}}",
+        "itemUpdate": "項目更新",
+        "itemUpdateForBot": "項目更新，致 {{name}}"
       },
       "status": {
         "planned": "已規劃",

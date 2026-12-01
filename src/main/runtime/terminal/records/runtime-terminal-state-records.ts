@@ -15,7 +15,6 @@ import type { TerminalAgent } from '../../../../shared/agent-status/identity/ter
 import type { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { RetainedTailRedrawCursor } from '../output/tail/terminal-tail-redraw-buffer'
-import type { TerminalLineRing } from '../output/tail/terminal-line-ring'
 import type { TerminalTailWaitState } from '../wait/terminal-wait-tail-state'
 import type { TerminalCommandPaint } from '../input/terminal-command-paint'
 import type { PtyShellOwnershipMirror } from '../query/pty-shell-ownership-mirror'
@@ -25,16 +24,15 @@ import type { AgentSessionOwnerBinding } from '../../../../shared/agent-session/
 import type { HostTerminalUsage } from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
 
 type RuntimeTerminalTailState = {
-  tailBuffer: TerminalLineRing
-  tailTranscriptBuffer: TerminalLineRing
+  tailBuffer: string[]
+  tailTranscriptBuffer: string[]
   tailTranscriptChars: number
   tailPartialLine: string
   tailPendingAnsi: string
   tailRedrawCursor: RetainedTailRedrawCursor | null
   tailTruncated: boolean
   tailLinesTotal: number
-  /** Cached preview string; null means stale and must be derived via `readTerminalTailPreview`. */
-  tailPreview: string | null
+  preview: string
   waitBlockedAt: number | null
   tailWaitState?: TerminalTailWaitState
 }

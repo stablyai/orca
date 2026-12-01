@@ -1,12 +1,5 @@
 import { MAX_TAIL_CHARS } from '../output/tail/terminal-tail-limits'
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 import type { TerminalTailWaitState } from './terminal-wait-tail-state'
-
-// New-chunk/short-carry prompt matches bypass throttling so blocked status publishes immediately.
-const WAIT_BLOCKED_KEYWORD_PATTERN =
-  /press enter|press t to trust|do you trust|trust this|trusted workspace|permission required|requires permission|allow once|allow always|update available|choose working directory|codex just got an upgrade|hooks need review/i
-
-const WAIT_BLOCKED_KEYWORD_CARRY_CHARS = 31
 
 /** Retain chunks and join once per throttled scan; per-frame concatenation/slicing flattened the full 256KiB window after saturation. */
 export type WaitBlockedAppendedCarry = {
@@ -71,31 +64,4 @@ export function readWaitBlockedCarry(carry: WaitBlockedAppendedCarry): string {
 export function resetWaitBlockedCarry(carry: WaitBlockedAppendedCarry): void {
   carry.chunks.length = 0
   carry.chars = 0
-}
-
-/** Test for blocked-prompt keywords across `state.keywordCarry` + `appendedText` without lowercasing the full chunk. */
-export function matchWaitBlockedKeyword(
-  state: WaitBlockedCheckState,
-  appendedText: string
-): boolean {
-  let keywordHit: boolean
-  let nextCarry: string
-  if (state.keywordCarry.length === 0) {
-    keywordHit = WAIT_BLOCKED_KEYWORD_PATTERN.test(appendedText)
-    nextCarry = appendedText.slice(-WAIT_BLOCKED_KEYWORD_CARRY_CHARS)
-  } else if (appendedText.length <= WAIT_BLOCKED_KEYWORD_CARRY_CHARS) {
-    const seam = `${state.keywordCarry}${appendedText}`
-    keywordHit = WAIT_BLOCKED_KEYWORD_PATTERN.test(seam)
-    nextCarry = seam.slice(-WAIT_BLOCKED_KEYWORD_CARRY_CHARS)
-  } else {
-    keywordHit =
-      WAIT_BLOCKED_KEYWORD_PATTERN.test(appendedText) ||
-      WAIT_BLOCKED_KEYWORD_PATTERN.test(
-        `${state.keywordCarry}${appendedText.slice(0, WAIT_BLOCKED_KEYWORD_CARRY_CHARS)}`
-      )
-    nextCarry = appendedText.slice(-WAIT_BLOCKED_KEYWORD_CARRY_CHARS)
-  }
-  // Own the tiny retained carry so it cannot pin the full output chunk.
-  state.keywordCarry = ownRetainedString(nextCarry)
-  return keywordHit
 }

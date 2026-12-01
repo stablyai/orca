@@ -177,7 +177,8 @@ export function NativeChatAgentMessageRow({
         ? t('components.native-chat.eventRow.failed', 'Failed')
         : null
   const state = [badgeState, spokenState].filter(Boolean).join(', ') || null
-  const spokenHead = `${lead} ${spokenNames}${state ? `, ${state}` : ''}`
+  const head = [lead, spokenNames].filter(Boolean).join(' ')
+  const spokenHead = `${head}${state ? `, ${state}` : ''}`
   const previewShown = preview !== '' && !shown
   // Over the row button, drawn words let clicks through to it; only links and sender buttons take them.
   const content = cn(

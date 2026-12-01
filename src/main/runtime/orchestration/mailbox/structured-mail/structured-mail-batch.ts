@@ -7,6 +7,7 @@ import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { ReportFollowUpAction } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import type { BotItemReportFact } from '../../../../../shared/bots/bot-item-report-hint'
+import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
 import {
   formatMessageBannerWithContent,
   formatMessagePointer
@@ -24,6 +25,7 @@ export type StructuredMailBatchMember = {
   message: MessageRow
   followUp: ReportFollowUpAction | undefined
   reportItem?: BotItemReportFact | null
+  itemOwner?: BotItemOwner | null
 }
 
 /** Several orchestration messages as one chat message, so they take one turn: each whole, oldest
