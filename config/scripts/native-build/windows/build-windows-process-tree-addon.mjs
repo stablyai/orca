@@ -144,7 +144,7 @@ function assertPatchApplied() {
     ['src/process_job.cc', 'JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE'],
     // Windows chat relays release a finished agent's job so what it launched keeps running.
     ['src/addon.cc', `exports.Set("${RELEASE_JOB_EXPORT}"`],
-    // They start each agent suspended, outside the daemon's own job, in a breakaway-tolerant pair.
+    // They start each agent suspended, outside the daemon's own job, in its own job.
     ['src/addon.cc', `exports.Set("${SPAWN_IN_JOB_EXPORT}"`],
     ['src/process_job.cc', 'CREATE_BREAKAWAY_FROM_JOB']
   ]

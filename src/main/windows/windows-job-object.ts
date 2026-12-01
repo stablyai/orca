@@ -6,8 +6,8 @@ export type WindowsSuspendedSpawn =
 
 /** Kill-on-close job exports of the patched windows-process-tree addon. */
 export type WindowsJobObjectApi = {
-  /** true nests an inner job with BREAKAWAY_OK, so a breakaway request lands in the outer one. */
-  createKillOnCloseJob: (allowBreakawayInside?: boolean) => unknown
+  /** true adds BREAKAWAY_OK, so a member that asks for breakaway starts outside the job. */
+  createKillOnCloseJob: (allowBreakaway?: boolean) => unknown
   assignProcessToJob: (job: unknown, pid: number) => boolean
   /** null when the process could not be opened. */
   isProcessInJob: (job: unknown, pid: number) => boolean | null

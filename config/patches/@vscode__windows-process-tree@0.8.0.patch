@@ -92,8 +92,8 @@ index 7b53aad..10f51c3 100644
 +export const getProcessCreationTime: ((pid: number) => number | undefined) | undefined = native?.getProcessCreationTime;
 +/** The flag bits this compiled addon reports; undefined off win32. */
 +export const supportedProcessDataFlags: number | undefined = native?.supportedProcessDataFlags;
-+/** A kill-on-close job without breakaway (true adds an inner one with it); undefined off win32 or in an addon built before it. */
-+export const createKillOnCloseJob: ((allowBreakawayInside?: boolean) => unknown) | undefined = native?.createKillOnCloseJob;
++/** A kill-on-close job, without breakaway unless asked; undefined off win32 or in an addon built before it. */
++export const createKillOnCloseJob: ((allowBreakaway?: boolean) => unknown) | undefined = native?.createKillOnCloseJob;
 +export const assignProcessToJob: ((job: unknown, pid: number) => boolean) | undefined = native?.assignProcessToJob;
 +export const isProcessInJob: ((job: unknown, pid: number) => boolean | null) | undefined = native?.isProcessInJob;
 +export const terminateJob: ((job: unknown) => boolean) | undefined = native?.terminateJob;
@@ -457,26 +457,24 @@ index 716051d..25907c0 100644
  }
 diff --git a/src/process_job.cc b/src/process_job.cc
 new file mode 100644
-index 0000000..2acff61
+index 0000000..77778b2
 --- /dev/null
 +++ b/src/process_job.cc
-@@ -0,0 +1,521 @@
+@@ -0,0 +1,504 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +//
 +// Job membership survives a parent's exit and jobs nest (Windows 8+), so every
 +// process started inside the job stays a member, orphans included, and
-+// terminating or closing the job ends all of them. The job has no
-+// BREAKAWAY_OK, so nothing inside can leave it (MSYS shells would otherwise
-+// move every ordinary child out). releaseJob clears kill-on-close first, so
++// terminating or closing the job ends all of them. Without BREAKAWAY_OK
++// nothing inside can leave it (MSYS shells would otherwise move every
++// ordinary child out). releaseJob clears kill-on-close first, so
 +// its members outlive the handle. The handles are not inheritable, so a member
 +// never keeps the job alive past Orca.
 +//
-+// createKillOnCloseJob(true) adds an inner job with BREAKAWAY_OK, nested in
-+// the outer one. A process in the inner job that asks for breakaway (an
-+// installer, or an MSYS shell, which asks for every child once it sees
-+// BREAKAWAY_OK) is started in the outer job instead of failing: breakaway
-+// stops at the first job in the chain that forbids it. So explicit requests
-+// from processes in the inner job succeed, and nothing leaves the outer job.
++// createKillOnCloseJob(true) adds BREAKAWAY_OK, so a member that asks for
++// breakaway (an installer or updater) starts outside the job, as it would
++// outside Orca. MSYS shells ask for it for every child once they see the flag,
++// so Git Bash's children then leave the job too and outlive its end.
 +
 +#include "process_job.h"
 +
@@ -488,14 +486,9 @@ index 0000000..2acff61
 +
 +struct JobHandle {
 +  HANDLE handle;
-+  HANDLE inner;
 +};
 +
 +void CloseJob(JobHandle* job) {
-+  if (job->inner != nullptr) {
-+    CloseHandle(job->inner);
-+    job->inner = nullptr;
-+  }
 +  if (job->handle != nullptr) {
 +    CloseHandle(job->handle);
 +    job->handle = nullptr;
@@ -541,12 +534,8 @@ index 0000000..2acff61
 +  return handle;
 +}
 +
-+// Outer job first, so the inner one nests inside it.
 +bool AssignToJob(JobHandle* job, HANDLE process) {
-+  if (job->handle == nullptr || !AssignProcessToJobObject(job->handle, process)) {
-+    return false;
-+  }
-+  return job->inner == nullptr || AssignProcessToJobObject(job->inner, process) != FALSE;
++  return job->handle != nullptr && AssignProcessToJobObject(job->handle, process) != FALSE;
 +}
 +
 +// A process started suspended by spawnSuspendedInJob, watched until it exits.
@@ -715,23 +704,17 @@ index 0000000..2acff61
 +
 +}  // namespace
 +
-+// createKillOnCloseJob(allowBreakawayInside?: boolean): job | null
++// createKillOnCloseJob(allowBreakaway?: boolean): job | null
 +Napi::Value CreateKillOnCloseJob(const Napi::CallbackInfo& args) {
 +  Napi::Env env(args.Env());
-+  const bool pair = args.Length() > 0 && args[0].IsBoolean() && args[0].As<Napi::Boolean>();
-+  HANDLE handle = CreateJobWithLimits(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE);
++  const bool allow_breakaway =
++      args.Length() > 0 && args[0].IsBoolean() && args[0].As<Napi::Boolean>();
++  HANDLE handle = CreateJobWithLimits(
++      JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | (allow_breakaway ? JOB_OBJECT_LIMIT_BREAKAWAY_OK : 0));
 +  if (handle == nullptr) {
 +    return env.Null();
 +  }
-+  HANDLE inner = nullptr;
-+  if (pair) {
-+    inner = CreateJobWithLimits(JOB_OBJECT_LIMIT_BREAKAWAY_OK);
-+    if (inner == nullptr) {
-+      CloseHandle(handle);
-+      return env.Null();
-+    }
-+  }
-+  return Napi::External<JobHandle>::New(env, new JobHandle{handle, inner}, FinalizeJob);
++  return Napi::External<JobHandle>::New(env, new JobHandle{handle}, FinalizeJob);
 +}
 +
 +// assignProcessToJob(job, pid): boolean
@@ -1204,8 +1187,8 @@ index 70e242b..bea544b 100644
 +  export const supportedProcessDataFlags: number | undefined;
 +  export const getProcessCreationTime: ((pid: number) => number | undefined) | undefined;
 +
-+  /** A kill-on-close job without breakaway (true adds an inner one with it); null when Windows refused it. */
-+  export const createKillOnCloseJob: ((allowBreakawayInside?: boolean) => unknown) | undefined;
++  /** A kill-on-close job, without breakaway unless asked; null when Windows refused it. */
++  export const createKillOnCloseJob: ((allowBreakaway?: boolean) => unknown) | undefined;
 +  export const assignProcessToJob: ((job: unknown, pid: number) => boolean) | undefined;
 +  /** null when the process could not be opened. */
 +  export const isProcessInJob: ((job: unknown, pid: number) => boolean | null) | undefined;
