@@ -189,7 +189,10 @@ describe('codex-rollout-history-references edge cases', () => {
       mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
 
       const parent = write(join(home, ...DATED, NAMED(380)), paginatedRollout('/gone'))
-      const unreadableFork = write(join(home, ...DATED, NAMED(381)), forkRollout('/live', uuid(380)))
+      const unreadableFork = write(
+        join(home, ...DATED, NAMED(381)),
+        forkRollout('/live', uuid(380))
+      )
       chmodSync(unreadableFork, 0o000)
 
       const kept = createCodexRolloutDeleteKeptCounts()
