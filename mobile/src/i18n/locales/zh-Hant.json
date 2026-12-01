@@ -2481,6 +2481,10 @@
       "minutes": "{{minutes}} 分鐘",
       "prsCreated": "已建立 PR"
     },
+    "tabBar": {
+      "usage": "用量",
+      "automations": "自動化"
+    },
     "tabs": {
       "automations": "自動化",
       "feed": "動態",

@@ -2543,6 +2543,10 @@
       "minutes": "{{minutes}}min",
       "prsCreated": "PRs criados"
     },
+    "tabBar": {
+      "usage": "Uso",
+      "automations": "Autom."
+    },
     "tabs": {
       "automations": "Automações",
       "feed": "Atividade",

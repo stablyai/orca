@@ -2509,6 +2509,10 @@
       "minutes": "{{minutes}}분",
       "prsCreated": "생성된 PR"
     },
+    "tabBar": {
+      "usage": "사용량",
+      "automations": "자동화"
+    },
     "tabs": {
       "bots": "Bots",
       "automations": "자동화",

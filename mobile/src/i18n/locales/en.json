@@ -871,6 +871,10 @@
       "pairComputer": "Pair a computer to view and run automations.",
       "needsNewerOrca": "Automations need a newer version."
     },
+    "tabBar": {
+      "usage": "Usage",
+      "automations": "Automate"
+    },
     "tabs": {
       "automations": "Automations",
       "feed": "Feed",

@@ -2482,6 +2482,10 @@
       "minutes": "{{minutes}} 分钟",
       "prsCreated": "已创建 PR"
     },
+    "tabBar": {
+      "usage": "用量",
+      "automations": "自动化"
+    },
     "tabs": {
       "automations": "自动化",
       "feed": "动态",

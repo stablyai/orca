@@ -2481,6 +2481,10 @@
       "minutes": "{{minutes}}分",
       "prsCreated": "作成された PR"
     },
+    "tabBar": {
+      "usage": "使用量",
+      "automations": "自動化"
+    },
     "tabs": {
       "automations": "自動化",
       "feed": "フィード",
