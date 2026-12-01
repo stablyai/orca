@@ -1,5 +1,9 @@
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
-import { callerTabPerson } from '../../../../../bots/team-share/teammate-rules'
+import {
+  callerTabPerson,
+  homeTabListOf,
+  selectsInList
+} from '../../../../../bots/team-share/teammate-rules'
 import { withAttachPerson } from './structured-agent-session-create-tab-person'
 import { chatAuthorOf } from '../../../../../bots/team-share/bot-share-chats'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
@@ -149,26 +153,51 @@ async function resolveAndCommitStructuredAgentSessionCreate(
     ) {
       return { ok: false, refusal: structuredAgentSessionClosedBeforeCreateRefusal() }
     }
-    return projectReceiptDeviceAttach(
-      await commitStructuredAgentSessionCreate({
-        runtime: ctx.runtime,
-        caller: callerFor(ctx),
-        prepared,
-        activate: true,
-        person: callerTabPerson(ctx.callerScope),
-        stampsActsFor: true,
-        author: chatAuthorOf(ctx.callerScope),
-        placedByWindow: ctx.caller?.kind === 'desktop',
-        ...(capture ? { capture } : {}),
-        ...('tabPlacement' in params && params.tabPlacement
-          ? { tabPlacement: params.tabPlacement }
-          : {})
-      }),
-      ctx
-    )
+    const workspaceId = prepared.tab?.workspaceId
+    const selects =
+      workspaceId === undefined ||
+      selectsInList(
+        ctx.callerScope,
+        homeTabListOf(callerTabPerson(ctx.callerScope), workspaceId, ctx.runtime.bots.list())
+      )
+    const created = await commitStructuredAgentSessionCreate({
+      runtime: ctx.runtime,
+      caller: callerFor(ctx),
+      prepared,
+      activate: selects,
+      person: callerTabPerson(ctx.callerScope),
+      stampsActsFor: true,
+      author: chatAuthorOf(ctx.callerScope),
+      placedByWindow: ctx.caller?.kind === 'desktop',
+      ...(capture ? { capture } : {}),
+      ...('tabPlacement' in params && params.tabPlacement
+        ? { tabPlacement: params.tabPlacement }
+        : {})
+    })
+    if (!selects && created.ok && workspaceId && ctx.pairedDeviceId) {
+      await pickForCaller(ctx, workspaceId, created.value.sessionId)
+    }
+    return projectReceiptDeviceAttach(created, ctx)
   } finally {
     await prepared.attachParams.fork?.prepared.close()
   }
+}
+
+/** The new chat, picked on the creator's own device alone (`selectsInList`). */
+async function pickForCaller(
+  ctx: RpcContext,
+  workspaceId: string,
+  sessionId: string
+): Promise<void> {
+  await ctx.runtime
+    .activateMobileSessionTab(`id:${workspaceId}`, `agent-session:${sessionId}`, undefined, {
+      person: callerTabPerson(ctx.callerScope),
+      navigation: 'caller',
+      clientNavigationId: ctx.pairedDeviceId,
+      notifyClients: true
+    })
+    // The chat is made; a tab its creator's device could not pick is only not shown there yet.
+    .catch((error: unknown) => console.warn('[agent-session] picking a new chat failed:', error))
 }
 
 export async function handleStructuredAgentSessionCreateSupport(

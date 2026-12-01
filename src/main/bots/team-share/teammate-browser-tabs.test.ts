@@ -321,7 +321,8 @@ describe('a teammate’s pages on their own computer', () => {
       activate: true,
       placement: { kind: 'client', browserHostClientId: 'mate-desk-host' }
     })
-    expect(opened).toBe('browser_tab_not_found')
+    // Outside a list of their own, a page selected for everyone would move the owner's window.
+    expect(opened).toBe('forbidden')
     expect(own()).toEqual([])
     vi.restoreAllMocks()
     expect(await owners()).toBe(before)

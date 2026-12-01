@@ -29,7 +29,11 @@ import { waitForRestoredWorkerCallerIdentity } from '../orchestration/callers/wo
 import { admitBotShareCall } from './bot-share-call-admission'
 import { browserTarget, reachesHostWindow } from '../../../bots/team-share/teammate-rules'
 import { withOwnTabList } from '../../browser/tabs/teammate-own-tab-list'
-import { teammateBrowserBucket } from '../../../bots/team-share/teammate-browser-methods'
+import {
+  SHARED_LIST_BROWSER_METHODS,
+  teammateBrowserBucket
+} from '../../../bots/team-share/teammate-browser-methods'
+import { hasLiveRegisteredBrowserPage } from '../../browser/commands/browser-live-registered-pages'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { admitTeammateCall } from '../../../bots/team-share/teammate-call-admission'
 import { rpcCallContext } from '../rpc-call-context'
@@ -118,7 +122,11 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
             getRuntimeBrowserPageRegistry(runtime).getPage(page)?.pairedDeviceId,
           teammate: callerScope,
           terminalHolderOf: (handle) => runtime.terminalHolderOfHandle(handle),
-          inOwnList
+          inOwnList,
+          hostPageLive: (page) => {
+            const bridge = runtime.getAgentBrowserBridge()
+            return bridge !== null && hasLiveRegisteredBrowserPage(bridge, undefined, page)
+          }
         })
       ) {
         reportAgentShareFailure({ stage: 'admission_refused', reason: 'host_window' })
@@ -158,8 +166,13 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       reportAgentShareFailure({ stage: 'admission_refused', reason: 'host_window' })
       return reject(errorResponse(request.id, meta, 'forbidden', HOST_WINDOW_REFUSAL))
     }
-    return runtime.browserTabListOf(browserTarget(admitted.params), callerScope).then(
-      (ownList) => admitTeammate(ownList, bucket === 'ownList'),
+    const target = browserTarget(admitted.params)
+    return runtime.browserTabListOf(target, callerScope).then(
+      (ownList) =>
+        // A list they share with the owner (a worker workspace's, his own): as his call runs.
+        ownList === undefined && target.worktree && SHARED_LIST_BROWSER_METHODS.has(method.name)
+          ? admitTeammate(undefined, false)
+          : admitTeammate(ownList, bucket === 'ownList'),
       (error) => reject(mapDispatcherError(request, meta, error))
     )
   }

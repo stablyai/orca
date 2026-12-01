@@ -8,7 +8,10 @@ import type {
 import type { PersistedMobileClientTabSelections } from '../../../../shared/orca-profiles/persisted-state-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { BotShareDevices } from '../../../bots/team-share/bot-share-access'
-import { teammateOfViewDevice } from '../../../bots/team-share/teammate-view-caller'
+import {
+  isTeammateViewDevice,
+  teammateOfViewDevice
+} from '../../../bots/team-share/teammate-view-caller'
 import {
   isTeammateTabList,
   tabOwnerOf,
@@ -138,6 +141,13 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
       this.botShareDevices || tabOwnerOf(worktreeId, null, bots()) === 'shared'
         ? this.tabOwnerOfClient(client, worktreeId)
         : null
+    )
+    // A view, or a teammate's device outside their own list, never follows another person's pick.
+    this.clientSessionTabSelections.setListFollowerResolver(
+      (client, worktreeId) =>
+        !isTeammateViewDevice(client) &&
+        (!this.botShareDevices?.teammateOfDevice(client) ||
+          isTeammateTabList(this.tabOwnerOfClient(client, worktreeId)))
     )
   }
 

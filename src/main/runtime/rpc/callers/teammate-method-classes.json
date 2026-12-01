@@ -1231,19 +1231,19 @@
     "worktree.resolveCallerParent"
   ],
   "hostWindow": {
-    "refused": [
-      "browser.fileChooserAnswer",
-      "browser.pagePromptAnswer",
-      "browser.screencast",
-      "files.open",
-      "files.openDiff",
-      "terminal.reveal"
-    ],
+    "refused": ["terminal.reveal"],
     "conditional": {
       "activatesOnlyForCaller": ["worktree.create"],
       "callerNavigation": ["agentSession.reveal", "worktree.activate"],
       "clientPlacement": ["browser.tabCreate"],
       "ownClientPage": [
+        "browser.clientPage.initializationAction",
+        "browser.clipboardRead",
+        "browser.clipboardWrite"
+      ],
+      "unfocusedInOwnList": ["browser.tabSwitch"],
+      "ownWorkspaceTerminal": ["terminal.split"],
+      "ownOrShownHostPage": [
         "browser.addWordToDictionary",
         "browser.back",
         "browser.capture.start",
@@ -1252,9 +1252,6 @@
         "browser.check",
         "browser.clear",
         "browser.click",
-        "browser.clientPage.initializationAction",
-        "browser.clipboardRead",
-        "browser.clipboardWrite",
         "browser.console",
         "browser.cookie.delete",
         "browser.cookie.get",
@@ -1303,6 +1300,7 @@
         "browser.reload",
         "browser.replaceMisspelling",
         "browser.saveImage",
+        "browser.screencast",
         "browser.screenshot",
         "browser.scroll",
         "browser.scrollIntoView",
@@ -1335,10 +1333,7 @@
         "browser.viewport",
         "browser.wait",
         "browser.zoom"
-      ],
-      "unfocusedInOwnList": ["browser.tabSwitch"],
-      "inOwnListOrOwnClientPage": ["browser.tabAnnotations"],
-      "ownWorkspaceTerminal": ["terminal.split"]
+      ]
     },
     "none": [
       "agent.launch",
@@ -1434,12 +1429,15 @@
       "browser.clientHost.pageMetadata",
       "browser.clientHost.requestResult",
       "browser.downloadCopyStream",
+      "browser.fileChooserAnswer",
       "browser.openUrl",
+      "browser.pagePromptAnswer",
       "browser.readPrintPdf",
       "browser.releaseDownloadCopy",
       "browser.releasePrintPdf",
       "browser.screencast.ack",
       "browser.screencast.unsubscribe",
+      "browser.tabAnnotations",
       "browser.tabCurrent",
       "browser.tabList",
       "clipboard.abortImageUpload",
@@ -1457,6 +1455,8 @@
       "files.list",
       "files.listAll",
       "files.listMarkdownDocuments",
+      "files.open",
+      "files.openDiff",
       "files.pathsExist",
       "files.read",
       "files.readChatImage",

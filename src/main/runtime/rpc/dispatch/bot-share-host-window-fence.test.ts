@@ -98,7 +98,8 @@ const CLIENT_PLACEMENT = { kind: 'client', browserHostClientId: 'desk-b-host' }
 it('opens a page on the teammate’s own computer, never on the host’s window', async () => {
   const own = await asPairedDesktop('browser.tabCreate', {
     url: 'https://example.com',
-    placement: CLIENT_PLACEMENT
+    placement: CLIENT_PLACEMENT,
+    navigation: 'caller'
   })
   // Past the host-window check, the tier's own check may still refuse a workspace not the agent's.
   expect(own).not.toMatchObject(HOST_WINDOW_REFUSED)
@@ -106,6 +107,8 @@ it('opens a page on the teammate’s own computer, never on the host’s window'
     ['browser.tabCreate', { url: 'https://example.com' }],
     ['browser.tabCreate', { url: 'https://example.com', placement: { kind: 'server' } }],
     ['browser.tabCreate', { placement: CLIENT_PLACEMENT, navigation: 'all' }],
+    // Outside their own list, a page selected for everyone moves the owner's window.
+    ['browser.tabCreate', { placement: CLIENT_PLACEMENT, activate: true }],
     // Their own page alone: a clone of no page, or another computer's, is the host's.
     ['browser.tabProfileClone', { profileId: 'p' }],
     ['browser.tabProfileClone', { profileId: 'p', page: 'owners-page' }],
@@ -116,7 +119,9 @@ it('opens a page on the teammate’s own computer, never on the host’s window'
     ['browser.goto', { url: 'https://example.com', page: 'owners-page' }],
     ['browser.tabClose', { page: 'owners-page' }],
     ['browser.tabSwitch', { page: 'own-page', focus: true }],
-    ['files.open', { worktree: 'id:wt', relativePath: 'a.ts', navigation: 'caller' }],
+    // Any navigation but the caller's moves someone else's screen.
+    ['files.open', { worktree: 'id:wt', relativePath: 'a.ts', navigation: 'clients' }],
+    ['session.tabs.activate', { worktree: 'id:wt', tabId: 't', navigation: 'clients' }],
     ['terminal.split', { terminal: 't' }],
     ['agentSession.reveal', { sessionId: '00000000-0000-4000-8000-000000000001' }],
     ['worktree.create', { repo: 'id:r', name: 'n', activate: true }],
@@ -132,14 +137,39 @@ it('opens a page on the teammate’s own computer, never on the host’s window'
   expect(ran.filter((method) => method !== 'browser.tabCreate')).toEqual([])
 })
 
-it('never streams a host page to a teammate', async () => {
-  const replies: string[] = []
-  await dispatcher.dispatchStreaming(
-    { id: 's1', authToken: '', method: 'browser.screencast', params: { page: 'own-page' } },
-    (reply) => replies.push(reply),
-    { callerScope: callerScopeOf(DESK_B), pairedDeviceId: 'desk-b', clientKind: 'runtime' }
+it('streams and drives a page the host shows, as the owner does, and nothing it would bring up', () => {
+  const runtime = new OrcaRuntimeService()
+  getRuntimeBrowserPageRegistry(runtime).publishClientPage(clientPage('own-page', 'desk-b'))
+  getRuntimeBrowserPageRegistry(runtime).publishClientPage(clientPage('owners-page', 'desk-owner'))
+  const caller = {
+    ...callerOf(runtime),
+    pairedDeviceId: 'desk-b',
+    hostPageLive: (page: string) => page === 'shown'
+  }
+  const reaches = (method: string, params: unknown) => reachesHostWindow(method, params, caller)
+  for (const method of [
+    'browser.screencast',
+    'browser.click',
+    'browser.goto',
+    'browser.tabClose'
+  ]) {
+    expect(reaches(method, { page: 'shown' }), method).toBe(false)
+    expect(reaches(method, { page: 'own-page' }), method).toBe(false)
+    // One the host would bring up in its window, another person's computer's, or its active tab.
+    expect(reaches(method, { page: 'asleep' }), method).toBe(true)
+    expect(reaches(method, { page: 'owners-page' }), method).toBe(true)
+    expect(reaches(method, {}), method).toBe(true)
+  }
+  // The host's clipboard is the owner's computer's.
+  expect(reaches('browser.clipboardRead', { page: 'shown' })).toBe(true)
+  expect(reaches('browser.clipboardRead', { page: 'own-page' })).toBe(false)
+})
+
+it('opens a file in a shared list beside the owner’s tabs, moving no screen but the caller’s', () => {
+  const caller = callerOf(new OrcaRuntimeService())
+  expect(reachesHostWindow('files.open', { worktree: 'id:wt', relativePath: 'a.ts' }, caller)).toBe(
+    false
   )
-  expect(JSON.parse(replies[0]!)).toMatchObject({ ok: false, error: { code: 'forbidden' } })
 })
 
 it('drives only pages on the teammate’s own computer', async () => {

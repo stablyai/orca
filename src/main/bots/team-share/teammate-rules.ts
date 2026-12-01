@@ -12,7 +12,10 @@
 //  3. Host window. Nothing a teammate calls opens, focuses or drives the host's own window:
 //     `reachesHostWindow` refuses by each reachable method's `hostWindow` class, and a host-list call
 //     naming no workspace (the window would pick one) is refused at admission. A teammate person's
-//     chat tab write never reaches the window. Worker workspaces are as for anyone.
+//     chat tab write never reaches the window. Worker workspaces are as for anyone. No one's act
+//     moves another person's selected tab: a new tab is selected in a list only by that list's
+//     holder (`selectsInList`), else on the creator's device alone, and a device of a list not its
+//     person's keeps its own pick (`setListFollowerResolver`).
 //  4. Tabs. Each person on the host has their own tab list in the agent's Home; every other workspace
 //     has one list, shared by everyone who can reach it. Every Home tab write names its person
 //     (`TabPerson`) as data, never from ambient state: a user action the caller's
@@ -44,10 +47,7 @@
 //     out to them as theirs (`ownsHostReadMarks`, checked inside each writer on the reader it is handed).
 import classes from '../../runtime/rpc/callers/teammate-method-classes.json'
 import { z } from 'zod'
-import {
-  navigationTargetsHost,
-  RUNTIME_NAVIGATION_TARGETS
-} from '../../../shared/remote-runtime/session-graph/runtime-navigation'
+import { RUNTIME_NAVIGATION_TARGETS } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { Bot } from '../../../shared/bot-types'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -112,6 +112,9 @@ export type HostWindowCaller = {
   terminalHolderOf?: (handle: string) => TeammateTabListKey | undefined
   /** Whether a browser call lands in the caller's own list (`browserTabListOf`). */
   inOwnList?: boolean
+  /** Whether a host page is live in the host's window or engine: using one that is not would
+   *  bring it up there (`ensureBrowserPageActive`). */
+  hostPageLive?: (browserPageId: string) => boolean
 }
 
 // Each field on its own: a method whose key of the same name has another shape (agent.launch's
@@ -147,13 +150,21 @@ export const HOST_WINDOW_CONDITIONS: Record<
     (params.activate !== true && params.runHooks !== true) || params.navigation === 'caller',
   // Omitted navigation publishes the reveal for every screen, the host's included.
   callerNavigation: (params) => params.navigation === 'caller',
-  clientPlacement: (params) => params.placement?.kind === 'client',
+  // A page on their computer; outside their own list (a shared one) it is picked for them alone.
+  clientPlacement: (params, caller) =>
+    params.placement?.kind === 'client' &&
+    (caller.inOwnList === true || params.activate === false || params.navigation === 'caller'),
   ownClientPage,
+  // A page they name: their computer's, or one the host already shows (the owner's access). Never
+  // a pageless command (the host's active tab) or a page on another person's computer.
+  ownOrShownHostPage: (params, caller) =>
+    ownClientPage(params, caller) ||
+    (params.page !== undefined &&
+      caller.pageDeviceOf(params.page) === undefined &&
+      caller.hostPageLive?.(params.page) === true),
   // Their own list's selection, which no window shows (pages and indices both read that list).
   unfocusedInOwnList: (params, caller) =>
     params.focus !== true && (caller.inOwnList === true || ownClientPage(params, caller)),
-  inOwnListOrOwnClientPage: (params, caller) =>
-    caller.inOwnList === true || ownClientPage(params, caller),
   // A terminal of the caller's own workspace has no window: its split stays there. Anyone else's
   // (a worker workspace's, the owner's) is in the host's window.
   ownWorkspaceTerminal: (params, caller) =>
@@ -183,7 +194,8 @@ export function reachesHostWindow(
   caller: HostWindowCaller
 ): boolean {
   const params = HostWindowParams.safeParse(rawParams).data ?? {}
-  if (params.navigation && navigationTargetsHost(params.navigation)) {
+  // Any navigation but the caller's moves another screen: the host's, or every paired one's.
+  if (params.navigation && params.navigation !== 'caller') {
     return true
   }
   if (HOST_WINDOW_NONE.has(methodName)) {
@@ -256,6 +268,19 @@ export type TabPerson = 'owner' | TeammateTabListKey
 
 /** The writes the host's own state makes: its terminals, its saved tabs. */
 export const HOST_STATE_PERSON: TabPerson = 'owner'
+
+/** Rule 3: whether a person's new tab is selected in the list it lands in, which every screen of
+ *  that list's holder shows: only when it is their own list (the owner's host list, a teammate's own
+ *  in their Home). In anyone else's (a worker workspace's, a viewed person's) only their own device
+ *  picks it. */
+export function selectsInList(
+  scope: RpcCallerScope | undefined,
+  list: 'host' | TeammateTabListKey
+): boolean {
+  return scope?.kind !== 'bot-share'
+    ? list === 'host'
+    : scope.viewedBy === undefined && list === teammateTabListKey(scope)
+}
 
 export function callerTabPerson(scope: RpcCallerScope | undefined): TabPerson {
   return scope?.kind === 'bot-share' ? teammateTabListKey(scope) : 'owner'

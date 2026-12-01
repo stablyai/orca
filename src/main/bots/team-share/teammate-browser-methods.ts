@@ -3,8 +3,10 @@
 // never reads this. `browserTabListOf` resolves the list an `ownList` method is answered from.
 
 /** `ownList`: tab rows or indexes, answered from the caller's own list alone (empty when it cannot
- *  be resolved), and the pages they open, filed into it (refused when it cannot). `ownComputer`: their own connection, or a page on their own computer by its id,
- *  as the host-window fence admits it. `refused`: never theirs. */
+ *  be resolved), and the pages they open, filed into it (refused when it cannot); in a shared list
+ *  (a worker workspace's, the owner's) `SHARED_LIST_BROWSER_METHODS` run as the owner's do.
+ *  `ownComputer`: their own connection, or a page they name, as the host-window fence admits it.
+ *  `refused`: never theirs. */
 export const TEAMMATE_BROWSER_METHODS = {
   ownList: [
     'browser.tabCreate',
@@ -51,6 +53,7 @@ export const TEAMMATE_BROWSER_METHODS = {
     'browser.dropFiles',
     'browser.eval',
     'browser.exec',
+    'browser.fileChooserAnswer',
     'browser.fill',
     'browser.find',
     'browser.findInPage',
@@ -82,6 +85,7 @@ export const TEAMMATE_BROWSER_METHODS = {
     'browser.mouseUp',
     'browser.mouseWheel',
     'browser.network',
+    'browser.pagePromptAnswer',
     'browser.pdf',
     'browser.readImage',
     'browser.readPrintPdf',
@@ -92,6 +96,7 @@ export const TEAMMATE_BROWSER_METHODS = {
     'browser.saveImage',
     'browser.screencast.ack',
     'browser.screencast.unsubscribe',
+    'browser.screencast',
     'browser.screenshot',
     'browser.scroll',
     'browser.scrollIntoView',
@@ -125,10 +130,8 @@ export const TEAMMATE_BROWSER_METHODS = {
   refused: [
     'browser.extensionList',
     'browser.extensionReload',
-    'browser.fileChooserAnswer',
     'browser.identity.get',
     'browser.identity.set',
-    'browser.pagePromptAnswer',
     'browser.profileClearCookies',
     'browser.profileClearDefaultCookies',
     'browser.profileClearGoogleCookies',
@@ -137,10 +140,21 @@ export const TEAMMATE_BROWSER_METHODS = {
     'browser.profileDetectBrowsers',
     'browser.profileImportFromBrowser',
     'browser.profileList',
-    'browser.screencast',
     'browser.screencast.reclaimForDesktop'
   ]
 } as const satisfies Record<string, readonly `browser.${string}`[]>
+
+/** The `ownList` methods a teammate runs as the owner does in a list they share with him: reads,
+ *  and opening a page on their own computer. Switching moves the list's selection, which his
+ *  window shows, so it stays in their own list. */
+export const SHARED_LIST_BROWSER_METHODS: ReadonlySet<string> = new Set([
+  'browser.tabCreate',
+  'browser.tabList',
+  'browser.tabCurrent',
+  'browser.tabShow',
+  'browser.tabProfileShow',
+  'browser.tabAnnotations'
+])
 
 export type TeammateBrowserBucket = keyof typeof TEAMMATE_BROWSER_METHODS
 

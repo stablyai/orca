@@ -48,6 +48,15 @@ export class ClientSessionTabSelectionStore {
     this.listOf = listOf
   }
 
+  // Whether a client follows the list's own selection until it picks: only its holder's own devices.
+  private followsList: (clientNavigationId: string, worktreeId: string) => boolean = () => true
+
+  setListFollowerResolver(
+    followsList: (clientNavigationId: string, worktreeId: string) => boolean
+  ): void {
+    this.followsList = followsList
+  }
+
   private seesList(worktreeId: string, list: SessionTabListName): (client: string) => boolean {
     // A teammate's own workspace holds one list only, theirs, whichever list a caller names.
     const seen = holderOfTabList(worktreeId).holder ?? list
@@ -138,7 +147,9 @@ export class ClientSessionTabSelectionStore {
         snapshotVersion: snapshot.snapshotVersion + state.revision
       }
     }
-    // Follow the host until this device first picks a tab; never move it mid-visit.
+    // Follow the host until this device first picks a tab; never move it mid-visit. A device of
+    // someone else's list keeps what it first saw: another person's pick never moves its screen.
+    const pins = !state.shouldPersist && !this.followsList(clientNavigationId, snapshot.worktree)
     const selection = state.shouldPersist
       ? state.selection
       : deriveClientSessionTabSelection(closed.snapshot)
@@ -153,7 +164,7 @@ export class ClientSessionTabSelectionStore {
     statesByWorktree.set(snapshot.worktree, {
       selection: selectionSurvived ? projected.selection : selection,
       revision: state.revision,
-      shouldPersist: state.shouldPersist,
+      shouldPersist: state.shouldPersist || pins,
       closedTabIds: closed.retainedClosedTabIds,
       // Freeze missing-pick topology so close fallback remains stable across snapshots.
       topologyBeforeClose: selectionSurvived
