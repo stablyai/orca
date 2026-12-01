@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef } from 'react'
+import React, { useCallback, useMemo } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
@@ -95,42 +95,17 @@ function AgentMarkCornerBadge({
   )
 }
 
-function lookupRowSignal(
-  row: DashboardAgentRow,
-  index: number,
-  signalLines: readonly SlotAgentLine[] | undefined,
-  signalByPaneKeyRef: { current: Map<string, SlotLineSignal> | null }
-): SlotLineSignal | undefined {
-  if (!signalLines?.length) {
-    return undefined
-  }
-  const aligned = signalLines[index]
-  if (aligned && aligned.agent === row) {
-    return aligned.signal
-  }
-  let map = signalByPaneKeyRef.current
-  if (!map) {
-    map = new Map<string, SlotLineSignal>()
-    for (const line of signalLines) {
-      map.set(line.agent.paneKey, line.signal)
-    }
-    signalByPaneKeyRef.current = map
-  }
-  return map.get(row.paneKey)
-}
-
-/** Single-pass top-3 summary by urgency rank; reuses `previous` when displayed facts are unchanged. */
-export function summarizeAgentMarkStack(
+/** Single-pass top-3 summary key by urgency rank; identical displayed facts produce the same key. */
+export function buildAgentMarkStackKey(
   rootRows: readonly DashboardAgentRow[],
-  signalLines: readonly SlotAgentLine[] | undefined,
-  previous?: AgentMarkStackSummary
-): AgentMarkStackSummary {
+  signalLines: readonly SlotAgentLine[] | undefined
+): string {
   const totalCount = rootRows.length
   if (totalCount === 0) {
-    return EMPTY_MARK_STACK_SUMMARY
+    return ''
   }
 
-  const signalByPaneKeyRef: { current: Map<string, SlotLineSignal> | null } = { current: null }
+  let signalByPaneKey: Map<string, SlotLineSignal> | null = null
   const byKind = new Map<
     DashboardAgentRow['agentType'],
     {
@@ -144,7 +119,22 @@ export function summarizeAgentMarkStack(
   for (let index = 0; index < totalCount; index++) {
     const row = rootRows[index]
     const rank = getAgentUrgencyRank(row)
-    const badge = signalToMarkBadge(lookupRowSignal(row, index, signalLines, signalByPaneKeyRef))
+    let signal: SlotLineSignal | undefined
+    if (signalLines?.length) {
+      const aligned = signalLines[index]
+      if (aligned && aligned.agent === row) {
+        signal = aligned.signal
+      } else {
+        if (!signalByPaneKey) {
+          signalByPaneKey = new Map<string, SlotLineSignal>()
+          for (const line of signalLines) {
+            signalByPaneKey.set(line.agent.paneKey, line.signal)
+          }
+        }
+        signal = signalByPaneKey.get(row.paneKey)
+      }
+    }
+    const badge = signalToMarkBadge(signal)
     const existing = byKind.get(row.agentType)
     if (!existing) {
       byKind.set(row.agentType, {
@@ -189,22 +179,24 @@ export function summarizeAgentMarkStack(
     }
   }
 
-  if (
-    previous &&
-    previous.totalCount === totalCount &&
-    previous.marks.length === top.length &&
-    top.every(
-      (entry, index) =>
-        previous.marks[index].kind === entry.kind && previous.marks[index].badge === entry.badge
-    )
-  ) {
-    return previous
-  }
+  return `${totalCount}\0${top.map(({ kind, badge }) => `${kind}\x01${badge ?? ''}`).join('\0')}`
+}
 
-  const marks: AgentMarkEntry[] = top.map(({ kind, badge }) => ({ kind, badge }))
+function parseAgentMarkStackSummary(summaryKey: string): AgentMarkStackSummary {
+  if (!summaryKey) {
+    return EMPTY_MARK_STACK_SUMMARY
+  }
+  const [countPart, ...markParts] = summaryKey.split('\0')
+  const marks: AgentMarkEntry[] = markParts.map((part) => {
+    const [kind, badge] = part.split('\x01')
+    return {
+      kind: kind as DashboardAgentRow['agentType'],
+      badge: (badge || null) as MarkBadgeKind
+    }
+  })
   return {
     marks,
-    totalCount,
+    totalCount: Number(countPart),
     tooltip: marks.map(({ kind }) => formatAgentTypeLabel(kind)).join(', ')
   }
 }
@@ -228,13 +220,15 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
     () => sharedSignals?.rootRows ?? buildAgentRowLineageTree(agents).rootRows,
     [sharedSignals, agents]
   )
-  const cachedSummaryRef = useRef<AgentMarkStackSummary>(EMPTY_MARK_STACK_SUMMARY)
 
-  const { marks, totalCount, tooltip } = useMemo(() => {
-    const next = summarizeAgentMarkStack(rootRows, sharedSignals?.lines, cachedSummaryRef.current)
-    cachedSummaryRef.current = next
-    return next
-  }, [rootRows, sharedSignals])
+  const summaryKey = useMemo(
+    () => buildAgentMarkStackKey(rootRows, sharedSignals?.lines),
+    [rootRows, sharedSignals]
+  )
+  const { marks, totalCount, tooltip } = useMemo(
+    () => parseAgentMarkStackSummary(summaryKey),
+    [summaryKey]
+  )
 
   const handleClick = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
