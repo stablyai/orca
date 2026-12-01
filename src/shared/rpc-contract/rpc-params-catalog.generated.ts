@@ -58,7 +58,6 @@ import {
   WorkerDockSubscribe
 } from '../orchestration/dock/worker-dock'
 import {
-  CrewSubscribeParams,
   WorkerApprovalsSubscribeParams,
   WorkerApprovalsUnsubscribeParams
 } from '../orchestration/orchestration-crew'
@@ -2039,7 +2038,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.ask': AskParams,
   'orchestration.callerShow': null,
   'orchestration.check': CheckParams,
-  'orchestration.crewSubscribe': CrewSubscribeParams,
   'orchestration.dispatch': DispatchParams,
   'orchestration.dispatchShow': DispatchShowParams,
   'orchestration.federationAck': FederationAckParams,

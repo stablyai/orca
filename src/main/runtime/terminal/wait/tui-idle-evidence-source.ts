@@ -1,6 +1,7 @@
 // Gathers each tui-idle evaluation's evidence from runtime state; tui-idle-evidence.ts ranks it.
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TerminalCursorContext } from '../../../../shared/terminal/input/terminal-composer-draft'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
   detectTerminalWaitBlockedReason,
@@ -51,6 +52,8 @@ export type TuiIdleEvidenceSource = {
   isSettledForDelivery?(ptyId: string): boolean
   /** Whether the caught-up screen's cursor rests in a composer with no typed text and no prompt is up. */
   hasEmptyInputComposer?(ptyId: string): boolean
+  /** The rows around the cursor of a screen model caught up on every PTY chunk; null when unknown. */
+  readCursorLineContext?(ptyId: string, rowsAroundCursor: number): TerminalCursorContext | null
   hasUnexpectedLaunchComposerText?(
     ptyId: string,
     readScreen?: () => readonly string[] | null
@@ -226,7 +229,13 @@ export function ptyTuiIdleEvidence(
         agent !== 'hermes' &&
         titleIsCurrent &&
         source.getAdoptedPtyIdleStatus(pty) === 'idle') ||
-      (isKnownReadyPromptBody(waitText(), agent, readScreen, record.lastOutputAt !== null) &&
+      (isKnownReadyPromptBody(
+        waitText(),
+        agent,
+        readScreen,
+        record.lastOutputAt !== null,
+        (rowsAroundCursor) => source.readCursorLineContext?.(pty.ptyId, rowsAroundCursor) ?? null
+      ) &&
         readScreenPainted()),
     readQuietReadyBodyEvidence: () =>
       isQuietReadyScreenBody(waitText(), agent, readScreen) && readScreenPainted(),

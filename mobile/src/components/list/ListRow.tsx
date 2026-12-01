@@ -6,7 +6,7 @@ import {
   type AccessibilityActionEvent,
   type AccessibilityActionInfo
 } from 'react-native'
-import { Check, ChevronRight } from 'lucide-react-native'
+import { Check, ChevronRight, ChevronsUpDown } from 'lucide-react-native'
 import { triggerMediumImpact, triggerSelection } from '../../platform/haptics/haptics'
 import { feedback, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -60,8 +60,10 @@ type ListRowProps = {
   valueIcon?: ReactNode
   /** Anything after the value: a switch, a badge, a spinner. */
   accessory?: ReactNode
-  /** Draws a chevron: the row opens a picker or another screen. */
+  /** Draws ›: the row pushes another page, or a page inside its sheet. */
   navigates?: boolean
+  /** Draws ⇕: the row opens a picker for its value over this page. */
+  picker?: boolean
   /** Draws a check: the row is the picked option. */
   selected?: boolean
   /** A checkbox row that draws its own tick: its state for screen readers. */
@@ -90,7 +92,7 @@ type ListRowProps = {
   testID?: string
 }
 
-/** One row of a grouped list: 48 pt, or 60 with a subtitle, with a trailing value, chevron or check. */
+/** One row of a grouped list: 48 pt, or 60 with a subtitle, with a trailing value, chevron, ⇕ or check. */
 export function ListRow({
   title,
   wrapTitle = false,
@@ -112,6 +114,7 @@ export function ListRow({
   valueIcon,
   accessory,
   navigates = false,
+  picker = false,
   selected,
   checked,
   expanded,
@@ -216,6 +219,7 @@ export function ListRow({
       {selected ? <Check size={17} color={colors.textPrimary} strokeWidth={2.4} /> : null}
       {selected === false ? <View style={listRowStyles.checkSpace} /> : null}
       {navigates ? <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} /> : null}
+      {picker ? <ChevronsUpDown size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
     </>
   )
   if (onPress === undefined) {

@@ -16954,7 +16954,9 @@
                 "e7a0d1897e": "ホーム",
                 "6bd8dff42a": "回転",
                 "81b3571a07": "接続",
-                "868c0f2938": "処理中…"
+                "868c0f2938": "処理中…",
+                "statusConnected": "接続済み",
+                "statusNotConnected": "未接続"
               }
             },
             "screen": {
@@ -21061,11 +21063,7 @@
         "stateUnverifiableCount": "{{value0}} は状態を取得できません",
         "stateWaitingCount": "{{value0}} 待機中",
         "stateWorkingCount": "{{value0}} 実行中",
-        "openAgent": "{{value0}} を開く",
-        "needsAttention_other": "要対応 {{count}} 件",
-        "workerBadge": "ワーカー",
-        "subagentBadge": "サブ Agent",
-        "nameInMessage": "{{name}} をメッセージに追加"
+        "openAgent": "{{value0}} を開く"
       },
       "railLabel": "あなたのメッセージ",
       "railImageMessage": "画像添付",
@@ -23368,39 +23366,10 @@
       "stepCheck": "確認"
     },
     "orchestrationCrew": {
-      "mentionAll": "全員にメンション",
-      "mentionAgent": "{{name}} にメンション:",
-      "mentionInMessage": "メッセージでメンション",
-      "mentionRejected": "ターミナルが Agent の参照を受け付けませんでした。もう一度お試しください。",
-      "title": "オーケストレーション",
-      "sendingUnavailable": "送信できません",
-      "workers_other": "ワーカー {{count}} 個",
-      "managedBy": "管理元",
-      "managing": "管理対象",
-      "talkingWith": "やり取り中の相手",
-      "collapse": "オーケストレーションパネルを折りたたむ",
-      "show": "オーケストレーションを表示: {{counts}}",
-      "summary": "オーケストレーション: {{counts}}",
-      "needsYou_other": "{{count}} 件があなたの対応待ち",
-      "waitingPrefix": "あなたの対応待ち · ",
-      "noTask": "共有タスクなし",
-      "open": "{{name}} を開く",
-      "more": "{{name}} のその他の操作",
-      "openChat": "チャットを開く",
-      "copiedAddress": "{{name}} のアドレスをコピーしました",
-      "copyAddress": "アドレスをコピー",
-      "showDetails": "{{name}} のタスクと返信を表示",
-      "task": "タスク",
       "openFailed": "{{name}}: {{detail}}",
       "terminalExited": "このターミナルは終了しています。",
       "openOnHost": "{{host}} でこの Agent を開いてください。",
-      "cannotLocate": "このホストではこの Agent が見つかりません。もう一度お試しください。",
-      "reply": "返信",
-      "noReply": "まだ返信はありません",
-      "taskFailed": "失敗",
-      "youPreview": "自分: {{preview}}",
-      "composerUnavailable": "現在、メッセージ欄にメンションを挿入できません",
-      "mentionTip": "{{name}} をメンション"
+      "cannotLocate": "このホストではこの Agent が見つかりません。もう一度お試しください。"
     },
     "linearWorkspacePicker": {
       "search": "Linear ワークスペースを検索",
