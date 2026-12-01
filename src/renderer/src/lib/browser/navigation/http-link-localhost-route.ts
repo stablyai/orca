@@ -1,4 +1,9 @@
 import type { HttpLinkSourceOwner, HttpLinkStoreState } from './http-link-routing'
+import { resolveSshWorkspaceBrowserRouteEligibility } from '../workspace/ssh-workspace-browser-route-eligibility'
+import {
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import {
   serverForwardsWorkspacePorts,
   sshForwardsPorts
@@ -43,15 +48,26 @@ export function isRemoteLoopbackHttpLink(
 }
 
 /** Opens a link in the system browser; an SSH host's or paired server's own localhost opens through
- *  a forward of its port, never as this computer's localhost. */
+ *  a forward of its port unless its SSH target browses from this device. */
 export function openOwnedSystemHttpLink(
   url: string,
   sourceOwner: HttpLinkSourceOwner | undefined,
   worktreeId: string | null | undefined,
-  openSystem: (url: string) => Promise<void>
+  openSystem: (url: string) => Promise<void>,
+  state?: Pick<HttpLinkStoreState, 'settings' | 'runtimeEnvironments'>
 ): void {
+  const sshRoute = resolveSshWorkspaceBrowserRouteEligibility(
+    sourceOwner?.kind === 'ssh'
+      ? toSshExecutionHostId(sourceOwner.connectionId)
+      : sourceOwner?.kind === 'runtime'
+        ? toRuntimeExecutionHostId(sourceOwner.runtimeEnvironmentId)
+        : null,
+    state?.settings,
+    state?.runtimeEnvironments
+  )
   if (
     (sourceOwner?.kind !== 'runtime' && sourceOwner?.kind !== 'ssh') ||
+    sshRoute?.eligible === false ||
     !isLoopbackBrowserUrl(url)
   ) {
     void openSystem(url)
