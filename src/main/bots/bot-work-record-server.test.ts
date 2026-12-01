@@ -15,10 +15,20 @@ const HOSTS: Record<string, string> = {
   'd-local': 'local',
   'd-unread': 'env-1',
   'd-named': 'env-2',
-  'd-blank': 'env-3'
+  'd-blank': 'env-3',
+  'd-spaces': 'env-4',
+  'd-by-id': 'env-5',
+  'd-local-spaces': 'local'
 }
 // Only these workers can be read now; the rest come back unread.
-const READABLE: Record<string, string> = { 'd-named': 'build-box', 'd-blank': '' }
+// 'd-by-id' is an unresolved server: its read falls back to the environment id.
+const READABLE: Record<string, string> = {
+  'd-named': 'build-box',
+  'd-blank': '',
+  'd-spaces': '   ',
+  'd-by-id': 'env-5',
+  'd-local-spaces': '   '
+}
 
 function worker(dispatchId: string, hostName: string): BotWorkWorker {
   return {
@@ -83,7 +93,10 @@ describe('the work list names where each worker runs', () => {
       'd-local': null,
       'd-unread': 'a paired server (name unavailable)',
       'd-named': 'build-box',
-      'd-blank': 'a paired server (name unavailable)'
+      'd-blank': 'a paired server (name unavailable)',
+      'd-spaces': 'a paired server (name unavailable)',
+      'd-by-id': 'a paired server (name unavailable)',
+      'd-local-spaces': null
     })
   })
 })
