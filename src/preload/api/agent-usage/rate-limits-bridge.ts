@@ -27,6 +27,8 @@ export const rateLimitsApi = {
   refreshOpenCodeGo: (): Promise<RateLimitState> =>
     ipcRenderer.invoke('rateLimits:refreshOpenCodeGo'),
   refreshZcode: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshZcode'),
+  refreshAntigravity: (): Promise<RateLimitState> =>
+    ipcRenderer.invoke('rateLimits:refreshAntigravity'),
   readUsageForRuntimeTarget: (
     target: RateLimitRuntimeTarget,
     providers: RuntimeTargetUsageProvider[]

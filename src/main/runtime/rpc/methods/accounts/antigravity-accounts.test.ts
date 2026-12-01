@@ -227,3 +227,22 @@ it('selecting another host account clears stale notSignedIn catalog failures and
   expect(after.revision).toBeGreaterThan(before.revision)
   expect(after.value.auth).not.toBe('signedOut')
 })
+
+it('selecting an Antigravity account invalidates cached Antigravity usage for that runtime target', async () => {
+  const host = await accounts()
+  agy.set('host', host.service)
+  const invalidateAntigravityCredentialState = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: select only touches getUsageRateLimits and onAntigravityAccountSwitched on runtime.
+  const runtime = {
+    getUsageRateLimits: () => ({ invalidateAntigravityCredentialState }),
+    onAntigravityAccountSwitched: async () => ({})
+  } as unknown as RpcContext['runtime']
+  if ('stream' in select) {
+    throw new Error('select streams')
+  }
+  await select.handler({ target: { runtime: 'host' }, accountId: host.b }, { ...context, runtime })
+  expect(invalidateAntigravityCredentialState).toHaveBeenCalledWith({
+    runtime: 'host',
+    wslDistro: null
+  })
+})

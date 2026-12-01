@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveProviderUsagePolicy } from '../../../../providers/accounts/provider-usage-policy'
+import { fetchAntigravityRateLimits } from '../../../../rate-limits/providers/antigravity/antigravity-usage-fetcher'
 import { fetchCursorRateLimits } from '../../../../rate-limits/providers/cursor/cursor-fetcher'
 import { fetchGrokRateLimits } from '../../../../rate-limits/providers/grok/grok-fetcher'
 import { fetchOpenCodeGoUsage } from '../../../../rate-limits/providers/opencode-go/opencode-go-usage-source-selection'
@@ -51,6 +52,9 @@ vi.mock('../../../../rate-limits/providers/kimi/kimi-fetcher', () => ({
 vi.mock('../../../../rate-limits/providers/zcode/zcode-usage-fetcher', () => ({
   fetchZcodeRateLimits: vi.fn()
 }))
+vi.mock('../../../../rate-limits/providers/antigravity/antigravity-usage-fetcher', () => ({
+  fetchAntigravityRateLimits: vi.fn()
+}))
 
 const listMethod = eraseRpcMethods(ACCOUNT_METHODS).find(
   (method) => method.name === 'accounts.list'
@@ -61,6 +65,7 @@ beforeEach(() => {
   vi.mocked(fetchCursorRateLimits).mockReset().mockResolvedValue(okReading('cursor', 22))
   vi.mocked(fetchOpenCodeGoUsage).mockReset().mockResolvedValue(okReading('opencode-go', 33))
   vi.mocked(fetchZcodeRateLimits).mockReset().mockResolvedValue(okReading('zcode', 44))
+  vi.mocked(fetchAntigravityRateLimits).mockReset().mockResolvedValue(okReading('antigravity', 55))
 })
 
 it('routes accounts.list refreshProvider to single-provider explicit refreshes while global refresh skips disabled+hidden providers', async () => {
@@ -117,6 +122,9 @@ it('routes accounts.list refreshProvider to single-provider explicit refreshes w
     expect(fetchCursorRateLimits).not.toHaveBeenCalled()
     expect(fetchOpenCodeGoUsage).not.toHaveBeenCalled()
     expect(fetchZcodeRateLimits).not.toHaveBeenCalled()
+    expect(fetchAntigravityRateLimits).not.toHaveBeenCalled()
+
+    rateLimits.setAntigravityUsageEnabledResolver(() => true)
 
     await listMethod.handler(
       listMethod.params!.parse({ refreshUsage: true, refreshProvider: 'grok' }),
@@ -134,12 +142,17 @@ it('routes accounts.list refreshProvider to single-provider explicit refreshes w
       listMethod.params!.parse({ refreshUsage: true, refreshProvider: 'zcode' }),
       context
     )
+    await listMethod.handler(
+      listMethod.params!.parse({ refreshUsage: true, refreshProvider: 'antigravity' }),
+      context
+    )
 
     expect(refreshAccountsForMobile).toHaveBeenCalledTimes(1)
     expect(fetchGrokRateLimits).toHaveBeenCalledTimes(1)
     expect(fetchCursorRateLimits).toHaveBeenCalledTimes(1)
     expect(fetchOpenCodeGoUsage).toHaveBeenCalledTimes(1)
     expect(fetchZcodeRateLimits).toHaveBeenCalledTimes(1)
+    expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(1)
   } finally {
     rateLimits.stop()
   }

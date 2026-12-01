@@ -204,3 +204,59 @@ it('evicts stale Windows host quota rows on target change and never merges them 
     service.stop()
   }
 })
+
+it('refreshes stale Antigravity usage synchronously for CLI/mobile snapshots while honoring opt-in and sign-in holds', async () => {
+  const service = new RateLimitService()
+  service.setAntigravityUsageEnabledResolver(() => false)
+
+  try {
+    expect((await service.refreshAntigravityIfStale()).antigravity).toBeNull()
+    expect(fetchAntigravityRateLimits).not.toHaveBeenCalled()
+
+    service.setAntigravityUsageEnabledResolver(() => true)
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce(antigravityOk(31, 'host'))
+    const settled = await service.refreshAntigravityIfStale()
+    expect(settled.antigravity?.weekly?.usedPercent).toBe(31)
+    expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(1)
+
+    // Fresh readings stay debounced.
+    await service.refreshAntigravityIfStale()
+    expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(1)
+
+    // Interactive sign-in hold blocks stale automated refreshes until an explicit refresh or credential switch.
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce({
+      provider: 'antigravity',
+      session: null,
+      weekly: null,
+      updatedAt: Date.now(),
+      error: 'Sign in required',
+      status: 'unavailable',
+      usageMetadata: {
+        source: 'cli',
+        attemptedSources: ['cli'],
+        failureKind: 'missing-credentials',
+        retryAtMs: Number.MAX_SAFE_INTEGER,
+        authProvenance: 'host'
+      }
+    })
+    await service.refreshAntigravity()
+    expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(2)
+
+    vi.advanceTimersByTime(10 * 60_000)
+    await service.refreshAntigravityIfStale()
+    expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(2)
+
+    // Switching account credentials lifts the hold and fetches fresh usage for the matching target.
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce(antigravityOk(64, 'host'))
+    service.invalidateAntigravityCredentialState({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+    expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(2)
+
+    service.invalidateAntigravityCredentialState({ runtime: 'host', wslDistro: null })
+    await vi.waitFor(async () => {
+      expect((await service.getState()).antigravity?.weekly?.usedPercent).toBe(64)
+    })
+    expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(3)
+  } finally {
+    service.stop()
+  }
+})

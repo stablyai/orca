@@ -176,6 +176,30 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     }
   }
 
+  invalidateAntigravityCredentialState(target?: LocalAccountRuntimeTarget): void {
+    if (
+      target &&
+      localAccountRuntimeTargetKey(target) !==
+        localAccountRuntimeTargetKey(this.antigravityFetchTarget)
+    ) {
+      return
+    }
+    this.abortAntigravityUsageFetch()
+    this.antigravityFetchGeneration += 1
+    this.activeFailureStreakByProvider.antigravity = 0
+    if (!this.isAntigravityUsageEnabled()) {
+      if (this.state.antigravity !== null) {
+        this.updateState({ ...this.state, antigravity: null })
+      }
+      return
+    }
+    this.updateState({
+      ...this.state,
+      antigravity: this.withFetchingStatus(null, 'antigravity')
+    })
+    void this.fetchAntigravityOnly({ force: true }).catch(() => {})
+  }
+
   setNetworkProxySettingsResolver(resolver: () => NetworkProxySettings): void {
     this.networkProxySettingsResolver = resolver
   }

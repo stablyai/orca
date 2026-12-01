@@ -1,4 +1,5 @@
 import { RateLimitServiceFetchQueue } from './service-fetch-queue'
+import { staleAntigravityRefreshAction } from './antigravity-reading-fetch'
 import {
   ACTIVE_FAILURE_REFETCH_MS,
   DEFERRED_STARTUP_ACTIVE_REFRESH_MS,
@@ -230,5 +231,28 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     }
     const plan = this.getActiveWindowRefreshPlan(Date.now())
     await this.runActiveWindowRefreshPlan(plan)
+  }
+
+  protected async fetchStaleAntigravityIfNeeded(): Promise<void> {
+    if (!this.isAntigravityUsageEnabled()) {
+      return
+    }
+    if (this.isAntigravityFetching) {
+      await this.waitForAntigravityFetchIdle()
+      return
+    }
+    const limits = this.state.antigravity
+    const now = Date.now()
+    const action = staleAntigravityRefreshAction(limits, now, {
+      skipAutomated: this.shouldSkipAutomatedFetch('antigravity', limits),
+      retryAfterActive: this.isRetryAfterActive(limits),
+      failureRetryDue: this.failureRetryDue('antigravity', now)
+    })
+    if (action === 'retry-error') {
+      this.lastActiveFailureRetryAtByProvider.antigravity = now
+    }
+    if (action !== 'none') {
+      await this.fetchAntigravityOnly()
+    }
   }
 }

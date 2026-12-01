@@ -125,6 +125,11 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     return this.getState()
   }
 
+  async refreshAntigravityIfStale(): Promise<RateLimitState> {
+    await this.fetchStaleAntigravityIfNeeded()
+    return this.getState()
+  }
+
   invalidateOpenCodeGoCredentialState(options: { apiKeyCleared?: boolean } = {}): void {
     this.providerUsageGate.clearConfiguredOnlySkipped('opencode-go')
     this.providerUsageGate.clearSuspendedReading('opencode-go')
