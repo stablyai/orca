@@ -1,29 +1,70 @@
-use crate::endpoint::{DaemonListener, DaemonStream, DaemonWriteHalf};
-use crate::framing::{encode_stream_data, encode_stream_event, write_ndjson_line, StreamFraming};
+use crate::endpoint::{DaemonListener, DaemonStream, DaemonStreamCloser, DaemonWriteHalf};
+use crate::framing::{
+    encode_stream_data, encode_stream_event, read_bounded_line, write_ndjson_line, StreamFraming,
+    MAX_FRAME_BYTES, MAX_HELLO_LINE_BYTES,
+};
+use crate::process_inspect;
 use crate::protocol::{
     CreateOrAttachPayload, DaemonEndpointIdentity, HelloMessage, HelloResponse, RpcEnvelope,
-    RpcResponseErr, RpcResponseOk, BINARY_STREAM_FRAMING, NOTIFY_PREFIX, PROTOCOL_VERSION,
+    RpcResponseErr, RpcResponseOk, BINARY_STREAM_FRAMING, MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS,
+    NOTIFY_PREFIX, PROTOCOL_VERSION,
 };
-use crate::session::{PtySession, StreamEvent, StreamSink};
+use crate::session::{ExitCallback, PtySession, StreamEvent, StreamSink};
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
-use std::io::{self, BufRead, BufReader, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::collections::{HashMap, VecDeque};
+use std::io::{self, BufReader, Write};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::Duration;
+use uuid::Uuid;
+
+const STREAM_CLIENT_QUEUE_CAP: usize = 512;
+const STREAM_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_EXITED_TOMBSTONES: usize = 1000;
+const MAX_HISTORY_SEED_BYTES: usize = 8 * 1024 * 1024;
+const MAX_HISTORY_SEED_TRANSFERS: usize = 32;
 
 struct StreamClient {
+    stream_id: u64,
     framing: StreamFraming,
-    writer: Mutex<DaemonWriteHalf>,
+    tx: mpsc::SyncSender<Vec<u8>>,
+    closer: Option<DaemonStreamCloser>,
+}
+
+impl StreamClient {
+    fn close(&self) {
+        if let Some(ref closer) = self.closer {
+            closer.close();
+        }
+    }
+}
+
+struct SpawnGate {
+    retiring: bool,
+}
+
+struct ExitedTombstone {
+    session_id: String,
+    incarnation_id: String,
+}
+
+struct HistorySeedTransfer {
+    chunks: String,
 }
 
 struct DaemonState {
     token: String,
     identity: DaemonEndpointIdentity,
     sessions: Mutex<HashMap<String, Arc<PtySession>>>,
-    control_clients: Mutex<HashSet<String>>,
+    /// Serializes session creation and idle retirement so createOrAttach and shutdownIfIdle cannot race.
+    spawn_lock: Mutex<SpawnGate>,
+    exited_tombstones: Mutex<VecDeque<ExitedTombstone>>,
+    history_transfers: Mutex<HashMap<String, HistorySeedTransfer>>,
+    /// Maps client_id -> connection_id so an old closing connection cannot evict a reconnect.
+    control_clients: Mutex<HashMap<String, u64>>,
     stream_clients: Mutex<HashMap<String, Arc<StreamClient>>>,
+    next_conn_id: AtomicU64,
     shutdown: AtomicBool,
 }
 
@@ -37,15 +78,15 @@ impl DaemonState {
         if clients.is_empty() {
             return;
         }
-        let mut dead = Vec::new();
+        let mut dead: Vec<(String, Arc<StreamClient>)> = Vec::new();
         for (client_id, client) in clients {
             let encoded = match &event {
                 StreamEvent::Data {
                     session_id,
                     data,
                     seq,
-                    raw_length,
-                } => encode_stream_data(client.framing, session_id, data, *seq, *raw_length),
+                    utf16_len,
+                } => encode_stream_data(client.framing, session_id, data, *seq, *utf16_len),
                 StreamEvent::Exit {
                     session_id,
                     code,
@@ -62,26 +103,97 @@ impl DaemonState {
                     });
                     encode_stream_event(client.framing, &payload)
                 }
+                StreamEvent::SessionBackgroundMarker {
+                    session_id,
+                    background,
+                } => {
+                    let payload = json!({
+                        "type": "event",
+                        "event": "sessionBackgroundMarker",
+                        "sessionId": session_id,
+                        "payload": {
+                            "background": background
+                        }
+                    });
+                    encode_stream_event(client.framing, &payload)
+                }
             };
             let Ok(bytes) = encoded else {
                 continue;
             };
-            let write_ok = client
-                .writer
-                .lock()
-                .ok()
-                .is_some_and(|mut w| w.write_all(&bytes).is_ok() && w.flush().is_ok());
-            if !write_ok {
-                dead.push(client_id);
+            // Non-blocking enqueue: a stalled stream client never blocks any PTY reader thread.
+            if client.tx.try_send(bytes).is_err() {
+                dead.push((client_id, client));
             }
         }
         if !dead.is_empty() {
+            let mut evicted = Vec::new();
             if let Ok(mut map) = self.stream_clients.lock() {
-                for id in dead {
-                    map.remove(&id);
+                for (id, failed_client) in dead {
+                    if map
+                        .get(&id)
+                        .is_some_and(|cur| Arc::ptr_eq(cur, &failed_client))
+                    {
+                        map.remove(&id);
+                        evicted.push(failed_client);
+                    }
                 }
             }
+            for client in evicted {
+                client.close();
+            }
         }
+    }
+
+    fn send_host_lost_exit(&self, session_id: &str) {
+        let clients: Vec<Arc<StreamClient>> = self
+            .stream_clients
+            .lock()
+            .map(|m| m.values().cloned().collect())
+            .unwrap_or_default();
+        let payload = json!({
+            "type": "event",
+            "event": "exit",
+            "sessionId": session_id,
+            "payload": {
+                "code": -1,
+                "cause": { "kind": "host_lost" }
+            }
+        });
+        for client in clients {
+            if let Ok(bytes) = encode_stream_event(client.framing, &payload) {
+                let _ = client.tx.try_send(bytes);
+            }
+        }
+    }
+
+    fn record_session_exited(&self, session_id: &str, incarnation_id: &str) {
+        if let Ok(mut map) = self.sessions.lock() {
+            if map
+                .get(session_id)
+                .is_some_and(|s| s.incarnation_id == incarnation_id)
+            {
+                map.remove(session_id);
+            }
+        }
+        if let Ok(mut tombstones) = self.exited_tombstones.lock() {
+            if tombstones.len() >= MAX_EXITED_TOMBSTONES {
+                tombstones.pop_front();
+            }
+            tombstones.push_back(ExitedTombstone {
+                session_id: session_id.to_string(),
+                incarnation_id: incarnation_id.to_string(),
+            });
+        }
+    }
+
+    fn has_exited_tombstone(&self, session_id: &str, incarnation_id: Option<&str>) -> bool {
+        self.exited_tombstones.lock().ok().is_some_and(|q| {
+            q.iter().any(|t| {
+                t.session_id == session_id
+                    && incarnation_id.is_none_or(|inc| t.incarnation_id == inc)
+            })
+        })
     }
 
     fn live_session_count(&self) -> usize {
@@ -102,29 +214,61 @@ pub fn run_server(
         token,
         identity,
         sessions: Mutex::new(HashMap::new()),
-        control_clients: Mutex::new(HashSet::new()),
+        spawn_lock: Mutex::new(SpawnGate { retiring: false }),
+        exited_tombstones: Mutex::new(VecDeque::new()),
+        history_transfers: Mutex::new(HashMap::new()),
+        control_clients: Mutex::new(HashMap::new()),
         stream_clients: Mutex::new(HashMap::new()),
+        next_conn_id: AtomicU64::new(1),
         shutdown: AtomicBool::new(false),
     });
 
     while !state.shutdown.load(Ordering::Acquire) {
-        match listener.accept() {
-            Ok(stream) => {
-                let state_ref = state.clone();
-                let _ = thread::Builder::new()
-                    .name("orca-daemon-conn".into())
-                    .spawn(move || handle_connection(stream, state_ref));
-            }
-            Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
-                thread::sleep(Duration::from_millis(15));
-            }
-            Err(_) => {
-                thread::sleep(Duration::from_millis(25));
-            }
+        match listener.wait_readable(100) {
+            Ok(true) => match listener.accept() {
+                Ok(stream) => {
+                    let state_ref = state.clone();
+                    let _ = thread::Builder::new()
+                        .name("orca-daemon-conn".into())
+                        .spawn(move || handle_connection(stream, state_ref));
+                }
+                Err(err) if err.kind() == io::ErrorKind::WouldBlock => {}
+                Err(_) => thread::sleep(Duration::from_millis(25)),
+            },
+            Ok(false) => {}
+            Err(_) => thread::sleep(Duration::from_millis(25)),
         }
     }
 
+    // Brief grace window so any final shutdown RPC response finishes flushing to the socket.
+    thread::sleep(Duration::from_millis(25));
     Ok(())
+}
+
+fn spawn_stream_writer_thread(
+    client_id: String,
+    stream_id: u64,
+    mut writer: DaemonWriteHalf,
+    rx: mpsc::Receiver<Vec<u8>>,
+    state: Arc<DaemonState>,
+) {
+    let _ = thread::Builder::new()
+        .name(format!("orca-stream-{client_id}"))
+        .spawn(move || {
+            while let Ok(bytes) = rx.recv() {
+                if writer.write_all(&bytes).is_err() || writer.flush().is_err() {
+                    break;
+                }
+            }
+            if let Ok(mut map) = state.stream_clients.lock() {
+                if map
+                    .get(&client_id)
+                    .is_some_and(|cur| cur.stream_id == stream_id)
+                {
+                    map.remove(&client_id);
+                }
+            }
+        });
 }
 
 fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
@@ -132,10 +276,11 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
         return;
     };
     let mut reader = BufReader::new(read_half);
-    let mut first_line = String::new();
-    if reader.read_line(&mut first_line).is_err() || first_line.trim().is_empty() {
-        return;
-    }
+    let mut line_buf = Vec::new();
+    let first_line = match read_bounded_line(&mut reader, &mut line_buf, MAX_HELLO_LINE_BYTES) {
+        Ok(Some(l)) if !l.trim().is_empty() => l,
+        _ => return,
+    };
     let hello = match serde_json::from_str::<HelloMessage>(first_line.trim()) {
         Ok(h) if h.msg_type == "hello" => h,
         _ => {
@@ -195,14 +340,16 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 .control_clients
                 .lock()
                 .ok()
-                .is_some_and(|set| set.contains(&hello.client_id));
+                .is_some_and(|map| map.contains_key(&hello.client_id));
             if !has_control {
                 let _ = write_ndjson_line(
                     &mut writer,
                     &HelloResponse {
                         msg_type: "hello",
                         ok: false,
-                        error: Some("Stream connection requires an authenticated control client".into()),
+                        error: Some(
+                            "Stream connection requires an authenticated control client".into(),
+                        ),
                         retryable: Some(true),
                         daemon_identity: None,
                         stream_framing: None,
@@ -230,33 +377,50 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 },
                 visible_projection_snapshots: None,
             };
+            // Register StreamClient BEFORE replying to hello so any createOrAttach sent immediately
+            // after the client reads hello is guaranteed to see this stream client (events buffer in tx).
+            let _ = writer.set_write_timeout(Some(STREAM_WRITE_TIMEOUT));
+            let closer = writer.try_clone_closer().ok();
+            let stream_id = state.next_conn_id.fetch_add(1, Ordering::AcqRel);
+            let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(STREAM_CLIENT_QUEUE_CAP);
+            let client = Arc::new(StreamClient {
+                stream_id,
+                framing,
+                tx,
+                closer,
+            });
+            let replaced = state
+                .stream_clients
+                .lock()
+                .ok()
+                .and_then(|mut map| map.insert(hello.client_id.clone(), client.clone()));
+            if let Some(prev) = replaced {
+                prev.close();
+            }
             if write_ndjson_line(&mut writer, &resp).is_err() {
+                if let Ok(mut map) = state.stream_clients.lock() {
+                    if map
+                        .get(&hello.client_id)
+                        .is_some_and(|cur| cur.stream_id == stream_id)
+                    {
+                        map.remove(&hello.client_id);
+                    }
+                }
+                client.close();
                 return;
             }
-            let client = Arc::new(StreamClient {
-                framing,
-                writer: Mutex::new(writer),
-            });
-            if let Ok(mut map) = state.stream_clients.lock() {
-                map.insert(hello.client_id.clone(), client.clone());
-            }
-            // Keep thread parked until peer closes the stream socket.
-            let mut sink_buf = String::new();
-            while reader.read_line(&mut sink_buf).unwrap_or(0) > 0 {
-                sink_buf.clear();
-            }
-            if let Ok(mut map) = state.stream_clients.lock() {
-                if map
-                    .get(&hello.client_id)
-                    .is_some_and(|cur| Arc::ptr_eq(cur, &client))
-                {
-                    map.remove(&hello.client_id);
-                }
-            }
+            // Drop local Arc<StreamClient> so only state.stream_clients owns tx; removing it from
+            // the map then immediately disconnects rx.recv() in the writer thread.
+            drop(client);
+            // Drop read_half immediately so on Windows synchronous named pipes ReadFile never
+            // competes with WriteFile in the dedicated stream writer thread.
+            drop(reader);
+            spawn_stream_writer_thread(hello.client_id, stream_id, writer, rx, state);
         }
         "control" => {
-            if let Ok(mut set) = state.control_clients.lock() {
-                set.insert(hello.client_id.clone());
+            let conn_id = state.next_conn_id.fetch_add(1, Ordering::AcqRel);
+            if let Ok(mut map) = state.control_clients.lock() {
+                map.insert(hello.client_id.clone(), conn_id);
             }
             let resp = HelloResponse {
                 msg_type: "hello",
@@ -265,54 +429,60 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 retryable: None,
                 daemon_identity: Some(state.identity.clone()),
                 stream_framing: None,
-                visible_projection_snapshots: None,
+                visible_projection_snapshots: Some(true),
             };
             if write_ndjson_line(&mut writer, &resp).is_err() {
-                if let Ok(mut set) = state.control_clients.lock() {
-                    set.remove(&hello.client_id);
-                }
+                cleanup_control_client(&state, &hello.client_id, conn_id);
                 return;
             }
-            let mut line = String::new();
-            while reader.read_line(&mut line).unwrap_or(0) > 0 {
+            while let Ok(Some(line)) =
+                read_bounded_line(&mut reader, &mut line_buf, MAX_FRAME_BYTES)
+            {
                 let trimmed = line.trim();
-                if !trimmed.is_empty() {
-                    if let Ok(req) = serde_json::from_str::<RpcEnvelope>(trimmed) {
-                        let is_notify = req.id.starts_with(NOTIFY_PREFIX);
-                        let result = dispatch_rpc(&state, &req.req_type, &req.payload);
-                        if !is_notify {
-                            let write_res = match result {
-                                Ok(payload) => write_ndjson_line(
-                                    &mut writer,
-                                    &RpcResponseOk {
-                                        id: req.id,
-                                        ok: true,
-                                        payload,
-                                    },
-                                ),
-                                Err(error) => write_ndjson_line(
-                                    &mut writer,
-                                    &RpcResponseErr {
-                                        id: req.id,
-                                        ok: false,
-                                        error,
-                                    },
-                                ),
-                            };
-                            if write_res.is_err() {
-                                break;
-                            }
+                if trimmed.is_empty() {
+                    continue;
+                }
+                let Ok(req) = serde_json::from_str::<RpcEnvelope>(trimmed) else {
+                    continue;
+                };
+                let is_notify = req.id.starts_with(NOTIFY_PREFIX);
+                let (result, should_shutdown) =
+                    dispatch_rpc(&state, &hello.client_id, conn_id, &req.req_type, &req.payload);
+                if !is_notify {
+                    let write_res = match result {
+                        Ok(payload) => write_ndjson_line(
+                            &mut writer,
+                            &RpcResponseOk {
+                                id: req.id,
+                                ok: true,
+                                payload,
+                            },
+                        ),
+                        Err(error) => write_ndjson_line(
+                            &mut writer,
+                            &RpcResponseErr {
+                                id: req.id,
+                                ok: false,
+                                error,
+                            },
+                        ),
+                    };
+                    if write_res.is_err() {
+                        if should_shutdown {
+                            state.shutdown.store(true, Ordering::Release);
                         }
+                        break;
                     }
                 }
-                line.clear();
+                if should_shutdown {
+                    state.shutdown.store(true, Ordering::Release);
+                    break;
+                }
                 if state.shutdown.load(Ordering::Acquire) {
                     break;
                 }
             }
-            if let Ok(mut set) = state.control_clients.lock() {
-                set.remove(&hello.client_id);
-            }
+            cleanup_control_client(&state, &hello.client_id, conn_id);
         }
         _ => {
             let _ = write_ndjson_line(
@@ -331,169 +501,454 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
     }
 }
 
-fn dispatch_rpc(state: &Arc<DaemonState>, req_type: &str, payload: &Value) -> Result<Value, String> {
+fn cleanup_control_client(state: &DaemonState, client_id: &str, conn_id: u64) {
+    let was_current = if let Ok(mut map) = state.control_clients.lock() {
+        if map.get(client_id).copied() == Some(conn_id) {
+            map.remove(client_id);
+            true
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+    // Always detach this specific connection's session attachments (never a reconnected conn_id).
+    let sessions: Vec<Arc<PtySession>> = state
+        .sessions
+        .lock()
+        .map(|m| m.values().cloned().collect())
+        .unwrap_or_default();
+    for session in sessions {
+        session.detach_client(client_id, conn_id);
+    }
+    if was_current {
+        // Also close the paired stream writer thread by dropping its Sender and closing its socket.
+        let removed_stream = state
+            .stream_clients
+            .lock()
+            .ok()
+            .and_then(|mut streams| streams.remove(client_id));
+        if let Some(stream) = removed_stream {
+            stream.close();
+        }
+    }
+}
+
+/// Returns `(rpc_result, should_shutdown_after_reply)`.
+fn dispatch_rpc(
+    state: &Arc<DaemonState>,
+    client_id: &str,
+    conn_id: u64,
+    req_type: &str,
+    payload: &Value,
+) -> (Result<Value, String>, bool) {
     match req_type {
-        "ping" => Ok(json!({ "ok": true })),
-        "systemResolverHealth" => Ok(json!({ "health": "healthy" })),
-        "ptySpawnHealth" => Ok(json!({ "ok": true })),
-        "asyncIoHealth" => Ok(json!({ "ok": true })),
-        "fullDiskAccessStatus" => Ok(json!({ "status": "unknown" })),
+        "ping" => (Ok(json!({ "pong": true })), false),
+        "systemResolverHealth" => (Ok(json!({ "health": "healthy" })), false),
+        "ptySpawnHealth" => (Ok(json!({ "healthy": true })), false),
+        "asyncIoHealth" => (Ok(json!({ "state": "healthy", "pendingMs": 0 })), false),
+        "fullDiskAccessStatus" => (Ok(json!({ "status": "unknown" })), false),
+        "startHistorySeedTransfer" => {
+            let transfer_id = Uuid::new_v4().to_string();
+            if let Ok(mut map) = state.history_transfers.lock() {
+                if map.len() >= MAX_HISTORY_SEED_TRANSFERS {
+                    return (Err("Too many active history seed transfers".into()), false);
+                }
+                map.insert(
+                    transfer_id.clone(),
+                    HistorySeedTransfer {
+                        chunks: String::new(),
+                    },
+                );
+            }
+            (Ok(json!({ "transferId": transfer_id })), false)
+        }
+        "appendHistorySeedTransfer" => {
+            let Some(transfer_id) = payload["transferId"].as_str() else {
+                return (Err("missing transferId".into()), false);
+            };
+            let chunk = payload["chunk"].as_str().unwrap_or("");
+            if let Ok(mut map) = state.history_transfers.lock() {
+                let Some(tx) = map.get_mut(transfer_id) else {
+                    return (Err("Unknown history seed transfer".into()), false);
+                };
+                if tx.chunks.len() + chunk.len() > MAX_HISTORY_SEED_BYTES {
+                    map.remove(transfer_id);
+                    return (Err("History seed transfer exceeds size limit".into()), false);
+                }
+                tx.chunks.push_str(chunk);
+            }
+            (Ok(json!({})), false)
+        }
+        "finishHistorySeedTransfer" => {
+            let Some(transfer_id) = payload["transferId"].as_str() else {
+                return (Err("missing transferId".into()), false);
+            };
+            let exists = state
+                .history_transfers
+                .lock()
+                .ok()
+                .is_some_and(|m| m.contains_key(transfer_id));
+            if !exists {
+                return (Err("Unknown history seed transfer".into()), false);
+            }
+            (Ok(json!({ "transferId": transfer_id })), false)
+        }
+        "abortHistorySeedTransfer" => {
+            if let Some(transfer_id) = payload["transferId"].as_str() {
+                if let Ok(mut map) = state.history_transfers.lock() {
+                    map.remove(transfer_id);
+                }
+            }
+            (Ok(json!({})), false)
+        }
         "createOrAttach" => {
-            let req: CreateOrAttachPayload = serde_json::from_value(payload.clone())
-                .map_err(|err| format!("invalid createOrAttach payload: {err}"))?;
+            let req: CreateOrAttachPayload = match serde_json::from_value(payload.clone()) {
+                Ok(r) => r,
+                Err(err) => return (Err(format!("invalid createOrAttach payload: {err}")), false),
+            };
+            if req.cols == 0
+                || req.rows == 0
+                || req.cols > MAX_TERMINAL_COLS
+                || req.rows > MAX_TERMINAL_ROWS
+            {
+                return (
+                    Err(format!(
+                        "Invalid terminal dimensions: {}x{}",
+                        req.cols, req.rows
+                    )),
+                    false,
+                );
+            }
+            // Serialize check + spawn + insert so concurrent createOrAttach for the same sessionId
+            // can never orphan a duplicate PTY.
+            let Ok(spawn_gate) = state.spawn_lock.lock() else {
+                return (Err("spawn lock poisoned".into()), false);
+            };
+            if spawn_gate.retiring {
+                return (Err("Daemon is retiring".into()), false);
+            }
             if let Ok(map) = state.sessions.lock() {
                 if let Some(existing) = map.get(&req.session_id) {
                     if existing.is_alive() {
-                        return Ok(existing.create_or_attach_payload(false));
+                        existing.attach_client(client_id, conn_id);
+                        return (Ok(existing.create_or_attach_payload(false)), false);
                     }
                 }
             }
             if req.attach_only == Some(true) {
-                return Err(format!("Session {} not found", req.session_id));
+                return (Err(format!("Session {} not found", req.session_id)), false);
             }
-            let state_ref = state.clone();
-            let sink: StreamSink = Arc::new(move |ev| state_ref.broadcast(ev));
-            let session = PtySession::spawn(&req, sink)?;
+            let transferred_seed = req.history_seed_transfer_id.as_deref().and_then(|tid| {
+                state
+                    .history_transfers
+                    .lock()
+                    .ok()
+                    .and_then(|mut m| m.remove(tid))
+                    .map(|t| t.chunks)
+            });
+            let seed_ref = transferred_seed
+                .as_deref()
+                .or(req.history_seed.as_deref());
+            let state_sink = state.clone();
+            let sink: StreamSink = Arc::new(move |ev| state_sink.broadcast(ev));
+            let state_exit = state.clone();
+            let on_exit: ExitCallback =
+                Arc::new(move |sid, inc| state_exit.record_session_exited(sid, inc));
+            let session = match PtySession::spawn(&req, seed_ref, sink, on_exit) {
+                Ok(s) => s,
+                Err(err) => return (Err(err), false),
+            };
+            session.attach_client(client_id, conn_id);
             let out = session.create_or_attach_payload(true);
             if let Ok(mut map) = state.sessions.lock() {
                 map.insert(req.session_id, session);
             }
-            Ok(out)
+            (Ok(out), false)
         }
-        "cancelCreateOrAttach" => Ok(json!({ "cancelled": false })),
+        "cancelCreateOrAttach" => (Ok(json!({ "canceled": false })), false),
         "write" => {
-            let session = get_session(state, payload)?;
-            let data = payload["data"]
-                .as_str()
-                .ok_or_else(|| "missing write data".to_string())?;
-            session.write_raw(data.as_bytes())?;
-            Ok(json!({ "ok": true }))
+            let Ok(session) = get_session(state, payload) else {
+                if let Some(sid) = payload["sessionId"].as_str() {
+                    state.send_host_lost_exit(sid);
+                }
+                return (Err("Session not found".into()), false);
+            };
+            let Some(data) = payload["data"].as_str() else {
+                return (Err("missing write data".into()), false);
+            };
+            (session.write_raw(data.as_bytes()).map(|()| json!({})), false)
         }
         "resize" => {
-            let session = get_session(state, payload)?;
-            let cols = payload["cols"].as_u64().unwrap_or(80) as u16;
-            let rows = payload["rows"].as_u64().unwrap_or(24) as u16;
-            session.resize(cols, rows)?;
-            Ok(json!({ "ok": true }))
+            let Ok(session) = get_session(state, payload) else {
+                if let Some(sid) = payload["sessionId"].as_str() {
+                    state.send_host_lost_exit(sid);
+                }
+                return (Err("Session not found".into()), false);
+            };
+            let Some(cols_u64) = payload["cols"].as_u64() else {
+                return (Ok(json!({})), false);
+            };
+            let Some(rows_u64) = payload["rows"].as_u64() else {
+                return (Ok(json!({})), false);
+            };
+            if cols_u64 == 0
+                || rows_u64 == 0
+                || cols_u64 > MAX_TERMINAL_COLS as u64
+                || rows_u64 > MAX_TERMINAL_ROWS as u64
+            {
+                return (Ok(json!({})), false);
+            }
+            (
+                session
+                    .resize(cols_u64 as u16, rows_u64 as u16)
+                    .map(|()| json!({})),
+                false,
+            )
         }
         "pausePty" => {
             if let Ok(session) = get_session(state, payload) {
                 session.set_paused(true);
             }
-            Ok(json!({ "ok": true }))
+            (Ok(json!({})), false)
         }
         "resumePty" => {
             if let Ok(session) = get_session(state, payload) {
                 session.set_paused(false);
             }
-            Ok(json!({ "ok": true }))
+            (Ok(json!({})), false)
         }
         "setSessionBackground" => {
             if let Ok(session) = get_session(state, payload) {
                 let bg = payload["background"].as_bool().unwrap_or(false);
-                session.set_background(bg);
+                session.set_background_and_emit(bg, |next_bg| {
+                    state.broadcast(StreamEvent::SessionBackgroundMarker {
+                        session_id: session.session_id.clone(),
+                        background: next_bg,
+                    });
+                });
             }
-            Ok(json!({ "ok": true }))
+            (Ok(json!({})), false)
         }
         "kill" => {
-            let session_id = payload["sessionId"]
-                .as_str()
-                .ok_or_else(|| "missing sessionId".to_string())?;
+            let Some(session_id) = payload["sessionId"].as_str() else {
+                return (Err("missing sessionId".into()), false);
+            };
             let expected_inc = payload["expectedIncarnationId"].as_str();
-            let removed = state.sessions.lock().ok().and_then(|mut m| {
-                if let Some(exp) = expected_inc {
-                    if m.get(session_id)
-                        .is_some_and(|s| s.incarnation_id != exp)
-                    {
-                        return None;
-                    }
-                }
-                m.remove(session_id)
-            });
-            if let Some(session) = removed {
-                session.kill();
-                Ok(json!({ "killed": true }))
-            } else {
-                Ok(json!({ "killed": false }))
+            let require_no_agent = payload["requireNoAgentOwner"].as_bool() == Some(true);
+            let require_unattached = payload["requireUnattached"].as_bool() == Some(true);
+            let is_fenced = expected_inc.is_some()
+                || payload.get("requireNoAgentOwner").is_some()
+                || payload.get("requireUnattached").is_some();
+            if is_fenced && expected_inc.is_none() {
+                return (
+                    Ok(json!({ "outcome": "refused", "reason": "unsupported" })),
+                    false,
+                );
             }
+
+            let outcome = if let Ok(mut map) = state.sessions.lock() {
+                if let Some(existing) = map.get(session_id) {
+                    if let Some(exp) = expected_inc {
+                        if existing.incarnation_id != exp {
+                            return (
+                                Ok(json!({ "outcome": "refused", "reason": "replaced" })),
+                                false,
+                            );
+                        }
+                    }
+                    if require_no_agent && existing.launch_agent.is_some() {
+                        return (
+                            Ok(json!({ "outcome": "refused", "reason": "claimed" })),
+                            false,
+                        );
+                    }
+                    if require_unattached && existing.has_attached_clients() {
+                        return (
+                            Ok(json!({ "outcome": "refused", "reason": "attached" })),
+                            false,
+                        );
+                    }
+                    let removed = map.remove(session_id);
+                    drop(map);
+                    if let Some(s) = removed {
+                        s.kill();
+                    }
+                    if is_fenced {
+                        Ok(json!({ "outcome": "ended" }))
+                    } else {
+                        Ok(json!({}))
+                    }
+                } else if is_fenced {
+                    let _ = state.has_exited_tombstone(session_id, expected_inc);
+                    Ok(json!({ "outcome": "already_exited" }))
+                } else {
+                    Err(format!("Session {session_id} not found"))
+                }
+            } else {
+                Err("sessions lock poisoned".into())
+            };
+            (outcome, false)
         }
         "signal" => {
-            let session = get_session(state, payload)?;
+            let Ok(session) = get_session(state, payload) else {
+                return (Err("Session not found".into()), false);
+            };
             if let Some(sig) = payload["signal"].as_str() {
                 session.send_signal(sig);
             }
-            Ok(json!({ "ok": true }))
+            (Ok(json!({})), false)
         }
-        "detach" => Ok(json!({ "ok": true })),
+        "detach" => {
+            if let Ok(session) = get_session(state, payload) {
+                session.detach_client(client_id, conn_id);
+                session.set_paused(false);
+                session.report_focus_lost();
+            }
+            (Ok(json!({})), false)
+        }
         "listSessions" => {
             let sessions: Vec<_> = state
                 .sessions
                 .lock()
                 .map(|m| m.values().map(|s| s.session_info()).collect())
                 .unwrap_or_default();
-            Ok(json!({ "sessions": sessions }))
+            (
+                Ok(json!({ "sessions": sessions, "liveRelays": 0, "runningRelays": 0 })),
+                false,
+            )
         }
         "getCwd" => {
             let cwd = get_session(state, payload).ok().and_then(|s| s.cwd());
-            Ok(json!({ "cwd": cwd }))
+            (Ok(json!({ "cwd": cwd })), false)
         }
         "getSize" => {
-            let session = get_session(state, payload)?;
-            let (cols, rows) = session.size();
-            Ok(json!({ "cols": cols, "rows": rows }))
+            let size = get_session(state, payload).ok().map(|s| {
+                let (cols, rows) = s.size();
+                json!({ "cols": cols, "rows": rows })
+            });
+            (Ok(json!({ "size": size })), false)
         }
         "getSnapshot" => {
-            let snap = get_session(state, payload)
-                .ok()
-                .map(|s| s.get_snapshot());
-            Ok(json!({ "snapshot": snap }))
+            let visible_projection = payload["visibleProjection"].as_bool().unwrap_or(false);
+            if visible_projection {
+                let snap = get_session(state, payload)
+                    .ok()
+                    .map(|s| s.get_visible_projection_snapshot());
+                (Ok(json!({ "snapshot": snap })), false)
+            } else {
+                let scrollback_rows = payload["scrollbackRows"].as_u64().map(|n| n as usize);
+                let snap = get_session(state, payload)
+                    .ok()
+                    .map(|s| s.get_snapshot(scrollback_rows));
+                (Ok(json!({ "snapshot": snap })), false)
+            }
         }
         "takePendingOutput" => {
-            let session = get_session(state, payload)?;
+            let Ok(session) = get_session(state, payload) else {
+                return (Err("Session not found".into()), false);
+            };
             let include_snapshot = payload["includeSnapshot"].as_bool().unwrap_or(false);
             let res = session.take_pending_output(include_snapshot);
-            serde_json::to_value(res).map_err(|e| e.to_string())
+            (serde_json::to_value(res).map_err(|e| e.to_string()), false)
         }
         "clearScrollback" => {
             if let Ok(session) = get_session(state, payload) {
                 session.clear_scrollback();
             }
-            Ok(json!({ "ok": true }))
+            (Ok(json!({})), false)
         }
         "resetInputModes" => {
             if let Ok(session) = get_session(state, payload) {
                 session.reset_input_modes();
             }
-            Ok(json!({ "ok": true }))
+            (Ok(json!({})), false)
         }
-        "reportFocusLost" | "requestRepaint" | "closeStartupQueryAuthority" => {
-            if req_type == "requestRepaint" {
-                if let Ok(session) = get_session(state, payload) {
-                    session.send_signal("SIGWINCH");
-                }
+        "reportFocusLost" => {
+            if let Ok(session) = get_session(state, payload) {
+                session.report_focus_lost();
             }
-            Ok(json!({ "ok": true }))
+            (Ok(json!({})), false)
         }
-        "setColorQueryReplyColors" => {
-            let suppress = payload["suppressColorQueryReplies"].as_bool().unwrap_or(false);
-            if let Ok(map) = state.sessions.lock() {
-                for session in map.values() {
-                    session.set_suppress_color_query_replies(suppress);
-                }
+        "requestRepaint" => {
+            if let Ok(session) = get_session(state, payload) {
+                session.send_signal("SIGWINCH");
             }
-            Ok(json!({ "ok": true }))
+            (Ok(json!({})), false)
         }
+        "closeStartupQueryAuthority" => {
+            let seq = get_session(state, payload)
+                .map(|s| s.close_startup_query_authority())
+                .unwrap_or(0);
+            (Ok(json!({ "appliedSeq": seq })), false)
+        }
+        "setColorQueryReplyColors" => (Ok(json!({})), false),
         "setLaunchNote" => {
             if let Ok(session) = get_session(state, payload) {
-                let note = payload.get("note").cloned().filter(|v| !v.is_null());
-                session.set_launch_note(note);
+                if let Some(change) = payload.get("change") {
+                    session.apply_launch_note_change(change);
+                }
             }
-            Ok(json!({ "ok": true }))
+            (Ok(json!({})), false)
         }
-        "getForegroundProcess" => Ok(json!({ "processName": Value::Null })),
-        "confirmForegroundProcess" => Ok(json!({ "confirmed": false })),
-        "confirmShellForeground" => Ok(json!({ "confirmed": false })),
-        "inspectProcess" => Ok(json!({ "exists": false })),
+        "getForegroundProcess" | "confirmForegroundProcess" => {
+            let name = get_session(state, payload)
+                .ok()
+                .and_then(|s| s.foreground_process_name());
+            (Ok(json!({ "foregroundProcess": name })), false)
+        }
+        "confirmShellForeground" => {
+            let session = get_session(state, payload).ok();
+            let actual = session.as_ref().and_then(|s| s.foreground_process_name());
+            let has_children = session.as_ref().is_some_and(|s| s.has_child_processes());
+            let confirmed = !has_children
+                && actual
+                    .as_deref()
+                    .is_some_and(process_inspect::is_known_shell_name);
+            (Ok(json!({ "confirmed": confirmed })), false)
+        }
+        "inspectProcess" => {
+            let Some(session_id) = payload["sessionId"].as_str() else {
+                return (Err("missing sessionId".into()), false);
+            };
+            let expected_inc = payload["expectedIncarnationId"].as_str();
+            let Ok(session) = get_session(state, payload) else {
+                if state.has_exited_tombstone(session_id, expected_inc) {
+                    return (
+                        Ok(json!({
+                            "foregroundProcess": Value::Null,
+                            "hasChildProcesses": false,
+                            "verdict": "exited"
+                        })),
+                        false,
+                    );
+                }
+                return (Err(format!("Session {session_id} not found")), false);
+            };
+            if let Some(exp) = expected_inc {
+                if session.incarnation_id != exp {
+                    return (Err(format!("Session {session_id} incarnation mismatch")), false);
+                }
+            }
+            let fg = session.foreground_process_name();
+            let has_bg_children = session.has_child_processes();
+            let non_shell_fg = fg
+                .as_deref()
+                .is_some_and(|name| !process_inspect::is_known_shell_name(name));
+            let has_child = has_bg_children || non_shell_fg;
+            let idle_shell_proven = !has_child
+                && fg
+                    .as_deref()
+                    .is_some_and(process_inspect::is_known_shell_name);
+            (
+                Ok(json!({
+                    "foregroundProcess": fg,
+                    "hasChildProcesses": has_child,
+                    "idleShellProven": idle_shell_proven
+                })),
+                false,
+            )
+        }
         "shutdown" => {
             let kill_sessions = payload["killSessions"].as_bool().unwrap_or(false);
             if kill_sessions {
@@ -503,17 +958,24 @@ fn dispatch_rpc(state: &Arc<DaemonState>, req_type: &str, payload: &Value) -> Re
                     }
                 }
             }
-            state.shutdown.store(true, Ordering::Release);
-            Ok(json!({ "ok": true }))
+            (Ok(json!({})), true)
         }
         "shutdownIfIdle" => {
-            let retiring = state.live_session_count() == 0;
-            if retiring {
-                state.shutdown.store(true, Ordering::Release);
-            }
-            Ok(json!({ "retiring": retiring }))
+            // Commit retirement while spawn_lock is held so createOrAttach cannot race past it.
+            let retiring = match state.spawn_lock.try_lock() {
+                Ok(mut gate) => {
+                    if state.live_session_count() == 0 {
+                        gate.retiring = true;
+                        true
+                    } else {
+                        false
+                    }
+                }
+                Err(_) => false,
+            };
+            (Ok(json!({ "retiring": retiring })), retiring)
         }
-        other => Err(format!("Unsupported daemon request: {other}")),
+        other => (Err(format!("Unsupported daemon request: {other}")), false),
     }
 }
 
