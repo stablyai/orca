@@ -17,6 +17,7 @@ import { AUTOMATION_EVENT_SOURCE_NAMES } from '../automations/automation-event-p
 
 /** What Orca keeps beside the mail: never written from the sender's own fields. */
 export type BotRequestRecord = {
+  remoteGroup?: { sessionId: string; operationId?: string }
   group?: BotGroupPeerScope
   /** The uid of the item `send --item` named: an ask about it stops waiting once it is closed or gone. */
   item?: string
