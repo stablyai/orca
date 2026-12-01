@@ -9,7 +9,7 @@ import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import { useAppStore } from '@/store'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
-import type { UsageLimitStopBadgeTip } from './BotUsageLimitMark'
+import { usageLimitStopBadgeLabel, type UsageLimitStopBadgeTip } from './BotUsageLimitMark'
 
 // StatusIndicator draws these as 12px icons; every other status is an 8px dot or spinner.
 const ICON_STATUSES = new Set<WorktreeStatus | null>(['monitoring', 'permission', 'unconfirmed'])
@@ -69,7 +69,7 @@ export function BotAvatarStatusBadge({
 }: BotAvatarBadgeState): React.JSX.Element | null {
   const anchor = 'absolute right-[3px] bottom-[3px] flex size-0 items-center justify-center'
   if (stopTip) {
-    const label = `${stopTip.title}. ${stopTip.detail}`
+    const label = usageLimitStopBadgeLabel(stopTip)
     return (
       <span data-worktree-card-status-slot="" className={anchor}>
         <Tooltip delayDuration={STATE_INDICATOR_TOOLTIP_DELAY_MS}>

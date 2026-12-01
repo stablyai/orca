@@ -7,6 +7,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { formatUsageLimitResetClock } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { joinSentences, sentenceStop } from '../../../../shared/text/sentence-joining'
 import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
 import type {
   NamedUsageLimitStop,
@@ -59,6 +60,12 @@ export function usageLimitStopBadgeTip(
       ? t('bots.usageLimit.resumesDetail', 'Resumes {{time}}', { time })
       : t('bots.usageLimit.resetsDetail', 'Resets {{time}}', { time })
   }
+}
+
+/** The badge tip as one screen-reader sentence pair: the title takes its language's stop (。 after
+ *  CJK text, "." otherwise, none if the catalog already ends it) and joinSentences spaces the pair. */
+export function usageLimitStopBadgeLabel({ title, detail }: UsageLimitStopBadgeTip): string {
+  return joinSentences([`${title}${sentenceStop(title)}`, detail])
 }
 
 export function UsageLimitStopMark({
