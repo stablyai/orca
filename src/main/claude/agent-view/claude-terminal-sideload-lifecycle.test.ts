@@ -112,7 +112,7 @@ describe('WSL probe process-group lifecycle and terminal account-switch plugin r
   })
 
   it('forwards supervisor script and barrier margin through runWslSideloadProbe', async () => {
-    const runner = vi.fn(async () => ({
+    const runner = vi.fn(async (_spec: unknown) => ({
       environmentResolved: true,
       code: 1,
       stdout: '',

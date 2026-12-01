@@ -268,11 +268,11 @@ describe('terminal Claude under managed sideload policy', () => {
       'env -u CLAUDE_CONFIG_DIR exec claude',
       'env -i claude'
     ]) {
-      const launch = {
-        ...input('/account/locked'),
-        command,
-        env: { ...input('/account/locked').env, HOME: '/home/test-user' }
+      const env: Record<string, string> = {
+        ...input('/account/locked').env,
+        HOME: '/home/test-user'
       }
+      const launch = { ...input('/account/locked'), command, env }
       prepareClaudeTerminalSideload(launch, support)
       expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBe('/orca/plugin')
     }
@@ -282,11 +282,11 @@ describe('terminal Claude under managed sideload policy', () => {
       'env -u CLAUDE_CONFIG_DIR CLAUDE_CONFIG_DIR=/account/locked claude',
       'unset -f CLAUDE_CONFIG_DIR; claude'
     ]) {
-      const launch = {
-        ...input('/account/locked'),
-        command,
-        env: { ...input('/account/locked').env, HOME: '/home/test-user' }
+      const env: Record<string, string> = {
+        ...input('/account/locked').env,
+        HOME: '/home/test-user'
       }
+      const launch = { ...input('/account/locked'), command, env }
       prepareClaudeTerminalSideload(launch, support)
       expect(launch.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBeUndefined()
     }
@@ -300,10 +300,14 @@ describe('terminal Claude under managed sideload policy', () => {
       },
       new Error(refusal)
     )
+    const unsetEnv: Record<string, string> = {
+      ...input('/account/open').env,
+      HOME: '/home/test-user'
+    }
     const unsetToRefusedDefault = {
       ...input('/account/open'),
       command: 'env -u CLAUDE_CONFIG_DIR claude',
-      env: { ...input('/account/open').env, HOME: '/home/test-user' }
+      env: unsetEnv
     }
     prepareClaudeTerminalSideload(unsetToRefusedDefault, support)
     expect(unsetToRefusedDefault.env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBeUndefined()
