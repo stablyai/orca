@@ -19,7 +19,7 @@ type RetryLaunchRuntime = Partial<Pick<OrcaRuntimeService, 'resolveOrchestration
 const REMOTE_LAUNCH_PREFERENCE_MESSAGE =
   /launch-time model selection|needs a provider\/id model|does not support effort|requested launch preferences|^--effort requires --model\.$/
 
-/** Rehydrates `--agent`, `--model`, and `--effort` from a retried Dispatch when `--terminal` is absent. */
+/** Rehydrates `--agent`, `--model`, and `--effort` from a retried Dispatch when it starts a new agent. */
 export function withRetryWorkerLaunchDefaults<
   T extends {
     on?: string
@@ -29,6 +29,7 @@ export function withRetryWorkerLaunchDefaults<
     model?: string
     effort?: string
     inheritedLaunchPreferences?: boolean
+    reuseRetainedSession?: true
   }
 >(
   runtime: RetryLaunchRuntime,
@@ -36,7 +37,8 @@ export function withRetryWorkerLaunchDefaults<
   taskId: string | undefined,
   params: T
 ): T & { inheritedLaunchPreferences?: boolean } {
-  if (!params.retryOf || params.terminal) {
+  // A retry in the retained session keeps the agent already running there.
+  if (!params.retryOf || params.terminal || params.reuseRetainedSession) {
     return params
   }
   const priorContext = db.getDispatchContextById(params.retryOf)

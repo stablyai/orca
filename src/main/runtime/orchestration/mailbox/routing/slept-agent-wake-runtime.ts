@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { mailWakeObligation } from './mail-wake-obligation'
 import { queueTerminalWorkspaceCommand } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
@@ -15,8 +16,13 @@ const SLEPT_PANE_CLOSED = 'slept_pane_closed'
 
 /** An Agent-slept pane answers orchestration as an idle agent: terminal acts wake it in place. */
 export abstract class RuntimeSleptAgentWakes extends RuntimeUnmountedSleptAgents {
-  /** One wake per slept handle, held until its agent is idle, so every act arriving meanwhile joins it. */
-  private readonly sleptAgentWakes = new Map<string, { paneKey: string; woken: Promise<void> }>()
+  /** One wake per slept handle, held until its agent is idle, so every act arriving meanwhile joins it.
+   *  It settles with the process its own resume launched, proven by the launch token it minted, or
+   *  null when nothing proves that (a process already in the pane, or one launched without it). */
+  private readonly sleptAgentWakes = new Map<
+    string,
+    { paneKey: string; woken: Promise<string | null> }
+  >()
   /** Explicit wakes in progress per pane, so pane membership is a lookup. */
   private readonly sleptWakesByPane = new Map<string, number>()
   /** Pending wake waits by handle, so an identity write re-checks only the waits on what it touched. */
@@ -33,6 +39,23 @@ export abstract class RuntimeSleptAgentWakes extends RuntimeUnmountedSleptAgents
     handle: string,
     bounds: { signal?: AbortSignal; timeoutMs?: number }
   ): Promise<string> | null {
+    return this.joinSleptAgentWake(handle, bounds)?.then(() => handle) ?? null
+  }
+
+  /** The same wake, for a caller taking custody of the resumed agent: the process incarnation its
+   *  resume launched under the wake's own token, still running once the agent is idle; null when
+   *  the pane's process is not provably that one, which such a caller must refuse. */
+  wakeSleptAgentProcess(
+    handle: string,
+    bounds: { signal?: AbortSignal; timeoutMs?: number }
+  ): Promise<string | null> | null {
+    return this.joinSleptAgentWake(handle, bounds)
+  }
+
+  private joinSleptAgentWake(
+    handle: string,
+    bounds: { signal?: AbortSignal; timeoutMs?: number }
+  ): Promise<string | null> | null {
     let wake = this.sleptAgentWakes.get(handle)
     if (!wake) {
       const pane = this.sleptAgentPaneForHandle(handle)
@@ -55,7 +78,7 @@ export abstract class RuntimeSleptAgentWakes extends RuntimeUnmountedSleptAgents
       this.sleptAgentWakes.set(handle, wake)
       this.sleptWakesByPane.set(pane.paneKey, (this.sleptWakesByPane.get(pane.paneKey) ?? 0) + 1)
     }
-    return joinWithin(wake.woken, bounds).then(() => handle)
+    return joinWithin(wake.woken, bounds)
   }
 
   /** A pane this runtime is waking keeps the resume custody its window stamped until the agent is idle. */
@@ -156,9 +179,9 @@ export abstract class RuntimeSleptAgentWakes extends RuntimeUnmountedSleptAgents
   private async wakeSleptPane(
     handle: string,
     pane: { paneKey: string; worktreeId: string }
-  ): Promise<void> {
+  ): Promise<string | null> {
     const deadline = Date.now() + SLEPT_AGENT_WAKE_TIMEOUT_MS
-    await this.requestSleptPaneResume(pane)
+    const launchToken = await this.requestSleptPaneResume(pane)
     try {
       await this.awaitWokenHandle(handle, pane.paneKey, deadline)
     } catch (error) {
@@ -166,6 +189,8 @@ export abstract class RuntimeSleptAgentWakes extends RuntimeUnmountedSleptAgents
         ? new Error('terminal_handle_stale')
         : error
     }
+    // Read as the handle binds, before the idle wait: the process the resume launched.
+    const resumed = launchToken ? this.processLaunchedUnder(handle, launchToken) : null
     // The wait controller directly: the main-owned starter would route back into this wake.
     const ready = await this.terminalWait.wait(handle, {
       condition: 'tui-idle',
@@ -175,25 +200,64 @@ export abstract class RuntimeSleptAgentWakes extends RuntimeUnmountedSleptAgents
     if (!ready.satisfied) {
       throw new Error('agent_wake_failed')
     }
+    // Still that process once idle: one that replaced it meanwhile is not the wake's.
+    return resumed && launchToken && this.processLaunchedUnder(handle, launchToken) === resumed
+      ? resumed
+      : null
   }
 
+  /** Starts the pane's resume under a launch token this wake mints, which the resumed agent's
+   *  process carries; returns that token, or null when the wake joins a process it did not launch
+   *  (one already in the pane), whose identity it therefore cannot vouch for. */
   private async requestSleptPaneResume(pane: {
     paneKey: string
     worktreeId: string
-  }): Promise<void> {
-    // A mail wake already holds this pane's resume; joining it never starts a second process.
-    if (mailWakeObligation(this.sleepingMailRecord(pane.paneKey)) === 'retained') {
-      return
+  }): Promise<string | null> {
+    // A mail wake already holds this pane's resume, under its own attempt id; joining it never
+    // starts a second process.
+    const record = this.sleepingMailRecord(pane.paneKey)
+    if (mailWakeObligation(record) === 'retained') {
+      return record?.mailWake?.id ?? null
     }
+    let launchToken: string | null = null
     const woke = await queueTerminalWorkspaceCommand(this, `id:${pane.worktreeId}`, {
       kind: 'wake',
-      run: async () =>
-        this.getPtyRecordForPaneKey(pane.paneKey)?.connected === true ||
-        (await this.notifier?.resumeSleepingAgents?.(pane.worktreeId, pane.paneKey)) === true
+      run: async () => {
+        if (this.getPtyRecordForPaneKey(pane.paneKey)?.connected === true) {
+          return true
+        }
+        const token = randomUUID()
+        const resumed = await this.notifier?.resumeSleepingAgents?.(
+          pane.worktreeId,
+          pane.paneKey,
+          false,
+          token
+        )
+        if (resumed === true) {
+          launchToken = token
+        }
+        return resumed === true
+      }
     })
     if (!woke) {
       throw new Error('agent_wake_failed')
     }
+    return launchToken
+  }
+
+  /** The handle's live process, if it launched under `launchToken`: its incarnation, else null. */
+  private processLaunchedUnder(handle: string, launchToken: string): string | null {
+    const ptyId = this.wokenHandlePtyId(handle)
+    const pty = ptyId ? this.ptysById.get(ptyId) : undefined
+    if (
+      !pty?.connected ||
+      !pty.incarnationId ||
+      pty.launchToken !== launchToken ||
+      pty.launchIncarnationId !== pty.incarnationId
+    ) {
+      return null
+    }
+    return this.getTerminalProcessIncarnation(handle)
   }
 
   /** Whether a slept handle's pane is still there: a move keeps its leaf id, a reload is not settled,

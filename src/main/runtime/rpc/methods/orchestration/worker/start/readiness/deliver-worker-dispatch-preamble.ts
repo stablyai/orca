@@ -16,6 +16,10 @@ import { createWorkerBriefWriteGuard } from '../../../../../../terminal/wait/lau
 import { sendStructuredWorkerPreamble } from '../../../structured-workers/orchestration-structured-worker-session'
 import { chatAssigneeOf } from '../../../chat-assignee-admission'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
+import {
+  createBoundRetainedSessionFence,
+  type BoundRetainedSession
+} from './bound-retained-session'
 import { sendChatTask, type ChatTaskDelivery } from '../../../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../../../orchestration/coordinator/dispatch/dispatch-task-source'
 import type { AgentMessageSource } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
@@ -43,6 +47,8 @@ export async function deliverWorkerDispatchPreamble(args: {
   requestId: string
   /** The agent this worker start launched into `terminalHandle`; absent for a caller's terminal. */
   launchedAgent?: string | null
+  /** A `--same-session` retry's session as its bind recorded it; every write goes to that process. */
+  boundSession?: BoundRetainedSession
   /** The caller's readiness budget; a structured worker's start counts against it. */
   readinessTimeoutMs?: number
 }): Promise<{
@@ -128,11 +134,22 @@ export async function deliverWorkerDispatchPreamble(args: {
       throw new Error('request_aborted')
     }
   }
+  const fence =
+    args.boundSession &&
+    createBoundRetainedSessionFence({
+      runtime,
+      db: args.db,
+      dispatchId: args.dispatchId,
+      handle: terminalHandle,
+      session: args.boundSession
+    })
   const beforeWrite = async (ptyId: string): Promise<void> => {
     assertStarting()
     await briefGuard?.beforeWrite(ptyId)
     // The foreground read awaits, and a stop can land meanwhile.
     assertStarting()
+    // Again here, as the writer also re-checks after this callback, before it writes.
+    fence?.assertReached(ptyId)
   }
   try {
     const sent = await sendAgentTurn({
@@ -140,11 +157,25 @@ export async function deliverWorkerDispatchPreamble(args: {
       runtime,
       handle: terminalHandle,
       beforeWrite,
+      // The runtime refuses, at every write, a handle that has come to reach another process; the
+      // fence's own check runs with it, after the last await before each write.
+      ...(args.boundSession && fence
+        ? {
+            expectedBinding: args.boundSession.recipient,
+            assertBeforeWrite: (ptyId: string) => {
+              assertStarting()
+              fence.assertReached(ptyId)
+            },
+            onWritten: fence.noteWritten
+          }
+        : {}),
       // Its receipt names a withheld Enter, so the coordinator is told why the brief waits.
       withholdSubmitOnDialog: true,
       turn: { purpose: 'dispatch-preamble', body: preamble, operationId: args.requestId }
     })
     return { prompt: sent.prompt }
+  } catch (error) {
+    throw fence ? fence.settle(error) : error
   } finally {
     briefGuard?.dispose()
   }

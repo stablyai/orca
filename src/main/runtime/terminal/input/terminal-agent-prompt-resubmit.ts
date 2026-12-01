@@ -22,6 +22,9 @@ type HeldAgentPrompt = {
   readActivity: () => AgentPromptActivity
   prompt: string | undefined
   heldBudgetMs: number
+  /** The send's own synchronous write checks (recipient, stop, caller): run after the loop's last
+   *  await, immediately before each extra Enter, so a held Enter never reaches a replacement. */
+  assertWritable: () => void
 }
 
 /** Whether an OpenCode send keeps retrying past its resolution: OpenCode inserts a paste it
@@ -85,7 +88,12 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       prompt: notice,
       // Why one retry interval: the notice's Enter already waited out its paste.
       heldBudgetMs:
-        (agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined) ?? HELD_PROMPT_RECHECK_MS
+        (agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined) ?? HELD_PROMPT_RECHECK_MS,
+      assertWritable: () => {
+        if (!isCurrent()) {
+          throw new Error('terminal_handle_stale')
+        }
+      }
     }
     const options: RuntimeAgentPromptWriteOptions = {
       inputKind: 'orchestration',
@@ -150,6 +158,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
           return resubmits
         }
         this.assertAgentPromptGeneration(ptyId, generation)
+        held.assertWritable()
         // Retry only our prompt: Enter could submit user text or answer an overlay.
         const holdsPrompt = async (): Promise<boolean> =>
           prompt !== undefined &&
@@ -175,9 +184,14 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         if (await agentPromptSettledWithin(held, 0, options.signal)) {
           return resubmits
         }
+        // After the last await: the recipient, stop and caller checks the first Enter got, then the
+        // write with nothing awaited between them. A throw ends the retries with this Enter unsent.
+        this.assertAgentPromptGeneration(ptyId, generation)
+        held.assertWritable()
         if (!this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)) {
           return resubmits
         }
+        options.onWritten?.()
         resubmits += 1
         if (blind) {
           blind = false

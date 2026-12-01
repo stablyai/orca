@@ -1,5 +1,7 @@
 import type { RuntimeTerminalWait } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
+import type { SleptAgentResume } from '../../../../../../orchestration/db/worker-dispatch/worker-dispatch-authority'
 import { agentStartupBlockedMessage } from '../../../../../../terminal/wait/agent-startup-blocked-message'
 import { waitForWorkerAgentReady } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
 import { watchSetupEnd, type SetupEndWatch } from './worker-setup-end-watch'
@@ -159,19 +161,33 @@ async function awaitPlacedWorkerReadiness(
 }
 
 /** A reused slept agent resumes in place first, so readiness, authority and custody are its woken
- *  process's; returns the stopped process whose custody passes to the resume. */
+ *  process's; returns the stopped process whose custody passes to the resume and the process the
+ *  wake launched under its own launch token: the only process the bind may take. A pane the wake
+ *  cannot prove it resumed (a foreign process connected there) fails the start before any bind. */
 export async function wakeReusedSleptAgent(
   runtime: OrcaRuntimeService,
   placed: Pick<PlacedWorkerReadiness, 'structuredSession'> & { terminalHandle: string },
   workerChat: unknown,
   timeoutMs: number
-): Promise<string | null> {
+): Promise<SleptAgentResume | null> {
   if (placed.structuredSession || workerChat) {
     return null
   }
-  const incarnation = runtime.sleptAgentProcessIncarnation(placed.terminalHandle)
-  await runtime.wakeSleptAgentHandle(placed.terminalHandle, { timeoutMs })
-  return incarnation
+  const handle = placed.terminalHandle
+  const sleptIncarnation = runtime.sleptAgentProcessIncarnation(handle)
+  const wake = runtime.wakeSleptAgentProcess(handle, { timeoutMs })
+  if (!wake) {
+    return null
+  }
+  const resumedIncarnation = await wake
+  // Only the process the wake itself launched may take the stopped one's custody and the brief.
+  if (!resumedIncarnation) {
+    throw new OrchestrationError(
+      'worker_identity_changed',
+      `Terminal ${handle}'s agent was not resumed by this start (another process took its pane), so no brief was sent.`
+    )
+  }
+  return sleptIncarnation ? { sleptIncarnation, resumedIncarnation } : null
 }
 
 /** Records the wait's Setup outcome; one that left the worker unready fails the start. */

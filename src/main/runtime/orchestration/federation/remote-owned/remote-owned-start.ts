@@ -1,7 +1,7 @@
 import { coordinatorKeepOpenByDefault } from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
-import { createHash, randomUUID } from 'node:crypto'
-import { z } from 'zod'
+import { randomUUID } from 'node:crypto'
+import type { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
@@ -40,16 +40,16 @@ import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { resolveCrossMachineChildParent } from '../cross-machine-child-parent'
-import { remoteForwardKey } from './remote-forward-caller'
+import { adoptedTaskId, remoteForwardKey } from './remote-forward-caller'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
+import { answeredWorktreeId, inServerTerms } from './remote-owned-answers'
+import { earlierAttemptMayRun, unansweredStartSettlement } from './remote-owned-start-settle'
 import {
-  answeredWorktreeId,
-  errorData,
-  failedBeforeSending,
-  inServerTerms,
-  serverNeverAnswered
-} from './remote-owned-answers'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+  previouslySentRetainedRetry,
+  readRetainedRetryReceipt,
+  StartedOnServer
+} from './retained-retry-receipt'
+import { admitRetainedSessionRetryOn } from '../../../rpc/methods/orchestration/worker/start/retained-session-retry'
 
 type StartParams = z.infer<typeof WorkerStartParams>
 type StartContext = Pick<
@@ -120,21 +120,6 @@ export function serverStartOptions(params: WorkerStartInput) {
   return options
 }
 
-/** One ID for the Task here and the start there, from the start's retry key, so a retry finds both. */
-function adoptedTaskId(key: string): string {
-  return `task_${createHash('sha256').update(`task\n${key}`).digest('hex').slice(0, 12)}`
-}
-
-const StartedOnServer = lazyZodSchema(() =>
-  z.object({
-    dispatchId: z.string().min(1),
-    run: z.object({ id: z.string().min(1) }).optional(),
-    agent: z.string().nullable().optional(),
-    launch: z.unknown().optional(),
-    state: z.string().optional()
-  })
-)
-
 /**
  * worker-start --on a server that owns its workers: the Task stays in this Orca's graph, and the
  * server starts an ordinary worker for it as the Run's coordinator. Synchronous, launch then
@@ -154,10 +139,31 @@ export async function startRemoteOwnedWorker(
     )
   }
   const db = runtime.getOrchestrationDb()
+  const recordStart = (start: Parameters<typeof recordRemoteStart>[1]) =>
+    recordRemoteStart(db, start)
   const attemptHere = attemptHereRetriedOnServer(db, startParams.retryOf)
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     await prepareWorkerStart(startParams, ctx)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
+  // An older server must never receive a new start, but may still have the receipt for this one.
+  const earlier = previouslySentRetainedRetry(runtime, ctx, params, server, callerRequestId)
+  let sameSessionSend: Awaited<ReturnType<typeof admitRetainedSessionRetryOn>>
+  try {
+    sameSessionSend = await admitRetainedSessionRetryOn(params, server.name, attemptHere, (c) =>
+      serverSupports(runtime, server, c)
+    )
+  } catch (error) {
+    const sent =
+      earlier ?? previouslySentRetainedRetry(runtime, ctx, params, server, callerRequestId)
+    if (!sent) {
+      throw error
+    }
+    const recovered = await readRetainedRetryReceipt(runtime, server, params.retryOf, sent)
+    if (runtime.getOrchestrationDb() !== db || !recordStart(recovered.identity)) {
+      throw earlierAttemptMayRun(server.name)
+    }
+    return withRun(recovered.answer)
+  }
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
@@ -234,29 +240,37 @@ export async function startRemoteOwnedWorker(
           params: { ...baseParams, model, effort },
           timeoutMs: budgets.attachDeadlineMs,
           requestId: forward.key,
-          whileLink: ['open']
+          whileLink: ['open'],
+          // A restart onto an older server between the check above and the send drops the flag.
+          ...sameSessionSend
         })
     })
     receipt = called.result
     retryWarning = called.droppedWarning ?? retryWarning
   } catch (error) {
-    settleUnansweredStart(
-      runtime,
-      link.conversation_id,
-      taskId,
-      forward.key,
-      error,
-      !existingTask,
-      nothingSent,
-      sendAttempt
-    )
-    throw nameRefusingComputer(inServerTerms(error, { server: server.name, forward }), server.name)
+    const settled = unansweredStartSettlement(error, nothingSent)
+    if (settled.named) {
+      const conversationId = link.conversation_id
+      recordStart({
+        conversationId,
+        taskId,
+        dispatchId: settled.named,
+        requestKey: forward.key
+      })
+    } else if (settled.release) {
+      releaseRemotePlacement(db, taskId, forward.key, { createdByStart: !existingTask })
+    } else if (settled.markNeverSent) {
+      markRemotePlacementNeverSent(db, taskId, forward.key, sendAttempt)
+    }
+    throw settled.earlierMayRun
+      ? earlierAttemptMayRun(server.name)
+      : nameRefusingComputer(inServerTerms(error, { server: server.name, forward }), server.name)
   }
   const started = StartedOnServer.safeParse(receipt)
   if (started.success) {
     // The server's receipt names the agent in its launch, as a local start's does.
     const agent = started.data.agent ?? workerLaunchAgent(started.data.launch)
-    const recorded = recordRemoteStart(db, {
+    const recorded = recordStart({
       conversationId: link.conversation_id,
       taskId,
       dispatchId: started.data.dispatchId,
@@ -300,30 +314,4 @@ export async function startRemoteOwnedWorker(
       : answer
   )
   return withQuestionLeftHere(attemptHere, params.forQuestion, placed)
-}
-
-/** What a start's failure says about its reservation: adopt the Dispatch it names, keep it for the server's queue to answer, or free it. */
-function settleUnansweredStart(
-  runtime: OrcaRuntimeService,
-  conversationId: string,
-  taskId: string,
-  key: string,
-  error: unknown,
-  createdByStart: boolean,
-  nothingSent: boolean,
-  sendAttempt: number
-): void {
-  const db = runtime.getOrchestrationDb()
-  const data = errorData(error)
-  const named = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
-  const outcomeUnknown =
-    (error instanceof OrchestrationError && error.code === 'operation_unknown') ||
-    (serverNeverAnswered(error) && data?.effectsApplied !== false)
-  if (named) {
-    recordRemoteStart(db, { conversationId, taskId, dispatchId: named, requestKey: key })
-  } else if (!outcomeUnknown) {
-    releaseRemotePlacement(db, taskId, key, { createdByStart })
-  } else if (nothingSent && failedBeforeSending(error)) {
-    markRemotePlacementNeverSent(db, taskId, key, sendAttempt)
-  }
 }

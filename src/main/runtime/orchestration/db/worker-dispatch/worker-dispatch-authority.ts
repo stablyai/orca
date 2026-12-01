@@ -2,6 +2,14 @@ import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
 import { dispatchAssigneeOrcaSessionId } from '../../addressing/session-lineage/dispatch-assignee-orca-session-id'
 import type { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
+import {
+  bindReservedSessionOfRetry,
+  type RetainedSessionPin
+} from '../worker-terminal/retained-session-of-retry'
+
+/** A slept agent the start woke: the process Agent Sleep stopped, and the one the wake resumed,
+ *  read as the wake settled. */
+export type SleptAgentResume = { sleptIncarnation: string; resumedIncarnation: string }
 
 export function prepareStartingWorkerAuthority(
   this: OrchestrationDb,
@@ -19,8 +27,11 @@ export function prepareStartingWorkerAuthority(
     stage?: typeof RETAINED_CHAT_BEFORE_BRIEF_STAGE
     // Created terminals acquire custody; external reuse transfers only an exact owned settled resource.
     terminalOwnership?: 'created' | 'external'
-    /** The process Agent Sleep stopped in this same pane before resuming it as this one. */
-    sleptProcessIncarnation?: string | null
+    /** Agent Sleep stopped this pane's process and the start's wake resumed it: the bind takes
+     *  only the process the wake resumed, never one that replaced it since. */
+    sleptResume?: SleptAgentResume | null
+    /** A `--same-session` retry binds only the pinned session: never a replacement, a new row, or a released one. */
+    retainedSessionOfRetry?: RetainedSessionPin
   }
 ): void {
   // A retained follow-up already holds the write transaction that accepts its Dispatch.
@@ -64,6 +75,34 @@ export function prepareStartingWorkerAuthority(
     if (existing && existing.id !== params.dispatchId) {
       throw new Error(
         `Terminal ${params.handle} already has an active dispatch (${existing.id} for task ${existing.task_id})`
+      )
+    }
+    const resume = params.sleptResume
+    if (resume && params.processIncarnation !== resume.resumedIncarnation) {
+      throw new OrchestrationError(
+        'worker_identity_changed',
+        `Terminal ${params.handle} no longer runs the agent Agent Sleep resumed there: it exited or was replaced before the start was handed over, so no brief was sent.`
+      )
+    }
+    // The claim reserved the pinned row for this Dispatch; bind only that row's live process.
+    const pin = params.retainedSessionOfRetry
+    if (pin) {
+      if (params.terminalOwnership !== 'external') {
+        throw new OrchestrationError(
+          'worker_identity_changed',
+          `Dispatch ${params.dispatchId} can bind only the session Dispatch ${pin.ownerDispatchId} retained.`
+        )
+      }
+      bindReservedSessionOfRetry(
+        this,
+        pin,
+        params.dispatchId,
+        {
+          paneKey: params.paneKey,
+          processIncarnation: params.processIncarnation,
+          hostScope: params.hostScope ?? null
+        },
+        resume
       )
     }
     const endpointId = this.getWorkerDispatch(params.dispatchId)?.runtime_epoch ?? null
@@ -151,10 +190,16 @@ export function prepareStartingWorkerAuthority(
           ? this.findTransferableWorkerTerminalResource({
               terminalHandle: params.handle,
               ...exact,
-              processIncarnation: params.sleptProcessIncarnation ?? exact.processIncarnation,
+              processIncarnation: resume?.sleptIncarnation ?? exact.processIncarnation,
               hostScope: params.hostScope ?? null
             })
           : undefined
+        if (pin && transferable?.id !== pin.resourceId) {
+          throw new OrchestrationError(
+            'worker_identity_changed',
+            `Terminal ${params.handle} no longer runs the session Dispatch ${pin.ownerDispatchId} retained, so the retry was not handed over.`
+          )
+        }
         if (exact && transferable) {
           this.transferWorkerTerminalResourceStatement({
             resourceId: transferable.id,

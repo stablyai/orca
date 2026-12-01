@@ -38,9 +38,9 @@ import {
   closeFailedSetupOnceRetryReady,
   releaseRetriedWorkerTerminal
 } from '../release/retried-worker-terminal-release'
-import { requireWorkerAuthority } from './placement/worker-placement-topology'
 import { joinWorkerStartWarnings } from './launch/worker-launch-preferences'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
+import { bindPlacedWorkerTerminal } from './bind-placed-worker-terminal'
 import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
 import type { WorkerStartMutation } from './worker-start-mutation'
 import {
@@ -234,27 +234,26 @@ export async function startLocalWorker(args: {
       reusesTerminal: Boolean(params.terminal),
       creation: placed.terminalCreation
     }
-    const sleptIncarnation = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
+    const sleptResume = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
     // Fixed now: the hand-over may run later, from the background wait.
     const placement = placed
     const handle = terminalHandle
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
+    // A `--same-session` retry writes its brief only to the process its bind recorded.
+    let boundSession: ReturnType<typeof bindPlacedWorkerTerminal>
     // A hand-over from the background wait gets a fresh delivery budget; one in time keeps the shared one.
     const bindTerminal = (): void => {
-      if (retained) {
-        return retained.assertStarting(started.dispatch.id)
-      }
-      const terminalAuthority = authority ?? requireWorkerAuthority(runtime, handle)
-      db.prepareStartingWorkerAuthority({
+      boundSession = bindPlacedWorkerTerminal(runtime, db, retained, {
         dispatchId: started.dispatch.id,
         handle,
-        ...terminalAuthority,
+        authority,
         worktreeId: placement.worktree.id,
         effects,
         setupState: setupReceipt.state,
         terminalOwnership: external ? 'external' : 'created',
-        sleptProcessIncarnation: sleptIncarnation
+        sleptResume,
+        retainedSessionOfRetry: params.retainedSessionOfRetry
       })
     }
     const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
@@ -265,6 +264,7 @@ export async function startLocalWorker(args: {
       return deliverAndSettleWorkerStartReadiness({
         runtime,
         db,
+        boundSession,
         run,
         task: placement.extraSpec
           ? { ...task, spec: `${task.spec}\n\n${placement.extraSpec}` }

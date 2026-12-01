@@ -2,7 +2,11 @@ import { stopHelperAfterStart } from './worker-stop'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { z } from 'zod'
 import type { RpcContext } from '../../../core'
-import { defineOrchestrationMethod } from '../access/orchestration-method-access'
+import {
+  defineOrchestrationMethod,
+  type OrchestrationMethodAccessDeclaration
+} from '../access/orchestration-method-access'
+import { checkPeerAccess } from '../access/peer-run-access'
 import { startFederatedWorker } from '../../../../orchestration/legacy-remote-home/federated-worker-start'
 import { startLocalWorker } from './start/local-worker-start'
 import type { WorkerFollowUp } from './follow-up/worker-follow-up-placement'
@@ -32,29 +36,32 @@ import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
 import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
+import { withRetainedSessionOfRetry } from './start/retained-session-retry'
 
 type WorkerStartContext = Pick<
   RpcContext,
   'runtime' | 'orchestrationMutation' | 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'
 >
 
+const WORKER_START_ACCESS = {
+  kind: 'writes',
+  caller: 'from',
+  server: 'on',
+  targets: {
+    task: 'task',
+    parent: 'task',
+    deps: 'task',
+    run: 'run',
+    retryOf: 'dispatch',
+    terminal: 'worker',
+    adoptTaskId: 'task'
+  }
+} as const satisfies OrchestrationMethodAccessDeclaration
+
 export const ORCHESTRATION_WORKER_START_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.workerStart',
-    access: {
-      kind: 'writes',
-      caller: 'from',
-      server: 'on',
-      targets: {
-        task: 'task',
-        parent: 'task',
-        deps: 'task',
-        run: 'run',
-        retryOf: 'dispatch',
-        terminal: 'worker',
-        adoptTaskId: 'task'
-      }
-    },
+    access: WORKER_START_ACCESS,
     requires: ['accounts'],
     permission: 'workspace',
     params: WorkerStartParams,
@@ -64,18 +71,26 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
 
 /** worker-start, and a follow-up sent to a finished worker, which is worker-start run for the sender. */
 export async function startWorker(
-  startParams: z.infer<typeof WorkerStartParams>,
+  requestedParams: z.infer<typeof WorkerStartParams>,
   ctx: WorkerStartContext,
   startFollowUp?: WorkerFollowUp
 ): Promise<unknown> {
   const { runtime, orchestrationMutation, orchestrationCaller } = ctx
-  if (startParams.origin !== undefined && startParams.on) {
+  if (requestedParams.origin !== undefined && requestedParams.on) {
     throw new OrchestrationError(
       'invalid_argument',
       "--item can't be combined with --on: worker-start --item starts workers on this computer, where the item is. No effects were applied.",
       { effectsApplied: false }
     )
   }
+  // The session this Orca resolves is authorized as if the paired Orca had named it with --terminal.
+  const startParams = withRetainedSessionOfRetry(
+    runtime,
+    requestedParams,
+    orchestrationCaller,
+    (resolved, peer) =>
+      checkPeerAccess(WORKER_START_ACCESS, resolved, runtime.getOrchestrationDb(), peer)
+  )
   // A permission switch during preflight must not change the choice this start inherits.
   const parentPermission =
     startParams.on || startParams.terminal

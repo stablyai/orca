@@ -34,6 +34,7 @@ import { refuseReplayOnly } from '../../db/mutation-receipts/replay-only-request
 import { latestRunLink, repairedListError } from './re-paired-run-list'
 import { explainRemoteServerFailure } from './remote-server-unreachable'
 import { serverOwnsPlacedWorkers, startRemoteOwnedWorker } from './remote-owned-start'
+import { previouslySentRetainedRetry } from './retained-retry-receipt'
 import { settleUnansweredAbandon, stopRemoteWorker } from './remote-owned-stop'
 
 type Routed = { handled: false } | { handled: true; result: unknown }
@@ -144,9 +145,11 @@ async function routeServerCall(
   const server = await runtime.resolveOrchestrationWorkerServer(on)
   const db = runtime.getOrchestrationDb()
   if (request.method === 'orchestration.workerStart') {
+    const params = WorkerStartParams.parse(values)
     if (
       holdsLocalReceipt(db, ctx, request.orchestrationRequestId) ||
-      !(await serverOwnsPlacedWorkers(runtime, server))
+      (!previouslySentRetainedRetry(runtime, ctx, params, server, request.orchestrationRequestId) &&
+        !(await serverOwnsPlacedWorkers(runtime, server)))
     ) {
       // An older server: today's remote attachment, the one legacy branch for new work.
       return LOCAL
@@ -154,12 +157,7 @@ async function routeServerCall(
     refuseReplayOnly(request)
     return {
       handled: true,
-      result: await startRemoteOwnedWorker(
-        runtime,
-        WorkerStartParams.parse(values),
-        ctx,
-        request.orchestrationRequestId
-      )
+      result: await startRemoteOwnedWorker(runtime, params, ctx, request.orchestrationRequestId)
     }
   }
   if (request.method === 'orchestration.workerList') {

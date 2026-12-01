@@ -10,6 +10,8 @@ import { RpcDispatcher } from '../../../rpc/dispatcher'
 import { TERMINAL_SEND_METHODS } from '../../../rpc/methods/terminal/terminal-send-method'
 import { registerBoundPty } from '../../../terminal/layout/bind-first-pane.test-fixture'
 import { waitForWorkerAgentReady } from '../../../terminal/wait/launched-agent-composer-readiness'
+import { wakeReusedSleptAgent } from '../../../rpc/methods/orchestration/worker/start/readiness/placed-worker-readiness'
+import { reserveRetainedSessionOfRetry } from '../../db/worker-terminal/retained-session-of-retry'
 import {
   createDatabase,
   createRuntime,
@@ -23,6 +25,7 @@ import {
 } from '../terminal-pointer/orchestration-mailbox-notification-test-harness'
 
 const WOKEN_PTY_ID = 'pty-woken'
+const LOCAL_HOST = JSON.stringify({ kind: 'local', hostId: 'local' })
 const MOVED_TAB_ID = '55555555-5555-4555-8555-555555555555'
 
 function graph(ptyId: string | null) {
@@ -482,7 +485,175 @@ describe('Agent-slept window pane wake', () => {
     expect(runtime.sleptAgentHandleForPane(`${MOVED_TAB_ID}:${LEAF_ID}`)).toBe(handle)
     db.close()
   })
+
+  it('gives a worker start custody of the agent its wake resumed', async () => {
+    const woken = await wakeForWorkerStart('carries the token')
+
+    await expect(woken.resume).resolves.toEqual({
+      sleptIncarnation: 'pty-mailbox:mailbox-incarnation',
+      resumedIncarnation: 'pty-woken:woken-incarnation'
+    })
+    expect(woken.runtime.getTerminalProcessIncarnation(woken.handle)).toBe(
+      'pty-woken:woken-incarnation'
+    )
+    woken.db.close()
+  })
+
+  it('gives a worker start no custody of a foreign process that connected in the pane', async () => {
+    const woken = await wakeForWorkerStart('lacks the token')
+
+    await expect(woken.resume).rejects.toMatchObject({ code: 'worker_identity_changed' })
+    // Refused although the handle does reach that process now: reaching it proves nothing.
+    expect(woken.runtime.getTerminalProcessIncarnation(woken.handle)).toBe(
+      'pty-woken:woken-incarnation'
+    )
+    woken.db.close()
+  })
+
+  it('lets a start that joins a wake after its agent connected take no custody', async () => {
+    const slept = await sleptPane()
+    const { runtime, handle, db } = slept
+    const stopped = 'pty-mailbox:mailbox-incarnation'
+    // The failed attempt's custody of the stopped process, which a same-session retry reserves.
+    const retried = startedDispatch(db)
+    db.prepareStartingWorkerAuthority({
+      dispatchId: retried.dispatch.id,
+      handle,
+      paneKey: PANE_KEY,
+      processIncarnation: stopped,
+      hostScope: LOCAL_HOST,
+      worktreeId: WORKTREE_ID,
+      setupState: 'not_applicable',
+      effects: [],
+      terminalOwnership: 'created'
+    })
+    db.markWorkerDispatchReady(retried.dispatch.id)
+    db.settleWorkerReport({
+      taskId: retried.task.id,
+      dispatchId: retried.dispatch.id,
+      outcome: 'failed',
+      result: 'worker failed'
+    })
+    const row = db.getWorkerTerminalResourceByOwner(retried.dispatch.id)!
+    let joined: ReturnType<typeof wakeReusedSleptAgent> | undefined
+    runtime.setNotifier(
+      wakeNotifier(async (_worktreeId, _paneKey, _prepareOnly, launchToken) => {
+        registerBoundPty(runtime, WOKEN_PTY_ID, WORKTREE_ID, null, {
+          tabId: TAB_ID,
+          leafId: LEAF_ID,
+          incarnationId: 'woken-incarnation',
+          ...(launchToken ? { agentLaunchAuthority: { launchToken, launchAgent: 'codex' } } : {})
+        })
+        slept.rows = [statusRow({ receivedAt: 2 })]
+        await runtime.syncWindowGraph(1, graph(WOKEN_PTY_ID))
+        // A second start arrives now: the agent is connected, the shared wake not yet settled.
+        joined = wakeReusedSleptAgent(
+          runtime,
+          { structuredSession: null, terminalHandle: handle },
+          false,
+          5_000
+        )
+        runtime.onPtyData(WOKEN_PTY_ID, '\x1b]0;Codex done\x07', 1)
+        await runtime.serializeMainTerminalBuffer(WOKEN_PTY_ID)
+        return true
+      })
+    )
+
+    await expect(
+      wakeReusedSleptAgent(
+        runtime,
+        { structuredSession: null, terminalHandle: handle },
+        false,
+        5_000
+      )
+    ).resolves.toEqual({
+      sleptIncarnation: stopped,
+      resumedIncarnation: 'pty-woken:woken-incarnation'
+    })
+    // The joiner never saw the slept process, so it carries no resume to inherit custody by.
+    const late = await joined
+    expect(late).toBeNull()
+
+    // Its same-session bind, given that, refuses: the reserved row stays on the stopped process.
+    const retry = startedDispatch(db)
+    const pin = {
+      resourceId: row.id,
+      ownerDispatchId: retried.dispatch.id,
+      handle,
+      paneKey: PANE_KEY,
+      processIncarnation: stopped,
+      hostScope: LOCAL_HOST,
+      worktreeId: WORKTREE_ID
+    }
+    reserveRetainedSessionOfRetry(db, pin, retry.dispatch.id, null)
+    expect(() =>
+      db.prepareStartingWorkerAuthority({
+        dispatchId: retry.dispatch.id,
+        handle,
+        paneKey: PANE_KEY,
+        processIncarnation: 'pty-woken:woken-incarnation',
+        hostScope: LOCAL_HOST,
+        worktreeId: WORKTREE_ID,
+        setupState: 'not_applicable',
+        effects: [],
+        terminalOwnership: 'external',
+        sleptResume: late,
+        retainedSessionOfRetry: pin
+      })
+    ).toThrow(expect.objectContaining({ code: 'worker_identity_changed' }))
+    expect(db.getWorkerTerminalResource(row.id)).toMatchObject({
+      owner_dispatch_id: retry.dispatch.id,
+      process_incarnation: stopped
+    })
+    expect(db.getDispatchContextById(retry.dispatch.id)?.assignee_handle).toBeNull()
+    db.close()
+  })
 })
+
+/** A worker start's wake of a reused slept agent, through the real wake. The pane's resume either
+ *  launches under the wake's launch token or, for `lacks the token`, a process the wake did not
+ *  launch connects there instead. */
+async function wakeForWorkerStart(resumed: 'carries the token' | 'lacks the token') {
+  const slept = await sleptPane()
+  const { runtime, handle } = slept
+  runtime.setNotifier(
+    wakeNotifier(async (_worktreeId, _paneKey, _prepareOnly, launchToken) => {
+      const launch =
+        resumed === 'carries the token' && launchToken
+          ? { agentLaunchAuthority: { launchToken, launchAgent: 'codex' } }
+          : {}
+      registerBoundPty(runtime, WOKEN_PTY_ID, WORKTREE_ID, null, {
+        tabId: TAB_ID,
+        leafId: LEAF_ID,
+        incarnationId: 'woken-incarnation',
+        ...launch
+      })
+      slept.rows = [statusRow({ receivedAt: 2 })]
+      await runtime.syncWindowGraph(1, graph(WOKEN_PTY_ID))
+      runtime.onPtyData(WOKEN_PTY_ID, '\x1b]0;Codex done\x07', 1)
+      await runtime.serializeMainTerminalBuffer(WOKEN_PTY_ID)
+      return true
+    })
+  )
+  const resume = wakeReusedSleptAgent(
+    runtime,
+    { structuredSession: null, terminalHandle: handle },
+    false,
+    5_000
+  )
+  return { db: slept.db, runtime, handle, resume }
+}
+
+/** A starting worker Dispatch in the harness's database. */
+function startedDispatch(db: ReturnType<typeof createDatabase>) {
+  return db.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: Number.MAX_SAFE_INTEGER,
+    taskSpec: 'Reply PONG',
+    taskRunId: 'run_legacy_local',
+    startOptions: {}
+  })
+}
 
 /** An idle agent pane that Agent Sleep stopped: main marked the exact process, and the pane has none. */
 async function sleptPane(outputBeforeSleep?: string) {

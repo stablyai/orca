@@ -10,6 +10,7 @@ import {
   agentStartCeilingText,
   deliverWorkerDispatchPreamble
 } from './deliver-worker-dispatch-preamble'
+import type { BoundRetainedSession } from './bound-retained-session'
 import { SUBMIT_WITHHELD_STAGE } from '../../../../../../orchestration/workers/turn-stops/unconfirmed-start-evidence'
 import { WORKER_AGENT_STARTING_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { reportedWorkerOutcome } from '../worker-start-receipt'
@@ -43,6 +44,8 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   agent: string | null
   /** The agent this start launched into `terminalHandle`; null when the caller supplied it. */
   launchedAgent: string | null
+  /** A `--same-session` retry's bound session: every brief write goes to that process or none. */
+  boundSession?: BoundRetainedSession
   setupReceipt: WorkerSetupReceipt
   launchReceipt: OrchestrationWorkerLaunchReceipt
   mode: WorkerStartModeReceipt
@@ -75,6 +78,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     devMode: args.devMode,
     requestId: args.requestId,
     launchedAgent: args.launchedAgent,
+    ...(args.boundSession ? { boundSession: args.boundSession } : {}),
     readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
   })
   effects.push({
