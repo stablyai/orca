@@ -144,6 +144,9 @@ export type ProviderRelayAckPayload = {
 /** More acks than this in one `relayAcks` is refused whole. */
 export const RELAY_ACKS_MAX = 1024
 
+/** A `relayList` names at most this many relays; past it a caller lists them all. */
+export const RELAY_LIST_NAMED_MAX = 1024
+
 /**
  * `daemonInstance` is this daemon start's hello `launchNonce`, so a client records which instance
  * holds the agent without racing a reconnect's new hello. Older daemons omit it.
