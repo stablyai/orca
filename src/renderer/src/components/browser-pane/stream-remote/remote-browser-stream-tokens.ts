@@ -32,6 +32,8 @@ export type RemoteBrowserStreamToken = {
 export type RemoteBrowserStreamSubscription = {
   token: RemoteBrowserStreamToken
   unsubscribe: () => void
+  /** Sends an in-place viewport update over the stream's binary channel; false falls back to reconnect. */
+  updateViewport?: (viewportSize: RemoteBrowserViewportSize, deviceScaleFactor: number) => boolean
 }
 
 export type RemoteBrowserOperationToken = {

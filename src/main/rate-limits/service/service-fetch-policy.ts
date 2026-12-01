@@ -181,7 +181,10 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
       })
       return
     }
-    const previous = this.state.claude
+    const previous =
+      this.state.claude === providerDisabledUsageSnapshot('claude')
+        ? this.providerUsageGate.peekSuspendedReading('claude')
+        : this.state.claude
     const now = Date.now()
     const configDir = snapshot.configDir
     // Pair paneKey with sessionId so a conversation resumed in two panes cannot interleave into a fake reset.

@@ -1,6 +1,6 @@
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
-import type { JournalSqlReads } from './journal-sql-reads'
+import type { JournalSqlReads } from './journal-sql-reads-types'
 
 export const JOURNAL_FIND_ROWS_PAGE = 1024
 export const JOURNAL_FIND_TEXTS_PAGE = 128
