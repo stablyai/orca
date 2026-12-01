@@ -4,8 +4,12 @@ import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../workspace/identity
 
 type SessionTabs = Pick<WorkspaceSessionState, 'browserTabsByWorktree' | 'unifiedTabs'>
 
-/** Client sessions report browser/native-chat sidebar activity; hosts report live terminals/agents. Read saved session keys, matching renderer getWorktreeIdsWithStructuredChat. */
-export function getWorkspaceSessionTabActivity(session: SessionTabs | null | undefined): {
+/** Client sessions report browser/native-chat sidebar activity; hosts report live terminals/agents. Read saved session keys, matching renderer getWorktreeIdsWithStructuredChat.
+ *  A chat the caller knows was explicitly slept is not activity; an unknown chat still is. */
+export function getWorkspaceSessionTabActivity(
+  session: SessionTabs | null | undefined,
+  isChatSlept?: (sessionId: string) => boolean
+): {
   browser: Set<string>
   structuredChat: Set<string>
 } {
@@ -17,7 +21,7 @@ export function getWorkspaceSessionTabActivity(session: SessionTabs | null | und
     }
   }
   for (const [key, tabs] of Object.entries(session?.unifiedTabs ?? {})) {
-    if (tabs.some(isStructuredTab)) {
+    if (tabs.some((tab) => isStructuredTab(tab) && !isChatSlept?.(tab.entityId))) {
       structuredChat.add(normalizeWorkspaceSessionKeyToWorkspaceId(key))
     }
   }
@@ -25,8 +29,9 @@ export function getWorkspaceSessionTabActivity(session: SessionTabs | null | und
 }
 
 export function getWorkspaceSessionTabActivityIds(
-  session: SessionTabs | null | undefined
+  session: SessionTabs | null | undefined,
+  isChatSlept?: (sessionId: string) => boolean
 ): Set<string> {
-  const { browser, structuredChat } = getWorkspaceSessionTabActivity(session)
+  const { browser, structuredChat } = getWorkspaceSessionTabActivity(session, isChatSlept)
   return new Set([...browser, ...structuredChat])
 }

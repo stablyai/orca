@@ -103,6 +103,10 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         tabs: this.tabs,
         paneOf: (pty) => this.paneOfPty(pty),
         getTerminalHandlesForPty: (ptyId) => this.getExistingTerminalHandlesForPtyId(ptyId),
+        isChatSlept: (sessionId) => {
+          const summary = getStructuredAgentSessionHost()?.readStatusSummary(sessionId)
+          return !summary?.hostExecutionOwned && typeof summary?.sleptAt === 'number'
+        },
         getSummary
       })
     const rowSources = collectRuntimeWorktreeAgentSources({
