@@ -126,7 +126,11 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   const where = workspace ?? props.origin
   const canShowStop = props.running && props.canStop
   // Its controls keep focus through Stop going or turning disabled, and the move to Completed.
-  const focusKeeper = useRowFocusKeeper(props.dispatchId ? `worker:${props.dispatchId}` : undefined)
+  const {
+    ref: keeperRef,
+    onFocus,
+    onBlur
+  } = useRowFocusKeeper(props.dispatchId ? `worker:${props.dispatchId}` : undefined)
   const descriptionId = useId()
   const rowTitle = props.title || t('bots.activity.worker', 'Worker')
   // Ticking elapsed time stays out of the name, so it holds still while the worker runs.
@@ -151,9 +155,9 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   return (
     <HoverCard openDelay={400} closeDelay={100} {...placement.root}>
       <div
-        ref={focusKeeper.ref}
-        onFocus={focusKeeper.onFocus}
-        onBlur={focusKeeper.onBlur}
+        ref={keeperRef}
+        onFocus={onFocus}
+        onBlur={onBlur}
         className={cn(
           'group/worker flex w-full min-w-0 items-start gap-1 rounded-sm hover:bg-accent has-[[data-state=open]]:bg-accent',
           props.nested && 'relative'
