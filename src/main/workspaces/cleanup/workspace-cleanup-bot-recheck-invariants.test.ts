@@ -454,7 +454,8 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
     failRuns = false
     expect(autoIndex.getRun('run-1')).toBe(runStub)
 
-    // 3. A usage-limit chat opened after the first check under a different WSL distro must still hold workspace B.
+    // 3. A usage-limit chat opened after the first check under a different WSL distro must still hold workspace B
+    //    when onRecordsChanged invalidates the cached open-chat index.
     const repo: Repo = {
       id: 'repo-1',
       path: '/tmp/repo-1',
@@ -464,6 +465,7 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
     }
     const store = partialRuntimeStore({ getRepos: () => [repo], getSettings: () => ({}) })
     let openIds: string[] = []
+    const recordListeners = new Set<(sessionIds: readonly string[], tabsChanged: boolean) => void>()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
     const debianRecord = {
       sessionId: 'sess-debian',
@@ -481,6 +483,10 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
           listBackgroundSessionIds: () => [],
           isSessionTabVisible: (id) => openIds.includes(id),
           isSessionInBackground: () => false,
+          onRecordsChanged: (listener) => {
+            recordListeners.add(listener)
+            return () => recordListeners.delete(listener)
+          },
           getRecord: (id) => (id === 'sess-debian' ? debianRecord : null)
         }
       },
@@ -490,15 +496,24 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       }
     }
     const checker = createBotUsageLimitHoldChecker({ store, getHost: () => host })
-    expect(
-      await checker.checkWorkspace({ worktreeId: 'repo-1::/tmp/wt-a', path: '/tmp/wt-a', repo })
-    ).toBe('none')
-    openIds = ['sess-debian']
-    expect(
-      await checker.checkWorkspace({ worktreeId: 'repo-1::/tmp/wt-b', path: '/tmp/wt-b', repo })
-    ).toBe('waiting')
+    try {
+      expect(
+        await checker.checkWorkspace({ worktreeId: 'repo-1::/tmp/wt-a', path: '/tmp/wt-a', repo })
+      ).toBe('none')
+      openIds = ['sess-debian']
+      for (const listener of recordListeners) {
+        listener(['sess-debian'], true)
+      }
+      expect(
+        await checker.checkWorkspace({ worktreeId: 'repo-1::/tmp/wt-b', path: '/tmp/wt-b', repo })
+      ).toBe('waiting')
+    } finally {
+      checker.dispose()
+    }
+    expect(recordListeners.size).toBe(0)
 
-    // 4. An unrecorded scheduled pass still notifies when report() observed running: true, without persisting history.
+    // 4. An unrecorded scheduled pass still notifies when report() observed running: true, without persisting history,
+    //    and a late report() queued right as the run finishes never returns running: true without a notification.
     const historyDir = mkdtempSync(join(tmpdir(), 'orca-unrecorded-notify-'))
     openDbs.push({ close: () => rmSync(historyDir, { recursive: true, force: true }) })
     let releasePs!: () => void
@@ -529,14 +544,28 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       track: (p: Promise<unknown>) => Promise<unknown>
       execute: (trigger: 'startup') => Promise<unknown>
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test invokes private scheduler entry for an observed startup pass.
-    const privateRunner = runner as unknown as PrivateRunner
-    const runPromise = privateRunner.track(privateRunner.execute('startup'))
-    const duringRun = await runner.report()
-    expect(duringRun.running).toBe(true)
-    releasePs()
-    await runPromise
-    expect(notifySpy).toHaveBeenCalledTimes(1)
-    expect(await readWorkspaceCleanupRunHistory(historyDir)).toEqual([])
+    runner.start()
+    try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test invokes private scheduler entry for an observed startup pass.
+      const privateRunner = runner as unknown as PrivateRunner
+      const runPromise = privateRunner.track(privateRunner.execute('startup'))
+      const duringRun = await runner.report()
+      expect(duringRun.running).toBe(true)
+      releasePs()
+      await runPromise
+      expect(notifySpy).toHaveBeenCalledTimes(1)
+      expect(await readWorkspaceCleanupRunHistory(historyDir)).toEqual([])
+
+      // Late report() racing an unobserved unrecorded run's completion must never return running: true with 0 notifications.
+      notifySpy.mockClear()
+      const immediateRun = privateRunner.track(privateRunner.execute('startup'))
+      const lateReport = runner.report()
+      await immediateRun
+      const lateSnapshot = await lateReport
+      expect(lateSnapshot.running).toBe(false)
+      expect(notifySpy).not.toHaveBeenCalled()
+    } finally {
+      runner.stop()
+    }
   })
 })

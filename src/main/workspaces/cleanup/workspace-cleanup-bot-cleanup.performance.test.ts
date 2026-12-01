@@ -449,6 +449,58 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
       })
     ).toBe('unverified')
     expect(abortedReadSpy).not.toHaveBeenCalled()
+
+    // 5. Event-invalidated open-chat indexing stays O(chats), not O(workspaces * chats), across N=750/100 and 10N=7,500/1,000.
+    const measureOpenChatLookups = async (workspacesCount: number, chatsCount: number) => {
+      const listeners = new Set<(sessionIds: readonly string[], tabsChanged: boolean) => void>()
+      const chatIds = Array.from({ length: chatsCount }, (_, i) => `unrelated-${i}`)
+      let getRecordCalls = 0
+      const recordHost: BotUsageLimitHoldHost = {
+        deps: {
+          store: {
+            listWorkspaceSessions: () => ({ sessionIds: [], hasUnreadable: false }),
+            listVisibleSessionIds: () => chatIds,
+            listBackgroundSessionIds: () => [],
+            isSessionTabVisible: () => true,
+            isSessionInBackground: () => false,
+            onRecordsChanged: (listener) => {
+              listeners.add(listener)
+              return () => listeners.delete(listener)
+            },
+            getRecord: (id) => {
+              getRecordCalls += 1
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the minimal record location fields read by checkWorkspace.
+              return {
+                sessionId: id,
+                location: { executionHostId: 'local', workspaceId: 'repo-1::/tmp/other' }
+              } as unknown as ReturnType<BotUsageLimitHoldHost['deps']['store']['getRecord']>
+            }
+          }
+        },
+        usageLimitContinue: {
+          isSessionCachedOrLoaded: () => true,
+          readCleanupUsageLimitWait: async () => 'none'
+        }
+      }
+      const indexChecker = createBotUsageLimitHoldChecker({ store, getHost: () => recordHost })
+      try {
+        for (let i = 0; i < workspacesCount; i++) {
+          expect(
+            await indexChecker.checkWorkspace({
+              worktreeId: `repo-1::/tmp/wt-scale-${i}`,
+              path: `/tmp/wt-scale-${i}`,
+              repo
+            })
+          ).toBe('none')
+        }
+      } finally {
+        indexChecker.dispose()
+      }
+      expect(listeners.size).toBe(0)
+      return getRecordCalls
+    }
+    expect(await measureOpenChatLookups(750, 100)).toBe(100)
+    expect(await measureOpenChatLookups(7_500, 1_000)).toBe(1_000)
   })
 
   it('Perf #5/#6/#7/#8: excludes human workers from bot-only gate, bounds unread provenance & open-item triggers, and caps cold journal history scans', async () => {

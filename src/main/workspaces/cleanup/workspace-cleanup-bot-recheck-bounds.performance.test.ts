@@ -9,10 +9,13 @@ import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../shared/workspace-clean
 import { BotItemsStore } from '../../bots/bot-items-store'
 import { readActiveBotItemCleanupHolds } from '../../bots/bot-items-cleanup-holds-read'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
+import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { scanWorkspaceCleanup } from '../../ipc/workspace-cleanup/workspace-cleanup-scan'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { listWorkerCreatedWorktrees } from '../../runtime/orchestration/db/worker-dispatch/worker-created-worktrees'
+
+installRealWorkerThreadChildProcesses()
 
 const NOW = 1_800_000_000_000
 const OLD_ACTIVITY = NOW - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000

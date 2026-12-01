@@ -140,12 +140,13 @@ export class WorkspaceCleanupRunner {
   }
 
   async report(): Promise<WorkspaceCleanupReport> {
+    const runs = await readWorkspaceCleanupRunHistory(this.deps.historyDirectory)
     const running = this.isRunning()
     if (running) {
       this.reportedRunning = true
     }
     return {
-      runs: await readWorkspaceCleanupRunHistory(this.deps.historyDirectory),
+      runs,
       running,
       nextRunAt: this.reportedNextRunAt()
     }
@@ -296,15 +297,7 @@ export class WorkspaceCleanupRunner {
       ...(chatHistory ? { chatHistory } : {}),
       ...(error ? { error } : {})
     })
-    if (shouldRecordWorkspaceCleanupRun(this.deps.store, run)) {
-      await this.record(run, true)
-    } else if (this.reportedRunning) {
-      await this.record(run, false)
-    }
-    return run
-  }
-
-  private async record(run: WorkspaceCleanupRun, persist: boolean): Promise<void> {
+    const persist = shouldRecordWorkspaceCleanupRun(this.deps.store, run)
     if (persist) {
       try {
         await appendWorkspaceCleanupRun(this.deps.historyDirectory, run)
@@ -312,7 +305,14 @@ export class WorkspaceCleanupRunner {
         console.error('[workspace-cleanup] Could not save the run report', error)
       }
     }
-    const { rows: _rows, ...summary } = run
-    this.deps.runtime.notifyWorkspaceCleanupRunFinished(summary)
+    // Clear `current` atomically before notifying so no late `report()` can return `running: true` without a finish event.
+    const shouldNotify = persist || this.reportedRunning
+    this.current = null
+    this.reportedRunning = false
+    if (shouldNotify) {
+      const { rows: _rows, ...summary } = run
+      this.deps.runtime.notifyWorkspaceCleanupRunFinished(summary)
+    }
+    return run
   }
 }

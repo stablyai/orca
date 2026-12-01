@@ -33,7 +33,9 @@ export type BotUsageLimitHoldHost = {
       | 'isSessionTabVisible'
       | 'isSessionInBackground'
       | 'listWorkspaceSessions'
-    >
+    > & {
+      onRecordsChanged?: StructuredAgentSessionHost['deps']['store']['onRecordsChanged']
+    }
   }
   usageLimitContinue?: {
     isSessionCachedOrLoaded?: (id: string) => boolean
@@ -51,6 +53,7 @@ export type BotUsageLimitHoldChecker = {
     repo: Repo
   }) => Promise<BotUsageLimitHoldOutcome>
   coldReadsUsed: () => number
+  dispose: () => void
 }
 
 /** Derives every WSL distro a chat in this checkout could have launched under (checkout path + project runtime). */
@@ -96,9 +99,89 @@ export function createBotUsageLimitHoldChecker(args: {
     (() => hasPersistedStructuredAgentSessionDatabaseFile(getProfileUserDataPath()))
   let coldReads = 0
   let persistedChatDbKnown: boolean | 'unreadable' | null = null
+  let openByWorkspace: Map<string, string[]> | null = null
+  let subscribedStore: BotUsageLimitHoldHost['deps']['store'] | null = null
+  let unsubscribeStore: (() => void) | null = null
+  let disposed = false
+
+  const clearSubscription = (): void => {
+    unsubscribeStore?.()
+    unsubscribeStore = null
+    subscribedStore = null
+    openByWorkspace = null
+  }
+
+  const dispose = (): void => {
+    disposed = true
+    args.signal?.removeEventListener('abort', dispose)
+    clearSubscription()
+  }
+
+  if (args.signal) {
+    if (args.signal.aborted) {
+      disposed = true
+    } else {
+      args.signal.addEventListener('abort', dispose, { once: true })
+    }
+  }
+
+  const ensureStoreSubscription = (
+    recordStore: BotUsageLimitHoldHost['deps']['store']
+  ): boolean => {
+    if (recordStore === subscribedStore) {
+      return unsubscribeStore !== null
+    }
+    clearSubscription()
+    subscribedStore = recordStore
+    if (!disposed && typeof recordStore.onRecordsChanged === 'function') {
+      unsubscribeStore = recordStore.onRecordsChanged(() => {
+        openByWorkspace = null
+      })
+      return true
+    }
+    return false
+  }
+
+  const readOpenWorkspaceSessionIds = (
+    recordStore: BotUsageLimitHoldHost['deps']['store'],
+    worktreeId: string
+  ): readonly string[] => {
+    if (ensureStoreSubscription(recordStore)) {
+      if (!openByWorkspace) {
+        const indexed = new Map<string, string[]>()
+        for (const sessionId of openUsageLimitChats(recordStore)) {
+          const record = recordStore.getRecord(sessionId)
+          if (!record || record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
+            continue
+          }
+          const list = indexed.get(record.location.workspaceId)
+          if (list) {
+            list.push(sessionId)
+          } else {
+            indexed.set(record.location.workspaceId, [sessionId])
+          }
+        }
+        openByWorkspace = indexed
+      }
+      return openByWorkspace.get(worktreeId) ?? []
+    }
+    const matched: string[] = []
+    for (const sessionId of openUsageLimitChats(recordStore)) {
+      const record = recordStore.getRecord(sessionId)
+      if (
+        record &&
+        record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+        record.location.workspaceId === worktreeId
+      ) {
+        matched.push(sessionId)
+      }
+    }
+    return matched
+  }
 
   return {
     coldReadsUsed: () => coldReads,
+    dispose,
     checkWorkspace: async ({ worktreeId, path, repo }) => {
       if (args.signal?.aborted) {
         return 'unverified'
@@ -137,16 +220,9 @@ export function createBotUsageLimitHoldChecker(args: {
             }
           }
         }
-        // 2. Scan currently open/background chats live so chats opened mid-pass under any WSL distro are never missed.
-        for (const sessionId of openUsageLimitChats(recordStore)) {
-          const record = recordStore.getRecord(sessionId)
-          if (
-            record &&
-            record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
-            record.location.workspaceId === worktreeId
-          ) {
-            openSessionIds.add(sessionId)
-          }
+        // 2. Include any open/background chat in this worktree regardless of distro via event-invalidated O(1) index.
+        for (const sessionId of readOpenWorkspaceSessionIds(recordStore, worktreeId)) {
+          openSessionIds.add(sessionId)
         }
       } catch {
         return 'unverified'

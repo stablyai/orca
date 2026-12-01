@@ -106,42 +106,46 @@ export async function decideWorkspaceCleanups(
   }
 ): Promise<WorkspaceCleanupEvaluation[]> {
   const store = options?.store ?? null
+  const localUsageLimitChecker =
+    options?.usageLimitChecker === undefined && store
+      ? createBotUsageLimitHoldChecker({ store, signal: options?.signal })
+      : null
   const usageLimitChecker =
-    options?.usageLimitChecker !== undefined
-      ? options.usageLimitChecker
-      : store
-        ? createBotUsageLimitHoldChecker({ store, signal: options?.signal })
-        : null
-  const verdicts: WorkspaceCleanupFolderVerdict[] = []
-  for (const workspace of workspaces) {
-    verdicts.push({
-      identity: workspace.identity,
-      folderSiblings: workspace.folderSiblings,
-      evaluation: await decideWorkspaceCleanup(runtime, workspace, now, usageLimitChecker)
-    })
-  }
-  const evaluations = keepFolderWorkspaceSiblings(verdicts)
-  const candidateLocalFolders = new Set<string>()
-  for (let i = 0; i < workspaces.length; i++) {
-    const folderKey = workspaces[i].localFolderKey
-    if (folderKey && evaluations[i].action !== 'keep') {
-      candidateLocalFolders.add(folderKey)
+    options?.usageLimitChecker !== undefined ? options.usageLimitChecker : localUsageLimitChecker
+  try {
+    const verdicts: WorkspaceCleanupFolderVerdict[] = []
+    for (const workspace of workspaces) {
+      verdicts.push({
+        identity: workspace.identity,
+        folderSiblings: workspace.folderSiblings,
+        evaluation: await decideWorkspaceCleanup(runtime, workspace, now, usageLimitChecker)
+      })
     }
+    const evaluations = keepFolderWorkspaceSiblings(verdicts)
+    const candidateLocalFolders = new Set<string>()
+    for (let i = 0; i < workspaces.length; i++) {
+      const folderKey = workspaces[i].localFolderKey
+      if (folderKey && evaluations[i].action !== 'keep') {
+        candidateLocalFolders.add(folderKey)
+      }
+    }
+    if (candidateLocalFolders.size === 0 || workspaces.length === 0) {
+      return evaluations
+    }
+    const readPaired = options?.readPairedFolderChildren ?? workspaces[0].readPairedFolderChildren
+    const heldFolders = await workspaces[0].findPairedHeldFolders(candidateLocalFolders, readPaired)
+    if (heldFolders.size === 0) {
+      return evaluations
+    }
+    return evaluations.map((evaluation, index) => {
+      const folderKey = workspaces[index].localFolderKey
+      return evaluation.action !== 'keep' && folderKey && heldFolders.has(folderKey)
+        ? { action: 'keep', cause: 'folder-workspace-sibling', reason: evaluation.reason }
+        : evaluation
+    })
+  } finally {
+    localUsageLimitChecker?.dispose()
   }
-  if (candidateLocalFolders.size === 0 || workspaces.length === 0) {
-    return evaluations
-  }
-  const readPaired = options?.readPairedFolderChildren ?? workspaces[0].readPairedFolderChildren
-  const heldFolders = await workspaces[0].findPairedHeldFolders(candidateLocalFolders, readPaired)
-  if (heldFolders.size === 0) {
-    return evaluations
-  }
-  return evaluations.map((evaluation, index) => {
-    const folderKey = workspaces[index].localFolderKey
-    return evaluation.action !== 'keep' && folderKey && heldFolders.has(folderKey)
-      ? { action: 'keep', cause: 'folder-workspace-sibling', reason: evaluation.reason }
-      : evaluation
-  })
 }
 
 function describeRemovalError(error: unknown): string {
@@ -219,6 +223,8 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
     ? null
     : createPassBotAutomationIndex(store, runtime)
   const readAutomationIndex = args.readAutomationIndex ?? localAutomationIndex!.read
+  // Share one event-invalidated usage-limit checker across the removal batch so open-chat indexing stays O(chats) and the cold-read cap applies globally.
+  const usageLimitChecker = createBotUsageLimitHoldChecker({ store, signal })
   try {
     const expectedIdsByFolder = new Map<string, string[]>()
     for (const { workspace } of removals) {
@@ -230,8 +236,6 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
       }
     }
     const folderRechecks = new Map<string, FolderRecheckResult>()
-    // Share one usage-limit checker across the removal batch so the cold-read budget applies globally.
-    const usageLimitChecker = createBotUsageLimitHoldChecker({ store, signal })
     const results: {
       ref: TRef
       reason: NonNullable<WorkspaceCleanupRunRow['reason']>
@@ -305,6 +309,7 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
     }
     return results
   } finally {
+    usageLimitChecker.dispose()
     localAutomationIndex?.dispose()
   }
 }
