@@ -1,8 +1,4 @@
 import { EventEmitter } from 'node:events'
-import {
-  isWindowsProcessStartTimeAvailable,
-  readWindowsProcessCreationTime
-} from '../windows/windows-process-table'
 import type {
   WorkerThreadChildErrorPayload,
   WorkerThreadChildEvent,
@@ -56,7 +52,7 @@ export class WorkerThreadChildProcess extends EventEmitter {
   ownedGroupStopUnverified = false
   closed = false
   pid: number | undefined = undefined
-  /** Windows creation time read on main when 'spawn' arrives; null means the read failed despite native support. */
+  /** Windows creation time captured on the worker thread immediately after spawn while the child handle is open; null means capture failed despite native support. */
   creationTimeMs: number | null | undefined = undefined
   exitCode: number | null = null
   signalCode: NodeJS.Signals | null = null
@@ -117,13 +113,7 @@ export class WorkerThreadChildProcess extends EventEmitter {
         return
       case 'spawn':
         this.pid = event.pid
-        if (
-          process.platform === 'win32' &&
-          event.pid !== undefined &&
-          isWindowsProcessStartTimeAvailable()
-        ) {
-          this.creationTimeMs = readWindowsProcessCreationTime(event.pid)
-        }
+        this.creationTimeMs = event.creationTimeMs
         this.emit('spawn')
         return
       case 'stdout':
