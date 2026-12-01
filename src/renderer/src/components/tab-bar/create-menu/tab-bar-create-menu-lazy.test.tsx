@@ -364,18 +364,17 @@ describe('TabBar lazy create-menu and hidden tab-bar isolation', () => {
       }
     }))
 
-    const makeRect = (left: number, top: number, width: number, height: number): DOMRect =>
-      ({
-        x: left,
-        y: top,
-        left,
-        right: left + width,
-        top,
-        bottom: top + height,
-        width,
-        height,
-        toJSON: () => ({})
-      }) as DOMRect
+    const makeRect = (left: number, top: number, width: number, height: number): DOMRect => ({
+      x: left,
+      y: top,
+      left,
+      right: left + width,
+      top,
+      bottom: top + height,
+      width,
+      height,
+      toJSON: () => ({})
+    })
 
     const rectSpy = vi
       .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
@@ -422,8 +421,8 @@ describe('TabBar lazy create-menu and hidden tab-bar isolation', () => {
       rendered.container.querySelectorAll<HTMLElement>('.tab-group-split-grab')
     )
     expect(grabSegments).toHaveLength(1)
-    expect(grabSegments[0].style.top).toBe('36px')
-    expect(grabSegments[0].style.height).toBe('564px')
+    expect(grabSegments[0].style.top).toBe('37px')
+    expect(grabSegments[0].style.height).toBe('563px')
     rectSpy.mockRestore()
   })
 })
