@@ -31,6 +31,7 @@ import {
 import { PersonRow, WaitingPersonRow } from './BotPersonRow'
 import { BotConnectorList } from '@/components/settings/bots/BotConnectorsSection'
 import {
+  useCanViewOwner,
   useCanViewTeammates,
   endTeammateView,
   viewTeammateWorkspace
@@ -209,10 +210,6 @@ function PeopleList({
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
-  const changes = useTeammateTabChanges(
-    useMemo(() => teammates.map(({ key }) => key), [teammates]),
-    botTarget(bot)
-  )
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const ownerKey = owner
     ? personWorkspaceKey({
@@ -221,6 +218,15 @@ function PeopleList({
         accountId: OWNER_VIEW_ACCOUNT
       })
     : null
+  const ownerOpens = useCanViewOwner(bot) && ownerKey !== null
+  // The owner's list is watched as anyone's is, where his host lets them open it.
+  const changes = useTeammateTabChanges(
+    useMemo(
+      () => [...teammates.map(({ key }) => key), ...(ownerOpens && ownerKey ? [ownerKey] : [])],
+      [teammates, ownerOpens, ownerKey]
+    ),
+    botTarget(bot)
+  )
   const viewed =
     ownerKey === activeWorktreeId
       ? ownerKey
@@ -252,7 +258,8 @@ function PeopleList({
     matches(teamSharePersonName(person), person.email)
   )
   const youShown = matches(youLabel, you.searchName)
-  const ownerShown = owner !== null && matches(owner.name)
+  const ownerLabel = t('bots.teamShare.owner', 'Owner')
+  const ownerShown = owner !== null && matches(owner.name, ownerLabel)
   const viewTabs = t('bots.people.viewTabs', 'View tabs')
   return (
     <div className="scrollbar-sleek @container/connectors-panel flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-3">
@@ -292,17 +299,27 @@ function PeopleList({
             <PersonRow
               rowKey="owner"
               name={owner.name}
-              description={t('bots.teamShare.owner', 'Owner')}
+              description={ownerLabel}
               selected={viewed === ownerKey}
-              onOpen={() => viewTeammateWorkspace(bot, OWNER_VIEW_ACCOUNT, 'people-row')}
-              actions={[
-                {
-                  key: 'view',
-                  label: viewTabs,
-                  icon: <ArrowRight />,
-                  onSelect: () => viewTeammateWorkspace(bot, OWNER_VIEW_ACCOUNT, 'row-menu')
-                }
-              ]}
+              fresh={ownerKey !== null && changes.fresh.has(ownerKey)}
+              changedAt={(ownerKey && changes.changedAt.get(ownerKey)) || 0}
+              onOpen={
+                ownerOpens
+                  ? () => viewTeammateWorkspace(bot, OWNER_VIEW_ACCOUNT, 'people-row')
+                  : null
+              }
+              actions={
+                ownerOpens
+                  ? [
+                      {
+                        key: 'view',
+                        label: viewTabs,
+                        icon: <ArrowRight />,
+                        onSelect: () => viewTeammateWorkspace(bot, OWNER_VIEW_ACCOUNT, 'row-menu')
+                      }
+                    ]
+                  : []
+              }
             />
           ) : null}
           {shown.map((person) => (

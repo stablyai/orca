@@ -5,13 +5,24 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type { Bot } from '../../../../shared/bot-types'
-import { BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import {
+  BOTS_SHARE_OWNER_VIEW_CAPABILITY,
+  BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY
+} from '../../../../shared/bot-runtime-capabilities'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../../shared/remote-runtime/protocol/protocol-version'
-import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import {
+  OWNER_VIEW_ACCOUNT,
+  personWorkspaceKey
+} from '../../../../shared/workspace/identity/person-workspace-key'
 import { teammateViewHostId } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import { ensureRuntimeEnvironmentCompatible } from '../rpc/compatibility/runtime-compatibility-probe'
 import { clearRuntimeCompatibilityCache } from '../rpc/compatibility/runtime-compatibility-cache'
-import { canViewTeammates, endTeammateView, viewTeammateWorkspace } from './teammate-view-owner'
+import {
+  canViewOwner,
+  canViewTeammates,
+  endTeammateView,
+  viewTeammateWorkspace
+} from './teammate-view-owner'
 
 const HOST = 'shared-ivy'
 const HOME = 'folder:f1'
@@ -93,4 +104,21 @@ it('comes back to their own Home on the agent’s host when the view has no way 
   endTeammateView(HOME, 'list-gone')
   expect(useAppStore.getState().activeWorktreeId).toBe(HOME)
   expect(useAppStore.getState().activeWorkspaceExecutionHostId).toBe(`runtime:${HOST}`)
+})
+
+it('opens the owner’s own workspace only on a host that says it serves that', async () => {
+  useAppStore.setState(useAppStore.getInitialState(), true)
+  useAppStore.getState().setActiveWorktree(HOME, `runtime:${HOST}`)
+  await hostAnswers([BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY])
+  expect(canViewOwner(mateCopy)).toBe(false)
+  viewTeammateWorkspace(mateCopy, OWNER_VIEW_ACCOUNT, 'people-row')
+  expect(useAppStore.getState().activeWorktreeId).toBe(HOME)
+
+  clearRuntimeCompatibilityCache()
+  await hostAnswers([BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY, BOTS_SHARE_OWNER_VIEW_CAPABILITY])
+  expect(canViewOwner(mateCopy)).toBe(true)
+  viewTeammateWorkspace(mateCopy, OWNER_VIEW_ACCOUNT, 'people-row')
+  expect(useAppStore.getState().activeWorktreeId).toBe(
+    personWorkspaceKey({ folderWorkspaceId: 'f1', botId: 'ivy', accountId: OWNER_VIEW_ACCOUNT })
+  )
 })

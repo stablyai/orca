@@ -24,6 +24,9 @@ export type BotChatTreeViewer = {
   person: BotHomeOf
   /** The owner's name, for their Home on a teammate's tree; null when the host is signed out. */
   ownerName?: string | null
+  /** A teammate reading the owner's tree (their view of his workspace): his Home is the Home, and
+   *  his tabs and read marks still stay his (rule 6). */
+  teammateReads?: true
 }
 
 /** The owner's Home not made yet, as a teammate's tree lists it; each viewer's own unmade Home goes
@@ -67,7 +70,7 @@ function wireChat(
   { whoseHome: _internal, ...chat }: BotChatHostChat,
   viewer: BotChatTreeViewer
 ): BotChatTreeChat {
-  if (viewer.person === 'owner') {
+  if (viewer.person === 'owner' && !viewer.teammateReads) {
     return chat
   }
   const { tab: _hostTab, unseen: _ownerSeen, ...theirs } = chat

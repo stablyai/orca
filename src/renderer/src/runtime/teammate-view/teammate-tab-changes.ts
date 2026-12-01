@@ -10,6 +10,7 @@ import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-r
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey,
+  OWNER_VIEW_ACCOUNT,
   parsePersonWorkspaceKey,
   type PersonWorkspaceKey
 } from '../../../../shared/workspace/identity/person-workspace-key'
@@ -98,7 +99,11 @@ function watch(key: PersonWorkspaceKey, target: RuntimeClientTarget): () => void
   void subscribeRuntimeRpc(
     target,
     'session.tabs.subscribe',
-    { worktree: toRuntimeWorktreeSelector(home), person: { accountId: ref.accountId } },
+    {
+      worktree: toRuntimeWorktreeSelector(home),
+      // The owner's own list is the host's, named as such.
+      person: ref.accountId === OWNER_VIEW_ACCOUNT ? 'owner' : { accountId: ref.accountId }
+    },
     {
       onEvent: (result) => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session.tabs.subscribe streams tab frames and an end event; the IPC bridge is untyped.

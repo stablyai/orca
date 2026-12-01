@@ -27,12 +27,20 @@ vi.mock('../team-share/use-bot-panel-sharing', () => ({
   useBotPanelSharing: () => ({ sharing: null, setSharing: () => {}, sharingOffered: true })
 }))
 vi.mock('../use-bot-chat-tree', () => ({ useBotOwnChatTree: () => ({ chats: [] }) }))
-vi.mock('@/runtime/teammate-view/teammate-tab-changes', () => ({
-  useTeammateTabChanges: () => ({ changedAt: new Map(), fresh: new Set() })
-}))
+// The owner's list on Alice's copy has a tab she hasn't seen.
+vi.mock('@/runtime/teammate-view/teammate-tab-changes', async () => {
+  const keys = await import('../../../../../shared/workspace/identity/person-workspace-key')
+  const owner = keys.personWorkspaceKey({
+    folderWorkspaceId: 'f1',
+    botId: 'ivy',
+    accountId: keys.OWNER_VIEW_ACCOUNT
+  })
+  return { useTeammateTabChanges: () => ({ changedAt: new Map(), fresh: new Set([owner]) }) }
+})
 const viewTeammateWorkspace = vi.fn()
 vi.mock('@/runtime/teammate-view/teammate-view-owner', () => ({
   useCanViewTeammates: () => true,
+  useCanViewOwner: () => true,
   endTeammateView: () => {},
   viewTeammateWorkspace: (...args: unknown[]) => viewTeammateWorkspace(...args)
 }))
@@ -153,6 +161,12 @@ describe('BotPeoplePanel', () => {
       description: props.description,
       opens: typeof props.onOpen === 'function'
     }))
+    // The owner's row marks his new tab as anyone's does.
+    expect(
+      vi
+        .mocked(BotConnectorPageRow)
+        .mock.calls.some(([props]) => props.name === 'Jo Kim' && props.emphasized === true)
+    ).toBe(true)
     // Pat was asked but is not in yet: only the owner sees who was asked.
     expect(rows.slice(-3)).toEqual([
       { name: 'Alice Chen', description: 'You', opens: true },

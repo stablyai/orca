@@ -23,9 +23,13 @@ function chatTreeViewerOf(
   context: Pick<RpcContext, 'callerScope'>
 ): Omit<BotChatTreeViewer, 'bot'> {
   const share = botShareScopeOf(context)
-  return share
-    ? { person: { accountId: share.accountId }, ownerName: hostOwnerName() }
-    : { person: 'owner' }
+  if (!share) {
+    return { person: 'owner' }
+  }
+  // Their view of the owner's own workspace reads his tree, as a view of a teammate's reads theirs.
+  return share.viewsOwnerList
+    ? { person: 'owner', ownerName: hostOwnerName(), teammateReads: true }
+    : { person: { accountId: share.accountId }, ownerName: hostOwnerName() }
 }
 
 export const BOT_CHAT_TREE_METHODS = [

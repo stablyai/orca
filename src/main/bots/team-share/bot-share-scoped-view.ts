@@ -1,6 +1,7 @@
 // What a teammate's share connection sees through each method that names nothing, and through the reads
 // of the shared bot that show less to them: the one place that decides it, so no handler hides details
 // its own way.
+import type { BotHomeOf } from '../../../shared/bots/bot-home-of'
 import { getOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in'
 import type { Bot } from '../../../shared/bot-types'
 import { botRosterFields, type BotRosterEntry } from '../../../shared/bot-roster'
@@ -36,7 +37,7 @@ export type BotShareScopedView = EveryScopedMethod<{
   'bots.chats.own': {
     botIds: [string]
     owns: (chatId: string) => boolean
-    home: { accountId: string }
+    home: BotHomeOf
   }
   /** The agents the owner's + menu offers for a new chat; not those New bot offers. */
   'bots.agentChoices': (choices: HostBotAgentChoices) => Pick<HostBotAgentChoices, 'newChatAgents'>
@@ -85,7 +86,7 @@ export function botShareScopedView(
     'bots.chats.own': {
       botIds: [scope.botId],
       owns: botShareChatIsTheirs(runtime, scope),
-      home: { accountId: scope.accountId }
+      home: scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }
     },
     'bots.agentChoices': ({ newChatAgents }) => ({ newChatAgents }),
     'agentSession.subscribeStatus': (sessionId) =>

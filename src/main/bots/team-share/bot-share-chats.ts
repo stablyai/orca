@@ -74,9 +74,10 @@ export function stampHomeChatActsFor(
 ): void {
   const bots = runtime.bots.list()
   const teammate = person === 'owner' ? null : tabListTeammate(person)
-  const bot =
-    bots.find((entry) => folderWorkspaceKey(entry.folderWorkspaceId) === workspaceId) ??
-    (teammate ? bots.find((entry) => entry.id === teammate.botId) : undefined)
+  const home = bots.find((entry) => folderWorkspaceKey(entry.folderWorkspaceId) === workspaceId)
+  // Outside a Home, the agent of whoever starts it: the teammate whose list, or the viewer of his.
+  const agentId = teammate?.botId ?? (author !== 'owner' ? author?.botId : undefined)
+  const bot = home ?? bots.find((entry) => entry.id === agentId)
   if (!bot || (teammate && teammate.botId !== bot.id) || (!teammate && author === 'owner')) {
     return
   }
@@ -94,7 +95,8 @@ export function stampHomeChatActsFor(
             author === 'owner'
               ? [...OWNER_ACTS_FOR]
               : [botShareAccountAsker(bot, author.accountId)],
-          listHolder: person
+          // A Home's list; any other workspace has one, the host's.
+          ...(home ? { listHolder: person } : {})
         }
       : {
           actsFor: teammate ? [botShareAccountAsker(bot, teammate.accountId)] : [...OWNER_ACTS_FOR]
@@ -102,8 +104,9 @@ export function stampHomeChatActsFor(
   )
 }
 
-/** Whom a new chat is by when that is not whose list it lands in. */
-export type ChatAuthor = NonNullable<BotShareCallerScope['viewedBy']>
+/** Whom a new chat is by when that is not whose list it lands in; a teammate in the owner's list
+ *  names their agent too, which a workspace outside its Home doesn't. */
+export type ChatAuthor = 'owner' | { accountId: string; botId?: string }
 
 /** A call's `ChatAuthor`: whoever views someone else's workspace: the owner or a teammate viewing a
  *  teammate's, a teammate viewing the owner's. */
@@ -111,7 +114,7 @@ export function chatAuthorOf(scope: RpcCallerScope | undefined): ChatAuthor | un
   if (scope?.kind !== 'bot-share') {
     return undefined
   }
-  return scope.viewsOwnerList ? { accountId: scope.accountId } : scope.viewedBy
+  return scope.viewsOwnerList ? { accountId: scope.accountId, botId: scope.botId } : scope.viewedBy
 }
 
 /** A worker chat's stamp, written as it is created (`stampHomeChatActsFor`), from its Run's starter
@@ -152,6 +155,10 @@ export function botShareChatIsTheirs(
 ): (chatId: string) => boolean {
   return (chatId) => {
     const recorded = readBotConversationActsFor(sources, chatId)
+    // A view of the owner's own workspace reads his chats, as a view of a teammate's reads theirs.
+    if (scope.viewsOwnerList) {
+      return recorded === undefined || actsForOwner(recorded.actsFor)
+    }
     return recorded !== undefined && shareOwnsChat(recorded.actsFor, scope.accountId)
   }
 }

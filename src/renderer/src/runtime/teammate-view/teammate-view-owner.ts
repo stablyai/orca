@@ -16,6 +16,7 @@ import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey,
+  OWNER_VIEW_ACCOUNT,
   personWorkspaceKey
 } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { Bot } from '../../../../shared/bot-types'
@@ -31,7 +32,10 @@ import {
 } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import { ensureRuntimeEnvironmentCompatible } from '../rpc/compatibility/runtime-compatibility-probe'
 import { noteTeammateWorkspaceShown } from './teammate-tab-changes'
-import { BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import {
+  BOTS_SHARE_OWNER_VIEW_CAPABILITY,
+  BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY
+} from '../../../../shared/bot-runtime-capabilities'
 import { botTarget } from '@/lib/bot-hosts'
 import {
   readCachedRuntimeEnvironmentCapability,
@@ -61,14 +65,30 @@ export function canViewTeammates(bot: Pick<Bot, 'hostId' | 'shareViewer'>): bool
   )
 }
 
-/** A shared agent's host, once its status said it lets a teammate view another's workspace. */
-function sharedHostServesTeammateViews(bot: Pick<Bot, 'hostId'>): boolean {
+/** A shared agent's host, once its status said it lets a teammate view another's workspace (or,
+ *  with `capability`, the owner's). */
+function sharedHostServesTeammateViews(
+  bot: Pick<Bot, 'hostId'>,
+  capability: string = BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY
+): boolean {
   const environmentId = runtimeTargetEnvironmentId(botTarget(bot))
   return (
     environmentId !== null &&
-    readCachedRuntimeEnvironmentCapability(environmentId, BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY) ===
-      true
+    readCachedRuntimeEnvironmentCapability(environmentId, capability) === true
   )
+}
+
+/** Whether a teammate's window can open the owner's own workspace: its host says it serves that. */
+export function canViewOwner(bot: Pick<Bot, 'hostId' | 'shareViewer'>): boolean {
+  return (
+    bot.shareViewer !== undefined &&
+    sharedHostServesTeammateViews(bot, BOTS_SHARE_OWNER_VIEW_CAPABILITY)
+  )
+}
+
+/** `canViewOwner`, re-read as the agent's host's capabilities become known. */
+export function useCanViewOwner(bot: Pick<Bot, 'hostId' | 'shareViewer'>): boolean {
+  return useSyncExternalStore(subscribeTeammateViewCapabilities, () => canViewOwner(bot))
 }
 
 /** Opening a view waits for the host to have said it serves another person's list. */
@@ -101,7 +121,11 @@ export function viewTeammateWorkspace(
   accountId: string,
   _entry: TeammateViewEntry
 ): void {
-  if (!canViewTeammates(bot) || !hostServesTeammateLists(bot)) {
+  if (
+    !canViewTeammates(bot) ||
+    !hostServesTeammateLists(bot) ||
+    (accountId === OWNER_VIEW_ACCOUNT && !canViewOwner(bot))
+  ) {
     return
   }
   const view = personWorkspaceKey({

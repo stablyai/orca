@@ -64,7 +64,7 @@ export function botSharedWithAccount(
  *  requires read empty, as for a shared agent whose host hasn't answered yet. */
 export function botShareListedBots(
   bots: readonly Bot[],
-  scope: Pick<BotShareCallerScope, 'botId' | 'accountId'>,
+  scope: Pick<BotShareCallerScope, 'botId' | 'accountId' | 'viewsOwnerList'>,
   ownerName: string | null = null
 ): Bot[] {
   return bots
@@ -90,7 +90,8 @@ export function botShareListedBots(
       slack: null,
       linear: null,
       github: null,
-      chatSessionId: botHome(bot, { accountId: scope.accountId }),
+      // Their own Home; on their view of the owner's workspace, his.
+      chatSessionId: botHome(bot, scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }),
       shareViewer: { accountId: scope.accountId, ownerName, teammates: joinedTeammates(bot) }
     }))
 }

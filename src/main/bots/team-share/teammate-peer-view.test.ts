@@ -113,8 +113,9 @@ async function otherViews(
     expect(answer, `${method} ${JSON.stringify(answer)}`).toMatchObject({ ok: true })
     return answer.result
   }
+  // The agent's Home: the rig's workspace, or another when the rig's is a worker's.
   const K = personWorkspaceKey({
-    folderWorkspaceId: r.folderId,
+    folderWorkspaceId: r.runtime.bots.list()[0]!.folderWorkspaceId,
     botId: TEAMMATE.botId,
     accountId: viewed
   })
@@ -397,4 +398,122 @@ it('lands a teammate’s acts in the owner’s own workspace in his list, as the
   } finally {
     probe.close()
   }
+})
+
+it('acts in the owner’s Home on his view as his window does: his Home Chat, his read marks kept, picks and closes as anyone’s', async () => {
+  const r = await rig()
+  stubUserData()
+  startTerminalsOnTheHost(r)
+  r.profile.updateFolderWorkspace(r.folderId, {
+    externalConversations: [
+      {
+        source: 'slack',
+        externalId: 'C1:1',
+        sessionId: O,
+        agent: 'codex',
+        paneKey: O,
+        createdAt: 1,
+        seenAt: null
+      }
+    ]
+  })
+  const view = await otherViews(r, OWNER_VIEW_ACCOUNT)
+  // His Home Chat, not Other's.
+  const opened = z
+    .object({ sessionId: z.string() })
+    .parse(await view.ok('bots.chat.open', { botId: TEAMMATE.botId }))
+  expect(opened.sessionId).toBe(r.runtime.bots.list()[0]!.chatSessionId)
+  const own = z
+    .object({ sessionId: z.string() })
+    .parse(await r.call('other-desk', 'bots.chat.open', { botId: TEAMMATE.botId }))
+  expect(own.sessionId).not.toBe(opened.sessionId)
+
+  // Picking and closing in his list, typed as Other.
+  const terminal = Created.parse(
+    await view.ok('session.tabs.createTerminal', { worktree: view.worktree })
+  )
+  await view.ok('session.tabs.activate', {
+    worktree: view.worktree,
+    tabId: terminal.tab.parentTabId,
+    navigation: 'caller'
+  })
+  await view.ok('session.tabs.close', {
+    worktree: view.worktree,
+    tabId: terminal.tab.parentTabId,
+    reason: 'user'
+  })
+  await chatTabCommandsSettled()
+  expect((await r.list('owner-desk')).tabs.some((tab) => tab.id === terminal.tab.id)).toBe(false)
+  const device = peerViewDeviceOfSocket(view.device, r.runtime.bots.list())!
+  expect(view.server.pairedDeviceTypist(device)).toEqual({ id: OTHER.accountId, name: 'Other' })
+  // Reading his chat on his view leaves his read marks his.
+  await view.ok('agentSession.acknowledgeAttention', {
+    sessionId: O,
+    observedCursor: { epoch: 'epoch-1', sequence: 1 }
+  })
+  expect(r.profile.getFolderWorkspace(r.folderId)?.externalConversations?.[0]?.seenAt).toBeNull()
+})
+
+it('keeps a chat a teammate started in the owner’s list his after they are removed', async () => {
+  const r = await rig()
+  stubUserData()
+  const view = await otherViews(r, OWNER_VIEW_ACCOUNT)
+  const sessionId = randomUUID()
+  await view.ok(
+    'agentSession.create',
+    structuredAgentSessionCreateParams({
+      sessionId,
+      worktree: view.worktree,
+      agent: 'codex',
+      randomUuid: randomUUID
+    })
+  )
+  await chatTabCommandsSettled()
+  await r.runtime.bots.update(TEAMMATE.botId, (bot) => ({
+    shares: bot.shares!.filter(
+      (share) => share.kind !== 'account' || share.accountId !== OTHER.accountId
+    )
+  }))
+  expect(r.runtime.chatTabPerson(sessionId)).toBe('owner')
+})
+
+it('records a chat a teammate starts in a worker workspace from their view of the owner’s as theirs', async () => {
+  const r = await rig({ home: 'other' })
+  stubUserData()
+  const view = await otherViews(r, OWNER_VIEW_ACCOUNT)
+  const sessionId = randomUUID()
+  await view.ok(
+    'agentSession.create',
+    structuredAgentSessionCreateParams({
+      sessionId,
+      worktree: `id:${r.workspace}`,
+      agent: 'codex',
+      randomUuid: randomUUID
+    })
+  )
+  await chatTabCommandsSettled()
+  expect(r.runtime.getOrchestrationDb().getBotConversationActsFor(sessionId)).toMatchObject({
+    actsFor: [{ kind: 'person', userId: OTHER.accountId }]
+  })
+})
+
+it('reads the owner’s agent, chats and Home on his view, as a view of a teammate reads theirs', async () => {
+  const r = await rig()
+  stubUserData()
+  // His Home Chat is his chat O.
+  r.profile.saveBot({ ...r.runtime.bots.list()[0]!, chatSessionId: O })
+  const view = await otherViews(r, OWNER_VIEW_ACCOUNT)
+  const owners = O
+  const Listed = z.looseObject({
+    bots: z.array(z.looseObject({ id: z.string(), chatSessionId: z.string().nullable() }))
+  })
+  expect(Listed.parse(await view.ok('bots.list')).bots[0]?.chatSessionId).toBe(owners)
+  const Tree = z.object({
+    chats: z.array(z.looseObject({ chatId: z.string(), origin: z.string().optional() }))
+  })
+  const tree = Tree.parse(await view.ok('bots.chatTree', { botId: TEAMMATE.botId }))
+  const homes = tree.chats.filter((chat) => chat.origin === 'home').map((chat) => chat.chatId)
+  expect(homes).toEqual([owners])
+  // His tabs and read marks stay his.
+  expect(JSON.stringify(tree)).not.toMatch(/"unseen"|"tab"/)
 })

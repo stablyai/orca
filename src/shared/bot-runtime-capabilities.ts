@@ -110,6 +110,10 @@ export const BOTS_SHARE_WORKSPACES_CAPABILITY = 'bots.share-workspaces.v1' as co
 // as the owner's window does (`teammateView` on its device-key auth); an older host refuses that auth.
 export const BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY = 'bots.share-teammate-views.v1' as const
 
+// Host lets a workspace teammate's connection act in the owner's own workspace of the shared agent
+// (`teammateView` naming the owner); an older host refuses that view.
+export const BOTS_SHARE_OWNER_VIEW_CAPABILITY = 'bots.share-owner-view.v1' as const
+
 // Host lets a phone finish a sign-in in its own browser when nothing can show the page: Linear's and GitHub's
 // trip ends at "Open Orca" (bots.connect.start `returnTo`), and Google's address is pasted (google.finishSignIn).
 export const CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY =
@@ -148,6 +152,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY,
   BOTS_SHARE_WORKSPACES_CAPABILITY,
   BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY,
+  BOTS_SHARE_OWNER_VIEW_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY
 ] as const
