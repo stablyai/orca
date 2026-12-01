@@ -239,15 +239,14 @@ describe('binary UpdateViewport host invariants (STA-21144, STA-21145)', () => {
     for (let i = 0; i < 5; i += 1) {
       sendUpdateViewport({ viewportWidth: 800, viewportHeight: 600 })
     }
-    await new Promise((resolve) => setTimeout(resolve, 20))
-
+    // Each no-op is confirmed on the spot; a queued update would confirm only the latest, later.
+    expect(emitted.filter((event) => event.type === 'viewportUpdated').length).toBe(5)
     expect(
       commands.filter((cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride').length
     ).toBe(metricsBefore)
     expect(commands.filter((cmd) => cmd.method === 'Page.captureScreenshot').length).toBe(
       capturesBefore
     )
-    expect(emitted.filter((event) => event.type === 'viewportUpdated').length).toBe(5)
 
     leaveScreencastPage(page, 'sub-desktop', session)
     await session.done
@@ -328,7 +327,12 @@ describe('binary UpdateViewport host invariants (STA-21144, STA-21145)', () => {
         viewportHeight: 700
       })
     })
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    // The superseded 900x600 pass captures 1 lane, the trailing 1200x700 pass both (NOT 2 * 11 = 22).
+    await vi.waitFor(() => {
+      expect(
+        commands.filter((cmd) => cmd.method === 'Page.captureScreenshot').length - capturesBefore
+      ).toBe(3)
+    })
 
     // 1 in-flight (900x600) + 1 coalesced trailing (1200x700) = 2 metrics overrides, never 11.
     const metricsAdded =
@@ -339,11 +343,6 @@ describe('binary UpdateViewport host invariants (STA-21144, STA-21145)', () => {
       (cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride'
     )
     expect(lastMetrics?.params).toMatchObject({ width: 1200, height: 700 })
-
-    // 2 lanes * 2 coalesced reemulates = 4 captures max (NOT 2 * 11 = 22).
-    const capturesAdded =
-      commands.filter((cmd) => cmd.method === 'Page.captureScreenshot').length - capturesBefore
-    expect(capturesAdded).toBeLessThanOrEqual(4)
 
     leaveScreencastPage(page, 'sub-co-viewer', session)
     leaveScreencastPage(page, 'sub-desktop', session)
@@ -362,6 +361,8 @@ describe('binary UpdateViewport host invariants (STA-21144, STA-21145)', () => {
     })
 
     failMetrics = true
+    sendUpdateViewport({ viewportWidth: 1440, viewportHeight: 900 })
+    // A repeat while the first is still in flight must not be confirmed early.
     sendUpdateViewport({ viewportWidth: 1440, viewportHeight: 900 })
 
     await vi.waitFor(() => {

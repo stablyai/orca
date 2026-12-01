@@ -28,6 +28,7 @@ export function attachScreencastBinaryControl(args: {
   let viewportUpdateSeq = 0
   let budgetUpdateSeq = 0
   let viewportUpdateFailed = false
+  let viewportUpdatePending = false
   const emitViewportUpdated = (viewport: ActiveBrowserScreencastSubscriber['viewport']): void => {
     subscriber.emit?.({
       type: 'viewportUpdated',
@@ -94,10 +95,14 @@ export function attachScreencastBinaryControl(args: {
         if (!active.session) {
           viewportUpdateFailed = true
         } else if (!viewportChanged) {
-          emitViewportUpdated(nextViewport)
+          // A repeat of the in-flight viewport is confirmed (or failed) by that update, not early.
+          if (!viewportUpdatePending) {
+            emitViewportUpdated(nextViewport)
+          }
         } else {
           active.viewportOwnerSubscriptionId = subscriptionId
           viewportUpdateFailed = false
+          viewportUpdatePending = true
           const updateSeq = ++viewportUpdateSeq
           void active.session.updateViewport(nextViewport).then(
             () => {
@@ -108,6 +113,7 @@ export function attachScreencastBinaryControl(args: {
               ) {
                 return
               }
+              viewportUpdatePending = false
               emitViewportUpdated(nextViewport)
             },
             (error: unknown) => {
@@ -118,6 +124,7 @@ export function attachScreencastBinaryControl(args: {
               ) {
                 return
               }
+              viewportUpdatePending = false
               viewportUpdateFailed = true
               emitControlError(error, 'Failed to update browser viewport.')
             }
