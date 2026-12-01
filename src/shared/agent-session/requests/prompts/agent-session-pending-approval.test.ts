@@ -61,6 +61,16 @@ describe('agentPendingApproval', () => {
     expect(summary).toBe(`${'x'.repeat(200)} ${'y'.repeat(38)}…`)
   })
 
+  it('picks the earliest-recorded pending approval, keeping list order on a tie', () => {
+    expect(
+      agentPendingApproval([
+        approval('a1', 9, { detail: 'newer' }),
+        approval('a2', 3, { detail: 'older' }),
+        approval('a3', 3, { detail: 'same time, later' })
+      ])?.summary
+    ).toBe('older')
+  })
+
   it('skips questions and settled approvals, and is null when no approval waits', () => {
     const question: AgentJournalRenderItem = {
       itemId: 'q1',

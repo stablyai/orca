@@ -18,9 +18,13 @@ const SUMMARY_CHARS = 240
 export function agentPendingApproval(
   prompts: readonly AgentJournalRenderItem[] | undefined
 ): AgentPendingApproval | null {
-  const item = prompts?.find(
-    ({ body }) => body.kind === 'approval' && body.resolution.state === 'pending'
-  )
+  // Prompts arrive in sequence order; the oldest is the earliest recorded, ties keep that order.
+  const item = prompts
+    ?.filter(({ body }) => body.kind === 'approval' && body.resolution.state === 'pending')
+    .reduce<AgentJournalRenderItem | undefined>(
+      (oldest, next) => (oldest && oldest.observedAt <= next.observedAt ? oldest : next),
+      undefined
+    )
   if (!item || item.body.kind !== 'approval') {
     return null
   }
