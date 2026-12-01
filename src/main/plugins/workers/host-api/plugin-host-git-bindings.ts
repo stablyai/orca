@@ -4,10 +4,10 @@ import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-
 import { PLUGIN_GIT_SUBJECT_MAX_LENGTH } from '../../../../shared/plugins/workers/plugin-host-api-git'
 import { bind } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
-import { pluginHostRpc } from './plugin-host-runtime-call'
 import { callGitOnWorkspace, type PluginGitHostDeps } from './plugin-git-host-router'
-import type { PluginHostMethodContext } from './plugin-host-method-bind'
 import type { PairedWorktreeResolution } from '../../../runtime/mobile-desktop-relay/paired-worktree-lookup'
+import { pluginGitHostDeps } from './plugin-git-host-deps'
+import { PLUGIN_GIT_WRITE_HOST_HANDLERS } from './plugin-host-git-write-bindings'
 
 const api = PLUGIN_HOST_API
 
@@ -147,31 +147,9 @@ export type PluginGitHostRelay =
         ): Promise<unknown>
       }
 
-/** What one `git.*` call runs: this process's runtime RPC, plus the relay when one is bound. */
-function gitHostDeps(ctx: PluginHostMethodContext): PluginGitHostDeps {
-  const rpc = pluginHostRpc(ctx.services)
-  const relay = ctx.services.gitHostRelay ?? null
-  return {
-    callLocal: (method, params, signal) => rpc(method, params, signal ? { signal } : {}),
-    ...(relay
-      ? {
-          resolvePairedWorktreeId: (environmentId: string, instanceId: string) =>
-            relay.resolvePairedWorktreeId(environmentId, instanceId),
-          callRuntimeEnvironment: (
-            environmentId: string,
-            method: string,
-            params: unknown,
-            signal?: AbortSignal,
-            pairingRevision?: number
-          ) => relay.callRuntimeEnvironment(environmentId, method, params, signal, pairingRevision)
-        }
-      : {})
-  }
-}
-
 export const PLUGIN_GIT_HOST_HANDLERS = {
   'git.workspaceRepos': bind(api['git.workspaceRepos'], async ({ workspaceId }, ctx) => {
-    const answer = await callGitOnWorkspace<RuntimeScanAnswer>(gitHostDeps(ctx), {
+    const answer = await callGitOnWorkspace<RuntimeScanAnswer>(pluginGitHostDeps(ctx), {
       workspaceId,
       repo: '',
       method: 'worktree.scanGitRepos',
@@ -181,7 +159,7 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
     return { repos: answer.repos, revision: answer.revision }
   }),
   'git.history': bind(api['git.history'], async (params, ctx) => {
-    const answer = await callGitOnWorkspace<RuntimeHistoryAnswer>(gitHostDeps(ctx), {
+    const answer = await callGitOnWorkspace<RuntimeHistoryAnswer>(pluginGitHostDeps(ctx), {
       workspaceId: params.workspaceId,
       repo: params.repo,
       method: 'git.history',
@@ -199,7 +177,7 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
     return projectGitHistoryAnswer(answer)
   }),
   'git.refs': bind(api['git.refs'], async (params, ctx) => {
-    const answer = await callGitOnWorkspace<RuntimeRefsAnswer>(gitHostDeps(ctx), {
+    const answer = await callGitOnWorkspace<RuntimeRefsAnswer>(pluginGitHostDeps(ctx), {
       workspaceId: params.workspaceId,
       repo: params.repo,
       method: 'git.refs',
@@ -208,7 +186,7 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
     return projectGitRefsAnswer(answer)
   }),
   'git.remotes': bind(api['git.remotes'], async (params, ctx) => {
-    const answer = await callGitOnWorkspace<RuntimeRemotesAnswer>(gitHostDeps(ctx), {
+    const answer = await callGitOnWorkspace<RuntimeRemotesAnswer>(pluginGitHostDeps(ctx), {
       workspaceId: params.workspaceId,
       repo: params.repo,
       method: 'git.remotes',
@@ -220,7 +198,7 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
     }
   }),
   'git.status': bind(api['git.status'], async (params, ctx) => {
-    const answer = await callGitOnWorkspace<RuntimeStatusAnswer>(gitHostDeps(ctx), {
+    const answer = await callGitOnWorkspace<RuntimeStatusAnswer>(pluginGitHostDeps(ctx), {
       workspaceId: params.workspaceId,
       repo: params.repo,
       method: 'git.status',
@@ -229,7 +207,7 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
     return projectGitStatusAnswer(answer)
   }),
   'git.commitFiles': bind(api['git.commitFiles'], async (params, ctx) => {
-    const answer = await callGitOnWorkspace<RuntimeCompareAnswer>(gitHostDeps(ctx), {
+    const answer = await callGitOnWorkspace<RuntimeCompareAnswer>(pluginGitHostDeps(ctx), {
       workspaceId: params.workspaceId,
       repo: params.repo,
       method: 'git.commitCompare',
@@ -251,14 +229,14 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
     const path = requireDiffPath(params.path)
     const answer =
       params.target === 'WIP'
-        ? await callGitOnWorkspace<RuntimeDiffAnswer>(gitHostDeps(ctx), {
+        ? await callGitOnWorkspace<RuntimeDiffAnswer>(pluginGitHostDeps(ctx), {
             workspaceId: params.workspaceId,
             repo: params.repo,
             method: 'git.diff',
             params: { filePath: path, staged: params.staged === true, compareAgainstHead: true },
             ...(signal ? { signal } : {})
           })
-        : await callGitOnWorkspace<RuntimeDiffAnswer>(gitHostDeps(ctx), {
+        : await callGitOnWorkspace<RuntimeDiffAnswer>(pluginGitHostDeps(ctx), {
             workspaceId: params.workspaceId,
             repo: params.repo,
             method: 'git.commitDiff',
@@ -271,7 +249,9 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
       modifiedContent: answer.modifiedContent,
       path
     }
-  })
+  }),
+  // The writes sit in their own module: the same route, plus the refusal wording a person sees.
+  ...PLUGIN_GIT_WRITE_HOST_HANDLERS
 } satisfies Record<string, ReturnType<typeof bind>>
 
 /**
