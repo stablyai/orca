@@ -26323,7 +26323,8 @@
   },
   "browserTab": {
     "agentDriving": "智能体正在使用此页面",
-    "controlledByHost": "由 {{host}} 控制"
+    "controlledByHost": "由 {{host}} 控制",
+    "pendingPrompt": "页面正在等待响应"
   },
   "nativeChat": {
     "linkedMessageMissing": "找不到该消息",

@@ -8,8 +8,7 @@ export function observeFreebuffTerminalStatus(
   emulator: HeadlessEmulator,
   data: string,
   startupCommand: string | undefined,
-  launchAgent?: string | null,
-  preScannedOscTitle?: string | null
+  launchAgent?: string | null
 ) {
   let tracker = trackers.get(emulator)
   if (!tracker) {
@@ -19,18 +18,8 @@ export function observeFreebuffTerminalStatus(
     tracker = new FreebuffScreenStatusTracker(identified)
     trackers.set(emulator, tracker)
   }
-  return tracker.observe(
-    data,
-    () => ({
-      lines: emulator.getVisibleLines(),
-      alternate: emulator.isAlternateScreen
-    }),
-    {
-      ...(preScannedOscTitle !== undefined ? { preScannedOscTitle } : {}),
-      screenState: {
-        insideFrame: emulator.isSynchronizedOutput,
-        hasPartialEscapeTail: emulator.partialEscapeTailAnsi.length > 0
-      }
-    }
-  )
+  return tracker.observe(data, () => ({
+    lines: emulator.getVisibleLines(),
+    alternate: emulator.isAlternateScreen
+  }))
 }
