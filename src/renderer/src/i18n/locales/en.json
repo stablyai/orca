@@ -28300,7 +28300,7 @@
       "newBot": "New bot",
       "startFromScratch": "Start from scratch",
       "emptyCardTitle": "Your AI teammate",
-      "emptyTemplates": "Templates",
+      "emptySkip": "Skip",
       "expand": "Expand Bots",
       "collapse": "Collapse Bots",
       "summary": "{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",

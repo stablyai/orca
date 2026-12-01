@@ -28942,7 +28942,7 @@
       "newBot": "新規ボット",
       "startFromScratch": "最初から作成",
       "emptyCardTitle": "あなたの AI チームメイト",
-      "emptyTemplates": "テンプレート",
+      "emptySkip": "スキップ",
       "expand": "ボットを展開",
       "collapse": "ボットを折りたたむ",
       "summary": "{{action}}、ボット {{total}} 件、対応が必要 {{attention}} 件、未読 {{unread}} 件、作業中 {{working}} 件",

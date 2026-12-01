@@ -29040,7 +29040,7 @@
       "newBot": "Neuer Bot",
       "startFromScratch": "Ohne Vorlage starten",
       "emptyCardTitle": "Dein KI-Teammitglied",
-      "emptyTemplates": "Vorlagen",
+      "emptySkip": "Überspringen",
       "expand": "Bots ausklappen",
       "collapse": "Bots einklappen",
       "summary": "{{action}}, Bots insgesamt: {{total}}, Hilfe nötig: {{attention}}, ungelesen: {{unread}}, in Arbeit: {{working}}",
