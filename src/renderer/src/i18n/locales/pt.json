@@ -1710,7 +1710,8 @@
         "gitBlameKeywordBlame": "blame",
         "gitBlameKeywordAuthor": "autor",
         "gitBlameKeywordCommit": "commit",
-        "gitBlameToggleDescription": "Mostrar o autor e a idade da linha do cursor. Clique para abrir o commit."
+        "gitBlameToggleDescription": "Mostrar o autor e a idade da linha do cursor. Clique para abrir o commit.",
+        "antigravityToggleDescription": "Desativado por padrão. Não tem suporte oficial do Antigravity; ative a seu critério."
       },
       "menuBarIcon": {
         "description": "Mantém um atalho do Orca e um indicador de atividade na barra de menus do macOS.",
@@ -4842,7 +4843,8 @@
             "museUsageMenu": "Uso do Muse",
             "staleCodexSessions_many": "{{count}} sessões do Codex ainda estão na conta antiga.",
             "signedOutAccounts": "Desconectado",
-            "addAnotherAccount": "Adicionar outra conta…"
+            "addAnotherAccount": "Adicionar outra conta…",
+            "antigravityUsageMenu": "Uso do Antigravity"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Conectar uma conta",
@@ -5294,9 +5296,8 @@
             "showUsed": "Mostrar uso consumido"
           },
           "AntigravityUsageNoticeRow": {
-            "notShownCompact": "Não exibido",
-            "notShown": "Não exibido, conforme as orientações do Google",
-            "why": "Para seguir as orientações do Google, o Orca não lê a cota em tempo real do Antigravity. Você ainda verá um aviso quando ela acabar."
+            "aboutAria": "Sobre o uso do Antigravity",
+            "whyOptIn": "Desativado por padrão. O Antigravity continua funcionando normalmente no Orca com isso desativado."
           }
         }
       },
@@ -6066,7 +6067,11 @@
               "format": "formato",
               "template": "modelo",
               "placeholder": "marcador"
-            }
+            },
+            "ba1f9d39a6": "Uso do Antigravity",
+            "antigravityUsageDescription": "Mostrar uso do Antigravity na barra de status (desativado por padrão, opcional).",
+            "antigravityKeyword": "antigravity",
+            "51b0ccd6a2": "google"
           }
         },
         "repository": {
@@ -11568,7 +11573,7 @@
             "reset": "tempo até a redefinição, por exemplo, 3h 15m",
             "resetAt": "horário da redefinição, por exemplo, 20:50",
             "optional": "omitido quando um marcador dentro do grupo está vazio",
-            "namedUsagePools": "cotas de uso nomeadas, como as do plano do Cursor"
+            "namedUsagePools": "pools de uso nomeados, ex.: pools de plano do Antigravity e Cursor"
           }
         },
         "RepositoryRemoveProjectSection": {
@@ -26222,6 +26227,10 @@
         "freshRestarts_many": "{{count}} sessões iniciam novas conversas, porque o Orca não sabe em quais elas estavam.",
         "bodyFreshCount_many": "{{count}} delas iniciam novas conversas, porque o Orca não sabe em quais elas estavam.",
         "body_many": "{{count}} sessões do Antigravity ainda estão em execução em {{previous}}. Ao reiniciar, cada conversa continua em {{next}}. As sessões ocupadas interrompem o que estão fazendo e reiniciam agora."
+      },
+      "usageMeter": {
+        "title": "Mostrar uso do Antigravity",
+        "description": "Não tem suporte oficial do Antigravity. Ative a seu critério."
       }
     },
     "claude": {
@@ -32071,5 +32080,25 @@
     "itemNeedsYou": "Precisa de você",
     "accessContextExpires": "Solicitação de acesso · {{source}} · Expira em {{left}}",
     "toDo": "A fazer"
+  },
+  "antigravity": {
+    "usage": {
+      "toast": {
+        "enabledTitle": "Uso do Antigravity ativado",
+        "enabledDescription": "Desative quando quiser no menu de uso.",
+        "disabledTitle": "Uso do Antigravity desativado",
+        "disabledDescription": "O Antigravity continua funcionando normalmente no Orca."
+      },
+      "disclaimer": {
+        "title": "Mostrar uso do Antigravity?",
+        "body": "Consultar o uso do Antigravity por aplicativos externos não tem suporte oficial, por isso fica desativado por padrão. Ative apenas se estiver confortável com isso.",
+        "reassure": "O Antigravity continua funcionando normalmente no Orca com isso desativado.",
+        "cancel": "Cancelar",
+        "confirm": "Ativar"
+      },
+      "submenuNote": "Sem suporte oficial. Ativado a seu critério.",
+      "turnOff": "Desativar uso",
+      "turnOnAction": "Ativar…"
+    }
   }
 }

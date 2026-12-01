@@ -929,7 +929,8 @@
         "gitBlameKeywordBlame": "blame",
         "gitBlameKeywordAuthor": "author",
         "gitBlameKeywordCommit": "commit",
-        "gitBlameToggleDescription": "Show the author and age of the cursor line. Click it to open the commit."
+        "gitBlameToggleDescription": "Show the author and age of the cursor line. Click it to open the commit.",
+        "antigravityToggleDescription": "Off by default. Not officially supported by Antigravity; turn on at your own discretion."
       },
       "menuBarIcon": {
         "description": "Keep an Orca shortcut and activity indicator in the macOS menu bar.",
@@ -6229,7 +6230,8 @@
             "staleCodexSessions_one": "{{count}} Codex session is still on the old account.",
             "staleCodexSessions_other": "{{count}} Codex sessions are still on the old account.",
             "windowWeeks": "{{value0}}wk",
-            "museUsageMenu": "Muse Usage"
+            "museUsageMenu": "Muse Usage",
+            "antigravityUsageMenu": "Antigravity Usage"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -6665,9 +6667,8 @@
             "showUsed": "Show used usage"
           },
           "AntigravityUsageNoticeRow": {
-            "notShownCompact": "Not shown",
-            "notShown": "Not shown, per Google's guidance",
-            "why": "To follow Google's guidance, Orca doesn't read Antigravity's live quota. You'll still see a notice when you run out."
+            "aboutAria": "About Antigravity usage",
+            "whyOptIn": "Off by default. Antigravity still works normally in Orca with this off."
           }
         }
       },
@@ -11601,7 +11602,11 @@
             "c29089716e": "Kimi usage",
             "96e32c1118": "MiniMax usage",
             "e8d2710689": "Muse usage",
-            "aff6e6afdf": "IDE font"
+            "aff6e6afdf": "IDE font",
+            "ba1f9d39a6": "Antigravity usage",
+            "antigravityUsageDescription": "Show Antigravity usage in the status bar (off by default, optional).",
+            "antigravityKeyword": "antigravity",
+            "51b0ccd6a2": "google"
           }
         },
         "auto": {
@@ -15370,7 +15375,7 @@
             "reset": "time until reset, e.g. 3h 15m",
             "resetAt": "reset clock time, e.g. 20:50",
             "optional": "dropped when a placeholder inside is empty",
-            "namedUsagePools": "named usage pools, e.g. Cursor plan pools"
+            "namedUsagePools": "named usage pools, e.g. Antigravity and Cursor plan pools"
           }
         },
         "RepositoryRemoveProjectSection": {
@@ -25975,6 +25980,10 @@
         "unsavedLogin": "agy's earlier login",
         "freshRestarts_one": "{{count}} starts a new conversation, because Orca doesn't know which one it was in.",
         "freshRestarts_other": "{{count}} start new conversations, because Orca doesn't know which ones they were in."
+      },
+      "usageMeter": {
+        "title": "Show Antigravity usage",
+        "description": "Not officially supported by Antigravity. Turn on at your own discretion."
       }
     },
     "claude": {
@@ -31841,6 +31850,26 @@
       "needAttention_other": "{{count}} need attention",
       "busy": "Busy",
       "busyOn": "Busy: {{names}}"
+    }
+  },
+  "antigravity": {
+    "usage": {
+      "toast": {
+        "enabledTitle": "Antigravity usage enabled",
+        "enabledDescription": "Turn off anytime from the usage menu.",
+        "disabledTitle": "Antigravity usage turned off",
+        "disabledDescription": "Antigravity still works normally in Orca."
+      },
+      "disclaimer": {
+        "title": "Show Antigravity usage?",
+        "body": "Checking Antigravity usage from outside apps isn't officially supported, so this is off by default. Turn it on only if you're comfortable with that.",
+        "reassure": "Antigravity still works normally in Orca with this off.",
+        "cancel": "Cancel",
+        "confirm": "Turn on"
+      },
+      "submenuNote": "Not officially supported. Enabled at your discretion.",
+      "turnOff": "Turn off usage",
+      "turnOnAction": "Turn on…"
     }
   }
 }
