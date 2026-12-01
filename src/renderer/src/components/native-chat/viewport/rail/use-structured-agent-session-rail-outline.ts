@@ -97,7 +97,9 @@ export function useStructuredAgentSessionRailOutline({
         (result) => {
           if (!cancelled && result) {
             const resultKey = `${hostKey}:${sessionId}:${result.cursor.epoch}`
-            rememberRailOutline(resultKey, result)
+            if (result.humanMessagesOnly === true) {
+              rememberRailOutline(resultKey, result)
+            }
             if (resultKey === requestKey) {
               setStored({ key: resultKey, outline: result })
               setRevalidatedKey(resultKey)
