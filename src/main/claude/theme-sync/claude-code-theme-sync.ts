@@ -71,11 +71,11 @@ function isReplaceableTheme(theme: unknown): boolean {
 function withSettingsWriteLock<T>(
   configDir: string,
   userDataPath: string,
-  edit: () => Promise<T>
+  edit: (assertHeld: () => Promise<void>) => Promise<T>
 ): Promise<T> {
   return isClaudeProfileHome(userDataPath, configDir)
     ? withClaudeProfileSettingsLock(configDir, edit)
-    : edit()
+    : edit(async () => {})
 }
 
 async function applyToConfigDir(
@@ -123,7 +123,7 @@ async function applyToConfigDir(
       return
     }
     // Taken before the record is saved, so a lock that cannot be had leaves no record behind.
-    await withSettingsWriteLock(configDir, owner, async () => {
+    await withSettingsWriteLock(configDir, owner, async (assertHeld) => {
       // Under the lock, so another Orca's restore cannot leave its look in the file Orca now selects.
       replaced.push(...(await writeThemeFile(configDir, theme)))
       // The record lands first: a crash between the two writes must still leave a way back.
@@ -132,6 +132,7 @@ async function applyToConfigDir(
         previousTheme: typeof settings.theme === 'string' ? settings.theme : null
       })
       // Reread after the last await: Claude Code or the hook installer may have saved meanwhile.
+      await assertHeld()
       const current = readHooksJson(settingsPath)
       if (!current || current.theme !== settings.theme) {
         await save(undefined)
@@ -203,9 +204,15 @@ async function restoreConfigDir(
     if (!entry || entry.owner !== recorded.owner) {
       return { restored: true, replaced: [] }
     }
-    const reverted = await withSettingsWriteLock(configDir, recorded.owner, async () =>
-      revertSettings(settingsPath, entry, dirState)
-    )
+    // A removed account folder has no settings.json to revert, and no room for the lock.
+    const revert = async (assertHeld: () => Promise<void>) => {
+      await assertHeld()
+      return revertSettings(settingsPath, entry, dirState)
+    }
+    const reverted =
+      dirState === 'present'
+        ? await withSettingsWriteLock(configDir, recorded.owner, revert)
+        : await revert(async () => {})
     if (!reverted.restored) {
       return { restored: false, replaced: [] }
     }

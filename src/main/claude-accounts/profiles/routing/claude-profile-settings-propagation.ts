@@ -1,12 +1,13 @@
 import { watch, type FSWatcher } from 'node:fs'
-import { access, lstat, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { access, stat } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import {
   claudeProfileMarkerPath,
   describeClaudeProfile,
-  resolveClaudeDefaultHome
+  resolveClaudeDefaultHome,
+  type ClaudeProfileDescriptor
 } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import type {
@@ -27,7 +28,7 @@ export class ClaudeProfileSettingsPropagation {
   private again = false
   /** The System default settings.json every account folder last synced from. */
   private syncedStamp: string | null = null
-  /** Counts finished account setups, so a pass that overlapped one does not record its stamp. */
+  /** Counts first setups, so a pass that overlapped one does not record its stamp. */
   private setups = 0
 
   constructor(
@@ -47,13 +48,24 @@ export class ClaudeProfileSettingsPropagation {
   async runJob(job: ClaudeProfileJobRequest): Promise<ClaudeProfileSetupReport> {
     await this.ready
     this.watchDefaultHome()
+    // Full syncs skip folders setup has not finished, so only a first setup can miss a save.
+    const first =
+      job.kind === 'setup' &&
+      (await access(claudeProfileMarkerPath(job.profile)).then(
+        () => false,
+        () => true
+      ))
     const report = await this.args.runSetup({ ...job, ...(await this.jobBase()) })
-    if (job.kind === 'setup') {
-      // A save between setup's copy and its marker was skipped by the last full sync.
+    if (first) {
       this.setups++
       this.syncedStamp = null
     }
     return report
+  }
+
+  /** Resolves once no settings pass is writing, so an account folder can be removed. */
+  async idle(): Promise<void> {
+    await this.running?.catch(() => {})
   }
 
   private defaultHome(): string {
@@ -79,32 +91,35 @@ export class ClaudeProfileSettingsPropagation {
     )
   }
 
-  /** Folders setup finished; it syncs the rest itself. */
-  private async preparedHomes(): Promise<string[]> {
-    const homes = await Promise.all(
+  /** Accounts whose folder setup finished; it syncs the rest itself. */
+  private async preparedProfiles(): Promise<ClaudeProfileDescriptor[]> {
+    const profiles = await Promise.all(
       this.args.getSettings().claudeManagedAccounts.map(async (account) => {
         try {
           const profile = describeClaudeProfile(this.args.dataRoot, account.id, {
             executionHostId: 'local',
             runtime: 'host'
           })
-          const info = await lstat(profile.home)
           await access(claudeProfileMarkerPath(profile))
-          return info.isDirectory() ? profile.home : null
+          return profile
         } catch {
           return null
         }
       })
     )
-    return homes.filter((home) => home !== null)
+    return profiles.filter((profile) => profile !== null)
   }
 
   private async syncOnce(): Promise<void> {
     const setups = this.setups
     const stamp = await this.baseStamp()
-    const profileHomes = await this.preparedHomes()
-    if (profileHomes.length > 0) {
-      const report = await this.runJob({ kind: 'settings', profileHomes })
+    const profiles = await this.preparedProfiles()
+    if (profiles.length > 0) {
+      const report = await this.runJob({
+        kind: 'settings',
+        dataRoot: this.args.dataRoot,
+        profiles
+      })
       if (report.warnings.length > 0) {
         console.warn('[claude-profile] Account settings sync was incomplete:', report)
         return
@@ -154,23 +169,48 @@ export class ClaudeProfileSettingsPropagation {
     if (this.watcher) {
       return
     }
+    const home = this.defaultHome()
     try {
-      const watcher = watch(this.defaultHome(), { persistent: false }, (_event, name) => {
-        if (name && name !== 'settings.json') {
-          return
-        }
-        clearTimeout(this.settle)
-        this.settle = setTimeout(() => this.syncAllInBackground(), SETTLE_MS)
-        this.settle.unref?.()
-      })
-      watcher.on('error', () => {
-        watcher.close()
-        this.watcher = null
-      })
-      this.watcher = watcher
+      this.watcher = this.watchFolder(home, (name) => name === 'settings.json')
     } catch {
-      // No folder yet; launches check again.
+      // No folder yet: watch its parent until it appears; launches check again regardless.
+      try {
+        this.watcher = this.watchFolder(
+          dirname(home),
+          (name) => name === basename(home),
+          () => {
+            this.watcher?.close()
+            this.watcher = null
+            this.watchDefaultHome()
+          }
+        )
+      } catch {
+        // Neither exists; the next account job or launch tries again.
+      }
     }
+  }
+
+  private watchFolder(
+    folder: string,
+    matches: (name: string) => boolean,
+    onMatch?: () => void
+  ): FSWatcher {
+    const watcher = watch(folder, { persistent: false }, (_event, name) => {
+      if (name && !matches(name)) {
+        return
+      }
+      onMatch?.()
+      clearTimeout(this.settle)
+      this.settle = setTimeout(() => this.syncAllInBackground(), SETTLE_MS)
+      this.settle.unref?.()
+    })
+    watcher.on('error', () => {
+      watcher.close()
+      if (this.watcher === watcher) {
+        this.watcher = null
+      }
+    })
+    return watcher
   }
 
   /** Sync now, for edits made while Orca was closed, and on each later edit. */

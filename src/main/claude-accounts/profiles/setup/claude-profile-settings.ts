@@ -39,6 +39,20 @@ function digestValue(value: unknown): string {
   return digest(canonicalJson(value))
 }
 
+// Own data properties only, so a `__proto__` key in settings.json never reaches a prototype.
+function setOwn(settings: SettingsObject, key: string, value: unknown): void {
+  Object.defineProperty(settings, key, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true
+  })
+}
+
+function ownAt(settings: SettingsObject, key: string): unknown {
+  return Object.hasOwn(settings, key) ? settings[key] : undefined
+}
+
 function pathKey(path: SettingsPath): string {
   return JSON.stringify(path)
 }
@@ -67,19 +81,25 @@ function readAt(settings: SettingsObject, path: SettingsPath): unknown {
 function writeAt(settings: SettingsObject, path: SettingsPath, value: unknown): void {
   let cursor = settings
   for (const key of path.slice(0, -1)) {
-    const next = cursor[key]
-    cursor = isSettingsObject(next) ? next : (cursor[key] = {})
+    const next = ownAt(cursor, key)
+    if (isSettingsObject(next)) {
+      cursor = next
+    } else {
+      const created: SettingsObject = {}
+      setOwn(cursor, key, created)
+      cursor = created
+    }
   }
   const last = path.at(-1)!
   // An empty object in ~/.claude adds nothing to keys the account already has there.
   if (
     isSettingsObject(value) &&
     Object.keys(value).length === 0 &&
-    isSettingsObject(cursor[last])
+    isSettingsObject(ownAt(cursor, last))
   ) {
     return
   }
-  cursor[last] = value
+  setOwn(cursor, last, value)
 }
 
 function deleteAt(settings: SettingsObject, path: SettingsPath, defaults: SettingsObject): void {
@@ -90,7 +110,7 @@ function deleteAt(settings: SettingsObject, path: SettingsPath, defaults: Settin
       return
     }
     parents.push(cursor)
-    cursor = cursor[key]
+    cursor = ownAt(cursor, key)
   }
   if (!isSettingsObject(cursor)) {
     return
@@ -100,7 +120,7 @@ function deleteAt(settings: SettingsObject, path: SettingsPath, defaults: Settin
   for (let depth = path.length - 1; depth > 0; depth--) {
     const owner = parents[depth - 1]
     const key = path[depth - 1]
-    const child = owner[key]
+    const child = ownAt(owner, key)
     if (
       !isSettingsObject(child) ||
       Object.keys(child).length > 0 ||
@@ -143,11 +163,9 @@ function mergeRuleList(
   return merged
 }
 
-type SettingsSyncRecord = {
-  version: typeof RECORD_VERSION
-  leaves: Record<string, string>
-  lists: Record<string, string[]>
-}
+// The nested record sits beside the top-level digests every earlier build reads, so a downgraded
+// build still merges by top-level key instead of letting ~/.claude win the whole file.
+const NESTED_RECORD_KEY = '#nested'
 
 /** What ~/.claude held at the last sync. */
 type LastSync = {
@@ -156,9 +174,15 @@ type LastSync = {
   ruleEntries: (path: SettingsPath) => ReadonlySet<string> | null
 }
 
-function createSettingsSyncRecord(defaults: SettingsObject): SettingsSyncRecord {
+function topLevelDigests(defaults: SettingsObject): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(defaults).map(([key, entry]) => [key, digest(JSON.stringify(entry))])
+  )
+}
+
+function createSettingsSyncRecord(defaults: SettingsObject): SettingsObject {
   const leaves = settingsLeaves(defaults)
-  return {
+  const nested = {
     version: RECORD_VERSION,
     leaves: Object.fromEntries(
       leaves.map(({ path, value }) => [pathKey(path), digestValue(value)])
@@ -169,42 +193,60 @@ function createSettingsSyncRecord(defaults: SettingsObject): SettingsSyncRecord 
       )
     )
   }
+  const record = topLevelDigests(defaults)
+  setOwn(record, NESTED_RECORD_KEY, nested)
+  return record
 }
 
-function readLastSync(record: SettingsObject, defaults: SettingsObject): LastSync {
+function readNestedSync(record: SettingsObject, defaults: SettingsObject): LastSync | null {
+  const nested = ownAt(record, NESTED_RECORD_KEY)
   if (
-    record.version === RECORD_VERSION &&
-    isSettingsObject(record.leaves) &&
-    isSettingsObject(record.lists)
+    !isSettingsObject(nested) ||
+    nested.version !== RECORD_VERSION ||
+    !isSettingsObject(nested.leaves) ||
+    !isSettingsObject(nested.lists)
   ) {
-    const leaves = record.leaves
-    const lists = record.lists
-    const present = new Set(settingsLeaves(defaults).map(({ path }) => pathKey(path)))
-    return {
-      unchanged: (path, value) => leaves[pathKey(path)] === digestValue(value),
-      // A recorded empty object that gained keys is still there, so not removed.
-      removedPaths: Object.keys(leaves)
-        .filter((key) => !present.has(key))
-        .flatMap((key) => {
-          const path: unknown = JSON.parse(key)
-          const parts = Array.isArray(path) ? path.map(String) : []
-          return parts.length > 0 && readAt(defaults, parts) === undefined ? [parts] : []
-        }),
-      ruleEntries: (path) => {
-        const entries = lists[pathKey(path)]
-        return Array.isArray(entries) ? new Set(entries.map(String)) : null
-      }
+    return null
+  }
+  const leaves = nested.leaves
+  const lists = nested.lists
+  const present = new Set(settingsLeaves(defaults).map(({ path }) => pathKey(path)))
+  return {
+    unchanged: (path, value) => ownAt(leaves, pathKey(path)) === digestValue(value),
+    // A recorded empty object that gained keys is still there, so not removed.
+    removedPaths: Object.keys(leaves)
+      .filter((key) => !present.has(key))
+      .flatMap((key) => {
+        const path: unknown = JSON.parse(key)
+        const parts = Array.isArray(path) ? path.map(String) : []
+        return parts.length > 0 && readAt(defaults, parts) === undefined ? [parts] : []
+      }),
+    ruleEntries: (path) => {
+      const entries = ownAt(lists, pathKey(path))
+      return Array.isArray(entries) ? new Set(entries.map(String)) : null
     }
   }
-  // Records before nested merging hold one digest of JSON.stringify per top-level key.
-  return {
-    unchanged: (path) =>
-      record[path[0]] === digest(JSON.stringify(defaults[path[0]]) ?? 'undefined'),
-    removedPaths: Object.keys(record)
-      .filter((key) => !Object.hasOwn(defaults, key))
-      .map((key) => [key]),
-    ruleEntries: () => null
+}
+
+/** A record with only top-level digests: each changed top-level key is replaced whole, as before. */
+function mergeTopLevel(
+  defaults: SettingsObject,
+  current: SettingsObject,
+  record: SettingsObject
+): SettingsObject {
+  const digests = topLevelDigests(defaults)
+  const settings = structuredClone(current)
+  for (const key of new Set([...Object.keys(digests), ...Object.keys(record)])) {
+    if (key === NESTED_RECORD_KEY || ownAt(record, key) === ownAt(digests, key)) {
+      continue
+    }
+    if (Object.hasOwn(defaults, key)) {
+      setOwn(settings, key, defaults[key])
+    } else {
+      delete settings[key]
+    }
   }
+  return settings
 }
 
 /** Three-way merge per nested key: ~/.claude edits win, everything else keeps the account's copy. */
@@ -213,7 +255,12 @@ export function mergeClaudeProfileSettings(
   current: SettingsObject,
   record: SettingsObject
 ): SettingsObject {
-  const last = readLastSync(record, defaults)
+  const last = readNestedSync(record, defaults)
+  if (!last) {
+    const settings = mergeTopLevel(defaults, current, record)
+    applySettingsPolicy(defaults, settings, () => null)
+    return settings
+  }
   const settings = structuredClone(current)
   for (const path of last.removedPaths) {
     if (isRuleList(path)) {
@@ -226,13 +273,28 @@ export function mergeClaudeProfileSettings(
     deleteAt(settings, path, defaults)
   }
   for (const { path, value } of settingsLeaves(defaults)) {
-    if (isRuleList(path) && Array.isArray(value)) {
-      writeAt(settings, path, mergeRuleList(value, readAt(settings, path), last.ruleEntries(path)))
-    } else if (isPolicySetting(path) || !last.unchanged(path, value)) {
+    const policy = isPolicySetting(path) || (isRuleList(path) && Array.isArray(value))
+    if (!policy && !last.unchanged(path, value)) {
       writeAt(settings, path, value)
     }
   }
+  applySettingsPolicy(defaults, settings, last.ruleEntries)
   return settings
+}
+
+/** Policy keys take the ~/.claude value; rule lists keep every ~/.claude entry. */
+function applySettingsPolicy(
+  defaults: SettingsObject,
+  settings: SettingsObject,
+  ruleEntries: LastSync['ruleEntries']
+): void {
+  for (const { path, value } of settingsLeaves(defaults)) {
+    if (isRuleList(path) && Array.isArray(value)) {
+      writeAt(settings, path, mergeRuleList(value, readAt(settings, path), ruleEntries(path)))
+    } else if (isPolicySetting(path)) {
+      writeAt(settings, path, value)
+    }
+  }
 }
 
 /**

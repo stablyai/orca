@@ -219,7 +219,7 @@ export class ClaudeProfileRouter {
 
   /** Wait for setup before deleting so it cannot recreate the folder. */
   async removeAccount(accountId: string): Promise<void> {
-    await this.setups.get(accountId)?.catch(() => {})
+    await Promise.all([this.setups.get(accountId)?.catch(() => {}), this.settings.idle()])
     await removeClaudeAccountFolder(this.args.dataRoot, accountId)
   }
 

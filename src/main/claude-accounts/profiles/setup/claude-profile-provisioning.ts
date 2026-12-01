@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { readFile, readdir, rm } from 'node:fs/promises'
+import { constants, existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFile, readFile, readdir, rename, rm, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import {
@@ -117,33 +117,59 @@ export function isClaudeSettingsBackup(name: string): boolean {
   )
 }
 
-export function isSharedEntry(name: string): boolean {
+// What setups before backups were excluded copied in, so the only copies cleanup may remove.
+function isSharedName(name: string): boolean {
   // Match Claude seeding exclusions for hidden state, daemon files, and per-folder memory.
   return (
     !UNSHARED_ENTRIES.has(name) &&
-    !isClaudeSettingsBackup(name) &&
     !name.startsWith('.') &&
     !name.startsWith('daemon') &&
     !name.startsWith('agent-memory')
   )
 }
 
+export function isSharedEntry(name: string): boolean {
+  return isSharedName(name) && !isClaudeSettingsBackup(name)
+}
+
 /** Remove backups earlier setups copied in; only exact copies, so nothing Claude wrote is lost. */
-async function removeCopiedBackups(defaultHome: string, profileHome: string): Promise<void> {
+async function removeCopiedBackups(
+  defaultHome: string,
+  profileHome: string,
+  assertHeld: () => Promise<void>
+): Promise<void> {
   for (const entry of await readdir(profileHome, { withFileTypes: true })) {
-    if (!entry.isFile() || !isClaudeSettingsBackup(entry.name)) {
+    if (!entry.isFile() || !isClaudeSettingsBackup(entry.name) || !isSharedName(entry.name)) {
       continue
     }
+    const source = join(defaultHome, entry.name)
     const target = join(profileHome, entry.name)
-    try {
-      if ((await readFile(target)).equals(await readFile(join(defaultHome, entry.name)))) {
-        await rm(target, { force: true })
-      }
-    } catch (error) {
-      if (!isDefinitiveAbsence(error)) {
-        throw error
-      }
+    const [sourceInfo, targetInfo] = await Promise.all([
+      stat(source).catch(() => null),
+      stat(target).catch(() => null)
+    ])
+    if (!sourceInfo?.isFile() || targetInfo?.size !== sourceInfo.size) {
+      continue
     }
+    // Compare the file actually set aside, so a save that lands meanwhile is never the one removed.
+    const aside = `${target}.orca-removing-${randomUUID()}`
+    await assertHeld()
+    try {
+      await rename(target, aside)
+    } catch (error) {
+      if (isDefinitiveAbsence(error)) {
+        continue
+      }
+      throw error
+    }
+    const copied = await readFile(aside)
+      .then(async (bytes) => bytes.equals(await readFile(source)))
+      .catch(() => false)
+    if (!copied) {
+      // Put it back unless something saved a newer file there; then the set-aside copy stays.
+      await copyFile(aside, target, constants.COPYFILE_EXCL)
+    }
+    await rm(aside, { force: true })
   }
 }
 
@@ -235,15 +261,16 @@ export async function provisionClaudeProfile(args: {
     })
   }
   // Under the lock: Orca's JSON writer rotates settings.json.bak while it saves.
-  await withClaudeProfileSettingsLock(args.profileHome, () =>
-    removeCopiedBackups(defaultHome, args.profileHome)
+  await withClaudeProfileSettingsLock(args.profileHome, (assertHeld) =>
+    removeCopiedBackups(defaultHome, args.profileHome, assertHeld)
   ).catch((error: unknown) => {
     warnClaudeProfile(report, 'profile', error)
   })
   await runClaudeProfileSurface(report, 'settings.json', () =>
-    withClaudeProfileSettingsLock(args.profileHome, async () =>
-      syncClaudeProfileSettings(...claudeProfileSettingsPaths(args.profileHome, defaultHome))
-    )
+    withClaudeProfileSettingsLock(args.profileHome, async (assertHeld) => {
+      await assertHeld()
+      return syncClaudeProfileSettings(...claudeProfileSettingsPaths(args.profileHome, defaultHome))
+    })
   )
   const statePath = (configDir: string | undefined): string =>
     resolveClaudeGlobalConfigFile({

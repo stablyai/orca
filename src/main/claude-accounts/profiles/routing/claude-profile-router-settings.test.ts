@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -25,7 +33,7 @@ const account = (id: string): ClaudeManagedAccount => ({
   lastAuthenticatedAt: 0
 })
 
-function setUp(activeId: string | null) {
+function setUp(activeId: string | null, setupFinishes = false) {
   const settings: ClaudeProfileRouterSettings = {
     claudeManagedAccounts: [account('a'), account('b')],
     activeClaudeManagedAccountId: activeId,
@@ -38,23 +46,35 @@ function setUp(activeId: string | null) {
   const homes = ['a', 'b'].map((id) => {
     const profile = describeClaudeProfile(root, id, { executionHostId: 'local', runtime: 'host' })
     mkdirSync(profile.home, { recursive: true })
-    writeFileSync(claudeProfileMarkerPath(profile), '{}')
+    writeFileSync(
+      claudeProfileMarkerPath(profile),
+      JSON.stringify({ version: 1, accountId: id, runtime: 'host' })
+    )
     return profile.home
   })
+  const jobs: string[] = []
   const router = new ClaudeProfileRouter({
     getSettings: () => settings,
     dataRoot: root,
     userHome,
     env: {},
-    // Settings jobs run in-process; account setup never finishes inside the launch wait.
-    runSetup: (job) => (job.kind === 'settings' ? runClaudeProfileJob(job) : new Promise(() => {})),
-    refreshWaitMs: 1
+    // Settings jobs run in-process; account setup is a stand-in.
+    runSetup: (job) => {
+      jobs.push(job.kind)
+      if (job.kind === 'settings') {
+        return runClaudeProfileJob(job)
+      }
+      return setupFinishes
+        ? Promise.resolve({ outcome: 'prepared', surfaces: {}, warnings: [] })
+        : new Promise(() => {})
+    },
+    refreshWaitMs: setupFinishes ? 5_000 : 1
   })
   const editBase = (value: unknown) =>
     writeFileSync(join(userHome, '.claude', 'settings.json'), JSON.stringify(value))
   const profileSettings = (home: string): unknown =>
     JSON.parse(readFileSync(join(home, 'settings.json'), 'utf8'))
-  return { router, homes, editBase, profileSettings }
+  return { router, homes, editBase, profileSettings, jobs }
 }
 
 it('syncs every account folder while System default is selected', async () => {
@@ -69,4 +89,28 @@ it('launches with current settings even when the account refresh outlasts the wa
   editBase({ permissions: { deny: ['Artifact'] } })
   await router.prepareLaunch()
   expect(profileSettings(homes[0])).toEqual({ permissions: { deny: ['Artifact'] } })
+})
+
+it('runs no settings pass for launches while ~/.claude is unchanged', async () => {
+  const { router, editBase, jobs } = setUp('a', true)
+  editBase({ model: 'opus' })
+  await router.settings.syncAll()
+  jobs.length = 0
+  for (let launch = 0; launch < 3; launch++) {
+    await router.prepareLaunch()
+  }
+  expect(jobs).toEqual(['setup', 'setup', 'setup'])
+})
+
+it('never writes through an account folder that was swapped for a link', async () => {
+  const { router, editBase } = setUp(null)
+  const outside = join(root, 'outside')
+  renameSync(join(root, 'claude-profiles', 'a'), outside)
+  symlinkSync(outside, join(root, 'claude-profiles', 'a'), 'junction')
+  writeFileSync(join(outside, 'home', 'settings.json'), '{"keep":true}')
+  editBase({ model: 'sonnet' })
+  await router.settings.syncAll()
+  expect(JSON.parse(readFileSync(join(outside, 'home', 'settings.json'), 'utf8'))).toEqual({
+    keep: true
+  })
 })

@@ -66,9 +66,10 @@ export async function provisionClaudeAccountProfile(args: {
     }
   }
   await runClaudeProfileSurface(report, 'hooks', () =>
-    withClaudeProfileSettingsLock(home, async () =>
-      installClaudeProfileHooks(home, args.installHooks)
-    )
+    withClaudeProfileSettingsLock(home, async (assertHeld) => {
+      await assertHeld()
+      return installClaudeProfileHooks(home, args.installHooks)
+    })
   )
   // Mark last so interrupted setup is retried before the next launch.
   markSetUp()

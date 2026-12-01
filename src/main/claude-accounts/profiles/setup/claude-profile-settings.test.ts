@@ -87,21 +87,32 @@ describe('syncClaudeProfileSettings', () => {
     expect(read(profile)).toEqual({ enableArtifact: false, permissions: { deny: ['Own'] } })
   })
 
-  it('reads records from before nested merging without losing the account’s /model', () => {
-    const settings = { model: 'opus', env: { A: '1' } }
-    write(base, settings)
-    write(
-      record,
+  it('reads records from before nested merging and writes one earlier builds still read', () => {
+    const topLevel = (settings: Record<string, unknown>) =>
       Object.fromEntries(
         Object.entries(settings).map(([key, value]) => [
           key,
           createHash('sha256').update(JSON.stringify(value)).digest('hex')
         ])
       )
-    )
-    write(profile, { model: 'haiku', env: { A: '1' } })
+    const settings = { model: 'opus', env: { A: '1', URL: 'old' } }
+    write(base, settings)
+    write(record, topLevel(settings))
+    write(profile, { model: 'haiku', env: { A: '1', URL: 'old' } })
     write(base, { model: 'opus', env: { A: '1', B: '2' } })
     sync()
+    // A changed group is replaced whole, as before, so the deleted URL goes too.
     expect(read(profile)).toEqual({ model: 'haiku', env: { A: '1', B: '2' } })
+    expect(read(record)).toMatchObject(topLevel({ model: 'opus', env: { A: '1', B: '2' } }))
+  })
+
+  it('never writes a __proto__ key through to a prototype', () => {
+    write(base, {})
+    sync()
+    write(profile, {})
+    writeFileSync(base, '{"__proto__":{"polluted":"yes"}}')
+    sync()
+    const probe: Record<string, unknown> = {}
+    expect(probe.polluted).toBeUndefined()
   })
 })

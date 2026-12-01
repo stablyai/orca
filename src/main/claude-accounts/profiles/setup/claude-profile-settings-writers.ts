@@ -1,16 +1,30 @@
-import { dirname, join, relative, sep } from 'node:path'
+import { stat } from 'node:fs/promises'
+import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { lock } from 'proper-lockfile'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import type { ClaudeProfileSurfaceOutcome } from '../claude-profile-report'
+import {
+  ClaudeProfileSurfaceError,
+  type ClaudeProfileSurfaceOutcome
+} from '../claude-profile-report'
 
 // A live holder refreshes the lock; one this old was left by a thread that died.
 const STALE_MS = 10_000
-const LOCK_RETRIES = { retries: 40, factor: 1.2, minTimeout: 25, maxTimeout: 250 }
+// About 13s of retries, so a lock a killed worker left behind goes stale before the wait ends.
+const LOCK_RETRIES = { retries: 60, factor: 1.2, minTimeout: 25, maxTimeout: 250 }
+// A holder whose last refresh is this old may already have been replaced.
+const HELD_MARGIN_MS = 2_000
 
 /** True for `<dataRoot>/claude-profiles/<id>/home`, an account folder Orca manages. */
 export function isClaudeProfileHome(dataRoot: string, dir: string): boolean {
-  const parts = relative(join(dataRoot, 'claude-profiles'), dir).split(sep)
-  return parts.length === 2 && parts[1] === 'home' && parts[0] !== '' && parts[0] !== '..'
+  const path = relative(join(dataRoot, 'claude-profiles'), dir)
+  const parts = path.split(sep)
+  return (
+    !isAbsolute(path) &&
+    parts.length === 2 &&
+    parts[1] === 'home' &&
+    parts[0] !== '' &&
+    parts[0] !== '..'
+  )
 }
 
 /**
@@ -20,18 +34,31 @@ export function isClaudeProfileHome(dataRoot: string, dir: string): boolean {
  */
 export async function withClaudeProfileSettingsLock<T>(
   profileHome: string,
-  run: () => Promise<T>
+  /** Await `assertHeld` right before each synchronous read and save of settings.json. */
+  run: (assertHeld: () => Promise<void>) => Promise<T>
 ): Promise<T> {
+  // Beside the setup marker, outside the folder Claude reads and Orca shares.
+  const lockPath = join(dirname(profileHome), 'settings.lock')
+  let compromised = false
   const release = await lock(profileHome, {
-    // Beside the setup marker, outside the folder Claude reads and Orca shares.
-    lockfilePath: join(dirname(profileHome), 'settings.lock'),
+    lockfilePath: lockPath,
     realpath: false,
     stale: STALE_MS,
     retries: LOCK_RETRIES,
-    onCompromised: () => {}
+    onCompromised: () => {
+      compromised = true
+    }
   })
+  const { ino } = await stat(lockPath)
+  // A stalled holder must not save over the writer that took its expired lock.
+  const assertHeld = async (): Promise<void> => {
+    const info = await stat(lockPath).catch(() => null)
+    if (compromised || info?.ino !== ino || Date.now() - info.mtimeMs > STALE_MS - HELD_MARGIN_MS) {
+      throw new ClaudeProfileSurfaceError('locked', 'Lost the account settings lock')
+    }
+  }
   try {
-    return await run()
+    return await run(assertHeld)
   } finally {
     await release().catch(() => {})
   }
