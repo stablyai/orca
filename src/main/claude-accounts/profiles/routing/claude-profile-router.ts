@@ -29,20 +29,13 @@ import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
 import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
-import {
-  findClaudeAccount,
-  getSelectedClaudeAccountIdForTarget,
-  type ClaudeAccountSelectionTarget
-} from '../../selection/runtime-selection'
+// oxfmt-ignore
+import { findClaudeAccount, getSelectedClaudeAccountIdForTarget, type ClaudeAccountSelectionTarget } from '../../selection/runtime-selection'
 import { wslClaudeProfilePointer } from '../wsl/claude-profile-wsl-paths'
-import { isDirectory, listClaudeProfileHomes } from '../claude-profile-homes'
-import {
-  claudeStateFile,
-  readClaudeFolderLogin,
-  removeClaudeAccountFolder,
-  isSameClaudeLogin,
-  type ClaudeFolderLogin
-} from '../../sign-in/claude-account-folder'
+// oxfmt-ignore
+import { isDirectory, listClaudeProfileHomes, listClaudeProfileHomesAsync } from '../claude-profile-homes'
+// oxfmt-ignore
+import { claudeStateFile, readClaudeFolderLogin, removeClaudeAccountFolder, isSameClaudeLogin, type ClaudeFolderLogin } from '../../sign-in/claude-account-folder'
 import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
 
 export type ClaudeProfileRouterSettings = Pick<
@@ -353,5 +346,10 @@ export class ClaudeProfileRouter {
   /** Every account folder on this host, selected or not. */
   accountHomes(): string[] {
     return listClaudeProfileHomes(this.args.dataRoot)
+  }
+
+  /** Async listing of every account folder on this host, for non-blocking fallback probes. */
+  async accountHomesAsync(): Promise<string[]> {
+    return listClaudeProfileHomesAsync(this.args.dataRoot)
   }
 }

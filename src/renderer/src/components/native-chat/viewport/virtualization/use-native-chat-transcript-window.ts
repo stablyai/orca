@@ -1,4 +1,4 @@
-// Virtualizer owns row anchoring; scroll hook owns follow intent. Use container coordinates and never reattach a parked reader from geometry alone.
+// Virtualizer owns row anchoring (the fallback anchor covers rows it drops); scroll hook owns follow intent. Use container coordinates and never reattach a parked reader from geometry alone.
 
 import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -19,6 +19,7 @@ import {
 } from './use-native-chat-viewport-align'
 import { UNSEEN_SCROLL_PX, useNativeChatScrollMargin } from './use-native-chat-scroll-margin'
 import { useNativeChatRetiredMeasurements } from './use-native-chat-retired-measurements'
+import { useNativeChatFallbackAnchor } from './use-native-chat-fallback-anchor'
 
 /** Overscan by row because chat rows vary widely in height and rendering cost. */
 export const NATIVE_CHAT_WINDOW_OVERSCAN = 6
@@ -154,6 +155,14 @@ export function useNativeChatTranscriptWindow({
     finishReaderTakeover,
     programmaticScrollMarks,
     holdJumpDrawnAbove: setJumpDrawnAbovePx
+  })
+  useNativeChatFallbackAnchor({
+    itemKeys,
+    scrollRef,
+    virtualizer,
+    isVisible,
+    isAlignPending,
+    endAlign
   })
 
   // Compensate rows above the reader, excluding visible/first jump-target measurements, unseen scroll writes and backward-reader scrolling; preserve landed jumps.

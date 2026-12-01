@@ -26,6 +26,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   alertBotCouldNotStart,
   BOT_COULD_NOT_FINISH_COPY,
+  botRunNotLaunchedAlerts,
   botRunRefusalAlerts,
   notifyBotCouldNotFinish,
   runtimeBotOwnerNotice,
@@ -274,6 +275,12 @@ export function runtimeBotRunRefusals(
   runtime: OrcaRuntimeService
 ): (automation: Pick<Automation, 'name' | 'bot'>, error: string) => void {
   return botRunRefusalAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
+}
+
+export function runtimeBotRunsNotLaunched(
+  runtime: OrcaRuntimeService
+): (automation: Pick<Automation, 'name' | 'bot'>) => void {
+  return botRunNotLaunchedAlerts(runtimeBotOwnerNotice(runtime), () => runtime.bots.list())
 }
 
 export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults {
