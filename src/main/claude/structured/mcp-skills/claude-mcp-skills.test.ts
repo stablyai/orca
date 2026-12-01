@@ -34,8 +34,13 @@ const listings: Record<string, McpSkillsListing> = {
   'login-server': { status: 'unauthorized' }
 }
 
-async function refreshed(statuses: McpServerStatus[], settings: unknown = null) {
-  const skills = new ClaudeMcpSkills()
+const ALLOWED = { effective: {} }
+
+async function refreshed(
+  statuses: McpServerStatus[],
+  settings: unknown = ALLOWED,
+  skills = new ClaudeMcpSkills()
+) {
   await skills.refresh({
     status: async () => statuses,
     settings: async () => settings,
@@ -80,6 +85,16 @@ describe('ClaudeMcpSkills', () => {
     expect(skills.withRows([])).toEqual([])
   })
 
+  it('keeps skills off when a later settings read fails, and offers none before a read succeeds', async () => {
+    const turnedOff = await refreshed([stdio('team-skills')], {
+      effective: { disableDirectMcpSkills: true }
+    })
+    await refreshed([stdio('team-skills')], null, turnedOff)
+
+    expect(turnedOff.withRows([])).toEqual([])
+    expect((await refreshed([stdio('team-skills')], null)).withRows([])).toEqual([])
+  })
+
   it('leaves a skill to Claude when Claude lists the same name itself', async () => {
     const skills = await refreshed([stdio('team-skills')])
     const claudes = [{ name: 'team-skills:code-review', kind: 'skill' as const }]
@@ -90,8 +105,8 @@ describe('ClaudeMcpSkills', () => {
 })
 
 describe('withClaudeMcpSkill', () => {
-  async function session() {
-    const mcpSkills = await refreshed([stdio('team-skills')])
+  async function session(mcpSkills?: ClaudeMcpSkills) {
+    mcpSkills ??= await refreshed([stdio('team-skills')])
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: expansion reads only these fields.
     return { mcpSkills, commands: { commands: [] } } as unknown as ClaudeSession
   }
@@ -120,6 +135,16 @@ describe('withClaudeMcpSkill', () => {
         ].join('\n')
       }
     ])
+  })
+
+  it('refuses a skill its server no longer offers, rather than sending the bare token', async () => {
+    const skills = await refreshed([stdio('team-skills')])
+    const chat = await session(skills)
+    await refreshed([stdio('team-skills', 'pending')], ALLOWED, skills)
+
+    await expect(
+      withClaudeMcpSkill(chat, [{ type: 'text', text: '/team-skills:code-review' }])
+    ).rejects.toBeInstanceOf(ClaudeDispatchContentError)
   })
 
   it('refuses the message when the skill can’t be loaded, rather than sending the bare token', async () => {

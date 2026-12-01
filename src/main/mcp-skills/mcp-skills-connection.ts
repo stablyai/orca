@@ -124,18 +124,22 @@ export async function openStdioSkillsConnection(
   child.once('close', () => end(new Error('The server’s process has ended.')))
   child.stdin.on('error', () => {})
   let buffered = ''
+  let bufferedBytes = 0
   child.stdout.setEncoding('utf8')
   child.stdout.on('data', (chunk: string) => {
     buffered += chunk
-    if (buffered.length > MAX_RESPONSE_BYTES) {
+    bufferedBytes += Buffer.byteLength(chunk)
+    if (bufferedBytes > MAX_RESPONSE_BYTES) {
       end(new Error('The server’s answer is too large.'))
       buffered = ''
+      bufferedBytes = 0
       return
     }
     let newline = buffered.indexOf('\n')
     while (newline !== -1) {
       // A line that isn't JSON-RPC (a server logging to stdout) is skipped, as agents skip it.
       const message = parsedMessage(buffered.slice(0, newline))
+      bufferedBytes -= Buffer.byteLength(buffered.slice(0, newline + 1))
       buffered = buffered.slice(newline + 1)
       const id = message?.id
       if (message && typeof id === 'number' && ('result' in message || 'error' in message)) {

@@ -181,6 +181,7 @@ function PickerOption({
       selected={index === activeIndex}
       activeItemRef={activeItemRef}
       onChoose={() => onChoose(item)}
+      unavailable={item.kind === 'skill' && Boolean(item.unavailableReason)}
       className={item.kind === 'skill' && item.unavailableReason ? 'opacity-50' : undefined}
     >
       {item.kind === 'skill' ? (

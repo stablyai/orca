@@ -49,12 +49,9 @@ async function listSkills(
   try {
     discovered = await connection.request('server/discover', {}, signal)
   } catch (error) {
-    // An error or no answer to `server/discover` means a server older than the protocol skills
-    // need, which won't grow one soon.
-    if (
-      error instanceof McpSkillsRequestError ||
-      (error instanceof DOMException && error.name === 'TimeoutError')
-    ) {
+    // A JSON-RPC error to `server/discover` means a server older than the protocol skills need,
+    // which won't grow one soon. No answer at all may be a slow start, so that is a failure.
+    if (error instanceof McpSkillsRequestError && error.code !== null) {
       return { listing: { status: 'none' }, ttlMs: MAX_TTL_MS }
     }
     throw error
@@ -69,12 +66,14 @@ async function listSkills(
   }
   const skills = new Map<string, McpSkillEntry>()
   let cursor: string | undefined
-  let ttlMs = DEFAULT_TTL_MS
+  let ttlMs = ttlOf(discovered)
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const result = record(
       await connection.request('skills/list', cursor === undefined ? {} : { cursor }, signal)
     )
-    ttlMs = Math.min(ttlMs, ttlOf(result))
+    if (typeof result?.ttlMs === 'number') {
+      ttlMs = Math.min(ttlMs, ttlOf(result))
+    }
     for (const value of Array.isArray(result?.skills) ? result.skills : []) {
       const entry = mcpSkillEntryOf(value)
       // Two of one server's skills can't share a `/server:skill` token; the first listed keeps it.
@@ -179,7 +178,13 @@ export class McpSkillsListings {
         }
         const reason = error instanceof Error ? error.message : String(error)
         console.warn(`[mcp-skills] ${server.name}: skills could not be listed (${reason})`)
-        return { listing: { status: 'none' as const }, ttlMs: FAILED_TTL_MS }
+        // One failed start or request keeps what the server listed last. A server that never
+        // answers in time is asked less often, so `/` doesn't keep a stuck copy running.
+        const timedOut = error instanceof DOMException && error.name === 'TimeoutError'
+        return {
+          listing: cached?.listing ?? { status: 'none' as const },
+          ttlMs: timedOut ? DEFAULT_TTL_MS : FAILED_TTL_MS
+        }
       })
       .then(({ listing, ttlMs }) => {
         this.cached.set(key, { listing, expiresAt: this.now() + ttlMs })

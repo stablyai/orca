@@ -44,9 +44,11 @@ function skillsServerOf(row: McpServerStatus, cwd: string): McpSkillsServer | nu
   return null
 }
 
-/** Admins turn MCP skills off with Claude's own managed setting; Chat honours it too. */
-function skillsTurnedOff(settings: unknown): boolean {
-  return record(record(settings)?.effective)?.disableDirectMcpSkills === true
+/** Admins turn MCP skills off with Claude's own managed setting; Chat honours it too. Undefined
+ *  when the settings couldn't be read. */
+function skillsAllowed(settings: unknown): boolean | undefined {
+  const effective = record(record(settings)?.effective)
+  return effective ? effective.disableDirectMcpSkills !== true : undefined
 }
 
 function noticeRow(server: string, reason: string): AgentSessionSlashCommand {
@@ -62,6 +64,10 @@ export class ClaudeMcpSkills {
     result: AgentSessionSlashCommand[] | undefined
   } | null = null
   private refreshing: Promise<boolean> | null = null
+  /** The last settings read that answered; until one does, nothing is offered. */
+  private allowed: boolean | undefined
+  /** Servers this chat offered skills or a notice for, so a stale `/<server>:<skill>` is refused. */
+  private readonly offeringServers = new Set<string>()
 
   /** Claude's catalog with the MCP rows after it; the same array until either changes. */
   withRows(base: AgentSessionSlashCommand[] | undefined): AgentSessionSlashCommand[] | undefined {
@@ -81,6 +87,20 @@ export class ClaudeMcpSkills {
     return base?.some((command) => command.name === name) ? undefined : this.offers.get(name)
   }
 
+  /** The MCP server a `/<server>:<skill>` token names when this chat offered that server's skills
+   *  and doesn't now; undefined for any other token, or one Claude lists itself. */
+  formerServerOf(
+    name: string,
+    base: readonly AgentSessionSlashCommand[] | undefined
+  ): string | undefined {
+    const server = name.slice(0, name.indexOf(':'))
+    return this.offers.has(name) ||
+      !this.offeringServers.has(server) ||
+      base?.some((command) => command.name === name)
+      ? undefined
+      : server
+  }
+
   /** Reads Claude's servers and their skills again; true when the rows changed. One at a time. */
   refresh(sources: ClaudeMcpSkillsSources): Promise<boolean> {
     this.refreshing ??= this.read(sources).finally(() => {
@@ -93,7 +113,9 @@ export class ClaudeMcpSkills {
     const [statuses, settings] = await Promise.all([sources.status(), sources.settings()])
     const rows: AgentSessionSlashCommand[] = []
     const offers = new Map<string, Offer>()
-    if (!skillsTurnedOff(settings)) {
+    // A failed read keeps the last answer, so it can't turn skills an admin turned off back on.
+    this.allowed = skillsAllowed(settings) ?? this.allowed
+    if (this.allowed === true) {
       const servers = statuses.filter((row) => SERVER_NAME.test(row.name))
       const listings = await Promise.all(
         servers.map(async (row) => {
@@ -126,6 +148,9 @@ export class ClaudeMcpSkills {
           row.unavailableReason !== this.rows[index]?.unavailableReason
       )
     this.offers = offers
+    for (const row of rows) {
+      this.offeringServers.add(row.name.slice(0, row.name.indexOf(':')))
+    }
     if (changed) {
       this.rows = rows
     }

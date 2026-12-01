@@ -66,6 +66,21 @@ export async function withClaudeMcpSkill(
       : null
   const offer =
     invocation && session.mcpSkills?.offerFor(invocation.name, session.commands.commands)
+  const formerServer =
+    invocation && !offer
+      ? session.mcpSkills?.formerServerOf(invocation.name, session.commands.commands)
+      : undefined
+  if (invocation && formerServer) {
+    throw new ClaudeDispatchContentError(
+      `MCP skill ${invocation.name} is no longer offered`,
+      agentSessionFailureFact('commandUnavailable', {
+        detail: providerDiagnostic(
+          `${formerServer} doesn’t offer /${invocation.name} right now. Type / to see its skills.`,
+          'person'
+        )
+      })
+    )
+  }
   if (!invocation || !offer) {
     return [...content]
   }

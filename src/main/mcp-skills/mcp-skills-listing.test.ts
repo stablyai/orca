@@ -97,6 +97,33 @@ describe('McpSkillsListings', () => {
     expect(asked).toEqual(['server/discover', 'server/discover'])
   })
 
+  it('keeps the last listing when a refresh fails, and keeps it as long as discover’s TTL', async () => {
+    let up = true
+    const { asked, open } = server({
+      'server/discover': () => {
+        if (!up) {
+          throw new Error('The server’s process has ended.')
+        }
+        return {
+          supportedVersions: ['2026-07-28'],
+          capabilities: { resources: {}, extensions: { 'io.modelcontextprotocol/skills': {} } },
+          ttlMs: 20 * 60_000
+        }
+      },
+      'skills/list': () => ({ skills: [listedSkill('code-review')] })
+    })
+    let now = 0
+    const listings = new McpSkillsListings(open, () => now)
+    await listings.list(STDIO)
+
+    now = 19 * 60_000
+    await listings.list(STDIO)
+    expect(asked).toEqual(['server/discover', 'skills/list'])
+    up = false
+    now = 21 * 60_000
+    expect((await listings.list(STDIO)).status).toBe('listed')
+  })
+
   it('treats a server that has no server/discover as one without skills', async () => {
     const { open } = server({})
 
