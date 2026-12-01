@@ -7835,11 +7835,6 @@
         "RepoScanUnavailableIndicator": {
           "title": "{{value0}} 的工作树扫描失败",
           "retry": "重试扫描",
-          "retained": "在扫描成功前，将保留现有工作树，点击重试",
-          "xcodeLicense": "必须先接受 Apple 开发者工具许可协议，Git 才能运行",
-          "developerTools": "Apple 命令行开发者工具缺失或不可用",
-          "architectureMismatch": "某个 Git 相关可执行文件的 CPU 架构与此执行主机不兼容，因此无法运行，请安装适用于该主机架构的 Git 和相关工具",
-          "copyDiagnostics": "复制诊断信息",
           "wslStoppedTitle": "WSL 发行版 {{value0}} 已停止",
           "wslUnverifiableTitle": "无法确认 WSL 发行版 {{value0}} 正在运行",
           "wslRetained": "正在显示 Orca 已知的工作树。Orca 检测到该发行版运行后会刷新",

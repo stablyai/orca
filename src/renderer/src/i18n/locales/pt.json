@@ -14228,11 +14228,6 @@
         "RepoScanUnavailableIndicator": {
           "title": "Falha na varredura de worktree para {{value0}}",
           "retry": "Tentar varredura novamente",
-          "retained": "As worktrees existentes são mantidas até que uma varredura seja bem-sucedida. Clique para tentar novamente.",
-          "xcodeLicense": "As ferramentas de desenvolvedor da Apple exigem aceitação de licença antes que o Git possa ser executado.",
-          "developerTools": "As ferramentas de linha de comando para desenvolvedores da Apple estão faltando ou indisponíveis.",
-          "architectureMismatch": "Um executável relacionado ao Git não pôde ser executado porque sua arquitetura de CPU é incompatível com este host de execução. Instale o Git e as ferramentas relacionadas para a arquitetura do host.",
-          "copyDiagnostics": "Copiar diagnósticos",
           "wslStoppedTitle": "A distribuição WSL {{value0}} está parada",
           "wslUnverifiableTitle": "Não foi possível confirmar que a distribuição WSL {{value0}} está em execução",
           "wslRetained": "Mostrando as worktrees que o Orca já conhecia. Elas são atualizadas quando o Orca vê a distribuição em execução.",

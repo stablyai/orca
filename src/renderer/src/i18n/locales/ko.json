@@ -7955,11 +7955,6 @@
         "RepoScanUnavailableIndicator": {
           "title": "{{value0}}에 대한 워크트리 스캔에 실패했습니다.",
           "retry": "스캔 다시 시도",
-          "retained": "기존 워크트리는 스캔이 성공할 때까지 유지됩니다. 다시 시도하려면 경고 아이콘을 클릭하세요.",
-          "xcodeLicense": "Apple 개발자 도구를 사용하려면 Git을 실행하기 전에 라이선스 동의가 필요합니다.",
-          "developerTools": "Apple 명령줄 개발자 도구가 없거나 사용할 수 없습니다.",
-          "architectureMismatch": "CPU 아키텍처가 이 실행 호스트와 호환되지 않기 때문에 Git 관련 실행 파일을 실행할 수 없습니다. 호스트 아키텍처용 Git 및 관련 도구를 설치합니다.",
-          "copyDiagnostics": "진단 복사",
           "wslStoppedTitle": "WSL 배포판 {{value0}}이(가) 중지되었습니다",
           "wslUnverifiableTitle": "WSL 배포판 {{value0}}이(가) 실행 중인지 확인할 수 없습니다",
           "wslRetained": "Orca가 이미 알고 있던 워크트리를 표시합니다. Orca가 배포판 실행을 확인하면 새로고침됩니다.",

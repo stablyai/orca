@@ -8835,16 +8835,18 @@
         "RepoScanUnavailableIndicator": {
           "title": "Worktree scan failed for {{value0}}",
           "retry": "Retry scan",
-          "retained": "Existing worktrees are kept until a scan succeeds. Click the warning icon to retry.",
-          "xcodeLicense": "Apple developer tools require license acceptance before Git can run.",
-          "developerTools": "Apple command-line developer tools are missing or unavailable.",
-          "architectureMismatch": "A Git-related executable could not run because its CPU architecture is incompatible with this execution host. Install Git and related tools for the host architecture.",
-          "copyDiagnostics": "Copy diagnostics",
           "wslStoppedTitle": "WSL distro {{value0}} is stopped",
           "wslUnverifiableTitle": "Couldn't confirm WSL distro {{value0}} is running",
           "wslRetained": "Showing the worktrees Orca already knew about. They refresh when Orca sees the distro running.",
           "wslStartAndScan": "Start distro and scan",
-          "wslStartAndScanHint": "Click the icon to start the distro and scan again."
+          "wslStartAndScanHint": "Click the icon to start the distro and scan again.",
+          "cardTitle": "Couldn't scan worktrees",
+          "xcodeLicenseCause": "Accept the Xcode license to run Git.",
+          "developerToolsCause": "Apple developer tools are missing.",
+          "architectureMismatchCause": "Git doesn't match this host's CPU.",
+          "details": "Details",
+          "retryButton": "Retry",
+          "copyDetails": "Copy details"
         },
         "LocalGitToolchainScanBanner": {
           "xcodeLicenseTitle": "Accept the Xcode license to use Git",
