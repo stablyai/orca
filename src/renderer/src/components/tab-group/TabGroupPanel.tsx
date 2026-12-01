@@ -116,7 +116,7 @@ export default function TabGroupPanel({
   const quickCommandEditorOpen = useIsQuickCommandEditorOpen(worktreeId)
   const mountAttachedStrip = tabStrip === 'attached' && (isVisible || quickCommandEditorOpen)
   // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
-  const bot = useBotForWorkspace(isVisible && reserveClosedExplorerToggleSpace ? worktreeId : null)
+  const bot = useBotForWorkspace(reserveClosedExplorerToggleSpace ? worktreeId : null)
 
   const focusGroup = useCallback(() => {
     useAppStore.getState().focusGroup(worktreeId, groupId)
