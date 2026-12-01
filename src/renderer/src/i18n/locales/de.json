@@ -29080,6 +29080,17 @@
       "expandAll": "Alle Bots ausklappen",
       "collapseAll": "Alle Bots einklappen"
     },
+    "sectionMenu": {
+      "hideCard": "Diese Karte ausblenden",
+      "turnOff": "Bots ausschalten",
+      "settings": "Bot-Einstellungen…",
+      "cardActions": "Bots-Optionen",
+      "confirmTitle": "Bots ausschalten?",
+      "confirmDescription": "Deine Bots werden in der Seitenleiste ausgeblendet, und Bots auf diesem Computer nehmen keine Nachrichten mehr an und führen keine Automatisierungen mehr aus. Ihre Ordner, Erinnerungen und Chats bleiben, wo sie sind.",
+      "turnedOff": "Bots ausgeschaltet",
+      "turnedOffDescription": "Unter Einstellungen › Bots wieder einschalten.",
+      "undo": "Rückgängig machen"
+    },
     "errors": {
       "nameTaken": "Ein anderer Bot hat bereits diesen Namen.",
       "unsavedDrafts": "In seinem Ordner gibt es ungespeicherte Änderungen im Editor. Speichere sie oder schließe die betroffenen Dateien und versuche dann erneut, den Bot zu löschen.",

@@ -29554,6 +29554,17 @@
       "expandAll": "Développer tous les bots",
       "collapseAll": "Réduire tous les bots"
     },
+    "sectionMenu": {
+      "hideCard": "Masquer cette carte",
+      "turnOff": "Désactiver les bots",
+      "settings": "Paramètres des bots…",
+      "cardActions": "Options des bots",
+      "confirmTitle": "Désactiver les bots ?",
+      "confirmDescription": "Vos bots seront masqués de la barre latérale, et les bots de cet ordinateur cesseront de recevoir des messages et d’exécuter des automatisations. Leurs dossiers, leur mémoire et leurs discussions restent où ils sont.",
+      "turnedOff": "Bots désactivés",
+      "turnedOffDescription": "Réactivez-les dans Paramètres › Bots.",
+      "undo": "Annuler"
+    },
     "errors": {
       "nameTaken": "Un autre bot porte déjà ce nom.",
       "unsavedDrafts": "Son dossier contient des modifications non enregistrées dans l’éditeur. Enregistrez-les ou fermez les fichiers concernés, puis réessayez de le supprimer.",

@@ -29668,6 +29668,17 @@
       "expandAll": "모든 봇 확장",
       "collapseAll": "모든 봇 축소"
     },
+    "sectionMenu": {
+      "hideCard": "이 카드 숨기기",
+      "turnOff": "봇 끄기",
+      "settings": "봇 설정…",
+      "cardActions": "봇 옵션",
+      "confirmTitle": "봇을 끌까요?",
+      "confirmDescription": "봇이 사이드바에서 숨겨지고, 이 컴퓨터의 봇은 메시지를 받거나 자동화를 실행하지 않습니다. 폴더, 메모리, 채팅은 그대로 유지됩니다.",
+      "turnedOff": "봇이 꺼졌습니다",
+      "turnedOffDescription": "설정 › Bots에서 다시 켤 수 있습니다.",
+      "undo": "실행 취소"
+    },
     "errors": {
       "nameTaken": "다른 봇이 이미 그 이름을 사용하고 있습니다.",
       "avatarHomeUnreadable": "저장된 사진을 읽지 못했습니다. 다시 선택하세요.",

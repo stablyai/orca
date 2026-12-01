@@ -28745,6 +28745,17 @@
       "expandAll": "展開所有機器人",
       "collapseAll": "收合所有機器人"
     },
+    "sectionMenu": {
+      "hideCard": "隱藏此卡片",
+      "turnOff": "關閉機器人",
+      "settings": "機器人設定…",
+      "cardActions": "機器人選項",
+      "confirmTitle": "要關閉機器人嗎？",
+      "confirmDescription": "你的機器人將從側邊欄隱藏，此電腦上的機器人將停止接收訊息和執行自動化。它們的資料夾、記憶和聊天都會保留原處。",
+      "turnedOff": "機器人已關閉",
+      "turnedOffDescription": "可在「設定 › Bots」中重新開啟。",
+      "undo": "復原"
+    },
     "errors": {
       "nameTaken": "已有其他機器人使用該名稱。",
       "unsavedDrafts": "它的資料夾中有尚未儲存的編輯器變更。請先儲存或關閉，再重新刪除。",
