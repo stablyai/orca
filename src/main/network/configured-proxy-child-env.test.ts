@@ -23,11 +23,26 @@ describe('withConfiguredProxyEnv', () => {
     expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
   })
 
-  it('detects inherited proxy keys case-insensitively', () => {
+  it('detects inherited proxy keys case-insensitively and adds a loopback bypass', () => {
     configureSettingsProxy()
     const callerEnv = { Https_Proxy: 'http://inherited:1234' }
 
-    expect(withConfiguredProxyEnv(callerEnv)).toBe(callerEnv)
+    expect(withConfiguredProxyEnv(callerEnv)).toMatchObject({
+      Https_Proxy: 'http://inherited:1234',
+      NO_PROXY: 'localhost,127.0.0.1,::1',
+      no_proxy: 'localhost,127.0.0.1,::1'
+    })
+  })
+
+  it('adds a loopback bypass to an inherited proxy even without a Settings proxy', () => {
+    setNetworkProxySettingsSource(null)
+    const callerEnv = { HTTPS_PROXY: 'http://inherited:1234' }
+
+    expect(withConfiguredProxyEnv(callerEnv)).toMatchObject({
+      HTTPS_PROXY: 'http://inherited:1234',
+      NO_PROXY: 'localhost,127.0.0.1,::1',
+      no_proxy: 'localhost,127.0.0.1,::1'
+    })
   })
 
   it('unions inherited NO_PROXY entries with the Settings bypass list', () => {

@@ -103,6 +103,46 @@ export function getProxyBypassRulesFromEnvironment(
   return ''
 }
 
+const LOOPBACK_NO_PROXY_HOSTS = ['localhost', '127.0.0.1', '::1'] as const
+
+/** Keep a local provider direct when the user's shell exports a proxy but no loopback bypass. */
+export function withLoopbackProxyBypass<T extends Record<string, string | undefined>>(
+  env: T
+): T & { NO_PROXY?: string; no_proxy?: string } {
+  const proxyKeys = new Set(PROXY_ENV_KEYS.map((key) => key.toLowerCase()))
+  if (
+    !Object.entries(env).some(
+      ([key, value]) => proxyKeys.has(key.toLowerCase()) && Boolean(value?.trim())
+    )
+  ) {
+    return env
+  }
+  const entriesOf = (value: string | undefined): string[] =>
+    (value ?? '')
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+  const upper = entriesOf(env.NO_PROXY)
+  const lower = entriesOf(env.no_proxy)
+  // curl gives lowercase no_proxy precedence, so each spelling present must cover loopback itself.
+  const covers = (entries: readonly string[]): boolean => {
+    const lowered = new Set(entries.map((entry) => entry.toLowerCase()))
+    return lowered.has('*') || LOOPBACK_NO_PROXY_HOSTS.every((host) => lowered.has(host))
+  }
+  if (
+    (env.NO_PROXY !== undefined || env.no_proxy !== undefined) &&
+    (env.NO_PROXY === undefined || covers(upper)) &&
+    (env.no_proxy === undefined || covers(lower))
+  ) {
+    return env
+  }
+  const known = new Set([...upper, ...lower].map((entry) => entry.toLowerCase()))
+  const merged = [
+    ...new Set([...upper, ...lower, ...LOOPBACK_NO_PROXY_HOSTS.filter((host) => !known.has(host))])
+  ].join(',')
+  return { ...env, NO_PROXY: merged, no_proxy: merged }
+}
+
 export function buildConfiguredProxyEnv(
   settings: NetworkProxySettings | null | undefined
 ): Record<string, string> {
