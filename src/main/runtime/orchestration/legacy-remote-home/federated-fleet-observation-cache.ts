@@ -243,7 +243,7 @@ function remember(
     }
   }
   if (changed.length > 0) {
-    db.federatedWorkersListener?.(changed)
+    db.emitFederatedWorkersChanged(changed)
   }
 }
 

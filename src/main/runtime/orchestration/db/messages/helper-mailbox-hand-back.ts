@@ -52,15 +52,7 @@ export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): vo
     .run(handBack.mailbox, JSON.stringify(handBack.messageIds))
   db.fenceUnacknowledgedMailboxDeliveries(mailbox)
   dropReaderlessRunQuestions(db, runId)
-  db.pendingMailHandBacks.push(handBack)
-  if (db.pendingMailHandBacks.length === 1) {
-    // Synchronous settlement lets this microtask run after the outermost commit or rollback.
-    queueMicrotask(() => {
-      for (const pending of db.pendingMailHandBacks.splice(0)) {
-        db.mailHandBackListener?.(pending)
-      }
-    })
-  }
+  db.emitMailHandBack(handBack)
 }
 
 /** The types of handed-back rows the Run still owes attention to, read after the settlement. */

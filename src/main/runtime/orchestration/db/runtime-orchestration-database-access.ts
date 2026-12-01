@@ -15,6 +15,7 @@ import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persist
 
 export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithAutomationApiOperations {
   private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
+  private mailChangeEventsUnsubscribe: (() => void) | undefined
   private orchestrationDbConversionAllowed = false
   private orchestrationDbClosedForQuit = false
 
@@ -44,6 +45,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       const filename = this.orchestrationDbPath()
       const db = new OrchestrationDb(filename)
       this._orchestrationDb = db
+      this.orchestrationHotPath.attach(db)
       this.orchestrationDbMaintenance = new OrchestrationDbMaintenance(
         db,
         (dispatchId) => isReleasedChatReadable(db, dispatchId),
@@ -112,6 +114,9 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       // Never reopened: a write through a kept reference now fails instead of waiting on the VACUUM.
       this.orchestrationDbClosedForQuit = true
       this.workerTurnStopReportDeps.usageLimitStall?.dispose()
+      this.orchestrationHotPath.detach()
+      this.mailChangeEventsUnsubscribe?.()
+      this.mailChangeEventsUnsubscribe = undefined
       this._orchestrationDb = null
       const stopped = this.orchestrationDbMaintenance?.stop() ?? Promise.resolve()
       this.orchestrationDbMaintenance = undefined
@@ -135,6 +140,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.orchestrationFederation.resetForDatabaseChange()
     this.mailPointerRepointScheduler.clear()
     this._orchestrationDb = db
+    this.orchestrationHotPath.attach(db)
     this.bindMailHandBack(db)
     this.bindCrewChanges(db)
     this.ensureOrchestrationFederationRelay()
@@ -152,15 +158,27 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   }
 
   private bindMailHandBack(db: OrchestrationDb): void {
-    db.mailReadListener = (mailboxes) =>
-      queueMicrotask(() => {
-        if (this._orchestrationDb === db) {
-          this.publishSleepingMail({ mailboxes })
-        }
-      })
+    this.mailChangeEventsUnsubscribe?.()
     // Nobody asleep: a read can release no sleeping-mail hold, so it costs nothing extra.
-    db.mailReadWanted = () => this.owesAnySleepingMail()
-    db.mailHandBackListener = (handBack) => this.offerHandedBackMail(db, handBack)
+    db.setMailReadWanted(this.owesAnySleepingMail())
+    this.mailChangeEventsUnsubscribe = db.onChangeEvents((events) => {
+      if (this._orchestrationDb !== db) {
+        return
+      }
+      const readMailboxes = new Set<string>()
+      for (const event of events) {
+        if (event.kind === 'mailRead') {
+          for (const mailbox of event.mailboxes) {
+            readMailboxes.add(mailbox)
+          }
+        } else if (event.kind === 'mailHandBack') {
+          this.offerHandedBackMail(db, event.handBack)
+        }
+      }
+      if (readMailboxes.size > 0) {
+        this.publishSleepingMail({ mailboxes: readMailboxes })
+      }
+    })
   }
 
   /** Wakes the Run for helper mail its creator's settlement moved there, once that committed. */

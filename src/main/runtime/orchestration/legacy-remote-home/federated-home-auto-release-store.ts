@@ -16,7 +16,7 @@ export function armFederatedHomeAutoRelease(
     )
     .run(toSqliteUtcTimestamp(nowMs + WORKER_AUTO_CLOSE_GRACE_MS), dispatchId)
   if (changes > 0) {
-    this.workerTerminalAutoReleaseListener?.()
+    this.emitWorkerTerminalAutoReleaseChanged()
   }
 }
 
