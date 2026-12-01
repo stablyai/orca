@@ -29,13 +29,6 @@ async function run(request: Exclude<CodexRolloutReferencesRequest, { op: 'abort'
       return references.isReferenced(request.rolloutId)
     case 'hasAttachedChild':
       return references.hasAttachedChild(request.threadId)
-    case 'isParentSafeToDelete':
-      return references.isParentSafeToDelete
-        ? references.isParentSafeToDelete(request.homes, request.targetFilePath)
-        : true
-    case 'noteUnlinked':
-      await references.noteUnlinked?.(request.dirPath)
-      return undefined
     case 'forget':
       return references.forget(request.rolloutId, request.threadId)
     case 'save':

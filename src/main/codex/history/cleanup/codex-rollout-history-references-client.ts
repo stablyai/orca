@@ -169,13 +169,6 @@ export function createCodexRolloutHistoryReferencesClient(
     isReferenced: async (rolloutId) => (await call({ op: 'isReferenced', rolloutId })) !== false,
     hasAttachedChild: async (threadId) =>
       (await call({ op: 'hasAttachedChild', threadId })) !== false,
-    isParentSafeToDelete: async (homes, targetFilePath) =>
-      (await call({ op: 'isParentSafeToDelete', homes, targetFilePath })) === true,
-    noteUnlinked: async (dirPath) => {
-      if (worker && !failure) {
-        await call({ op: 'noteUnlinked', dirPath }).catch(() => undefined)
-      }
-    },
     forget: async (rolloutId, threadId) => {
       const freed = await call({ op: 'forget', rolloutId, threadId })
       return isFreedForkParents(freed) ? freed : { base: null, attachedParent: null }

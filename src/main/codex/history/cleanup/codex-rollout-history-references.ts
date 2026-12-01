@@ -1,5 +1,5 @@
-import { readdir, realpath, stat } from 'node:fs/promises'
-import type { BigIntStats, Dirent } from 'node:fs'
+import { readdir, realpath } from 'node:fs/promises'
+import type { Dirent } from 'node:fs'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
@@ -10,23 +10,18 @@ import {
   loadCodexRolloutHistoryBaseCache,
   type CodexRolloutHistoryBaseCache
 } from './codex-rollout-history-base-cache'
-import { createRolloutDirectoryFreshness } from './codex-rollout-directory-freshness'
 
 /**
  * One-shot stateless fork/attached-child reference index for explicit backfill sweeps.
  * Walks `sessions/` to completion before resolving and walking `archived_sessions/`, ignores
- * symlinks, caches settled headers, falls back to `.jsonl.zst` siblings when `.jsonl` is empty
- * or unreadable, and guards each deletion with O(1) directory-freshness checks in both roots.
+ * symlinks, caches settled headers, skips empty/vanished files per file without aborting, and
+ * marks the scan incomplete on directory or header read errors (`EIO`/`EACCES`).
  */
 export type CodexRolloutHistoryReferences = {
   /** Walks any root in `homes` not yet scanned in this sweep. False if a dir or header read erred. */
   scan(homes: readonly string[]): Promise<boolean>
   isReferenced(rolloutId: string): Promise<boolean>
   hasAttachedChild(threadId: string): Promise<boolean>
-  /** O(1) bounded check before deleting a parent; false if either root changed or is uncertain. */
-  isParentSafeToDelete?(homes: readonly string[], targetFilePath: string): Promise<boolean>
-  /** Refreshes directory freshness after cleanup unlinks a file from `dirPath`. */
-  noteUnlinked?(dirPath: string): Promise<void>
   forget(rolloutId: string, threadId?: string | null): Promise<FreedForkParents>
   save(): Promise<void>
 }
@@ -40,8 +35,6 @@ export function createCodexRolloutHistoryReferences(
   let pruned = false
   let warned = false
   const seen = new Set<string>()
-  const listedIds = new Set<string>()
-  const freshness = createRolloutDirectoryFreshness()
   // Maps each real root path to whether its single DFS completed cleanly.
   const scannedRoots = new Map<string, boolean>()
   // Caches existing/failed root resolutions; absent roots are never cached so newly created
@@ -49,16 +42,14 @@ export function createCodexRolloutHistoryReferences(
   const resolvedRoots = new Map<string, { kind: 'path'; path: string } | { kind: 'failed' }>()
   const forks = createCodexRolloutForkLinks()
 
-  const walkRoot = async (rootPath: string, kind: 'sessions' | 'archived'): Promise<boolean> => {
+  const walkRoot = async (rootPath: string): Promise<boolean> => {
     let complete = true
     const stack: string[] = [rootPath]
     while (stack.length > 0) {
       signal?.throwIfAborted()
       const dir = stack.pop()!
-      let dirStat: BigIntStats
       let entries: Dirent[]
       try {
-        dirStat = await stat(dir, { bigint: true })
         entries = await readdir(dir, { withFileTypes: true })
       } catch (error) {
         if (!isDefinitiveAbsence(error)) {
@@ -66,18 +57,11 @@ export function createCodexRolloutHistoryReferences(
         }
         continue
       }
-      freshness.recordWalked(dir, kind, dirStat, entries.length)
       hooks?.onDirectoryListed?.(dir)
       const plainFiles = new Set<string>()
-      const zstFiles = new Set<string>()
       for (const entry of entries) {
-        if (!entry.isFile()) {
-          continue
-        }
-        if (entry.name.endsWith('.jsonl')) {
+        if (entry.isFile() && entry.name.endsWith('.jsonl')) {
           plainFiles.add(entry.name)
-        } else if (entry.name.endsWith('.jsonl.zst')) {
-          zstFiles.add(entry.name)
         }
       }
       for (const entry of entries) {
@@ -91,16 +75,12 @@ export function createCodexRolloutHistoryReferences(
         if (!entry.isFile()) {
           continue
         }
-        // Prefer plain `.jsonl` first, falling back to `.jsonl.zst` below if plain is unfinished/errored.
+        // Prefer plain `.jsonl` over a `.jsonl.zst` sibling in the same folder.
         if (entry.name.endsWith('.jsonl.zst') && plainFiles.has(entry.name.slice(0, -4))) {
           continue
         }
         const rolloutId = codexPhysicalRolloutId(entry.name)
-        if (!rolloutId) {
-          continue
-        }
-        listedIds.add(rolloutId)
-        if (seen.has(rolloutId)) {
+        if (!rolloutId || seen.has(rolloutId)) {
           continue
         }
         const threadId = codexRolloutThreadId(entry.name)
@@ -110,21 +90,7 @@ export function createCodexRolloutHistoryReferences(
           forks.link(rolloutId, cached.base, cached.attachedTo, threadId)
           continue
         }
-        let header = await readRolloutHeader(fullPath, signal)
-        if (
-          header.kind !== 'settled' &&
-          entry.name.endsWith('.jsonl') &&
-          zstFiles.has(`${entry.name}.zst`)
-        ) {
-          const sibling = await readRolloutHeader(join(dir, `${entry.name}.zst`), signal)
-          if (sibling.kind === 'settled') {
-            header = sibling
-          } else {
-            // Both `.jsonl` and `.jsonl.zst` exist and neither settled: unsure, keep parents.
-            complete = false
-            continue
-          }
-        }
+        const header = await readRolloutHeader(fullPath, signal)
         if (header.kind === 'error') {
           complete = false
           continue
@@ -145,7 +111,6 @@ export function createCodexRolloutHistoryReferences(
     subdir: 'sessions' | 'archived_sessions',
     seenRootsInCall: Set<string>
   ): Promise<boolean> => {
-    const kind = subdir === 'sessions' ? 'sessions' : 'archived'
     let complete = true
     const toWalk: string[] = []
     for (const home of homes) {
@@ -156,10 +121,8 @@ export function createCodexRolloutHistoryReferences(
         try {
           resolved = { kind: 'path', path: await realpath(rawRoot) }
           resolvedRoots.set(rawRoot, resolved)
-          freshness.recordAlias(rawRoot, resolved.path)
         } catch (error) {
           if (isDefinitiveAbsence(error)) {
-            freshness.recordAbsent(rawRoot)
             continue
           }
           resolved = { kind: 'failed' }
@@ -182,7 +145,7 @@ export function createCodexRolloutHistoryReferences(
       }
     }
     for (const rootPath of toWalk) {
-      const ok = await walkRoot(rootPath, kind)
+      const ok = await walkRoot(rootPath)
       scannedRoots.set(rootPath, ok)
       if (!ok) {
         complete = false
@@ -220,12 +183,6 @@ export function createCodexRolloutHistoryReferences(
     },
     isReferenced: async (rolloutId) => forks.isReferenced(rolloutId),
     hasAttachedChild: async (threadId) => forks.hasAttachedChild(threadId),
-    isParentSafeToDelete: (homes, targetFilePath) =>
-      freshness.isSafeForCandidate(homes, targetFilePath, listedIds, {
-        includeSessions: true,
-        signal
-      }),
-    noteUnlinked: (dirPath) => freshness.noteUnlinked(dirPath),
     forget: async (rolloutId, threadId) => {
       cache?.delete(rolloutId)
       seen.delete(rolloutId)

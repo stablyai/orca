@@ -13,7 +13,6 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { zstdCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createCodexRolloutDeleteKeptCounts,
@@ -102,13 +101,6 @@ function createInProcessReferencesWorker(data: CodexRolloutReferencesWorkerData)
         return refs.isReferenced(request.rolloutId)
       case 'hasAttachedChild':
         return refs.hasAttachedChild(request.threadId)
-      case 'isParentSafeToDelete':
-        return refs.isParentSafeToDelete
-          ? refs.isParentSafeToDelete(request.homes, request.targetFilePath)
-          : true
-      case 'noteUnlinked':
-        await refs.noteUnlinked?.(request.dirPath)
-        return undefined
       case 'forget':
         return refs.forget(request.rolloutId, request.threadId)
       case 'save':
@@ -358,71 +350,5 @@ describe('codex-rollout-history-references edge cases', () => {
     } finally {
       await client.close()
     }
-  })
-
-  it('falls back to a complete .jsonl.zst sibling when a coexisting .jsonl is empty or unfinished', async () => {
-    root = mkdtempSync(join(tmpdir(), 'orca-codex-empty-plain-zst-'))
-    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
-    const home = join(root, 'codex')
-    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
-
-    const parentId = uuid(2001)
-    const parent = write(join(home, ...DATED, NAMED(2001)), paginatedRollout('/gone'))
-    write(join(home, ...DATED, NAMED(2002)), '')
-    write(
-      join(home, ...DATED, `${NAMED(2002)}.zst`),
-      zstdCompressSync(forkRollout('/live', parentId))
-    )
-
-    const result = await deleteCodexRolloutsPermanently(
-      [{ agent: 'codex', filePath: parent }],
-      async () => true,
-      async () => ({ homes: [home], protectedRoots: [] })
-    )
-
-    expect(result.deleted).toBe(0)
-    expect(exists(parent)).toBe(true)
-  })
-
-  it('keeps parent when a live fork is restored from archived_sessions into already-walked sessions/', async () => {
-    root = mkdtempSync(join(tmpdir(), 'orca-codex-restore-mid-scan-'))
-    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
-    const home = join(root, 'codex')
-    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
-
-    const parentId = uuid(3001)
-    const parent = write(join(home, ...DATED, NAMED(3001)), paginatedRollout('/gone'))
-    const archivedFork = write(
-      join(home, 'archived_sessions', NAMED(3002)),
-      forkRollout('/live', parentId)
-    )
-    const sessionsDirReal = realpathSync(dirname(parent))
-    const restoredFork = join(home, ...DATED, NAMED(3002))
-    let restoredMidScan = false
-
-    const references = createCodexRolloutHistoryReferences(
-      join(root, 'user-data', 'codex-rollout-history-bases.json'),
-      undefined,
-      {
-        onDirectoryListed: (dir) => {
-          if (!restoredMidScan && dir === sessionsDirReal) {
-            restoredMidScan = true
-            renameSync(archivedFork, restoredFork)
-          }
-        }
-      }
-    )
-
-    const result = await deleteCodexRolloutsPermanently(
-      [{ agent: 'codex', filePath: parent }],
-      async () => true,
-      async () => ({ homes: [home], protectedRoots: [] }),
-      references
-    )
-
-    expect(restoredMidScan).toBe(true)
-    expect(exists(restoredFork)).toBe(true)
-    expect(result.deleted).toBe(0)
-    expect(exists(parent)).toBe(true)
   })
 })
