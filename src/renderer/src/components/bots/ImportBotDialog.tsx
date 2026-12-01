@@ -1,6 +1,6 @@
 // Import from another app: pick a bot OpenClaw, Hermes or OpenBot keeps on this computer, or an export the
 // old bot made, and create the Orca bot whose first turn brings it over. One row: picture and name.
-import React, { useState } from 'react'
+import React, { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useManageHostsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { Button } from '@/components/ui/button'
@@ -114,7 +114,12 @@ export function ImportBotDialog({
   // Enter and the Create button share this, so neither creates before the agents are known.
   const canCreate = ready && !creating && !intake.reading && !blocked && choices.length > 0
 
-  const close = (): void => {
+  const resetComplete = useRef(!open)
+  const resetOnce = (): void => {
+    if (resetComplete.current) {
+      return
+    }
+    resetComplete.current = true
     setPicked(null)
     setFromExport(false)
     setExported(NO_EXPORT)
@@ -125,6 +130,18 @@ export function ImportBotDialog({
     face.reset()
     agentSetup.reset()
     hostChoice.reset()
+  }
+  const resetOnExternalClose = useEffectEvent(resetOnce)
+  useEffect(() => {
+    if (open) {
+      resetComplete.current = false
+    } else {
+      resetOnExternalClose()
+    }
+  }, [open])
+
+  const close = (): void => {
+    resetOnce()
     onOpenChange(false)
   }
 
