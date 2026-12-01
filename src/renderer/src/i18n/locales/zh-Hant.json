@@ -7272,12 +7272,15 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "670864ab52": "使本機 {{value0}} 保持最新",
                   "84c62e4d7f": "無法開啟 {{value0}}",
                   "442552c656": "開啟設定並重試。",
-                  "34a03a6565": "保持 {{value0}} 最新",
-                  "4a18052018": "本機 {{value0}} 落後於 {{value1}}",
-                  "staleLocalBranch_other": "新工作樹已是最新狀態，但本機分支 {{branch}} 落後 {{count}} 個提交，因此 AI 差異比較可能會依據過時的歷史記錄。讓 Orca 自動更新此分支。隨時可在<settings>設定 › {{setting}}</settings>中變更此設定"
+                  "dismiss": "關閉",
+                  "confirmedTitle": "{{branch}} 已是最新",
+                  "confirmedBody": "Orca 會持續保持同步。<settings>設定</settings>",
+                  "promptTitle": "保持 {{branch}} 最新？",
+                  "promptBody_other": "本機 {{branch}} 落後 <count>{{count}} 個提交</count>。Orca 可以自動同步，讓 AI 差異比較保持準確。",
+                  "notNow": "暫時不要",
+                  "keepUpToDate": "保持最新"
                 }
               }
             }

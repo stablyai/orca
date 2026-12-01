@@ -7504,13 +7504,16 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "670864ab52": "Keeping local {{value0}} up to date",
                   "84c62e4d7f": "Could not turn on {{value0}}",
                   "442552c656": "Open Settings and try again.",
-                  "34a03a6565": "Keep {{value0}} up to date",
-                  "4a18052018": "Local {{value0}} is behind {{value1}}",
-                  "staleLocalBranch_one": "Your new worktree is current, but local {{branch}} is {{count}} commit behind, so AI diffs may compare to stale history. Let Orca keep it up to date automatically. Change this anytime in <settings>Settings › {{setting}}</settings>",
-                  "staleLocalBranch_other": "Your new worktree is current, but local {{branch}} is {{count}} commits behind, so AI diffs may compare to stale history. Let Orca keep it up to date automatically. Change this anytime in <settings>Settings › {{setting}}</settings>"
+                  "dismiss": "Dismiss",
+                  "confirmedTitle": "{{branch}} is up to date",
+                  "confirmedBody": "Orca will keep it that way. <settings>Settings</settings>",
+                  "promptTitle": "Keep {{branch}} up to date?",
+                  "promptBody_one": "Local {{branch}} is <count>{{count}} commit behind</count>. Orca can sync it so AI diffs stay accurate.",
+                  "promptBody_other": "Local {{branch}} is <count>{{count}} commits behind</count>. Orca can sync it so AI diffs stay accurate.",
+                  "notNow": "Not now",
+                  "keepUpToDate": "Keep up to date"
                 }
               }
             }
