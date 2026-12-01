@@ -29,7 +29,7 @@ import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
 import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
 import { sessionExitCauseLogFields } from '../observability/session-exit-log-fields'
-import { parsePtyProgramLaunch } from '../../../shared/terminal/pty/launch/pty-program-launch'
+import { admitPtyProgram } from '../../../shared/terminal/pty/launch/pty-program-launch'
 
 type CreateOrAttachRequest = Extract<DaemonRequest, { type: 'createOrAttach' }>
 
@@ -81,17 +81,7 @@ export class DaemonTerminalAdmission {
     }
     const payload = request.payload
     const attachOnly = payload.attachOnly === true
-    const program =
-      payload.program === undefined || attachOnly ? null : parsePtyProgramLaunch(payload.program)
-    // A malformed program, or one mixed with shell inputs, never falls back to a shell.
-    const mixesShellInputs =
-      Boolean(payload.command) ||
-      payload.historySeed !== undefined ||
-      payload.historySeedTransferId !== undefined ||
-      payload.agentSessionEnsure !== undefined
-    if (payload.program !== undefined && !attachOnly && (!program || mixesShellInputs)) {
-      throw new Error('Invalid program spawn')
-    }
+    const program = attachOnly ? null : admitPtyProgram(payload)
     if (!attachOnly && this.options.endpoint.hasLostOwnership()) {
       this.options.requestEndpointRetirement()
       throw new Error(DAEMON_ENDPOINT_LOST_MESSAGE)

@@ -28,6 +28,6 @@ export async function exactPtyProgram(
   return {
     file: helper,
     args: ['--exec-exact', '--', program.file, ...program.args],
-    launchedPaths: program.launchedPaths ?? [program.file]
+    launchedPaths: program.launchedPaths ?? [program.file, ...program.args]
   }
 }

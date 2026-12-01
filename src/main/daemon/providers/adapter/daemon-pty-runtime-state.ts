@@ -131,6 +131,8 @@ export abstract class DaemonPtyRuntimeState {
     this.sleepRestoreSessionIds.delete(sessionId)
   })
   protected activeSessionIds = new Set<string>()
+  /** Live program sessions: their output never enters history, checkpoints or cold restore. */
+  protected programSessionIds = new Set<string>()
   protected getSizeUnsupported = false
   protected focusLossReportRejected = false
   protected sessionsAwaitingDaemonRecovery = new Set<string>()
@@ -191,6 +193,7 @@ export abstract class DaemonPtyRuntimeState {
       return
     }
     this.activeSessionIds.delete(sessionId)
+    this.programSessionIds.delete(sessionId)
     this.inputClosedIncarnations.delete(sessionId)
     this.clearSessionAwaitingDaemonRecovery(sessionId)
     this.dirtySessionVersions.delete(sessionId)

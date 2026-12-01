@@ -23,9 +23,13 @@ export type CompletedProgramPaneHost = {
 }
 
 /** One pane and the one PTY incarnation it ran; a late exit of any other incarnation is ignored. */
+type ProgramExit = { code: number; output?: TerminalCompletedOutput }
+
 type ProgramPaneRecord = ProgramPane & {
   incarnationId: string | null
   committed: boolean
+  /** Exits seen before the reply named this pane's incarnation, kept until it does. */
+  pendingExits: Map<string | null, ProgramExit>
   exit: { code: number; incarnationId: string | null } | null
   /** Settles once the exited pane's last screen is captured. */
   capture: Promise<void> | null
@@ -57,32 +61,34 @@ export class CompletedProgramPanes {
     if (prior) {
       this.forget(prior)
     }
+    const { worktreeId, tabId, leafId, ptyId } = pane
     const record: ProgramPaneRecord = {
-      ...pane,
+      worktreeId,
+      tabId,
+      leafId,
+      ptyId,
       incarnationId: null,
       committed: false,
+      pendingExits: new Map(),
       exit: null,
       capture: null,
       completed: null,
       releaseModel: null,
       stopObserving: null
     }
-    this.byPtyId.set(record.ptyId, record)
+    this.byPtyId.set(ptyId, record)
     this.indexPane(record)
-    record.releaseModel = this.host.holdModelThroughExit(record.ptyId)
-    record.stopObserving = this.host.observeExit(record.ptyId, (code, incarnationId, output) => {
-      if (record.exit || !this.ownIncarnation(record, incarnationId)) {
+    record.releaseModel = this.host.holdModelThroughExit(ptyId)
+    record.stopObserving = this.host.observeExit(ptyId, (code, incarnationId, output) => {
+      if (!record.committed) {
+        if (!record.pendingExits.has(incarnationId)) {
+          record.pendingExits.set(incarnationId, { code, ...(output ? { output } : {}) })
+        }
         return
       }
-      record.exit = { code, incarnationId }
-      // Before the reply names its incarnation, keep listening in case this exit wasn't its own.
-      if (record.committed) {
-        record.stopObserving?.()
-        record.stopObserving = null
+      if (!record.exit && this.ownIncarnation(record, incarnationId)) {
+        this.finishExit(record, incarnationId, { code, ...(output ? { output } : {}) })
       }
-      record.capture = this.captureCompleted(record, output).catch((error: unknown) => {
-        console.warn('[program-pane] could not keep the finished screen:', error)
-      })
     })
   }
 
@@ -96,10 +102,11 @@ export class CompletedProgramPanes {
     return true
   }
 
-  /** The create replied: binds its incarnation and the tab it landed in. */
+  /** The create replied: binds its incarnation and the tab it landed in, then keeps that
+   *  incarnation's exit if it already came; exits of any other incarnation are dropped. */
   commit(ptyId: string, started: { tabId: string; incarnationId: string | null }): void {
     const record = this.byPtyId.get(ptyId)
-    if (!record) {
+    if (!record || record.committed) {
       return
     }
     if (record.tabId !== started.tabId) {
@@ -109,15 +116,30 @@ export class CompletedProgramPanes {
     }
     record.incarnationId = started.incarnationId
     record.committed = true
-    if (record.exit && !this.ownIncarnation(record, record.exit.incarnationId)) {
-      record.exit = null
-      record.capture = null
-      record.completed = null
-      record.releaseModel ??= this.host.holdModelThroughExit(record.ptyId)
-    } else if (record.exit) {
-      record.stopObserving?.()
-      record.stopObserving = null
+    let own: [string | null, ProgramExit] | undefined
+    for (const entry of record.pendingExits) {
+      if (this.ownIncarnation(record, entry[0])) {
+        own = entry
+        break
+      }
     }
+    record.pendingExits.clear()
+    if (own) {
+      this.finishExit(record, own[0], own[1])
+    }
+  }
+
+  private finishExit(
+    record: ProgramPaneRecord,
+    incarnationId: string | null,
+    exit: ProgramExit
+  ): void {
+    record.exit = { code: exit.code, incarnationId }
+    record.stopObserving?.()
+    record.stopObserving = null
+    record.capture = this.captureCompleted(record, exit.output).catch((error: unknown) => {
+      console.warn('[program-pane] could not keep the finished screen:', error)
+    })
   }
 
   abandon(ptyId: string): void {
@@ -211,7 +233,7 @@ export class CompletedProgramPanes {
     try {
       const output =
         ownerOutput ?? (await fitCompletedOutput((rows) => this.host.readModel(record.ptyId, rows)))
-      if (this.byPtyId.get(record.ptyId) !== record || record.exit !== exit) {
+      if (this.byPtyId.get(record.ptyId) !== record) {
         return
       }
       record.completed = {
@@ -219,11 +241,8 @@ export class CompletedProgramPanes {
         exitCode: exit.code
       }
     } finally {
-      // A superseded capture leaves the hold to the incarnation that replaced its exit.
-      if (record.exit === exit) {
-        record.releaseModel?.()
-        record.releaseModel = null
-      }
+      record.releaseModel?.()
+      record.releaseModel = null
     }
   }
 
@@ -250,6 +269,7 @@ export class CompletedProgramPanes {
     }
     this.unindexPane(record)
     record.completed = null
+    record.pendingExits.clear()
     record.stopObserving?.()
     record.stopObserving = null
     record.releaseModel?.()
@@ -257,6 +277,11 @@ export class CompletedProgramPanes {
   }
 
   private indexPane(record: ProgramPaneRecord): void {
+    // A new program in the same pane replaces the previous one's record.
+    const previous = this.byPane.get(paneKey(record.tabId, record.leafId))
+    if (previous && previous !== record) {
+      this.forget(previous)
+    }
     this.byPane.set(paneKey(record.tabId, record.leafId), record)
     const panes = this.byTab.get(record.tabId) ?? new Set<ProgramPaneRecord>()
     panes.add(record)

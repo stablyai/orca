@@ -200,6 +200,9 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
     session: SessionInfo,
     opts: { activeOnlyIfReconciled?: boolean } = {}
   ): Promise<void> {
+    if (session.programSession) {
+      this.programSessionIds.add(session.sessionId)
+    }
     // Include background sessions in the final disconnect checkpoint.
     if (!opts.activeOnlyIfReconciled) {
       this.activeSessionIds.add(session.sessionId)
@@ -223,7 +226,8 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
   protected async reconcileLiveSessionHistory(session: SessionInfo): Promise<void> {
     const historyManager = this.historyManager
     const historyReader = this.historyReader
-    if (!historyManager || !historyReader) {
+    // A program's output (login codes, URLs) never reaches disk, after a restart either.
+    if (!historyManager || !historyReader || session.programSession) {
       return
     }
     await this.withHistorySpawnLock(session.sessionId, async () => {

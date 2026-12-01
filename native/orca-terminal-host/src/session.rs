@@ -310,7 +310,7 @@ impl PtySession {
             .env
             .as_ref()
             .and_then(|env| env.get("ORCA_PANE_KEY").cloned());
-        let (cmd, wsl_distro) = if let Some(ref program) = req.program {
+        let (cmd, wsl_distro) = if let Some(program) = req.program_launch() {
             (program_command(req, program)?, None)
         } else {
             let wsl_distro = resolve_wsl_distro(req);
@@ -412,7 +412,7 @@ impl PtySession {
             pane_key,
             wsl_distro,
             history_seeded,
-            program: req.program.is_some(),
+            program: req.program_launch().is_some(),
             launch_note: Mutex::new(None),
             attached_clients: Mutex::new(HashSet::new()),
             is_alive: AtomicBool::new(true),

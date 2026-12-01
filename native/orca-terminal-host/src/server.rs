@@ -939,8 +939,11 @@ fn dispatch_rpc(
                     );
                 }
             }
+            // A program can exit before this insert; its exit already ran, so don't keep it.
             if let Ok(mut map) = state.sessions.lock() {
-                map.insert(req.session_id, session);
+                if session.is_alive() {
+                    map.insert(req.session_id, session);
+                }
             }
             (Ok(out), false)
         }

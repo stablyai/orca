@@ -124,6 +124,9 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       if (program && !supportsPtyProgramSpawn(this.protocolVersion)) {
         throw new Error('pty_program_spawn_unsupported')
       }
+      if (program) {
+        this.programSessionIds.add(context.sessionId)
+      }
       const payload = {
         sessionId: context.sessionId,
         cols: context.effectiveCols,

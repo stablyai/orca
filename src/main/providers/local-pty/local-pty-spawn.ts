@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { noteTerminalRuntimeReleaseUser } from '../../node-runtime/managed-runtime-release-users'
-import { ptyProgramLaunchedPaths } from '../../../shared/terminal/pty/launch/pty-program-launch'
+import {
+  isExactPtyProgram,
+  ptyProgramLaunchedPaths
+} from '../../../shared/terminal/pty/launch/pty-program-launch'
 import { win32 as pathWin32 } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { JCODE_RUNTIME_DIR_ENV_KEY } from '../../../shared/agent-launch/startup/jcode-runtime-dir'
@@ -65,6 +68,9 @@ export async function spawnLocalPty(
   return runCancelableLocalPtySpawn(id, async (throwIfCanceled, cancellation) => {
     const incarnationId = randomUUID()
     // A program runs as given: no shell plan, host env, history or startup command.
+    if (args.program && !isExactPtyProgram(args.program)) {
+      throw new Error('Invalid program spawn')
+    }
     let plan = args.program
       ? programLocalPtyLaunchPlan(args, args.program)
       : createLocalPtyLaunchPlan(args, getOptions)

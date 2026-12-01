@@ -908,6 +908,8 @@ mod unix_tests {
             ("bad-1", json!({ "file": "/bin/sh", "args": 5 }), json!({})),
             ("bad-2", json!({ "file": "", "args": [] }), json!({})),
             ("bad-3", json!({ "file": "/bin/sh", "args": [] }), json!({ "command": "echo hi" })),
+            ("bad-4", Value::Null, json!({ "command": "echo hi" })),
+            ("bad-5", json!({ "file": "/bin/sh", "args": ["-c", "echo hi"] }), json!({})),
         ] {
             let mut payload = json!({ "sessionId": id, "cols": 80, "rows": 24, "program": program });
             for (k, v) in extra.as_object().unwrap() {
@@ -919,6 +921,13 @@ mod unix_tests {
         send_json(&mut ctrl_w, &json!({ "id": "l1", "type": "listSessions" }));
         assert_eq!(read_json_line(&mut ctrl_r)["payload"]["sessions"].as_array().unwrap().len(), 0);
 
+        // A stand-in for the packaged exec helper (proven separately): it execs the target as given.
+        let helper = dir.join("orca-provider-exec");
+        fs::write(&helper, "#!/bin/sh\nshift 2\nexec \"$@\"\n").unwrap();
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&helper, fs::Permissions::from_mode(0o755)).unwrap();
+        }
         // The exact argv (including an empty argument), only the prepared env, and an early exit.
         let script = "printf 'OUT|%s|%s|%s|%s' \"$1\" \"$2\" \"$KEPT\" \"${ORCA_PROGRAM_TEST_LEAK-none}${DROPPED-}\"; exit 3";
         send_json(
@@ -933,7 +942,10 @@ mod unix_tests {
                     "cwd": dir.to_str().unwrap(),
                     "env": { "KEPT": "yes", "DROPPED": "no" },
                     "envToDelete": ["DROPPED"],
-                    "program": { "file": "/bin/sh", "args": ["-c", script, "sh", "a b", ""] }
+                    "program": {
+                        "file": helper.to_str().unwrap(),
+                        "args": ["--exec-exact", "--", "/bin/sh", "-c", script, "sh", "a b", ""]
+                    }
                 }
             }),
         );

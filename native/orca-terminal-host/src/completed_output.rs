@@ -70,11 +70,30 @@ fn utf8_tail(text: &str, budget: usize) -> &str {
     &text[start..]
 }
 
-fn screen_text(snapshot: &TerminalSnapshot) -> String {
-    format!(
+/// The last `rows` serialized rows of `text`, and whether earlier ones were dropped.
+fn tail_rows(text: &str, rows: usize) -> (&str, bool) {
+    if rows == 0 {
+        return ("", !text.is_empty());
+    }
+    match text.rmatch_indices("\r\n").nth(rows) {
+        Some((at, sep)) => (&text[at + sep.len()..], true),
+        None => (text, false),
+    }
+}
+
+/// The screen as one payload. The alternate screen's saved normal history isn't capped by the
+/// serializer, so it is cut here to the same row limit.
+fn screen_text(snapshot: &TerminalSnapshot, rows: usize) -> (String, bool) {
+    let (history, cut) = if snapshot.modes.alternate_screen {
+        tail_rows(&snapshot.scrollback_ansi, rows)
+    } else {
+        (snapshot.scrollback_ansi.as_str(), false)
+    };
+    let text = format!(
         "{}{}{}",
-        snapshot.scrollback_ansi, snapshot.rehydrate_sequences, snapshot.snapshot_ansi
-    )
+        history, snapshot.rehydrate_sequences, snapshot.snapshot_ansi
+    );
+    (text, cut)
 }
 
 /// Fewer history rows first, on the serializer's own row boundaries; a screen that still doesn't
@@ -82,12 +101,12 @@ fn screen_text(snapshot: &TerminalSnapshot) -> String {
 pub fn fit_completed_output(mut read: impl FnMut(usize) -> TerminalSnapshot) -> Value {
     let mut rows = COMPLETED_OUTPUT_SCROLLBACK_ROWS;
     let mut snapshot = read(rows);
-    let mut truncated = snapshot.scrollback_lines > rows;
-    let mut data = screen_text(&snapshot);
+    let (mut data, cut) = screen_text(&snapshot, rows);
+    let mut truncated = cut || snapshot.scrollback_lines > rows;
     while !fits(&data) && rows > 0 {
         rows /= 2;
         snapshot = read(rows);
-        data = screen_text(&snapshot);
+        data = screen_text(&snapshot, rows).0;
         truncated = true;
     }
     if !fits(&data) {
@@ -137,6 +156,21 @@ mod tests {
         assert!(data.contains("LAST \u{1f433} LINE"));
         assert_eq!(out["truncated"], true);
         assert!(serde_json::to_vec(&out).unwrap().len() <= COMPLETED_OUTPUT_BYTE_BUDGET);
+    }
+
+    #[test]
+    fn caps_saved_history_behind_the_alternate_screen() {
+        let mut emulator = HeadlessEmulator::new(80, 24, None);
+        for i in 0..1500 {
+            emulator.feed(format!("history-{i}\r\n").as_bytes());
+        }
+        emulator.feed(b"\x1b[?1049hRESULT");
+        let out = fit_completed_output(|rows| emulator.get_snapshot(0, Some(rows)));
+        let data = out["data"].as_str().unwrap();
+        assert!(data.contains("RESULT"));
+        assert!(data.contains("history-1499"));
+        assert!(!data.contains("history-100\r\n"));
+        assert_eq!(out["truncated"], true);
     }
 
     #[test]

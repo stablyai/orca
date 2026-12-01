@@ -138,9 +138,24 @@ pub struct CreateOrAttachPayload {
     pub history_seed_transfer_id: Option<String>,
     #[serde(default)]
     pub agent_session_ensure: Option<AgentSessionEnsureRequest>,
-    /// v68: run this program as the PTY process instead of a shell.
-    #[serde(default)]
-    pub program: Option<ProgramLaunch>,
+    /// v68: run this program as the PTY process instead of a shell. `Some(None)` is an explicit
+    /// null, which is refused rather than read as "no program".
+    #[serde(default, deserialize_with = "deserialize_present")]
+    pub program: Option<Option<ProgramLaunch>>,
+}
+
+fn deserialize_present<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
+}
+
+impl CreateOrAttachPayload {
+    pub fn program_launch(&self) -> Option<&ProgramLaunch> {
+        self.program.as_ref().and_then(Option::as_ref)
+    }
 }
 
 /// One exact program: an argv list, or a prequoted Windows command line.
@@ -158,15 +173,47 @@ pub struct ProgramLaunch {
 }
 
 const MAX_PROGRAM_FIELD_LENGTH: usize = 32_768;
-const MAX_PROGRAM_ARGS: usize = 256;
+// A caller's 256 arguments plus the exec helper's mode, separator and target.
+const MAX_PROGRAM_ARGS: usize = 259;
+const EXEC_HELPER_NAME: &str = "orca-provider-exec";
+
+/// On POSIX only the packaged exec helper running an absolute file exactly; on Windows an absolute
+/// executable. Matches the app's own owner check.
+fn is_exact_program(program: &ProgramLaunch) -> bool {
+    if cfg!(windows) {
+        let bytes = program.file.as_bytes();
+        let drive = bytes.len() >= 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && (bytes[2] == b'\\' || bytes[2] == b'/');
+        return drive || program.file.starts_with("\\\\");
+    }
+    let ProgramArgs::List(args) = &program.args else {
+        return false;
+    };
+    program.file.starts_with('/')
+        && program.file.rsplit('/').next() == Some(EXEC_HELPER_NAME)
+        && args.len() >= 3
+        && args[0] == "--exec-exact"
+        && args[1] == "--"
+        && args[2].starts_with('/')
+}
 
 /// The same wire limits as the app's parser; a program never shares a request with shell inputs.
 pub fn validate_program_request(req: &CreateOrAttachPayload) -> Result<(), String> {
-    let Some(program) = req.program.as_ref() else {
-        return Ok(());
+    let program = match req.program.as_ref() {
+        None => return Ok(()),
+        Some(None) => return Err("Invalid program spawn".into()),
+        Some(Some(program)) => program,
     };
-    // Lengths in UTF-16 units, as the app counts them.
-    let units = |s: &str| s.encode_utf16().count();
+    // Lengths in UTF-16 units, as the app counts them; NUL can't reach an argv or a path.
+    let units = |s: &str| {
+        if s.contains('\0') {
+            usize::MAX
+        } else {
+            s.encode_utf16().count()
+        }
+    };
     let file_ok = !program.file.is_empty() && units(&program.file) <= MAX_PROGRAM_FIELD_LENGTH;
     let args_ok = match &program.args {
         ProgramArgs::CommandLine(line) => units(line) <= MAX_PROGRAM_FIELD_LENGTH,
@@ -179,7 +226,7 @@ pub fn validate_program_request(req: &CreateOrAttachPayload) -> Result<(), Strin
         || req.history_seed.is_some()
         || req.history_seed_transfer_id.is_some()
         || req.agent_session_ensure.is_some();
-    if !file_ok || !args_ok || shell_inputs {
+    if !file_ok || !args_ok || shell_inputs || !is_exact_program(program) {
         return Err("Invalid program spawn".into());
     }
     Ok(())

@@ -88,7 +88,9 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
 
         const ptyId = leaf.ptyId
         // A finished program pane has no stream; its kept last screen answers before any live wait.
-        const completed = await runtime.settledCompletedProgramOutput(ptyId)
+        const completed = runtime.programPaneHasExited(ptyId)
+          ? await runtime.settledCompletedProgramOutput(ptyId)
+          : null
         if (completed) {
           publishCompletedTerminal({
             completed,
@@ -135,11 +137,17 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
         }
         if (isMobile && params.capabilities?.mobileInputLeaseOnly === 1 && Boolean(clientId)) {
           registration.releaseOnPtyExit(ptyId)
+          if (registration.released) {
+            return
+          }
           await runTerminalLeaseSubscription(args)
           return
         }
         if (!useBinaryStream) {
           registration.releaseOnPtyExit(ptyId)
+          if (registration.released) {
+            return
+          }
           await runTerminalJsonSubscription(args)
           return
         }

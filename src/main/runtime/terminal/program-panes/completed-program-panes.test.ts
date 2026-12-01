@@ -96,3 +96,23 @@ it('releases the record, listener and model on close, replacement and removal', 
     expect(heldModels.size).toBe(0)
   }
 })
+
+it('keeps the replying incarnation’s exit when an older one also ended before the reply', async () => {
+  const { panes, pane, exit } = harness()
+  panes.track(pane)
+  exit(0, 'inc-old', { ...ownerOutput, data: 'old screen' })
+  exit(5, 'inc-new', ownerOutput)
+  panes.commit(pane.ptyId, { tabId: pane.tabId, incarnationId: 'inc-new' })
+  expect(await panes.settledCompletedOutput(pane.ptyId)).toEqual({ ...ownerOutput, exitCode: 5 })
+})
+
+it('retires the previous program when another one starts in the same pane', () => {
+  const { panes, pane, listeners, heldModels } = harness()
+  panes.track(pane)
+  panes.commit(pane.ptyId, { tabId: pane.tabId, incarnationId: 'inc-1' })
+  panes.track({ ...pane, ptyId: 'pty-2' })
+  expect(panes.ownsPane(pane.ptyId)).toBe(false)
+  expect(panes.ptyForPane(pane.tabId, pane.leafId)).toBe('pty-2')
+  expect([...listeners.keys()]).toEqual(['pty-2'])
+  expect([...heldModels]).toEqual(['pty-2'])
+})

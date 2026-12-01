@@ -155,6 +155,7 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
   ): void {
     const ids = [...this.activeSessionIds]
     this.activeSessionIds.clear()
+    this.programSessionIds.clear()
     this.ptyInventory.reset()
     this.sessionsAwaitingDaemonRecovery.clear()
     this.writeRecoveryAttempted = false

@@ -51,7 +51,7 @@ export abstract class DaemonPtyCheckpointScheduler extends DaemonPtyConnectionLi
   }
 
   protected markSessionDirty(sessionId: string): void {
-    if (!this.activeSessionIds.has(sessionId)) {
+    if (!this.activeSessionIds.has(sessionId) || this.programSessionIds.has(sessionId)) {
       return
     }
     this.dirtySessionVersions.set(sessionId, (this.dirtySessionVersions.get(sessionId) ?? 0) + 1)

@@ -1,3 +1,4 @@
+import { ownRetainedString } from '../../../text/own-retained-string'
 import { stripAnsiEscapeSequences } from '../../protocol/escape/ansi-escape-sequences'
 import {
   clampUtf8TextTail,
@@ -42,7 +43,9 @@ export function jsonEscapedUtf8ByteLength(text: string): number {
         unit === 0x08 || unit === 0x09 || unit === 0x0a || unit === 0x0c || unit === 0x0d ? 2 : 6
     } else {
       const codePoint = readUtf8CodePointAt(text, index)
-      bytes += getUtf8ByteLengthForCodePoint(codePoint)
+      // JSON escapes a lone surrogate as \uXXXX.
+      bytes +=
+        codePoint >= 0xd800 && codePoint <= 0xdfff ? 6 : getUtf8ByteLengthForCodePoint(codePoint)
       if (codePoint > 0xffff) {
         index += 1
       }
@@ -89,5 +92,6 @@ export async function fitCompletedOutput(
     budget = Math.floor(budget / 2)
     text = clampUtf8TextTail(text, budget).text
   }
-  return { data: text, cols: screen.cols, rows: screen.rows, truncated: true }
+  // Retained after exit: own the tail so it doesn't pin the whole screen's string.
+  return { data: ownRetainedString(text), cols: screen.cols, rows: screen.rows, truncated: true }
 }

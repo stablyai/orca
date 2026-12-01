@@ -9,7 +9,40 @@ export type PtyProgramLaunch = {
 }
 
 const MAX_PROGRAM_FIELD_LENGTH = 32_768
-const MAX_PROGRAM_ARGS = 256
+// A caller's 256 arguments plus the exec helper's mode, separator and target.
+const MAX_PROGRAM_ARGS = 259
+const EXEC_HELPER_NAME = 'orca-provider-exec'
+
+function isBoundedField(value: string): boolean {
+  return value.length <= MAX_PROGRAM_FIELD_LENGTH && !value.includes('\0')
+}
+
+function isPosixAbsolute(path: string): boolean {
+  return path.startsWith('/')
+}
+
+/** What every process owner requires before it starts a program: on POSIX the packaged exec
+ *  helper running an absolute file exactly; on Windows an absolute executable. */
+export function isExactPtyProgram(
+  program: PtyProgramLaunch,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  if (platform === 'win32') {
+    return /^(?:[a-zA-Z]:[\\/]|\\\\)/.test(program.file)
+  }
+  if (typeof program.args === 'string') {
+    return false
+  }
+  const [mode, separator, target] = program.args
+  return (
+    isPosixAbsolute(program.file) &&
+    program.file.slice(program.file.lastIndexOf('/') + 1) === EXEC_HELPER_NAME &&
+    mode === '--exec-exact' &&
+    separator === '--' &&
+    typeof target === 'string' &&
+    isPosixAbsolute(target)
+  )
+}
 
 /** Wire validation: a malformed program never falls through to a shell spawn. */
 export function parsePtyProgramLaunch(value: unknown): PtyProgramLaunch | null {
@@ -17,22 +50,44 @@ export function parsePtyProgramLaunch(value: unknown): PtyProgramLaunch | null {
     return null
   }
   const { file, args } = value
-  if (typeof file !== 'string' || file.length === 0 || file.length > MAX_PROGRAM_FIELD_LENGTH) {
+  if (typeof file !== 'string' || file.length === 0 || !isBoundedField(file)) {
     return null
   }
   if (typeof args === 'string') {
-    return args.length <= MAX_PROGRAM_FIELD_LENGTH ? { file, args } : null
+    return isBoundedField(args) ? { file, args } : null
   }
   if (
     !Array.isArray(args) ||
     args.length > MAX_PROGRAM_ARGS ||
-    !args.every(
-      (arg): arg is string => typeof arg === 'string' && arg.length <= MAX_PROGRAM_FIELD_LENGTH
-    )
+    !args.every((arg): arg is string => typeof arg === 'string' && isBoundedField(arg))
   ) {
     return null
   }
   return { file, args: [...args] }
+}
+
+/** A create request's program, or null for none. A malformed program, one mixed with shell inputs
+ *  or one that isn't exact is refused, never started as a shell. */
+export function admitPtyProgram(request: {
+  program?: unknown
+  command?: string
+  historySeed?: unknown
+  historySeedTransferId?: unknown
+  agentSessionEnsure?: unknown
+}): PtyProgramLaunch | null {
+  if (request.program === undefined) {
+    return null
+  }
+  const program = parsePtyProgramLaunch(request.program)
+  const mixesShellInputs =
+    Boolean(request.command) ||
+    request.historySeed !== undefined ||
+    request.historySeedTransferId !== undefined ||
+    request.agentSessionEnsure !== undefined
+  if (!program || mixesShellInputs || !isExactPtyProgram(program)) {
+    throw new Error('Invalid program spawn')
+  }
+  return program
 }
 
 /** What the program runs, for runtime-release tracking: its file, then its argv or `launchedPaths`. */

@@ -23,8 +23,15 @@ export function installMultiplexSubscribeFrame(state: TerminalMultiplexConnectio
       return
     }
     // A finished program pane: its kept last screen is the stream's one snapshot, then `end`.
-    const completed = await state.runtime.settledCompletedProgramOutput(ptyId)
+    // Ordinary panes skip this without yielding, so their subscribe ordering is unchanged.
+    const completed = state.runtime.programPaneHasExited(ptyId)
+      ? await state.runtime.settledCompletedProgramOutput(ptyId)
+      : null
     if (completed) {
+      // The connection closed, or a newer subscribe took this stream ID, while the screen settled.
+      if (state.closed || state.streams.has(request.streamId)) {
+        return
+      }
       state.emit({
         type: 'subscribed',
         streamId: request.streamId,
