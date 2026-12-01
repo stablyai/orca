@@ -1,6 +1,5 @@
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import { journalDomainItemWire } from './journal-domain-item-wire'
 import {
   capJournalToolOutput,
@@ -15,6 +14,7 @@ import {
   MAX_STORED_TEXT_BYTES
 } from './journal-stored-output'
 import {
+  hasStoredOutputWireCache,
   JOURNAL_STORED_OUTPUT_CURSOR,
   preparedStoredOutputBytes,
   saveStoredOutputCursor,
@@ -46,6 +46,7 @@ function preparedUpdate(
   extras: {
     wireBytes?: number | null
     wireJson?: string | null
+    wireBlob?: Uint8Array | null
     detailJson?: string | null
     outputBlob?: Uint8Array | null
     updateWireColumns?: boolean
@@ -59,6 +60,7 @@ function preparedUpdate(
     wireVersion,
     wireBytes: extras.wireBytes ?? null,
     wireJson: extras.wireJson ?? null,
+    wireBlob: extras.wireBlob ?? null,
     detailJson: extras.detailJson ?? null,
     outputBlob: extras.outputBlob ?? null,
     updateWireColumns: extras.updateWireColumns ?? false
@@ -74,18 +76,24 @@ function preparedCappedUpdate(
   const cappedPayload = JSON.stringify(capped)
   const stored = storeVerifiedOutput(capped)
   const wire = journalDomainItemWire(capped, cappedPayload)
-  const isCurrentWire = wireVersion === AGENT_SESSION_ITEM_WIRE_VERSION
-  return preparedUpdate(id, stored ? stored.payload : cappedPayload, wireVersion, {
-    wireBytes: isCurrentWire
-      ? stored
-        ? (wire.wireBytes ?? Buffer.byteLength(cappedPayload, 'utf8'))
-        : wire.wireBytes
-      : null,
-    wireJson: isCurrentWire ? wire.wireJson : null,
-    detailJson: wire.detailJson,
-    outputBlob: stored ? stored.blob : null,
-    updateWireColumns: true
-  })
+  const isCurrentWire = hasStoredOutputWireCache(wireVersion)
+  return preparedUpdate(
+    id,
+    stored ? stored.payload : cappedPayload,
+    isCurrentWire ? wire.wireVersion : wireVersion,
+    {
+      wireBytes: isCurrentWire
+        ? stored
+          ? (wire.wireBytes ?? Buffer.byteLength(cappedPayload, 'utf8'))
+          : wire.wireBytes
+        : null,
+      wireJson: isCurrentWire ? wire.wireJson : null,
+      wireBlob: isCurrentWire ? wire.wireBlob : null,
+      detailJson: wire.detailJson,
+      outputBlob: stored ? stored.blob : null,
+      updateWireColumns: true
+    }
+  )
 }
 
 function prepareHugeInlineToolRow(
@@ -163,12 +171,11 @@ function prepareOversizedInline(
   if (!stored) {
     return skipped(id.rowid)
   }
-  const wireBytes =
-    wireVersion === AGENT_SESSION_ITEM_WIRE_VERSION
-      ? existingWireBytes === null
-        ? Buffer.byteLength(rawPayload, 'utf8')
-        : Number(existingWireBytes)
-      : null
+  const wireBytes = hasStoredOutputWireCache(wireVersion)
+    ? existingWireBytes === null
+      ? Buffer.byteLength(rawPayload, 'utf8')
+      : Number(existingWireBytes)
+    : null
   return preparedUpdate(id, stored.payload, wireVersion, { wireBytes, outputBlob: stored.blob })
 }
 
@@ -204,7 +211,7 @@ export function prepareOversizedStoredOutputRow(
   const payloadBytes = Number(header.bytes)
   if (
     (kind !== 'tool-call' && kind !== 'diff') ||
-    (wireVersion !== AGENT_SESSION_ITEM_WIRE_VERSION && wireVersion !== null) ||
+    (!hasStoredOutputWireCache(wireVersion) && wireVersion !== null) ||
     (inline &&
       (header.lifecycle_state === 'running' ||
         (kind === 'diff' && payloadBytes > MAX_STORED_TEXT_BYTES * 2)))
@@ -266,13 +273,18 @@ export function commitPreparedStoredOutputRow(
     prepared.action === 'update' &&
     preparedStoredOutputBytes(prepared) <= STORED_OUTPUT_WRITER_MAX_BYTES
   ) {
-    const curWire = prepared.wireVersion === AGENT_SESSION_ITEM_WIRE_VERSION
+    const curWire = hasStoredOutputWireCache(prepared.wireVersion)
     const cols: [string, string | number | Uint8Array | null][] = [
       ['payload_json', prepared.payloadJson]
     ]
     if (prepared.updateWireColumns) {
       if (curWire) {
-        cols.push(['wire_bytes', prepared.wireBytes], ['wire_json', prepared.wireJson])
+        cols.push(
+          ['wire_version', prepared.wireVersion],
+          ['wire_bytes', prepared.wireBytes],
+          ['wire_json', prepared.wireJson],
+          ['wire_blob', prepared.wireBlob]
+        )
       }
       cols.push(['detail_json', prepared.detailJson], ['output_blob', prepared.outputBlob])
     } else if (prepared.outputBlob !== null) {

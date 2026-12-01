@@ -1,5 +1,7 @@
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
+import { JOURNAL_COMPRESSED_WIRE_VERSION } from './journal-domain-item-wire'
 import { JOURNAL_TOOL_OUTPUT_CAP_BYTES } from './journal-tool-output-cap'
 import {
   hydrateJournalItemOutput,
@@ -12,6 +14,13 @@ export const JOURNAL_STORED_OUTPUT_CURSOR = 'journal.stored-output.v2.cursor'
 
 /** Hard per-slice byte ceiling for both writer reads/decompressions and reader-prepared commits. */
 export const STORED_OUTPUT_WRITER_MAX_BYTES = 512 * 1024
+
+export function hasStoredOutputWireCache(wireVersion: number | null): boolean {
+  return (
+    wireVersion === AGENT_SESSION_ITEM_WIRE_VERSION ||
+    wireVersion === JOURNAL_COMPRESSED_WIRE_VERSION
+  )
+}
 
 export type StoredOutputRowIdentity = {
   rowid: number
@@ -30,6 +39,7 @@ export type JournalStoredOutputPreparedRow =
       wireVersion: number | null
       wireBytes: number | null
       wireJson: string | null
+      wireBlob: Uint8Array | null
       detailJson: string | null
       outputBlob: Uint8Array | null
       updateWireColumns: boolean
@@ -41,6 +51,7 @@ export function preparedStoredOutputBytes(
   return (
     Buffer.byteLength(prepared.payloadJson, 'utf8') +
     (prepared.wireJson ? Buffer.byteLength(prepared.wireJson, 'utf8') : 0) +
+    (prepared.wireBlob?.byteLength ?? 0) +
     (prepared.detailJson ? Buffer.byteLength(prepared.detailJson, 'utf8') : 0) +
     (prepared.outputBlob?.byteLength ?? 0)
   )

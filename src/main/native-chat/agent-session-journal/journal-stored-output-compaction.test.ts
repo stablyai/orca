@@ -7,7 +7,7 @@ import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { JOURNAL_DOMAIN_SCHEMA_VERSION } from './database/journal-domain-migrations'
 import { runJournalTransaction } from './database/journal-database'
 import { insertJournalDomainItemRows } from './journal-domain-import-rows'
-import { journalDomainItemWire } from './journal-domain-item-wire'
+import { JOURNAL_COMPRESSED_WIRE_VERSION, journalDomainItemWire } from './journal-domain-item-wire'
 import {
   compactJournalStoredOutputPage,
   JOURNAL_STORED_OUTPUT_CURSOR
@@ -22,7 +22,10 @@ import {
   settleJournalLazyOutputs
 } from './journal-stored-output'
 import { readJournalStoredItem } from './journal-stored-output-rows'
-import { readJournalDomainItemDetail } from './journal-domain-item-presentation'
+import {
+  readJournalDomainClientForms,
+  readJournalDomainItemDetail
+} from './journal-domain-item-presentation'
 import { capJournalToolOutput, JOURNAL_TOOL_OUTPUT_CAP_BYTES } from './journal-tool-output-cap'
 
 const TARGET = { sessionId: 'chat', epoch: 'epoch' }
@@ -151,21 +154,22 @@ function insertRawRow(
     wireVersion?: number | null
     wireBytes?: number | null
     wireJson?: string | null
+    wireBlob?: Buffer | null
     detailJson?: string | null
   }
 ): void {
   const payload = options.payloadJson ?? JSON.stringify(item)
   const wire =
     options.wireVersion === null
-      ? { wireVersion: null, wireBytes: null, wireJson: null, detailJson: null }
+      ? { wireVersion: null, wireBytes: null, wireJson: null, wireBlob: null, detailJson: null }
       : journalDomainItemWire(item, payload)
   const lifecycle = item.body.kind === 'tool-call' ? item.body.state : null
   db.prepare(
     `INSERT INTO journal_items(
       session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence,
-      hidden, kind, lifecycle_state, wire_version, wire_bytes, wire_json, detail_json,
+      hidden, kind, lifecycle_state, wire_version, wire_bytes, wire_json, wire_blob, detail_json,
       payload_json, output_blob
-    ) VALUES(?, ?, ?, ?, ?, ?, 0, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ) VALUES(?, ?, ?, ?, ?, ?, 0, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     TARGET.sessionId,
     TARGET.epoch,
@@ -178,6 +182,7 @@ function insertRawRow(
     options.wireVersion === undefined ? wire.wireVersion : options.wireVersion,
     options.wireBytes === undefined ? wire.wireBytes : options.wireBytes,
     options.wireJson === undefined ? wire.wireJson : options.wireJson,
+    options.wireBlob === undefined ? wire.wireBlob : options.wireBlob,
     options.detailJson === undefined ? wire.detailJson : options.detailJson,
     payload,
     options.blob ?? null
@@ -207,7 +212,7 @@ function expectBlob(value: unknown): Uint8Array {
 function readRow(db: Database.Database, itemId: string) {
   return db
     .prepare(
-      'SELECT payload_json, output_blob, wire_version, wire_bytes, wire_json, detail_json FROM journal_items WHERE item_id=?'
+      'SELECT payload_json, output_blob, wire_version, wire_bytes, wire_json, wire_blob, detail_json FROM journal_items WHERE item_id=?'
     )
     .get(itemId)!
 }
@@ -662,5 +667,134 @@ it('skips oversized prepared commits whose remaining payload+wire+blob exceeds 5
     )
     const prepared = prepareOversizedStoredOutputRow(db, rowid)
     expect(prepared).toEqual({ kind: 'stored-output-prepared', rowid, action: 'skip' })
+  }
+})
+
+it('round-trips a recapped compressible tool call through wire_blob instead of wire_version=1 with NULL wire_json', () => {
+  const db = openDb()
+  const rawOutput = `RECAPPED-START\n${'compressible tool output line\n'.repeat(4_000)}RECAPPED-END`
+  const legacyTool = makeToolItem('recap-wire-blob', 1, rawOutput)
+  const legacy = legacyStoredRow(legacyTool, rawOutput)
+  // Seed as an older wire_version=1 row with wire_json (pre-#54037 format).
+  insertRawRow(db, legacyTool, {
+    ordinal: 1,
+    payloadJson: legacy.payloadJson,
+    blob: legacy.blob,
+    wireVersion: AGENT_SESSION_ITEM_WIRE_VERSION,
+    wireBytes: 2_000,
+    wireJson: JSON.stringify(legacyTool),
+    wireBlob: null
+  })
+
+  drainCompaction(db)
+
+  const row = readRow(db, 'recap-wire-blob')
+  expect(row.wire_version).toBe(JOURNAL_COMPRESSED_WIRE_VERSION)
+  expect(row.wire_json).toBeNull()
+  expectBlob(row.wire_blob)
+  expect(Number(row.wire_bytes)).toBeGreaterThan(0)
+  expectBlob(row.output_blob)
+
+  const hydrated = readJournalStoredItem(db, PREFIX, row.payload_json, row.output_blob)
+  expect(hydrated.body.kind).toBe('tool-call')
+  if (hydrated.body.kind === 'tool-call') {
+    expect(hydrated.body.output?.head).toContain('RECAPPED-START')
+    expect(hydrated.body.output?.head).toContain('RECAPPED-END')
+    expect(hydrated.body.output?.truncated).toBe(true)
+    expect(Buffer.byteLength(hydrated.body.output?.head ?? '', 'utf8')).toBeLessThanOrEqual(
+      JOURNAL_TOOL_OUTPUT_CAP_BYTES
+    )
+  }
+
+  const forms = readJournalDomainClientForms(db, TARGET, ['recap-wire-blob'])
+  const form = forms.get('recap-wire-blob')
+  expect(form).toBeDefined()
+  expect(form?.item.body.kind).toBe('tool-call')
+  if (form?.item.body.kind === 'tool-call') {
+    expect(form.item.body.output?.head).toContain('RECAPPED-START')
+    expect(form.item.body.output?.truncated).toBe(true)
+    expect(form.item.body.output?.byteLength).toBe(
+      hydrated.body.kind === 'tool-call' ? hydrated.body.output?.byteLength : -1
+    )
+  }
+})
+
+it('compacts wire_version=-1 rows in both the bounded writer pass and the oversized reader pass', () => {
+  const db = openDb()
+  const boundedOutput = `COMPRESSED-BOUNDED-START\n${'bounded compressed line\n'.repeat(3_500)}COMPRESSED-BOUNDED-END`
+  const boundedTool = makeToolItem('v-neg1-bounded', 1, boundedOutput)
+  const boundedLegacy = legacyStoredRow(boundedTool, boundedOutput)
+  const oversizedOutput = `COMPRESSED-OVER-START\n${'oversized compressed line\n'.repeat(30_000)}COMPRESSED-OVER-END`
+  const oversizedTool = makeToolItem('v-neg1-oversized', 2, oversizedOutput)
+  const oversizedLegacy = legacyStoredRow(oversizedTool, oversizedOutput)
+  const staleWire = journalDomainItemWire(
+    makeToolItem('stale-wire', 1, 'STALE-UNCAPPED-MARKER\n'.repeat(2_000))
+  )
+  expect(staleWire.wireVersion).toBe(JOURNAL_COMPRESSED_WIRE_VERSION)
+  expect(staleWire.wireBlob).not.toBeNull()
+
+  insertRawRow(db, boundedTool, {
+    ordinal: 1,
+    payloadJson: boundedLegacy.payloadJson,
+    blob: boundedLegacy.blob,
+    wireVersion: JOURNAL_COMPRESSED_WIRE_VERSION,
+    wireBytes: staleWire.wireBytes,
+    wireJson: null,
+    wireBlob: staleWire.wireBlob
+  })
+  insertRawRow(db, oversizedTool, {
+    ordinal: 2,
+    payloadJson: oversizedLegacy.payloadJson,
+    blob: oversizedLegacy.blob,
+    wireVersion: JOURNAL_COMPRESSED_WIRE_VERSION,
+    wireBytes: staleWire.wireBytes,
+    wireJson: null,
+    wireBlob: staleWire.wireBlob
+  })
+
+  // First slice handles bounded row and hands off oversized wire_version=-1 row to the reader.
+  const first = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
+  const oversizedRowId = Number(
+    db.prepare('SELECT rowid FROM journal_items WHERE item_id=?').get('v-neg1-oversized')!.rowid
+  )
+  expect(first.oversizedRowId).toBe(oversizedRowId)
+
+  const prepared = prepareOversizedStoredOutputRow(db, oversizedRowId)
+  expect(prepared.action).toBe('update')
+  if (prepared.action === 'update') {
+    expect(prepared.wireVersion).toBe(JOURNAL_COMPRESSED_WIRE_VERSION)
+    expect(prepared.wireJson).toBeNull()
+    expectBlob(prepared.wireBlob)
+  }
+  runJournalTransaction(db, () => commitPreparedStoredOutputRow(db, prepared, true))
+  drainCompaction(db)
+
+  const forms = readJournalDomainClientForms(db, TARGET, ['v-neg1-bounded', 'v-neg1-oversized'])
+  for (const [id, startMarker, endMarker] of [
+    ['v-neg1-bounded', 'COMPRESSED-BOUNDED-START', 'COMPRESSED-BOUNDED-END'],
+    ['v-neg1-oversized', 'COMPRESSED-OVER-START', 'COMPRESSED-OVER-END']
+  ] as const) {
+    const row = readRow(db, id)
+    expect(row.wire_version).toBe(JOURNAL_COMPRESSED_WIRE_VERSION)
+    expect(row.wire_json).toBeNull()
+    expectBlob(row.wire_blob)
+    const parsed: AgentJournalRenderItem = JSON.parse(String(row.payload_json))
+    expect(parsed.body.kind === 'tool-call' ? parsed.body.output?.head : null).toBe('')
+    const hydrated = readJournalStoredItem(db, PREFIX, row.payload_json, row.output_blob)
+    expect(hydrated.body.kind).toBe('tool-call')
+    if (hydrated.body.kind === 'tool-call') {
+      expect(hydrated.body.output?.head).toContain(startMarker)
+      expect(hydrated.body.output?.head).toContain(endMarker)
+      expect(Buffer.byteLength(hydrated.body.output?.head ?? '', 'utf8')).toBeLessThanOrEqual(
+        JOURNAL_TOOL_OUTPUT_CAP_BYTES
+      )
+    }
+    const form = forms.get(id)
+    expect(form?.item.body.kind).toBe('tool-call')
+    if (form?.item.body.kind === 'tool-call') {
+      expect(form.item.body.output?.head).toContain(startMarker)
+      expect(form.item.body.output?.head).not.toContain('STALE-UNCAPPED-MARKER')
+      expect(form.item.body.output?.truncated).toBe(true)
+    }
   }
 })

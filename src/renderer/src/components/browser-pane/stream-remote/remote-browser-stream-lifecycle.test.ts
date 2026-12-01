@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  BrowserScreencastOpcode,
+  decodeBrowserScreencastControlMessage,
+  encodeBrowserScreencastFrame
+} from '../../../../../shared/browser/screencast/browser-screencast-protocol'
+import {
   createHarness,
   openStreamAndConfirmReady,
   rpcError,
@@ -453,5 +458,64 @@ describe('RemoteBrowserStreamLifecycle flapping host', () => {
 
     expect(harness.reconnectOffered).toBe(true)
     expect(harness.busyLog.at(-1)).toBe(false)
+  })
+})
+
+describe('RemoteBrowserStreamLifecycle fast startup and binary control', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('skips status.get and duplicate tabShow on reopen, coalesces binary acks, and updates viewport in-place', async () => {
+    const harness = createHarness({ supportsScreencast: () => true })
+    harness.seedStoredHandle({ environmentId: 'env-1', remotePageId: 'page-1' })
+
+    harness.lifecycle.open()
+    await settle()
+    expect(harness.rpcLog).toEqual(['browser.tabShow'])
+    expect(harness.streams).toHaveLength(1)
+
+    const stream = harness.streams[0]!
+    stream.emitReady({ frameAck: true, binaryControl: true })
+    await settle()
+
+    // Stream 6 frames: frame 1 acks immediately, subsequent frames coalesce every 2 frames over binary.
+    for (let seq = 1; seq <= 6; seq += 1) {
+      stream.emitFrame(
+        encodeBrowserScreencastFrame({
+          opcode: BrowserScreencastOpcode.Frame,
+          seq,
+          format: 'jpeg',
+          metadata: { deviceWidth: 800, deviceHeight: 600 },
+          image: new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+        })
+      )
+    }
+    await vi.advanceTimersByTimeAsync(40)
+    const controls = stream.sentBinary
+      .map((bytes) => decodeBrowserScreencastControlMessage(bytes))
+      .filter((msg) => msg !== null)
+    const ackSeqs = controls
+      .filter((msg) => msg.opcode === BrowserScreencastOpcode.Ack)
+      .map((msg) => msg.seq)
+    expect(ackSeqs).toEqual([1, 3, 5, 6])
+    expect(harness.rpcLog).toEqual(['browser.tabShow'])
+
+    // Resizing sends an in-place binary UpdateViewport without restarting or unsubscribing the stream.
+    harness.setViewportSize({ width: 1440, height: 900 })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+    expect(harness.streams).toHaveLength(1)
+    expect(stream.unsubscribeCount).toBe(0)
+    const lastControl = decodeBrowserScreencastControlMessage(stream.sentBinary.at(-1)!)
+    expect(lastControl).toMatchObject({
+      opcode: BrowserScreencastOpcode.UpdateViewport,
+      viewportWidth: 1440,
+      viewportHeight: 900,
+      deviceScaleFactor: 1,
+      mobile: false
+    })
   })
 })

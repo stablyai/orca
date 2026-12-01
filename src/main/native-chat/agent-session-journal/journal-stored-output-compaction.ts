@@ -1,6 +1,5 @@
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import { journalDomainItemWire } from './journal-domain-item-wire'
 import { capJournalToolOutput } from './journal-tool-output-cap'
 import {
@@ -11,6 +10,7 @@ import {
   MAX_STORED_TEXT_BYTES
 } from './journal-stored-output'
 import {
+  hasStoredOutputWireCache,
   JOURNAL_STORED_OUTPUT_CURSOR,
   saveStoredOutputCursor,
   STORED_OUTPUT_WRITER_MAX_BYTES,
@@ -49,7 +49,7 @@ function prepareStatements(db: Database.Database) {
       'UPDATE journal_items SET payload_json=?, output_blob=? WHERE rowid=?'
     ),
     updateCappedWire: db.prepare(
-      'UPDATE journal_items SET payload_json=?, wire_bytes=?, wire_json=?, detail_json=?, output_blob=? WHERE rowid=?'
+      'UPDATE journal_items SET payload_json=?, wire_version=?, wire_bytes=?, wire_json=?, wire_blob=?, detail_json=?, output_blob=? WHERE rowid=?'
     ),
     updateCappedNoWire: db.prepare(
       'UPDATE journal_items SET payload_json=?, detail_json=?, output_blob=? WHERE rowid=?'
@@ -74,11 +74,20 @@ function writeCappedRow(
   const wire = journalDomainItemWire(capped, cappedPayload)
   const payload = stored ? stored.payload : cappedPayload
   const blob = stored ? stored.blob : null
-  if (wireVersion === AGENT_SESSION_ITEM_WIRE_VERSION) {
+  if (hasStoredOutputWireCache(wireVersion)) {
     const wireBytes = stored
       ? (wire.wireBytes ?? Buffer.byteLength(cappedPayload, 'utf8'))
       : wire.wireBytes
-    stmts.updateCappedWire.run(payload, wireBytes, wire.wireJson, wire.detailJson, blob, rowid)
+    stmts.updateCappedWire.run(
+      payload,
+      wire.wireVersion,
+      wireBytes,
+      wire.wireJson,
+      wire.wireBlob,
+      wire.detailJson,
+      blob,
+      rowid
+    )
     return
   }
   stmts.updateCappedNoWire.run(payload, wire.detailJson, blob, rowid)
@@ -107,7 +116,7 @@ function compactInlineRow(
   if (!stored) {
     return false
   }
-  if (wireVersion === AGENT_SESSION_ITEM_WIRE_VERSION) {
+  if (hasStoredOutputWireCache(wireVersion)) {
     const wireBytes =
       row.wire_bytes === null ? Buffer.byteLength(rawPayload, 'utf8') : Number(row.wire_bytes)
     stmts.updateStoredWire.run(stored.payload, wireBytes, stored.blob, rowid)
@@ -219,7 +228,7 @@ export function compactJournalStoredOutputPage(
     const payloadBytes = Number(header.bytes)
     const skip =
       (header.kind !== 'tool-call' && header.kind !== 'diff') ||
-      (wireVersion !== AGENT_SESSION_ITEM_WIRE_VERSION && wireVersion !== null) ||
+      (!hasStoredOutputWireCache(wireVersion) && wireVersion !== null) ||
       (inline &&
         (header.lifecycle_state === 'running' ||
           payloadBytes < MIN_ROW_BYTES ||

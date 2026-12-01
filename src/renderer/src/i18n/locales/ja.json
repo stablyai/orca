@@ -412,14 +412,14 @@
         "edit": "編集",
         "copy": "パスワードをコピー",
         "delete": "削除…",
-        "neverHeading": "保存しないサイト ({{count}} 件)",
+        "neverHeading_other": "保存しないサイト ({{count}} 件)",
         "removeNever": "削除",
         "importFailed": "パスワードをインポートできませんでした",
         "importDuplicates": "{{count}} 件は保存済み",
         "importConflicts": "{{count}} 件は別のパスワードが保存済みのため既存のものを保持",
-        "importInvalid": "読み取れない行 {{count}} 件",
+        "importInvalid_other": "読み取れない行 {{count}} 件",
         "importUndecryptable": "{{count}} 件はブラウザで保護されているため、そのブラウザから CSV をエクスポートしてください",
-        "imported": "{{count}} 件のパスワードをインポートしました",
+        "imported_other": "{{count}} 件のパスワードをインポートしました",
         "deleteAllConfirmDescription": "{{profile}} プロファイルの保存済みパスワード、メモ、保存しないサイトがすべて完全に削除されます。この操作は元に戻せません。",
         "deletedAll": "パスワードデータを削除しました",
         "form": {
@@ -722,7 +722,8 @@
           "custom": "カスタム",
           "indentation": "インデント",
           "long_lines": "長い行",
-          "about": "バージョン情報"
+          "about": "バージョン情報",
+          "aboutTitle": "バージョン情報"
         }
       },
       "cli": {
@@ -769,7 +770,7 @@
         "title": "タブ"
       },
       "about": {
-        "title": "バージョン情報",
+        "title": "Orca のアップデート",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "インライン Git blame",
@@ -2658,6 +2659,7 @@
           "grokAuthUnreadable": "Grok の認証ファイルを読み取れません",
           "grokBillingConfigMissing": "Grok の課金レスポンスに設定が含まれていませんでした",
           "grokBillingUsageMissing": "Grok の課金レスポンスにクレジット使用量が含まれていませんでした",
+          "grokBuild2UsageUnsupported": "Grok Build 2.0 でサインインした場合、Grok の使用量はまだ表示できません",
           "grokNotSignedIn": "Grok にサインインしていません — grok login を実行してください",
           "grokSignInExpired": "Grok のサインインの有効期限が切れました — Orca を実行しているコンピュータで grok を実行し、求められたらサインインしてください。チャットメッセージを送る必要はありません。",
           "grokUsageFailedHttp": "Grok の使用量リクエストに失敗しました（HTTP {{status}}）",
@@ -5113,7 +5115,6 @@
             "searchProvider": "{{value0}} で検索"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "コマンド",
             "20bbd75896": "コマンドはありません",
             "196593b6a9": "{{value0}} を削除",
             "15529ede69": "{{value0}}を編集",
@@ -5125,7 +5126,13 @@
             "53b17a4b1b": "コピーできませんでした",
             "a9a564b7e7": "{{value0}} をコピー",
             "69a1441a21": "コピーする内容がありません",
-            "192a4616a5": "クイックコマンドの操作"
+            "192a4616a5": "クイックコマンドの操作",
+            "b82e237a4b": "よりクイックなコマンド",
+            "85482c57bc": "クイックコマンドを実行する",
+            "b775303755": "クイックコマンドを実行します: {{value0}}",
+            "37e1bb90ce": "実行: {{value0}}",
+            "77ac113df0": "{{value0}} を開始: {{value1}}",
+            "7b1c9d6ae1": "実行"
           },
           "shell": {
             "icons": {
@@ -13736,7 +13743,7 @@
           "clear": "選択解除",
           "removeSelected": "{{count}} 件を削除",
           "restoreRemovedCount": "削除したホストを復元（{{count}}）…",
-          "hostCount": "{{count}} 件のホスト",
+          "hostCount_other": "{{count}} 件のホスト",
           "selectMatching": "一致する {{count}} 件をすべて選択",
           "testSelected": "テスト",
           "clearFilter": "フィルターをクリア",
@@ -27030,7 +27037,8 @@
       "precheckDidNotExit": "事前チェックが {{seconds}} 秒以内に終了しませんでした。",
       "newWorkspaceDidNotStart": "新しいワークスペースとその Agent が {{seconds}} 秒以内に開始しませんでした。",
       "chatDidNotTakeRun": "Agent のチャットが {{seconds}} 秒以内にこの実行を受け取りませんでした。",
-      "terminalDidNotStart": "Agent のターミナルが {{seconds}} 秒以内に開始しませんでした。"
+      "terminalDidNotStart": "Agent のターミナルが {{seconds}} 秒以内に開始しませんでした。",
+      "runCancelled": "Orca が完了を確認する前にキャンセルされました。"
     },
     "extraAgentArgs": {
       "errors": {

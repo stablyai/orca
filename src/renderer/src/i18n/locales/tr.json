@@ -1156,14 +1156,17 @@
         "edit": "Düzenle",
         "copy": "Parolayı kopyala",
         "delete": "Sil…",
-        "neverHeading": "Parolası hiç kaydedilmeyen {{count}} site",
+        "neverHeading_one": "Parolası hiç kaydedilmeyen {{count}} site",
+        "neverHeading_other": "Parolası hiç kaydedilmeyen {{count}} site",
         "removeNever": "Kaldır",
         "importFailed": "Parolalar içe aktarılamadı",
         "importDuplicates": "{{count}} parola zaten kayıtlı",
         "importConflicts": "Farklı bir parola kayıtlı olduğu için {{count}} kayıt değiştirilmedi",
-        "importInvalid": "{{count}} satır okunamadı",
+        "importInvalid_one": "{{count}} satır okunamadı",
+        "importInvalid_other": "{{count}} satır okunamadı",
         "importUndecryptable": "{{count}} kayıt tarayıcı tarafından korunuyor. Bu kayıtları tarayıcıdan CSV olarak dışa aktarın.",
-        "imported": "{{count}} parola içe aktarıldı",
+        "imported_one": "{{count}} parola içe aktarıldı",
+        "imported_other": "{{count}} parola içe aktarıldı",
         "deleteAllConfirmDescription": "{{profile}} profilindeki tüm kayıtlı parolalar, notlar ve parolası hiç kaydedilmeyecek siteler kalıcı olarak silinecek. Bu işlem geri alınamaz.",
         "deletedAll": "Parola verileri silindi",
         "form": {
@@ -1664,6 +1667,7 @@
           "tab_characters": "sekme karakterleri",
           "command_line": "komut satırı",
           "about": "hakkında",
+          "aboutTitle": "Hakkında",
           "update": "güncelleme",
           "version": "sürüm",
           "star": "yıldız",
@@ -1750,7 +1754,7 @@
         "skillTitle": "Ajanlar için Orca becerisi"
       },
       "about": {
-        "title": "Hakkında",
+        "title": "Orca Güncellemeleri",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Satır içinde Git blame",
@@ -3438,6 +3442,7 @@
           "grokAuthUnreadable": "Grok kimlik doğrulama dosyası okunamadı",
           "grokBillingConfigMissing": "Grok faturalandırma yanıtında yapılandırma bilgisi yok",
           "grokBillingUsageMissing": "Grok faturalandırma yanıtında kredi kullanımı bilgisi yok",
+          "grokBuild2UsageUnsupported": "Grok Build 2.0 ile açılan oturumlarda Grok kullanım bilgisi henüz gösterilemiyor",
           "grokNotSignedIn": "Grok’ta oturum açılmamış. grok login komutunu çalıştırın.",
           "grokSignInExpired": "Grok oturumunun süresi doldu. Orca’nın çalıştığı bilgisayarda grok komutunu çalıştırın ve istenirse oturum açın. Sohbet mesajı göndermeniz gerekmez.",
           "grokUsageFailedHttp": "Grok kullanım isteği başarısız oldu (HTTP {{status}})",
@@ -5909,7 +5914,6 @@
             "omniboxPlaceholderWithHistory": "Açık sekmelerde, geçmişte, dosyalarda, URL'lerde, ajanlarda ara…"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "Komut",
             "20bbd75896": "Komut yok",
             "196593b6a9": "{{value0}} öğesini kaldır",
             "15529ede69": "{{value0}} öğesini düzenle",
@@ -5921,7 +5925,13 @@
             "53b17a4b1b": "Kopyalanamadı",
             "a9a564b7e7": "{{value0}} öğesini kopyala",
             "69a1441a21": "Kopyalanacak bir şey yok",
-            "192a4616a5": "Hızlı komut eylemleri"
+            "192a4616a5": "Hızlı komut eylemleri",
+            "b82e237a4b": "Daha fazla hızlı komut",
+            "85482c57bc": "Hızlı komutu çalıştır",
+            "b775303755": "Hızlı komutu çalıştır: {{value0}}",
+            "37e1bb90ce": "Çalıştır: {{value0}}",
+            "77ac113df0": "Başlat {{value0}}: {{value1}}",
+            "7b1c9d6ae1": "Çalıştır"
           },
           "shell": {
             "icons": {
@@ -14572,7 +14582,8 @@
           "clear": "Temizle",
           "removeSelected": "{{count}} öğeyi kaldır",
           "restoreRemovedCount": "Kaldırılan ana makineleri geri getir ({{count}})…",
-          "hostCount": "{{count}} ana makine",
+          "hostCount_one": "{{count}} ana makine",
+          "hostCount_other": "{{count}} ana makine",
           "selectMatching": "Eşleşen {{count}} öğenin tümünü seç",
           "testSelected": "Test et",
           "clearFilter": "Filtreyi temizle",
@@ -27293,6 +27304,7 @@
       "botsOffByTeam": "Botlar ekibiniz tarafından kapatıldığı için Orca bu çalıştırmayı atladı.",
       "botMissing": "Bu otomasyonun adına çalıştığı bot artık yok.",
       "botFolderMissing": "Botun klasörü artık kullanılamıyor.",
+      "runCancelled": "Orca bitişini görmeden önce iptal edildi.",
       "botPaused": "{{bot}} duraklatıldığı için Orca bu çalıştırmayı atladı.",
       "agentInterrupted": "Ajan bu çalıştırmayı tamamlayamadan kesintiye uğradı.",
       "blocked": {
