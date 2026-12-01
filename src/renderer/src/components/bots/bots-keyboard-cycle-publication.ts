@@ -1,18 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { useAppStore } from '@/store'
-import { revealElementInScrollContainer } from '@/components/sidebar/worktree-list/navigation/worktree-sidebar-reveal'
 import {
   clearBotsKeyboardCycleEntries,
   publishBotsKeyboardCycleEntries,
-  scheduleBotsKeyboardCycleReveal,
   type BotsKeyboardCycleEntry
 } from '@/components/sidebar/worktree-list/navigation/bots-keyboard-cycle-entries'
-import { readSidebarCycleOrigin } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
-import { isSidebarCycleOriginCurrent } from '@/components/sidebar/worktree-list/navigation/sidebar-section-keyboard-cycle'
 import type { Bot } from '../../../../shared/bot-types'
-import { botRowRevealPlan, botsListIsCyclable, planBotsCycleRows } from './bots-keyboard-cycle-rows'
+import { botsListIsCyclable, planBotsCycleRows } from './bots-keyboard-cycle-rows'
 import { openBotFromSidebar } from './BotRow'
-import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 
 type CycleBotEntry = { id: string; bot: Bot; home: { id: string } }
 
@@ -62,43 +56,9 @@ function readCycleEntries(args: {
     }))
   )
   return rows.map((row) => ({
+    entryKey: row.owner.entryKey,
     worktreeId: row.worktreeId,
     executionHostId: row.executionHostId,
-    open: () => openBotFromSidebar(row.owner.bot, args.onOpenBot),
-    reveal: () => revealRow(list, row.owner.entryKey)
+    open: () => openBotFromSidebar(row.owner.bot, args.onOpenBot)
   }))
-}
-
-function findEntryFrame(list: HTMLElement, entryKey: string): Element | null {
-  return list.querySelector(`[data-bot-sidebar-entry="${CSS.escape(entryKey)}"]`)
-}
-
-function findRow(list: HTMLElement, entryKey: string): Element | null {
-  return findEntryFrame(list, entryKey)?.querySelector('[data-worktree-card-surface]') ?? null
-}
-
-function revealRow(list: HTMLElement, entryKey: string): void {
-  const row = findRow(list, entryKey)
-  const seek = botSidebarVirtualScrollers.get(list)
-  const plan = botRowRevealPlan({ mounted: row !== null, canSeek: seek !== undefined })
-  if (plan === 'reveal' && row) {
-    revealElementInScrollContainer(list, row, 'auto')
-  } else if (plan === 'jump-then-reveal') {
-    const origin = readSidebarCycleOrigin(useAppStore.getState())
-    if (seek?.(entryKey)) {
-      // The jump mounts the entry before the next frame aligns it in the sidebar.
-      scheduleBotsKeyboardCycleReveal(() => {
-        if (
-          !list.isConnected ||
-          !isSidebarCycleOriginCurrent(origin, readSidebarCycleOrigin(useAppStore.getState()))
-        ) {
-          return
-        }
-        const mounted = findRow(list, entryKey)
-        if (mounted) {
-          revealElementInScrollContainer(list, mounted, 'auto')
-        }
-      })
-    }
-  }
 }

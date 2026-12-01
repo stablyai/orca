@@ -9,7 +9,6 @@ import { keybindingMatchesAction } from '../../../../../../shared/keybindings/ma
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
 import type { LastActiveCycleWorkspace } from './worktree-keyboard-cycle'
-import { cancelBotsKeyboardCycleReveal } from './bots-keyboard-cycle-entries'
 import { stepSidebarWorkspace, type SidebarStepTarget } from './sidebar-shortcut-step'
 import {
   isSidebarCycleOriginCurrent,
@@ -92,7 +91,6 @@ export function useWorktreeListKeyboardNavigation(args: {
     }
   }, [])
   const dropPreview = useCallback(() => {
-    cancelBotsKeyboardCycleReveal()
     clearPreviewCommitTimer()
     lastRepeatAtRef.current = null
     if (previewRef.current !== null) {
@@ -116,7 +114,6 @@ export function useWorktreeListKeyboardNavigation(args: {
 
   const navigateWorktree = useCallback(
     (direction: 'up' | 'down', isRepeat: boolean, selectInList = false) => {
-      cancelBotsKeyboardCycleReveal()
       const { worktreeNavHistory, worktreeNavHistoryIndex } = useAppStore.getState()
       const from = { worktreeId: activeWorktreeId, executionHostId: activeWorkspaceExecutionHostId }
       const previewState = previewRef.current
@@ -150,8 +147,8 @@ export function useWorktreeListKeyboardNavigation(args: {
       }
       if (isRepeat) {
         previewRef.current = { target: next, from }
-        const { worktreeId, executionHostId } = next
-        setSidebarKeyboardPreview({ worktreeId, executionHostId, from })
+        const { worktreeId, executionHostId, botEntryKey } = next
+        setSidebarKeyboardPreview({ worktreeId, executionHostId, botEntryKey, from })
         const now = performance.now()
         const repeatIntervalMs =
           lastRepeatAtRef.current === null ? null : now - lastRepeatAtRef.current
@@ -167,7 +164,7 @@ export function useWorktreeListKeyboardNavigation(args: {
                 Math.max(PREVIEW_COMMIT_MIN_MS, repeatIntervalMs * 1.5)
               )
         )
-        next.reveal()
+        next.reveal?.()
       } else {
         dropPreview()
         next.activate()

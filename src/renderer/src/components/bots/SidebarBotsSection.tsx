@@ -315,6 +315,7 @@ export function SidebarBotsSection({
                   entries={entries}
                   draggingId={drag.state.draggingGroupId}
                   revealId={pendingRenameKey ?? reveal.request?.target.entryKey}
+                  previewId={keyboardPreview?.botEntryKey}
                   renderEntry={(entry, index) => {
                     const entryDrag: BotSidebarEntryDrag | undefined = draggable
                       ? {

@@ -41,6 +41,7 @@ export function readSidebarCycleOrigin(
 export type SidebarKeyboardPreview = {
   worktreeId: string
   executionHostId: ExecutionHostId
+  botEntryKey?: string
   from: SidebarCycleOrigin
 }
 

@@ -29,7 +29,12 @@ function botRow(
   worktreeId: string,
   executionHostId: ExecutionHostId = LOCAL
 ): BotsKeyboardCycleEntry {
-  return { worktreeId, executionHostId, open: () => true, reveal: () => {} }
+  return {
+    entryKey: `${executionHostId}/${worktreeId}`,
+    worktreeId,
+    executionHostId,
+    open: () => true
+  }
 }
 
 type Sidebar = {

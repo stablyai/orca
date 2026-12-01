@@ -1,5 +1,4 @@
-// What the Previous/Next workspace shortcut makes of the Bots list: which rows it steps through,
-// which workspace each one opens, and how a step brings its row into view.
+// The Bots rows the Previous/Next workspace shortcut can step to and the homes they open.
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
@@ -34,17 +33,4 @@ export function planBotsCycleRows<O extends BotsCycleOwner>(
     // A paired server's bot opens its home on that server, never on this computer.
     executionHostId: owner.hostId
   }))
-}
-
-/** How a step brings its row into view. A mounted row scrolls straight to itself: jumping to its
- *  entry first would throw a visible row's list around. Only a row the virtual list hasn't
- *  mounted needs the jump, and only a list that can seek can make it. */
-export function botRowRevealPlan(row: {
-  mounted: boolean
-  canSeek: boolean
-}): 'reveal' | 'jump-then-reveal' | 'none' {
-  if (row.mounted) {
-    return 'reveal'
-  }
-  return row.canSeek ? 'jump-then-reveal' : 'none'
 }

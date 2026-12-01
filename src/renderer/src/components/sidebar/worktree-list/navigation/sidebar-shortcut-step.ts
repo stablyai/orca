@@ -25,8 +25,9 @@ export type SidebarStepTarget = {
   executionHostId: ExecutionHostId
   /** The Projects row, for its highlight and list selection; null for a Bots row. */
   row: RenderedWorkspaceRow | null
-  /** Scrolls the row's section to it, for a held key's preview. */
-  reveal: () => void
+  /** Scrolls a Projects row during preview. Bots reveals its preview after mounting the row. */
+  reveal?: () => void
+  botEntryKey?: string
   /** Opens the row and brings it into view, as the step a key stops on does. */
   activate: () => void
 }
@@ -91,7 +92,7 @@ function toTarget(
     worktreeId: entry.worktreeId,
     executionHostId: entry.executionHostId,
     row: null,
-    reveal: entry.reveal,
+    botEntryKey: entry.entryKey,
     activate: () => {
       if (entry.open()) {
         // The Bots section's own reveal of what is in front: unlike a preview's one-frame jump, it
