@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { ProviderRateLimits, RateLimitState } from '../../shared/agent-usage/rate-limits/rate-limit-types'
-import {
-  type AccountsUsageSnapshot,
-  buildAccountUsageRows,
-  formatAccountUsage
-} from './account-usage-format'
+import type {
+  ProviderRateLimits,
+  RateLimitState
+} from '../../shared/agent-usage/rate-limits/rate-limit-types'
+import { formatAccountUsage } from './account-usage-format'
+import { type AccountsUsageSnapshot, buildAccountUsageRows } from './account-usage-rows'
 
 const NOW = Date.UTC(2026, 9, 24, 12, 0)
 const HOUR = 3_600_000
@@ -113,17 +113,20 @@ describe('account usage rows', () => {
         agent: 'claude',
         accountId: 'a1',
         label: 'work@example.com',
+        email: 'work@example.com',
         active: true,
         status: 'ok',
         error: null,
         windows: [
           {
+            kind: 'session',
             name: '5h',
             usedPercent: 41,
             windowMinutes: 300,
             resetsAt: '2026-10-24T14:00:00.000Z'
           },
           {
+            kind: 'weekly',
             name: '7d',
             usedPercent: 30,
             windowMinutes: 10080,
@@ -159,6 +162,7 @@ describe('account usage rows', () => {
       agent: 'claude',
       accountId: 'a2',
       label: 'home@example.com',
+      email: 'home@example.com',
       active: false,
       status: 'unavailable',
       error: 'No usage read yet; run with --fresh.',
@@ -214,25 +218,151 @@ describe('account usage rows', () => {
     ])
   })
 
-  it('falls back to per-model buckets only when a provider reports no main windows', () => {
-    const row = buildAccountUsageRows(
+  it('lists windows in the Usage popover order, with a stable kind per window', () => {
+    const pool = { windowMinutes: 10080, resetsAt: null, resetDescription: null }
+    const rows = buildAccountUsageRows(
       snapshot({
+        claude: limits('claude', {
+          session: SESSION,
+          fableWeekly: { ...pool, usedPercent: 5 }
+        }),
         cursor: limits('cursor', {
-          buckets: [
-            {
-              name: 'Pro',
-              usedPercent: 12,
-              windowMinutes: 1440,
-              resetsAt: null,
-              resetDescription: null
-            }
-          ]
+          weekly: { ...pool, usedPercent: 12 },
+          monthly: {
+            usedPercent: 40,
+            windowMinutes: 43200,
+            resetsAt: null,
+            resetDescription: null
+          },
+          buckets: [{ ...pool, name: 'Pro', usedPercent: 12 }]
         })
       })
-    ).find((entry) => entry.agent === 'cursor')
+    )
 
-    expect(row?.windows).toEqual([
-      { name: 'Pro', usedPercent: 12, windowMinutes: 1440, resetsAt: null }
+    const windows = (agent: string) =>
+      rows
+        .find((entry) => entry.agent === agent && entry.active)
+        ?.windows.map(({ kind, name }) => `${kind}:${name}`)
+    expect(windows('claude')).toEqual(['session:5h', 'fableWeekly:fable 7d'])
+    // The weekly rollup repeats the Pro pool, so it is dropped, as in the popover.
+    expect(windows('cursor')).toEqual(['bucket:Pro', 'plan:plan'])
+  })
+
+  it('labels renamed accounts, needs-sign-in accounts and the System default login', () => {
+    const base = snapshot({ claude: limits('claude', { session: SESSION }) })
+    const [work, home] = base.claude.accounts
+    const rows = buildAccountUsageRows({
+      ...base,
+      claude: {
+        accounts: [
+          { ...work, displayName: 'Work' },
+          { ...home, needsSignIn: true }
+        ],
+        activeAccountId: null,
+        systemDefaultEmail: 'me@example.com'
+      }
+    })
+
+    expect(rows.filter((row) => row.agent === 'claude')).toEqual([
+      expect.objectContaining({
+        accountId: null,
+        label: 'System default',
+        email: 'me@example.com'
+      }),
+      expect.objectContaining({
+        accountId: 'a1',
+        label: 'Work (work@example.com)',
+        email: 'work@example.com'
+      }),
+      expect.objectContaining({
+        accountId: 'a2',
+        status: 'unavailable',
+        error: 'Sign in again in Orca Settings > AI Provider Accounts.'
+      })
+    ])
+  })
+
+  it('tells apart one email signed into two Claude organizations', () => {
+    const base = snapshot({ claude: limits('claude', { session: SESSION }) })
+    const [work] = base.claude.accounts
+    const rows = buildAccountUsageRows({
+      ...base,
+      claude: {
+        accounts: [
+          { ...work, organizationName: 'Acme' },
+          { ...work, id: 'a3', organizationName: 'Personal' }
+        ],
+        activeAccountId: 'a1'
+      }
+    })
+
+    expect(rows.map((row) => row.label)).toEqual([
+      'work@example.com · Acme',
+      'work@example.com · Personal'
+    ])
+  })
+
+  it('reports every single-account provider in the host snapshot, Muse included', () => {
+    const rows = buildAccountUsageRows(
+      snapshot({ muse: limits('muse', { status: 'unavailable', error: 'Not signed in to Muse' }) })
+    )
+
+    const muse = rows.filter((row) => row.agent === 'muse')
+    expect(formatAccountUsage(muse, NOW)).toBe('No usage\n  Muse: Not signed in to Muse')
+  })
+
+  it('shows no windows for a selected account that needs sign-in, as the app does', () => {
+    const base = snapshot({ claude: limits('claude', { session: SESSION }) })
+    const [work, home] = base.claude.accounts
+    const rows = buildAccountUsageRows({
+      ...base,
+      claude: { accounts: [{ ...work, needsSignIn: true }, home], activeAccountId: 'a1' }
+    })
+
+    expect(rows.find((row) => row.accountId === 'a1')).toEqual(
+      expect.objectContaining({
+        active: true,
+        status: 'unavailable',
+        error: 'Sign in again in Orca Settings > AI Provider Accounts.',
+        windows: [],
+        updatedAt: null
+      })
+    )
+  })
+
+  it('names the Codex System default login when the host reports it', () => {
+    const codex = limits('codex', { session: SESSION })
+    const reported = buildAccountUsageRows({
+      ...snapshot({ codex }),
+      codex: {
+        accounts: [],
+        activeAccountId: null,
+        systemDefault: {
+          hasAuth: true,
+          authKind: 'oauth',
+          email: 'me@example.com',
+          providerAccountId: null,
+          workspaceLabel: null
+        }
+      }
+    })
+    const older = buildAccountUsageRows(snapshot({ codex }))
+
+    expect(reported.find((row) => row.agent === 'codex')?.email).toBe('me@example.com')
+    expect(older.find((row) => row.agent === 'codex')).toEqual(
+      expect.objectContaining({ label: 'System default', email: null, status: 'ok' })
+    )
+  })
+
+  it('reads a snapshot from an older host that predates Muse and the extra window fields', () => {
+    const older = snapshot({ claude: limits('claude', { session: SESSION }) })
+    // An older host's RPC result has no `muse` key at all, not a null one.
+    Reflect.deleteProperty(older.rateLimits, 'muse')
+    const rows = buildAccountUsageRows(older)
+
+    expect(rows.some((row) => row.agent === 'muse')).toBe(false)
+    expect(rows.find((row) => row.accountId === 'a1')?.windows.map((w) => w.kind)).toEqual([
+      'session'
     ])
   })
 })

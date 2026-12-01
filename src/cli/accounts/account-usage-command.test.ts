@@ -67,21 +67,47 @@ function context(flags: [string, string | boolean][]) {
 afterEach(() => vi.restoreAllMocks())
 
 describe('orca account usage', () => {
-  it('reads the cached snapshot unless --fresh asks the host to re-read usage', async () => {
+  it('reads only the host snapshot by default, with no refresh of any kind', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
     const cached = context([])
     await showAccountUsage(cached.ctx)
-    const fresh = context([['fresh', true]])
-    await showAccountUsage(fresh.ctx)
 
+    // Why exact: `refreshStaleUsage` or `refreshProvider` would make the host call providers.
+    expect(cached.call).toHaveBeenCalledTimes(1)
     expect(cached.call).toHaveBeenCalledWith(
       'accounts.list',
       { refreshUsage: false },
-      expect.anything()
+      { timeoutMs: 120_000 }
     )
-    expect(fresh.call).toHaveBeenCalledWith(
+  })
+
+  it('asks the host to re-read every provider with --fresh', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const fresh = context([['fresh', true]])
+    await showAccountUsage(fresh.ctx)
+    const claude = context([
+      ['fresh', true],
+      ['agent', 'claude']
+    ])
+    await showAccountUsage(claude.ctx)
+
+    for (const { call } of [fresh, claude]) {
+      expect(call).toHaveBeenCalledWith('accounts.list', { refreshUsage: true }, expect.anything())
+    }
+  })
+
+  it('re-reads only the named provider when the host can refresh it alone', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const { ctx, call } = context([
+      ['fresh', true],
+      ['agent', 'grok']
+    ])
+    await showAccountUsage(ctx)
+
+    // An older host strips `refreshProvider` and still honors `refreshUsage`.
+    expect(call).toHaveBeenCalledWith(
       'accounts.list',
-      { refreshUsage: true },
+      { refreshUsage: true, refreshProvider: 'grok' },
       expect.anything()
     )
   })
@@ -95,11 +121,13 @@ describe('orca account usage', () => {
         agent: 'claude',
         accountId: null,
         label: 'System default',
+        email: null,
         active: true,
         status: 'ok',
         error: null,
         windows: [
           {
+            kind: 'session',
             name: '5h',
             usedPercent: 50,
             windowMinutes: 300,
@@ -112,6 +140,7 @@ describe('orca account usage', () => {
         agent: 'claude',
         accountId: 'a1',
         label: 'work@example.com',
+        email: 'work@example.com',
         active: false,
         status: 'unavailable',
         error: 'No usage read yet; run with --fresh.',
