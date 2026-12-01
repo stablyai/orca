@@ -1,0 +1,129 @@
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { afterEach, expect, it, vi } from 'vitest'
+import { createBridgeRpcClient } from '../mobile-web-shell/bridge/bridge-rpc-client'
+import { BRIDGE_PROTOCOL_VERSION } from '../mobile-web-shell/bridge/protocol/bridge-frame-fields'
+import { createBridgeInitFrame } from '../mobile-web-shell/bridge/protocol/bridge-init-frame'
+import { RpcClientProvider } from '../transport/connection/client-context.web'
+import { BackClaimScopeContext } from './back-claim-scope'
+import { useRouteHandoff } from './route-handoff.web'
+import { useBackClaim } from './use-back-claim.web'
+
+const routerBack = vi.hoisted(() => vi.fn())
+
+vi.mock('expo-router', () => ({
+  usePathname: () => '/h/host-1/session/wt-1',
+  useRouter: () => ({ canGoBack: () => true, back: routerBack })
+}))
+
+let tree: ReactTestRenderer | null = null
+
+afterEach(() => {
+  act(() => tree?.unmount())
+  tree = null
+  routerBack.mockClear()
+})
+
+function LateRouteHandoffChild() {
+  useRouteHandoff()
+  return null
+}
+
+function connectedPage() {
+  let deliverFromShell: ((json: string) => void) | null = null
+  const client = createBridgeRpcClient({
+    send: () => {},
+    onMessage: (listener) => {
+      deliverFromShell = listener
+      return () => {}
+    }
+  })
+  deliverFromShell!(
+    JSON.stringify(
+      createBridgeInitFrame({
+        sessionId: 'sess-1',
+        buildId: 'test-build',
+        connection: {
+          state: 'connected',
+          reconnectAttempt: 0,
+          lastConnectedAt: 1,
+          lastInboundAt: 1,
+          generation: 1
+        },
+        route: { pathname: '/h/host-1/session/wt-1', params: {} },
+        pageRoutes: ['/h/[hostId]/session/[worktreeId]'],
+        granted: ['navigate', 'back-claim'],
+        host: { id: 'host-1', name: 'Mac', endpoint: 'wss://example.test', lastConnected: 1 },
+        storage: {}
+      })
+    )
+  )
+  return {
+    client,
+    pressBack: () =>
+      act(() => deliverFromShell?.(JSON.stringify({ v: BRIDGE_PROTOCOL_VERSION, type: 'back' })))
+  }
+}
+
+function Screen({ dirty, onGuard, late }: { dirty: boolean; onGuard: () => void; late: boolean }) {
+  useRouteHandoff()
+  useBackClaim(
+    dirty
+      ? () => {
+          onGuard()
+          return true
+        }
+      : null
+  )
+  return late ? <LateRouteHandoffChild /> : null
+}
+
+it('keeps a leave guard above the default pop of a route handoff mounted after it', () => {
+  const { client, pressBack } = connectedPage()
+  const onGuard = vi.fn()
+  const render = (dirty: boolean, late: boolean) => (
+    <RpcClientProvider client={client}>
+      <Screen dirty={dirty} onGuard={onGuard} late={late} />
+    </RpcClientProvider>
+  )
+
+  act(() => {
+    tree = create(render(false, false))
+  })
+  act(() => tree?.update(render(true, false)))
+  act(() => tree?.update(render(true, true)))
+  pressBack()
+
+  expect(onGuard).toHaveBeenCalledTimes(1)
+  expect(routerBack).not.toHaveBeenCalled()
+
+  act(() => tree?.update(render(false, true)))
+  pressBack()
+
+  expect(routerBack).toHaveBeenCalledTimes(1)
+})
+
+it('pops a screen pushed over one that holds a leave guard', () => {
+  const { client, pressBack } = connectedPage()
+  const onGuard = vi.fn()
+  const render = (pushed: boolean) => (
+    <RpcClientProvider client={client}>
+      <BackClaimScopeContext value="under">
+        <Screen dirty onGuard={onGuard} late={false} />
+      </BackClaimScopeContext>
+      {pushed ? (
+        <BackClaimScopeContext value="pushed">
+          <LateRouteHandoffChild />
+        </BackClaimScopeContext>
+      ) : null}
+    </RpcClientProvider>
+  )
+
+  act(() => {
+    tree = create(render(false))
+  })
+  act(() => tree?.update(render(true)))
+  pressBack()
+
+  expect(routerBack).toHaveBeenCalledTimes(1)
+  expect(onGuard).not.toHaveBeenCalled()
+})

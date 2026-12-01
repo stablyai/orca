@@ -10,6 +10,7 @@ import { readReduceMotion } from '../platform/accessibility/use-reduced-motion.w
 import { useShellOpenTarget } from './use-shell-open-target.web'
 import { useReportedPageLocation } from './use-reported-page-location.web'
 import { RouteShownContext } from './route-shown'
+import { BackClaimScopeContext } from './back-claim-scope'
 import {
   RouteScreenPaintProvider,
   reportAfterFirstPaint,
@@ -186,7 +187,9 @@ function StackScreen({
       style={[styles.screen, transparent && styles.transparent, visible ? null : styles.hidden]}
     >
       <RouteScreenPaintProvider report={report}>
-        <RouteShownContext value={visible}>{children}</RouteShownContext>
+        <BackClaimScopeContext value={routeKey}>
+          <RouteShownContext value={visible}>{children}</RouteShownContext>
+        </BackClaimScopeContext>
       </RouteScreenPaintProvider>
     </View>
   )
