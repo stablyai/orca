@@ -104,6 +104,7 @@ export function createProviderAccountServices(
   rateLimits.setKimiHomeResolver(() =>
     resolveKimiHome(resolveLocalAccountUsageTarget(store.getSettings()))
   )
+  rateLimits.setAntigravityFetchTarget(resolveLocalAccountUsageTarget(store.getSettings()))
   rateLimits.setClaudeFetchTarget(getInitialClaudeRateLimitTarget(store.getSettings()))
   void rateLimits.setUsageLastGoodStore(
     new UsageLastGoodStore(
@@ -130,6 +131,16 @@ export function createProviderAccountServices(
             error
           )
         })
+    }
+    if (updates.antigravityUsageEnabled === false) {
+      rateLimits.discardAntigravityUsage()
+    } else if (updates.antigravityUsageEnabled === true) {
+      void rateLimits.refreshAntigravity().catch((error: unknown) => {
+        console.warn(
+          '[rate-limits] Failed to refresh Antigravity usage after enabling usage meter:',
+          error
+        )
+      })
     }
     // Auto runtime selection remains live as provider settings change.
     void syncAccountRuntimeTargets(updates, settings).catch((error) =>
@@ -211,6 +222,10 @@ export function createProviderAccountServices(
     }
   })
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
+  // Opt-in only: stays off until the user accepts the risk disclaimer.
+  rateLimits.setAntigravityUsageEnabledResolver(
+    () => store.getSettings().antigravityUsageEnabled === true
+  )
   // Hidden Muse meters must not spawn the Muse CLI.
   rateLimits.setMuseUsageEnabledResolver(() => store.isStatusBarItemEnabled('muse'))
   rateLimits.setNetworkProxySettingsResolver(() => store.getSettings())

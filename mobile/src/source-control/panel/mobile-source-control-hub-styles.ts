@@ -87,5 +87,8 @@ export const hubStylesSheet = themedStyleSheet((colors) => ({
   screenLayer: {
     ...StyleSheet.absoluteFill,
     backgroundColor: colors.bgBase
-  }
+  },
+  // The PR tab: a grouped page, grey under its white groups in light.
+  pageGrouped: { backgroundColor: colors.groupedPage },
+  segmentsOnGrey: { backgroundColor: colors.sheetGroup }
 }))

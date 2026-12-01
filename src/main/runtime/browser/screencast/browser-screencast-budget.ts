@@ -27,6 +27,13 @@ export function normalizeScreencastFrameBudget(
   }
 }
 
+export const CLEARED_SCREENCAST_VIEWPORT: BrowserScreencastViewport = {
+  viewportWidth: undefined,
+  viewportHeight: undefined,
+  deviceScaleFactor: undefined,
+  mobile: false
+}
+
 export function hasScreencastViewportSize(viewport: BrowserScreencastViewport): boolean {
   return viewport.viewportWidth !== undefined && viewport.viewportHeight !== undefined
 }
