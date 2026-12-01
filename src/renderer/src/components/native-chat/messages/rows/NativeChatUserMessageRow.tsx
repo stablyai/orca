@@ -16,6 +16,7 @@ import { NativeChatCopyButton } from '../actions/NativeChatCopyButton'
 import { NativeChatMessageTimestamp } from './NativeChatMessageTimestamp'
 import { useFoldedIntoBotRequest } from '../../bot-request-folded-mail'
 import { NativeChatAgentMessageCard } from './NativeChatAgentMessageCard'
+import { NativeChatAgentMessageSenders } from '../agent-senders/NativeChatAgentMessageSenders'
 import { NativeChatConnectorAskerTag } from '../../NativeChatConnectorAskerTag'
 import { NativeChatTypedByTag, useOtherPersonTypist } from '../../NativeChatTypedByTag'
 import {
@@ -114,8 +115,16 @@ export function NativeChatUserMessageRow({
       className={cn('group relative flex flex-col gap-0.5', from ? 'items-start' : 'items-end')}
     >
       {!from && message.asker ? <NativeChatConnectorAskerTag asker={message.asker} /> : null}
-      {!from && !message.asker && (typist || slackPost?.state === 'posted') ? (
-        <div className="flex min-w-0 max-w-full justify-end gap-1.5">
+      {!from && !message.asker && (message.itemOwner || typist || slackPost?.state === 'posted') ? (
+        <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
+          {message.itemOwner ? (
+            <NativeChatAgentMessageSenders
+              itemOwner={message.itemOwner}
+              chatWorktreeId={runtimeContext?.worktreeId ?? null}
+              target={runtimeContext?.target}
+              queued
+            />
+          ) : null}
           {typist ? <NativeChatTypedByTag typist={typist} /> : null}
           {slackPost?.state === 'posted' ? (
             <NativeChatSlackMirrorTag nameless={typist !== undefined} />

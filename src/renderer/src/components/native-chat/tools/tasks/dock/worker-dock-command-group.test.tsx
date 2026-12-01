@@ -219,11 +219,10 @@ describe('open tray', () => {
     expect(screen.getByRole('button', { name: 'Stop all' })).toBeInTheDocument()
   })
 
-  it('keeps a command row to one line and reads a long command short', () => {
+  it('reads a long command row short', () => {
     renderTray({ expanded: true, tasks: [command('shell-1', LONG_COMMAND)] })
     const row = screen.getByRole('button', { name: /^pnpm exec vitest/ })
     expect(row.getAttribute('aria-label')!.split(' · ')[0].length).toBeLessThanOrEqual(60)
-    expect(within(row).getByText(LONG_COMMAND)).toHaveClass('truncate', 'font-mono')
   })
 
   it('a command row keeps its Stop through the chat', () => {

@@ -97,6 +97,8 @@ const buttonVariants = cva(
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
         // `xs` at 13px with a 6px radius, for the one action in a 36px browser notice bar.
         'xs-notice': 'h-6 gap-1 rounded-sm px-2.5 text-[13px]',
+        // `sm` at 13px/600, for primary and ghost action buttons inside toast cards.
+        'sm-notice': 'h-8 gap-1.5 rounded-[9px] px-3 text-[13px] font-semibold',
         // `xs` trimmed to its text, for an action inside a 32px status line.
         'xs-compact':
           "h-5 gap-1 rounded-md px-1.5 py-0.5 text-xs [&_svg:not([class*='size-'])]:size-3",
@@ -115,8 +117,6 @@ const buttonVariants = cva(
         'responsive-sm':
           'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5 @max-xs:gap-1 @max-xs:px-1.5 @max-xs:text-xs @max-xs:has-[>svg]:px-1.5',
         pill: "h-7 gap-1.5 rounded-full px-3 text-xs [&_svg:not([class*='size-'])]:size-3",
-        // A pill's action that sits inside a 24px pill, e.g. "Fit here".
-        'pill-inset': "h-4.5 gap-1 rounded-full px-2 text-xs [&_svg:not([class*='size-'])]:size-3",
         // The shared "Send N notes" button; send-notes-sm is for rows shorter than 36px.
         'send-notes': 'h-7 gap-1.5 rounded-md px-2.5 text-xs font-medium has-[>svg]:px-2.5',
         'send-notes-sm': 'h-6 gap-1.5 rounded-md px-2.5 text-xs font-medium has-[>svg]:px-2.5',

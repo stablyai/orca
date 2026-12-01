@@ -1,5 +1,6 @@
 import { BotShareNameChanges } from './bot-share-name-changes'
 import {
+  type BotEdit,
   type BotStore,
   persistBotStore,
   requireBotStore,
@@ -17,8 +18,7 @@ import { type BotRosterEntry, botRosterFields, soulSpecialty } from '../../share
 import {
   applyBotUpdates,
   type BotCreateParams,
-  type BotDeleteParams,
-  type BotHostUpdates
+  type BotDeleteParams
 } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { proposalSoul } from '../../shared/bots/bot-proposal'
@@ -220,11 +220,14 @@ export class BotController {
   }
 
   /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost. */
-  update(botId: string, edit: BotHostUpdates | ((bot: Bot) => BotHostUpdates)): Promise<Bot> {
+  update(botId: string, edit: BotEdit): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
       const updates = typeof edit === 'function' ? edit(home.bot) : edit
+      if (updates === null) {
+        return home.bot
+      }
       const pictureChoice = [updates.avatar, updates.avatarColor, updates.avatarOutfit].some(
         (value) => value !== undefined
       )
@@ -240,10 +243,9 @@ export class BotController {
       const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
       // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
       // keeps the highest revision seen, so rewriting bot.json from a record that lost it can't lower it.
-      const revision = bot.avatarRevision ?? 0
       if (pictureChoice) {
         delete updated.generatedOverMascot
-        updated.avatarRevision = revision + 1
+        updated.avatarRevision = (bot.avatarRevision ?? 0) + 1
       }
       const next = stampBotLinkOwners(bot, updated, () => this.deps.accountUserId?.() ?? null)
       if (home.known || pictureChoice) {
