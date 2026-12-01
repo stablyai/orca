@@ -1,6 +1,8 @@
 // The body of a message Orca sends a bot's session, and the run fields an automation run adds to it.
 import type { AutomationTriggeredBy } from '../../shared/bots/bot-acts-for'
 import type { AutomationRunMessage } from '../../shared/automations/automation-run-message'
+import type { BotRunSend } from './bot-run-turn-watch'
+import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionFirstMessage } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 
 /** What Orca writes on an automation run's message: where what the bot learns came from, who did
@@ -14,6 +16,8 @@ export type BotRunFields = {
   messageId?: string
   /** Asked synchronously right before the prompt is sent; false withdraws it. */
   beforeDelivery?: () => boolean
+  /** The chat's journal took the prompt, so it runs even if the run's launch limit ends now. */
+  admitted?: (send: BotRunSend) => void
 }
 
 /** Every send of a run's prompt asks this last: a withdrawn run (it already failed) sends nothing. */
@@ -23,6 +27,26 @@ export function assertBotRunWanted(run: Pick<BotRunFields, 'beforeDelivery'> | u
       name: 'AbortError'
     })
   }
+}
+
+/** Tells the run its prompt was admitted, with the send its turn is found by. */
+export function botRunAdmitted(
+  run: Pick<BotRunFields, 'admitted'> | undefined,
+  sessionId: string,
+  clientMessageId: string,
+  body: Parameters<typeof agentSessionSendBodyFingerprint>[1]
+): { admitted?: () => void } {
+  const admitted = run?.admitted
+  return admitted
+    ? {
+        admitted: () =>
+          admitted({
+            sessionId,
+            clientMessageId,
+            fingerprint: agentSessionSendBodyFingerprint(sessionId, body)
+          })
+      }
+    : {}
 }
 
 /** A message to a bot's session, as native chat sends it. */

@@ -34,7 +34,7 @@ export type StructuredSessionTurn = {
   operationId: string
   expectedRuntimeFence: number
   delivery: AgentTurnDelivery
-  /** Host-local admission for an automated send. */
+  /** Host-local admission for an automated send, asked again inside the admission write. */
   beforeRun?: () => void
   /** Called once the host admitted it, queued or sent, before waiting for the agent to take it. */
   admitted?: () => void
@@ -148,7 +148,7 @@ async function sendStructuredSessionTurn(
     { callerKey: send.callerKey },
     {
       ...message,
-      ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {}),
+      ...(turn.beforeRun ? { beforeRun: turn.beforeRun, admitting: turn.beforeRun } : {}),
       ...(turn.admitted ? { admitted: turn.admitted } : {}),
       ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {})
     }
