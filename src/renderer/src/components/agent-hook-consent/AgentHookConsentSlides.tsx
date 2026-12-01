@@ -1,4 +1,4 @@
-import { Bell, Sparkles } from 'lucide-react'
+import { Bell } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
@@ -264,7 +264,7 @@ function slideContent(
       }
     case 'subagents':
       return {
-        caption: t('agentHookConsent.slide.subagents', 'Subagents show up under their parent'),
+        caption: t('agentHookConsent.slide.subagents', 'Richer subagent information'),
         effect: null,
         now: (
           <SampleSidebar>
@@ -385,8 +385,7 @@ export function AgentHookConsentSlide({
           {slide.now}
         </div>
         <div>
-          <div className="mb-1 flex items-center gap-1 text-2xs font-medium text-popover-foreground">
-            <Sparkles className="size-3" />
+          <div className="mb-1 text-2xs font-medium text-popover-foreground">
             {t('agentHookConsent.withHooks', 'With hooks')}
           </div>
           {slide.withHooks}
