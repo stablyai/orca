@@ -5,8 +5,7 @@ import {
 } from '../../../../shared/json-stream/main-process-ndjson-framer'
 import {
   openWslGuestNodeHelper,
-  WslGuestProcessError,
-  WslGuestRuntimeMissingError
+  WslGuestProcessError
 } from '../../../wsl/execution/wsl-guest-node-helper'
 import {
   isWslHistoryResponse,
@@ -40,26 +39,8 @@ type WslHistoryRequestHandle = {
 const START_TIMEOUT_MS = 30_000
 const CANCEL_GRACE_MS = 8_000
 
-/** The caller supplies an explicit-launch guard, including for runtime preparation and retry. */
+/** The caller supplies an explicit-launch guard for runtime prep and the single open attempt. */
 export async function openWslHistorySession(
-  distro: string,
-  requireUserLaunch: () => Promise<void>,
-  signal: AbortSignal
-): Promise<WslHistoryGuestSession> {
-  const open = (): Promise<WslHistoryGuestSession> =>
-    startSession(distro, requireUserLaunch, signal)
-  try {
-    return await open()
-  } catch (error) {
-    if (!(error instanceof WslGuestRuntimeMissingError)) {
-      throw error
-    }
-    signal.throwIfAborted()
-    return open()
-  }
-}
-
-async function startSession(
   distro: string,
   requireUserLaunch: () => Promise<void>,
   signal: AbortSignal
@@ -127,6 +108,7 @@ async function startSession(
   try {
     await ready.promise
   } catch (error) {
+    // A later explicit launch may repair the runtime. A closed channel grants no retry.
     await exited.catch(() => {})
     throw error
   } finally {
