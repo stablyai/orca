@@ -106,6 +106,7 @@ export const AGENTS_INSTALLED_SECTION_ID = 'agents-installed'
 
 /** The top Chat or Terminal tiles that set this computer's default. */
 export const AGENT_DEFAULT_SURFACE_SECTION_ID = 'agents-default-surface'
+export const AGENT_DEFAULT_SECTION_ID = 'agents-default-agent'
 export const AGENT_PERMISSIONS_SECTION_ID = 'agents-permissions'
 const AGENT_WORKSPACE_TRUST_SEARCH_ENTRY_ID = 'agent-workspace-trust'
 const AGENT_RUNTIME_SEARCH_ENTRY_ID = 'agent-runtime'
@@ -223,6 +224,20 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     id: AGENT_AWAKE_SEARCH_ENTRY_ID,
     description: getAgentAwakeDescription(),
     keywords: getAgentAwakeSearchKeywords()
+  },
+  {
+    targetSectionId: AGENT_DEFAULT_SECTION_ID,
+    title: translate('settings.agents.defaultAgentTitle', 'Default agent'),
+    description: translate(
+      'settings.agents.hostDefaults',
+      'Defaults for new agents on the selected host.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.agents.search.d8f3a8b8a0', 'default'),
+      ...translateSearchKeyword('auto.components.settings.agents.search.96ba2373b6', 'agent'),
+      ...translateSearchKeyword('settings.agents.defaultAgentAuto', 'Auto'),
+      ...translateSearchKeyword('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')
+    ]
   },
   {
     targetSectionId: AGENT_PERMISSIONS_SECTION_ID,

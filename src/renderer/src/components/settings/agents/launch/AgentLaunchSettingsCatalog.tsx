@@ -58,6 +58,7 @@ import {
   type AgentDetectionTarget
 } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { AgentLaunchDefaultsGroup } from '@/components/settings/agents/launch/AgentLaunchDefaultsGroup'
+import { DefaultAgentSetting } from '@/components/settings/agents/launch/DefaultAgentSetting'
 import { AgentDetectionCatalog } from '@/components/settings/agents/launch/AgentDetectionCatalog'
 import type { AgentCatalogRowProps } from '@/components/settings/agents/launch/AgentCatalogRow'
 import { HostAgentEnvironmentEditor } from '@/components/settings/agents/launch/HostAgentEnvironmentEditor'
@@ -244,7 +245,6 @@ export function AgentLaunchSettingsCatalog({
     isEnabled: isTuiAgentEnabled(agent.id, settings.disabledTuiAgents),
     defaultMark: effectiveDefault !== agent.id ? null : chosen === agent.id ? 'chosen' : 'auto',
     isSavedDefault: chosen === agent.id,
-    isBlankDefault: chosen === 'blank',
     cmdOverride: settings.agentCmdOverrides[agent.id],
     argsOverride:
       choicesSupported && settings.agentChoices
@@ -284,7 +284,7 @@ export function AgentLaunchSettingsCatalog({
             />
           )
         : undefined,
-    onSetDefault: (defaultAgent) => save({ type: 'default', agent: defaultAgent }),
+    onSetDefault: (isDefault) => save({ type: 'default', agent: isDefault ? agent.id : null }),
     onSetEnabled: (enabled) => save({ type: 'availability', agent: agent.id, enabled }),
     onSaveOverride: async (value) => {
       const changed = value !== (settings.agentCmdOverrides[agent.id] ?? '')
@@ -345,10 +345,15 @@ export function AgentLaunchSettingsCatalog({
   return (
     <>
       <AgentLaunchDefaultsGroup
-        description={t(
-          'settings.agents.hostDefaults',
-          'Defaults for new agents on the selected host.'
-        )}
+        defaultAgent={
+          <DefaultAgentSetting
+            value={chosen}
+            agents={installedAgents}
+            disabledTuiAgents={settings.disabledTuiAgents}
+            catalog={catalog}
+            onChange={(agent) => save({ type: 'default', agent })}
+          />
+        }
         permissions={
           permissionSettings ? (
             <AllAgentsPermissionSetting

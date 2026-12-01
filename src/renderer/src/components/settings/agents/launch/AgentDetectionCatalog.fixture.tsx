@@ -32,7 +32,6 @@ function AgentLists({ short = false }: { short?: boolean }): React.JSX.Element {
     isEnabled: agent === moving ? firstEnabled : true,
     defaultMark: null,
     isSavedDefault: false,
-    isBlankDefault: false,
     cmdOverride: agent === moving ? command : undefined,
     argsOverride: '',
     envOverride: {},

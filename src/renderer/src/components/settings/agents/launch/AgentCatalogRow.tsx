@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { Check, ExternalLink, MoreHorizontal, Terminal } from 'lucide-react'
+import { ExternalLink, MoreHorizontal } from 'lucide-react'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
@@ -54,13 +54,11 @@ export type AgentCatalogRowProps = {
   defaultMark: 'chosen' | 'auto' | null
   /** Saved as the default, even when not installed now, so it can still be cleared. */
   isSavedDefault: boolean
-  /** A plain terminal is saved as the default. */
-  isBlankDefault: boolean
   cmdOverride: string | undefined
   argsOverride: string
   envOverride: Record<string, string>
-  /** Select an agent, a blank terminal, or Auto for new tabs. */
-  onSetDefault: (agent: TuiAgent | 'blank' | null) => void
+  /** True saves this agent as the default; false goes back to Auto. */
+  onSetDefault: (isDefault: boolean) => void
   onSetEnabled: (enabled: boolean) => void
   onSaveOverride: (value: string) => void | Promise<void>
   onSaveArgs: (value: string) => void | Promise<void>
@@ -101,7 +99,6 @@ export function AgentCatalogRow({
   isEnabled,
   defaultMark,
   isSavedDefault,
-  isBlankDefault,
   cmdOverride,
   argsOverride,
   envOverride,
@@ -263,17 +260,11 @@ export function AgentCatalogRow({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-44">
-              <DropdownMenuItem onSelect={() => onSetDefault('blank')}>
-                <Terminal className="size-3.5" />
-                {t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
-                {isBlankDefault && <Check className="ml-auto size-3.5" />}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
               <DropdownMenuItem
-                disabled={!isSavedDefault && !isBlankDefault && !(isDetected && isEnabled)}
-                onSelect={() => onSetDefault(isSavedDefault || isBlankDefault ? null : agentId)}
+                disabled={!isSavedDefault && !(isDetected && isEnabled)}
+                onSelect={() => onSetDefault(!isSavedDefault)}
               >
-                {isSavedDefault || isBlankDefault
+                {isSavedDefault
                   ? t('settings.agents.clearDefault', 'Clear default agent')
                   : t('auto.components.settings.AgentsPane.5f986a9b92', 'Set as default')}
               </DropdownMenuItem>
