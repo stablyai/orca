@@ -151,7 +151,7 @@ export class WorktreeRemovalCommitQueue {
           return this.snapshotRecords(batch.admissions)
         },
         () => {
-          if (epoch !== this.sessionEpoch || !state.batch) {
+          if (!state.batch) {
             return
           }
           this.suppressDirtyTracking = true
@@ -160,7 +160,9 @@ export class WorktreeRemovalCommitQueue {
           } finally {
             this.suppressDirtyTracking = false
           }
-          this.flushedRevision = Math.max(this.flushedRevision, state.capturedRevision)
+          if (epoch === this.sessionEpoch) {
+            this.flushedRevision = Math.max(this.flushedRevision, state.capturedRevision)
+          }
         }
       )
     } catch (error) {
@@ -178,15 +180,8 @@ export class WorktreeRemovalCommitQueue {
       return
     }
     if (state.batch) {
-      if (epoch !== this.sessionEpoch) {
-        const error = new Error(MISSING_DIRECTORY_ERROR)
-        for (const waiter of state.batch.durableWaiters) {
-          waiter.reject(error)
-        }
-      } else {
-        for (const waiter of state.batch.durableWaiters) {
-          waiter.resolve()
-        }
+      for (const waiter of state.batch.durableWaiters) {
+        waiter.resolve()
       }
       for (const resolve of state.batch.bestEffortWaiters) {
         resolve()

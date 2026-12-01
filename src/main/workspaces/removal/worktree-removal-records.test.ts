@@ -240,7 +240,7 @@ describe('worktree removal records group-commit persistence', () => {
     expect(loaded.map((r) => r.worktreeId).sort()).toEqual(['repo::wt-1', 'repo::wt-3'])
   })
 
-  it('rejects an in-flight admission fail-closed when the directory session resets mid-write', async () => {
+  it('matches caller results to disk state when the directory session resets mid-write', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-removal-gc-reset-'))
     createdDirs.push(dir)
     setWorktreeRemovalRecordsDirectory(dir)
@@ -257,16 +257,33 @@ describe('worktree removal records group-commit persistence', () => {
       }
     )
 
-    const record = makeRecord(1)
-    pendingWorktreeRemovals.set(record.worktreeId, record)
-    const admissionPromise = recordWorktreeRemoval(record)
+    const publishedRecord = makeRecord(1)
+    const unpublishedRecord = makeRecord(2)
+    pendingWorktreeRemovals.set(publishedRecord.worktreeId, publishedRecord)
+    const publishedPromise = recordWorktreeRemoval(publishedRecord)
     await writeStarted.promise
 
-    // Resetting the directory session invalidates the active epoch before commitAdmissions runs.
-    setWorktreeRemovalRecordsDirectory(dir)
-    writeGate.resolve()
+    // Queue a second admission while Write #1 is in flight; reset abandons it before any write.
+    pendingWorktreeRemovals.set(unpublishedRecord.worktreeId, unpublishedRecord)
+    const unpublishedPromise = recordWorktreeRemoval(unpublishedRecord)
 
-    await expect(admissionPromise).rejects.toThrow('Could not start deletion')
-    expect(recordedWorktreeRemovals.has(record)).toBe(false)
+    setWorktreeRemovalRecordsDirectory(dir)
+    await expect(unpublishedPromise).rejects.toThrow('Could not start deletion')
+
+    writeGate.resolve()
+    await expect(publishedPromise).resolves.toBeUndefined()
+
+    expect(recordedWorktreeRemovals.has(publishedRecord)).toBe(true)
+    expect(recordedWorktreeRemovals.has(unpublishedRecord)).toBe(false)
+
+    const loaded = await readWorktreeRemovalRecords(dir)
+    expect(loaded.map((r) => r.worktreeId)).toEqual(['repo::wt-1'])
+
+    // A subsequent checkpoint keeps the published record on disk instead of erasing it.
+    const trashPath = '/ws/.orca-trash-11111111-2222-4333-8444-555555555555'
+    await recordWorktreeTrashPath(publishedRecord.worktreeId, trashPath)
+    const loadedAfterTrash = await readWorktreeRemovalRecords(dir)
+    expect(loadedAfterTrash.map((r) => r.worktreeId)).toEqual(['repo::wt-1'])
+    expect(loadedAfterTrash[0]?.trashPath).toBe(trashPath)
   })
 })
