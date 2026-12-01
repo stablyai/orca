@@ -64,6 +64,7 @@ export function MobileSessionSidebar({
     hostId,
     worktreeId,
     worktreeName,
+    router,
     activeSessionTabId,
     switchSessionTab,
     handleCloseSessionTab,
@@ -174,6 +175,7 @@ export function MobileSessionSidebar({
             hostId={hostId}
             worktreeId={worktreeId}
             now={now}
+            router={router}
             sidebar={sidebar}
           />
         </View>

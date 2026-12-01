@@ -13,7 +13,7 @@ import {
   type HostStackPopAction,
   type HostStackSetParamsAction
 } from '../../navigation/host-stack-navigation'
-import { useRouteHandoff } from '../../navigation/route-handoff'
+import type { RouteHandoff } from '../../navigation/route-handoff'
 import {
   hostStackOf,
   showsSession,
@@ -38,17 +38,19 @@ export function MobileSessionOtherWorkspaces({
   hostId,
   worktreeId,
   now,
+  router,
   sidebar
 }: {
   hostId: string
   worktreeId: string
   now: number
+  // Reuse the session's router so mounting the sidebar doesn't push a new Back claim above the dirty-note leave guard.
+  router: RouteHandoff
   sidebar: MobileSessionSidebar
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const router = useRouteHandoff()
   const navigation = useNavigation<
     StackNavigation & { dispatch: (action: HostStackPopAction | HostStackSetParamsAction) => void }
   >()
