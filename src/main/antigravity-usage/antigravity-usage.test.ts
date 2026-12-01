@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -438,18 +438,26 @@ describe('scanAntigravityUsageFiles', () => {
   it('counts each conversation once across live and backup roots and keeps live roots ahead of backup', async () => {
     const base = makeTempDir()
     const liveRoot = join(base, 'antigravity')
+    const managedRoot = join(base, 'managed-acp')
     const backupRoot = join(base, 'antigravity-backup')
     mkdirSync(join(liveRoot, 'conversations'), { recursive: true })
+    mkdirSync(join(managedRoot, 'conversations'), { recursive: true })
     mkdirSync(join(backupRoot, 'conversations'), { recursive: true })
 
-    // Default discovery orders live roots ahead of antigravity-backup.
+    // Default discovery orders live and managed additional roots ahead of antigravity-backup,
+    // regardless of whether unrelated home-directory roots like ~/.config/antigravity exist.
     const discoveredRoots = await discoverAntigravityDataRoots({
-      environment: { GEMINI_HOME: base }
+      environment: { GEMINI_HOME: base },
+      additionalDataDirs: [managedRoot]
     })
-    expect(discoveredRoots.map((entry) => entry.toLowerCase())).toEqual([
-      liveRoot.toLowerCase(),
-      backupRoot.toLowerCase()
-    ])
+    const normalizedRoots = discoveredRoots.map((entry) => entry.toLowerCase())
+    const liveIdx = normalizedRoots.indexOf(realpathSync(liveRoot).toLowerCase())
+    const managedIdx = normalizedRoots.indexOf(realpathSync(managedRoot).toLowerCase())
+    const backupIdx = normalizedRoots.indexOf(realpathSync(backupRoot).toLowerCase())
+    expect(liveIdx).toBeGreaterThanOrEqual(0)
+    expect(managedIdx).toBeGreaterThanOrEqual(0)
+    expect(backupIdx).toBeGreaterThan(liveIdx)
+    expect(backupIdx).toBeGreaterThan(managedIdx)
 
     const epochSeconds = Math.floor(Date.parse('2026-11-28T14:00:00Z') / 1000)
     const writeConvDb = (dbPath: string, uncachedInput: number, requestId: string): void => {

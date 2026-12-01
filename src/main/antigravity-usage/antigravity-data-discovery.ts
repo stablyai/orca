@@ -46,6 +46,7 @@ export async function discoverAntigravityDataRoots(options: {
   if (options.overrideDataDirs && options.overrideDataDirs.length > 0) {
     candidates.push(...options.overrideDataDirs)
   } else {
+    let backupCandidate: string | null = null
     const configured = env.ANTIGRAVITY_DATA_DIR?.split(',')
       .map((value) => value.trim())
       .filter(Boolean)
@@ -59,13 +60,16 @@ export async function discoverAntigravityDataRoots(options: {
         candidates.push(join(geminiHome, rootName))
       }
       candidates.push(join(home, '.config', 'antigravity'))
-      // Keep backup last so live roots always win per conversationId during deduplication.
-      candidates.push(join(geminiHome, 'antigravity-backup'))
+      backupCandidate = join(geminiHome, 'antigravity-backup')
     }
     for (const extra of options.additionalDataDirs ?? []) {
       if (extra.trim()) {
         candidates.push(resolve(expandHome(extra.trim(), home)))
       }
+    }
+    // Keep backup last so live and managed additional roots always win per conversationId.
+    if (backupCandidate) {
+      candidates.push(backupCandidate)
     }
   }
 
