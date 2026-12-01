@@ -74,6 +74,11 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
   Record<(typeof LIGHTWEIGHT_WORKER_ENTRY_NAMES)[number], number>
 > = {
   'command-path-directory-worker-entry': 64 * 1024,
+  'daemon/endpoint/publication/daemon-socket-endpoint-path': 64 * 1024,
+  'backend/node-service-environment': 64 * 1024,
+  'worker-threads/worker-send-ledger': 64 * 1024,
+  'worker-threads/worker-thread-entry-path': 64 * 1024,
+  'worker-threads/worker-thread-spawn': 64 * 1024,
   'worker-thread-child-process-entry': 128 * 1024,
   'workspace-space-scan-worker-entry': 256 * 1024,
   'port-scan-command-worker-entry': 256 * 1024,

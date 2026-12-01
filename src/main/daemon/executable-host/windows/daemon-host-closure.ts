@@ -12,11 +12,22 @@ type CachedRelativeSpecifiers = {
   specifiers: readonly string[]
 }
 
+const MAX_PARSED_SPECIFIER_CACHE_ENTRIES = 64
 const parsedSpecifierCache = new Map<string, CachedRelativeSpecifiers>()
+
+/** Test-only observer to assert ephemeral staging walks do not retain cache entries. */
+export function getDaemonClosureCacheSizeForTests(): number {
+  return parsedSpecifierCache.size
+}
 
 function isWithinDir(rootDir: string, candidatePath: string): boolean {
   const rel = relative(rootDir, candidatePath)
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
+}
+
+function detachString(value: string): string {
+  // Detach V8 sliced strings so cached relative specifiers never retain the parent JS file buffer.
+  return Buffer.from(value, 'utf8').toString('utf8')
 }
 
 function parseRelativeSpecifiers(file: string, source: string): string[] {
@@ -28,13 +39,31 @@ function parseRelativeSpecifiers(file: string, source: string): string[] {
     }
     const specifier = literal[2]!
     if (specifier.startsWith('.')) {
-      specifiers.push(specifier)
+      specifiers.push(detachString(specifier))
     }
   }
   return specifiers
 }
 
-async function readRelativeSpecifiersCachedAsync(file: string): Promise<readonly string[]> {
+function rememberParsedSpecifiers(file: string, entry: CachedRelativeSpecifiers): void {
+  parsedSpecifierCache.delete(file)
+  while (parsedSpecifierCache.size >= MAX_PARSED_SPECIFIER_CACHE_ENTRIES) {
+    const oldest = parsedSpecifierCache.keys().next().value
+    if (oldest === undefined) {
+      break
+    }
+    parsedSpecifierCache.delete(oldest)
+  }
+  parsedSpecifierCache.set(file, entry)
+}
+
+async function readRelativeSpecifiersAsync(
+  file: string,
+  useCache: boolean
+): Promise<readonly string[]> {
+  if (!useCache) {
+    return parseRelativeSpecifiers(file, await readFile(file, 'utf8'))
+  }
   const signature = fileStatSignature(await stat(file, { bigint: true }))
   const cached = parsedSpecifierCache.get(file)
   if (cached && cached.signature === signature) {
@@ -42,7 +71,7 @@ async function readRelativeSpecifiersCachedAsync(file: string): Promise<readonly
   }
   const source = await readFile(file, 'utf8')
   const specifiers = parseRelativeSpecifiers(file, source)
-  parsedSpecifierCache.set(file, { signature, specifiers })
+  rememberParsedSpecifiers(file, { signature, specifiers })
   return specifiers
 }
 
@@ -78,7 +107,11 @@ async function resolveRelativeTargetAsync(
  * directory. Rejects on missing targets, path escapes, or non-literal loads so relocation
  * fails closed rather than publishing an incomplete daemon host.
  */
-export async function resolveDaemonEntryClosureAsync(entrySourcePath: string): Promise<string[]> {
+export async function resolveDaemonEntryClosureAsync(
+  entrySourcePath: string,
+  options: { cache?: boolean } = {}
+): Promise<string[]> {
+  const useCache = options.cache !== false
   const resolvedEntry = resolve(entrySourcePath)
   const outMainDir = dirname(resolvedEntry)
   const visited = new Set<string>()
@@ -90,7 +123,7 @@ export async function resolveDaemonEntryClosureAsync(entrySourcePath: string): P
       continue
     }
     visited.add(file)
-    const specifiers = await readRelativeSpecifiersCachedAsync(file)
+    const specifiers = await readRelativeSpecifiersAsync(file, useCache)
     for (const specifier of specifiers) {
       const target = await resolveRelativeTargetAsync(file, specifier, outMainDir)
       if (target && !visited.has(target)) {

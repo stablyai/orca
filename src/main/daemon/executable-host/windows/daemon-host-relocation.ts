@@ -292,8 +292,9 @@ async function publishRelocatedHost(
     )
     // Confirm the staged daemon entry's relative closure was copied and hashed completely
     // (guards against an update swapping daemon-entry.js between closure walk and copy).
+    // Leave staging uncached so deleted staging trees never retain cache entries.
     const stagedEntry = destPath(staging, sources.entryRelPath)
-    const stagedClosure = await resolveDaemonEntryClosureAsync(stagedEntry)
+    const stagedClosure = await resolveDaemonEntryClosureAsync(stagedEntry, { cache: false })
     for (const stagedChunk of stagedClosure) {
       if (!hashes.has(toPosixRelative(staging, stagedChunk))) {
         throw new Error('daemon-host relocation: staged daemon closure is outside the fingerprint')

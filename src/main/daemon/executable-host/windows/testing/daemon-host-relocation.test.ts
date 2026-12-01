@@ -17,11 +17,14 @@ import type * as Fs from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 
 // Pass-through spies: count synchronous reads on main, streamed hash reads, and async readFile calls.
-const reads = vi.hoisted((): { sync: string[]; streamed: string[]; async: string[] } => ({
-  sync: [],
-  streamed: [],
-  async: []
-}))
+const reads = vi.hoisted(
+  (): { sync: string[]; streamed: string[]; async: string[]; failRename: boolean } => ({
+    sync: [],
+    streamed: [],
+    async: [],
+    failRename: false
+  })
+)
 vi.mock('node:fs', async (original) => {
   const fs = await original<typeof Fs>()
   const readFileSync = (...args: Parameters<typeof fs.readFileSync>) => {
@@ -41,7 +44,15 @@ vi.mock('node:fs/promises', async (original) => {
     reads.async.push(String(args[0]))
     return fsp.readFile(...args)
   }
-  const spied = { readFile }
+  const rename = (...args: Parameters<typeof fsp.rename>) => {
+    if (reads.failRename) {
+      return Promise.reject(
+        Object.assign(new Error('injected publish rename failure'), { code: 'EIO' })
+      )
+    }
+    return fsp.rename(...args)
+  }
+  const spied = { readFile, rename }
   return { ...fsp, ...spied, default: { ...fsp, ...spied } }
 })
 
@@ -68,6 +79,7 @@ function installHostApp(): void {
 import { createHash } from 'node:crypto'
 import { buildInstallFixture } from './daemon-host-relocation.test-fixture'
 import { buildDaemonHostManifest, executeManifest, toPosixRelative } from '../daemon-host-manifest'
+import { getDaemonClosureCacheSizeForTests } from '../daemon-host-closure'
 import {
   daemonHostCodeMatcher,
   processHostExportsPresentAsync
@@ -438,6 +450,20 @@ describe('daemon-host copy with the production manifest', () => {
         { isCode }
       )
     ).rejects.toThrow('code changed while copying')
+  })
+
+  it('does not retain deleted staging trees in the closure cache across failed publications', async () => {
+    reads.failRename = true
+    try {
+      expect(await materializeRelocatedDaemonHost()).toBeNull()
+      const baseline = getDaemonClosureCacheSizeForTests()
+      for (let attempt = 0; attempt < 5; attempt++) {
+        expect(await materializeRelocatedDaemonHost()).toBeNull()
+      }
+      expect(getDaemonClosureCacheSizeForTests()).toBe(baseline)
+    } finally {
+      reads.failRename = false
+    }
   })
 })
 

@@ -81,11 +81,19 @@ const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }[] = [
   }
 ]
 
-// Short-lived packed worker threads whose shared helpers must stay isolated from large CLI/daemon startup chunks.
-const WORKER_CORE_ENTRY_NAMES = ['command-path-directory-worker-entry'] as const
+// Tiny pure-Node worker and hot CLI entries kept in a minimal core chunk so neither
+// short-lived workers nor ordinary CLI connections load large CLI/daemon startup bundles.
+export const LIGHTWEIGHT_CORE_ENTRY_NAMES = [
+  'command-path-directory-worker-entry',
+  'daemon/endpoint/publication/daemon-socket-endpoint-path',
+  'backend/node-service-environment',
+  'worker-threads/worker-send-ledger',
+  'worker-threads/worker-thread-entry-path',
+  'worker-threads/worker-thread-spawn'
+] as const
 
 export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
-  ...WORKER_CORE_ENTRY_NAMES,
+  ...LIGHTWEIGHT_CORE_ENTRY_NAMES,
   'warp-theme-parser-worker',
   'port-scan-command-worker-entry',
   'workspace-space-scan-worker-entry',
@@ -141,24 +149,17 @@ function collectReachableModules(
   const stack = [...startIds]
   while (stack.length > 0) {
     const id = stack.pop()!
-    if (visited.has(id)) {
-      continue
-    }
-    const info = getModuleInfo(id)
+    const info = visited.has(id) ? null : getModuleInfo(id)
     if (!info) {
       continue
     }
     visited.add(id)
-    for (const dep of info.importedIds) {
+    const deps = includeDynamic
+      ? [...info.importedIds, ...info.dynamicallyImportedIds]
+      : info.importedIds
+    for (const dep of deps) {
       if (!visited.has(dep)) {
         stack.push(dep)
-      }
-    }
-    if (includeDynamic) {
-      for (const dep of info.dynamicallyImportedIds) {
-        if (!visited.has(dep)) {
-          stack.push(dep)
-        }
       }
     }
   }
@@ -235,32 +236,17 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         dynamicReachableIds.add(id)
       }
 
+      const reachableFor = (names: Iterable<string>): Set<string> =>
+        collectReachableModules(idsFor([...names]), getModuleInfo, true)
       const cliEntryIds = new Set(idsFor([...CLI_ENTRY_SET]))
-      const workerCoreIds = collectReachableModules(
-        idsFor(WORKER_CORE_ENTRY_NAMES),
-        getModuleInfo,
-        true
+      const workerCoreIds = reachableFor(LIGHTWEIGHT_CORE_ENTRY_NAMES)
+      const lightweightWorkerIds = reachableFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES)
+      const daemonIds = reachableFor(['daemon-entry'])
+      const cliIds = reachableFor(CLI_ENTRY_SET)
+      const unpackedWorkerIds = reachableFor(
+        UNPACKED_MAIN_WORKER_ENTRY_NAMES.filter((name) => name !== 'daemon-entry')
       )
-      const lightweightWorkerIds = collectReachableModules(
-        idsFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES),
-        getModuleInfo,
-        true
-      )
-      const daemonIds = collectReachableModules(idsFor(['daemon-entry']), getModuleInfo, true)
-      const cliIds = collectReachableModules(cliEntryIds, getModuleInfo, true)
-      const unpackedWorkerNames = UNPACKED_MAIN_WORKER_ENTRY_NAMES.filter(
-        (name) => name !== 'daemon-entry'
-      )
-      const unpackedWorkerIds = collectReachableModules(
-        idsFor(unpackedWorkerNames),
-        getModuleInfo,
-        true
-      )
-      const packedGuardedIds = collectReachableModules(
-        idsFor(PACKED_GUARDED_ENTRY_NAMES),
-        getModuleInfo,
-        true
-      )
+      const packedGuardedIds = reachableFor(PACKED_GUARDED_ENTRY_NAMES)
 
       for (const id of this.getModuleIds()) {
         const info = getModuleInfo(id)
