@@ -259,8 +259,9 @@ export function useNativeChatNavigation({
   useEffect(() => {
     if (isVisible && ready && linkTarget && linkTarget.sessionId === sessionId) {
       const itemId = linkTarget.itemId
-      // A link is an explicit navigation: any restore and its queued retry give way to it.
-      takeNavigation(false)
+      // A link is an explicit navigation: any restore and its queued retry give way to it; one to the newest
+      // rows retires the bookmark, as Jump to latest does.
+      takeNavigation(itemId === undefined)
       if (itemId === undefined) {
         consumeBotLinkItem(linkTarget)
         scrollToBottom()

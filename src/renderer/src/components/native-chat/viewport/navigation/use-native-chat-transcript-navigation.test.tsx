@@ -70,6 +70,7 @@ type View = {
   waitingSlots?: NativeChatTranscriptSlot[]
   container?: HTMLDivElement
   isVisible?: boolean
+  atEnd?: boolean
 }
 
 function renderNavigation(view: View) {
@@ -106,7 +107,7 @@ function renderNavigation(view: View) {
         scrollRef,
         scrollMessageToTop: spies.toTop,
         readerLeavesEnd: spies.leavesEnd,
-        readerAtEnd: () => true,
+        readerAtEnd: () => view.atEnd ?? true,
         scrollToBottom: spies.toBottom
       })
     },
@@ -384,4 +385,33 @@ it('a rail pick or diff reveal that needs no scroll still leaves its target as t
     expect(entry()).toMatchObject({ messageId: 'end', offset: 0, deferred: false })
     navigation.unmount()
   }
+})
+
+async function linkToNewestThenHide(captured: boolean): Promise<void> {
+  bookmark(3)
+  const container = document.createElement('div')
+  container.innerHTML = '<div data-native-chat-window><div data-index="0"></div></div>'
+  const view: View = { chat: chat(9), container }
+  const navigation = renderNavigation(view)
+  await settle()
+  expect(entry()).toMatchObject({ messageId: 'deep', deferred: true })
+  if (captured) {
+    // An older place captured before the link, with no frame after it.
+    view.atEnd = false
+    act(() => navigation.result.current.readerTookOver())
+    container.dispatchEvent(new Event('scroll'))
+  }
+  act(() => useBotLinkItemTarget.setState({ target: { sessionId: 'session' } }))
+  view.isVisible = false
+  navigation.rerender()
+  expect(entry()).toBeUndefined()
+  expect(navigation.spies.toBottom).toHaveBeenCalled()
+}
+
+it('a bot link to the newest rows retires a waiting bookmark, so a hide right after keeps nothing', async () => {
+  await linkToNewestThenHide(false)
+})
+
+it('a bot link to the newest rows after an older place was captured never brings that place back on hide', async () => {
+  await linkToNewestThenHide(true)
 })
