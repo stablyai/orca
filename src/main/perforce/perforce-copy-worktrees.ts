@@ -129,21 +129,24 @@ export async function adoptCopyAtPath(
   repos: readonly Repo[],
   host: {
     requiredHostId?: ExecutionHostId
-    folderExists: (path: string) => boolean
+    /** Whether `path` exists on `repo`'s host. */
+    folderExists: (path: string, repo: Repo) => boolean
     syncCopies: (repo: Repo) => Promise<WorkspaceCopyListResult>
   }
 ): Promise<boolean> {
   const key = normalizeRuntimePathForComparison
   const sources = new Set(getPerforceCopySourcePaths(path).map(key))
-  // Why: a mistyped or deleted copy would otherwise pay a full p4 listing on every lookup.
-  if (sources.size === 0 || !host.folderExists(path)) {
-    return false
-  }
   let adopted = false
   for (const repo of repos) {
     const onHost =
       host.requiredHostId === undefined || getRepoExecutionHostId(repo) === host.requiredHostId
-    if (!onHost || !isFolderRepo(repo) || !sources.has(key(repo.path))) {
+    // Why: a mistyped or deleted copy would otherwise pay a full p4 listing on every lookup.
+    if (
+      !onHost ||
+      !isFolderRepo(repo) ||
+      !sources.has(key(repo.path)) ||
+      !host.folderExists(path, repo)
+    ) {
       continue
     }
     try {
