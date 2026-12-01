@@ -11,6 +11,7 @@ export const mobileHomeUsageStylesSheet = themedStyleSheet((colors) => ({
   content: { paddingHorizontal: spacing.lg },
   card: { paddingVertical: 14, paddingHorizontal: spacing.lg, backgroundColor: colors.sheetGroup },
   cardSeparated: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator },
+  cardPressed: { backgroundColor: colors.bgRaised },
   head: { flexDirection: 'row', alignItems: 'center', gap: METER_GAP, marginBottom: 4 },
   tile: {
     width: TILE_SIZE,
