@@ -386,3 +386,23 @@ describe('a teammate’s pages on their own computer', () => {
     expect(ended).toBe(false)
   })
 })
+
+it('reads no page of the host’s by default in a worker workspace: its current one and its notes stay unread', async () => {
+  servePagesHeadless()
+  const r = await rig({ home: 'other' })
+  hostPagesOnTheCallersComputer(r)
+  const ownersPage = await openPage(r, 'owner-desk')
+  await chatTabCommandsSettled()
+  const worktree = `id:${r.workspace}`
+  const answer = (deviceId: string, method: string, params: CallParams) =>
+    r.call(deviceId, method, params).then(
+      (result) => JSON.stringify(result),
+      (error: unknown) => String(error)
+    )
+  expect(await answer('owner-desk', 'browser.tabCurrent', { worktree })).toContain(ownersPage)
+  // A page read needs the page named.
+  expect(await answer('mate-desk', 'browser.tabCurrent', { worktree })).not.toContain(ownersPage)
+  expect(await answer('mate-desk', 'browser.tabAnnotations', { worktree })).not.toContain(
+    ownersPage
+  )
+})

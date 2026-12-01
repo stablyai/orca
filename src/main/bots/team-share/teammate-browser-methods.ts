@@ -146,15 +146,25 @@ export const TEAMMATE_BROWSER_METHODS = {
 
 /** The `ownList` methods a teammate runs as the owner does in a list they share with him: reads,
  *  and opening a page on their own computer. Switching moves the list's selection, which his
- *  window shows, so it stays in their own list. */
-export const SHARED_LIST_BROWSER_METHODS: ReadonlySet<string> = new Set([
+ *  window shows, so it stays in their own list; so does the host's current page (`tabCurrent`). */
+const SHARED_LIST_BROWSER_METHODS: ReadonlySet<string> = new Set([
   'browser.tabCreate',
   'browser.tabList',
-  'browser.tabCurrent',
   'browser.tabShow',
   'browser.tabProfileShow',
   'browser.tabAnnotations'
 ])
+
+/** Whether a teammate's browser call runs as the owner's in a shared list: a page read only with
+ *  the page named, never the host's current one by default. */
+export function runsInSharedList(methodName: string, params: unknown): boolean {
+  if (!SHARED_LIST_BROWSER_METHODS.has(methodName)) {
+    return false
+  }
+  const page =
+    typeof params === 'object' && params !== null && 'page' in params ? params.page : undefined
+  return methodName !== 'browser.tabAnnotations' || (typeof page === 'string' && page !== '')
+}
 
 export type TeammateBrowserBucket = keyof typeof TEAMMATE_BROWSER_METHODS
 

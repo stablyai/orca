@@ -30,7 +30,7 @@ import { admitBotShareCall } from './bot-share-call-admission'
 import { browserTarget, reachesHostWindow } from '../../../bots/team-share/teammate-rules'
 import { withOwnTabList } from '../../browser/tabs/teammate-own-tab-list'
 import {
-  SHARED_LIST_BROWSER_METHODS,
+  runsInSharedList,
   teammateBrowserBucket
 } from '../../../bots/team-share/teammate-browser-methods'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
@@ -166,7 +166,7 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
     return runtime.browserTabListOf(target, callerScope).then(
       (ownList) =>
         // A list they share with the owner (a worker workspace's, his own): as his call runs.
-        ownList === undefined && target.worktree && SHARED_LIST_BROWSER_METHODS.has(method.name)
+        ownList === undefined && target.worktree && runsInSharedList(method.name, admitted.params)
           ? admitTeammate(undefined, false)
           : admitTeammate(ownList, bucket === 'ownList'),
       (error) => reject(mapDispatcherError(request, meta, error))
