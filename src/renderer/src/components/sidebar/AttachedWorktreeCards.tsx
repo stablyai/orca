@@ -193,10 +193,10 @@ export function AttachedWorktreeCards({
       />
     )
     ancestors.delete(identity)
-    // A bot's lines carry their identity, so "Reveal current" can find the open one; `contents`
-    // leaves the list's layout as it was.
+    // A bot's lines carry their identity, so "Reveal current" can find the open one; one block keeps
+    // a flex list's gap from opening between a line's stem and its children.
     return compactLine ? (
-      <div key={worktree.id} className="contents" data-bot-sidebar-line={identity}>
+      <div key={worktree.id} data-bot-sidebar-line={identity}>
         {card}
       </div>
     ) : (
