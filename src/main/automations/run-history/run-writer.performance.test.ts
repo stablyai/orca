@@ -11,6 +11,7 @@ import {
   updateAutomationRun,
   type AutomationRunOperations
 } from '../../persistence/scheduling-automations/automation-run-operations'
+import { cancelAutomationRun } from './automation-run-cancel'
 import { createAutomationRunWriter } from './run-writer'
 
 function run(index: number): AutomationRun {
@@ -165,4 +166,125 @@ it('saves and announces nothing for results that arrive after a cancel, at 10,00
       }
     })
   }
+})
+
+it('awaits durable flush on retry and concurrent cancel until persisted, then skips later unchanged results', async () => {
+  // 1. Failed flush on cancel -> retry must flush and persist dispatch_failed; later result still skips.
+  const retryOps: AutomationRunOperations = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: run update reads and writes only these fields.
+    state: { automations: [], automationRuns: [run(0)] } as unknown as PersistedState,
+    flush: () => {},
+    recordManualRun: () => {},
+    getWorkspaceDisplayName: () => null
+  }
+  let persistedStatus = retryOps.state.automationRuns[0].status
+  let flushes = 0
+  let announcements = 0
+  let failNextFlush = true
+  const retryWriter = createAutomationRunWriter(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateRun calls only these store methods.
+    {
+      updateAutomationRun: (result) => updateAutomationRun(retryOps, result),
+      automationChangeSelector: () => null,
+      flushPendingOrThrowAsync: async () => {
+        flushes++
+        if (failNextFlush) {
+          failNextFlush = false
+          throw new Error('simulated_flush_failure')
+        }
+        persistedStatus = retryOps.state.automationRuns[0].status
+      }
+    } as unknown as Parameters<typeof createAutomationRunWriter>[0],
+    () => {
+      announcements++
+    }
+  )
+  const retryService = {
+    markDispatchResult: (result: Parameters<typeof retryWriter.updateRun>[0]) =>
+      retryWriter.updateRun(result)
+  }
+
+  await expect(
+    cancelAutomationRun(retryService, 'auto-0', retryOps.state.automationRuns[0])
+  ).rejects.toThrow('simulated_flush_failure')
+  expect(persistedStatus).toBe('dispatched')
+  expect(announcements).toBe(0)
+
+  const retried = await cancelAutomationRun(
+    retryService,
+    'auto-0',
+    retryOps.state.automationRuns[0]
+  )
+  expect(retried.status).toBe('dispatch_failed')
+  expect(persistedStatus).toBe('dispatch_failed')
+  expect(flushes).toBe(2)
+  expect(announcements).toBe(1)
+
+  // Once durable, a late unchanged result skips flushing and announcing.
+  await retryWriter.updateRun({
+    runId: 'run-0',
+    status: 'dispatch_failed',
+    error: 'Late failure after durable cancel'
+  })
+  expect(flushes).toBe(2)
+  expect(announcements).toBe(1)
+
+  // 2. Concurrent cancel while first flush is still in flight must wait for the flush barrier.
+  const concurrentOps: AutomationRunOperations = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: run update reads and writes only these fields.
+    state: { automations: [], automationRuns: [run(0)] } as unknown as PersistedState,
+    flush: () => {},
+    recordManualRun: () => {},
+    getWorkspaceDisplayName: () => null
+  }
+  let concurrentPersisted = concurrentOps.state.automationRuns[0].status
+  let concurrentAnnouncements = 0
+  let releaseFlush!: () => void
+  const flushBarrier = new Promise<void>((resolve) => {
+    releaseFlush = resolve
+  })
+  const concurrentWriter = createAutomationRunWriter(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateRun calls only these store methods.
+    {
+      updateAutomationRun: (result) => updateAutomationRun(concurrentOps, result),
+      automationChangeSelector: () => null,
+      flushPendingOrThrowAsync: async () => {
+        await flushBarrier
+        concurrentPersisted = concurrentOps.state.automationRuns[0].status
+      }
+    } as unknown as Parameters<typeof createAutomationRunWriter>[0],
+    () => {
+      concurrentAnnouncements++
+    }
+  )
+  const concurrentService = {
+    markDispatchResult: (result: Parameters<typeof concurrentWriter.updateRun>[0]) =>
+      concurrentWriter.updateRun(result)
+  }
+
+  let secondResolved = false
+  const firstCancel = cancelAutomationRun(
+    concurrentService,
+    'auto-0',
+    concurrentOps.state.automationRuns[0]
+  )
+  const secondCancel = cancelAutomationRun(
+    concurrentService,
+    'auto-0',
+    concurrentOps.state.automationRuns[0]
+  ).then((res) => {
+    secondResolved = true
+    return res
+  })
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(secondResolved).toBe(false)
+  expect(concurrentPersisted).toBe('dispatched')
+
+  releaseFlush()
+  const [r1, r2] = await Promise.all([firstCancel, secondCancel])
+  expect(r1.status).toBe('dispatch_failed')
+  expect(r2.status).toBe('dispatch_failed')
+  expect(concurrentPersisted).toBe('dispatch_failed')
+  expect(concurrentAnnouncements).toBe(1)
 })

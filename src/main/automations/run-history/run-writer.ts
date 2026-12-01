@@ -1,5 +1,10 @@
 import type { Store } from '../../persistence/loading-store/store'
-import { automationRunResultIgnored } from '../../persistence/scheduling-automations/automation-run-ignored-results'
+import {
+  automationRunResultIgnored,
+  clearAutomationRunUnflushed,
+  isAutomationRunUnflushed,
+  markAutomationRunUnflushed
+} from '../../persistence/scheduling-automations/automation-run-ignored-results'
 import type { PublishAutomationsChanged } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type {
   AutomationDispatchResult,
@@ -64,12 +69,15 @@ export function createAutomationRunWriter(
     },
     updateRun: async (result: AutomationDispatchResult): Promise<AutomationRun> => {
       const run = store.updateAutomationRun(result)
-      // A result the final-status rule ignored (one arriving after a cancel) changed nothing to save.
-      if (automationRunResultIgnored(run)) {
+      // Skip flushing only when an ignored result's run state is already durable on disk.
+      if (automationRunResultIgnored(run) && !isAutomationRunUnflushed(run)) {
         return run
       }
+      markAutomationRunUnflushed(run)
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
-      announce(run.automationId, result.usage ? 'usage' : 'run')
+      if (clearAutomationRunUnflushed(run)) {
+        announce(run.automationId, result.usage ? 'usage' : 'run')
+      }
       return run
     },
     repeatSkip: (automationId, error, scheduledFor, event) =>
