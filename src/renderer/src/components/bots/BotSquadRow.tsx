@@ -49,8 +49,9 @@ export function BotSquadRow({
   onDelete: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const canOpenChat = linkedGroup !== null || members.length >= 2
-  const chatActionLabel = linkedGroup
+  const hasLinkedChat = linkedGroup !== null || Boolean(squad.groupKey)
+  const canOpenChat = hasLinkedChat || members.length >= 2 || squad.memberKeys.length >= 2
+  const chatActionLabel = hasLinkedChat
     ? t('bots.squads.openChat', 'Open Squad Chat')
     : t('bots.squads.startChat', 'Start Squad Chat')
   const toggleLabel = folded

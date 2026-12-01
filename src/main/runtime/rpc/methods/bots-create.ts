@@ -56,12 +56,14 @@ export const BOT_CREATE_METHOD = defineMethod({
     } else {
       bot = await runtime.bots.create(params)
     }
-    if (squadId) {
-      assignCreatedBotToSquad(runtime, bot.id, squadId)
-    }
+    const squadOutcome = squadId ? assignCreatedBotToSquad(runtime, bot.id, squadId) : null
+    const squadNotice =
+      squadOutcome && squadOutcome.status !== 'assigned'
+        ? { squadAssignmentSkipped: squadOutcome.status, warning: squadOutcome.warning }
+        : {}
     // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
     if (takingOver) {
-      return { bot }
+      return { bot, ...squadNotice }
     }
     // The bot speaks first: its first-run rules turn this into a greeting. Made for workspaces, it then
     // offers to take them over; made from another app's bot, its first turn brings that bot over; made
@@ -72,6 +74,6 @@ export const BOT_CREATE_METHOD = defineMethod({
       'bot-created'
     )
     first.catch((error: unknown) => console.warn('[bots] first-run kickoff failed:', error))
-    return { bot }
+    return { bot, ...squadNotice }
   }
 })

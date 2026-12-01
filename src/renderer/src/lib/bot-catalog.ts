@@ -1,5 +1,6 @@
 // Every listed host's bots, read from its runtime; the catalog-change bridge refreshes the host that changed.
 import { useContext, useMemo, useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotMemoryHistoryView } from '../../../shared/bots/bot-memory-history'
 import type { BotListWait } from '../../../shared/bots/bot-list-waits'
@@ -201,7 +202,14 @@ function botsEnabled(state: AppState): boolean {
 
 /** Makes the bot on `hostId`; it answers stamped with that host, so calls about it go there. */
 export async function createBot(hostId: ExecutionHostId, params: BotCreateParams): Promise<Bot> {
-  const { bot } = await callRuntimeRpc<{ bot: Bot }>(botHostTarget(hostId), 'bots.create', params)
+  const { bot, warning } = await callRuntimeRpc<{
+    bot: Bot
+    squadAssignmentSkipped?: 'squad_not_found' | 'squad_full' | 'ui_unavailable'
+    warning?: string
+  }>(botHostTarget(hostId), 'bots.create', params)
+  if (warning) {
+    toast.warning(warning)
+  }
   await refreshBotHost(hostId)
   return stampBotHost(hostId, bot)
 }

@@ -31432,7 +31432,9 @@
       "missingSquadError": "This squad no longer exists.",
       "maxCountError": "You can create up to {{max}} squads.",
       "createFailedError": "Could not create squad. Check the name and limits.",
-      "mixedHostChatUnsupported": "Squad Chat requires all members of “{{name}}” to be on the same host. Move bots from other hosts out of the squad or link an existing group chat."
+      "mixedHostChatUnsupported": "Squad Chat requires all members of “{{name}}” to be on the same host. Move bots from other hosts out of the squad or link an existing group chat.",
+      "linkedChatUnavailable": "Could not load the linked Squad Chat for “{{name}}”. Check that its host is online or unlink it in Edit squad.",
+      "unavailableMembersChat": "Cannot start Squad Chat for “{{name}}” while {{count}} member bot(s) are unavailable. Reconnect their host or update squad members first."
     }
   },
   "plugins": {

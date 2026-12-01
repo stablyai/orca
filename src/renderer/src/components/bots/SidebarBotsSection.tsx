@@ -299,7 +299,7 @@ export function SidebarBotsSection({
                             dragHandle={entryDrag !== undefined}
                             onToggleFold={() => toggleBotSquadFold(entry.squad.id)}
                             onOpenSquadChat={() =>
-                              void openOrCreateSquadChat(entry.squad, squadGroup, squadMembers)
+                              void openOrCreateSquadChat(entry.squad, squadGroup, bots)
                             }
                             onManageMembers={() =>
                               setEditingSquad({ kind: 'edit', squad: entry.squad })

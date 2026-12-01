@@ -14,7 +14,11 @@ import {
   type BotSquad
 } from './bot-squads'
 import { buildBotSidebarSquadRows } from './bot-squad-layout'
-import { formatBotSquadSelectorError, resolveBotSquadSelector } from './bot-squad-selector'
+import {
+  formatBotSquadSelectorError,
+  resolveBotSquadSelector,
+  tryAssignBotToSquad
+} from './bot-squad-selector'
 import { proposalCreateParams } from './bot-proposal'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from './bot-sidebar-view'
 
@@ -307,5 +311,23 @@ describe('buildBotSidebarSquadRows layout & sorting', () => {
       { templatePackages: false }
     )
     expect(params.squadId).toBe('sq-3')
+
+    // tryAssignBotToSquad distinguishes assigned, missing squad, and full squad outcomes.
+    const assigned = tryAssignBotToSquad(squads, 'local/qa', 'sq-3')
+    expect(assigned.status).toBe('assigned')
+    if (assigned.status === 'assigned') {
+      expect(assigned.squad.memberKeys).toEqual(['local/qa'])
+    }
+    expect(tryAssignBotToSquad(squads, 'local/qa', 'sq-deleted')).toEqual({
+      status: 'squad_not_found'
+    })
+    const fullSquad: BotSquad = {
+      id: 'sq-full',
+      name: 'Full Team',
+      memberKeys: Array.from({ length: BOT_SQUAD_MAX_MEMBERS }, (_, i) => `local/m-${i}`),
+      createdAt: 4
+    }
+    const fullOutcome = tryAssignBotToSquad([fullSquad], 'local/extra', 'sq-full')
+    expect(fullOutcome.status).toBe('squad_full')
   })
 })
