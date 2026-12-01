@@ -293,7 +293,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         // Read only once the mail is stored: an await before it could let the worker settle and miss it.
         return federatedTarget || params.type === 'worker_done' || params.type === 'heartbeat'
           ? sent
-          : withDeliveryHoldWarning(sent, runtime, db, to, takenByWaiter)
+          : withDeliveryHoldWarning(sent, runtime, db, to, takenByWaiter, params.interrupt)
       }
       return sendGroupMessage({
         params,

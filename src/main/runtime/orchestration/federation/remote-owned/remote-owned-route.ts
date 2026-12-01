@@ -33,6 +33,7 @@ import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/
 import { refuseReplayOnly } from '../../db/mutation-receipts/replay-only-request'
 import { latestRunLink, repairedListError } from './re-paired-run-list'
 import { explainRemoteServerFailure } from './remote-server-unreachable'
+import { assertRemoteSupportsSendInterrupt } from './remote-owned-send-interrupt'
 import { serverOwnsPlacedWorkers, startRemoteOwnedWorker } from './remote-owned-start'
 import { settleUnansweredAbandon, stopRemoteWorker } from './remote-owned-stop'
 
@@ -82,6 +83,7 @@ export async function routeRemoteOwnedCall(
   // The forward carries the ordinary contract, so the server would run a missing receipt anew.
   refuseReplayOnly(request)
   await refuseRemoteItemMail(runtime, request, subject, values)
+  await assertRemoteSupportsSendInterrupt(runtime, request, subject.link, values)
   const record = subject.dispatchId ? getRemoteDispatch(db, subject.dispatchId) : undefined
   if (request.method === 'orchestration.workerShow' && record) {
     // A status read is this Orca's record, never a call there: instant whatever the server is doing.
@@ -327,11 +329,9 @@ function isSessionAddress(value: unknown): boolean {
 }
 
 function stringField(values: Values, field: string): string | undefined {
-  const value = values[field]
-  return typeof value === 'string' && value !== '' ? value : undefined
+  return typeof values[field] === 'string' && values[field] !== '' ? values[field] : undefined
 }
 
 function numberField(values: Values, field: string): number | undefined {
-  const value = values[field]
-  return typeof value === 'number' ? value : undefined
+  return typeof values[field] === 'number' ? values[field] : undefined
 }

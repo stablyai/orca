@@ -71,10 +71,11 @@ export async function withDeliveryHoldWarning<T>(
     Partial<Pick<OrcaRuntimeService, 'readSleepingMailHold'>>,
   db: OrchestrationDb,
   recipient: string,
-  takenByWaiter: boolean
+  takenByWaiter: boolean,
+  skipHold = false
 ): Promise<T | (T & { warnings: unknown[] })> {
   const held =
-    takenByWaiter || isLifecycleRejection(sent)
+    skipHold || takenByWaiter || isLifecycleRejection(sent)
       ? null
       : await sendDeliveryHoldWarning(runtime, db, recipient)
   if (!held || typeof sent !== 'object' || sent === null) {

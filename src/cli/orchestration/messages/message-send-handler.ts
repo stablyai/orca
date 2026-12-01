@@ -28,6 +28,8 @@ import {
 } from '../identity/terminal-identity'
 import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/background-wake-sender'
+import { ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 const WORKER_DONE_RETRY_MS = 120_000
 
@@ -114,6 +116,25 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       throwNoActiveSenderTerminal()
     }
 
+    const interruptFlag = flags.get('interrupt')
+    if (typeof interruptFlag === 'string') {
+      throw new RuntimeClientError('invalid_argument', '--interrupt does not take a value.')
+    }
+    const interrupt = interruptFlag === true ? true : undefined
+    if (interrupt) {
+      const runtimeStatus = await client.call<RuntimeStatus>('status.get')
+      if (
+        !runtimeStatus.result.capabilities?.includes(
+          ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY
+        )
+      ) {
+        throw new RuntimeClientError(
+          'unsupported_capability',
+          "This Orca doesn't support orchestration send --interrupt yet."
+        )
+      }
+    }
+
     // Preserve the env handle across remints for older runtimes' lifecycle ownership checks.
     // A background job's wake keeps its sender name; the host still binds the session it runs as.
     const declared = getOptionalStringFlag(flags, 'from')
@@ -141,6 +162,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
           ? undefined
           : process.env.ORCA_PANE_KEY || undefined,
       waitForLifecycleSettlement: type === 'worker_done' ? true : undefined,
+      ...(interrupt ? { interrupt: true } : {}),
       devMode: isDevCliInvocation()
     }
     const dispatchCapability = getOptionalStringFlag(flags, 'dispatch-capability')

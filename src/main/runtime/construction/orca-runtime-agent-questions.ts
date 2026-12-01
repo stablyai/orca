@@ -25,6 +25,11 @@ export abstract class OrcaRuntimeWithAgentQuestions extends OrcaRuntimeSidebarBa
   questionReconciler: QuestionReconciler | null = null
   private stopQuestionReconciler: (() => void) | undefined
 
+  /** Resolve a live PTY mailbox terminal without waking or probing it. */
+  resolveMailboxTerminal(handle: string) {
+    return this.orchestrationMailboxDeliveryTarget.resolveTerminal(handle)
+  }
+
   protected startQuestionReconciler(
     db: OrchestrationDb,
     notices: QuestionReconcilerInstall['notices']
