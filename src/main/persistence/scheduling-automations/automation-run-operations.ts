@@ -5,6 +5,7 @@ import {
   isFinalAutomationRunStatus
 } from '../../../shared/automations/history/automation-run'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
+import { guardAutomationRunUpdate } from './automation-run-update-guard'
 import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
 import { invalidateLocalWorktreeMetadataPruneInputs } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -209,23 +210,15 @@ export function updateAutomationRun(
   operations: AutomationRunOperations,
   result: AutomationDispatchResult
 ): AutomationRun {
-  const index = (operations.state.automationRuns ?? []).findIndex(
-    (entry) => entry.id === result.runId
+  const guarded = guardAutomationRunUpdate(
+    (operations.state.automationRuns ?? []).find((entry) => entry.id === result.runId),
+    result
   )
-  if (index === -1) {
-    throw new Error('Automation run not found.')
+  if ('ignored' in guarded) {
+    return guarded.ignored
   }
+  const { previous } = guarded
   const now = Date.now()
-  const previous = operations.state.automationRuns[index]
-  // A final run never reopens, and a cancelled one stays cancelled: a launch, watcher or bot completion
-  // that answers after the cancel must not revive or relabel it.
-  if (
-    isFinalAutomationRunStatus(previous.status) &&
-    (!isFinalAutomationRunStatus(result.status) ||
-      (previous.error === AUTOMATION_RUN_CANCELLED_ERROR && result.status !== previous.status))
-  ) {
-    return markAutomationRunResultIgnored(previous)
-  }
   const { errorCode: _code, errorParams: _params, ...current } = previous
   const workspaceId = result.workspaceId ?? current.workspaceId
   const workspaceDisplayName = Object.hasOwn(result, 'workspaceDisplayName')

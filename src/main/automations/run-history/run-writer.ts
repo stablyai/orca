@@ -1,6 +1,7 @@
 import type { Store } from '../../persistence/loading-store/store'
 import {
   automationRunResultIgnored,
+  clearAutomationRunResultIgnored,
   clearAutomationRunUnflushed,
   isAutomationRunUnflushed,
   markAutomationRunUnflushed
@@ -76,6 +77,7 @@ export function createAutomationRunWriter(
       markAutomationRunUnflushed(run)
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
       if (clearAutomationRunUnflushed(run)) {
+        clearAutomationRunResultIgnored(run)
         announce(run.automationId, result.usage ? 'usage' : 'run')
       }
       return run

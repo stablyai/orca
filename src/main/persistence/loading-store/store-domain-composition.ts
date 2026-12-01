@@ -19,7 +19,6 @@ import { CrossStoreLineagePersistence } from './workspace-lineage/cross-store-li
 import { FolderParentLineagePersistence } from './workspace-lineage/folder-parent-lineage-persistence'
 import { ProjectCollectionOperations } from './project-catalog/project-collection-operations'
 import { AutomationPersistence } from './automation-state/automation-persistence'
-import { AutomationRunLookup } from './automation-state/automation-run-lookup'
 import { MobileTabSelectionPersistence } from './profile-preferences/mobile-tab-selection-persistence'
 import { BotPersistence } from './bot-state/bot-persistence'
 import { RemoteLayoutSnapshotPersistence } from '../../remote-layout-snapshot/remote-layout-snapshot-persistence'
@@ -46,7 +45,6 @@ export type StoreDomainOperations = WriteSchedulingOperations &
   PairedPortForwardPersistence &
   SparsePresetPersistence &
   AutomationPersistence &
-  AutomationRunLookup &
   MetadataLineageOperations &
   CrossStoreLineagePersistence &
   FolderParentLineagePersistence &
@@ -81,7 +79,6 @@ export type StoreDomains = {
   folderParentLineage: FolderParentLineagePersistence
   projects: ProjectCollectionOperations
   automations: AutomationPersistence
-  automationRuns: AutomationRunLookup
   mobileTabSelections: MobileTabSelectionPersistence
   bots: BotPersistence
   remoteLayoutSnapshots: RemoteLayoutSnapshotPersistence
@@ -110,7 +107,6 @@ export const STORE_DOMAIN_OPERATION_CLASSES = [
   PairedPortForwardPersistence,
   SparsePresetPersistence,
   AutomationPersistence,
-  AutomationRunLookup,
   MetadataLineageOperations,
   CrossStoreLineagePersistence,
   FolderParentLineagePersistence,
@@ -192,7 +188,6 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
     folderParentLineage: new FolderParentLineagePersistence(runtime, scheduling),
     projects,
     automations,
-    automationRuns: new AutomationRunLookup(runtime),
     mobileTabSelections,
     bots: new BotPersistence(runtime, scheduling),
     remoteLayoutSnapshots,

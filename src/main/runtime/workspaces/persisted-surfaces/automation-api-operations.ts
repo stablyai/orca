@@ -190,12 +190,12 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
       const { cancelAutomationRun } =
         await import('../../../automations/run-history/automation-run-cancel')
       const service = this.automation.service
-      if (!service || !this.store?.getAutomationRun) {
+      if (!service) {
         throw new Error('runtime_unavailable')
       }
       // A cancel starts nothing, so a run whose host was removed can still be cancelled.
       this.automation.assertOwner(id, expectedOwner, 'mutate')
-      return cancelAutomationRun(service, id, this.store.getAutomationRun(runId))
+      return cancelAutomationRun(service, id, runId)
     })
   }
 

@@ -3,7 +3,13 @@
 
 import { expect, it } from 'vitest'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import {
+  updateAutomationRun,
+  type AutomationRunOperations
+} from '../../persistence/scheduling-automations/automation-run-operations'
 import { writeAutomationRunUsage } from './run-usage-collection'
+import { createAutomationRunWriter } from './run-writer'
 
 function retainedRun(index: number): AutomationRun {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the usage write reads only these fields of a run.
@@ -21,35 +27,68 @@ function retainedRun(index: number): AutomationRun {
 async function usageWriteWork(retained: number, removedDuringCollection: boolean) {
   const runs = Array.from({ length: retained }, (_, index) => retainedRun(index))
   const run = runs[retained - 1]
-  const work = { historyListings: 0, updates: 0 }
-  await writeAutomationRunUsage({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the usage write calls only these store methods.
+  const work = { historyListings: 0, mutations: 0, flushes: 0, announcements: 0 }
+  const operations: AutomationRunOperations = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run update reads and writes only these fields of the state.
+    state: {
+      automations: [],
+      automationRuns: removedDuringCollection ? runs.slice(0, -1) : runs
+    } as unknown as PersistedState,
+    flush: () => {},
+    recordAutomationRunsMutation: () => {
+      work.mutations++
+    },
+    recordManualRun: () => {},
+    getWorkspaceDisplayName: () => null
+  }
+  const writer = createAutomationRunWriter(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run update path calls only these store methods.
+    {
+      updateAutomationRun: (result) => updateAutomationRun(operations, result),
+      automationChangeSelector: () => null,
+      flushPendingOrThrowAsync: async () => {
+        work.flushes++
+      }
+    } as unknown as Parameters<typeof createAutomationRunWriter>[0],
+    () => {
+      work.announcements++
+    }
+  )
+  const written = await writeAutomationRunUsage({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the usage write calls only listAutomations on store.
     store: {
       listAutomations: () => [],
       listAutomationRuns: () => {
         work.historyListings++
         return runs
-      },
-      getAutomationRun: (runId: string) =>
-        removedDuringCollection ? null : (runs.find((entry) => entry.id === runId) ?? null)
-    } as unknown as Parameters<typeof writeAutomationRunUsage>[0]['store'],
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the usage write calls only updateRun.
-    runs: {
-      updateRun: async () => {
-        work.updates++
-        return run
       }
-    } as unknown as Parameters<typeof writeAutomationRunUsage>[0]['runs'],
+    } as unknown as Parameters<typeof writeAutomationRunUsage>[0]['store'],
+    runs: writer,
     run,
     claudeUsage: null,
     codexUsage: null
   })
+  if (removedDuringCollection) {
+    expect(written).toBe(run)
+  } else {
+    expect(written.usage?.status).toBe('unavailable')
+  }
   return work
 }
 
 it('checks a cancelled run still exists without listing its history, at 10,000 and 100,000 runs', async () => {
   for (const retained of [10_000, 100_000]) {
-    expect(await usageWriteWork(retained, false)).toEqual({ historyListings: 0, updates: 1 })
-    expect(await usageWriteWork(retained, true)).toEqual({ historyListings: 0, updates: 0 })
+    expect(await usageWriteWork(retained, false)).toEqual({
+      historyListings: 0,
+      mutations: 1,
+      flushes: 1,
+      announcements: 1
+    })
+    expect(await usageWriteWork(retained, true)).toEqual({
+      historyListings: 0,
+      mutations: 0,
+      flushes: 0,
+      announcements: 0
+    })
   }
 })

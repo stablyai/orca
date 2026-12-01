@@ -204,23 +204,58 @@ it('awaits durable flush on retry and concurrent cancel until persisted, then sk
       retryWriter.updateRun(result)
   }
 
+  await expect(cancelAutomationRun(retryService, 'auto-0', 'missing-run')).rejects.toThrow(
+    'Automation run not found.'
+  )
+  await expect(cancelAutomationRun(retryService, 'other-auto', 'run-0')).rejects.toThrow(
+    'Automation run not found.'
+  )
+
+  const startingOps: AutomationRunOperations = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: run update reads and writes only these fields.
+    state: {
+      automations: [],
+      automationRuns: [{ ...run(0), status: 'running' }]
+    } as unknown as PersistedState,
+    flush: () => {},
+    recordManualRun: () => {},
+    getWorkspaceDisplayName: () => null
+  }
+  const startingWriter = createAutomationRunWriter(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateRun calls only these store methods.
+    {
+      updateAutomationRun: (result) => updateAutomationRun(startingOps, result),
+      automationChangeSelector: () => null,
+      flushPendingOrThrowAsync: async () => {}
+    } as unknown as Parameters<typeof createAutomationRunWriter>[0],
+    () => {}
+  )
   await expect(
-    cancelAutomationRun(retryService, 'auto-0', retryOps.state.automationRuns[0])
-  ).rejects.toThrow('simulated_flush_failure')
+    cancelAutomationRun(
+      { markDispatchResult: (result) => startingWriter.updateRun(result) },
+      'auto-0',
+      'run-0'
+    )
+  ).rejects.toThrow('This run is still starting. Cancel it once it has started.')
+
+  await expect(cancelAutomationRun(retryService, 'auto-0', 'run-0')).rejects.toThrow(
+    'simulated_flush_failure'
+  )
   expect(persistedStatus).toBe('dispatched')
   expect(announcements).toBe(0)
 
-  const retried = await cancelAutomationRun(
-    retryService,
-    'auto-0',
-    retryOps.state.automationRuns[0]
-  )
+  const retried = await cancelAutomationRun(retryService, 'auto-0', 'run-0')
   expect(retried.status).toBe('dispatch_failed')
   expect(persistedStatus).toBe('dispatch_failed')
   expect(flushes).toBe(2)
   expect(announcements).toBe(1)
 
-  // Once durable, a late unchanged result skips flushing and announcing.
+  // Once durable, a repeat cancel and a late unchanged result skip flushing and announcing.
+  const repeatCancel = await cancelAutomationRun(retryService, 'auto-0', 'run-0')
+  expect(repeatCancel).toBe(retryOps.state.automationRuns[0])
+  expect(flushes).toBe(2)
+  expect(announcements).toBe(1)
+
   await retryWriter.updateRun({
     runId: 'run-0',
     status: 'dispatch_failed',
@@ -263,16 +298,8 @@ it('awaits durable flush on retry and concurrent cancel until persisted, then sk
   }
 
   let secondResolved = false
-  const firstCancel = cancelAutomationRun(
-    concurrentService,
-    'auto-0',
-    concurrentOps.state.automationRuns[0]
-  )
-  const secondCancel = cancelAutomationRun(
-    concurrentService,
-    'auto-0',
-    concurrentOps.state.automationRuns[0]
-  ).then((res) => {
+  const firstCancel = cancelAutomationRun(concurrentService, 'auto-0', 'run-0')
+  const secondCancel = cancelAutomationRun(concurrentService, 'auto-0', 'run-0').then((res) => {
     secondResolved = true
     return res
   })

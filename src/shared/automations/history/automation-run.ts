@@ -181,6 +181,10 @@ export type AutomationRunsPage = {
 
 export type AutomationDispatchResult = Pick<AutomationRun, 'handledInTurn'> & {
   runId: string
+  /** When set, the update requires the target run to belong to this automation. */
+  expectedAutomationId?: string
+  /** Cancel semantics: already-final runs are ignored; non-dispatched active runs throw. */
+  cancel?: true
   sessionKind?: 'terminal' | 'chat'
   chatSessionId?: string | null
   status: AutomationRunStatus
