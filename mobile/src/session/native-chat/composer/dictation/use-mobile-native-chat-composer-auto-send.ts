@@ -34,7 +34,15 @@ export function useMobileNativeChatComposerAutoSend(draftScopeKey: string | null
       (...args: Args): void => {
         withdraw()
         handler(...args)
+      },
+    // Focus moving elsewhere on the page takes over; the whole page losing focus (the shade, a system
+    // prompt) is the app leaving, which a later Stop tap may answer.
+    blur: (handler: () => void) => (): void => {
+      if (typeof document === 'undefined' || document.hasFocus()) {
+        withdraw()
       }
+      handler()
+    }
   }
 }
 
