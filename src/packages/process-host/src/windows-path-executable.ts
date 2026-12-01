@@ -1,9 +1,11 @@
-import { statSync } from 'node:fs'
+import { lstatSync, statSync } from 'node:fs'
 import { win32 } from 'node:path'
 import { windowsSystem32Binary } from './windows-system-binary'
 
 // Match libuv uv__search_path: only native .com/.exe binaries (never .bat/.cmd, which Node rejects without a shell).
 const LIBUV_WINDOWS_EXTENSIONS = ['.com', '.exe'] as const
+// cmd.exe runs these and also searches cwd first, so an explicit bare shim name resolves by its exact name.
+const CMD_SHIM_EXTENSIONS = ['.cmd', '.bat'] as const
 const CACHE_LIMIT = 256
 
 const executableCache = new Map<string, string>()
@@ -16,8 +18,17 @@ function firstEnvKey(env: NodeJS.ProcessEnv, name: string): string | undefined {
 function defaultIsFile(filePath: string): boolean {
   try {
     return statSync(filePath).isFile()
-  } catch {
-    return false
+  } catch (error) {
+    const code = error instanceof Error && 'code' in error ? error.code : undefined
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return false
+    }
+    // Store app aliases (WindowsApps\python.exe, winget.exe) are reparse points libuv launches but stat cannot follow.
+    try {
+      return !lstatSync(filePath).isDirectory()
+    } catch {
+      return false
+    }
   }
 }
 
@@ -33,7 +44,7 @@ export function isBareWindowsExecutable(program: string): boolean {
 
 function candidateNames(program: string): string[] {
   const lower = program.toLowerCase()
-  if (LIBUV_WINDOWS_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
+  if ([...LIBUV_WINDOWS_EXTENSIONS, ...CMD_SHIM_EXTENSIONS].some((ext) => lower.endsWith(ext))) {
     return [program]
   }
   return LIBUV_WINDOWS_EXTENSIONS.map((ext) => `${program}${ext}`)

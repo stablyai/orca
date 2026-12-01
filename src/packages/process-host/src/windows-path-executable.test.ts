@@ -38,4 +38,15 @@ describe('resolveWindowsPathExecutable', () => {
       resolveWindowsPathExecutable('C:\\Tools\\git.exe', { PATH: '' }, 'win32', () => false)
     ).toBe('C:\\Tools\\git.exe')
   })
+
+  it('resolves an explicit bare .cmd/.bat shim by its exact name instead of inventing a System32 path', () => {
+    const existing = new Set(['.\\npm.cmd', 'C:\\nodejs\\npm.cmd', 'C:\\nodejs\\npm.cmd.exe'])
+    const env = { PATH: '.;C:\\nodejs', SystemRoot: 'C:\\Windows' }
+    expect(resolveWindowsPathExecutable('npm.cmd', env, 'win32', (p) => existing.has(p))).toBe(
+      'C:\\nodejs\\npm.cmd'
+    )
+    expect(resolveWindowsPathExecutable('build.bat', env, 'win32', (p) => existing.has(p))).toBe(
+      'C:\\Windows\\System32\\build.bat'
+    )
+  })
 })

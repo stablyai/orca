@@ -73,7 +73,8 @@ export function spawnNativeProcess(
   observe?: AttemptObserver
 ): ChildProcess {
   let startedAt = performance.now()
-  const safeProgram = resolveWindowsPathExecutable(program, options.env)
+  // A shell owns lookup of its command line; qualifying it would corrupt the command.
+  const safeProgram = options.shell ? program : resolveWindowsPathExecutable(program, options.env)
   // Node cleans spawn timeout/abort state on exit, which a failed candidate never emits.
   const selected =
     eligible(options) && options.timeout === undefined && options.signal === undefined
@@ -158,7 +159,8 @@ function runNativeSync<T>(
   observe?: AttemptObserver
 ): T {
   let startedAt = performance.now()
-  const safeProgram = resolveWindowsPathExecutable(program, options.env)
+  // A shell owns lookup of its command line; qualifying it would corrupt the command.
+  const safeProgram = options.shell ? program : resolveWindowsPathExecutable(program, options.env)
   const deadline = options.timeout && options.timeout > 0 ? startedAt + options.timeout : null
   const selected = eligible(options)
     ? nativeExecutableResolver.resolve(safeProgram, options.env)
@@ -172,7 +174,7 @@ function runNativeSync<T>(
         ...(deadline ? { timeout: Math.max(1, Math.ceil(deadline - performance.now())) } : {})
       })
     } catch (error) {
-      logicalError(error, binary, safeProgram)
+      logicalError(error, binary, program)
       throw error
     } finally {
       observe?.(binary, args, performance.now() - startedAt)
@@ -220,7 +222,7 @@ function runNativeSync<T>(
     }
   }
   if (result && typeof result === 'object' && 'error' in result) {
-    logicalError(result.error, file, safeProgram)
+    logicalError(result.error, file, program)
   }
   return result
 }

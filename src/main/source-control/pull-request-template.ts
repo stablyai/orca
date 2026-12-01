@@ -1,4 +1,4 @@
-import { readFile, realpath } from 'node:fs/promises'
+import { lstat, readFile, realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import type { HostedReviewProvider } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 
@@ -29,6 +29,18 @@ function getTemplateCandidates(provider?: HostedReviewProvider | null): string[]
   return PULL_REQUEST_TEMPLATE_CANDIDATES
 }
 
+/** A committed link can aim at an ignored secret inside the checkout (.env, .git/config); hosts do not follow them either. */
+async function hasSymlinkComponent(repoPath: string, relativeCandidate: string): Promise<boolean> {
+  let current = repoPath
+  for (const segment of relativeCandidate.split('/')) {
+    current = join(current, segment)
+    if ((await lstat(current)).isSymbolicLink()) {
+      return true
+    }
+  }
+  return false
+}
+
 export async function readHostedPullRequestTemplate(
   repoPath: string,
   connectionId?: string | null
@@ -52,6 +64,9 @@ export async function readHostedReviewTemplate(
   }
   for (const relativeCandidate of getTemplateCandidates(provider)) {
     try {
+      if (await hasSymlinkComponent(repoPath, relativeCandidate)) {
+        continue
+      }
       const canonicalCandidate = await realpath(join(repoPath, relativeCandidate))
       const rel = relative(canonicalRepo, canonicalCandidate)
       if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {

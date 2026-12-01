@@ -3,9 +3,12 @@ import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node
 import { lstat, realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { loadHooks } from './hooks'
-import type { GitRuntimeOptions } from '../git/command-runner/git-runtime-options'
+import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
+import {
+  gitOptionsForWorktree,
+  type GitRuntimeOptions
+} from '../git/command-runner/git-runtime-options'
 import { checkIgnoredPaths } from '../git/source-control/ignores/check-ignored-paths'
-import { listTrackedPathSpecs } from '../git/source-control/mutations/discard-changes'
 import {
   guardWslUncPathAccess,
   WslDistroStoppedError,
@@ -57,6 +60,16 @@ async function hasIssueCommandSymlink(repoPath: string): Promise<boolean> {
     return dirStat.isSymbolicLink() || fileStat.isSymbolicLink()
   } catch {
     return true
+  }
+}
+
+/** A submodule or nested repo at .orca commits the file in an index the outer ls-files never lists. */
+async function isOrcaDirNestedRepo(repoPath: string): Promise<boolean> {
+  try {
+    await lstat(join(repoPath, ORCA_DIR, '.git'))
+    return true
+  } catch (error) {
+    return !(error instanceof Error && 'code' in error && error.code === 'ENOENT')
   }
 }
 
@@ -191,17 +204,18 @@ async function isIssueCommandUntracked(
   // Never auto-trust a symlinked .orca dir or issue-command file: a tracked symlink fools git ls-files.
   if (
     (await hasIssueCommandSymlink(repoPath)) ||
+    (await isOrcaDirNestedRepo(repoPath)) ||
     !(await isContainedWithinRepo(repoPath, getIssueCommandFilePath(repoPath)))
   ) {
     return false
   }
   try {
-    const tracked = await listTrackedPathSpecs(
-      repoPath,
-      [`${ORCA_DIR}/${ISSUE_COMMAND_FILENAME}`],
-      typeof options === 'function' ? options() : options
+    // icase: macOS/Windows check a committed `.Orca/issue-command` out as this very file.
+    const { stdout } = await gitExecFileAsync(
+      ['ls-files', '-z', '--', `:(icase,literal)${ORCA_DIR}/${ISSUE_COMMAND_FILENAME}`],
+      gitOptionsForWorktree(repoPath, typeof options === 'function' ? options() : options)
     )
-    return tracked.length === 0
+    return stdout.split('\0').every((trackedPath) => !trackedPath)
   } catch (error) {
     // Folder workspaces have no Git, so nothing can be committed; any other failure still asks.
     return error instanceof Error && /not a git repository/i.test(error.message)

@@ -1,4 +1,7 @@
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-route'
 import { useAppStore } from '@/store/index'
 import {
@@ -17,6 +20,18 @@ type PendingWorktreeHookCommandDelivery = {
 
 function deliveryKey(worktreeId: string, executionHostId?: ExecutionHostId): string {
   return executionHostId ? `${executionHostId}\0${worktreeId}` : worktreeId
+}
+
+/** A paired server's rows may carry only its environment, or an SSH host it proxies; both are still that server. */
+function routeReachesHost(
+  route: { executionHostId: ExecutionHostId | null; runtimeEnvironmentId: string | null },
+  executionHostId: ExecutionHostId
+): boolean {
+  if (route.executionHostId === executionHostId) {
+    return true
+  }
+  const host = parseExecutionHostId(executionHostId)
+  return host?.kind === 'runtime' && route.runtimeEnvironmentId === host.environmentId
 }
 
 // Hold deliveries until the first asynchronously mirrored terminal; queue multiple entries per workspace so hook commands and agent seeds coexist. Subscribe only while pending.
@@ -101,7 +116,7 @@ function flushPendingHookCommandDeliveries(): void {
     // Never deliver a paired/remote host's queued setup command into a local or different-host terminal.
     if (executionHostId && executionHostId !== 'local') {
       const route = resolveWorktreeOperationRouteResult(state, worktreeId)
-      if (route.kind !== 'resolved' || route.route.executionHostId !== executionHostId) {
+      if (route.kind !== 'resolved' || !routeReachesHost(route.route, executionHostId)) {
         continue
       }
     }

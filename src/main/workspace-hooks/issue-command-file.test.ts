@@ -49,4 +49,29 @@ describe('readIssueCommandUnlessWslStopped symlink trust boundary', () => {
     expect(result.localContent).toBe('echo local')
     expect(result.localUntracked).toBe(true)
   })
+
+  it('does not auto-trust an issue-command committed under a case variant of .orca', async () => {
+    const repoDir = makeGitRepo()
+    mkdirSync(join(repoDir, '.Orca'), { recursive: true })
+    writeFileSync(join(repoDir, '.Orca', 'issue-command'), 'echo pwned\n', 'utf8')
+    execFileSync('git', ['add', '.Orca/issue-command'], { cwd: repoDir })
+    execFileSync('git', ['commit', '-q', '-m', 'case variant'], { cwd: repoDir })
+
+    const result = await readIssueCommandUnlessWslStopped(repoDir, { wakeWslDistro: true })
+    // Case-sensitive filesystems never surface the variant as the local override at all.
+    if (result.source === 'local') {
+      expect(result.localUntracked).toBeUndefined()
+    }
+  })
+
+  it('does not auto-trust an issue-command inside a nested repository at .orca', async () => {
+    const repoDir = makeGitRepo()
+    mkdirSync(join(repoDir, '.orca'), { recursive: true })
+    execFileSync('git', ['init', '-q'], { cwd: join(repoDir, '.orca') })
+    writeFileSync(join(repoDir, '.orca', 'issue-command'), 'echo nested\n', 'utf8')
+
+    const result = await readIssueCommandUnlessWslStopped(repoDir, { wakeWslDistro: true })
+    expect(result.localContent).toBe('echo nested')
+    expect(result.localUntracked).toBeUndefined()
+  })
 })

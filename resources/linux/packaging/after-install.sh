@@ -21,8 +21,13 @@ is_owned_link() {
 
 for dir in /opt/Orca /opt/orca-ide /opt/orca; do
   if [ -d "$dir" ]; then
-    # Strip group/world write bits on upgrades where dpkg preserves existing directory modes.
+    # Strip group/world write bits on upgrades: dpkg keeps the mode of every directory that already
+    # exists, so a writable resources/ would still let any local user swap the app's code.
     chmod go-w "$dir" || true
+    if command -v find >/dev/null 2>&1; then
+      # -type d/f never matches a symlink, so a planted link cannot redirect the chmod.
+      find "$dir" \( -type d -o -type f \) \( -perm -020 -o -perm -002 \) -exec chmod go-w {} + 2>/dev/null || true
+    fi
   fi
   sandbox="$dir/chrome-sandbox"
   if [ -f "$sandbox" ]; then
