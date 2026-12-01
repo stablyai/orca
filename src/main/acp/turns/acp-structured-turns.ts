@@ -39,7 +39,7 @@ export class AcpStructuredTurns {
       this.active && this.acceptsRequests
         ? deps.lane.promptTurnIdentity(this.active.clientMessageId)
         : null
-    this.steersMail = deps.steeringSessionId !== undefined
+    this.steersMail = deps.steering !== undefined
     this.steerCancel = new AcpSteerCancel(deps)
     this.steers = new AcpPendingSteers(deps, {
       // A preparing steer's model command or recycle close owns the prompt slot.

@@ -6,6 +6,7 @@ import type { AcpStructuredConnection } from '../process/acp-structured-connecti
 import type { AcpStructuredLane } from '../journal/acp-structured-lane'
 import type { AgentJournalAnsweredTurnIdentity } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ContentBlock } from '../generated/acp-protocol.generated'
+import type { AcpSteeringProtocol } from '../acp-dialects/acp-dialect'
 
 export type AcpDispatchSettlement = { clientMessageId: string } & (
   | {
@@ -27,7 +28,7 @@ export type AcpSteerMode = 'mail' | 'cancel'
 
 export type AcpStructuredTurnsDeps = {
   connection: Pick<AcpStructuredConnection, 'prompt' | 'cancel' | 'requestExtension'>
-  steeringSessionId?: string
+  steering?: { sessionId: string; protocol: AcpSteeringProtocol }
   withdrawRequests: () => void
   lane: AcpStructuredLane
   agentName: string

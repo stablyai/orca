@@ -32,7 +32,7 @@ it('injects mail when journal backpressure releases the already running prompt t
   const turns = new AcpStructuredTurns({
     connection: { prompt, cancel, requestExtension },
     lane,
-    steeringSessionId: 'omp-session',
+    steering: { sessionId: 'omp-session', protocol: OMP_ACP_DIALECT.sessionSteering! },
     withdrawRequests: () => {},
     agentName: 'OMP',
     now: () => 3,
