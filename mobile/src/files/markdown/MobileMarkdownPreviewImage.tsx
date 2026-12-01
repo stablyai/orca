@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native'
+import { Platform, Pressable, Text, View } from 'react-native'
+import { ImageFadeIn } from '../../components/motion/ImageFadeIn'
 import { spacing, typography, pressedStyle } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileLoadErrorState } from '../../components/feedback/MobileStateView'
 import { stylesSheet as markdownStylesSheet } from '../../components/markdown/mobile-markdown-styles'
 import { MobileImageViewer } from '../media/presentation/MobileImageViewer'
@@ -32,7 +32,6 @@ export function MobileMarkdownPreviewImage({
   width,
   onOpenLink
 }: Props) {
-  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const markdownStyles = useThemedStyles(markdownStylesSheet)
   const t = useMobileTranslation()
@@ -111,7 +110,7 @@ export function MobileMarkdownPreviewImage({
           />
         </Pressable>
       ) : (
-        <ActivityIndicator color={colors.textSecondary} />
+        <ImageFadeIn />
       )}
       {alt || fallbackLink ? (
         <Text

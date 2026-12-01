@@ -23,10 +23,6 @@ const FULL_SUITE_TRIGGER =
 const IMPORTABLE = /\.(?:[cm]?[jt]sx?|json|css|scss|svg|html|wasm|ya?ml|txt|sql)$/
 const UNIT_TEST_FILE = /\.test\.[cm]?[jt]sx?$/
 const COLOCATED_TEST_STEMS = new Map([
-  [
-    'config/scripts/preflight/changed-checks/check-changed-slot-processes.mjs',
-    'check-changed-slot'
-  ],
   // The collector's rules live beside it; their fixture suite is the collector's.
   [
     'config/scripts/static-analysis/ratchets/react-compiler/mobile-module-graph.mjs',

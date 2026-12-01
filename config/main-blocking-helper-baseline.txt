@@ -26,9 +26,9 @@
 2 src/main/agent-launch/trust/agent-trust-ownership-ledger.ts
 10 src/main/agent-launch/trust/agent-trust-presets.ts
 2 src/main/agent-launch/trust/agent-workspace-trust-spawn.ts
-5 src/main/agent-launch/trust/agent-workspace-trust.ts
+3 src/main/agent-launch/trust/agent-workspace-trust.ts
 1 src/main/agent-launch/trust/antigravity-workspace-trust-ownership.ts
-12 src/main/agent-launch/trust/execution-host-workspace-trust.ts
+8 src/main/agent-launch/trust/execution-host-workspace-trust.ts
 3 src/main/ai-vault-search/session-search-child-service.ts
 4 src/main/ai-vault-search/session-search-enablement.ts
 2 src/main/ai-vault-search/storage/session-search-schema.ts
@@ -174,7 +174,7 @@
 11 src/main/claude-accounts/profiles/routing/claude-profile-router.ts
 3 src/main/claude-accounts/profiles/setup/claude-profile-history.ts
 14 src/main/claude-accounts/profiles/setup/claude-profile-prompt-history.ts
-11 src/main/claude-accounts/profiles/setup/claude-profile-provisioning.ts
+10 src/main/claude-accounts/profiles/setup/claude-profile-provisioning.ts
 6 src/main/claude-accounts/profiles/setup/claude-profile-settings.ts
 1 src/main/claude-accounts/profiles/setup/claude-profile-setup-worker.ts
 3 src/main/claude-accounts/profiles/setup/claude-profile-setup.ts
@@ -194,11 +194,7 @@
 2 src/main/claude/agent-view/agent-view-plugin.ts
 1 src/main/claude/agent-view/agent-view-service.ts
 1 src/main/claude/child-process/claude-agent-sdk-process-spawn.ts
-1 src/main/claude/claude-stream-json-connection.ts
-1 src/main/claude/configuration/claude-diff-panel-auto-open.ts
-13 src/main/claude/configuration/claude-folder-trust-file.ts
-1 src/main/claude/configuration/claude-in-chrome-default.ts
-1 src/main/claude/configuration/claude-rejected-api-key.ts
+1 src/main/claude/configuration/claude-folder-trust-file.ts
 1 src/main/claude/conversation-naming/claude-naming-invocation.ts
 15 src/main/claude/hook-service.ts
 2 src/main/claude/hooks/claude-profile-hook-target.ts
@@ -206,7 +202,7 @@
 3 src/main/claude/hooks/windows-hook-files.ts
 2 src/main/claude/structured/claude-structured-session-adapter.ts
 2 src/main/claude/structured/launch/claude-structured-child-env.ts
-2 src/main/claude/structured/launch/claude-structured-launch-resolution.ts # claudeOwnServerNames: one config-file lookup per launch, only when the host list adds servers
+1 src/main/claude/structured/launch/claude-structured-launch-resolution.ts # claudeOwnServerNames: one config-file lookup per launch, only when the host list adds servers
 1 src/main/claude/theme-sync/claude-code-theme-sync-schedule.ts
 10 src/main/claude/theme-sync/claude-code-theme-sync.ts
 1 src/main/claude/transcripts/claude-conversation-copy.ts
@@ -399,19 +395,17 @@
 13 src/main/daemon/executable-host/windows/daemon-host-relocation.ts
 4 src/main/daemon/health/daemon-health.ts
 3 src/main/daemon/health/daemon-liveness-report.ts
-6 src/main/daemon/history/restoration/history-reader.ts # +1: openDirectorySync replaces its own opendirSync (sync-fs count dropped by 1); one-shot restore listing
-16 src/main/daemon/history/storage/history-manager.ts
+4 src/main/daemon/history/restoration/history-reader.ts # +1: openDirectorySync replaces its own opendirSync (sync-fs count dropped by 1); one-shot restore listing
+13 src/main/daemon/history/storage/history-manager.ts
 3 src/main/daemon/history/storage/terminal-history-file-reader.ts
 6 src/main/daemon/history/storage/terminal-history-metadata.ts
-4 src/main/daemon/history/storage/terminal-history-permission-repair.ts
 2 src/main/daemon/history/storage/terminal-history-recovery-quarantine.ts
 2 src/main/daemon/history/storage/terminal-history-session-files.ts
-3 src/main/daemon/history/storage/terminal-history-session-tombstone.ts
-3 src/main/daemon/history/storage/terminal-history-session-writer.ts
+1 src/main/daemon/history/storage/terminal-history-session-writer.ts
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
 5 src/main/daemon/launch/daemon-endpoint-adoption.ts
 7 src/main/daemon/launch/daemon-generation-liveness.ts
-3 src/main/daemon/launch/daemon-launch-paths.ts
+2 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-launched-child-spawn.ts
 8 src/main/daemon/launch/daemon-launched-child.ts
 19 src/main/daemon/launch/daemon-out-of-process-launcher.ts
@@ -514,6 +508,7 @@
 4 src/main/git/command-runner/process-capture/command-exec-file.ts
 1 src/main/git/command-runner/process-capture/exec-file-capture-to-termination.ts
 2 src/main/git/command-runner/process-capture/exec-file-capture.ts
+3 src/main/git/command-runner/process-capture/windows-pid-signal-admission.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); the per-PID check then opens one process (microseconds)
 1 src/main/git/command-runner/process-capture/wsl-process-group-termination.ts
 23 src/main/git/repositories/discovery/repo-detection.ts # main-checkout root lookup moved here from local-repo-registration.ts, which dropped to 1
 16 src/main/git/repositories/discovery/repo-git-marker-scan.ts
@@ -628,14 +623,12 @@
 3 src/main/ipc/pty/host-env/pi-agent.ts
 2 src/main/ipc/pty/host-env/spawn-host-env.ts
 1 src/main/ipc/pty/host-env/spawn-startup-target.ts
-2 src/main/ipc/pty/ipc/claude-diff-panel-notice.ts
+1 src/main/ipc/pty/ipc/claude-diff-panel-notice.ts
 2 src/main/ipc/pty/ipc/codex-shared-server.ts
 1 src/main/ipc/pty/ipc/newer-daemon-hold.ts
 2 src/main/ipc/pty/ipc/pty-management.ts
-1 src/main/ipc/pty/ipc/spawn-env.ts
-1 src/main/ipc/pty/ipc/spawn-run.ts
 1 src/main/ipc/pty/provider/local-configure.ts
-2 src/main/ipc/pty/register-handlers.ts
+1 src/main/ipc/pty/register-handlers.ts
 1 src/main/ipc/pty/register-headless-runtime.ts
 1 src/main/ipc/pty/spawn/spawn-begin.ts
 1 src/main/ipc/pty/spawn/spawn-options-assembly.ts
@@ -860,6 +853,7 @@
 4 src/main/orcad/account-launch/orcad-host-account-launch-env-store.ts
 2 src/main/orcad/account-launch/orcad-wsl-host-claude-profile-refresh.ts
 3 src/main/orcad/artifact-slots/orcad-artifact-cache-retention.ts
+1 src/main/orcad/artifact-slots/orcad-artifact-identity.ts
 1 src/main/orcad/artifact-slots/orcad-artifact-materializer.ts
 3 src/main/orcad/artifact-slots/orcad-daemon-slot-pins.ts
 2 src/main/orcad/browser-providers/electron/electron-serve-browser-process.ts
@@ -915,7 +909,7 @@
 2 src/main/orcad/profile-state/orcad-host-identity-reset.ts
 3 src/main/orcad/profile-state/orcad-profile-state-startup.ts
 6 src/main/orcad/runtime-launch/orcad-bundled-runtime.ts
-8 src/main/orcad/runtime-launch/orcad-profile-preflight.ts
+9 src/main/orcad/runtime-launch/orcad-profile-preflight.ts
 1 src/main/orcad/runtime-launch/orcad-startup-qualification.ts
 3 src/main/orcad/runtime-launch/windows-breakaway-launcher.ts
 6 src/main/orcad/serve-startup/orcad-cli-launcher.ts
@@ -1060,9 +1054,8 @@
 4 src/main/providers/shell-launch/windows/windows-interactive-login-spawn.ts
 3 src/main/pty/history/fish-history-session.ts
 1 src/main/pty/history/history-gc-worktree-ids.ts
-23 src/main/pty/history/terminal-history-deletion.ts
-13 src/main/pty/history/terminal-history-gc.ts
-1 src/main/pty/history/terminal-history-session-folder-gc.ts
+6 src/main/pty/history/terminal-history-deletion.ts
+9 src/main/pty/history/terminal-history-gc.ts
 6 src/main/pty/history/terminal-history.ts
 2 src/main/pty/process-retirement/posix-pty-process-groups.ts
 3 src/main/pty/scrollback/overlay-mirror.ts
@@ -1106,8 +1099,7 @@
 3 src/main/runtime/agent-session/installation/structured-agent-runtime-metadata.ts
 3 src/main/runtime/agent-session/installation/structured-agent-runtime-registrations.ts # claudeStructuredLaunchPart now names claudeOwnServerNames (one config lookup per launch with host servers)
 1 src/main/runtime/agent-session/installation/structured-agent-session-host-assembly.ts
-1 src/main/runtime/agent-session/installation/structured-agent-session-runtime-teardown.ts
-2 src/main/runtime/agent-session/installation/structured-agent-session-runtime.ts
+1 src/main/runtime/agent-session/installation/structured-agent-session-runtime.ts
 1 src/main/runtime/agent-session/model-catalog/structured-agent-model-catalog-discovery.ts
 1 src/main/runtime/agent-session/ownership/agent-session-claim-identity.ts
 4 src/main/runtime/agent-session/ownership/agent-session-process-identity-probe.ts
@@ -1363,7 +1355,7 @@
 2 src/main/startup/profile-startup/single-instance-lock.ts
 12 src/main/startup/pty-startup/main-process-pty-startup.ts
 1 src/main/startup/quit/main-process-quit.ts # superseded-session unlink on a rare memory-only sign-in or rotation stays ordered with the sync saves, sign-out and quit flush (#44285)
-6 src/main/startup/runtime-startup/launch-serve-mode.ts # one-shot headless serve startup split out of main-process-runtime-launch.ts for lazy desktop boot (net -1)
+5 src/main/startup/runtime-startup/launch-serve-mode.ts # one-shot headless serve startup split out of main-process-runtime-launch.ts for lazy desktop boot (net -1)
 8 src/main/startup/runtime-startup/main-process-runtime-launch.ts
 3 src/main/startup/runtime-startup/main-process-runtime-service.ts
 1 src/main/startup/serve-launch/headless-serve-ssh-registration.ts

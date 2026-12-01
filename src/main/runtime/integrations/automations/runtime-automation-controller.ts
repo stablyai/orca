@@ -76,14 +76,14 @@ export class RuntimeAutomationController {
     return this.store.listAutomations()
   }
 
-  listRuns(automationId?: string): AutomationRun[] {
+  listRuns(automationId?: string) {
     if (!this.store?.listAutomationRuns) {
       throw new Error('runtime_unavailable')
     }
     return this.store.listAutomationRuns(automationId)
   }
 
-  listRunsByAutomation(automationIds: readonly string[]): Map<string, AutomationRun[]> {
+  listRunsByAutomation(automationIds: readonly string[]) {
     if (!this.store?.listAutomationRunsByAutomation) {
       throw new Error('runtime_unavailable')
     }

@@ -42,10 +42,23 @@ function finishedSplit(tokens: readonly Token[], waitingMathLine = Infinity): nu
   return split
 }
 
-/** The source from `line` on, with its earlier lines left blank so token lines stay the
- *  message's own (code blocks key a reader's choices by line). */
-function fromLine(source: string, line: number, offset: number): string {
-  return '\n'.repeat(line) + source.slice(offset)
+// Shift mdast node line positions instead of prepending '\n'.repeat(line) and making markdown-it rescan hundreds of blank lines every token.
+function shiftNodePositions(node: Root | RootContent, lineOffset: number): void {
+  if (lineOffset <= 0) {
+    return
+  }
+  if (node.position) {
+    node.position.start.line += lineOffset
+    node.position.end.line += lineOffset
+  }
+  if ('children' in node && Array.isArray(node.children)) {
+    for (let index = 0; index < node.children.length; index += 1) {
+      const child = node.children[index]
+      if (child) {
+        shiftNodePositions(child, lineOffset)
+      }
+    }
+  }
 }
 
 /** `parseMobileMarkdownTree` for text that grows by appending, then `link`ed: blocks finished in
@@ -74,8 +87,8 @@ export function parseGrowingMobileMarkdownTree(
     source.startsWith(previous.source)
   let { settled, line, offset } = resume ? previous : NOTHING_SETTLED
   const env: MathEnv & { references?: unknown; footnotes?: unknown } = { chatMath }
-  const unfinished = fromLine(source, line, offset)
-  let tokens = markdownTokens(unfinished, env)
+  const unfinished = offset === 0 ? source : source.slice(offset)
+  const tokens = markdownTokens(unfinished, env)
   // Link reference definitions and footnotes reach across blocks; the next parse starts whole.
   if (env.references || env.footnotes) {
     return whole(line === 0 ? { env, tokens } : undefined)
@@ -92,15 +105,36 @@ export function parseGrowingMobileMarkdownTree(
       },
       documentImages
     )
+    shiftNodePositions(finished, line)
     link(finished)
     settled = [...settled, ...finished.children]
-    for (const end = tokens[split]!.map![0]; line < end; line += 1) {
+    const advanceLines = tokens[split]!.map![0]
+    for (let step = 0; step < advanceLines; step += 1) {
       offset = source.indexOf('\n', offset) + 1
     }
-    tokens = tokens.slice(split)
+    line += advanceLines
+    // Re-slice tokens relative to the new unfinished tail; shift their maps back by advanceLines.
+    const nextUnfinished = source.slice(offset)
+    const nextEnv: MathEnv & { references?: unknown; footnotes?: unknown } = { chatMath }
+    const tail = parseMobileMarkdownTree(
+      nextUnfinished,
+      growing,
+      chatMath,
+      { env: nextEnv, tokens: markdownTokens(nextUnfinished, nextEnv) },
+      documentImages
+    )
+    if (nextEnv.references || nextEnv.footnotes) {
+      return whole()
+    }
+    shiftNodePositions(tail, line)
+    link(tail)
+    return {
+      root: { type: 'root', children: [...settled, ...tail.children] },
+      cache: { source, chatMath, documentImages, link, settled, line, offset }
+    }
   }
   const tail = parseMobileMarkdownTree(
-    fromLine(source, line, offset),
+    unfinished,
     growing,
     chatMath,
     {
@@ -112,6 +146,7 @@ export function parseGrowingMobileMarkdownTree(
   if (env.references || env.footnotes) {
     return whole()
   }
+  shiftNodePositions(tail, line)
   link(tail)
   return {
     root: { type: 'root', children: [...settled, ...tail.children] },

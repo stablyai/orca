@@ -101,11 +101,13 @@ export class RuntimeBrowserPointerInput {
     params: {
       dy: number
       dx?: number
+      x?: number
+      y?: number
     } & BrowserCommandTargetParams
   ): Promise<unknown> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     return this.targets
       .requireAgentBrowserBridge()
-      .mouseWheel(params.dy, params.dx, target.worktreeId, target.browserPageId)
+      .mouseWheel(params.dy, params.dx, target.worktreeId, target.browserPageId, params.x, params.y)
   }
 }

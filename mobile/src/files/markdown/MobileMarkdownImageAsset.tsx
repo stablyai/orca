@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Image } from 'react-native'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Image, View } from 'react-native'
+import { ImageFadeIn } from '../../components/motion/ImageFadeIn'
 import { isSvgDataUri, MobileSvgImage } from '../media/presentation/MobileSvgImage'
 
 export type MobileMarkdownImageAssetProps = {
@@ -26,7 +26,6 @@ function MobileMarkdownRasterImage({
   availableWidth,
   onError
 }: MobileMarkdownImageAssetProps) {
-  const colors = useMobileColors()
   const [size, setSize] = useState<{ width: number; height: number } | null>(null)
   useEffect(() => {
     let live = true
@@ -52,17 +51,15 @@ function MobileMarkdownRasterImage({
     }
   }, [uri, onError])
 
-  if (!size || availableWidth <= 0) {
-    return <ActivityIndicator color={colors.textSecondary} />
-  }
-  const imageWidth = Math.min(width ?? size.width, availableWidth)
+  const imageWidth = Math.min(width ?? size?.width ?? availableWidth, availableWidth)
   return (
-    <Image
-      source={{ uri }}
-      accessibilityLabel={label}
-      resizeMode="contain"
-      style={{ width: imageWidth, height: (imageWidth * size.height) / size.width }}
-      onError={onError}
-    />
+    <View style={{ width: imageWidth }}>
+      <ImageFadeIn
+        uri={size ? uri : undefined}
+        aspectRatio={size ? size.width / size.height : undefined}
+        accessibilityLabel={label}
+        onError={onError}
+      />
+    </View>
   )
 }
