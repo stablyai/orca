@@ -186,7 +186,6 @@
                   "el": "RepoChip",
                   "when": "vars.line2Project",
                   "props": {
-                    "variant": "name",
                     "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming"
                   }
                 },
