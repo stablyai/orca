@@ -161,4 +161,22 @@ describe('L12 live target pin and branch cleanup', () => {
     expect(local).toContain('refs/heads/l12-unpushed-other-run')
     expect(local).toContain('refs/heads/main')
   })
+
+  it('never lists or deletes an orca/delegation or l12 ref the evidence does not name, dry or applied', async () => {
+    git('remote', 'set-url', 'origin', origin)
+    git('push', '-q', 'origin', 'HEAD:main')
+    const stranger = l12DelegationBranch(OTHER_ATTEMPT)
+    git('push', '-q', 'origin', `HEAD:refs/heads/${stranger}`)
+    git('branch', 'l12-unpushed-stranger')
+    const file = join(dir, 'R1.json')
+    writeFileSync(file, JSON.stringify({ attempts: [ATTEMPT], scratchRefs: [] }))
+    const plan = l12CleanupPlan([file])
+    for (const apply of [false, true]) {
+      const result = await cleanupL12Refs({ clone, plan, apply })
+      // ATTEMPT's branch was never pushed, so there is nothing to list or delete.
+      expect(result).toEqual({ present: [], deleted: [] })
+    }
+    expect(git('ls-remote', '--heads', 'origin')).toContain(stranger)
+    expect(git('branch', '--list', 'l12-unpushed-stranger')).toContain('l12-unpushed-stranger')
+  })
 })
