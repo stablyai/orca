@@ -161,8 +161,7 @@ async function prepareClaudeImport(input: {
       filePath: input.filePath,
       agent: input.agent,
       sessionId: input.sessionId,
-      limits: input.limits,
-      decodedMessageIdentities: options.decodedMessageIdentities
+      limits: input.limits
     },
     options.signal
   )

@@ -41,7 +41,6 @@ export type ClaudeActiveBranchJob = {
   agent: AgentType
   sessionId: string
   limits: JournalPayloadLimits
-  decodedMessageIdentities?: true
 }
 
 export async function readClaudeActiveBranch(
@@ -210,13 +209,7 @@ export async function readClaudeActiveBranch(
       if (!message) {
         continue
       }
-      const item = replacementItem(
-        message,
-        job.decodedMessageIdentities
-          ? { provider: 'legacy', agent: job.agent, sessionId: job.sessionId, recordId: message.id }
-          : tracker.identify(line, ordinal),
-        job.limits
-      )
+      const item = replacementItem(message, tracker.identify(line, ordinal), job.limits)
       const itemBytes = Buffer.byteLength(JSON.stringify(item))
       if (newestFirst.length > 0 && retainedBytes + itemBytes > MAX_LEGACY_IMPORT_RETAINED_BYTES) {
         break
