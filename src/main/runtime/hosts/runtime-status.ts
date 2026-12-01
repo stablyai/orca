@@ -220,29 +220,18 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       if (hasOffscreen) {
         capabilities.push(BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY)
       }
-      if (hasOrcaAccount) {
-        capabilities.push(...orcaAccountRuntimeCapabilities())
-      }
-      if (hasGoogleConnect) {
-        capabilities.push(...googleRuntimeCapabilities())
-      }
-      if (hasManagedServer) {
-        capabilities.push(
-          MANAGED_SERVER_RUNTIME_CAPABILITY,
-          MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY
-        )
-      }
-      if (hasRecipeVmWaker) {
-        capabilities.push(HOST_RECIPE_VM_WAKE_CAPABILITY)
-      }
-      if (desktopBrowserBridge) {
-        capabilities.push(DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY)
-      }
-      capabilities.push(...darkSwitchRuntimeCapabilities())
-      // Dev/serve installs may lack or have a partial out/mobile-web; advertise only when manifest.json validates.
-      if (mobileWebBundle) {
-        capabilities.push(MOBILE_WEB_BUNDLE_CAPABILITY)
-      }
+      capabilities.push(
+        ...(hasOrcaAccount ? orcaAccountRuntimeCapabilities() : []),
+        ...(hasGoogleConnect ? googleRuntimeCapabilities() : []),
+        ...(hasManagedServer
+          ? [MANAGED_SERVER_RUNTIME_CAPABILITY, MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY]
+          : []),
+        ...(hasRecipeVmWaker ? [HOST_RECIPE_VM_WAKE_CAPABILITY] : []),
+        ...(desktopBrowserBridge ? [DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY] : []),
+        ...darkSwitchRuntimeCapabilities(),
+        // Dev/serve installs may lack or have a partial out/mobile-web; advertise only when manifest.json validates.
+        ...(mobileWebBundle ? [MOBILE_WEB_BUNDLE_CAPABILITY] : [])
+      )
       Object.freeze(capabilities)
       this.cachedCapabilitiesMask = capabilitiesMask
       this.cachedCapabilities = capabilities
