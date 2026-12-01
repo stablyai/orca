@@ -51,7 +51,12 @@ export async function showMcpServerChangeToast(
     'Applies to new sessions'
   )
   // Show immediately without blocking on a potentially slow remote stale-session probe.
-  toast(title, { id: TOAST_ID, description: baseDescription, action: undefined })
+  toast(title, {
+    id: TOAST_ID,
+    description: baseDescription,
+    action: undefined,
+    classNames: undefined
+  })
   const stale = await readStaleMcpSessions(target).catch(() => null)
   if (seq !== changeToastSeq || !stale) {
     return
