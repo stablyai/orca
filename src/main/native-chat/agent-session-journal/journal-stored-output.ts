@@ -4,6 +4,10 @@ import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  sliceAtCodeUnitLimit,
+  sliceTailAtCodeUnitLimit
+} from '../../../shared/text/surrogate-safe-text-slice'
 
 // Reads always work; the writer worker sets this once at start from the launch's rollout flag.
 let storedOutputWrites = true
@@ -67,6 +71,18 @@ function storedMarker(payload: AgentJournalBoundedPayload | undefined): StoredMa
 
 export function hasJournalStoredOutput(item: AgentJournalRenderItem): boolean {
   return storedMarker(bodyPayload(item.body)) !== null
+}
+
+/** Stored output marker metadata from the row payload alone, without touching the blob. */
+export function journalStoredOutputMarker(
+  item: AgentJournalRenderItem
+): { field: 'output' | 'patch'; payload: AgentJournalBoundedPayload; marker: StoredMarker } | null {
+  const payload = bodyPayload(item.body)
+  const marker = storedMarker(payload)
+  if (!payload || !marker) {
+    return null
+  }
+  return { field: item.body.kind === 'diff' ? 'patch' : 'output', payload, marker }
 }
 
 /** The JSON length the text an item stores outside its row takes once restored, 0 when it stores none. */
@@ -145,8 +161,8 @@ export function storeJournalItemOutput<T extends AgentJournalRenderItem>(
   }
   const preview =
     PREVIEW_TAIL_CHARS > 0
-      ? `${text.slice(0, PREVIEW_HEAD_CHARS)}\n…\n${text.slice(-PREVIEW_TAIL_CHARS)}`
-      : text.slice(0, PREVIEW_HEAD_CHARS)
+      ? `${sliceAtCodeUnitLimit(text, PREVIEW_HEAD_CHARS)}\n…\n${sliceTailAtCodeUnitLimit(text, PREVIEW_TAIL_CHARS)}`
+      : sliceAtCodeUnitLimit(text, PREVIEW_HEAD_CHARS)
   const json = Buffer.from(JSON.stringify(text))
   const frame = zstdCompressSync(json, { params: ZSTD_PARAMS })
   // Small or incompressible text costs more as a blob plus preview than inline.
@@ -273,18 +289,38 @@ export function hydrateJournalItemOutput<T extends AgentJournalRenderItem>(
   item: T,
   blob: Uint8Array | null | undefined
 ): T {
+  const result = hydrateJournalItemOutputBounded(item, blob, Number.POSITIVE_INFINITY)
+  return result.status === 'hydrated' ? result.item : item
+}
+
+export type BoundedStoredOutputHydration<T extends AgentJournalRenderItem> =
+  | { status: 'hydrated'; item: T }
+  | { status: 'exceeds-bound' }
+  | { status: 'unreadable'; item: T }
+
+/**
+ * Restores a stored output only if its decompressed JSON fits within `maxJsonBytes`; stops
+ * decompression at the bound and returns `exceeds-bound` without inflating the full blob.
+ */
+export function hydrateJournalItemOutputBounded<T extends AgentJournalRenderItem>(
+  item: T,
+  blob: Uint8Array | null | undefined,
+  maxJsonBytes: number
+): BoundedStoredOutputHydration<T> {
   const payload = bodyPayload(item.body)
   const marker = storedMarker(payload)
   if (!payload || !marker) {
-    return item
+    return { status: 'hydrated', item }
   }
+  const fullLimit = payload.byteLength * 6 + 64
+  const limit = Math.min(fullLimit, maxJsonBytes)
   try {
     if (!blob || blob.length < 2 || blob[0] !== FORMAT_ZSTD_JSON) {
       throw new Error('stored output blob is missing or unknown')
     }
     // JSON escapes spend at most six bytes per UTF-8 byte; the bound caps inflation.
     const json = zstdDecompressSync(blob.subarray(1), {
-      maxOutputLength: payload.byteLength * 6 + 64
+      maxOutputLength: limit
     })
     const text: unknown = JSON.parse(json.toString('utf8'))
     if (
@@ -293,14 +329,25 @@ export function hydrateJournalItemOutput<T extends AgentJournalRenderItem>(
     ) {
       throw new Error('stored output does not match its item')
     }
-    return withPayload(item, {
-      head: text,
-      byteLength: payload.byteLength,
-      digest: payload.digest,
-      truncated: marker.truncated
-    })
+    return {
+      status: 'hydrated',
+      item: withPayload(item, {
+        head: text,
+        byteLength: payload.byteLength,
+        digest: payload.digest,
+        truncated: marker.truncated
+      })
+    }
   } catch (error) {
+    if (
+      error instanceof Error &&
+      'code' in error &&
+      error.code === 'ERR_BUFFER_TOO_LARGE' &&
+      maxJsonBytes < fullLimit
+    ) {
+      return { status: 'exceeds-bound' }
+    }
     console.warn('[agent-session-journal] a saved tool output could not be read', error)
-    return item
+    return { status: 'unreadable', item }
   }
 }

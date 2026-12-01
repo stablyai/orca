@@ -134,10 +134,11 @@ export function homeHostWorktreeSummary(info: HostWorktreeInfo | undefined): str
   }
   // Never claim a count the host has not proven (STA-3123).
   if (info.catalogUnavailable && !info.staleCounts) {
-    return 'Worktree list unavailable'
+    return 'Workspace list unavailable'
   }
   // Retained counts read the same as fresh ones; a "Last known" prefix cost the row too much width.
-  return `${info.totalWorktrees} worktree${info.totalWorktrees === 1 ? '' : 's'}${
+  // "Workspaces", as the computer's page it opens calls them.
+  return `${info.totalWorktrees} workspace${info.totalWorktrees === 1 ? '' : 's'}${
     info.activeCount > 0 ? ` · ${info.activeCount} active` : ''
   }`
 }

@@ -85,6 +85,8 @@ export function DrillRow(props: {
   onPress: () => void
   detail?: boolean
   disabled?: boolean
+  /** Opens a picker over this page instead of pushing one. */
+  picker?: boolean
 }) {
   return (
     <ListRow
@@ -92,7 +94,8 @@ export function DrillRow(props: {
       value={(!props.detail && props.value) || undefined}
       subtitle={(props.detail && props.value) || undefined}
       accessibilityLabel={props.detail ? `${props.label}, ${props.value}` : undefined}
-      navigates
+      navigates={!props.picker}
+      picker={props.picker}
       onPress={props.onPress}
       disabled={props.disabled}
     />
