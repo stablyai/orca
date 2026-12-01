@@ -8,10 +8,10 @@ import { requireCdpCookies, type CdpCookie } from '../browser-cdp-cookie'
 import { cdpCookieScopeKey } from '../browser-cookie-clear-store'
 import { planBrowserPartitionCookieCopy } from '../browser-partition-cookie-copy'
 import {
-  forgetObservedUnrestored,
+  exactCookieIdentity,
   groupByScope,
-  holdsCookie,
   savedCookiesAfterChanges,
+  withoutObservedUnrestored,
   withUnrestoredCookies,
   type ScopeChange
 } from './browser-session-cookie-scopes'
@@ -86,6 +86,18 @@ describe('exact cookie identity through quit and inventory (C5.1 / C5.7)', () =>
     expect(result.cookies).toEqual([])
   })
 
+  it('quit drops a lone saved cookie that was removed and set again (a sign-out and a new sign-in)', () => {
+    const saved = groupByScope([sessionCookie({ value: 'account-a' })], cdpCookieScopeKey)
+    const key = cdpCookieScopeKey(sessionCookie())!
+    const changed = new Map<string, ScopeChange>([[key, 'other']])
+
+    const result = savedCookiesAfterChanges(saved, changed, [liveCookie({ value: 'account-b' })], {
+      preserveUncertain: true
+    })
+
+    expect(result.cookies).toEqual([])
+  })
+
   it('quit does not copy a partitionless singleton Electron row value into an unrestored unpartitioned cookie', () => {
     const unrestoredCookie = sessionCookie({ value: 'saved-unpartitioned' })
     const key = cdpCookieScopeKey(unrestoredCookie)!
@@ -120,9 +132,7 @@ describe('exact cookie identity through quit and inventory (C5.1 / C5.7)', () =>
     const key = cdpCookieScopeKey(opaqueSaved)!
     const unrestored = new Map([[key, [opaqueSaved]]])
 
-    expect(holdsCookie([opaqueLive], opaqueSaved)).toBe(false)
-    forgetObservedUnrestored(unrestored, [opaqueLive])
-    expect(unrestored.get(key)).toEqual([opaqueSaved])
+    expect(withoutObservedUnrestored(unrestored, [opaqueLive]).get(key)).toEqual([opaqueSaved])
   })
 })
 
@@ -147,7 +157,6 @@ describe('row validation and snapshot preservation (C5.2)', () => {
   const invalidRows: unknown[] = [
     { name: 'sid', value: 'v', session: true },
     { name: 'sid', value: 'v', domain: '', session: true },
-    { name: 'sid', value: 'v', domain: '...', session: true },
     { name: 'sid', value: 'v', domain: 'example.com', session: true, partitionKey: {} },
     { name: 'sid', value: 'v', domain: 'example.com', session: true, partitionKey: [] },
     {
@@ -155,7 +164,7 @@ describe('row validation and snapshot preservation (C5.2)', () => {
       value: 'v',
       domain: 'example.com',
       session: true,
-      partitionKey: { topLevelSite: 'not-a-url', hasCrossSiteAncestor: false }
+      partitionKey: { topLevelSite: '', hasCrossSiteAncestor: false }
     },
     {
       name: 'sid',
@@ -184,6 +193,18 @@ describe('row validation and snapshot preservation (C5.2)', () => {
       sessionCookie({ partitionKeyOpaque: true })
     ]
     expect(requireCdpCookies({ cookies: valid })).toEqual(valid)
+  })
+
+  it('requireCdpCookies keeps a jar readable when it holds well-formed cookies nothing here can key', () => {
+    const unkeyable = [
+      sessionCookie({ domain: 'example.com.' }),
+      sessionCookie({
+        partitionKey: { topLevelSite: 'chrome-extension://abcdef', hasCrossSiteAncestor: false }
+      })
+    ]
+
+    expect(requireCdpCookies({ cookies: unkeyable })).toEqual(unkeyable)
+    expect(unkeyable.map(exactCookieIdentity)).toEqual([null, null])
   })
 
   it('planBrowserPartitionCookieCopy rejects malformed destination rows instead of skipping reservation', () => {

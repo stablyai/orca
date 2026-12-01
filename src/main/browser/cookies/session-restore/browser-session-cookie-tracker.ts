@@ -75,10 +75,13 @@ export function createSessionCookieTracker(
     changedScopes: new Map(),
     changedDuringSave: null,
     timer: null,
+    // Writes start after a retirement still removing the file.
     saving: pendingSnapshotRemoval(filePath) ?? null,
     retired: null,
     restored: null,
     onChanged: (_event, cookie, cause, removed) => {
+      // The insert that follows an overwrite says whether the value really changed.
+      // An unread file takes no saves, so its changes would only pile up.
       if (
         isQuitting() ||
         tracker.savedFile === 'unread' ||
@@ -89,9 +92,13 @@ export function createSessionCookieTracker(
         return
       }
       const key = liveCookieScopeKey(cookie)
+      // A saved cookie replaced by an expiring one must leave the file too.
       if (!key || (!cookie.session && !tracker.saved.has(key))) {
         return
       }
+      // Even an insert matching the file counts: it may be a partitioned twin, which this event can't
+      // show. A removal or an expiring cookie can hide a partition change, so only CDP can tell.
+      // In a scope launch couldn't restore, the jar may hold another cookie: only CDP can tell.
       const unrestored = tracker.unrestored.has(key)
       const change: ScopeChange = unrestored || removed || !cookie.session ? 'other' : 'value'
       noteScopeChange(tracker.changedScopes, key, change)
@@ -102,20 +109,11 @@ export function createSessionCookieTracker(
       onChangeRecorded(tracker)
     }
   }
-  registerSessionCookieTracker(tracker)
+  sessionCookieTrackers.set(filePath, tracker)
+  activeTrackersBySession.set(target, tracker)
+  snapshotPathBySession.set(target, filePath)
   target.cookies.on('changed', tracker.onChanged)
   return tracker
-}
-
-export function registerSessionCookieTracker(tracker: SessionCookieTracker): void {
-  sessionCookieTrackers.set(tracker.filePath, tracker)
-  activeTrackersBySession.set(tracker.target, tracker)
-  snapshotPathBySession.set(tracker.target, tracker.filePath)
-}
-
-/** O(1) lookup for an actively tracked jar. */
-export function sessionCookieTrackerFor(target: Session): SessionCookieTracker | undefined {
-  return activeTrackersBySession.get(target)
 }
 
 /** Snapshot file path last associated with `target` (weakly held so retired sessions can GC). */

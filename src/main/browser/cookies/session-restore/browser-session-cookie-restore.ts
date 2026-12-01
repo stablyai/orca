@@ -14,6 +14,7 @@ import {
 import { withCookieMutationLock } from '../mutation/cookie-mutation-lock'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import {
+  exactCookieIdentity,
   groupByScope,
   sameSavedCookies,
   savedCookiesAfterChanges,
@@ -103,6 +104,7 @@ async function runRestoreSnapshotTargets(
       tracker.saved = groupByScope(saved, cdpCookieScopeKey)
       tracker.savedFile = snapshot === null ? 'unread' : 'same'
       if (snapshot === null) {
+        // Nothing is saved over it this launch, so changes seen so far have nowhere to go.
         tracker.changedScopes.clear()
         console.warn(
           '[browser-session-cookies] Could not read saved cookies for',
@@ -113,6 +115,7 @@ async function runRestoreSnapshotTargets(
       return { label, target, saved, tracker }
     })
   )
+  // A route partition cleared while its restore ran must not get its cookies back.
   const current = (tracker: SessionCookieTracker): boolean =>
     trackers.get(tracker.filePath) === tracker
   try {
@@ -129,8 +132,10 @@ async function runRestoreSnapshotTargets(
           if (leftovers.length === 0) {
             return
           }
+          // Shared with saves, so route partitions opening at once can't multiply hidden helpers.
           const release = await helperTargetSlots.acquire(RESTORE_PRIORITY)
           try {
+            // Kept as saved: a live read can't show them, and dropping them would sign those sites out.
             const missing = current(tracker)
               ? await restoreLeftoverCookies(target, leftovers, label)
               : []
@@ -146,6 +151,7 @@ async function runRestoreSnapshotTargets(
         })
     )
   } finally {
+    // Only now may a save or quit compare against the file: before, the jar was still filling.
     for (const { tracker } of restores) {
       tracker.reading = false
       if (tracker.changedScopes.size > 0) {
@@ -175,6 +181,7 @@ function track(filePath: string, target: Session): SessionCookieTracker {
 }
 
 export function scheduleSave(tracker: SessionCookieTracker): void {
+  // An unread file is left as it is, so nothing would be saved over it; quit takes the last write.
   const fenced = quitting || tracker.reading || tracker.savedFile === 'unread'
   if (!tracker.timer && !tracker.changedDuringSave && !fenced) {
     tracker.timer = setTimeout(
@@ -189,16 +196,22 @@ async function saveSessionCookies(tracker: SessionCookieTracker): Promise<void> 
   if (tracker.savedFile === 'unread') {
     return
   }
+  // A failed clear's rewrite gets this one retry; after it, only a real change is written.
   const rewrite = tracker.savedFile === 'stale' && !tracker.rewriteRetried
   tracker.rewriteRetried ||= rewrite
+  // A failed clear that kept nothing removes the file first: neither sealing nor a read of the
+  // jar (which may fail) can hold that up. Capturing newer cookies is a separate step.
   const current = !quitting && trackers.get(tracker.filePath) === tracker
   let forced = rewrite
   if (rewrite && tracker.saved.size === 0 && current) {
+    // This is its one removal attempt. If it fails, a newer cookie read below may still replace
+    // the file (a sealed write replaces it whole); an empty read leaves it to quit.
     forced = false
     await writeTrackedSnapshot(tracker, []).catch((error: unknown) =>
       console.warn('[browser-session-cookies] Save failed:', error)
     )
   }
+  // Quit or a retirement may have started during that removal: neither may wait on the lock below.
   if (quitting || trackers.get(tracker.filePath) !== tracker || !canSealSessionCookies()) {
     return
   }
@@ -206,15 +219,18 @@ async function saveSessionCookies(tracker: SessionCookieTracker): Promise<void> 
   tracker.changedDuringSave = changedDuringSave
   try {
     const read = await readSessionCookies(tracker)
+    // After quit or deletion the file belongs to the quit prune or is gone.
     if (read && !quitting && trackers.get(tracker.filePath) === tracker) {
       const nextUnrestored = read.observedLive
         ? withoutObservedUnrestored(tracker.unrestored, read.observedLive)
         : tracker.unrestored
       const cookies = withUnrestoredCookies(read.cookies, nextUnrestored)
       const saved = groupByScope(cookies, cdpCookieScopeKey)
+      // Sites often re-set a session cookie to the value it already had; skip the sealed write.
       if ((forced && tracker.savedFile === 'stale') || !sameSavedCookies(tracker.saved, saved)) {
         await writeTrackedSnapshot(tracker, cookies)
       }
+      // Only after the write: a save that fails or is fenced off must not forget them.
       tracker.unrestored = nextUnrestored
       tracker.fullRead = false
       tracker.captureFailures = 0
@@ -226,9 +242,12 @@ async function saveSessionCookies(tracker: SessionCookieTracker): Promise<void> 
   } finally {
     tracker.changedDuringSave = null
   }
+  // A deleted profile's or a quitting app's leftover changes must not reopen a CDP target every 30 s.
   if (quitting || trackers.get(tracker.filePath) !== tracker) {
     return
   }
+  // A change seen during this save gets its own. A capture that failed retries a few times; a
+  // rewrite that failed again waits for a newer change or quit.
   if (changedDuringSave.size > 0) {
     tracker.captureFailures = 0
     scheduleSave(tracker)
@@ -246,6 +265,8 @@ async function readSessionCookies(
   tracker: SessionCookieTracker
 ): Promise<SessionCookieRead | null> {
   const updated = await withCookieMutationLock(tracker.target, async () =>
+    // Quit or a retirement may have started meanwhile (a failed removal, the lock): its write
+    // must not queue behind this read.
     quitting || trackers.get(tracker.filePath) !== tracker
       ? null
       : savedCookiesAfterChanges(
@@ -255,19 +276,26 @@ async function readSessionCookies(
           { unrestored: tracker.unrestored }
         )
   )
+  // After a clear of a file this launch couldn't read, changes went unrecorded: read it all.
   if (!updated || (updated.certain && !tracker.fullRead)) {
     return updated ? { cookies: updated.cookies } : null
   }
+  // Why the slot before the lock: a queued save must not hold its profile's imports and clears.
   const release = await helperTargetSlots.acquire(SAVE_PRIORITY)
   try {
     return await withCookieMutationLock(tracker.target, async () => {
+      // A save still queued behind an import when quit starts must not open a CDP target.
       if (quitting || trackers.get(tracker.filePath) !== tracker) {
         return null
       }
       const store = openCookieClearStore(tracker.target)
       try {
         const live = await store.readAllCdpCookies()
-        return { cookies: live.filter((cookie) => cookie.session === true), observedLive: live }
+        // Why only those with an exact identity: no restore can write the others back.
+        const cookies = live.filter(
+          (cookie) => cookie.session === true && exactCookieIdentity(cookie) !== null
+        )
+        return { cookies, observedLive: live }
       } finally {
         store.dispose()
       }
@@ -278,10 +306,13 @@ async function readSessionCookies(
 }
 
 async function flushTrackerOnQuit(tracker: SessionCookieTracker): Promise<void> {
+  // A file still being read, or that could not be read, is left as it is: this keeps only
+  // saved scopes, so it would replace that file with nothing. A failed clear gets a last try.
   const unchanged = tracker.changedScopes.size === 0 && tracker.savedFile === 'same'
   if (unchanged || tracker.reading || tracker.savedFile === 'unread') {
     return
   }
+  // Nothing saved means nothing to keep: a failed clear's removal needs no live read.
   const live = tracker.saved.size === 0 ? [] : await tracker.target.cookies.get({})
   const projected = savedCookiesAfterChanges(tracker.saved, tracker.changedScopes, live, {
     preserveUncertain: true,
@@ -291,15 +322,20 @@ async function flushTrackerOnQuit(tracker: SessionCookieTracker): Promise<void> 
     liveAll: live,
     saved: tracker.saved
   })
+  // Checked after the read: a jar retired meanwhile has its file gone or going.
   const current = trackers.get(tracker.filePath) === tracker
   if (current && (cookies.length === 0 || canSealSessionCookies())) {
+    // Tracked, so a clear queued after quit edits what quit wrote, not what it replaced.
     await writeTrackedSnapshot(tracker, cookies)
   }
 }
 
 /**
- * Final save on quit, without a CDP target (not safe this late). Reserves each active jar's write
- * synchronously at the cutoff without waiting on unrelated jars' pending retirement unlinks.
+ * Final save on quit, without a CDP target (not safe this late). Unchanged scopes keep what was
+ * saved. A changed scope keeps its one cookie with the live value when only that cookie was set
+ * again; twins saved together stay while a live session cookie remains there; anything else is
+ * dropped, so a sign-out sticks. Each jar's write is queued at the cutoff, so it lands after any
+ * clear or save already writing, and a retirement still removing another jar's file holds none up.
  */
 export async function flushBrowserSessionCookiesOnQuit(): Promise<void> {
   quitting = true

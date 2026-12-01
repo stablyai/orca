@@ -57,8 +57,9 @@ export function noteScopeChange(
 
 export type SavedCookiesAfterChangesOptions = {
   /**
-   * At quit (no CDP available): preserve prior saved rows when live session cookies remain in a
-   * scope whose partition membership cannot be proven, while still dropping proven sign-outs.
+   * At quit (no CDP available): a scope saved with partitioned twins keeps them all while a live
+   * session cookie remains there, since which twin changed can't be told. A scope with one saved
+   * cookie is still dropped: its saved value is the one known to be replaced or removed.
    */
   preserveUncertain?: boolean
   unrestored?: ReadonlyMap<string, CdpCookie[]>
@@ -97,10 +98,9 @@ export function savedCookiesAfterChanges(
       return [{ ...cookie, value: liveSession[0].value }]
     }
     certain = false
-    if (options.preserveUncertain) {
-      return liveSession.length === 0 ? [] : savedInScope
-    }
-    return []
+    return options.preserveUncertain && savedInScope.length > 1 && liveSession.length > 0
+      ? savedInScope
+      : []
   })
   return { cookies, certain }
 }
@@ -115,7 +115,10 @@ export function sameSavedCookies(
   )
 }
 
-/** Exact identity (scope + normalized partition). Null for opaque or malformed partitions. */
+/**
+ * Exact identity (scope + normalized partition). Null for a cookie nothing here can write back:
+ * an unusable domain, an opaque partition, or a partition site that isn't http(s).
+ */
 export function exactCookieIdentity(cookie: CdpCookie): string | null {
   const scope = cdpCookieScopeKey(cookie)
   if (!scope || cookie.partitionKeyOpaque === true) {
@@ -144,12 +147,6 @@ export function exactCookieIdentitySet(cookies: readonly CdpCookie[]): ReadonlyS
     }
   }
   return identities
-}
-
-/** Whether `cookies` holds this exact cookie identity: its scope and its non-opaque partition. */
-export function holdsCookie(cookies: readonly CdpCookie[], cookie: CdpCookie): boolean {
-  const id = exactCookieIdentity(cookie)
-  return id !== null && cookies.some((other) => exactCookieIdentity(other) === id)
 }
 
 export type QuitUnrestoredContext = {
@@ -198,7 +195,7 @@ export function withUnrestoredCookies(
   return missing.length === 0 ? cookies : [...cookies, ...missing]
 }
 
-/** Pure: returns unrestored cookies not observed by exact identity in `live`. */
+/** After a CDP read of the live jar: the unrestored cookies it did not show, by exact identity. */
 export function withoutObservedUnrestored(
   unrestored: ReadonlyMap<string, CdpCookie[]>,
   live: readonly CdpCookie[]
@@ -218,16 +215,4 @@ export function withoutObservedUnrestored(
     }
   }
   return remaining
-}
-
-/** After an authorized CDP read of the live jar: observed exact identities are settled by live. */
-export function forgetObservedUnrestored(
-  unrestored: Map<string, CdpCookie[]>,
-  live: readonly CdpCookie[]
-): void {
-  const remaining = withoutObservedUnrestored(unrestored, live)
-  unrestored.clear()
-  for (const [key, members] of remaining) {
-    unrestored.set(key, members)
-  }
 }

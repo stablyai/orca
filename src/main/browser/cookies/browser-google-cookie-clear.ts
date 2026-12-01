@@ -14,8 +14,8 @@ export async function clearGoogleCookies(
   validate: () => void = () => {}
 ): Promise<GoogleCookieClearResult> {
   return withCookieMutationLock(target, async () => {
+    validate()
     try {
-      validate()
       const googleCookies = (await target.cookies.get({})).filter((cookie) =>
         isNonTransplantableCookieDomain(cookie.domain ?? '')
       )

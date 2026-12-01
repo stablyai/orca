@@ -1,6 +1,3 @@
-import { normalizeCookieDomain } from './policy/cookie-domain-normalization'
-import { readJsonCookiePartition } from './sources/browser-cookie-source-partition'
-
 /** A cookie as CDP's Network domain reports it: unlike `cookies.get()`, with its partition key. */
 export type CdpCookiePartitionKey = {
   topLevelSite?: string
@@ -34,32 +31,43 @@ function isOptional(value: unknown, type: 'string' | 'boolean'): boolean {
   return value === undefined || typeof value === type
 }
 
-/** The fields a saved or copied cookie depends on: usable scope, valid partition, value and session class. */
+function isCdpCookiePartitionKey(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false
+  }
+  const key: Record<string, unknown> = { ...value }
+  return (
+    typeof key.topLevelSite === 'string' &&
+    key.topLevelSite.length > 0 &&
+    typeof key.hasCrossSiteAncestor === 'boolean'
+  )
+}
+
+/**
+ * The shape a saved or copied cookie depends on. Why shape only: Chromium reports cookies this
+ * code can't key (a trailing-dot host, a partition under an extension page), and one of those
+ * must not fail the whole jar's read. They get no scope or exact identity and are skipped there.
+ */
 export function isValidCdpCookie(value: unknown): value is CdpCookie {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return false
   }
   const cookie: Record<string, unknown> = { ...value }
-  if (
-    typeof cookie.name !== 'string' ||
-    typeof cookie.value !== 'string' ||
-    typeof cookie.session !== 'boolean' ||
-    typeof cookie.domain !== 'string' ||
-    normalizeCookieDomain(cookie.domain) === null ||
-    !isOptional(cookie.path, 'string') ||
-    !isOptional(cookie.secure, 'boolean') ||
-    !isOptional(cookie.httpOnly, 'boolean') ||
-    !isOptional(cookie.sameSite, 'string') ||
-    !isOptional(cookie.partitionKeyOpaque, 'boolean') ||
-    (cookie.expires !== undefined &&
-      (typeof cookie.expires !== 'number' || !Number.isFinite(cookie.expires)))
-  ) {
-    return false
-  }
-  if (cookie.partitionKey === undefined) {
-    return true
-  }
-  return readJsonCookiePartition(cookie.partitionKey, false).status === 'partitioned'
+  return (
+    typeof cookie.name === 'string' &&
+    typeof cookie.value === 'string' &&
+    typeof cookie.session === 'boolean' &&
+    typeof cookie.domain === 'string' &&
+    cookie.domain.length > 0 &&
+    isOptional(cookie.path, 'string') &&
+    isOptional(cookie.secure, 'boolean') &&
+    isOptional(cookie.httpOnly, 'boolean') &&
+    isOptional(cookie.sameSite, 'string') &&
+    isOptional(cookie.partitionKeyOpaque, 'boolean') &&
+    (cookie.expires === undefined ||
+      (typeof cookie.expires === 'number' && Number.isFinite(cookie.expires))) &&
+    (cookie.partitionKey === undefined || isCdpCookiePartitionKey(cookie.partitionKey))
+  )
 }
 
 /**
