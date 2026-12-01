@@ -23,7 +23,7 @@ import type {
 import { getLinuxPackageType } from '../linux-package/linux-update-package-type'
 import { createUpdaterDiagnosticLogger } from '../linux-package/linux-package-install-diagnostic'
 import { registerAutoUpdaterHandlers } from '../updater-events'
-import { getServeUpdateHandoffFailure } from '../serve-update-handoff'
+import { getServeUpdateHandoffFailureDetails } from '../serve-update-handoff'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { UpdaterDownloadInstall } from './updater-download-install'
 import type { TeamRestartOptions } from './updater-required-restart'
@@ -177,14 +177,20 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     this.updateInstallMode = opts?.installMode ?? 'interactive'
     this.lastInstallDeferralVersion = { download: null, install: null }
 
-    const serveHandoffFailure = getServeUpdateHandoffFailure()
+    const serveHandoffFailure = getServeUpdateHandoffFailureDetails()
     if (serveHandoffFailure) {
       recordUpdaterLifecycle(
         'headless_serve_handoff_failed',
-        { reason: serveHandoffFailure },
+        { reason: serveHandoffFailure.reason },
         { level: 'warn', message: 'Supervised serve update did not complete' }
       )
-      this.sendErrorStatus(`The server update did not complete: ${serveHandoffFailure}`, true)
+      this.sendStatus({
+        state: 'error',
+        message: `The server update did not complete: ${serveHandoffFailure.reason}`,
+        failurePhase: 'install',
+        version: serveHandoffFailure.targetVersion,
+        userInitiated: true
+      })
     }
 
     if (!app.isPackaged) {

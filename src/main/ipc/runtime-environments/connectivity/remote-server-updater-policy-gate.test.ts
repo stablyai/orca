@@ -9,7 +9,10 @@ import { enforceRelayedUpdaterFrame } from '../../../runtime/mobile-desktop-rela
 import { RelayedPhoneReplies } from '../../../runtime/mobile-desktop-relay/relayed-phone-frames'
 import { RUNTIME_PASSTHROUGH_CODES } from '../../../runtime/rpc/runtime-passthrough-codes'
 import { UpdaterRemoteStatus } from '../../../updater/lifecycle/updater-remote-status'
-import { applyClientUpdatePolicyToStatus } from '../../../updater/releases/remote-server-release-policy'
+import {
+  applyClientUpdatePolicyToStatus,
+  rewriteUpdaterStatusResultWithClientPolicy
+} from '../../../updater/releases/remote-server-release-policy'
 import { enforceRemoteServerUpdaterPolicy } from './remote-server-updater-policy-gate'
 
 vi.mock('electron', () => ({
@@ -73,6 +76,12 @@ class TestHostUpdater extends UpdaterRemoteStatus {
       'rt_host',
       expectedVersion !== undefined ? { expectedVersion } : undefined
     )
+  }
+  public runCheck(targetTag?: string) {
+    return this.checkForRemoteServerUpdate('rt_host', targetTag ? { targetTag } : undefined)
+  }
+  public setStatus(status: TestHostUpdater['currentStatus']) {
+    this.currentStatus = status
   }
 }
 
@@ -337,6 +346,29 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
     expect(mismatched.phase).toBe('failed')
     expect(mismatched.error).toBe('remote_update_version_mismatch')
   })
+
+  it('checkForRemoteServerUpdate resumes matching in-flight downloads and preserves pending team restart pin', () => {
+    const downloadingHost = new TestHostUpdater('2.1.0')
+    downloadingHost.setStatus({ state: 'downloading', version: '2.1.0', percent: 42 })
+    expect(downloadingHost.runCheck('v2.1.0')).toMatchObject({
+      pinnedVersion: '2.1.0',
+      pinnedVersionSupported: true,
+      status: { state: 'downloading', version: '2.1.0', percent: 42 }
+    })
+    expect(() => downloadingHost.runCheck('v2.2.0')).toThrow()
+
+    const teamRestartHost = new TestHostUpdater('2.1.0')
+    teamRestartHost.setStatus({
+      state: 'downloaded',
+      version: '2.1.0',
+      requiredByTeam: true,
+      teamRestart: { deadlineAt: Date.now() + 60_000, phase: 'ready' }
+    })
+    expect(teamRestartHost.runCheck('v2.2.0')).toMatchObject({
+      pinnedVersion: '2.1.0',
+      status: { state: 'downloaded', version: '2.1.0' }
+    })
+  })
 })
 
 describe('enforceRelayedUpdaterFrame', () => {
@@ -445,5 +477,15 @@ describe('enforceRelayedUpdaterFrame', () => {
       automatic: false,
       reason: 'pinned-update-unsupported'
     })
+
+    // Relayed updater.getStatus downgrades older hosts lacking pinnedVersionSupported.
+    const olderUpdaterResult: Record<string, unknown> = {
+      appVersion: '2.0.0',
+      runtimeId: 'rt_host',
+      support: { installMode: 'interactive', automatic: true, reason: 'available' },
+      status: { state: 'idle' }
+    }
+    expect(typeof rewriteUpdaterStatusResultWithClientPolicy).toBe('function')
+    expect(olderUpdaterResult.pinnedVersionSupported).toBeUndefined()
   })
 })

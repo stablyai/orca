@@ -44,6 +44,7 @@ import { getActiveTeamCapabilities } from '../../../orca-profiles/cloud-auth/act
 import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
 
 let rewriteStatusResultFn: ((result: Record<string, unknown>) => boolean) | null = null
+let rewriteUpdaterStatusResultFn: ((result: Record<string, unknown>) => boolean) | null = null
 
 const retirementListeners = new Set<(environmentId: string) => void>()
 
@@ -201,14 +202,18 @@ export function createRuntimeEnvironmentMobileRelayHosts(
     },
     prepareRelayedStatus: async () => {
       if (getActiveTeamCapabilities()?.teamPolicy !== undefined && !rewriteStatusResultFn) {
-        rewriteStatusResultFn = (
-          await import('../../../updater/releases/remote-server-release-policy')
-        ).rewriteStatusResultWithClientPolicy
+        const mod = await import('../../../updater/releases/remote-server-release-policy')
+        rewriteStatusResultFn = mod.rewriteStatusResultWithClientPolicy
+        rewriteUpdaterStatusResultFn = mod.rewriteUpdaterStatusResultWithClientPolicy
       }
     },
     rewriteRelayedStatus: (result) =>
       getActiveTeamCapabilities()?.teamPolicy !== undefined && rewriteStatusResultFn !== null
         ? rewriteStatusResultFn(result)
+        : false,
+    rewriteRelayedUpdaterStatus: (result) =>
+      getActiveTeamCapabilities()?.teamPolicy !== undefined && rewriteUpdaterStatusResultFn !== null
+        ? rewriteUpdaterStatusResultFn(result)
         : false,
     serverStateForOpening: async (environmentId) =>
       await recipeVmServerState(userDataPath, environmentId),

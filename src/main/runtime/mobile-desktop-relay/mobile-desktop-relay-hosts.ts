@@ -77,10 +77,12 @@ export type MobileDesktopRelayHosts = {
     | { kind: 'forward'; params: unknown }
     | { kind: 'respond'; response: RuntimeRpcResponse<unknown> }
   >
-  /** Loads lazy policy rewriting before sending status.get when team policy is active. */
+  /** Loads lazy policy rewriting before sending status.get / updater.getStatus when team policy is active. */
   prepareRelayedStatus?: () => Promise<void>
   /** Applies desktop team update policy to relayed status.get replies (e.g. manual downgrade for older hosts). */
   rewriteRelayedStatus?: (result: Record<string, unknown>) => boolean
+  /** Applies desktop team update policy to relayed updater.getStatus replies. */
+  rewriteRelayedUpdaterStatus?: (result: Record<string, unknown>) => boolean
   /** Whether this desktop renders the page itself as a client-placed page of that server. */
   hostsBrowserPage: (environmentId: string, browserPageId: string) => boolean
   /** Active desktop browser host, used only after the delegated phone is admitted on the server. */
@@ -122,8 +124,19 @@ export type MobileDesktopRelayListing = {
   sshConnectionStates: ReadonlyMap<string, SshConnectionState>
 }
 
+export function relayedStatusRewriter(
+  hosts: Pick<MobileDesktopRelayHosts, 'rewriteRelayedStatus' | 'rewriteRelayedUpdaterStatus'>,
+  method: string
+): ((result: Record<string, unknown>) => boolean) | undefined {
+  return method === 'status.get'
+    ? hosts.rewriteRelayedStatus
+    : method === 'updater.getStatus'
+      ? hosts.rewriteRelayedUpdaterStatus
+      : undefined
+}
+
 export async function enforceRelayedUpdaterFrame(
-  hosts: Pick<MobileDesktopRelayHosts, 'enforceUpdaterPolicy'>,
+  hosts: Pick<MobileDesktopRelayHosts, 'enforceUpdaterPolicy' | 'prepareRelayedStatus'>,
   host: MobileDesktopRelayHost,
   request: { id: string; method: string },
   frame: string,
@@ -131,6 +144,10 @@ export async function enforceRelayedUpdaterFrame(
   phone: Pick<RelayedPhone, 'reply'>,
   isCurrent: () => boolean
 ): Promise<string | null> {
+  if (request.method === 'status.get' || request.method === 'updater.getStatus') {
+    await hosts.prepareRelayedStatus?.()
+    return frame
+  }
   if (
     (request.method !== 'updater.check' &&
       request.method !== 'updater.download' &&

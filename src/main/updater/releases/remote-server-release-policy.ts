@@ -161,6 +161,29 @@ export function rewriteStatusResultWithClientPolicy(result: Record<string, unkno
   return true
 }
 
+export function rewriteUpdaterStatusResultWithClientPolicy(
+  result: Record<string, unknown>
+): boolean {
+  const support = result.support as RuntimeStatus['remoteUpdateSupport'] | undefined
+  if (!support?.automatic) {
+    return false
+  }
+  const gated = applyClientUpdatePolicyToStatus(
+    {
+      appVersion: typeof result.appVersion === 'string' ? result.appVersion : undefined,
+      capabilities:
+        result.pinnedVersionSupported === true ? [REMOTE_SERVER_UPDATE_PINNED_CAPABILITY] : [],
+      remoteUpdateSupport: support
+    } as RuntimeStatus,
+    readTeamRemoteServerPolicyContext()
+  )
+  if (gated.remoteUpdateSupport === support) {
+    return false
+  }
+  result.support = gated.remoteUpdateSupport
+  return true
+}
+
 /** Stateless client check on updater.install: enforces disableUpdates and team version constraints. */
 export function validatePinnedInstallPolicy(
   currentVersion: string,

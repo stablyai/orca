@@ -11,7 +11,11 @@ import type {
 import { hasServeUpdateSupervisor } from '../serve-update-handoff'
 import { getLinuxPackageType } from '../linux-package/linux-update-package-type'
 import { UpdaterNudge } from '../nudges/updater-nudge'
-import type { UpdateInstallMode, UpdateInstallTrigger } from './updater-state'
+import {
+  isPendingTeamRestart,
+  type UpdateInstallMode,
+  type UpdateInstallTrigger
+} from './updater-state'
 
 export abstract class UpdaterRemoteStatus extends UpdaterNudge {
   protected getUpdateStatus(): UpdateStatus {
@@ -54,7 +58,8 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
       appVersion: app.getVersion(),
       runtimeId,
       support: this.getRemoteServerUpdateSupport(),
-      status: this.getUpdateStatus()
+      status: this.getUpdateStatus(),
+      pinnedVersionSupported: true
     }
   }
 
@@ -69,11 +74,27 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
     options?: UpdateCheckOptions
   ): RemoteServerUpdaterSnapshot {
     this.assertRemoteServerUpdateAvailable()
+    const targetTag = options?.targetTag?.trim()
+    const pinnedVersion = targetTag ? normalizeTagToVersion(targetTag) : undefined
+    if (
+      this.currentStatus.state === 'downloading' &&
+      (!pinnedVersion || this.currentStatus.version === pinnedVersion)
+    ) {
+      const snapshot = this.getRemoteServerUpdaterSnapshot(runtimeId)
+      return pinnedVersion ? { ...snapshot, pinnedVersion } : snapshot
+    }
     this.assertRemoteUpdaterIdle()
     this.checkForUpdatesFromMenu(options)
     const snapshot = this.getRemoteServerUpdaterSnapshot(runtimeId)
-    const targetTag = options?.targetTag?.trim()
-    return targetTag ? { ...snapshot, pinnedVersion: normalizeTagToVersion(targetTag) } : snapshot
+    if (!pinnedVersion) {
+      return snapshot
+    }
+    // If checkForUpdatesFromMenu kept a pending team restart download, keep its version pinned.
+    const effectivePinned =
+      snapshot.status.state === 'downloaded' && isPendingTeamRestart(snapshot.status)
+        ? snapshot.status.version
+        : pinnedVersion
+    return { ...snapshot, pinnedVersion: effectivePinned }
   }
 
   protected downloadRemoteServerUpdate(runtimeId: string): RemoteServerUpdaterSnapshot {

@@ -9,23 +9,14 @@ import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
 
 import {
   applyReleaseDelay,
+  fetchOlderReleaseTags,
   isReleaseOldEnough,
   mergeDatedReleaseTags,
   type DatedReleaseTag,
   type ReleaseDelayResult
 } from './updater-release-delay'
-import { listMainRepoReleaseBuildsUntil } from './updater-release-builds'
-import type { ReleaseBuild } from '../../../shared/updater/release-channel'
 
 const MAX_MANIFEST_PROBE_CANDIDATES = 6
-// Releases past the feed don't change and newer ones come from Atom, so a list that settled the delay stays accurate.
-const OLDER_RELEASES_TTL_MS = 6 * 60 * 60 * 1000
-type OlderReleasesCacheEntry = {
-  tags: DatedReleaseTag[]
-  expiresAt: number
-  exhaustive: boolean
-}
-const olderReleasesCache = new Map<string, OlderReleasesCacheEntry>()
 
 export function normalizeTagToVersion(tag: string): string {
   return tag.replace(/^v/i, '')
@@ -194,50 +185,6 @@ function selectChannelCandidates(
   return includePrerelease
     ? tags.filter(({ tag }) => !isPerfPrereleaseTag(tag))
     : tags.filter(({ version }) => !isPrereleaseVersion(version))
-}
-
-async function fetchOlderReleaseTags(
-  settlesDelay: (tags: ReleaseFeedTag[]) => boolean,
-  now: number,
-  options: Pick<FetchNewerReleaseTagOptions, 'platform' | 'requiredAsset' | 'signal'> = {}
-): Promise<ReleaseFeedTag[] | null> {
-  if (options.signal?.aborted) {
-    return null
-  }
-  const targetPlatform = options.platform ?? process.platform
-  const targetArch = targetPlatform === process.platform ? process.arch : undefined
-  const cacheKey = `${targetPlatform}\0${targetArch ?? ''}\0${options.requiredAsset ?? ''}`
-  const cached = olderReleasesCache.get(cacheKey)
-  if (cached && cached.expiresAt > now && (cached.exhaustive || settlesDelay(cached.tags))) {
-    return cached.tags
-  }
-  try {
-    const builds = await listMainRepoReleaseBuildsUntil(
-      (listed) => settlesDelay(listed.map(toDatedReleaseTag)),
-      targetPlatform,
-      targetArch,
-      { signal: options.signal, requiredAsset: options.requiredAsset }
-    )
-    if (options.signal?.aborted) {
-      return null
-    }
-    const tags = builds.map(toDatedReleaseTag)
-    // An unsettled list ran to the last page or the cap, so refetching within the TTL finds nothing more.
-    olderReleasesCache.set(cacheKey, {
-      tags,
-      expiresAt: now + OLDER_RELEASES_TTL_MS,
-      exhaustive: !settlesDelay(tags)
-    })
-    return tags
-  } catch {
-    // Rate limits or outages keep the Atom-only result, which holds the update (fail closed).
-    return null
-  }
-}
-
-function toDatedReleaseTag({ tag, version, publishedAt }: ReleaseBuild): ReleaseFeedTag {
-  const releasedAt = publishedAt ? Date.parse(publishedAt) : Number.NaN
-  return { tag, version, releasedAt: Number.isNaN(releasedAt) ? null : releasedAt }
 }
 
 async function resolveNewerReleaseTags(

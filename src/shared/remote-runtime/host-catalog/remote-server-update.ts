@@ -34,6 +34,8 @@ export type RemoteServerUpdaterSnapshot = {
   status: UpdateStatus
   /** Exact version pinned by updater.check({ targetTag }); callers verify download/install stay on it. */
   pinnedVersion?: string
+  /** Advertised by hosts that honor targetTag + expectedVersion so updater.getStatus can be policy-gated statelessly. */
+  pinnedVersionSupported?: true
 }
 
 export type RemoteServerUpdateInstallResult = {

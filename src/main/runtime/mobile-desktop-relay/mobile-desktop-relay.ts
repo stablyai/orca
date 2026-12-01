@@ -21,6 +21,7 @@ import type { RelayedPhoneServers } from './relayed-phone-servers'
 import { localHostedBrowserPageRequest } from './hosted-browser-page-route'
 import {
   enforceRelayedUpdaterFrame,
+  relayedStatusRewriter,
   type MobileDesktopRelayHost,
   type MobileDesktopRelayHosts
 } from './mobile-desktop-relay-hosts'
@@ -106,8 +107,7 @@ export class MobileDesktopRelay {
         request.method === 'status.get'
           ? () => Boolean(this.options.hosts.browserHostClientId?.(environmentId))
           : undefined,
-      rewriteStatusResult:
-        request.method === 'status.get' ? this.options.hosts.rewriteRelayedStatus : undefined
+      rewriteStatusResult: relayedStatusRewriter(this.options.hosts, request.method)
     })
     link.opened.then(
       async ({ socket, hostToken, host }) => {
@@ -125,7 +125,6 @@ export class MobileDesktopRelay {
         try {
           if (request.method === 'status.get') {
             await this.options.prepareBrowserHost?.(host)
-            await this.options.hosts.prepareRelayedStatus?.()
           }
           const gated = await enforceRelayedUpdaterFrame(
             this.options.hosts,

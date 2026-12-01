@@ -7,7 +7,8 @@ import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph
 import {
   gateStatusResponseWithClientPolicy,
   readDesktopRemoteServerPolicyContext,
-  rewriteStatusResultWithClientPolicy
+  rewriteStatusResultWithClientPolicy,
+  rewriteUpdaterStatusResultWithClientPolicy
 } from './remote-server-release-policy'
 import type * as UpdaterReleaseBuildsModule from './updater-release-builds'
 import type * as UpdaterReleaseReadinessModule from './updater-release-readiness'
@@ -145,6 +146,27 @@ describe('remote-server-release-policy perf contracts', () => {
       expect(rewriteStatusResultWithClientPolicy(raw)).toBe(true)
     }
 
+    const olderUpdaterStatus: Record<string, unknown> = {
+      appVersion: '2.0.0',
+      runtimeId: 'rt_1',
+      support: { installMode: 'interactive', automatic: true, reason: 'available' },
+      status: { state: 'idle' }
+    }
+    expect(rewriteUpdaterStatusResultWithClientPolicy(olderUpdaterStatus)).toBe(true)
+    expect(olderUpdaterStatus.support).toEqual({
+      installMode: 'interactive',
+      automatic: false,
+      reason: 'pinned-update-unsupported'
+    })
+    const pinnedUpdaterStatus: Record<string, unknown> = {
+      appVersion: '2.0.0',
+      runtimeId: 'rt_1',
+      support: { installMode: 'interactive', automatic: true, reason: 'available' },
+      status: { state: 'idle' },
+      pinnedVersionSupported: true
+    }
+    expect(rewriteUpdaterStatusResultWithClientPolicy(pinnedUpdaterStatus)).toBe(false)
+
     const ctx = readDesktopRemoteServerPolicyContext(reader)
     expect(ctx.memberChannel).toBe('rc')
     expect(getReleaseChannelOverride).toHaveBeenCalledTimes(1)
@@ -183,6 +205,22 @@ describe('remote-server-release-policy perf contracts', () => {
     }
     // Distinct target key (requiredAsset) misses once, then hits cache for all remaining calls.
     expect(listMainRepoReleaseBuildsUntilMock).toHaveBeenCalledTimes(2)
+
+    // Concurrent cold checks for a fresh target key coalesce into a single REST history walk.
+    const coldResults = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        fetchNewerReleaseTagsWithReadiness('2.0.0', 1, {
+          includePrerelease: false,
+          minReleaseAgeMs: 7 * DAY_MS,
+          now: NOW,
+          platform: 'win32',
+          probeManifestStatus: probe,
+          skipDaemonProtocolHold: true
+        })
+      )
+    )
+    expect(coldResults.every((res) => res.tags[0] === 'v2.1.0')).toBe(true)
+    expect(listMainRepoReleaseBuildsUntilMock).toHaveBeenCalledTimes(3)
   })
 
   it('uses O(1) keyed status snapshot lookup instead of scanning all paired hosts', async () => {
