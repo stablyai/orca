@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { RuntimeTerminalAgentStatusQuery } from './runtime-terminal-agent-status-query'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
 
 describe('Hermes terminal status', () => {
   it.each([
@@ -33,7 +34,7 @@ describe('Hermes terminal status', () => {
         controllerTitle: null,
         titleObservedAtEpochMs: 100,
         lastOutputAt: 100,
-        tailTranscriptBuffer: [],
+        tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
         tailTranscriptChars: 0,
         tailPendingAnsi: '',
         tailRedrawCursor: null,
@@ -49,9 +50,9 @@ describe('Hermes terminal status', () => {
         lastOscTitleEpochMs: 100,
         lastAgentStatus: status,
         lastAgentStatusObservedLive: true,
-        tailBuffer: [],
+        tailBuffer: EMPTY_TAIL_LINE_RING,
         tailPartialLine: '',
-        preview: '',
+        tailPreview: '',
         waitBlockedAt: null
       }
       const query = new RuntimeTerminalAgentStatusQuery({
