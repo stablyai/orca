@@ -6,25 +6,33 @@ import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 export class AcpSteerCancel<TSend> {
   private state: 'idle' | 'recycling' | 'recycled' = 'idle'
   private active: TSend | null = null
+  // Why the active cancel was asked for; a cancel for anything but a waiting message wins.
+  private reason: AcpPromptCancel = 'steer'
   private timer: ReturnType<typeof setTimeout> | null = null
 
-  constructor(private readonly deps: AcpStructuredTurnsDeps) {}
+  constructor(
+    private readonly deps: AcpStructuredTurnsDeps,
+    // A message waits to run once the cancelled prompt ends.
+    private readonly waiting: () => boolean
+  ) {}
 
   is = (state: 'recycling' | 'recycled'): boolean => this.state === state
   isCancelled = (send: TSend): boolean => this.active === send || this.state === 'recycling'
 
   /** Why the prompt's end was asked for: only to take a waiting message ('steer'), else a stop.
-   *  A Stop withdraws waiting messages, so a stopped prompt is never a steer. */
-  cause(send: TSend, stopped: boolean, waiting: boolean): AcpPromptCancel | undefined {
-    if (stopped || (this.isCancelled(send) && !waiting)) {
-      return 'stop'
+   *  A Stop withdraws waiting messages, so a stopped prompt is never a steer; nor is one cancelled
+   *  for any other reason (a permission-mode switch). */
+  cause(send: TSend, stopped: boolean): AcpPromptCancel | undefined {
+    if (!stopped && !this.isCancelled(send)) {
+      return undefined
     }
-    return this.isCancelled(send) ? 'steer' : undefined
+    return !stopped && this.waiting() && this.reason === 'steer' ? 'steer' : 'stop'
   }
 
-  request(send: TSend, armDeadline: boolean, stillWaiting: () => boolean): void {
+  /** A steer's cancel is bounded by the cancel deadline; any other ('stop') is not. */
+  request(send: TSend, reason: AcpPromptCancel, stillWaiting: () => boolean): void {
     const { onCancelTimeout, agentName, cancelGraceMs } = this.deps
-    if (armDeadline && onCancelTimeout && !this.timer && this.state === 'idle') {
+    if (reason === 'steer' && onCancelTimeout && !this.timer && this.state === 'idle') {
       const delay = Math.max(0, cancelGraceMs ?? ACP_STOP_GRACE_MS)
       this.timer = setTimeout(() => {
         this.timer = null
@@ -34,6 +42,7 @@ export class AcpSteerCancel<TSend> {
         }
       }, delay)
     }
+    this.reason = this.active === send && this.reason === 'stop' ? 'stop' : reason
     if (this.active !== send) {
       this.active = send
       this.deps.connection.cancel().catch(() => {

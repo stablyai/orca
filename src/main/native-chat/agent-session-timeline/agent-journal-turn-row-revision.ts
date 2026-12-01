@@ -97,6 +97,7 @@ function withoutLifecycle(turn: AgentJournalTurnItem) {
     turnId: _turnId,
     state: _state,
     outcome: _outcome,
+    steered: _steered,
     userItemId: _userItemId,
     startedAt: _startedAt,
     requestedAt: _requestedAt,

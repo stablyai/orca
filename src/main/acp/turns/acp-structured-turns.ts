@@ -40,7 +40,7 @@ export class AcpStructuredTurns {
         ? deps.lane.promptTurnIdentity(this.active.clientMessageId)
         : null
     this.steersMail = deps.steeringSessionId !== undefined
-    this.steerCancel = new AcpSteerCancel(deps)
+    this.steerCancel = new AcpSteerCancel(deps, () => this.holdsSteers)
     this.steers = new AcpPendingSteers(deps, {
       // A preparing steer's model command or recycle close owns the prompt slot.
       busy: () => this.running || this.preparingSteers > 0 || this.steerCancel.is('recycling'),
@@ -117,7 +117,7 @@ export class AcpStructuredTurns {
   /** Earlier admitted steers retain their native queue and settlement while the host holds new input. */
   interruptForPermissionTransition(): void {
     if (this.active) {
-      this.cancelForSteer(false)
+      this.cancelForSteer('stop')
     } else if (this.deps.lane.openTurnId !== null && !this.deps.lane.agentTurn.endUnasked()) {
       this.deps.withdrawRequests()
       void this.deps.connection.cancel().catch(() => undefined)
@@ -256,12 +256,13 @@ export class AcpStructuredTurns {
         if (this.active !== send) {
           return
         }
-        const cancel = this.steerCancel.cause(send, this.stopAt !== null, this.holdsSteers)
+        const lost = lane.translator.failures.takeSessionLoss()
+        const cancel = this.steerCancel.cause(send, !!lost || this.stopAt !== null)
         lane.apply(
           lane.translator.promptResult(send.clientMessageId, result, this.deps.now(), cancel)
         )
         this.accept(send.clientMessageId)
-        this.finishAndRetireIfLost(send, lane.translator.failures.takeSessionLoss())
+        this.finishAndRetireIfLost(send, lost)
       },
       (error: unknown) => {
         if (this.active !== send || error instanceof AcpConnectionClosedError) {
@@ -325,7 +326,7 @@ export class AcpStructuredTurns {
     this.notifyIdle()
   }
 
-  private cancelForSteer(armDeadline = true): void {
+  private cancelForSteer(reason: 'steer' | 'stop' = 'steer'): void {
     const send = this.active
     if (!send) {
       return
@@ -333,7 +334,7 @@ export class AcpStructuredTurns {
     this.deps.withdrawRequests()
     this.steerCancel.request(
       send,
-      armDeadline,
+      reason,
       () => !this.ended && this.active === send && this.holdsSteers
     )
   }

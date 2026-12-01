@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { endedTurn } from './external-conversation-ended-turn'
+import { ConnectorReplyOutbox } from '../connector-cloud/connector-reply-outbox'
+import type { ConnectorReplyBody } from '../connector-cloud/connector-replies'
 import { endRepliedTurn, type ChatTurnEnd } from './external-conversation-turn-ends'
 import {
   admit,
@@ -76,6 +78,39 @@ describe('a request whose turn was cut short to take the next message', () => {
       d1: { outcome: 'unattributed', head: 'd1' },
       d2: { outcome: 'answered', prose: 'Shipped.', head: 'd2' }
     })
+  })
+
+  it('posts nothing for it when the app sends replies itself (no outbox)', async () => {
+    const p = start({ bot: true })
+    admit(p.db, 'm1', asked('d1'))
+    admit(p.db, 'm2', asked('d2'))
+    p.show([p.message('m1'), ...interrupted(p, 'item:t1', 'm1', 'cancellation', true)])
+    await endLive(p, 'item:t1', 'cancellation')
+    p.show([...p.items(), p.message('m2'), ...p.turn('item:t2', 'm2', 'completed', 'Shipped.')])
+    await endLive(p, 'item:t2', 'success')
+    const posted: ConnectorReplyBody[] = []
+    const outbox = new ConnectorReplyOutbox('account-a', () => p.journal, {
+      owed: () => {},
+      wake: () => {},
+      route: () => ({
+        outbox: false,
+        client: {
+          hostName: () => 'laptop',
+          push: () => {},
+          post: async (body) => {
+            posted.push(body)
+            return { ok: true, value: {} }
+          }
+        }
+      })
+    })
+    await outbox.drain()
+    outbox.retire()
+    expect(posted.map(({ answerDeliveryId, text }) => [answerDeliveryId, text])).toEqual([
+      ['d2', 'Shipped.']
+    ])
+    // Told by its silence: nothing of it is owed.
+    expect(await p.journal.read('chat-1')).toEqual([])
   })
 
   it('still tells a request a person Stopped as cancelled', async () => {
