@@ -16222,8 +16222,8 @@
               },
               "content": {
                 "status": {
-                  "3f425c239c": "Aucune modification sur cette branche",
-                  "640f6fdb36": "Cet espace de travail est propre et cette branche n'a aucune modification en avance sur {{value0}}",
+                  "3f425c239c": "Aucune modification",
+                  "640f6fdb36": "Rien en avance sur {{value0}}",
                   "8deb86bbec": "base",
                   "978eba351e": "Le texte de recherche est trop volumineux",
                   "0bce43409f": "Utilisez un filtre de fichiers plus court.",

@@ -15850,8 +15850,8 @@
               },
               "content": {
                 "status": {
-                  "3f425c239c": "No hay cambios en esta sucursal.",
-                  "640f6fdb36": "Este espacio de trabajo está limpio y esta rama no tiene cambios antes de {{value0}}",
+                  "3f425c239c": "Sin cambios",
+                  "640f6fdb36": "Nada por delante de {{value0}}",
                   "8deb86bbec": "base",
                   "978eba351e": "El texto de búsqueda es demasiado grande",
                   "0bce43409f": "Utilice un filtro de archivos más corto.",
