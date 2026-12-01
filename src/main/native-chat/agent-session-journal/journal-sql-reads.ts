@@ -62,7 +62,10 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   /** Automation-result notes since the last clear, with the sends that read them. */
   automationResultNotes(): Promise<AgentJournalSnapshot>
   /** The rows and sends that place these anchors' turns, never the whole conversation. */
-  operationWindow(anchors: JournalOperationWindowAnchors): Promise<JournalOperationWindow>
+  operationWindow(
+    anchors: JournalOperationWindowAnchors,
+    options?: { signal?: AbortSignal }
+  ): Promise<JournalOperationWindow>
   /** Whom a turn acts for, by index over the turn's own rows (never the chat's send history). */
   turnAttribution(turnId: string, through: number): Promise<JournalTurnAttribution>
   promptItem(end: 'first' | 'last'): Promise<AgentJournalRenderItem | null>
@@ -105,7 +108,10 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   latestStop(): Promise<JournalLatestStop | null>
   latestAcceptedSendUnopened(): Promise<boolean>
   turnWasRemoved(turnId: string): Promise<boolean>
-  queue(operation: JournalSqlQueueRead): Promise<JournalSqlQueueReadResult>
+  queue(
+    operation: JournalSqlQueueRead,
+    options?: { signal?: AbortSignal }
+  ): Promise<JournalSqlQueueReadResult>
 }
 
 const VISIT_PAGE = 256
@@ -125,9 +131,10 @@ export function journalSqlReads(
   sessionId: string
 ): JournalSqlReads {
   const read = async <K extends PointKind>(
-    operation: JournalSqlPointRead['operation'] & { kind: K }
+    operation: JournalSqlPointRead['operation'] & { kind: K },
+    options?: { signal?: AbortSignal }
   ): Promise<Extract<JournalSqlPointReadResult, { kind: K }>> => {
-    const result = await readers.point({ sessionId, operation })
+    const result = await readers.point({ sessionId, operation }, options)
     if (!answered(result, operation.kind)) {
       throw new Error(`journal reader answered ${result.kind} for ${operation.kind}`)
     }
@@ -167,7 +174,8 @@ export function journalSqlReads(
       (await read({ kind: 'automation-run', messageId, inputIds })).snapshot,
     botMemorySources: async (after) => (await read({ kind: 'bot-memory-sources', after })).sources,
     automationResultNotes: async () => (await read({ kind: 'automation-result-notes' })).snapshot,
-    operationWindow: async (anchors) => (await read({ kind: 'operation-window', anchors })).window,
+    operationWindow: async (anchors, options) =>
+      (await read({ kind: 'operation-window', anchors }, options)).window,
     turnAttribution: async (turnId, through) =>
       (await read({ kind: 'turn-attribution', turnId, through })).attribution,
     promptItem: async (end) => (await read({ kind: 'prompt-item', end })).item,
@@ -223,7 +231,7 @@ export function journalSqlReads(
     latestAcceptedSendUnopened: async () =>
       (await read({ kind: 'accepted-send-unopened' })).unopened,
     turnWasRemoved: async (turnId) => (await read({ kind: 'turn-removed', turnId })).removed,
-    queue: async (operation) => (await read({ kind: 'queue', operation })).result,
+    queue: async (operation, options) => (await read({ kind: 'queue', operation }, options)).result,
     statusIndicators: async (input) =>
       (await read({ kind: 'status-indicators', input })).indicators,
     statusState: async (currentFence) =>
