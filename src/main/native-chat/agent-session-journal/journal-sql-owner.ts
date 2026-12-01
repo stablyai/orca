@@ -19,14 +19,14 @@ import type { JournalSqlMaintenance, JournalSqlMaintenanceResult } from './journ
 import type { JournalSqlStoredRecords } from './journal-sql-database-read'
 import {
   journalStoredOutputWritesForLaunch,
-  loadJournalStoredOutputRollout,
   watchJournalStoredOutputRollout
 } from './journal-stored-output-rollout'
 import {
   journalTextTailWritesForLaunch,
-  loadJournalTextTailRollout,
   watchJournalTextTailRollout
 } from './journal-text-tail-rollout'
+import { loadJournalRolloutConfig } from './journal-rollout-flag'
+import { setJournalTextTailWrites } from './journal-text-tail-writes'
 
 export class JournalIndeterminateWriteError extends Error {
   override readonly name = 'JournalIndeterminateWriteError'
@@ -72,7 +72,7 @@ export class JournalSqlOwner {
     stateDirectory: string,
     workerPath?: string
   ): Promise<JournalSqlOwner> {
-    await Promise.all([loadJournalStoredOutputRollout(), loadJournalTextTailRollout()])
+    await loadJournalRolloutConfig()
     return new JournalSqlOwner(filename, stateDirectory, workerPath)
   }
 
@@ -86,6 +86,7 @@ export class JournalSqlOwner {
   ) {
     const storedOutputWrites = journalStoredOutputWritesForLaunch()
     const textTailWrites = journalTextTailWritesForLaunch()
+    setJournalTextTailWrites(textTailWrites)
     this.worker = spawnWorkerThread(workerPath, {
       name: 'orca-journal-sql-writer',
       workerData: { filename, stateDirectory, storedOutputWrites, textTailWrites },
@@ -99,6 +100,7 @@ export class JournalSqlOwner {
       this.onStoredOutputWrites(enabled)
     })
     this.stopTextTailRolloutWatch = watchJournalTextTailRollout(textTailWrites, (enabled) => {
+      setJournalTextTailWrites(enabled)
       if (!this.failure && !this.didExit && !this.closing) {
         this.worker.postMessage({ id: 0, command: { type: 'text-tail-writes', enabled } })
       }
@@ -189,6 +191,7 @@ export class JournalSqlOwner {
 
   close(): Promise<void> {
     this.stopRolloutWatch()
+    this.stopTextTailRolloutWatch()
     this.closed ??= this.finishClose().catch((error: unknown) => {
       this.closed = undefined
       throw error

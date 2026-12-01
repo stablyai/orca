@@ -23,6 +23,8 @@ export type ProviderTimelineStream = {
   /** Only the committed envelope is retained alongside the coalescer's one text buffer. */
   committed: { epoch: string; placement: Omit<AgentJournalRenderItem, 'body'> } | null
   queuedLength: number
+  /** True once a non-final save ran while tail writes were enabled and may need a closing fold. */
+  mayHaveTail: boolean
   savedAt: number
   pending: number
   closing: boolean
@@ -117,7 +119,49 @@ export function providerTimelineTextResolution(
   }
 }
 
-/** Close saves owed text; with tails on, also one last whole save that folds the saved tail. */
+/** Close saves owed text; when a stream may have an appended tail, also one last whole fold save. */
 export function providerTimelineCloseSaves(stream: ProviderTimelineStream, owed: number): boolean {
-  return owed !== stream.queuedLength || (JOURNAL_TEXT_TAIL_WRITES && stream.queuedLength > 0)
+  return owed !== stream.queuedLength || (stream.mayHaveTail && stream.queuedLength > 0)
+}
+
+/** Flush saves owed text, plus a final fold save when the stream is closing. */
+export function providerTimelineFlushSaves(
+  stream: ProviderTimelineStream,
+  owed: number,
+  final: boolean
+): boolean {
+  return final ? providerTimelineCloseSaves(stream, owed) : owed !== stream.queuedLength
+}
+
+/** Record an admitted save and latch whether a non-final write may have appended a tail. */
+export function noteProviderTimelineQueued(
+  stream: ProviderTimelineStream,
+  length: number,
+  final: boolean
+): void {
+  if (final) {
+    stream.mayHaveTail = false
+  } else if (JOURNAL_TEXT_TAIL_WRITES && (stream.queuedLength > 0 || stream.named)) {
+    stream.mayHaveTail = true
+  }
+  stream.queuedLength = length
+  stream.pending += 1
+}
+
+export function createProviderTimelineStream(
+  init: Pick<
+    ProviderTimelineStream,
+    'id' | 'key' | 'row' | 'scope' | 'scopeItemIds' | 'named' | 'channel' | 'producer'
+  >
+): ProviderTimelineStream {
+  return {
+    ...init,
+    committed: null,
+    queuedLength: 0,
+    mayHaveTail: false,
+    savedAt: 0,
+    pending: 0,
+    closing: false,
+    stoppedIn: null
+  }
 }
