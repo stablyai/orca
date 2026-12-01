@@ -306,4 +306,68 @@ describe('ShortcutCommandBlock clearOnly accessibility and metadata', () => {
     )
     expect(screen.queryByRole('button', { name: /Actions for Toggle agent dashboard/i })).toBeNull()
   })
+
+  it('disarms pending fallback focus when Reset keeps the narrow menu mounted', async () => {
+    const item = requireDashboardDefinition()
+    const onResetAction = vi.fn()
+    const baseProps = {
+      item,
+      groupTitle: 'Global',
+      platform: 'win32' as const,
+      clearOnly: false,
+      warnings: [] as const,
+      previousBindings: [] as const,
+      recordingBindingIndex: null,
+      onStartRecordingAt: vi.fn(),
+      onAppendBinding: vi.fn(),
+      onCancelRecording: vi.fn(),
+      onCapture: vi.fn(),
+      onClearError: vi.fn(),
+      onRemoveBindingAt: vi.fn(),
+      onResetAction,
+      onDisableAction: vi.fn(),
+      onEnableAction: vi.fn()
+    }
+
+    const { rerender } = render(
+      <TooltipProvider delayDuration={0}>
+        <ShortcutCommandBlock {...baseProps} effective={['Mod+Alt+Shift+C']} modified />
+      </TooltipProvider>
+    )
+
+    const menuTrigger = screen.getByRole('button', {
+      name: /Actions for Toggle agent dashboard/i
+    })
+    fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false })
+    fireEvent.click(menuTrigger)
+
+    const resetItem = await screen.findByRole('menuitem', { name: 'Reset to default' })
+    fireEvent.click(resetItem)
+    expect(onResetAction).toHaveBeenCalledTimes(1)
+
+    // Default-bound reset clears modified while keeping a binding and the narrow menu mounted.
+    rerender(
+      <TooltipProvider delayDuration={0}>
+        <ShortcutCommandBlock {...baseProps} effective={['Mod+K']} modified={false} />
+      </TooltipProvider>
+    )
+    expect(
+      screen.queryByRole('button', { name: /Actions for Toggle agent dashboard/i })
+    ).not.toBeNull()
+
+    // Focus moves to body, then menu later unmounts; disarmed fallback must not steal focus.
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur()
+    }
+    rerender(
+      <TooltipProvider delayDuration={0}>
+        <ShortcutCommandBlock {...baseProps} effective={[]} modified={false} />
+      </TooltipProvider>
+    )
+
+    const addButton = screen.getByRole('button', {
+      name: /Add shortcut for Toggle agent dashboard/i
+    })
+    expect(document.activeElement).not.toBe(addButton)
+  })
 })

@@ -83,15 +83,22 @@ export function ShortcutCommandBlock({
   const canDisable = !clearOnly && hasBinding
   const hasWideActions = canAppend || modified || canDisable || isMulti
   const showNarrowMenu = !clearOnly && (hasBinding || !showAppendSlot) && hasWideActions
-  const fallbackActionButtonRef = useRef<HTMLButtonElement | null>(null)
+  const addShortcutButtonRef = useRef<HTMLButtonElement | null>(null)
   const pendingMenuFallbackFocusRef = useRef(false)
 
   useEffect(() => {
-    if (!pendingMenuFallbackFocusRef.current || showNarrowMenu) {
+    if (!pendingMenuFallbackFocusRef.current) {
+      return
+    }
+    if (showNarrowMenu) {
+      // Reset completed while the menu stayed mounted: disarm pending fallback focus.
+      if (!modified) {
+        pendingMenuFallbackFocusRef.current = false
+      }
       return
     }
     pendingMenuFallbackFocusRef.current = false
-    const target = fallbackActionButtonRef.current
+    const target = addShortcutButtonRef.current
     if (!target) {
       return
     }
@@ -99,7 +106,7 @@ export function ShortcutCommandBlock({
     if (!active || active === document.body || !active.isConnected) {
       target.focus()
     }
-  }, [showNarrowMenu, hasBinding, showAppendSlot])
+  }, [modified, showNarrowMenu])
 
   const handleAppend = useCallback(() => onAppendBinding(item.id), [item.id, onAppendBinding])
   const handleMenuReset = useCallback(
@@ -184,7 +191,7 @@ export function ShortcutCommandBlock({
               />
             </span>
             {modified && !clearOnly ? (
-              <Badge variant="outline">
+              <Badge variant="compactOutline">
                 {t('auto.components.settings.ShortcutCommandBlock.287e07ddde', 'Modified')}
               </Badge>
             ) : null}
@@ -194,14 +201,14 @@ export function ShortcutCommandBlock({
               </span>
             ) : null}
             {isDisabled ? (
-              <Badge variant="comingSoon">
+              <Badge variant="compactMuted">
                 {t('auto.components.settings.ShortcutCommandBlock.3c83cd7d1c', 'Disabled')}
               </Badge>
             ) : null}
             {terminalStatus && hasBinding ? (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Badge variant="comingSoon">
+                  <Badge variant="compactSubtle">
                     <Terminal className="size-3" />
                     {terminalStatus.label}
                   </Badge>
@@ -256,7 +263,6 @@ export function ShortcutCommandBlock({
             {!clearOnly && !hasBinding && !showAppendSlot ? (
               canEnable ? (
                 <Button
-                  ref={fallbackActionButtonRef}
                   type="button"
                   variant="ghost-muted"
                   size="xs"
@@ -273,7 +279,7 @@ export function ShortcutCommandBlock({
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
-                      ref={fallbackActionButtonRef}
+                      ref={addShortcutButtonRef}
                       type="button"
                       variant="ghost-muted"
                       size="icon-xs"
