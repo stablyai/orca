@@ -21,7 +21,7 @@ export type LazyChunkRecoveryReloadOutcome =
 export type LazyChunkRecoveryAttemptOutcome = LazyChunkRecoveryReloadOutcome | 'recovery-withdrawn'
 
 // Paired-web hosts may veto navigation without emitting the Electron signal.
-const RELOAD_SETTLE_GRACE_MS = 10_000
+export const RELOAD_SETTLE_GRACE_MS = 10_000
 
 type RefusedNavigationWait = {
   outcome: Promise<'unload-vetoed' | 'never-landed'>

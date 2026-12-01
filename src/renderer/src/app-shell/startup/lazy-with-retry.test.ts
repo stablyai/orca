@@ -1,10 +1,12 @@
 import { afterEach, expect, it, vi, type Mock } from 'vitest'
 import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import { ORCA_APP_RESTART_ABORTED_EVENT } from '../../../../shared/updater/updater-renderer-events'
+import { RELOAD_SETTLE_GRACE_MS } from './lazy-chunk-recovery-reload'
 import { LazyChunkLoadError, loadLazyWithRetry } from './lazy-with-retry'
 import type { ChunkRequest, createSharedChunkLoad } from './shared-chunk-load'
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -152,6 +154,14 @@ function flakyChunk(): { factory: Mock<() => Promise<{ default: typeof LoadedChu
   return chunk
 }
 
+// Shared loads use the default retries: attempts at 0, 250 and 750 ms.
+const DEFAULT_BACKOFF_MS = 750
+
+/** Fake only the loader's timers, so backoff and wait bounds advance without real time. */
+function useFakeLoaderClock(): void {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+}
+
 /** Ask the way the toast hosts do: hold the shared load until it settles, then release it. */
 function askLikeToastHost<T>(request: ChunkRequest<T>): Promise<{ default: T }> {
   return request.loaded.finally(request.release)
@@ -168,17 +178,21 @@ async function startFirstRecovery(
 }
 
 it('gives a shared-load failure contained during preparation its own reload once the first owner leaves', async () => {
+  useFakeLoaderClock()
   const { load, ChunkError, createSharedChunkLoad } = await freshSharedChunkLoad()
   const recoveryWindow = createRecoveryWindow()
   const firstOwner = await startFirstRecovery(load, recoveryWindow)
   const second = flakyChunk()
   const secondShown = askLikeToastHost(createSharedChunkLoad(second.factory, 'second')())
   // The second chunk spends its retries and waits on the in-flight reload, still holding its asker.
-  await vi.waitFor(() => expect(second.factory).toHaveBeenCalledTimes(3))
+  await vi.advanceTimersByTimeAsync(DEFAULT_BACKOFF_MS)
+  expect(second.factory).toHaveBeenCalledTimes(3)
 
   firstOwner.release()
   recoveryWindow.finishCheckpoint()
   await expect(firstOwner.first).rejects.toBeInstanceOf(ChunkError)
+  await vi.advanceTimersByTimeAsync(DEFAULT_BACKOFF_MS)
+  expect(second.factory).toHaveBeenCalledTimes(6)
   await vi.waitFor(() => expect(recoveryWindow.checkpointStarted).toHaveBeenCalledTimes(2))
   recoveryWindow.finishCheckpoint()
 
@@ -203,12 +217,14 @@ it('gives a plain lazy failure contained during preparation its own reload once 
 })
 
 it('loads a waiting chunk without reloading when it succeeds on its own try', async () => {
+  useFakeLoaderClock()
   const { load, ChunkError, createSharedChunkLoad } = await freshSharedChunkLoad()
   const recoveryWindow = createRecoveryWindow()
   const firstOwner = await startFirstRecovery(load, recoveryWindow)
   const second = flakyChunk()
   const secondShown = askLikeToastHost(createSharedChunkLoad(second.factory, 'second')())
-  await vi.waitFor(() => expect(second.factory).toHaveBeenCalledTimes(3))
+  await vi.advanceTimersByTimeAsync(DEFAULT_BACKOFF_MS)
+  expect(second.factory).toHaveBeenCalledTimes(3)
 
   second.available = true
   firstOwner.release()
@@ -218,15 +234,19 @@ it('loads a waiting chunk without reloading when it succeeds on its own try', as
   await expect(secondShown).resolves.toEqual({ default: LoadedChunk })
   expect(recoveryWindow.reload).not.toHaveBeenCalled()
   expect(recoveryWindow.checkpointStarted).toHaveBeenCalledTimes(1)
+  // The bound on the settled wait was cleared rather than left to fire.
+  expect(vi.getTimerCount()).toBe(0)
 })
 
 it('stays withdrawn when the waiting chunk is released too', async () => {
+  useFakeLoaderClock()
   const { load, ChunkError, createSharedChunkLoad } = await freshSharedChunkLoad()
   const recoveryWindow = createRecoveryWindow()
   const firstOwner = await startFirstRecovery(load, recoveryWindow)
   const second = flakyChunk()
   const secondRequest = createSharedChunkLoad(second.factory, 'second')()
-  await vi.waitFor(() => expect(second.factory).toHaveBeenCalledTimes(3))
+  await vi.advanceTimersByTimeAsync(DEFAULT_BACKOFF_MS)
+  expect(second.factory).toHaveBeenCalledTimes(3)
 
   // The host hides the toast before the chunk arrives, then the first owner leaves too.
   secondRequest.release()
@@ -270,4 +290,27 @@ it('gives a failure that lands while a withdrawn request is still unwinding its 
 
   await expect(second).rejects.toBeInstanceOf(ChunkError)
   expect(recoveryWindow.reload).toHaveBeenCalledTimes(1)
+})
+
+it('releases a waiting failure into contained handling when the first attempt never settles', async () => {
+  useFakeLoaderClock()
+  const { load, ChunkError } = await freshLoader()
+  const recoveryWindow = createRecoveryWindow()
+  // The first attempt stalls in preparation, as behind an editor backup that never settles.
+  const firstOwner = await startFirstRecovery(load, recoveryWindow)
+  const contained = vi.fn()
+  const second = load(chunkFailure, { retries: 0 })
+  second.catch(contained)
+
+  await vi.advanceTimersByTimeAsync(RELOAD_SETTLE_GRACE_MS - 1)
+  expect(contained).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  await expect(second).rejects.toBeInstanceOf(ChunkError)
+  expect(recoveryWindow.reload).not.toHaveBeenCalled()
+
+  // A late completion navigates only for the first attempt's own requester, and it has left.
+  firstOwner.release()
+  recoveryWindow.finishCheckpoint()
+  await expect(firstOwner.first).rejects.toBeInstanceOf(ChunkError)
+  expect(recoveryWindow.reload).not.toHaveBeenCalled()
 })
