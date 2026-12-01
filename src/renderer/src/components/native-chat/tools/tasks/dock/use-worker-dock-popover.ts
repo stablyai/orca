@@ -51,6 +51,7 @@ type WorkerDockOpener = 'hover' | 'press' | 'key'
  *  a key's stays while focus is in the dock. */
 export function useWorkerDockHoverIntent({
   root,
+  shown,
   expanded,
   onOpen,
   onClose,
@@ -58,6 +59,8 @@ export function useWorkerDockHoverIntent({
   onLeave
 }: {
   root: RefObject<HTMLElement | null>
+  /** The pill is drawn: hidden under the pointer, it never reports the pointer leaving. */
+  shown: boolean
   expanded: boolean
   onOpen: () => void
   onClose: () => void
@@ -137,6 +140,11 @@ export function useWorkerDockHoverIntent({
     document.addEventListener('keydown', key, true)
     return () => document.removeEventListener('keydown', key, true)
   }, [expanded, escape, root])
+  useEffect(() => {
+    if (!shown) {
+      pointerInside.current = false
+    }
+  }, [shown])
   useEffect(() => cancel, [])
   const pointer = (event: PointerEvent) =>
     event.pointerType === 'mouse' || event.pointerType === 'pen'
