@@ -571,6 +571,57 @@ describe('fork parents (backfill and per-workspace callers)', () => {
     expect(kept.attachedChild).toBe(1)
   })
 
+  it('rescans stale v2 caches so attached children still protect their parents on upgrade', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-v2-cache-'))
+    const userData = join(root, 'user-data')
+    vi.stubEnv('ORCA_USER_DATA_PATH', userData)
+    const home = join(root, 'codex')
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+    mkdirSync(userData, { recursive: true })
+
+    const parent = write(
+      join(home, ...DATED, NAMED(701)),
+      rollout('/gone', [], { historyMode: 'paginated', large: false })
+    )
+    // Attached child with no history_base — only attached_thread + forked_from_id protects parent.
+    write(
+      join(home, ...DATED, NAMED(702)),
+      `${JSON.stringify({
+        type: 'session_meta',
+        payload: {
+          session_id: 'a',
+          id: uuid(702),
+          timestamp: WRITTEN.toISOString(),
+          cwd: '/live',
+          originator: 'codex_cli_rs',
+          cli_version: '0.172.0',
+          history_mode: 'paginated',
+          attached_thread: true,
+          forked_from_id: uuid(701)
+        }
+      })}\n`
+    )
+    // Pre-seed legacy v2 cache lacking attachedTo.
+    writeFileSync(
+      join(userData, 'codex-rollout-history-bases.json'),
+      JSON.stringify({ version: 2, bases: [[uuid(702), null]] })
+    )
+
+    const kept = createCodexRolloutDeleteKeptCounts()
+    const result = await deleteCodexRolloutsPermanently(
+      [{ agent: 'codex', filePath: parent }],
+      async () => true,
+      async () => ({ homes: [home], protectedRoots: [] }),
+      undefined,
+      async () => true,
+      { referenceScope: 'backfill', kept }
+    )
+
+    expect(result.deleted).toBe(0)
+    expect(exists(parent)).toBe(true)
+    expect(kept.attachedChild).toBe(1)
+  })
+
   it('per-workspace delete protects kept same-workspace children, deletes local chains, and skips global walks for legacy rollouts', async () => {
     root = mkdtempSync(join(tmpdir(), 'orca-codex-ws-delete-'))
     vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))

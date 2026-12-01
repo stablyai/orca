@@ -1,7 +1,8 @@
-import { lstat, realpath } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { lstat, readlink, realpath } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   sweepCodexThreadLockFolder,
   WRITER_LOCKS,
@@ -72,6 +73,18 @@ export function createCodexWriterLockSession(
     }
     let realLocksDir: string
     try {
+      if (entry.isSymbolicLink() && process.platform === 'win32') {
+        const rawTarget = await readlink(locksDir)
+        const plain = rawTarget
+          .replace(/\//g, '\\')
+          .replace(/^\\\\[?.]\\UNC\\/i, '\\\\')
+          .replace(/^\\\\[?.]\\/, '')
+        if (parseWslUncPath(resolve(dirname(locksDir), plain)) !== null) {
+          const result = { state: 'unknown' as const, locksDir }
+          homeDirKeys.set(homeKey, result)
+          return result
+        }
+      }
       realLocksDir = entry.isSymbolicLink() ? await realpath(locksDir) : locksDir
     } catch {
       const result = { state: 'unknown' as const, locksDir }

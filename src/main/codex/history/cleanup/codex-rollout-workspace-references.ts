@@ -168,7 +168,11 @@ export async function resolveCodexSweepReferences(args: {
       ownedReferences: null
     }
   }
-  if (await allTargetsAreExplicitlyLegacy(args.targets, args.historyModes, args.signal)) {
+  // When a shared worker client owns the backfill scan, keep all header reads off Electron main.
+  if (
+    !args.sweepReferences &&
+    (await allTargetsAreExplicitlyLegacy(args.targets, args.historyModes, args.signal))
+  ) {
     return { references: null, ownedReferences: null }
   }
   const ownedReferences = args.sweepReferences ? null : args.createBackfillReferences()

@@ -51,6 +51,7 @@ export function createCodexRolloutHistoryReferencesClient(
   let nextId = 0
   let worker: Worker | null = null
   let failure: Error | null = null
+  const scannedHomes = new Map<string, boolean>()
 
   const fail = (error: Error): void => {
     failure ??= error
@@ -105,7 +106,16 @@ export function createCodexRolloutHistoryReferencesClient(
   }
 
   return {
-    scan: async (homes) => (await call({ op: 'scan', homes })) === true,
+    scan: async (homes) => {
+      const key = homes.join('\0')
+      const cached = scannedHomes.get(key)
+      if (cached !== undefined) {
+        return cached
+      }
+      const complete = (await call({ op: 'scan', homes })) === true
+      scannedHomes.set(key, complete)
+      return complete
+    },
     isReferenced: async (rolloutId) => (await call({ op: 'isReferenced', rolloutId })) !== false,
     hasAttachedChild: async (threadId) =>
       (await call({ op: 'hasAttachedChild', threadId })) !== false,

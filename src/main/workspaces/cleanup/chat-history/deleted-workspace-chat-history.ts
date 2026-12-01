@@ -176,7 +176,11 @@ export async function sweepDeletedWorkspaceChatHistory(
               }
               return false
             }
-            return stillGone()
+            if (!(await stillGone())) {
+              groupKept.stillAllowedFalse += 1
+              return false
+            }
+            return true
           }
           return (
             (await isChatStillIdleInGoneFolder(target.filePath, key, Date.now())) && stillGone()

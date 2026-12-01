@@ -93,13 +93,35 @@ async function readOnce(path: string): Promise<RolloutHeader> {
     const handle = await open(path, 'r')
     const head = Buffer.allocUnsafe(HEAD_BYTES)
     const { bytesRead } = await handle.read(head, 0, HEAD_BYTES, 0).finally(() => handle.close())
-    const lines = head.subarray(0, bytesRead).toString('utf8').split('\n')
-    for (const line of lines.slice(0, -1)) {
-      const trimmed = line.trim()
-      const settled = trimmed ? settleLine(trimmed) : undefined
-      if (settled) {
-        return { settled: true, ...settled }
+    const text = head.subarray(0, bytesRead).toString('utf8')
+    const lines = text.split('\n')
+    const readWholeFile = bytesRead < HEAD_BYTES
+    const checkCount = readWholeFile ? lines.length : lines.length - 1
+    let completeLines = false
+    let trailingComplete = true
+    let fallbackMode: RolloutHistoryMode = null
+    for (let i = 0; i < checkCount; i++) {
+      const terminated = i < lines.length - 1
+      const trimmed = lines[i].trim()
+      if (trimmed) {
+        const settled = settleLine(trimmed)
+        if (settled) {
+          return { settled: true, ...settled }
+        }
+        if (readWholeFile && fallbackMode === null) {
+          const record = parseJsonObject(trimmed)
+          if (record?.type === 'session_meta') {
+            fallbackMode = parseHistoryMode(asRecord(record.payload)?.history_mode)
+          }
+        }
       }
+      completeLines ||= terminated
+      trailingComplete = terminated || !trimmed
+    }
+    if (readWholeFile) {
+      return completeLines && trailingComplete
+        ? { settled: true, base: null, attachedTo: null, historyMode: fallbackMode }
+        : { settled: false }
     }
   }
   return streamRolloutHeader(path)

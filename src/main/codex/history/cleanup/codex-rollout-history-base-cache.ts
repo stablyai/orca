@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 
 const CACHE_CHECKPOINT_MS = 30_000
+const CACHE_SCHEMA_VERSION = 3
 
 export type CachedRolloutLinks = {
   base: string | null
@@ -40,12 +41,13 @@ export async function loadCodexRolloutHistoryBaseCache(
 ): Promise<CodexRolloutHistoryBaseCache> {
   const entries = new Map<string, CachedRolloutLinks>()
   try {
-    const stored = asRecord(JSON.parse(await readFile(cachePath, 'utf-8')))?.bases
-    if (Array.isArray(stored)) {
-      for (const raw of stored) {
-        const parsed = parseCachedEntry(raw)
-        if (parsed) {
-          entries.set(parsed[0], parsed[1])
+    const parsed = asRecord(JSON.parse(await readFile(cachePath, 'utf-8')))
+    // Ignore older cache schemas (e.g. v2 without `attachedTo`) so one rescan populates all links.
+    if (parsed?.version === CACHE_SCHEMA_VERSION && Array.isArray(parsed.bases)) {
+      for (const raw of parsed.bases) {
+        const entry = parseCachedEntry(raw)
+        if (entry) {
+          entries.set(entry[0], entry[1])
         }
       }
     }
@@ -67,7 +69,11 @@ export async function loadCodexRolloutHistoryBaseCache(
       const serialized = [...entries.entries()].map(([id, { base, attachedTo }]) =>
         attachedTo === null ? [id, base] : [id, base, attachedTo]
       )
-      await writeFile(tmpPath, JSON.stringify({ version: 2, bases: serialized }), 'utf-8')
+      await writeFile(
+        tmpPath,
+        JSON.stringify({ version: CACHE_SCHEMA_VERSION, bases: serialized }),
+        'utf-8'
+      )
       await rename(tmpPath, cachePath)
     } catch (error) {
       dirty = true

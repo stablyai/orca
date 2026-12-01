@@ -37,7 +37,11 @@ export function createCodexRolloutHistoryReferences(
   const seen = new Set<string>()
   // Maps each real root path to whether its single DFS completed cleanly (no unreadable dirs).
   const scannedRoots = new Map<string, boolean>()
-  const failedRoots = new Set<string>()
+  // Caches raw `<home>/<subdir>` -> resolved real path, absent, or failed to avoid per-target realpath.
+  const resolvedRoots = new Map<
+    string,
+    { kind: 'path'; path: string } | { kind: 'absent' } | { kind: 'failed' }
+  >()
   const forks = createCodexRolloutForkLinks()
 
   const walkRoot = async (rootPath: string): Promise<boolean> => {
@@ -113,27 +117,29 @@ export function createCodexRolloutHistoryReferences(
           for (const home of homes) {
             signal?.throwIfAborted()
             const rawRoot = join(home, subdir)
-            if (failedRoots.has(rawRoot)) {
+            let resolved = resolvedRoots.get(rawRoot)
+            if (resolved === undefined) {
+              try {
+                resolved = { kind: 'path', path: await realpath(rawRoot) }
+              } catch (error) {
+                resolved = isDefinitiveAbsence(error) ? { kind: 'absent' } : { kind: 'failed' }
+              }
+              resolvedRoots.set(rawRoot, resolved)
+            }
+            if (resolved.kind === 'absent') {
+              continue
+            }
+            if (resolved.kind === 'failed') {
               complete = false
               continue
             }
-            let realRoot: string
-            try {
-              realRoot = await realpath(rawRoot)
-            } catch (error) {
-              if (!isDefinitiveAbsence(error)) {
-                failedRoots.add(rawRoot)
-                complete = false
-              }
+            if (seenRootsInCall.has(resolved.path)) {
               continue
             }
-            if (seenRootsInCall.has(realRoot)) {
-              continue
-            }
-            seenRootsInCall.add(realRoot)
-            const prior = scannedRoots.get(realRoot)
+            seenRootsInCall.add(resolved.path)
+            const prior = scannedRoots.get(resolved.path)
             if (prior === undefined) {
-              toWalk.push(realRoot)
+              toWalk.push(resolved.path)
             } else if (!prior) {
               complete = false
             }
@@ -146,7 +152,7 @@ export function createCodexRolloutHistoryReferences(
             complete = false
           }
         }
-        if (complete && !pruned) {
+        if (complete && !pruned && seenRootsInCall.size > 0) {
           pruned = true
           cache.prune(seen)
         }
