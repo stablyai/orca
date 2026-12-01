@@ -8856,7 +8856,8 @@
           "architectureMismatchCause": "Git doesn't match this host's CPU.",
           "details": "Details",
           "retryButton": "Retry",
-          "copyDetails": "Copy details"
+          "copyDetails": "Copy details",
+          "copied": "Copied"
         },
         "LocalGitToolchainScanBanner": {
           "xcodeLicenseTitle": "Accept the Xcode license to use Git",
