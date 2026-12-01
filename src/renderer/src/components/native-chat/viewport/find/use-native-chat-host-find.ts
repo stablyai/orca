@@ -68,6 +68,7 @@ export function useNativeChatHostFind({
   const [result, setResult] = useState<(NativeChatFindResult & { query: string }) | null>(null)
   const [hostActive, setHostActive] = useState<{ query: string; place: number } | null>(null)
   const [range, setRange] = useState<Range2 | undefined>()
+  const [drawnMatches, setDrawnMatches] = useState<readonly Range[]>([])
   const landingRef = useRef<Landing | null>(null)
   const stepRef = useRef<AbortController | null>(null)
   const resultQueryRef = useRef<string | null>(null)
@@ -116,17 +117,18 @@ export function useNativeChatHostFind({
     setRange((current) =>
       current?.from === next?.from && current?.to === next?.to ? current : next
     )
+    setDrawnMatches(matches)
     settleLanding(matches)
   }
   const drawn = useNativeChatFindMatches({ ...drawnArgs, onSearched })
   // Async answers land through the latest render's view of the transcript.
   const landRef = useRef((_hit: NativeChatFindHit) => {})
-  const drawnMatchesRef = useRef(drawn.matches)
+  const drawnMatchesRef = useRef(drawnMatches)
   useLayoutEffect(() => {
-    drawnMatchesRef.current = drawn.matches
+    drawnMatchesRef.current = drawnMatches
     landRef.current = (hit) => {
       landingRef.current = { ...hit, query, step: 'start' }
-      settleLanding(drawn.matches)
+      settleLanding(drawnMatches)
     }
   })
 
@@ -170,8 +172,8 @@ export function useNativeChatHostFind({
 
   const merge = useMemo(
     () =>
-      active && result?.query === query ? mergeNativeChatFindMatches(drawn.matches, result) : null,
-    [active, drawn.matches, query, result]
+      active && result?.query === query ? mergeNativeChatFindMatches(drawnMatches, result) : null,
+    [active, drawnMatches, query, result]
   )
   const pendingPlace = hostActive?.query === query ? hostActive.place : -1
   const drawnPlace =

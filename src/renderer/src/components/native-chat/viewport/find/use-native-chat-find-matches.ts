@@ -116,8 +116,6 @@ export type NativeChatFindMatches = {
   step: (direction: 1 | -1) => void
   /** Makes this drawn match the active one and brings it into view. */
   select: (index: number) => void
-  /** The drawn matches of the latest search, in document order; a new array each search. */
-  matches: readonly Range[]
 }
 
 export function useNativeChatFindMatches({
@@ -142,7 +140,6 @@ export function useNativeChatFindMatches({
   const [instance] = useState<DomTextSearchInstance>(() => ({}))
   const [matchCount, setMatchCount] = useState(0)
   const [activeIndex, setActiveIndex] = useState(-1)
-  const [matchList, setMatchList] = useState<readonly Range[]>([])
   const matchesRef = useRef<readonly Range[]>([])
   const activeIndexRef = useRef(-1)
   const anchorRef = useRef<MatchAnchor | null>(null)
@@ -184,7 +181,6 @@ export function useNativeChatFindMatches({
     )
     chatFindHighlights.setMatches(instance, matches)
     setMatchCount(matches.length)
-    setMatchList(matches)
     const kept = keptRef.current
     resumingRef.current = resumingRef.current && !newQuery && kept?.query === query
     const keptIndex = resumingRef.current && kept ? keptMatchIndex(matches, kept) : -1
@@ -329,5 +325,5 @@ export function useNativeChatFindMatches({
     },
     [activate, revealMatch]
   )
-  return { matchCount, activeIndex, step, select, matches: matchList }
+  return { matchCount, activeIndex, step, select }
 }
