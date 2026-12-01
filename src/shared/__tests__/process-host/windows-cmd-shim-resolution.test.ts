@@ -247,12 +247,19 @@ describeOnWindows('resolveWindowsCmdShim', () => {
     const oversized = write('async-oversized.cmd', `${'a'.repeat(70 * 1024)}\r\n`)
     const pnpmEnv = { ...env, NODE_PATH: 'C:\\existing' }
 
-    expect(await resolveWindowsCmdShimAsync(direct, env)).toEqual(
-      resolveWindowsCmdShim(direct, env)
-    )
-    expect(await resolveWindowsCmdShimAsync(pnpm, pnpmEnv)).toEqual(
-      resolveWindowsCmdShim(pnpm, pnpmEnv)
-    )
+    const asyncDirect = await resolveWindowsCmdShimAsync(direct, env)
+    expect(asyncDirect).toEqual({
+      program: join(dir, 'real.exe'),
+      prefixArgs: []
+    })
+    expect(asyncDirect).toEqual(resolveWindowsCmdShim(direct, env))
+
+    const asyncPnpm = await resolveWindowsCmdShimAsync(pnpm, pnpmEnv)
+    expect(asyncPnpm).not.toBeNull()
+    expect(asyncPnpm?.program).toBeTruthy()
+    expect(asyncPnpm?.prefixArgs).toEqual([join(dir, 'cli.js')])
+    expect(asyncPnpm?.env?.NODE_PATH).toBe('C:\\store\\b;C:\\existing')
+    expect(asyncPnpm).toEqual(resolveWindowsCmdShim(pnpm, pnpmEnv))
     expect(await resolveWindowsCmdShimAsync(unrecognized, env)).toBeNull()
     expect(await resolveWindowsCmdShimAsync(oversized, env)).toBeNull()
     expect(
