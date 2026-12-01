@@ -17113,7 +17113,9 @@
                 "e7a0d1897e": "홈",
                 "6bd8dff42a": "회전",
                 "81b3571a07": "연결",
-                "868c0f2938": "작업 중…"
+                "868c0f2938": "작업 중…",
+                "statusConnected": "연결됨",
+                "statusNotConnected": "연결되지 않음"
               }
             },
             "screen": {
