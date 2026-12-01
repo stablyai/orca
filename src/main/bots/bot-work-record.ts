@@ -14,7 +14,12 @@ import {
   type BotWorkCloseEntry,
   type BotWorkReadMode
 } from './bot-work-row-read'
-import type { BotTurnAddress, BotWorkCheck, BotWorkRecordDeps } from './bot-work-types'
+import type {
+  BotTurnAddress,
+  BotWorkCheck,
+  BotWorkRecordDeps,
+  BotWorkWorker
+} from './bot-work-types'
 
 export type {
   BotTurnAddress,
@@ -26,6 +31,20 @@ export type {
 
 // A stalled host never holds a message back: past this, the turn goes without a note.
 export const BOT_WORK_NOTE_TIMEOUT_MS = 1_500
+
+/** Where a paired server's worker runs when its name can't be read now. */
+const PAIRED_SERVER_NAME_UNAVAILABLE = 'a paired server (name unavailable)'
+
+/** A paired server's name comes only from its worker's read: a blank name or one that is just
+ *  its environment id (an unresolved server's fallback) reads as unavailable; local is null. */
+function serverName(row: BotWorkRow, worker: BotWorkWorker | null): string | null {
+  if (row.host === 'local') {
+    return null
+  }
+  const name = worker?.hostName ? cleanBotWorkText(worker.hostName) : ''
+  const ids = [row.host, worker?.host].map((id) => (id ? cleanBotWorkText(id) : ''))
+  return name && !ids.includes(name) ? name : PAIRED_SERVER_NAME_UNAVAILABLE
+}
 
 export class BotWorkRecord {
   // Each session's current turn, as its handover named it; cleared when the turn ends.
@@ -179,6 +198,7 @@ export class BotWorkRecord {
           ? null
           : this.deps.conversationTitle(row.address)
       const title = linked ? cleanBotWorkText(linked) : null
+      const server = serverName(row, worker)
       items.push({
         id: row.rowId,
         title: cleanBotWorkText(worker?.title ?? `dispatch:${row.dispatchId}`),
@@ -193,7 +213,7 @@ export class BotWorkRecord {
           : {}),
         dispatchId: worker?.dispatchId ?? row.dispatchId,
         workspace: found ? cleanBotWorkText(found.name) : null,
-        server: worker?.hostName ? cleanBotWorkText(worker.hostName) : null,
+        server,
         pr: found ? ownPullRequest(found) : null,
         startedAt: worker?.startedAt ?? null,
         source: {

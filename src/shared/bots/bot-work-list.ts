@@ -62,7 +62,7 @@ function age(startedAt: number, now: number): string {
 
 export function formatBotWorkerSummary(item: BotWorkerSummary, now: number): string {
   const who = `${item.title}${item.agent ? ` (${item.agent})` : ''}`
-  const where = [item.workspace, item.server].filter(Boolean).join(' on ')
+  const where = [item.workspace, item.server ? `on ${item.server}` : null].filter(Boolean).join(' ')
   const titled = item.source.title ? ` "${item.source.title}"` : ''
   const from =
     item.source.source === 'app'
