@@ -29,8 +29,12 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
     store.put({
       id: 'group-1',
       name: 'Test Group',
+      hostId: 'local',
+      revision: 1,
+      folder: 'test-group',
       folderWorkspaceId: 'folder-1',
       members: [{ botId: 'bot-1', sessionId: 'sess-1' }],
+      replyMode: { kind: 'all' },
       createdAt: 1_700_000_000_000
     })
     expect(db.botGroupExists('group-1')).toBe(true)
@@ -48,6 +52,7 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
           botName: 'Bot 1',
           avatar: null,
           agent: 'codex',
+          sessionId: 'sess-1',
           operationId: 'op-1'
         }
       ]
@@ -155,7 +160,7 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
     const dispatch = db.createDispatchContext({
       taskId: task.id,
       assigneeHandle: 'worker-1',
-      creator: { kind: 'session', sessionId: 'orca_session_id:sess-creator' },
+      creator: { kind: 'session', orcaSessionId: 'orca_session_id:sess-creator' },
       maxDepth: 2
     })
     db.flushChangeEvents()
@@ -249,6 +254,14 @@ describe('OrchestrationDb PR 1 boundary seams', () => {
       getDb: () => db,
       getLeaves: () => [],
       getPtys: () => [],
+      paneOf: () => ({ tabId: null, paneKey: null, recordedAtGraphSequence: 0 }),
+      makePaneKey: (leaf) => `${leaf.tabId}:${leaf.leafId}`,
+      getWorktreeId: () => null,
+      getHandleForPaneKey: () => null,
+      getPaneKey: () => null,
+      getDispatchAuthority: () => null,
+      getAgentStatusSnapshot: () => [],
+      getAgentStatusForPaneKey: () => [],
       getSessionRecords: () => null,
       readLeafHandle: () => null,
       readPtyHandles: () => () => null,

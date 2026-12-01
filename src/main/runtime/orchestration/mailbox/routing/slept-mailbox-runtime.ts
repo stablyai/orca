@@ -245,6 +245,10 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
     panes: new Set<string>()
   }
 
+  private sleepingMailPanes(): Set<string> {
+    return new Set([...this.sleepingRecords.keys(), ...this.mailWakeAttempts.panes()])
+  }
+
   protected owesAnySleepingMail(): boolean {
     return (
       this.sleepingRecords.size > 0 ||
@@ -291,9 +295,8 @@ export abstract class RuntimeSleptMailboxWakes extends RuntimeMailWakeAdmission 
         }
         const [wake, direct] = [this.sleptMailboxWake, this.sleptPaneInboxes]
         wake.inPass(() => {
-          const allPanes = new Set([...this.sleepingRecords.keys(), ...this.mailWakeAttempts.panes()])
           const affected = full
-            ? inboxes.reconcileSleepingMail(wake, allPanes, direct, mailboxes)
+            ? inboxes.reconcileSleepingMail(wake, this.sleepingMailPanes(), direct, mailboxes)
             : inboxes.refreshSleepingMailScope(wake, mailboxes, panes, direct)
           for (const pane of affected) {
             const attempt = this.mailWakeAttempts.get(pane)

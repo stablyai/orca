@@ -23,9 +23,7 @@ function messageRowFromDb(
     ...message,
     sequence: Number(row.sequence),
     turns: message.turns.map(({ workerDispatchIds: _stored, ...turn }) => {
-      const dispatchIds = workers
-        .all(turn.operationId)
-        .map((worker) => String(worker.dispatch_id))
+      const dispatchIds = workers.all(turn.operationId).map((worker) => String(worker.dispatch_id))
       return dispatchIds.length > 0 ? { ...turn, workerDispatchIds: dispatchIds } : turn
     })
   }
