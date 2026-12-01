@@ -270,11 +270,6 @@ function SavedAccountListBody<T extends { id: string }>({
           )}
         </AccountListScroller>
       )}
-      {canReorder ? (
-        <p className="text-xs text-muted-foreground">
-          {t('accounts.order.hint', 'Drag or use the row menu to change the saved account order.')}
-        </p>
-      ) : null}
     </div>
   )
 }

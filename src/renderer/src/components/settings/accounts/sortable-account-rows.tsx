@@ -9,6 +9,7 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { GripVertical } from 'lucide-react'
 import type { Translate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { Button } from '../../ui/button'
 import {
   DropdownMenu,
@@ -93,42 +94,51 @@ function SortableAccountRow({
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={isDragging ? 'relative z-10 opacity-80' : undefined}
+      className={cn('group/account-row', isDragging && 'relative z-10 opacity-80')}
     >
       {render(
-        <DropdownMenu open={menuOpen} onOpenChange={(open) => setMenuOpen(open && !saving)}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              ref={setActivatorNodeRef}
-              type="button"
-              variant="ghost-inset"
-              size="icon-xs"
-              className="relative z-10 shrink-0 touch-none cursor-grab active:cursor-grabbing aria-disabled:cursor-default"
-              aria-disabled={saving || undefined}
-              aria-label={t('accounts.order.handle', 'Reorder {{account}}', { account: label })}
-              onPointerDown={(event) => {
-                listeners?.onPointerDown?.(event)
-                // Radix usually opens on pointer down, which would interrupt the drag.
-                event.preventDefault()
-              }}
-              onClick={() => {
-                if (!saving) {
-                  setMenuOpen(true)
-                }
-              }}
-            >
-              <GripVertical className="size-3.5" aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            <DropdownMenuItem disabled={!moveUp || saving} onSelect={moveUp}>
-              {t('accounts.order.moveUp', 'Move up')}
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={!moveDown || saving} onSelect={moveDown}>
-              {t('accounts.order.moveDown', 'Move down')}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <span
+          className={cn(
+            'relative z-10 flex shrink-0 self-center',
+            !isDragging &&
+              !menuOpen &&
+              'can-hover:pointer-fine:opacity-0 group-hover/account-row:opacity-100 group-has-[:focus-visible]/account-row:opacity-100'
+          )}
+        >
+          <DropdownMenu open={menuOpen} onOpenChange={(open) => setMenuOpen(open && !saving)}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                ref={setActivatorNodeRef}
+                type="button"
+                variant="ghost-inset"
+                size="icon-xs"
+                className="touch-none cursor-grab active:cursor-grabbing aria-disabled:cursor-default can-hover:pointer-fine:w-5"
+                aria-disabled={saving || undefined}
+                aria-label={t('accounts.order.handle', 'Reorder {{account}}', { account: label })}
+                onPointerDown={(event) => {
+                  listeners?.onPointerDown?.(event)
+                  // Radix usually opens on pointer down, which would interrupt the drag.
+                  event.preventDefault()
+                }}
+                onClick={() => {
+                  if (!saving) {
+                    setMenuOpen(true)
+                  }
+                }}
+              >
+                <GripVertical className="size-3.5" aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem disabled={!moveUp || saving} onSelect={moveUp}>
+                {t('accounts.order.moveUp', 'Move up')}
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!moveDown || saving} onSelect={moveDown}>
+                {t('accounts.order.moveDown', 'Move down')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </span>
       )}
     </div>
   )

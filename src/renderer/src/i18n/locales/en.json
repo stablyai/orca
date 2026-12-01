@@ -26143,7 +26143,6 @@
     "lastSignedInTooltip": "Last signed in: {{value0}}",
     "order": {
       "handle": "Reorder {{account}}",
-      "hint": "Drag or use the row menu to change the saved account order.",
       "loadFailed": "Could not load account order",
       "moveDown": "Move down",
       "moveUp": "Move up",
