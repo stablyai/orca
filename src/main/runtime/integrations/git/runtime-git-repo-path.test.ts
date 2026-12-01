@@ -1,25 +1,74 @@
-import { describe, expect, it } from 'vitest'
+import { mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import { gitRepoRootFor } from './runtime-git-repo-path'
 
+// Containment runs on real paths, so every case needs a real directory to resolve.
+
+const roots: string[] = []
+
+async function makeRoot(): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), 'orca-repo-path-'))
+  roots.push(root)
+  return root
+}
+
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
+})
+
 describe('gitRepoRootFor', () => {
-  it('TC-009-1 正常：相对路径拼到工作区根下', () => {
-    expect(gitRepoRootFor('/work/app', 'packages/cli')).toBe('/work/app/packages/cli')
+  it('TC-009-1 正常：相对路径拼到工作区根下', async () => {
+    const root = await makeRoot()
+    const nested = join(root, 'packages', 'cli')
+    await mkdir(nested, { recursive: true })
+
+    await expect(gitRepoRootFor(root, 'packages/cli')).resolves.toBe(await realpath(nested))
   })
 
-  it('TC-009-2 边界：缺省与空串都读工作区自身；根尾斜杠被归一', () => {
-    expect(gitRepoRootFor('/work/app', undefined)).toBe('/work/app')
-    expect(gitRepoRootFor('/work/app', '')).toBe('/work/app')
-    expect(gitRepoRootFor('/work/app/', 'sub')).toBe('/work/app/sub')
+  it('TC-009-2 边界：缺省与空串都读工作区自身；根尾斜杠被归一', async () => {
+    const root = await makeRoot()
+    const sub = join(root, 'sub')
+    await mkdir(sub)
+
+    await expect(gitRepoRootFor(root, undefined)).resolves.toBe(root)
+    await expect(gitRepoRootFor(root, '')).resolves.toBe(root)
+    await expect(gitRepoRootFor(`${root}/`, 'sub')).resolves.toBe(await realpath(sub))
   })
 
-  it('TC-009-3 异常：绝对路径、上跳与反斜杠一律拒绝', () => {
-    expect(() => gitRepoRootFor('/work/app', '/etc')).toThrow('invalid_repo_path')
-    expect(() => gitRepoRootFor('/work/app', '../other')).toThrow('invalid_repo_path')
-    expect(() => gitRepoRootFor('/work/app', 'a/../../b')).toThrow('invalid_repo_path')
-    expect(() => gitRepoRootFor('/work/app', 'a\\b')).toThrow('invalid_repo_path')
+  it('TC-009-3 异常：绝对路径、上跳与反斜杠一律拒绝', async () => {
+    const root = await makeRoot()
+    await expect(gitRepoRootFor(root, '/etc')).rejects.toThrow('invalid_repo_path')
+    await expect(gitRepoRootFor(root, '../other')).rejects.toThrow('invalid_repo_path')
+    await expect(gitRepoRootFor(root, 'a/../../b')).rejects.toThrow('invalid_repo_path')
+    await expect(gitRepoRootFor(root, 'a\\b')).rejects.toThrow('invalid_repo_path')
   })
 
-  it('TC-009-4 异常：同前缀的兄弟目录不算在区内', () => {
-    expect(() => gitRepoRootFor('/work/app', '../app-2')).toThrow('invalid_repo_path')
+  it('TC-009-4 异常：同前缀的兄弟目录不算在区内', async () => {
+    const root = await makeRoot()
+    await expect(gitRepoRootFor(root, '../app-2')).rejects.toThrow('invalid_repo_path')
+  })
+
+  it('TC-009-5 异常：区内符号链接指向区外时拒绝（真实落点判定）', async () => {
+    const root = await makeRoot()
+    const outside = await makeRoot()
+    await symlink(outside, join(root, 'vendor-link'))
+
+    await expect(gitRepoRootFor(root, 'vendor-link')).rejects.toThrow('invalid_repo_path')
+  })
+
+  it('TC-009-6 正常：区内符号链接指向区内时通过，并返回真实目录', async () => {
+    const root = await makeRoot()
+    const target = join(root, 'packages', 'app')
+    await mkdir(target, { recursive: true })
+    await symlink(target, join(root, 'app-link'))
+
+    await expect(gitRepoRootFor(root, 'app-link')).resolves.toBe(await realpath(target))
+  })
+
+  it('TC-009-7 异常：不存在的仓库路径拒绝，不静默放行', async () => {
+    const root = await makeRoot()
+    await expect(gitRepoRootFor(root, 'missing')).rejects.toThrow('invalid_repo_path')
   })
 })

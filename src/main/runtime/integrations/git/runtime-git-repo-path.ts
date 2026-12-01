@@ -1,3 +1,4 @@
+import { realpath } from 'node:fs/promises'
 import { isAbsolute, join, normalize, sep } from 'node:path'
 
 /**
@@ -8,27 +9,43 @@ import { isAbsolute, join, normalize, sep } from 'node:path'
  * selector never names, and a plugin asks for one by a root-relative path (`repoPath`). Joining it
  * here keeps the containment rule in one place instead of at each command.
  *
+ * Containment is checked twice, on both sides resolved: a symlink inside the workspace can point
+ * outside it, and Git would then read the target's repository — file contents included. The
+ * resolution is asynchronous because this runs on the Electron main thread.
+ *
  * @param worktreePath the resolved worktree root
  * @param repoPath root-relative repository path; absent or empty reads the worktree itself
- * @throws when the path is absolute, climbs out of the worktree, or is otherwise unusable
+ * @throws when the path is absolute, climbs out of the worktree, is missing, or escapes it through a symlink
  */
-export function gitRepoRootFor(worktreePath: string, repoPath: string | undefined): string {
+export async function gitRepoRootFor(
+  worktreePath: string,
+  repoPath: string | undefined
+): Promise<string> {
   if (repoPath === undefined || repoPath === '') {
     return worktreePath
   }
   if (isAbsolute(repoPath) || repoPath.includes('\\')) {
     throw new Error('invalid_repo_path')
   }
-  const root = normalize(worktreePath).replace(new RegExp(`${escapeRegExp(sep)}+$`), '')
+  const root = await canonicalWorktreePath(worktreePath)
   const joined = normalize(join(root, repoPath))
   // Containment, not prefix equality: `/work/app-2` must not pass for `/work/app`.
   if (joined !== root && !joined.startsWith(`${root}${sep}`)) {
     throw new Error('invalid_repo_path')
   }
-  return joined
+  const real = await canonicalWorktreePath(joined)
+  // A symlink whose target is outside the workspace passes the text check above but not this one.
+  if (real !== root && !real.startsWith(`${root}${sep}`)) {
+    throw new Error('invalid_repo_path')
+  }
+  return real
 }
 
-/** Escape a literal for a regular-expression source string. */
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** A path Git may run in, as the filesystem resolves it; a missing one is an invalid repository. */
+async function canonicalWorktreePath(path: string): Promise<string> {
+  try {
+    return await realpath(path)
+  } catch {
+    throw new Error('invalid_repo_path')
+  }
 }

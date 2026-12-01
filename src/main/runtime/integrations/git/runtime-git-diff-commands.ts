@@ -35,7 +35,7 @@ export class RuntimeGitDiffCommands {
     const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath) : undefined
     return assertGitDiffWithinTransportBudget(
       await requireRuntimeGitProvider(target).getDiff(
-        gitRepoRootFor(target.worktree.path, repoPath),
+        await gitRepoRootFor(target.worktree.path, repoPath),
         relativePath,
         staged,
         compareAgainstHead,
@@ -63,7 +63,7 @@ export class RuntimeGitDiffCommands {
   ): Promise<GitCommitCompareResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     return requireRuntimeGitProvider(target).getCommitCompare(
-      gitRepoRootFor(target.worktree.path, repoPath),
+      await gitRepoRootFor(target.worktree.path, repoPath),
       commitId
     )
   }
@@ -107,12 +107,15 @@ export class RuntimeGitDiffCommands {
     const relativePath = normalizeRuntimeRelativePath(args.filePath)
     const oldRelativePath = args.oldPath ? normalizeRuntimeRelativePath(args.oldPath) : undefined
     return assertGitDiffWithinTransportBudget(
-      await requireRuntimeGitProvider(target).getCommitDiff(gitRepoRootFor(target.worktree.path, repoPath), {
-        commitOid: args.commitOid,
-        parentOid: args.parentOid,
-        filePath: relativePath,
-        oldPath: oldRelativePath
-      }),
+      await requireRuntimeGitProvider(target).getCommitDiff(
+        await gitRepoRootFor(target.worktree.path, repoPath),
+        {
+          commitOid: args.commitOid,
+          parentOid: args.parentOid,
+          filePath: relativePath,
+          oldPath: oldRelativePath
+        }
+      ),
       maxContentBytes
     )
   }
