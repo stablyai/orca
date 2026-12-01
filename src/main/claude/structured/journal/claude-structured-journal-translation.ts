@@ -21,11 +21,7 @@ import { ClaudeJournaledSubagents } from '../../subagents/claude-subagent-journa
 import type { ClaudeStopCheck } from '../../claude-stop-readings'
 import { createClaudeStreamedBlockRegistry } from './claude-streamed-block-identity'
 import * as checkpoints from './claude-streamed-text-checkpoints'
-import {
-  claudeFrameParentRef,
-  claudeStreamTurnSource,
-  isRootClaudeFrame
-} from '../turns/claude-turn-opening'
+import { claudeFrameParentRef, claudeStreamTurnSource } from '../turns/claude-turn-opening'
 import { ClaudeOpenTurn, withClaudePromptSuggestions } from '../turns/claude-open-turn'
 import { absorbClaudeCommandFrame, claudeCommandCurrentTurn } from '../turns/claude-command-turn'
 import { ClaudeContextFacts } from '../../context-usage/claude-context-facts'
@@ -41,7 +37,7 @@ import { ClaudeUsageLimits } from './claude-usage-limits'
 import { ClaudeThreadGoal } from './claude-thread-goal'
 import { createClaudeFinalOutputCoverage } from './claude-final-output-coverage'
 import { withClaudeConversationContent } from './claude-internal-message-content'
-import { journalClaudeFullAccessRefusal } from '../permissions/claude-full-access-refusal-notice'
+import { observeClaudeRootCycleFrame } from './claude-root-cycle-observation'
 import * as pluginInput from './claude-plugin-input-failure-journal'
 
 export function createClaudeJournalTranslator(
@@ -170,25 +166,7 @@ export function createClaudeJournalTranslator(
     }
     turn.observeStartedSend(event.type === 'message' ? (event.startedSend ?? null) : null)
     if (event.type === 'message') {
-      context.observe(event.message, event.observedAt ?? Date.now())
-      // Root init starts a cycle; replays after root work fold into it, while task frames do not mark cycle work.
-      if (isRootClaudeFrame(event.message)) {
-        if (event.message.type === 'system' && event.message.subtype === 'init') {
-          turn.observeProviderCycleStart()
-        } else if (
-          event.startsTurn === true ||
-          event.message.type === 'assistant' ||
-          event.message.type === 'stream_event'
-        ) {
-          turn.observeProviderCycleWork()
-          turn.inputChoiceWorkObserved ||=
-            event.message.type !== 'assistant' ||
-            event.message.is_api_error_message !== true ||
-            event.startedSend != null
-        }
-        // Checked on every root frame: an approved plan settles the fallback without a new init.
-        journalClaudeFullAccessRefusal(deps, turnScope)
-      }
+      observeClaudeRootCycleFrame(event, { context, turn, deps, turnScope })
     }
     if (event.type === 'message' && absorbClaudeCommandFrame(messageContext, event.message)) {
       return
