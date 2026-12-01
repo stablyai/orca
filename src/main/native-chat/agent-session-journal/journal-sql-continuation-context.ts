@@ -59,7 +59,7 @@ export function journalDomainContextHead(
   }
 }
 
-/** Where the next export page starts: items in visible order, then the chat's sends. */
+/** Where the next export page starts: the chat's sends, then items in visible order. */
 type JournalContinuationFrom = { part: 'items' | 'sends'; after: SqliteBindings }
 
 type JournalContinuationPage = Omit<JournalContinuationContext, 'cursor'> & {
@@ -109,8 +109,10 @@ function readJournalDomainContinuationContext(
   )
   const budget =
     boundary?.maxReplyBytes !== undefined ? { remainingBytes: boundary.maxReplyBytes } : undefined
-  const read = (from?: JournalContinuationFrom) =>
-    readJournalDomainContinuationPage(db, target, clear, boundary, from, budget, items.length)
+  const read = (from?: JournalContinuationFrom) => {
+    const prior = from?.part === 'items' ? items.length : submissions.length
+    return readJournalDomainContinuationPage(db, target, clear, boundary, from, budget, prior)
+  }
   for (let page = read(); ; page = read(page.next)) {
     for (const part of page.continued) {
       continued.push({ ...part, index: part.index + items.length })
@@ -146,88 +148,94 @@ function consumeReplyBudget(
   return true
 }
 
-/** One query page of an export, in visible order and then the chat's sends. */
+/** One query page of an export: the chat's sends first so retained items keep their delivery state. */
 function readJournalDomainContinuationPage(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
   clear: number,
   boundary: JournalContinuationBoundary | undefined,
-  from: JournalContinuationFrom = { part: 'items', after: [] },
+  from: JournalContinuationFrom = { part: 'sends', after: [] },
   budget?: { remainingBytes: number },
-  priorItems = 0
+  prior = 0
 ): JournalContinuationPage {
   const prefix = [target.sessionId, target.epoch] as const
   const continued: JournalContinuedPayload[] = []
   const page = { items: [], submissions: [], continued, next: null }
   const { after } = from
   const [cmp, dir] = budget ? ['<', 'DESC'] : ['>', 'ASC']
-  if (from.part === 'items') {
-    const boundaryParams = boundary
-      ? [boundary.beforeFence, agentJournalSubmissionKey(boundary.excludeSubmission)]
-      : []
+  if (from.part === 'sends') {
     const rows = db
-      .prepare(`SELECT ${EXPORT_PAYLOAD} AS payload_json, output_blob, sequence, sequence_index, ordinal
-      FROM journal_items INDEXED BY journal_items_visible_position
-      WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>?
-        ${boundary ? 'AND owner_fence<? AND item_id<>?' : ''}
-        ${after.length ? `AND (sequence, sequence_index, ordinal)${cmp}(?, ?, ?)` : ''}
-      ORDER BY sequence ${dir}, sequence_index ${dir}, ordinal ${dir} LIMIT ?`)
-      .iterate(...prefix, clear, ...boundaryParams, ...after, PAGE)
-    const items: AgentJournalRenderItem[] = []
-    let last: SqliteRow | undefined
-    let count = 0
+      .prepare(`SELECT payload_json, submitted_at, ordinal, message_id
+      FROM journal_submission_attempts INDEXED BY journal_submission_order
+      WHERE session_id=? AND epoch=? AND current=1
+        ${clear > 0 ? 'AND accepted_sequence>?' : ''}
+        ${boundary ? 'AND dispatch_fence<? AND message_id<>?' : ''}
+        ${after.length ? `AND (submitted_at, ordinal, message_id)${cmp}(?, ?, ?)` : ''}
+      ORDER BY submitted_at ${dir}, ordinal ${dir}, message_id ${dir} LIMIT ?`)
+      .all(
+        ...prefix,
+        ...(clear > 0 ? [clear] : []),
+        ...(boundary ? [boundary.beforeFence, boundary.excludeSubmission] : []),
+        ...after,
+        PAGE
+      )
+    const submissions: JournalContinuationContext['submissions'][number][] = []
     let budgeted = false
     for (const row of rows) {
-      last = { sequence: row.sequence, sequence_index: row.sequence_index, ordinal: row.ordinal }
-      count++
       const json = String(row.payload_json)
-      const parsed: AgentJournalRenderItem = JSON.parse(json)
-      const stored = hasJournalStoredOutput(parsed)
-      const restoredBytes = stored ? journalStoredRowRestoredBytes(json, parsed) : null
-      const item = hydrateJournalStoredItem(db, prefix, parsed, row.output_blob)
-      const taken = stored ? cutStoredContinuedField(item, restoredBytes) : takeContinuedField(item)
-      const itemBytes = Buffer.byteLength(stored ? JSON.stringify(item) : json, 'utf8')
-      if (!consumeReplyBudget(budget, itemBytes, priorItems + items.length > 0)) {
+      if (!consumeReplyBudget(budget, Buffer.byteLength(json, 'utf8'), prior + submissions.length > 0)) {
         budgeted = true
         break
       }
-      if (taken) {
-        const { itemId, revision } = item
-        continued.push({ index: items.length, itemId, revision, ...taken })
-      }
-      items.push(item)
+      submissions.push(JSON.parse(json))
     }
-    const tail = !budgeted && count === PAGE ? last : undefined
-    const next: SqliteBindings = tail ? [tail.sequence, tail.sequence_index, tail.ordinal] : []
-    return { ...page, items, next: { part: next.length ? 'items' : 'sends', after: next } }
+    const next = budgeted ? [] : nextPage(rows, ['submitted_at', 'ordinal', 'message_id'])
+    return { ...page, submissions, next: { part: next.length ? 'sends' : 'items', after: next } }
   }
+  const boundaryParams = boundary
+    ? [boundary.beforeFence, agentJournalSubmissionKey(boundary.excludeSubmission)]
+    : []
   const rows = db
-    .prepare(`SELECT payload_json, submitted_at, ordinal, message_id
-    FROM journal_submission_attempts INDEXED BY journal_submission_order
-    WHERE session_id=? AND epoch=? AND current=1
-      ${clear > 0 ? 'AND accepted_sequence>?' : ''}
-      ${boundary ? 'AND dispatch_fence<? AND message_id<>?' : ''}
-      ${after.length ? `AND (submitted_at, ordinal, message_id)${cmp}(?, ?, ?)` : ''}
-    ORDER BY submitted_at ${dir}, ordinal ${dir}, message_id ${dir} LIMIT ?`)
-    .all(
-      ...prefix,
-      ...(clear > 0 ? [clear] : []),
-      ...(boundary ? [boundary.beforeFence, boundary.excludeSubmission] : []),
-      ...after,
-      PAGE
-    )
-  const submissions: JournalContinuationContext['submissions'][number][] = []
+    .prepare(`SELECT ${EXPORT_PAYLOAD} AS payload_json, output_blob, item_owner_json, sequence, sequence_index, ordinal
+    FROM journal_items INDEXED BY journal_items_visible_position
+    WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>?
+      ${boundary ? 'AND owner_fence<? AND item_id<>?' : ''}
+      ${after.length ? `AND (sequence, sequence_index, ordinal)${cmp}(?, ?, ?)` : ''}
+    ORDER BY sequence ${dir}, sequence_index ${dir}, ordinal ${dir} LIMIT ?`)
+    .iterate(...prefix, clear, ...boundaryParams, ...after, PAGE)
+  const items: AgentJournalRenderItem[] = []
+  let last: SqliteRow | undefined
+  let count = 0
   let budgeted = false
   for (const row of rows) {
+    last = { sequence: row.sequence, sequence_index: row.sequence_index, ordinal: row.ordinal }
+    count++
     const json = String(row.payload_json)
-    if (!consumeReplyBudget(budget, Buffer.byteLength(json, 'utf8'), true)) {
+    const parsed: AgentJournalRenderItem = JSON.parse(json)
+    const stored = hasJournalStoredOutput(parsed)
+    const restoredBytes = stored ? journalStoredRowRestoredBytes(json, parsed) : null
+    const item = hydrateJournalStoredItem(
+      db,
+      prefix,
+      parsed,
+      row.output_blob,
+      row.item_owner_json
+    )
+    const taken = stored ? cutStoredContinuedField(item, restoredBytes) : takeContinuedField(item)
+    const itemBytes = Buffer.byteLength(stored ? JSON.stringify(item) : json, 'utf8')
+    if (!consumeReplyBudget(budget, itemBytes, prior + items.length > 0)) {
       budgeted = true
       break
     }
-    submissions.push(JSON.parse(json))
+    if (taken) {
+      const { itemId, revision } = item
+      continued.push({ index: items.length, itemId, revision, ...taken })
+    }
+    items.push(item)
   }
-  const next = budgeted ? [] : nextPage(rows, ['submitted_at', 'ordinal', 'message_id'])
-  return { ...page, submissions, next: next.length ? { part: 'sends', after: next } : null }
+  const tail = !budgeted && count === PAGE ? last : undefined
+  const next: SqliteBindings = tail ? [tail.sequence, tail.sequence_index, tail.ordinal] : []
+  return { ...page, items, next: next.length ? { part: 'items', after: next } : null }
 }
 
 function continuedPayload(item: AgentJournalRenderItem, field: 'output' | 'patch') {

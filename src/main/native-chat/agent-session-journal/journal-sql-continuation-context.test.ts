@@ -60,3 +60,72 @@ it('cuts a compressed output in a hand-off export exactly as it cuts the same ou
   ])
   expect(compressed.read).toEqual(inline.read)
 })
+
+it('reads submission metadata before spending the reply byte budget on items', () => {
+  const db = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(db)
+    db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+      VALUES('chat','workspace','epoch',2,1)`).run()
+    const bigOld: AgentJournalRenderItem = {
+      itemId: 'old-item',
+      revision: 1,
+      sequence: 1,
+      observedAt: 1,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'x'.repeat(8_000) }] }
+    }
+    const rejected: AgentJournalRenderItem = {
+      itemId: 'submission:m-rejected',
+      revision: 1,
+      sequence: 2,
+      observedAt: 2,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'do not deliver' }] }
+    }
+    runJournalTransaction(db, () => {
+      writeJournalDomainCurrentItem(db, target, { item: bigOld, hidden: false, ownerFence: 1 })
+      writeJournalDomainCurrentItem(db, target, { item: rejected, hidden: false, ownerFence: 1 })
+      db.prepare(`INSERT INTO journal_submission_attempts(
+        session_id,epoch,message_id,attempt_sequence,attempt_index,current,item_id,ordinal,
+        submitted_at,accepted_sequence,fingerprint,dispatch_state,dispatch_fence,payload_json
+      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        'chat',
+        'epoch',
+        'm-rejected',
+        2,
+        0,
+        1,
+        'submission:m-rejected',
+        1,
+        2,
+        2,
+        'fp',
+        'rejected',
+        1,
+        JSON.stringify({
+          clientMessageId: 'm-rejected',
+          fence: 1,
+          payloadFingerprint: 'fp',
+          dispatchState: 'rejected',
+          providerItemId: null,
+          reason: 'cancelled',
+          source: { kind: 'user' },
+          submittedAt: 2,
+          resolvedAt: 2
+        })
+      )
+    })
+    const result = readJournalDomainContinuation(db, target, {
+      kind: 'continuation-context',
+      boundary: { beforeFence: 2, excludeSubmission: 'current', maxReplyBytes: 4_000 }
+    })
+    expect(result.kind).toBe('continuation-context')
+    if (result.kind === 'continuation-context') {
+      expect(result.context.submissions.map((s) => [s.clientMessageId, s.dispatchState])).toEqual([
+        ['m-rejected', 'rejected']
+      ])
+      expect(result.context.items.map((item) => item.itemId)).toEqual(['submission:m-rejected'])
+    }
+  } finally {
+    db.close()
+  }
+})

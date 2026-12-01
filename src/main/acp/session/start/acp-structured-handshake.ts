@@ -14,6 +14,7 @@ import type { StructuredAgentSessionProviderOpenResult } from '../../../native-c
 import {
   ACP_REOPEN_FAILED,
   AcpConversationBackendChanged,
+  acpIsBackendReplacementReason,
   acpReplacement,
   acpVerifyReplacementSession,
   reopenAcpSession,
@@ -94,7 +95,7 @@ export async function initializeAcpStructuredSession(
   assertStarting()
   // Choose authentication using the execution host's launch environment.
   const authMethodId =
-    connection.kept && backend
+    connection.kept && backend && resume?.cursor
       ? undefined
       : spec.authMethod?.({
           advertised: (initialized.authMethods ?? []).map((method) => method.id),
@@ -198,6 +199,9 @@ export async function initializeAcpStructuredSession(
   }
   if (!liveLane) {
     throw new Error('ACP session did not open')
+  }
+  if (backend && resume?.lossKeys.some(({ reason }) => acpIsBackendReplacementReason(reason))) {
+    options.replacedBackend = true
   }
   // Only a load that reopened the chat's own conversation catches up, and only from what that
   // conversation replayed; a replacement session has no history of the chat's to add.

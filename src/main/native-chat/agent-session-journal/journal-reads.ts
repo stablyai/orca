@@ -41,6 +41,10 @@ export type JournalItemFilter = {
   outputs?: 'preview'
   /** Only rows still saved as running, found through the unsettled-row index. */
   running?: boolean
+  /** Only rows this subagent produced (its own section), so its rows are read without the chat's. */
+  agentId?: string
+  /** Aborted: no further page is read, and the visit rejects. */
+  signal?: AbortSignal
 }
 
 export type JournalNamedTurn = {
