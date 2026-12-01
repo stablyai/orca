@@ -171,9 +171,9 @@ export class RemoteBrowserStreamLifecycle {
     this.session.cancelTabInfoRefresh()
   }
 
-  // Unmount: retire in-flight work without unsubscribing, which the stream effect's own teardown owns.
+  // Unmount: retire in-flight work and unsubscribe any active stream (idempotent if stream cleanup already ran).
   dispose(): void {
-    this.retireInFlightWork()
+    this.retireInFlightWork()?.unsubscribe()
     this.viewportUpdates.reset()
     this.session.cancelTabInfoRefresh()
   }

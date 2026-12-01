@@ -12,7 +12,10 @@ import type {
   ActiveBrowserScreencastPage,
   ActiveBrowserScreencastSubscriber
 } from './browser-screencast-contracts'
-import { applyScreencastLaneFrameBudget } from './browser-screencast-page-lanes'
+import {
+  applyScreencastLaneFrameBudget,
+  startScreencastPageViewportUpdate
+} from './browser-screencast-page-lanes'
 
 /** Opt-in binary control channel (`Ack`, `UpdateViewport`) for dedicated screencast sockets. */
 export function attachScreencastBinaryControl(args: {
@@ -26,9 +29,9 @@ export function attachScreencastBinaryControl(args: {
     return false
   }
   let viewportUpdateSeq = 0
-  let budgetUpdateSeq = 0
   let viewportUpdateFailed = false
   let viewportUpdatePending = false
+  let pendingPageMutationSeq: number | null = null
   const emitViewportUpdated = (viewport: ActiveBrowserScreencastSubscriber['viewport']): void => {
     subscriber.emit?.({
       type: 'viewportUpdated',
@@ -62,11 +65,20 @@ export function attachScreencastBinaryControl(args: {
         mobile: message.mobile
       })
       const hasViewportSize = hasScreencastViewportSize(nextViewport)
-      const viewportChanged =
+      const isCurrentOwner = active.viewportOwnerSubscriptionId === subscriptionId
+      const alreadyApplied =
         hasViewportSize &&
-        (active.viewportOwnerSubscriptionId !== subscriptionId ||
-          !screencastViewportsEqual(subscriber.viewport, nextViewport) ||
-          viewportUpdateFailed)
+        isCurrentOwner &&
+        !viewportUpdatePending &&
+        !viewportUpdateFailed &&
+        active.appliedViewport != null &&
+        screencastViewportsEqual(active.appliedViewport, nextViewport)
+      const repeatingInFlight =
+        hasViewportSize &&
+        isCurrentOwner &&
+        viewportUpdatePending &&
+        pendingPageMutationSeq === active.viewportMutationSeq &&
+        screencastViewportsEqual(subscriber.viewport, nextViewport)
       if (hasViewportSize) {
         subscriber.viewport = nextViewport
       }
@@ -94,37 +106,48 @@ export function attachScreencastBinaryControl(args: {
       if (hasViewportSize) {
         if (!active.session) {
           viewportUpdateFailed = true
-        } else if (!viewportChanged) {
-          // A repeat of the in-flight viewport is confirmed (or failed) by that update, not early.
-          if (!viewportUpdatePending) {
-            emitViewportUpdated(nextViewport)
-          }
-        } else {
-          active.viewportOwnerSubscriptionId = subscriptionId
+        } else if (alreadyApplied) {
+          emitViewportUpdated(nextViewport)
+        } else if (!repeatingInFlight) {
           viewportUpdateFailed = false
           viewportUpdatePending = true
           const updateSeq = ++viewportUpdateSeq
-          void active.session.updateViewport(nextViewport).then(
-            () => {
+          const { seq: pageMutationSeq, done } = startScreencastPageViewportUpdate(
+            active,
+            active.session,
+            nextViewport,
+            subscriptionId
+          )
+          pendingPageMutationSeq = pageMutationSeq
+          void done.then(
+            (landed) => {
+              if (updateSeq === viewportUpdateSeq) {
+                viewportUpdatePending = false
+                pendingPageMutationSeq = null
+              }
               if (
+                !landed ||
                 updateSeq !== viewportUpdateSeq ||
                 !active.subscribers.has(subscriptionId) ||
                 active.stopping
               ) {
                 return
               }
-              viewportUpdatePending = false
               emitViewportUpdated(nextViewport)
             },
             (error: unknown) => {
+              if (updateSeq === viewportUpdateSeq) {
+                viewportUpdatePending = false
+                pendingPageMutationSeq = null
+              }
               if (
+                active.viewportMutationSeq !== pageMutationSeq ||
                 updateSeq !== viewportUpdateSeq ||
                 !active.subscribers.has(subscriptionId) ||
                 active.stopping
               ) {
                 return
               }
-              viewportUpdatePending = false
               viewportUpdateFailed = true
               emitControlError(error, 'Failed to update browser viewport.')
             }
@@ -132,17 +155,7 @@ export function attachScreencastBinaryControl(args: {
         }
       }
       if (budgetChanged) {
-        const budgetSeq = ++budgetUpdateSeq
-        void applyScreencastLaneFrameBudget(active, subscriber.lane).catch((error: unknown) => {
-          if (
-            budgetSeq !== budgetUpdateSeq ||
-            !active.subscribers.has(subscriptionId) ||
-            active.stopping
-          ) {
-            return
-          }
-          emitControlError(error, 'Failed to update browser stream budget.')
-        })
+        void applyScreencastLaneFrameBudget(active, subscriber.lane).catch(() => {})
       }
     })
     return true

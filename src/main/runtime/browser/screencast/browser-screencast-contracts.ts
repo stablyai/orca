@@ -95,6 +95,10 @@ export type ActiveBrowserScreencastPage = {
   stopping: boolean
   subscribers: Map<string, ActiveBrowserScreencastSubscriber>
   viewportOwnerSubscriptionId: string | null
+  /** Last viewport confirmed applied on `session`; null while a change or handoff is in flight or after failure. */
+  appliedViewport?: BrowserScreencastViewport | null
+  /** Monotonic counter for page-wide viewport mutations so coalesced/superseded updates cannot confirm stale sizes. */
+  viewportMutationSeq?: number
   lanes: ActiveBrowserScreencastLane[]
   pointer: () => BrowserScreencastPointer
 }

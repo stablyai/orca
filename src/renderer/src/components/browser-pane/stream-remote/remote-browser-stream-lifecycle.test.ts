@@ -237,6 +237,7 @@ describe('RemoteBrowserStreamLifecycle', () => {
     harness.identity.mounted = false
     harness.lifecycle.dispose()
     closeStream()
+    expect(harness.streams[0].unsubscribeCount).toBe(1)
     harness.identity.mounted = true
     harness.lifecycle.open()
     await settle()
@@ -589,5 +590,50 @@ describe('RemoteBrowserStreamLifecycle fast startup and binary control', () => {
     expect(firstStream.unsubscribeCount).toBe(1)
     expect(harness.streams).toHaveLength(2)
     expect(harness.streams[1]!.viewportWidth).toBe(1600)
+  })
+
+  it('does not confirm a later device change from a delayed frame matching an earlier unconfirmed size', async () => {
+    const harness = createHarness({ supportsScreencast: () => true })
+    harness.seedStoredHandle({ environmentId: 'env-1', remotePageId: 'page-1' })
+
+    harness.lifecycle.open()
+    await settle()
+    const stream = harness.streams[0]!
+    stream.emitReady({ frameAck: true, binaryControl: true })
+    await settle()
+    harness.syncViewportLog.length = 0
+
+    // From confirmed 800x600 desktop, request 900x600 desktop, then 900x600 mobile before #1 confirms.
+    harness.setViewportSize({ width: 900, height: 600 })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+    harness.setViewportSize({
+      width: 900,
+      height: 600,
+      device: { deviceScaleFactor: 2, mobile: true }
+    })
+    expect(harness.lifecycle.restartForViewport('page-1')).toBe(true)
+
+    // Delayed 900x600 desktop frame must not confirm the 900x600 mobile request or trigger CSS sync.
+    stream.emitFrame(
+      encodeBrowserScreencastFrame({
+        opcode: BrowserScreencastOpcode.Frame,
+        seq: 1,
+        format: 'jpeg',
+        metadata: { deviceWidth: 900, deviceHeight: 600 },
+        image: new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+      })
+    )
+    expect(harness.syncViewportLog).toEqual([])
+
+    // Explicit viewportUpdated with matching device settings confirms the mobile request.
+    stream.emitViewportUpdated({
+      viewportWidth: 900,
+      viewportHeight: 600,
+      deviceScaleFactor: 2,
+      mobile: true
+    })
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(harness.streams).toHaveLength(1)
+    expect(harness.syncViewportLog).toEqual(['page-1'])
   })
 })

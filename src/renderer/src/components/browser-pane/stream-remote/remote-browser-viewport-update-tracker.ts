@@ -9,12 +9,17 @@ import {
 
 export const REMOTE_BROWSER_VIEWPORT_UPDATE_CONFIRM_TIMEOUT_MS = 10_000
 
+type ClampedDimensions = {
+  width: number
+  height: number
+}
+
 type PendingViewportUpdate = {
   token: RemoteBrowserStreamToken
   generation: number
   requestedSize: RemoteBrowserViewportSize
-  previousSize: RemoteBrowserViewportSize | null
   deviceScaleFactor: number
+  allowFrameConfirmation: boolean
   timer: ReturnType<typeof setTimeout>
 }
 
@@ -22,21 +27,36 @@ function clampViewportBound(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.round(value)))
 }
 
+function clampViewportDimensions(size: RemoteBrowserViewportSize): ClampedDimensions {
+  return {
+    width: clampViewportBound(size.width, 320, 3840),
+    height: clampViewportBound(size.height, 240, 2160)
+  }
+}
+
+function areDimensionsNear(a: ClampedDimensions, b: ClampedDimensions): boolean {
+  return Math.abs(a.width - b.width) <= 3 && Math.abs(a.height - b.height) <= 3
+}
+
 /** Owns the stream's confirmed viewport and any in-flight binary `UpdateViewport` confirmation/fallback. */
 export class RemoteBrowserViewportUpdateTracker {
   private confirmedSize: RemoteBrowserViewportSize | null = null
   private pending: PendingViewportUpdate | null = null
+  // Clamped dimensions of earlier unconfirmed requests so delayed frames cannot confirm a later device change.
+  private unconfirmedDimensions: ClampedDimensions[] = []
   private generation = 0
 
   constructor(private readonly onConfirmed?: (token: RemoteBrowserStreamToken) => void) {}
 
   setConfirmed(size: RemoteBrowserViewportSize | null): void {
     this.clearPending()
+    this.unconfirmedDimensions = []
     this.confirmedSize = size
   }
 
   reset(): void {
     this.clearPending()
+    this.unconfirmedDimensions = []
     this.confirmedSize = null
   }
 
@@ -80,7 +100,18 @@ export class RemoteBrowserViewportUpdateTracker {
       triggerFallback()
       return true
     }
+    if (this.pending) {
+      const priorDimensions = clampViewportDimensions(this.pending.requestedSize)
+      if (!this.unconfirmedDimensions.some((entry) => areDimensionsNear(entry, priorDimensions))) {
+        this.unconfirmedDimensions.push(priorDimensions)
+      }
+    }
     this.clearPending()
+    const nextDimensions = clampViewportDimensions(nextViewportSize)
+    const allowFrameConfirmation =
+      this.confirmedSize !== null &&
+      !areDimensionsNear(clampViewportDimensions(this.confirmedSize), nextDimensions) &&
+      !this.unconfirmedDimensions.some((entry) => areDimensionsNear(entry, nextDimensions))
     const generation = ++this.generation
     const fallbackIfCurrent = (): void => {
       if (this.pending?.generation !== generation) {
@@ -94,8 +125,8 @@ export class RemoteBrowserViewportUpdateTracker {
       token: current.token,
       generation,
       requestedSize: nextViewportSize,
-      previousSize: this.confirmedSize,
       deviceScaleFactor,
+      allowFrameConfirmation,
       timer
     }
     void sendResult.then((sent) => {
@@ -115,6 +146,7 @@ export class RemoteBrowserViewportUpdateTracker {
       return false
     }
     this.clearPending()
+    this.unconfirmedDimensions = []
     this.confirmedSize = pending.requestedSize
     this.onConfirmed?.(token)
     return true
@@ -122,15 +154,7 @@ export class RemoteBrowserViewportUpdateTracker {
 
   confirmFromFrame(token: RemoteBrowserStreamToken, bytes: Uint8Array<ArrayBufferLike>): boolean {
     const pending = this.pending
-    if (!pending || pending.token !== token) {
-      return false
-    }
-    // Only infer confirmation from frame dimensions when width/height changed; an old in-flight frame matches unchanged dimensions.
-    const dimensionsChanged =
-      !pending.previousSize ||
-      Math.abs(pending.previousSize.width - pending.requestedSize.width) > 3 ||
-      Math.abs(pending.previousSize.height - pending.requestedSize.height) > 3
-    if (!dimensionsChanged) {
+    if (!pending || pending.token !== token || !pending.allowFrameConfirmation) {
       return false
     }
     const frame = decodeBrowserScreencastFrame(bytes)
@@ -139,13 +163,10 @@ export class RemoteBrowserViewportUpdateTracker {
     if (deviceWidth === undefined || deviceHeight === undefined) {
       return false
     }
-    const expectedWidth = clampViewportBound(pending.requestedSize.width, 320, 3840)
-    const expectedHeight = clampViewportBound(pending.requestedSize.height, 240, 2160)
-    if (
-      Math.abs(deviceWidth - expectedWidth) <= 3 &&
-      Math.abs(deviceHeight - expectedHeight) <= 3
-    ) {
+    const expected = clampViewportDimensions(pending.requestedSize)
+    if (areDimensionsNear({ width: deviceWidth, height: deviceHeight }, expected)) {
       this.clearPending()
+      this.unconfirmedDimensions = []
       this.confirmedSize = pending.requestedSize
       this.onConfirmed?.(token)
       return true

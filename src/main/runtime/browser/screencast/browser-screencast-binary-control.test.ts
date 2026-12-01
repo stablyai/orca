@@ -197,6 +197,8 @@ async function setupPageWithBinaryControl(hooks?: Parameters<typeof createFakeSc
 
   const session = await started
   page.session = session
+  page.appliedViewport = { ...DESKTOP_VIEWPORT }
+  page.viewportMutationSeq = 0
   // Wait for initial start snapshot so baseline command counts are settled.
   await vi.waitFor(() => {
     expect(commands.some((cmd) => cmd.method === 'Page.captureScreenshot')).toBe(true)
@@ -386,6 +388,208 @@ describe('binary UpdateViewport host invariants (STA-21144, STA-21145)', () => {
       })
     })
 
+    leaveScreencastPage(page, 'sub-desktop', session)
+    await session.done
+  })
+
+  it('does not treat a fallback owner viewport as applied when ownership handoff failed', async () => {
+    let failMetrics = false
+    const { page, session, commands } = await setupPageWithBinaryControl({
+      onSendCommand: (method) => {
+        if (method === 'Emulation.setDeviceMetricsOverride' && failMetrics) {
+          return Promise.reject(new Error('handoff metrics failed'))
+        }
+        return undefined
+      }
+    })
+
+    const fallbackEmitted: BrowserScreencastResult[] = []
+    const fallbackDone = createDeferred<void>()
+    const fallbackViewport: BrowserScreencastViewport = {
+      viewportWidth: 430,
+      viewportHeight: 932,
+      deviceScaleFactor: 2,
+      mobile: true
+    }
+    const fallbackSub: ActiveBrowserScreencastSubscriber = {
+      sendBinary: () => true,
+      emit: (event) => fallbackEmitted.push(event),
+      done: fallbackDone.promise,
+      resolveDone: () => fallbackDone.resolve(),
+      viewport: { ...fallbackViewport },
+      budget: { ...DESKTOP_BUDGET },
+      lane: page.lanes[0]!,
+      pendingFrame: null,
+      pendingFrameRetry: null,
+      delivery: INITIAL_SCREENCAST_SUBSCRIBER_DELIVERY,
+      frameCredit: null,
+      pointerEvents: false,
+      contextMenus: false,
+      stopViewerEvents: null,
+      stopBinaryControl: null
+    }
+    let onFallbackBinary: ((bytes: Uint8Array) => void) | null = null
+    attachScreencastBinaryControl({
+      active: page,
+      subscriptionId: 'sub-fallback',
+      subscriber: fallbackSub,
+      registerBinaryMessageHandler: (handler) => {
+        onFallbackBinary = handler
+        return () => {
+          onFallbackBinary = null
+        }
+      }
+    })
+    page.subscribers.set('sub-fallback', fallbackSub)
+    page.lanes[0]!.subscriptionIds.add('sub-fallback')
+
+    // Previous owner leaves while metrics override rejects: handoff owns B, but B's viewport was NOT applied.
+    failMetrics = true
+    const metricsBeforeLeave = commands.filter(
+      (cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride'
+    ).length
+    leaveScreencastPage(page, 'sub-desktop', session)
+    expect(page.viewportOwnerSubscriptionId).toBe('sub-fallback')
+    await vi.waitFor(() => {
+      expect(
+        commands.filter((cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride').length
+      ).toBe(metricsBeforeLeave + 1)
+    })
+
+    // Sending B's same viewport must apply it rather than taking the no-op shortcut.
+    failMetrics = false
+    const metricsBeforeRetry = commands.filter(
+      (cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride'
+    ).length
+    onFallbackBinary!(
+      encodeBrowserScreencastUpdateViewport({
+        viewportWidth: 430,
+        viewportHeight: 932,
+        deviceScaleFactor: 2,
+        mobile: true
+      })
+    )
+    await vi.waitFor(() => {
+      expect(fallbackEmitted).toContainEqual({
+        type: 'viewportUpdated',
+        viewportWidth: 430,
+        viewportHeight: 932,
+        deviceScaleFactor: 2,
+        mobile: true
+      })
+    })
+    expect(
+      commands.filter((cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride').length
+    ).toBe(metricsBeforeRetry + 1)
+
+    // Once actually applied, a repeat from B is a true no-op.
+    const metricsAfterApply = commands.filter(
+      (cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride'
+    ).length
+    onFallbackBinary!(
+      encodeBrowserScreencastUpdateViewport({
+        viewportWidth: 430,
+        viewportHeight: 932,
+        deviceScaleFactor: 2,
+        mobile: true
+      })
+    )
+    expect(fallbackEmitted.filter((event) => event.type === 'viewportUpdated')).toHaveLength(2)
+    expect(
+      commands.filter((cmd) => cmd.method === 'Emulation.setDeviceMetricsOverride').length
+    ).toBe(metricsAfterApply)
+
+    leaveScreencastPage(page, 'sub-fallback', session)
+    await session.done
+  })
+
+  it('does not confirm a coalesced subscriber viewport that was superseded by another subscriber', async () => {
+    let holdFirstResizeCapture = false
+    const captureGate = createDeferred<unknown>()
+    let gatedCaptureSeen = false
+
+    const {
+      page,
+      session,
+      emitted: emittedA,
+      sendUpdateViewport: sendA
+    } = await setupPageWithBinaryControl({
+      onSendCommand: (method) => {
+        if (method === 'Page.captureScreenshot' && holdFirstResizeCapture && !gatedCaptureSeen) {
+          gatedCaptureSeen = true
+          return captureGate.promise
+        }
+        return undefined
+      }
+    })
+
+    const emittedB: BrowserScreencastResult[] = []
+    const doneB = createDeferred<void>()
+    const subB: ActiveBrowserScreencastSubscriber = {
+      sendBinary: () => true,
+      emit: (event) => emittedB.push(event),
+      done: doneB.promise,
+      resolveDone: () => doneB.resolve(),
+      viewport: { ...DESKTOP_VIEWPORT },
+      budget: { ...DESKTOP_BUDGET },
+      lane: page.lanes[0]!,
+      pendingFrame: null,
+      pendingFrameRetry: null,
+      delivery: INITIAL_SCREENCAST_SUBSCRIBER_DELIVERY,
+      frameCredit: null,
+      pointerEvents: false,
+      contextMenus: false,
+      stopViewerEvents: null,
+      stopBinaryControl: null
+    }
+    let onBinaryB: ((bytes: Uint8Array) => void) | null = null
+    attachScreencastBinaryControl({
+      active: page,
+      subscriptionId: 'sub-b',
+      subscriber: subB,
+      registerBinaryMessageHandler: (handler) => {
+        onBinaryB = handler
+        return () => {
+          onBinaryB = null
+        }
+      }
+    })
+    page.subscribers.set('sub-b', subB)
+    page.lanes[0]!.subscriptionIds.add('sub-b')
+
+    // Start an in-flight resize so the next two cross-subscriber requests coalesce into one queued pass.
+    holdFirstResizeCapture = true
+    sendA({ viewportWidth: 900, viewportHeight: 600 })
+    await vi.waitFor(() => {
+      expect(gatedCaptureSeen).toBe(true)
+    })
+
+    // B queues 1000x700, then A supersedes it with 1100x700 before the queued pass runs.
+    onBinaryB!(
+      encodeBrowserScreencastUpdateViewport({
+        viewportWidth: 1000,
+        viewportHeight: 700,
+        deviceScaleFactor: 1,
+        mobile: false
+      })
+    )
+    sendA({ viewportWidth: 1100, viewportHeight: 700 })
+
+    captureGate.resolve({ data: TINY_JPEG_BASE64 })
+
+    await vi.waitFor(() => {
+      expect(emittedA).toContainEqual({
+        type: 'viewportUpdated',
+        viewportWidth: 1100,
+        viewportHeight: 700,
+        deviceScaleFactor: 1,
+        mobile: false
+      })
+    })
+    // B's superseded 1000x700 never landed and must never be falsely confirmed.
+    expect(emittedB.filter((event) => event.type === 'viewportUpdated')).toEqual([])
+
+    leaveScreencastPage(page, 'sub-b', session)
     leaveScreencastPage(page, 'sub-desktop', session)
     await session.done
   })
