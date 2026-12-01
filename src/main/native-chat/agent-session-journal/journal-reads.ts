@@ -95,9 +95,9 @@ export type AgentSessionJournalReads = {
   orcaStopCut(): Promise<NativeChatOrcaStopCut | null>
   contextFloor(): Promise<AgentJournalCursor | null>
   cursor(): Promise<AgentJournalCursor>
-  physicalCursor(): Promise<AgentJournalCursor>
+  physicalCursor(signal?: AbortSignal): Promise<AgentJournalCursor>
   lastActivityAt(): Promise<number>
-  historyOrigin(): Promise<JournalReducerState['historyOrigin']>
+  historyOrigin(signal?: AbortSignal): Promise<JournalReducerState['historyOrigin']>
   item(itemId: string): Promise<AgentJournalRenderItem | null>
   itemBody(itemId: string): Promise<AgentJournalItemBody | null>
   itemFence(itemId: string): Promise<number | undefined>
@@ -105,7 +105,7 @@ export type AgentSessionJournalReads = {
     itemId: string
   ): Promise<JournalItemEcho & { ownerFence?: number; executionOwner?: number }>
   hasRecordedItem(itemId: string): Promise<boolean>
-  hasItems(): Promise<boolean>
+  hasItems(signal?: AbortSignal): Promise<boolean>
   presentationRemoved(itemId: string): Promise<boolean>
   canonicalItemId(itemId: string): Promise<string>
   canonicalItemIds(
@@ -117,7 +117,8 @@ export type AgentSessionJournalReads = {
   ): Promise<readonly JournalHistoryItem[]>
   claudeHistoryPrompts(
     sessionId: string,
-    uuids: readonly string[]
+    uuids: readonly string[],
+    signal?: AbortSignal
   ): Promise<readonly JournalHistoryPrompt[]>
   submission(clientMessageId: string): Promise<AgentJournalSubmission | undefined>
   /** `family`: when no send has that id, the current send a queued card of that id was handed over
