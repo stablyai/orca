@@ -23,10 +23,10 @@ export async function resolvePluginThemeBackground(
   if (!background || !contentHash || themeIndex < 0) {
     return undefined
   }
-  const url = async (slot: string, path: string) =>
-    `${pluginInstalledImageUrl(plugin.pluginKey, contentHash, slot)}${
-      plugin.isDev ? `?v=${await devFileVersion(plugin.rootDir, path)}` : ''
-    }`
+  const url = async (slot: string, path: string) => {
+    const base = pluginInstalledImageUrl(plugin.pluginKey, contentHash, slot)
+    return plugin.isDev ? `${base}?v=${await devFileVersion(plugin.rootDir, path)}` : base
+  }
   const [imageUrl, videoUrl] = await Promise.all([
     url(`theme-${themeIndex}`, background.path),
     background.videoPath ? url(`theme-${themeIndex}-video`, background.videoPath) : undefined
