@@ -1,5 +1,6 @@
 import { buildHttpLinkActions } from '@/lib/browser/navigation/http-link-destinations'
 import { openDetectedFilePath } from './terminal-file-open-routing'
+import { fileLinkDiffAction } from './terminal-file-link-diff'
 import {
   getTerminalFileContext,
   mapTerminalFilePath,
@@ -194,7 +195,14 @@ export function buildFileLinkActions(
             })
         }
       : null
-  const secondaryActions = [downloadRow, openInGroupRow, revealRow].filter((row) => row !== null)
+  const openDiff =
+    !worktreeRoot && !looksLikeFolder ? fileLinkDiffAction(mappedPath, fileContext, deps) : null
+  const diffRow = openDiff
+    ? { label: t('fileLinks.openInDiffViewer', 'Open in diff viewer'), run: openDiff }
+    : null
+  const secondaryActions = [diffRow, downloadRow, openInGroupRow, revealRow].filter(
+    (row) => row !== null
+  )
   const rows =
     !worktreeRoot && canOpenWithSystemDefault && isHtmlFilePath(mappedPath)
       ? buildHttpLinkActions(
