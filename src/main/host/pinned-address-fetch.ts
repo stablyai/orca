@@ -5,6 +5,11 @@ import { isIP } from 'node:net'
 
 export type PinnedEndpoint = { address: string }
 
+export type PinnedRequestOptions = {
+  /** Extra trust anchors; certificate validation itself is never optional. */
+  ca?: string[]
+}
+
 function pinnedLookup(endpoints: PinnedEndpoint[]): LookupFunction {
   const addresses = endpoints.map(({ address }) => ({
     address,
@@ -23,7 +28,8 @@ function pinnedLookup(endpoints: PinnedEndpoint[]): LookupFunction {
 export function fetchWithPinnedAddresses(
   url: string,
   init: RequestInit,
-  endpoints: PinnedEndpoint[]
+  endpoints: PinnedEndpoint[],
+  options: PinnedRequestOptions = {}
 ): Promise<Response> {
   const { signal } = init
   if (signal?.aborted) {
@@ -34,7 +40,12 @@ export function fetchWithPinnedAddresses(
   return new Promise((resolve, reject) => {
     const request = client.get(
       target,
-      { agent: false, lookup: pinnedLookup(endpoints), ...(signal ? { signal } : {}) },
+      {
+        agent: false,
+        lookup: pinnedLookup(endpoints),
+        ...(options.ca === undefined ? {} : { ca: options.ca }),
+        ...(signal ? { signal } : {})
+      },
       (response) => {
         try {
           resolve(toResponse(response, request))
