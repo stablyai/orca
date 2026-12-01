@@ -251,7 +251,7 @@ function slideContent(
       }
     case 'subagents':
       return {
-        caption: t('agentHookConsent.slide.subagents', 'Every subagent gets a row'),
+        caption: t('agentHookConsent.slide.subagents', 'Subagents show up under their parent'),
         effect: null,
         now: (
           <SampleSidebar>
@@ -349,8 +349,8 @@ export function AgentHookConsentSlide({
 }): React.JSX.Element {
   const slide = slideContent(id, agent, t)
   return (
-    <div className="flex h-full flex-col justify-center gap-2 px-3 py-2.5">
-      <p className="truncate text-[13px] font-medium text-popover-foreground">
+    <div className="flex min-h-full flex-col justify-start gap-2 px-3 py-2.5">
+      <p className="text-[13px] leading-snug font-medium text-popover-foreground">
         {slide.caption}
         {slide.effect ? (
           <span className="font-normal text-muted-foreground">: {slide.effect}</span>

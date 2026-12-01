@@ -31920,7 +31920,7 @@
       "sidebarEffect": "your prompt and its current step",
       "notification": "Notifications in its own words",
       "waiting": "Know what it’s waiting on",
-      "subagents": "Every subagent gets a row",
+      "subagents": "Subagents show up under their parent",
       "rename": "Auto-named workspaces",
       "renameEffect": "from your first prompt",
       "approvals": "Approvals reach your coordinator"
