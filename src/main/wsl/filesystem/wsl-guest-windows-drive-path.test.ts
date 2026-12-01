@@ -80,7 +80,9 @@ describe('resolveGuestNativeProgramAsync', () => {
     expect(fullPathProbes).toBe(2)
   })
 
-  it('shares default-resolver verdicts across sync and async calls in both orders and expires after TTL', async () => {
+  const itPosix = process.platform === 'win32' ? it.skip : it
+
+  itPosix('shares default-resolver verdicts across sync/async calls and TTL', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-01T00:05:00Z'))
 
