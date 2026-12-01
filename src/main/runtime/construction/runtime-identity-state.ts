@@ -69,6 +69,7 @@ import type { TerminalHandleAccess } from '../agent-senders/runtime-agent-sender
 import type { MobileSessionTabSubscription } from './mobile-session-tab-subscription'
 export type { MobileSessionTabSubscription } from './mobile-session-tab-subscription'
 import { RuntimeBotConstructionHooks } from './runtime-bot-construction-hooks'
+import { readTerminalComposerTypedText } from '../../../shared/terminal/input/terminal-composer-draft'
 
 export type ClientHostedPageObservation = MobileSessionTabSubscription | symbol
 
@@ -346,7 +347,9 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     getOutputClockAt: (ptyId) => this.readOutputClockAt(ptyId),
     isSettledForDelivery: (ptyId) => this.isAgentSettledForDelivery(ptyId),
     hasEmptyInputComposer: (ptyId) =>
-      this.readCaughtUpComposerTypedText(ptyId) === '' && !this.isPtyAwaitingUserInput(ptyId),
+      readTerminalComposerTypedText(this.readCaughtUpCursor(ptyId)) === '' &&
+      !this.isPtyAwaitingUserInput(ptyId),
+    readCursorLineContext: (ptyId, rows) => this.readCaughtUpCursor(ptyId, rows),
     hasUnexpectedLaunchComposerText: (ptyId, readScreen) =>
       this.hasUnexpectedLaunchComposerText(ptyId, readScreen),
     readScreenClearingBlockedTail: (ptyId) => this.readScreenClearingBlockedTailForPty(ptyId)
