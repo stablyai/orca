@@ -95,15 +95,24 @@ export async function isTaskRepositoryIneligible(
             ...getGlabPartialHosts(connectionId, localGitOptions)
           ]
         : []
-    const evidence = await Promise.all(
-      remotes.map((remote) =>
-        resolveRemoteForgeEvidence(remote.url, provider, gitLabHosts, repoPath, localGitOptions)
+    // Stop at the first non-exclusion evidence; probing every remote would spawn auth checks we do not need.
+    for (const remote of remotes) {
+      const evidence = await resolveRemoteForgeEvidence(
+        remote.url,
+        provider,
+        gitLabHosts,
+        repoPath,
+        localGitOptions
       )
-    )
-    if (provider === 'github') {
-      return evidence.every((item) => item === 'gitlab' || item === 'non-github')
+      const excludes =
+        provider === 'github'
+          ? evidence === 'gitlab' || evidence === 'non-github'
+          : evidence === 'github'
+      if (!excludes) {
+        return false
+      }
     }
-    return evidence.every((item) => item === 'github')
+    return true
   } catch {
     return false
   }
