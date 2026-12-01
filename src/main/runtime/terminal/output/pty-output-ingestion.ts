@@ -13,10 +13,8 @@ import { observeTerminalCommandPaint } from '../input/terminal-command-paint-rec
 import type { CommandPaintMarks } from '../input/terminal-command-paint'
 import {
   appendCompletedTerminalTranscript,
-  detachSharedTailRings,
-  ensureOwnedTailRings,
-  prepareLeafTailMirrorMatches,
-  readTerminalTailPreview
+  buildPreview,
+  tailStateMatches
 } from './tail/terminal-tail-state'
 import {
   computeTerminalTailWaitState,
@@ -59,6 +57,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
         RuntimePtyWorktreeRecord,
         | 'connected'
         | 'lastOutputAt'
+        | 'preview'
         | 'tabId'
         | 'paneKey'
         | 'surfaceRecordedAtGraphSequence'
@@ -69,7 +68,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
         | 'wslDistro'
         | 'incarnationId'
         | 'agentSessionOwners'
-      > & { preview: string }
+      >
     >
   ): RuntimePtyWorktreeRecord
   protected abstract makeRuntimePaneKey(
@@ -137,10 +136,17 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     })
 
     const pty = this.getOrCreatePtyWorktreeRecord(ptyId)
-    const leaves = this.getLeavesForPty(ptyId)
-    const ptyPendingAnsiBefore = pty?.tailPendingAnsi ?? null
-    const leafMatchesPty =
-      pty && leaves.length > 0 ? prepareLeafTailMirrorMatches(pty, leaves) : null
+    const ptyTailBefore = pty
+      ? {
+          lines: pty.tailBuffer,
+          transcriptLines: pty.tailTranscriptBuffer,
+          partialLine: pty.tailPartialLine,
+          pendingAnsi: pty.tailPendingAnsi,
+          redrawCursor: pty.tailRedrawCursor,
+          truncated: pty.tailTruncated,
+          linesTotal: pty.tailLinesTotal
+        }
+      : null
     let ptyTailAfter: ReturnType<typeof appendNormalizedToTailBuffer> | null = null
     let ptyNormalized: ReturnType<typeof normalizeTerminalChunk> | null = null
     if (pty) {
@@ -155,17 +161,14 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
         pty.tailBuffer,
         pty.tailPartialLine,
         normalized.text,
-        pty.tailRedrawCursor,
-        normalized.hasVerticalControl,
-        pty
+        pty.tailRedrawCursor
       )
       ptyTailAfter = nextTail
       const nextTranscript = appendCompletedTerminalTranscript(
         pty.tailTranscriptBuffer,
         pty.tailTranscriptChars,
         nextTail.newlyCompletedLines,
-        nextTail.newCompleteLines,
-        pty
+        nextTail.newCompleteLines
       )
       pty.tailBuffer = nextTail.lines
       pty.tailTranscriptBuffer = nextTranscript.lines
@@ -174,16 +177,15 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
       pty.tailRedrawCursor = nextTail.redrawCursor
       pty.tailTruncated = pty.tailTruncated || nextTail.truncated || nextTranscript.truncated
       pty.tailLinesTotal += nextTail.newCompleteLines
-      pty.tailPreview = null
+      pty.preview = buildPreview(pty.tailBuffer, pty.tailPartialLine)
       this.scheduleWaitBlockedCheck(ptyId, normalized.text, at)
     }
 
-    for (let leafIndex = 0; leafIndex < leaves.length; leafIndex += 1) {
-      const leaf = leaves[leafIndex]!
+    for (const leaf of this.getLeavesForPty(ptyId)) {
       this.recordPtyWorktree(ptyId, leaf.worktreeId, {
         connected: true,
         lastOutputAt: pty?.lastOutputAt ?? at,
-        ...(pty ? {} : { preview: readTerminalTailPreview(leaf) }),
+        preview: pty?.preview ?? leaf.preview,
         tabId: leaf.tabId,
         paneKey: this.makeRuntimePaneKey(leaf),
         surfaceRecordedAtGraphSequence: this.graphSequence
@@ -191,7 +193,21 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
       this.terminalIdentity.updateLeafConnected(leaf, true)
       leaf.writable = this.graphStatus === 'ready'
       leaf.lastOutputAt = at
-      if (pty && ptyTailAfter && leafMatchesPty?.[leafIndex]) {
+      if (
+        pty &&
+        ptyTailBefore &&
+        ptyTailAfter &&
+        tailStateMatches(
+          leaf.tailBuffer,
+          leaf.tailTranscriptBuffer,
+          leaf.tailPartialLine,
+          leaf.tailPendingAnsi,
+          leaf.tailRedrawCursor,
+          leaf.tailTruncated,
+          leaf.tailLinesTotal,
+          ptyTailBefore
+        )
+      ) {
         // Why: the leaf and PTY record usually mirror the same terminal. Reuse
         // the PTY tail update instead of splitting large output twice.
         leaf.tailBuffer = pty.tailBuffer
@@ -202,47 +218,37 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
         leaf.tailRedrawCursor = pty.tailRedrawCursor
         leaf.tailTruncated = pty.tailTruncated
         leaf.tailLinesTotal = pty.tailLinesTotal
-        leaf.tailPreview = pty.tailPreview
+        leaf.preview = pty.preview
         leaf.waitBlockedAt = pty.waitBlockedAt
         // The PTY wait scan is throttled; copying undefined invalidates the leaf cache for exact recomputation next chunk.
         leaf.tailWaitState = pty.tailWaitState
       } else {
-        for (let other = leafIndex + 1; other < leaves.length; other += 1) {
-          detachSharedTailRings(leaf, leaves[other]!)
-        }
-        ensureOwnedTailRings(leaf)
         // Why: the same carried escape prefix normalizes the same chunk identically.
         const normalized =
-          ptyNormalized && ptyPendingAnsiBefore === leaf.tailPendingAnsi
+          ptyNormalized && ptyTailBefore?.pendingAnsi === leaf.tailPendingAnsi
             ? ptyNormalized
             : normalizeTerminalChunk(data, leaf.tailPendingAnsi)
         leaf.tailPendingAnsi = normalized.pendingAnsi
-        // Materialize prior preview before mutating leaf's rings in place so an erase-to-blank chunk
-        // keeps base's exact wait-state fallback regardless of whether anyone read preview earlier.
-        const priorPreview = readTerminalTailPreview(leaf)
         const previousWaitState =
           leaf.tailWaitState?.fromTail === true
             ? leaf.tailWaitState
-            : computeTerminalTailWaitState(leaf.tailBuffer, leaf.tailPartialLine, priorPreview)
+            : computeTerminalTailWaitState(leaf.tailBuffer, leaf.tailPartialLine, leaf.preview)
         const nextTail = appendNormalizedToTailBuffer(
           leaf.tailBuffer,
           leaf.tailPartialLine,
           normalized.text,
-          leaf.tailRedrawCursor,
-          normalized.hasVerticalControl,
-          leaf
+          leaf.tailRedrawCursor
         )
         const nextTranscript = appendCompletedTerminalTranscript(
           leaf.tailTranscriptBuffer,
           leaf.tailTranscriptChars,
           nextTail.newlyCompletedLines,
-          nextTail.newCompleteLines,
-          leaf
+          nextTail.newCompleteLines
         )
         const nextWaitState = computeTerminalTailWaitState(
           nextTail.lines,
           nextTail.partialLine,
-          priorPreview
+          leaf.preview
         )
         if (tailGainedNewerBlockedReason(previousWaitState, nextWaitState, normalized.text)) {
           leaf.waitBlockedAt = at
@@ -255,7 +261,7 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
         leaf.tailRedrawCursor = nextTail.redrawCursor
         leaf.tailTruncated = leaf.tailTruncated || nextTail.truncated || nextTranscript.truncated
         leaf.tailLinesTotal += nextTail.newCompleteLines
-        leaf.tailPreview = null
+        leaf.preview = buildPreview(leaf.tailBuffer, leaf.tailPartialLine)
       }
     }
 

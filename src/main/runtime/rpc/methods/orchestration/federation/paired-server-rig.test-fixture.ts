@@ -29,7 +29,7 @@ const PullParams = lazyZodSchema(() => z.record(z.string(), z.unknown()))
 export const ASKER = `orca_session_id:${RANGER_THREAD}`
 export const DOCS_HOME = `orca_session_id:${DOCS_CHAT}`
 export const BLOCKED =
-  "Alice's Mac doesn't let agents on Build Box message its bots. The owner can turn it on in Settings → Remote Orca Servers → Build Box."
+  "Alice's Mac doesn't let agents on Build Box message its bots. The owner can turn it on in Settings → Bots → Messages from other computers."
 
 type Side = { db: OrchestrationDb; runtime: OrcaRuntimeService; dispatcher: RpcDispatcher }
 

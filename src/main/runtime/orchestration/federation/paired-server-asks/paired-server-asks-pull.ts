@@ -22,6 +22,7 @@ const STATUS_TIMEOUT_MS = 15_000
 const ServerStatus = lazyZodSchema(() =>
   z.object({
     capabilities: z.array(z.string()).optional(),
+    hostPlatform: z.string().optional(),
     hostDescriptor: z.looseObject({ installationId: z.string() }).nullish()
   })
 )
@@ -48,7 +49,13 @@ type Runtime = Pick<
 /** What the server said it can do under one pairing: null when it can't send asks. */
 export type ServerAsksSupport = { serverInstallationId: string } | null
 
-type SupportRead = { pairing: string; read: Promise<ServerAsksSupport>; value?: ServerAsksSupport }
+type SupportRead = {
+  pairing: string
+  read: Promise<ServerAsksSupport>
+  value?: ServerAsksSupport
+  /** The platform its status named, for its Settings row. */
+  platform?: string
+}
 
 const pairingKey = (server: OrchestrationWorkerServer): string =>
   `${server.pairingRevision ?? ''}\0${peerMailPairing(server)}`
@@ -65,6 +72,15 @@ export function knownServerAsksSupport(
   return known && known.pairing === pairingKey(server) ? known.value : undefined
 }
 
+/** The platform the server's status named under its current pairing; null when not read yet. */
+export function knownServerPlatform(
+  runtime: Runtime,
+  server: OrchestrationWorkerServer
+): string | null {
+  const known = supportByRuntime.get(runtime)?.get(server.environmentId)
+  return (known && known.pairing === pairingKey(server) && known.platform) || null
+}
+
 /** Reads the server's status, or shares the read under way; a failed read is not kept. */
 export function readServerAsksSupport(
   runtime: Runtime,
@@ -79,7 +95,10 @@ export function readServerAsksSupport(
   }
   const entry: SupportRead = {
     pairing: pairingKey(server),
-    read: statusSupport(runtime, server)
+    // Called after the status read resolves, so `entry` is set by then.
+    read: statusSupport(runtime, server, (platform) => {
+      entry.platform = platform
+    })
   }
   known.set(server.environmentId, entry)
   entry.read.then(
@@ -97,7 +116,8 @@ export function readServerAsksSupport(
 
 async function statusSupport(
   runtime: Runtime,
-  server: OrchestrationWorkerServer
+  server: OrchestrationWorkerServer,
+  onPlatform: (platform: string) => void
 ): Promise<ServerAsksSupport> {
   const status = ServerStatus.safeParse(
     await runtime.callOrchestrationWorkerServer(
@@ -109,6 +129,9 @@ async function statusSupport(
       { expectedEnvironmentPairingRevision: server.pairingRevision }
     )
   )
+  if (status.success && status.data.hostPlatform) {
+    onPlatform(status.data.hostPlatform)
+  }
   const serverInstallationId = status.success ? status.data.hostDescriptor?.installationId : null
   return serverInstallationId &&
     status.data?.capabilities?.includes(ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY)

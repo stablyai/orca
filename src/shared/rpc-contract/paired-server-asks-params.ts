@@ -14,14 +14,6 @@ export const PairedServerAskDecideParams = lazyZodSchema(() =>
   })
 )
 
-/** A released phone's per-agent list: answered from each server's switch, which covers every agent. */
-export const PairedServerAllowancesParams = lazyZodSchema(() => z.object({ botId: ID }))
-
-/** A released phone removing a server from that list: turns the server's switch off. */
-export const PairedServerDisallowParams = lazyZodSchema(() =>
-  z.object({ botId: ID, serverKey: ID })
-)
-
 export const PairedServerServersParams = lazyZodSchema(() => z.object({}))
 
 /** A server this computer is paired to, and whether its agents may message agents here. */
@@ -31,6 +23,8 @@ export const PairedServerListItem = lazyZodSchema(() =>
     serverName: z.string(),
     /** The server's host key fingerprint; null while its pairing can't be read. */
     serverKey: z.string().nullable(),
+    /** The platform its status named (`process.platform`); null until read, absent from older hosts. */
+    platform: z.string().nullish(),
     /** No choice yet: its first ask asks a person once. */
     access: z.enum(['allowed', 'dismissed']).nullable(),
     /** Whether its Orca can send asks; null until its status was read. */

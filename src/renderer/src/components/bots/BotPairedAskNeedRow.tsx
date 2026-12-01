@@ -10,13 +10,9 @@ import { NeedRow } from './BotNeedRow'
 export function pairedAskTitle(t: Translate, bot: Bot, card: PairedServerAskCard): string {
   const server = card.serverName || t('bots.needs.pairedAskThisServer', 'this server')
   return card.kind === 'server_access'
-    ? t(
-        'bots.needs.pairedServerAccess',
-        'Let agents on {{server}} message bots on this computer?',
-        {
-          server
-        }
-      )
+    ? t('bots.needs.pairedServerAccess', 'Let agents on {{server}} message bots here?', {
+        server
+      })
     : t('bots.needs.pairedAsk', '{{from}} wants to message {{name}}', {
         from: card.from.sender?.bot?.name ?? card.from.sender?.name ?? card.from.label,
         name: bot.name

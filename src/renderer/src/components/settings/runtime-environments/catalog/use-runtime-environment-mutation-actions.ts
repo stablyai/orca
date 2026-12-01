@@ -10,7 +10,6 @@ import { defaultServerNameForAccessLink } from '../../../../../../shared/remote-
 import { forgetCachedRuntimeHostDetails } from './use-runtime-environment-catalog'
 import type { RuntimeHostAccessFailure } from '../../../runtime-access/RuntimeHostAccessFailureAlert'
 import { warnWslHostServerStop } from '../../../sidebar/host-lifecycle/wsl-host-removal'
-import { allowPairedServerAgentsAfterPairing } from '../pairing/use-paired-server-agent-access'
 
 type RuntimeEnvironmentMutationActionParams = {
   settings: GlobalSettings
@@ -39,7 +38,6 @@ export function useRuntimeEnvironmentMutationActions({
   const [name, setName] = useState('')
   const [pairingCode, setPairingCode] = useState('')
   const [addServerFailure, setAddServerFailure] = useState<RuntimeHostAccessFailure | null>(null)
-  const [allowAgents, setAllowAgents] = useState(false)
 
   const closeAddServerForm = (): void => {
     if (isSaving) {
@@ -49,7 +47,6 @@ export function useRuntimeEnvironmentMutationActions({
     setName('')
     setPairingCode('')
     setAddServerFailure(null)
-    setAllowAgents(false)
   }
 
   const addEnvironment = async (allowLoopback: boolean): Promise<void> => {
@@ -110,18 +107,14 @@ export function useRuntimeEnvironmentMutationActions({
         if (mountedRef.current) {
           toast.success(
             t(
-              'auto.components.settings.RuntimeEnvironmentsPane.connectedNewProjectsHint',
-              'Connected to {{value0}}. To create new projects there by default, choose it under New projects open on.',
+              'auto.components.settings.RuntimeEnvironmentsPane.connectedNewProjectsRowMenuHint',
+              'Connected to {{value0}}. To create new projects there by default, choose Open new projects here in its ⋯ menu.',
               { value0: result.environment.name }
             )
           )
         }
       }
-      if (allowAgents) {
-        allowPairedServerAgentsAfterPairing(result.environment.id)
-      }
       if (mountedRef.current) {
-        setAllowAgents(false)
         setAddServerFormOpen(false)
       }
     } catch (error) {
@@ -152,8 +145,8 @@ export function useRuntimeEnvironmentMutationActions({
         if (mountedRef.current) {
           setRemoveError(
             t(
-              'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerBlocked',
-              'This server is the default host for new projects. Choose another one under New projects open on before removing it.'
+              'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerRowMenuBlocked',
+              'This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it.'
             )
           )
         }
@@ -197,8 +190,6 @@ export function useRuntimeEnvironmentMutationActions({
     setPairingCode,
     addServerFailure,
     setAddServerFailure,
-    allowAgents,
-    setAllowAgents,
     closeAddServerForm,
     addEnvironment,
     removeEnvironment

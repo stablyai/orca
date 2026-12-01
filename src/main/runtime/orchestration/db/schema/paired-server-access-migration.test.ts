@@ -3,12 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
-import { forgetServerRoute, listPairedServerAccess } from '../federation/paired-server-asks-store'
+import { listPairedServerAccess } from '../federation/paired-server-asks-store'
 import { pairedServerPullParams } from '../../federation/paired-server-asks/paired-server-asks-loop'
 import { makeTestBot } from '../../../../bots/bot.test-fixture'
 
-// A v52 database from a build with per-agent allowances, opened by this one.
-describe('the v53 paired server switch migration', () => {
+// A database from a build with per-agent allowances, opened by this one.
+describe('opening a database with per-agent allowances from an older build', () => {
   let dir: string
   let path: string
 
@@ -62,17 +62,14 @@ describe('the v53 paired server switch migration', () => {
   const askStates = (db: OrchestrationDb) =>
     db.db.prepare('SELECT message_id, state FROM paired_server_asks ORDER BY message_id').all()
 
-  it('turns on only a server some agent always allowed, once, and keeps the old rows readable', () => {
+  it('carries no old grant over: every server starts off, its waiting asks still wait, and the old rows stay', () => {
     const before = seedV52()
 
     open((db) => {
-      expect(db.db.pragma('user_version', { simple: true })).toBe(53)
-      expect(listPairedServerAccess(db)).toEqual([
-        { serverKey: 'S_allowed', environmentId: 'env_allowed', state: 'allowed' }
-      ])
-      // Its waiting ask goes in with no prompt; another server's keeps waiting for a person.
+      expect(listPairedServerAccess(db)).toEqual([])
+      // The first ask after the update asks once; nothing goes in without a person.
       expect(askStates(db)).toEqual([
-        { message_id: 'm_allowed', state: 'admit' },
+        { message_id: 'm_allowed', state: 'card' },
         { message_id: 'm_fresh', state: 'card' }
       ])
       expect(oldRows(db)).toEqual(before)
@@ -80,23 +77,16 @@ describe('the v53 paired server switch migration', () => {
 
     // Reopening changes nothing.
     open((db) => {
-      expect(listPairedServerAccess(db)).toHaveLength(1)
-      expect(oldRows(db)).toEqual(before)
-    })
-
-    // Unpaired, then reopened: the old allowance never turns it back on.
-    open((db) => forgetServerRoute(db, 'env_allowed'))
-    open((db) => {
       expect(listPairedServerAccess(db)).toEqual([])
       expect(oldRows(db)).toEqual(before)
     })
   })
 
-  it('leaves a removed, introduced-only or never-allowed server off, naming no agent to it', () => {
+  it('names no agent to any server, even one an agent always allowed', () => {
     seedV52()
     open((db) => {
       const bots = [makeTestBot({ id: 'a', name: 'A' })]
-      for (const serverKey of ['S_removed', 'S_intro', 'S_fresh']) {
+      for (const serverKey of ['S_allowed', 'S_removed', 'S_intro', 'S_fresh']) {
         const params = pairedServerPullParams(
           { bots: { enabled: () => true, list: () => bots } },
           db,
@@ -110,7 +100,6 @@ describe('the v53 paired server switch migration', () => {
         )
         expect(params.clientAsks?.bots).toEqual([])
       }
-      expect(listPairedServerAccess(db).map((row) => row.serverKey)).toEqual(['S_allowed'])
     })
   })
 })

@@ -10,6 +10,7 @@ import {
 import type { HistoryItemForm } from '../agent-session-wire/publication/history/agent-session-history-page-bounds'
 import { journalDomainItemWire } from './journal-domain-item-wire'
 import { hydrateJournalStoredItem, readJournalStoredItem } from './journal-stored-output-rows'
+import { hydratedItemOwnerWireBytes } from './journal-item-owner-column'
 import {
   journalDomainDisplayTurnState,
   readJournalDomainStopStates,
@@ -32,7 +33,8 @@ export function journalDomainClientFormColumns(alias = 'item'): string {
     CASE WHEN ${alias}.wire_version=${AGENT_SESSION_ITEM_WIRE_VERSION}
       THEN COALESCE(${alias}.wire_bytes,octet_length(${alias}.payload_json)) END AS client_bytes,
     CASE WHEN ${alias}.wire_version=${AGENT_SESSION_ITEM_WIRE_VERSION} AND ${alias}.wire_json IS NOT NULL
-      THEN NULL ELSE ${alias}.output_blob END AS output_blob`
+      THEN NULL ELSE ${alias}.output_blob END AS output_blob,
+    ${alias}.item_owner_json`
 }
 
 /** Decode only this selected set; callers retain admitted forms and discard a rejected whole group. */
@@ -72,10 +74,14 @@ export function readJournalDomainClientForm(
     db,
     [target.sessionId, target.epoch],
     boundedStoredJson(row, 'client_json'),
-    row.output_blob
+    row.output_blob,
+    row.item_owner_json
   )
   return row.wire_version === AGENT_SESSION_ITEM_WIRE_VERSION
-    ? rememberAgentJournalItemWireForm(item, Number(row.client_bytes))
+    ? rememberAgentJournalItemWireForm(
+        item,
+        Number(row.client_bytes) + hydratedItemOwnerWireBytes(item, row.item_owner_json)
+      )
     : agentJournalItemForWire(
         resolveJournalDomainDisplay(
           item,
@@ -109,14 +115,20 @@ export function readJournalDomainItemDetail(
   itemId: string
 ): AgentJournalRenderItem | null {
   const row = db
-    .prepare(`SELECT wire_version,${boundedStoredJsonSql(DETAIL_JSON, 'detail_json', { bytes: DETAIL_BYTES, shortenColumn: 'payload_json' })} FROM journal_items
+    .prepare(`SELECT wire_version,item_owner_json,${boundedStoredJsonSql(DETAIL_JSON, 'detail_json', { bytes: DETAIL_BYTES, shortenColumn: 'payload_json' })} FROM journal_items
     WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`)
     .get(target.sessionId, target.epoch, itemId)
   if (!row) {
     return null
   }
   const parsed: AgentJournalRenderItem = JSON.parse(String(boundedStoredJson(row, 'detail_json')))
-  const item = hydrateJournalStoredItem(db, [target.sessionId, target.epoch], parsed)
+  const item = hydrateJournalStoredItem(
+    db,
+    [target.sessionId, target.epoch],
+    parsed,
+    undefined,
+    row.item_owner_json
+  )
   if (row.wire_version === AGENT_SESSION_ITEM_WIRE_VERSION) {
     return item
   }

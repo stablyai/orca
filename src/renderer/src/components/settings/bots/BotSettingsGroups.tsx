@@ -31,6 +31,8 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import { SettingsSubsectionHeader, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { BotSettingsAccount, BotSettingsComputer } from './bot-settings-computers'
 import { useServerBotsEnabled } from './use-server-bots-enabled'
+import { PairedServerAgentAccessSection } from './PairedServerAgentAccessSwitch'
+import { usePairedServerAgentAccess } from './use-paired-server-agent-access'
 import { BotAvatar } from '@/components/bots/BotAvatar'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { openBotSettingsPage } from '@/components/bots/bot-settings-open'
@@ -338,6 +340,20 @@ function ComposioKeySection({
   )
 }
 
+/** The servers this computer is paired to, each with its switch for messages to bots here. */
+function LocalPairedServers(): React.JSX.Element | null {
+  const environments = useAppStore((state) => state.runtimeEnvironments)
+  const { servers, setAccess } = usePairedServerAgentAccess(
+    environments.map((environment) => environment.id)
+  )
+  return (
+    <PairedServerAgentAccessSection
+      servers={[...servers.values()]}
+      onChange={(server, allowed) => setAccess(server.environmentId, allowed)}
+    />
+  )
+}
+
 /** This computer's group: its connectors, Google and Composio key; its switch is at the top. */
 function LocalGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {
   const t = useTranslate()
@@ -345,6 +361,7 @@ function LocalGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.
   return (
     <SettingsGroup icon={Laptop} title={computer.name} detail={email}>
       <ComputerBots computer={computer} />
+      <LocalPairedServers />
       <ComputerConnectors computer={computer} />
       <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
       <ComposioKeySection
