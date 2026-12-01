@@ -3,6 +3,8 @@ import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { KIMI_ACP_DIALECT } from '../acp/acp-dialects/kimi-dialect'
 import { KIMI_TRANSCRIPT_IMPORT } from './kimi-transcript-import'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
+import { hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getManagedDataAccountService } from '../managed-data-accounts/service'
 import { deliverKimiInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
@@ -21,6 +23,10 @@ const KIMI_SESSION_HISTORY: StructuredAgentSessionHistory = {
     })
 }
 
+const kimiAccount = directoryAccountBinding('KIMI_CODE_HOME', (homePath) =>
+  join(homePath, '.kimi-code')
+)
+
 export const KIMI_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'kimi',
   command: 'kimi',
@@ -29,7 +35,16 @@ export const KIMI_LAUNCH_SPEC: AcpLaunchSpec = {
   env: { KIMI_CODE_NO_AUTO_UPDATE: '1' },
   dialect: KIMI_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('kimi')?.loginCommand ?? [],
-  account: directoryAccountBinding('KIMI_CODE_HOME', (homePath) => join(homePath, '.kimi-code')),
+  account: {
+    ...kimiAccount,
+    resolve: ({ launchEnv, stateDirectory }) =>
+      kimiAccount.resolve({
+        launchEnv: hasAppEnvironment()
+          ? { ...launchEnv, ...getManagedDataAccountService().launchEnvironment('kimi') }
+          : launchEnv,
+        stateDirectory
+      })
+  },
   // The install scripts' default location.
   installDirectories: ({ homePath }) => [join(homePath, '.kimi-code', 'bin')],
   // 2.5.0 stopped failing initialize when the client's first request arrives during startup.

@@ -7,8 +7,10 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { DATA_ACCOUNT_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { MANAGED_DATA_ACCOUNT_NAMES } from '../../shared/agent-accounts/managed-account-types'
 import type {
   ManagedDataAccountProvider,
+  ManagedDataAccountsSnapshot,
   ManagedDataAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
 import {
@@ -23,7 +25,7 @@ export async function assertDataAccountsSupported(ctx: HandlerContext): Promise<
   if (!status.result.capabilities?.includes(DATA_ACCOUNT_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
-      'Update or restart this Orca host to manage OpenCode and Devin accounts.'
+      'Update or restart this Orca host to manage agent data accounts.'
     )
   }
 }
@@ -64,6 +66,15 @@ export async function addDataAccount(
   }
   const loginOptions = readOpenCodeLoginOptions(ctx, provider)
   await assertDataAccountsSupported(ctx)
+  if (provider === 'kimi') {
+    const { result } = await ctx.client.call<ManagedDataAccountsSnapshot>('accounts.listData')
+    if (!result.kimi) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'Update or restart this Orca host to manage Kimi Code accounts.'
+      )
+    }
+  }
   const directory = mkdtempSync(join(tmpdir(), `orca-account-add-${provider}-`))
   const session: InteractiveLoginSession = {
     child: null,
@@ -87,7 +98,9 @@ export async function addDataAccount(
               ...loginOptions,
               '--standalone'
             ]
-          : ['auth', 'login', '--force-manual-token-flow'],
+          : provider === 'kimi'
+            ? ['login']
+            : ['auth', 'login', '--force-manual-token-flow'],
         {
           XDG_DATA_HOME: dataHome,
           XDG_CONFIG_HOME: join(directory, 'config'),
@@ -99,6 +112,9 @@ export async function addDataAccount(
                 OPENCODE_AUTH_CONTENT: '',
                 OPENCODE_DB: 'opencode.db'
               }
+            : {}),
+          ...(provider === 'kimi'
+            ? { KIMI_CODE_HOME: dataHome, KIMI_CODE_NO_AUTO_UPDATE: '1' }
             : {})
         },
         ctx.json,
@@ -162,16 +178,14 @@ function readOpenCodeLoginOptions(
   ]
 }
 
-export async function listDataAccounts(ctx: HandlerContext, provider: unknown): Promise<void> {
-  if (provider !== 'opencode' && provider !== 'devin') {
-    throw new RuntimeClientError('invalid_argument', 'Use --agent opencode or --agent devin.')
+export function dataAccountOperations(ctx: HandlerContext, provider: ManagedDataAccountProvider) {
+  const { client, json } = ctx
+  const label = MANAGED_DATA_ACCOUNT_NAMES[provider]
+  const read = async () => {
+    await assertDataAccountsSupported(ctx)
+    return client.call<ManagedDataAccountsSnapshot>('accounts.listData')
   }
-  await assertDataAccountsSupported(ctx)
-  const result =
-    await ctx.client.call<Partial<Record<ManagedDataAccountProvider, ManagedDataAccountsState>>>(
-      'accounts.listData'
-    )
-  printResult(result, ctx.json, (snapshot) => {
+  const stateFor = (snapshot: ManagedDataAccountsSnapshot) => {
     const state = snapshot[provider]
     if (!state) {
       throw new RuntimeClientError(
@@ -179,6 +193,25 @@ export async function listDataAccounts(ctx: HandlerContext, provider: unknown): 
         'Managed accounts are unavailable on this host.'
       )
     }
-    return formatDataAccounts(provider, state)
-  })
+    return state
+  }
+  const format = (state: ManagedDataAccountsState) => formatDataAccounts(label, state)
+  const mutate = async (method: string, accountId: string | null) =>
+    printResult(
+      await client.call<ManagedDataAccountsState>(method, { provider, accountId }),
+      json,
+      format
+    )
+  return {
+    label,
+    hasSystemDefault: true,
+    choices: async () =>
+      stateFor((await read()).result).accounts.map((account) => ({
+        id: account.id,
+        names: [account.label]
+      })),
+    list: async () => printResult(await read(), json, (snapshot) => format(stateFor(snapshot))),
+    select: (accountId: string | null) => mutate('accounts.selectData', accountId),
+    remove: (accountId: string) => mutate('accounts.removeData', accountId)
+  }
 }

@@ -5,6 +5,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   ManagedDataAccountProvider,
+  ManagedDataAccountsSnapshot,
   ManagedDataAccountsState
 } from '../../../../../../shared/agent-accounts/managed-account-types'
 import { Button } from '../../../ui/button'
@@ -20,9 +21,21 @@ import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { AccountCard } from '../account-card'
 import { AccountRowActionButton, SavedAccountList } from '../provider-account-list'
 
-type Snapshot = { opencode?: ManagedDataAccountsState; devin?: ManagedDataAccountsState }
+export function renderManagedDataAccountsSection(
+  provider: ManagedDataAccountProvider,
+  target: RuntimeClientTarget,
+  ownerKey: string
+): React.JSX.Element {
+  return (
+    <ManagedDataAccountsSection
+      key={`${provider}:${ownerKey}`}
+      provider={provider}
+      target={target}
+    />
+  )
+}
 
-export function ManagedDataAccountsSection({
+function ManagedDataAccountsSection({
   provider,
   target
 }: {
@@ -42,9 +55,14 @@ export function ManagedDataAccountsSection({
     const requestTarget: RuntimeClientTarget = environmentId
       ? { kind: 'environment', environmentId }
       : { kind: 'local' }
-    void callRuntimeRpc<Snapshot>(requestTarget, 'accounts.listData', undefined, {
-      signal: controller.signal
-    })
+    void callRuntimeRpc<ManagedDataAccountsSnapshot>(
+      requestTarget,
+      'accounts.listData',
+      undefined,
+      {
+        signal: controller.signal
+      }
+    )
       .then((snapshot) => {
         if (!controller.signal.aborted) {
           setState(snapshot[provider] ?? null)
@@ -62,7 +80,10 @@ export function ManagedDataAccountsSection({
     setBusy(true)
     setError(null)
     try {
-      const snapshot = await callRuntimeRpc<Snapshot>(target, 'accounts.listData')
+      const snapshot = await callRuntimeRpc<ManagedDataAccountsSnapshot>(
+        target,
+        'accounts.listData'
+      )
       setState(snapshot[provider] ?? null)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
@@ -89,13 +110,15 @@ export function ManagedDataAccountsSection({
   }
 
   const command = `orca account add --agent ${provider}`
+  const title = {
+    opencode: t('auto.lib.agent.catalog.e7a4ca5103', 'OpenCode'),
+    devin: t('auto.lib.agent.catalog.fc80296033', 'Devin'),
+    kimi: t('agentCliUpdate.kimiProduct', 'Kimi Code')
+  }[provider]
   return (
     <SettingsGroup
-      title={
-        provider === 'opencode'
-          ? t('auto.lib.agent.catalog.e7a4ca5103', 'OpenCode')
-          : t('auto.lib.agent.catalog.fc80296033', 'Devin')
-      }
+      title={title}
+      id={provider === 'kimi' ? 'accounts-kimi' : undefined}
       description={t(
         'accounts.managedData.description',
         'Add accounts by running this command in a terminal on the Orca host. Selection applies to new explicit agent launches on that host; direct SSH relay and Windows-hosted WSL launches use their own credentials.'

@@ -8,11 +8,11 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { ProviderUsageWindows } from './ProviderUsageWindows'
 import { UsageStatusNote } from './usage/UsageStatusNote'
 import { getOtherUsageProviders } from './usage/usage-selectors'
+import { ManagedDataAccountSection, managedDataBusyId } from './managed-data-account-section'
 import {
-  ManagedDataAccountSection,
-  managedDataBusyId,
-  type ManagedDataProvider
-} from './managed-data-account-section'
+  MANAGED_DATA_ACCOUNT_PROVIDERS,
+  type ManagedDataAccountProvider
+} from '../../../src/shared/agent-accounts/managed-account-types'
 import {
   AntigravityAccountSection,
   antigravityBusyId,
@@ -25,7 +25,7 @@ import {
   requestAntigravitySelect
 } from './antigravity-account-switch'
 
-/** The sections after Claude and Codex: OpenCode and Devin profiles, saved Antigravity accounts, and every other provider's usage. */
+/** Saved profiles for other agents and their usage. */
 export function ProviderAccountSections({
   client,
   live,
@@ -78,7 +78,7 @@ export function ProviderAccountSections({
       onBusyAccountId(null)
     }
   }
-  const selectManagedData = (provider: ManagedDataProvider, accountId: string | null) =>
+  const selectManagedData = (provider: ManagedDataAccountProvider, accountId: string | null) =>
     void runSwitch(managedDataBusyId(provider, accountId), async (rpc) => {
       selectDataAccount.interpret(await selectDataAccount.request(rpc, { provider, accountId }))
     })
@@ -97,7 +97,7 @@ export function ProviderAccountSections({
   return (
     <>
       {accountSwitch.supported
-        ? (['opencode', 'devin'] as const).map((provider) => (
+        ? MANAGED_DATA_ACCOUNT_PROVIDERS.map((provider) => (
             <ManagedDataAccountSection
               key={provider}
               provider={provider}

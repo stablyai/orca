@@ -10,6 +10,7 @@
     "accounts.managedData.removeTitle",
     "accounts.managedData.system",
     "accounts.managedData.upgrade",
+    "agentCliUpdate.kimiProduct",
     "antigravity.usage.disclaimer.body",
     "antigravity.usage.disclaimer.cancel",
     "antigravity.usage.disclaimer.confirm",

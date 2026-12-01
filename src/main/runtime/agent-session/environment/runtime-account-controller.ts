@@ -2,6 +2,7 @@ import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agen
 import type { ClaudeAccountService } from '../../../claude-accounts/service'
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
+import { MANAGED_DATA_ACCOUNT_PROVIDERS } from '../../../../shared/agent-accounts/managed-account-types'
 import type {
   ClaudeAccountSelectedHandler,
   ClaudeAccountSelectResult,
@@ -10,6 +11,7 @@ import type {
   ClaudeSignInRequest,
   CodexRateLimitAccountsState,
   ManagedDataAccountProvider,
+  ManagedDataAccountsSnapshot,
   ManagedDataAccountsState
 } from '../../../../shared/agent-accounts/managed-account-types'
 import type { CodexAccountService } from '../../../codex-accounts/service'
@@ -48,9 +50,7 @@ export type RuntimeAccountServices = {
   rateLimits: RateLimitService
 }
 
-export type AccountsSnapshot = {
-  opencode?: ManagedDataAccountsState
-  devin?: ManagedDataAccountsState
+export type AccountsSnapshot = ManagedDataAccountsSnapshot & {
   claude: ClaudeRateLimitAccountsState
   codex: CodexRateLimitAccountsState
   rateLimits: RateLimitState
@@ -141,11 +141,11 @@ export class RuntimeAccountController {
     )
   }
 
-  private streamDataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin'> {
-    const snapshot: Pick<AccountsSnapshot, 'opencode' | 'devin'> = {}
+  private streamDataAccountsSnapshot(): ManagedDataAccountsSnapshot {
+    const snapshot: ManagedDataAccountsSnapshot = {}
     if (hasAppEnvironment()) {
       const service = getManagedDataAccountService()
-      for (const provider of ['opencode', 'devin'] as const) {
+      for (const provider of MANAGED_DATA_ACCOUNT_PROVIDERS) {
         try {
           snapshot[provider] = service.list(provider)
         } catch {
@@ -156,12 +156,16 @@ export class RuntimeAccountController {
     return snapshot
   }
 
-  dataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin'> {
+  dataAccountsSnapshot(): ManagedDataAccountsSnapshot {
     if (!hasAppEnvironment()) {
       return {}
     }
     const service = getManagedDataAccountService()
-    return { opencode: service.list('opencode'), devin: service.list('devin') }
+    return {
+      opencode: service.list('opencode'),
+      devin: service.list('devin'),
+      kimi: service.list('kimi')
+    }
   }
 
   addDataFromHome(

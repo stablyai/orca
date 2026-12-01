@@ -1,7 +1,19 @@
 import type { CodexAccountSelectionTarget } from './codex/codex-selection-lane'
 import type { ClaudeAccountSwitchRunningSessions } from './claude/claude-account-switch-settings'
 
-export type ManagedDataAccountProvider = 'opencode' | 'devin'
+export const MANAGED_DATA_ACCOUNT_PROVIDERS = ['opencode', 'devin', 'kimi'] as const
+
+export type ManagedDataAccountProvider = (typeof MANAGED_DATA_ACCOUNT_PROVIDERS)[number]
+
+export function isManagedDataAccountProvider(value: unknown): value is ManagedDataAccountProvider {
+  return MANAGED_DATA_ACCOUNT_PROVIDERS.some((provider) => provider === value)
+}
+
+export const MANAGED_DATA_ACCOUNT_NAMES: Record<ManagedDataAccountProvider, string> = {
+  opencode: 'OpenCode',
+  devin: 'Devin',
+  kimi: 'Kimi Code'
+}
 
 export type ManagedDataAccountSummary = {
   id: string
@@ -14,6 +26,10 @@ export type ManagedDataAccountsState = {
   accounts: ManagedDataAccountSummary[]
   activeAccountId: string | null
 }
+
+export type ManagedDataAccountsSnapshot = Partial<
+  Record<ManagedDataAccountProvider, ManagedDataAccountsState>
+>
 
 export type CodexManagedAccount = {
   id: string

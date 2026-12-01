@@ -1,10 +1,11 @@
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-controller'
+import type { ManagedDataAccountsSnapshot } from '../../../../shared/agent-accounts/managed-account-types'
 
 export async function readRuntimeAccountsSnapshot(
   services: RuntimeAccountServices,
-  dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin'>
+  dataAccounts: () => ManagedDataAccountsSnapshot
 ): Promise<AccountsSnapshot> {
   const { claudeAccounts, codexAccounts, rateLimits } = services
   let revision = 0

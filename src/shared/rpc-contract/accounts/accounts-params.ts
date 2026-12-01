@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { MANAGED_DATA_ACCOUNT_PROVIDERS } from '../../agent-accounts/managed-account-types'
 
 export const ManagedDataAccountProviderParams = lazyZodSchema(() =>
   z.object({
-    provider: z.enum(['opencode', 'devin'])
+    provider: z.enum(MANAGED_DATA_ACCOUNT_PROVIDERS)
   })
 )
 export const AddDataAccountParams = lazyZodSchema(() =>

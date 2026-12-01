@@ -1,4 +1,5 @@
 import { lstatSync, readFileSync, rmSync } from 'node:fs'
+import { lstat, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -6,7 +7,9 @@ import { parse } from 'smol-toml'
 import SyncDatabase from '../sqlite/sync-database'
 import { tableExists } from '../opencode-usage/schema-helpers'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
+import { stageCredentialFile } from '../credentials/credential-file-io'
 import type { ManagedDataAccountProvider } from '../../shared/agent-accounts/managed-account-types'
+import { resolveKimiCodeRuntimeAuth } from '../kimi/kimi-code-runtime-auth'
 
 const credential = lazyZodSchema(() =>
   z.discriminatedUnion('type', [
@@ -27,6 +30,40 @@ function requireRegularFile(path: string): void {
   if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 16 * 1024 * 1024) {
     throw new Error('Credential capture requires a regular file smaller than 16 MiB.')
   }
+}
+
+async function readKimiLoginFile(path: string): Promise<string> {
+  const stat = await lstat(path)
+  if (!stat.isFile() || stat.size > 16 * 1024 * 1024) {
+    throw new Error('Credential capture requires a regular file smaller than 16 MiB.')
+  }
+  return readFile(path, 'utf8')
+}
+
+async function captureKimiCodeCredentials(
+  sourceHome: string,
+  destinationHome: string
+): Promise<string[]> {
+  const configPath = join(sourceHome, 'config.toml')
+  const credentialsDirectory = join(sourceHome, 'credentials')
+  if (!(await lstat(credentialsDirectory)).isDirectory()) {
+    throw new Error('Kimi Code credentials must be in the login directory.')
+  }
+  const config = await readKimiLoginFile(configPath)
+  const { tokenName } = resolveKimiCodeRuntimeAuth(config, {})
+  const filename = `${tokenName}.json`
+  const credentialsPath = join(credentialsDirectory, filename)
+  const credentials = await readKimiLoginFile(credentialsPath)
+  try {
+    const token = z.object({ access_token: z.string().trim().min(1) })
+    token.parse(JSON.parse(credentials))
+  } catch {
+    throw new Error('Kimi Code login did not save a supported OAuth credential.')
+  }
+  const options = { createDirectory: true, durable: true, requirePrivateWindowsFile: true }
+  await stageCredentialFile(join(destinationHome, 'credentials', filename), credentials, options)
+  await stageCredentialFile(join(destinationHome, 'config.toml'), config, options)
+  return []
 }
 
 function auditOpenCodeCredentials(database: SyncDatabase): string[] {
@@ -87,6 +124,9 @@ export async function captureDataAccountCredentials(
   sourceDataHome: string,
   destinationDataHome: string
 ): Promise<string[]> {
+  if (provider === 'kimi') {
+    return captureKimiCodeCredentials(sourceDataHome, destinationDataHome)
+  }
   if (provider === 'devin') {
     const source = join(sourceDataHome, 'devin', 'credentials.toml')
     requireRegularFile(source)
