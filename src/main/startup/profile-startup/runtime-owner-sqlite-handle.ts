@@ -10,6 +10,44 @@ export type OpenedOwnerLock = {
   replacedDuringAcquire: boolean
 }
 
+// Track actively held lock inodes so same-process file reads never open+close them and drop POSIX fcntl locks.
+const heldRuntimeOwnerInodes = new Map<string, number>()
+
+function inodeKey(identity: { dev: bigint; ino: bigint }): string {
+  return `${identity.dev}:${identity.ino}`
+}
+
+export function trackHeldRuntimeOwnerInode(identity: { dev: bigint; ino: bigint }): () => void {
+  const key = inodeKey(identity)
+  heldRuntimeOwnerInodes.set(key, (heldRuntimeOwnerInodes.get(key) ?? 0) + 1)
+  let released = false
+  return () => {
+    if (released) {
+      return
+    }
+    released = true
+    const count = (heldRuntimeOwnerInodes.get(key) ?? 0) - 1
+    if (count <= 0) {
+      heldRuntimeOwnerInodes.delete(key)
+    } else {
+      heldRuntimeOwnerInodes.set(key, count)
+    }
+  }
+}
+
+/** Path-only stat check (never opens a descriptor) to guard same-process reads from dropping POSIX locks. */
+export async function isHeldRuntimeOwnerLockPath(filePath: string): Promise<boolean> {
+  if (heldRuntimeOwnerInodes.size === 0) {
+    return false
+  }
+  try {
+    const info = await statOptionalBigInt(filePath)
+    return info !== undefined && heldRuntimeOwnerInodes.has(inodeKey(info))
+  } catch {
+    return false
+  }
+}
+
 function loadDatabaseSync(): typeof DatabaseSync {
   if (typeof process.getBuiltinModule !== 'function') {
     throw new Error('node:sqlite is unavailable in this Node.js runtime')

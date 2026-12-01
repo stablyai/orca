@@ -5,6 +5,7 @@ import { isBackgroundLaunch } from '../window/activation/foreground-activation-p
 import { mainProcessState as state } from './main-process-state'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { acquireDesktopProfileInstanceLock } from './profile-startup/desktop-profile-instance-lock'
+import { fenceDaemonOwnershipLoss } from '../daemon/providers/lifecycle/daemon-provider-state'
 import {
   acquireRuntimeOwnerLock,
   type AcquireRuntimeOwnerLockOptions
@@ -12,7 +13,10 @@ import {
 
 /** False when the profile lock cannot be acquired; every lock error blocks activation. */
 export function acquireDesktopProfileLockOrExplain(userDataPath: string): boolean {
-  const profileLock = acquireDesktopProfileInstanceLock(userDataPath)
+  const profileLock = acquireDesktopProfileInstanceLock(userDataPath, undefined, undefined, () => {
+    console.error('[single-instance] Lost the shared profile lock; fencing daemon connections.')
+    fenceDaemonOwnershipLoss()
+  })
   if (profileLock.state === 'acquired') {
     state.profileInstanceLock = profileLock.lock
     return true

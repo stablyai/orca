@@ -193,6 +193,18 @@ export async function initDaemonPtyProvider(
       return
     }
   } catch (error) {
+    if (routedAdapter instanceof DegradedDaemonPtyProvider) {
+      routedAdapter.disposeProviderOnly()
+    } else if (routedAdapter instanceof DaemonPtyRouter) {
+      routedAdapter.disposeRouterOnly()
+    }
+    if (isDaemonOwnershipLost()) {
+      newAdapter.fenceOwnershipLoss()
+      for (const legacy of legacyAdapters) {
+        legacy.fenceOwnershipLoss()
+      }
+      throw error
+    }
     try {
       await cleanupFailedDaemonAdoption(newSpawner, newAdapter, legacyAdapters)
     } catch (cleanupError) {

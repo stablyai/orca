@@ -2,6 +2,7 @@ import { constants, type Stats } from 'node:fs'
 import { open, type FileHandle } from 'node:fs/promises'
 import { isENOENT } from './filesystem-path-containment'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { isHeldRuntimeOwnerLockPath } from '../../startup/profile-startup/runtime-owner-sqlite-handle'
 import {
   IMAGE_SIGNATURE_BYTES,
   detectImageFileSignature,
@@ -27,7 +28,12 @@ export async function openLocalRegularFile(
   filePath: string
 ): Promise<{ handle: FileHandle; stats: Stats }> {
   // A UNC drive-mount file opens only through its drive path.
-  const handle = await open(windowsFsPath(filePath), LOCAL_READ_OPEN_FLAGS)
+  const targetPath = windowsFsPath(filePath)
+  // Opening and closing an active SQLite lock file in the same process drops its POSIX fcntl lock.
+  if (await isHeldRuntimeOwnerLockPath(targetPath)) {
+    throw new Error('Cannot read an active runtime owner lock file')
+  }
+  const handle = await open(targetPath, LOCAL_READ_OPEN_FLAGS)
   try {
     const stats = await handle.stat()
     if (!stats.isFile()) {

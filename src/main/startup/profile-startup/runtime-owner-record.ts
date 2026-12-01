@@ -64,6 +64,9 @@ export type RuntimeOwnerRecord = {
   startedAtMs: number | null
   linuxStartTicks?: string
   bootId?: string
+  launcherPid?: number
+  launcherStartedAtMs?: number | null
+  launcherLinuxStartTicks?: string
   identity: string
   role: RuntimeOwnerRole
   profilePath: string
@@ -78,6 +81,9 @@ function parseRuntimeOwnerRecord(raw: string): RuntimeOwnerRecord | null {
       startedAtMs: z.number().nullable(),
       linuxStartTicks: z.string().optional(),
       bootId: z.string().optional(),
+      launcherPid: z.number().int().positive().optional(),
+      launcherStartedAtMs: z.number().nullable().optional(),
+      launcherLinuxStartTicks: z.string().optional(),
       identity: z.string(),
       role: z.enum(['main', 'backend']),
       profilePath: z.string(),
@@ -159,6 +165,7 @@ export async function canReapWedgedBackendHolder(
     currentBootId: string | null
     isAlive: (pid: number) => boolean
     holderIdentity: (record: RuntimeOwnerRecord) => OrcadProcessIdentityVerdict
+    launcherIdentity: (record: RuntimeOwnerRecord) => OrcadProcessIdentityVerdict
     bootStartedAtMs: number
   }
 ): Promise<boolean> {
@@ -174,12 +181,21 @@ export async function canReapWedgedBackendHolder(
   if (record.pid === process.pid || !options.isAlive(record.pid)) {
     return false
   }
-  // Pre-boot records can name a recycled PID from a previous boot; never signal them.
-  if (options.currentBootId && record.bootId && record.bootId !== options.currentBootId) {
+  // Never reap a live desktop's healthy backend: require proof that its launcher has exited.
+  if (record.launcherPid === undefined || record.launcherPid === process.pid) {
     return false
   }
-  if (
-    !record.bootId &&
+  const launcherGone =
+    !options.isAlive(record.launcherPid) || options.launcherIdentity(record) === 'differs'
+  if (!launcherGone) {
+    return false
+  }
+  // Pre-boot records can name a recycled PID from a previous boot; never signal them.
+  if (record.bootId) {
+    if (!options.currentBootId || record.bootId !== options.currentBootId) {
+      return false
+    }
+  } else if (
     record.startedAtMs !== null &&
     record.startedAtMs < options.bootStartedAtMs - BOOT_TIME_SKEW_MS
   ) {

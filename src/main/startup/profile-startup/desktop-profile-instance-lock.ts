@@ -16,10 +16,14 @@ export type DesktopProfileLockResult =
 export function acquireDesktopProfileInstanceLock(
   userDataPath: string,
   acquire: typeof acquireOrcadInstanceLock = acquireOrcadInstanceLock,
-  write?: StartupDiagnosticSink
+  write?: StartupDiagnosticSink,
+  onExclusivityLost?: () => void
 ): DesktopProfileLockResult {
   try {
-    const lock = acquire(userDataPath, { role: 'desktop' })
+    const lock = acquire(userDataPath, {
+      role: 'desktop',
+      ...(onExclusivityLost ? { onExclusivityLost } : {})
+    })
     // Best effort: a lock left by a dead pid is reclaimed on the next start anyway.
     process.once('exit', () => lock.release())
     return { state: 'acquired', lock }

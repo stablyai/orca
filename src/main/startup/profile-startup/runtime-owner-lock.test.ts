@@ -23,6 +23,7 @@ import { cleanupDaemonForProtocol } from '../../daemon/launch/daemon-protocol-cl
 import { getDaemonPidPath } from '../../daemon/launch/daemon-spawner'
 import { DegradedDaemonPtyProvider } from '../../daemon/providers/routing/degraded-daemon-pty-provider'
 import { LocalPtyProvider } from '../../providers/local-pty/local-pty-provider'
+import { readLocalFileContent } from '../../filesystem/local-file-io/filesystem-file-content-inspection'
 import { acquireDesktopProfileInstanceLock } from './desktop-profile-instance-lock'
 import {
   acquireRuntimeOwnerLock,
@@ -74,6 +75,7 @@ async function spawnSqliteLockHolder(
     startedAtMsOverride?: number | null
     linuxStartTicksOverride?: string
     bootIdOverride?: string
+    launcherPid?: number
     ignoreSigterm?: boolean
   }
 ): Promise<ChildProcess> {
@@ -121,6 +123,7 @@ async function spawnSqliteLockHolder(
         ? options.startedAtMsOverride
         : readOrcadProcessStartedAtMs(pid),
     ...(bootId ? { bootId } : {}),
+    ...(options.launcherPid !== undefined ? { launcherPid: options.launcherPid } : {}),
     ...(incarnation
       ? {
           linuxStartTicks: options.linuxStartTicksOverride ?? incarnation.linuxStartTicks,
@@ -194,10 +197,11 @@ describe('runtime-owner lock invariants (§11)', () => {
     }
   })
 
-  it('reaps a wedged backend holder (even ignoring SIGTERM) only when profile, boot ID, and process identity strictly match', async () => {
+  it('reaps a wedged backend holder (even ignoring SIGTERM) only when launcher is dead and profile, boot ID, and process identity strictly match', async () => {
     const mismatchedProfile = makeProfileRoot()
     const wrongProfileHolder = await spawnSqliteLockHolder(mismatchedProfile, {
       role: 'backend',
+      launcherPid: 999_999,
       profilePath: join(mismatchedProfile, 'other-profile')
     })
     const refusedWrongProfile = await acquireRuntimeOwnerLock(mismatchedProfile, {
@@ -211,6 +215,7 @@ describe('runtime-owner lock invariants (§11)', () => {
     const wrongBootProfile = makeProfileRoot()
     const wrongBootHolder = await spawnSqliteLockHolder(wrongBootProfile, {
       role: 'backend',
+      launcherPid: 999_999,
       bootIdOverride: '00000000-0000-0000-0000-000000000000'
     })
     const refusedWrongBoot = await acquireRuntimeOwnerLock(wrongBootProfile, {
@@ -222,9 +227,31 @@ describe('runtime-owner lock invariants (§11)', () => {
     expect(refusedWrongBoot).toMatchObject({ state: 'blocked', code: 'held' })
     expect(isProcessAlive(wrongBootHolder.pid!)).toBe(true)
 
+    // A healthy backend whose launcher is still alive must never be reaped.
+    const liveLauncherProfile = makeProfileRoot()
+    const liveLauncher = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60000);'], {
+      stdio: 'ignore'
+    })
+    children.push(liveLauncher)
+    const liveBackendHolder = await spawnSqliteLockHolder(liveLauncherProfile, {
+      role: 'backend',
+      launcherPid: liveLauncher.pid!
+    })
+    const refusedLiveLauncher = await acquireRuntimeOwnerLock(liveLauncherProfile, {
+      waitBudgetMs: 20,
+      pollIntervalMs: 10,
+      write: () => {}
+    })
+    expect(refusedLiveLauncher).toMatchObject({ state: 'blocked', code: 'held' })
+    expect(isProcessAlive(liveBackendHolder.pid!)).toBe(true)
+
+    // An orphaned wedged backend whose launcher exited IS reaped even if it ignores SIGTERM.
     const wedgedProfile = makeProfileRoot()
+    const deadLauncher = spawn(process.execPath, ['-e', 'process.exit(0)'], { stdio: 'ignore' })
+    await waitForChildExit(deadLauncher)
     const wedgedBackend = await spawnSqliteLockHolder(wedgedProfile, {
       role: 'backend',
+      launcherPid: deadLauncher.pid!,
       ignoreSigterm: true
     })
     const reaped = await acquireRuntimeOwnerLock(wedgedProfile, {
@@ -293,6 +320,10 @@ describe('runtime-owner lock invariants (§11)', () => {
       }
       try {
         expect(vi.getTimerCount()).toBe(0)
+        // Same-process file reads must refuse the held lock inode so POSIX fcntl locks stay intact.
+        await expect(readLocalFileContent(acquired.lock.path)).rejects.toThrow(
+          'Cannot read an active runtime owner lock file'
+        )
         // Unrelated profile writes (e.g. orcad.lock heartbeat) must trigger zero timers/callbacks.
         writeFileSync(join(profile, 'orcad.lock'), 'heartbeat')
         vi.advanceTimersByTime(600_000)
