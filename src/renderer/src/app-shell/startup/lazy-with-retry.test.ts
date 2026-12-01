@@ -1,7 +1,8 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi, type Mock } from 'vitest'
 import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import { ORCA_APP_RESTART_ABORTED_EVENT } from '../../../../shared/updater/updater-renderer-events'
 import { LazyChunkLoadError, loadLazyWithRetry } from './lazy-with-retry'
+import type { ChunkRequest, createSharedChunkLoad } from './shared-chunk-load'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -126,58 +127,147 @@ it('still reloads when a requester remains after restart preparation finishes', 
   expect(recoveryWindow.aborted).toHaveBeenCalledTimes(1)
 })
 
-it.each([
-  ['an ownership-aware chunk that is still waiting', { canRecover: () => true }],
-  ['a plain lazy chunk', {}]
-])(
-  'keeps the reload for %s contained while the first request was preparing',
-  async (_name, secondOptions) => {
-    const { load, ChunkError } = await freshLoader()
-    const recoveryWindow = createRecoveryWindow()
-    let firstNeeded = true
+const LoadedChunk = (): null => null
 
-    const first = load(chunkFailure, { retries: 0, canRecover: () => firstNeeded })
-    await vi.waitFor(() => expect(recoveryWindow.checkpointStarted).toHaveBeenCalledTimes(1))
-    // An independent chunk fails meanwhile and is contained on the promise of that reload.
-    await expect(load(chunkFailure, { retries: 0, ...secondOptions })).rejects.toBeInstanceOf(
-      ChunkError
-    )
-    firstNeeded = false
-    recoveryWindow.finishCheckpoint()
-    await expect(first).rejects.toBeInstanceOf(ChunkError)
-
-    expect(recoveryWindow.reload).toHaveBeenCalledTimes(1)
-    expect(recoveryWindow.checkpointStarted).toHaveBeenCalledTimes(1)
+async function freshSharedChunkLoad(): Promise<
+  Awaited<ReturnType<typeof freshLoader>> & {
+    createSharedChunkLoad: typeof createSharedChunkLoad
   }
-)
+> {
+  const loader = await freshLoader()
+  const fresh = await import('./shared-chunk-load')
+  return { ...loader, createSharedChunkLoad: fresh.createSharedChunkLoad }
+}
 
-it('withdraws once every contained requester has left, and forgets them afterwards', async () => {
+/** Fails until `available` is set, as a chunk does until its asset can be fetched again. */
+function flakyChunk(): { factory: Mock<() => Promise<{ default: typeof LoadedChunk }>> } & {
+  available: boolean
+} {
+  const chunk = {
+    available: false,
+    factory: vi.fn(() =>
+      chunk.available ? Promise.resolve({ default: LoadedChunk }) : chunkFailure()
+    )
+  }
+  return chunk
+}
+
+/** Ask the way the toast hosts do: hold the shared load until it settles, then release it. */
+function askLikeToastHost<T>(request: ChunkRequest<T>): Promise<{ default: T }> {
+  return request.loaded.finally(request.release)
+}
+
+async function startFirstRecovery(
+  load: typeof loadLazyWithRetry,
+  recoveryWindow: ReturnType<typeof createRecoveryWindow>
+): Promise<{ first: Promise<unknown>; release: () => void }> {
+  let needed = true
+  const first = load(chunkFailure, { retries: 0, canRecover: () => needed })
+  await vi.waitFor(() => expect(recoveryWindow.checkpointStarted).toHaveBeenCalledTimes(1))
+  return { first, release: () => void (needed = false) }
+}
+
+it('gives a shared-load failure contained during preparation its own reload once the first owner leaves', async () => {
+  const { load, ChunkError, createSharedChunkLoad } = await freshSharedChunkLoad()
+  const recoveryWindow = createRecoveryWindow()
+  const firstOwner = await startFirstRecovery(load, recoveryWindow)
+  const second = flakyChunk()
+  const secondShown = askLikeToastHost(createSharedChunkLoad(second.factory, 'second')())
+  // The second chunk spends its retries and waits on the in-flight reload, still holding its asker.
+  await vi.waitFor(() => expect(second.factory).toHaveBeenCalledTimes(3))
+
+  firstOwner.release()
+  recoveryWindow.finishCheckpoint()
+  await expect(firstOwner.first).rejects.toBeInstanceOf(ChunkError)
+  await vi.waitFor(() => expect(recoveryWindow.checkpointStarted).toHaveBeenCalledTimes(2))
+  recoveryWindow.finishCheckpoint()
+
+  await expect(secondShown).rejects.toBeInstanceOf(ChunkError)
+  expect(recoveryWindow.reload).toHaveBeenCalledTimes(1)
+})
+
+it('gives a plain lazy failure contained during preparation its own reload once the first owner leaves', async () => {
   const { load, ChunkError } = await freshLoader()
   const recoveryWindow = createRecoveryWindow()
-  let firstNeeded = true
-  let secondNeeded = true
+  const firstOwner = await startFirstRecovery(load, recoveryWindow)
+  const second = load(chunkFailure, { retries: 0 })
 
-  const first = load(chunkFailure, { retries: 0, canRecover: () => firstNeeded })
-  await vi.waitFor(() => expect(recoveryWindow.checkpointStarted).toHaveBeenCalledTimes(1))
-  await expect(
-    load(chunkFailure, { retries: 0, canRecover: () => secondNeeded })
-  ).rejects.toBeInstanceOf(ChunkError)
-  firstNeeded = false
-  secondNeeded = false
+  firstOwner.release()
   recoveryWindow.finishCheckpoint()
-  await expect(first).rejects.toBeInstanceOf(ChunkError)
-
-  expect(recoveryWindow.reload).not.toHaveBeenCalled()
-  expect(recoveryWindow.aborted).toHaveBeenCalledTimes(1)
-  expect(recoveryWindow.storage.size).toBe(0)
-
-  // A dependent of the settled request does not hold up a later, unrelated withdrawal.
-  secondNeeded = true
-  let laterNeeded = true
-  const later = load(chunkFailure, { retries: 0, canRecover: () => laterNeeded })
+  await expect(firstOwner.first).rejects.toBeInstanceOf(ChunkError)
   await vi.waitFor(() => expect(recoveryWindow.checkpointStarted).toHaveBeenCalledTimes(2))
-  laterNeeded = false
   recoveryWindow.finishCheckpoint()
-  await expect(later).rejects.toBeInstanceOf(ChunkError)
+
+  await expect(second).rejects.toBeInstanceOf(ChunkError)
+  expect(recoveryWindow.reload).toHaveBeenCalledTimes(1)
+})
+
+it('loads a waiting chunk without reloading when it succeeds on its own try', async () => {
+  const { load, ChunkError, createSharedChunkLoad } = await freshSharedChunkLoad()
+  const recoveryWindow = createRecoveryWindow()
+  const firstOwner = await startFirstRecovery(load, recoveryWindow)
+  const second = flakyChunk()
+  const secondShown = askLikeToastHost(createSharedChunkLoad(second.factory, 'second')())
+  await vi.waitFor(() => expect(second.factory).toHaveBeenCalledTimes(3))
+
+  second.available = true
+  firstOwner.release()
+  recoveryWindow.finishCheckpoint()
+  await expect(firstOwner.first).rejects.toBeInstanceOf(ChunkError)
+
+  await expect(secondShown).resolves.toEqual({ default: LoadedChunk })
   expect(recoveryWindow.reload).not.toHaveBeenCalled()
+  expect(recoveryWindow.checkpointStarted).toHaveBeenCalledTimes(1)
+})
+
+it('stays withdrawn when the waiting chunk is released too', async () => {
+  const { load, ChunkError, createSharedChunkLoad } = await freshSharedChunkLoad()
+  const recoveryWindow = createRecoveryWindow()
+  const firstOwner = await startFirstRecovery(load, recoveryWindow)
+  const second = flakyChunk()
+  const secondRequest = createSharedChunkLoad(second.factory, 'second')()
+  await vi.waitFor(() => expect(second.factory).toHaveBeenCalledTimes(3))
+
+  // The host hides the toast before the chunk arrives, then the first owner leaves too.
+  secondRequest.release()
+  firstOwner.release()
+  recoveryWindow.finishCheckpoint()
+
+  await expect(firstOwner.first).rejects.toBeInstanceOf(ChunkError)
+  await expect(secondRequest.loaded).rejects.toBeInstanceOf(ChunkError)
+  expect(recoveryWindow.reload).not.toHaveBeenCalled()
+  expect(second.factory).toHaveBeenCalledTimes(3)
+  expect(recoveryWindow.storage.size).toBe(0)
+})
+
+it('gives a failure that lands while a withdrawn request is still unwinding its own reload', async () => {
+  const { load, ChunkError } = await freshLoader()
+  const recoveryWindow = createRecoveryWindow()
+  const firstOwner = await startFirstRecovery(load, recoveryWindow)
+  let failSecond: (error: Error) => void = () => undefined
+  const secondFactory = vi
+    .fn<() => Promise<{ default: typeof LoadedChunk }>>()
+    .mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          failSecond = reject
+        })
+    )
+    .mockImplementation(chunkFailure)
+  const second = load(secondFactory, { retries: 0, canRecover: () => true })
+  // Fail the second chunk after the withdrawal decision, before the first loader unwinds.
+  window.addEventListener(
+    ORCA_APP_RESTART_ABORTED_EVENT,
+    () => failSecond(new TypeError('Failed to fetch dynamically imported module: /assets/y.js')),
+    { once: true }
+  )
+
+  firstOwner.release()
+  recoveryWindow.finishCheckpoint()
+  await expect(firstOwner.first).rejects.toBeInstanceOf(ChunkError)
+  await vi.waitFor(() => expect(recoveryWindow.checkpointStarted).toHaveBeenCalledTimes(2))
+  recoveryWindow.finishCheckpoint()
+
+  await expect(second).rejects.toBeInstanceOf(ChunkError)
+  expect(recoveryWindow.reload).toHaveBeenCalledTimes(1)
 })

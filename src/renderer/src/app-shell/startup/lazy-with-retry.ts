@@ -98,10 +98,8 @@ function clearChunkReloadGuard(): void {
 // A per-document cap prevents repeated vetoes from creating a reload loop.
 const MAX_RELOAD_REQUESTS_PER_DOCUMENT = 2
 let reloadRequestsThisDocument = 0
-let reloadRequestInFlight = false
-// Failures contained on the promise of the in-flight reload; it may be withdrawn only once none still need it.
-const dependentsOfInFlightReload = new Set<() => boolean>()
-const alwaysNeedsRecovery = (): boolean => true
+// Settles once the in-flight request has unwound its guard and budget; a landed reload never settles it.
+let inFlightReload: Promise<LazyChunkRecoveryAttemptOutcome> | null = null
 
 type ReloadBreadcrumbName = 'lazy_chunk_reload' | 'lazy_chunk_reload_vetoed'
 
@@ -196,25 +194,25 @@ export async function loadLazyWithRetry<T extends AnyComponent>(
       throw lastError
     }
     reloadRequestsThisDocument += 1
-    reloadRequestInFlight = true
+    let settleInFlightReload: (outcome: LazyChunkRecoveryAttemptOutcome) => void = () => undefined
+    inFlightReload = new Promise((resolve) => {
+      settleInFlightReload = resolve
+    })
     recordReloadBreadcrumb('lazy_chunk_reload', reloadKey, failureMessage)
     let outcome: LazyChunkRecoveryAttemptOutcome = 'request-failed'
-    const ownNeed = options.canRecover ?? alwaysNeedsRecovery
-    const anyoneStillNeedsRecovery = (): boolean =>
-      ownNeed() || [...dependentsOfInFlightReload].some((stillNeeds) => stillNeeds())
     try {
       // A landed reload tears down this document before the promise settles.
-      outcome = await requestLazyChunkRecoveryReload(window, undefined, anyoneStillNeedsRecovery)
+      outcome = await requestLazyChunkRecoveryReload(window, undefined, options.canRecover)
       if (outcome === 'recovery-withdrawn') {
         // Nothing navigated, so a later caller that still needs a chunk keeps this attempt.
         reloadRequestsThisDocument -= 1
       }
     } finally {
-      reloadRequestInFlight = false
-      // Dependents were contained for good; releasing them drops their owners' closures.
-      dependentsOfInFlightReload.clear()
+      inFlightReload = null
       clearChunkReloadGuard()
       recordReloadBreadcrumb('lazy_chunk_reload_vetoed', reloadKey, failureMessage, outcome)
+      // Released only now, so a waiting failure sees the cleared guard and refunded budget.
+      settleInFlightReload(outcome)
     }
     // This was the document’s final recovery for the chunk even if reload was refused or never navigated.
     throw containedChunkFailure(lastError, reloadKey)
@@ -225,21 +223,22 @@ export async function loadLazyWithRetry<T extends AnyComponent>(
   }
 
   if (reloadGuardState === 'reload-not-landed') {
-    if (isKnownDynamicImportFailure(lastError)) {
-      if (reloadRequestInFlight) {
-        // Only the in-flight request may clear its guard. This failure is contained on the promise
-        // of that reload, so the reload must not be withdrawn while this caller still needs it.
-        dependentsOfInFlightReload.add(options.canRecover ?? alwaysNeedsRecovery)
-      } else {
-        // Record the veto before the ring can evict it; the failure is then contained.
-        clearChunkReloadGuard()
-        recordReloadBreadcrumb(
-          'lazy_chunk_reload_vetoed',
-          reloadKey,
-          failureMessage,
-          'guard-not-landed'
-        )
+    const pendingReload = inFlightReload
+    if (pendingReload && isKnownDynamicImportFailure(lastError)) {
+      // Only the in-flight request may clear its guard. Wait on it while the caller still holds its
+      // need: a landed reload replaces this document, and a withdrawn one leaves this failure its own try.
+      if ((await pendingReload) === 'recovery-withdrawn' && options.canRecover?.() !== false) {
+        return loadLazyWithRetry(factory, options)
       }
+    } else if (isKnownDynamicImportFailure(lastError)) {
+      // Record the veto before the ring can evict it; the failure is then contained.
+      clearChunkReloadGuard()
+      recordReloadBreadcrumb(
+        'lazy_chunk_reload_vetoed',
+        reloadKey,
+        failureMessage,
+        'guard-not-landed'
+      )
     }
     throw containedChunkFailure(lastError, reloadKey)
   }
