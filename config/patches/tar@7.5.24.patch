@@ -1,0 +1,71 @@
+diff --git a/dist/commonjs/unpack.js b/dist/commonjs/unpack.js
+--- a/dist/commonjs/unpack.js
++++ b/dist/commonjs/unpack.js
+@@ -729,6 +729,9 @@ const callSync = (fn) => {
+ };
+ class UnpackSync extends Unpack {
+     sync = true;
++    [UNPEND]() {
++        // UnpackSync never calls [PEND](), so inherited [ONERROR]/[SKIP] must not drive [PENDING] negative.
++    }
+     [MAKEFS](er, entry) {
+         return super[MAKEFS](er, entry, () => { });
+     }
+@@ -773,7 +776,7 @@ class UnpackSync extends Unpack {
+             }
+             // not a dir entry, have to remove it
+             const [er] = callSync(() => node_fs_1.default.rmdirSync(String(entry.absolute)));
+-            this[MAKEFS](er, entry);
++            return this[MAKEFS](er, entry);
+         }
+         // not a dir, and not reusable.
+         // don't remove if it's the cwd, since we want that error.
+diff --git a/dist/esm/unpack.js b/dist/esm/unpack.js
+--- a/dist/esm/unpack.js
++++ b/dist/esm/unpack.js
+@@ -689,6 +689,9 @@ const callSync = (fn) => {
+ };
+ export class UnpackSync extends Unpack {
+     sync = true;
++    [UNPEND]() {
++        // UnpackSync never calls [PEND](), so inherited [ONERROR]/[SKIP] must not drive [PENDING] negative.
++    }
+     [MAKEFS](er, entry) {
+         return super[MAKEFS](er, entry, () => { });
+     }
+@@ -733,7 +736,7 @@ export class UnpackSync extends Unpack {
+             }
+             // not a dir entry, have to remove it
+             const [er] = callSync(() => fs.rmdirSync(String(entry.absolute)));
+-            this[MAKEFS](er, entry);
++            return this[MAKEFS](er, entry);
+         }
+         // not a dir, and not reusable.
+         // don't remove if it's the cwd, since we want that error.
+diff --git a/package.json b/package.json
+--- a/package.json
++++ b/package.json
+@@ -92,11 +92,11 @@
+     ".": {
+       "import": {
+         "types": "./dist/esm/index.d.ts",
+-        "default": "./dist/esm/index.min.js"
++        "default": "./dist/esm/index.js"
+       },
+       "require": {
+         "types": "./dist/commonjs/index.d.ts",
+-        "default": "./dist/commonjs/index.min.js"
++        "default": "./dist/commonjs/index.js"
+       }
+     },
+     "./raw": {
+@@ -291,7 +291,7 @@
+     }
+   },
+   "type": "module",
+-  "main": "./dist/commonjs/index.min.js",
++  "main": "./dist/commonjs/index.js",
+   "types": "./dist/commonjs/index.d.ts",
+-  "module": "./dist/esm/index.min.js"
++  "module": "./dist/esm/index.js"
+ }

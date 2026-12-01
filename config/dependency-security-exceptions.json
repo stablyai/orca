@@ -1,6 +1,19 @@
 [
   {
     "workspace": ".",
+    "package": "tar",
+    "version": "7.5.24",
+    "advisory": "GHSA-25mm-r35j-6hgm",
+    "owner": "Orca maintainers",
+    "reason": "node-gyp@12.4.0, app-builder-lib@26.15.3, and Orca's server-artifact packaging still require tar 7.x; tar@8 removed the streaming tar.extract() API and sync tar.c() option. Patch UnpackSync in CJS and ESM so [UNPEND]() is a no-op (preventing negative [PENDING]), return after rmdirSync in [CHECKFS], and load the unbundled index.js entrypoints so the patched unpack module executes. Remove once upstream consumers support tar@8.",
+    "expires": "2027-01-01",
+    "patch": {
+      "path": "config/patches/tar@7.5.24.patch",
+      "sha256": "d35088a939039599223d6c0ea502ad9df6788e8bc8be5b2b2b49ba9acc362e38"
+    }
+  },
+  {
+    "workspace": ".",
     "package": "picomatch",
     "version": "4.0.4",
     "advisory": "GHSA-fc5q-39xc-vjpf",
