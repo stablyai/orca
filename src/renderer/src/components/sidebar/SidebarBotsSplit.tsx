@@ -169,16 +169,13 @@ export function SidebarBotsSplit({
     // While Bots search is open the section keeps room for the field and one or two rows,
     // and holds the height it opened with (holdSidebarBotsHeightForSearch).
     // The border is the Bots/Projects divider, drawn whether or not the seam can be dragged.
-    // The sidebar viewport's 4px right padding is bled over to its edge.
     <div
       ref={containerRef}
       data-sidebar-bots-split=""
       className={cn(
         'relative flex min-h-12 flex-col border-worktree-sidebar-section-divider pb-2',
         projectsFirst ? 'scroll-mt-1 border-t' : 'scroll-mb-1 border-b',
-        '[[data-sidebar-content-viewport]>&]:-mr-1 [[data-sidebar-content-viewport]>&]:pr-1',
         'has-[[data-bot-sidebar-search=single-row]]:min-h-34 has-[[data-bot-sidebar-search=multiple-rows]]:min-h-47',
-        SPLIT_SCROLL_GUTTER,
         fillsSidebar ? 'flex-1' : 'max-h-[40%]'
       )}
     >
