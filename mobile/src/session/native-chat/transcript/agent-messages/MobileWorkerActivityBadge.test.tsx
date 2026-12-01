@@ -42,19 +42,20 @@ it.each([1, 2] as const)(
       stoppable: false,
       ownerActionsAvailable: true
     }
-    const card = (state: WorkerDockEntry['state']) => (
-      <MobileAgentMessageDockContext.Provider
-        value={new Map([[dockRow.dispatchId, { ...dockRow, state }]])}
-      >
-        <MobileNativeChatAgentMessageCard
-          message={message}
-          from={message.from}
-          fontScale={1}
-          attachments={null}
-        />
-      </MobileAgentMessageDockContext.Provider>
-    )
-    let tree: ReactTestRenderer | undefined
+    const card = (state: WorkerDockEntry['state']) => {
+      const dock = new Map([[dockRow.dispatchId, { ...dockRow, state }]])
+      return (
+        <MobileAgentMessageDockContext.Provider value={dock}>
+          <MobileNativeChatAgentMessageCard
+            message={message}
+            from={message.from}
+            fontScale={1}
+            attachments={null}
+          />
+        </MobileAgentMessageDockContext.Provider>
+      )
+    }
+    let tree!: ReactTestRenderer
     try {
       act(() => {
         tree = create(card('running'))
@@ -64,12 +65,12 @@ it.each([1, 2] as const)(
         ['idle', 'idle', 'Idle'],
         ['coordinator', 'coordinator', 'Waiting on coordinator']
       ] as const) {
-        act(() => tree!.update(card(state)))
+        act(() => tree.update(card(state)))
+        expect(tree.root.findAllByProps({ testID: `event-badge-${badge}` }).length).toBeGreaterThan(
+          0
+        )
         expect(
-          tree!.root.findAllByProps({ testID: `event-badge-${badge}` }).length
-        ).toBeGreaterThan(0)
-        expect(
-          tree!.root.findAll(
+          tree.root.findAll(
             ({ props }) =>
               typeof props.accessibilityLabel === 'string' &&
               props.accessibilityLabel.includes('Review worker') &&

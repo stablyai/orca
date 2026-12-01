@@ -52,6 +52,7 @@ it('shares the live badge and spoken state across the dock, Workers tray and bot
       activity: state === 'running' ? 'working' : 'done',
       pendingQuestion: state === 'coordinator'
     }
+    const workers = [live]
     return (
       <TooltipProvider>
         <WorkerDockRow
@@ -74,7 +75,7 @@ it('shares the live badge and spoken state across the dock, Workers tray and bot
           canStop={false}
           onOpen={() => {}}
         />
-        <NativeChatWorkersContext.Provider value={[live]}>
+        <NativeChatWorkersContext.Provider value={workers}>
           {(
             [
               ['single', single],
