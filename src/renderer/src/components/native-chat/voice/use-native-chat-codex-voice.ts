@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { AGENT_SESSION_CODEX_VOICE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/agent-session-runtime-capabilities'
+import { AGENT_SESSION_CODEX_VOICE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { runtimeEnvironmentSupportsCapabilities } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { subscribeStructuredAgentSessionVoice } from '@/runtime/native-chat/requests/structured-agent-session-subscriptions'
 import { openMicrophoneCaptureStream } from '@/components/dictation/microphone-devices'

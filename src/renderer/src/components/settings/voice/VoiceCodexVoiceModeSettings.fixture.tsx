@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { getDefaultVoiceSettings } from '../../../../../shared/constants'
+import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
 import { VoiceCodexVoiceModeSettings } from './VoiceCodexVoiceModeSettings'
 
 // A slice of what codex-cli 0.165.0 lists under v3; fixtures only, the app reads Codex's own list.
