@@ -483,6 +483,13 @@ describe('ACP connector follow-ups', () => {
         signal: new AbortController().signal
       })
     ).toEqual({ outcome: 'accepted' })
+    // It waits as the next message, never steered into the turn, which this agent can only cancel.
+    const [card] = await chat.rig.drafts()
+    const { journal } = await chat.rig.host.conversation(HOST_TEST_SESSION)
+    expect(await journal.queuedMessages.get(card?.messageId ?? '')).toMatchObject({
+      state: 'waiting',
+      deliveryMode: 'queue'
+    })
 
     await chat.finish()
     const next = await chat.request(PROMPT, 1)
