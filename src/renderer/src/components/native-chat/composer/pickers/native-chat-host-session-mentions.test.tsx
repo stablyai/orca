@@ -186,4 +186,28 @@ describe('hostSessionMentions', () => {
       ['term_dev', undefined]
     ])
   })
+
+  it("finds a legacy-keyed terminal agent's session only in a tab with one terminal", () => {
+    const split = { ...terminal('term_split_b', 'pty-split-b'), tabId: 'tab-term_split_a' }
+    const mentions = hostSessionMentions(
+      lists(
+        [
+          // An older status row keys the pane by its tab and a numeric pane id.
+          { ...chat('legacy-session', 'tab-term_legacy:3'), kind: 'terminal' },
+          { ...chat('split-session', 'tab-term_split_a:4'), kind: 'terminal' }
+        ],
+        [terminal('term_legacy', 'pty-legacy'), terminal('term_split_a', 'pty-split-a'), split]
+      ),
+      { paneKey: 'pane-own', ptyId: null },
+      new Set()
+    )
+
+    expect(
+      [...mentions.references.values()].map(({ address, session }) => [address, session])
+    ).toEqual([
+      ['term_legacy', 'orca_session_id:legacy-session'],
+      ['term_split_a', undefined],
+      ['term_split_b', undefined]
+    ])
+  })
 })
