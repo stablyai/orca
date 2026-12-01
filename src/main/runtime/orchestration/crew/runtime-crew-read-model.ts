@@ -26,7 +26,7 @@ import {
 import { subscribeWorkerApprovals } from './worker-approval-stream'
 
 function buildApprovalEntries(
-  runtime: OrcaRuntimeWithCrewOperations,
+  runtime: Pick<OrcaRuntimeWithCrewOperations, 'getCrewReadModelHost'>,
   rows: readonly WorkerApprovalReportRow[]
 ): OrchestrationWorkerApprovalEntry[] {
   const host = runtime.getCrewReadModelHost()
@@ -43,10 +43,7 @@ function buildApprovalEntries(
   const name = host.orchestrationSenderNames.captureCrewInputs()
   const workersByDispatchId = new Map<string, Omit<OrchestrationCrewRow, 'approvals'>>()
 
-  const workerFor = (
-    dispatchId: string,
-    fallbackHandle: string
-  ): Omit<OrchestrationCrewRow, 'approvals'> => {
+  const workerFor = (dispatchId: string): Omit<OrchestrationCrewRow, 'approvals'> => {
     const cached = workersByDispatchId.get(dispatchId)
     if (cached) {
       return cached
@@ -64,13 +61,12 @@ function buildApprovalEntries(
     const rawOrcaSessionId = dispatch?.assignee_orca_session_id ?? null
     const orcaSessionId =
       rawOrcaSessionId && isOrcaSessionId(rawOrcaSessionId) ? rawOrcaSessionId : null
-    const terminalHandle = dispatch?.assignee_handle ?? (orcaSessionId ? null : fallbackHandle)
     const live = orcaSessionId ? runningSession(orcaSessionId) : null
     const partyAddress = orcaSessionId
       ? formatOrcaSessionAddress(orcaSessionId)
-      : (terminalHandle ?? `dispatch:${dispatchId}`)
+      : `dispatch:${dispatchId}`
     const resolvedName = name(
-      { address: partyAddress, orcaSessionId, terminalHandle },
+      { address: partyAddress, orcaSessionId, terminalHandle: null },
       dispatch ? { dispatchId: dispatch.id, taskTitle: title } : undefined,
       records
     )
@@ -96,10 +92,8 @@ function buildApprovalEntries(
         sessionId: live.sessionId,
         worktreeId: live.record.location.workspaceId
       }
-    } else if (terminalHandle) {
-      worker.openTarget = { kind: 'terminal', handle: terminalHandle }
-    } else if (dispatch && !dispatch.host_label) {
-      worker.openTarget = { kind: 'dispatch', address: `dispatch:${dispatch.id}` }
+    } else if (!dispatch?.host_label) {
+      worker.openTarget = { kind: 'dispatch', address: `dispatch:${dispatchId}` }
     }
     workersByDispatchId.set(dispatchId, worker)
     return worker
@@ -108,14 +102,14 @@ function buildApprovalEntries(
   return rows
     .map((row) => ({
       ...row,
-      worker: workerFor(row.approval.worker.dispatchId, row.approval.worker.handle)
+      worker: workerFor(row.approval.worker.dispatchId)
     }))
     .sort((a, b) => (a.askedAt ?? a.at).localeCompare(b.askedAt ?? b.at))
 }
 
 /** A chat coordinator's worker approvals: its own mailbox and its Runs', read only on their changes. */
 export function subscribeOrchestrationWorkerApprovals(
-  runtime: OrcaRuntimeWithCrewOperations,
+  runtime: Pick<OrcaRuntimeWithCrewOperations, 'getCrewReadModelHost'>,
   party: string,
   emit: (frame: OrchestrationWorkerApprovalsFrame) => void
 ): () => void {
