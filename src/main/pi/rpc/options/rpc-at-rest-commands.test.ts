@@ -88,6 +88,7 @@ describe('PiAtRestCommandCatalog', () => {
     const { catalog, launches } = rig()
     const record = piRecord()
     expect(catalog.read(record)).toBeUndefined()
+    // ast-grep-ignore: test-no-real-time-wait -- proving a negative: a wrongly eager probe has no observable signal, so give it real time to spawn
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(launches).toHaveLength(0)
     // The menu open promotes the waiting eager scan instead of starting a second one.
