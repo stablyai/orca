@@ -22903,7 +22903,12 @@
         "deleted": "Created, then deleted",
         "does": "Does",
         "willPropose": "Will propose",
-        "details": "Details of {{name}}"
+        "details": "Details of {{name}}",
+        "runsOn": "Runs on {{agent}}",
+        "runsOnLike": "Runs on {{agent}}, like {{bot}}",
+        "asksFor": "Asks for {{agent}}",
+        "agentUnavailable": "Asks for {{agent}} · {{reason}}. Edit to pick an agent.",
+        "agentOff": "Off in Agent settings"
       },
       "usage": {
         "description": "Show usage for this chat’s Codex account",
@@ -28227,7 +28232,9 @@
       },
       "hostSleeping": "Sleeping · wakes when used",
       "wslWaking": "Waking {{distro}}…",
-      "hostWaking": "Waking…"
+      "hostWaking": "Waking…",
+      "agentAsked": "{{bot}} asked for {{agent}}.",
+      "agentAskedUnavailable": "{{bot}} asked for {{agent}}, which this computer can’t run."
     },
     "section": {
       "scrollLeft": "Scroll left · {{amount}} hidden",
