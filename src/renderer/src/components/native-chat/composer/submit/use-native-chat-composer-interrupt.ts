@@ -10,14 +10,15 @@ export function useNativeChatComposerInterrupt(args: {
   /** A prompt card owns the input: Escape must not reach the agent as Deny. */
   inert?: boolean
   cancelPendingSends: () => void
-  isWorking: boolean
+  /** onStop applies even before the transcript reports the turn, e.g. while it loads. */
+  mayStop: boolean
   onStop?: () => void
   resolveTarget: () => NativeChatResolvedTarget | null
 }): (() => void) | undefined {
-  const { inert, cancelPendingSends, isWorking, onStop, resolveTarget } = args
+  const { inert, cancelPendingSends, mayStop, onStop, resolveTarget } = args
   const interrupt = useCallback(() => {
     cancelPendingSends()
-    if (isWorking && onStop) {
+    if (mayStop && onStop) {
       onStop()
       return
     }
@@ -25,6 +26,6 @@ export function useNativeChatComposerInterrupt(args: {
     if (target) {
       sendRuntimePtyInput(target.ptyId, ESC, 'driving')
     }
-  }, [cancelPendingSends, isWorking, onStop, resolveTarget])
+  }, [cancelPendingSends, mayStop, onStop, resolveTarget])
   return inert ? undefined : interrupt
 }
