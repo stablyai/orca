@@ -748,3 +748,47 @@ it('a launch whose cohort kept the original deletes it once the rollout block ad
   expect(errors).toEqual([])
   expect(existsSync(filename)).toBe(false)
 })
+
+it('a launch admitted mid-run waits for an idle boundary before deleting a kept original', async () => {
+  const { filename, launch } = await profile()
+  let admitted = false
+  let idle = true
+  let boundaryCalls = 0
+  const retirement = launch(
+    '1.0.1',
+    true,
+    undefined,
+    undefined,
+    () => admitted,
+    async () => {
+      boundaryCalls++
+      return idle
+    }
+  )
+  await retirement.run()
+  expect(existsSync(filename)).toBe(true)
+  const callsAfterHold = boundaryCalls
+
+  idle = false
+  admitted = true
+  await retirement.run()
+  expect(boundaryCalls).toBeGreaterThan(callsAfterHold)
+  expect(existsSync(filename)).toBe(true)
+})
+
+it('a launch that deferred leftover companions while deletion was off removes them once admitted', async () => {
+  const { filename, launch, errors } = await profile()
+  unlinkSync(filename)
+  writeFileSync(`${filename}-wal`, '')
+  writeFileSync(`${filename}-shm`, 'index')
+  let admitted = false
+  const retirement = launch('1.0.1', true, undefined, undefined, () => admitted)
+
+  await retirement.run()
+  expect(companions(filename)).toEqual([`${filename}-wal`, `${filename}-shm`])
+
+  admitted = true
+  await retirement.run()
+  expect(errors).toEqual([])
+  expect(companions(filename)).toEqual([])
+})
