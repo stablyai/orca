@@ -510,7 +510,11 @@ describe('supervised headless orcad cutover and rollback', () => {
     expect(preExited.outcome).toBe('rejected')
     expect(currentServeChild()).toBeNull()
 
-    // Candidate exiting right after readiness (during commit/fence release) must not hang runChild().
+    // Candidate exiting right after readiness (during commit/fence release) must not hang runChild(),
+    // and post-commit GC must settle before cutover returns so no background runtime lock races teardown.
+    const staleSlotDir = join(userDataPath, '.orca-remote', 'orcad-0.1.0+deadbeef0000')
+    await mkdir(staleSlotDir, { recursive: true })
+    await writeFile(join(staleSlotDir, '.install-complete'), 'ok\n')
     await writeIntent(process.pid)
     const activatedResult = await executeSupervisedOrcadCutover({
       appRoot: fixture.appRoot,
@@ -538,6 +542,7 @@ describe('supervised headless orcad cutover and rollback', () => {
         })
     })
     expect(activatedResult.kind).toBe('activated')
+    await expect(stat(staleSlotDir)).rejects.toThrow()
     if (activatedResult.kind === 'activated') {
       await expect(activatedResult.runChild()).resolves.toBe(42)
     }

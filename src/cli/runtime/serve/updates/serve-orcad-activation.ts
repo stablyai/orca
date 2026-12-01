@@ -246,11 +246,7 @@ export async function executeSupervisedOrcadCutover(options: {
     throw error
   }
   if (postCommitGc.run) {
-    if (result.kind === 'rolled-back') {
-      await postCommitGc.run()
-    } else {
-      void postCommitGc.run()
-    }
+    await postCommitGc.run()
   }
   if (result.kind === 'activated' && promoted.current) {
     const { spec, child, handoff } = promoted.current
