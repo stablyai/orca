@@ -14,7 +14,14 @@ import {
   resolvePaneAgentSessionId
 } from '../../../lib/agent-session/identity/pane-agent-session-id'
 import { canOwnerResolveSleepingAgentId } from '../../../lib/agent-session/identity/sleeping-agent-id-owner'
-import { canPaneOfferResumeInNewChat } from '../../tab-bar/session-actions/tab-session-history-switch'
+import { useAppStore } from '@/store/index'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  canPaneOfferResumeInNewChat,
+  resolvePaneResumeInNewChatOffer
+} from '../../tab-bar/session-actions/tab-session-history-switch'
+import { resolveCliChatResumeSource } from '../../tab-bar/session-actions/cli-chat-resume-source'
+import { runCliChatResume } from '../../tab-bar/session-actions/cli-chat-resume-run'
 
 export function useTerminalPaneChatProjection({
   applyNativeChatLeafRoute,
@@ -134,30 +141,43 @@ export function useTerminalPaneChatProjection({
   const contextMenuCanToggleChat = canToggleChatForLeaf(contextMenuLeafId)
   const activeLeafId = activePane?.leafId ?? null
   // One subscription for both reads keeps the pane inside its store listener budget.
-  const { menuAgentSessionId, menuAgentIdAvailable, activePaneCanResumeInChat } =
-    useAppStoreWithHostStatuses(
-      (state, statuses) => ({
-        menuAgentSessionId:
-          contextMenu.open && contextMenuLeafId
-            ? resolvePaneAgentSessionId(state, makePaneKey(tabId, contextMenuLeafId))
-            : null,
-        menuAgentIdAvailable:
-          contextMenu.open &&
-          contextMenuLeafId !== null &&
-          canPaneOfferAgentId(state, makePaneKey(tabId, contextMenuLeafId), () =>
-            canOwnerResolveSleepingAgentId(state, statuses, worktreeId)
-          ),
-        // Cheap stand-in for the tab menu's gate, on this pane's own conversation; the click looks it up.
-        activePaneCanResumeInChat:
-          !activePaneIsChatLeaf &&
-          activeLeafId !== null &&
-          canPaneOfferResumeInNewChat(state, statuses, {
-            worktreeId,
-            paneKey: makePaneKey(tabId, activeLeafId)
-          })
-      }),
-      shallow
-    )
+  const {
+    menuAgentSessionId,
+    menuAgentIdAvailable,
+    activePaneCanResumeInChat,
+    contextMenuCanResumeInChat
+  } = useAppStoreWithHostStatuses(
+    (state, statuses) => ({
+      menuAgentSessionId:
+        contextMenu.open && contextMenuLeafId
+          ? resolvePaneAgentSessionId(state, makePaneKey(tabId, contextMenuLeafId))
+          : null,
+      menuAgentIdAvailable:
+        contextMenu.open &&
+        contextMenuLeafId !== null &&
+        canPaneOfferAgentId(state, makePaneKey(tabId, contextMenuLeafId), () =>
+          canOwnerResolveSleepingAgentId(state, statuses, worktreeId)
+        ),
+      // Cheap stand-in for the tab menu's gate, on this pane's own conversation; the click looks it up.
+      activePaneCanResumeInChat:
+        !activePaneIsChatLeaf &&
+        activeLeafId !== null &&
+        canPaneOfferResumeInNewChat(state, statuses, {
+          worktreeId,
+          paneKey: makePaneKey(tabId, activeLeafId)
+        }),
+      // Adopting-only agents (e.g. agy) cannot toggle in place, so the menu falls back to resuming in a new chat.
+      contextMenuCanResumeInChat:
+        contextMenu.open &&
+        !contextMenuCanToggleChat &&
+        contextMenuLeafId !== null &&
+        resolvePaneResumeInNewChatOffer(state, statuses, {
+          worktreeId,
+          paneKey: makePaneKey(tabId, contextMenuLeafId)
+        }) === 'available'
+    }),
+    shallow
+  )
   const contextMenuIsChatView = effectiveChatViewMode && contextMenuLeafId === chatLeafId
   const handleContextMenuToggleNativeChat = useCallback(() => {
     const leafId = getContextMenuLeafId()
@@ -166,6 +186,19 @@ export function useTerminalPaneChatProjection({
     }
     toggleNativeChatForLeaf(leafId)
   }, [getContextMenuLeafId, toggleNativeChatForLeaf])
+  const handleContextMenuResumeInChat = useCallback(() => {
+    const leafId = getContextMenuLeafId()
+    if (!leafId) {
+      return
+    }
+    const source = resolveCliChatResumeSource(useAppStore.getState(), readRuntimeStatuses(), {
+      tab: { id: tabId, worktreeId },
+      paneKey: makePaneKey(tabId, leafId)
+    })
+    if (source) {
+      void runCliChatResume(source, true)
+    }
+  }, [getContextMenuLeafId, tabId, worktreeId])
   return {
     menuAgentSessionId,
     menuAgentIdAvailable,
@@ -183,6 +216,8 @@ export function useTerminalPaneChatProjection({
     activePaneCanResumeInChat,
     contextMenuCanToggleChat,
     contextMenuIsChatView,
-    handleContextMenuToggleNativeChat
+    handleContextMenuToggleNativeChat,
+    contextMenuCanResumeInChat,
+    handleContextMenuResumeInChat
   }
 }
