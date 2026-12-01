@@ -18,10 +18,46 @@ const WINDOWS_TREE_KILL_WAIT_MS = 2_000
 const WORKER_PID_WAIT_MS = 5_000
 type StoppedChild = Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode' | 'kill'> &
   Pick<EventEmitter, 'once' | 'off'>
-// One tree kill per worker child: a second could walk a reused PID after the first ended the tree. True once taskkill proved the tree ended.
-const workerTreeKills = new WeakMap<WorkerThreadChildProcess, Promise<boolean>>()
+type TreeKillHandle = {
+  wait: Promise<void>
+  settled: Promise<boolean>
+}
+// One tree kill per worker child: a second could walk a reused PID after the first ended the tree.
+// `wait` settles for the caller; `settled` resolves only once the walk (or its fallback) actually ends.
+const workerTreeKills = new WeakMap<WorkerThreadChildProcess, TreeKillHandle>()
 // Tree kills a dying worker leaves in one turn share one taskkill per host, so main pays at most one launch.
 const taskkillBatches = new Map<boolean, { pids: Set<number>; ended: Promise<boolean> }>()
+
+function settledTreeKill(ended: boolean): TreeKillHandle {
+  return { wait: Promise.resolve(), settled: Promise.resolve(ended) }
+}
+
+function childHasExited(child: Pick<ChildProcess, 'exitCode' | 'signalCode'>): boolean {
+  return (child.exitCode ?? null) !== null || (child.signalCode ?? null) !== null
+}
+
+function liveWorkerRootPid(root?: StoppedChild): number | null {
+  return root instanceof WorkerThreadChildProcess &&
+    !root.closed &&
+    !childHasExited(root) &&
+    root.pid
+    ? root.pid
+    : null
+}
+
+function killFallbackRoot(root: StoppedChild): void {
+  if (root.kill()) {
+    return
+  }
+  const pid = liveWorkerRootPid(root)
+  if (pid) {
+    try {
+      process.kill(pid)
+    } catch {
+      /* already gone */
+    }
+  }
+}
 
 function batchTaskkill(pids: readonly number[], onWorker: boolean): Promise<boolean> {
   let batch = taskkillBatches.get(onWorker)
@@ -30,7 +66,7 @@ function batchTaskkill(pids: readonly number[], onWorker: boolean): Promise<bool
     const ended = new Promise<boolean>((resolve) => {
       queueMicrotask(() => {
         taskkillBatches.delete(onWorker)
-        void runTaskkill([...collected], onWorker).then(resolve)
+        void runTaskkill([...collected], onWorker).settled.then(resolve)
       })
     })
     batch = { pids: collected, ended }
@@ -48,17 +84,12 @@ export function killAbandonedWorkerChildTree(
 ): Promise<boolean> {
   const pid = child.pid
   // An exited root's pid may be reused, so it is never killed; its exit is the evidence, even after a failed earlier kill.
-  if (
-    process.platform !== 'win32' ||
-    !pid ||
-    (child.exitCode ?? null) !== null ||
-    (child.signalCode ?? null) !== null
-  ) {
+  if (process.platform !== 'win32' || !pid || childHasExited(child)) {
     return Promise.resolve(true)
   }
   const started = child instanceof WorkerThreadChildProcess && workerTreeKills.get(child)
   if (started) {
-    return started
+    return started.settled
   }
   if (
     !admitSelfInitiatedTreeKill({ pid, site: 'git-command-tree-kill', scope: 'win-taskkill-tree' })
@@ -67,7 +98,7 @@ export function killAbandonedWorkerChildTree(
   }
   const kill = batchTaskkill([pid], canSpawnOnWorkerThread())
   if (child instanceof WorkerThreadChildProcess) {
-    workerTreeKills.set(child, kill)
+    workerTreeKills.set(child, { wait: kill.then(() => {}), settled: kill })
   }
   return kill
 }
@@ -134,7 +165,7 @@ export function endAbandonedWorkerChild(
 /** Resolves once the stop is done; a stopped child's own close still reports its termination. */
 export function killSpawnedCommandTree(child: StoppedChild): Promise<void> {
   if (!(child instanceof WorkerThreadChildProcess)) {
-    return startTreeKill(child).then(() => {})
+    return startTreeKill(child).wait
   }
   // Nothing reads a child being stopped; its remaining output stays on the worker.
   child.discardOutput()
@@ -143,169 +174,168 @@ export function killSpawnedCommandTree(child: StoppedChild): Promise<void> {
     kill = startTreeKill(child)
     workerTreeKills.set(child, kill)
   }
-  return kill.then(() => {})
+  return kill.wait
 }
 
-/** True when taskkill proved the tree ended, or the child closed before its PID arrived. */
-function startTreeKill(child: StoppedChild): Promise<boolean> {
+/** `settled` is true when taskkill proved the tree ended, or the child closed before its PID arrived. */
+function startTreeKill(child: StoppedChild): TreeKillHandle {
   const pid = child.pid
   if (!pid && process.platform === 'win32' && child instanceof WorkerThreadChildProcess) {
     return killOnceWorkerReportsPid(child)
   }
-  if (!pid || process.platform !== 'win32') {
-    child.kill()
-    return Promise.resolve(false)
-  }
-  // Windows may reuse the pid after exit while inherited pipes still delay close.
-  if ((child.exitCode ?? null) !== null || (child.signalCode ?? null) !== null) {
-    child.kill()
-    return Promise.resolve(false)
-  }
+  // Windows may reuse the pid after exit while inherited pipes still delay close; a refused walk still permits handle kill.
   if (
+    !pid ||
+    process.platform !== 'win32' ||
+    childHasExited(child) ||
     !admitSelfInitiatedTreeKill({ pid, site: 'git-command-tree-kill', scope: 'win-taskkill-tree' })
   ) {
-    // A refused PID tree walk still permits handle-based root termination without risking a reused PID.
     child.kill()
-    return Promise.resolve(false)
+    return settledTreeKill(false)
   }
   // Await Windows tree cleanup so shim/WSL descendants cannot outlive their probe.
   return runTaskkill([pid], canSpawnOnWorkerThread(), child)
 }
 
-/** True when taskkill reported every tree ended within its wait. A walk with a root may outlive that wait;
+/** `settled` is true when taskkill reported every tree ended. A walk with a root may outlive the caller `wait`;
  * the root is killed only once the walk fails, since killing it mid-walk strands the descendants not yet reached. */
-function runTaskkill(
-  pids: number[],
-  onWorker: boolean,
-  root?: Pick<StoppedChild, 'kill' | 'once' | 'off'>
-): Promise<boolean> {
-  return new Promise((resolve) => {
-    const prove = (ended: boolean): void => {
-      resolve(ended)
-      if (!ended) {
-        root?.kill()
+function runTaskkill(pids: number[], onWorker: boolean, root?: StoppedChild): TreeKillHandle {
+  const wait = Promise.withResolvers<void>()
+  const settled = Promise.withResolvers<boolean>()
+  const handle: TreeKillHandle = { wait: wait.promise, settled: settled.promise }
+  const prove = (ended: boolean): void => {
+    wait.resolve()
+    settled.resolve(ended)
+    if (!ended && root) {
+      killFallbackRoot(root)
+    }
+  }
+  const taskkill = windowsSystem32Binary('taskkill.exe')
+  const args = [...pids.flatMap((pid) => ['/pid', String(pid)]), '/t', '/f']
+  let killer: ChildProcess | WorkerThreadChildProcess
+  try {
+    if (onWorker) {
+      // Process creation blocks its thread on Windows; keep cleanup off main like the Git it ends.
+      killer = spawnProcessOnWorkerThread({ program: taskkill, args })
+      killer.stdin.end()
+      killer.discardOutput()
+    } else {
+      const native = spawn(taskkill, args, { stdio: 'ignore', windowsHide: true })
+      if (!native || typeof native.unref !== 'function') {
+        prove(false)
+        return handle
       }
+      native.unref()
+      killer = native
     }
-    const taskkill = windowsSystem32Binary('taskkill.exe')
-    const args = [...pids.flatMap((pid) => ['/pid', String(pid)]), '/t', '/f']
-    let killer: ChildProcess | WorkerThreadChildProcess
-    try {
-      if (onWorker) {
-        // Process creation blocks its thread on Windows; keep cleanup off main like the Git it ends.
-        killer = spawnProcessOnWorkerThread({ program: taskkill, args })
-        killer.stdin.end()
-        killer.discardOutput()
-      } else {
-        const native = spawn(taskkill, args, { stdio: 'ignore', windowsHide: true })
-        if (!native || typeof native.unref !== 'function') {
-          prove(false)
-          return
-        }
-        native.unref()
-        killer = native
-      }
-    } catch {
-      prove(false)
-      return
+  } catch {
+    prove(false)
+    return handle
+  }
+  let walking = true
+  const timers: NodeJS.Timeout[] = []
+  // Once the root exits Windows may reuse its pid, so a walk still running is ended shortly after.
+  const onRootExit = (): void => after(WINDOWS_TASKKILL_AFTER_ROOT_EXIT_MS, abandonWalk)
+  const stopWalking = (): void => {
+    walking = false
+    timers.forEach(clearTimeout)
+    killer.removeAllListeners()
+    root?.off('exit', onRootExit)
+  }
+  const finish = (ended: boolean): void => {
+    if (walking) {
+      stopWalking()
+      prove(ended)
     }
-    let walking = true
-    const timers: NodeJS.Timeout[] = []
-    // Once the root exits Windows may reuse its pid, so a walk still running is ended shortly after.
-    const onRootExit = (): void => after(WINDOWS_TASKKILL_AFTER_ROOT_EXIT_MS, abandonWalk)
-    const stopWalking = (): void => {
-      walking = false
-      timers.forEach(clearTimeout)
-      killer.removeAllListeners()
-      root?.off('exit', onRootExit)
-    }
-    const finish = (ended: boolean): void => {
-      if (walking) {
-        stopWalking()
-        prove(ended)
-      }
-    }
-    const abandonWalk = (): void => {
-      killer.kill()
-      finish(false)
-    }
-    const after = (ms: number, expire: () => void): void => {
-      const timer = setTimeout(expire, ms)
-      timer.unref?.()
-      timers.push(timer)
-    }
-    killer.once('error', (error) => {
-      // Only a taskkill the worker never created restarts here; one that ran may have freed the PID for reuse.
-      if (onWorker && isAbandonedWorkerChildError(error) && !killer.pid && walking) {
+  }
+  const abandonWalk = (): void => {
+    killer.kill()
+    finish(false)
+  }
+  const after = (ms: number, expire: () => void): void => {
+    const timer = setTimeout(expire, ms)
+    timer.unref?.()
+    timers.push(timer)
+  }
+  killer.once('error', (error) => {
+    if (onWorker && isAbandonedWorkerChildError(error) && walking) {
+      // Rerun from main if taskkill never started, or if its worker-owned root is still alive so the surviving tree can still be ended.
+      const liveRootPid = liveWorkerRootPid(root)
+      if (!killer.pid || (liveRootPid !== null && !processIsGone(liveRootPid))) {
         stopWalking()
         void batchTaskkill(pids, false).then(prove)
         return
       }
-      finish(false)
-    })
-    killer.once('close', (code) => finish(code === 0))
-    // Without a root's exit to bound it, a walk cannot outlive the wait: its pids may be reused.
-    const startWait = (): void => {
-      if (root) {
-        after(WINDOWS_TREE_KILL_WAIT_MS, () => resolve(false))
-        after(WINDOWS_TASKKILL_DEADLINE_MS, abandonWalk)
-      } else {
-        after(WINDOWS_TREE_KILL_WAIT_MS, abandonWalk)
-      }
     }
-    if (onWorker) {
-      // As with a native launch, the wait starts once taskkill exists. A queued taskkill is given up only
-      // once its root has exited (its pid may be reused); otherwise the live worker reaches it, and a dead one reruns it from main.
-      killer.once('spawn', startWait)
-    } else {
-      startWait()
-    }
-    root?.once('exit', onRootExit)
+    finish(false)
   })
+  killer.once('close', (code) => finish(code === 0))
+  // Without a root's exit to bound it, a walk cannot outlive the wait: its pids may be reused.
+  const startWait = (): void => {
+    if (root) {
+      after(WINDOWS_TREE_KILL_WAIT_MS, wait.resolve)
+      after(WINDOWS_TASKKILL_DEADLINE_MS, abandonWalk)
+    } else {
+      after(WINDOWS_TREE_KILL_WAIT_MS, abandonWalk)
+    }
+  }
+  if (onWorker) {
+    // As with a native launch, the wait starts once taskkill exists. A queued taskkill is given up only
+    // once its root has exited (its pid may be reused); otherwise the live worker reaches it, and a dead one reruns it from main.
+    killer.once('spawn', startWait)
+  } else {
+    startWait()
+  }
+  root?.once('exit', onRootExit)
+  return handle
 }
 
 /** The worker created the process but its PID is still in flight; a root-only kill would leave hooks and filters running. */
-function killOnceWorkerReportsPid(child: WorkerThreadChildProcess): Promise<boolean> {
+function killOnceWorkerReportsPid(child: WorkerThreadChildProcess): TreeKillHandle {
   if (child.closed) {
-    return Promise.resolve(true)
+    return settledTreeKill(true)
   }
   // A launch still queued behind others is dropped outright; one already underway reports its PID.
   child.cancelPendingSpawn()
-  return new Promise((resolve) => {
-    let settled = false
-    const settle = (proven: boolean): void => {
-      if (!settled) {
-        settled = true
-        clearTimeout(timer)
-        resolve(proven)
-      }
-    }
-    const detach = (): void => {
-      child.off('spawn', onSpawn)
-      child.off('close', onClose)
-      child.off('error', onError)
-    }
-    // A late PID still gets the tree kill, even after the caller stopped waiting for it.
-    const onSpawn = (): void => {
-      detach()
+  const wait = Promise.withResolvers<void>()
+  const settled = Promise.withResolvers<boolean>()
+  let done = false
+  const settle = (proven: boolean): void => {
+    if (!done) {
+      done = true
       clearTimeout(timer)
-      // Abandonment after a late PID waits on this kill, not on the PID wait that already gave up.
-      const kill = startTreeKill(child)
-      workerTreeKills.set(child, kill)
-      void kill.then(settle)
+      wait.resolve()
+      settled.resolve(proven)
     }
-    const onClose = (): void => {
-      detach()
-      settle(true)
+  }
+  const detach = (): void => {
+    child.off('spawn', onSpawn)
+    child.off('close', onClose)
+    child.off('error', onError)
+  }
+  // A late PID still gets the tree kill, even after the caller stopped waiting for it.
+  const onSpawn = (): void => {
+    detach()
+    clearTimeout(timer)
+    // Abandonment after a late PID waits on this kill, not on the PID wait that already gave up.
+    const kill = startTreeKill(child)
+    workerTreeKills.set(child, kill)
+    void kill.wait.then(wait.resolve)
+    void kill.settled.then(settle)
+  }
+  const onClose = (): void => {
+    detach()
+    settle(true)
+  }
+  const onError = (error: Error): void => {
+    if (isAbandonedWorkerChildError(error)) {
+      onClose()
     }
-    const onError = (error: Error): void => {
-      if (isAbandonedWorkerChildError(error)) {
-        onClose()
-      }
-    }
-    // Stop waiting without a root kill: one queued behind the spawn could end the root before taskkill walks its tree.
-    const timer = setTimeout(() => settle(false), WORKER_PID_WAIT_MS)
-    child.on('spawn', onSpawn)
-    child.on('close', onClose)
-    child.on('error', onError)
-  })
+  }
+  // Stop waiting without a root kill: one queued behind the spawn could end the root before taskkill walks its tree.
+  const timer = setTimeout(wait.resolve, WORKER_PID_WAIT_MS)
+  child.on('spawn', onSpawn)
+  child.on('close', onClose)
+  child.on('error', onError)
+  return { wait: wait.promise, settled: settled.promise }
 }

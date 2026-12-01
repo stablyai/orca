@@ -5,10 +5,11 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   canSpawnOnWorkerThread,
   spawnProcessOnWorkerThread,
+  WORKER_CHILD_ABANDONED_CODE,
   WorkerThreadChildProcess
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 import type * as WorkerChildModule from '../../../worker-thread-child-process/worker-thread-child-process'
-import { killSpawnedCommandTree } from './spawned-command-tree-kill'
+import { killAbandonedWorkerChildTree, killSpawnedCommandTree } from './spawned-command-tree-kill'
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof ChildProcessModule>()
@@ -137,4 +138,105 @@ it('leaves the root to a worker-hosted walk that succeeds late', async () => {
 
   expect(walker.kill).not.toHaveBeenCalled()
   expect(child.exitCode ?? child.signalCode).toBeNull()
+})
+
+function abandonedWorkerError(): Error & { code: string } {
+  return Object.assign(new Error('Child process worker exited with code 1'), {
+    code: WORKER_CHILD_ABANDONED_CODE
+  })
+}
+
+// Worker loss during the extended cleanup window must not let the already-settled caller wait block a main-thread fallback for a surviving tree.
+it('reruns taskkill from main and waits for it when the worker exits during a slow walk of a live root', async () => {
+  const realRoot = await startRoot()
+  let workerAlive = true
+  const workerChild = new WorkerThreadChildProcess(10, () => workerAlive)
+  workerChild.pid = realRoot.pid
+  const walker = launchWorkerTaskkill()
+  walker.pid = 99_999
+
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  const stopped = killSpawnedCommandTree(workerChild)
+  walker.emit('spawn')
+  await vi.advanceTimersByTimeAsync(2_000)
+  await stopped
+
+  const mainFallback = launchSlowTaskkill()
+  workerAlive = false
+  const abandonedPromise = killAbandonedWorkerChildTree(workerChild)
+  let abandonedResolved = false
+  void abandonedPromise.then(() => {
+    abandonedResolved = true
+  })
+  walker.emit('error', abandonedWorkerError())
+  await Promise.resolve()
+  await Promise.resolve()
+
+  expect(abandonedResolved).toBe(false)
+  expect(vi.mocked(spawn)).toHaveBeenLastCalledWith(
+    expect.stringMatching(/taskkill\.exe$/i),
+    ['/pid', String(realRoot.pid), '/t', '/f'],
+    expect.objectContaining({ stdio: 'ignore', windowsHide: true })
+  )
+
+  mainFallback.emit('close', 0)
+  await expect(abandonedPromise).resolves.toBe(true)
+})
+
+// If the main-thread fallback also fails after worker loss, the dead worker's stand-in kill() is a no-op so main kills the surviving root directly.
+it('kills a surviving worker-owned root directly when the post-loss fallback fails', async () => {
+  const realRoot = await startRoot()
+  let workerAlive = true
+  const workerChild = new WorkerThreadChildProcess(11, () => workerAlive)
+  workerChild.pid = realRoot.pid
+  const walker = launchWorkerTaskkill()
+  walker.pid = 99_998
+
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  const stopped = killSpawnedCommandTree(workerChild)
+  walker.emit('spawn')
+  await vi.advanceTimersByTimeAsync(2_000)
+  await stopped
+
+  const mainFallback = launchSlowTaskkill()
+  const rootExit = once(realRoot, 'exit')
+  workerAlive = false
+  const abandonedPromise = killAbandonedWorkerChildTree(workerChild)
+  walker.emit('error', abandonedWorkerError())
+  await Promise.resolve()
+  await Promise.resolve()
+
+  mainFallback.emit('close', 1)
+  await expect(abandonedPromise).resolves.toBe(false)
+  await rootExit
+})
+
+// If the root is already gone when the worker dies mid-walk, main must not launch a second taskkill on a potentially reused PID.
+it('does not rerun taskkill after worker loss when the root is already gone', async () => {
+  const realRoot = await startRoot()
+  let workerAlive = true
+  const workerChild = new WorkerThreadChildProcess(12, () => workerAlive)
+  workerChild.pid = realRoot.pid
+  const walker = launchWorkerTaskkill()
+  walker.pid = 99_997
+
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  const stopped = killSpawnedCommandTree(workerChild)
+  walker.emit('spawn')
+  await vi.advanceTimersByTimeAsync(2_000)
+  await stopped
+
+  const rootExit = once(realRoot, 'exit')
+  realRoot.kill('SIGKILL')
+  await rootExit
+
+  vi.mocked(spawn).mockClear()
+  workerAlive = false
+  const abandonedPromise = killAbandonedWorkerChildTree(workerChild)
+  walker.emit('error', abandonedWorkerError())
+  await expect(abandonedPromise).resolves.toBe(false)
+  expect(vi.mocked(spawn)).not.toHaveBeenCalled()
 })

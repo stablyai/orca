@@ -124,7 +124,8 @@ export async function runSessionSearchPass(
           enumeratedContainers: args.full
             ? sessionSearchEnumeratedContainers(
                 swept.candidates.flatMap(physicalSessionCandidates),
-                issues
+                issues,
+                args.roots.orcaJournalDbPath ? [args.roots.orcaJournalDbPath] : undefined
               )
             : undefined,
           emptiedRoots: previousRootsWithFiles

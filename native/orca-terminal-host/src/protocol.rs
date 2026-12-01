@@ -6,6 +6,8 @@ pub const PROTOCOL_VERSION: u32 = 66;
 pub const BINARY_STREAM_FRAMING: &str = "binary-v1";
 pub const NOTIFY_PREFIX: &str = "notify_";
 pub const DAEMON_EXIT_ENDPOINT_OCCUPIED: i32 = 20;
+pub const MAX_TERMINAL_COLS: u16 = 1000;
+pub const MAX_TERMINAL_ROWS: u16 = 1000;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -112,6 +114,10 @@ pub struct CreateOrAttachPayload {
     pub terminal_shell_args: Option<Vec<String>>,
     #[serde(default)]
     pub launch_agent: Option<String>,
+    #[serde(default)]
+    pub history_seed: Option<String>,
+    #[serde(default)]
+    pub history_seed_transfer_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -127,8 +133,7 @@ pub struct TerminalModes {
     pub sgr_mouse_pixels_mode: Option<bool>,
     pub application_cursor: bool,
     pub alternate_screen: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub kitty_keyboard_flags: Option<u32>,
+    pub kitty_keyboard_flags: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub modify_other_keys: Option<u32>,
 }
@@ -167,7 +172,36 @@ pub struct TerminalSnapshot {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct RuntimeTerminalRowMetadata {
+    pub wrapped: bool,
+    pub trailing_spaces: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeTerminalProjection {
+    pub lines: Vec<String>,
+    pub tail_rows: Vec<RuntimeTerminalRowMetadata>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalVisibleProjectionSnapshot {
+    pub cols: u16,
+    pub rows: u16,
+    pub cwd: Option<String>,
+    pub modes: TerminalModes,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_title: Option<String>,
+    pub visible_projection: RuntimeTerminalProjection,
+    pub output_sequence: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SessionInfo {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub foreground_process: Option<String>,
     pub session_id: String,
     pub incarnation_id: String,
     pub state: &'static str,
