@@ -390,3 +390,34 @@ it("a run whose Codex never started says why, not only that the turn didn't fini
     "Codex couldn't start: failed to load configuration: url is not supported for stdio in `mcp_servers.notion`"
   )
 })
+it('detaches a disposed turn watch while its journal read is still waiting', async () => {
+  const pending = Promise.withResolvers<{ ok: false }>()
+  const entered = Promise.withResolvers<void>()
+  let subscribed = false
+  const host = {
+    subscribeTurnCompletions: () => () => {},
+    subscribe: async () => {
+      subscribed = true
+      return () => {
+        subscribed = false
+      }
+    },
+    history: () => {
+      entered.resolve()
+      return pending.promise
+    },
+    journalReads: async () => {
+      throw new Error('missing journal')
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this host implements the watch's pending history and subscription boundaries
+  const watch = watchBotTurnEnds(host as never)
+  const end = watch.next({ sessionId: 'session', clientMessageId: 'message', fingerprint: 'body' })
+  const result = end.catch((error: unknown) => error)
+  await entered.promise
+  expect(subscribed).toBe(true)
+  watch.dispose()
+  expect(subscribed).toBe(false)
+  pending.resolve({ ok: false })
+  expect(await result).toBeInstanceOf(Error)
+})
