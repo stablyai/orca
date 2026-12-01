@@ -1,10 +1,13 @@
-import type { ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { useRef, type ReactNode } from 'react'
+import { Pressable, Text, View, type HostInstance } from 'react-native'
+import { MotionView } from '../../components/motion/css-transition'
 import { X } from 'lucide-react-native'
+import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { TailClippedText } from '../../components/list/TailClippedText'
 import { AgentStateDot } from '../../agents/presentation/AgentStateDot'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { radii, spacing } from '../../theme/mobile-theme'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { isPathTitle, type MobileSessionTabRow } from './mobile-session-tab-rows'
@@ -17,6 +20,7 @@ export function SidebarRow({
   closeLabel,
   onPress,
   onClose,
+  onCurrentLayout,
   children
 }: {
   accessibilityLabel: string
@@ -26,39 +30,61 @@ export function SidebarRow({
   closeLabel?: string
   onPress: () => void
   onClose?: () => void
+  /** Told where the current row is once it has laid out, so the list can show it. */
+  onCurrentLayout?: (row: HostInstance) => void
   children: ReactNode
 }) {
   const colors = useMobileColors()
+  const reduceMotion = useReduceMotion()
   const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
+  const rowRef = useRef<HostInstance>(null)
   return (
     <Pressable
+      ref={rowRef}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected: current }}
-      style={({ pressed }) => [
-        sidebarRowStyles.row,
-        pane && sidebarRowStyles.paneRow,
-        (pressed || current) && sidebarRowStyles.filled
-      ]}
       onPress={onPress}
+      onLayout={
+        current && onCurrentLayout
+          ? () => {
+              if (rowRef.current) {
+                onCurrentLayout(rowRef.current)
+              }
+            }
+          : undefined
+      }
     >
-      {children}
-      {onClose ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={closeLabel}
-          style={({ pressed }) => [
-            sidebarRowStyles.close,
-            pressed && sidebarRowStyles.closePressed
+      {({ pressed }) => (
+        <MotionView
+          style={[
+            sidebarRowStyles.row,
+            pane && sidebarRowStyles.paneRow,
+            pressFeedbackStyle('row', pressed || current, {
+              fill: colors.translucentFill,
+              reduceMotion
+            })
           ]}
-          onPress={(event) => {
-            event.stopPropagation()
-            onClose()
-          }}
         >
-          <X size={13} color={colors.textMuted} strokeWidth={2.2} />
-        </Pressable>
-      ) : null}
+          {children}
+          {onClose ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={closeLabel}
+              style={({ pressed: closePressed }) => [
+                sidebarRowStyles.close,
+                closePressed && sidebarRowStyles.closePressed
+              ]}
+              onPress={(event) => {
+                event.stopPropagation()
+                onClose()
+              }}
+            >
+              <X size={13} color={colors.textMuted} strokeWidth={2.2} />
+            </Pressable>
+          ) : null}
+        </MotionView>
+      )}
     </Pressable>
   )
 }
@@ -167,7 +193,6 @@ export const sidebarRowStylesSheet = themedStyleSheet((colors, scheme) => {
       paddingVertical: spacing.xs,
       paddingLeft: spacing.md + SIDEBAR_MARK_SIZE + spacing.md
     },
-    filled: { backgroundColor: colors.translucentFill },
     // 44 tall; its glyph sits 22 pt from the panel's edge, as the mock's does.
     close: {
       width: 44,
@@ -197,16 +222,17 @@ export const sidebarRowStylesSheet = themedStyleSheet((colors, scheme) => {
     label: {
       flexDirection: 'row',
       alignItems: 'baseline',
-      gap: 6,
+      gap: spacing.xsm,
       paddingLeft: spacing.md,
       paddingTop: spacing.lg,
-      paddingBottom: 6
+      paddingBottom: spacing.xsm
     },
-    labelText: { fontSize: 13, lineHeight: 18, fontWeight: '500', color: colors.textSecondary },
+    labelText: { ...type.sectionHeader, color: colors.textSecondary },
     text: { flex: 1, minWidth: 0 },
-    title: { fontSize: 15, lineHeight: 20, fontWeight: '500', color: colors.textPrimary },
+    // rowTitle at the content weight: a tab is a thing in a list, 600 while unread.
+    title: { ...type.rowTitle, fontWeight: '500', color: colors.textPrimary },
     titleUnread: { fontWeight: '600' },
-    detail: { fontSize: 13, lineHeight: 18, color: colors.textSecondary },
+    detail: { ...type.rowSubtitle, color: colors.textSecondary },
     ask: { fontWeight: '600', color: colors.agentQuestionText },
     failed: { fontWeight: '600', color: colors.statusRed }
   }
