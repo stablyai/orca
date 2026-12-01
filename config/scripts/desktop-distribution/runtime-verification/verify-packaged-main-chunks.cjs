@@ -1,4 +1,12 @@
-const { existsSync, readdirSync, readFileSync, statSync } = require('node:fs')
+const {
+  closeSync,
+  existsSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  statSync
+} = require('node:fs')
 const { dirname, join, relative, resolve, sep } = require('node:path')
 
 // Must stay aligned with config/build-plugins/main-chunk-groups.ts.
@@ -35,9 +43,30 @@ function resolveRelativeJsTarget(fromFile, specifier) {
   return null
 }
 
+function readAsarMainChunksEntries(resourcesDir) {
+  const asarPath = join(resourcesDir, 'app.asar')
+  if (!existsSync(asarPath)) {
+    return null
+  }
+  const fd = openSync(asarPath, 'r')
+  try {
+    const headerLead = Buffer.alloc(16)
+    readSync(fd, headerLead, 0, 16, 0)
+    const headerSize = headerLead.readUInt32LE(12)
+    const headerBuf = Buffer.alloc(headerSize)
+    readSync(fd, headerBuf, 0, headerSize, 16)
+    const header = JSON.parse(headerBuf.toString('utf8'))
+    const chunksNode = header?.files?.out?.files?.main?.files?.chunks?.files
+    return chunksNode && typeof chunksNode === 'object' ? chunksNode : null
+  } finally {
+    closeSync(fd)
+  }
+}
+
 /**
- * Packaging guard: verifies desktop main chunks stay packed inside app.asar,
- * unpacked chunk count stays within budget, and every unpacked entry in
+ * Packaging guard: verifies desktop main JS chunks stay packed inside app.asar,
+ * non-JS ?asset&asarUnpack assets in out/main/chunks remain unpacked on disk,
+ * unpacked JS chunk count stays within budget, and every unpacked entry in
  * app.asar.unpacked/out/main resolves all relative imports on disk.
  */
 function verifyPackagedMainChunks(resourcesDir) {
@@ -62,6 +91,32 @@ function verifyPackagedMainChunks(resourcesDir) {
       `[verify-packaged-main-chunks] unpacked main chunk count ${chunkFiles.length} exceeds ` +
         `budget ${MAX_UNPACKED_MAIN_CHUNKS}: ${chunkFiles.join(', ')}`
     )
+  }
+
+  // Confirm every non-JS asset emitted into out/main/chunks (e.g. ?asset&asarUnpack) is unpacked on disk.
+  const asarChunkEntries = readAsarMainChunksEntries(resourcesDir)
+  let unpackedAssetCount = 0
+  if (asarChunkEntries) {
+    const missingAssets = []
+    for (const [name, entry] of Object.entries(asarChunkEntries)) {
+      if (entry && entry.files) {
+        continue
+      }
+      if (name.endsWith('.js') || name.endsWith('.map')) {
+        continue
+      }
+      if (!entry?.unpacked || !existsSync(join(unpackedChunksDir, name))) {
+        missingAssets.push(name)
+      } else {
+        unpackedAssetCount += 1
+      }
+    }
+    if (missingAssets.length > 0) {
+      throw new Error(
+        `[verify-packaged-main-chunks] non-JS asset(s) in out/main/chunks were not unpacked on disk: ` +
+          `${missingAssets.slice(0, 20).join(', ')}`
+      )
+    }
   }
 
   const entryFiles = collectJsFiles(unpackedMainDir, [], true)
@@ -101,8 +156,8 @@ function verifyPackagedMainChunks(resourcesDir) {
   }
 
   console.log(
-    `[verify-packaged-main-chunks] OK — ${chunkFiles.length} unpacked chunk(s), ` +
-      `${entryFiles.length} unpacked entries verified on disk`
+    `[verify-packaged-main-chunks] OK — ${chunkFiles.length} unpacked JS chunk(s), ` +
+      `${unpackedAssetCount} unpacked asset(s), ${entryFiles.length} unpacked entries verified on disk`
   )
 }
 

@@ -447,8 +447,9 @@ module.exports = {
     'out/main/orcad/orcad-local-serve-selection-entry.js',
     'out/main/orcad/instance-lock/orcad-stale-lock-reclaim.js',
     'out/main/orcad/profile-state/orcad-host-identity-reset.js',
-    // Unpack only plain-Node/CLI/daemon shared chunks; desktop main chunks stay inside app.asar.
+    // Unpack plain-Node/CLI/daemon shared chunks and non-JS ?asset&asarUnpack assets; desktop main JS chunks stay inside app.asar.
     'out/main/chunks/node-*.js',
+    'out/main/chunks/!(*.js)',
     'out/renderer/**',
     'out/mobile-web/**',
     'resources/**'

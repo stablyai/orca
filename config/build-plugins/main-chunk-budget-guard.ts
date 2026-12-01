@@ -67,11 +67,15 @@ function assertUnpackedEntryNamesAreInputs(input: NormalizedInputOptions['input'
   }
 }
 
+const MAX_SMALL_WORKER_CLOSURE_BYTES = 64 * 1024
+const SMALL_WORKER_ENTRY_NAMES = ['command-path-directory-worker-entry'] as const
+
 /**
  * Enforces coarse main chunking and ASAR packing boundaries on every production main build:
  * - Unpacked plain-Node/CLI/daemon entries may only reach `chunks/node-*.js` chunks.
  * - Unpacked chunk count, pre-whenReady static chunk count, and total chunk count stay within budget.
  * - Deferred `chunks/main-lazy-*.js` chunks stay out of `index.js`'s synchronous startup closure.
+ * - Short-lived lightweight workers stay small instead of pulling in large CLI/daemon chunks.
  */
 export function createMainChunkBudgetGuardPlugin(): Plugin {
   return {
@@ -162,6 +166,23 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
           throw new Error(
             `[main-chunk-budget-guard] expected deferred ${PACKED_LAZY_CHUNK_PREFIX}* chunks in ` +
               `index.js dynamic import graph, found 0`
+          )
+        }
+      }
+
+      for (const workerName of SMALL_WORKER_ENTRY_NAMES) {
+        const workerEntry = entryByName.get(workerName)
+        if (!workerEntry) {
+          continue
+        }
+        const workerBytes = collectChunkClosure(workerEntry, byFileName, false).reduce(
+          (sum, chunk) => sum + Buffer.byteLength(chunk.code, 'utf8'),
+          0
+        )
+        if (workerBytes > MAX_SMALL_WORKER_CLOSURE_BYTES) {
+          throw new Error(
+            `[main-chunk-budget-guard] lightweight worker "${workerName}" static closure is ` +
+              `${workerBytes} bytes (budget ${MAX_SMALL_WORKER_CLOSURE_BYTES})`
           )
         }
       }

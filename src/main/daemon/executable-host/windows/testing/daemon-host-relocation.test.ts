@@ -14,9 +14,14 @@ import os from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Fs from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 
-// Pass-through spies: count synchronous reads on main and streamed hash reads.
-const reads = vi.hoisted((): { sync: string[]; streamed: string[] } => ({ sync: [], streamed: [] }))
+// Pass-through spies: count synchronous reads on main, streamed hash reads, and async readFile calls.
+const reads = vi.hoisted((): { sync: string[]; streamed: string[]; async: string[] } => ({
+  sync: [],
+  streamed: [],
+  async: []
+}))
 vi.mock('node:fs', async (original) => {
   const fs = await original<typeof Fs>()
   const readFileSync = (...args: Parameters<typeof fs.readFileSync>) => {
@@ -29,6 +34,15 @@ vi.mock('node:fs', async (original) => {
   }
   const spied = { readFileSync, createReadStream }
   return { ...fs, ...spied, default: { ...fs, ...spied } }
+})
+vi.mock('node:fs/promises', async (original) => {
+  const fsp = await original<typeof FsPromises>()
+  const readFile = (...args: Parameters<typeof fsp.readFile>) => {
+    reads.async.push(String(args[0]))
+    return fsp.readFile(...args)
+  }
+  const spied = { readFile }
+  return { ...fsp, ...spied, default: { ...fsp, ...spied } }
 })
 
 import { setAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
@@ -146,13 +160,28 @@ describe('materializeRelocatedDaemonHost', () => {
   })
 
   it('leaves the lookup no source code to reread after a cold copy', async () => {
-    expect(await materializeRelocatedDaemonHost()).not.toBeNull()
+    const published = await materializeRelocatedDaemonHost()
+    expect(published).not.toBeNull()
     reads.streamed.length = 0
-    expect(await getRelocatedDaemonHost()).not.toBeNull()
-    const sourceCodeReads = reads.streamed.filter(
+    reads.async.length = 0
+    expect(await getRelocatedDaemonHost()).toEqual(published)
+    const sourceCodeReads = [...reads.streamed, ...reads.async].filter(
       (path) => path.startsWith(installDir) && path.endsWith('.js')
     )
     expect(sourceCodeReads).toEqual([])
+
+    // Editing a chunk's require() target invalidates the cached closure and triggers a rebuild.
+    const chunksDir = join(installDir, 'resources', 'app.asar.unpacked', 'out', 'main', 'chunks')
+    writeFileSync(join(chunksDir, 'c.js'), 'module.exports = { next: true }')
+    writeFileSync(join(chunksDir, 'a.js'), 'module.exports = require("./c.js")')
+    const rebuilt = await materializeRelocatedDaemonHost()
+    expect(rebuilt).not.toBeNull()
+    expect(dirname(rebuilt!.execPath)).not.toBe(dirname(published!.execPath))
+    expect(
+      readdirSync(
+        join(dirname(rebuilt!.execPath), 'resources', 'app.asar.unpacked', 'out', 'main', 'chunks')
+      ).sort()
+    ).toEqual(['a.js', 'c.js'])
   })
 
   // #52542: the hook runtime lookup ran at startup and hashed every file synchronously on main.

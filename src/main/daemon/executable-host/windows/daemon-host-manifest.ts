@@ -300,7 +300,7 @@ export async function executeManifest(
     dirs.filter((dir) => code.isCode(dir.destRel)),
     [...files, ...dirs]
   )
-  // An optional code root (chunks) that an update creates mid-copy would leave the copy without it.
+  // An optional code root (such as out/package.json) that an update creates mid-copy would leave the copy without it.
   const absentCode = ops.filter((op, index) => !exists[index] && code.isCode(op.destRel))
   if (
     (

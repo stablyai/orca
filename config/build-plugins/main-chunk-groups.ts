@@ -11,7 +11,7 @@ export const MAX_UNPACKED_MAIN_CHUNKS = 12
 export const MAX_PRE_WHEN_READY_CHUNKS = 10
 export const MAX_TOTAL_MAIN_CHUNKS = 32
 
-// Explicit non-CLI entries unpacked in config/electron-builder.config.cjs (lines 430-446).
+// Explicit non-CLI entries unpacked in config/electron-builder.config.cjs.
 export const UNPACKED_MAIN_WORKER_ENTRY_NAMES = [
   'daemon-entry',
   'session-scanner-service-entry',
@@ -81,9 +81,17 @@ const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }[] = [
   }
 ]
 
+// Tiny pure-Node worker bootstrap entries kept separate so short-lived workers never pull in large CLI/daemon chunks.
+const WORKER_CORE_ENTRY_NAMES = [
+  'worker-threads/worker-send-ledger',
+  'worker-threads/worker-thread-entry-path',
+  'worker-threads/worker-thread-spawn'
+] as const
+
 // Priority-ordered downward-closed chunk tiers so Rolldown's default recursive dependency
 // inclusion preserves every isolation boundary alongside preserveEntrySignatures: 'exports-only'.
 const CHUNK_TIERS: readonly { name: string; priority: number }[] = [
+  { name: `${UNPACKED_CHUNK_PREFIX}worker-core`, priority: 65 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-startup`, priority: 60 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon`, priority: 55 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-startup`, priority: 50 },
@@ -221,6 +229,11 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       }
 
       const cliEntryIds = new Set(idsFor([...CLI_ENTRY_SET]))
+      const workerCoreIds = collectReachableModules(
+        idsFor(WORKER_CORE_ENTRY_NAMES),
+        getModuleInfo,
+        true
+      )
       const daemonIds = collectReachableModules(idsFor(['daemon-entry']), getModuleInfo, true)
       const cliIds = collectReachableModules(cliEntryIds, getModuleInfo, true)
       const unpackedWorkerNames = UNPACKED_MAIN_WORKER_ENTRY_NAMES.filter(
@@ -249,7 +262,9 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         }
         const isMainStatic = rawMainStaticIds.has(id)
 
-        if (daemonIds.has(id)) {
+        if (workerCoreIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-core`)
+        } else if (daemonIds.has(id)) {
           chunkNameByModuleId.set(
             id,
             isMainStatic

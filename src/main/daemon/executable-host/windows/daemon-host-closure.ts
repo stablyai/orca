@@ -1,14 +1,49 @@
 import { readFile, stat } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { fileStatSignature } from '../../../filesystem/file-stat-signature'
 
 // Match config/scripts/macos/terminal-host-bundle/macos-terminal-host-bundle.cjs so Windows
 // relocation walks the exact same relative module closure as the macOS terminal host.
 const LOAD_CALL = /\b(?:require|import)\(/g
 const LITERAL_ARGUMENT = /^\s*([`'"])([^`'"$]+)\1\s*\)/
 
+type CachedRelativeSpecifiers = {
+  signature: string
+  specifiers: readonly string[]
+}
+
+const parsedSpecifierCache = new Map<string, CachedRelativeSpecifiers>()
+
 function isWithinDir(rootDir: string, candidatePath: string): boolean {
   const rel = relative(rootDir, candidatePath)
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
+}
+
+function parseRelativeSpecifiers(file: string, source: string): string[] {
+  const specifiers: string[] = []
+  for (const call of source.matchAll(LOAD_CALL)) {
+    const literal = LITERAL_ARGUMENT.exec(source.slice(call.index + call[0].length))
+    if (!literal) {
+      throw new Error(`daemon-host relocation: ${file} loads a module by a computed name`)
+    }
+    const specifier = literal[2]!
+    if (specifier.startsWith('.')) {
+      specifiers.push(specifier)
+    }
+  }
+  return specifiers
+}
+
+async function readRelativeSpecifiersCachedAsync(file: string): Promise<readonly string[]> {
+  const signature = fileStatSignature(await stat(file, { bigint: true }))
+  const cached = parsedSpecifierCache.get(file)
+  if (cached && cached.signature === signature) {
+    return cached.specifiers
+  }
+  const source = await readFile(file, 'utf8')
+  const specifiers = parseRelativeSpecifiers(file, source)
+  parsedSpecifierCache.set(file, { signature, specifiers })
+  return specifiers
 }
 
 async function resolveRelativeTargetAsync(
@@ -55,16 +90,8 @@ export async function resolveDaemonEntryClosureAsync(entrySourcePath: string): P
       continue
     }
     visited.add(file)
-    const source = await readFile(file, 'utf8')
-    for (const call of source.matchAll(LOAD_CALL)) {
-      const literal = LITERAL_ARGUMENT.exec(source.slice(call.index + call[0].length))
-      if (!literal) {
-        throw new Error(`daemon-host relocation: ${file} loads a module by a computed name`)
-      }
-      const specifier = literal[2]!
-      if (!specifier.startsWith('.')) {
-        continue
-      }
+    const specifiers = await readRelativeSpecifiersCachedAsync(file)
+    for (const specifier of specifiers) {
       const target = await resolveRelativeTargetAsync(file, specifier, outMainDir)
       if (target && !visited.has(target)) {
         pending.push(target)
