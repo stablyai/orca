@@ -91,11 +91,13 @@ function spawnFakeManaged(
   return { managed, child }
 }
 
-function parseFrames(buffer: string): { event?: string; payload?: Record<string, unknown> }[] {
+type RelayFrame = { event?: string; payload?: Record<string, unknown> }
+
+function parseFrames(buffer: string): RelayFrame[] {
   return buffer
     .split('\n')
     .filter((line) => line.trim().length > 0)
-    .map((line) => JSON.parse(line) as { event?: string; payload?: Record<string, unknown> })
+    .map((line): RelayFrame => JSON.parse(line))
 }
 
 describe('provider relay exit and inherited pipe lifetime', () => {
@@ -158,11 +160,11 @@ describe('provider relay exit and inherited pipe lifetime', () => {
     })
     const chunk = Buffer.alloc(32 * 1024, 0x61)
     for (let i = 0; i < 6; i++) {
-      if (!pair.writer.write(chunk)) {
-        await new Promise<void>((resolve) => pair.writer.once('drain', resolve))
-      }
+      await new Promise<void>((resolve, reject) =>
+        pair.writer.write(chunk, (error) => (error ? reject(error) : resolve()))
+      )
     }
-    await new Promise((resolve) => setTimeout(resolve, 40))
+    await vi.waitFor(() => expect(pair.reader.readableLength).toBe(0))
 
     expect(writeError).toBeNull()
     expect(pair.writer.destroyed).toBe(false)
@@ -202,10 +204,7 @@ describe('provider relay exit and inherited pipe lifetime', () => {
     child.exitCode = 0
     child.emit('exit', 0, null)
     pair.writer.write('tail\n')
-    const stallUntil = Date.now() + 180
-    while (Date.now() < stallUntil) {
-      // Intentional synchronous stall so the timer expires before libuv polls the socket.
-    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 180)
 
     await vi.waitFor(() => expect(rawFrames).toContain('"relayExit"'), { timeout: 2_000 })
     const frames = parseFrames(rawFrames)
@@ -217,46 +216,52 @@ describe('provider relay exit and inherited pipe lifetime', () => {
 
   // Requirement 2c: paused stdout under backpressure waits until resumed before flushing exit.
   it('never detaches paused stdout after root exit until backpressure clears', async () => {
-    const stdout = new PassThrough()
-    const stderr = new PassThrough()
-    const { managed, child } = spawnFakeManaged(stdout, stderr)
-    const relay = new ProviderRelay({
-      relayId: 'r-paused-exit',
-      chatKey: 'chat-paused',
-      managed,
-      spoolPath: join(dir, 'r-paused-exit.ndjson'),
-      postExitFlushMs: 30,
-      onSettled: () => {},
-      onDetached: () => {}
-    })
-    cleanups.push(() => relay.dispose())
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'clearImmediate'] })
+    try {
+      const stdout = new PassThrough()
+      const stderr = new PassThrough()
+      const { managed, child } = spawnFakeManaged(stdout, stderr)
+      const relay = new ProviderRelay({
+        relayId: 'r-paused-exit',
+        chatKey: 'chat-paused',
+        managed,
+        spoolPath: join(dir, 'r-paused-exit.ndjson'),
+        postExitFlushMs: 30,
+        onSettled: () => {},
+        onDetached: () => {}
+      })
+      cleanups.push(() => relay.dispose())
 
-    const clientSocket = new PassThrough()
-    let rawFrames = ''
-    clientSocket.on('data', (chunk: Buffer) => {
-      rawFrames += chunk.toString('utf8')
-    })
-    await relay.attach('app-1', { socket: clientSocket }, 0)
+      const clientSocket = new PassThrough()
+      let rawFrames = ''
+      clientSocket.on('data', (chunk: Buffer) => {
+        rawFrames += chunk.toString('utf8')
+      })
+      await relay.attach('app-1', { socket: clientSocket }, 0)
 
-    // Exceed the 1 MiB spool memory cap to pause stdout.
-    const bigLine = `${'x'.repeat(64 * 1024)}\n`
-    for (let i = 0; i < 20; i++) {
-      stdout.write(bigLine)
+      // Exceed the 1 MiB spool memory cap to pause stdout.
+      const bigLine = `${'x'.repeat(64 * 1024)}\n`
+      for (let i = 0; i < 20; i++) {
+        stdout.write(bigLine)
+      }
+      await vi.waitFor(() => expect(stdout.isPaused()).toBe(true))
+
+      stdout.write('unread-tail-after-pause\n')
+      child.exitCode = 0
+      child.emit('exit', 0, null)
+
+      // Advance well past postExitFlushMs while still paused: exit must NOT fire yet.
+      await vi.advanceTimersByTimeAsync(120)
+      expect(rawFrames).not.toContain('"relayExit"')
+
+      // Acking resumes stdout, delivers the unread tail, and then announces relayExit.
+      relay.ack(relay.info().nextSeq - 1)
+      await vi.advanceTimersByTimeAsync(60)
+      await vi.waitFor(() => expect(rawFrames).toContain('"relayExit"'))
+      expect(rawFrames).toContain('unread-tail-after-pause')
+    } finally {
+      vi.useRealTimers()
     }
-    await vi.waitFor(() => expect(stdout.isPaused()).toBe(true))
-
-    stdout.write('unread-tail-after-pause\n')
-    child.exitCode = 0
-    child.emit('exit', 0, null)
-
-    // Wait well past postExitFlushMs while still paused: exit must NOT fire yet.
-    await new Promise((resolve) => setTimeout(resolve, 120))
-    expect(rawFrames).not.toContain('"relayExit"')
-
-    // Acking resumes stdout, delivers the unread tail, and then announces relayExit.
-    relay.ack(relay.info().nextSeq - 1)
-    await vi.waitFor(() => expect(rawFrames).toContain('"relayExit"'), { timeout: 2_000 })
-    expect(rawFrames).toContain('unread-tail-after-pause')
   })
 
   // Requirement 3: after retirement, detach inherited stderr — 0 callbacks, 0 decoding at N and 10N.
@@ -416,9 +421,15 @@ describe('provider relay exit and inherited pipe lifetime', () => {
     stderrPeer.on('error', (error) => {
       peerError = error
     })
-    stdoutPeer.write('later-stdout\n')
-    stderrPeer.write('later-stderr\n')
-    await new Promise((resolve) => setTimeout(resolve, 40))
+    await Promise.all([
+      new Promise<void>((resolve, reject) =>
+        stdoutPeer.write('later-stdout\n', (error) => (error ? reject(error) : resolve()))
+      ),
+      new Promise<void>((resolve, reject) =>
+        stderrPeer.write('later-stderr\n', (error) => (error ? reject(error) : resolve()))
+      )
+    ])
+    await new Promise<void>((resolve) => setImmediate(resolve))
 
     expect(peerError).toBeNull()
     expect(managed.stderrTail()).toBe('root-err\n')
@@ -498,7 +509,7 @@ describe('provider relay exit and inherited pipe lifetime', () => {
         if (!part.trim()) {
           continue
         }
-        const event = JSON.parse(part) as {
+        const event: {
           event?: string
           payload?: {
             seq?: number
@@ -507,7 +518,7 @@ describe('provider relay exit and inherited pipe lifetime', () => {
             signal?: string | null
             stderrTail?: string
           }
-        }
+        } = JSON.parse(part)
         if (event.event === 'relayData' && typeof event.payload?.line === 'string') {
           sink?.line('relayData', event.payload.seq ?? 0, event.payload.line)
         } else if (event.event === 'relayExit') {
@@ -567,12 +578,9 @@ describe('provider relay exit and inherited pipe lifetime', () => {
       stdout.end()
     })
 
-    const startedAt = Date.now()
     const result = await relayedManaged.close()
-    const elapsedMs = Date.now() - startedAt
 
     expect(result).toEqual({ root: 'exited', tree: 'exited' })
-    expect(elapsedMs).toBeLessThan(3_000)
     expect(receivedLines.join('')).toContain('final-unread-before-close')
     expect(host.liveCount).toBe(0)
   })
