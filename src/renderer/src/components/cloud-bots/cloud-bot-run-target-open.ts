@@ -40,7 +40,7 @@ export async function openCloudBotRunTarget(runId: string, taskKey: string | nul
     toast.info(
       translate(
         'cloudBots.open.takeOverFirst',
-        'Take over this task in the run to open its worktree.'
+        'Take over this task in the run to open its workspace.'
       )
     )
     return
@@ -50,12 +50,12 @@ export async function openCloudBotRunTarget(runId: string, taskKey: string | nul
   // A link can come from anywhere, so opening (which pairs this computer with the worktree) waits
   // for one click here, as the run view's Open button does.
   toast.info(
-    translate('cloudBots.open.confirmFromLink', 'Open the worktree for {{task}}?', {
+    translate('cloudBots.open.confirmFromLink', 'Open the workspace for {{task}}?', {
       task: task?.title ?? taskKey
     }),
     {
       action: {
-        label: translate('cloudBots.open.confirmAction', 'Open worktree'),
+        label: translate('cloudBots.open.confirmAction', 'Open workspace'),
         onClick: () => void openCloudBotWorkspace(run.runId, workspace, name)
       }
     }

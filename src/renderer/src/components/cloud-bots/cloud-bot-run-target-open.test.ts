@@ -54,8 +54,8 @@ describe('orca://cloud-bots/run in the app', () => {
     // Nothing opens from the link alone: the toast's Open does it.
     expect(mocks.open).not.toHaveBeenCalled()
     const [message, options] = mocks.info.mock.calls[0] ?? []
-    expect(message).toMatch(/^Open the worktree for .+\?$/)
-    expect(options?.action?.label).toBe('Open worktree')
+    expect(message).toMatch(/^Open the workspace for .+\?$/)
+    expect(options?.action?.label).toBe('Open workspace')
     options?.action?.onClick()
     expect(mocks.open).toHaveBeenCalledTimes(1)
     expect(mocks.open.mock.calls[0]?.[0]).toBe(base.runId)
