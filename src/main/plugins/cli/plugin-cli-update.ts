@@ -149,6 +149,8 @@ export type PluginCliUpdateFailure = {
   /** A classified failure's stable reason and its own recovery, kept per plugin. */
   reason?: string
   nextSteps?: string[]
+  /** `orca` arguments the CLI repeats with the selector that reached this host. */
+  recoveryCommands?: string[][]
 }
 
 export type PluginCliUpdateAllResult = {
@@ -165,12 +167,13 @@ function updateFailure(pluginKey: string, error: unknown): PluginCliUpdateFailur
       message: error instanceof Error ? error.message : String(error)
     }
   }
-  const { reason, nextSteps } = error.data
+  const { reason, nextSteps, recoveryCommands } = error.data
   return {
     pluginKey,
     code: error.code,
     message: error.message,
-    ...(typeof reason === 'string' ? { reason, nextSteps } : {})
+    ...(typeof reason === 'string' ? { reason, nextSteps } : {}),
+    ...(typeof reason === 'string' && Array.isArray(recoveryCommands) ? { recoveryCommands } : {})
   }
 }
 

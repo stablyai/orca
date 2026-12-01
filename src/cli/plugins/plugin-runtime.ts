@@ -6,7 +6,9 @@ import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connectio
 import {
   approvalFingerprintOf,
   approvalRerunCommand,
+  hostRecoverySteps,
   nextStepsOf,
+  recoveryCommandsOf,
   pendingApprovalsOf,
   perPluginApprovalCommands
 } from './plugin-approval-rerun'
@@ -57,6 +59,12 @@ export function translatePluginRpcError(
     return new RuntimeClientError(code, message, {
       ...(typeof data === 'object' ? data : {}),
       nextSteps: [...nextSteps, ...perPluginApprovalCommands(ctx, pending)]
+    })
+  }
+  if (!APPROVAL_CODES.has(code) && recoveryCommandsOf(data).length > 0) {
+    return new RuntimeClientError(code, message, {
+      ...(typeof data === 'object' ? data : {}),
+      nextSteps: hostRecoverySteps(ctx, data)
     })
   }
   if (!APPROVAL_CODES.has(code) || fingerprint === null || typeof data !== 'object') {

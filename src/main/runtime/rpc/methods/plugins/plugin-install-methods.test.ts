@@ -46,7 +46,7 @@ function useLock(entries: PluginLockEntry[], catalogUrls: string[] = []): void {
       },
       installer: {
         readInstallLockfile: async () => ({ version: 1, plugins }),
-        previewInstalledUpdate: async (pluginKey: string) => {
+        preview: async (_sourceId: string, pluginKey: string) => {
           throw new Error(`plugin ${pluginKey} is not listed by marketplace catalog`)
         }
       }
@@ -141,7 +141,7 @@ describe('plugins.update', () => {
         {
           ...failure,
           reason: 'plugin_catalog_registered_twice',
-          nextSteps: expect.arrayContaining([expect.stringContaining('orca plugin catalog rm')])
+          recoveryCommands: expect.arrayContaining([expect.arrayContaining(['catalog', 'rm'])])
         }
       ]
     })

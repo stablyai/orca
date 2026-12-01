@@ -1,5 +1,28 @@
 import type { HandlerContext } from '../dispatch/dispatch'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { describeRemoteServerSelection } from '../hosts/remote-server-selection'
+import { isLocalEnvironmentSelector, LOCAL_ENVIRONMENT } from '../hosts/local-environment-selector'
+
+const PAIRING_CODE_FLAG = '--pairing-code'
+/** Stands in for a pairing code so it renders unquoted and never reaches output an agent may log. */
+const SAME_PAIRING_CODE = '<same code>'
+
+/** `orca <args>` with any pairing code replaced by a placeholder. */
+function cliCommand(args: readonly string[]): string {
+  const words: string[] = []
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]
+    if (arg === PAIRING_CODE_FLAG) {
+      words.push(arg, SAME_PAIRING_CODE)
+      index += 1
+    } else if (arg.startsWith(`${PAIRING_CODE_FLAG}=`)) {
+      words.push(`${PAIRING_CODE_FLAG}=${SAME_PAIRING_CODE}`)
+    } else {
+      words.push(quoteCliCommandArgument(arg))
+    }
+  }
+  return ['orca', ...words].join(' ')
+}
 
 /** The caller's exact command with `--approve <fingerprint>`, so nothing else changes on re-run. */
 export function approvalRerunCommand(rawArgs: readonly string[], fingerprint: string): string {
@@ -15,7 +38,38 @@ export function approvalRerunCommand(rawArgs: readonly string[], fingerprint: st
     }
     kept.push(arg)
   }
-  return ['orca', ...kept, '--approve', fingerprint].map(quoteCliCommandArgument).join(' ')
+  return cliCommand([...kept, '--approve', fingerprint])
+}
+
+/** A host-sent recovery command, sent to the same Orca host this invocation reached. */
+function hostRecoveryCommand(ctx: HandlerContext, args: readonly string[]): string {
+  const command = args.map(quoteCliCommandArgument).join(' ')
+  const environment = ctx.flags.get('environment')
+  const selector = isLocalEnvironmentSelector(environment)
+    ? `--environment ${LOCAL_ENVIRONMENT}`
+    : describeRemoteServerSelection(ctx.flags)?.flag
+  return `orca ${command}${selector ? ` ${selector}` : ''}`
+}
+
+export function recoveryCommandsOf(data: unknown): string[][] {
+  const commands =
+    typeof data === 'object' && data !== null && 'recoveryCommands' in data
+      ? data.recoveryCommands
+      : null
+  return Array.isArray(commands)
+    ? commands.filter(
+        (command): command is string[] =>
+          Array.isArray(command) && command.every((arg) => typeof arg === 'string')
+      )
+    : []
+}
+
+/** Host recovery steps followed by its commands, each aimed at the host that refused. */
+export function hostRecoverySteps(ctx: HandlerContext, data: unknown): string[] {
+  return [
+    ...nextStepsOf(data),
+    ...recoveryCommandsOf(data).map((args) => `Run: ${hostRecoveryCommand(ctx, args)}`)
+  ]
 }
 
 export function approvalFingerprintOf(data: unknown): string | null {
@@ -66,6 +120,7 @@ export type UpdateFailure = {
   message: string
   reason?: string
   nextSteps: string[]
+  recoveryCommands: string[][]
 }
 
 export function failedUpdatesOf(data: unknown): UpdateFailure[] {
@@ -77,7 +132,8 @@ export function failedUpdatesOf(data: unknown): UpdateFailure[] {
       code: failure.code,
       message: failure.message,
       ...(typeof reason === 'string' ? { reason } : {}),
-      nextSteps: nextStepsOf(failure)
+      nextSteps: nextStepsOf(failure),
+      recoveryCommands: recoveryCommandsOf(failure)
     }
   })
 }
@@ -100,12 +156,12 @@ export function perPluginApprovalCommands(
 /** A failed plugin's own recovery when the host sent one, else its own update to see how to fix it. */
 export function perPluginFailureCommands(ctx: HandlerContext, failed: UpdateFailure[]): string[] {
   return failed.flatMap((failure) => {
-    if (failure.nextSteps.length > 0) {
-      return failure.nextSteps.map((step) => `${failure.pluginKey}: ${step}`)
+    const own = hostRecoverySteps(ctx, failure)
+    if (own.length > 0) {
+      return own.map((step) => `${failure.pluginKey}: ${step}`)
     }
-    const command = ['orca', ...perPluginArgs(ctx, failure.pluginKey)]
     return [
-      `To retry ${failure.pluginKey} and see how to fix it, run: ${command.map(quoteCliCommandArgument).join(' ')}`
+      `To retry ${failure.pluginKey} and see how to fix it, run: ${cliCommand(perPluginArgs(ctx, failure.pluginKey))}`
     ]
   })
 }

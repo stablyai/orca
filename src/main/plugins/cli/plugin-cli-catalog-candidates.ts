@@ -32,6 +32,7 @@ import {
   type PluginCliSettledCandidate
 } from './plugin-cli-install-candidates'
 import { catalogRegisteredTwiceError } from './plugin-cli-catalog-registered-twice'
+import { isRequiredTeamPluginInstall } from '../installation/plugin-team-install-policy'
 
 export type PluginCliCatalogs = {
   marketplace: Pick<
@@ -44,10 +45,7 @@ export type PluginCliCatalogs = {
     | 'addSource'
     | 'removeSource'
   >
-  installer: Pick<
-    PluginMarketplaceInstaller,
-    'preview' | 'install' | 'previewInstalledUpdate' | 'readInstallLockfile'
-  >
+  installer: Pick<PluginMarketplaceInstaller, 'preview' | 'install' | 'readInstallLockfile'>
 }
 
 /** `official`, `community`, a catalog id, its name, or its repository in any accepted spelling. */
@@ -224,7 +222,11 @@ export async function catalogUpdateCandidate(
   const sources = installed ? await catalogs.marketplace.listSources() : []
   const state = installed ? installedCatalogSource(installed.marketplace, sources) : undefined
   const registeredTwice =
-    installed && catalogRegisteredTwiceError(entry.pluginKey, installed.marketplace, sources)
+    installed &&
+    (await catalogRegisteredTwiceError(entry.pluginKey, installed.marketplace, sources, {
+      findPlugin: (sourceId, pluginKey) => catalogs.marketplace.findPlugin(sourceId, pluginKey),
+      required: isRequiredTeamPluginInstall(entry)
+    }))
   if (registeredTwice) {
     throw registeredTwice
   }
@@ -249,17 +251,11 @@ export async function catalogUpdateCandidate(
       reason: `Its catalog ${state.marketplace?.name ?? state.source.url} no longer lists it, so it no longer updates.`
     }
   }
+  // Why preview the catalog resolved above: its failure is then about that catalog, never a re-read.
   const preview = await catalogs.installer
-    .previewInstalledUpdate(entry.pluginKey)
-    .catch(async (error: unknown) => {
-      // Why re-read: another spelling added since the check above makes the preview refuse too.
-      throw (
-        catalogRegisteredTwiceError(
-          entry.pluginKey,
-          installed.marketplace,
-          await catalogs.marketplace.listSources().catch(() => [])
-        ) ?? catalogPreviewFailure(host, entry.pluginKey, 'updated', installed.plugin.url, error)
-      )
+    .preview(state.id, entry.pluginKey)
+    .catch((error: unknown) => {
+      throw catalogPreviewFailure(host, entry.pluginKey, 'updated', installed.plugin.url, error)
     })
   return candidateFromPreview(host, catalogs, preview, state, { requireInstalled: true })
 }
