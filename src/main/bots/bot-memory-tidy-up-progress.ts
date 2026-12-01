@@ -1,10 +1,32 @@
 import { withBackgroundRun, type LookAroundRun } from './bot-look-around-state'
-import type { BotTidyUpState } from './bot-memory-tidy-up'
+import { TIDY_UP_FAILURES, type BotTidyUpState } from './bot-memory-tidy-up'
+import { settleLateTidyUpApply, type Applying, type Run } from './bot-memory-tidy-up-completion'
+import type { TidyUpHistoryReads } from './bot-memory-tidy-up-reply'
 
 const MAX_RUNS = 30
 
 export function beginTidyUp(state: BotTidyUpState, sessionId: string, now: number): BotTidyUpState {
   return withBackgroundRun(state, sessionId, now, MAX_RUNS)
+}
+
+/** Before any run applied, where reading starts is kept first, so a run that fails, can't read its
+ *  chats, or is cut off by a restart never moves the next one's start later. */
+export function firstScanStart(state: BotTidyUpState, scanStart: number): BotTidyUpState {
+  return state.through === undefined && state.firstFrom === undefined
+    ? { ...state, firstFrom: scanStart }
+    : state
+}
+
+/** End every run a restart cut off: recorded without an end, by a process that is not this one. */
+export function closeCutOffTidyUps(
+  abandoned: readonly { botId: string; sessionId: string }[],
+  now: number,
+  change: (botId: string, next: (state: BotTidyUpState) => BotTidyUpState) => void
+): void {
+  for (const { botId, sessionId } of abandoned) {
+    const cutOff = { error: TIDY_UP_FAILURES.unfinished, alerted: false }
+    change(botId, (state) => endTidyUp(state, sessionId, now, cutOff))
+  }
 }
 
 export type TidyUpProgress = {
@@ -57,4 +79,28 @@ export function endTidyUp(
     ),
     ...('through' in outcome ? { ...outcome, lastAppliedAt: now } : {})
   }
+}
+
+/** A run still applying when it ended keeps reconciling in the background; its slot is dropped. */
+export function reconcileLateApply(
+  pending: { run: Run; applying: Applying; readAt: number; sessionIds: string[] },
+  window: { from: number; until: number },
+  prior: { prior: BotTidyUpState; pilot: boolean } | null,
+  failure: string,
+  history: TidyUpHistoryReads,
+  slots: { drop: (botId: string) => void },
+  deps: Parameters<typeof settleLateTidyUpApply>[0]
+): void {
+  const { run, applying, readAt, sessionIds } = pending
+  void settleLateTidyUpApply(deps, {
+    run,
+    applying,
+    readAt,
+    sessionIds,
+    scan: window,
+    replay: prior,
+    failure,
+    history,
+    drop: () => slots.drop(run.bot.id)
+  }).catch((error: unknown) => console.warn('[bots] could not reconcile a late Tidy-up', error))
 }
