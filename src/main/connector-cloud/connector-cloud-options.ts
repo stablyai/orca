@@ -20,4 +20,6 @@ export type ConnectorCloudOptions = {
   fetchImpl?: typeof globalThis.fetch
   /** The journal's reply outbox (design item 125); null while no journal is open. */
   replyJournal?: () => ConnectorReplyJournal | null
+  /** Whether an agent's link to an item names one on this computer (bot-item-references.ts). */
+  botItemKnown?: (number: number) => boolean
 }

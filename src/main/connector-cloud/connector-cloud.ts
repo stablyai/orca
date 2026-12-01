@@ -251,7 +251,8 @@ export class ConnectorCloud {
           this.activeAccount() === account
             ? await postConnectorOutboxReply(this.transportFor(account), body)
             : SIGNED_OUT,
-        hostName: () => this.options.machine.hostName()
+        hostName: () => this.options.machine.hostName(),
+        ...(this.options.botItemKnown ? { botItemKnown: this.options.botItemKnown } : {})
       })
       this.options.machine.resetConversations?.()
       // Rows a quit left filled and unsent: counting them is reason enough to connect.

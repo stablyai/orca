@@ -11,6 +11,7 @@ import type { HostProfile } from '../host-catalog/host-profile'
 import { redeemBotAccessRequest } from './bot-access-request-redeem'
 import {
   accessRequestRefusalLine,
+  botItemLinkNotOwnerLine,
   botLinkMissingLine,
   BOT_LINK_UPDATE_NOTICE,
   botLinkUnreachableLine,
@@ -37,7 +38,7 @@ import {
 } from './pending-bot-link'
 import { useBotLinkHostAnswers, type BotLinkHostAnswers } from './use-bot-link-host-answers'
 
-type BotLinkOpen = { computer: BotLinkComputerAnswer; bot: BotLinkMatch['bot'] }
+type BotLinkOpen = { computer: BotLinkComputerAnswer; bot: BotLinkMatch['bot']; botItem?: number }
 
 /** Opens `orca://bot/…` links on the computer that lists the bot: a paired host, or a server it
  *  relays, on that paired host's screen. Stays mounted: unmounting would cancel the open. */
@@ -47,7 +48,8 @@ export function BotLinkRouter() {
   const router = useRouter()
   const t = useMobileTranslation()
   const open = useCallback(
-    ({ computer, bot }: BotLinkOpen) => openBotHome(computer, bot),
+    ({ computer, bot, botItem }: BotLinkOpen) =>
+      openBotHome(computer, bot, botItem === undefined ? undefined : { item: botItem }),
     [openBotHome]
   )
   const showUpdateNeeded = useCallback(
@@ -261,7 +263,11 @@ function BotLinkResolver({
         }
         const opening = toOpen(resolution.match)
         if (opening) {
-          onOpen(opening)
+          onOpen(
+            target.kind === 'bot' && target.botItem !== undefined
+              ? { ...opening, botItem: target.botItem }
+              : opening
+          )
         }
         break
       }
@@ -282,12 +288,17 @@ function BotLinkResolver({
         )
         break
       case 'missing':
+        if (target.kind === 'bot' && target.botItem !== undefined) {
+          Alert.alert(t('bots.link.itemNotOpened', 'Can’t open this'), botItemLinkNotOwnerLine(t))
+          break
+        }
         Alert.alert(t('bots.link.botNotFound', 'Bot not found'), botLinkMissingLine(t))
     }
     onDone()
   }, [
     resolution,
     link,
+    target,
     thread,
     computers,
     hostsById,

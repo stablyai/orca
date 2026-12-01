@@ -10,8 +10,10 @@ import {
   redeemOnFirstHost,
   resolveAccessRequestNotHere,
   resolveBotLink,
-  type BotLinkHostAnswer
+  type BotLinkHostAnswer,
+  type BotLinkResolution
 } from '../../../shared/bots/bot-link-resolution'
+import { openBotItemNumber } from '@/components/bots/items/bot-item-open'
 import type { BotAccessRedeemOutcome } from '../../../shared/connector-bot-access-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -207,6 +209,22 @@ async function resolveBotLinkHome(
       )
       return
     }
+    case 'missing':
+      // An unknown or deleted bot opens nothing, as before bare links were read.
+      if (link) {
+        sayThreadMissing()
+      }
+      return
+    default:
+      sayNotOpened(resolution)
+  }
+}
+
+/** Why a link whose bot was found on no one computer opens nothing. */
+function sayNotOpened(
+  resolution: Exclude<BotLinkResolution<Bot, ExecutionHostId>, { kind: 'open' | 'missing' }>
+): void {
+  switch (resolution.kind) {
     case 'pick':
       // Ids are random per computer, so two that match can't be told apart from the link.
       toast.info(
@@ -226,12 +244,31 @@ async function resolveBotLinkHome(
           hosts: hostNames(resolution.hostIds)
         })
       )
-      return
-    case 'missing':
-      // An unknown or deleted bot opens nothing, as before bare links were read.
-      if (link) {
-        sayThreadMissing()
-      }
+  }
+}
+
+/** An agent's link to its tracked work: that item in its bot's Items tab, on whichever computer
+ *  lists the bot. Anyone else's Orca has no such bot: only its owner can open it. */
+export async function openBotLinkItem(botId: string, number: number): Promise<void> {
+  cancelPendingBotThreadOpen()
+  await refreshBots()
+  const resolution = resolveBotLink(botId, botLinkHostAnswers())
+  if (resolution.kind === 'missing') {
+    toast.info(
+      translate(
+        'bots.deepLink.itemNotOwner',
+        "This work is tracked in its owner's Orca. Only the agent's owner can open it."
+      )
+    )
+    return
+  }
+  if (resolution.kind !== 'open') {
+    sayNotOpened(resolution)
+    return
+  }
+  const opened = await openBotItemNumber(resolution.match.bot, number, openBotHome)
+  if (!opened) {
+    toast.info(translate('bots.deepLink.itemMissing', "That item isn't on this computer."))
   }
 }
 

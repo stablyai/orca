@@ -67,6 +67,11 @@ export class BotItemsTables {
     return row ? itemRecordOf(row) : null
   }
 
+  /** The newest item's number, 0 with none. Items are never deleted, so every number up to it is one. */
+  newestNumber(): number {
+    return Number(this.db.prepare('SELECT MAX(number) AS newest FROM items').get()?.newest ?? 0)
+  }
+
   links(uid: string): BotItemLinkRecord[] {
     return this.db
       .prepare('SELECT * FROM item_links WHERE item_uid = ? ORDER BY added_event, ref')

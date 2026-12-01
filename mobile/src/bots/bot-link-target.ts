@@ -16,11 +16,20 @@ export type BotSessionLinkTarget = BotDeepLink & {
 export type BotLinkTarget =
   | BotSessionLinkTarget
   // `conversation`: a thread link no single computer could open; picking a computer looks it up there.
-  | { kind: 'bot'; botId: string; conversation?: BotSessionLinkTarget['conversation'] }
+  // `botItem`: a piece of the bot's tracked work, opened on its page in the bot's panel.
+  | {
+      kind: 'bot'
+      botId: string
+      conversation?: BotSessionLinkTarget['conversation']
+      botItem?: number
+    }
   | { kind: 'access-request'; token: string }
 
 export function parseBotLinkTarget(url: string): BotLinkTarget | null {
   const bot = parseBotDeepLink(url)
+  if (bot?.botItem !== undefined) {
+    return { kind: 'bot', botId: bot.botId, botItem: bot.botItem }
+  }
   if (bot) {
     return bot.conversation
       ? { ...bot, kind: 'session', conversation: bot.conversation }
