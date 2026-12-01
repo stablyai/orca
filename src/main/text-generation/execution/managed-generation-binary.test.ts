@@ -49,8 +49,9 @@ describe('managed agent copies in text tasks', () => {
 
   it("keeps the user's own install", async () => {
     rememberManagedAgentRelease('claude', release)
-    lookup.mockImplementation(async (name) => `/usr/bin/${name}`)
-    expect(await spawnedBinary('claude')).toBe('claude')
+    const own = join('/task-home', '.local', 'bin', 'claude')
+    lookup.mockResolvedValue(own)
+    expect(await spawnedBinary('claude')).toBe(own)
   })
 
   it('stops when canceled during the lookup', async () => {
