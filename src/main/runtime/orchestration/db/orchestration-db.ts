@@ -27,7 +27,7 @@ import { RUN_PANE_KEY_MATCH_SUFFIX_SQL } from './pane-key-match'
 import { installWorkerTerminalPriorOwnerIndex } from './worker-terminal/worker-terminal-prior-owner-index'
 import { STARTING_WORKER_TERMINAL_INDEX_SQL } from './worker-dispatch/worker-terminal-claim'
 import { WORKER_DISPATCH_WORKTREE_INDEX_SQL } from './worker-dispatch/worker-created-worktrees'
-import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from './worker-terminal/worker-terminal-release'
+import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from './worker-terminal/worker-terminal-still-owned-listing'
 import { installWorkerDockSchema } from './schema/worker-dock-schema'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 
@@ -158,6 +158,12 @@ class OrchestrationDbCore {
       CREATE INDEX IF NOT EXISTS idx_dispatch_creator_mailbox_work
         ON dispatch_contexts(creator_dispatch_id, status);
       CREATE INDEX IF NOT EXISTS idx_runs_current_coordinator_handle ON runs(coordinator_handle);
+      CREATE INDEX IF NOT EXISTS idx_runs_created ON runs(created_at, id);
+      -- Named by INDEXED BY in the auto-release deadline read, so it must exist however the file was made.
+      CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_auto_release
+        ON worker_terminal_resources(auto_release_at) WHERE auto_release_at IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_follow_up_mail
+        ON dispatch_contexts(follow_up_mail_at) WHERE follow_up_mail_at IS NOT NULL;
       CREATE INDEX IF NOT EXISTS idx_runs_current_pane_exact
         ON runs(coordinator_pane_key) WHERE legacy = 0 AND coordinator_pane_key IS NOT NULL;
       CREATE INDEX IF NOT EXISTS idx_runs_current_pane_leaf
