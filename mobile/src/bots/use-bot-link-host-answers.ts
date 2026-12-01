@@ -16,6 +16,7 @@ import {
   withoutRelayedTwins,
   type BotLinkComputerAnswer
 } from './bot-link-host-reads'
+import { isBotLinkHostRefused } from './bot-link-host-refusal'
 
 // A link must settle even when a paired computer is asleep; a host silent this long is skipped.
 export const BOT_LINK_HOST_WAIT_MS = 10_000
@@ -44,6 +45,10 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
   const catalogFailed = useRef(false)
   const hostIds = useMemo(() => (hosts ?? NO_HOSTS).map((host) => host.id), [hosts])
   const clients = useAllHostClients(hostIds)
+  const relayedHostIds = useMemo(
+    () => new Set((hosts ?? NO_HOSTS).filter((host) => host.relay).map((host) => host.id)),
+    [hosts]
+  )
 
   useEffect(() => {
     let live = true
@@ -98,7 +103,7 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
       if (deadlinePassed.current || startedRef.current.has(entry.hostId)) {
         continue
       }
-      if (entry.state === 'auth-failed') {
+      if (isBotLinkHostRefused(entry, relayedHostIds.has(entry.hostId))) {
         startedRef.current.add(entry.hostId)
         record(entry.hostId, [unreachable(entry.hostId)])
       } else if (entry.state === 'connected') {
@@ -115,7 +120,7 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
           .finally(() => discoveries.current.delete(controller))
       }
     }
-  }, [clients])
+  }, [clients, relayedHostIds])
 
   const computers = useMemo(
     () =>
