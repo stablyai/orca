@@ -22313,7 +22313,7 @@
           "multipleErrorsWithMore_other": "无法检查 {{count}} 个仓库（{{names}}，另有 {{moreCount}} 个）。部分工作区可能未显示。请刷新后重试",
           "multipleErrorsCount_other": "无法检查 {{count}} 个仓库（{{names}}）。部分工作区可能未显示。请刷新后重试",
           "readyCount_other": "找到 {{count}} 个工作区",
-          "pairedServerDisconnected": "已配对的 Orca 服务器已断开连接。",
+          "pairedServerDisconnected": "已配对的 Orca 服务器已断开连接",
           "pairedScanStreamClosed": "工作区清理扫描流已关闭"
         },
         "presentation": {

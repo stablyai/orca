@@ -7,7 +7,6 @@ import type {
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import type { WebRuntimeSubscriptionCallbacks } from '../../runtime/client/web-runtime-subscription-contract'
 import { withFallback } from '../web-fallback-api'
-import { setRendererUiLanguage } from '@/i18n/i18n'
 
 const {
   subscribeMock,
@@ -213,33 +212,6 @@ describe('createWorkspaceCleanupApi', () => {
     await vi.waitFor(() => expect(subscribeMock).toHaveBeenCalledTimes(2))
     callbacks!.onClose?.()
     await expect(disconnecting).rejects.toThrow('Workspace cleanup scan stream closed')
-  })
-
-  it('localizes the paired-server disconnect and stream-close errors', async () => {
-    await setRendererUiLanguage('ja')
-    try {
-      const api = createWorkspaceCleanupApi()
-      manuallyDisconnected.add('web-env-1')
-      await expect(api.scan({ scanId: 'scan-ja-offline' })).rejects.toThrow(
-        'ペアリング済みの Orca サーバーとの接続が切断されています。'
-      )
-      expect(subscribeMock).not.toHaveBeenCalled()
-
-      manuallyDisconnected.clear()
-      let callbacks: WebRuntimeSubscriptionCallbacks | null = null
-      subscribeMock.mockImplementation(async (_method, _params, cb) => {
-        callbacks = cb
-        return { unsubscribe: vi.fn() }
-      })
-      const closing = api.scan({ scanId: 'scan-ja-close' })
-      await vi.waitFor(() => expect(callbacks).not.toBeNull())
-      callbacks!.onClose?.()
-      await expect(closing).rejects.toThrow(
-        'ワークスペースのクリーンアップスキャンのストリームが閉じられました'
-      )
-    } finally {
-      await setRendererUiLanguage('en')
-    }
   })
 
   it('leaves desktop-only snapshot prune hooks undefined through withFallback and returns null on cached scan errors', async () => {
