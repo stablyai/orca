@@ -1,7 +1,10 @@
 import { writeFile } from 'node:fs/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
+import type { resolveGitHubApiRepositoryCandidates } from '../../repositories/github-api-repository'
 import type { lookupPRByBranchName } from './pr-branch-lookup'
+import type { PullRequestLookupData } from './pull-request-lookup-data'
+import type { readPullRequestSidebarQuery } from './pull-request-sidebar-query'
 import {
   createLinkedWorktreeFixture,
   fixtureGit,
@@ -38,18 +41,18 @@ vi.mock('../../repositories/github-api-repository-remote-probe', () => ({
   getGitHubApiRepositoryForRemote: identity.forRemote
 }))
 const prLookup = vi.hoisted(() => ({
-  byBranch: vi.fn<typeof lookupPRByBranchName>(async () => ({
-    data: null,
-    dataRepo: null
-  }))
+  byBranch: vi.fn<typeof lookupPRByBranchName>(),
+  repositories: vi.fn<typeof resolveGitHubApiRepositoryCandidates>(),
+  sidebar: vi.fn<typeof readPullRequestSidebarQuery>()
 }))
 vi.mock('../../repositories/github-api-repository', () => ({
-  resolveGitHubApiRepositoryCandidates: async () => {
-    const origin = { owner: 'acme', repo: 'app', host: 'github.com' }
-    return { candidates: [origin], headRepo: origin }
-  }
+  resolveGitHubApiRepositoryCandidates: prLookup.repositories
 }))
 vi.mock('./pr-branch-lookup', () => ({ lookupPRByBranchName: prLookup.byBranch }))
+vi.mock('./pull-request-sidebar-query', () => ({ readPullRequestSidebarQuery: prLookup.sidebar }))
+vi.mock('../../pull-requests/refresh/merged-pr-commit-membership', () => ({
+  getMergedPRHeadRelationship: async () => 'unknown'
+}))
 
 import { resolvePRForBranchOutcome } from './branch-lookup-resolution'
 import { getConfiguredPushHead, getTrackedUpstreamHead } from './branch-review-heads'
@@ -67,12 +70,14 @@ const savedEnv = {
 const acme = { owner: 'acme', repo: 'app', host: 'github.com' }
 const fork = { owner: 'fork', repo: 'app', host: 'github.com' }
 const personal = { owner: 'personal', repo: 'app', host: 'github.com' }
+const noBranchPR = { data: null, dataRepo: null }
 let fixture: LinkedWorktreeFixture
 
-function lookupWorktreePR(worktreePath: string, userRefresh: boolean) {
+function lookupWorktreePR(worktreePath: string, userRefresh: boolean, fallbackPRNumber?: number) {
   return resolvePRForBranchOutcome({
     repoPath: worktreePath,
     branchName: 'feature',
+    fallbackPRNumber,
     options: { userRefresh },
     localGitOptions: {},
     ghOptions: {},
@@ -86,13 +91,81 @@ beforeEach(async () => {
   trackedUpstreamSnapshotGenerations.clear()
   identity.forUrl.mockClear()
   identity.forRemote.mockClear()
-  prLookup.byBranch.mockClear()
+  prLookup.byBranch.mockReset().mockResolvedValue(noBranchPR)
+  prLookup.repositories.mockReset().mockResolvedValue({ candidates: [acme], headRepo: acme })
+  prLookup.sidebar.mockReset()
   fixture = await createLinkedWorktreeFixture(roots)
 })
 
 afterEach(async () => {
   restoreGitConfigEnv(savedEnv)
   await removeTempDirs(roots.splice(0))
+})
+
+describe('GitHub PR lookup when the tracked remote is unresolved', () => {
+  beforeEach(() => {
+    const { worktreePath } = fixture
+    fixtureGit(worktreePath, 'remote', 'add', 'foreign', '../foreign.git')
+    fixtureGit(worktreePath, 'config', '--worktree', 'branch.feature.remote', 'foreign')
+    fixtureGit(worktreePath, 'config', 'branch.feature.merge', 'refs/heads/remote-topic')
+    fixtureGit(worktreePath, 'update-ref', 'refs/remotes/foreign/remote-topic', 'HEAD')
+    fixtureGit(worktreePath, 'config', '--worktree', 'branch.feature.pushRemote', 'fork')
+  })
+
+  function pullRequest(
+    baseRepo: typeof acme,
+    state: 'OPEN' | 'MERGED',
+    headRefName: string,
+    headRepo = baseRepo
+  ): PullRequestLookupData {
+    return {
+      number: 41,
+      title: 'Fixture PR',
+      state,
+      url: `https://github.com/${baseRepo.owner}/app/pull/41`,
+      updatedAt: '2026-01-01T00:00:00Z',
+      mergeable: 'MERGEABLE',
+      statusCheckRollup: [],
+      checksUnavailable: false,
+      stackMetadataChecked: true,
+      headRefName,
+      headDefaultBranchName: 'main',
+      headRepositoryOwner: { login: headRepo.owner },
+      headRepository: { name: headRepo.repo }
+    }
+  }
+
+  it('does not rediscover a different branch’s PR from origin or a remembered number', async () => {
+    const wrongPR = pullRequest(acme, 'OPEN', 'remote-topic')
+    prLookup.byBranch.mockImplementation(async ({ headRepo, branchName }) =>
+      headRepo?.owner === 'acme' && branchName === 'remote-topic'
+        ? { data: wrongPR, dataRepo: acme }
+        : noBranchPR
+    )
+    prLookup.sidebar.mockResolvedValue(wrongPR)
+
+    await expect(lookupWorktreePR(fixture.worktreePath, true, 41)).resolves.toMatchObject({
+      kind: 'no-pr'
+    })
+  })
+
+  it('confirms a hidden merged push PR only in its observed base', async () => {
+    const upstream = { ...acme, owner: 'upstream' }
+    const collision = pullRequest(upstream, 'OPEN', 'remote-topic')
+    const merged = pullRequest(acme, 'MERGED', 'feature', fork)
+    prLookup.repositories.mockResolvedValue({ candidates: [upstream, acme], headRepo: acme })
+    prLookup.byBranch.mockImplementation(async ({ headRepo }) =>
+      headRepo?.owner === 'fork' ? { data: merged, dataRepo: acme } : noBranchPR
+    )
+    prLookup.sidebar.mockImplementation(async (baseRepo) =>
+      baseRepo.owner === 'upstream' ? collision : merged
+    )
+
+    await expect(lookupWorktreePR(fixture.worktreePath, true, 41)).resolves.toMatchObject({
+      kind: 'found',
+      pr: { number: 41, state: 'merged', url: 'https://github.com/acme/app/pull/41' }
+    })
+  })
 })
 
 describe('GitHub branch review heads in linked worktrees', () => {
