@@ -191,18 +191,15 @@ it('sends Approve for me for a live pick made after Claude opened in Ask', async
   expect(rows).toEqual(shown)
 })
 
-it('waits for pending startup settings even after early default root init before sending Turn 1', async () => {
-  const settings = Promise.withResolvers<unknown>()
+it('sends a message at once when its Ask fallback is already running and settings are pending', async () => {
   const { session, writes, frame } = permissionTestSession('auto')
-  await openPermissionTestSession(session, 'auto', () => settings.promise)
+  await openPermissionTestSession(session, 'auto', () => new Promise(() => {}))
   finishPermissionCatchUp(session)
   frame('init', 'default')
   expect(session.appliedInputOptions.get('buildPermissionMode')).toBe('default')
 
   const send = applyClaudeMessageOptions(session, {}, undefined)
-  expect(await Promise.race([send.then(() => 'sent'), setImmediate('waiting')])).toBe('waiting')
-  settings.resolve({ effective: { disableAutoMode: 'disable' } })
-  await send
+  expect(await Promise.race([send.then(() => 'sent'), setImmediate('waiting')])).toBe('sent')
   expect(writes).toEqual([])
 })
 

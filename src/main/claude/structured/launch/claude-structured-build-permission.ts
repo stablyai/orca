@@ -103,6 +103,8 @@ async function waitForClaudeStartupSettings(
       !session.firstRootInit) ||
     (intent === 'auto' &&
       session.autoDisabled === undefined &&
+      // Already running its Ask fallback, a send owes no write; the reason's row waits on its own.
+      session.appliedInputOptions.get('buildPermissionMode') !== 'default' &&
       session.firstRootInit?.permissionMode !== 'auto' &&
       !claudeInPlan(session))
   const pending = session.startupSettings

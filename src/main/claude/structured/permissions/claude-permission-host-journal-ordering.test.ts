@@ -54,6 +54,7 @@ type FakeConnectionScenario = {
   settings: Record<string, unknown> | (() => Promise<Record<string, unknown>>)
   reply?: (mode: PermissionMode) => Promise<void>
   failNextSend?: () => Error | null
+  holdResult?: Promise<void>
 }
 
 let rigCount = 0
@@ -123,12 +124,19 @@ async function openRealHostRig(root: string, scenario: FakeConnectionScenario) {
             session_id: HOST_TEST_THREAD,
             message: message.message
           })
-          onMessage?.({
-            type: 'result',
-            subtype: 'success',
-            is_error: false,
-            session_id: HOST_TEST_THREAD
-          })
+          const finishTurn = () => {
+            onMessage?.({
+              type: 'result',
+              subtype: 'success',
+              is_error: false,
+              session_id: HOST_TEST_THREAD
+            })
+          }
+          if (scenario.holdResult) {
+            void scenario.holdResult.then(finishTurn)
+          } else {
+            finishTurn()
+          }
         },
         close: async () => {
           closed = true
@@ -411,23 +419,26 @@ it('places prompt before independent Full-access unconfirmed warning through rea
   }
 })
 
-it('waits for slow startup settings after early default root init so Turn 1 gets the disableAutoMode warning with turn membership', async () => {
+it('sends Turn 1 without waiting for pending startup settings when Ask is established and classifies the warning once settings settle', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-perm-slow-settings-'))
   cleanupPaths.push(root)
   resetHostTestOperationIds()
 
   const settingsGate = Promise.withResolvers<Record<string, unknown>>()
+  const turnGate = Promise.withResolvers<void>()
   const rig = await openRealHostRig(root, {
     permissionMode: 'auto',
     openedMode: 'default',
-    settings: () => settingsGate.promise
+    settings: () => settingsGate.promise,
+    holdResult: turnGate.promise
   })
   try {
-    const sendDone = rig.sendPrompt('turn 1 while settings pending')
-    setTimeout(() => {
-      settingsGate.resolve({ effective: { disableAutoMode: 'disable' } })
-    }, 25)
-    await sendDone
+    await rig.sendPrompt('turn 1 while settings pending')
+    // Must reach Claude immediately without blocking on pending startup settings.
+    await eventually(async () => {
+      expect(rig.sentMessages).toHaveLength(1)
+    })
+    settingsGate.resolve({ effective: { disableAutoMode: 'disable' } })
     await eventually(async () => {
       const items = await rig.readItems()
       const prompt = items.find((item) => hasPromptText(item, 'turn 1 while settings pending'))
@@ -439,7 +450,9 @@ it('waits for slow startup settings after early default root init so Turn 1 gets
       expect(prompt!.sequence).toBeLessThan(warnings[0].sequence)
       expect(warnings[0].turnScope?.kind).toBe('turn')
     })
+    turnGate.resolve()
   } finally {
+    turnGate.resolve()
     await rig.close(true)
   }
 })
