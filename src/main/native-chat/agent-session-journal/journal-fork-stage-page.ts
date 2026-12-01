@@ -25,6 +25,7 @@ import { journalDomainStopNote } from './journal-domain-stop-notes'
 
 import type { Stage } from './journal-fork-stage-state'
 import { readJournalStoredItem } from './journal-stored-output-rows'
+import { capJournalToolOutput } from './journal-tool-output-cap'
 
 export function applyJournalForkStagePage(
   db: Database.Database,
@@ -128,7 +129,10 @@ export function applyJournalForkStagePage(
       ...agentJournalLinkageFields(input)
     }
     scope.observe(itemId, isRootAgentJournalItem(input), previous?.body, input.body)
-    const item = previous ? journalItemRevisionValue(previous, rendered) : rendered
+    const item = capJournalToolOutput(
+      previous ? journalItemRevisionValue(previous, rendered) : rendered,
+      undefined
+    )
     const prepared = prepareJournalDomainItemRow(item)
     const size = prepared.bytes + Buffer.byteLength(JSON.stringify(input)) + 256
     if (units && bytes + size > 1024 * 1024) {

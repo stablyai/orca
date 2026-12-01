@@ -15,6 +15,7 @@ import {
 } from './database/journal-legacy-source'
 import { hydrateJournalStoredItem, journalStoredItemRow } from './journal-stored-output-rows'
 import { extractJournalItemOwner } from './journal-item-owner-column'
+import { capJournalToolOutput } from './journal-tool-output-cap'
 
 export type JournalDomainImportState =
   | { state: 'converting'; epoch: null }
@@ -252,8 +253,9 @@ export function insertJournalDomainItemRows(
     queueFailureWitnessedThrough,
     queueFailureReportTurnItemId
   } of rows) {
-    const item = hydrateJournalStoredItem(db, prefix, given)
-    const displayed = shown && hydrateJournalStoredItem(db, prefix, shown)
+    const item = capJournalToolOutput(hydrateJournalStoredItem(db, prefix, given), undefined)
+    const displayed =
+      shown && capJournalToolOutput(hydrateJournalStoredItem(db, prefix, shown), undefined)
     const extractedItem = extractJournalItemOwner(item)
     const extractedDisplayed = displayed
       ? displayed === item

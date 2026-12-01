@@ -97,7 +97,7 @@ it('uses the inline preview for a continued compressed output and restores full 
     expect(item.body.kind).toBe('tool-call')
     if (item.body.kind === 'tool-call') {
       expect(item.body.output).toEqual({
-        head: `${OUTPUT.slice(0, 512)}\n…\n${OUTPUT.slice(-512)}`,
+        head: '',
         byteLength: OUTPUT.length,
         digest: 'd-tool',
         truncated: false
@@ -128,12 +128,17 @@ it('falls back to the inline preview on spill when a stored blob is corrupt', ()
   const db = openDb([tool], true)
   const dir = mkdtempSync(join(tmpdir(), 'continuation-spill-corrupt-'))
   try {
-    db.prepare('UPDATE journal_items SET output_blob=? WHERE item_id=?').run(
+    // Legacy rows can still carry a non-empty inline preview; new rows carry an empty preview.
+    const row = db.prepare('SELECT payload_json FROM journal_items WHERE item_id=?').get('corrupt')!
+    const expectedPreview = `${OUTPUT.slice(0, 512)}\n…\n${OUTPUT.slice(-512)}`
+    const legacyPayload = JSON.parse(String(row.payload_json))
+    legacyPayload.body.output.head = expectedPreview
+    db.prepare('UPDATE journal_items SET payload_json=?, output_blob=? WHERE item_id=?').run(
+      JSON.stringify(legacyPayload),
       Buffer.from([1, 0, 0, 0]),
       'corrupt'
     )
     const spillPath = join(dir, 'corrupt.spill')
-    const expectedPreview = `${OUTPUT.slice(0, 512)}\n…\n${OUTPUT.slice(-512)}`
     const spilled = readJournalDomainContinuation(db, target, {
       kind: 'continuation-spill',
       spill: { itemId: 'corrupt', revision: 1, field: 'output', path: spillPath }
@@ -181,8 +186,10 @@ it('handles legacy stored markers without jsonBytes by emitting the inline previ
     migrateJournalDomainSchema(db)
     db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
       VALUES('chat','workspace','epoch',10,1)`).run()
-    // Strip jsonBytes and mark truncated to simulate a legacy stored marker whose size is unknown.
+    // Strip jsonBytes and keep a legacy preview to simulate a pre-v2 marker whose size is unknown.
+    const expectedPreview = `${largeOutput.slice(0, 512)}\n…\n${largeOutput.slice(-512)}`
     const legacyPayload = JSON.parse(JSON.stringify(stored.item))
+    legacyPayload.body.output.head = expectedPreview
     legacyPayload.body.output.stored = { truncated: true }
     db.prepare(`INSERT INTO journal_items(
       session_id, epoch, item_id, revision, sequence, sequence_index, ordinal,
