@@ -7,7 +7,10 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
       !this.fullFetchQueued &&
       !this.codexOnlyFetchQueued &&
       !this.claudeOnlyFetchQueued &&
-      !this.grokOnlyFetchQueued
+      !this.grokOnlyFetchQueued &&
+      !this.cursorOnlyFetchQueued &&
+      !this.openCodeGoOnlyFetchQueued &&
+      !this.zcodeOnlyFetchQueued
     ) {
       return Promise.resolve()
     }
@@ -23,7 +26,10 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
       this.fullFetchQueued ||
       this.codexOnlyFetchQueued ||
       this.claudeOnlyFetchQueued ||
-      this.grokOnlyFetchQueued
+      this.grokOnlyFetchQueued ||
+      this.cursorOnlyFetchQueued ||
+      this.openCodeGoOnlyFetchQueued ||
+      this.zcodeOnlyFetchQueued
     ) {
       return
     }
@@ -96,6 +102,9 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
     this.codexOnlyFetchQueued = false
     this.claudeOnlyFetchQueued = false
     this.grokOnlyFetchQueued = false
+    this.cursorOnlyFetchQueued = false
+    this.openCodeGoOnlyFetchQueued = false
+    this.zcodeOnlyFetchQueued = false
     this.antigravityFetchQueued = null
   }
 
