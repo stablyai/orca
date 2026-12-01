@@ -41,7 +41,8 @@ export const MAX_RESTART_RESUME_SESSIONS = 512
 export const RevealParams = lazyZodSchema(() =>
   OptionsParams.extend({
     botLinkTarget: BotLinkOpenTargetSchema.optional(),
-    navigation: z.literal('caller').optional()
+    // 'host' moves the host window to the chat; without it the chat is only listed there (#5435).
+    navigation: z.enum(['caller', 'host']).optional()
   }).strict()
 )
 
