@@ -96,6 +96,10 @@ export class ProviderUsageGate {
     }
   }
 
+  peekSuspendedReading(provider: GatedUsageProvider): ProviderRateLimits | null {
+    return this.suspendedReadings.get(provider) ?? null
+  }
+
   takeSuspendedReading(provider: GatedUsageProvider): ProviderRateLimits | null {
     const saved = this.suspendedReadings.get(provider) ?? null
     this.suspendedReadings.delete(provider)

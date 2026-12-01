@@ -538,4 +538,56 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       service.stop()
     }
   })
+
+  it('keeps configured-only negative skips across paired reconnects and preserves Retry-After and Codex switch attribution', async () => {
+    const service = new RateLimitService()
+    const policyState: PolicyHarnessState = {
+      disabledTuiAgents: ['opencode', 'opencode2', 'zcode'],
+      statusBarVisible: false
+    }
+    service.setOpenCodeGoConfigResolver(
+      () => ({ sessionCookie: '', workspaceIdOverride: '' }),
+      async () => ''
+    )
+    service.setZcodePlanConfigResolver(async () => ({ site: 'zai', apiKey: '' }))
+    service.setCodexHomePathResolver(async () => ({ kind: 'ready', codexHomePath: '/codex-a' }))
+    wirePolicy(service, policyState)
+
+    try {
+      // Populate a Claude reading with an active Retry-After and a Codex reading on account A.
+      vi.mocked(fetchActiveClaudeRateLimits).mockResolvedValueOnce({
+        ...okReading('claude', 100),
+        usageMetadata: { retryAtMs: START_MS + 600_000 }
+      })
+      const firstViewer = service.addUsageViewer()
+      await service.refreshIfStale()
+      expect(service.usageReadingAccount('codex')?.home).toBe('/codex-a')
+      firstViewer()
+
+      // 10 paired reconnects within MIN_REFETCH_MS with absent OpenCode/ZCode credentials must refetch nothing.
+      vi.mocked(fetchActiveClaudeRateLimits).mockClear()
+      vi.mocked(fetchCodexRateLimits).mockClear()
+      vi.mocked(fetchKimiRateLimits).mockClear()
+      for (let i = 0; i < 10; i++) {
+        const release = service.addUsageViewer()
+        await service.refreshIfStale()
+        release()
+      }
+      expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
+      expect(fetchCodexRateLimits).not.toHaveBeenCalled()
+      expect(fetchKimiRateLimits).not.toHaveBeenCalled()
+
+      // Disabling Claude preserves its suspended Retry-After deadline for native-chat recovery.
+      policyState.disabledTuiAgents = ['claude', 'codex', 'opencode', 'opencode2', 'zcode']
+      service.reconcileProviderUsage()
+      expect(service.requestUsageReading('claude')).toBe(false)
+      expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
+
+      // Switching Codex accounts while disabled clears the outgoing reading source so recovery can bootstrap B.
+      await service.refreshForCodexAccountChange('a', { runtime: 'host', wslDistro: null })
+      expect(service.usageReadingAccount('codex')).toBeNull()
+    } finally {
+      service.stop()
+    }
+  })
 })

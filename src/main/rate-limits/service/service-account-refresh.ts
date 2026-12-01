@@ -60,7 +60,11 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     if (provider === 'claude' && !this.isClaudeOAuthUsageEnabled()) {
       return false
     }
-    const limits = this.state[provider]
+    const current = this.state[provider]
+    const limits =
+      current === providerDisabledUsageSnapshot(provider)
+        ? this.providerUsageGate.peekSuspendedReading(provider)
+        : current
     const now = Date.now()
     if (this.isFetching || this.isRetryAfterActive(limits)) {
       return false
@@ -157,6 +161,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.codexFetchTarget = nextTarget
     this.codexFetchGeneration += 1
     this.activeFailureStreakByProvider.codex = 0
+    this.usageReadingAccounts.codex = undefined
     this.providerUsageGate.clearSuspendedReading('codex')
     this.inactiveCodexAccountsGeneration += 1
     this.pruneInactiveCodexState()
@@ -183,6 +188,9 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.codexFetchTarget = nextTarget
     this.codexFetchGeneration += 1
     this.activeFailureStreakByProvider.codex = 0
+    if (targetChanged) {
+      this.usageReadingAccounts.codex = undefined
+    }
     this.providerUsageGate.clearSuspendedReading('codex')
     if (!this.isProviderUsageEnabled('codex')) {
       this.updateState({

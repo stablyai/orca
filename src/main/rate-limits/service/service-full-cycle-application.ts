@@ -151,12 +151,16 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     this.updateState({
       ...this.state,
       claude: !claudeEnabledNow
-        ? providerDisabledUsageSnapshot('claude')
+        ? this.state.claude?.updatedAt
+          ? this.state.claude
+          : providerDisabledUsageSnapshot('claude')
         : shouldApplyClaude
           ? this.resolveClaudeFetchApply(claude, previousState.claude)
           : this.state.claude,
       codex: !codexEnabledNow
-        ? providerDisabledUsageSnapshot('codex')
+        ? this.state.codex?.updatedAt
+          ? this.state.codex
+          : providerDisabledUsageSnapshot('codex')
         : shouldApplyCodex
           ? this.applyStalePolicy(codex, previousState.codex)
           : codexBecameUnavailable

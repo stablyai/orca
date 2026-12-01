@@ -79,7 +79,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
 
   protected claudeStateAtCycleStart(limits: ProviderRateLimits | null): ProviderRateLimits {
     if (!this.isProviderUsageEnabled('claude')) {
-      return providerDisabledUsageSnapshot('claude')
+      return limits?.updatedAt ? limits : providerDisabledUsageSnapshot('claude')
     }
     return this.isClaudeOAuthUsageEnabled()
       ? this.withFetchingStatus(limits, 'claude')

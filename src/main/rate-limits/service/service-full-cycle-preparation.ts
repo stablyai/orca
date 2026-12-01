@@ -177,7 +177,9 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       ...previousState,
       claude: this.claudeStateAtCycleStart(previousState.claude),
       codex: codexDisabled
-        ? providerDisabledUsageSnapshot('codex')
+        ? previousState.codex?.updatedAt
+          ? previousState.codex
+          : providerDisabledUsageSnapshot('codex')
         : codexFetchGated
           ? codexStateBeforeFetch
           : this.withFetchingStatus(previousState.codex, 'codex'),

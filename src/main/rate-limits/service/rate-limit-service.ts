@@ -139,9 +139,6 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       const policy = this.getProviderUsagePolicy(provider)
       const disabledSnapshot = providerDisabledUsageSnapshot(provider)
       if (policy === 'disabled') {
-        if (provider === 'opencode-go' || provider === 'zcode') {
-          this.providerUsageGate.clearConfiguredOnlySkipped(provider)
-        }
         if (this.state[slot] !== disabledSnapshot) {
           this.providerUsageGate.suspendReading(provider, this.state[slot])
           this.abortProviderUsage(provider)
@@ -234,6 +231,9 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     if (!hadViewer) {
       // Clear disabled snapshots so the subscriber's refreshIfStale can fetch immediately without racing.
       this.reconcileProviderUsage({ triggerRefresh: false })
+      if (this.isFetching && this.getActiveWindowRefreshPlan(Date.now()).kind !== 'none') {
+        this.fullFetchQueued ??= { force: false }
+      }
     }
     let released = false
     return () => {
