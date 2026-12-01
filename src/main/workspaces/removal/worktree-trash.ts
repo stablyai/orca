@@ -13,7 +13,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
 import { getPathOps } from './worktree-removal-home-guard'
-import { protectedRollbackPaths, WORKTREE_TRASH_SIBLING_PATTERN } from './worktree-trash-rename'
+import { WORKTREE_TRASH_SIBLING_PATTERN } from './worktree-trash-rename'
 
 export {
   createWorktreeTrashSiblingPath,
@@ -31,64 +31,17 @@ const TRASH_ENTRY_PATTERN = /^wt-\d+-[0-9a-f]{8}$/
 const LEGACY_TRASH_SWEEP_MAX_CONTAINERS = 200
 
 export type SweepWorktreeTrashOptions = {
-  tryClaim?: (trashPath: string) => (() => void) | null
   signal?: AbortSignal
 }
 
-/** Delete leftover sibling `.orca-trash-*` directories and legacy trash entries from prior runs. */
+/** Delete legacy `.orca-worktree-trash/wt-*` entries from older releases; sibling `.orca-trash-*` folders are only deleted by startup recovery when durably recorded. */
 export async function sweepStaleWorktreeTrash(
   workspaceRoots: readonly string[],
   options: SweepWorktreeTrashOptions = {}
 ): Promise<{ removed: number }> {
   let removed = 0
-  const { tryClaim, signal } = options
-  const { parentDirs, legacyTrashRoots } = await collectTrashSweepTargets(workspaceRoots)
-  for (const parentDir of parentDirs) {
-    if (signal?.aborted) {
-      break
-    }
-    let entries
-    try {
-      entries = await readdirWithFileTypes(toHostRemovalPath(parentDir))
-    } catch {
-      continue
-    }
-    for (const entry of entries) {
-      if (signal?.aborted) {
-        break
-      }
-      if (
-        !WORKTREE_TRASH_SIBLING_PATTERN.test(entry.name) ||
-        entry.isSymbolicLink() ||
-        !entry.isDirectory()
-      ) {
-        continue
-      }
-      const entryPath = join(parentDir, entry.name)
-      const hostEntryPath = toHostRemovalPath(entryPath)
-      if (protectedRollbackPaths.has(hostEntryPath)) {
-        continue
-      }
-      const releaseClaim = tryClaim ? tryClaim(entryPath) : () => {}
-      if (!releaseClaim) {
-        continue
-      }
-      try {
-        const entryStat = await lstat(hostEntryPath)
-        if (!entryStat.isDirectory() || entryStat.isSymbolicLink()) {
-          continue
-        }
-        await removeHostTree(entryPath, { signal })
-        removed += 1
-      } catch (error) {
-        if (!signal?.aborted) {
-          console.warn(`[worktrees] Failed to sweep leftover worktree at ${entryPath}`, error)
-        }
-      } finally {
-        releaseClaim()
-      }
-    }
-  }
+  const { signal } = options
+  const legacyTrashRoots = await collectLegacyTrashRoots(workspaceRoots)
   for (const trashRoot of legacyTrashRoots) {
     if (signal?.aborted) {
       break
@@ -132,15 +85,10 @@ export async function sweepStaleWorktreeTrash(
   return { removed }
 }
 
-/** Sweep every supplied root directly for sibling trash; keep legacy one-level-down discovery for older trash roots. */
-async function collectTrashSweepTargets(workspaceRoots: readonly string[]): Promise<{
-  parentDirs: string[]
-  legacyTrashRoots: string[]
-}> {
-  const parentDirs = new Set<string>()
+/** Discover legacy `.orca-worktree-trash` roots directly under each supplied root and one level down. */
+async function collectLegacyTrashRoots(workspaceRoots: readonly string[]): Promise<string[]> {
   const legacyTrashRoots = new Set<string>()
   for (const workspaceRoot of new Set(workspaceRoots)) {
-    parentDirs.add(workspaceRoot)
     legacyTrashRoots.add(join(workspaceRoot, WORKTREE_TRASH_DIR_NAME))
     let entries
     try {
@@ -165,10 +113,7 @@ async function collectTrashSweepTargets(workspaceRoots: readonly string[]): Prom
       legacyTrashRoots.add(join(workspaceRoot, entry.name, WORKTREE_TRASH_DIR_NAME))
     }
   }
-  return {
-    parentDirs: [...parentDirs],
-    legacyTrashRoots: [...legacyTrashRoots]
-  }
+  return [...legacyTrashRoots]
 }
 
 /** Workspace roots and known nested repo containers of local git repos — every place Orca creates worktree trash. */
