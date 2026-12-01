@@ -5,7 +5,7 @@ import {
   selectAutoAdvertisedPairingAddress
 } from '../../../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { isLinkLocalAddress } from '../../../../../../shared/network/link-local-address'
-import { isTailnetIPv4Address } from '../../../../../../shared/network/tailnet-address'
+import { isCgnatIPv4Address } from '../../../../../../shared/network/tailnet-address'
 import { isPairingWildcardHostname } from '../../../../../../shared/network/pairing-url'
 import { classifyRemotePairingHostname } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import { getWindowsDefaultRouteInterfaceNames } from './windows-default-route-interfaces'
@@ -87,7 +87,7 @@ export async function getPairingNetworkInterfaces(
 }
 
 function rankInterface({ name, address, hasDefaultRoute }: NetworkInterface): number {
-  if (isTailnetIPv4Address(address)) {
+  if (isCgnatIPv4Address(address)) {
     return 0
   }
   const bridgePenalty = isVirtualBridgeInterface(name, hasDefaultRoute) ? 2 : 0

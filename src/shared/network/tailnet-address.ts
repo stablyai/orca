@@ -1,4 +1,4 @@
-export function isTailnetIPv4Address(address: string): boolean {
+export function isCgnatIPv4Address(address: string): boolean {
   const parts = address.split('.')
   if (parts.length !== 4) {
     return false
@@ -15,6 +15,6 @@ export function isTailnetIPv4Address(address: string): boolean {
     return false
   }
 
-  // Prefer Tailnet 100.64.0.0/10 for phone pairing because LAN routes fail across networks.
+  // Shared carrier-grade NAT space (Tailscale, Twingate, and other overlays); ownership is unverified.
   return octets[0] === 100 && octets[1] >= 64 && octets[1] <= 127
 }
