@@ -31,6 +31,7 @@ import { hostedReviewApi } from './api/hosted-review/hosted-review-bridge'
 import { glApi } from './api/gitlab/gitlab'
 import { bitbucketApi } from './api/hosted-review/bitbucket-bridge'
 import { linearApi } from './api/work-items/linear-bridge'
+import { miotsuApi } from './api/work-items/miotsu-bridge'
 import { jiraApi } from './api/work-items/jira-bridge'
 import { diagnosticsApi } from './api/diagnostics/diagnostics-bridge'
 import { settingsApi } from './api/preferences/settings-bridge'
@@ -140,6 +141,7 @@ const api = {
   gl: glApi,
   bitbucket: bitbucketApi,
   linear: linearApi,
+  miotsu: miotsuApi,
   jira: jiraApi,
   telemetryTrack: telemetryTrackApi,
   telemetrySetOptIn: telemetrySetOptInApi,
