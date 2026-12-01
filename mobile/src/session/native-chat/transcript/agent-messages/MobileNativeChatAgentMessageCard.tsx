@@ -173,14 +173,18 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
   // A sender's status change redraws the row; the body's text and first line are read once per body.
   const text = useMemo(() => mobileNativeChatDisplayCopyText(message), [message])
   const sender = agentMessagePrimarySender(from)
+  const dispatchId = message.agentStartDispatchId
+  const { shown, more } = agentMessageSendersShown(from)
+  // Mail from several senders resolves each by its own address, as the sender names do.
+  const senderDispatchId = shown.length > 1 ? undefined : dispatchId
   const isItemMail = isBotItemMailSource(from)
   const itemOwnerName = resolveBotItemOwnerName(botItemMailOwner(from))
   const itemUpdateLabel = t('bots.items.chat.itemUpdate', 'Item update')
   const heading = agentMessageHeading(from, message)
   const unnamed = mobileAgentMessageUnnamed(heading, t)
-  const senderName = foldedMailSenderLabel(sender, useMobileAgentMessageName(sender), unnamed)
-  const view = useMobileAgentMessageView(sender)
-  const { shown, more } = agentMessageSendersShown(from)
+  const resolvedSenderName = useMobileAgentMessageName(sender, senderDispatchId)
+  const senderName = foldedMailSenderLabel(sender, resolvedSenderName, unnamed)
+  const view = useMobileAgentMessageView(sender, dispatchId)
   const words = mobileAgentMessageLead(heading, t)
   const kind = kindWord(heading, t)
   const preview = useMemo(() => agentMessagePreviewLine(text).line, [text])
@@ -200,7 +204,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
     message.blocks.some((block) => block.type === 'image-ref')
   const openSender =
     !isItemMail && sender && !several ? (
-      <OpenSender from={from} sender={sender} unnamed={unnamed} />
+      <OpenSender from={from} sender={sender} unnamed={unnamed} dispatchId={senderDispatchId} />
     ) : null
   const spokenHead = isItemMail
     ? itemOwnerName
@@ -326,7 +330,11 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
               : shown.map((shownSender, index) => (
                   <Fragment key={shownSender.party.address}>
                     {index > 0 ? ', ' : null}
-                    <SenderName sender={shownSender} unnamed={unnamed} />
+                    <SenderName
+                      sender={shownSender}
+                      unnamed={unnamed}
+                      dispatchId={senderDispatchId}
+                    />
                   </Fragment>
                 ))}
             {more > 0 ? ` +${more}` : null}
@@ -348,10 +356,11 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
   return waiting ? <View style={styles.waiting}>{row}</View> : row
 })
 
-function SenderName({ sender, unnamed }: { sender: Sender; unnamed: string }) {
+type SenderNameProps = { sender: Sender; unnamed: string; dispatchId?: string }
+function SenderName({ sender, unnamed, dispatchId }: SenderNameProps) {
   return (
     <MobileNativeChatEventName>
-      {useMobileAgentMessageName(sender) ?? unnamed}
+      {useMobileAgentMessageName(sender, dispatchId) ?? unnamed}
     </MobileNativeChatEventName>
   )
 }
@@ -361,12 +370,14 @@ function OpenSender({
   from,
   sender,
   unnamed,
+  dispatchId,
   named = false,
   recipient = false
 }: {
   from: AgentMessageSource
   sender: Sender
   unnamed: string
+  dispatchId?: string
   /** Its name beside the icon, for mail from several senders. */
   named?: boolean
   /** The name stands alone for who received it; German says "an Eule". */
@@ -376,7 +387,7 @@ function OpenSender({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const open = useContext(MobileAgentMessageOpenContext)
-  const name = useMobileAgentMessageName(sender)
+  const name = useMobileAgentMessageName(sender, dispatchId)
   if (!open || !agentMessageSenderCanOpen(sender)) {
     return null
   }
