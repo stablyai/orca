@@ -7,6 +7,7 @@ import {
 } from '../../browser/guest-lifecycle/browser-page-memory'
 import { app, session, type BrowserWindow } from 'electron'
 import { join } from 'node:path'
+import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
 import { ORCA_BROWSER_GUEST_WEB_PREFERENCES } from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
 import { BROWSER_TAB_SCROLLBARS_ARGUMENT } from '../../../shared/browser/guest-lifecycle/browser-guest-native-theme'
 import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
@@ -118,10 +119,11 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
   // Install containment before any plugin/chat srcdoc frame is created.
   registerHostFrameNavigationGuard(mainWindow.webContents)
 
-  const browserGuestPreload = join(__dirname, 'browser-guest-preload.js')
+  const mainBundleDir = resolveMainBundleDir(__dirname)
+  const browserGuestPreload = join(mainBundleDir, 'browser-guest-preload.js')
   // Only previews get this pinned editor-link preload; never accept renderer preload values or expose it to browsing guests.
-  const docPreviewLinkPreload = join(__dirname, 'doc-preview-link-preload.js')
-  const pluginFrameGuestPreload = join(__dirname, 'plugin-frame-guest-preload.js')
+  const docPreviewLinkPreload = join(mainBundleDir, 'doc-preview-link-preload.js')
+  const pluginFrameGuestPreload = join(mainBundleDir, 'plugin-frame-guest-preload.js')
   mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
     const src = typeof params.src === 'string' ? params.src : ''
     let attachArgument: string | null = null

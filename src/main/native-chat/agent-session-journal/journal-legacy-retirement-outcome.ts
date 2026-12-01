@@ -181,7 +181,7 @@ export class LegacyJournalRetirementReporter {
       maintain(operation: { kind: 'legacy-retirement-reported'; value: string }): Promise<unknown>
     },
     private readonly version: string | null,
-    private readonly deletes: boolean
+    private readonly deletes: () => boolean
   ) {}
 
   /** What the store last recorded; read once per launch, before the first report. */
@@ -192,7 +192,7 @@ export class LegacyJournalRetirementReporter {
   async report(fields: Partial<LegacyJournalRetirementOutcome>): Promise<void> {
     const event = legacyJournalRetirementEvent({
       ...fields,
-      deletes: this.deletes
+      deletes: this.deletes()
     })
     const outcome = JSON.stringify([
       event.outcome,

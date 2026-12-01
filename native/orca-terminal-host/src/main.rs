@@ -165,8 +165,16 @@ fn maybe_run_send_handover_cli() -> Option<ExitCode> {
             return Some(ExitCode::from(1));
         }
     };
-    let items: Vec<(std::os::fd::RawFd, handover::HandoverSessionMeta)> =
-        parsed.into_iter().map(|it| (it.fd, it.meta)).collect();
+    let items: Vec<(std::os::fd::RawFd, handover::HandoverSessionMeta)> = parsed
+        .into_iter()
+        .map(|mut it| {
+            if it.meta.pid_start_identity.is_none() {
+                it.meta.pid_start_identity =
+                    it.meta.pid.and_then(process_inspect::process_start_identity);
+            }
+            (it.fd, it.meta)
+        })
+        .collect();
     match handover::push_sessions_to_target(&target_socket, &target_token, &items) {
         Ok(sent) => {
             println!("{}", serde_json::json!({ "ok": true, "sent": sent }));

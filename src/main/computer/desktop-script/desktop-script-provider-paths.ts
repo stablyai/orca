@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
 
 export type DesktopScriptPlatform = 'linux' | 'windows'
 
@@ -29,11 +30,12 @@ export function resolveDesktopScriptProviderPath(
   const sourceDirectory =
     platform === 'windows' ? 'native/computer-use-windows' : 'native/computer-use-linux'
   const packaged = [join(process.resourcesPath ?? '', directory, filename)]
-  // orcad has no resourcesPath; its bundled sidecar (this module's __dirname) holds the runtimes.
-  const bundled = join(__dirname, directory, filename)
+  const mainBundleDir = resolveMainBundleDir(__dirname)
+  // orcad has no resourcesPath; its bundled sidecar (this module's main bundle dir) holds the runtimes.
+  const bundled = join(mainBundleDir, directory, filename)
   const dev = [
     join(process.cwd(), sourceDirectory, filename),
-    resolve(__dirname, '../../', sourceDirectory, filename)
+    resolve(mainBundleDir, '../../', sourceDirectory, filename)
   ]
   const candidates = process.resourcesPath ? [...packaged, bundled, ...dev] : [bundled, ...dev]
 
