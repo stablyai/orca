@@ -18,6 +18,7 @@ import type { ExternalConversationLink } from '../connectors/external-conversati
 
 export type ArchivedCheckout = {
   branch: string
+  head?: string
   archivedAt: number
   /** isArchived before the archive, so a refused archive puts it back. */
   wasArchived?: boolean

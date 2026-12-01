@@ -24215,6 +24215,9 @@
         "previewFailed": "Couldn't check which workspaces this change matches.",
         "pinFailed": "Couldn't keep {{name}}.",
         "rules": {
+          "retainedBranchNote": "Ordinary deletion removes merged branches and keeps unmerged ones. Archiving a checkout keeps its local branch.",
+          "keepLocalBranch": "Keep local branch",
+          "keepLocalBranchDescription": "Releases the checkout and keeps its branch and commits on this computer. Restore it from Cleanup Activity.",
           "branchNote": "Merged branches are deleted with their workspace. Unmerged branches are kept.",
           "recommended": "Recommended",
           "inactiveDescription": "No activity for {{count}} days.",
@@ -24254,6 +24257,10 @@
           "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, unpushed commits."
         },
         "activity": {
+          "retainedCommit": "Keep {{branch}} at {{commit}}",
+          "restore": "Restore",
+          "restored": "Restored",
+          "restoreFailed": "Couldn't restore workspace: {{error}}",
           "loadFailed": "Couldn't load activity: {{error}}",
           "empty": "Cleanup hasn't run yet.",
           "unfinished": "Couldn't finish",

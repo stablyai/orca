@@ -185,6 +185,18 @@ export function WorkspaceCleanupRuleChangeDialog({
                       prNumber={row.prNumber}
                     />
                   ) : null}
+                  {row.evaluation.action === 'archive' && row.evaluation.localBranch ? (
+                    <span className="basis-full break-all text-xs text-muted-foreground">
+                      {t(
+                        'components.settings.workspaceCleanup.activity.retainedCommit',
+                        'Keep {{branch}} at {{commit}}',
+                        {
+                          branch: row.evaluation.localBranch.ref.slice('refs/heads/'.length),
+                          commit: row.evaluation.localBranch.head.slice(0, 12)
+                        }
+                      )}
+                    </span>
+                  ) : null}
                   <span
                     className={cn(
                       'w-14 shrink-0 text-right text-xs tabular-nums text-muted-foreground',

@@ -288,7 +288,7 @@ export class WorkspaceCleanupRunner {
       const decided =
         this.enabledRules.size > 0 ? await this.evaluate(this.globalRules(), startedAt) : []
       for (const { workspace, ref, evaluation } of decided) {
-        if (evaluation.action === 'delete') {
+        if (evaluation.action !== 'keep') {
           removals.push({ workspace, ref, evaluation, reason: evaluation.reason })
         } else {
           rows.push({ ...ref, ...keptRunOutcome(evaluation) })
