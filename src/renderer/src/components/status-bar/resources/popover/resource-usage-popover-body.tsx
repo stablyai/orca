@@ -56,7 +56,7 @@ export function renderResourceUsagePopoverBody(
     unifiedRepos: UnifiedProjectGroup[]
     resourceSnapshot: MemorySnapshot | null
     memorySnapshotLoadState: MemorySnapshotLoadState
-    onRetryMemorySnapshot: () => void
+    onRetryMemorySnapshot: (() => void) | null
     sortOption: SortOption
     setSortOption: Dispatch<SetStateAction<SortOption>>
     memoryMetricCopy: ReturnType<typeof getResourceMemoryMetricCopy>
@@ -181,14 +181,16 @@ export function renderResourceUsagePopoverBody(
                   {t('resourceManager.memoryUnavailable', 'Memory unavailable')}
                 </span>
               </ResourceRowLead>
-              <Button
-                variant="outline"
-                size="xs"
-                className="shrink-0"
-                onClick={onRetryMemorySnapshot}
-              >
-                {t('resourceManager.pty.retry', 'Retry')}
-              </Button>
+              {onRetryMemorySnapshot && (
+                <Button
+                  variant="outline"
+                  size="xs"
+                  className="shrink-0"
+                  onClick={onRetryMemorySnapshot}
+                >
+                  {t('resourceManager.pty.retry', 'Retry')}
+                </Button>
+              )}
             </div>
           ) : (
             <div

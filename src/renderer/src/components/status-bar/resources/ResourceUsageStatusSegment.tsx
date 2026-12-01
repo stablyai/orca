@@ -16,6 +16,7 @@ import { DialogCancel } from '@/components/ui/dialog-parts'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { DaemonActionDialog } from '../../shared/useDaemonActions'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useResourceUsageStatusController } from './use-resource-usage-status-controller'
 import { renderResourceUsageStatusTrigger } from './popover/resource-usage-status-trigger'
 import {
@@ -203,7 +204,7 @@ export function ResourceUsageStatusSegment(): React.JSX.Element {
                   unifiedRepos,
                   resourceSnapshot,
                   memorySnapshotLoadState,
-                  onRetryMemorySnapshot: retryMemorySnapshot,
+                  onRetryMemorySnapshot: isPairedWebClientWindow() ? null : retryMemorySnapshot,
                   sortOption,
                   setSortOption,
                   memoryMetricCopy,

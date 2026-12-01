@@ -148,4 +148,38 @@ describe('createMemorySnapshotController', () => {
     expect(controller.getLoadState()).toBe('unavailable')
     expect(updates).toHaveLength(1)
   })
+
+  it('resets unavailable state to loading when reactivated until the fresh poll settles', async () => {
+    const updates: MemorySnapshotUpdate[] = []
+    const requests: ReturnType<typeof deferred<MemorySnapshot | null>>[] = []
+    const controller = createMemorySnapshotController({
+      fetchSnapshot: () => {
+        const req = deferred<MemorySnapshot | null>()
+        requests.push(req)
+        return req.promise
+      },
+      onUpdate: (update) => updates.push(update)
+    })
+
+    controller.activate()
+    const first = controller.refresh()
+    requests[0].resolve(null)
+    await first
+    expect(controller.getLoadState()).toBe('unavailable')
+
+    controller.deactivate()
+    controller.activate()
+    expect(controller.getLoadState()).toBe('loading')
+    expect(updates.at(-1)).toEqual({
+      snapshot: null,
+      error: null,
+      loadState: 'loading'
+    })
+
+    const reopened = controller.refresh()
+    expect(controller.getLoadState()).toBe('loading')
+    requests[1].resolve(SAMPLE_SNAPSHOT)
+    await reopened
+    expect(controller.getLoadState()).toBe('ready')
+  })
 })

@@ -89,6 +89,10 @@ export function createMemorySnapshotController({
       active = true
       epoch++
       retrying = false
+      if (loadState === 'unavailable') {
+        loadState = 'loading'
+        onUpdate({ snapshot: null, error: null, loadState })
+      }
     },
     deactivate: () => {
       active = false
