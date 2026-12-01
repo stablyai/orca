@@ -274,7 +274,7 @@ function SavedAccountListBody<T extends { id: string }>({
         <p className="text-xs text-muted-foreground">
           {t(
             'accounts.order.hint',
-            'Set the order for continuing on another account when one runs out.'
+            'Drag or use the row menu to change the saved account order.'
           )}
         </p>
       ) : null}

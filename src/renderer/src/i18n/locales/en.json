@@ -26143,7 +26143,7 @@
     "lastSignedInTooltip": "Last signed in: {{value0}}",
     "order": {
       "handle": "Reorder {{account}}",
-      "hint": "Set the order for continuing on another account when one runs out.",
+      "hint": "Drag or use the row menu to change the saved account order.",
       "loadFailed": "Could not load account order",
       "moveDown": "Move down",
       "moveUp": "Move up",
