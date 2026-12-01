@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { Check, Server } from 'lucide-react-native'
@@ -40,6 +40,7 @@ import {
   relaysServerUpdates,
   useReadServerUpdates
 } from './use-read-server-updates'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 
 /** A failed update the server has since reached (updated some other way): only the offer counts. */
 function failureReached(update: HostOrcaUpdate): boolean {
@@ -142,9 +143,18 @@ function ManagedServerRow(props: {
   const colors = useMobileColors()
   const { status, run } = props.update
   const leading = <Server size={18} color={colors.textPrimary} />
+  // The answer can outlast this screen; a refusal buzzes only while it is shown.
+  const shownRef = useRef(true)
+  useEffect(() => {
+    shownRef.current = true
+    return () => {
+      shownRef.current = false
+    }
+  }, [])
   const update = (pastLiveTerminals?: Parameters<typeof runManagedServerUpdate>[4]) => {
     const { client, host } = props
     if (client) {
+      triggerSelection()
       // Asked when the update ends, from the computer's list as it stands then: a reply lost to the
       // phone's own reconnect waits for that list, as the read itself would.
       const connected = async () =>
@@ -156,7 +166,11 @@ function ManagedServerRow(props: {
         environmentIdOf(host),
         connected,
         pastLiveTerminals
-      )
+      ).then((refused) => {
+        if (refused && shownRef.current) {
+          triggerError()
+        }
+      })
     }
   }
   // The computer moves the server to its own Orca, so the versions read as Orca's; only when those

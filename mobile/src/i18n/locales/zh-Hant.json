@@ -434,7 +434,8 @@
       "copyFailed": "複製失敗",
       "copyMessage": "複製訊息",
       "selectText": "選取文字",
-      "rewind": "回溯到此處"
+      "rewind": "回溯到此處",
+      "title": "訊息"
     },
     "nativeChatImageViewer": {
       "closeImage": "關閉圖片",
@@ -1281,6 +1282,7 @@
       }
     },
     "messageTime": {
+      "today": "今天 {{time}}",
       "yesterday": "昨天 {{time}}"
     },
     "pairedServerAsk": {
@@ -1406,6 +1408,11 @@
     },
     "authFailedBannerActions": {
       "repair": "重新配對"
+    },
+    "desktopLinkPairing": {
+      "message": "這支手機是使用給另一個 Orca App 的連結配對的，因此其聊天已隱藏。請使用電腦上「設定」→「行動版」中的 QR Code 重新配對，或在伺服器上執行 orca pair --mobile。",
+      "repair": "重新配對",
+      "title": "這支手機上的聊天已隱藏"
     },
     "codexResetCredit": {
       "alreadyAppliedTitle": "已套用重設",
@@ -1537,7 +1544,6 @@
       "editFileNote": "編輯檔案備註",
       "stale": "已過時",
       "untracked": "未追蹤",
-      "notStaged": "未暫存",
       "viewed": "已檢視",
       "renamedFrom": "由 {{oldPath}} 重新命名",
       "threadsWhenInSync_one": "此分支與 PR 一致後，這裡就會顯示其 GitHub 留言。",
@@ -1566,7 +1572,8 @@
       "deletedLine": "刪除行",
       "deletedLineNumber": "刪除的第 {{number}} 行",
       "editNoteOnLine": "編輯第 {{number}} 行的備註",
-      "selectLine": "選取第 {{number}} 行"
+      "selectLine": "選取第 {{number}} 行",
+      "fileLine": "第 {{number}} 行，{{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "拖曳以調整順序",
@@ -1593,9 +1600,7 @@
       "dismissNotice": "關閉通知"
     },
     "htmlPreview": {
-      "preview": "預覽",
       "previewRenderedHtml": "預覽 HTML 呈現結果",
-      "source": "原始碼",
       "title": "HTML 預覽",
       "viewHtmlSource": "檢視 HTML 原始碼"
     },
@@ -1876,7 +1881,6 @@
       "title": "檔案",
       "search": "跳至檔案",
       "noMatches": "沒有符合的檔案",
-      "current": "目前",
       "viewedFile": "{{path}} 已檢視"
     },
     "native-chat": {
@@ -2342,8 +2346,6 @@
       "unconfirmed": "無法確認上傳。請檢查資料夾。"
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "複製已載入的 Markdown 原始碼",
-      "copySource": "複製 Markdown 原始碼",
       "previewMode": "預覽",
       "sourceMode": "原始碼",
       "viewPreview": "檢視排版後的 Markdown 預覽",
@@ -2404,11 +2406,13 @@
       "notUtf8": "此檔案不是 UTF-8 文字，因此無法在這裡儲存",
       "cannotOverwrite": "磁碟上的檔案已無法在這裡編輯",
       "tooLargeToSave": "檔案過大，無法從手機儲存",
-      "title": "預覽"
+      "title": "預覽",
+      "fileActions": "更多檔案動作"
     },
     "filePreviewSourceText": {
-      "previewLabel": "檔案預覽",
-      "truncatedNote": "預覽內容已截斷。檔案大小：{{size}}。"
+      "truncatedNote": "預覽內容已截斷。檔案大小：{{size}}。",
+      "lineNotLoaded": "第 {{line}} 行不在已載入的部分。顯示結尾。",
+      "linePastEnd": "第 {{line}} 行超出檔案結尾。顯示結尾。"
     },
     "markdownPreviewImage": {
       "expandFallback": "放大圖片",
@@ -2429,6 +2433,10 @@
       "discard": "放棄",
       "restore": "還原",
       "unsavedFrom": "{{time}} 的未儲存編輯"
+    },
+    "filePreviewActions": {
+      "openInSession": "在工作階段中開啟",
+      "saveFirst": "請先儲存變更"
     }
   },
   "home": {
@@ -3333,9 +3341,6 @@
       "branch": "分支",
       "staged": "已暫存",
       "unstaged": "未暫存",
-      "positionUncommitted": "{{position}} / {{count}} · 未提交",
-      "positionInCommit": "{{position}} / {{count}} · 此提交中",
-      "positionViewed": "{{position}} / {{count}} · 已檢視 {{viewedCount}} 個",
       "commitFiles_one": "{{count}} 個檔案",
       "commitFiles_other": "{{count}} 個檔案",
       "uncommittedFiles_one": "{{count}} 個未提交",
@@ -5699,8 +5704,6 @@
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "原始代理程式窗格已無法開啟。已儲存的輸出仍保留在此處。",
       "allRuns": "所有執行",
       "scheduledFor": "排定時間",
-      "capturedTruncated": "擷取於 {{date}} · 輸出已由主機截斷",
-      "capturedDate": "擷取於 {{date}}",
       "openAgent": "開啟代理程式",
       "retryHistory": "重試歷程記錄",
       "fullOutputUnavailable": "無法載入完整輸出。",
@@ -6158,6 +6161,7 @@
     },
     "sections": {
       "needsYou": "需要你",
+      "failed": "失敗",
       "working": "執行中",
       "done": "已完成",
       "offline": "離線",
@@ -6306,17 +6310,15 @@
       "looked": "檢視於 {{time}}",
       "yesterdayAt": "昨天 {{time}}",
       "looking": "正在四處檢視…",
-      "start": "開始",
       "dismiss": "忽略",
       "dismissTitle": "忽略 {{title}}",
-      "showMore_other": "再顯示 {{count}} 則",
+      "openSource": "開啟 {{source}}",
       "empty": "上次檢視沒有任何建議。",
       "notYet": "{{name}} 還沒有四處檢視。你可以在「設定」中點選「立即檢視」，它每天也會自行檢視幾次。",
       "startFailed": "該建議已不在清單中。",
       "lookNowRunning": "已在檢視中。",
       "lookNowPaused": "開啟機器人才能開始檢視。",
       "lookNowFailed": "無法開始檢視。請再試一次。",
-      "showMore": "再顯示 {{count}} 則",
       "newInUpNext": "「建議」中有 {{count}} 則新內容"
     },
     "lookAround": {
@@ -7727,6 +7729,7 @@
     },
     "composio": {
       "viaComposio": "透過 Composio",
+      "viaComposioLine": "透過 Composio",
       "group": "透過 Composio 使用更多應用程式",
       "showMore": "顯示更多",
       "loading": "正在讀取 Composio 應用程式…",
@@ -7948,6 +7951,7 @@
     "homeFile": {
       "offline": "{{host}} 恢復連線後即可開啟 {{file}}。",
       "retry": "重試",
+      "readFailed": "無法讀取{{name}}",
       "reading": "正在讀取 {{file}}…"
     },
     "soul": {
@@ -8224,7 +8228,7 @@
     "new": {
       "failed": "無法建立機器人",
       "title": "新機器人",
-      "runsOnHost": "在 {{host}} 上執行。",
+      "runsOnHost": "在 {{host}} 上執行",
       "shuffle": "換一張圖片",
       "namePlaceholder": "為你的機器人命名",
       "purposeLabel": "身分",

@@ -199,6 +199,13 @@ export function connectMobileRelayRpcSession(args: {
   async function confirmResume(): Promise<void> {
     dialStage.advance('confirming')
     try {
+      // Pipeline capabilities update ahead of pairing.getEndpoints to save a full RTT before connected.
+      const capsPromise = settleMobileRuntimeCapabilities(
+        (method, params) => sendRpc(method, params, requestTimeoutMs, true),
+        args.hostId
+      )
+      // Attach no-op handler while awaiting endpoints so an early failure cannot surface as unhandled.
+      capsPromise.catch(() => {})
       const response = await sendRpc(
         'pairing.getEndpoints',
         { resumeConfirmReqId: args.resumeConfirmReqId },
@@ -216,10 +223,7 @@ export function connectMobileRelayRpcSession(args: {
       resumeExpiresAt = result.resumeConfirmation.resumeExpiresAt
       lastConnectedAt = Date.now()
       // Why: an unanswered advisory must not keep a slow relay from ever reaching connected.
-      await settleMobileRuntimeCapabilities(
-        (method, params) => sendRpc(method, params, requestTimeoutMs, true),
-        args.hostId
-      )
+      await capsPromise
       livenessWatchdog.start(livenessIdentity)
       publishState('connected')
     } catch (error) {

@@ -1986,6 +1986,10 @@ jobs:
               throw "Expected combined inner signing output missing: $required"
             }
           }
+          $stagedNodeCount = @(Get-ChildItem -Path 'combined-inner-stage' -Recurse -File -Filter '*.node').Count
+          if ($stagedNodeCount -lt 1) {
+            throw 'combined-inner-stage contains no .node files; SignPath windows-inner-binaries-zip requires at least 1 **/*.node match.'
+          }
 
       - name: Upload combined unsigned inner binaries for SignPath
         id: upload-unsigned-inner
@@ -2291,14 +2295,6 @@ jobs:
             throw "Pruning signed PE cache failed with exit code $LASTEXITCODE."
           }
 
-          $x64InstallerBytes = (Get-Item -LiteralPath 'unsigned-installers/x64/orca-windows-setup.exe').Length
-          $arm64InstallerBytes = (Get-Item -LiteralPath 'unsigned-installers/arm64/orca-windows-setup.exe').Length
-          $combinedInstallerBytes = $x64InstallerBytes + $arm64InstallerBytes
-          $batchLimitBytes = 450 * 1024 * 1024
-          $installerMode = if ($combinedInstallerBytes -le $batchLimitBytes) { 'batched' } else { 'split' }
-          Add-Content -Path $env:GITHUB_OUTPUT -Value "installer_signing_mode=$installerMode"
-          Write-Host ("Combined Windows installer size: {0:N1} MiB -> installer_signing_mode={1}" -f ($combinedInstallerBytes / 1MB), $installerMode)
-
       - name: Save SignPath-signed Windows PE cache
         if: steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success'
         uses: actions/cache/save@v5
@@ -2306,21 +2302,21 @@ jobs:
           path: ~\AppData\Local\orca-signpath-pe-cache
           key: signpath-signed-pe-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
-      # When combined x64+ARM64 installers fit under SignPath's ~500MB cap (<=450MiB), batch both into
-      # one windows-inner-binaries-zip request (2 total approvals: 1 inner + 1 installer). Otherwise fall back
-      # to simultaneous per-arch github-actions-windows-installer requests.
-      - name: Upload unsigned Windows installer(s) for SignPath
+      # SignPath's windows-inner-binaries-zip requires **/*.node (min-matches="1"), so installer-only zips
+      # cannot use it. Submit each arch's orca-windows-setup.exe to github-actions-windows-installer in parallel
+      # with one combined Slack notification (3 total approvals).
+      - name: Upload unsigned Windows x64 installer for SignPath
         if: steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success'
         id: upload-unsigned-windows-installer
         uses: actions/upload-artifact@v7
         with:
           name: orca-windows-unsigned-${{ needs.cut.outputs.tag }}
-          path: ${{ steps.rebuild-nsis-signed.outputs.installer_signing_mode == 'batched' && 'unsigned-installers/**' || 'unsigned-installers/x64/orca-windows-setup.exe' }}
+          path: unsigned-installers/x64/orca-windows-setup.exe
           compression-level: 0
           if-no-files-found: error
 
       - name: Upload unsigned Windows ARM64 installer for SignPath
-        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success' && steps.rebuild-nsis-signed.outputs.installer_signing_mode == 'split'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.rebuild-nsis-signed.outcome == 'success'
         id: upload-unsigned-windows-installer-arm64
         uses: actions/upload-artifact@v7
         with:
@@ -2329,7 +2325,7 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
-      - name: Wait for unsigned Windows installer(s) to be listed
+      - name: Wait for unsigned Windows x64 installer to be listed
         id: wait-installer-listed
         if: steps.rerun-gate.outputs.run_signing == 'true' && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-windows-installer.outcome == 'success'
         uses: ./.github/actions/wait-for-run-artifact
@@ -2338,12 +2334,12 @@ jobs:
 
       - name: Wait for unsigned Windows ARM64 installer to be listed
         id: wait-installer-arm64-listed
-        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.mac-signing-gate.outcome == 'success' && steps.rebuild-nsis-signed.outputs.installer_signing_mode == 'split' && steps.upload-unsigned-windows-installer-arm64.outcome == 'success'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-windows-installer-arm64.outcome == 'success'
         uses: ./.github/actions/wait-for-run-artifact
         with:
           artifact-id: ${{ steps.upload-unsigned-windows-installer-arm64.outputs.artifact-id }}
 
-      - name: Submit Windows installer signing request
+      - name: Submit Windows x64 installer signing request
         id: submit-signing-request
         if: steps.rerun-gate.outputs.run_signing == 'true' && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-windows-installer.outcome == 'success'
         uses: signpath/github-action-submit-signing-request@v2
@@ -2352,13 +2348,13 @@ jobs:
           organization-id: c37aa192-a27a-4377-9c90-5d6c95912dc0
           project-slug: orca
           signing-policy-slug: release-signing
-          artifact-configuration-slug: ${{ steps.rebuild-nsis-signed.outputs.installer_signing_mode == 'batched' && 'windows-inner-binaries-zip' || 'github-actions-windows-installer' }}
+          artifact-configuration-slug: github-actions-windows-installer
           github-artifact-id: ${{ steps.upload-unsigned-windows-installer.outputs.artifact-id }}
           wait-for-completion: false
 
       - name: Submit Windows ARM64 installer signing request
         id: submit-signing-request-arm64
-        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.mac-signing-gate.outcome == 'success' && steps.rebuild-nsis-signed.outputs.installer_signing_mode == 'split' && steps.upload-unsigned-windows-installer-arm64.outcome == 'success'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.mac-signing-gate.outcome == 'success' && steps.upload-unsigned-windows-installer-arm64.outcome == 'success'
         uses: signpath/github-action-submit-signing-request@v2
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -2370,12 +2366,11 @@ jobs:
           wait-for-completion: false
 
       - name: Notify Slack that Windows signing is waiting for approval
-        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.submit-signing-request.outcome == 'success' && (steps.rebuild-nsis-signed.outputs.installer_signing_mode == 'batched' || steps.submit-signing-request-arm64.outcome == 'success')
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.submit-signing-request.outcome == 'success' && steps.submit-signing-request-arm64.outcome == 'success'
         shell: pwsh
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           SIGNPATH_ORGANIZATION_ID: c37aa192-a27a-4377-9c90-5d6c95912dc0
-          INSTALLER_SIGNING_MODE: ${{ steps.rebuild-nsis-signed.outputs.installer_signing_mode }}
           SIGNPATH_REQUEST_ID: ${{ steps.submit-signing-request.outputs.signing-request-id }}
           SIGNPATH_REQUEST_URL: ${{ steps.submit-signing-request.outputs.signing-request-web-url }}
           SIGNPATH_ARM64_REQUEST_ID: ${{ steps.submit-signing-request-arm64.outputs.signing-request-id }}
@@ -2394,10 +2389,16 @@ jobs:
             throw 'SLACK_WEBHOOK_URL secret is required so release approvers know when SignPath is waiting.'
           }
 
-          $primaryUrl = $env:SIGNPATH_REQUEST_URL
-          if ([string]::IsNullOrWhiteSpace($primaryUrl)) {
-            $primaryUrl = "https://app.signpath.io/Web/$env:SIGNPATH_ORGANIZATION_ID/SigningRequests/$env:SIGNPATH_REQUEST_ID"
+          $x64Url = $env:SIGNPATH_REQUEST_URL
+          if ([string]::IsNullOrWhiteSpace($x64Url)) {
+            $x64Url = "https://app.signpath.io/Web/$env:SIGNPATH_ORGANIZATION_ID/SigningRequests/$env:SIGNPATH_REQUEST_ID"
           }
+          $arm64Url = $env:SIGNPATH_ARM64_REQUEST_URL
+          if ([string]::IsNullOrWhiteSpace($arm64Url)) {
+            $arm64Url = "https://app.signpath.io/Web/$env:SIGNPATH_ORGANIZATION_ID/SigningRequests/$env:SIGNPATH_ARM64_REQUEST_ID"
+          }
+
+          $stage = if ($env:INNER_SIGNING_SUBMITTED -eq 'true') { 'installer signing requests (x64 + ARM64)' } else { 'signing requests' }
           $sourceRef = if (-not [string]::IsNullOrWhiteSpace($env:SOURCE_REF)) { $env:SOURCE_REF } else { 'unknown' }
           $shortSha = if (-not [string]::IsNullOrWhiteSpace($env:SOURCE_SHORT_SHA)) {
             $env:SOURCE_SHORT_SHA
@@ -2416,18 +2417,7 @@ jobs:
           } else {
             'unknown'
           }
-          if ($env:INSTALLER_SIGNING_MODE -eq 'batched') {
-            $stage = if ($env:INNER_SIGNING_SUBMITTED -eq 'true') { 'installer signing request (2 of 2, x64 + ARM64)' } else { 'installer signing request (x64 + ARM64)' }
-            $links = "<$primaryUrl|Open SignPath signing request>"
-          } else {
-            $arm64Url = $env:SIGNPATH_ARM64_REQUEST_URL
-            if ([string]::IsNullOrWhiteSpace($arm64Url)) {
-              $arm64Url = "https://app.signpath.io/Web/$env:SIGNPATH_ORGANIZATION_ID/SigningRequests/$env:SIGNPATH_ARM64_REQUEST_ID"
-            }
-            $stage = if ($env:INNER_SIGNING_SUBMITTED -eq 'true') { 'installer signing requests (x64 + ARM64)' } else { 'signing requests' }
-            $links = "<$primaryUrl|Open x64 installer SignPath request> · <$arm64Url|Open ARM64 installer SignPath request>"
-          }
-          $message = "Orca Windows release ``$($env:TAG)`` $stage ready for SignPath approval.`nSource: ``$sourceRef`` @ $commitLink · cut by $cutBy`n$links`n<$($env:GITHUB_RUN_URL)|Open GitHub Actions run>"
+          $message = "Orca Windows release ``$($env:TAG)`` $stage are ready for SignPath approval.`nSource: ``$sourceRef`` @ $commitLink · cut by $cutBy`n<$x64Url|Open x64 installer SignPath request> · <$arm64Url|Open ARM64 installer SignPath request>`n<$($env:GITHUB_RUN_URL)|Open GitHub Actions run>"
           $payload = @{
             text = $message
             blocks = @(
@@ -2444,47 +2434,33 @@ jobs:
           Invoke-RestMethod -Method Post -Uri $env:SLACK_WEBHOOK_URL -ContentType 'application/json' -Body $payload
 
       - name: Download signed Windows installers from SignPath
-        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.submit-signing-request.outcome == 'success' && (steps.rebuild-nsis-signed.outputs.installer_signing_mode == 'batched' || steps.submit-signing-request-arm64.outcome == 'success')
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.submit-signing-request.outcome == 'success' && steps.submit-signing-request-arm64.outcome == 'success'
         shell: pwsh
         env:
           SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
-          INSTALLER_SIGNING_MODE: ${{ steps.rebuild-nsis-signed.outputs.installer_signing_mode }}
           SIGNPATH_REQUEST_ID: ${{ steps.submit-signing-request.outputs.signing-request-id }}
           SIGNPATH_ARM64_REQUEST_ID: ${{ steps.submit-signing-request-arm64.outputs.signing-request-id }}
         run: |
-          if ($env:INSTALLER_SIGNING_MODE -eq 'batched') {
+          foreach ($req in @(
+            @{ Arch = 'x64'; Id = $env:SIGNPATH_REQUEST_ID },
+            @{ Arch = 'arm64'; Id = $env:SIGNPATH_ARM64_REQUEST_ID }
+          )) {
+            $zipPath = "signed-windows-$($req.Arch).zip"
+            $outDir = "signed-windows/$($req.Arch)"
             Get-SignedArtifact `
               -OrganizationId c37aa192-a27a-4377-9c90-5d6c95912dc0 `
               -ApiToken $env:SIGNPATH_API_TOKEN `
-              -SigningRequestId $env:SIGNPATH_REQUEST_ID `
-              -OutputArtifactPath signed-windows.zip `
+              -SigningRequestId $req.Id `
+              -OutputArtifactPath $zipPath `
               -Force `
               -WaitForCompletionTimeoutInSeconds 14400
 
-            New-Item -ItemType Directory -Path signed-windows -Force | Out-Null
-            Expand-Archive -Path signed-windows.zip -DestinationPath signed-windows -Force
-          } else {
-            foreach ($req in @(
-              @{ Arch = 'x64'; Id = $env:SIGNPATH_REQUEST_ID },
-              @{ Arch = 'arm64'; Id = $env:SIGNPATH_ARM64_REQUEST_ID }
-            )) {
-              $zipPath = "signed-windows-$($req.Arch).zip"
-              $outDir = "signed-windows/$($req.Arch)"
-              Get-SignedArtifact `
-                -OrganizationId c37aa192-a27a-4377-9c90-5d6c95912dc0 `
-                -ApiToken $env:SIGNPATH_API_TOKEN `
-                -SigningRequestId $req.Id `
-                -OutputArtifactPath $zipPath `
-                -Force `
-                -WaitForCompletionTimeoutInSeconds 14400
-
-              New-Item -ItemType Directory -Path $outDir -Force | Out-Null
-              Expand-Archive -Path $zipPath -DestinationPath $outDir -Force
-            }
+            New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+            Expand-Archive -Path $zipPath -DestinationPath $outDir -Force
           }
 
       - name: Stage and verify signed Windows release assets (x64 + ARM64)
-        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.submit-signing-request.outcome == 'success' && (steps.rebuild-nsis-signed.outputs.installer_signing_mode == 'batched' || steps.submit-signing-request-arm64.outcome == 'success')
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.submit-signing-request.outcome == 'success' && steps.submit-signing-request-arm64.outcome == 'success'
         shell: pwsh
         run: |
           $targets = @(
@@ -2493,13 +2469,7 @@ jobs:
           )
 
           foreach ($t in $targets) {
-            $searchRoots = @(
-              "signed-windows/$($t.Arch)",
-              "signed-windows/unsigned-installers/$($t.Arch)"
-            ) | Where-Object { Test-Path -LiteralPath $_ -PathType Container }
-            $signedInstaller = $searchRoots |
-              ForEach-Object { Get-ChildItem -Path $_ -Recurse -File -Filter 'orca-windows-setup.exe' } |
-              Select-Object -First 1
+            $signedInstaller = Get-ChildItem -Path "signed-windows/$($t.Arch)" -Recurse -File -Filter 'orca-windows-setup.exe' | Select-Object -First 1
             if ($null -eq $signedInstaller) {
               throw "Signed Windows $($t.Arch) installer was not returned by SignPath."
             }
