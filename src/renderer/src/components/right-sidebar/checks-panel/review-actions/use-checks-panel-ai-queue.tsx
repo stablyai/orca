@@ -4,14 +4,17 @@ import {
   checksPanelReviewStableKey,
   clearPendingPRCommentAiAck,
   setPendingPRCommentAiAck,
-  type PendingPRCommentAiAckGithubTarget
+  type PendingPRCommentAiAckGithubResolveTarget
 } from '../comments/pr-comments-ai-launch-ack'
 import type { ChecksAgentComposerState } from '../panel/panel-state-types'
 import type { ChecksPanelAiAcknowledgementState } from './use-checks-panel-ai-acknowledgement'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import { toast } from 'sonner'
 import { buildResolvePullRequestConflictsPrompt } from '../../../../../../shared/source-control/recovery/source-control-conflict-prompts'
-import { buildPRCommentsResolutionPrompt } from '../../../../../../shared/source-control/review-comments/pr-comments-resolution-prompt'
+import {
+  buildPRCommentsResolutionPrompt,
+  isResolvablePRCommentGroup
+} from '../../../../../../shared/source-control/review-comments/pr-comments-resolution-prompt'
 import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
 import type { PRCommentGroup } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
 import { useTranslate } from '@/i18n/use-translate'
@@ -166,8 +169,7 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
     ) {
       return
     }
-    // Why: re-entering while a launch/ack is still landing would post a second
-    // fixing reply on the same threads.
+    // Why: re-entering while a launch/ack is still landing would resolve the same threads twice.
     if (commentResolutionAckBusyRef.current) {
       return
     }
@@ -198,7 +200,7 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
             prRepo: pr.prRepo
           }
         : undefined
-    const githubTargetFromUrl = ((): PendingPRCommentAiAckGithubTarget | undefined => {
+    const githubTargetFromUrl = ((): PendingPRCommentAiAckGithubResolveTarget | undefined => {
       if (activeReview.provider !== 'github' || githubTargetFromPr) {
         return undefined
       }
@@ -218,11 +220,11 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
         }
       }
     })()
-    const githubTarget = githubTargetFromPr ?? githubTargetFromUrl
     // Why: resolving needs no prRepo, so a degraded PR entry that only yields a number must
-    // still ack by resolving instead of failing every selected thread.
+    // still resolve instead of failing every selected thread.
     const githubResolveTarget =
-      githubTarget ??
+      githubTargetFromPr ??
+      githubTargetFromUrl ??
       (activeReview.provider === 'github' && prNumber
         ? {
             repoPath: repo.path,
@@ -246,7 +248,6 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
       reviewContextKey: stateRequestKey,
       provider: activeReview.provider,
       selectedGroups: [...selectedGroups],
-      githubTarget,
       githubResolveTarget,
       gitlabTarget
     }
@@ -257,14 +258,12 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
         'Resolve {{value0}} Comments With AI',
         { value0: activeReview.provider === 'gitlab' ? 'MR' : 'PR' }
       ),
-      // Why: only GitHub with a resolved PR target posts fixing replies; other providers
-      // must not be promised a reply the ack never sends. Resolvable threads are acked by
-      // resolving alone, so the copy leads with that.
+      // Why: promise a resolve only when a pinned target can reach a resolvable selected thread.
       description:
-        githubTarget && activeReview.provider === 'github'
+        (githubResolveTarget || gitlabTarget) && selectedGroups.some(isResolvablePRCommentGroup)
           ? t(
-              'auto.components.right.sidebar.ChecksPanel.5eb2163b6b',
-              'Review the prompt before starting an agent. After the prompt is delivered, Orca resolves the selected host threads and replies to comments it cannot resolve.'
+              'auto.components.right.sidebar.ChecksPanel.5c1e8f0a7d',
+              'Review the prompt before starting an agent. After the prompt is delivered, Orca resolves the selected host threads.'
             )
           : t(
               'auto.components.right.sidebar.ChecksPanel.abf59262fb',

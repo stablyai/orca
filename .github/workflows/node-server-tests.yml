@@ -13,7 +13,6 @@ on:
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - 'tsconfig.json'
-      - '.npmrc'
       - 'config/pnpmfile.cjs'
       - '.github/actions/install-node-dependencies/**'
       - '.github/actions/restore-pnpm-verification/**'
@@ -36,6 +35,10 @@ on:
         default: ''
       build_template:
         description: Upload each lane's release slot and merge them into the orcad-template artifact
+        type: boolean
+        default: false
+      reuse_windows_prebuild_cache:
+        description: Reuse the validated Windows node-pty prebuild cache on unsigned dev builds
         type: boolean
         default: false
   # Requalify fresh builds daily; publish missing immutable Windows cache keys.
@@ -223,10 +226,10 @@ jobs:
         id: orcad-prebuild
         with:
           resolve-windows-cache: >-
-            ${{ !inputs.build_template && inputs.ref == '' &&
+            ${{ inputs.reuse_windows_prebuild_cache || (!inputs.build_template && inputs.ref == '' &&
             (github.event_name == 'pull_request' ||
-            (github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name))) }}
-          restore-windows-cache: ${{ github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+            (github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name)))) }}
+          restore-windows-cache: ${{ inputs.reuse_windows_prebuild_cache || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
       # The template lane cross-compiles arm64 too, as it does for the process-table addon.
       - uses: ./.github/actions/prepare-windows-cli-launcher
         if: runner.os == 'Windows'
@@ -332,7 +335,7 @@ jobs:
           retention-days: 7
           overwrite: true
       # orcad's data-root privacy check fails closed without it, so every Windows slot needs one.
-      # Older requested refs use the previous security implementation and have no addon builder.
+      # Run sequentially after windows-process-tree: concurrent MSBuild on 4-core Windows thrashed (+45s).
       - name: Build the Windows security addons for the desktop template
         if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-security-addon.mjs', 'config/scripts/build-windows-security-addon.mjs') != ''
         shell: bash

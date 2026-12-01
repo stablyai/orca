@@ -4,6 +4,7 @@ import type { BotItemsStore } from './bot-items-store'
 
 export const BOT_ITEMS_OPS = [
   'get',
+  'getStatus',
   'byNumber',
   'links',
   'events',
@@ -11,7 +12,9 @@ export const BOT_ITEMS_OPS = [
   'linksTo',
   'itemsLinking',
   'reportFact',
+  'madeActsFor',
   'linkedDispatchRefs',
+  'workingDispatchItemUids',
   'list',
   'needsYou',
   'viewRows',
@@ -24,6 +27,7 @@ export const BOT_ITEMS_OPS = [
   'link',
   'linkStartedWorker',
   'usageLimitWait',
+  'waitEnded',
   'usageLimitWaitUids',
   'orcaComment',
   'ownerComment',

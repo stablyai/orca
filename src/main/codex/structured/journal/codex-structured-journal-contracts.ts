@@ -1,3 +1,4 @@
+import type { CodexJournalRequestOrigin } from './codex-structured-journal-translation-turn-state'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type {
@@ -73,7 +74,9 @@ export type CodexJournalTranslator = {
   seedRunningItems: (
     threadId: string,
     turnId: string,
-    items: readonly CodexThreadItem[]
+    items: readonly CodexThreadItem[],
+    /** The row each already has, when its key isn't the live one (a history import's). */
+    identities?: readonly (AgentJournalItemIdentity | undefined)[]
   ) => AgentJournalItemIdentity[]
   /** The output a kept command's row already saved, so what streams next continues after it. */
   seedRunningOutput: (threadId: string, itemId: string, output: string | null) => void
@@ -82,7 +85,13 @@ export type CodexJournalTranslator = {
   dispose: () => void
 }
 
-export type CodexKeptTurnState = { id: string; running: boolean }
+export type CodexKeptTurnState = {
+  id: string
+  running: boolean
+  /** A running turn's saved start and opener, so its end keeps the turn's timing and prompt. */
+  startedAt?: number
+  requestOrigin?: CodexJournalRequestOrigin
+}
 
 export type CodexHistoryTranslator = {
   restoreThread: (

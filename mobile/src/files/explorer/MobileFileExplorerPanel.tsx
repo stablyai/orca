@@ -7,7 +7,7 @@ import {
   type Dispatch,
   type SetStateAction
 } from 'react'
-import { FlatList, View, type ListRenderItem } from 'react-native'
+import { FlatList, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft, FolderOpen, X } from 'lucide-react-native'
 import {
@@ -27,13 +27,13 @@ import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { getWorktreeLabel } from '../../worktree/row-presentation/worktree-label'
-import type { DirectoryCache, DirectoryState, FileExplorerRow } from './file-tree'
+import type { DirectoryCache, DirectoryState } from './file-tree'
 import { spacing } from '../../theme/mobile-theme'
 import { fileDirectoryQuery, type DirectoryRead } from './mobile-file-explorer-operations'
 import { fileExplorerStylesSheet } from './mobile-file-explorer-styles'
 import { useMobileFileExplorerRows } from './mobile-file-explorer-rows'
-import { MobileFileExplorerRow } from './mobile-file-explorer-row'
-import { useMobileFileExplorerRowActions } from './mobile-file-explorer-row-actions-sheet'
+import { useFileExplorerRowRenderer } from './mobile-file-explorer-row'
+import { useMobileFileExplorerActions } from './use-mobile-file-explorer-actions'
 import { useMobileFileExplorerPaging } from './use-mobile-file-explorer-paging'
 import { useMobileFileExplorerDecorations } from './use-mobile-file-explorer-decorations'
 import { useMobileNativeChatFileSearch } from '../../session/native-chat/composer/attachments/use-mobile-native-chat-file-search'
@@ -176,7 +176,6 @@ export function MobileFileExplorerPanel(props: {
   )
   const [panelWidth, setPanelWidth] = useState(0)
   const [filterBarHeight, setFilterBarHeight] = useState(0)
-  const { openRowActions, rowActionsSheet } = useMobileFileExplorerRowActions()
   const insets = useSafeAreaInsets()
   const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
 
@@ -294,23 +293,28 @@ export function MobileFileExplorerPanel(props: {
     },
     [embedded, hostId, name, onRequestClose, router, worktreeId]
   )
+  const { openRowActions, rootMenuButton, newEntry, overlays } = useMobileFileExplorerActions({
+    hostId,
+    client,
+    scope,
+    target,
+    pagedListing: rootRead?.kind === 'directory',
+    headerless: headerless === true,
+    setExpanded,
+    previewFile
+  })
 
-  const renderItem: ListRenderItem<FileExplorerRow> = ({ item }) => {
-    return (
-      <MobileFileExplorerRow
-        item={item}
-        maximumIndentation={Math.max(0, panelWidth / 3 - spacing.lg)}
-        expanded={expanded}
-        decorate={decorate}
-        onPreviewFile={previewFile}
-        onRetryDirectory={retryDirectory}
-        onToggleDirectory={onToggleDirectory}
-        onOpenActions={openRowActions}
-        folderPaging={folderPaging}
-        onShowMore={showMore}
-      />
-    )
-  }
+  const renderItem = useFileExplorerRowRenderer({
+    maximumIndentation: Math.max(0, panelWidth / 3 - spacing.lg),
+    expanded,
+    decorate,
+    onPreviewFile: previewFile,
+    onRetryDirectory: retryDirectory,
+    onToggleDirectory,
+    onOpenActions: openRowActions,
+    folderPaging,
+    onShowMore: showMore
+  })
 
   const headerBar = (
     <NavBar
@@ -330,6 +334,7 @@ export function MobileFileExplorerPanel(props: {
         )
       }
       title={t('files.fileExplorerPanel.title', 'Files')}
+      trailing={rootMenuButton}
       refreshing={refreshing}
       subtitle={
         rootRead?.kind === 'legacy' && rootRead.truncated
@@ -378,13 +383,16 @@ export function MobileFileExplorerPanel(props: {
       <MobileStateView
         icon={FolderOpen}
         title={t('files.fileExplorerPanel.emptyState', 'No files found')}
+        action={newEntry.stateAction}
       />
     ) : (
       <FlatList
         data={rows}
         renderItem={renderItem}
         keyExtractor={(item) => item.id}
-        extraData={[folderPaging, decorate]}
+        windowSize={7}
+        initialNumToRender={20}
+        maxToRenderPerBatch={16}
         contentContainerStyle={[
           styles.listContent,
           treeReady && { paddingBottom: spacing.sm + filterBarHeight }
@@ -416,9 +424,10 @@ export function MobileFileExplorerPanel(props: {
           placeholder={t('files.fileExplorerPanel.searchPlaceholder', 'Search files')}
           bottomInset={insets.bottom}
           onCoveredHeightChange={setFilterBarHeight}
+          primary={newEntry.searchBarButton}
         />
       ) : null}
-      {rowActionsSheet}
+      {overlays(treeReady ? filterBarHeight : insets.bottom)}
     </View>
   )
 }
