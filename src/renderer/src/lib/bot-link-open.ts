@@ -215,7 +215,9 @@ async function resolveBotLinkHome(
         sayThreadMissing()
       }
       return
-    default:
+    case 'pick':
+    case 'unreachable':
+    case 'update-needed':
       sayNotOpened(resolution)
   }
 }
