@@ -185,7 +185,8 @@
         "gitBlameKeywordBlame": "blame",
         "gitBlameKeywordAuthor": "autor",
         "gitBlameKeywordCommit": "commit",
-        "gitBlameToggleDescription": "Muestra el autor y la antigüedad de la línea del cursor. Haz clic para abrir el commit."
+        "gitBlameToggleDescription": "Muestra el autor y la antigüedad de la línea del cursor. Haz clic para abrir el commit.",
+        "antigravityToggleDescription": "Desactivado de forma predeterminada. No cuenta con soporte oficial de Antigravity; actívalo bajo tu propio criterio."
       },
       "menuBarIcon": {
         "description": "Mantén un acceso directo de Orca e indicador de actividad en la barra de menús de macOS.",
@@ -5428,7 +5429,8 @@
             "staleCodexSessions_other": "{{count}} sesiones de Codex siguen en la cuenta anterior.",
             "windowWeeks": "{{value0}} sem",
             "museUsageMenu": "Uso de Muse",
-            "staleCodexSessions_many": "{{count}} sesiones de Codex siguen en la cuenta anterior."
+            "staleCodexSessions_many": "{{count}} sesiones de Codex siguen en la cuenta anterior.",
+            "antigravityUsageMenu": "Uso de Antigravity"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Conectar una cuenta",
@@ -5872,9 +5874,8 @@
             "showUsed": "Mostrar uso consumido"
           },
           "AntigravityUsageNoticeRow": {
-            "notShownCompact": "No se muestra",
-            "notShown": "No se muestra, según las indicaciones de Google",
-            "why": "Para seguir las indicaciones de Google, Orca no lee la cuota en vivo de Antigravity. Seguirás viendo un aviso cuando se agote."
+            "aboutAria": "Acerca del uso de Antigravity",
+            "whyOptIn": "Desactivado de forma predeterminada. Antigravity sigue funcionando con normalidad en Orca con esto desactivado."
           }
         }
       },
@@ -6980,6 +6981,8 @@
           "vmRecipeChangedBody": "<code>orca.yaml</code> cambió desde la última vez que lo aprobaste. Revísalo antes de que se ejecute previo al aprovisionamiento de una VM.",
           "setupRunBody": "El <code>orca.yaml</code> de este repositorio se ejecuta en tu equipo al crear este espacio de trabajo. Ejecútalo solo si confías en <repo/>.",
           "archiveRunBody": "El <code>orca.yaml</code> de este repositorio se ejecuta en tu equipo al eliminar este espacio de trabajo. Ejecútalo solo si confías en <repo/>.",
+          "archiveSharedFolderRunBody": "Todos los espacios de trabajo de este proyecto comparten la carpeta <folder/>. El script de archivado del <code>orca.yaml</code> de este proyecto se ejecuta allí al eliminar este espacio de trabajo. Ejecútalo solo si confías en <repo/>.",
+          "archiveSharedFolderChangedBody": "<code>orca.yaml</code> cambió desde la última vez que lo aprobaste. Todos los espacios de trabajo de este proyecto comparten la carpeta <folder/>, y el script de archivado se ejecuta allí al eliminar este espacio de trabajo.",
           "issueCommandRunBody": "El <code>orca.yaml</code> de este repositorio se ejecuta en tu equipo al iniciar este espacio de trabajo con un issue vinculado. Ejecútalo solo si confías en <repo/>.",
           "vmRecipeRunBody": "El <code>orca.yaml</code> de este repositorio se ejecuta en tu equipo antes de aprovisionar una VM. Ejecútalo solo si confías en <repo/>.",
           "newSetupScript": "Nuevo script de configuración",
@@ -10825,7 +10828,11 @@
             "c29089716e": "Uso de Kimi",
             "96e32c1118": "Uso de MiniMax",
             "e8d2710689": "Uso de Muse",
-            "aff6e6afdf": "Fuente IDE"
+            "aff6e6afdf": "Fuente IDE",
+            "ba1f9d39a6": "Uso de Antigravity",
+            "antigravityUsageDescription": "Mostrar el uso de Antigravity en la barra de estado (desactivado de forma predeterminada, opcional).",
+            "antigravityKeyword": "antigravity",
+            "51b0ccd6a2": "google"
           }
         },
         "auto": {
@@ -14625,7 +14632,7 @@
             "reset": "tiempo hasta el restablecimiento, p. ej. 3h 15m",
             "resetAt": "hora del restablecimiento, p. ej. 20:50",
             "optional": "se omite cuando un marcador interior está vacío",
-            "namedUsagePools": "grupos de uso con nombre, p. ej., los grupos del plan de Cursor"
+            "namedUsagePools": "grupos de uso con nombre, p. ej., pools de planes de Antigravity y Cursor"
           }
         },
         "RepositoryRemoveProjectSection": {
@@ -17545,7 +17552,6 @@
           "resolveConflictGuidance": "Resuelve el conflicto en Git o restaura uno de los lados antes de volver a abrirlo."
         },
         "EditorPanelHeader": {
-          "fb8331694e": "Abrir vista previa al lado",
           "4157f3cbf3": "Abrir vista previa de Markdown",
           "269ce4842b": "Copiar ruta relativa",
           "7c08a1f990": "Copiar ruta",
@@ -25279,6 +25285,10 @@
         "freshRestarts_many": "{{count}} inician conversaciones nuevas, porque Orca no sabe en cuáles estaban.",
         "bodyFreshCount_many": "{{count}} de ellas inician conversaciones nuevas, porque Orca no sabe en cuáles estaban.",
         "body_many": "{{count}} sesiones de Antigravity siguen ejecutándose en {{previous}}. Al reiniciarlas, cada conversación continúa en {{next}}. Las sesiones ocupadas interrumpen lo que están haciendo y se reinician ahora."
+      },
+      "usageMeter": {
+        "title": "Mostrar uso de Antigravity",
+        "description": "No cuenta con soporte oficial de Antigravity. Actívalo bajo tu propio criterio."
       }
     },
     "claude": {
@@ -27044,7 +27054,8 @@
   },
   "browserTab": {
     "agentDriving": "Un agente está usando esta página",
-    "controlledByHost": "Controlada por {{host}}"
+    "controlledByHost": "Controlada por {{host}}",
+    "pendingPrompt": "La página espera una respuesta"
   },
   "quitAndStopAllSessions": {
     "title": "Salir por completo",
@@ -27884,8 +27895,13 @@
       "botsOffByTeam": "Tu equipo desactivó los bots, así que Orca omitió esta ejecución.",
       "botMissing": "El bot con el que se ejecuta esta automatización ya no existe.",
       "botFolderMissing": "La carpeta del bot ya no está disponible.",
-      "runCancelled": "Cancelada antes de que Orca viera que terminaba.",
-      "botPaused": "{{bot}} está en pausa, así que Orca omitió esta ejecución."
+      "botPaused": "{{bot}} está en pausa, así que Orca omitió esta ejecución.",
+      "earlierRunQueued": "Una ejecución programada anterior aún esperaba para iniciarse, así que Orca omitió esta.",
+      "precheckDidNotExit": "La comprobación previa no terminó en {{seconds}} s.",
+      "newWorkspaceDidNotStart": "El nuevo espacio de trabajo y su agente no se iniciaron en {{seconds}} s.",
+      "chatDidNotTakeRun": "El chat del agente no aceptó esta ejecución en {{seconds}} s.",
+      "terminalDidNotStart": "La terminal del agente no se inició en {{seconds}} s.",
+      "runCancelled": "Cancelada antes de que Orca viera que terminaba."
     },
     "extraAgentArgs": {
       "errors": {
@@ -29491,7 +29507,11 @@
           "linked": "{{chat}} enlazó {{link}} a {{items}}"
         },
         "anotherChat": "Otro chat",
-        "anotherAgent": "Otro agente"
+        "anotherAgent": "Otro agente",
+        "forBotLead": "Para",
+        "forBot": "Para {{name}}",
+        "itemUpdate": "Actualización de elemento",
+        "itemUpdateForBot": "Actualización de elemento, para {{name}}"
       },
       "chatFallback": "Chat",
       "comment": {
@@ -29617,6 +29637,7 @@
         "changeAnswer": "{{question}}: {{answer}}. Cambiar respuesta",
         "heldImagesLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} imágenes. Envía primero las respuestas guardadas hasta ahora o quita algunas.",
         "heldSkillsLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} habilidades. Envía primero las respuestas guardadas hasta ahora o quita algunas.",
+        "heldTextLimit": "Tus respuestas van en un solo comentario, que admite hasta {{max}} caracteres. Acorta una respuesta e inténtalo de nuevo.",
         "suggested": "Sugerida"
       },
       "readMoreClosedFailed": "No se pudieron leer más elementos cerrados",
@@ -31643,5 +31664,25 @@
     "itemNeedsYou": "Te necesita",
     "accessContextExpires": "Solicitud de acceso · {{source}} · Caduca en {{left}}",
     "toDo": "Pendiente"
+  },
+  "antigravity": {
+    "usage": {
+      "toast": {
+        "enabledTitle": "Uso de Antigravity activado",
+        "enabledDescription": "Puedes desactivarlo en cualquier momento desde el menú de uso.",
+        "disabledTitle": "Uso de Antigravity desactivado",
+        "disabledDescription": "Antigravity sigue funcionando con normalidad en Orca."
+      },
+      "disclaimer": {
+        "title": "¿Mostrar el uso de Antigravity?",
+        "body": "Consultar el uso de Antigravity desde aplicaciones externas no cuenta con soporte oficial, por lo que está desactivado de forma predeterminada. Actívalo solo si te sientes cómodo con eso.",
+        "reassure": "Antigravity sigue funcionando con normalidad en Orca con esto desactivado.",
+        "cancel": "Cancelar",
+        "confirm": "Activar"
+      },
+      "submenuNote": "Sin soporte oficial. Activado a tu criterio.",
+      "turnOff": "Desactivar uso",
+      "turnOnAction": "Activar…"
+    }
   }
 }
