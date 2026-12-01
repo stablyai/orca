@@ -37,6 +37,9 @@ export type ConnectionLogEntry = {
   // Carry the relay close code separately so diagnostics need not parse detail.
   relayCloseCode?: number
   relayCredentialRejected?: boolean
+  // Identical repeats fold into one entry: ts is the last sighting, firstTs the first.
+  repeatCount?: number
+  firstTs?: number
 }
 
 export type ConnectionLogSink = (entry: ConnectionLogEntry) => void

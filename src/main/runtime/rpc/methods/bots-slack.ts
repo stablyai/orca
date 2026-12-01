@@ -16,21 +16,18 @@ import {
   withBotsCloudClient,
   type BotsCloudClient
 } from '../../../connector-cloud/bots-cloud-client'
-import { botSlackApps, type Bot, type BotSlackApp } from '../../../../shared/bot-types'
+import {
+  botSlackApps,
+  type Bot,
+  type BotSlackApp,
+  type BotSlackLink
+} from '../../../../shared/bot-types'
 import { CONNECT_ACCOUNT_CHANGED } from '../../../connector-cloud/connector-connect'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
 
-/** The bot's Slack workspaces after one is set up (added, or its app replaced) or removed. */
-export function nextSlackApps(
-  bot: Pick<Bot, 'slack' | 'slackApps'>,
-  change: { set: BotSlackApp } | { remove: string | undefined }
-): BotSlackApp[] {
+function nextSlackApps(bot: Pick<Bot, 'slack' | 'slackApps'>, set: BotSlackApp): BotSlackApp[] {
   const apps = botSlackApps(bot)
-  if ('remove' in change) {
-    return change.remove === undefined ? [] : apps.filter((app) => app.teamId !== change.remove)
-  }
-  const { set } = change
   return apps.some((app) => app.teamId === set.teamId)
     ? apps.map((app) => (app.teamId === set.teamId ? { ...app, ...set } : app))
     : [...apps, set]
@@ -41,20 +38,59 @@ export function withHostCloudClient<T>(
   context: RpcContext,
   run: (client: BotsCloudClient) => Promise<BotSlackResult<T>>
 ): Promise<BotSlackResult<T>> {
+  context.runtime.bots.assertEnabled()
   return withBotsCloudClient(context.runtime.getConnectorCloud(), run)
 }
 
-// The cloud's answer stands even if the local record cannot follow it (e.g. the bot was just deleted).
+type SlackRecordChange =
+  | { set: BotSlackApp }
+  | {
+      remove: string | undefined
+      expected: readonly BotSlackLink[]
+      account: string | null
+      accountChanged: () => boolean
+    }
+
 async function recordSlack(
   runtime: Pick<OrcaRuntimeService, 'bots'>,
   botId: string,
-  change: Parameters<typeof nextSlackApps>[1]
-): Promise<void> {
+  change: SlackRecordChange
+): Promise<BotSlackResult<undefined>> {
+  let error: string | undefined
   try {
-    await runtime.bots.update(botId, (bot) => ({ slackApps: nextSlackApps(bot, change) }))
-  } catch (error) {
-    console.error('Failed to record the bot’s Slack app:', error)
+    await runtime.bots.update(botId, (bot) => {
+      if ('remove' in change) {
+        if (change.accountChanged()) {
+          error = CONNECT_ACCOUNT_CHANGED
+          return null
+        }
+        const apps = botSlackApps(bot)
+        const next = apps.filter((app) => {
+          if (change.remove !== undefined && app.teamId !== change.remove) {
+            return true
+          }
+          const inSnapshot = change.expected.some(
+            (saved) =>
+              saved.teamId === app.teamId &&
+              saved.appId === app.appId &&
+              (saved.ownerUserId ?? change.account) === (app.ownerUserId ?? change.account)
+          )
+          if (!inSnapshot) {
+            error = BOT_SLACK_DESKTOP_ERRORS.failed
+          }
+          return !inSnapshot
+        })
+        return next.length === apps.length ? null : { slackApps: next }
+      }
+      return { slackApps: nextSlackApps(bot, change.set) }
+    })
+  } catch (cause) {
+    if (!(cause instanceof Error && cause.message === 'bot_not_found')) {
+      console.error('Failed to record the bot’s Slack app:', cause)
+      error = BOT_SLACK_DESKTOP_ERRORS.failed
+    }
   }
+  return error === undefined ? { ok: true, value: undefined } : { ok: false, error }
 }
 
 // `accounts-admin`: these hold the host's integration credentials (rpc-method-permission.ts).
@@ -143,11 +179,47 @@ export const BOT_SLACK_METHODS = [
     permission: 'accounts-admin',
     params: BotSlackBot,
     handler: async ({ botId, teamId }, context) => {
-      const removed = await withHostCloudClient(context, (client) =>
-        client.removeSlackApp(botId, teamId)
-      )
-      if (removed.ok) {
-        await recordSlack(context.runtime, botId, { remove: teamId })
+      const cloud = context.runtime.getConnectorCloud()
+      const account = cloud?.knownAccount() ?? null
+      const accountChanged = (): boolean => (cloud?.knownAccount() ?? null) !== account
+      const bot = context.runtime.bots.list().find((saved) => saved.id === botId)
+      const expected = bot ? botSlackApps(bot) : []
+      const removed = await withHostCloudClient(context, async (client) => {
+        if (teamId !== undefined && cloud?.cloudFeatures()?.has('slack.teams') !== true) {
+          const state = await client.slackState(botId, teamId)
+          if (!state.ok) {
+            return state
+          }
+          // An older service ignores the workspace selector; never remove its other workspace.
+          if (state.value.state === 'not_created' || state.value.teamId !== teamId) {
+            return { ok: true as const, value: undefined }
+          }
+        }
+        if (accountChanged()) {
+          return { ok: false as const, error: CONNECT_ACCOUNT_CHANGED }
+        }
+        return client.removeSlackApp(botId, teamId)
+      })
+      if (accountChanged()) {
+        return { ok: false as const, error: CONNECT_ACCOUNT_CHANGED }
+      }
+      // Older services can refuse removal when the app or its install is already gone.
+      if (
+        removed.ok ||
+        [
+          'not_installed',
+          'app_not_found',
+          'invalid_app_id',
+          'token_revoked',
+          'account_inactive'
+        ].includes(removed.error)
+      ) {
+        return recordSlack(context.runtime, botId, {
+          remove: teamId,
+          expected,
+          account,
+          accountChanged
+        })
       }
       return removed
     }

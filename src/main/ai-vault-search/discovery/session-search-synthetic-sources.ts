@@ -1,11 +1,25 @@
 import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 
 /** A session inside a shared container rather than a standalone transcript file. */
-export type SessionSearchSyntheticSource = { container: string; id: string }
+export type SessionSearchSyntheticSource = {
+  container: string
+  id: string
+  /** Orca owns its journal schema, so an empty successful sweep proves all entries are gone. */
+  allowsEmptyEnumeration?: boolean
+}
 
 export function splitSyntheticSessionSource(path: string): SessionSearchSyntheticSource | null {
+  const orcaJournal = splitOrcaJournalSessionPath(path)
+  if (orcaJournal) {
+    return {
+      container: orcaJournal.dbPath,
+      id: orcaJournal.orcaSessionId,
+      allowsEmptyEnumeration: true
+    }
+  }
   const sqlite =
     splitOpenCodeSqliteCandidate(path) ??
     splitOpenCodeSqliteCandidate(path, 'zcode') ??
@@ -19,9 +33,13 @@ export function splitSyntheticSessionSource(path: string): SessionSearchSyntheti
  */
 export function sessionSearchEnumeratedContainers(
   candidates: readonly SessionFileCandidate[],
-  issues: readonly AiVaultScanIssue[]
+  issues: readonly AiVaultScanIssue[],
+  knownContainers?: readonly string[]
 ): Map<string, Set<string>> {
   const containers = new Map<string, Set<string>>()
+  for (const container of knownContainers ?? []) {
+    containers.set(container, new Set<string>())
+  }
   for (const candidate of candidates) {
     const synthetic = splitSyntheticSessionSource(candidate.file.path)
     if (!synthetic) {
