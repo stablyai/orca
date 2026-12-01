@@ -131,6 +131,8 @@ export type StartupDraftReadinessOptions = {
   submit?: boolean
   /** A wait-for-setup pane's Setup time does not count: the deadline restarts when Setup ends. */
   afterSetup?: boolean
+  /** OpenCode's status row must name this provider before its first prompt counts as ready. */
+  expectedOpenCodeProvider?: string
 }
 
 export function waitForWorktreeStartupDraft(
@@ -145,9 +147,13 @@ export function waitForWorktreeStartupDraft(
   }
   const signal = resolvePasteReadySignal(TUI_AGENT_CONFIG[agent], options.submit === true)
   const isShellInFront = options.isShellInFront
+  const createScanner = () =>
+    createDraftPasteReadyScanner(signal, {
+      expectedOpenCodeProvider: options.expectedOpenCodeProvider
+    })
   return new Promise((resolve) => {
     let settled = false
-    let scanner = createDraftPasteReadyScanner(signal)
+    let scanner = createScanner()
     let quietTimer: NodeJS.Timeout | null = null
     // After submit grace expires, each subsequent matching read is a signal and must pass settle checks.
     let graceTimer: NodeJS.Timeout | null = null
@@ -231,7 +237,7 @@ export function waitForWorktreeStartupDraft(
         return chunk
       }
       handoffs += 1
-      scanner = createDraftPasteReadyScanner(signal)
+      scanner = createScanner()
       if (quietTimer) {
         clearTimeout(quietTimer)
         quietTimer = null
@@ -302,7 +308,7 @@ export function waitForWorktreeStartupDraft(
       }
       // A check begun on the wrapper's output cannot settle.
       handoffs += 1
-      scanner = createDraftPasteReadyScanner(signal)
+      scanner = createScanner()
       if (quietTimer) {
         clearTimeout(quietTimer)
         quietTimer = null

@@ -125,7 +125,8 @@ export async function buildWorktreeStartupForDraft(
   const prepared = await prepareWorktreeModelStartupInputs({
     inputs: resolvedInputs,
     cwd: repo.path,
-    isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
+    isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride),
+    ...(environment.launchSource ? { launchSource: environment.launchSource } : {})
   })
   const launchArgs = prepared.inputs
   const telemetry = agentStartedTelemetry(agent, environment.launchSource)
@@ -208,7 +209,8 @@ export async function buildWorktreeStartupForAgent(
   const prepared = await prepareWorktreeModelStartupInputs({
     inputs: resolvedInputs,
     cwd: repo.path,
-    isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
+    isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride),
+    ...(environment.launchSource ? { launchSource: environment.launchSource } : {})
   })
   const planInputs = prepared.inputs
   const prompt = environment.prompt ?? ''
