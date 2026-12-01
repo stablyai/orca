@@ -29362,6 +29362,7 @@
         "skipped": "Ignorées",
         "heldImagesLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} images. Envoyez d’abord les réponses gardées jusqu’ici, ou retirez-en quelques-unes.",
         "heldSkillsLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} skills. Envoyez d’abord les réponses gardées jusqu’ici, ou retirez-en quelques-uns.",
+        "heldTextLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} caractères. Raccourcissez une réponse et réessayez.",
         "send": "Envoyer",
         "sending": "Envoi…",
         "changeAnswer": "{{question}} : {{answer}}. Modifier la réponse",

@@ -28919,6 +28919,7 @@
         "changeAnswer": "{{question}}: {{answer}}. Antwort ändern",
         "heldImagesLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Bilder aufnimmt. Sende zuerst die bisher gehaltenen Antworten oder entferne einige.",
         "heldSkillsLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Skills aufnimmt. Sende zuerst die bisher gehaltenen Antworten oder entferne einige.",
+        "heldTextLimit": "Deine Antworten gehen als ein Kommentar, der höchstens {{max}} Zeichen aufnimmt. Kürze eine Antwort und versuche es erneut.",
         "suggested": "Vorgeschlagen"
       },
       "readMoreClosedFailed": "Weitere geschlossene Einträge konnten nicht gelesen werden",
