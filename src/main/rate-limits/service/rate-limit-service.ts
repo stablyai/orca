@@ -1,6 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import {
-  USAGE_PROVIDER_KEYS,
+  seedLastGoodState,
   type UsageLastGoodStore
 } from '../usage-last-good/usage-last-good-store'
 import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
@@ -43,15 +43,15 @@ import type { UsageHistoryRecorder } from '../usage-history/usage-history-record
 export class RateLimitService extends RateLimitServiceTargetUsageRead {
   private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
   private usageLastGood: UsageLastGoodStore | null = null
+  /** Slots cleared before the last-good file loads must not be filled from that file. */
+  private readonly lastGoodBlocked = new Set<keyof InternalRateLimitState>()
 
   /** Shows each provider's persisted last windows until a poll replaces them. Loads well inside
    *  the deferred startup poll; a provider already read by then keeps its own reading. */
   setUsageLastGoodStore(store: UsageLastGoodStore): Promise<void> {
     this.usageLastGood = store
     return store.loaded.then((restored) => {
-      const seeded = { ...this.state }
-      USAGE_PROVIDER_KEYS.forEach((key) => (seeded[key] ??= restored[key] ?? null))
-      this.updateState(seeded)
+      this.updateState(seedLastGoodState(this.state, restored, this.lastGoodBlocked))
     })
   }
 
@@ -182,6 +182,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     if (!changed) {
       return
     }
+    this.lastGoodBlocked.add('antigravity')
     this.abortAntigravityUsageFetch()
     this.antigravityFetchGeneration += 1
     this.activeFailureStreakByProvider.antigravity = 0
@@ -191,6 +192,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   discardAntigravityUsage(): void {
+    this.lastGoodBlocked.add('antigravity')
     this.abortAntigravityUsageFetch()
     this.antigravityFetchGeneration += 1
     this.activeFailureStreakByProvider.antigravity = 0

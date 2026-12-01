@@ -146,3 +146,75 @@ it('does not restore windows whose reset passed while the process was down', asy
   expect(state.claude?.weekly?.usedPercent).toBe(55)
   expect(state.kimi?.session ?? null).toBeNull()
 })
+
+const emptyReadings = {
+  claude: null,
+  codex: null,
+  opencodeGo: null,
+  kimi: null,
+  minimax: null,
+  grok: null,
+  antigravity: null,
+  cursor: null,
+  zcode: null,
+  muse: null
+}
+
+it('keeps saved windows when a failed poll lands before the file loads', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'usage-last-good-'))
+  dirs.push(dir)
+  const file = join(dir, 'last-good.json')
+  const before = new UsageLastGoodStore(file)
+  await before.loaded
+  before.record({
+    ...emptyReadings,
+    claude: {
+      provider: 'claude',
+      session: window(40, 300, now + 2 * HOUR),
+      weekly: window(55, 10080, now + 72 * HOUR),
+      updatedAt: now - 10 * 60_000,
+      error: null,
+      status: 'ok'
+    }
+  })
+  await before.whenSaved()
+
+  const service = new RateLimitService()
+  await service.refresh()
+  const store = new UsageLastGoodStore(file)
+  await service.setUsageLastGoodStore(store)
+  const state = await service.getState()
+  expect(state.claude?.status).toBe('error')
+  expect(state.claude?.error).toBe('Usage is rate limited right now.')
+  expect(state.claude?.session?.usedPercent).toBe(40)
+  expect(state.claude?.weekly?.usedPercent).toBe(55)
+
+  await store.whenSaved()
+  const again = new UsageLastGoodStore(file)
+  expect((await again.loaded).claude?.session?.usedPercent).toBe(40)
+})
+
+it('does not restore antigravity windows discarded before the file loads', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'usage-last-good-'))
+  dirs.push(dir)
+  const file = join(dir, 'last-good.json')
+  const before = new UsageLastGoodStore(file)
+  await before.loaded
+  before.record({
+    ...emptyReadings,
+    antigravity: {
+      provider: 'antigravity',
+      session: window(22, 300, now + 2 * HOUR),
+      weekly: null,
+      updatedAt: now - 10 * 60_000,
+      error: null,
+      status: 'ok'
+    }
+  })
+  await before.whenSaved()
+
+  const service = new RateLimitService()
+  service.discardAntigravityUsage()
+  await service.setUsageLastGoodStore(new UsageLastGoodStore(file))
+  expect((await service.getState()).antigravity).toBeNull()
+})

@@ -71,6 +71,40 @@ export function restorableLastGood(
   return hasUsageWindows(current) ? current : null
 }
 
+/** Keeps a saved window when the in-memory reading is still empty. An error that landed
+ *  before the file loaded keeps its error and gains the saved windows, so the save is not deleted. */
+export function seedLastGoodReading(
+  current: ProviderRateLimits | null,
+  saved: ProviderRateLimits | undefined
+): ProviderRateLimits | null {
+  if (saved === undefined || current === null) {
+    return saved ?? current
+  }
+  if (hasUsageWindows(current) || current.status !== 'error') {
+    return current
+  }
+  return {
+    ...saved,
+    error: current.error,
+    status: 'error',
+    usageMetadata: { ...saved.usageMetadata, ...current.usageMetadata }
+  }
+}
+
+export function seedLastGoodState(
+  state: InternalRateLimitState,
+  restored: UsageLastGoodSnapshot,
+  blocked: ReadonlySet<keyof InternalRateLimitState>
+): InternalRateLimitState {
+  const seeded = { ...state }
+  for (const key of USAGE_PROVIDER_KEYS) {
+    if (!blocked.has(key)) {
+      seeded[key] = seedLastGoodReading(seeded[key], restored[key])
+    }
+  }
+  return seeded
+}
+
 export function parseUsageLastGood(raw: unknown, now: number): UsageLastGoodSnapshot {
   const snapshot: UsageLastGoodSnapshot = {}
   const saved = z.record(z.string(), z.unknown()).safeParse(raw)
