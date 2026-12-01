@@ -1,6 +1,5 @@
 import { Writable } from 'node:stream'
 import { RELAY_WRITE_CHUNK_CHARS } from '../daemon/protocol/daemon-provider-relay-protocol'
-import type { RelayedProviderOutput } from './relayed-provider-output'
 
 export type RelayState = 'attaching' | 'attached' | 'reattaching' | 'detached' | 'exited'
 
@@ -105,16 +104,4 @@ export class RelayedProviderInput extends Writable {
       }
     })
   }
-}
-
-/** After an agent's exit: the final output is acked so the daemon can drop the ended relay, and
- *  then nothing more is read. */
-export function letGoOfExitedRelay(
-  output: Pick<RelayedProviderOutput, 'settle' | 'stop'>,
-  unbind: () => void
-): Promise<void> {
-  return output.settle().finally(() => {
-    output.stop()
-    unbind()
-  })
 }

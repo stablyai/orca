@@ -44,6 +44,70 @@ function rig(passWhileHeld?: (line: string) => boolean) {
 const settle = () => new Promise((resolve) => setImmediate(resolve))
 
 describe('relayed provider output', () => {
+  it('keeps one journal barrier across attachment changes and settles canceled callers', async () => {
+    const started = Promise.withResolvers<void>()
+    const journal = Promise.withResolvers<boolean>()
+    const durable = vi
+      .fn(async () => true)
+      .mockImplementationOnce(() => {
+        started.resolve()
+        return journal.promise
+      })
+    const acks: number[] = []
+    const output = new RelayedProviderOutput({
+      stdout: new Readable({ read() {} }),
+      durable,
+      ack: async (seq) => acks.push(seq)
+    })
+    output.line('relayData', 1, 'first attachment')
+    const canceled = [output.settle(true, 1)]
+    await started.promise
+    for (let seq = 2; seq <= 24; seq++) {
+      output.restartAt(0)
+      output.line('relayData', seq, 'replayed')
+      canceled.push(output.settle(true, seq))
+      await settle()
+      await settle()
+    }
+    output.restartAt(0)
+    expect(durable).toHaveBeenCalledTimes(1)
+    expect(acks).toEqual([])
+    await Promise.all(canceled)
+
+    output.line('relayData', 25, 'latest attachment')
+    const current = output.settle(true, 25)
+    journal.resolve(true)
+    await current
+    expect(durable).toHaveBeenCalledTimes(2)
+    expect(acks).toEqual([25])
+  })
+
+  it('leaves an open item whole after the first ask starts its kept span', async () => {
+    const acks: [number, number | undefined][] = []
+    const output = new RelayedProviderOutput({
+      stdout: new Readable({ read() {} }),
+      ackFloor: { observe: () => {}, floor: () => 1 },
+      ack: async (seq, keepFrom) => {
+        acks.push([seq, keepFrom])
+        return { ackedThrough: keepFrom === undefined ? seq : keepFrom - 1 }
+      }
+    })
+    output.line('relayData', 1, 'item start')
+    await output.settle(true, 1)
+    output.line('relayData', 2, 'item update')
+    await output.settle()
+    expect(acks).toEqual([
+      [1, 1],
+      [2, 1]
+    ])
+    await output.settle(true, 2)
+    expect(acks).toEqual([
+      [1, 1],
+      [2, 1],
+      [2, undefined]
+    ])
+  })
+
   it.each(['release', 'drain'])(
     'uses the saved forced ack to release kept output on %s after six asks',
     async (wake) => {

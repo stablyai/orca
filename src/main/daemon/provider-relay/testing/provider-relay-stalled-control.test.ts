@@ -71,6 +71,81 @@ function daemonFixture() {
   return { dir, server, client, addRelay, control }
 }
 
+it.skipIf(process.platform === 'win32')('lets go of a held initial attach on disconnect', () =>
+  withDaemon(async ({ client, addRelay, control }) => {
+    addRelay('held')
+    const channel = new ProviderRelayChannel(client)
+    const child = new RelayedProviderChild({
+      channel,
+      relayId: 'held',
+      pid: 42,
+      policy: () => ({ idleStopMs: null, markers: [] }),
+      passWhileHeld: () => false
+    })
+    const socket = control()
+    socket.pause()
+    const start = child.start(0)
+    expect(channel.bound).toBe(true)
+    socket.destroy()
+    await expect(start).rejects.toThrow()
+    expect(channel.bound).toBe(false)
+  })
+)
+
+it.skipIf(process.platform === 'win32')(
+  'reports a failed reattach when the socket drops again',
+  () =>
+    withDaemon(async ({ client, addRelay, control }) => {
+      addRelay('twice')
+      const channel = new ProviderRelayChannel(client)
+      const child = new RelayedProviderChild({
+        channel,
+        relayId: 'twice',
+        pid: 42,
+        policy: () => ({ idleStopMs: null, markers: [] })
+      })
+      await child.start(0)
+      const attaching = Promise.withResolvers<void>()
+      const request = client.request.bind(client)
+      vi.spyOn(client, 'request').mockImplementation((...args) => {
+        if (args[0] === 'relayAttach') {
+          control().pause()
+          attaching.resolve()
+        }
+        return request(...args)
+      })
+      control().destroy()
+      await attaching.promise
+      control().destroy()
+      await vi.waitFor(() => expect(child.outcomeLost).toBe(true))
+      await vi.waitFor(() => expect(channel.bound).toBe(false))
+    })
+)
+
+it.skipIf(process.platform === 'win32')(
+  'acks already consumed output after a quiet reconnect',
+  () =>
+    withDaemon(async ({ client, addRelay, control }) => {
+      const { relay, stdout } = addRelay('quiet')
+      const channel = new ProviderRelayChannel(client)
+      const child = new RelayedProviderChild({
+        channel,
+        relayId: 'quiet',
+        pid: 42,
+        policy: () => ({ idleStopMs: null, markers: [] })
+      })
+      await child.start(0)
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const delivered = new Promise((resolve) => child.stdout.once('data', resolve))
+      stdout.write('consumed before reconnect\n')
+      await delivered
+      control().destroy()
+      await vi.waitFor(() => expect(child['state']).toBe('attached'))
+      await vi.waitFor(() => expect(relay.info().ackedSeq).toBe(1), { timeout: 2_000 })
+      expect(vi.getTimerCount()).toBe(0)
+    })
+)
+
 it.skipIf(process.platform === 'win32').each([
   { type: 'relayAck', seq: 16 },
   { type: 'relayAcks', seq: 16 },
@@ -184,7 +259,7 @@ it
         control().destroy()
         await reconnected.promise
         stopListening()
-        await vi.waitFor(() => expect(relay.attachedClientId).toBe(client.clientId))
+        await vi.waitFor(() => expect(relay.info().ackedSeq).toBe(1), { timeout: 2_000 })
       }
       await vi.advanceTimersByTimeAsync(3_000)
       await stalledAck
@@ -192,8 +267,9 @@ it
       const calls = requests.mock.calls.filter(
         ([type]) => type === 'relayAck' || type === 'relayAcks'
       )
+      const finalPrimaryAck = end === 'detach' || end === 'socket close'
       expect(calls.map(([, payload]) => payload)).toEqual(
-        end === 'detach' ? [{ relayId: 'primary', seq: 1 }] : []
+        finalPrimaryAck ? [{ relayId: 'primary', seq: 1 }] : []
       )
       if (end === 'disconnect') {
         expect(client.isConnected()).toBe(false)
@@ -203,7 +279,7 @@ it
       sibling.stdout.write('still running\n')
       await siblingData
       const siblingAck = siblingChild.settle()
-      await vi.waitFor(() => expect(channel.ack).toHaveBeenCalledTimes(end === 'detach' ? 3 : 2))
+      await vi.waitFor(() => expect(channel.ack).toHaveBeenCalledTimes(finalPrimaryAck ? 3 : 2))
       await vi.advanceTimersByTimeAsync(25)
       await siblingAck
       expect(sibling.relay.info().ackedSeq).toBe(1)

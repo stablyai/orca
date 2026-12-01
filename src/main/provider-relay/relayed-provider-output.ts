@@ -208,7 +208,6 @@ export class RelayedProviderOutput {
   pauseAcks(): void {
     this.ackEpoch.abort()
     this.clearAckTimer()
-    this.acks.reset()
   }
 
   /** Retires earlier acks before the hand-off's final flush of the same attachment. */
@@ -268,7 +267,7 @@ export class RelayedProviderOutput {
     }
   }
 
-  private scheduleAck(): void {
+  scheduleAck(): void {
     const { signal } = this.ackEpoch
     if (
       this.cancelAck ||
@@ -297,19 +296,19 @@ export class RelayedProviderOutput {
     if (signal.aborted) {
       return
     }
-    const { ackFloor } = this.options
-    // A held replay can be received before its chat is ready; the daemon spools it.
-    const hold = this.cursor.forced && !ackFloor?.keepsHeldReplay
-    const heldFrom = hold ? (this.held?.firstAfter(this.cursor.releasedThrough) ?? null) : null
-    const target = Math.max(
-      this.consumption.upTo(this.pushedSeq),
-      heldFrom === null ? 0 : this.deliveredSeq
-    )
-    const ack = this.cursor.plan(target, heldFrom, save, ackFloor)
-    if (!ack) {
-      return
-    }
     try {
+      const { ackFloor } = this.options
+      // A held replay can be received before its chat is ready; the daemon spools it.
+      const hold = this.cursor.forced && !ackFloor?.keepsHeldReplay
+      const heldFrom = hold ? (this.held?.firstAfter(this.cursor.releasedThrough) ?? null) : null
+      const target = Math.max(
+        this.consumption.upTo(this.pushedSeq),
+        heldFrom === null ? 0 : this.deliveredSeq
+      )
+      const ack = this.cursor.plan(target, heldFrom, save, ackFloor)
+      if (!ack) {
+        return
+      }
       // Wait one turn so records just parsed reach the journal before its barrier is taken.
       await waitForImmediate(undefined, { signal })
       if (signal.aborted) {
@@ -340,7 +339,7 @@ export class RelayedProviderOutput {
       if (signal.aborted) {
         return
       }
-      this.cursor.applied(ack, reply, ackFloor)
+      this.cursor.applied(ack, reply, durable, ackFloor)
       if (this.cursor.pendingCut) {
         this.scheduleAck()
       }

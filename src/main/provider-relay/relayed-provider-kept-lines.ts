@@ -1,3 +1,5 @@
+import type { ProviderRelayAttachResult } from '../daemon/protocol/daemon-provider-relay-protocol'
+
 /** Lines the daemon kept for an attach (session state long since acked), by the seq they were
  *  spooled at. Only an attach whose output is held for its consumer reads them; once read, a later
  *  attach's (after a dropped stream) are not held again. */
@@ -67,4 +69,3 @@ let handOffDeadline: number | null = null
 
 export const relayHandOffWaitMs = (): number =>
   Math.max(0, (handOffDeadline ??= Date.now() + HAND_OFF_READER_WAIT_MS) - Date.now())
-import type { ProviderRelayAttachResult } from '../daemon/protocol/daemon-provider-relay-protocol'

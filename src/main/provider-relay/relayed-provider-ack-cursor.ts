@@ -61,11 +61,11 @@ export class RelayedProviderAckCursor {
   }
 
   restart(fromSeq: number | undefined, pushedSeq: number): void {
-    this.askedThrough = null
     if (fromSeq === undefined) {
       // A held ack could have covered lines the new attachment has to replay.
       this.ackedSeq = Math.min(this.ackedSeq, pushedSeq)
     } else {
+      this.askedThrough = null
       this.ackedSeq = this.savedSeq = this.releasedThrough = fromSeq
       this.keptFrom = null
       this.pendingCut = false
@@ -129,15 +129,21 @@ export class RelayedProviderAckCursor {
     return Object.keys(flags).length === 0 ? undefined : flags
   }
 
-  applied(ack: Ack, reply: unknown, ackFloor?: ProviderRelayAckFloor): void {
-    const { target, keepFrom, force } = ack
+  applied(ack: Ack, reply: unknown, durable: boolean, ackFloor?: ProviderRelayAckFloor): void {
+    const { target, keepFrom, force, held } = ack
+    // The first ask can open a span when no previously kept lines were owed.
+    const openedSpan = force && durable && !held && this.keptFrom === null && keepFrom !== null
     this.ackedSeq = Math.max(this.ackedSeq, target)
     this.pendingCut = false
     this.keptFrom = keepFrom
     const ackedThrough = jsonProperty(reply, 'ackedThrough')
     const fullyReleased =
       keepFrom === null && (typeof ackedThrough !== 'number' || ackedThrough >= target)
-    if (fullyReleased && this.askedThrough !== null && target >= this.askedThrough) {
+    if (
+      (fullyReleased || openedSpan) &&
+      this.askedThrough !== null &&
+      target >= this.askedThrough
+    ) {
       this.askedThrough = null
     }
     if (force && fullyReleased) {

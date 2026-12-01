@@ -8,7 +8,8 @@ import type {
   ProviderRelayExit
 } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { ProviderRelayChannel } from './provider-relay-channel'
-import { letGoOfExitedRelay, RelayedProviderInput, type RelayState } from './relayed-provider-input'
+import { RelayedProviderInput, type RelayState } from './relayed-provider-input'
+import { finishRelayedProviderExit } from './relayed-provider-exit'
 import { RelayedProviderOutput, type ProviderRelayAckFloor } from './relayed-provider-output'
 import type { ProviderRelayRecordTaking } from './relayed-provider-consumption'
 import {
@@ -19,8 +20,6 @@ import {
 
 /** How long an attach waits for its preamble's stream events after the reply. */
 const PREAMBLE_WAIT_MS = 10_000
-/** A reader paused this long past an exit (a stuck journal drain) no longer holds the exit back. */
-const EXIT_AFTER_OUTPUT_WAIT_MS = 10_000
 
 export type RelayedProviderChildOptions = {
   channel: ProviderRelayChannel
@@ -83,11 +82,9 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   private handingOff = false
   private closing = false
   private transportEpoch = 0
-  private readonly options: RelayedProviderChildOptions
 
-  constructor(options: RelayedProviderChildOptions) {
+  constructor(private readonly options: RelayedProviderChildOptions) {
     super()
-    this.options = options
     this.pid = options.pid
     this.output = new RelayedProviderOutput({
       stdout: this.stdout,
@@ -187,13 +184,15 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     } catch (error) {
       const failure = error instanceof Error ? error : new Error(String(error))
       this.readiness.reject(failure)
-      if (this.output.holding && epoch === this.transportEpoch && !this.handedOff) {
+      if (this.output.holding && !this.handedOff) {
         // A reattach that never opened lets go of the relay: its output stays the daemon's, unacked.
-        this.output.stop()
+        const current = epoch === this.transportEpoch
         this.unbindRelay()
         // One the daemon finished after this app gave up is handed back under its policy (sent
         // before any later attach on this connection, so it never detaches that one).
-        void this.options.channel.detach(this.relayId, this.options.policy()).catch(() => {})
+        if (current) {
+          void this.options.channel.detach(this.relayId, this.options.policy()).catch(() => {})
+        }
       }
       this.end({ code: null, signal: null }, true)
       throw failure
@@ -222,15 +221,14 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     return true
   }
 
-  close(grace?: 'brief'): Promise<void> {
+  async close(grace?: 'brief'): Promise<void> {
     this.releaseOutput()
     if (this.state === 'exited' || this.handedOff) {
-      return Promise.resolve()
+      return
     }
     this.closing = true
     this.output.pauseAcks()
-    const done = (): void => {}
-    return this.options.channel.close(this.relayId, grace).then(done, done)
+    await this.options.channel.close(this.relayId, grace).catch(() => {})
   }
 
   /** Everything handed on is durable and acked, so a later attach replays nothing twice. */
@@ -263,50 +261,56 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
       return
     }
     this.handingOff = true
+    const epoch = this.transportEpoch
     // Nothing more is read first: a line read during the last ack would be saved but not acked.
     this.output.beginHandOff()
     await this.settle(true, waitMs)
+    const current = epoch === this.transportEpoch
     this.state = 'detached'
-    this.output.stop()
     this.unbindRelay()
     this.emit(RELAYED_CHILD_HANDED_OFF)
-    await this.options.channel.detach(
-      this.relayId,
-      typeof policy === 'function' ? policy() : policy
-    )
+    if (current) {
+      await this.options.channel.detach(
+        this.relayId,
+        typeof policy === 'function' ? policy() : policy
+      )
+    }
   }
 
   /** The daemon detached us when the stream dropped; the same daemon resumes from our cursor. */
   private async reattach(): Promise<void> {
+    if (this.state === 'reattaching' && !this.handingOff) {
+      return this.end({ code: null, signal: null }, true)
+    }
     if (this.state !== 'attached' || this.handingOff) {
       return
     }
     if (this.options.quitting?.()) {
       this.state = 'detached'
-      this.output.stop()
       this.unbindRelay()
       this.emit(RELAYED_CHILD_HANDED_OFF)
       return
     }
     this.state = 'reattaching'
     const epoch = this.transportEpoch
-    const current = () => this.transportEpoch === epoch && !this.handedOff
+    const current = () =>
+      this.transportEpoch === epoch && this.state === 'reattaching' && !this.handingOff
+    const resume = () => this.output.restartAt(undefined, this.closing)
     const done = Promise.withResolvers<void>()
     this.reattached = done.promise
     try {
       const attached = await this.options.channel.reattach(
         this.relayId,
-        this.resumeOutput,
+        resume,
         this.options.policy,
         current
       )
-      if (!attached) {
+      if (!attached || !current()) {
         return
       }
       this.output.deliveredPending.forgetSettled(attached.fromSeq, attached.result.pending)
-      if (this.state === 'reattaching') {
-        this.state = 'attached'
-      }
+      this.output.scheduleAck()
+      this.state = 'attached'
     } catch {
       // The host that owned the agent is gone, and the agent with it (its owner pipe closed).
       if (current()) {
@@ -317,9 +321,8 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     }
   }
 
-  private readonly resumeOutput = (): number => this.output.restartAt(undefined, this.closing)
-
   private readonly unbindRelay = (): void => {
+    this.output.stop()
     this.unbind?.()
     this.unbind = null
   }
@@ -346,15 +349,8 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.stderr.push(null)
     this.stdout.push(null)
     this.stdin.destroy()
-    // The chat hears of the exit only after its reader took the last output (a paused reader
-    // would otherwise end the turn before its last lines), and then a turn later still.
-    const taken = this.output.allTaken(EXIT_AFTER_OUTPUT_WAIT_MS)
-    void taken.then(() => letGoOfExitedRelay(this.output, this.unbindRelay))
-    void taken.then(() =>
-      setImmediate(() => {
-        notifyProviderChild(this, 'exit', exit.code, this.signalCode)
-        setImmediate(() => notifyProviderChild(this, 'close', exit.code, this.signalCode))
-      })
+    finishRelayedProviderExit(this.output, this.unbindRelay, (event) =>
+      notifyProviderChild(this, event, exit.code, this.signalCode)
     )
   }
 }
