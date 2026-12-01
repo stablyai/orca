@@ -4170,7 +4170,15 @@
         "dismiss": "Dismiss",
         "notSent": "Couldn't send that to the bot. Try again.",
         "notNow": "Not now",
-        "heading": "New bot"
+        "heading": "New bot",
+        "runsOn": "Runs on {{agent}}",
+        "runsOnLike": "Runs on {{agent}}, like {{bot}}",
+        "asksFor": "Asks for {{agent}}",
+        "agentUnavailable": "Asks for {{agent}} · {{reason}}. Edit to pick an agent.",
+        "notOnComputer": "Not on {{computer}}",
+        "checkFailed": "Couldn’t check {{computer}}",
+        "agentOff": "Off in Agent settings on {{computer}}",
+        "cantRunOn": "Can’t run on {{computer}}"
       },
       "toolAdded": {
         "added": "Added",
@@ -5882,7 +5890,9 @@
       "botsOffOn": "Bots are off on {{host}}",
       "updateDesktopFirst": "Update Orca on {{host}} first",
       "checking": "Checking…",
-      "longerPurposeNeedsNewerOrca": "What it’s for is over 200 characters. Shorten it, or update for longer ones."
+      "longerPurposeNeedsNewerOrca": "What it’s for is over 200 characters. Shorten it, or update for longer ones.",
+      "agentAsked": "{{bot}} asked for {{agent}}.",
+      "agentAskedUnavailableOn": "{{bot}} asked for {{agent}}, which {{computer}} can’t run."
     },
     "connectorOffer": {
       "connected": "Connected",
@@ -6571,7 +6581,11 @@
           "linked": "{{chat}} linked {{link}} to {{items}}"
         },
         "anotherChat": "Another chat",
-        "anotherAgent": "Another agent"
+        "anotherAgent": "Another agent",
+        "forBotLead": "For",
+        "forBot": "For {{name}}",
+        "itemUpdate": "Item update",
+        "itemUpdateForBot": "Item update, for {{name}}"
       },
       "status": {
         "planned": "Planned",
@@ -8823,7 +8837,8 @@
     "cantReach": "Can’t reach {{host}}",
     "credentials": "Credentials",
     "unreadableCommand": "Saved environment values can’t be opened. Re-enter them below.",
-    "reenterHeader": "Re-enter header",
+    "reenterHeader": "Re-enter headers",
+    "reenterHeadersNote": "Saving replaces all saved headers for this server. Enter every header it requires before saving.",
     "reenterEnv": "Re-enter environment value",
     "turnAllOff": "Turn all off",
     "connecting": "Connecting to {{host}}…",
@@ -8843,7 +8858,7 @@
     "restarted_other": "Restarted {{count}} sessions",
     "workspacesCount_one": "{{count}} workspace",
     "workspacesCount_other": "{{count}} workspaces",
-    "unreadableHttp": "Saved sign-in or key can’t be opened. Sign in again, or re-enter its header below."
+    "unreadableHttp": "Saved sign-in or key can’t be opened. Sign in again, or re-enter its headers below."
   },
   "hostFolders": {
     "chooseFolderTitle": "Choose a folder",

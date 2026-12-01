@@ -6912,7 +6912,11 @@
           "linked": "{{chat}} 将 {{link}} 关联到 {{items}}"
         },
         "anotherChat": "另一个聊天",
-        "anotherAgent": "另一个智能体"
+        "anotherAgent": "另一个智能体",
+        "forBotLead": "致",
+        "forBot": "致 {{name}}",
+        "itemUpdate": "事项更新",
+        "itemUpdateForBot": "事项更新，致 {{name}}"
       },
       "status": {
         "planned": "已计划",

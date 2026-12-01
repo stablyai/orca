@@ -36,6 +36,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { useBotAgentSetup } from './use-bot-agent-setup'
+import { botAgentChoices } from '../../../../shared/bots/bot-agent-choices'
 import { proposalCreateParams, type BotProposal } from '../../../../shared/bots/bot-proposal'
 import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { useBotHostHas } from '@/lib/bot-host-status'
@@ -75,6 +76,7 @@ export function NewBotDialog({
   initialName,
   initialPurpose,
   initialAgent,
+  agentAskedBy,
   takingOver,
   proposal,
   fromOffer,
@@ -95,6 +97,9 @@ export function NewBotDialog({
   initialPurpose?: string
   /** The agent picked at first, when this computer has it. */
   initialAgent?: BotAgent
+  /** The bot whose card asked for `initialAgent`: a hint under Agent says so, and says when this
+   *  computer can't run it, until the owner picks one. */
+  agentAskedBy?: string
   /** Made in Hand to bot: `onCreated` sends its first turn, once the workspace moved, even when its
    *  page could not open. */
   takingOver?: true
@@ -137,7 +142,8 @@ export function NewBotDialog({
   const name = typedName ?? (fromShare ? freeBotName(fromShare.review.bot.name, hostBots) : '')
   const menu = useNewBotAgentMenu(hostId, open)
   // A bot from someone else's link starts on Ask, whatever the owner's chats do.
-  const agentSetup = useBotAgentSetup(menu, hostId, initialAgent, fromShare && 'ask')
+  const runnable = agentAskedBy ? botAgentChoices(menu.model, undefined, true) : undefined
+  const agentSetup = useBotAgentSetup(menu, hostId, initialAgent, fromShare && 'ask', runnable)
   const [creating, setCreating] = useState(false)
   const createInFlight = useRef(false)
   const [submitted, setSubmitted] = useState(false)
@@ -377,6 +383,11 @@ export function NewBotDialog({
               chatDefault={agentSetup.chatDefault}
               onAddHost={hosts ? undefined : setAddHostMode}
               showSubmitFeedback={submitted}
+              agentAsked={
+                agentAskedBy && initialAgent && agentSetup.initial
+                  ? { by: agentAskedBy, agent: initialAgent, on: agentSetup.initial }
+                  : undefined
+              }
             />
             {template ? <NewBotTakesOver worktrees={proposal?.worktrees} /> : null}
             {template ? (

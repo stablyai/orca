@@ -139,8 +139,10 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     if (this.sessions.get(sessionId)?.connection === acquisition.connection) {
       event()
     } else if (acquisition.isOverflowed) {
-      // Overflow fails acquisition; close the child so callers can retry.
-      void acquisition.connection?.close()
+      // Overflow fails acquisition; close the child so callers can retry. A kept run rebuilt from
+      // Codex goes on as it was instead, for the next open: closing it would stop its work.
+      const relay = acquisition.connection?.relay
+      void (relay?.rebuilt === true && relay.keep ? relay.keep() : acquisition.connection?.close())
     }
   }
 
