@@ -2,6 +2,7 @@ mod cli;
 mod emulator;
 mod endpoint;
 mod framing;
+mod process_inspect;
 mod protocol;
 mod server;
 mod session;
@@ -23,6 +24,8 @@ fn main() -> ExitCode {
         }
     };
 
+    // Claim endpoint ownership BEFORE writing token/PID files so a competing daemon
+    // exiting with code 20 can never clobber a live daemon's auth token.
     let listener = match DaemonListener::bind(&args.socket_path) {
         Ok(l) => l,
         Err(EndpointError::Occupied) => {
