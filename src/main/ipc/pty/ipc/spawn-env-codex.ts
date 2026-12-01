@@ -1,6 +1,7 @@
 import { isNativeWindowsLocalPtySpawn } from '../../../runtime/terminal/output/terminal-model-query-authority'
 import { resolvePtySpawnHostEnv } from '../host-env/spawn-host-env'
 import type { PtyIpcSpawnState } from './spawn-state'
+import { isPassiveCodexRestore } from './spawn-preflight'
 
 export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promise<void> {
   const args = ctx.args
@@ -26,11 +27,7 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     mintedSessionId: ctx.ownsNewIncarnation,
     resumeOnSelectedAccount: Boolean(args.replacesPtyId),
     emptySessionIdSkipsHostEnv: false,
-    wslPassiveRestore:
-      args.wslPassiveRestore === true ||
-      (args.launchAgent === 'codex' &&
-        args.resumeOrigin === 'saved' &&
-        (args.wslHistoryPassiveRestore === true || args.spawnIntent === 'automatic-restore')),
+    wslPassiveRestore: args.wslPassiveRestore === true || isPassiveCodexRestore(args),
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     provider: ctx.provider,
     deps: ctx.deps,

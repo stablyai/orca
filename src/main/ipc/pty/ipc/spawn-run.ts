@@ -7,7 +7,7 @@ import { keepAbsentBindingForSwap } from './spawn-absent-binding-swap'
 import { planPaneAgentLaunch } from './spawn-agent-launch'
 import { applyAgentLaunchPluginHook } from '../spawn/spawn-agent-launch-plugin-hook'
 import { endPaneAgentLaunch } from './spawn-agent-launch-end'
-import { preparePtyIpcSpawnPreflight } from './spawn-preflight'
+import { isPassiveCodexRestore, preparePtyIpcSpawnPreflight } from './spawn-preflight'
 import { assemblePtyIpcSpawnEnv } from './spawn-env'
 import { preparePtyIpcQoderCommand } from './spawn-qoder-command'
 import { buildPtyIpcSpawnOptions } from './spawn-options'
@@ -24,8 +24,14 @@ import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
 export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpcArgs) {
   const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
   const ctx = createPtyIpcSpawnState(deps, args)
+  const deferPushTarget =
+    process.platform === 'win32' &&
+    isPassiveCodexRestore(args) &&
+    deps.getSettings?.()?.codexShareHistoryAcrossAccounts === false
   const admit = () => {
-    triggerPtySpawnPushTargetMaterialization(deps, args)
+    if (!deferPushTarget) {
+      triggerPtySpawnPushTargetMaterialization(deps, args)
+    }
     return checkPtyIpcLaunchPane(ctx)
   }
   const admission = args.replacesPtyId === undefined ? admit() : undefined
@@ -51,6 +57,9 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
         ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
       }
       await preparePtyIpcSpawnPreflight(ctx)
+      if (deferPushTarget) {
+        triggerPtySpawnPushTargetMaterialization(deps, ctx.args)
+      }
       await assemblePtyIpcSpawnEnv(ctx)
       await preparePtyIpcQoderCommand(ctx)
       await buildPtyIpcSpawnOptions(ctx)

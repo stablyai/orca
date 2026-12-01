@@ -64,7 +64,17 @@ export function createWslPrivateHistoryEvidence(
 }
 
 export function assertPrivateWslCodexHistoryForRestore(
-  settings: GlobalSettings | undefined,
+  settings:
+    | Partial<
+        Pick<
+          GlobalSettings,
+          | 'activeCodexManagedAccountId'
+          | 'activeCodexManagedAccountIdsByRuntime'
+          | 'codexManagedAccounts'
+          | 'codexShareHistoryAcrossAccounts'
+        >
+      >
+    | undefined,
   target: CodexAccountSelectionTarget,
   evidence = createWslPrivateHistoryEvidence()
 ): Promise<void> | undefined {
@@ -75,7 +85,7 @@ export function assertPrivateWslCodexHistoryForRestore(
   const selected = distro
     ? [getSelectedCodexAccountIdForTarget(settings, target)]
     : Object.values(normalizeCodexRuntimeSelection(settings).wsl)
-  const homes = settings.codexManagedAccounts.flatMap((account) => {
+  const homes = (settings.codexManagedAccounts ?? []).flatMap((account) => {
     const home = selected.includes(account.id) ? getWslManagedHomeIdentity(account) : null
     return home && (!distro || home.distro.toLowerCase() === distro) ? [home] : []
   })

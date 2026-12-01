@@ -35,7 +35,7 @@ import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-statu
 import { noteRuntimeEnvironmentConnectRequested } from '../pairing/runtime-environment-pairing-refusal-registry'
 import { publicRuntimeEnvironmentWithHostKey } from '../catalog/runtime-environment-host-key'
 import { withWslOrcadAccountEnv } from '../../../wsl/orcad/wsl-orcad-account-env'
-import { assertPrivateWslCodexHistoryForRestore } from '../../../codex/history/shared-store/wsl-private-codex-history'
+import { resolvePairedCodexRestore, type PairedCodexRestorePane } from './wsl-paired-codex-restore'
 import { clearSshCredentialDeclinedForEnvironment } from '../../../ssh/authentication/ssh-credential-decline'
 import {
   disconnectManagedHostOfEnvironmentForUser,
@@ -67,19 +67,14 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
     getRuntimeEnvironmentStatusSnapshots()
   )
   ipcMain.handle(
-    'runtimeEnvironments:assertPrivateCodexHistoryForRestore',
-    async (_event, selector: string) => {
+    'runtimeEnvironments:resolvePairedCodexRestore',
+    async (_event, pane: PairedCodexRestorePane & { selector: string }) => {
       const settings = store.getSettings()
       if (process.platform !== 'win32' || settings.codexShareHistoryAcrossAccounts !== false) {
-        return
+        return null
       }
-      const { orcadDeployment } = await resolveEnvironment(getUserDataPath(), selector)
-      if (orcadDeployment?.kind === 'wsl') {
-        await assertPrivateWslCodexHistoryForRestore(settings, {
-          runtime: 'wsl',
-          wslDistro: orcadDeployment.distro
-        })
-      }
+      const environment = await resolveEnvironment(getUserDataPath(), pane.selector)
+      return resolvePairedCodexRestore(environment, settings, pane)
     }
   )
   ipcMain.handle('runtimeEnvironments:list', async () => {

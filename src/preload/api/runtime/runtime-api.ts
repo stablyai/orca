@@ -31,6 +31,7 @@ import type {
 } from '../../../shared/browser/client-hosting/browser-client-host-placement'
 import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
 import type { WslOrcadAccountNotAppliedEvent } from '../../../shared/remote-runtime/wsl-hosts/wsl-orcad-account-notice'
+import type { RuntimeTerminalResolvePane } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 export type RuntimeEnvironmentSubscriptionHandle = {
   unsubscribe: () => void
@@ -106,7 +107,13 @@ export type RuntimeApi = {
   }
   runtimeEnvironments: {
     desktopCreatedChatIds?: () => Promise<string[]>
-    assertPrivateCodexHistoryForRestore?: (selector: string) => Promise<void>
+    resolvePairedCodexRestore?: (pane: {
+      selector: string
+      worktreeId: string
+      tabId?: string
+      leafId?: string
+      expectedPairingRevision?: number
+    }) => Promise<RuntimeTerminalResolvePane | null>
     getStatusSnapshots: () => Promise<RuntimeHostStatusSnapshot[]>
     onStatusChanged: (callback: (snapshot: RuntimeHostStatusSnapshot) => void) => () => void
     // Absent in the web client, whose catalog lives in the browser rather than a CLI-editable file.

@@ -3640,6 +3640,22 @@ export function createRemoteRuntimePtyTransport(
 
     let releasePrewarmedStream: (() => void) | null = null
     try {
+      if (options.wslHistoryPassiveRestore) {
+        const live = await window.api.runtimeEnvironments.resolvePairedCodexRestore?.({
+          selector: createEnvironmentId,
+          worktreeId,
+          tabId,
+          leafId,
+          expectedPairingRevision: currentPaneRevision()
+        })
+        if (destroyed || lifecycleEpoch !== connectLifecycleEpoch) {
+          return
+        }
+        if (live) {
+          return await adoptResolvedHostPane(live, options)
+        }
+      }
+
       if (isWebTerminalSurfaceTabId(tabId ?? '')) {
         // Commit tab/layout reattach ownership before publishing replacement as a fresh spawn.
         return await attachHostSessionMirror(
@@ -3648,15 +3664,6 @@ export function createRemoteRuntimePtyTransport(
           undefined,
           connectLifecycleEpoch
         )
-      }
-
-      if (options.wslHistoryPassiveRestore && !options.sessionId) {
-        await window.api.runtimeEnvironments.assertPrivateCodexHistoryForRestore?.(
-          createEnvironmentId
-        )
-        if (destroyed || lifecycleEpoch !== connectLifecycleEpoch) {
-          return
-        }
       }
 
       // Why: every path below subscribes after its host RPCs; opening the stream alongside saves a round trip.

@@ -20,6 +20,7 @@ import { wslUncDirectoryExistsAsync } from '../../../wsl/filesystem/unc-path-acc
 import { getCodexSelectionTargetForPty } from './codex-home'
 import { resolveStartupRuntime, type PtySpawnStartupArgs } from './spawn-startup-runtime'
 import { probeLocalStartupCwdDirectory } from './startup-cwd-directory-exists'
+import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-pty-options'
 
 export type PtySpawnStartupTarget = {
   cwd: string | undefined
@@ -39,7 +40,7 @@ export type PtySpawnStartupTarget = {
 export async function resolvePtySpawnStartupTarget(
   args: PtySpawnStartupArgs
 ): Promise<PtySpawnStartupTarget> {
-  const { workspace, terminalRuntimeOptions } = resolveStartupRuntime(args)
+  const { workspace, terminalRuntimeOptions } = resolveStartupRuntime(args, resolveLocalPtyOptions)
   const startupArgs = workspace
     ? {
         ...args,

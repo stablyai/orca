@@ -26,9 +26,8 @@ export function normalizeCodexRuntimeSelection(
 }
 
 export function getSelectedCodexAccountIdForTarget(
-  settings: Pick<
-    GlobalSettings,
-    'activeCodexManagedAccountId' | 'activeCodexManagedAccountIdsByRuntime'
+  settings: Partial<
+    Pick<GlobalSettings, 'activeCodexManagedAccountId' | 'activeCodexManagedAccountIdsByRuntime'>
   >,
   target?: CodexAccountSelectionTarget | null
 ): string | null {

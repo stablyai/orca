@@ -1,5 +1,10 @@
 import { expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import type * as ProcessHost from '@orca/process-host'
+import type * as UncPathAccess from '../../../wsl/filesystem/unc-path-access'
+import {
+  getDefaultSettings,
+  getDefaultWorkspaceSession
+} from '../../../../shared/orca-profiles/constants'
 import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getWslSelectionKey } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
@@ -10,6 +15,25 @@ import { assertPrivateWslCodexHistoryForRestore } from './wsl-private-codex-hist
 import { WslCodexAccountHistoryLaunches } from './wsl-codex-account-history'
 import type { WslHistoryGuestSession } from './wsl-codex-history-guest'
 import type { WslHistoryRequest, WslHistoryResult } from './wsl-codex-history-protocol'
+import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import {
+  partialRuntimeStore,
+  storeFolderWorkspace
+} from '../../../runtime/construction/test-context/runtime-store-partial-fixture'
+import * as FolderPathStatus from '../../../project-groups/folder-workspace-path-status'
+import { OrcaRuntimeRpcServer } from '../../../runtime/rpc/server/runtime-rpc'
+import { STATUS_METHODS } from '../../../runtime/rpc/methods/host-management/status'
+import { TERMINAL_QUERY_METHODS } from '../../../runtime/rpc/methods/terminal/terminal-query-methods'
+import {
+  createEnvironmentFromPairingOffer,
+  getPreferredPairedRuntimeConnection
+} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
+import {
+  closeRemoteRuntimeRequestConnection,
+  sendRemoteRuntimeSharedControlRequest
+} from '../../../ipc/runtime-environments/connections/runtime-environment-request-connections'
+import { resolvePairedCodexRestore } from '../../../ipc/runtime-environments/connectivity/wsl-paired-codex-restore'
 
 const { runProcess, spawnProcess, uncProbe, openWslHistorySession } = vi.hoisted(() => ({
   runProcess: vi.fn(),
@@ -19,12 +43,12 @@ const { runProcess, spawnProcess, uncProbe, openWslHistorySession } = vi.hoisted
 }))
 
 vi.mock('@orca/process-host', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@orca/process-host')>()),
+  ...(await importOriginal<typeof ProcessHost>()),
   runProcess,
   spawnProcess
 }))
 vi.mock('../../../wsl/filesystem/unc-path-access', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../wsl/filesystem/unc-path-access')>()),
+  ...(await importOriginal<typeof UncPathAccess>()),
   wslUncDirectoryExistsAsync: uncProbe
 }))
 vi.mock('./wsl-codex-history-guest', () => ({ openWslHistorySession }))
@@ -221,4 +245,141 @@ it('leaves a sharing-on restored account eligible before it has any private proo
       wslDistro: launch.distro
     })
   ).toBeUndefined()
+})
+
+const pane = {
+  worktreeId: 'folder:wsl-restore',
+  tabId: '11111111-1111-4111-8111-111111111111',
+  leafId: '22222222-2222-4222-8222-222222222222'
+}
+
+it('holds a saved folder workspace pane before the running list and UNC folder check', async () => {
+  const settings = privateWslSettings()
+  const { worktreeId, tabId, leafId } = pane
+  const paneKey = `${tabId}:${leafId}`
+  const workspace = storeFolderWorkspace({
+    id: 'wsl-restore',
+    projectGroupId: 'group',
+    folderPath: toWindowsWslUncPath('/home/orca/project', launch.distro)
+  })
+  const session = getDefaultWorkspaceSession()
+  session.tabsByWorktree[worktreeId] = [
+    {
+      id: tabId,
+      worktreeId,
+      ptyId: 'stale-pty',
+      title: 'Codex',
+      customTitle: null,
+      color: null,
+      sortOrder: 0,
+      createdAt: 1
+    }
+  ]
+  session.terminalLayoutsByTabId[tabId] = {
+    root: { type: 'leaf', leafId },
+    activeLeafId: leafId,
+    expandedLeafId: null,
+    ptyIdsByLeafId: { [leafId]: 'stale-pty' }
+  }
+  session.sleepingAgentSessionsByPaneKey = {
+    [paneKey]: {
+      paneKey,
+      tabId,
+      worktreeId,
+      agent: 'codex',
+      origin: 'quit',
+      providerSession: { key: 'session_id', id: 'saved-codex-session' },
+      prompt: '',
+      state: 'working',
+      capturedAt: 1,
+      updatedAt: 1
+    }
+  }
+  const runtime = new OrcaRuntimeService(
+    partialRuntimeStore({
+      getFolderWorkspaces: () => [workspace],
+      getFolderWorkspace: () => workspace,
+      getSettings: () => settings,
+      getWorkspaceSession: () => session
+    })
+  )
+  const pathProbe = vi.spyOn(FolderPathStatus, 'getResolvedFolderWorkspacePathStatus')
+  const platform = process.platform
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  try {
+    await expect(runtime.ensureRestoredPaneStarted(pane, { automatic: true })).rejects.toThrow(
+      'terminal_spawn_deferred:user_resume_required'
+    )
+    expect(runProcess).not.toHaveBeenCalled()
+    expect(spawnProcess).not.toHaveBeenCalled()
+    expect(pathProbe).not.toHaveBeenCalled()
+    expect(uncProbe).not.toHaveBeenCalled()
+    expect(openWslHistorySession).not.toHaveBeenCalled()
+  } finally {
+    Object.defineProperty(process, 'platform', { value: platform })
+    pathProbe.mockRestore()
+  }
+})
+
+it('holds a paired pane without a ready socket and only adopts a live match proved on that socket', async () => {
+  const settings = privateWslSettings()
+  const runtime = new OrcaRuntimeService()
+  const server = new OrcaRuntimeRpcServer({
+    runtime,
+    userDataPath: getAppEnvironment().getPath('userData'),
+    enableWebSocket: true,
+    wsPort: 0,
+    methods: [...STATUS_METHODS, ...TERMINAL_QUERY_METHODS]
+  })
+  await server.start()
+  const platform = process.platform
+  const environmentId = 'paired-wsl-restore'
+  try {
+    const offer = server.createPairingOffer({ address: '127.0.0.1', scope: 'runtime', name: 'QA' })
+    if (!offer.available) {
+      throw new Error('WebSocket pairing unavailable')
+    }
+    const environment = createEnvironmentFromPairingOffer({
+      id: environmentId,
+      name: 'QA',
+      now: 1,
+      offer: parsePairingCode(offer.pairingUrl)!,
+      runtimeId: runtime.getRuntimeId()
+    })
+    environment.orcadDeployment = {
+      kind: 'wsl',
+      distro: launch.distro,
+      localPort: 1,
+      remotePort: 1
+    }
+    runtime.registerPty('paired-pty', pane.worktreeId, null, {
+      tabId: pane.tabId,
+      leafId: pane.leafId,
+      terminalHandle: 'term_paired_restore'
+    })
+    const connection = getPreferredPairedRuntimeConnection(environment)
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    const restore = () => resolvePairedCodexRestore(environment, settings, pane)
+    await expect(restore()).rejects.toThrow('terminal_spawn_deferred:user_resume_required')
+    expect(server.readClientActivity().openConnections).toBe(0)
+    expect(runProcess).not.toHaveBeenCalled()
+    expect(spawnProcess).not.toHaveBeenCalled()
+    expect(uncProbe).not.toHaveBeenCalled()
+    expect(openWslHistorySession).not.toHaveBeenCalled()
+
+    await sendRemoteRuntimeSharedControlRequest(environment.id, connection, 'status.get', {}, 5_000)
+    await expect(restore()).resolves.toMatchObject({
+      handle: 'term_paired_restore',
+      ptyId: 'paired-pty',
+      connected: true
+    })
+    expect(server.readClientActivity().openConnections).toBe(1)
+    await expect(
+      resolvePairedCodexRestore(environment, settings, { ...pane, worktreeId: 'folder:other' })
+    ).rejects.toThrow('terminal_spawn_deferred:user_resume_required')
+  } finally {
+    Object.defineProperty(process, 'platform', { value: platform })
+    closeRemoteRuntimeRequestConnection(environmentId)
+    await server.stop()
+  }
 })

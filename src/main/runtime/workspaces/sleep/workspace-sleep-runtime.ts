@@ -54,7 +54,7 @@ export type WorkspaceSleepRuntime = {
   resumeSleptWorkspaceAgents: (worktreeId: string) => Promise<void>
   ensureRestoredPaneStarted: (
     pane: RestoredPane,
-    trigger?: { automatic?: boolean }
+    trigger?: { automatic?: boolean; wslUserAct?: true }
   ) => Promise<StartedPty | null>
   /** The window's wake of its own completed-agent hibernation, which main does not hold. */
   wakeWindowHibernatedAgents: (worktreeId: string) => void

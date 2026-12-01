@@ -1,4 +1,7 @@
-import type { LocalWindowsTerminalRuntimeOptions } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
+import {
+  resolveLocalWindowsTerminalRuntimeOptions,
+  type LocalWindowsTerminalRuntimeOptions
+} from '../../../../shared/shell/launch/local-windows-terminal-runtime'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import {
   resolveTerminalStartupCwd,
@@ -11,11 +14,10 @@ import {
   resolvePlainTerminalProjectRuntime,
   type LaunchScopeRuntimeStore
 } from '../../../workspaces/execution-host/local-project-runtime-resolution'
-import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-pty-options'
+import type { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-pty-options'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { assertPrivateWslCodexHistoryForRestore } from '../../../codex/history/shared-store/wsl-private-codex-history'
-import { getCachedWslDistros } from '../../../wsl/discovery/distro-catalog'
 import { readRegistryDefault } from '../../../wsl/discovery/wsl-default-distro'
 import { getCodexSelectionTargetForPty } from './codex-home'
 
@@ -63,7 +65,8 @@ export function resolveStartupRuntime(
     | 'worktreeId'
     | 'shellOverride'
     | 'getSettings'
-  >
+  >,
+  resolveOptions: typeof resolveLocalPtyOptions
 ) {
   const source = args.projectRuntimeSource
   // A live pane and a quoted launch already own their runtime; only a fresh plain start derives it.
@@ -80,7 +83,7 @@ export function resolveStartupRuntime(
       : undefined
   const terminalRuntimeOptions =
     args.plannedPty ??
-    resolveLocalPtyOptions(
+    resolveOptions(
       args.getSettings?.(),
       args.preAdopted
         ? undefined
@@ -122,10 +125,16 @@ export function assertPrivateHistoryForLocalPtyRestore(
   ) {
     return
   }
-  const { workspace, terminalRuntimeOptions } = resolveStartupRuntime({
-    ...args,
-    getSettings: () => settings
-  })
+  const { workspace, terminalRuntimeOptions } = resolveStartupRuntime(
+    { ...args, getSettings: () => settings },
+    (settings, projectRuntime, requestedShellOverride, fallbackHostShell) =>
+      resolveLocalWindowsTerminalRuntimeOptions({
+        settings,
+        projectRuntime,
+        requestedShellOverride,
+        fallbackHostShell
+      })
+  )
   const cwd =
     (workspace
       ? resolveTerminalStartupCwd(workspace.path, args.cwd)
@@ -143,10 +152,6 @@ export function assertPrivateHistoryForLocalPtyRestore(
     context?.distro
   )
   if (target.runtime === 'wsl' && !target.wslDistro) {
-    const cached = getCachedWslDistros()?.[0]
-    if (cached) {
-      return assertPrivateWslCodexHistoryForRestore(settings, { runtime: 'wsl', wslDistro: cached })
-    }
     return readRegistryDefault().then((registered) =>
       assertPrivateWslCodexHistoryForRestore(settings, {
         runtime: 'wsl',

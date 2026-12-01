@@ -2,7 +2,7 @@ import { WslGuestProcessError } from '../../../wsl/execution/wsl-guest-node-help
 import { isWslUserActFor } from '../../../wsl/discovery/wsl-user-act-scope'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { CodexHistoryPassRequests } from './codex-history-pass-queue'
-import { openWslHistorySession, type WslHistoryGuestSession } from './wsl-codex-history-guest'
+import { openWslHistorySession } from './wsl-codex-history-guest'
 import { WSL_HISTORY_BUSY, type WslHistoryStore } from './wsl-codex-history-protocol'
 import {
   createWslPrivateHistoryEvidence,

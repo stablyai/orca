@@ -10,8 +10,21 @@ import { getProvider } from '../provider/registry'
 import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
 import { assertPrivateHistoryForLocalPtyRestore } from '../host-env/spawn-startup-runtime'
 import type { PtyIpcSpawnState } from './spawn-state'
+import type { PtySpawnIpcArgs } from './spawn-types'
+import { attachOnlyViewOf } from '../pane/attach-only-view'
 import { localPtySpawnCwd } from '../host-env/spawn-cwd'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+
+export function isPassiveCodexRestore(args: PtySpawnIpcArgs): boolean {
+  return (
+    !args.connectionId &&
+    args.launchAgent === 'codex' &&
+    args.resumeOrigin === 'saved' &&
+    (args.wslHistoryPassiveRestore === true ||
+      args.wslPassiveRestore === true ||
+      args.spawnIntent === 'automatic-restore')
+  )
+}
 
 export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promise<void> {
   const args = ctx.args
@@ -31,14 +44,7 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
   if (ctx.preSpawnHiddenMarkId !== null) {
     ctx.deps.transitionSpawnHiddenRendererPtyDeliveryState(ctx.preSpawnHiddenMarkId, true)
   }
-  if (
-    !args.connectionId &&
-    args.launchAgent === 'codex' &&
-    args.resumeOrigin === 'saved' &&
-    (args.wslHistoryPassiveRestore === true ||
-      args.wslPassiveRestore === true ||
-      args.spawnIntent === 'automatic-restore')
-  ) {
+  if (isPassiveCodexRestore(args)) {
     const hold = assertPrivateHistoryForLocalPtyRestore(
       {
         worktreeId: args.worktreeId,
@@ -49,9 +55,7 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
         projectRuntimeSource: { kind: 'sent', projectRuntime: args.projectRuntime },
         resolveStartupCwd: (id, cwd) =>
           ctx.deps.resolvePtySpawnStartupCwd(id, cwd, undefined, args.connectionId),
-        preAdopted:
-          args.attachOnlyView === true ||
-          Boolean(args.sessionId && ctx.provider.hasPty?.(args.sessionId))
+        preAdopted: attachOnlyViewOf(args) === true
       },
       ctx.deps.getSettings?.()
     )

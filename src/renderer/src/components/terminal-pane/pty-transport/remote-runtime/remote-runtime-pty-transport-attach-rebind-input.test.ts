@@ -14,6 +14,8 @@ let subscriptionCallbacks: MultiplexSubscriptionCallbacks = null
 let resolvedPaneHandle = 'terminal-1'
 
 const {
+  runtimeCall,
+  runtimeSubscribe,
   subscriptionSendBinary,
   latestSubscribePayload,
   emitSnapshot,
@@ -82,5 +84,75 @@ describe('attach onto a terminal other than the one the pane named', () => {
     await vi.waitFor(() => expect(onTypingDiscardedBeforeBind).toHaveBeenCalledTimes(1))
     transport.sendInput('echo after\r', 'driving')
     await vi.waitFor(() => expect(sentText()).toBe('echo after\r'))
+  })
+})
+
+describe('passive managed WSL Codex restore', () => {
+  beforeEach(() => {
+    resetRemoteRuntimeTransport()
+  })
+
+  it('holds a stale saved terminal before opening the stream or calling the host', async () => {
+    const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
+    window.api.runtimeEnvironments.resolvePairedCodexRestore = async () => {
+      throw new Error('terminal_spawn_deferred:user_resume_required')
+    }
+    const transport = createRemoteRuntimePtyTransport('env-1', {
+      worktreeId: 'wt-1',
+      tabId: 'tab-1',
+      leafId: 'pane:1'
+    })
+    onTestFinished(() => transport.destroy?.())
+    const onSpawnDeferred = vi.fn()
+    await expect(
+      transport.connect({
+        url: '',
+        cols: 80,
+        rows: 24,
+        sessionId: toRemoteRuntimePtyId('stale-terminal', 'env-1'),
+        wslHistoryPassiveRestore: true,
+        callbacks: { onSpawnDeferred }
+      })
+    ).resolves.toBeUndefined()
+    expect(onSpawnDeferred).toHaveBeenCalledWith('user_resume_required')
+    expect(runtimeCall).not.toHaveBeenCalled()
+    expect(runtimeSubscribe).not.toHaveBeenCalled()
+  })
+
+  it('attaches the proven pane without requiring a saved terminal ID or a create', async () => {
+    const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
+    window.api.runtimeEnvironments.resolvePairedCodexRestore = async () => ({
+      handle: 'proven-terminal',
+      worktreeId: 'wt-1',
+      tabId: 'tab-1',
+      leafId: 'pane:1',
+      connected: true,
+      ptyId: 'proven-pty'
+    })
+    const transport = createRemoteRuntimePtyTransport('env-1', {
+      worktreeId: 'wt-1',
+      tabId: 'tab-1',
+      leafId: 'pane:1'
+    })
+    onTestFinished(() => transport.destroy?.())
+    const connected = transport.connect({
+      url: '',
+      cols: 80,
+      rows: 24,
+      wslHistoryPassiveRestore: true,
+      callbacks: {}
+    })
+    await vi.waitFor(() => expect(subscribeFrameCount()).toBe(1))
+    const streamId = latestSubscribePayload().streamId
+    subscriptionCallbacks?.onResponse({
+      ok: true,
+      result: { type: 'subscribed', streamId, capabilities: {} }
+    })
+    emitSnapshot(streamId, 'ok')
+    await expect(connected).resolves.toMatchObject({
+      id: toRemoteRuntimePtyId('proven-terminal', 'env-1'),
+      isReattach: true
+    })
+    expect(runtimeCall).not.toHaveBeenCalled()
   })
 })

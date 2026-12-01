@@ -2,6 +2,7 @@ import { getRuntimeDesktopSurface } from '../construction/runtime-desktop-surfac
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
@@ -34,6 +35,8 @@ import {
   type WorkspaceSelectorOptions
 } from '../workspaces/catalog/workspace-selector-candidates'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
+import type { TerminalWorkspaceLaunchOptions } from '../terminal/launch/terminal-workspace-launch-target'
+import { assertPrivateWslCodexHistoryForRestore } from '../../codex/history/shared-store/wsl-private-codex-history'
 
 export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extends OrcaRuntimeWithHasTerminalsForWorktree {
   getAuthoritativeWindowId(missingWindowMessage = 'No renderer window available'): number {
@@ -164,7 +167,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
   /** `wslUserAct`: the user's start, so its folder check may start a stopped WSL distro (E9). */
   protected async resolveFolderWorkspaceLaunchScope(
     selector: string,
-    options: { wslUserAct?: boolean } = {},
+    options: TerminalWorkspaceLaunchOptions = {},
     resolvedFolder?: FolderWorkspace,
     checkPath = true
   ): Promise<(TerminalWorkspaceLaunchScope & { folderWorkspace: FolderWorkspace }) | null> {
@@ -181,6 +184,21 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     }
     const connectionId = getRepoSshConnectionId(workspace)
     if (checkPath) {
+      const distro =
+        options.passiveCodexRestore &&
+        !options.wslUserAct &&
+        getRepoExecutionHostId(workspace) === LOCAL_EXECUTION_HOST_ID
+          ? wslDistroForPath(workspace.folderPath)
+          : null
+      if (distro) {
+        const hold = assertPrivateWslCodexHistoryForRestore(this.store.getSettings(), {
+          runtime: 'wsl',
+          wslDistro: distro
+        })
+        if (hold) {
+          await hold
+        }
+      }
       const readStatus = () =>
         getResolvedFolderWorkspacePathStatus(workspace, getRepoExecutionHostId(workspace))
       if (options.wslUserAct) {

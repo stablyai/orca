@@ -32,11 +32,13 @@ export class SharedControlRequests {
       'beforeSend' | 'prepareRequest' | 'idlePassive'
     > & {
       prepareGuard?: RuntimeRequestGuard
+      readyOnly?: true
       /** Bounds the whole request while socket readiness keeps timeoutMs, so an unreachable host fails fast. */
       responseTimeoutMs?: number
     }
   ): ReturnType<typeof requestSharedControl<TResult>> {
-    const { responseTimeoutMs, ...sendOptions } = send ?? {}
+    const { responseTimeoutMs, readyOnly, ...sendOptions } = send ?? {}
+    const readySocket = readyOnly ? this.host.captureSendGuard() : undefined
     return requestSharedControl<TResult>({
       ...sendOptions,
       prepareGuard: send?.prepareGuard
@@ -49,7 +51,15 @@ export class SharedControlRequests {
       params,
       timeoutMs: responseTimeoutMs ?? timeoutMs,
       envelope,
-      ensureReady: () => this.host.ensureReady(timeoutMs, signal),
+      ensureReady: readySocket
+        ? async () => readySocket()
+        : () => this.host.ensureReady(timeoutMs, signal),
+      beforeSend: readySocket
+        ? () => {
+            readySocket()
+            sendOptions.beforeSend?.()
+          }
+        : sendOptions.beforeSend,
       send: (requestId) =>
         sendSharedControlRequest({
           ...this.host.wire(),
