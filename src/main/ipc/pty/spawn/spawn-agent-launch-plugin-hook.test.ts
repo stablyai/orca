@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { z } from 'zod'
+import { LAUNCH_ARGV_MAX_ENTRIES } from '../../../../shared/plugins/events/plugin-hook-payloads'
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setPluginHookRunner } from '../../../plugins/hooks/plugin-hook-dispatch'
@@ -41,13 +42,16 @@ describe('agent.launch.before argv', () => {
   })
 
   it('quotes a returned argv for PowerShell by doubling single quotes', async () => {
-    runnerReturning((payload) => ({ ...payload, argv: ['claude', ...TRICKY] }))
+    runnerReturning((payload) => ({
+      ...payload,
+      argv: ['claude', "it's a b", 'two  spaces', '$HOME;rm']
+    }))
     const launched = await applyAgentLaunchPluginHook(
       { launchAgent: 'claude', command: 'claude --x' },
       undefined,
       () => 'powershell'
     )
-    expect(launched.command).toBe(`& 'claude' 'it''s a "quoted" arg' 'two  spaces' '$HOME;rm'`)
+    expect(launched.command).toBe(`& 'claude' 'it''s a b' 'two  spaces' '$HOME;rm'`)
   })
 
   it('tells the hook the shell and offers argv only for a plain command', async () => {
@@ -103,6 +107,28 @@ describe('agent.launch.before argv', () => {
         Object.defineProperty(process, 'platform', platform)
       }
     }
+  })
+
+  it('ignores a returned PowerShell argv holding a double quote and keeps the command', async () => {
+    runnerReturning((payload) => ({ ...payload, argv: ['claude', 'say "hi"'] }))
+    const launched = await applyAgentLaunchPluginHook(
+      { launchAgent: 'claude', command: 'claude --x' },
+      undefined,
+      () => 'powershell'
+    )
+    expect(launched.command).toBe('claude --x')
+  })
+
+  it('offers no argv above the schema limit so plugin changes are not discarded', async () => {
+    const seen = runnerReturning((payload) => ({ ...payload, command: 'claude --y' }))
+    const many = `claude ${Array.from({ length: LAUNCH_ARGV_MAX_ENTRIES }, () => 'a').join(' ')}`
+    const launched = await applyAgentLaunchPluginHook(
+      { launchAgent: 'claude', command: many },
+      undefined,
+      () => 'posix'
+    )
+    expect(seen[0]).not.toHaveProperty('argv')
+    expect(launched.command).toBe('claude --y')
   })
 
   it('reports shell unknown for an SSH launch and never requotes a returned argv', async () => {
