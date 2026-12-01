@@ -21,6 +21,8 @@ import {
   GitRefs,
   GitPush,
   GitRebaseFromBase,
+  GitRewriteStackCommitFile,
+  GitStackCommitEditTarget,
   GitRemoteCommitUrl,
   GitRemoteFileUrl,
   GitTargetedRemote,
@@ -181,6 +183,29 @@ export const GIT_METHODS = [
     params: GitRebaseFromBase,
     handler: async (params, { runtime }) =>
       runtime.rebaseRuntimeGitFromBase(params.worktree, params.baseRef)
+  }),
+  defineMethod({
+    name: 'git.stackCommitEditability',
+    permission: 'workspace',
+    params: GitStackCommitEditTarget,
+    handler: async (params, { runtime }) =>
+      runtime.getRuntimeGitStackCommitEditability(params.worktree, {
+        commitOid: params.commitOid,
+        filePath: params.filePath,
+        baseOid: params.baseOid ?? null
+      })
+  }),
+  defineMethod({
+    name: 'git.rewriteStackCommitFile',
+    permission: 'workspace',
+    params: GitRewriteStackCommitFile,
+    handler: async (params, { runtime }) =>
+      runtime.rewriteRuntimeGitStackCommitFile(params.worktree, {
+        commitOid: params.commitOid,
+        filePath: params.filePath,
+        baseOid: params.baseOid ?? null,
+        content: params.content
+      })
   }),
   defineMethod({
     name: 'git.push',

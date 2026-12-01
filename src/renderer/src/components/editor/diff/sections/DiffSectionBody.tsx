@@ -44,6 +44,7 @@ type DiffSectionBodyProps = {
   language: string
   modelPathBase: string
   isEditable: boolean
+  readOnlyMessage?: string
   typography: EditorTypography
   diffWordWrap?: boolean
   diffShowWhitespace?: boolean
@@ -64,6 +65,7 @@ export function DiffSectionBody({
   language: coreLanguage,
   modelPathBase,
   isEditable,
+  readOnlyMessage,
   typography,
   diffWordWrap,
   diffShowWhitespace,
@@ -87,6 +89,7 @@ export function DiffSectionBody({
       // Native EditContext focus scrolls its hidden input into the combined viewport.
       editContext: false,
       readOnly: !isEditable,
+      ...(readOnlyMessage ? { readOnlyMessage: { value: readOnlyMessage } } : {}),
       originalEditable: false,
       renderSideBySide: sideBySide,
       minimap: { enabled: false },
@@ -103,7 +106,15 @@ export function DiffSectionBody({
       find: monacoFindOptions,
       unicodeHighlight: buildEditorUnicodeHighlightOptions(language)
     }),
-    [isEditable, sideBySide, typography, diffWordWrap, diffShowWhitespace, language]
+    [
+      isEditable,
+      readOnlyMessage,
+      sideBySide,
+      typography,
+      diffWordWrap,
+      diffShowWhitespace,
+      language
+    ]
   )
   useLayoutEffect(() => {
     diffWordWrapRef.current = diffWordWrap

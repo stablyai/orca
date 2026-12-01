@@ -1,4 +1,10 @@
 import type {
+  StackCommitEditability,
+  StackCommitEditTarget,
+  StackCommitFileRewriteRequest,
+  StackCommitFileRewriteResult
+} from '../../../shared/git/history/stack-commit-edit-types'
+import type {
   GitCommitAction,
   GitCommitActionResult
 } from '../../../shared/git/commands/git-commit-action'
@@ -123,6 +129,14 @@ export type IGitProvider = {
   pullBranch(worktreePath: string, pushTarget?: GitPushTarget): Promise<void>
   fastForwardBranch(worktreePath: string, pushTarget?: GitPushTarget): Promise<void>
   rebaseFromBase(worktreePath: string, baseRef: string): Promise<RebaseFromBaseResult>
+  getStackCommitEditability(
+    worktreePath: string,
+    target: StackCommitEditTarget
+  ): Promise<StackCommitEditability>
+  rewriteStackCommitFile(
+    worktreePath: string,
+    request: StackCommitFileRewriteRequest
+  ): Promise<StackCommitFileRewriteResult>
   fetchRemote(worktreePath: string, pushTarget?: GitPushTarget): Promise<void>
   syncForkDefaultBranch(
     worktreePath: string,

@@ -25,6 +25,8 @@ type RuntimeGitCommandName =
   | 'pullRuntimeGit'
   | 'fastForwardRuntimeGit'
   | 'rebaseRuntimeGitFromBase'
+  | 'getRuntimeGitStackCommitEditability'
+  | 'rewriteRuntimeGitStackCommitFile'
   | 'pushRuntimeGit'
   | 'getRuntimeGitBranchDiff'
   | 'getRuntimeGitCommitDiff'
@@ -83,6 +85,9 @@ export function installRuntimeGitCommandSurface(
     pullRuntimeGit: commands.pullRuntimeGit.bind(commands),
     fastForwardRuntimeGit: commands.fastForwardRuntimeGit.bind(commands),
     rebaseRuntimeGitFromBase: commands.rebaseRuntimeGitFromBase.bind(commands),
+    getRuntimeGitStackCommitEditability:
+      commands.getRuntimeGitStackCommitEditability.bind(commands),
+    rewriteRuntimeGitStackCommitFile: commands.rewriteRuntimeGitStackCommitFile.bind(commands),
     pushRuntimeGit: commands.pushRuntimeGit.bind(commands),
     getRuntimeGitBranchDiff: commands.getRuntimeGitBranchDiff.bind(commands),
     getRuntimeGitCommitDiff: commands.getRuntimeGitCommitDiff.bind(commands),

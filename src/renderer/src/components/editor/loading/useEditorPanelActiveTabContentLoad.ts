@@ -90,10 +90,12 @@ export function useEditorPanelActiveTabContentLoad({
       !hasLiveRead(fileReadGenerationRef.current, outstandingFileReadsRef.current, fileId)
     )
   }
-  const needsDiffRead = (fileId: string): boolean => {
+  const needsDiffRead = (fileId: string, commitOid?: string): boolean => {
     const cached = diffContents[fileId]
     return (
-      (!cached || cached.isStale === true) &&
+      (!cached ||
+        cached.isStale === true ||
+        (commitOid !== undefined && cached.commitOid !== commitOid)) &&
       !hasLiveRead(diffReadGenerationRef.current, outstandingDiffReadsRef.current, fileId)
     )
   }
@@ -160,7 +162,13 @@ export function useEditorPanelActiveTabContentLoad({
       if (isChangesMode && needsDiffRead(fileToLoad.id)) {
         void loadDiffContent(fileToLoad, load)
       }
-    } else if (isReloadableSingleFileDiffTab(fileToLoad) && needsDiffRead(fileToLoad.id)) {
+    } else if (
+      isReloadableSingleFileDiffTab(fileToLoad) &&
+      needsDiffRead(
+        fileToLoad.id,
+        fileToLoad.diffSource === 'commit' ? fileToLoad.commitCompare?.commitOid : undefined
+      )
+    ) {
       void loadDiffContent(fileToLoad, load)
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -169,6 +177,7 @@ export function useEditorPanelActiveTabContentLoad({
     activeFile?.mode,
     activeFile?.conflictReview?.selectedFileId,
     activeFile?.conflictReview?.snapshotTimestamp,
+    activeFile?.commitCompare?.commitOid,
     selectedConflictReviewFile?.id,
     isChangesMode,
     isVisible,

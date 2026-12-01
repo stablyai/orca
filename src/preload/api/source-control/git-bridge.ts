@@ -4,17 +4,14 @@ import type {
   GitCommitActionResult
 } from '../../../shared/git/commands/git-commit-action'
 import { ipcRenderer } from 'electron'
+import { gitRebaseApi } from './git-rebase-bridge'
 import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
 } from '../../../shared/git/remotes/git-fork-sync'
 import type {
   GitAbortOperationRequest,
-  ContinueRebaseAction,
-  ContinueRebaseRequest,
-  ContinueRebaseResult,
   GitStagingArea,
-  RebaseFromBaseResult,
   GitUpstreamStatus
 } from '../../../shared/git/status/git-status-types'
 import type { ConflictResolution } from '../../../shared/source-control/listing/source-control-entry-actions'
@@ -31,6 +28,7 @@ import type { PreloadApi } from '../../api-types'
 type AbortArgs = { worktreePath: string; connectionId?: string } & GitAbortOperationRequest
 
 export const gitApi = {
+  ...gitRebaseApi,
   status: (args: {
     worktreePath: string
     connectionId?: string
@@ -91,15 +89,6 @@ export const gitApi = {
     ipcRenderer.invoke('git:mutationInFlight', args),
   abortMerge: (args: AbortArgs): Promise<void> => ipcRenderer.invoke('git:abortMerge', args),
   abortRebase: (args: AbortArgs): Promise<void> => ipcRenderer.invoke('git:abortRebase', args),
-  continueRebase: (
-    args: {
-      worktreePath: string
-      connectionId?: string
-      action?: ContinueRebaseAction
-    } & ContinueRebaseRequest
-  ): Promise<ContinueRebaseResult> => ipcRenderer.invoke('git:continueRebase', args),
-  rebaseAutoStash: (args: { worktreePath: string; connectionId?: string }): Promise<boolean> =>
-    ipcRenderer.invoke('git:rebaseAutoStash', args),
   diff: (args: {
     worktreePath: string
     filePath: string
@@ -149,11 +138,6 @@ export const gitApi = {
     connectionId?: string
     pushTarget?: GitPushTarget
   }): Promise<void> => ipcRenderer.invoke('git:fastForward', args),
-  rebaseFromBase: (args: {
-    worktreePath: string
-    baseRef: string
-    connectionId?: string
-  }): Promise<RebaseFromBaseResult> => ipcRenderer.invoke('git:rebaseFromBase', args),
   branchDiff: (args: {
     worktreePath: string
     compare: { baseRef: string; baseOid: string; headOid: string; mergeBase: string }

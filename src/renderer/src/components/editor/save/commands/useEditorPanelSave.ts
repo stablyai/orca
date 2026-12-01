@@ -3,6 +3,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { attemptEditorFileSave, confirmEditorUtf8Conversion } from './editor-file-save-attempt'
 import { getEditorSaveTargetFile } from '../queue/editor-save-target'
+import { confirmPushedStackCommitRewrite } from '../../stack-commit-edit/stack-commit-pushed-consent'
 
 type UseEditorPanelSaveParams = {
   activeFile: OpenFile | null
@@ -28,6 +29,15 @@ export function useEditorPanelSave({
       }
       if (saveTargetFile.isUntitled) {
         requestRenameForFile(saveTargetFile.id)
+        return false
+      }
+      if (
+        !(await confirmPushedStackCommitRewrite(
+          saveTargetFile,
+          saveTargetFile.relativePath,
+          confirm
+        ))
+      ) {
         return false
       }
       return attemptEditorFileSave(

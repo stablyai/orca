@@ -1,4 +1,5 @@
 import { isGitHistoryRefName } from '../../git/history/git-history-revisions'
+import { validateStackCommitFilePath } from '../../git/history/stack-commit-file-path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalGitAdmissionTier } from './git-admission-tier-params'
@@ -172,6 +173,27 @@ export const GitCommitDiff = lazyZodSchema(() =>
     parentOid: FullGitObjectId.nullable().optional(),
     oldPath: z.string().optional()
   })
+)
+
+export const GitStackCommitEditTarget = lazyZodSchema(() =>
+  WorktreeSelector.extend({
+    commitOid: FullGitObjectId,
+    filePath: z.string().superRefine((value, ctx) => {
+      try {
+        validateStackCommitFilePath(value)
+      } catch (error) {
+        ctx.addIssue({
+          code: 'custom',
+          message: error instanceof Error ? error.message : String(error)
+        })
+      }
+    }),
+    baseOid: FullGitObjectId.nullable().optional()
+  })
+)
+
+export const GitRewriteStackCommitFile = lazyZodSchema(() =>
+  GitStackCommitEditTarget.extend({ content: z.string() })
 )
 
 export const GitCommit = lazyZodSchema(() =>

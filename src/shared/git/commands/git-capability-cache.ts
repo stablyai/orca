@@ -8,6 +8,7 @@ export type GitCapability =
   | 'for-each-ref-exclude'
   | 'merge-tree-merge-base'
   | 'merge-tree-write-tree'
+  | 'rebase-update-refs'
   | 'rev-parse-path-format'
   | 'worktree-add-lock-reason'
   | 'worktree-list-z'

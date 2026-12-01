@@ -14,6 +14,8 @@ export type DiffViewerProps = {
   relativePath: string
   sideBySide: boolean
   editable?: boolean
+  /** Shown instead of Monaco's generic notice when someone types into a read-only diff. */
+  readOnlyMessage?: string
   // Hosted review dialogs may have no workspace for local comments.
   worktreeId?: string
   /** The diff's tab; its review notes belong to the copy it names. */

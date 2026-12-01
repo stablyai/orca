@@ -23,6 +23,8 @@ import type { DiffSectionItemProps } from './diff-section-item-props'
 import { useDiffSectionModelLifecycle } from './use-diff-section-model-lifecycle'
 import { hasLayoutBox } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
 import { DiffSectionSaveConflictBar } from './DiffSectionSaveConflictBar'
+import { useStackCommitEditability } from '../../stack-commit-edit/use-stack-commit-editability'
+import { stackCommitReadOnlyMessage } from '../../stack-commit-edit/stack-commit-read-only-message'
 
 export function DiffSectionItem({
   section,
@@ -33,6 +35,7 @@ export function DiffSectionItem({
   sectionHeight,
   worktreeId,
   noteSource = NO_RESOURCE_EVIDENCE,
+  commitEditFile = null,
   loadSection,
   loadDeferredSection,
   retrySection,
@@ -70,7 +73,15 @@ export function DiffSectionItem({
     [allDiffComments, section.path]
   )
   const language = detectLanguage(section.path)
-  const isEditable = section.area === 'unstaged'
+  const commitEditability = useStackCommitEditability(
+    commitEditFile,
+    commitEditFile ? section.path : null
+  )
+  const isEditable =
+    section.area === 'unstaged' ||
+    (commitEditability.editable &&
+      section.diffResult?.kind === 'text' &&
+      section.diffResult.largeDiffRenderLimit?.limited !== true)
   const modelPathBase = useMemo(
     () =>
       `diff-section:${encodeURIComponent(worktreeId ?? 'review')}:${encodeURIComponent(section.key)}:${section.contentGeneration ?? 0}`,
@@ -324,6 +335,8 @@ export function DiffSectionItem({
       )}
       {!section.collapsed && (
         <DiffSectionBody
+          // Editability gates the save shortcut installed at mount, so it remounts when that answer lands.
+          key={isEditable ? 'edit' : 'read'}
           section={section}
           index={index}
           sectionBodyHeight={sectionBodyHeight}
@@ -334,6 +347,9 @@ export function DiffSectionItem({
           language={language}
           modelPathBase={modelPathBase}
           isEditable={isEditable}
+          readOnlyMessage={
+            commitEditFile ? stackCommitReadOnlyMessage(commitEditability) : undefined
+          }
           typography={diffTypography}
           diffWordWrap={diffWordWrap}
           diffShowWhitespace={diffShowWhitespace}

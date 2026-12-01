@@ -48,6 +48,8 @@ export class RuntimeGitCommands {
   readonly pullRuntimeGit: RuntimeGitSyncCommands['pullRuntimeGit']
   readonly fastForwardRuntimeGit: RuntimeGitSyncCommands['fastForwardRuntimeGit']
   readonly rebaseRuntimeGitFromBase: RuntimeGitSyncCommands['rebaseRuntimeGitFromBase']
+  readonly getRuntimeGitStackCommitEditability: RuntimeGitSyncCommands['getRuntimeGitStackCommitEditability']
+  readonly rewriteRuntimeGitStackCommitFile: RuntimeGitSyncCommands['rewriteRuntimeGitStackCommitFile']
   readonly pushRuntimeGit: RuntimeGitSyncCommands['pushRuntimeGit']
   readonly commitRuntimeGit: RuntimeGitSyncCommands['commitRuntimeGit']
   readonly createRuntimeGitBranch: RuntimeGitSyncCommands['createRuntimeGitBranch']
@@ -146,6 +148,10 @@ export class RuntimeGitCommands {
     this.fastForwardRuntimeGit = async (...args) => (await getSync()).fastForwardRuntimeGit(...args)
     this.rebaseRuntimeGitFromBase = async (...args) =>
       (await getSync()).rebaseRuntimeGitFromBase(...args)
+    this.getRuntimeGitStackCommitEditability = async (...args) =>
+      (await getSync()).getRuntimeGitStackCommitEditability(...args)
+    this.rewriteRuntimeGitStackCommitFile = async (...args) =>
+      (await getSync()).rewriteRuntimeGitStackCommitFile(...args)
     this.pushRuntimeGit = async (...args) => (await getSync()).pushRuntimeGit(...args)
     this.commitRuntimeGit = async (...args) => (await getSync()).commitRuntimeGit(...args)
     this.createRuntimeGitBranch = async (...args) =>

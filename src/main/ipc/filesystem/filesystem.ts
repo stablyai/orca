@@ -56,7 +56,12 @@ const FILESYSTEM_GIT_AT_RISK_CHANNELS = [
   'git:atRiskLocalFiles',
   'git:cancelAtRiskLocalFiles'
 ] as const
-const FILESYSTEM_GIT_REBASE_CHANNELS = ['git:continueRebase', 'git:rebaseAutoStash'] as const
+const FILESYSTEM_GIT_REBASE_CHANNELS = [
+  'git:continueRebase',
+  'git:rebaseAutoStash',
+  'git:stackCommitEditability',
+  'git:rewriteStackCommitFile'
+] as const
 const FILESYSTEM_GIT_ABORT_CHANNELS = ['git:abortMerge', 'git:abortRebase'] as const
 const FILESYSTEM_GIT_COMMIT_CHANNELS = [
   'git:createBranch',

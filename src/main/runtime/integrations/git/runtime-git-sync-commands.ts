@@ -12,6 +12,12 @@ import type {
   RebaseFromBaseResult
 } from '../../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
+import type {
+  StackCommitEditability,
+  StackCommitEditTarget,
+  StackCommitFileRewriteRequest,
+  StackCommitFileRewriteResult
+} from '../../../../shared/git/history/stack-commit-edit-types'
 import { materializeWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
 import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read-gate'
 import type { LocalGitProvider } from '../../../providers/git/local-provider'
@@ -147,6 +153,25 @@ export class RuntimeGitSyncCommands {
       baseRef
     )
     return { ok: true, ...result }
+  }
+
+  async getRuntimeGitStackCommitEditability(
+    worktreeSelector: string,
+    editTarget: StackCommitEditTarget
+  ): Promise<StackCommitEditability> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    return requireRuntimeGitProvider(target).getStackCommitEditability(
+      target.worktree.path,
+      editTarget
+    )
+  }
+
+  async rewriteRuntimeGitStackCommitFile(
+    worktreeSelector: string,
+    request: StackCommitFileRewriteRequest
+  ): Promise<StackCommitFileRewriteResult> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    return requireRuntimeGitProvider(target).rewriteStackCommitFile(target.worktree.path, request)
   }
 
   async pushRuntimeGit(

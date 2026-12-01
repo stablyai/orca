@@ -1,4 +1,10 @@
 import type {
+  StackCommitEditability,
+  StackCommitEditTarget,
+  StackCommitFileRewriteRequest,
+  StackCommitFileRewriteResult
+} from '../../../shared/git/history/stack-commit-edit-types'
+import type {
   GitCommitAction,
   GitCommitActionResult
 } from '../../../shared/git/commands/git-commit-action'
@@ -70,6 +76,12 @@ export type GitOperationApi = {
     baseRef: string
     connectionId?: string
   }) => Promise<RebaseFromBaseResult>
+  stackCommitEditability: (
+    args: { worktreePath: string; connectionId?: string } & StackCommitEditTarget
+  ) => Promise<StackCommitEditability>
+  rewriteStackCommitFile: (
+    args: { worktreePath: string; connectionId?: string } & StackCommitFileRewriteRequest
+  ) => Promise<StackCommitFileRewriteResult>
   commit: (args: {
     worktreePath: string
     message: string

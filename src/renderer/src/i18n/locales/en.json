@@ -768,6 +768,22 @@
         "refreshFile": "refresh file",
         "revertFile": "revert file"
       }
+    },
+    "stackCommitEdit": {
+      "pushedTitle": "Rewrite a pushed commit?",
+      "pushedDescription": "This commit is already on the remote branch. Saving rewrites it and every commit after it, so the branch will need a force push.",
+      "pushedConfirm": "Rewrite",
+      "conflicted": "Saved into the commit. Replaying the later commits stopped on a conflict; resolve it in Source Control.",
+      "failed": "Couldn't save into the commit: {{error}}",
+      "readOnly": {
+        "pending": "Checking whether this commit can be edited…",
+        "notInStack": "This commit can't be edited: it isn't in the current branch's stack (it's already in the base branch, or HEAD doesn't contain it).",
+        "mergeInRange": "This commit can't be edited: a merge commit comes after it on this branch.",
+        "operationInProgress": "This commit can't be edited while a merge, rebase, cherry-pick or revert is in progress.",
+        "unsupportedFile": "This file can't be edited in a commit (it's binary, a symlink, a submodule, deleted, or shown through a diff text converter).",
+        "checkFailed": "Couldn't check whether this commit can be edited: {{error}}"
+      },
+      "pushedNeedsConsent": "This commit is already pushed. Save the tab directly to confirm rewriting it."
     }
   },
   "githubChecks": {
