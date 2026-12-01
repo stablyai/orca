@@ -85,6 +85,12 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   useEffect(() => {
     void ensureDetectedAgents()
   }, [ensureDetectedAgents])
+  useEffect(() => {
+    // Why: a consent prompt opened on a local workspace must not reappear after visiting a remote one.
+    if (remoteOwned) {
+      setAntigravityDisclaimerOpen(false)
+    }
+  }, [remoteOwned])
 
   const refreshDetectedAgents = useAppStore((s) => s.refreshDetectedAgents)
   const handleRefresh = useCallback(async () => {
