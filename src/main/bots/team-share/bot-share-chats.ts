@@ -162,17 +162,22 @@ export function botShareReachesSession(
 }
 
 /** Whose empty chat New chat may open again: for the owner, theirs (or one Orca never recorded, as
- *  chats from before records were kept); for a teammate, their own. Never anyone else's. */
+ *  chats from before records were kept); for a teammate, their own. Never anyone else's, and never
+ *  one started in someone else's list. */
 export function emptyChatReusableBy(
   sources: BotConversationActsForSources,
   scope: BotShareCallerScope | null
 ): (chatId: string) => boolean {
   const teammates = scope ? botShareChatIsTheirs(sources, scope) : null
   return (chatId) => {
+    const recorded = readBotConversationActsFor(sources, chatId)
+    // One started in another person's list stays there: New chat in their own never reopens it.
+    if (recorded?.listHolder !== undefined) {
+      return false
+    }
     if (teammates) {
       return teammates(chatId)
     }
-    const recorded = readBotConversationActsFor(sources, chatId)
     return recorded === undefined || actsForOwner(recorded.actsFor)
   }
 }

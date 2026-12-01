@@ -18,8 +18,16 @@ import { structuredAgentSessionCreateParams } from '../../../shared/agent-sessio
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import { ownersSide } from './teammate-browser-pages.test-support'
 import { startTerminalsOnTheHost } from './teammate-terminals.test-support'
-import { O, OTHER, rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
+import {
+  O,
+  OTHER,
+  rig,
+  settleTeammateRig,
+  stubUserData,
+  TEAMMATE
+} from './teammate-tabs.test-support'
 import { peerViewEnded } from './teammate-peer-view-request'
+import { peerViewDeviceOfSocket } from './teammate-view-caller'
 
 afterEach(settleTeammateRig)
 
@@ -92,7 +100,7 @@ async function otherViews(
     return answer.result
   }
   const K = personWorkspaceKey({ folderWorkspaceId: r.folderId, ...TEAMMATE })
-  return { call, ok, K, worktree: `id:${K}`, device: socket.device, server }
+  return { call, ok, K, worktree: `id:${K}`, device: socket.device, server, socket }
 }
 
 it('lands a teammate’s acts in the workspace they view, as theirs, the owner’s side byte for byte as it was', async () => {
@@ -102,6 +110,11 @@ it('lands a teammate’s acts in the workspace they view, as theirs, the owner�
   await chatTabCommandsSettled()
   const owners = await ownersSide(r)
   const ownersSaved = JSON.stringify(r.runtime['store']!.getWorkspaceSession!())
+  // Mate's own computer, which has picked nothing in their list: it shows what that list selects.
+  await r.call('mate-desk', 'session.tabs.createTerminal', { worktree: `id:${r.workspace}` })
+  await chatTabCommandsSettled()
+  const matesShown = (await r.list('mate-desk')).activeTabId
+  expect(matesShown).not.toBeNull()
   const mate = await r.subscribe('mate-desk')
   const mateSees = (act: string, check: (frame: z.infer<typeof Frame>) => boolean) =>
     vi.waitFor(() => expect(check(Frame.parse(mate.at(-1))), act).toBe(true))
@@ -145,6 +158,8 @@ it('lands a teammate’s acts in the workspace they view, as theirs, the owner�
 
   expect(await ownersSide(r)).toBe(owners)
   expect(JSON.stringify(r.runtime['store']!.getWorkspaceSession!())).toBe(ownersSaved)
+  // Nothing Other opened moved what Mate's computer shows.
+  expect((await r.list('mate-desk')).activeTabId).toBe(matesShown)
   // The view's picks die with it, as the owner's view's do.
   expect(JSON.stringify(r.runtime['clientSessionTabSelections'].serialize())).not.toContain(
     'peer-view:'
@@ -180,4 +195,82 @@ it('refuses a view without workspace access, of oneself, or of a share not accep
   expect(ended({ device: view.device })).toBe(true)
   expect(ended({ device: { ...view.device, teammateView: undefined } })).toBe(false)
   expect(await list(view)).toMatchObject(refused)
+})
+
+it('keeps a chat a teammate started in another’s list there after the starter is removed', async () => {
+  const r = await rig()
+  stubUserData()
+  const view = await otherViews(r)
+  const sessionId = randomUUID()
+  await view.ok(
+    'agentSession.create',
+    structuredAgentSessionCreateParams({
+      sessionId,
+      worktree: view.worktree,
+      agent: 'codex',
+      randomUuid: randomUUID
+    })
+  )
+  await chatTabCommandsSettled()
+  await r.runtime.bots.update(TEAMMATE.botId, (bot) => ({
+    shares: bot.shares!.filter(
+      (share) => share.kind !== 'account' || share.accountId !== OTHER.accountId
+    )
+  }))
+  expect(r.runtime.chatTabPerson(sessionId)).toBe('teammate:bot-1:usr_mate')
+})
+
+it('opens a new chat per person and list: a viewer’s id never lands in the viewed person’s, nor an empty one of another list', async () => {
+  const r = await rig()
+  stubUserData()
+  const view = await otherViews(r)
+  const Started = z.object({ sessionId: z.string() })
+  const start = async (call: (method: string, params: unknown) => Promise<unknown>) =>
+    Started.parse(await call('bots.session.start', { botId: TEAMMATE.botId, newChatId: 'n1' }))
+      .sessionId
+  const inMates = await start(view.ok)
+  const mates = await start((method, params) => r.call('mate-desk', method, params))
+  expect(mates).not.toBe(inMates)
+  // Other's New chat in their own workspace: never the empty one they left in Mate's list.
+  const own = Started.parse(
+    await r.call('other-desk', 'bots.session.start', { botId: TEAMMATE.botId })
+  ).sessionId
+  expect(own).not.toBe(inMates)
+})
+
+it('forgets a view’s picks when its socket closes', async () => {
+  const r = await rig()
+  startTerminalsOnTheHost(r)
+  const view = await otherViews(r)
+  const terminal = Created.parse(
+    await view.ok('session.tabs.createTerminal', { worktree: view.worktree })
+  )
+  await view.ok('session.tabs.activate', {
+    worktree: view.worktree,
+    tabId: terminal.tab.parentTabId,
+    navigation: 'caller'
+  })
+  const clients = () => [...r.runtime['clientSessionTabSelections']['statesByClient'].keys()]
+  expect(clients().some((client) => client.startsWith('peer-view:'))).toBe(true)
+  const wiring = view.server['ensureMobileSocketWiring'](
+    view.server['deviceRegistry']!,
+    view.server['e2eeKeypair']!
+  )
+  wiring['onClose']({ ...view.socket, ws: {} } as never, false)
+  expect(clients().some((client) => client.startsWith('peer-view:'))).toBe(false)
+})
+
+it('names the viewer as who types in the viewed list, and ends the view once the viewer is removed', async () => {
+  const r = await rig()
+  const view = await otherViews(r)
+  const device = peerViewDeviceOfSocket(view.device, r.runtime.bots.list())!
+  expect(view.server.pairedDeviceTypist(device)).toEqual({ id: OTHER.accountId, name: 'Other' })
+  expect(view.server.pairedDeviceName(device)).toBe('Other')
+  expect(peerViewEnded(view.device, r.runtime.bots.list())).toBe(false)
+  await r.runtime.bots.update(TEAMMATE.botId, (bot) => ({
+    shares: bot.shares!.filter(
+      (share) => share.kind !== 'account' || share.accountId !== OTHER.accountId
+    )
+  }))
+  expect(peerViewEnded(view.device, r.runtime.bots.list())).toBe(true)
 })

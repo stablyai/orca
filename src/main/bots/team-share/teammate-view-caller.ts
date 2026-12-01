@@ -38,6 +38,25 @@ function peerViewDeviceId(viewerDeviceId: string, key: PersonWorkspaceKey): stri
   return `${PEER_VIEW_DEVICE_PREFIX}${encodeURIComponent(viewerDeviceId)}/${key}`
 }
 
+/** The device a share socket's view of another teammate runs on, read without their share (which
+ *  may be gone): its picks end with the socket. Null for a socket that names no view. */
+export function peerViewDeviceOfSocket(
+  device: { deviceId: string; botShare?: { botId: string }; teammateView?: TeammateViewAuth },
+  bots: readonly Pick<Bot, 'id' | 'folderWorkspaceId'>[]
+): string | null {
+  const bot = device.botShare && bots.find((entry) => entry.id === device.botShare?.botId)
+  return bot && device.teammateView
+    ? peerViewDeviceId(
+        device.deviceId,
+        personWorkspaceKey({
+          folderWorkspaceId: bot.folderWorkspaceId,
+          botId: bot.id,
+          accountId: device.teammateView.accountId
+        })
+      )
+    : null
+}
+
 function parsePeerViewDevice(deviceId: string): { viewer: string; key: string } | null {
   if (!deviceId.startsWith(PEER_VIEW_DEVICE_PREFIX)) {
     return null

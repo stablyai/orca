@@ -38,6 +38,7 @@ import {
   ensureDaemonSocketDir
 } from '../../../daemon/endpoint/publication/daemon-socket-endpoint-path'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { forgetPeerViewPicks } from '../../../bots/team-share/teammate-peer-view-request'
 import {
   loadHostDescriptor,
   publishHostDescriptor
@@ -319,6 +320,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         void this.runtime.stagedFileSaves?.abortConnection(socket.connectionId)
         this.binaryMessageRouter.deleteConnection(socket.connectionId)
         this.declaredDesktopClients.forget(socket.connectionId)
+        forgetPeerViewPicks(this.runtime, socket.device)
         connectionLog.record('disconnected', socket)
         if (!hasOtherConnections) {
           this.runtime.onClientDisconnected(socket.device.clientId)

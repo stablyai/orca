@@ -67,9 +67,9 @@ export function chatPersonOf(
     getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.location.workspaceId
   const home = bots.find((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === workspaceId)
   const of = home ? botHomeOfChat(sources, home, sessionId) : 'owner'
-  const tab = home
-    ? (listedTabPerson(sources, home, sessionId) ?? botHomeTabPerson(home.id, of))
-    : HOST_STATE_PERSON
+  // The list it was opened in, when recorded: whoever wrote it, it stays there while that list does.
+  const listed = home ? listedTabPerson(sources, home, sessionId) : undefined
+  const tab = home ? (listed ?? botHomeTabPerson(home.id, of)) : HOST_STATE_PERSON
   if (of !== 'owner') {
     return { starter: botHomeKey(of), tab }
   }
@@ -79,7 +79,10 @@ export function chatPersonOf(
     return { starter: 'owner', tab }
   }
   // Theirs though their share is gone: no one's in the Home, never the owner's.
-  return { starter: botHomeKey({ accountId: teammate }), tab: home ? 'no-one' : tab }
+  return {
+    starter: botHomeKey({ accountId: teammate }),
+    tab: home && listed === undefined ? 'no-one' : tab
+  }
 }
 
 /** Whom a chat's tab is for (`chatPersonOf`): a worker's, its Run's starter's list in the Home; any

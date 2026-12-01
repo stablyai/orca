@@ -21,9 +21,17 @@ export async function startBotShareSession(
   if (!newChatId) {
     return await startNewBotShareSession(runtime, bot, scope)
   }
+  const viewer = scope.viewedBy
   return await openBotShareNewChat(
     runtime.getOrchestrationDb(),
-    { botId: bot.id, accountId: scope.accountId, newChatId },
+    viewer
+      ? {
+          botId: bot.id,
+          accountId: viewer === 'owner' ? 'owner' : viewer.accountId,
+          newChatId,
+          list: teammateTabListKey(scope)
+        }
+      : { botId: bot.id, accountId: scope.accountId, newChatId },
     () => startNewBotShareSession(runtime, bot, scope)
   )
 }

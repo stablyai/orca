@@ -8,7 +8,8 @@ import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-s
 import type { RpcRequest } from '../../runtime/rpc/core'
 import { viewCallParamsToHome } from '../../ipc/runtime-environments/teammate-view/teammate-view-call-fingerprint'
 import { teammateViewWindowMode } from './teammate-rules'
-import { peerTeammateViewCaller } from './teammate-view-caller'
+import { peerTeammateViewCaller, peerViewDeviceOfSocket } from './teammate-view-caller'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botSharedWithAccount } from './bot-share-access'
 
 export type PeerViewRoute =
@@ -76,4 +77,15 @@ export function peerViewEnded(
     !botSharedWithAccount(bots, device.botShare) ||
     !peerTeammateViewCaller(viewer, device.deviceId, device.teammateView, bots)
   )
+}
+
+/** A view of another teammate's workspace keeps no picks past its socket, as the owner's doesn't. */
+export function forgetPeerViewPicks(
+  runtime: Pick<OrcaRuntimeService, 'bots' | 'forgetClientNavigationState'>,
+  device: Parameters<typeof peerViewDeviceOfSocket>[0]
+): void {
+  const view = peerViewDeviceOfSocket(device, runtime.bots.list())
+  if (view) {
+    runtime.forgetClientNavigationState(view)
+  }
 }

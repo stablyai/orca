@@ -10,7 +10,13 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 const NEW_CHAT_FINGERPRINT = 'bot-share:new-chat'
 const Opened = lazyZodSchema(() => z.object({ sessionId: z.string().min(1) }))
 
-export type BotShareNewChatKey = { botId: string; accountId: string; newChatId: string }
+/** `accountId`: who opens it; `list`: whose list it opens in, when not theirs (a viewed person's). */
+export type BotShareNewChatKey = {
+  botId: string
+  accountId: string
+  newChatId: string
+  list?: string
+}
 
 // Starts running in this process, so a live start and a held message at once open one chat.
 const starting = new Map<string, Promise<string>>()
@@ -24,7 +30,7 @@ export async function openBotShareNewChat(
   key: BotShareNewChatKey,
   start: () => Promise<string>
 ): Promise<string> {
-  const parts = [key.botId, key.accountId, key.newChatId]
+  const parts = [key.botId, key.accountId, key.newChatId, ...(key.list ? [key.list] : [])]
   const identity = {
     callerFingerprint: NEW_CHAT_FINGERPRINT,
     requestId: JSON.stringify(parts),
