@@ -3413,7 +3413,6 @@
       "workflow": "Flujo de trabajo en segundo plano"
     },
     "browserTabActionSheet": {
-      "title": "Navegador",
       "hardReload": "Forzar recarga"
     },
     "bulkCloseSheetActions": {
@@ -3647,8 +3646,7 @@
       "sourceControl": "Control de código fuente",
       "itemsNeedYou": "Elementos, por atender: {{count}}",
       "quickCommands": "Comandos rápidos",
-      "items": "Elementos",
-      "textSize": "Tamaño del texto"
+      "items": "Elementos"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historial de agentes",
@@ -3808,8 +3806,6 @@
       "discard": "Descartar",
       "discardChanges": "Descartar cambios",
       "discardMessage": "¿Reemplazar el borrador del teléfono por la última versión del archivo del escritorio?",
-      "file": "Archivo",
-      "markdown": "Markdown",
       "markdownNote": "Nota en Markdown",
       "newTab": "Nueva pestaña",
       "notesCopied": "Notas copiadas",
@@ -3946,7 +3942,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "No se pudo copiar",
-      "copyPathFailed": "No se pudo copiar la ruta",
       "markdownTitle": "Markdown",
       "pathCopied": "Ruta copiada",
       "saveFailed": "No se pudo guardar",
@@ -4188,11 +4183,6 @@
       "closeFinishedTitle_other": "¿Cerrar {{count}} pestañas terminadas?"
     },
     "tabRows": {
-      "browser": "Navegador",
-      "markdown": "Nota en Markdown",
-      "file": "Archivo",
-      "chat": "Chat",
-      "terminal": "Terminal",
       "asks": "Pregunta",
       "allowTool": "¿Permitir {{tool}}?"
     },
@@ -4267,14 +4257,6 @@
       "needsYou": "Te necesita",
       "files": "Archivos",
       "otherWorkspaces": "Otros espacios de trabajo"
-    },
-    "textSizeSheet": {
-      "chatTitle": "Texto del chat",
-      "size": "Tamaño",
-      "moreChat": "Más ajustes de texto",
-      "terminalTitle": "Texto de la terminal",
-      "pointsAndColumns": "{{points}} · {{count}} columnas",
-      "moreTerminal": "Más ajustes de la terminal"
     },
     "terminalChatContinuation": {
       "busy": "Se está abriendo otro chat o terminal. Espera y vuelve a intentarlo.",

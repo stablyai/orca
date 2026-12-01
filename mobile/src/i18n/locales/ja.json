@@ -3293,8 +3293,7 @@
       "workflow": "バックグラウンドワークフロー"
     },
     "browserTabActionSheet": {
-      "hardReload": "ハードリロード",
-      "title": "ブラウザ"
+      "hardReload": "ハードリロード"
     },
     "bulkCloseSheetActions": {
       "closeOtherTabs": "他のタブを閉じる"
@@ -3520,8 +3519,7 @@
       "sourceControl": "ソース管理",
       "itemsNeedYou": "アイテム、確認が必要 {{count}} 件",
       "quickCommands": "クイックコマンド",
-      "items": "アイテム",
-      "textSize": "テキストサイズ"
+      "items": "アイテム"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent の履歴",
@@ -3687,8 +3685,6 @@
       "discard": "破棄",
       "discardChanges": "変更を破棄する",
       "discardMessage": "スマートフォンの下書きをデスクトップの最新ファイルで置き換えますか？",
-      "file": "ファイル",
-      "markdown": "Markdown",
       "markdownNote": "Markdown ノート",
       "newTab": "新規タブ",
       "notesCopied": "メモをコピーしました。",
@@ -3818,7 +3814,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "コピーできませんでした",
-      "copyPathFailed": "パスをコピーできませんでした。",
       "markdownTitle": "Markdown",
       "pathCopied": "パスをコピーしました",
       "saveFailed": "保存に失敗しました。",
@@ -4101,11 +4096,6 @@
       "closeTab": "タブを閉じる"
     },
     "tabRows": {
-      "browser": "ブラウザ",
-      "markdown": "Markdown ノート",
-      "file": "ファイル",
-      "chat": "チャット",
-      "terminal": "ターミナル",
       "asks": "質問",
       "allowTool": "{{tool}} を許可しますか？"
     },
@@ -4132,14 +4122,6 @@
       "actionsHint": "このタブの操作を表示します",
       "hint": "すべてのタブを表示",
       "needYou_other": "{{count}} 件が対応待ち"
-    },
-    "textSizeSheet": {
-      "chatTitle": "チャットのテキスト",
-      "size": "サイズ",
-      "moreChat": "その他のテキスト設定",
-      "terminalTitle": "ターミナルのテキスト",
-      "pointsAndColumns": "{{points}} · {{count}} 列",
-      "moreTerminal": "その他のターミナル設定"
     },
     "terminalChatContinuation": {
       "busy": "別のチャットまたはターミナルを開いています。しばらく待ってから再試行してください。",

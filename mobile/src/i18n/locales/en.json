@@ -2533,7 +2533,6 @@
   },
   "session": {
     "browserTabActionSheet": {
-      "title": "Browser",
       "hardReload": "Hard reload"
     },
     "terminalLiveInputStatus": {
@@ -2644,8 +2643,7 @@
       "quickCommands": "Quick commands",
       "sourceControl": "Source control",
       "itemsNeedYou": "Items, {{count}} need you",
-      "items": "Items",
-      "textSize": "Text size"
+      "items": "Items"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent history",
@@ -2665,9 +2663,7 @@
       "copyNotes": "Copy notes",
       "notesCopied": "Notes copied",
       "copyNotesFailed": "Couldn't copy notes",
-      "markdown": "Markdown",
       "copyPath": "Copy path",
-      "file": "File",
       "chat": "Chat",
       "cli": "CLI",
       "cliOnly": "CLI only",
@@ -3057,7 +3053,6 @@
     "useMarkdownActions": {
       "copyFailed": "Couldn't copy",
       "pathCopied": "Path copied",
-      "copyPathFailed": "Couldn't copy path",
       "markdownTitle": "Markdown",
       "saved": "Saved",
       "saveFailed": "Save failed",
@@ -3454,11 +3449,6 @@
       "closeTab": "Close tab"
     },
     "tabRows": {
-      "browser": "Browser",
-      "markdown": "Markdown note",
-      "file": "File",
-      "chat": "Chat",
-      "terminal": "Terminal",
       "asks": "Asks",
       "allowTool": "Allow {{tool}}?"
     },
@@ -3469,14 +3459,6 @@
       "hint": "Shows all tabs",
       "needYou_one": "{{count}} needs you",
       "needYou_other": "{{count}} need you"
-    },
-    "textSizeSheet": {
-      "chatTitle": "Chat text",
-      "size": "Size",
-      "moreChat": "More text settings",
-      "terminalTitle": "Terminal text",
-      "pointsAndColumns": "{{points}} · {{count}} columns",
-      "moreTerminal": "More terminal settings"
     },
     "browserProfile": {
       "title": "Profile",

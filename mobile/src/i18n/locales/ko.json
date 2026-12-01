@@ -3315,8 +3315,7 @@
       "workflow": "백그라운드 워크플로"
     },
     "browserTabActionSheet": {
-      "hardReload": "강제 새로고침",
-      "title": "브라우저"
+      "hardReload": "강제 새로고침"
     },
     "bulkCloseSheetActions": {
       "closeOtherTabs": "다른 탭 닫기"
@@ -3544,8 +3543,7 @@
       "sourceControl": "소스 제어",
       "itemsNeedYou": "항목, {{count}}개 확인 필요",
       "quickCommands": "빠른 명령어",
-      "items": "항목",
-      "textSize": "텍스트 크기"
+      "items": "항목"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "에이전트 기록",
@@ -3712,8 +3710,6 @@
       "discard": "버리기",
       "discardChanges": "변경사항 취소",
       "discardMessage": "휴대폰의 초안을 데스크톱의 최신 파일로 바꾸시겠습니까?",
-      "file": "파일",
-      "markdown": "Markdown",
       "markdownNote": "Markdown 노트",
       "newTab": "새 탭",
       "notesCopied": "메모를 복사했습니다.",
@@ -3842,7 +3838,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "복사하지 못함",
-      "copyPathFailed": "경로를 복사하지 못했습니다.",
       "markdownTitle": "Markdown",
       "pathCopied": "경로 복사됨",
       "saveFailed": "저장 실패",
@@ -4129,11 +4124,6 @@
       "closeTab": "탭 닫기"
     },
     "tabRows": {
-      "browser": "브라우저",
-      "markdown": "Markdown 노트",
-      "file": "파일",
-      "chat": "채팅",
-      "terminal": "터미널",
       "asks": "질문",
       "allowTool": "{{tool}}을(를) 허용할까요?"
     },
@@ -4161,14 +4151,6 @@
       "hint": "모든 탭 표시",
       "needYou_one": "확인 필요 {{count}}개",
       "needYou_other": "확인 필요 {{count}}개"
-    },
-    "textSizeSheet": {
-      "chatTitle": "채팅 텍스트",
-      "size": "크기",
-      "moreChat": "텍스트 설정 더 보기",
-      "terminalTitle": "터미널 텍스트",
-      "pointsAndColumns": "{{points}} · {{count}}열",
-      "moreTerminal": "터미널 설정 더 보기"
     },
     "terminalChatContinuation": {
       "busy": "다른 채팅이나 터미널을 여는 중입니다. 잠시 후 다시 시도하세요.",

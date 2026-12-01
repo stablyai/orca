@@ -3293,8 +3293,7 @@
       "workflow": "背景工作流程"
     },
     "browserTabActionSheet": {
-      "hardReload": "強制重新載入",
-      "title": "瀏覽器"
+      "hardReload": "強制重新載入"
     },
     "bulkCloseSheetActions": {
       "closeOtherTabs": "關閉其他分頁"
@@ -3520,8 +3519,7 @@
       "sourceControl": "原始碼控制",
       "itemsNeedYou": "項目，{{count}} 個需要你",
       "quickCommands": "快速命令",
-      "items": "項目",
-      "textSize": "文字大小"
+      "items": "項目"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "代理程式歷史紀錄",
@@ -3687,8 +3685,6 @@
       "discard": "放棄",
       "discardChanges": "放棄變更",
       "discardMessage": "要以電腦上的最新檔案取代手機草稿嗎？",
-      "file": "檔案",
-      "markdown": "Markdown",
       "markdownNote": "Markdown 筆記",
       "newTab": "新分頁",
       "notesCopied": "已複製備註",
@@ -3818,7 +3814,6 @@
     },
     "useMarkdownActions": {
       "copyFailed": "無法複製",
-      "copyPathFailed": "無法複製路徑",
       "markdownTitle": "Markdown",
       "pathCopied": "已複製路徑",
       "saveFailed": "儲存失敗",
@@ -4107,11 +4102,6 @@
       "closeTab": "關閉分頁"
     },
     "tabRows": {
-      "browser": "瀏覽器",
-      "markdown": "Markdown 筆記",
-      "file": "檔案",
-      "chat": "聊天",
-      "terminal": "終端機",
       "asks": "提問",
       "allowTool": "要允許 {{tool}} 嗎？"
     },
@@ -4132,14 +4122,6 @@
       "actionsHint": "顯示此分頁的操作",
       "hint": "顯示所有分頁",
       "needYou_other": "{{count}} 個需要你"
-    },
-    "textSizeSheet": {
-      "chatTitle": "聊天文字",
-      "size": "大小",
-      "moreChat": "更多文字設定",
-      "terminalTitle": "終端機文字",
-      "pointsAndColumns": "{{points}} · {{count}} 欄",
-      "moreTerminal": "更多終端機設定"
     },
     "terminalChatContinuation": {
       "busy": "另一個聊天或終端機正在開啟。請稍候再試。",
