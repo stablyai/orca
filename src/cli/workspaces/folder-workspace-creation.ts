@@ -5,7 +5,10 @@ import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-work
 import { PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import {
+  folderIdOfSelector,
+  folderWorkspaceKey
+} from '../../shared/workspace/identity/workspace-scope'
 import {
   callAgentLaunch,
   formatAgentLaunch,
@@ -115,6 +118,24 @@ async function showCreatedFolderWorkspace(
   }
 }
 
+async function findCreatedFolderWorkspace(
+  client: RuntimeClient,
+  worktreeKey: string
+): Promise<FolderWorkspace | undefined> {
+  const folderId = folderIdOfSelector(worktreeKey)
+  if (!folderId) {
+    return undefined
+  }
+  try {
+    const listed = await client.call<{ folderWorkspaces: FolderWorkspace[] }>(
+      'folderWorkspace.list'
+    )
+    return listed.result.folderWorkspaces.find((workspace) => workspace.id === folderId)
+  } catch {
+    return undefined
+  }
+}
+
 function formatFolderWorkspaceFallback(folderWorkspace: FolderWorkspace): string {
   return [
     `id: ${folderWorkspaceKey(folderWorkspace.id)}`,
@@ -205,17 +226,22 @@ export async function createFolderWorkspaceIfProjectGroup(
       ),
       agentLaunch.operationId !== undefined
     )
-    const worktree = await showCreatedFolderWorkspace(client, launched.result.worktreeId)
+    const [worktree, folderWorkspace] = await Promise.all([
+      showCreatedFolderWorkspace(client, launched.result.worktreeId),
+      findCreatedFolderWorkspace(client, launched.result.worktreeId)
+    ])
     const result: {
       worktree?: RuntimeWorktreeRecord
+      folderWorkspace?: FolderWorkspace
       lineage: RuntimeWorktreeRecord['lineage']
       workspaceLineage?: RuntimeWorktreeRecord['workspaceLineage']
       crossStoreLineage?: RuntimeWorktreeRecord['crossStoreLineage']
       launch: AgentLaunchResult & { operationId?: string }
     } = {
+      ...(worktree ? { worktree } : {}),
+      ...(folderWorkspace ? { folderWorkspace } : {}),
       ...(worktree
         ? {
-            worktree,
             lineage: worktree.lineage,
             workspaceLineage: worktree.workspaceLineage ?? null,
             crossStoreLineage: worktree.crossStoreLineage ?? null
@@ -225,7 +251,11 @@ export async function createFolderWorkspaceIfProjectGroup(
     }
     printResult({ ...launched, result }, json, (value) =>
       [
-        ...(value.worktree ? [formatWorktreeShow({ worktree: value.worktree })] : []),
+        ...(value.worktree
+          ? [formatWorktreeShow({ worktree: value.worktree })]
+          : value.folderWorkspace
+            ? [formatFolderWorkspaceFallback(value.folderWorkspace)]
+            : []),
         formatAgentLaunch(value.launch)
       ].join('\n')
     )
