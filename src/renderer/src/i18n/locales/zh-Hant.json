@@ -901,7 +901,8 @@
         "gitBlameKeywordBlame": "追溯",
         "gitBlameKeywordAuthor": "作者",
         "gitBlameKeywordCommit": "提交",
-        "gitBlameToggleDescription": "顯示游標所在行的作者，以及修改距今多久。點選即可開啟該提交。"
+        "gitBlameToggleDescription": "顯示游標所在行的作者，以及修改距今多久。點選即可開啟該提交。",
+        "antigravityToggleDescription": "預設關閉。Antigravity 官方不支援此功能，請自行決定是否開啟。"
       },
       "menuBarIcon": {
         "description": "在 macOS 選單列中保留 Orca 捷徑和活動指示器。",
@@ -2095,8 +2096,7 @@
         "add": "為此存放庫新增伺服器",
         "files": "來自此存放庫的檔案",
         "open": "開啟 {{file}}"
-      },
-      "unreadable": "無法在這台電腦上開啟已儲存的登入或金鑰"
+      }
     },
     "navigation": {
       "accounts": {
@@ -6050,7 +6050,8 @@
             "addAnotherAccount": "新增其他帳戶…",
             "staleCodexSessions_other": "{{count}} 個 Codex 工作階段仍在使用舊帳戶。",
             "windowWeeks": "{{value0}} 週",
-            "museUsageMenu": "Muse 用量"
+            "museUsageMenu": "Muse 用量",
+            "antigravityUsageMenu": "Antigravity 用量"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "連結帳戶",
@@ -6463,9 +6464,8 @@
             "showUsed": "顯示已用用量"
           },
           "AntigravityUsageNoticeRow": {
-            "notShownCompact": "不顯示",
-            "notShown": "依 Google 的指引不顯示",
-            "why": "為遵循 Google 的指引，Orca 不會讀取 Antigravity 的即時配額。用完時仍會顯示通知。"
+            "aboutAria": "關於 Antigravity 用量",
+            "whyOptIn": "預設關閉。關閉時，Antigravity 在 Orca 中仍可正常使用。"
           }
         }
       },
@@ -7504,6 +7504,8 @@
           "vmRecipeChangedBody": "<code>orca.yaml</code> 自你上次核准後已變更。它會在佈建虛擬機器前執行，請在執行前重新審查。",
           "setupRunBody": "此存放庫的 <code>orca.yaml</code> 會在建立此工作區時於你的電腦上執行。僅在信任 <repo/> 時執行。",
           "archiveRunBody": "此存放庫的 <code>orca.yaml</code> 會在移除此工作區時於你的電腦上執行。僅在信任 <repo/> 時執行。",
+          "archiveSharedFolderRunBody": "此專案的所有工作區共用資料夾 <folder/>。此專案 <code>orca.yaml</code> 中的封存指令碼會在移除此工作區時於該資料夾執行。僅在信任 <repo/> 時執行。",
+          "archiveSharedFolderChangedBody": "<code>orca.yaml</code> 自你上次核准後已變更。此專案的所有工作區共用資料夾 <folder/>，封存指令碼會在移除此工作區時於該資料夾執行。",
           "issueCommandRunBody": "此存放庫的 <code>orca.yaml</code> 會在啟動已連結議題的此工作區時於你的電腦上執行。僅在信任 <repo/> 時執行。",
           "vmRecipeRunBody": "此存放庫的 <code>orca.yaml</code> 會在佈建虛擬機器前於你的電腦上執行。僅在信任 <repo/> 時執行。",
           "newSetupScript": "新的設定指令碼",
@@ -11322,7 +11324,11 @@
             "c29089716e": "Kimi 用量",
             "96e32c1118": "MiniMax 用量",
             "e8d2710689": "Muse 用量",
-            "aff6e6afdf": "IDE 字型"
+            "aff6e6afdf": "IDE 字型",
+            "ba1f9d39a6": "Antigravity 用量",
+            "antigravityUsageDescription": "在狀態列中顯示 Antigravity 用量（預設關閉，可選）。",
+            "antigravityKeyword": "antigravity",
+            "51b0ccd6a2": "google"
           }
         },
         "auto": {
@@ -15063,7 +15069,7 @@
             "reset": "距離重設的時間，例如 3h 15m",
             "resetAt": "重設的時刻，例如 20:50",
             "optional": "其中任一預留位置為空時，整段省略",
-            "namedUsagePools": "具名用量池，例如 Cursor 方案用量池"
+            "namedUsagePools": "命名用量池，例如 Antigravity 與 Cursor 方案池"
           }
         },
         "RepositoryRemoveProjectSection": {
@@ -17880,7 +17886,6 @@
           "resolveConflictGuidance": "重新開啟前，請先在 Git 中解決衝突，或還原其中一方的內容。"
         },
         "EditorPanelHeader": {
-          "fb8331694e": "在側邊開啟預覽",
           "4157f3cbf3": "開啟 Markdown 預覽",
           "269ce4842b": "複製相對路徑",
           "7c08a1f990": "複製路徑",
@@ -22900,7 +22905,6 @@
         "close": "關閉",
         "loading": "載入中…",
         "notRunning": "傳送下一則訊息時連線",
-        "unsupported": "更新此聊天主機上的 Orca，即可在這裡管理",
         "readFailed": "無法載入",
         "retry": "重試",
         "empty": "此聊天尚未設定",
@@ -25456,6 +25460,10 @@
         "settingDescription": "重新啟動後，各終端機對話會使用新帳戶繼續；若 Orca 不知道該對話，則會開始新的對話。忙碌的工作階段會中斷目前的工作。",
         "unsavedLogin": "agy 先前的登入帳戶",
         "freshRestarts_other": "{{count}} 個會開始新的對話，因為 Orca 不知道它們原本的對話。"
+      },
+      "usageMeter": {
+        "title": "顯示 Antigravity 用量",
+        "description": "Antigravity 官方不支援。請自行決定是否開啟。"
       }
     },
     "claude": {
@@ -26304,7 +26312,8 @@
   },
   "browserTab": {
     "agentDriving": "代理程式正在使用此網頁",
-    "controlledByHost": "由 {{host}} 控制"
+    "controlledByHost": "由 {{host}} 控制",
+    "pendingPrompt": "頁面正在等待回應"
   },
   "nativeChat": {
     "linkedMessageMissing": "找不到該訊息。",
@@ -27044,7 +27053,12 @@
       "botsOffByTeam": "你的團隊已關閉機器人，因此 Orca 略過了這次執行。",
       "botMissing": "執行這個自動化的機器人已不存在。",
       "botFolderMissing": "機器人的資料夾已無法使用。",
-      "botPaused": "{{bot}} 已暫停，因此 Orca 略過了這次執行。"
+      "botPaused": "{{bot}} 已暫停，因此 Orca 略過了這次執行。",
+      "earlierRunQueued": "先前的排程執行仍在等待啟動，因此 Orca 略過了這次執行。",
+      "precheckDidNotExit": "預檢未在 {{seconds}} 秒內結束。",
+      "newWorkspaceDidNotStart": "新工作區及其代理未在 {{seconds}} 秒內啟動。",
+      "chatDidNotTakeRun": "代理的聊天未在 {{seconds}} 秒內接收此執行。",
+      "terminalDidNotStart": "代理的終端機未在 {{seconds}} 秒內啟動。"
     },
     "extraAgentArgs": {
       "errors": {
@@ -27922,7 +27936,9 @@
       "updateHost": "請更新 {{host}} 上的 Orca 以登入應用程式",
       "updateServer": "請更新伺服器上的 Orca 以登入應用程式",
       "updateHostShort": "更新 {{host}} 上的 Orca",
-      "updateServerShort": "更新伺服器上的 Orca"
+      "updateServerShort": "更新伺服器上的 Orca",
+      "keyMissing": "找不到已儲存的金鑰",
+      "enterKey": "輸入金鑰"
     },
     "handToBot": {
       "cantMove": "無法從這裡把 {{name}} 移到 {{bot}} 之下。",
@@ -28449,7 +28465,11 @@
           "linked": "{{chat}}將 {{link}} 連結到 {{items}}"
         },
         "anotherChat": "另一個聊天",
-        "anotherAgent": "另一個代理程式"
+        "anotherAgent": "另一個代理程式",
+        "forBotLead": "致",
+        "forBot": "致 {{name}}",
+        "itemUpdate": "項目更新",
+        "itemUpdateForBot": "項目更新，致 {{name}}"
       },
       "chatFallback": "聊天",
       "comment": {
@@ -30761,5 +30781,25 @@
     "itemNeedsYou": "需要你",
     "accessContextExpires": "存取要求 · {{source}} · 將於 {{left}} 後過期",
     "toDo": "待辦"
+  },
+  "antigravity": {
+    "usage": {
+      "toast": {
+        "enabledTitle": "已開啟 Antigravity 用量",
+        "enabledDescription": "可隨時在用量選單中關閉。",
+        "disabledTitle": "已關閉 Antigravity 用量",
+        "disabledDescription": "Antigravity 在 Orca 中仍可正常使用。"
+      },
+      "disclaimer": {
+        "title": "顯示 Antigravity 用量？",
+        "body": "官方不支援從外部應用程式查詢 Antigravity 用量，因此此功能預設關閉。若您不介意再開啟。",
+        "reassure": "關閉時，Antigravity 在 Orca 中仍可正常使用。",
+        "cancel": "取消",
+        "confirm": "開啟"
+      },
+      "submenuNote": "官方不支援。已由您自行開啟。",
+      "turnOff": "關閉用量",
+      "turnOnAction": "開啟…"
+    }
   }
 }

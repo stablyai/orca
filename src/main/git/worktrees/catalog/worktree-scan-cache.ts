@@ -34,16 +34,25 @@ export function onWorktreeScanGenerationBump(listener: (repoPath: string) => voi
   scanGenerationBumpListeners.add(listener)
 }
 
-export function bumpWorktreeScanGeneration(repoPath: string): void {
-  for (const listener of scanGenerationBumpListeners) {
-    listener(repoPath)
-  }
+function advanceInFlightWorktreeScanGeneration(repoPath: string): void {
   const canonicalRepo = canonicalWorktreePath(repoPath)
   // Retain generations only while a pre-mutation scan can still be joined.
   if (!hasInFlightWorktreeScanForRepo(canonicalRepo)) {
     return
   }
   worktreeScanGenerations.set(canonicalRepo, (worktreeScanGenerations.get(canonicalRepo) ?? 0) + 1)
+}
+
+export function bumpWorktreeScanGeneration(repoPath: string): void {
+  for (const listener of scanGenerationBumpListeners) {
+    listener(repoPath)
+  }
+  advanceInFlightWorktreeScanGeneration(repoPath)
+}
+
+/** Fence in-flight raw scans (e.g. preparation-aware readers) without invalidating visible catalogs. */
+export function bumpPreparationWorktreeScanGeneration(repoPath: string): void {
+  advanceInFlightWorktreeScanGeneration(repoPath)
 }
 
 function pruneWorktreeScanGeneration(canonicalRepo: string): void {

@@ -185,7 +185,8 @@
         "gitBlameKeywordBlame": "blame",
         "gitBlameKeywordAuthor": "作成者",
         "gitBlameKeywordCommit": "コミット",
-        "gitBlameToggleDescription": "カーソル行を最後に変更した人と、その変更からの経過時間を表示します。クリックするとコミットを開きます。"
+        "gitBlameToggleDescription": "カーソル行を最後に変更した人と、その変更からの経過時間を表示します。クリックするとコミットを開きます。",
+        "antigravityToggleDescription": "デフォルトでオフです。Antigravityでは公式サポート対象外のため、ご自身の判断でオンにしてください。"
       },
       "menuBarIcon": {
         "description": "macOS メニューバーに Orca のショートカットとアクティビティインジケーターを表示します。",
@@ -1527,8 +1528,7 @@
         "add": "このリポジトリにサーバーを追加",
         "files": "このリポジトリのファイルから",
         "open": "{{file}} を開く"
-      },
-      "unreadable": "保存されたサインインまたはキーをこのコンピューターで開けません"
+      }
     }
   },
   "menu": {
@@ -5325,7 +5325,8 @@
             "addAnotherAccount": "別のアカウントを追加…",
             "staleCodexSessions_other": "{{count}} 件の Codex セッションがまだ以前のアカウントを使用しています。",
             "windowWeeks": "{{value0}}週",
-            "museUsageMenu": "Muse 使用量"
+            "museUsageMenu": "Muse 使用量",
+            "antigravityUsageMenu": "Antigravity 使用量"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "アカウントを接続する",
@@ -5730,9 +5731,8 @@
             "showUsed": "使用済みの使用量を表示"
           },
           "AntigravityUsageNoticeRow": {
-            "notShownCompact": "表示しません",
-            "notShown": "Google のガイダンスに従い表示しません",
-            "why": "Google のガイダンスに従い、Orca は Antigravity のリアルタイムの割り当てを読み取りません。使い切ったときは引き続き通知が表示されます。"
+            "aboutAria": "Antigravityの使用状況について",
+            "whyOptIn": "デフォルトでオフです。オフのままでも、Orca上でAntigravityは通常通り動作します。"
           }
         }
       },
@@ -6740,6 +6740,8 @@
           "vmRecipeChangedBody": "<code>orca.yaml</code> は前回の承認後に変更されました。VM のプロビジョニングに先立って実行される前に、再確認してください。",
           "setupRunBody": "このリポジトリの <code>orca.yaml</code> は、このワークスペースの作成時にお使いのマシンで実行されます。<repo/> を信頼できる場合のみ実行してください。",
           "archiveRunBody": "このリポジトリの <code>orca.yaml</code> は、このワークスペースの削除時にお使いのマシンで実行されます。<repo/> を信頼できる場合のみ実行してください。",
+          "archiveSharedFolderRunBody": "このプロジェクトのすべてのワークスペースはフォルダー <folder/> を共有しています。このプロジェクトの <code>orca.yaml</code> のアーカイブスクリプトは、このワークスペースの削除時にそこで実行されます。<repo/> を信頼できる場合のみ実行してください。",
+          "archiveSharedFolderChangedBody": "<code>orca.yaml</code> は前回の承認後に変更されました。このプロジェクトのすべてのワークスペースはフォルダー <folder/> を共有しており、このワークスペースの削除時にアーカイブスクリプトがそこで実行されます。",
           "issueCommandRunBody": "このリポジトリの <code>orca.yaml</code> は、リンクされた Issue があるこのワークスペースの起動時にお使いのマシンで実行されます。<repo/> を信頼できる場合のみ実行してください。",
           "vmRecipeRunBody": "このリポジトリの <code>orca.yaml</code> は、VM のプロビジョニング前にお使いのマシンで実行されます。<repo/> を信頼できる場合のみ実行してください。",
           "newSetupScript": "新しいセットアップスクリプト",
@@ -10564,7 +10566,11 @@
             "c29089716e": "Kimi 使用量",
             "96e32c1118": "MiniMax 使用量",
             "e8d2710689": "Muse 使用量",
-            "aff6e6afdf": "IDE フォント"
+            "aff6e6afdf": "IDE フォント",
+            "ba1f9d39a6": "Antigravity 使用量",
+            "antigravityUsageDescription": "ステータスバーにAntigravityの使用状況を表示します（デフォルトでオフ・任意）。",
+            "antigravityKeyword": "antigravity",
+            "51b0ccd6a2": "google"
           }
         },
         "auto": {
@@ -14330,7 +14336,7 @@
             "reset": "リセットまでの時間 (例: 3h 15m)",
             "resetAt": "リセット時刻 (例: 20:50)",
             "optional": "内側のプレースホルダーが空の場合は省略されます",
-            "namedUsagePools": "名前付き使用量プール（例: Cursor プランのプール）"
+            "namedUsagePools": "名前付き使用量プール（例: Antigravity や Cursor のプランプール）"
           }
         },
         "RepositoryRemoveProjectSection": {
@@ -17144,7 +17150,6 @@
           "resolveConflictGuidance": "Git で競合を解決するか、片方の内容を復元してから再度開いてください。"
         },
         "EditorPanelHeader": {
-          "fb8331694e": "プレビューを横に開く",
           "4157f3cbf3": "Markdown プレビューを開く",
           "269ce4842b": "相対パスをコピー",
           "7c08a1f990": "パスのコピー",
@@ -22155,7 +22160,6 @@
         "close": "閉じる",
         "loading": "読み込み中…",
         "notRunning": "次のメッセージ送信時に接続",
-        "unsupported": "ここで管理するには、このチャットのホストの Orca を更新",
         "readFailed": "読み込みに失敗",
         "retry": "再試行",
         "empty": "このチャットには未設定",
@@ -25258,6 +25262,10 @@
         "settingDescription": "再起動すると、ターミナル内の各会話が切り替え後のアカウントで継続されます。Orca が会話を特定できない場合は、新規会話が始まります。処理中のセッションは現在の作業を中断します。",
         "unsavedLogin": "agy の以前のログイン",
         "freshRestarts_other": "{{count}} 件は、Orca が元の会話を特定できないため、新規会話を開始します。"
+      },
+      "usageMeter": {
+        "title": "Antigravityの使用状況を表示",
+        "description": "Antigravityでは公式サポート対象外です。ご自身の判断でオンにしてください。"
       }
     },
     "claude": {
@@ -26238,7 +26246,8 @@
   },
   "browserTab": {
     "agentDriving": "Agent がこのページを使用中です",
-    "controlledByHost": "{{host}} が操作中"
+    "controlledByHost": "{{host}} が操作中",
+    "pendingPrompt": "ページが応答を待っています"
   },
   "quitAndStopAllSessions": {
     "title": "完全に終了",
@@ -27067,7 +27076,12 @@
       "botsOffByTeam": "Bots はチームによってオフにされているため、Orca はこの実行をスキップしました。",
       "botMissing": "このオートメーションを実行するボットはもう存在しません。",
       "botFolderMissing": "ボットのフォルダーは利用できなくなりました。",
-      "botPaused": "{{bot}} は一時停止中のため、Orca はこの実行をスキップしました。"
+      "botPaused": "{{bot}} は一時停止中のため、Orca はこの実行をスキップしました。",
+      "earlierRunQueued": "以前のスケジュール実行がまだ開始待ちだったため、Orca はこの実行をスキップしました。",
+      "precheckDidNotExit": "事前チェックが {{seconds}} 秒以内に終了しませんでした。",
+      "newWorkspaceDidNotStart": "新しいワークスペースとその Agent が {{seconds}} 秒以内に開始しませんでした。",
+      "chatDidNotTakeRun": "Agent のチャットが {{seconds}} 秒以内にこの実行を受け取りませんでした。",
+      "terminalDidNotStart": "Agent のターミナルが {{seconds}} 秒以内に開始しませんでした。"
     },
     "extraAgentArgs": {
       "errors": {
@@ -28052,7 +28066,9 @@
       "updateHost": "アプリにサインインするには {{host}} の Orca を更新してください",
       "updateServer": "アプリにサインインするにはサーバーの Orca を更新してください",
       "updateHostShort": "{{host}} の Orca を更新",
-      "updateServerShort": "サーバーの Orca を更新"
+      "updateServerShort": "サーバーの Orca を更新",
+      "keyMissing": "保存されたキーがありません",
+      "enterKey": "キーを入力"
     },
     "handToBot": {
       "cantMove": "{{name}} はここから {{bot}} の下に移動できません。",
@@ -28684,7 +28700,11 @@
           "linked": "{{chat}} が {{link}} を {{items}} にリンクしました"
         },
         "anotherChat": "別のチャット",
-        "anotherAgent": "別の Agent"
+        "anotherAgent": "別の Agent",
+        "forBotLead": "担当:",
+        "forBot": "{{name}} 宛て",
+        "itemUpdate": "項目の更新",
+        "itemUpdateForBot": "項目の更新、{{name}} 宛て"
       },
       "chatFallback": "チャット",
       "comment": {
@@ -30743,5 +30763,25 @@
     "itemNeedsYou": "要対応",
     "accessContextExpires": "アクセスリクエスト · {{source}} · 残り {{left}}",
     "toDo": "要対応"
+  },
+  "antigravity": {
+    "usage": {
+      "toast": {
+        "enabledTitle": "Antigravityの使用状況を有効にしました",
+        "enabledDescription": "使用状況メニューからいつでもオフにできます。",
+        "disabledTitle": "Antigravityの使用状況をオフにしました",
+        "disabledDescription": "Orca上でAntigravityは引き続き通常通り動作します。"
+      },
+      "disclaimer": {
+        "title": "Antigravityの使用状況を表示しますか？",
+        "body": "外部アプリからAntigravityの使用状況を確認する機能は公式にサポートされていないため、デフォルトでオフになっています。差し支えない場合のみオンにしてください。",
+        "reassure": "オフのままでも、Orca上でAntigravityは通常通り動作します。",
+        "cancel": "キャンセル",
+        "confirm": "オンにする"
+      },
+      "submenuNote": "公式サポート対象外です。ご自身の判断で有効化しています。",
+      "turnOff": "使用状況をオフにする",
+      "turnOnAction": "オンにする…"
+    }
   }
 }

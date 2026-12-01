@@ -1730,6 +1730,8 @@
       "runArchiveTitle": "要執行 {{repoName}} 的封存指令碼嗎？",
       "archiveScriptChangedTitle": "{{repoName}} 的封存指令碼已變更",
       "archiveDescription": "此存放庫的 orca.yaml 會在工作區刪除前執行。請僅在信任此存放庫時執行。",
+      "archiveSharedFolderDescription": "此專案的所有工作區共用資料夾 {{folder}}。此專案 orca.yaml 中的封存指令碼會在刪除工作區前於該資料夾執行。請僅在信任此專案時執行。",
+      "archiveSharedFolderUnnamedDescription": "此專案的所有工作區共用一個資料夾。此專案 orca.yaml 中的封存指令碼會在刪除工作區前於該資料夾執行。請僅在信任此專案時執行。",
       "archiveScriptLabel": "封存指令碼",
       "newArchiveScriptLabel": "新的封存指令碼",
       "runOnce": "執行一次",
@@ -5540,7 +5542,14 @@
       "openingWorkspace": "正在開啟工作區",
       "renderProcessGone": "工作區已停止回應。",
       "statusUnreadable": "無法讀取此主機的狀態。請返回後重新開啟。",
-      "tryAgain": "重試"
+      "tryAgain": "重試",
+      "sameBuildFailed": "你的電腦仍在提供相同的應用程式建置版本。請在電腦上更新 Orca 或查看診斷資訊。",
+      "generationUnreadableDetail": "無法讀取已快取的應用程式檔案。",
+      "pageFaultDetail": "開啟應用程式時發生錯誤。",
+      "documentLoadTimeoutDetail": "應用程式載入時間過長。",
+      "pageReadyTimeoutDetail": "應用程式已載入，但未能完成啟動。",
+      "documentLoadFailedDetail": "無法載入頁面。",
+      "diagnostics": "診斷"
     },
     "pageRouteUnavailable": {
       "updateTitle": "更新 Orca",
@@ -5548,6 +5557,11 @@
       "updateMessageNoHost": "此畫面需要較新版本的 Orca。",
       "serverTitle": "無法連線至此伺服器",
       "serverMessage": "你的手機無法透過 {{host}} 連線至此工作區的伺服器。"
+    },
+    "iosTooOld": {
+      "update": "Orca 需要 iOS {{version}} 以上版本。請在「設定」>「一般」>「軟體更新」中更新。",
+      "cannotUpdate": "Orca 需要 iOS {{version}} 以上版本，但此裝置無法安裝。",
+      "noUpdateOffered": "如果沒有顯示可用的更新，Orca 將無法在此裝置上執行。"
     }
   },
   "workspace": {
@@ -5821,7 +5835,12 @@
       "botsOffByTeam": "你的團隊已關閉機器人，因此 Orca 略過了這次執行。",
       "botMissing": "執行這個自動化的機器人已不存在。",
       "botFolderMissing": "機器人的資料夾已無法使用。",
-      "botPaused": "{{bot}} 已暫停，因此 Orca 略過了這次執行。"
+      "botPaused": "{{bot}} 已暫停，因此 Orca 略過了這次執行。",
+      "earlierRunQueued": "先前的排程執行仍在等待啟動，因此 Orca 略過了這次執行。",
+      "precheckDidNotExit": "預檢未在 {{seconds}} 秒內結束。",
+      "newWorkspaceDidNotStart": "新工作區及其代理未在 {{seconds}} 秒內啟動。",
+      "chatDidNotTakeRun": "代理的聊天未在 {{seconds}} 秒內接收此執行。",
+      "terminalDidNotStart": "代理的終端機未在 {{seconds}} 秒內啟動。"
     },
     "botTarget": {
       "fieldLabel": "機器人或專案",
@@ -6525,7 +6544,11 @@
           "linked": "{{chat}}將 {{link}} 連結到 {{items}}"
         },
         "anotherChat": "另一個聊天",
-        "anotherAgent": "另一個代理程式"
+        "anotherAgent": "另一個代理程式",
+        "forBotLead": "致",
+        "forBot": "致 {{name}}",
+        "itemUpdate": "項目更新",
+        "itemUpdateForBot": "項目更新，致 {{name}}"
       },
       "status": {
         "planned": "已規劃",
@@ -7106,6 +7129,7 @@
       "signInMissing": "{{agent}} 未登入",
       "signInHeld": "由 {{agent}} 保管",
       "wontStart": "無法啟動",
+      "keyMissing": "找不到已儲存的金鑰",
       "unconfirmed": "未確認",
       "checkAgain": "再次檢查",
       "uses": "使用",
@@ -8277,7 +8301,6 @@
     "fromPlugins": "來自外掛",
     "inYourAgents": "在你的代理程式中",
     "needsSignIn": "需要登入",
-    "wontStart": "無法啟動",
     "signIn": "登入",
     "projectsOnly": "僅限 {{projects}}",
     "moreFor": "{{name}} 的更多操作",
@@ -8327,8 +8350,7 @@
     "workspacesCount": "{{count}} 個工作區",
     "workspacesAllButCount": "全部（排除 {{count}} 個）",
     "headerMissing": "請填寫 {{header}} 才能新增此伺服器。",
-    "servers": "伺服器",
-    "unreadable": "無法開啟已儲存的登入或金鑰。請重新登入。"
+    "servers": "伺服器"
   },
   "hostFolders": {
     "chooseFolderTitle": "選擇資料夾",

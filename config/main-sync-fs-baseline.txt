@@ -30,8 +30,8 @@
 1 src/main/bots/bot-look-around-store.ts
 3 src/main/bots/bot-tool-credentials.ts
 1 src/main/bots/bot-tool-secret-scrub.ts
+1 src/main/bots/bot-tools-claude-sign-in-folder.ts # claudeSignInFolder moved from bot-tools-host.ts
 1 src/main/bots/bot-tools-claude.ts
-1 src/main/bots/bot-tools-host.ts
 2 src/main/bots/bot-work-runtime.ts
 1 src/main/browser-passwords/browser-password-chromium-import.ts
 2 src/main/browser-passwords/browser-password-vault-file.ts
@@ -54,7 +54,7 @@
 1 src/main/browser/downloads/browser-download-destination.ts
 2 src/main/browser/electron-fixtures/popup-identity-electron-probe.ts
 1 src/main/browser/extensions/api-runtime/browser-extension-worker-shim-source.ts
-8 src/main/browser/extensions/installation/browser-extension-install-store.ts
+5 src/main/browser/extensions/installation/browser-extension-install-store.ts
 1 src/main/browser/extensions/installation/browser-extension-load-directory.ts
 2 src/main/browser/extensions/profile-storage/browser-extension-data-removal.ts
 1 src/main/browser/extensions/profile-storage/browser-extension-profile-document-store.ts

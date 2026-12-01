@@ -54,7 +54,11 @@ export function answerProviderRelayRequest(
           payload.keep,
           payload.toolGrants
         )
-        .then((spawned) => ('relayId' in spawned ? { ...spawned, ...instance } : spawned))
+        .then((spawned) =>
+          'relayId' in spawned
+            ? { ...spawned, ...instance, releaseUsersRecorded: true as const }
+            : spawned
+        )
     case 'relayAttach':
       if (!client.streamSocket) {
         return Promise.reject(new Error('Daemon client connection is incomplete; reconnect'))
@@ -82,9 +86,10 @@ export function answerProviderRelayRequest(
       return relays.close(relayId, payload.grace).then(() => ({}))
     case 'relayList':
       return Promise.resolve({
-        ...relays.list(namedRelays(payload.relayIds)),
+        ...relays.list(namedRelays(payload.relayIds), payload.chatKeys),
         ...instance,
-        reportsOutputEnded: true
+        reportsOutputEnded: true,
+        listsChats: true
       })
     case 'relayDetach':
       return relays.detach(clientId, relayId, payload.policy).then(() => ({}))

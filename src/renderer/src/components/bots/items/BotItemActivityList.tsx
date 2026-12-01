@@ -345,7 +345,7 @@ export function BotItemActivityList({
               key={entry.key}
               className="relative flex min-w-0 flex-wrap items-start gap-x-2 py-[3px] text-xs leading-[18px] text-muted-foreground"
             >
-              <span className="flex h-[18px] w-5 shrink-0 items-center justify-center bg-sidebar">
+              <span className="flex h-[18px] w-5 shrink-0 items-center justify-center bg-[var(--bot-item-surface,var(--sidebar))]">
                 <EntryIcon entry={entry} />
               </span>
               {/* Any long word (a path, a URL, a linked ref) wraps, so the page never scrolls sideways. */}

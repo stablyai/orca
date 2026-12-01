@@ -14,6 +14,7 @@ import type { RefObject } from 'react'
 import { GrabConfirmationMenu } from './grab/grab-confirmation-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { MarkupOverlay } from './MarkupOverlay'
+import { ipcBrowserGuestToolsTransport } from './browser-guest-tools-transport'
 import type { MarkupModeController } from './capture/useMarkupMode'
 import type { GrabModeHook } from './grab/useGrabMode'
 import {
@@ -56,7 +57,8 @@ export function BrowserGuestAnnotateOverlays({
   toolSwitch,
   canPickElements = false,
   showPaletteKeyHints = false,
-  toolsUnavailableReason
+  toolsUnavailableReason,
+  isActive = true
 }: {
   markup?: MarkupModeController
   grab: GrabModeHook
@@ -76,10 +78,15 @@ export function BrowserGuestAnnotateOverlays({
   showPaletteKeyHints?: boolean
   /** Why the tools can't be used (a failed load); the palette's disabled tools say it. */
   toolsUnavailableReason?: string
+  isActive?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [drawSlot, setDrawSlot] = useState<HTMLElement | null>(null)
   const [drawDensity, setDrawDensity] = useState<MarkupPaletteDensity>('full')
+  const [drawPopupPlacement, setDrawPopupPlacement] = useState<{
+    side: 'top' | 'bottom'
+    offset: number
+  }>({ side: 'top', offset: 6 })
   const [notesRevealSignal, setNotesRevealSignal] = useState(0)
   const [notesOpen, setNotesOpen] = useState(false)
   const notesPlacement = useNotesTrayPlacement(containerRef, notesOpen)
@@ -210,7 +217,9 @@ export function BrowserGuestAnnotateOverlays({
           // Only browser pages mirror Alt from a focused page; the preview's guest forwards no keys.
           pageId={showPaletteKeyHints ? toolSwitch.toolTargetId : null}
           ownerPageId={toolSwitch.toolTargetId}
-          labelAvoidFrameRef={guestSurfaceRef}
+          labelAvoidFrameRef={
+            grab.transport === ipcBrowserGuestToolsTransport ? guestSurfaceRef : undefined
+          }
           activeTool={activeTool}
           onSelectTool={toolSwitch.selectTool}
           onDone={toolSwitch.exit}
@@ -224,10 +233,12 @@ export function BrowserGuestAnnotateOverlays({
           hintKeepsWhenCompact={paletteHint.keepWhenCompact === true}
           annotateActions={
             browserAnnotations.length > 0
-              ? (short) => (
+              ? (short, popupSide, tooltipOffset) => (
                   <BrowserAnnotatePaletteNotes
                     count={browserAnnotations.length}
                     short={short}
+                    popupSide={popupSide}
+                    tooltipOffset={tooltipOffset}
                     notesOpen={notesOpen}
                     onShowNotes={() => {
                       if (notesOpen) {
@@ -280,23 +291,27 @@ export function BrowserGuestAnnotateOverlays({
           }}
           onDrawSlotChange={setDrawSlot}
           onDrawDensityChange={setDrawDensity}
+          onDrawPopupPlacementChange={setDrawPopupPlacement}
+          isActive={isActive}
         />
       ) : null}
-      {markup?.isActive && markup.baseImage && markupTarget && toolSwitch
+      {markup?.isActive && markup.baseImage && markupTarget
         ? createPortal(
             <MarkupOverlay
-              key={toolSwitch.drawSession}
-              baseImage={markup?.baseImage}
+              key={toolSwitch?.drawSession ?? 0}
+              baseImage={markup.baseImage}
               busy={markup.state === 'composing'}
               onComplete={(input) => void markup.complete(input)}
               // Esc and Cancel go through the switch, so a discarded drawing can be undone.
-              onCancel={toolSwitch.exit}
+              onCancel={toolSwitch ? toolSwitch.exit : markup.cancel}
               controlsContainer={markupControlsContainer}
-              paletteSlot={drawSlot}
-              ownerPageId={toolSwitch.toolTargetId}
+              paletteSlot={toolSwitch ? drawSlot : undefined}
+              ownerPageId={toolSwitch?.toolTargetId ?? notesPageId}
               paletteDensity={drawDensity}
-              initialShapes={toolSwitch.restoredShapes}
-              onShapesChange={toolSwitch.reportShapes}
+              palettePopupSide={drawPopupPlacement.side}
+              paletteTooltipOffset={drawPopupPlacement.offset}
+              initialShapes={toolSwitch?.restoredShapes}
+              onShapesChange={toolSwitch?.reportShapes}
             />,
             markupTarget
           )
