@@ -6,7 +6,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
-const GITLAB_TODO_GRID_CLASS = 'grid-cols-[110px_minmax(0,3fr)_minmax(120px,1.2fr)_110px_50px]'
+const GITLAB_TODO_GRID_CLASS = 'grid-cols-[110px_minmax(220px,3fr)_minmax(120px,1.2fr)_110px_50px]'
 
 export function TaskPageGitLabTodoList({
   model

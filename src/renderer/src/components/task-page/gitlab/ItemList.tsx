@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { ArrowRight, ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
-const GITLAB_ITEM_GRID_CLASS = 'grid-cols-[80px_minmax(0,3fr)_120px_110px_50px]'
+const GITLAB_ITEM_GRID_CLASS = 'grid-cols-[80px_minmax(220px,3fr)_120px_110px_50px]'
 
 export function TaskPageGitLabItemList({
   model
