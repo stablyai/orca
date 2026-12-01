@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { codexProviderHandle } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import {
   createQueuedMessageTestRig,
@@ -134,12 +133,7 @@ it('persists an ended group turn before the provider close control', async () =>
       roomPostsOnly: true
     })
     expect(rig.closeSession).not.toHaveBeenCalled()
-    const close = {
-      sessionId,
-      handle: codexProviderHandle(HOST_TEST_THREAD),
-      reason: 'closed'
-    } satisfies Parameters<typeof rig.closeSession>[0]
-    await rig.closeSession(close)
+    await rig.closeSession(sessionId)
     expect(store.message('post-1')!.turns[0].end).toBe('finished')
     translator.dispose()
   } finally {

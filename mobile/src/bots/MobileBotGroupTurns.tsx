@@ -10,11 +10,9 @@ import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcri
 import { Reply, Square } from 'lucide-react-native'
 import { foldMobileNativeChatMessages } from '../session/native-chat/transcript/projection/mobile-native-chat-render-data'
 import {
-  botGroupOperationAdmitted,
   createBotGroupJournalIndexer,
   type indexBotGroupJournal,
   type BotGroupTurn,
-  botGroupTurnShowsNothing,
   withBotGroupTurnAnswer
 } from '../../../src/shared/bots/bot-group'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -162,7 +160,12 @@ export function MobileBotGroupTurn({
     () =>
       withBotGroupTurnAnswer(
         transcript.messages(items).filter((message) => message.role !== 'user'),
-        { operationId: turn.operationId, answer: turn.answer, reply: turn.reply, endedAt: turn.endedAt },
+        {
+          operationId: turn.operationId,
+          answer: turn.answer,
+          reply: turn.reply,
+          endedAt: turn.endedAt
+        },
         replyAheadOfJournal
       ),
     [items, turn.operationId, turn.answer, turn.reply, turn.endedAt, replyAheadOfJournal]
@@ -255,11 +258,23 @@ export function MobileBotGroupTurn({
                         : undefined
                 }
                 startedAt={clock?.startedAt ?? null}
-                workedSeconds={working ? null : ((savedOutcome ? turn.workedMs : clock?.durationMs) ?? 0) / 1000}
-                verdict={savedOutcome ? turn.end === 'stopped' ? 'cancellation' : turn.end === 'failed' ? 'failure' : 'success' : clock?.outcome}
+                workedSeconds={
+                  working ? null : ((savedOutcome ? turn.workedMs : clock?.durationMs) ?? 0) / 1000
+                }
+                verdict={
+                  savedOutcome
+                    ? turn.end === 'stopped'
+                      ? 'cancellation'
+                      : turn.end === 'failed'
+                        ? 'failure'
+                        : 'success'
+                    : clock?.outcome
+                }
                 expanded={expanded}
                 onToggleExpanded={
-                  turn.frozenHistory || (ended && !turn.frozenItems) || fold.foldableTurnKeys.has(turn.operationId)
+                  turn.frozenHistory ||
+                  (ended && !turn.frozenItems) ||
+                  fold.foldableTurnKeys.has(turn.operationId)
                     ? toggleExpanded
                     : undefined
                 }

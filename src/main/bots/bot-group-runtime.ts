@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import { readBotGroupTurnRows } from './bot-group-turn-rows'
+import { readBotGroupTurnRows, type BotGroupTurnRead } from './bot-group-turn-rows'
 import type {
   BotGroup,
   BotGroupCreate,
@@ -184,6 +184,9 @@ export class BotGroupRuntime {
     string,
     { state: 'checking' | 'answered' | 'open'; at: number }
   >()
+  readonly turnDetailViewers = new Map<string, AbortController>()
+  readonly turnDetailReads = new Map<string, BotGroupTurnRead>()
+  readonly turnDetailWaiters: (() => void)[] = []
 
   constructor(readonly runtime: OrcaRuntimeService) {
     this.store = new BotGroupStore(runtime.getOrchestrationDb().db)
@@ -248,8 +251,11 @@ export class BotGroupRuntime {
       updatesOnly,
       signal
     )
-  turnRows = (input: Parameters<typeof readBotGroupTurnRows>[1], signal?: AbortSignal) =>
-    readBotGroupTurnRows(this, input, signal)
+  turnRows = (
+    input: Parameters<typeof readBotGroupTurnRows>[1],
+    signal?: AbortSignal,
+    client?: string
+  ) => readBotGroupTurnRows(this, input, signal, client)
   stop = (groupId: string, botId?: string, threadId?: string) =>
     stopBotGroup(this, groupId, botId, threadId)
   resumePending = () => resumePendingGroupDeliveries(this)
