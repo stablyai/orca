@@ -68,6 +68,7 @@ export type SubprocessHandle = {
   terminateOwnedTree(): JobTerminationOutcome
   signal(sig: string): void
   onData(cb: (data: string) => void): void
+  didDropStartupOutput?(): boolean
   onExit(cb: (code: number, cause?: TerminalExitCause) => void): void
   /** Unix PTY master FD for live SCM_RIGHTS daemon handover; absent on Windows. */
   getMasterFd?(): number | null

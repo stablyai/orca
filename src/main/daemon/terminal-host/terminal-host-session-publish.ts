@@ -35,6 +35,8 @@ import {
   isCwdReadableByThisProcess
 } from './terminal-host-session-process'
 import type { TerminalHostSessionCreateDependencies } from './terminal-host-session-create'
+import { COMPLETED_OUTPUT_SCROLLBACK_ROWS } from '../../../shared/terminal/pty/launch/terminal-completed-output'
+import { captureCompletedProgram, markProgramSession } from '../sessions/program-sessions'
 export async function spawnAndPublishSession(
   opts: InternalCreateOrAttachOptions,
   deps: TerminalHostSessionCreateDependencies,
@@ -65,7 +67,8 @@ export async function spawnAndPublishSession(
       cwd: opts.cwd,
       env: opts.env,
       envToDelete: opts.envToDelete,
-      command: opts.command,
+      ...(opts.program ? { program: opts.program } : { command: opts.command }),
+      onProgramDispatched: opts.onProgramDispatched,
       startupCommandDelivery: opts.startupCommandDelivery,
       ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
       shellOverride: opts.shellOverride,
@@ -99,6 +102,7 @@ export async function spawnAndPublishSession(
   const staging: { current?: StartupCommandStaging } = {}
   // Reconcile fallback-shell capability or its first command could remain queued until timeout.
   const shellReadySupported =
+    !opts.program &&
     (opts.shellReadySupported ?? false) &&
     (subprocess.shellPath === undefined || shellPathSupportsPtyStartupBarrier(subprocess.shellPath))
   // Why: output buffered before the session subscribes replays while it is constructed, so a root
@@ -120,8 +124,10 @@ export async function spawnAndPublishSession(
       wslDistro
     }),
     shellReadySupported,
-    scrollback: resolveDaemonSessionScrollbackRows(),
-    historySeedChunks: opts.historySeedChunks,
+    scrollback: opts.program
+      ? COMPLETED_OUTPUT_SCROLLBACK_ROWS + 1
+      : resolveDaemonSessionScrollbackRows(),
+    ...(opts.program ? {} : { historySeedChunks: opts.historySeedChunks }),
     ...(opts.startupIngress ? { startupIngress: opts.startupIngress } : {}),
     wslDistro,
     // A WSL guest root rides only this live session's inventory row; it dies with the session.
@@ -138,12 +144,39 @@ export async function spawnAndPublishSession(
       ? { shellReadyTimeoutMs: opts.shellReadyTimeoutMs }
       : {})
   })
+  if (opts.program) {
+    markProgramSession(session, subprocess.didDropStartupOutput)
+  }
   recordRoot = (root) => recordSessionWslGuestRoot(session, root)
   if (heldRoot) {
     recordRoot(heldRoot)
   }
   physical.useRecovery(recoverUnpublishedTerminalSession(session))
   opts.onPhysicalOwner?.(session.physicalCompletion, terminalSessionExitCode(session))
+  if (!session.isAlive && opts.program) {
+    // A program that ended this fast still shows its last screen, captured before the model goes.
+    // The exit already drained startup output; this parses what is queued into the model.
+    const output = await captureCompletedProgram(session).catch(() => null)
+    const code = terminalSessionExitCode(session)() ?? -1
+    const cause = session.exitCause
+    const incarnationId = session.incarnationId
+    session.dispose()
+    return {
+      isNew: true,
+      snapshot: null,
+      pid: subprocess.pid,
+      shellState: 'unsupported',
+      incarnationId,
+      wslDistro: wslDistro ?? null,
+      programSession: true,
+      exitedDuringStart: {
+        code,
+        ...(cause ? { cause } : {}),
+        output: output ?? { data: '', cols: size.cols, rows: size.rows, truncated: false }
+      },
+      attachToken: Symbol('exited-during-start')
+    }
+  }
   if (!session.isAlive) {
     const error = terminalStartError(
       'agent_session_exited_during_start',
@@ -162,7 +195,7 @@ export async function spawnAndPublishSession(
     throw error
   }
 
-  if (opts.isCanceled?.()) {
+  if (!opts.program && opts.isCanceled?.()) {
     // Retain cleanup ownership if the native child refuses to exit.
     deps.sessions.set(opts.sessionId, session)
     // Retain the live-cap charge until physical exit.
@@ -182,12 +215,12 @@ export async function spawnAndPublishSession(
   onPublished(opts.sessionId, session.isAlive)
   const token = session.attachClient(opts.streamClient)
   attachSessionInputViewer(session, opts.streamClient)
-  if (opts.startupNotice && opts.command) {
+  if (opts.startupNotice && opts.command && !opts.program) {
     session.startupIngress.accept(opts.startupNotice)
   }
 
   const startupCommandWritten =
-    Boolean(opts.command) && !subprocess.startupCommandDeliveredInShellArgs
+    !opts.program && Boolean(opts.command) && !subprocess.startupCommandDeliveredInShellArgs
   // Distinguish absent from undelivered commands; log only length because command text may contain credentials.
   try {
     deps.reportReadinessEvent?.('startup-command-delivery', {
@@ -234,6 +267,7 @@ export async function spawnAndPublishSession(
     shellState: session.shellState,
     incarnationId: session.incarnationId,
     ...getDaemonSessionResultMetadata(session),
+    ...(opts.program ? { programSession: true as const } : {}),
     ...(isSessionInputClosed(session) ? { inputClosed: true as const } : {}),
     ...(cwdReadableByDaemon !== null ? { cwdReadableByDaemon } : {}),
     attachToken: token

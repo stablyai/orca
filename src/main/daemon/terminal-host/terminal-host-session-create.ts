@@ -16,6 +16,7 @@ import { waitForTerminalAttachOperation } from './terminal-attach-cancellation'
 import { resolveWslSessionContext } from '../pty-subprocess/wsl-session-context'
 import { attachSessionInputViewer, isSessionInputClosed } from '../sessions/session-input-path'
 import { describeAgentRestore } from './terminal-host-session-process'
+import { isProgramSession } from '../sessions/program-sessions'
 export type TerminalHostSessionCreateDependencies = {
   sessions: Map<string, Session>
   /** Re-checks the host's shutdown fence and this request's cancellation after any await. */
@@ -76,6 +77,7 @@ export async function createOrAttachTerminalSession(
       shellState: existing.shellState,
       incarnationId: existing.incarnationId,
       ...getDaemonSessionResultMetadata(existing),
+      ...(isProgramSession(existing) ? { programSession: true as const } : {}),
       ...(isSessionInputClosed(existing) ? { inputClosed: true as const } : {}),
       attachToken: token
     }

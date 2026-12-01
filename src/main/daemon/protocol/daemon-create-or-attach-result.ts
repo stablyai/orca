@@ -5,6 +5,8 @@ import type { DaemonLaunchNote } from './daemon-launch-note-protocol'
 import type { AgentSessionClaimedSpawnResult } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
+import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { TerminalCompletedOutput } from '../../../shared/terminal/pty/launch/terminal-completed-output'
 
 export type DaemonCreateOrAttachResult = {
   isNew: boolean
@@ -27,6 +29,14 @@ export type DaemonCreateOrAttachResult = {
   releaseUsersRecorded?: true
   /** Terminals on this machine after a new spawn; older daemons omit this field. */
   hostTerminalUsage?: HostTerminalUsage
+  /** The session runs one program, not a shell; older daemons never start one. */
+  programSession?: true
+  /** A program that exited before it could be published: its final screen and exit. */
+  exitedDuringStart?: {
+    code: number
+    cause?: TerminalExitCause
+    output: TerminalCompletedOutput
+  }
 }
 
 export function getDaemonSessionResultMetadata(session: {

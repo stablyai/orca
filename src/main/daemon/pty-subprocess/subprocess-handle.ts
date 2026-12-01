@@ -134,6 +134,7 @@ export function createDaemonPtySubprocessHandle(args: {
   const readForegroundGroup = ptyForegroundGroupReader(proc)
   return {
     pid: proc.pid,
+    didDropStartupOutput: () => events.droppedOutput,
     processNameIsSpawnFile: ptyProcessNameIsSpawnFile(proc),
     ...(runsOnWinpty(proc) ? { resizeRedrawsOwnScreen: true } : {}),
     // Only the login(1) wrapper hides the shell's exit status, and it forks the shell as its child.

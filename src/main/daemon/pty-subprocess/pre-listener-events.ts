@@ -16,6 +16,7 @@ export class PtyPreListenerEvents {
   private pendingDataChars = 0
   private pendingExitCode: number | null = null
   private pendingExitCause: TerminalExitCause | null = null
+  droppedOutput = false
 
   acceptData(data: string): void {
     if (this.onDataCb) {
@@ -25,6 +26,7 @@ export class PtyPreListenerEvents {
     this.pendingData.push(data)
     this.pendingDataChars += data.length
     while (this.pendingDataChars > PENDING_PRE_LISTENER_DATA_MAX_CHARS) {
+      this.droppedOutput = true
       const removed = this.pendingData.shift()
       if (removed === undefined) {
         this.pendingDataChars = 0

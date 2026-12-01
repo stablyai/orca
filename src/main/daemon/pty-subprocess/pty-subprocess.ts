@@ -16,6 +16,12 @@ import { createDaemonPtySubprocessHandle } from './subprocess-handle'
 import { noteTerminalRuntimeReleaseUser } from '../../node-runtime/managed-runtime-release-users'
 import type { StartupCommandDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import {
+  ptyProgramLaunchedPaths,
+  type PtyProgramLaunch
+} from '../../../shared/terminal/pty/launch/pty-program-launch'
+import { programPtyEnvironment } from '../../providers/pty/program-pty-environment'
+import { resolveSafePtyDefaultCwd } from '../../providers/working-directory/default-cwd'
 
 const PTY_SPAWN_HEALTH_RETRY_ATTEMPTS = 2
 
@@ -27,6 +33,9 @@ export type PtySubprocessOptions = {
   env?: Record<string, string>
   envToDelete?: string[]
   command?: string
+  /** Runs this program as the PTY process; its env is `env` alone, never the daemon's. */
+  program?: PtyProgramLaunch
+  onProgramDispatched?: () => void
   startupCommandDelivery?: StartupCommandDelivery
   launchAgent?: TuiAgent
   shellOverride?: string
@@ -69,8 +78,22 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
   const work = new TerminalCreationWork()
   try {
     const size = normalizePtySize(opts.cols, opts.rows)
-    const env = createDaemonPtyEnvironment(opts)
-    const launch = createPtyShellLaunchPlan(opts, env)
+    const program = opts.program
+    const env = program
+      ? programPtyEnvironment(opts.env, opts.envToDelete)
+      : createDaemonPtyEnvironment(opts)
+    const cwd = opts.cwd ?? resolveSafePtyDefaultCwd()
+    const launch = program
+      ? {
+          shellPath: program.file,
+          shellArgs: program.args,
+          spawnCwd: cwd,
+          validationCwd: cwd,
+          windowsFallbackAttempts: [],
+          startupCommandDeliveredInShellArgs: false,
+          startupAgentRecognition: null
+        }
+      : createPtyShellLaunchPlan(opts, env)
 
     await preflightPtySpawn({
       validationCwd: launch.validationCwd,
@@ -96,7 +119,9 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
         windowsFallbackAttempts: launch.windowsFallbackAttempts,
         // User-configured shell args can carry a command (`pwsh -Command ...`); never respawn those.
         primaryArgsRespawnSafe:
-          !launch.startupCommandDeliveredInShellArgs && !opts.terminalShellArgs?.length,
+          !program && !launch.startupCommandDeliveredInShellArgs && !opts.terminalShellArgs?.length,
+        ...(program ? { exactProgram: true as const } : {}),
+        onProgramDispatched: opts.onProgramDispatched,
         onMacosTccSpawnStrategy: opts.onMacosTccSpawnStrategy,
         ...(opts.cancelSignal ? { signal: opts.cancelSignal } : {})
       })
@@ -114,7 +139,7 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
     // Recorded here too: the shell outlives an app that quits before writing its own record.
     noteTerminalRuntimeReleaseUser(
       env,
-      [spawned.shellPath, ...launch.shellArgs],
+      program ? ptyProgramLaunchedPaths(program) : [spawned.shellPath, ...launch.shellArgs],
       spawned.process.pid
     )
     return createDaemonPtySubprocessHandle({

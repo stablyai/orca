@@ -45,7 +45,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
 
   async spawn(opts: PtySpawnOptions): Promise<PtySpawnResult> {
     this.assertSpawnAdmission()
-    const spawnOpts = this.withHistoryIsolation(opts)
+    const spawnOpts = opts.program ? opts : this.withHistoryIsolation(opts)
     const sessionId = spawnOpts.sessionId ?? mintPtySessionId(spawnOpts.worktreeId)
     const operation: PendingDaemonSpawnOperation = {
       exitsBySessionId: new Map(),
@@ -306,6 +306,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     const exitedResult: PtySpawnResult = {
       id: sessionId,
       exitedBeforeSpawnReply: true,
+      exitCode: matchingExit.code,
       ...(matchingExit.cause ? { exitCause: matchingExit.cause } : {}),
       ...(result.incarnationId ? { incarnationId: result.incarnationId } : {}),
       ...(result.agentSessionEnsure ? { agentSessionEnsure: result.agentSessionEnsure } : {}),

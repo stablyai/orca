@@ -8,7 +8,10 @@ import {
   type SnapshotCheckpointResult
 } from './daemon-pty-runtime-state'
 import { isDaemonGoneError } from '../../endpoint/identity/daemon-endpoint-errors'
-import { HISTORY_SEED_TRANSFER_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import {
+  HISTORY_SEED_TRANSFER_PROTOCOL_VERSION,
+  supportsPtyProgramSpawn
+} from '../../protocol/daemon-protocol-version'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { NdjsonLineTooLongError } from '../../../../shared/json-stream/main-process-ndjson-framer'
 import {
@@ -116,6 +119,11 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       if (opts.signal?.aborted) {
         throw new Error('client_disconnected')
       }
+      const program = context.attachOnly ? undefined : opts.program
+      // The route is chosen before preparation; an older daemon would start its shell instead.
+      if (program && !supportsPtyProgramSpawn(this.protocolVersion)) {
+        throw new Error('pty_program_spawn_unsupported')
+      }
       const payload = {
         sessionId: context.sessionId,
         cols: context.effectiveCols,
@@ -123,7 +131,12 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         cwd: context.attachOnly ? undefined : context.effectiveCwd,
         env: context.attachOnly ? undefined : opts.env,
         envToDelete: context.attachOnly ? undefined : opts.envToDelete,
-        command: context.attachOnly ? undefined : opts.command,
+        command: context.attachOnly || program ? undefined : opts.command,
+        ...(program
+          ? {
+              program: { file: program.file, args: program.args }
+            }
+          : {}),
         ...(!context.attachOnly && opts.startupNotice ? { startupNotice: opts.startupNotice } : {}),
         startupCommandDelivery: context.attachOnly ? undefined : opts.startupCommandDelivery,
         launchAgent: context.attachOnly ? undefined : opts.launchAgent,

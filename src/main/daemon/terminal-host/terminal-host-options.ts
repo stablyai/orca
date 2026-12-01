@@ -5,6 +5,7 @@ import type { SubprocessHandle } from '../sessions/session-subprocess-handle'
 import type { TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import type { TerminalSpawnGate } from '../admission/terminal-spawn-gate'
+import type { PtyProgramLaunch } from '../../../shared/terminal/pty/launch/pty-program-launch'
 
 export type TerminalHostOptions = {
   spawnSubprocess: (opts: {
@@ -15,6 +16,8 @@ export type TerminalHostOptions = {
     env?: Record<string, string>
     envToDelete?: string[]
     command?: string
+    program?: PtyProgramLaunch
+    onProgramDispatched?: () => void
     startupCommandDelivery?: StartupCommandDelivery
     launchAgent?: TuiAgent
     shellOverride?: string

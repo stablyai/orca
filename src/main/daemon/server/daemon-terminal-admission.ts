@@ -29,6 +29,7 @@ import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
 import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
 import { sessionExitCauseLogFields } from '../observability/session-exit-log-fields'
+import { parsePtyProgramLaunch } from '../../../shared/terminal/pty/launch/pty-program-launch'
 
 type CreateOrAttachRequest = Extract<DaemonRequest, { type: 'createOrAttach' }>
 
@@ -80,6 +81,12 @@ export class DaemonTerminalAdmission {
     }
     const payload = request.payload
     const attachOnly = payload.attachOnly === true
+    const program =
+      payload.program === undefined || attachOnly ? null : parsePtyProgramLaunch(payload.program)
+    // A malformed program never falls back to a shell running something else.
+    if (payload.program !== undefined && !attachOnly && !program) {
+      throw new Error('Invalid program spawn')
+    }
     if (!attachOnly && this.options.endpoint.hasLostOwnership()) {
       this.options.requestEndpointRetirement()
       throw new Error(DAEMON_ENDPOINT_LOST_MESSAGE)
@@ -122,6 +129,7 @@ export class DaemonTerminalAdmission {
         env: payload.env,
         envToDelete: payload.envToDelete,
         command: payload.command,
+        ...(program ? { program } : {}),
         ...(typeof payload.startupNotice === 'string'
           ? { startupNotice: payload.startupNotice }
           : {}),
@@ -146,6 +154,15 @@ export class DaemonTerminalAdmission {
         },
         isCanceled: () => spawnPreparation?.canceled === true,
         cancelSignal: spawnPreparation.controller.signal,
+        ...(program
+          ? {
+              onProgramDispatched: () => {
+                if (spawnPreparation) {
+                  spawnPreparation.programDispatched = true
+                }
+              }
+            }
+          : {}),
         onSessionResolved: (sessionId) => {
           routedSessionId = sessionId
         },
@@ -160,6 +177,23 @@ export class DaemonTerminalAdmission {
     }
 
     routedSessionId = result.agentSessionEnsure?.owner.ptyId ?? payload.sessionId
+    if (result.exitedDuringStart) {
+      // Nothing to attach: the program ended before publication and its session is gone.
+      this.options.log.log('session-exited-during-start', {
+        sessionId: routedSessionId,
+        code: result.exitedDuringStart.code
+      })
+      return {
+        isNew: true,
+        snapshot: null,
+        pid: result.pid,
+        shellState: result.shellState,
+        incarnationId: result.incarnationId,
+        wslDistro: result.wslDistro,
+        programSession: true as const,
+        exitedDuringStart: result.exitedDuringStart
+      }
+    }
     if (
       this.options.connections.get(clientId) !== client ||
       !client.authenticatedPairEstablished ||
@@ -197,6 +231,7 @@ export class DaemonTerminalAdmission {
         ? { cwdReadableByDaemon: result.cwdReadableByDaemon }
         : {}),
       ...(result.inputClosed ? { inputClosed: true as const } : {}),
+      ...(result.programSession ? { programSession: true as const } : {}),
       // The gate's count as this spawn left it, so a start can report it with no request of its own.
       ...(result.isNew
         ? {
@@ -238,7 +273,7 @@ export class DaemonTerminalAdmission {
         })
         this.options.streamDataBatcher.flush(clientId)
       },
-      onExit: (code, incarnationId, cause) => {
+      onExit: (code, incarnationId, cause, completedOutput) => {
         const routedSessionId = sessionId()
         this.options.log.log('session-exited', {
           sessionId: routedSessionId,
@@ -249,7 +284,12 @@ export class DaemonTerminalAdmission {
           type: 'event',
           event: 'exit',
           sessionId: routedSessionId,
-          payload: { code, incarnationId, ...(cause ? { cause } : {}) }
+          payload: {
+            code,
+            incarnationId,
+            ...(cause ? { cause } : {}),
+            ...(completedOutput ? { completedOutput } : {})
+          }
         })
         this.options.streamDataBatcher.flush(clientId)
         recordDaemonStreamBacklogEvent('sessionExit', {

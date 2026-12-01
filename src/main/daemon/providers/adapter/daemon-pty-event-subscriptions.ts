@@ -1,7 +1,9 @@
-import type { DaemonPtyRouterDataEvent } from '../../protocol/daemon-pty-router-events'
+import type {
+  DaemonPtyRouterDataEvent,
+  DaemonPtyRouterExitEvent
+} from '../../protocol/daemon-pty-router-events'
 import { removeDaemonListener } from '../../observability/daemon-listener-registry'
 import { emitPtyListeners } from './daemon-pty-listener-emission'
-import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import { DaemonPtySessionInventory } from './daemon-pty-session-inventory'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import {
@@ -28,9 +30,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     return () => {}
   }
 
-  onExit(
-    callback: (payload: { id: string; code: number; incarnationId?: PtyIncarnationId }) => void
-  ): () => void {
+  onExit(callback: (payload: DaemonPtyRouterExitEvent) => void): () => void {
     this.exitListeners.push(callback)
     return () => removeDaemonListener(this.exitListeners, callback)
   }

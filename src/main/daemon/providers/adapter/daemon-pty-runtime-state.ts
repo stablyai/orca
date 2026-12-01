@@ -1,3 +1,5 @@
+import { replayProgramExitedDuringStart } from './daemon-pty-exited-during-start'
+import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import { DaemonPtyInputClosedIncarnations } from './daemon-pty-input-closed-incarnations'
 import { DaemonPtyInventoryObservation } from './daemon-pty-inventory-observation'
@@ -103,6 +105,13 @@ export abstract class DaemonPtyRuntimeState {
   protected writeRecoveryAttempted = false
   protected dataListeners: ((payload: DaemonPtyRouterDataEvent) => void)[] = []
   protected exitListeners: ((payload: DaemonPtyRouterExitEvent) => void)[] = []
+
+  protected programExitedDuringStart(sessionId: string, result: CreateOrAttachResult) {
+    return replayProgramExitedDuringStart(sessionId, result, {
+      exit: this.exitListeners,
+      clear: (code) => this.clearExitedSessionState(sessionId, code, result.incarnationId)
+    })
+  }
   protected backgroundStreamListeners: ((payload: PtyBackgroundStreamEvent) => void)[] = []
   protected writeUnavailableListeners: ((payload: { id: string }) => void)[] = []
   protected removeEventListener: (() => void) | null = null

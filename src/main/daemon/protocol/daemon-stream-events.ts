@@ -1,6 +1,7 @@
 import type { TerminalGitHubPRLink } from '../../../shared/terminal/links/terminal-github-pr-link-detector'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { TerminalCompletedOutput } from '../../../shared/terminal/pty/launch/terminal-completed-output'
 
 export type DataEvent = {
   type: 'event'
@@ -21,7 +22,12 @@ export type ExitEvent = {
   event: 'exit'
   sessionId: string
   /** Older daemons omit cause; treat it as unknown instead of inferring a cause from the exit code (STA-4536). */
-  payload: { code: number; incarnationId?: PtyIncarnationId; cause?: TerminalExitCause }
+  payload: {
+    code: number
+    incarnationId?: PtyIncarnationId
+    cause?: TerminalExitCause
+    completedOutput?: TerminalCompletedOutput
+  }
 }
 
 export type TerminalErrorEvent = {

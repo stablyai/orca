@@ -49,12 +49,16 @@ type SpawnedNativePty = {
 export async function spawnNativeDaemonPty(args: {
   creationWork?: TerminalCreationWork
   shellPath: string
-  shellArgs: string[]
+  /** A string only for an exact program's prequoted Windows command line. */
+  shellArgs: string[] | string
   spawnCwd: string
   env: Record<string, string>
   cols: number
   rows: number
   windowsFallbackAttempts: WindowsShellSpawnAttempt[]
+  /** Run `shellPath` itself: no login wrapper, so its own exit status is reported. */
+  exactProgram?: true
+  onProgramDispatched?: () => void
   /** The primary shell's argv is Orca's interactive default, so a respawn cannot repeat a command. */
   primaryArgsRespawnSafe?: boolean
   signal?: AbortSignal
@@ -63,15 +67,28 @@ export async function spawnNativeDaemonPty(args: {
 }): Promise<SpawnedDaemonPty> {
   let reportsChildExitStatus = true
   let unpublishedOwner: DaemonPtyPhysicalOwner | undefined
+  const wrap = (
+    shellPath: string,
+    shellArgs: string[] | string
+  ): { tccFile: string; file: string; args: string[] | string; env: Record<string, string> } => {
+    if (typeof shellArgs === 'string') {
+      return { tccFile: shellPath, file: shellPath, args: shellArgs, env: args.env }
+    }
+    // The Linux scope still execs in place; only the macOS login wrapper is skipped for a program.
+    const tcc = args.exactProgram
+      ? { file: shellPath, args: shellArgs }
+      : wrapShellSpawnForMacosTccAttribution(shellPath, shellArgs, args.env)
+    return { tccFile: tcc.file, ...wrapPtySpawnInTerminalScope(tcc.file, tcc.args, args.env) }
+  }
   const spawnOnce = async (
     shellPath: string,
-    shellArgs: string[],
+    shellArgs: string[] | string,
     cwd: string
   ): Promise<{ proc: pty.IPty; physicalOwner: DaemonPtyPhysicalOwner }> => {
     args.signal?.throwIfAborted()
     assertWslDistroAllowed(shellPath, shellArgs)
-    const tcc = wrapShellSpawnForMacosTccAttribution(shellPath, shellArgs, args.env)
-    const wrapped = wrapPtySpawnInTerminalScope(tcc.file, tcc.args, args.env)
+    const wrapped = wrap(shellPath, shellArgs)
+    const tcc = { file: wrapped.tccFile }
     const nodePty = await loadNodePty()
     // Establish the host job before spawning so Windows PTYs inherit membership.
     if (process.platform === 'win32') {
@@ -114,6 +131,7 @@ export async function spawnNativeDaemonPty(args: {
       recover: physical.recover
     })
     physical.observeExit()
+    args.onProgramDispatched?.()
     reportsChildExitStatus = hostReportsChildExitStatus(tcc.file)
     try {
       args.onMacosTccSpawnStrategy?.(tcc.file === shellPath ? 'direct' : 'wrapped')
@@ -124,7 +142,7 @@ export async function spawnNativeDaemonPty(args: {
   }
   const spawnAt = async (
     shellPath: string,
-    shellArgs: string[],
+    shellArgs: string[] | string,
     cwd: string,
     respawnSafe: boolean
   ): Promise<SpawnedNativePty> => {
@@ -157,7 +175,7 @@ export async function spawnNativeDaemonPty(args: {
     // A returned predecessor stays owned until exit, including failed observer/startup setup.
     await unpublishedOwner?.recover()
     args.signal?.throwIfAborted()
-    if (process.platform !== 'win32') {
+    if (process.platform !== 'win32' || args.exactProgram) {
       throw primaryErr
     }
     for (const attempt of args.windowsFallbackAttempts.slice(1)) {

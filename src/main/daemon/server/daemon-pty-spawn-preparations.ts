@@ -2,6 +2,7 @@ import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
 
 export type PendingPtySpawnPreparation = {
   canceled: boolean
+  programDispatched?: boolean
   switchAnchor?: { token: string; invocationId: string; at: number; deadline: number }
   // Unlike the polled canceled flag, the signal interrupts in-flight cwd probes on dead shares.
   readonly controller: AbortController
@@ -160,8 +161,7 @@ export class DaemonPtySpawnPreparations {
       ) {
         continue
       }
-      this.cancelPreparation(preparation)
-      canceled = true
+      canceled = this.cancelPreparation(preparation) || canceled
     }
     return canceled
   }
@@ -175,10 +175,14 @@ export class DaemonPtySpawnPreparations {
       }
     }
   }
-  private cancelPreparation(preparation: PendingPtySpawnPreparation): void {
+  private cancelPreparation(preparation: PendingPtySpawnPreparation): boolean {
+    if (preparation.programDispatched) {
+      return false
+    }
     preparation.canceled = true
     preparation.controller.abort()
     this.cancellationByPreparation.get(preparation)?.resolve()
+    return true
   }
 
   cancelAll(): void {

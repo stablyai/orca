@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { noteTerminalRuntimeReleaseUser } from '../../node-runtime/managed-runtime-release-users'
+import { ptyProgramLaunchedPaths } from '../../../shared/terminal/pty/launch/pty-program-launch'
 import { win32 as pathWin32 } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { JCODE_RUNTIME_DIR_ENV_KEY } from '../../../shared/agent-launch/startup/jcode-runtime-dir'
@@ -29,6 +30,8 @@ import { loadLocalPtyRuntimeSpawn } from './local-pty-runtime-spawn'
 import { destroyPtyProcess } from './local-pty-termination'
 import { updateHistoryEnvForFallback } from '../../pty/history/terminal-history'
 import type { PtySpawnOptions } from '../pty/provider-contract'
+import { programPtyEnvironment } from '../pty/program-pty-environment'
+import { programLocalPtyLaunchPlan } from './local-pty-program-launch-plan'
 import type { PtySpawnResult } from '../pty/spawn-result'
 
 export async function spawnLocalPty(
@@ -61,7 +64,10 @@ export async function spawnLocalPty(
   const id = allocatePtyId(reattachId ?? undefined, args.worktreeId)
   return runCancelableLocalPtySpawn(id, async (throwIfCanceled, cancellation) => {
     const incarnationId = randomUUID()
-    let plan = createLocalPtyLaunchPlan(args, getOptions)
+    // A program runs as given: no shell plan, host env, history or startup command.
+    let plan = args.program
+      ? programLocalPtyLaunchPlan(args, args.program)
+      : createLocalPtyLaunchPlan(args, getOptions)
     if (plan instanceof DeferredLocalPtyLaunchPlan) {
       const available = await plan.availability
       throwIfCanceled()
@@ -83,21 +89,17 @@ export async function spawnLocalPty(
       }
       throwIfCanceled()
     }
-    const envResult = buildLocalPtySpawnEnvironment({
-      id,
-      spawn: args,
-      getOptions,
-      plan
-    })
+    const envResult = args.program
+      ? programPtyEnvironment(args.env, args.envToDelete)
+      : buildLocalPtySpawnEnvironment({ id, spawn: args, getOptions, plan })
     const finalEnv = envResult instanceof Promise ? await envResult : envResult
     throwIfCanceled()
-    enforceLocalPtySpawnEnvironmentOverrides(args, finalEnv)
-    const historyResult = finalizeLocalPtySpawnEnvironment({
-      spawn: args,
-      getOptions,
-      plan,
-      env: finalEnv
-    })
+    if (!args.program) {
+      enforceLocalPtySpawnEnvironmentOverrides(args, finalEnv)
+    }
+    const historyResult = args.program
+      ? undefined
+      : finalizeLocalPtySpawnEnvironment({ spawn: args, getOptions, plan, env: finalEnv })
 
     const fallbackHistory = historyResult?.historyDir ? historyResult : undefined
     const [spawn] = await Promise.all([loadLocalPtyRuntimeSpawn(), prepareMacosTccLoginShell()])
@@ -129,7 +131,8 @@ export async function spawnLocalPty(
         onBeforeFallbackSpawn: fallbackHistory
           ? (env, fallbackShell) => updateHistoryEnvForFallback(env, fallbackShell, fallbackHistory)
           : undefined,
-        windowsFallbackAttempts: plan.windowsFallbackAttempts
+        windowsFallbackAttempts: plan.windowsFallbackAttempts,
+        ...(args.program ? { program: args.program } : {})
       })
       const spawnResult = pendingSpawn instanceof Promise ? await pendingSpawn : pendingSpawn
       try {
@@ -152,12 +155,16 @@ export async function spawnLocalPty(
         plan.shellReadyLaunch = plan.getFallbackShellReadyConfig(plan.shellPath)
       }
 
-      if (process.platform !== 'win32') {
+      if (process.platform !== 'win32' && !args.program) {
         finalEnv.SHELL = plan.shellPath
       }
 
       const proc = spawnResult.process
-      noteTerminalRuntimeReleaseUser(finalEnv, [plan.shellPath, ...plan.shellArgs], proc.pid)
+      noteTerminalRuntimeReleaseUser(
+        finalEnv,
+        args.program ? ptyProgramLaunchedPaths(args.program) : [plan.shellPath, ...plan.shellArgs],
+        proc.pid
+      )
       const spawnedShellIsWsl =
         process.platform === 'win32' &&
         pathWin32.basename(plan.shellPath).toLowerCase() === 'wsl.exe'

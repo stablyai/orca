@@ -12,6 +12,7 @@ import type { StartupCommandDelivery } from '../../../shared/agent-launch/startu
 import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { PtyBackgroundStreamEvent, PtyDataEvent } from './events'
 import type { PtySpawnResult } from './spawn-result'
+import type { TerminalCompletedOutput } from '../../../shared/terminal/pty/launch/terminal-completed-output'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type {
   AgentSessionExecutionClaim,
@@ -22,6 +23,7 @@ import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/t
 import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
 import type { WriteSettlement } from '../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import type { RuntimeTerminalProjection } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { PtyProgramLaunch } from '../../../shared/terminal/pty/launch/pty-program-launch'
 
 export type PtyProviderBufferSnapshotOptions = {
   scrollbackRows?: number
@@ -62,6 +64,8 @@ export type PtySpawnOptions = {
   /** Main-validated home provenance for an automatic Codex session resume. */
   codexHomePathOverride?: { value: string | null }
   command?: string
+  /** Runs this program as the PTY process, with `env` as its whole environment; excludes `command`. */
+  program?: PtyProgramLaunch
   /** Pane text shown before a fresh startup command, written by the host that spawns its shell. */
   startupNotice?: string
   commandDelivery?: 'renderer' | 'provider'
@@ -243,6 +247,7 @@ export type IPtyProvider = {
       incarnationId?: PtyIncarnationId
       /** Absent when the provider predates exit causes; readers must not infer one from `code`. */
       cause?: TerminalExitCause
+      completedOutput?: TerminalCompletedOutput
       /** Main ended the session to restart the daemon; the pane stays for its next process. */
       replacedByRestart?: true
       /** The session's host went away; its pane and history stay to cold-restore. */

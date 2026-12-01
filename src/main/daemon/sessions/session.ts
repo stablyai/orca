@@ -21,6 +21,7 @@ import type {
 } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { finishProgramSessionExit } from './program-sessions'
 
 export class Session extends SessionProcessInspection {
   readonly sessionId: string
@@ -361,11 +362,8 @@ export class Session extends SessionProcessInspection {
 
     // Free the native fd before GC without marking Session disposed, which would skip its reaper.
     this.termination.disposeSubprocessHandle()
-
-    this.output.broadcastExit(code, this.incarnationId, cause)
-
-    // Let the host release the emulator and remove the exited session from its map.
-    this.onSessionExit?.(code)
+    // Broadcast, then let the host release the emulator; a program's final screen is captured first.
+    finishProgramSessionExit(this, { code, cause, output: this.output, onExit: this.onSessionExit })
   }
 
   closeStartupQueryAuthority(): number {

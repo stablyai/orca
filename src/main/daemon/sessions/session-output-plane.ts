@@ -15,6 +15,7 @@ import type {
 } from '../protocol/terminal-snapshot'
 import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
 import type { SubprocessHandle } from './session-subprocess-handle'
+import type { TerminalCompletedOutput } from '../../../shared/terminal/pty/launch/terminal-completed-output'
 import { nudgePowerShellPromptRepaint } from './session-powershell-prompt-repaint'
 
 // Count UTF-16 units; even JSON escape expansion stays below the NDJSON line cap.
@@ -23,7 +24,12 @@ const PENDING_OUTPUT_MAX_BYTES = 2 * 1024 * 1024
 export type AttachedClient = {
   token: symbol
   onData: (data: string, rawLength?: number, transformed?: boolean, seq?: number) => void
-  onExit: (code: number, incarnationId: string, cause?: TerminalExitCause) => void
+  onExit: (
+    code: number,
+    incarnationId: string,
+    cause?: TerminalExitCause,
+    completedOutput?: TerminalCompletedOutput
+  ) => void
 }
 
 export type SessionOutputPlaneOptions = {
@@ -101,11 +107,16 @@ export class SessionOutputPlane {
     return this.attachedClients.slice()
   }
 
-  broadcastExit(code: number, incarnationId: string, cause?: TerminalExitCause): void {
+  broadcastExit(
+    code: number,
+    incarnationId: string,
+    cause?: TerminalExitCause,
+    completedOutput?: TerminalCompletedOutput
+  ): void {
     // Older subprocess handles may report an exit code without a cause.
     const resolved = cause ?? resolveProcessExitCause({ exitCode: code })
     for (const client of this.attachedClients) {
-      client.onExit(code, incarnationId, resolved)
+      client.onExit(code, incarnationId, resolved, completedOutput)
     }
   }
 
