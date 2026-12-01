@@ -142,6 +142,11 @@ async function run(ctx) {
   })
   const heartbeatOk = await probeHeartbeatAdvancing(heartbeatFile)
   const initialScreen = await readTerminalTextBestEffort(ctx.session.page)
+  if (!heartbeatOk) {
+    await captureFailureDiagnostics(ctx.session.page, 'artifacts/diag', 'heartbeat-fail').catch(
+      () => {}
+    )
+  }
   check(
     'desktop terminal heartbeat advancing',
     heartbeatOk,
