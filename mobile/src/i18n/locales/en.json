@@ -3752,6 +3752,10 @@
       "signInAccountHint": "Signs this account in again on the computer running this chat",
       "signedInSendAgain": "Signed in. Send again."
     },
+    "lookAroundOff": {
+      "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
+      "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings."
+    },
     "ciResultLine": {
       "failingLead": "CI failing on",
       "greenLead": "CI green on",

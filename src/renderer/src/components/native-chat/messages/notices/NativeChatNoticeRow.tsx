@@ -141,6 +141,21 @@ export function NativeChatNoticeRow({
   if (block.tidyUp) {
     return <BotTidyUpLine note={block.tidyUp} />
   }
+  if (block.lookAroundOff) {
+    return (
+      <p className="min-w-0 max-w-full text-sm text-chat-foreground-faint">
+        {t(
+          'components.native-chat.lookAround.turnedOff',
+          'Look around turned off: the last {{count}} looks failed. Turn it back on in Settings.',
+          {
+            count: block.lookAroundOff.count,
+            defaultValue_one:
+              'Look around turned off: the last {{count}} look failed. Turn it back on in Settings.'
+          }
+        )}
+      </p>
+    )
+  }
   if (block.botContext) {
     const { botId, changed } = block.botContext
     return (

@@ -973,6 +973,10 @@
       "checks_one": "{{count}} check",
       "checks_other": "{{count}} checks"
     },
+    "lookAroundOff": {
+      "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
+      "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings."
+    },
     "mcp": {
       "status": {
         "tools_one": "{{count}} tool",
