@@ -5,7 +5,7 @@ import {
   constants,
   fstatSync,
   openSync,
-  readFileSync,
+  readSync,
   renameSync,
   unlinkSync,
   writeFileSync
@@ -14,7 +14,9 @@ import { lstatOrNull } from './codex-account-copy-checks'
 
 // Sync calls on purpose: sidecars are touched only on the copies cleanup's worker thread.
 const NO_FOLLOW = constants.O_NOFOLLOW ?? 0
+const NON_BLOCK = constants.O_NONBLOCK ?? 0
 const SIDECAR_MODE = 0o600
+const READ_CHUNK_BYTES = 64 * 1024
 
 function isOwnRegularFile(stats: BigIntStats | null): stats is BigIntStats {
   return stats !== null && stats.isFile() && stats.nlink === 1n
@@ -51,6 +53,26 @@ export function unlinkSidecarFile(path: string): void {
   }
 }
 
+function readUpTo(fd: number, maxBytes: number): string | null {
+  const chunks: Buffer[] = []
+  let total = 0
+  const chunkSize = Math.min(READ_CHUNK_BYTES, maxBytes + 1)
+  const scratch = Buffer.allocUnsafe(chunkSize)
+  for (;;) {
+    const want = Math.min(chunkSize, maxBytes - total + 1)
+    const bytesRead = readSync(fd, scratch, 0, want, null)
+    if (bytesRead === 0) {
+      break
+    }
+    total += bytesRead
+    if (total > maxBytes) {
+      return null
+    }
+    chunks.push(Buffer.from(scratch.subarray(0, bytesRead)))
+  }
+  return Buffer.concat(chunks, total).toString('utf8')
+}
+
 /**
  * Reads an unaliased regular sidecar file up to `maxBytes` through a verified handle.
  * Returns null if missing, aliased, changed mid-open, or unreadable; removes it unread if oversized.
@@ -65,13 +87,13 @@ export function readSidecarFile(path: string, maxBytes: number): string | null {
       unlinkSidecarFile(path)
       return null
     }
-    const fd = openSync(path, constants.O_RDONLY | NO_FOLLOW)
+    const fd = openSync(path, constants.O_RDONLY | NO_FOLLOW | NON_BLOCK)
     try {
       const opened = fstatSync(fd, { bigint: true })
       if (!sameUnaliasedRegularFile(opened, before) || opened.size > BigInt(maxBytes)) {
         return null
       }
-      return readFileSync(fd, 'utf8')
+      return readUpTo(fd, maxBytes)
     } finally {
       closeSync(fd)
     }
@@ -97,7 +119,7 @@ export function replaceSidecarFile(
     }
     const fd = openSync(
       staged,
-      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NO_FOLLOW,
+      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NO_FOLLOW | NON_BLOCK,
       SIDECAR_MODE
     )
     created = true
@@ -130,7 +152,7 @@ export function appendSidecarFile(target: string, content: string): boolean {
     if (before === null) {
       const fd = openSync(
         target,
-        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NO_FOLLOW,
+        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | NO_FOLLOW | NON_BLOCK,
         SIDECAR_MODE
       )
       try {
@@ -143,7 +165,7 @@ export function appendSidecarFile(target: string, content: string): boolean {
     if (!isOwnRegularFile(before)) {
       return false
     }
-    const fd = openSync(target, constants.O_WRONLY | constants.O_APPEND | NO_FOLLOW)
+    const fd = openSync(target, constants.O_WRONLY | constants.O_APPEND | NO_FOLLOW | NON_BLOCK)
     try {
       const opened = fstatSync(fd, { bigint: true })
       if (!sameUnaliasedRegularFile(opened, before)) {

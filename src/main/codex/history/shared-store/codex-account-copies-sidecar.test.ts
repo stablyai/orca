@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import {
   linkSync,
   lstatSync,
@@ -19,7 +20,11 @@ import {
   writeOversizedCopies
 } from './codex-account-copies-kept'
 import { noteHomeWalk, skipQuietHome } from './codex-account-copies-quiet'
-import { replaceSidecarFile } from './codex-account-copies-sidecar'
+import {
+  appendSidecarFile,
+  readSidecarFile,
+  replaceSidecarFile
+} from './codex-account-copies-sidecar'
 
 let root: string
 let home: string
@@ -141,5 +146,19 @@ describe('codex account copies sidecar link safety', () => {
     expect(replaceSidecarFile(recordPath, '{"version":2,"differs":{}}\n', collidingTmp)).toBe(false)
     expect(readFileSync(collidingTmp, 'utf8')).toBe('existing')
     expect(readKeptCopies(home).differs).toEqual({ 'new/a.jsonl': 'key-a' })
+  })
+
+  it('enforces maxBytes on read and does not block on a FIFO sidecar', () => {
+    const exact = put(join(home, '.orca-history-copies-kept.json'), '1234')
+    expect(readSidecarFile(exact, 4)).toBe('1234')
+    expect(readSidecarFile(exact, 3)).toBeNull()
+
+    if (process.platform !== 'win32') {
+      const fifo = join(home, '.orca-history-copies-kept.added.jsonl')
+      execFileSync('mkfifo', [fifo])
+      expect(readSidecarFile(fifo, 1024)).toBeNull()
+      expect(appendSidecarFile(fifo, 'line\n')).toBe(false)
+      expect(lstatSync(fifo).isFIFO()).toBe(true)
+    }
   })
 })
