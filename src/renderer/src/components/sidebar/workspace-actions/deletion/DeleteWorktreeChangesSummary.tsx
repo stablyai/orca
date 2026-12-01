@@ -118,8 +118,12 @@ export function DeleteWorktreeChangesSummary({
   const atRiskLocalFiles =
     localFilesState?.status === 'complete' ? localFilesState.files : undefined
   const hasRealLoss = changeCount !== undefined || unsavedFiles.length > 0 || unpushedCount > 0
+  const [autoOpened, setAutoOpened] = useState(hasRealLoss)
+  if (hasRealLoss && !autoOpened) {
+    setAutoOpened(true)
+  }
   const [userOpenChoice, setUserOpenChoice] = useState<boolean | null>(null)
-  const open = userOpenChoice ?? hasRealLoss
+  const open = userOpenChoice ?? autoOpened
   const [fit, setFit] = useState({ need: 0, room: 0, chevronRoom: 0, noteTooNarrow: false })
   const [focused, setFocused] = useState(false)
   const rowRef = useRef<HTMLDivElement>(null)

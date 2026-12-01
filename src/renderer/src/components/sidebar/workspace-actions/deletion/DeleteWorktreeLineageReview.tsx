@@ -84,6 +84,7 @@ export function DeleteWorktreeLineageReview({
   let totalLocalOnly = 0
   let localOnlyIncomplete = false
   let localOnlyUnsupported = false
+  let hasUnavailableGitCheck = false
   let isChecking = false
 
   for (const row of activeRows) {
@@ -103,6 +104,9 @@ export function DeleteWorktreeLineageReview({
       }
     } else if (row.ignored?.status === 'unsupported') {
       localOnlyUnsupported = true
+    }
+    if (row.checkState === 'unavailable') {
+      hasUnavailableGitCheck = true
     }
     if (row.checkState === 'checking' || row.ignored?.status === 'checking') {
       isChecking = true
@@ -129,28 +133,38 @@ export function DeleteWorktreeLineageReview({
     defaultValue_one: '{{count}} workspace'
   })
 
+  const localOnlyCountLabel =
+    totalLocalOnly > 0
+      ? localOnlyIncomplete
+        ? t('components.workspace.delete.localOnlyFiles.countPlus', '{{count}}+ local-only files', {
+            count: totalLocalOnly
+          })
+        : t('components.workspace.delete.localOnlyFiles.count', '{{count}} local-only files', {
+            count: totalLocalOnly,
+            defaultValue_one: '{{count}} local-only file'
+          })
+      : null
+
+  const unavailableLabel = t(
+    'components.workspace.delete.changes.unavailable',
+    'Changes could not be checked'
+  )
+
   const summaryLabel = hasRealLoss
     ? realLossSummary
-    : totalLocalOnly > 0
-      ? `${workspaceCountLabel} · ${
-          localOnlyIncomplete
-            ? t(
-                'components.workspace.delete.localOnlyFiles.countPlus',
-                '{{count}}+ local-only files',
-                { count: totalLocalOnly }
-              )
-            : t('components.workspace.delete.localOnlyFiles.count', '{{count}} local-only files', {
-                count: totalLocalOnly,
-                defaultValue_one: '{{count}} local-only file'
-              })
-        }`
-      : localOnlyIncomplete
-        ? `${workspaceCountLabel} · ${t('components.workspace.delete.localOnlyFiles.unchecked', 'Local-only files could not be fully checked')}`
-        : localOnlyUnsupported
-          ? `${workspaceCountLabel} · ${t('components.workspace.delete.localOnlyFiles.unavailable', 'Local-only files not checked')}`
-          : isChecking
-            ? `${workspaceCountLabel} · ${t('components.workspace.delete.changes.checking', 'Checking for changes…')}`
-            : `${workspaceCountLabel} · ${t('components.workspace.delete.changes.noneLower', 'no uncommitted changes')}`
+    : hasUnavailableGitCheck
+      ? localOnlyCountLabel
+        ? `${unavailableLabel} · ${localOnlyCountLabel}`
+        : `${workspaceCountLabel} · ${unavailableLabel}`
+      : localOnlyCountLabel
+        ? `${workspaceCountLabel} · ${localOnlyCountLabel}`
+        : localOnlyIncomplete
+          ? `${workspaceCountLabel} · ${t('components.workspace.delete.localOnlyFiles.unchecked', 'Local-only files could not be fully checked')}`
+          : localOnlyUnsupported
+            ? `${workspaceCountLabel} · ${t('components.workspace.delete.localOnlyFiles.unavailable', 'Local-only files not checked')}`
+            : isChecking
+              ? `${workspaceCountLabel} · ${t('components.workspace.delete.changes.checking', 'Checking for changes…')}`
+              : `${workspaceCountLabel} · ${t('components.workspace.delete.changes.noneLower', 'no uncommitted changes')}`
 
   return (
     <div

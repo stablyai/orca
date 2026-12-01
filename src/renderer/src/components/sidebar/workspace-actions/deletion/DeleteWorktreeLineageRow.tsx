@@ -100,18 +100,20 @@ export function DeleteWorktreeLineageRow({
     ? t('worktree.delete.keptShort', 'Kept')
     : rowRealLoss
       ? rowRealLoss
-      : localOnlyCount > 0
-        ? localOnlyFiles?.complete === false
-          ? t('components.workspace.delete.localOnlyFiles.shortPlus', '{{count}}+ local-only', {
-              count: localOnlyCount
-            })
-          : t('components.workspace.delete.localOnlyFiles.short', '{{count}} local-only', {
-              count: localOnlyCount
-            })
-        : row.checkState === 'checking' || row.ignored?.status === 'checking'
-          ? t('components.workspace.delete.changes.checkingShort', 'Checking…')
-          : null
-  const isRiskyRow = rowHasRealLoss(row)
+      : row.checkState === 'unavailable'
+        ? t('components.workspace.delete.changes.unavailable', 'Changes could not be checked')
+        : localOnlyCount > 0
+          ? localOnlyFiles?.complete === false
+            ? t('components.workspace.delete.localOnlyFiles.shortPlus', '{{count}}+ local-only', {
+                count: localOnlyCount
+              })
+            : t('components.workspace.delete.localOnlyFiles.short', '{{count}} local-only', {
+                count: localOnlyCount
+              })
+          : row.checkState === 'checking' || row.ignored?.status === 'checking'
+            ? t('components.workspace.delete.changes.checkingShort', 'Checking…')
+            : null
+  const isRiskyRow = rowHasRealLoss(row) || (!row.kept && row.checkState === 'unavailable')
   const hasFileList =
     (row.preview?.files.length ?? 0) > 0 ||
     row.unsaved.length > 0 ||
@@ -189,6 +191,14 @@ export function DeleteWorktreeLineageRow({
               {(row.preview?.files.length ?? 0) > 0 || row.unsaved.length > 0 ? (
                 <DeleteWorktreeChangesFileList preview={row.preview} unsavedFiles={row.unsaved} />
               ) : null}
+              {row.checkState === 'unavailable' ? (
+                <p className="text-destructive">
+                  {t(
+                    'components.workspace.delete.changes.unavailable',
+                    'Changes could not be checked'
+                  )}
+                </p>
+              ) : null}
               {localOnlyFiles && (localOnlyFiles.count > 0 || !localOnlyFiles.complete) ? (
                 <DeleteWorktreeLocalFilesList files={localOnlyFiles} />
               ) : row.ignored?.status === 'unsupported' ? (
@@ -200,17 +210,13 @@ export function DeleteWorktreeLineageRow({
                 </p>
               ) : null}
               {!hasFileList &&
+              row.checkState !== 'unavailable' &&
               !(localOnlyFiles && !localOnlyFiles.complete) &&
               row.ignored?.status !== 'unsupported' ? (
                 <p className="text-muted-foreground">
                   {row.checkState === 'checking'
                     ? t('components.workspace.delete.changes.checking', 'Checking for changes…')
-                    : row.checkState === 'unavailable'
-                      ? t(
-                          'components.workspace.delete.changes.unavailable',
-                          'Changes could not be checked'
-                        )
-                      : t('components.workspace.delete.changes.none', 'No uncommitted changes')}
+                    : t('components.workspace.delete.changes.none', 'No uncommitted changes')}
                 </p>
               ) : null}
             </>
