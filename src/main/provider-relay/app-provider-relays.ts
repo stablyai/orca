@@ -84,6 +84,10 @@ import { RelayedProviderChild } from './relayed-provider-child'
 import { daemonReadsFolder, providerRelaySpawnSpec } from './provider-relay-spawn-request'
 import { ProviderRelayCarriedWork } from './provider-relay-carried-work'
 import { relayedManagedProcess } from './relayed-managed-process'
+import {
+  endUnattachedProviderRelaySpawn,
+  settleUnattachedProviderRelaySpawn
+} from './provider-relay-unattached-spawns'
 import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import {
   refuseMovedProviderRelayFront,
@@ -260,6 +264,8 @@ export async function launchRelayedProviderProcess(
 ): Promise<RelayedProviderProcess | null> {
   handedBack.delete(relay.chatKey)
   forgetProviderRelayRunPlacement(relay.chatKey)
+  // An agent spawned for this chat whose first attach failed may still run: none starts beside it.
+  await settleUnattachedProviderRelaySpawn(relay.chatKey)
   if (relay.attach) {
     return attachSharedRelay(relay.attach, relay)
   }
@@ -333,7 +339,8 @@ async function launchRelayed(
   try {
     await child.start(0)
   } catch {
-    void channel.close(spawned.relayId).catch(() => {})
+    // Throws while the spawned agent may still run; only one proven gone lets the caller start its own.
+    await endUnattachedProviderRelaySpawn(relay.chatKey, channel, spawned)
     return null
   }
   track(relay.chatKey, child, relay.markers)

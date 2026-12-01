@@ -1,0 +1,118 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { afterEach, expect, it } from 'vitest'
+import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
+import { ProviderRelayChannel } from './provider-relay-channel'
+import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
+import {
+  endUnattachedProviderRelaySpawn,
+  settleUnattachedProviderRelaySpawn
+} from './provider-relay-unattached-spawns'
+
+// An agent the daemon spawned whose first attach failed holds its chat until proven gone, so the
+// caller never starts a second agent beside one that may still run.
+
+const CHAT = 'chat-whose-first-attach-failed'
+const children: ReturnType<typeof spawn>[] = []
+afterEach(() => {
+  children.splice(0).forEach((child) => child.kill('SIGKILL'))
+})
+
+async function deadPid(): Promise<number> {
+  const child = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' })
+  await once(child, 'exit')
+  return child.pid!
+}
+
+function livePid(): number {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
+  children.push(child)
+  return child.pid!
+}
+
+function daemon(state: {
+  instance: string
+  pid: number
+  listed: () => ProviderRelayInfo[]
+  closeFails?: boolean
+}) {
+  const requests: string[] = []
+  const client = {
+    getDaemonIdentity: () => ({ pid: state.pid, startedAtMs: 1, launchNonce: state.instance }),
+    ensureConnectedWithin: async () => {},
+    onEvent: () => () => {},
+    onDisconnected: () => () => {},
+    request: async (type: string) => {
+      requests.push(type)
+      if (type === 'relayClose' && state.closeFails) {
+        throw new Error('relayClose timed out')
+      }
+      return type === 'relayList' ? { relays: state.listed(), daemonInstance: state.instance } : {}
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the channel calls only these members
+  return { channel: new ProviderRelayChannel(client as unknown as DaemonClient), requests }
+}
+
+const relay = (exit: ProviderRelayInfo['exit']): ProviderRelayInfo => ({
+  relayId: 'relay-1',
+  chatKey: CHAT,
+  agent: 'codex-test',
+  pid: 1,
+  spawnedAtMs: 1,
+  attached: false,
+  exit,
+  nextSeq: 0,
+  ackedSeq: 0,
+  pendingCount: 0
+})
+
+it('closes the spawned agent and lets the chat start only once its daemon lists it gone', async () => {
+  let listed = [relay(null)]
+  const state = { instance: 'start-a', pid: process.pid, listed: () => listed, closeFails: true }
+  const { channel, requests } = daemon(state)
+  const spawned = { relayId: 'relay-1', pid: 1, daemonInstance: 'start-a' }
+
+  await expect(endUnattachedProviderRelaySpawn(CHAT, channel, spawned)).rejects.toBeInstanceOf(
+    KeptProviderRelayUnreachableError
+  )
+  expect(requests).toEqual(['relayClose', 'relayList'])
+  await expect(settleUnattachedProviderRelaySpawn(CHAT)).rejects.toBeInstanceOf(
+    KeptProviderRelayUnreachableError
+  )
+
+  listed = [relay({ code: 0, signal: null })]
+  await settleUnattachedProviderRelaySpawn(CHAT)
+  requests.length = 0
+  await settleUnattachedProviderRelaySpawn(CHAT)
+  expect(requests).toEqual([])
+
+  state.closeFails = false
+  listed = []
+  await endUnattachedProviderRelaySpawn(CHAT, channel, spawned)
+  await settleUnattachedProviderRelaySpawn(CHAT)
+})
+
+it('after its daemon start is replaced, holds the chat until its agent is proven gone too', async () => {
+  const state = { instance: 'start-a', pid: await deadPid(), listed: () => [relay(null)] }
+  const { channel } = daemon(state)
+  const agent = livePid()
+  await expect(
+    endUnattachedProviderRelaySpawn(CHAT, channel, {
+      relayId: 'relay-1',
+      pid: agent,
+      daemonInstance: 'start-a'
+    })
+  ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
+
+  // The replacing start never knew this relay: its listing proves nothing about the old agent.
+  state.instance = 'start-b'
+  await expect(settleUnattachedProviderRelaySpawn(CHAT)).rejects.toBeInstanceOf(
+    KeptProviderRelayUnreachableError
+  )
+  const child = children.pop()!
+  child.kill('SIGKILL')
+  await once(child, 'exit')
+  await settleUnattachedProviderRelaySpawn(CHAT)
+})
