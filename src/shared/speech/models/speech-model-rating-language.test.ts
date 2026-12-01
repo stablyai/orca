@@ -24,6 +24,7 @@ it('follows the app language only on an English or unknown system', () => {
   expect(suggested({ system: 'en-KR', ui: 'ko' })).toEqual(KOREAN)
   expect(suggested({ ui: 'ko' })).toEqual(KOREAN)
   expect(suggested({ system: 'en-US', ui: 'zh-Hant' })).toEqual(KOREAN)
+  expect(speechModelRatingLanguage('auto', 'en-US', 'zh-Hant')).toBe('zh')
   // English-only models are out, but Parakeet TDT v3 hears German and stays the fast pick.
   expect(suggested({ system: 'en-US', ui: 'de' })).toEqual([KOREAN[0], ENGLISH[1]])
 
