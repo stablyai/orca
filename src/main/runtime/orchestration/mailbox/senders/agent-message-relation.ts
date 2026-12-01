@@ -64,7 +64,7 @@ export function sendsAsDispatchWorker(
 function dispatchWorkerLineage(
   db: OrchestrationDb,
   dispatchId: string,
-  args: Pick<RelationArgs, 'runId' | 'messageType' | 'connectorOriginCache'>,
+  args: Pick<RelationArgs, 'runId' | 'messageType'>,
   recipient: Party
 ): Lineage {
   const { runId } = args
@@ -85,9 +85,7 @@ function dispatchWorkerLineage(
     )
     ? {
         relation: 'worker',
-        workerDispatch: {
-          creator_turn_source: connectorTurnOrigin(db, creator, args.connectorOriginCache)
-        }
+        workerDispatch: { creator_turn_source: connectorTurnOrigin(db, creator) }
       }
     : UNKNOWN
 }
@@ -128,8 +126,6 @@ type RelationArgs = {
   messageType?: string
   /** A start outcome Orca wrote for this Dispatch, proven by its runtime-minted id. */
   startOutcomeDispatchId?: string
-  /** Optional per-batch cache of resolved connector turn origins (including null) by dispatch id. */
-  connectorOriginCache?: Map<string, DispatchContextRow['creator_turn_source']>
 }
 
 /** Delivery-time evidence only; missing, ambiguous or foreign lineage is unknown. */
@@ -137,23 +133,43 @@ export function agentMessageRelation(args: RelationArgs): AgentMessageSender['re
   return agentMessageLineage(args).relation
 }
 
+const CONNECTOR_ORIGIN_CACHE_MAX = 2_000
+// Dispatch lineage columns are immutable after insert; cache resolved origin per DB with bounded size.
+const connectorOriginByDb = new WeakMap<
+  OrchestrationDb,
+  Map<string, DispatchContextRow['creator_turn_source']>
+>()
+
+function cacheConnectorOrigin(
+  cache: Map<string, DispatchContextRow['creator_turn_source']>,
+  dispatchId: string,
+  origin: DispatchContextRow['creator_turn_source']
+): DispatchContextRow['creator_turn_source'] {
+  if (!cache.has(dispatchId) && cache.size >= CONNECTOR_ORIGIN_CACHE_MAX) {
+    const oldest = cache.keys().next().value
+    if (oldest !== undefined) {
+      cache.delete(oldest)
+    }
+  }
+  cache.set(dispatchId, origin)
+  return origin
+}
+
 /** A follow-up or retry by the same creator keeps its earlier connector turn origin. */
 function connectorTurnOrigin(
   db: OrchestrationDb,
-  dispatch: DispatchContextRow,
-  cache?: Map<string, DispatchContextRow['creator_turn_source']>
+  dispatch: DispatchContextRow
 ): DispatchContextRow['creator_turn_source'] {
-  if (cache?.has(dispatch.id)) {
+  let cache = connectorOriginByDb.get(db)
+  if (!cache) {
+    cache = new Map()
+    connectorOriginByDb.set(db, cache)
+  }
+  if (cache.has(dispatch.id)) {
     return cache.get(dispatch.id) ?? null
   }
-  const finish = (
-    origin: DispatchContextRow['creator_turn_source']
-  ): DispatchContextRow['creator_turn_source'] => {
-    cache?.set(dispatch.id, origin)
-    return origin
-  }
   if (dispatch.creator_turn_source === 'connector') {
-    return finish('connector')
+    return cacheConnectorOrigin(cache, dispatch.id, 'connector')
   }
   const creator: Party = {
     terminalHandle: dispatch.creator_handle,
@@ -180,15 +196,15 @@ function connectorTurnOrigin(
     ) {
       break
     }
-    if (cache?.has(earlier.id)) {
-      return finish(cache.get(earlier.id) ?? null)
+    if (cache.has(earlier.id)) {
+      return cacheConnectorOrigin(cache, dispatch.id, cache.get(earlier.id) ?? null)
     }
     if (earlier.creator_turn_source === 'connector') {
-      return finish('connector')
+      return cacheConnectorOrigin(cache, dispatch.id, 'connector')
     }
     current = earlier
   }
-  return finish(null)
+  return cacheConnectorOrigin(cache, dispatch.id, null)
 }
 
 /** A worker's mail reports to where the turn that started it came from: a turn its coordinator's
@@ -274,11 +290,7 @@ export function agentMessageLineage(args: RelationArgs): Lineage {
           ...(senderDispatch
             ? {
                 workerDispatch: {
-                  creator_turn_source: connectorTurnOrigin(
-                    db,
-                    senderDispatch,
-                    args.connectorOriginCache
-                  )
+                  creator_turn_source: connectorTurnOrigin(db, senderDispatch)
                 }
               }
             : {})

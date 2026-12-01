@@ -160,6 +160,89 @@ describe('structured mail conversation routing', () => {
     const localFollowUp = startAndSettle(coordinator, { followUpOf: localFirst.dispatch.id })
     expect(reportsThere(localFollowUp.dispatch.id)).toBe(false)
   })
+
+  it('caches follow-up ancestry across separate mail cards per database', () => {
+    db = new OrchestrationDb(':memory:')
+    const coordinator = testOrcaSessionId('33333333-3333-4333-8333-333333333333')
+    const run = db.createRun({
+      objective: 'thread work',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: coordinator
+    })
+    const makeChain = (turnSource?: 'connector') => {
+      let prev: string | undefined
+      for (let i = 0; i <= 20; i += 1) {
+        const started = db.createStartingWorkerDispatch({
+          taskSpec: `step ${i}`,
+          taskRunId: run.id,
+          startOptions: {},
+          creator: {
+            kind: 'session',
+            orcaSessionId: coordinator,
+            ...(i === 0 && turnSource ? { turnSource } : {})
+          },
+          maxDepth: Number.MAX_SAFE_INTEGER,
+          followUpOf: prev
+        })
+        db.db
+          .prepare('UPDATE dispatch_contexts SET status = ?, assignee_handle = ? WHERE id = ?')
+          .run('completed', `term_${started.dispatch.id}`, started.dispatch.id)
+        prev = started.dispatch.id
+      }
+      return prev!
+    }
+    const connectorTip = makeChain('connector')
+    const localTip = makeChain()
+    let reads = 0
+    const originalGet = db.getDispatchContextById.bind(db)
+    db.getDispatchContextById = (id: string) => {
+      if (id !== connectorTip && id !== localTip) {
+        reads += 1
+      }
+      return originalGet(id)
+    }
+
+    for (let i = 0; i < 50; i += 1) {
+      const msg = db.insertMessage({
+        runId: run.id,
+        from: `term_${connectorTip}`,
+        to: `run:${run.id}`,
+        subject: `Update ${i}`,
+        type: 'status',
+        senderDispatchId: connectorTip
+      })
+      const from = structuredMailSource({
+        db,
+        mailboxHandle: `run:${run.id}`,
+        dispatchId: null,
+        batch: [msg],
+        senderSnapshot: () => ({ name: 'worker', agent: null })
+      })
+      expect(isConversationReport({ kind: 'message', role: 'user', blocks: [], from })).toBe(true)
+    }
+    expect(reads).toBe(20)
+
+    const localMsg = db.insertMessage({
+      runId: run.id,
+      from: `term_${localTip}`,
+      to: `run:${run.id}`,
+      subject: 'Local update',
+      type: 'status',
+      senderDispatchId: localTip
+    })
+    const localFrom = structuredMailSource({
+      db,
+      mailboxHandle: `run:${run.id}`,
+      dispatchId: null,
+      batch: [localMsg],
+      senderSnapshot: () => ({ name: 'worker', agent: null })
+    })
+    expect(
+      isConversationReport({ kind: 'message', role: 'user', blocks: [], from: localFrom })
+    ).toBe(false)
+    expect(reads).toBe(40)
+  })
 })
 
 it("sends the owner's answer to an item question a thread asked back to that thread, and only Orca's item mail", () => {

@@ -15,13 +15,19 @@ import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import {
   clearedInto,
   readAgentSessionRecordStore,
+  resolveLineageRunningSession,
   type AgentSessionRecordReader
 } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   createStructuredSessionReachContext,
+  sessionTabClosedCheck,
   structuredSessionMailReach,
   type StructuredSessionReachContext
 } from '../../orchestration/mailbox/routing/structured-session-mail-address'
+import {
+  isRecordedStructuredWorkerSession,
+  resolveStructuredWorkerIdentityForRoot
+} from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { refuseUndeliverableSessionRecipientWith } from './orchestration/messaging/session-recipient'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { defineMethod } from '../core'
@@ -90,7 +96,7 @@ export async function readBotChats(
   return all ? rows : rows.filter((row) => !row.closed)
 }
 
-/** The calling chat itself, when it is one of `bot`'s reachable chats; avoids listing all chats. */
+/** The calling chat itself, when it is one of `bot`'s reachable chats; uses keyed record lookups only. */
 export async function readCallerBotChat(
   runtime: Pick<
     OrcaRuntimeService,
@@ -100,18 +106,47 @@ export async function readCallerBotChat(
   callerSessionId: string
 ): Promise<{ id: string; home: boolean } | null> {
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-  const store = readAgentSessionRecordStore()
+  return readCallerBotChatFromStore(runtime, readAgentSessionRecordStore(), bot, callerSessionId)
+}
+
+/** Keyed caller-chat resolution (no `listRecords` inventory scan) for `targetInCallerChat`. */
+export function readCallerBotChatFromStore(
+  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'> & { lookAround: BotBackgroundRuns },
+  store: AgentSessionRecordReader | null,
+  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId'>,
+  callerSessionId: string
+): { id: string; home: boolean } | null {
   if (!store || !isOrcaSessionId(callerSessionId)) {
     return null
   }
-  const root = createCanonicalOrcaSessionResolver(store)
-  const id = root(callerSessionId)
-  if (!botChatTakingMailNow(runtime, bot, id)) {
+  const running = resolveLineageRunningSession(store, callerSessionId)
+  if (running.kind !== 'here') {
     return null
   }
-  const homeRoot =
-    bot.chatSessionId && isOrcaSessionId(bot.chatSessionId) ? root(bot.chatSessionId) : null
-  return { id, home: id === homeRoot }
+  const live = running.record
+  if (
+    !isOrcaSessionId(live.sessionId) ||
+    !botOfHomeWorkspace([bot], live.location.workspaceId) ||
+    isBotBackgroundRun(runtime.lookAround, live) ||
+    sessionTabClosedCheck(store)(live.sessionId)
+  ) {
+    return null
+  }
+  const db = runtime.getOrchestrationDb()
+  if (
+    !resolveStructuredWorkerIdentityForRoot(live.sessionId, db) &&
+    isRecordedStructuredWorkerSession(live.sessionId, db)
+  ) {
+    return null
+  }
+  const homeRunning = bot.chatSessionId
+    ? resolveLineageRunningSession(store, bot.chatSessionId)
+    : null
+  const home =
+    homeRunning?.kind === 'here'
+      ? homeRunning.record.sessionId === live.sessionId
+      : bot.chatSessionId === live.sessionId || bot.chatSessionId === callerSessionId
+  return { id: live.sessionId, home }
 }
 
 /** One of a bot's chats that takes mail, by the id `orca bot chats` prints, with the session running
@@ -144,10 +179,8 @@ export function botChatTakingMailNow(
     return null
   }
   const live = reach.session
-  const root = createCanonicalOrcaSessionResolver(store)
   if (
     !isOrcaSessionId(live.sessionId) ||
-    root(live.sessionId) !== id ||
     !botOfHomeWorkspace([bot], live.location.workspaceId) ||
     isBotBackgroundRun(runtime.lookAround, live)
   ) {

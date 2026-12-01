@@ -10,7 +10,7 @@ import type {
   OrchestrationMailNotice
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { DispatchContextRow, MessageRow } from '../../db/orchestration-records'
+import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   agentMessageLineage,
@@ -48,10 +48,7 @@ export function structuredMailSource(input: {
   sessionId?: string
   /** Owning bot of Orca-authored item mail, read synchronously from persisted payload metadata. */
   itemOwner?: BotItemOwner | null
-  /** Shared per-batch cache of resolved connector turn origins so folded cards avoid repeated walks. */
-  connectorOriginCache?: Map<string, DispatchContextRow['creator_turn_source']>
 }): AgentMessageSource & { orchestration: OrchestrationMailNotice } {
-  const connectorOriginCache = input.connectorOriginCache ?? new Map()
   const groups = new Map<
     string,
     { message: MailSourceMessage; report: ReportFact; recorded: WorkerIdentity | null }[]
@@ -64,8 +61,9 @@ export function structuredMailSource(input: {
       message.answer_sender_snapshot ?? null,
       recorded?.dispatchId ?? null
     ])
-    const group = groups.get(key) ?? []
-    if (!groups.has(key)) {
+    let group = groups.get(key)
+    if (!group) {
+      group = []
       groups.set(key, group)
     }
     group.push({ message, report: reportFact(message), recorded })
@@ -119,7 +117,6 @@ export function structuredMailSource(input: {
                   recordedDispatchId ?? (report.kind === 'valid' ? report.dispatchId : undefined),
                 recipientDispatchId: input.dispatchId,
                 messageType: message.type,
-                connectorOriginCache,
                 ...(startOutcome ? { startOutcomeDispatchId: startOutcome } : {})
               })
         )
@@ -268,7 +265,10 @@ export function withConversationNotes(
 
 /** The Dispatch whose start outcome this is when Orca itself wrote it: only the runtime mints that
  *  id, and the Dispatch is the one recorded when the mail was filed, not one the mail claims. */
-function orcaStartOutcome(message: MailSourceMessage, recorded: WorkerIdentity | null) {
+function orcaStartOutcome(
+  message: MailSourceMessage,
+  recorded: WorkerIdentity | null
+): string | undefined {
   return message.type === 'escalation' &&
     recorded &&
     message.id === startOutcomeReportId(recorded.dispatchId)
@@ -277,7 +277,10 @@ function orcaStartOutcome(message: MailSourceMessage, recorded: WorkerIdentity |
 }
 
 /** The worker this mail was recorded from when it was written. */
-function recordedWorker(db: OrchestrationDb | null, message: MailSourceMessage) {
+function recordedWorker(
+  db: OrchestrationDb | null,
+  message: MailSourceMessage
+): WorkerIdentity | null {
   try {
     return db ? readMessageSenderDispatch(db, message.id) : null
   } catch {
@@ -289,22 +292,24 @@ function recordedWorker(db: OrchestrationDb | null, message: MailSourceMessage) 
 type ReportFact = { kind: 'mail' } | { kind: 'invalid' } | { kind: 'valid'; dispatchId: string }
 
 function reportFact(message: MailSourceMessage): ReportFact {
-  if (message.type !== 'worker_done' || !message.payload) {
-    return message.type !== 'worker_done' ? { kind: 'mail' } : { kind: 'invalid' }
+  if (message.type !== 'worker_done') {
+    return { kind: 'mail' }
   }
-  try {
-    const payload: unknown = JSON.parse(message.payload)
-    if (
-      typeof payload === 'object' &&
-      payload !== null &&
-      'dispatchId' in payload &&
-      typeof payload.dispatchId === 'string' &&
-      payload.dispatchId.length > 0
-    ) {
-      return { kind: 'valid', dispatchId: payload.dispatchId }
+  if (message.payload) {
+    try {
+      const payload: unknown = JSON.parse(message.payload)
+      if (
+        typeof payload === 'object' &&
+        payload !== null &&
+        'dispatchId' in payload &&
+        typeof payload.dispatchId === 'string' &&
+        payload.dispatchId.length > 0
+      ) {
+        return { kind: 'valid', dispatchId: payload.dispatchId }
+      }
+    } catch {
+      // Invalid evidence stays unknown; delivery and the other messages remain intact.
     }
-  } catch {
-    // Invalid evidence stays unknown; delivery and the other messages remain intact.
   }
   return { kind: 'invalid' }
 }

@@ -1,7 +1,7 @@
 import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { DispatchContextRow, MessageRow } from '../../db/orchestration-records'
+import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
@@ -44,18 +44,11 @@ export function structuredMailBatchMessage(input: {
   if (members.some(({ message }) => botItemMailImageBlocks(message).length > 0)) {
     return null
   }
-  const connectorOriginCache = new Map<string, DispatchContextRow['creator_turn_source']>()
-  const from = structuredMailSource({
-    ...input,
-    batch: members.map(({ message }) => message),
-    connectorOriginCache
-  })
+  const from = structuredMailSource({ ...input, batch: members.map(({ message }) => message) })
   // A bound chat's note says where its answer lands: one card only for mail it says the same of.
   const bound = input.conversationPlace?.(from) ?? null
   const sameNote = members.every(({ message }) => {
-    const own = input.conversationPlace?.(
-      structuredMailSource({ ...input, batch: [message], connectorOriginCache })
-    )
+    const own = input.conversationPlace?.(structuredMailSource({ ...input, batch: [message] }))
     return own?.place === bound?.place && own?.answersThere === bound?.answersThere
   })
   if (!sameNote) {
