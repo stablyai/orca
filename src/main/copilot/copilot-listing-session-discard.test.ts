@@ -45,7 +45,7 @@ describe('discardCopilotListingSession', () => {
 
   it('removes only a listing session whose workspace.yaml proves matching id and cwd', async () => {
     const accountHomePath = await makeTempDir('orca-copilot-home-')
-    const listingCwd = await makeTempDir('orca copilot: #1 ')
+    const listingCwd = await makeTempDir('orca copilot #1 ')
     const userCwd = await makeTempDir('orca-user-project-')
 
     const listingId = '11111111-2222-3333-4444-555555555555'
