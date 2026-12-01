@@ -69,6 +69,10 @@ export type SubprocessHandle = {
   signal(sig: string): void
   onData(cb: (data: string) => void): void
   onExit(cb: (code: number, cause?: TerminalExitCause) => void): void
+  /** Unix PTY master FD for live SCM_RIGHTS daemon handover; absent on Windows. */
+  getMasterFd?(): number | null
+  /** Releases Node's PTY master FD after live handover without signaling the child process. */
+  releaseMasterFdAfterHandover?(): void
   /** Release the native PTY handle idempotently, including after child exit. */
   dispose(): void
 }

@@ -39,7 +39,15 @@ import { showBotSessionTab } from './bot-session-tab-show'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
 
-export type BotChatHost = StructuredAgentTurnHost & BotHomeHost & QueuedCarryHost
+export type BotChatHost = StructuredAgentTurnHost &
+  BotHomeHost &
+  QueuedCarryHost & {
+    deps: {
+      store: {
+        isSessionTabVisible?: (sessionId: string) => boolean
+      }
+    }
+  }
 
 export type BotChatDependencies = {
   bots: Pick<BotController, 'list' | 'setChatSession'>
@@ -107,23 +115,27 @@ export function botChatSessions(deps: BotChatDependencies) {
       work(await deps.host(), requireBot(botId))
     )
 
-  const shown = async (bot: Bot, sessionId: string): Promise<string> => {
+  const shown = async (host: BotChatHost, bot: Bot, sessionId: string): Promise<string> => {
+    // Already visible on this host: skip republishing its tab (avoids loading the full host tab index).
+    if (host.deps.store.isSessionTabVisible?.(sessionId) === true) {
+      return sessionId
+    }
     await deps.showTab(bot, sessionId)
     return sessionId
   }
 
   /** The bot's Chat session id, created on first use, with its tab shown. */
   const ensure = (botId: string): Promise<string> =>
-    underLock(botId, async (host, bot) => shown(bot, await open(host, bot)))
+    underLock(botId, async (host, bot) => shown(host, bot, await open(host, bot)))
 
   /** Runs `work` on the Chat as `ensure` gives it (a closed tab would refuse mail), holding the bot's
    *  lock through it, so a reset cannot retire the Chat between choosing it and mailing it. */
   const withChat = <T>(botId: string, work: (sessionId: string) => Promise<T> | T): Promise<T> =>
-    underLock(botId, async (host, bot) => work(await shown(bot, await open(host, bot))))
+    underLock(botId, async (host, bot) => work(await shown(host, bot, await open(host, bot))))
 
   /** Starts a new Chat; the old conversation stops and leaves the tab bar but stays in history. */
   const reset = (botId: string): Promise<string> =>
-    underLock(botId, async (host, bot) => shown(bot, await replace(host, bot)))
+    underLock(botId, async (host, bot) => shown(host, bot, await replace(host, bot)))
 
   const deliver = async (
     host: BotChatHost,

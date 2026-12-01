@@ -16388,8 +16388,8 @@
               },
               "content": {
                 "status": {
-                  "3f425c239c": "Keine Änderungen auf diesem Branch",
-                  "640f6fdb36": "Dieser Arbeitsbereich ist unverändert und dieser Branch enthält keine zusätzlichen Änderungen gegenüber {{value0}}",
+                  "3f425c239c": "Keine Änderungen",
+                  "640f6fdb36": "Nichts voraus gegenüber {{value0}}",
                   "8deb86bbec": "Basis",
                   "978eba351e": "Suchtext ist zu lang",
                   "0bce43409f": "Einen kürzeren Dateifilter verwenden.",
