@@ -9,6 +9,8 @@
 // The fixed --cli-input-fd7 prefix identifies the private input protocol.
 // Linux also: orca-provider-exec --exec-without-inherited-fds -- <command> [args...] execs in place
 // keeping only fds 0-2 and NODE_CHANNEL_FD, so a durable child can't hold the launcher's sockets.
+// Both: orca-provider-exec --exec-exact -- <absolute program> [args...] execve()s that exact file in
+// place, so a file the kernel can't run fails instead of falling back to /bin/sh as execvp does.
 #if !defined(__APPLE__)
 #define _POSIX_C_SOURCE 200809L
 #endif
@@ -212,6 +214,21 @@ static int exec_without_inherited_fds(char *argv[]) {
         return EXIT_BOOTSTRAP;
     }
     execvp(argv[0], argv);
+    fprintf(stderr, "orca-provider-exec: exec %s failed: %s\n", argv[0], strerror(errno));
+    return EXIT_EXEC_FAILED;
+}
+#endif
+
+#if defined(__APPLE__) || defined(__linux__)
+extern char **environ;
+
+// No PATH search and no ENOEXEC shell retry: the caller already chose the file.
+static int exec_exact(char *argv[]) {
+    if (argv[0][0] != '/') {
+        fputs("orca-provider-exec: --exec-exact needs an absolute program path\n", stderr);
+        return EXIT_USAGE;
+    }
+    execve(argv[0], argv, environ);
     fprintf(stderr, "orca-provider-exec: exec %s failed: %s\n", argv[0], strerror(errno));
     return EXIT_EXEC_FAILED;
 }
@@ -2104,6 +2121,11 @@ int main(int argc, char *argv[]) {
 #if defined(__APPLE__)
     if (argc == 3 && strcmp(argv[1], "--process-row") == 0) {
         return print_process_row(argv[2]);
+    }
+#endif
+#if defined(__APPLE__) || defined(__linux__)
+    if (argc >= 4 && strcmp(argv[1], "--exec-exact") == 0) {
+        return strcmp(argv[2], "--") == 0 && argv[3][0] != '\0' ? exec_exact(&argv[3]) : EXIT_USAGE;
     }
 #endif
 #if defined(__linux__)
