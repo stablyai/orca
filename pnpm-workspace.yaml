@@ -140,7 +140,6 @@ patchedDependencies:
   '@tiptap/extension-list@3.31.3': config/patches/@tiptap__extension-list@3.31.3.patch
   '@tiptap/markdown@3.31.3': config/patches/@tiptap__markdown@3.31.3.patch
   vitest@5.1.0: config/patches/vitest@5.1.0.patch
-  node-gyp@12.4.0: config/patches/node-gyp@12.4.0.patch
   pdfjs-dist@6.3.289: config/patches/pdfjs-dist@6.3.289.patch
   prosemirror-view@1.42.3: config/patches/prosemirror-view@1.42.3.patch
   picomatch@4.0.4: config/patches/picomatch@4.0.4.patch
