@@ -2742,6 +2742,7 @@
           "localBaseRefSyncUncertain": "If it went through, your commits are on a new branch starting with {{value0}}-backup.",
           "localBaseRefChecking": "Checking…",
           "localBaseRefCheckAgain": "Check again",
+          "localBaseRefSyncBusy": "Orca is still finishing other syncs. Try again.",
           "localBaseRefUndoUncertain": "Orca couldn’t confirm whether {{value0}} was restored.",
           "localBaseRefSyncUnverifiable": "Orca couldn’t confirm {{value0}} is free.",
           "localBaseRefSyncNotEligible": "Local {{value0}} no longer qualifies for Sync.",

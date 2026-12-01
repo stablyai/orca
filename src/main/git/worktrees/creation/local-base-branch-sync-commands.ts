@@ -29,8 +29,12 @@ type Receipt = {
   callerId: string
   request: LocalBaseBranchSyncRequest
   result?: LocalBaseBranchSyncResult
+  /** Resolves with the Sync's own result; a repeated id waits on it. */
+  settled: Promise<LocalBaseBranchSyncResult>
   running: boolean
   undo: 'unused' | 'running' | 'consumed'
+  /** One reconciliation of an uncertain result at a time. */
+  reconciling?: Promise<void>
   createdAt: number
 }
 
@@ -39,8 +43,13 @@ const RECEIPT_LIFETIME_MS = 60 * 60 * 1000
 const MAX_RECEIPTS = 32
 const receipts = new Map<string, Receipt>()
 
+/** A receipt whose Sync or Undo is still running is never expired, evicted or counted as free. */
+function isActive(receipt: Receipt): boolean {
+  return receipt.running || receipt.undo === 'running' || receipt.reconciling !== undefined
+}
+
 function isExpired(receipt: Receipt, now: number): boolean {
-  return !receipt.running && now - receipt.createdAt > RECEIPT_LIFETIME_MS
+  return !isActive(receipt) && now - receipt.createdAt > RECEIPT_LIFETIME_MS
 }
 
 /** Drops expired receipts, then the oldest settled ones without a usable Undo, then the oldest settled ones. */
@@ -50,7 +59,7 @@ function pruneReceipts(now: number): void {
       receipts.delete(id)
     }
   }
-  const settled = [...receipts].filter(([, receipt]) => !receipt.running)
+  const settled = [...receipts].filter(([, receipt]) => !isActive(receipt))
   const undoable = (receipt: Receipt) =>
     receipt.result?.status === 'synced' && receipt.undo === 'unused'
   for (const [id] of [
@@ -97,35 +106,42 @@ export async function syncLocalBaseBranch(
   const git = localBaseBranchGit(options)
   if (receipts.has(scope.operationId)) {
     const owned = await ownedReceipt(git, scope).catch(() => undefined)
-    return owned?.result ?? { status: 'failed', reason: 'not_eligible' }
+    // A repeated id joins its operation and never writes again.
+    return owned ? await owned.settled : { status: 'failed', reason: 'not_eligible' }
   }
   const now = Date.now()
   pruneReceipts(now)
   if (receipts.size >= MAX_RECEIPTS) {
-    // Every slot holds a running write; refuse rather than forget one.
-    return { status: 'failed', reason: 'error' }
+    // Every slot holds a running operation; refuse rather than forget one.
+    return { status: 'failed', reason: 'busy' }
   }
   // Registered before any await, so a repeated id joins this operation instead of starting a second write.
   const commonDir = commonDirOf(git, scope.repoPath).catch(() => undefined)
+  let settle: (result: LocalBaseBranchSyncResult) => void = () => {}
   const receipt: Receipt = {
     commonDir,
     callerId: scope.callerId,
     request,
+    settled: new Promise((resolve) => {
+      settle = resolve
+    }),
     running: true,
     undo: 'unused',
     createdAt: now
   }
   receipts.set(scope.operationId, receipt)
+  let result: LocalBaseBranchSyncResult = { status: 'failed', reason: 'error' }
   try {
-    receipt.result =
-      (await commonDir) === undefined
-        ? { status: 'failed', reason: 'error' }
-        : await runWithGitReadCacheInvalidation(() =>
-            syncLocalBaseBranchToRemote(git, scope.repoPath, request)
-          )
-    return receipt.result
+    if ((await commonDir) !== undefined) {
+      result = await runWithGitReadCacheInvalidation(() =>
+        syncLocalBaseBranchToRemote(git, scope.repoPath, request)
+      )
+    }
+    return result
   } finally {
+    receipt.result = result
     receipt.running = false
+    settle(result)
   }
 }
 
@@ -139,18 +155,34 @@ export async function readLocalBaseBranchSyncStatus(
   if (!receipt) {
     return { status: 'unknown' }
   }
-  const result = receipt.result
-  if (!result) {
+  if (!receipt.result) {
     return { status: 'running' }
   }
   // A write whose answer was lost may have finished since; the refs say whether it committed.
-  if (result.status === 'uncertain' && result.backupBranch) {
-    const backupBranch = result.backupBranch
-    receipt.result = await runWithGitReadCacheInvalidation(() =>
-      reconcileUncertainSync(git, scope.repoPath, receipt.request, backupBranch)
-    )
+  receipt.reconciling ??= reconcile(git, scope.repoPath, receipt).finally(() => {
+    receipt.reconciling = undefined
+  })
+  await receipt.reconciling
+  return receipt.result
+}
+
+/** Upgrades an uncertain result to synced once the refs show the write committed; never downgrades. */
+async function reconcile(
+  git: LocalBaseBranchGit,
+  repoPath: string,
+  receipt: Receipt
+): Promise<void> {
+  const current = receipt.result
+  if (current?.status !== 'uncertain' || !current.backupBranch) {
+    return
   }
-  return receipt.result ?? result
+  const backupBranch = current.backupBranch
+  const next = await runWithGitReadCacheInvalidation(() =>
+    reconcileUncertainSync(git, repoPath, receipt.request, backupBranch)
+  )
+  if (next.status === 'synced' && receipt.result?.status === 'uncertain') {
+    receipt.result = next
+  }
 }
 
 /** Undo for one synced operation. A proven refusal leaves Undo usable; a restore or an unknown outcome uses it up. The backup branch is always kept. */

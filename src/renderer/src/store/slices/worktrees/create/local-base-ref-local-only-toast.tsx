@@ -4,8 +4,20 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { operationParams, settleLostSync } from './local-base-ref-local-only-sync-calls'
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import {
+  checkAgainLabel,
+  checkedOutAfterLine,
   failureReason,
   localOnlyReason,
+  matchesRemoteLine,
+  movedToBackupFormat,
+  stayOnBackupFormat,
+  stillOnBackupLine,
+  stopCheckingLabel,
+  syncActionLabel,
+  syncTooltip,
+  syncUncertainReason,
+  undoActionLabel,
+  undoUncertainReason,
   notUpdatedTitle,
   restoredTitle,
   syncedTitle,
@@ -60,7 +72,12 @@ type Phase =
   | { kind: 'restored'; backupBranch: string }
   | { kind: 'sync_failed'; failure: LocalBaseBranchSyncFailure }
   | { kind: 'sync_uncertain'; operationId: string; backupBranch?: string; checking: boolean }
-  | { kind: 'undo_failed'; backupBranch: string; failure: LocalBaseBranchSyncFailure }
+  | {
+      kind: 'undo_failed'
+      operationId: string
+      backupBranch: string
+      failure: LocalBaseBranchSyncFailure
+    }
   | { kind: 'undo_uncertain'; backupBranch: string }
 
 // Why: while Git runs, or while a card says a branch was made, a newer create result must not replace it.
@@ -68,8 +85,15 @@ const pinnedTargets = new Set<string>()
 // Why: a close or auto-close callback of a card's older phase must not retire or unpin its newer phase.
 const phaseTokens = new Map<string, number>()
 let lastPhaseToken = 0
-// Why: Undo is single-use on the host; a second click must not turn a restore into an error card.
+// Why per operation: a second click must not send a second Undo or a second status check.
 const undosInFlight = new Set<string>()
+const checksInFlight = new Set<string>()
+const UNDO_RETRY_REASONS: ReadonlySet<LocalBaseBranchSyncFailure['reason']> = new Set([
+  'checked_out',
+  'unverifiable',
+  'error',
+  'busy'
+])
 
 // Why: sonner's public options omit this, but an in-place variant switch must clear it.
 const CLEAR_INFO_TOAST_FIELDS: Record<string, undefined> = { type: undefined }
@@ -104,13 +128,18 @@ function showPhase(ctx: LocalOnlyToastContext, phase: Phase): void {
   }
   // The open card's id, or a fresh one when the user closed it while Git ran: an outcome is always shown.
   const id = openLocalBaseRefToastId(ctx.target)
-  const busy = phase.kind === 'syncing' || phase.kind === 'undoing'
+  // A running write or status check keeps its pin across a close, so its outcome still shows.
+  const busy =
+    phase.kind === 'syncing' ||
+    phase.kind === 'undoing' ||
+    (phase.kind === 'sync_uncertain' && phase.checking)
   const token = ++lastPhaseToken
   phaseTokens.set(ctx.target, token)
   const onClosed = (): void => {
     if (phaseTokens.get(ctx.target) !== token) {
       return
     }
+    phaseTokens.delete(ctx.target)
     retireLocalBaseRefToast(ctx.target, id)
     // A running write keeps its pin so its outcome still shows; a closed outcome releases it.
     if (!busy) {
@@ -176,19 +205,8 @@ function phaseCard(ctx: LocalOnlyToastContext, phase: Phase, close: () => void):
         reason: <TruncatedLine text={reasonText} />,
         reasonText,
         action: {
-          label:
-            phase.kind === 'syncing'
-              ? translate('auto.store.slices.worktrees.localBaseRefSyncing', 'Syncing…')
-              : translate('auto.store.slices.worktrees.localBaseRefSync', 'Sync'),
-          tooltip: translate(
-            'auto.store.slices.worktrees.localBaseRefSyncTooltip',
-            'Move {{count}} commits to a new branch, then match {{value0}}',
-            {
-              count,
-              value0: ctx.remoteBranch,
-              defaultValue_one: 'Move {{count}} commit to a new branch, then match {{value0}}'
-            }
-          ),
+          label: syncActionLabel(phase.kind === 'syncing'),
+          tooltip: syncTooltip(count, ctx.remoteBranch),
           pending: phase.kind === 'syncing',
           onClick: () => runSync(ctx)
         },
@@ -198,73 +216,42 @@ function phaseCard(ctx: LocalOnlyToastContext, phase: Phase, close: () => void):
             className="mt-1 rounded-sm text-left text-popover-foreground/80 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
             onClick={() => ctx.stopChecking(close)}
           >
-            {translate(
-              'auto.store.slices.worktrees.localBaseRefStopChecking',
-              'Stop checking {{value0}}',
-              { value0: branch }
-            )}
+            {stopCheckingLabel(branch)}
           </button>
         )
       }
     }
     case 'synced':
     case 'undoing': {
-      const movedFormat = (slot: string): string =>
-        translate(
-          'auto.store.slices.worktrees.localBaseRefSyncedMoved',
-          'Your {{count}} commits moved to new branch {{value0}}',
-          {
-            count,
-            value0: slot,
-            defaultValue_one: 'Your {{count}} commit moved to new branch {{value0}}'
-          }
-        )
-      const matches = translate(
-        'auto.store.slices.worktrees.localBaseRefSyncedDetail',
-        '{{value0}} now matches {{value1}}.',
-        { value0: branch, value1: ctx.remoteBranch }
-      )
+      const movedFormat = movedToBackupFormat(count)
       const checkedOut =
-        phase.kind === 'synced' && phase.checkedOutAfter
-          ? translate(
-              'auto.store.slices.worktrees.localBaseRefSyncedCheckedOutAfter',
-              '{{value0}} was checked out as it synced. That checkout’s files were not changed.',
-              { value0: branch }
-            )
-          : undefined
+        phase.kind === 'synced' && phase.checkedOutAfter ? checkedOutAfterLine(branch) : undefined
       return {
         tone: 'success',
         ...branchTitle(syncedTitle, branch),
         reason: backupLine(movedFormat, branch, phase.backupBranch),
         reasonText: movedFormat(phase.backupBranch),
         action: {
-          label:
-            phase.kind === 'undoing'
-              ? translate('auto.store.slices.worktrees.localBaseRefUndoing', 'Undoing…')
-              : translate('auto.store.slices.worktrees.localBaseRefUndo', 'Undo'),
+          label: undoActionLabel(phase.kind === 'undoing'),
           pending: phase.kind === 'undoing',
           onClick: () => runUndo(ctx, phase.operationId, phase.backupBranch)
         },
         details: (
           <>
-            <p className="mt-1 text-popover-foreground/80">{matches}</p>
+            <p className="mt-1 text-popover-foreground/80">
+              {matchesRemoteLine(branch, ctx.remoteBranch)}
+            </p>
             {checkedOut ? <p className="text-popover-foreground/80">{checkedOut}</p> : null}
           </>
         )
       }
     }
     case 'restored': {
-      const stayFormat = (slot: string): string =>
-        translate(
-          'auto.store.slices.worktrees.localBaseRefRestoredKept',
-          'Your commits stay on {{value0}}',
-          { value0: slot }
-        )
       return {
         tone: 'success',
         ...branchTitle(restoredTitle, branch),
-        reason: backupLine(stayFormat, branch, phase.backupBranch),
-        reasonText: stayFormat(phase.backupBranch)
+        reason: backupLine(stayOnBackupFormat, branch, phase.backupBranch),
+        reasonText: stayOnBackupFormat(phase.backupBranch)
       }
     }
     case 'sync_failed': {
@@ -280,26 +267,14 @@ function phaseCard(ctx: LocalOnlyToastContext, phase: Phase, close: () => void):
       }
     }
     case 'sync_uncertain': {
-      const reasonText = phase.backupBranch
-        ? translate(
-            'auto.store.slices.worktrees.localBaseRefSyncUncertainNamed',
-            'If it went through, your commits are on {{value0}}.',
-            { value0: phase.backupBranch }
-          )
-        : translate(
-            'auto.store.slices.worktrees.localBaseRefSyncUncertain',
-            'If it went through, your commits are on a new branch starting with {{value0}}-backup.',
-            { value0: branch }
-          )
+      const reasonText = syncUncertainReason(branch, phase.backupBranch)
       return {
         tone: 'error',
         ...branchTitle(syncUncertainTitle, branch),
         reason: <TruncatedLine text={reasonText} />,
         reasonText,
         action: {
-          label: phase.checking
-            ? translate('auto.store.slices.worktrees.localBaseRefChecking', 'Checking…')
-            : translate('auto.store.slices.worktrees.localBaseRefCheckAgain', 'Check again'),
+          label: checkAgainLabel(phase.checking),
           pending: phase.checking,
           onClick: () => runCheckAgain(ctx, phase.operationId, phase.backupBranch)
         },
@@ -313,22 +288,27 @@ function phaseCard(ctx: LocalOnlyToastContext, phase: Phase, close: () => void):
       const reasonText =
         phase.kind === 'undo_failed'
           ? failureReason(phase.failure, branch, 'undo')
-          : translate(
-              'auto.store.slices.worktrees.localBaseRefUndoUncertain',
-              'Orca couldn’t confirm whether {{value0}} was restored.',
-              { value0: branch }
-            )
-      const kept = translate(
-        'auto.store.slices.worktrees.localBaseRefUndoFailedKept',
-        'Your commits are still on {{value0}}.',
-        { value0: phase.backupBranch }
-      )
+          : undoUncertainReason(branch)
+      const kept = stillOnBackupLine(phase.backupBranch)
       const gitOutput = phase.kind === 'undo_failed' ? phase.failure.gitOutput : undefined
+      // A proven refusal (checked out, unverifiable, Git error, busy) left Undo usable on the host.
+      const retry =
+        phase.kind === 'undo_failed' && UNDO_RETRY_REASONS.has(phase.failure.reason)
+          ? phase
+          : undefined
       return {
         tone: 'error',
         ...branchTitle(undoFailedTitle, branch),
         reason: <TruncatedLine text={reasonText} />,
         reasonText,
+        ...(retry
+          ? {
+              action: {
+                label: undoActionLabel(false),
+                onClick: () => runUndo(ctx, retry.operationId, retry.backupBranch)
+              }
+            }
+          : {}),
         details: (
           <>
             <p className="mt-1 text-popover-foreground/80 [overflow-wrap:anywhere]">{kept}</p>
@@ -390,15 +370,20 @@ function runCheckAgain(
   operationId: string,
   backupBranch: string | undefined
 ): void {
+  if (checksInFlight.has(operationId)) {
+    return
+  }
+  checksInFlight.add(operationId)
   showPhase(ctx, { kind: 'sync_uncertain', operationId, backupBranch, checking: true })
-  void settleLostSync(ctx, operationId).then((result) =>
+  void settleLostSync(ctx, operationId).then((result) => {
+    checksInFlight.delete(operationId)
     showPhase(
       ctx,
       result.status === 'uncertain' && !result.backupBranch
         ? { kind: 'sync_uncertain', operationId, backupBranch, checking: false }
         : syncPhase(operationId, result)
     )
-  )
+  })
 }
 
 function runUndo(ctx: LocalOnlyToastContext, operationId: string, backupBranch: string): void {
@@ -420,7 +405,7 @@ function runUndo(ctx: LocalOnlyToastContext, operationId: string, backupBranch: 
       if (result.status === 'restored') {
         showPhase(ctx, { kind: 'restored', backupBranch: result.backupBranch })
       } else if (result.status === 'failed') {
-        showPhase(ctx, { kind: 'undo_failed', backupBranch, failure: result })
+        showPhase(ctx, { kind: 'undo_failed', operationId, backupBranch, failure: result })
       } else {
         showPhase(ctx, { kind: 'undo_uncertain', backupBranch })
       }

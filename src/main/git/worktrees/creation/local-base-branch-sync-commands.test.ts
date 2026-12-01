@@ -161,4 +161,19 @@ describe('local base branch Sync on the host', () => {
     })
     expect(git(repoPath, ['rev-parse', 'main'])).toBe(localOid)
   })
+
+  it('joins a repeated id sent while the first call runs, and writes once', async () => {
+    const { repoPath, localOid, remoteOid } = await createRepo()
+    const request = { localBranch: 'main', localOid, remoteOid }
+    const id = 'op-eeeeeeeeeeeeeeee'
+
+    const [first, repeat] = await Promise.all([
+      syncLocalBaseBranch(operation(repoPath, id), request),
+      syncLocalBaseBranch(operation(repoPath, id), request)
+    ])
+
+    expect(first).toEqual({ status: 'synced', backupBranch: 'main-backup' })
+    expect(repeat).toEqual(first)
+    expect(git(repoPath, ['branch', '--list', 'main-backup*'])).toBe('main-backup')
+  })
 })

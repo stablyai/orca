@@ -138,11 +138,12 @@ export async function inspectLocalBaseBranch(
   if (owner) {
     return { status: 'nothing_to_do' }
   }
-  if (await isHistoryCutByShallowClone(git, repoPath, localOid, remoteOid)) {
+  const shallow = await readIsShallowRepository(git, repoPath)
+  if (shallow === true && (await isMergeBaseMissing(git, repoPath, localOid, remoteOid))) {
     return { status: 'skipped_not_fast_forward', shallowHistory: true }
   }
   // Only a repo Git reports as complete gets a count: a failed shallow probe must not read as "not shallow".
-  return counts.status === 'ok' && counts.ahead > 0 && (await isProvenCompleteRepo(git, repoPath))
+  return counts.status === 'ok' && counts.ahead > 0 && shallow === false
     ? {
         status: 'skipped_not_fast_forward',
         localOnly: { commits: counts.ahead, localOid, remoteOid }
@@ -263,34 +264,35 @@ export async function revParseCommit(
   return oid
 }
 
+/** Git's answer to "is this repository shallow?", or undefined when it gave none. */
+async function readIsShallowRepository(
+  git: LocalBaseBranchGit,
+  repoPath: string
+): Promise<boolean | undefined> {
+  try {
+    const { stdout } = await git.exec(['rev-parse', '--is-shallow-repository'], repoPath)
+    const answer = stdout.trim()
+    return answer === 'true' ? true : answer === 'false' ? false : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** True only when Git answers that the repository is not shallow. */
 export async function isProvenCompleteRepo(
   git: LocalBaseBranchGit,
   repoPath: string
 ): Promise<boolean> {
-  try {
-    const { stdout } = await git.exec(['rev-parse', '--is-shallow-repository'], repoPath)
-    return stdout.trim() === 'false'
-  } catch {
-    return false
-  }
+  return (await readIsShallowRepository(git, repoPath)) === false
 }
 
-// Shallow boundaries make older commits look ahead; require a missing merge base to distinguish that from divergence.
-async function isHistoryCutByShallowClone(
+// In a shallow repo, boundaries make older commits look ahead; a missing merge base distinguishes that from divergence.
+async function isMergeBaseMissing(
   git: LocalBaseBranchGit,
   repoPath: string,
   localOid: string,
   remoteOid: string
 ): Promise<boolean> {
-  try {
-    const { stdout } = await git.exec(['rev-parse', '--is-shallow-repository'], repoPath)
-    if (stdout.trim() !== 'true') {
-      return false
-    }
-  } catch {
-    return false
-  }
   try {
     await git.exec(['merge-base', localOid, remoteOid], repoPath)
     return false

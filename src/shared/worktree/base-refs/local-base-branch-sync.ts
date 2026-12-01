@@ -28,6 +28,8 @@ export type LocalBaseBranchSyncFailureReason =
   | 'unverifiable'
   /** The repo or refs no longer qualify (shallow, symbolic branch, nothing local-only, bad ids). */
   | 'not_eligible'
+  /** The host is already running as many of these operations as it keeps track of. */
+  | 'busy'
   | 'error'
 
 export type LocalBaseBranchSyncFailure = {
