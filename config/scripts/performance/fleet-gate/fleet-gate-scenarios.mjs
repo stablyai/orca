@@ -1,6 +1,7 @@
-// The four measured windows. Each drives the app the way a user or agent does, then the probes read the counters.
+// The measured windows. Each drives the app the way a user or agent does, then the probes read the counters.
 import fs from 'node:fs'
 import path from 'node:path'
+import { runCombinedLoad } from './fleet-gate-combined-load.mjs'
 
 const STREAM_PANES = 10
 const STREAM_EVENTS_PER_SECOND = 20
@@ -520,5 +521,6 @@ export const SCENARIOS = {
   },
   typing: typeIntoComposer,
   streaming: streamAgentStatus,
-  switch: switchWorkspaces
+  switch: switchWorkspaces,
+  'combined-load': runCombinedLoad
 }

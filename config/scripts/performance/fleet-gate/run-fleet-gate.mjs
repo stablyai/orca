@@ -28,6 +28,7 @@ import { installRendererProbe } from './fleet-gate-renderer-probe.mjs'
 import { burstRows, compareRuns, formatTable, windowMetrics } from './fleet-gate-report.mjs'
 import { appMemorySoakIfAsked, appMemorySoakRows } from './fleet-gate-app-memory-soak.mjs'
 import { chatMemoryOnce, chatMemoryRows } from './fleet-gate-chat-memory.mjs'
+import { runCombinedLoad } from './fleet-gate-combined-load.mjs'
 import {
   BURST_CHATS,
   continueAfterRestart,
@@ -343,12 +344,25 @@ async function seedUnderLock({ seedsDir, seedDir, oldSha, oldBuild, outDir }) {
   }
 }
 
-async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDir }) {
+async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDir, repoRoot }) {
   const userDataDir = path.join(runDir, 'user-data')
   copyProfile(seedDir, userDataDir)
+  const stub = options.scenarios.includes('combined-load')
+    ? writeClaudeStub(path.join(runDir, 'stub'), repoRoot)
+    : null
+  const extraEnv = stub
+    ? { PATH: [path.dirname(stub.command), process.env.PATH ?? ''].join(path.delimiter) }
+    : {}
   const result = { arm, sha, windows: {}, census: null, notes: [], incomplete: [] }
   const label = `${arm}-${sha.slice(0, 11)}`
-  const { app, page, close } = await launchCopy({ buildDir, runDir, userDataDir, label, outDir })
+  const { app, page, close } = await launchCopy({
+    buildDir,
+    runDir,
+    userDataDir,
+    label,
+    outDir,
+    extraEnv
+  })
   try {
     const probeState = await installMainProbeIn(app)
     if (probeState === 'installed-without-invoke') {
@@ -391,17 +405,49 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
     await page.screenshot({ path: path.join(outDir, `${label}-${Date.now()}.png`) }).catch(() => {})
     for (const name of options.scenarios) {
       const windowMs = name === 'idle' ? options.idleWindowMs : options.windowMs
-      await SCENARIO_SETUP[name]?.(page)
-      await resetMainProbe(app)
-      await renderer.reset()
-      const started = Date.now()
-      const driven = await SCENARIOS[name]({ page, userDataDir, windowMs })
-      const elapsed = Date.now() - started
-      const main = await snapshotMainProbe(app)
-      const rendererSnapshot = await renderer.snapshot()
-      // After the snapshot, so a scenario's cleanup (e.g. typing's backspaces) is never measured or counted.
-      await driven.cleanup?.()
-      const ptyWrites = main.inByChannel['pty:write']?.n ?? 0
+      let driven
+      let elapsed
+      let main
+      let rendererSnapshot
+      if (name === 'combined-load') {
+        const outcome = await runCombinedLoad({
+          page,
+          windowMs,
+          runDir,
+          stub,
+          measureSegment: async (probeOptions, fn) => {
+            await resetMainProbe(app)
+            await renderer.reset(probeOptions)
+            const started = Date.now()
+            const value = await fn()
+            const segmentElapsedMs = Date.now() - started
+            const segmentMain = await snapshotMainProbe(app)
+            const segmentRenderer = await renderer.snapshot()
+            return {
+              value,
+              elapsedMs: segmentElapsedMs,
+              main: segmentMain,
+              renderer: segmentRenderer
+            }
+          }
+        })
+        driven = outcome.undriven ? { ...outcome.driven, undriven: outcome.undriven } : outcome.driven
+        elapsed = outcome.elapsedMs
+        main = outcome.main
+        rendererSnapshot = outcome.renderer
+      } else {
+        await SCENARIO_SETUP[name]?.(page)
+        await resetMainProbe(app)
+        await renderer.reset()
+        const started = Date.now()
+        driven = await SCENARIOS[name]({ page, userDataDir, windowMs })
+        elapsed = Date.now() - started
+        main = await snapshotMainProbe(app)
+        rendererSnapshot = await renderer.snapshot()
+        // After the snapshot, so a scenario's cleanup (e.g. typing's backspaces) is never measured or counted.
+        await driven.cleanup?.()
+      }
+      const ptyWrites = main?.inByChannel?.['pty:write']?.n ?? 0
       const undriven =
         driven.undriven ??
         (ptyWrites < (driven.ptyWritesNeeded ?? 0)
@@ -414,17 +460,25 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
         driven: { ...driven, cleanup: undefined },
         undriven,
         elapsedMs: elapsed,
-        metrics: windowMetrics(
-          main,
-          result.storeMeasured
-            ? rendererSnapshot
-            : { ...rendererSnapshot, pubs: Number.NaN, noop: Number.NaN, wakeups: Number.NaN },
-          elapsed
-        ),
-        topOut: Object.entries(main.outByChannel)
+        metrics:
+          main && rendererSnapshot && elapsed > 0
+            ? windowMetrics(
+                main,
+                result.storeMeasured
+                  ? rendererSnapshot
+                  : {
+                      ...rendererSnapshot,
+                      pubs: Number.NaN,
+                      noop: Number.NaN,
+                      wakeups: Number.NaN
+                    },
+                elapsed
+              )
+            : null,
+        topOut: Object.entries(main?.outByChannel ?? {})
           .slice(0, 3)
           .map(([channel, row]) => `${channel} ${row.n} (${row.noop} no-op)`),
-        topIn: Object.entries(main.inByChannel)
+        topIn: Object.entries(main?.inByChannel ?? {})
           .slice(0, 3)
           .map(([channel, row]) => `${channel} ${row.n}`)
       }
@@ -506,6 +560,7 @@ async function main() {
               : null
           },
           outDir,
+          repoRoot,
           runDir: path.join(runsRoot, `${arm}-${runs.length}`)
         })
       )
