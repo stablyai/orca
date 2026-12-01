@@ -6,6 +6,7 @@ import {
 } from '../../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
+import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import { useOptionalHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
 import {
   ORCHESTRATION_CONTRACT_VERSION,
@@ -64,13 +65,13 @@ const lapsed = ({ approval }: MobileWorkerApproval, now: number): boolean =>
 /** A coordinator chat's workers' open permission prompts, from the host that runs the workers. */
 export function useMobileWorkerApprovals({
   client,
-  connected,
+  connState,
   sessionId,
   onAnswered,
   onAnswerError
 }: {
   client: RpcClient | null
-  connected: boolean
+  connState: ConnectionState
   sessionId: string | null
   /** An accepted answer is an accepted chat write: it clears a held send error. */
   onAnswered?: () => void
@@ -94,7 +95,7 @@ export function useMobileWorkerApprovals({
 
   useEffect(() => {
     setReceived(NONE)
-    if (!supported || !client || !connected || !party) {
+    if (!supported || !client || connState !== 'connected' || !party) {
       return
     }
     let pending: MobileWorkerApproval[] | null = null
@@ -152,7 +153,7 @@ export function useMobileWorkerApprovals({
       clearTimeout(retry)
       stop()
     }
-  }, [attempt, client, connected, party, supported])
+  }, [attempt, client, connState, party, supported])
 
   // Drop a prompt once its countdown has run out, as the desktop does.
   const nextLapse = Math.min(

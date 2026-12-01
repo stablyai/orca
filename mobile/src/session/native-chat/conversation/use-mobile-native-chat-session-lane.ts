@@ -46,7 +46,7 @@ export function useMobileNativeChatSessionLane({
   appendComposerTextRef: { readonly current: (text: string) => boolean }
   enabled: boolean
   connState: ConnectionState
-  /** Under another screen: streams part and resume on return, while the connection itself stays up. */
+  /** Under another screen: the transcript stream parts and resumes from its cursor on return; the connection stays up. */
   covered: boolean
   onQueuedEditNotice?: (message: string) => void
   onSendError: MobileNativeChatSendErrorReporter
@@ -65,7 +65,6 @@ export function useMobileNativeChatSessionLane({
     useCallback((text: string) => appendComposerTextRef.current(text), [appendComposerTextRef]),
     { captureOrigin: () => appendComposerTextRef.current }
   )
-  const live = connState === 'connected' && !covered
   const agent = resolution?.agent ?? null
   const sessionId = resolution?.sessionId ?? null
   // One read serves both send-side ownership and the composer's `/` menu.
@@ -74,7 +73,7 @@ export function useMobileNativeChatSessionLane({
     hostId,
     sessionId: structured ? sessionId : null,
     commandsOnRequest: hostSupport?.commandsOnRequest === true,
-    enabled: enabled && live
+    enabled: enabled && connState === 'connected'
   })
   // A terminal chat's watcher stays: rejoining it rereads the transcript tail, which costs more than it idles.
   const bridgeSession = useMobileNativeChatSession({
@@ -98,7 +97,7 @@ export function useMobileNativeChatSessionLane({
     enabled,
     // Holds are connection-scoped; dropping this on transport loss lets the hook
     // reacquire the provider without clearing the cached transcript.
-    connected: live,
+    connected: connState === 'connected' && !covered,
     agent: structured ? agent : null,
     sessionCommands: sessionCommands.commands,
     onCommandsChanged: sessionCommands.invalidate,
@@ -107,9 +106,10 @@ export function useMobileNativeChatSessionLane({
     ...(onActionResolved ? { onActionResolved } : {})
   })
   // A coordinator's workers report to its session, on the host that runs them.
+  // Prompt, dock and ask cards stay subscribed while covered: they idle, and rejoining would blank them for a beat.
   const workerApprovals = useMobileWorkerApprovals({
     client,
-    connected: live,
+    connState,
     // A terminal chat's id is its agent's own, never an Orca session a worker reports to.
     sessionId: structured ? sessionId : null,
     onAnswered: onActionResolved,
@@ -117,14 +117,14 @@ export function useMobileNativeChatSessionLane({
   })
   const workerDock = useMobileWorkerDock({
     client,
-    connected: live,
+    connState,
     sessionId: structured ? sessionId : null,
     presence: structured ? structuredSession.backgroundTasks.view.workerDock : undefined
   })
   // Asks from paired servers' agents wait in this agent's Home chat on its host.
   const pairedServerAsks = useMobilePairedServerAsks({
     client,
-    connected: live,
+    connected: connState === 'connected',
     sessionId: structured ? sessionId : null,
     onAnswerError: onSendError
   })

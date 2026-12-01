@@ -6,6 +6,7 @@ import {
 } from '../../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
+import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import type { WorkerDockPresence } from '../../../../../../src/shared/agent-session/background-tasks/agent-session-background-task-wire'
 import {
   WorkerDockSnapshot,
@@ -36,16 +37,17 @@ const RETRY_MS = 5_000
  *  them; read only while the chat's background-task feed says it has some. */
 export function useMobileWorkerDock({
   client,
-  connected,
+  connState,
   sessionId,
   presence
 }: {
   client: RpcClient | null
-  connected: boolean
+  connState: ConnectionState
   sessionId: string | null
   presence: WorkerDockPresence | undefined
 }): readonly WorkerDockEntry[] {
   const party = sessionId && isOrcaSessionId(sessionId) ? formatOrcaSessionAddress(sessionId) : null
+  const connected = connState === 'connected'
   const [rows, setRows] = useState<{ party: string; list: readonly WorkerDockEntry[] } | null>(null)
   // Bumped to reopen a stream that ended other than by refusal.
   const [attempt, setAttempt] = useState(0)
