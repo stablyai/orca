@@ -15,17 +15,26 @@ import { MENU_SURFACE_CLASS } from './menu-surface'
 // React delegates wheel passively, so native defaultPrevented may not reflect synthetic cancellation.
 const consumerPreventedWheelEvents = new WeakSet<WheelEvent>()
 
-type PopoverTone = 'default' | 'inverted' | 'menu' | 'panel'
+type PopoverTone = 'default' | 'inverted' | 'menu' | 'panel' | 'lifted'
 
-const FLOATING_SHADOW =
-  'shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]'
+const FLOATING_SHADOW_LIGHT =
+  'shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)]'
+const FLOATING_SHADOW = cn(
+  FLOATING_SHADOW_LIGHT,
+  'dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]'
+)
+const FLOATING_SURFACE =
+  'overflow-hidden rounded-md border border-floating-border bg-floating-surface text-popover-foreground backdrop-blur-2xl'
 
 const popoverToneVariants = cva('', {
   variants: {
     tone: {
-      default: cn(
-        'overflow-hidden rounded-md border border-floating-border bg-floating-surface text-popover-foreground backdrop-blur-2xl',
-        FLOATING_SHADOW
+      default: cn(FLOATING_SURFACE, FLOATING_SHADOW),
+      // Default in light; dark takes the notice lift so a link chooser reads over dark chat and terminal canvases.
+      lifted: cn(
+        FLOATING_SURFACE,
+        FLOATING_SHADOW_LIGHT,
+        'dark:border-(--notice-border) dark:bg-(--notice-surface) dark:shadow-notice dark:[--accent:var(--notice-accent)]'
       ),
       // The callout arrow sits outside the box.
       inverted:

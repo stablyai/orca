@@ -23305,7 +23305,9 @@
           "systemBrowser": "系统浏览器",
           "ask": "每次询问",
           "openDirectlyIn": "直接打开方式",
-          "openDirectlyInDescription": "{{modifier}}-点击以及 Orca 询问时的第一个选项。",
+          "openDirectlyInDescription": "{{modifier}}+点击以及 Orca 询问时的第一个选项。",
+          "askModifierOrca": "启用后，{{chord}}+点击会改在 Orca 中打开链接。",
+          "askModifierSystem": "{{chord}}+点击会改在系统浏览器中打开链接。",
           "title": "打开链接",
           "description": "聊天、终端和按钮中的链接。这台电脑上的 localhost 链接会在 Orca 浏览器中打开。",
           "search": {

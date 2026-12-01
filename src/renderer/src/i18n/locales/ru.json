@@ -25102,7 +25102,9 @@
           "systemBrowser": "Системный браузер",
           "ask": "Спрашивать каждый раз",
           "openDirectlyIn": "Открывать сразу в",
-          "openDirectlyInDescription": "{{modifier}}-щелчок и первый вариант, когда Orca спрашивает.",
+          "openDirectlyInDescription": "{{modifier}}+щелчок и первый вариант, когда Orca спрашивает.",
+          "askModifierOrca": "Если включено, {{chord}}+щелчок открывает ссылку в Orca.",
+          "askModifierSystem": "{{chord}}+щелчок открывает ссылку в системном браузере.",
           "title": "Открывать ссылки",
           "description": "Ссылки в чате, терминалах и кнопках. Ссылки на localhost этого компьютера открываются в браузере Orca.",
           "search": {

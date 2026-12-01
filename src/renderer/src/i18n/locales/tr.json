@@ -23993,7 +23993,9 @@
           "systemBrowser": "Sistem tarayıcısı",
           "ask": "Her seferinde sor",
           "openDirectlyIn": "Doğrudan şurada aç",
-          "openDirectlyInDescription": "{{modifier}}-tıklama ve Orca sorduğunda ilk seçenek.",
+          "openDirectlyInDescription": "{{modifier}}+tıklama ve Orca sorduğunda ilk seçenek.",
+          "askModifierOrca": "Etkinleştirildiğinde {{chord}}+tıklama bağlantıyı Orca'da açar.",
+          "askModifierSystem": "{{chord}}+tıklama bağlantıyı sistem tarayıcınızda açar.",
           "title": "Bağlantıları aç",
           "description": "Sohbet, terminal ve düğmelerdeki bağlantılar. Bu bilgisayardaki localhost bağlantıları Orca tarayıcısında açılır.",
           "search": {

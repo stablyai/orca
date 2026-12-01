@@ -24302,7 +24302,9 @@
           "systemBrowser": "Navigateur système",
           "ask": "Demander à chaque fois",
           "openDirectlyIn": "Ouvrir directement dans",
-          "openDirectlyInDescription": "{{modifier}}-clic et le premier choix quand Orca demande.",
+          "openDirectlyInDescription": "{{modifier}}+clic et le premier choix quand Orca demande.",
+          "askModifierOrca": "Une fois activé, {{chord}}+clic ouvre un lien dans Orca.",
+          "askModifierSystem": "{{chord}}+clic ouvre un lien dans votre navigateur système.",
           "title": "Ouvrir les liens",
           "description": "Liens dans le chat, les terminaux et les boutons. Les liens localhost de cet ordinateur s’ouvrent dans le navigateur Orca.",
           "search": {
