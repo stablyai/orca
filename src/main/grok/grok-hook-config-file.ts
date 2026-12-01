@@ -2,11 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { copyFile, lstat, open, readFile, realpath, rm, stat } from 'node:fs/promises'
 import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
-import {
-  isBlankFileContent,
-  parseHooksJsonText
-} from '../agent-hooks/installation/configuration/hooks-json-read'
+import { parseHooksJsonText } from '../agent-hooks/installation/configuration/hooks-json-read'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
+import { isBlankFileContent } from '../../shared/file-content/blank-file-content'
 
 export type AsyncGrokHookConfigSnapshot = {
   raw: string | null

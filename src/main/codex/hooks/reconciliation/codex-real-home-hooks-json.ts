@@ -8,10 +8,10 @@ import { writeFileAtomically } from '../../../filesystem/atomic-file-publication
 import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { resolveHooksJsonWritePath } from '../../../agent-hooks/installation/configuration/hook-config-write-path'
 import {
-  isBlankFileContent,
   isPlainObject,
   readHooksJsonWithRaw
 } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import { isBlankFileContent } from '../../../../shared/file-content/blank-file-content'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import '../../trust/toml/config-toml-trust'
 import {

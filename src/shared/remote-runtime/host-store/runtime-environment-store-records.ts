@@ -2,13 +2,13 @@ import { constants, copyFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { isBlankFileContent } from '../../file-content/blank-file-content'
 import { readEnvironmentRegistryFile } from './runtime-environment-store-observation'
 import {
   PersistedRuntimeEnvironmentSchema,
   type PersistedRuntimeEnvironment
 } from '../host-catalog/runtime-environments'
 import { hardenExistingSecureFile } from '../../secure-storage/secure-file'
-import { isBlankFileContent } from '../../file-content/blank-file-content'
 import {
   remoteServerPairingFailureText,
   type RemoteServerPairingFailureCode,
