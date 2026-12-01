@@ -20,15 +20,14 @@ const suggested = (languages: Languages): (string | undefined)[] =>
 const ENGLISH = ['parakeet-unified-en-0.6b', 'parakeet-tdt-0.6b-v3-int8']
 const KOREAN = ['whisper-large-v3-turbo', 'sense-voice-zh-en-ja-ko-yue']
 
-it('suggests a model that hears the app language when the system is in English or unknown', () => {
+it('follows the app language only on an English or unknown system', () => {
   expect(suggested({ system: 'en-KR', ui: 'ko' })).toEqual(KOREAN)
   expect(suggested({ ui: 'ko' })).toEqual(KOREAN)
   expect(suggested({ system: 'en-US', ui: 'zh-Hant' })).toEqual(KOREAN)
   // English-only models are out, but Parakeet TDT v3 hears German and stays the fast pick.
   expect(suggested({ system: 'en-US', ui: 'de' })).toEqual([KOREAN[0], ENGLISH[1]])
-})
 
-it('keeps the pick where the app language must not decide', () => {
+  // Inputs the app language must not decide.
   expect(suggested({ dictation: 'en', system: 'en-KR', ui: 'ko' })).toEqual(ENGLISH)
   expect(suggested({ dictation: 'ko', system: 'en-KR', ui: 'en' })).toEqual(KOREAN)
   expect(suggested({ system: 'ko-KR', ui: 'en' })).toEqual(KOREAN)
