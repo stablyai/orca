@@ -35,6 +35,17 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   private readonly deliveryMarks = new Map<string, unknown>()
   private deliveryMarkSequence = 0
   private payingWorktreeId: string | null = null
+  private dirtyTrackers = new Set<{ all: boolean; keys: Set<string> }>()
+
+  beginMutationTracking(): { all: boolean; keys: Set<string> } {
+    const tracker = { all: false, keys: new Set<string>() }
+    this.dirtyTrackers.add(tracker)
+    return tracker
+  }
+
+  endMutationTracking(tracker: { all: boolean; keys: Set<string> }): void {
+    this.dirtyTrackers.delete(tracker)
+  }
 
   worktreeIdsForPty(ptyId: string): ReadonlySet<string> {
     return this.keysFor(ptyId)
@@ -73,6 +84,11 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   }
 
   override set(key: string, value: RuntimeMobileSessionTabsSnapshot): this {
+    for (const tracker of this.dirtyTrackers) {
+      if (!tracker.all) {
+        tracker.keys.add(key)
+      }
+    }
     const previous = super.get(key)
     if (this.payingWorktreeId !== key) {
       this.deliveryMarks.delete(key)
@@ -84,12 +100,20 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
   }
 
   override delete(key: string): boolean {
+    for (const tracker of this.dirtyTrackers) {
+      if (!tracker.all) {
+        tracker.keys.add(key)
+      }
+    }
     this.owedVersions.delete(key)
     this.deliveryMarks.delete(key)
     return super.delete(key)
   }
 
   override clear(): void {
+    for (const tracker of this.dirtyTrackers) {
+      tracker.all = true
+    }
     this.owedVersions.clear()
     this.deliveryMarks.clear()
     super.clear()

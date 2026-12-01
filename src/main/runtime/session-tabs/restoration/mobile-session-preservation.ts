@@ -1,27 +1,18 @@
-import { isStructuredAgentSessionHostTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
-import {
-  normalizeMobileSessionTabSelection,
-  preserveLegacyPendingNavigation,
-  resolveMobileSessionActiveTab
-} from '../layout/mobile-session-tab-selection'
+import { normalizeMobileSessionTabSelection } from '../layout/mobile-session-tab-selection'
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as StoredMobileSnapshotHasStalePreservedTabMethods } from './mobile-session-publication-preservation'
 import { OrcaRuntimeWithSyncMobileSessionTabs } from './mobile-session-reconciliation'
+import { mergePreservedHeadlessMobileSessionSnapshot } from './mobile-session-reconciliation-core'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
   appendChatTabOrder,
   getMobileSessionSnapshotTabIdentityKeys,
-  mergeMobileSessionSnapshotTabs,
   mergeMobileSessionTabGroups
 } from '../../session-lifecycle/projection/mobile-session-tab-merge'
 import { terminalLayoutContainsLeaf } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { terminalIsOfTab } from '../../session-lifecycle/close/closed-tab-terminal'
 import { getHeadlessMobileSessionGroupId } from '../../terminal/surface/mobile-session-layout-projection'
-import {
-  appendBrowserTabOrder,
-  collectBrowserGroupAssignment
-} from '../../session-lifecycle/projection/mobile-session-browser-group-projection'
 
 export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs extends OrcaRuntimeWithSyncMobileSessionTabs {
   protected abstract collectPreservedHeadlessMobileSessionTabs(
@@ -36,70 +27,10 @@ export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs ext
     incoming: RuntimeMobileSessionTabsSnapshot,
     existing: RuntimeMobileSessionTabsSnapshot | undefined
   ): RuntimeMobileSessionTabsSnapshot {
-    const snapshot = preserveLegacyPendingNavigation(incoming, existing)
-    if (!existing) {
-      return normalizeMobileSessionTabSelection(snapshot)
-    }
-    const preservedTabs = this.collectPreservedHeadlessMobileSessionTabs(existing, snapshot)
-    if (preservedTabs.length === 0) {
-      return normalizeMobileSessionTabSelection(snapshot)
-    }
-    const tabs = mergeMobileSessionSnapshotTabs(snapshot.tabs, preservedTabs)
-    const activeTab =
-      snapshot.tabGroups !== undefined
-        ? resolveMobileSessionActiveTab(snapshot, tabs)
-        : (tabs.find((tab) => tab.id === snapshot.activeTabId) ??
-          tabs.find((tab) => tab.isActive) ??
-          tabs.find((tab) => tab.id === existing.activeTabId) ??
-          tabs[0] ??
-          null)
-    const browserTabIds = preservedTabs.filter((tab) => tab.type === 'browser').map((tab) => tab.id)
-    const tabGroups = appendChatTabOrder(
-      appendBrowserTabOrder(
-        mergeMobileSessionTabGroups(
-          snapshot.worktree,
-          snapshot.tabGroups ?? existing?.tabGroups ?? [],
-          tabs,
-          activeTab?.type === 'terminal' ? activeTab : null,
-          existing.tabGroups
-        ),
-        browserTabIds,
-        undefined,
-        collectBrowserGroupAssignment(existing?.tabGroups, browserTabIds)
-      ),
-      existing?.tabGroups,
-      preservedTabs
-    )
-    let activeGroupId =
-      snapshot.tabGroups !== undefined
-        ? snapshot.activeGroupId
-        : (snapshot.activeGroupId ?? existing?.activeGroupId ?? null)
-    if (snapshot.tabGroups === undefined && snapshot.activeTabId) {
-      const selectedId =
-        activeTab?.id === snapshot.activeTabId && activeTab.type === 'terminal'
-          ? activeTab.parentTabId
-          : snapshot.activeTabId
-      const group =
-        tabGroups.find((candidate) => candidate.tabOrder.includes(selectedId)) ??
-        tabGroups.find((candidate) => candidate.id === activeGroupId)
-      if (group) {
-        group.activeTabId = selectedId
-        if (isStructuredAgentSessionHostTabId(selectedId) && !group.tabOrder.includes(selectedId)) {
-          group.tabOrder = [...group.tabOrder, selectedId]
-        }
-        activeGroupId = group.id
-      }
-    }
-    return normalizeMobileSessionTabSelection({
-      ...snapshot,
-      publicationEpoch: this.getMergedMobileSessionPublicationEpoch(snapshot, preservedTabs),
-      snapshotVersion: Math.max(snapshot.snapshotVersion, existing?.snapshotVersion ?? 0),
-      activeGroupId,
-      activeTabId: snapshot.activeTabId ?? activeTab?.id ?? null,
-      activeTabType: snapshot.activeTabId ? snapshot.activeTabType : (activeTab?.type ?? null),
-      tabGroups,
-      tabs
-    })
+    const preservedTabs = existing
+      ? this.collectPreservedHeadlessMobileSessionTabs(existing, incoming)
+      : []
+    return mergePreservedHeadlessMobileSessionSnapshot(incoming, existing, preservedTabs)
   }
 
   // Why: omitted from the renderer's publication AND from persistence = durably closed; a create in flight is not.
@@ -154,6 +85,21 @@ export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs ext
   ): void {
     // First renderer frames after restart must prune disk-hydrated retired tabs too (STA-4897).
     if (!existing) {
+      return
+    }
+    // Skip session/layout scans when no existing terminal tab has live runtime-owned PTY bindings.
+    let hasOwnedTerminalCandidate = false
+    for (const tab of existing.tabs) {
+      if (
+        tab.type === 'terminal' &&
+        (this.hasLiveRuntimeSessionOwnedPtyBinding(existing.worktree, tab) ||
+          this.ownsTerminalMainClosed(existing.worktree, tab))
+      ) {
+        hasOwnedTerminalCandidate = true
+        break
+      }
+    }
+    if (!hasOwnedTerminalCandidate) {
       return
     }
     for (const { tab, scope } of this.listRendererRetiredTerminalTabs(incoming, existing)) {

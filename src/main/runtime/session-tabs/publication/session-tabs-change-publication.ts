@@ -1,4 +1,7 @@
-import { createMobileSessionTabsDelivery } from './mobile-session-tabs-delivery'
+import {
+  collectMobileSessionTabsFramesInSlices,
+  createMobileSessionTabsDelivery
+} from './mobile-session-tabs-delivery'
 import { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab } from '../restoration/mobile-session-publication-preservation'
 import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import type {
@@ -18,6 +21,8 @@ import type { AgentSenderRevision } from '../../../../shared/orchestration/mailb
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 
 export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab {
+  private sharedMobileSessionTabsDelivery?: ReturnType<typeof createMobileSessionTabsDelivery>
+
   protected scheduleMobileSessionTabsChanged(worktreeId: string): void {
     this.pendingMobileSessionTabsChangeSequenceByWorktree.set(
       worktreeId,
@@ -41,15 +46,22 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
   }
 
   protected notifyMobileSessionTabsChangedNow(worktreeId: string, changeSequence: number): void {
-    if (this.mobileSessionTabListeners.size === 0) {
-      return
-    }
-    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
-    if (!snapshot) {
+    const snapshot =
+      this.mobileSessionTabListeners.size > 0
+        ? this.mobileSessionTabsByWorktree.get(worktreeId)
+        : undefined
+    const listeners = snapshot ? this.selectMobileSessionTabsListeners(worktreeId) : []
+    if (!snapshot || listeners.length === 0) {
       return
     }
     // Browser events are workspace-scoped; navigation/churn must not broadcast every workspace.
-    this.createMobileSessionTabsDelivery()(this.toMobileSessionTabsResult(snapshot), changeSequence)
+    this.sharedMobileSessionTabsDelivery ??= this.createMobileSessionTabsDelivery()
+    this.sharedMobileSessionTabsDelivery(
+      this.toMobileSessionTabsResult(snapshot),
+      changeSequence,
+      undefined,
+      listeners
+    )
   }
 
   protected notifyMobileSessionTabSnapshots(): void {
@@ -111,34 +123,14 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
     includeAgentSenders = true,
     clientNavigationId?: string
   ): Promise<{ snapshots: RuntimeMobileSessionTabsResult[]; changeSequence: number }> {
-    const consume = () => {
-      let senderScope:
-        | ReturnType<typeof this.agentProjections.senders.buildForFramePass>
-        | undefined
-      try {
-        const frames = [...snapshots].map((snapshot) => {
-          const result = this.toMobileSessionTabsResult(snapshot)
-          if (!includeAgentSenders) {
-            return result
-          }
-          senderScope ??= this.agentProjections.senders.buildForFramePass()
-          return { ...result, agentSenderAssociations: senderScope(snapshot.worktree) }
-        })
-        return {
-          snapshots: frames.map((frame) =>
-            this.projectMobileSessionTabsForClient(frame, clientNavigationId)
-          ),
-          changeSequence: this.mobileSessionTabsChangeSequence
-        }
-      } finally {
-        if (senderScope) {
-          this.releaseAgentSenderHistoryIfUnobserved()
-        }
-      }
-    }
-    return includeAgentSenders
-      ? this.agentProjections.senders.withPreparedPublication(consume)
-      : consume()
+    const changeSequence = this.mobileSessionTabsChangeSequence
+    const collected = await collectMobileSessionTabsFramesInSlices(snapshots, includeAgentSenders, {
+      senders: this.agentProjections.senders,
+      toResult: (snapshot) => this.toMobileSessionTabsResult(snapshot),
+      project: (frame) => this.projectMobileSessionTabsForClient(frame, clientNavigationId),
+      releaseHistory: () => this.releaseAgentSenderHistoryIfUnobserved()
+    })
+    return { snapshots: collected, changeSequence }
   }
 
   protected async getMobileSessionTabsForWorktree(
