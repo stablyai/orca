@@ -2,6 +2,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 import {
   countRemoteDispatches,
+  getRemoteSuccessor,
   listRemoteDispatches,
   type RemoteDispatchRow
 } from '../../db/remote-owned/remote-dispatch-records'
@@ -69,6 +70,10 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
     : runtime.getPeerServerAnswerStatus(record.environment_id)
   const reachable = heard?.unreachableSince ? false : heard?.answeredAt ? true : undefined
   const closedBecause = link?.state === 'closed' ? link.last_error : null
+  const successor = getRemoteSuccessor(runtime.getOrchestrationDb(), record)
+  const continued = successor
+    ? ` A later Dispatch continues in its workspace: ${successor.dispatch_id} (${successor.worker_state ?? successor.status}); show that one for what runs now.`
+    : ''
   const owedStop = record.stop_owed
     ? ` A stop is owed; this Orca sends it when ${server.name} answers.`
     : ''
@@ -80,7 +85,8 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
       task_id: record.task_id,
       status: record.status,
       lastFailure: record.last_failure,
-      followUpOf: null
+      followUpOf: null,
+      followedBy: successor?.dispatch_id ?? null
     },
     worker: {
       dispatchId: record.dispatch_id,
@@ -97,7 +103,7 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
     observation: {
       status: 'unverifiable' as const,
       exactWorker: false,
-      reason: `${recordNote(server, heard, closedBecause)} Its output is kept only on ${server.name}.${owedStop}`
+      reason: `${recordNote(server, heard, closedBecause)} Its output is kept only on ${server.name}.${continued}${owedStop}`
     },
     server: {
       ...server,
