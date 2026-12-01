@@ -42,9 +42,12 @@ const LIST = defineMethod({
     const limit = pageSize(params.limit, BOT_ITEM_LIMITS.listPage, BOT_ITEM_LIMITS.listPageMax)
     const cursor = parseCursor(params.cursor)
     const link = params.link !== undefined ? parseItemLink(params.link) : undefined
+    const now = Date.now()
     const cutoffAt = effectiveCatchUp
-      ? (params.since ?? Date.now() - 24 * 60 * 60 * 1000)
+      ? (params.since ?? now - 24 * 60 * 60 * 1000)
       : undefined
+    const applySqlSince =
+      params.since !== undefined || (effectiveCatchUp && !params.statuses?.length)
     const store = runtime.botItems.store()
     const page = await store.list({
       botId: bot.id,
@@ -53,8 +56,9 @@ const LIST = defineMethod({
       ...(link ? { link } : {}),
       limit: limit + 1,
       ...(cursor ? { cursor } : {}),
-      ...(cutoffAt !== undefined && !params.statuses?.length ? { since: cutoffAt } : {}),
-      ...(effectiveCatchUp ? { includeCounts: false } : {})
+      ...(applySqlSince && cutoffAt !== undefined ? { since: cutoffAt } : {}),
+      ...(effectiveCatchUp ? { excludeSnoozedAt: now } : {}),
+      ...(effectiveCatchUp || params.statuses?.length ? { includeCounts: false } : {})
     })
     const catchUp =
       cutoffAt !== undefined

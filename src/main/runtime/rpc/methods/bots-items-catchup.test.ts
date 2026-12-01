@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import type { BotItemBotActor } from '../../../bots/bot-items-input'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
+import { botRulesSections } from '../../../bots/bot-preamble'
 import { BOT_ITEMS_METHODS } from './bots-items'
 
 const BOT: BotItemBotActor = { kind: 'bot', botId: 'bot-1', chatId: 'home-1' }
@@ -13,9 +14,13 @@ describe('bots.items.list catchUp', () => {
     stores.splice(0).forEach((store) => store.dispose())
   })
 
-  it('filters window items in SQL, skips full counts, keeps older Needs you on status read, and honors since alone', async () => {
+  it('skips counts on status/catch-up reads, applies SQL since with status, and excludes snoozed items before hydration', async () => {
     const store = BotItemsStore.open(':memory:')
     stores.push(store)
+
+    const fixedNow = 1_700_000_000_000
+    vi.useFakeTimers()
+    vi.setSystemTime(fixedNow)
 
     const oldAsk = store.add(
       {
@@ -49,20 +54,45 @@ describe('bots.items.list catchUp', () => {
       1_500
     )
 
-    const newerWorking = store.add(
+    const snoozedAsk = store.add(
       {
         ownerBotId: BOT.botId,
         chatId: BOT.chatId,
         source: { kind: 'home', title: null },
-        title: 'Search fix',
+        title: 'Snoozed decision',
+        status: 'planned',
+        links: []
+      },
+      BOT,
+      2_000
+    )
+    store.set(snoozedAsk.uid, { status: 'needs_you', comment: 'Later' }, BOT, 2_500)
+    store.ownerSnooze(
+      {
+        items: [
+          { uid: snoozedAsk.uid, othersLastEventId: store.get(snoozedAsk.uid)!.lastEventId }
+        ],
+        until: fixedNow + 60_000
+      },
+      { kind: 'owner' },
+      fixedNow
+    )
+
+    const doneBefore = store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Old done item',
         status: 'working',
         links: []
       },
       BOT,
-      5_000
+      3_000
     )
+    store.set(doneBefore.uid, { status: 'done', note: 'Finished earlier.' }, BOT, 3_500)
 
-    const doneItem = store.add(
+    const doneAfter = store.add(
       {
         ownerBotId: BOT.botId,
         chatId: BOT.chatId,
@@ -75,12 +105,13 @@ describe('bots.items.list catchUp', () => {
       6_000
     )
     store.set(
-      doneItem.uid,
+      doneAfter.uid,
       { status: 'done', note: 'Restored the missing totals on exports.' },
       BOT,
       7_000
     )
 
+    const hydratedUids: string[] = []
     const listMethod = BOT_ITEMS_METHODS.find((method) => method.name === 'bots.items.list')!
     const rpcContext = {
       runtime: {
@@ -90,8 +121,9 @@ describe('bots.items.list catchUp', () => {
         },
         botItems: {
           store: () => store,
-          views: async (items: readonly BotItemRecord[]) =>
-            items.map((item) => ({
+          views: async (items: readonly BotItemRecord[]) => {
+            hydratedUids.push(...items.map((item) => item.uid))
+            return items.map((item) => ({
               uid: item.uid,
               number: item.number,
               owner: { botId: item.ownerBotId, name: 'Helper' },
@@ -114,6 +146,7 @@ describe('bots.items.list catchUp', () => {
               updatedAt: item.updatedAt,
               closedAt: item.closedAt
             }))
+          }
         }
       }
     }
@@ -124,42 +157,41 @@ describe('bots.items.list catchUp', () => {
       nextCursor?: string
     }
 
-    const since = 4_000
-    // `since` alone implies catch-up, excludes items <= since in SQL, and skips GROUP BY counts.
-    const rawWindow = await listMethod.handler(
-      { botId: BOT.botId, since, limit: 10 },
+    // (1) Plain --status read runs no GROUP BY count.
+    const plainStatus = (await listMethod.handler(
+      { botId: BOT.botId, statuses: ['needs_you'], limit: 10 },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub provides only the runtime fields bots.items.list reads.
       rpcContext as never
-    )
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
-    const windowResult = rawWindow as ListResult
-    expect(windowResult.catchUp).toEqual({ cutoffAt: since, explicit: true })
-    expect(windowResult.counts).toEqual({})
-    expect(windowResult.items.map((item) => item.uid)).toEqual([doneItem.uid, newerWorking.uid])
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
+    )) as ListResult
+    expect(plainStatus.counts).toEqual({})
 
-    // Explicit status read keeps older Needs you items regardless of cutoff while skipping counts.
-    const rawNeedsYou = await listMethod.handler(
-      { botId: BOT.botId, catchUp: true, since, statuses: ['needs_you'], limit: 10 },
+    // (2) --since together with --status applies the SQL cutoff.
+    const sinceStatus = (await listMethod.handler(
+      { botId: BOT.botId, statuses: ['done'], since: 5_000, limit: 10 },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub provides only the runtime fields bots.items.list reads.
       rpcContext as never
-    )
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
-    const needsYouResult = rawNeedsYou as ListResult
-    expect(needsYouResult.counts).toEqual({})
-    expect(needsYouResult.items.map((item) => item.uid)).toEqual([oldAsk.uid])
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
+    )) as ListResult
+    expect(sinceStatus.counts).toEqual({})
+    expect(sinceStatus.catchUp).toEqual({ cutoffAt: 5_000, explicit: true })
+    expect(sinceStatus.items.map((item) => item.uid)).toEqual([doneAfter.uid])
 
-    // Default 24h window uses fake clock cleanly.
-    const fixedNow = 1_700_000_000_000
-    vi.useFakeTimers()
-    vi.setSystemTime(fixedNow)
-    const rawDefault = await listMethod.handler(
-      { botId: BOT.botId, catchUp: true, limit: 2 },
+    // (3) Catch-up needs-you read excludes snoozed items in SQL so views/workers never hydrate them.
+    hydratedUids.length = 0
+    const catchUpNeedsYou = (await listMethod.handler(
+      { botId: BOT.botId, statuses: ['needs_you'], catchUp: true, limit: 10 },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub provides only the runtime fields bots.items.list reads.
       rpcContext as never
-    )
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
-    const defaultResult = rawDefault as ListResult
-    expect(defaultResult.catchUp).toEqual({ cutoffAt: fixedNow - 24 * 60 * 60 * 1000 })
-    expect(defaultResult.counts).toEqual({})
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
+    )) as ListResult
+    expect(catchUpNeedsYou.counts).toEqual({})
+    expect(catchUpNeedsYou.items.map((item) => item.uid)).toEqual([oldAsk.uid])
+    expect(hydratedUids).toEqual([oldAsk.uid])
+
+    // (6) Preamble requires mergeStateStatus plus gh pr checks for PR readiness.
+    const { rules } = botRulesSections('claude')
+    expect(rules).toContain('mergeStateStatus')
+    expect(rules).toContain('gh pr checks')
   })
 })

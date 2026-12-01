@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import type { BotItemStatus } from '../../shared/bots/bot-items'
 import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../shared/bots/bot-item-version-capability'
+import { BOTS_ITEM_CATCH_UP_RUNTIME_CAPABILITY } from '../../shared/bots/bot-item-catchup-capability'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
@@ -93,6 +94,48 @@ async function write(
   const kept =
     advice && flags.has('comment-file') ? botItemAskAdviceWithout(advice, 'long_context') : advice
   print({ ...result, result: kept ? { ...view, advice: kept } : view }, json, formatBotItemWrite)
+}
+
+/** Parse `--since <ISO time>` with any number of fractional-second digits and `Z`, `±HH:MM`, or `±HHMM`. */
+export function parseCatchUpSince(input: string): number {
+  const raw = input.trim()
+  const match = raw.match(
+    /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:?\d{2}))?$/
+  )
+  if (!match) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--since takes an ISO-8601 timestamp, e.g. 2026-12-01T09:00:00-08:00.'
+    )
+  }
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const check = new Date(Date.UTC(year, month - 1, day))
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() + 1 !== month ||
+    check.getUTCDate() !== day
+  ) {
+    throw new RuntimeClientError('invalid_argument', '--since has an invalid calendar date.')
+  }
+  const frac = match[7] !== undefined ? `.${match[7].slice(0, 3).padEnd(3, '0')}` : ''
+  const zone =
+    match[8] && match[8] !== 'Z' && !match[8].includes(':')
+      ? `${match[8].slice(0, 3)}:${match[8].slice(3)}`
+      : (match[8] ?? '')
+  const normalized =
+    match[4] !== undefined
+      ? `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}${match[6] !== undefined ? `:${match[6]}` : ':00'}${frac}${zone}`
+      : `${match[1]}-${match[2]}-${match[3]}`
+  const parsed = Date.parse(normalized)
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--since takes an ISO-8601 timestamp, e.g. 2026-12-01T09:00:00-08:00.'
+    )
+  }
+  return Math.trunc(parsed)
 }
 
 function itemId(flags: Flags): string {
@@ -187,44 +230,9 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     const catchUp = flags.has('catch-up')
     const hasSince = flags.has('since')
     const sinceRaw = getOptionalStringFlag(flags, 'since')
-    const since = !hasSince
-      ? undefined
-      : (() => {
-          const raw = (sinceRaw ?? '').trim()
-          const match = raw.match(
-            /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:\d{2}))?$/
-          )
-          if (!match) {
-            throw new RuntimeClientError(
-              'invalid_argument',
-              '--since takes an ISO-8601 timestamp, e.g. 2026-12-01T09:00:00-08:00.'
-            )
-          }
-          const year = Number(match[1])
-          const month = Number(match[2])
-          const day = Number(match[3])
-          const check = new Date(Date.UTC(year, month - 1, day))
-          if (
-            check.getUTCFullYear() !== year ||
-            check.getUTCMonth() + 1 !== month ||
-            check.getUTCDate() !== day
-          ) {
-            throw new RuntimeClientError(
-              'invalid_argument',
-              '--since has an invalid calendar date.'
-            )
-          }
-          const parsed = Date.parse(raw)
-          if (!Number.isFinite(parsed) || parsed <= 0) {
-            throw new RuntimeClientError(
-              'invalid_argument',
-              '--since takes an ISO-8601 timestamp, e.g. 2026-12-01T09:00:00-08:00.'
-            )
-          }
-          return Math.trunc(parsed)
-        })()
+    const since = !hasSince ? undefined : parseCatchUpSince(sinceRaw ?? '')
     const effectiveCatchUp = catchUp || since !== undefined
-    const result = await callBots<BotItemListView>(client, 'bots.items.list', {
+    const request = {
       ...callerChat(),
       ...(botId ? { botId } : {}),
       ...(status ? { statuses: status.split(',').map(statusFlag) } : {}),
@@ -236,19 +244,30 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...optional('link', getOptionalStringFlag(flags, 'link')),
       ...(limit !== undefined ? { limit } : {}),
       ...optional('cursor', getOptionalStringFlag(flags, 'cursor'))
-    })
-    const now = Date.now()
-    const view =
-      effectiveCatchUp && result.result.catchUp === undefined
-        ? {
-            ...result.result,
-            catchUp: {
-              cutoffAt: since ?? now - 24 * 60 * 60 * 1000,
-              ...(since !== undefined ? { explicit: true as const } : {})
+    }
+    const result = !effectiveCatchUp
+      ? await callBots<BotItemListView>(client, 'bots.items.list', request)
+      : await client.call<BotItemListView>('bots.items.list', request, {
+          requestSelection: {
+            paramsForStatus: (raw) => {
+              const hostStatus = ItemVersionHostStatus.safeParse(raw)
+              if (!hostStatus.success) {
+                throw new RuntimeClientError(
+                  'invalid_runtime_response',
+                  'The Orca host returned an invalid status response.'
+                )
+              }
+              if (!hostStatus.data.capabilities?.includes(BOTS_ITEM_CATCH_UP_RUNTIME_CAPABILITY)) {
+                throw new RuntimeClientError(
+                  'incompatible_runtime',
+                  'This Orca host does not support --catch-up or --since yet. Update Orca on that host.'
+                )
+              }
+              return request
             }
           }
-        : result.result
-    print({ ...result, result: view }, json, (value) => formatBotItemList(value, now))
+        })
+    print(result, json, (value) => formatBotItemList(value, Date.now()))
   },
   'bot item show': async ({ flags, client, json }) => {
     const result = await callBots<BotItemShowView>(client, 'bots.items.show', {

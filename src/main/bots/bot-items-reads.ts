@@ -34,7 +34,9 @@ export type BotItemListQuery = {
   cursor?: { at: number; number: number }
   /** Only items with `last_activity_at > since` (epoch ms), using the `(owner_bot_id, status, last_activity_at DESC)` index. */
   since?: number
-  /** Skip the full-scope `GROUP BY status` count query when false (e.g. catch-up reads). */
+  /** Exclude items snoozed past this epoch ms in SQL so they are neither paged nor hydrated. */
+  excludeSnoozedAt?: number
+  /** Skip the full-scope `GROUP BY status` count query when false (e.g. catch-up or status-filtered reads). */
   includeCounts?: boolean
 }
 
@@ -146,13 +148,17 @@ export class BotItemsReads extends BotItemsTables {
       ? 'json_each(?) AS named CROSS JOIN items WHERE items.uid = named.value AND'
       : 'items WHERE'
     const since = query.since !== undefined ? ' AND last_activity_at > ?' : ''
+    const unsnoozed =
+      query.excludeSnoozedAt !== undefined
+        ? ' AND (snoozed_until IS NULL OR snoozed_until <= ?)'
+        : ''
     const cursor = query.cursor
       ? ' AND (last_activity_at < ? OR (last_activity_at = ? AND number < ?))'
       : ''
     const items = this.db
       .prepare(
         `SELECT items.* FROM ${from} ${scope}
-           AND status IN (SELECT value FROM json_each(?))${since}${cursor}
+           AND status IN (SELECT value FROM json_each(?))${since}${unsnoozed}${cursor}
          ORDER BY last_activity_at DESC, number DESC LIMIT ?`
       )
       .all(
@@ -160,6 +166,7 @@ export class BotItemsReads extends BotItemsTables {
         ...scopeArgs,
         JSON.stringify(query.statuses),
         ...(query.since !== undefined ? [query.since] : []),
+        ...(query.excludeSnoozedAt !== undefined ? [query.excludeSnoozedAt] : []),
         ...(query.cursor ? [query.cursor.at, query.cursor.at, query.cursor.number] : []),
         query.limit
       )
