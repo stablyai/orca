@@ -109,6 +109,20 @@ export class RelayedProviderOutput {
     return this.pushedSeq
   }
 
+  awaitTailReattach = (
+    attach: RelayProtocol.ProviderRelayAttachResult,
+    fromSeq: number,
+    timeoutMs: number
+  ): Promise<void> =>
+    this.pump.awaitTailReattach(
+      attach,
+      fromSeq,
+      timeoutMs,
+      (seq) => this.deliveredPending.has(seq),
+      () => this.deliveredSeq,
+      (seq) => void (this.deliveredSeq = seq)
+    )
+
   line(event: RelayProtocol.ProviderRelayDataEvent['event'], seq: number, line: string): void {
     if (this.stopped || this.freezing) {
       return
@@ -118,12 +132,11 @@ export class RelayedProviderOutput {
       this.preambleArrived?.()
       return
     }
-    // A fresh spawn's re-sent kept lines after a dropped stream are never read, so never held.
     if (event === 'relayKept') {
       return void (this.kept.take(this.pump.holding, seq, line) && this.preambleArrived?.())
     }
     if (event === 'relayPending') {
-      if (this.pump.tailOverflow) {
+      if (this.pump.tailOverflow && !this.pump.awaitingTailReattach) {
         return
       }
       if (!this.deliveredPending.has(seq)) {
@@ -135,27 +148,16 @@ export class RelayedProviderOutput {
         }
       }
       this.preambleArrived?.()
+      this.pump.notifyTailEvent()
       return
     }
     if (
-      this.pump.awaitingTailReattach &&
-      seq > this.pump.tailReattachFromSeq &&
-      seq <= this.deliveredSeq
+      !this.pump.acceptDataSeq(seq, this.deliveredSeq, (next) => void (this.deliveredSeq = next))
     ) {
-      // Stale pre-takeover frame arrived on the stream before the new attach's replay started.
-      for (const pendingSeq of this.pump.held?.reset() ?? []) {
-        this.deliveredPending.delete(pendingSeq)
-      }
-      this.pump.tailOverflow = false
-      this.deliveredSeq = this.pump.tailReattachFromSeq
-    }
-    if (this.pump.tailOverflow) {
-      return
-    }
-    if (seq <= this.deliveredSeq) {
       return
     }
     this.pump.deliver(seq, this.deliveredPending.has(seq) ? null : line)
+    this.pump.notifyTailEvent()
   }
 
   /**
@@ -174,11 +176,6 @@ export class RelayedProviderOutput {
       (seq) => this.kept.lines.has(seq),
       (fn) => void (this.preambleArrived = fn)
     )
-  }
-
-  /** The replay may start inside an open item; set before release. */
-  continueWith(continuation: RelayedProviderContinuation | null): void {
-    this.continuation = continuation
   }
 
   /** Merges an attach-derived or pre-release local cut continuation without wiping an existing one. */
@@ -233,10 +230,10 @@ export class RelayedProviderOutput {
     return this.pendingCut ? this.ack(false) : undefined
   }
 
-  /** Settles once the stream's reader took every line handed on, or after `waitMs` regardless. */
-  allTaken(waitMs: number): Promise<void> {
-    return withTimeout(this.consumption.allTaken(), waitMs, undefined)
-  }
+  allTaken = (waitMs: number): Promise<void> =>
+    withTimeout(this.consumption.allTaken(), waitMs, undefined)
+  continueWith = (continuation: RelayedProviderContinuation | null): void =>
+    void (this.continuation = continuation)
 
   /** Permanently freezes output for hand-off while still allowing `flush()` to send the final ack. */
   freeze(): void {
@@ -253,6 +250,9 @@ export class RelayedProviderOutput {
   }
 
   private push(seq: number | null, given: string | null): boolean {
+    if (this.stopped || this.freezing) {
+      return false
+    }
     let line = given
     let pushOk = true
     // The floor reads each line as it is handed on: acks only ever cover what was.
@@ -263,12 +263,18 @@ export class RelayedProviderOutput {
       line = lines.pop() ?? null
       // Lines a continuation adds before this one go out ahead of it, under its seq.
       for (const added of lines) {
+        if (this.stopped || this.freezing) {
+          return false
+        }
         this.options.ackFloor?.observe(seq, added)
         // Counted before it is handed on: a flowing reader takes it inside push.
         this.consumption.pushed(true, this.pushedSeq)
         if (!this.pump.stdoutClosed()) {
           pushOk = this.options.stdout.push(`${added}\n`) && pushOk
         }
+      }
+      if (this.stopped || this.freezing) {
+        return false
       }
       if (line !== null) {
         this.options.ackFloor?.observe(seq, line)
@@ -302,9 +308,7 @@ export class RelayedProviderOutput {
     this.cancelAck = null
   }
 
-  private ack(force = false): Promise<void> {
-    return this.acks.ack(force)
-  }
+  private ack = (force = false): Promise<void> => this.acks.ack(force)
 
   private async ackNow(force: boolean): Promise<void> {
     // Only what the chat's reader took: a paused reader's lines are replayed after a crash.

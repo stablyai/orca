@@ -1,5 +1,7 @@
 import type { Readable } from 'node:stream'
+import type * as RelayProtocol from '../daemon/protocol/daemon-provider-relay-protocol'
 import { RelayedProviderHeldOutput, type HeldOutputLine } from './relayed-provider-held-output'
+import { awaitRelayCondition } from './relayed-provider-kept-lines'
 
 /**
  * A held replay is handed on in slices of about this much text, yielding between them: the
@@ -36,6 +38,9 @@ export class RelayedProviderReplayPump {
   tailOverflow = false
   awaitingTailReattach = false
   tailReattachFromSeq = 0
+  tailReattachExpectedStart: number | null = null
+  private tailReattachArrived: (() => void) | null = null
+  private cancelTailWait: (() => void) | null = null
 
   constructor(private readonly callbacks: ReplayPumpCallbacks) {
     this.held = callbacks.passWhileHeld
@@ -74,6 +79,7 @@ export class RelayedProviderReplayPump {
   }
 
   cancel(): void {
+    this.cancelTailWait?.()
     this.waitCleanup?.()
     this.waitCleanup = null
     this.wakeWaiter = null
@@ -83,10 +89,61 @@ export class RelayedProviderReplayPump {
     done?.()
   }
 
+  notifyTailEvent(): void {
+    this.tailReattachArrived?.()
+  }
+
+  /** Returns false if `seq` should be skipped (stale pre-takeover frame or tail-overflowed). */
+  acceptDataSeq(seq: number, deliveredSeq: number, resetDelivered: (seq: number) => void): boolean {
+    if (this.awaitingTailReattach) {
+      const expected = this.tailReattachExpectedStart
+      if (expected !== null && deliveredSeq === this.tailReattachFromSeq && seq > expected) {
+        return false
+      }
+      if (seq > this.tailReattachFromSeq && seq <= deliveredSeq) {
+        this.held?.discardData()
+        this.tailOverflow = false
+        resetDelivered(this.tailReattachFromSeq)
+        return true
+      }
+    }
+    return !this.tailOverflow && seq > deliveredSeq
+  }
+
+  awaitTailReattach(
+    attach: RelayProtocol.ProviderRelayAttachResult,
+    fromSeq: number,
+    timeoutMs: number,
+    hasPending: (seq: number) => boolean,
+    deliveredSeq: () => number,
+    resetDelivered: (seq: number) => void
+  ): Promise<void> {
+    const expectedStart = Math.max(fromSeq + 1, (attach.truncatedThrough ?? 0) + 1)
+    const wantsReplay = attach.replayThroughSeq >= expectedStart
+    if (wantsReplay) {
+      const first = this.held?.firstDataSeq() ?? null
+      if (first !== null && first > expectedStart) {
+        this.held?.discardData()
+        this.tailOverflow = false
+        resetDelivered(fromSeq)
+      }
+      this.tailReattachExpectedStart = expectedStart
+    }
+    const ready = (): boolean =>
+      this.callbacks.isStoppedOrFrozen() ||
+      (attach.pending.every(hasPending) &&
+        (!wantsReplay || deliveredSeq() >= attach.replayThroughSeq || this.tailOverflow))
+    return awaitRelayCondition(ready, timeoutMs, (onEvent, cancel) => {
+      this.tailReattachArrived = onEvent
+      this.cancelTailWait = cancel
+    })
+  }
+
   reset(): number[] {
     this.cancel()
     this.tailOverflow = false
     this.awaitingTailReattach = false
+    this.tailReattachExpectedStart = null
     return this.held?.reset() ?? []
   }
 
@@ -95,6 +152,7 @@ export class RelayedProviderReplayPump {
     this.tailOverflow = false
     this.awaitingTailReattach = true
     this.tailReattachFromSeq = pushedSeq
+    this.tailReattachExpectedStart = null
     this.held = new RelayedProviderHeldOutput(
       this.callbacks.heldMaxChars,
       this.callbacks.heldMaxEntries
@@ -103,6 +161,7 @@ export class RelayedProviderReplayPump {
 
   finishTailReattach(): void {
     this.awaitingTailReattach = false
+    this.tailReattachExpectedStart = null
   }
 
   abortStalled(): void {
@@ -110,6 +169,7 @@ export class RelayedProviderReplayPump {
     this.held = null
     this.tailOverflow = false
     this.awaitingTailReattach = false
+    this.tailReattachExpectedStart = null
   }
 
   deliver(seq: number | null, line: string | null): void {
@@ -124,7 +184,8 @@ export class RelayedProviderReplayPump {
       if (this.tailOverflow) {
         return
       }
-      if (line !== null && this.callbacks.passWhileHeld?.(line)) {
+      // Never pass lines directly during awaitingTailReattach so stale pre-takeover frames cannot leak.
+      if (!this.awaitingTailReattach && line !== null && this.callbacks.passWhileHeld?.(line)) {
         if (!this.held.canHold(0)) {
           this.tailOverflow = true
           return

@@ -467,4 +467,221 @@ describe('relayed provider child', () => {
     expect(child.exited).toEqual({ code: 0, signal: null })
     expect(child.outcomeLost).toBe(true)
   })
+
+  it('waits for delayed stream replay and preserves relayPending when attach reply beats stream frames on tail overflow', async () => {
+    const spool: { seq: number; line: string }[] = []
+    let attaches = 0
+    const pendingReq = JSON.stringify({ id: 99, method: 'approve' })
+    const relay = fakeProviderRelayChannel({
+      attach: async (_relayId, fromSeq) => {
+        attaches += 1
+        if (attaches === 1) {
+          return EMPTY_RELAY_ATTACH
+        }
+        // Control reply returns BEFORE the stream socket delivers the replay (and after a stale frame).
+        const last = spool.at(-1)!
+        relay.sink().line('relayData', last.seq, last.line)
+        setImmediate(() => {
+          relay.sink().line('relayPending', 99, pendingReq)
+          for (const entry of spool) {
+            if (entry.seq > fromSeq) {
+              relay.sink().line('relayData', entry.seq, entry.line)
+            }
+          }
+        })
+        return {
+          ...EMPTY_RELAY_ATTACH,
+          replayThroughSeq: last.seq,
+          pending: [99],
+          exit: { code: 0, signal: null }
+        }
+      }
+    })
+
+    const child = new RelayedProviderChild({
+      channel: relay.channel,
+      relayId: 'r-delayed-replay',
+      pid: 109,
+      policy,
+      passWhileHeld: () => false,
+      heldMaxChars: 256,
+      heldMaxEntries: 4
+    })
+
+    const received: string[] = []
+    const reader = createProviderRecordReader({
+      stdout: child.stdout,
+      onRecord: (record) => {
+        const n = jsonProperty(record, 'n')
+        const id = jsonProperty(record, 'id')
+        received.push(n !== undefined ? `n:${String(n)}` : `req:${String(id)}`)
+        if (n === 1) {
+          reader.pause()
+        }
+      },
+      onRejected: () => {},
+      onFatal: () => {}
+    })
+
+    await child.start(0)
+    await turns()
+    const send = (seq: number) => {
+      const line = JSON.stringify({ n: seq, pad: 'p'.repeat(40) })
+      spool.push({ seq, line })
+      relay.sink().line('relayData', seq, line)
+    }
+    send(1)
+    send(2)
+    child.releaseOutput()
+    await turns()
+    for (let seq = 3; seq <= 8; seq += 1) {
+      send(seq)
+    }
+    relay.sink().exit({ code: 0, signal: null })
+    await turns()
+
+    reader.resume()
+    await new Promise((resolve) => child.once('close', resolve))
+
+    expect(received).toContain('req:99')
+    expect(received.filter((item) => item.startsWith('n:'))).toEqual([
+      'n:1',
+      'n:2',
+      'n:3',
+      'n:4',
+      'n:5',
+      'n:6',
+      'n:7',
+      'n:8'
+    ])
+  })
+
+  it('forwards an individually oversized record past heldMaxChars without looping reattach', async () => {
+    const spool: { seq: number; line: string }[] = []
+    const attachFromSeqs: number[] = []
+    const relay = fakeProviderRelayChannel({
+      attach: async (_relayId, fromSeq) => {
+        attachFromSeqs.push(fromSeq)
+        if (attachFromSeqs.length > 1) {
+          for (const entry of spool) {
+            if (entry.seq > fromSeq) {
+              relay.sink().line('relayData', entry.seq, entry.line)
+            }
+          }
+        }
+        return { ...EMPTY_RELAY_ATTACH, replayThroughSeq: spool.at(-1)?.seq ?? 0 }
+      }
+    })
+    const child = new RelayedProviderChild({
+      channel: relay.channel,
+      relayId: 'r-oversized',
+      pid: 110,
+      policy,
+      passWhileHeld: () => false,
+      heldMaxChars: 128,
+      heldMaxEntries: 4
+    })
+    const received: number[] = []
+    const reader = createProviderRecordReader({
+      stdout: child.stdout,
+      onRecord: (record) => {
+        const n = Number(jsonProperty(record, 'n'))
+        received.push(n)
+        if (n === 1) {
+          reader.pause()
+        }
+      },
+      onRejected: () => {},
+      onFatal: () => {}
+    })
+    await child.start(0)
+    await turns()
+    const send = (seq: number, padLen: number) => {
+      const line = JSON.stringify({ n: seq, pad: 'z'.repeat(padLen) })
+      spool.push({ seq, line })
+      relay.sink().line('relayData', seq, line)
+    }
+    send(1, 10)
+    send(2, 10)
+    child.releaseOutput()
+    await turns()
+    // Record 3 exceeds heldMaxChars (128) on its own.
+    send(3, 300)
+    send(4, 10)
+    reader.resume()
+    await turns()
+    await turns()
+
+    expect(attachFromSeqs).toEqual([0, 2, 3])
+    expect(received).toEqual([1, 2, 3, 4])
+  })
+
+  it('triggers pending tail-overflow reattach once start() transitions from attaching to attached', async () => {
+    let resolveFirstAttach!: (result: typeof EMPTY_RELAY_ATTACH) => void
+    const spool: { seq: number; line: string }[] = []
+    let attaches = 0
+    const relay = fakeProviderRelayChannel({
+      attach: async (_relayId, fromSeq) => {
+        attaches += 1
+        if (attaches === 1) {
+          return new Promise((resolve) => {
+            resolveFirstAttach = resolve
+          })
+        }
+        for (const entry of spool) {
+          if (entry.seq > fromSeq) {
+            relay.sink().line('relayData', entry.seq, entry.line)
+          }
+        }
+        return { ...EMPTY_RELAY_ATTACH, replayThroughSeq: spool.at(-1)?.seq ?? 0 }
+      }
+    })
+    const child = new RelayedProviderChild({
+      channel: relay.channel,
+      relayId: 'r-attaching-overflow',
+      pid: 111,
+      policy,
+      passWhileHeld: () => false,
+      heldMaxChars: 128,
+      heldMaxEntries: 2
+    })
+    const received: number[] = []
+    const reader = createProviderRecordReader({
+      stdout: child.stdout,
+      onRecord: (record) => {
+        const n = Number(jsonProperty(record, 'n'))
+        received.push(n)
+        if (n === 1) {
+          reader.pause()
+        }
+      },
+      onRejected: () => {},
+      onFatal: () => {}
+    })
+    const starting = child.start(0)
+    await turns()
+    const send = (seq: number) => {
+      const line = JSON.stringify({ n: seq, pad: 'q'.repeat(30) })
+      spool.push({ seq, line })
+      relay.sink().line('relayData', seq, line)
+    }
+    send(1)
+    send(2)
+    // releaseOutput() starts while state is still 'attaching'.
+    child.releaseOutput()
+    await turns()
+    for (let seq = 3; seq <= 6; seq += 1) {
+      send(seq)
+    }
+    reader.resume()
+    await turns()
+    // Now initial attach resolves and transitions to 'attached', which must drain pendingTailReattach.
+    resolveFirstAttach({ ...EMPTY_RELAY_ATTACH, replayThroughSeq: 6 })
+    await starting
+    await turns()
+    await turns()
+
+    expect(attaches).toBeGreaterThanOrEqual(2)
+    expect(received).toEqual([1, 2, 3, 4, 5, 6])
+  })
 })

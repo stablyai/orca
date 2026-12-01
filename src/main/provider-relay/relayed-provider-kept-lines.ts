@@ -62,3 +62,32 @@ export function awaitRelayPreamble(
     onArrive(() => void (here() && done()))
   })
 }
+
+/**
+ * Waits until a tail-overflow reattach's stream replay (or cap-induced overflow) and pending
+ * preamble have arrived, or until `timeoutMs` / cancellation.
+ */
+export function awaitRelayCondition(
+  isReady: () => boolean,
+  timeoutMs: number,
+  register: (onEvent: (() => void) | null, cancel: (() => void) | null) => void
+): Promise<void> {
+  if (isReady()) {
+    return Promise.resolve()
+  }
+  return new Promise<void>((resolve) => {
+    let settled = false
+    const done = (): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(timer)
+      register(null, null)
+      resolve()
+    }
+    const timer = setTimeout(done, timeoutMs)
+    timer.unref?.()
+    register(() => void (isReady() && done()), done)
+  })
+}

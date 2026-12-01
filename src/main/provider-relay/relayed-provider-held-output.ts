@@ -66,6 +66,10 @@ export class RelayedProviderHeldOutput {
 
   /** Whether appending a spool line of `lineLength` stays within both held caps. */
   canHold(lineLength: number): boolean {
+    // Always accept at least one entry into an empty buffer so an oversized record makes progress.
+    if (this.retainedEntries === 0) {
+      return true
+    }
     if (lineLength === 0 && this.releasedTo < this.lines.length) {
       const last = this.lines.at(-1)
       if (last && last.seq !== null && last.line.length === 0) {
@@ -73,6 +77,31 @@ export class RelayedProviderHeldOutput {
       }
     }
     return this.chars + lineLength <= this.maxChars && this.retainedEntries < this.maxEntries
+  }
+
+  /** First unconsumed spool data seq currently held, or null if none. */
+  firstDataSeq(): number | null {
+    for (let at = this.releasedTo; at < this.lines.length; at++) {
+      const entry = this.lines[at]
+      if (entry && entry.seq !== null) {
+        return entry.seq
+      }
+    }
+    return null
+  }
+
+  /** Drops unconsumed spool data entries while preserving held `relayPending` requests. */
+  discardData(): void {
+    const kept: HeldOutputLine[] = []
+    for (let at = this.releasedTo; at < this.lines.length; at++) {
+      const entry = this.lines[at]
+      if (entry && entry.seq === null) {
+        kept.push(entry)
+      }
+    }
+    this.lines = kept
+    this.releasedTo = 0
+    this.chars = 0
   }
 
   holdRequest(pendingSeq: number, line: string): void {

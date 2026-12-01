@@ -14,9 +14,27 @@ import {
 } from './relayed-provider-continuation'
 import { letGoOfExitedRelay, type RelayState } from './relayed-provider-input'
 
+export function failRelayedStart(
+  options: RelayedProviderChildOptions,
+  output: RelayedProviderOutput,
+  unbindRelay: () => void,
+  rejectReady: (error: Error) => void,
+  end: (exit: ProviderRelayExit, lost: boolean) => void,
+  error: unknown
+): Error {
+  const failure = error instanceof Error ? error : new Error(String(error))
+  rejectReady(failure)
+  if (output.holding) {
+    output.stop()
+    unbindRelay()
+    void options.channel.detach(options.relayId, options.policy()).catch(() => {})
+  }
+  end({ code: null, signal: null }, true)
+  return failure
+}
+
 export function finishRelayedChildStreams(
-  child: EventEmitter,
-  streams: { stdout: Readable; stderr: Readable; stdin: Writable },
+  child: EventEmitter & { stdout: Readable; stderr: Readable; stdin: Writable },
   output: RelayedProviderOutput,
   unbindRelay: () => void,
   exit: ProviderRelayExit,
@@ -24,11 +42,11 @@ export function finishRelayedChildStreams(
   exitDrainWaitMs: number
 ): void {
   if (exit.stderrTail) {
-    streams.stderr.push(exit.stderrTail)
+    child.stderr.push(exit.stderrTail)
   }
-  streams.stderr.push(null)
-  streams.stdout.push(null)
-  streams.stdin.destroy()
+  child.stderr.push(null)
+  child.stdout.push(null)
+  child.stdin.destroy()
   // The chat hears of the exit only after its reader took the last output, and then a turn later still.
   const taken = output.allTaken(exitDrainWaitMs)
   void taken.then(() => letGoOfExitedRelay(output, unbindRelay))
@@ -104,6 +122,7 @@ export type RelayedProviderChildOptions = {
 export type ReattachContext = {
   options: RelayedProviderChildOptions
   output: RelayedProviderOutput
+  preambleWaitMs: number
   state: () => RelayState
   setState: (next: RelayState) => void
   handedOff: () => boolean
@@ -117,7 +136,8 @@ export type ReattachContext = {
 /** Reattaches a relay after a dropped stream or a tail-overflow pause during release. */
 export async function reattachRelayedChild(
   context: ReattachContext,
-  fromTailOverflow: boolean
+  fromTailOverflow: boolean,
+  lastTailReattachSeq?: { value: number | null }
 ): Promise<void> {
   if (context.state() !== 'attached' || context.handedOff()) {
     return
@@ -142,9 +162,21 @@ export async function reattachRelayedChild(
       return
     }
     const fromSeq = fromTailOverflow ? output.beginTailReattach() : output.restartAt()
+    if (fromTailOverflow && lastTailReattachSeq) {
+      if (lastTailReattachSeq.value !== null && fromSeq <= lastTailReattachSeq.value) {
+        throw new Error('Tail-overflow reattach made no cursor progress')
+      }
+      lastTailReattachSeq.value = fromSeq
+    }
     const result = await options.channel.attach(options.relayId, fromSeq, options.policy())
     if (context.state() !== 'reattaching' || context.handedOff()) {
       return
+    }
+    if (fromTailOverflow) {
+      await output.awaitTailReattach(result, fromSeq, context.preambleWaitMs)
+      if (context.state() !== 'reattaching' || context.handedOff()) {
+        return
+      }
     }
     output.finishTailReattach()
     output.deliveredPending.forgetSettled(fromSeq, result.pending)

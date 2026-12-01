@@ -651,4 +651,83 @@ describe('relayed provider output', () => {
     expect(internal.started.size).toBe(0)
     expect(internal.moved.size).toBe(0)
   })
+
+  it('stops pushing remaining continuation-expanded lines when freeze() or stop() runs on the first line', async () => {
+    for (const mode of ['freeze', 'stop'] as const) {
+      const stdout = new Readable({ read() {} })
+      const pushed: string[] = []
+      let output!: RelayedProviderOutput
+      stdout.on('data', (chunk: Buffer) => {
+        for (const line of chunk.toString().split('\n').filter(Boolean)) {
+          pushed.push(line)
+          if (pushed.length === 1) {
+            if (mode === 'freeze') {
+              output.freeze()
+            } else {
+              output.stop()
+            }
+          }
+        }
+      })
+      await settle()
+      output = new RelayedProviderOutput({
+        stdout,
+        ack: async () => {}
+      })
+      output.restartAt(0)
+      output.continueWith(
+        new RelayedProviderContinuation(
+          {
+            item: () => ({ key: 'm', start: false, end: true }),
+            rekey: (line) => line,
+            start: (line) => line,
+            finish: () => ['expanded-1', 'expanded-2', 'expanded-3']
+          },
+          'r-exp',
+          0,
+          10
+        )
+      )
+      output.line('relayData', 1, 'end-line')
+      expect(pushed).toEqual(['expanded-1'])
+    }
+  })
+
+  it('keeps savedKeys and cutKeys bounded across repeated authoritative attach merges while an item remains moved', () => {
+    const base = attachContinuation(CODEX_RELAY_ITEM_CONTINUATION, 'r-merges', 5, {
+      ...EMPTY_RELAY_ATTACH,
+      replayThroughSeq: 10,
+      truncatedThrough: 5,
+      cutKeys: [JSON.stringify(['t1', 'active'])],
+      savedThrough: 5
+    })!
+    // Move 'active' so the continuation stays alive across subsequent attaches.
+    base.lines(
+      6,
+      JSON.stringify({
+        method: 'item/agentMessage/delta',
+        params: { threadId: 't1', itemId: 'active', delta: 'hi' }
+      }),
+      undefined
+    )
+
+    for (let i = 1; i <= 100; i += 1) {
+      const next = attachContinuation(CODEX_RELAY_ITEM_CONTINUATION, 'r-merges', 10 + i, {
+        ...EMPTY_RELAY_ATTACH,
+        replayThroughSeq: 20 + i,
+        truncatedThrough: 10 + i,
+        cutKeys: [JSON.stringify(['t1', 'active']), JSON.stringify(['t1', `done-${i}`])],
+        savedThrough: 10 + i
+      })!
+      base.mergeAttach(next)
+    }
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test inspects private continuation metadata bounds
+    const internal = base as unknown as {
+      cutKeys: Set<string> | null
+      savedKeys: Set<string> | null
+    }
+    expect(internal.savedKeys?.size).toBe(2)
+    expect(internal.cutKeys?.size).toBe(2)
+  })
 })

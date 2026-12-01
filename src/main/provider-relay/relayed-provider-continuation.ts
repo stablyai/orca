@@ -77,42 +77,41 @@ export class RelayedProviderContinuation {
 
   /**
    * Merges an attach-derived (or second pre-release local held-cut) continuation into this one so
-   * `attach()` resolving after a pre-release held cut keeps both the local cut and attach metadata.
+   * `attach()` resolving after a pre-release held cut keeps both the local cut and attach metadata,
+   * while successive authoritative attach snapshots retire completed history instead of growing.
    */
   mergeAttach(incoming: RelayedProviderContinuation): void {
     this.cutThrough = Math.max(this.cutThrough, incoming.cutThrough)
     this.replayThrough = Math.max(this.replayThrough, incoming.replayThrough)
+    const isLocalCut =
+      incoming.cutKeys === null && incoming.savedThrough === 0 && incoming.open === null
+    if (isLocalCut) {
+      this.cutKeys = null
+      return
+    }
     if (incoming.savedThrough > 0 && incoming.savedKeys) {
       this.savedThrough = Math.max(this.savedThrough, incoming.savedThrough)
-      if (!this.savedKeys) {
-        this.savedKeys = new Set(incoming.savedKeys)
-      } else {
-        for (const key of incoming.savedKeys) {
-          this.savedKeys.add(key)
-        }
-      }
+      this.savedKeys = new Set(incoming.savedKeys)
+    } else if (incoming.savedThrough === 0) {
+      this.savedThrough = 0
+      this.savedKeys = null
     }
     if (this.cutKeys === null || incoming.cutKeys === null) {
       this.cutKeys = null
     } else {
-      for (const key of incoming.cutKeys) {
-        this.cutKeys.add(key)
+      const nextKeys = new Set(incoming.cutKeys)
+      for (const key of this.moved.keys()) {
+        nextKeys.add(key)
       }
+      this.cutKeys = nextKeys
     }
     if (incoming.open) {
-      if (!this.open) {
-        this.open = new Set(incoming.open)
-      } else {
-        for (const key of incoming.open) {
-          this.open.add(key)
-        }
-      }
+      this.open = new Set(incoming.open)
     }
-    if (incoming.awaited.size > 0) {
-      this.pruned = false
-      for (const key of incoming.awaited) {
-        this.awaited.add(key)
-      }
+    this.pruned = false
+    this.awaited.clear()
+    for (const key of incoming.awaited) {
+      this.awaited.add(key)
     }
   }
 
