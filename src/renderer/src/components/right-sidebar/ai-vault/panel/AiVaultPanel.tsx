@@ -63,6 +63,7 @@ export default function AiVaultPanel({
   initialQuery = '',
   initialAgents,
   headerAction,
+  insetGroupScrollbar,
   onSessionOpened,
   resumeHere
 }: AiVaultPanelProps): React.JSX.Element {
@@ -339,6 +340,7 @@ export default function AiVaultPanel({
             searchHits={searching ? searchHits : undefined}
             searchHitHostLabels={searchHitHostLabels}
             groups={groups}
+            insetGroupScrollbar={insetGroupScrollbar}
             collapsedGroups={collapsedGroups}
             loading={searching ? search.loading : loading}
             scopePending={!searching && scopePending}
