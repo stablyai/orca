@@ -167,7 +167,7 @@ describe('agent completion coordinator stamped turn boundary', () => {
       dispatchCompletion,
       isLive: () => true
     })
-    const row = { agentType: 'claude', stateStartedAt: 2_000 } as const
+    const row = { agentType: 'claude', prompt: '', stateStartedAt: 2_000 } as const
     coordinator.observeHookStatus({
       ...row,
       state: 'working',
