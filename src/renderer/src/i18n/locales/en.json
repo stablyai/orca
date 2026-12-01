@@ -6039,7 +6039,6 @@
             "omniboxPlaceholderWithHistory": "Search open tabs, history, files, URLs, agents…"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "Command",
             "20bbd75896": "No commands",
             "196593b6a9": "Remove {{value0}}",
             "15529ede69": "Edit {{value0}}",
@@ -6051,7 +6050,13 @@
             "53b17a4b1b": "Couldn't copy",
             "a9a564b7e7": "Copy {{value0}}",
             "69a1441a21": "Nothing to copy",
-            "192a4616a5": "Quick command actions"
+            "192a4616a5": "Quick command actions",
+            "b82e237a4b": "More quick commands",
+            "85482c57bc": "Run quick command",
+            "b775303755": "Run quick command: {{value0}}",
+            "37e1bb90ce": "Run: {{value0}}",
+            "77ac113df0": "Start {{value0}}: {{value1}}",
+            "7b1c9d6ae1": "Run"
           },
           "shell": {
             "icons": {

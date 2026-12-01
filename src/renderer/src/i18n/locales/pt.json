@@ -19221,7 +19221,6 @@
             "splitTerminalDown": "Dividir terminal para baixo"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "Comando",
             "20bbd75896": "Nenhum comando",
             "196593b6a9": "Remover {{value0}}",
             "15529ede69": "Editar {{value0}}",
@@ -19233,7 +19232,13 @@
             "53b17a4b1b": "Não foi possível copiar",
             "a9a564b7e7": "Copiar {{value0}}",
             "69a1441a21": "Nada para copiar",
-            "192a4616a5": "Ações de comando rápido"
+            "192a4616a5": "Ações de comando rápido",
+            "b82e237a4b": "Mais comandos rápidos",
+            "85482c57bc": "Executar comando rápido",
+            "b775303755": "Executar comando rápido: {{value0}}",
+            "37e1bb90ce": "Executar: {{value0}}",
+            "77ac113df0": "Iniciar {{value0}}: {{value1}}",
+            "7b1c9d6ae1": "Executar"
           },
           "EditorFileTabContextMenu": {
             "52ce4f4605": "Copiar Caminho Relativo",
