@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import type { ExternalConversationLink } from '../../../../../shared/connectors/external-conversation-link'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -16,23 +16,6 @@ import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import { structuredMailMessage } from '../../mailbox/structured-mail/structured-mail-source'
 import { escalateChatWorkerError } from './chat-worker-error-escalation'
-import { ExternalConversationSeam } from '../../../../external-conversations/external-conversation-seam'
-import { DeliveryReceipts } from '../../../../external-conversations/external-conversation-delivery-receipts'
-import { readConnectorWorkerCandidates } from '../../db/connector-workers/connector-worker-candidates'
-import { OrcaRuntimeService } from '../../../orca-runtime'
-import {
-  resolveDispatchCreator,
-  workerDispatchCreator
-} from '../../../rpc/methods/orchestration/runs/dispatch-creator'
-import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { StructuredAgentSessionJournalProjections } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-status-journal-projection'
-import type { SqlAgentSessionJournal } from '../../../../native-chat/agent-session-journal/journal-sql-store'
-import {
-  copyJournalCurrentWorkAuthority,
-  type JournalWorkAuthority
-} from '../../../../native-chat/agent-session-journal/journal-observer-read'
-import type { JournalSqlWorkResult } from '../../../../native-chat/agent-session-journal/journal-work-read'
 
 // A request-linked worker errors without reporting: the bot's reopened turn answers where it was asked.
 
@@ -42,7 +25,7 @@ const WORKER = testOrcaSessionId('3c1f7a2e-9b4d-4e6a-8f20-6d5b1c9e7a41')
 const THREAD: ExternalConversationLink = {
   source: 'slack',
   externalId: 'T0TEAM:C0CHANNEL:1.0:U0BOT',
-  sessionId: BOT,
+  sessionId: 'bot-thread-chat',
   agent: 'claude',
   paneKey: 'pane-thread',
   bot: { kind: 'bot', botId: 'bot-1' },
@@ -70,7 +53,6 @@ const FINAL = 'The worker failed, so I retried it; I will post the fix here.'
 
 let db: OrchestrationDb | undefined
 afterEach(() => {
-  setStructuredAgentSessionHost(null)
   db?.close()
   db = undefined
 })
@@ -79,9 +61,9 @@ afterEach(() => {
 async function workerErrorMail(
   link: ExternalConversationLink,
   creator: OrcaSessionId,
-  turnSource?: 'connector' | 'connector-inherited',
+  turnSource?: 'connector',
   settledBeforeDelivery = false
-) {
+): Promise<{ opener: AgentJournalMessageItem; answersThere: boolean | undefined }> {
   const database = new OrchestrationDb(':memory:')
   db = database
   // A bot chat coordinates as its Orca session, as a chat caller's Dispatch records it.
@@ -136,7 +118,7 @@ async function workerErrorMail(
       return place
     }
   })
-  return { opener: body, answersThere, database, runId: run.id }
+  return { opener: body, answersThere }
 }
 
 /** The bot's turn that mail opened ends with FINAL; what its conversation's turn end carries. */
@@ -204,143 +186,4 @@ it.each([
   const end = await endTurn(THREAD, opener)
   expect(end).toMatchObject({ kind: 'turn-ended', origin: 'local' })
   expect(end).not.toHaveProperty('lastAssistantMessage')
-})
-
-it('keeps the route of an inherited Run report on a new worker without polling it', async () => {
-  const { opener, database, runId } = await workerErrorMail(
-    THREAD,
-    BOT,
-    'connector-inherited',
-    true
-  )
-  const runtime = new OrcaRuntimeService()
-  const seam = new ExternalConversationSeam({
-    store: links,
-    receipts: new DeliveryReceipts(() => database),
-    onWorkspaceRemoved: () => () => {},
-    readHookRow: () => null,
-    onAgentPaneChange: () => () => {}
-  })
-  vi.spyOn(runtime, 'getExternalConversationSeam').mockReturnValue(seam)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The caller reads only its validated opener from this host fixture.
-  const host = {
-    publishedWork: () => ({ activeTurnOpener: { body: opener } })
-  } as unknown as StructuredAgentSessionHost
-  setStructuredAgentSessionHost(host)
-
-  const { dispatch } = database.createStartingWorkerDispatch({
-    taskSpec: 'Continue the repair',
-    taskRunId: runId,
-    creator: resolveDispatchCreator(runtime, formatOrcaSessionAddress(BOT), caller),
-    maxDepth: 3,
-    startOptions: {}
-  })
-  database.prepareStartingWorkerAuthority({
-    dispatchId: dispatch.id,
-    handle: 'term_follow_on',
-    paneKey: 'pane-follow-on',
-    processIncarnation: 'follow-on',
-    hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
-    worktreeId: 'wt',
-    setupState: 'not_applicable',
-    effects: [],
-    terminalOwnership: 'created'
-  })
-  database.markWorkerDispatchReady(dispatch.id)
-  expect(dispatch.creator_turn_source).toBe('connector-inherited')
-  expect(readConnectorWorkerCandidates(database, [BOT], 10).candidates).toEqual([])
-})
-
-const caller = {
-  address: formatOrcaSessionAddress(BOT),
-  terminalHandle: null,
-  paneKey: null,
-  orcaSessionId: BOT,
-  sessionId: BOT,
-  workspaceId: 'wt'
-}
-
-it('starts follow-ups and retries without journal requests and refuses stale automatic provenance', async () => {
-  const projections = new StructuredAgentSessionJournalProjections()
-  let cursor = { epoch: 'test', sequence: 1 }
-  const authority: JournalWorkAuthority = {
-    handle: 'test',
-    record: null,
-    openedThrough: cursor,
-    reopenFloor: null,
-    handingOver: [],
-    continuingUnadmitted: [],
-    finalizing: [],
-    operationalRevision: 0,
-    stopRevision: 0,
-    stop: null
-  }
-  const sql = vi.fn(async (): Promise<JournalSqlWorkResult> => ({
-    cursor,
-    physicalCursor: cursor,
-    authority: copyJournalCurrentWorkAuthority(authority),
-    result: {
-      kind: 'state',
-      state: {
-        activeTurnOpener: {
-          itemId: 'automation',
-          revision: 1,
-          sequence: 1,
-          observedAt: 1,
-          body: { kind: 'message', role: 'user', blocks: [], origin: 'automation-run' }
-        },
-        activeTurn: null,
-        latestTurn: null,
-        liveFence: 1,
-        allowsObservation: true,
-        working: true,
-        commandAdmission: { promptPending: false, owesSend: false, handoverOwesSend: false },
-        owesAnySend: false,
-        owedEnteredSubmissions: [],
-        owedSendingSubmissions: [],
-        actionablePrompts: [],
-        restatedSubmissions: [],
-        viewKey: '',
-        workViewKey: ''
-      }
-    }
-  }))
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The projection validates this cursor and authority and uses only the work reader.
-  const journal = {
-    isClosed: false,
-    cursor: () => cursor,
-    physicalCursor: () => cursor,
-    openingCursor: () => authority.openedThrough,
-    observationHandle: () => authority.handle,
-    reads: { work: sql }
-  } as unknown as SqlAgentSessionJournal
-  const capture = () => ({ authority, contextId: null })
-  const published = await projections.readWorkSql(journal, capture)
-  sql.mockClear()
-  const currentWork = vi.fn(() => projections.readWorkSql(journal, capture))
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The host fixture installs only the work readers the dispatch path can call.
-  const host = {
-    publishedWork: (_id: string, current?: true) => {
-      const answer = current ? projections.currentWorkSql(journal, capture()) : published
-      const result = answer?.result
-      return result?.kind === 'state' ? result.state : undefined
-    },
-    currentWork
-  } as unknown as StructuredAgentSessionHost
-  setStructuredAgentSessionHost(host)
-  const runtime = new OrcaRuntimeService()
-  const from = caller.address
-  expect(workerDispatchCreator(runtime, { from }, caller, true)).not.toHaveProperty('turnSource')
-  expect(workerDispatchCreator(runtime, { from, retryOf: 'retry' }, caller)).not.toHaveProperty(
-    'turnSource'
-  )
-  cursor = { ...cursor, sequence: 2 }
-  expect(workerDispatchCreator(runtime, { from }, caller, true)).toMatchObject({
-    turnSource: 'orca'
-  })
-  expect(workerDispatchCreator(runtime, { from, retryOf: 'retry' }, caller)).toMatchObject({
-    turnSource: 'orca'
-  })
-  expect(currentWork).not.toHaveBeenCalled()
-  expect(sql).not.toHaveBeenCalled()
 })

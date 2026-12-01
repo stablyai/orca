@@ -274,7 +274,7 @@ export class StructuredAgentSessionClientDelivery {
     this.statusFeed.readPublished(sessionId)
 
   /** A live chat's current work as of its last status publish; sync, for bot readers. */
-  readPublishedWork = (id: string, current?: true) => this.statusFeed.readPublishedWork(id, current)
+  readPublishedWork = (sessionId: string) => this.statusFeed.readPublishedWork(sessionId)
 
   subscribeTurnCompletions = (subscriber: TurnCompletionSubscriber): (() => void) =>
     this.turnCompletionFeed.subscribe(subscriber)

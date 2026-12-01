@@ -27,13 +27,13 @@ export type DispatchCreator =
       processIncarnation?: string
       /** A structured worker's bare Orca session id, recorded beside its handle. */
       orcaSessionId?: OrcaSessionId | null
-      turnSource?: DispatchCreatorTurnSource | 'orca'
+      turnSource?: 'connector' | 'orca'
     }
   /** A structured session with no terminal handle, identified by its Orca session id alone. */
   | {
       kind: 'session'
       orcaSessionId: OrcaSessionId
-      turnSource?: DispatchCreatorTurnSource | 'orca'
+      turnSource?: 'connector' | 'orca'
     }
 
 /** Creator identity to persist on a new row, so depth can later tell delegation from bookkeeping. */
@@ -51,7 +51,7 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
       creatorTurnSource: null
     }
   }
-  const creatorTurnSource = creator.turnSource === 'orca' ? null : (creator.turnSource ?? null)
+  const creatorTurnSource = creator.turnSource === 'connector' ? 'connector' : null
   if (creator.kind === 'session') {
     return {
       creatorHandle: null,

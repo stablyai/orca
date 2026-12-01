@@ -102,7 +102,7 @@ export class StructuredAgentSessionJournalProjections {
       : null
   }
 
-  currentWorkSql(
+  private currentWorkSql(
     journal: SqlAgentSessionJournal,
     captured: CapturedWork
   ): JournalSqlWorkResult | undefined {

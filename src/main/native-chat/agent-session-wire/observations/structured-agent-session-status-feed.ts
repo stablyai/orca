@@ -142,9 +142,8 @@ export class StructuredAgentSessionStatusFeed {
   }
 
   readPublished = (sessionId: string) => this.published.get(sessionId)?.summary
-  /** Require current authority for routing, or read work as of the last status publication. */
-  readPublishedWork = (id: string, current?: true) =>
-    current ? this.journalProjection.cachedWork(id) : this.published.get(id)?.work
+  /** The current work the published summary was read with; a live chat's, as of its last publish. */
+  readPublishedWork = (sessionId: string) => this.published.get(sessionId)?.work
 
   /** Seed unopened lists and the phone sink without reactions or saved-status writes. */
   publishSavedGroup = createSavedStructuredStatusGroup(

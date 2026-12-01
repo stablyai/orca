@@ -22,21 +22,17 @@ export function leadOf(row: AgentStatusIpcPayload): {
  * it, or mail finishing its ask (isConversationReport) opened it. A bot's Chat is also its
  * owner's, so what wakes it stays in Orca. Any other turn, begun in Orca, reaches the thread in no way.
  */
-export function conversationOwnsTurn(...args: Parameters<typeof conversationTurnKind>): boolean {
-  return conversationTurnKind(...args) !== undefined
-}
-
-export function conversationTurnKind(
+export function conversationOwnsTurn(
   link: Pick<ExternalConversationLink, 'sessionId' | 'bot'>,
   facts: {
     delivered: (sessionId: string) => boolean
     reported: (sessionId: string) => boolean
   }
-): 'delivery' | 'report' | undefined {
-  if (facts.delivered(link.sessionId)) {
-    return 'delivery'
-  }
-  return link.bot?.kind !== 'bot-chat' && facts.reported(link.sessionId) ? 'report' : undefined
+): boolean {
+  return (
+    facts.delivered(link.sessionId) ||
+    (link.bot?.kind !== 'bot-chat' && facts.reported(link.sessionId))
+  )
 }
 
 /** A chat's turn is its lead's; background work alone is no turn. */

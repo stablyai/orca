@@ -7,8 +7,7 @@ import { nameLinkedPlace } from './external-conversation-place'
 import { isBotAgent } from '../../shared/bot-types'
 import {
   type ConversationChatHost,
-  type ChatTurnOpenerReader,
-  linkedChatTurnSource,
+  chatTurnFacts,
   watchChatNews
 } from './external-conversation-chat'
 import { answerConversation } from './external-conversation-answer'
@@ -24,6 +23,7 @@ import { resumeRefusal } from './external-conversation-resume'
 import { ConversationChain, type QueuedWork } from './external-conversation-chain'
 import { GoneChats } from './external-conversation-gone-chats'
 import { ConversationEvents, type ConversationWatchListener } from './external-conversation-events'
+import { conversationOwnsTurn } from './external-conversation-chat-turns'
 import { conversationWorkerActivities } from './external-conversation-workers'
 import { chatPromptReads } from './external-conversation-prompt-standing'
 import type { DeliveryReceipts } from './external-conversation-delivery-receipts'
@@ -34,6 +34,7 @@ import {
 } from './external-conversation-host'
 import {
   findLink,
+  findLinkForSession,
   findConversationChat,
   type LinkedConversation
 } from './external-conversation-links'
@@ -135,15 +136,16 @@ export class ExternalConversationSeam {
   /** Whether the chat's running turn is its conversation's, so workers it starts report there too: a
    *  turn the owner typed that the Slack mirror posted to the thread is the thread's ask as well. */
   conversationTurn(chats: ConversationChatHost | undefined, sessionId: string): boolean {
-    return this.conversationTurnSource(chats, sessionId) !== undefined
+    const linked = findLinkForSession(this.deps.store, sessionId)
+    return Boolean(
+      linked &&
+      (conversationOwnsTurn(linked.link, this.turnFacts(chats)) ||
+        this.deps.slackMirror?.()?.turnPosted(sessionId))
+    )
   }
 
-  conversationTurnSource(
-    chats: ConversationChatHost | undefined,
-    sessionId: string,
-    openerOf?: ChatTurnOpenerReader
-  ) {
-    return linkedChatTurnSource(this.deps, this.chatDeliveries, chats, sessionId, openerOf)
+  private turnFacts(chats: ConversationChatHost | undefined) {
+    return chatTurnFacts(chats, this.deps.store, (id) => this.chatDeliveries.pending(id))
   }
 
   /** Null unless a watch runs (replies need the connector) and the chat is linked. */
