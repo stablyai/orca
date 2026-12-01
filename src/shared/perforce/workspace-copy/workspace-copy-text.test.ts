@@ -98,6 +98,13 @@ describe('rebinding text', () => {
     ).toBe(
       '<a v="ws_wt_a" /><b v="ws_other" /><c v="D:\\ws.wt\\a\\Game" /><d v="D:/ws.wt/a/Game" /><e v="D:\\wsx" />'
     )
+    expect(
+      setIdeBindings(
+        '<a v="alex" /><c v="/Users/alex/ws/Game" />',
+        { client: 'alex', root: '/Users/alex/ws' },
+        { client: 'alex_wt_one', root: '/Users/alex/ws.wt/one' }
+      )
+    ).toBe('<a v="alex_wt_one" /><c v="/Users/alex/ws.wt/one/Game" />')
   })
 
   it("drops Unity's workspace entry and nothing else", () => {

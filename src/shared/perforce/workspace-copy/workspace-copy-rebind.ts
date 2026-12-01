@@ -41,21 +41,17 @@ export function setIdeBindings(
   from: { client: string; root: string },
   to: { client: string; root: string }
 ): string {
-  let out = text
-  const pairs = [
-    [from.root, to.root],
-    [from.root.replaceAll('\\', '/'), to.root.replaceAll('\\', '/')]
-  ]
-  // Roots first: a client named like the root folder would otherwise be rewritten inside the path.
-  for (const [fromRoot, toRoot] of pairs) {
-    out = out.replace(
-      new RegExp(`${escapeRegex(fromRoot)}(?=[\\\\/"'<>\\s;]|$)`, 'gi'),
-      () => toRoot
-    )
-  }
-  return out.replace(
-    new RegExp(`(?<![A-Za-z0-9_.-])${escapeRegex(from.client)}(?![A-Za-z0-9_.-])`, 'gi'),
-    () => to.client
+  const roots = new Map([
+    [from.root.toLowerCase(), to.root],
+    [from.root.replaceAll('\\', '/').toLowerCase(), to.root.replaceAll('\\', '/')]
+  ])
+  const root = [...roots.keys()].map(escapeRegex).join('|')
+  const client = `(?<![A-Za-z0-9_.-])${escapeRegex(from.client)}(?![A-Za-z0-9_.-])`
+  // One pass, roots first: a client named like a folder in the new root must not be rewritten there.
+  return text.replace(
+    new RegExp(`(${root})(?=[\\\\/"'<>\\s;]|$)|${client}`, 'gi'),
+    (whole, path: string | undefined) =>
+      path === undefined ? to.client : (roots.get(whole.toLowerCase()) ?? whole)
   )
 }
 
