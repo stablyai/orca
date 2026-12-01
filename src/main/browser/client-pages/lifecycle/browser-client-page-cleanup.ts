@@ -1,17 +1,14 @@
 import type { BrowserClientPageNetworkRoute } from '../../network/client-routes/browser-client-page-network-route'
 import type { BrowserClientPageRenderer } from '../renderer/browser-client-page-renderer-contract'
 import type { BrowserClientPageRendererIdentity } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
-import type {
-  BrowserRouteGuestLifecycleClaim,
-  BrowserRoutePageGuestIdentity
-} from '../../routing/guest-authority/browser-route-page-authority'
+import type { BrowserRouteGuestLifecycleClaim } from '../../routing/guest-authority/browser-route-page-authority'
 import type { BrowserRouteSessionHandle } from '../../routing/sessions/browser-route-session-state'
 import type { BrowserRouteWebContentsRegistry } from '../../routing/guest-authority/browser-route-webcontents-registry'
 import { browserClientPageIdentity } from '../renderer/browser-client-page-renderer-contract'
 import type { BrowserClientRetainedPage } from './browser-client-page-retained-state'
 
 type CleanupRouteWebContents = Pick<BrowserRouteWebContentsRegistry, 'beginGuestRetirement'> &
-  Partial<Pick<BrowserRouteWebContentsRegistry, 'claimGuestLifecycle' | 'retireObservedGuest'>>
+  Partial<Pick<BrowserRouteWebContentsRegistry, 'retireObservedGuest'>>
 
 export function createBrowserClientPageCleanup(
   routeWebContents: CleanupRouteWebContents,
@@ -53,7 +50,7 @@ export function createBrowserClientPageCleanup(
       if (retired?.status !== 'retiring') {
         throw new Error('Browser client page guest destruction was not observable')
       }
-      const whenDestroyed = retireReportedGuest(routeWebContents, {
+      const whenDestroyed = routeWebContents.retireObservedGuest?.({
         ...identity,
         rendererWebContentsId: target.renderer.rendererWebContentsId,
         webContentsId: retired.webContentsId
@@ -105,17 +102,6 @@ export function createBrowserClientPageCleanup(
       releaseSession.succeeded() &&
       releaseRoute.succeeded()
   })
-}
-
-function retireReportedGuest(
-  routeWebContents: CleanupRouteWebContents,
-  registration: BrowserRoutePageGuestIdentity
-): Promise<void> | null {
-  if (routeWebContents.retireObservedGuest) {
-    return routeWebContents.retireObservedGuest(registration)
-  }
-  const claim = routeWebContents.claimGuestLifecycle?.(registration) ?? null
-  return claim ? routeWebContents.beginGuestRetirement(claim) : null
 }
 
 export async function cleanupRetainedBrowserClientPage(

@@ -344,12 +344,25 @@ describe('paired browser page cleanup after mountPage timeout', () => {
     }
   })
 
-  it('stays fail-closed for legacy, unknown, or foreign-partition retire replies and retries cleanly', async () => {
+  it('stays fail-closed for legacy, unknown, foreign-partition, or sibling-page retire replies and retries cleanly', async () => {
     const partitions = new WeakMap<Session, string>()
     const routeWebContents = createRouteRegistry(partitions)
     const foreignGuest = createFakeGuest(99, OTHER_PARTITION)
     partitions.set(foreignGuest.session, OTHER_PARTITION)
     expect(routeWebContents.attachGuest(foreignGuest.webContents)).toBe(true)
+    // Same partition and renderer, but registered to another client page.
+    const siblingGuest = createFakeGuest(98, partition)
+    partitions.set(siblingGuest.session, partition)
+    expect(routeWebContents.attachGuest(siblingGuest.webContents)).toBe(true)
+    expect(
+      routeWebContents.registerGuest({
+        partition,
+        browserPageId: 'page-b',
+        pageHostGeneration: 7,
+        rendererWebContentsId: RENDERER_ID,
+        webContentsId: 98
+      })
+    ).toBe(true)
 
     const responses: (
       | undefined
@@ -360,6 +373,7 @@ describe('paired browser page cleanup after mountPage timeout', () => {
       undefined,
       { status: 'unknown' },
       { status: 'retiring', webContentsId: 99 },
+      { status: 'retiring', webContentsId: 98 },
       { status: 'absent' }
     ]
     const releaseSession = vi.fn()
@@ -386,7 +400,7 @@ describe('paired browser page cleanup after mountPage timeout', () => {
       }
     })
 
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
       await expect(cleanup()).rejects.toMatchObject({
         errors: [
           expect.objectContaining({
@@ -397,10 +411,11 @@ describe('paired browser page cleanup after mountPage timeout', () => {
       expect(releaseSession).not.toHaveBeenCalled()
       expect(releaseRoute).not.toHaveBeenCalled()
       expect(foreignGuest.close).not.toHaveBeenCalled()
+      expect(siblingGuest.close).not.toHaveBeenCalled()
     }
 
     await expect(cleanup()).resolves.toBeUndefined()
-    expect(retirePage).toHaveBeenCalledTimes(4)
+    expect(retirePage).toHaveBeenCalledTimes(5)
     expect(releaseSession).toHaveBeenCalledTimes(1)
     expect(releaseRoute).toHaveBeenCalledTimes(1)
     expect(cleanup.nativeNetworkRetired()).toBe(true)
