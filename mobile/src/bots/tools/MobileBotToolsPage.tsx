@@ -9,6 +9,7 @@ import {
 } from '../../../../src/shared/bots/bot-tool-labels'
 import { botToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
 import { COMPOSIO_SESSION_MCP_URL } from '../../../../src/shared/composio/composio-apps'
+import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../src/shared/mcp-servers/mcp-servers'
 import type { BotToolProblem } from '../../../../src/shared/bot-tools'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -20,6 +21,7 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
 import { botAgentLabel } from '../mobile-bot-sheet-copy'
 import { MobileBotSettingsOffline } from '../MobileBotSettingsOffline'
 import { botToolsListRead, type PhoneOwnTool } from './bot-tool-operations'
@@ -108,6 +110,7 @@ export function MobileBotToolsPage(props: {
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
+  const mcpServersRelayed = useRouteRelaysCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
   const banner = <MobileBotSettingsOffline hostName={props.hostName} client={props.client} />
   const page = useBotToolsPage(props.client, props.bot.id)
   const [opened, setOpened] = useState<Opened | null>(null)
@@ -190,6 +193,7 @@ export function MobileBotToolsPage(props: {
   }
   const inherited = page.tools?.inherited ?? []
   const hostMcp = page.tools?.hostMcpServers
+  const showHostMcp = hostMcp !== undefined && mcpServersRelayed
   return (
     <>
       <SheetHeader
@@ -197,14 +201,15 @@ export function MobileBotToolsPage(props: {
         onBack={{ label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }}
       />
       {banner}
-      {hostMcp !== undefined ? (
+      {showHostMcp ? (
         <SettingsSection first separatorInset={LIST_LEADING_INSET}>
           <MobileBotHostMcpServersRow
             client={props.client}
             botId={props.bot.id}
+            agent={props.bot.agent}
             enabled={hostMcp}
             online={props.online}
-            onChanged={() => void page.reread()}
+            onChanged={() => page.reread()}
             showToast={props.showToast}
           />
         </SettingsSection>
@@ -212,7 +217,7 @@ export function MobileBotToolsPage(props: {
       {/* Offline, Add and the failed read only repeat what the banner says. */}
       {own.length > 0 || props.online ? (
         <SettingsSection
-          first={hostMcp === undefined}
+          first={!showHostMcp}
           separatorInset={LIST_LEADING_INSET}
           footer={
             page.error && props.online ? <SettingsNote error>{page.error}</SettingsNote> : undefined
@@ -273,6 +278,7 @@ export function ToolRow(props: {
   const t = useMobileTranslation()
   const { tool, problem } = props
   const face = botToolSignInFace(tool, problem, false, undefined)
+  const keyMissingLine = tool.keyMissing ? t('bots.tools.keyMissing', 'Saved key is missing') : null
   const signInLine = face === 'signed-in' ? null : botToolSignInLine(face, t, props.hostName)
   const signIn = botToolSignInActionLabel(face, t) !== null
   const trouble =
@@ -285,9 +291,9 @@ export function ToolRow(props: {
   return (
     <ListRow
       title={name}
-      subtitle={signInLine ?? trouble ?? props.line ?? botToolSubtitle(tool)}
+      subtitle={keyMissingLine ?? signInLine ?? trouble ?? props.line ?? botToolSubtitle(tool)}
       subtitleColor={
-        signInLine
+        keyMissingLine || signInLine
           ? colors.agentQuestion
           : problem?.kind === 'failed'
             ? colors.statusRed

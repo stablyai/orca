@@ -26,6 +26,7 @@ import {
   recordPtySurfaceClaim,
   SURFACE_CLAIM_WITHOUT_STANDING
 } from '../surface/pty-recorded-surface-topology'
+import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
 import { followExportedPaneKeys } from './exported-pane-key-follow'
 
 export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceRepoScanRefresh {
@@ -63,7 +64,6 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
         RuntimePtyWorktreeRecord,
         | 'connected'
         | 'lastOutputAt'
-        | 'preview'
         | 'tabId'
         | 'paneKey'
         | 'spawnPaneKey'
@@ -76,7 +76,7 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
         | 'incarnationId'
         | 'agentSessionOwners'
         | 'worktreeInferredFromCwd'
-      >
+      > & { preview: string }
     > = {}
   ): RuntimePtyWorktreeRecord {
     // Switch point: main's layout is the one answer to a terminal's pane, so no claim is copied.
@@ -144,15 +144,15 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
         titleUpdatedAt: titleObservedAt,
         titleObservedAtEpochMs: titleObservedAt !== null ? Date.now() : null,
         lastOutputAt: state.lastOutputAt ?? null,
-        tailBuffer: [],
-        tailTranscriptBuffer: [],
+        tailBuffer: EMPTY_TAIL_LINE_RING,
+        tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
         tailTranscriptChars: 0,
         tailPartialLine: '',
         tailPendingAnsi: '',
         tailRedrawCursor: null,
         tailTruncated: false,
         tailLinesTotal: 0,
-        preview: state.preview ?? '',
+        tailPreview: state.preview ?? '',
         waitBlockedAt: null
       }
       if (state.title) {
@@ -245,7 +245,7 @@ export abstract class OrcaRuntimeWithRecordPtyWorktree extends RuntimeWorkspaceR
       pty.lastOutputAt = maxTimestamp(pty.lastOutputAt, state.lastOutputAt)
     }
     if (state.preview !== undefined && state.preview.length > 0) {
-      pty.preview = state.preview
+      pty.tailPreview = state.preview
     }
     if (
       state.title !== undefined &&
