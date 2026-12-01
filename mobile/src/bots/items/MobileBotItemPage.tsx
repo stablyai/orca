@@ -261,7 +261,7 @@ export function MobileBotItemPage({
                       <Text style={styles.valueText}>{botItemStatusName(item.status, t)}</Text>
                     </View>
                   }
-                  navigates
+                  picker
                   disabled={!online || view.failed}
                   onPress={() => setSheet({ kind: 'status', item })}
                 />
@@ -275,7 +275,7 @@ export function MobileBotItemPage({
                         })}
                       </Text>
                     }
-                    navigates
+                    picker
                     disabled={!online || view.failed}
                     onPress={() => setSheet({ kind: 'snooze', items: [item] })}
                   />

@@ -31,7 +31,9 @@ export class ClaudeTaskInvocations {
       isSubagent?: (id: string) => boolean
       isBackgroundSubagent?: (id: string) => boolean
       launchOf?: (id: string) => string | undefined
-    }
+    },
+    /** Claude announces a top-level Monitor as a shell task before its tool result names the task. */
+    private readonly isMonitorCall?: (toolUseId: string) => boolean
   ) {}
 
   observe(message: Record<string, unknown>): void {
@@ -61,6 +63,7 @@ export class ClaudeTaskInvocations {
         invocation.forkedCommand ||= isClaudeForkedCommandTask(frame)
         invocation.excluded ||=
           !invocation.forkedCommand && (frame.ambient === true || frame.skip_transcript === true)
+        invocation.monitor ||= run !== undefined && this.isMonitorCall?.(run) === true
         if (start && acceptsStart) {
           invocation.ended = undefined
         }

@@ -29,6 +29,7 @@ let missingBundleCheck: { appPath: string; checkedAt: number } | undefined
 
 // Linux package managers replace the install under a running app, so the cache holds only while manifest.json's bytes do.
 let cached: { root: string; raw: Buffer; bundle: BundledMobileWebBundle | null } | undefined
+let inFlightLoad: { appPath: string; promise: Promise<BundledMobileWebBundle | null> } | undefined
 
 /** Probe packaged and unpacked entrypoint layouts like findBundledWebClientRoot. */
 function candidateBundleRoots(appPath: string): string[] {
@@ -49,32 +50,71 @@ export async function loadBundledMobileWebBundle(): Promise<BundledMobileWebBund
     return null
   }
   const appPath = getAppEnvironment().getAppPath()
-  for (const root of candidateBundleRoots(appPath)) {
-    const manifestPath = join(root, MANIFEST_FILENAME)
-    let raw: Buffer
-    try {
-      raw = await readFile(manifestPath)
-    } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-        console.warn(`[mobile-web-bundle] cannot read ${manifestPath}:`, error)
+  if (inFlightLoad?.appPath === appPath) {
+    return inFlightLoad.promise
+  }
+  const load = (async (): Promise<BundledMobileWebBundle | null> => {
+    for (const root of candidateBundleRoots(appPath)) {
+      const manifestPath = join(root, MANIFEST_FILENAME)
+      let raw: Buffer
+      try {
+        raw = await readFile(manifestPath)
+      } catch (error) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+          console.warn(`[mobile-web-bundle] cannot read ${manifestPath}:`, error)
+        }
+        continue
       }
-      continue
+      if (!hasAppEnvironment() || getAppEnvironment().getAppPath() !== appPath) {
+        return null
+      }
+      probedRoot = { appPath, root }
+      const bundle = parseAndCacheBundledMobileWebBundle(root, manifestPath, raw)
+      if (bundle) {
+        validatedRoot = { appPath, root }
+        missingBundleCheck = undefined
+      } else {
+        if (validatedRoot?.appPath === appPath) {
+          validatedRoot = undefined
+        }
+        missingBundleCheck = { appPath, checkedAt: Date.now() }
+      }
+      return bundle
     }
-    probedRoot = { appPath, root }
-    const bundle = parseAndCacheBundledMobileWebBundle(root, manifestPath, raw)
-    if (bundle) {
-      validatedRoot = { appPath, root }
-      missingBundleCheck = undefined
-    } else if (validatedRoot?.appPath === appPath) {
+    if (!hasAppEnvironment() || getAppEnvironment().getAppPath() !== appPath) {
+      return null
+    }
+    if (validatedRoot?.appPath === appPath) {
       validatedRoot = undefined
     }
-    return bundle
+    missingBundleCheck = { appPath, checkedAt: Date.now() }
+    return null
+  })().finally(() => {
+    if (inFlightLoad?.promise === load) {
+      inFlightLoad = undefined
+    }
+  })
+  inFlightLoad = { appPath, promise: load }
+  return load
+}
+
+/** Ensure capability cache is populated asynchronously before sync getStatus() reads it. */
+export async function ensureBundledMobileWebBundleCheckedAsync(): Promise<void> {
+  if (!hasAppEnvironment()) {
+    return
   }
+  const appPath = getAppEnvironment().getAppPath()
   if (validatedRoot?.appPath === appPath) {
-    validatedRoot = undefined
+    return
   }
-  missingBundleCheck = { appPath, checkedAt: Date.now() }
-  return null
+  const now = Date.now()
+  if (
+    missingBundleCheck?.appPath === appPath &&
+    now - missingBundleCheck.checkedAt < MISSING_BUNDLE_REPROBE_MS
+  ) {
+    return
+  }
+  await loadBundledMobileWebBundle()
 }
 
 /** Synchronous check for capability advertisement: only advertise when manifest.json parses and validates. */

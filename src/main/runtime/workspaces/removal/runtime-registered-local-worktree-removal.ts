@@ -311,7 +311,8 @@ export async function finishRuntimeLocalWorktreeRemoval(
         await args.finishRemoval(removalResult, true, refreshed.head)
       }
     }
-    return { result: removalResult ?? {}, notifyRemoved: !skipPurge }
+    // Omit preservedBranch when skipPurge skipped saving its cleanup target so force-delete is not offered.
+    return { result: skipPurge ? {} : (removalResult ?? {}), notifyRemoved: !skipPurge }
   } finally {
     await gate.finish(completed)
   }

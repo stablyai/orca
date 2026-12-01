@@ -5,6 +5,7 @@ import type {
   AutomationRunUsage
 } from '../../../shared/automations/history/automation-run'
 import type { Store } from '../../persistence/loading-store/store'
+import { AutomationRunNotFoundError } from '../../persistence/scheduling-automations/automation-run-update-guard'
 import type { AutomationRunWriter } from './run-writer'
 
 function createUnavailableAutomationUsage(
@@ -126,15 +127,20 @@ export async function writeAutomationRunUsage(input: {
     codexUsage: input.codexUsage
   })
   // Retention may prune the finalized run while usage collection awaits.
-  if (!store.listAutomationRuns(run.automationId).some((entry) => entry.id === run.id)) {
-    return run
+  try {
+    return await input.runs.updateRun({
+      runId: run.id,
+      expectedAutomationId: run.automationId,
+      status: run.status,
+      workspaceId: run.workspaceId,
+      terminalSessionId: run.terminalSessionId,
+      usage,
+      error: run.error
+    })
+  } catch (error) {
+    if (error instanceof AutomationRunNotFoundError) {
+      return run
+    }
+    throw error
   }
-  return input.runs.updateRun({
-    runId: run.id,
-    status: run.status,
-    workspaceId: run.workspaceId,
-    terminalSessionId: run.terminalSessionId,
-    usage,
-    error: run.error
-  })
 }

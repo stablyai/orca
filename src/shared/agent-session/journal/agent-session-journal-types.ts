@@ -457,6 +457,7 @@ export type AgentJournalSubmission = {
    *  A restart or a close keeps only a person's Send cut short as a card. The snapshot still
    *  carries it; no released client reads it. */
   origin?: 'client' | 'host'
+  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   /** Who it is from: the kind of its `AgentSessionMessageSource` ('user' or 'agent'), so a restart
    *  or a close keeps only a person's unsent send as a card. Only the kind: the senders stay on the
    *  card, host-only, and publishing them here would need a strip. A newer build's kind is kept as
@@ -470,7 +471,6 @@ export type AgentJournalSubmission = {
    *  absent on older submissions. The host's alone: clients ignore it. */
   options?: AgentSessionExecutionOptions
 }
-
 /** Durable answer to "did my send land?", keyed by client message id. Only an
  *  `accepted` dispatch mints one, and it outlives the journal tail. */
 export type AgentJournalAcceptanceReceipt = {
@@ -479,7 +479,6 @@ export type AgentJournalAcceptanceReceipt = {
   cursor: AgentJournalCursor
   acceptedAt: number
 }
-
 // ─── Snapshots and cursor resume ────────────────────────────────────────────
 
 export type AgentJournalSnapshot = {
@@ -490,11 +489,9 @@ export type AgentJournalSnapshot = {
 }
 
 /** Every cursor-resume failure forces a clean client snapshot reload. */
-export const AGENT_JOURNAL_RESET_REASONS = [
-  'epoch_changed',
-  'cursor_ahead',
-  'cursor_compacted',
-  'journal_gap',
-  'schema_unreadable'
-] as const
-export type AgentJournalResetReason = (typeof AGENT_JOURNAL_RESET_REASONS)[number]
+export type AgentJournalResetReason =
+  | 'epoch_changed'
+  | 'cursor_ahead'
+  | 'cursor_compacted'
+  | 'journal_gap'
+  | 'schema_unreadable'
