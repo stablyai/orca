@@ -26,12 +26,20 @@ const Key = lazyZodSchema(() =>
     )
     .max(128)
     .refine((key) => !isReservedBotEnvName(key), 'Orca sets this variable itself')
+    // A plain object can't hold this name as its own key, so the saved set would silently drop it.
+    .refine((key) => key !== '__proto__', 'This name can’t be used')
 )
 
 /** One saved row: a new value, or `keep` to leave the stored value as it is. */
 export const BotEnvRowSchema = lazyZodSchema(() =>
   z.union([
-    z.strictObject({ key: Key, value: z.string().max(BOT_ENV_MAX_VALUE_LENGTH) }),
+    z.strictObject({
+      key: Key,
+      value: z
+        .string()
+        .max(BOT_ENV_MAX_VALUE_LENGTH)
+        .refine((value) => !value.includes('\0'), 'A value can’t contain a NUL character')
+    }),
     z.strictObject({ key: Key, keep: z.literal(true) })
   ])
 )

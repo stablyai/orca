@@ -1928,7 +1928,9 @@
         "saved": "Saved. {{name}}’s next chat starts with these.",
         "description": "Only this bot’s chats start with these, over the variables every agent gets. Values are locked on the bot’s computer, never shown again, and a bot can’t change them.",
         "discard": "Discard",
-        "save": "Save"
+        "save": "Save",
+        "leaveTitle": "Discard unsaved variables?",
+        "leaveDescription": "Your changes to these variables aren’t saved. Leaving discards them."
       }
     },
     "windowMaterial": {

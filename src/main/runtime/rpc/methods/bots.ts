@@ -268,10 +268,11 @@ export const BOT_METHODS = [
         // Listed first so a crash mid-delete still cleans up; nothing goes while the bot is here.
         await composioBotsOf(runtime).willDelete(bot.id)
         await forgetDeletedBotTools(runtime, bot)
+        // While the bot is still listed, so a failed removal can be retried by deleting again.
+        await forgetBotEnv(botHomeFolder(bot))
       }
       const deleted = await runtime.bots.delete(params)
       if (bot) {
-        await forgetBotEnv(botHomeFolder(bot))
         releaseDeletedBotLinks(runtime, bot)
         await composioBotsOf(runtime).forget(bot.id)
       }

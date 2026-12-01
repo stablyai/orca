@@ -7,6 +7,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { SettingsInsetRow } from '@/components/bots/settings-view/BotSettingsRows'
+import { useBotSettingsLeaveGuard } from '@/components/bots/settings-view/bot-settings-leave-guard'
+import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import type { BotSettingsPage } from '@/components/bots/settings-view/bot-settings-place'
 import { BOTS_ENV_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import { BotToolSecretRows } from '@/components/bots/BotToolSecretRows'
@@ -61,10 +63,12 @@ export function BotEnvSection({ bot }: { bot: Bot }): React.JSX.Element {
   const [drafts, setDrafts] = useState<SecretDraft[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const { id: botId, hostId } = bot
 
+  // Keyed on the bot's identity: a relisted bot is a new object, and reloading would drop drafts.
   useEffect(() => {
     let live = true
-    void callBotRpc<{ env: BotEnvName[] }>(bot, 'bots.env.list', { botId: bot.id }).then(
+    void callBotRpc<{ env: BotEnvName[] }>({ hostId }, 'bots.env.list', { botId }).then(
       ({ env }) => {
         if (live) {
           setSaved(env)
@@ -76,7 +80,7 @@ export function BotEnvSection({ bot }: { bot: Bot }): React.JSX.Element {
     return () => {
       live = false
     }
-  }, [bot])
+  }, [botId, hostId])
 
   const rows = rowsToSave(drafts)
   const parsed = BotEnvRowsSchema.safeParse(rows)
@@ -87,6 +91,22 @@ export function BotEnvSection({ bot }: { bot: Bot }): React.JSX.Element {
       drafts.some(
         (row, index) => !row.configured || row.value !== '' || row.key !== saved[index]?.key
       ))
+
+  const confirm = useConfirmationDialog()
+  useBotSettingsLeaveGuard(
+    dirty
+      ? () =>
+          confirm({
+            title: t('settings.bots.env.leaveTitle', 'Discard unsaved variables?'),
+            description: t(
+              'settings.bots.env.leaveDescription',
+              'Your changes to these variables aren’t saved. Leaving discards them.'
+            ),
+            confirmLabel: t('settings.bots.env.discard', 'Discard'),
+            confirmVariant: 'destructive'
+          })
+      : null
+  )
 
   const save = (): void => {
     setSaving(true)
@@ -118,7 +138,10 @@ export function BotEnvSection({ bot }: { bot: Bot }): React.JSX.Element {
           <p className="text-xs text-muted-foreground">{loadError}</p>
         ) : saved === null ? null : (
           <>
-            <BotToolSecretRows kind="variable" rows={drafts} onChange={setDrafts} locked dense />
+            {/* Locked while saving, so the reset to the saved set can't drop a later edit. */}
+            <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0">
+              <BotToolSecretRows kind="variable" rows={drafts} onChange={setDrafts} locked dense />
+            </fieldset>
             {problem && dirty ? <p className="text-xs text-destructive">{problem}</p> : null}
             <div className="flex justify-end gap-2">
               <Button
