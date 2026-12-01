@@ -434,7 +434,8 @@
       "copyFailed": "コピーに失敗しました",
       "copyMessage": "メッセージをコピーする",
       "selectText": "テキストを選択",
-      "rewind": "ここに巻き戻す"
+      "rewind": "ここに巻き戻す",
+      "title": "メッセージ"
     },
     "nativeChatImageViewer": {
       "closeImage": "画像を閉じる",
@@ -1281,6 +1282,7 @@
       }
     },
     "messageTime": {
+      "today": "今日 {{time}}",
       "yesterday": "昨日 {{time}}"
     },
     "pairedServerAsk": {
@@ -1406,6 +1408,11 @@
     },
     "authFailedBannerActions": {
       "repair": "再ペアリング"
+    },
+    "desktopLinkPairing": {
+      "message": "このスマートフォンは別の Orca アプリ用のリンクでペアリングされているため、チャットが非表示になっています。コンピュータの「設定」→「モバイル」にあるコードで再ペアリングするか、サーバーで orca pair --mobile を実行してください。",
+      "repair": "再ペアリング",
+      "title": "このスマートフォンではチャットが非表示です"
     },
     "codexResetCredit": {
       "alreadyAppliedTitle": "リセット適用済み",
@@ -1537,7 +1544,6 @@
       "editFileNote": "ファイルのメモを編集",
       "stale": "古いメモ",
       "untracked": "未追跡",
-      "notStaged": "未ステージ",
       "viewed": "閲覧済み",
       "renamedFrom": "{{oldPath}} から名前を変更",
       "threadsWhenInSync_one": "このブランチが PR と一致すると、GitHub のコメントがここに表示されます。",
@@ -1566,7 +1572,8 @@
       "deletedLine": "削除された行",
       "deletedLineNumber": "削除された行（{{number}} 行目）",
       "editNoteOnLine": "{{number}} 行目のメモを編集",
-      "selectLine": "{{number}} 行目を選択"
+      "selectLine": "{{number}} 行目を選択",
+      "fileLine": "{{number}} 行目、{{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "ドラッグして並べ替え",
@@ -1593,9 +1600,7 @@
       "dismissNotice": "通知を閉じる"
     },
     "htmlPreview": {
-      "preview": "プレビュー",
       "previewRenderedHtml": "レンダリングした HTML をプレビュー",
-      "source": "ソース",
       "title": "HTMLプレビュー",
       "viewHtmlSource": "HTML ソースを表示"
     },
@@ -1876,7 +1881,6 @@
       "title": "ファイル",
       "search": "ファイルに移動",
       "noMatches": "一致するファイルがありません",
-      "current": "現在",
       "viewedFile": "{{path}}、閲覧済み"
     },
     "native-chat": {
@@ -2342,8 +2346,6 @@
       "unconfirmed": "アップロードを確認できませんでした。フォルダを確認してください。"
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "読み込み済みの Markdown ソースをコピー",
-      "copySource": "Markdown ソースをコピー",
       "previewMode": "プレビュー",
       "sourceMode": "ソース",
       "viewPreview": "レンダリング済みの Markdown プレビューを表示",
@@ -2404,11 +2406,13 @@
       "notUtf8": "このファイルは UTF-8 テキストではないため、ここでは保存できません",
       "cannotOverwrite": "ディスク上のファイルは、ここでは編集できなくなりました",
       "tooLargeToSave": "大きすぎるため、スマートフォンからは保存できません",
-      "title": "プレビュー"
+      "title": "プレビュー",
+      "fileActions": "その他のファイル操作"
     },
     "filePreviewSourceText": {
-      "previewLabel": "ファイルのプレビュー",
-      "truncatedNote": "プレビューは一部省略されています。ファイルサイズ: {{size}}。"
+      "truncatedNote": "プレビューは一部省略されています。ファイルサイズ: {{size}}。",
+      "lineNotLoaded": "{{line}} 行目は読み込まれた範囲にありません。末尾を表示しています。",
+      "linePastEnd": "{{line}} 行目はファイルの末尾より後です。末尾を表示しています。"
     },
     "markdownPreviewImage": {
       "expandFallback": "画像を拡大",
@@ -2429,6 +2433,10 @@
       "discard": "破棄",
       "restore": "復元",
       "unsavedFrom": "{{time}} の未保存の編集"
+    },
+    "filePreviewActions": {
+      "openInSession": "セッションで開く",
+      "saveFirst": "先に変更を保存してください"
     }
   },
   "home": {
@@ -2728,12 +2736,15 @@
     "workspaceOptionsSheet": {
       "backToOptions": "ワークスペースのオプションに戻る",
       "cardDisplay": "カード表示",
+      "showSleeping": "スリープ中",
+      "showDefaultBranch": "デフォルトのブランチ",
+      "showAutomationWorkspaces": "自動化",
+      "showCliWorkspaces": "CLI",
+      "showOtherDevicesWorkspaces": "他のデバイス",
+      "showNoBranch": "ブランチなし",
       "cardLayout": "カードのレイアウト",
       "exceptDefaultBranch": "デフォルトのブランチを除く",
-      "filters": "フィルター",
       "groupBy": "グループ化",
-      "hideDefaultBranch": "デフォルトのブランチを非表示にする",
-      "hideSleeping": "スリープ中を非表示",
       "localLinux": "ローカル Linux",
       "localMac": "ローカル Mac",
       "localWindows": "ローカル Windows",
@@ -2745,10 +2756,6 @@
       "done": "完了",
       "reset": "リセット",
       "computers": "コンピュータ",
-      "hideAutomationWorkspaces": "自動化のワークスペースを非表示",
-      "hideCliWorkspaces": "CLI のワークスペースを非表示",
-      "hideOtherDevicesWorkspaces": "他のデバイスのワークスペースを非表示",
-      "hideNoBranch": "ブランチのないワークスペースを非表示",
       "saving": "保存中…",
       "stillSaving": "まだ保存中…",
       "thisComputer": "このコンピュータ",
@@ -3003,7 +3010,8 @@
       "willMergeWhenReady": "準備ができたらマージされます",
       "mergeWhenReady": "準備ができたらマージ",
       "viewedOf": "{{total}} 件中 {{viewed}} 件を閲覧済み",
-      "commentsOnFiles": "{{files}} 件のファイルに {{comments}} 件のコメント",
+      "fileComments_one": "コメント {{count}} 件",
+      "fileComments_other": "コメント {{count}} 件",
       "filesChanged_one": "変更されたファイル {{count}} 件",
       "filesChanged_other": "変更されたファイル {{count}} 件",
       "editDescription": "説明を編集",
@@ -3067,13 +3075,19 @@
       "namesAndMore": "{{names}} ほか {{count}} 件",
       "running": "実行中 {{count}} 件",
       "filterComments": "コメントをフィルター",
+      "unresolved": "未解決",
+      "all": "すべて",
+      "resolved": "解決済み",
+      "commentsSubtitleUnresolved": "#{{number}} · 未解決 {{count}} 件",
+      "commentsSubtitleAll": "#{{number}} · 全 {{count}} 件",
+      "comment": "コメント",
+      "previewSuggestion": "変更の提案",
+      "previewNoText": "コードまたは画像のみ",
+      "showAll": "すべて表示",
       "commentOnPr": "#{{number}} にコメント…",
-      "unresolvedCount": "未解決 {{count}}",
       "allCount": "全て {{count}}",
       "noUnresolved": "未解決のスレッドはありません。",
-      "resolvedCount": "解決済み {{count}}",
       "hideBots": "ボットを非表示",
-      "bot": "ボット",
       "commentActions": "このコメントのその他の操作",
       "replyAndMore": "{{body}}（ほか {{count}} 件）",
       "severityCritical": "重大",
@@ -3327,9 +3341,6 @@
       "branch": "ブランチ",
       "staged": "ステージ済み",
       "unstaged": "未ステージ",
-      "positionUncommitted": "未コミット {{count}} 件中 {{position}} 件目",
-      "positionInCommit": "このコミットの {{count}} 件中 {{position}} 件目",
-      "positionViewed": "{{count}} 件中 {{position}} 件目 · {{viewedCount}} 件閲覧済み",
       "commitFiles_one": "{{count}} 件のファイル",
       "commitFiles_other": "{{count}} 件のファイル",
       "uncommittedFiles_one": "未コミット {{count}} 件",
@@ -3533,9 +3544,6 @@
       "photos": "写真",
       "skills": "スキル",
       "workspaceFile": "ワークスペースファイル"
-    },
-    "nativeChatCardHeaderAction": {
-      "collapse": "折りたたむ"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "ターミナルで続行"
@@ -5602,6 +5610,7 @@
     "hostWorkspaceListStates": {
       "checkHost": "コンピュータがスリープしておらず、Orca が起動していることを確認してください。",
       "empty": "ワークスペースがありません",
+      "tapPlusToStart": "+ をタップして作成",
       "loadFailed": "このホストからワークスペースを読み込めませんでした。",
       "pairingRefused": "ペアリングが拒否されました",
       "pairAgain": "コンピュータの Orca からもう一度ペアリングしてください。",
@@ -5695,8 +5704,6 @@
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "元のAgentペインは開けなくなりました。保存済みの出力はここに残ります。",
       "allRuns": "すべての実行",
       "scheduledFor": "実行予定日時",
-      "capturedTruncated": "取得日時：{{date}} · ホストにより出力が切り詰められました",
-      "capturedDate": "取得日時：{{date}}",
       "openAgent": "Agentを開く",
       "retryHistory": "履歴を再読み込み",
       "fullOutputUnavailable": "完全な出力を読み込めませんでした。",
@@ -6154,6 +6161,7 @@
     },
     "sections": {
       "needsYou": "確認が必要",
+      "failed": "失敗",
       "working": "作業中",
       "done": "完了",
       "offline": "オフライン",
@@ -6194,14 +6202,21 @@
       "pairAction": "コンピュータをペアリング",
       "openFailed": "このリンクを開けませんでした",
       "ambiguous": "この bot は{{names}}にあります。使用するコンピュータのOrcaでチャットを開いてください。",
+      "ambiguousUnnamed": "この bot は複数のコンピュータにあります。使用するコンピュータのOrcaでチャットを開いてください。",
       "computer": "お使いのコンピュータ",
       "updateNeeded": "このリンクを開くには、{{names}}のOrcaを更新してください。",
+      "updateNeededUnnamed": "このリンクを開くには、お使いのコンピュータのOrcaを更新してください。",
       "unreachable": "{{names}}に接続できませんでした。いずれかでOrcaが起動していることを確認し、もう一度お試しください。",
+      "unreachableUnnamed": "お使いのコンピュータに接続できませんでした。そのコンピュータでOrcaが起動していることを確認し、もう一度お試しください。",
+      "unreachableUnnamedMany": "お使いのコンピュータに接続できませんでした。いずれかでOrcaが起動していることを確認し、もう一度お試しください。",
       "missing": "ペアリング済みのコンピュータにこの bot がありません。",
       "offline": "{{name}}はオフラインです。オンラインに戻ったらリンクを開き直してください。",
+      "offlineUnnamed": "お使いのコンピュータはオフラインです。オンラインに戻ったらリンクを開き直してください。",
       "chatOpenFailed": "{{name}}でこのチャットを開けませんでした。リンクをもう一度お試しください。",
+      "chatOpenFailedUnnamed": "お使いのコンピュータでこのチャットを開けませんでした。リンクをもう一度お試しください。",
       "unreachableSingle": "{{name}}に接続できませんでした。そのコンピュータでOrcaが起動していることを確認し、もう一度お試しください。",
-      "workspaceDeleted": "このチャットのワークスペースは{{name}}で削除されました。",
+      "workspaceUnavailable": "このチャットのワークスペースは{{name}}で利用できなくなりました。",
+      "workspaceUnavailableUnnamed": "このチャットのワークスペースはお使いのコンピュータで利用できなくなりました。",
       "needsNewerOrca": "このリンクを開くには新しいバージョンが必要です。"
     },
     "activity": {
@@ -6295,17 +6310,15 @@
       "looked": "{{time}} に見回り済み",
       "yesterdayAt": "昨日 {{time}}",
       "looking": "見回り中…",
-      "start": "開始",
       "dismiss": "閉じる",
       "dismissTitle": "{{title}} を閉じる",
-      "showMore_other": "さらに {{count}} 件を表示",
+      "openSource": "{{source}} を開く",
       "empty": "前回の見回りでの提案はありません。",
       "notYet": "{{name}} はまだ見回りをしていません。設定で「今すぐ見回り」を実行できます。実行しなくても、1 日に数回自動で見回ります。",
       "startFailed": "その提案はもう一覧にありません。",
       "lookNowRunning": "すでに見回り中です。",
       "lookNowPaused": "見回りを実行するには、ボットをオンにしてください。",
       "lookNowFailed": "見回りを開始できませんでした。もう一度お試しください。",
-      "showMore": "さらに {{count}} 件を表示",
       "newInUpNext": "新規提案 {{count}} 件"
     },
     "lookAround": {
@@ -6690,7 +6703,6 @@
         "replaced": "Agent が新たな質問をしました。確認してから返信してください。",
         "replacedByNewer": "新しい質問に置き換えられました",
         "skipped": "スキップ済み",
-        "notNow": "後で",
         "heldImagesLimit": "回答は1件のコメントとして送信され、写真は{{max}}枚までです。いくつか削除して、もう一度お試しください。",
         "heldSkillsLimit": "回答は1件のコメントとして送信され、スキルは{{max}}個までです。いくつか削除して、もう一度お試しください。",
         "heldTextLimit": "回答は1件のコメントとして送信され、{{max}}文字までです。回答を短くして、もう一度お試しください。"
@@ -6734,7 +6746,6 @@
       "whereItRuns": "{{need}} · 実行元のコンピュータで開いてください",
       "actionFor": "{{action}}：{{title}}",
       "open": "開く",
-      "chat": "{{name}} とのチャット",
       "access": "{{person}} がアクセスをリクエストしました",
       "fixConnector": "{{name}} を開く",
       "pairedAsk": "{{from}} が {{name}} にメッセージを送ろうとしています",
@@ -7333,7 +7344,6 @@
       "kindAutomation": "オートメーションの実行",
       "kindSide": "サイドチャット",
       "replyingState": "返信中",
-      "showEightMoreWorkers": "さらに 8 件のワーカーを表示",
       "showMoreWorkers_other": "さらに {{count}} 件のワーカーを表示",
       "moreMatches_other": "ほかに {{count}} 件が一致しています。名前をもう少し長く入力すると絞り込めます。",
       "readFailedTitle": "チャットを読み込めませんでした",
@@ -7747,7 +7757,7 @@
     "new": {
       "failed": "ボットを作成できませんでした",
       "title": "新規ボット",
-      "runsOnHost": "{{host}} で実行されます。",
+      "runsOnHost": "{{host}} で実行されます",
       "shuffle": "別の画像",
       "namePlaceholder": "ボットの名前を入力",
       "purposeLabel": "人物像",
@@ -7905,6 +7915,7 @@
     },
     "composio": {
       "viaComposio": "Composio 経由",
+      "viaComposioLine": "Composio 経由",
       "group": "Composio のその他のアプリ",
       "showMore": "さらに表示",
       "loading": "Composio のアプリを読み込み中…",
@@ -7967,6 +7978,7 @@
     "homeFile": {
       "offline": "{{host}} がオンラインに戻ると {{file}} が開きます。",
       "retry": "再試行",
+      "readFailed": "{{name}} を読み込めませんでした",
       "reading": "{{file}} を読み込み中…"
     },
     "soul": {

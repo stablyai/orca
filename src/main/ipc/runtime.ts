@@ -21,6 +21,8 @@ import {
 import { DesktopRuntimeSenderLifecycle } from './runtime-client/desktop-runtime-sender-lifecycle'
 import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/mobile-project-sections-snapshot'
 import { ensureBundledMobileWebBundleCheckedAsync } from '../runtime/rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
+import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
+import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
 
 function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -100,7 +102,11 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
 
   ipcMain.handle('runtime:getStatus', async (): Promise<RuntimeStatus> => {
     // Match status.get's capped name wait; later reads pick up a lookup that is still running.
-    await Promise.all([runtime.machineNameReady(), ensureBundledMobileWebBundleCheckedAsync()])
+    await Promise.all([
+      runtime.machineNameReady(),
+      warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS),
+      ensureBundledMobileWebBundleCheckedAsync()
+    ])
     return runtime.getStatus()
   })
 

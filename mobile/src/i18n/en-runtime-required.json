@@ -416,6 +416,8 @@
         "workingCount_one": "{{count}} working",
         "workingCount_other": "{{count}} working"
       },
+      "memberAgents_one": "{{count}} agent",
+      "memberAgents_other": "{{count}} agents",
       "memberCount_one": "{{count}} bot",
       "memberCount_other": "{{count}} bots",
       "membersHere_one": "{{names}} is here.",
@@ -881,10 +883,6 @@
         "watches": "Your Orca workspaces and their pull requests"
       }
     },
-    "upNext": {
-      "showMore_one": "Show {{count}} more",
-      "showMore_other": "Show {{count}} more"
-    },
     "webhooks": {
       "hookCount_one": "{{count}} hook",
       "hookCount_other": "{{count}} hooks",
@@ -1145,13 +1143,13 @@
   "home": {
     "bots": {
       "waits": {
-        "access_one": "access request",
+        "access_one": "{{count}} access request",
         "access_other": "{{count}} access requests",
-        "items_one": "item",
+        "items_one": "{{count}} item",
         "items_other": "{{count}} items",
-        "questions_one": "question",
+        "questions_one": "{{count}} question",
         "questions_other": "{{count}} questions",
-        "workers_one": "worker",
+        "workers_one": "{{count}} worker",
         "workers_other": "{{count}} workers"
       }
     }
@@ -1250,6 +1248,8 @@
       "threadSubtitle_other": "{{author}} · {{count}} messages"
     },
     "tab": {
+      "fileComments_one": "{{count}} comment",
+      "fileComments_other": "{{count}} comments",
       "filesChanged_one": "{{count}} file changed",
       "filesChanged_other": "{{count}} files changed"
     }

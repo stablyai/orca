@@ -187,10 +187,13 @@ impl WakeupPipe {
             }
         }
         // SAFETY: fds[0] and fds[1] are valid owned descriptors from pipe(2).
-        Some(Self {
-            read_fd: unsafe { std::os::fd::OwnedFd::from_raw_fd(fds[0]) },
-            write_fd: unsafe { std::os::fd::OwnedFd::from_raw_fd(fds[1]) },
-        })
+        let (read_fd, write_fd) = unsafe {
+            (
+                std::os::fd::OwnedFd::from_raw_fd(fds[0]),
+                std::os::fd::OwnedFd::from_raw_fd(fds[1]),
+            )
+        };
+        Some(Self { read_fd, write_fd })
     }
 
     fn wake(&self) {
@@ -256,6 +259,8 @@ pub struct PtySession {
     pub session_id: String,
     pub incarnation_id: String,
     pub pid: Option<u32>,
+    #[cfg(unix)]
+    pid_start_identity: Option<u64>,
     pub created_at: u64,
     pub launch_agent: Option<String>,
     pub pane_key: Option<String>,
@@ -406,11 +411,15 @@ impl PtySession {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
+        #[cfg(unix)]
+        let pid_start_identity = pid.and_then(process_inspect::process_start_identity);
         let incarnation_id = Uuid::new_v4().to_string();
         let session = Arc::new(Self {
             session_id: req.session_id.clone(),
             incarnation_id: incarnation_id.clone(),
             pid,
+            #[cfg(unix)]
+            pid_start_identity,
             created_at: now_ms,
             launch_agent: req.launch_agent.clone(),
             pane_key,
@@ -467,6 +476,11 @@ impl PtySession {
                 });
             code_slot
         };
+
+        #[cfg(windows)]
+        let win_ready = Arc::new((Mutex::new(false), Condvar::new()));
+        #[cfg(windows)]
+        let win_ready_reader = win_ready.clone();
 
         let session_ref = session.clone();
         let session_id = req.session_id.clone();
@@ -553,6 +567,16 @@ impl PtySession {
                                 query_carry.clear();
                                 query_carry.shrink_to_fit();
                             }
+                            #[cfg(windows)]
+                            {
+                                let (lock, cv) = &*win_ready_reader;
+                                if let Ok(mut ready) = lock.lock() {
+                                    if !*ready {
+                                        *ready = true;
+                                        cv.notify_all();
+                                    }
+                                }
+                            }
                             let text = decode_utf8_stream(&mut utf8_carry, chunk);
                             let utf16_len = text.encode_utf16().count();
                             let seq = if let Ok(mut out) = session_ref.output.lock() {
@@ -602,6 +626,16 @@ impl PtySession {
                     .map(|status| status.exit_code() as i32)
                     .unwrap_or(0);
                 #[cfg(windows)]
+                {
+                    let (lock, cv) = &*win_ready_reader;
+                    if let Ok(mut ready) = lock.lock() {
+                        if !*ready {
+                            *ready = true;
+                            cv.notify_all();
+                        }
+                    }
+                }
+                #[cfg(windows)]
                 let exit_code = win_exit_code
                     .lock()
                     .ok()
@@ -622,6 +656,29 @@ impl PtySession {
         if let Err(err) = spawn_res {
             session.kill();
             return Err(format!("spawn PTY reader thread failed: {err}"));
+        }
+
+        // Wait briefly for ConPTY's first output / startup DA1 announcement so the input reader
+        // is initialized before createOrAttach returns and the first typed keystroke is never lost.
+        #[cfg(windows)]
+        {
+            let (lock, cv) = &*win_ready;
+            let deadline = Instant::now() + Duration::from_secs(4);
+            if let Ok(mut ready) = lock.lock() {
+                while !*ready {
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    if remaining.is_zero() {
+                        break;
+                    }
+                    let (guard, timeout) = cv
+                        .wait_timeout(ready, remaining)
+                        .unwrap_or_else(|e| e.into_inner());
+                    ready = guard;
+                    if timeout.timed_out() {
+                        break;
+                    }
+                }
+            }
         }
 
         Ok(session)
@@ -657,7 +714,13 @@ impl PtySession {
         let mut reader = std::fs::File::from(reader_fd);
         let writer: Box<dyn Write + Send> = Box::new(std::fs::File::from(writer_fd));
         let master = PtyMasterHandle::Adopted(fd);
-        let killer: Box<dyn ChildKiller + Send + Sync> = Box::new(AdoptedChildKiller(meta.pid));
+        let pid_start_identity = meta
+            .pid_start_identity
+            .or_else(|| meta.pid.and_then(process_inspect::process_start_identity));
+        let killer: Box<dyn ChildKiller + Send + Sync> = Box::new(AdoptedChildKiller {
+            pid: meta.pid,
+            start_identity: pid_start_identity,
+        });
 
         let mut emulator = HeadlessEmulator::new(cols, rows, meta.cwd.clone());
         if !meta.scrollback_ansi.is_empty() {
@@ -666,13 +729,18 @@ impl PtySession {
         if !meta.snapshot_ansi.is_empty() {
             emulator.feed(meta.snapshot_ansi.as_bytes());
         }
+        if !meta.rehydrate_sequences.is_empty() {
+            emulator.feed(meta.rehydrate_sequences.as_bytes());
+        }
 
+        let initial_utf8_carry = meta.utf8_carry;
         let session_id = meta.session_id.clone();
         let incarnation_id = meta.incarnation_id.clone();
         let session = Arc::new(Self {
             session_id: session_id.clone(),
             incarnation_id: incarnation_id.clone(),
             pid: meta.pid,
+            pid_start_identity,
             created_at: meta.created_at,
             launch_agent: meta.launch_agent,
             pane_key: meta.pane_key,
@@ -711,7 +779,7 @@ impl PtySession {
             .name(format!("orca-pty-{session_id}"))
             .spawn(move || {
                 let mut buf = [0u8; 16 * 1024];
-                let mut utf8_carry: Vec<u8> = Vec::new();
+                let mut utf8_carry: Vec<u8> = initial_utf8_carry;
                 loop {
                     if session_ref.handed_over.load(Ordering::Acquire) {
                         break;
@@ -869,6 +937,7 @@ impl PtySession {
             session_id: self.session_id.clone(),
             incarnation_id: self.incarnation_id.clone(),
             pid: self.pid,
+            pid_start_identity: self.pid_start_identity,
             cols: snap.cols,
             rows: snap.rows,
             created_at: self.created_at,
@@ -878,7 +947,10 @@ impl PtySession {
             launch_note: self.launch_note(),
             snapshot_ansi: snap.snapshot_ansi,
             scrollback_ansi: snap.scrollback_ansi,
+            rehydrate_sequences: snap.rehydrate_sequences,
+            utf8_carry: Vec::new(),
             output_sequence: snap.output_sequence.unwrap_or(0),
+            agent_owners: Vec::new(),
         };
         Some((fd, meta))
     }
@@ -1024,11 +1096,16 @@ impl PtySession {
         #[cfg(unix)]
         if was_alive {
             if let Some(pid) = self.pid.filter(|&p| p > 0 && p <= i32::MAX as u32) {
-                // Signal the entire PTY process group so grandchildren don't hold the slave FD open.
-                // SAFETY: -pid targets the session's process group while the child is still live.
-                unsafe {
-                    libc::kill(-(pid as libc::pid_t), libc::SIGHUP);
-                    libc::kill(-(pid as libc::pid_t), libc::SIGTERM);
+                let identity_matches = self
+                    .pid_start_identity
+                    .is_some_and(|exp| process_inspect::process_start_identity(pid) == Some(exp));
+                if identity_matches {
+                    // Signal the entire PTY process group so grandchildren don't hold the slave FD open.
+                    // SAFETY: pid and start_identity were verified to match this session's root process.
+                    unsafe {
+                        libc::kill(-(pid as libc::pid_t), libc::SIGHUP);
+                        libc::kill(-(pid as libc::pid_t), libc::SIGTERM);
+                    }
                 }
             }
         }
@@ -1286,7 +1363,7 @@ impl PtySession {
         }
     }
 
-    pub fn session_info(&self) -> SessionInfo {
+    pub fn session_info(&self, agent_session_owners: Vec<Value>) -> SessionInfo {
         let (cols, rows) = self.size();
         let alive = self.is_alive();
         SessionInfo {
@@ -1303,6 +1380,7 @@ impl PtySession {
             cols,
             rows,
             created_at: self.created_at,
+            agent_session_owners,
         }
     }
 
@@ -1431,26 +1509,50 @@ fn decode_utf8_stream(carry: &mut Vec<u8>, chunk: &[u8]) -> String {
     out
 }
 
+fn parse_wsl_unc_path(path: &str) -> Option<(String, String)> {
+    let lower = path.to_ascii_lowercase();
+    let rest = if lower.starts_with(r"\\wsl.localhost\") {
+        &path[r"\\wsl.localhost\".len()..]
+    } else if lower.starts_with(r"\\wsl$\") {
+        &path[r"\\wsl$\".len()..]
+    } else {
+        return None;
+    };
+    let mut parts = rest.splitn(2, ['\\', '/']);
+    let distro = parts.next().unwrap_or("").trim();
+    if distro.is_empty() {
+        return None;
+    }
+    let tail = parts.next().unwrap_or("").replace('\\', "/");
+    let linux_path = if tail.is_empty() {
+        "/".to_string()
+    } else if tail.starts_with('/') {
+        tail
+    } else {
+        format!("/{tail}")
+    };
+    Some((distro.to_string(), linux_path))
+}
+
+fn is_wsl_shell_name(shell: Option<&str>) -> bool {
+    let Some(s) = shell.map(str::trim).filter(|s| !s.is_empty()) else {
+        return false;
+    };
+    let base = s.rsplit(['\\', '/']).next().unwrap_or(s).to_ascii_lowercase();
+    matches!(base.as_str(), "wsl" | "wsl.exe")
+}
+
 fn resolve_wsl_distro(req: &CreateOrAttachPayload) -> Option<String> {
-    if let Some(ref explicit) = req.terminal_windows_wsl_distro {
-        let trimmed = explicit.trim();
-        if !trimmed.is_empty() {
-            return Some(trimmed.to_string());
+    if let Some(ref cwd) = req.cwd {
+        if let Some((distro, _)) = parse_wsl_unc_path(cwd) {
+            return Some(distro);
         }
     }
-    if let Some(ref cwd) = req.cwd {
-        let lower = cwd.to_ascii_lowercase();
-        let rest = if lower.starts_with(r"\\wsl.localhost\") {
-            &cwd[r"\\wsl.localhost\".len()..]
-        } else if lower.starts_with(r"\\wsl$\") {
-            &cwd[r"\\wsl$\".len()..]
-        } else {
-            ""
-        };
-        if !rest.is_empty() {
-            let distro = rest.split(['\\', '/']).next().unwrap_or("").trim();
-            if !distro.is_empty() {
-                return Some(distro.to_string());
+    if is_wsl_shell_name(req.shell_override.as_deref()) {
+        if let Some(ref explicit) = req.terminal_windows_wsl_distro {
+            let trimmed = explicit.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
             }
         }
     }
@@ -1463,12 +1565,20 @@ fn resolve_windows_shell_command_args(
     command: Option<&str>,
     extra_args: Option<&[String]>,
     wsl_distro: Option<&str>,
+    cwd: Option<&str>,
     ps_impl: Option<&str>,
 ) -> (String, Vec<String>) {
     if let Some(distro) = wsl_distro {
         let mut args = vec!["-d".to_string(), distro.to_string()];
+        if let Some(dir) = cwd.filter(|c| !c.is_empty()) {
+            let target_dir = parse_wsl_unc_path(dir)
+                .map(|(_, linux_path)| linux_path)
+                .unwrap_or_else(|| dir.to_string());
+            args.push("--cd".to_string());
+            args.push(target_dir);
+        }
         if let Some(cmd) = command.filter(|c| !c.is_empty()) {
-            args.push("--".to_string());
+            args.push("--exec".to_string());
             args.push("sh".to_string());
             args.push("-lc".to_string());
             args.push(cmd.to_string());
@@ -1518,7 +1628,18 @@ fn resolve_windows_shell_command_args(
         return (chosen, args);
     }
 
-    (chosen, extra_args.map(<[String]>::to_vec).unwrap_or_default())
+    let args = match extra_args {
+        Some(extra) if !extra.is_empty() => extra.to_vec(),
+        _ if matches!(
+            final_base.as_str(),
+            "powershell.exe" | "powershell" | "pwsh.exe" | "pwsh"
+        ) =>
+        {
+            vec!["-NoLogo".into()]
+        }
+        _ => Vec::new(),
+    };
+    (chosen, args)
 }
 
 fn resolve_shell(req: &CreateOrAttachPayload, wsl_distro: Option<&str>) -> (String, Vec<String>) {
@@ -1539,14 +1660,15 @@ fn resolve_shell(req: &CreateOrAttachPayload, wsl_distro: Option<&str>) -> (Stri
                         _ => None,
                     })
             })
-            .or_else(|| std::env::var("COMSPEC").ok())
+            .or_else(|| std::env::var("ORCA_TERMINAL_WINDOWS_SHELL").ok())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "cmd.exe".to_string());
+            .unwrap_or_else(|| "powershell.exe".to_string());
         resolve_windows_shell_command_args(
             &default_shell,
             req.command.as_deref(),
             req.terminal_shell_args.as_deref(),
             wsl_distro,
+            req.cwd.as_deref(),
             req.terminal_windows_power_shell_implementation.as_deref(),
         )
     }
@@ -1684,6 +1806,7 @@ mod tests {
             Some("echo hi"),
             None,
             None,
+            None,
             Some("pwsh"),
         );
         assert_eq!(sh, "pwsh.exe");
@@ -1695,12 +1818,19 @@ mod tests {
             None,
             None,
             None,
+            None,
         );
         assert_eq!(sh, r"C:\Program Files\Git\bin\bash.exe");
         assert_eq!(args, vec!["-c", "echo hi"]);
 
-        let (sh, args) =
-            resolve_windows_shell_command_args("cmd.exe", Some("echo hi"), None, None, None);
+        let (sh, args) = resolve_windows_shell_command_args(
+            "cmd.exe",
+            Some("echo hi"),
+            None,
+            None,
+            None,
+            None,
+        );
         assert_eq!(sh, "cmd.exe");
         assert_eq!(args, vec!["/d", "/c", "echo hi"]);
 
@@ -1709,9 +1839,25 @@ mod tests {
             Some("echo hi"),
             None,
             Some("Ubuntu"),
+            Some(r"\\wsl.localhost\Ubuntu\home\user\repo"),
             None,
         );
         assert_eq!(sh, "wsl.exe");
-        assert_eq!(args, vec!["-d", "Ubuntu", "--", "sh", "-lc", "echo hi"]);
+        assert_eq!(
+            args,
+            vec!["-d", "Ubuntu", "--cd", "/home/user/repo", "--exec", "sh", "-lc", "echo hi"]
+        );
+
+        // UNC path extraction (WSL experimental mode) + non-hijacking of native PowerShell.
+        assert_eq!(
+            super::parse_wsl_unc_path(r"\\wsl.localhost\Ubuntu\home\dev\repo"),
+            Some(("Ubuntu".into(), "/home/dev/repo".into()))
+        );
+        assert_eq!(
+            super::parse_wsl_unc_path(r"\\wsl$\Debian\srv\app"),
+            Some(("Debian".into(), "/srv/app".into()))
+        );
+        assert!(super::is_wsl_shell_name(Some("wsl.exe")));
+        assert!(!super::is_wsl_shell_name(Some("powershell.exe")));
     }
 }

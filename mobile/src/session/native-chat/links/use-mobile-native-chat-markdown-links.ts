@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import * as z from 'zod'
-import { relativePathInsideRoot } from '../../../../../src/shared/file-access/cross-platform-path'
+import {
+  normalizeRuntimePathForComparison,
+  relativePathInsideRoot
+} from '../../../../../src/shared/file-access/cross-platform-path'
+import { isWslUncPath } from '../../../../../src/shared/file-access/wsl-paths'
 import {
   githubReferenceRepo,
   type GitHubRepoReference
@@ -8,7 +12,8 @@ import {
 import { githubRepoIdentityKey } from '../../../../../src/shared/github/repositories/repository-identity-key'
 import {
   createNativeChatFileLinkChecker,
-  type NativeChatFileLinkExistence
+  type NativeChatFileLinkExistence,
+  type NativeChatFileLinkLookup
 } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-existence'
 import {
   createPathExistenceBatch,
@@ -29,6 +34,18 @@ import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-re
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import { fetchGithubRepoSlug } from '../../../source-control/review/github-operations/github-pr-rpc'
 import { nativeChatRepoListRead } from '../../agent-launch/mobile-runtime-repo-operations'
+import { worktreeCatalogRead } from '../../../worktree/catalog/worktree-catalog-operations'
+
+const WORKSPACE_ROOT_CATALOG_LIMIT = 10_000
+
+const workspaceRootFieldsSchema = z.looseObject({
+  path: z.string(),
+  hostId: z.string().nullish()
+})
+
+type MobileChatPathTarget =
+  | { kind: 'workspaceFile'; relativePath: string }
+  | { kind: 'workspaceRoot'; comparisonKey: string }
 
 const chatPathsExistRead = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -46,10 +63,50 @@ export function createMobileNativeChatFileLinkExistence(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
   worktreePath: string,
-  pathBase: string | null = null
+  pathBase: string | null = null,
+  worktreeHostId: string | null = null
 ): NativeChatFileLinkExistence {
   // Why: a host from before this check refuses it; its paths link as the old detector linked them.
   let hostChecks = true
+  const expectedHostId = worktreeHostId ?? 'local'
+  const hostForbidsTilde = expectedHostId.startsWith('ssh:') || isWslUncPath(worktreePath)
+  let knownWorkspaceRootsPromise: Promise<ReadonlySet<string>> | null = null
+  const loadKnownWorkspaceRoots = (): Promise<ReadonlySet<string>> => {
+    if (knownWorkspaceRootsPromise) {
+      return knownWorkspaceRootsPromise
+    }
+    const pending = (async (): Promise<ReadonlySet<string>> => {
+      const reply = await worktreeCatalogRead.request(client, {
+        limit: WORKSPACE_ROOT_CATALOG_LIMIT
+      })
+      if (!reply.ok && isMobileMethodUnavailableError(reply.error.code, reply.error.message)) {
+        return new Set<string>()
+      }
+      const catalog = worktreeCatalogRead.interpret(reply)
+      if (!catalog.accepted) {
+        throw new Error('worktree catalog unavailable')
+      }
+      const roots = new Set<string>()
+      for (const row of catalog.value.worktrees ?? []) {
+        const parsed = workspaceRootFieldsSchema.safeParse(row)
+        if (!parsed.success || !parsed.data.path.trim()) {
+          continue
+        }
+        if ((parsed.data.hostId ?? 'local') !== expectedHostId) {
+          continue
+        }
+        roots.add(normalizeRuntimePathForComparison(parsed.data.path))
+      }
+      return roots
+    })().catch((error) => {
+      if (knownWorkspaceRootsPromise === pending) {
+        knownWorkspaceRootsPromise = null
+      }
+      throw error
+    })
+    knownWorkspaceRootsPromise = pending
+    return pending
+  }
   const pathsExist = createPathExistenceBatch<string>({
     groupKey: (worktree) => worktree,
     run: async (worktree, relativePaths) => {
@@ -62,8 +119,11 @@ export function createMobileNativeChatFileLinkExistence(
     }
   })
   const worktree = `id:${worktreeId}`
-  return createNativeChatFileLinkChecker<string>({
+  const checker = createNativeChatFileLinkChecker<MobileChatPathTarget>({
     lookup: (link) => {
+      if (hostForbidsTilde && /^~[\\/]/.test(link.pathText)) {
+        return { kind: 'plain' }
+      }
       const resolved = resolveTerminalFileLink(link, pathBase ?? worktreePath, null)
       const relativePath = resolved
         ? relativePathInsideRoot(worktreePath, resolved.absolutePath)
@@ -71,17 +131,39 @@ export function createMobileNativeChatFileLinkExistence(
       if (relativePath === '') {
         return { kind: 'linked' }
       }
+      const workspaceRootCandidate = (): NativeChatFileLinkLookup<MobileChatPathTarget> => {
+        if (!resolved || link.line !== null || link.column !== null) {
+          return { kind: 'plain' }
+        }
+        const comparisonKey = normalizeRuntimePathForComparison(resolved.absolutePath)
+        return {
+          kind: 'ask',
+          key: `workspaceRoot:${comparisonKey}`,
+          target: { kind: 'workspaceRoot', comparisonKey }
+        }
+      }
       if (/[\\/]$/.test(link.pathText)) {
-        return { kind: 'plain' }
+        return workspaceRootCandidate()
       }
-      // Why: the host checks only its workspace; outside paths link as the old detector linked them.
+      // Why: the host checks only its workspace; outside paths link as files when they look like one,
+      // or as another registered workspace root on the same host.
       if (relativePath === null || !hostChecks) {
-        return isFilePathCodeSpan(link.pathText) ? { kind: 'linked' } : { kind: 'plain' }
+        return isFilePathCodeSpan(link.pathText) ? { kind: 'linked' } : workspaceRootCandidate()
       }
-      return { kind: 'ask', key: relativePath, target: relativePath }
+      return { kind: 'ask', key: relativePath, target: { kind: 'workspaceFile', relativePath } }
     },
-    ask: (relativePath) => pathsExist(worktree, relativePath)
+    ask: async (target) =>
+      target.kind === 'workspaceRoot'
+        ? (await loadKnownWorkspaceRoots()).has(target.comparisonKey)
+        : pathsExist(worktree, target.relativePath)
   })
+  return {
+    watch: checker.watch,
+    recheck: () => {
+      knownWorkspaceRootsPromise = null
+      checker.recheck()
+    }
+  }
 }
 
 // Only the fields the `#123` rule reads; a malformed remote leaves refs as text.
@@ -116,6 +198,7 @@ export function useMobileNativeChatMarkdownLinks({
   connState,
   worktreeId,
   worktreePath,
+  worktreeHostId = null,
   pathBase,
   isWorking
 }: {
@@ -125,6 +208,7 @@ export function useMobileNativeChatMarkdownLinks({
   connState: ConnectionState
   worktreeId: string
   worktreePath: string | null
+  worktreeHostId?: string | null
   /** Where relative paths resolve when the chat runs in a workspace sub-folder. */
   pathBase: string | null
   isWorking: boolean
@@ -133,9 +217,15 @@ export function useMobileNativeChatMarkdownLinks({
   const fileLinks = useMemo(
     () =>
       client && worktreePath
-        ? createMobileNativeChatFileLinkExistence(client, worktreeId, worktreePath, pathBase)
+        ? createMobileNativeChatFileLinkExistence(
+            client,
+            worktreeId,
+            worktreePath,
+            pathBase,
+            worktreeHostId
+          )
         : null,
-    [client, worktreeId, worktreePath, pathBase]
+    [client, worktreeId, worktreePath, pathBase, worktreeHostId]
   )
   useRecheckNativeChatFileLinksWhenSettled(fileLinks, isWorking)
   // Why: answers missed while the host was unreachable stay plain until something asks again.
