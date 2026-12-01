@@ -7,7 +7,7 @@ export type HotPathProjectionSnapshot = {
   hasAnyDispatchContexts: boolean
   activeDispatches: DispatchContextRow[]
   workerTerminals: WorkerTerminalResourceRow[]
-  recordedStructuredSessions: Array<{ dispatchId: string; sessionId: string }>
+  recordedStructuredSessions: { dispatchId: string; sessionId: string }[]
   runs: Pick<
     RunRow,
     | 'id'
