@@ -41,9 +41,11 @@ function explainDetails(
   sql: string,
   ...params: unknown[]
 ): string[] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
   const rows = (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all as (...args: unknown[]) => unknown[])(
     ...params
   )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
   return rows.map((row) => String((row as Record<string, unknown>).detail ?? ''))
 }
 
@@ -56,14 +58,14 @@ function seedBotItemsPerfDb(args: {
 }): BotItemsStore {
   const store = BotItemsStore.open(':memory:')
   openDbs.push({ dispose: () => store.dispose() })
-  const db = (
-    store as unknown as {
-      db: {
-        exec: (sql: string) => void
-        prepare: (sql: string) => { run: (...args: unknown[]) => unknown }
-      }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture reads internal SQLite db handle from BotItemsStore.
+  const storeWithDb = store as unknown as {
+    db: {
+      exec: (sql: string) => void
+      prepare: (sql: string) => { run: (...args: unknown[]) => unknown }
     }
-  ).db
+  }
+  const db = storeWithDb.db
   db.exec('BEGIN')
   const insertItem = db.prepare(
     `INSERT INTO items (
@@ -144,16 +146,16 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
     expect(largeRes.automations).toHaveLength(256)
 
     // Verify active_item_links never retains closed history or unrelated owed items without links.
-    const largeDb = (
-      large as unknown as {
-        db: {
-          prepare: (sql: string) => {
-            get: () => Record<string, unknown>
-            all: (...args: unknown[]) => unknown[]
-          }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture reads internal SQLite db handle from BotItemsStore.
+    const largeWithDb = large as unknown as {
+      db: {
+        prepare: (sql: string) => {
+          get: () => Record<string, unknown>
+          all: (...args: unknown[]) => unknown[]
         }
       }
-    ).db
+    }
+    const largeDb = largeWithDb.db
     const activeRows = Number(
       largeDb.prepare('SELECT COUNT(*) AS c FROM active_item_links').get().c
     )
@@ -210,16 +212,16 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
         .files
     ).toEqual([])
 
-    const largeDb = (
-      large as unknown as {
-        db: {
-          prepare: (sql: string) => {
-            get: () => Record<string, unknown>
-            all: (...args: unknown[]) => unknown[]
-          }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture reads internal SQLite db handle from BotItemsStore.
+    const largeWithDb = large as unknown as {
+      db: {
+        prepare: (sql: string) => {
+          get: () => Record<string, unknown>
+          all: (...args: unknown[]) => unknown[]
         }
       }
-    ).db
+    }
+    const largeDb = largeWithDb.db
     expect(Number(largeDb.prepare('SELECT COUNT(*) AS c FROM active_item_links').get().c)).toBe(0)
     const filePlan = explainDetails(
       largeDb,
@@ -359,6 +361,7 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
 
     // 1. 750 host-blocked worktrees -> ZERO cold usage-limit reads.
     const coldCallSpy = vi.fn(async () => 'none' as const)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
     const runtimeStub = {
       listTerminals: async () => ({ truncated: false, terminals: [] }),
       getLocalProvider: () => ({ listProcesses: async () => [] })
@@ -384,6 +387,7 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
     const legacyRead = await readMigratedSavedUsageLimitCut(
       {
         sessionEpoch: sessionEpochSpy,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
         readers: { point: pointSpy } as never
       },
       'legacy-chat-1'
@@ -500,6 +504,7 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
         })
         if (
           isPotentialBotSummary({
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
             summary: { worktreeId } as never,
             store,
             botHomeKeys: new Set(),
@@ -554,11 +559,9 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
     )
     expect(provPlan.some((l) => l.includes('SEARCH u USING PRIMARY KEY'))).toBe(true)
     expect(
-      (
-        orchDb.db.prepare(`SELECT COUNT(*) AS n FROM unread_worker_report_dispatches`).get() as {
-          n: number
-        }
-      ).n
+      Number(
+        orchDb.db.prepare(`SELECT COUNT(*) AS n FROM unread_worker_report_dispatches`).get()?.n
+      )
     ).toBe(0)
 
     orchDb.db
@@ -579,11 +582,9 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
     }
     orchDb.db.prepare(`UPDATE messages SET read = 1 WHERE id = 'msg-done-real'`).run()
     expect(
-      (
-        orchDb.db.prepare(`SELECT COUNT(*) AS n FROM unread_worker_report_dispatches`).get() as {
-          n: number
-        }
-      ).n
+      Number(
+        orchDb.db.prepare(`SELECT COUNT(*) AS n FROM unread_worker_report_dispatches`).get()?.n
+      )
     ).toBe(0)
 
     // 3. Open item with 100 links: owed mail insert + ack must NOT touch active_item_links (total_changes delta = 1, not 101).
@@ -600,18 +601,18 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
       },
       { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
     )
-    const rawItemsDb = (
-      itemsStore as unknown as {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture reads internal SQLite db handle from BotItemsStore.
+    const itemsStoreWithDb = itemsStore as unknown as {
+      db: {
         db: {
-          db: {
-            prepare: (s: string) => {
-              run: (...a: unknown[]) => { changes: number; lastInsertRowid: number }
-              get: () => { c: number }
-            }
+          prepare: (s: string) => {
+            run: (...a: unknown[]) => { changes: number; lastInsertRowid: number }
+            get: () => { c: number }
           }
         }
       }
-    ).db.db
+    }
+    const rawItemsDb = itemsStoreWithDb.db.db
     const beforeIns = rawItemsDb.prepare('SELECT total_changes() AS c').get().c
     const ins = rawItemsDb
       .prepare(
@@ -633,6 +634,7 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
     migrateJournalDomainSchema(emptyPendingDb)
     const emptyScope = new JournalSqlScope(emptyPendingDb, 'chat-bound', 'epoch-1')
     const makeMockState = () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       ({
         scope: emptyScope,
         inputForItem: () => undefined,

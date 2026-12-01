@@ -58,6 +58,7 @@ function makeSummary(
   path: string,
   branch: string
 ): RuntimeWorktreePsSummary {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
   return {
     workspaceKind: 'git',
     worktreeId,
@@ -332,6 +333,7 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
 
     const dir = mkdtempSync(join(tmpdir(), 'orca-deep-file-hold-'))
     const botItemsStore = BotItemsStore.open(join(dir, 'bot-items.sqlite'))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
     const db = (botItemsStore as unknown as { db: Database }).db
     openDbs.push({
       close: () => {
@@ -368,6 +370,7 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
     }
     const store = partialRuntimeStore({ getRepos: () => [repo], getSettings: () => ({}) })
     let failSecondRecord = true
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
     const recordForWt2 = {
       sessionId: 'sess-2',
       location: { executionHostId: LOCAL_EXECUTION_HOST_ID, workspaceId: 'repo-1::/tmp/wt-2' }

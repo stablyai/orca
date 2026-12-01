@@ -31,6 +31,7 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-file-hold-perf-'))
     const dbPath = join(dir, 'bot-items.sqlite')
     const store = BotItemsStore.open(dbPath)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
     const db = (store as unknown as { db: Database }).db
     cleanups.push(() => {
       db.close()
@@ -55,6 +56,7 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
     let fileTableScans = 0
     const wrappedFileStmts = new WeakSet<object>()
     const origPrepare = db.prepare.bind(db)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
     const prepareSpy = vi.spyOn(db, 'prepare').mockImplementation(((sql: string) => {
       const stmt = origPrepare(sql)
       if (
@@ -63,6 +65,7 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
       ) {
         wrappedFileStmts.add(stmt)
         const origAll = stmt.all.bind(stmt)
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
         stmt.all = ((...args: Parameters<typeof origAll>) => {
           fileTableScans++
           return origAll(...args)
@@ -248,11 +251,13 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
       let rowsReadDuringScan = 0
       const wrappedStmts = new WeakSet<object>()
       const origPrepare = db.db.prepare.bind(db.db)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       const spy = vi.spyOn(db.db, 'prepare').mockImplementation(((sql: string) => {
         const stmt = origPrepare(sql)
         if (!wrappedStmts.has(stmt)) {
           wrappedStmts.add(stmt)
           const origAll = stmt.all.bind(stmt)
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
           stmt.all = ((...args: Parameters<typeof origAll>) => {
             const rows = origAll(...args)
             rowsReadDuringScan += rows.length

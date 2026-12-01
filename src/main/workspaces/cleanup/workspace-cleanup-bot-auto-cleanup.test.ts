@@ -96,6 +96,7 @@ function makeSummary(args: {
   path: string
   branch: string
 }): RuntimeWorktreePsSummary {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
   return {
     workspaceKind: 'git',
     worktreeId: args.worktreeId,
@@ -249,6 +250,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       commitFeature: true,
       pushToRemote: true
     })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
     const bot = { id: 'bot-1', folderWorkspaceId: 'fw-bot-1' } as Bot
     const db = new OrchestrationDb(':memory:')
     openDbs.push({ close: () => db.close() })
@@ -274,7 +276,8 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         getGitHubCache: () => ({ pr: prCache, issue: {} }),
         getAllWorkspaceLineage: () =>
           handedOver
-            ? ({
+            ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
+              ({
                 [worktreeWorkspaceKey(worktreeId)]: {
                   childWorkspaceKey: worktreeWorkspaceKey(worktreeId),
                   parentWorkspaceKey: folderWorkspaceKey(bot.folderWorkspaceId),
@@ -287,6 +290,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       })
       const workspaces = await collectWorkspaceCleanupWorkspaces({
         store,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
         runtime: {
           getWorktreePs: async () => ({
             truncated: false,
@@ -364,6 +368,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       getGitHubCache: () => ({ pr: {}, issue: {} })
     })
     const runner = new WorkspaceCleanupRunner({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         onClientEvent: () => () => {},
         getWorktreePs: async () => ({
@@ -378,6 +383,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       store,
       historyDirectory: historyDir
     })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
     await (runner as unknown as { execute: (trigger: 'startup') => Promise<unknown> }).execute(
       'startup'
     )

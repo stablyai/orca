@@ -127,25 +127,25 @@ export function queryBotOrchestrationRows(
   }
 
   const dispatchJson = JSON.stringify([...allDispatchIds])
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query selects these exact columns.
-  const dispatchTerminals =
-    allDispatchIds.size > 0
-      ? (db.db
-          .prepare(
-            `SELECT t.origin_dispatch_id, t.owner_dispatch_id, t.prior_owner_dispatch_ids,
-                    t.created_at, t.host_scope, t.worktree_id, t.release_state
-               FROM json_each(?) AS target
-               CROSS JOIN worker_terminal_resources AS t
-                 ON t.owner_dispatch_id = target.value
-             UNION
-             SELECT t.origin_dispatch_id, t.owner_dispatch_id, t.prior_owner_dispatch_ids,
-                    t.created_at, t.host_scope, t.worktree_id, t.release_state
-               FROM json_each(?) AS target
-               CROSS JOIN worker_terminal_resources AS t
-                 ON t.origin_dispatch_id = target.value`
-          )
-          .all(dispatchJson, dispatchJson) as TerminalResourceRow[])
-      : []
+  let dispatchTerminals: TerminalResourceRow[] = []
+  if (allDispatchIds.size > 0) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query selects these exact columns.
+    dispatchTerminals = db.db
+      .prepare(
+        `SELECT t.origin_dispatch_id, t.owner_dispatch_id, t.prior_owner_dispatch_ids,
+                t.created_at, t.host_scope, t.worktree_id, t.release_state
+           FROM json_each(?) AS target
+           CROSS JOIN worker_terminal_resources AS t
+             ON t.owner_dispatch_id = target.value
+         UNION
+         SELECT t.origin_dispatch_id, t.owner_dispatch_id, t.prior_owner_dispatch_ids,
+                t.created_at, t.host_scope, t.worktree_id, t.release_state
+           FROM json_each(?) AS target
+           CROSS JOIN worker_terminal_resources AS t
+             ON t.origin_dispatch_id = target.value`
+      )
+      .all(dispatchJson, dispatchJson) as TerminalResourceRow[]
+  }
 
   const dispatchMetaById = new Map<string, DispatchMetaRow>()
   const pendingQuestionDispatches = new Set<string>()

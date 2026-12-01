@@ -266,20 +266,14 @@ describe('bot worktree cleanup SQLite and automation-index N/10N bounds', () => 
            ) VALUES(?,?,?,?,1,?,0,1,0,0,?,'turn',?,?)`
         )
         const baseSeq = Number(
-          (
-            db
-              .prepare(
-                `SELECT MAX(sequence) AS m FROM journal_items WHERE session_id=? AND epoch=?`
-              )
-              .get(target.sessionId, target.epoch) as { m: number }
-          ).m
+          db
+            .prepare(`SELECT MAX(sequence) AS m FROM journal_items WHERE session_id=? AND epoch=?`)
+            .get(target.sessionId, target.epoch)?.m
         )
         const baseOrd = Number(
-          (
-            db
-              .prepare(`SELECT MAX(ordinal) AS m FROM journal_items WHERE session_id=? AND epoch=?`)
-              .get(target.sessionId, target.epoch) as { m: number }
-          ).m
+          db
+            .prepare(`SELECT MAX(ordinal) AS m FROM journal_items WHERE session_id=? AND epoch=?`)
+            .get(target.sessionId, target.epoch)?.m
         )
         for (let i = 0; i < subagentTurnCount; i++) {
           insSub.run(
@@ -301,6 +295,7 @@ describe('bot worktree cleanup SQLite and automation-index N/10N bounds', () => 
       const originalPrepare = db.prepare.bind(db)
       const spyPrepare = vi.spyOn(db, 'prepare').mockImplementation((sql: string) => {
         if (!sql.trimStart().startsWith('EXPLAIN')) {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
           const planRows = originalPrepare(`EXPLAIN QUERY PLAN ${sql}`).all() as {
             detail?: unknown
           }[]
@@ -623,25 +618,33 @@ describe('bot worktree cleanup SQLite and automation-index N/10N bounds', () => 
 
       const store = partialRuntimeStore({
         getRepos: () => [repo],
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
         getBots: () => [{ id: 'bot-1', folderWorkspaceId: 'bot-home-1' }] as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
         getSettings: () => ({ workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules() }) as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
         getGitHubCache: () => ({ pr: {} }) as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
         getWorktreeMeta: (id: string) => metaById.get(id) as never,
         getFolderWorkspaces: () => [],
         getAllWorkspaceLineage: () => ({}),
         getAllWorktreeLineage: () => ({}),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
         getWorkspaceSession: () => ({ openFilesByWorktree: {} }) as never,
         listAutomations: () => {
           listAutomationsCalls += 1
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
           return automations as never
         },
         listAutomationRuns: () => {
           listAutomationRunsCalls += 1
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
           return retainedRuns as never
         }
       })
 
       let removedCount = 0
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       const runtime = {
         onClientEvent: (listener: (event: { type: string }) => void) => {
           listeners.add(listener)
@@ -686,6 +689,7 @@ describe('bot worktree cleanup SQLite and automation-index N/10N bounds', () => 
         return {
           scannedAt: NOW,
           errors: [],
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
           candidates: ids.map((id) => ({
             worktreeId: id,
             executionHostId: 'local',

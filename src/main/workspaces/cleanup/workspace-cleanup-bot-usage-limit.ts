@@ -86,7 +86,7 @@ export function createBotUsageLimitHoldChecker(args: {
   signal?: AbortSignal
   maxColdReads?: number
   getHost?: () => BotUsageLimitHoldHost | null
-  getHostRefusal?: () => unknown | null
+  getHostRefusal?: () => unknown
   hasPersistedChatDb?: () => Promise<boolean>
 }): BotUsageLimitHoldChecker {
   const maxColdReads = args.maxColdReads ?? MAX_CLEANUP_COLD_USAGE_LIMIT_READS

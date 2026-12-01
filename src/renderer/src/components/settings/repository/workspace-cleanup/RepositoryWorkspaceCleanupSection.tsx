@@ -65,16 +65,17 @@ export function RepositoryWorkspaceCleanupSection({
 
   const save = (workspaceCleanupPolicy: RepoWorkspaceCleanupPolicy | null): void => {
     setSaving(true)
-    const serialized =
-      workspaceCleanupPolicy?.mode === 'custom'
-        ? ({
-            mode: 'custom',
-            rules: serializeWorkspaceCleanupRulesForHost(
-              workspaceCleanupPolicy.rules,
-              supportsBotWorkspaces
-            )
-          } as RepoWorkspaceCleanupPolicy)
-        : workspaceCleanupPolicy
+    let serialized: RepoWorkspaceCleanupPolicy | null = workspaceCleanupPolicy
+    if (workspaceCleanupPolicy?.mode === 'custom') {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: older 5-rule hosts expect rules without botWorkspaces, which normalizeRepoWorkspaceCleanupPolicy accepts.
+      serialized = {
+        mode: 'custom',
+        rules: serializeWorkspaceCleanupRulesForHost(
+          workspaceCleanupPolicy.rules,
+          supportsBotWorkspaces
+        )
+      } as RepoWorkspaceCleanupPolicy
+    }
     void Promise.resolve(updateRepo(repo.id, { workspaceCleanupPolicy: serialized })).finally(() =>
       setSaving(false)
     )

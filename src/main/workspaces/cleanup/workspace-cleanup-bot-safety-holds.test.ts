@@ -118,6 +118,7 @@ function makeSummary(
   branch: string,
   workspaceLineage?: RuntimeWorktreePsSummary['workspaceLineage']
 ): RuntimeWorktreePsSummary {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
   return {
     workspaceKind: 'git',
     worktreeId,
@@ -157,6 +158,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       badgeColor: '#000',
       addedAt: 0
     }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
     const project = {
       id: 'proj-win',
       displayName: 'app',
@@ -185,7 +187,8 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
           store: {
             getRecord: (id) =>
               id === 'sess-wsl'
-                ? ({
+                ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
+                  ({
                     sessionId: 'sess-wsl',
                     location: {
                       executionHostId: 'local',
@@ -236,9 +239,11 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
     }
     const store = partialRuntimeStore({
       getRepos: () => [repo],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       getBots: () => [{ id: 'bot-1', folderWorkspaceId: 'fw-bot-1' } as Bot],
       getGitHubCache: () => ({ pr: prCache, issue: {} }),
       getAllWorkspaceLineage: () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
         ({
           [worktreeWorkspaceKey(worktreeId)]: {
             childWorkspaceKey: worktreeWorkspaceKey(worktreeId),
@@ -254,12 +259,14 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       repo.id,
       worktreePath,
       'refs/heads/bot/shared-folder-wt',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       {
         parentWorkspaceKey: folderWorkspaceKey('shared-folder-1')
       } as RuntimeWorktreePsSummary['workspaceLineage']
     )
     const workspaces = await collectWorkspaceCleanupWorkspaces({
       store,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }),
         getExistingOrchestrationDb: () => {
@@ -385,6 +392,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
 
   it('Safety #4: unfinished bot automations block general merged cleanup even with no live agent row', async () => {
     const { repo, worktreePath, worktreeId, headOid } = createFeatureWorktree('bot/auto-active')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
     const automation = {
       id: 'auto-bot-1',
       name: 'Bot daily',
@@ -406,6 +414,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       createdAt: 0,
       updatedAt: 0
     } as unknown as Automation
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
     const activeRun = {
       id: 'run-auto-1',
       automationId: automation.id,
@@ -451,6 +460,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
     })
     const workspaces = await collectWorkspaceCleanupWorkspaces({
       store,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         getWorktreePs: async () => ({
           truncated: false,
@@ -598,6 +608,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       addedAt: 0
     }
     const evaluations = await decideWorkspaceCleanups(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       {
         listTerminals: async () => ({ truncated: false, terminals: [] }),
         getLocalProvider: () => ({ listProcesses: async () => [] })
@@ -704,11 +715,14 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
     const exhaustedOutcome = await readCleanupUsageLimitWaitForController(
       'sess-1',
       undefined,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       {
         sessions: new Map([['sess-1', {}]]),
         host: { store: { getRecord: () => null } }
       } as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       { has: () => true, read: async () => exhaustedCut } as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       { withSwitchReset: (_id: string, cut: typeof exhaustedCut) => cut } as never,
       attempts,
       () => ({ turnItemId: 't-2', resetsAt: NOW + 60_000, state: 'failed' }),
