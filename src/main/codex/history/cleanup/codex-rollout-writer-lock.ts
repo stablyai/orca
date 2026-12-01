@@ -1,48 +1,144 @@
-import { lstat } from 'node:fs/promises'
+import { lstat, realpath } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import {
+  sweepCodexThreadLockFolder,
+  WRITER_LOCKS,
+  type ThreadLockSweepResult
+} from '../shared-store/codex-thread-writer-locks'
 
 const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
+// Windows env vars cap at 32 KB: above this count, let the helper list the lock folder instead.
+const MAX_SCOPED_SWEEP_IDS = 200
+
+type HomeLockState = ThreadLockSweepResult | 'absent'
+
+export type CodexWriterLockSession = {
+  /** Sweeps stale locks once per real lock folder; safe to call repeatedly as homes are seen. */
+  prepare(homes: readonly string[], sweepThreadIds?: readonly string[]): Promise<void>
+  /** O(1) `lstat` check per home/id after the upfront sweep — never spawns a helper per candidate. */
+  isOpen(homes: readonly string[], stem: string): Promise<boolean>
+}
+
+export type CodexWriterLockSessionDeps = {
+  sweepLockFolder?: (
+    locksDir: string,
+    sweepIds?: readonly string[]
+  ) => Promise<ThreadLockSweepResult>
+}
+
+export function extractCodexLockIds(stem: string): string[] {
+  const matches = basename(stem).toLowerCase().match(UUID_PATTERN)
+  return matches ? [...new Set(matches)] : []
+}
 
 /**
- * Codex holds `thread-writer-locks/<thread id>.lock` while a process has the thread open, also
- * after a resume that hasn't written a turn yet; deleting then would cut off every later turn.
- * Codex versions that keep no locks give no such proof, so their rollouts are kept.
+ * Sweep-scoped writer-lock checker: runs at most one stale-lock sweep per real lock folder and
+ * caches helper unavailability or contention across the entire operation.
  */
-export async function isOpenInCodex(homes: readonly string[], stem: string): Promise<boolean> {
-  // A reverted thread's name carries its thread id and its rollout id: either can be the lock's.
-  const ids = basename(stem).toLowerCase().match(UUID_PATTERN) ?? []
-  if (ids.length === 0) {
-    return true
-  }
-  let keepsLocks = false
-  for (const home of homes) {
-    const locks = join(home, 'thread-writer-locks')
-    for (const id of ids) {
-      try {
-        await lstat(join(locks, `${id}.lock`))
-        return true
-      } catch (error) {
-        if (!isDefinitiveAbsence(error)) {
-          return true
+export function createCodexWriterLockSession(
+  deps: CodexWriterLockSessionDeps = {}
+): CodexWriterLockSession {
+  const sweepLockFolder = deps.sweepLockFolder ?? sweepCodexThreadLockFolder
+  // Keyed by normalized real locksDir path so homes symlinking one lock dir share a single sweep.
+  const dirStates = new Map<string, HomeLockState>()
+  const homeDirKeys = new Map<string, { state: HomeLockState; locksDir: string }>()
+  let helperUnavailable = false
+
+  const prepareHome = async (
+    home: string,
+    sweepIds: readonly string[]
+  ): Promise<{ state: HomeLockState; locksDir: string }> => {
+    const homeKey = normalizeRuntimePathForComparison(home)
+    const cached = homeDirKeys.get(homeKey)
+    if (cached) {
+      return cached
+    }
+    const locksDir = join(home, WRITER_LOCKS)
+    let entry
+    try {
+      entry = await lstat(locksDir)
+    } catch (error) {
+      const state: HomeLockState = isDefinitiveAbsence(error) ? 'absent' : 'unknown'
+      const result = { state, locksDir }
+      homeDirKeys.set(homeKey, result)
+      return result
+    }
+    if (!entry.isDirectory() && !entry.isSymbolicLink()) {
+      const result = { state: 'unknown' as const, locksDir }
+      homeDirKeys.set(homeKey, result)
+      return result
+    }
+    let realLocksDir: string
+    try {
+      realLocksDir = entry.isSymbolicLink() ? await realpath(locksDir) : locksDir
+    } catch {
+      const result = { state: 'unknown' as const, locksDir }
+      homeDirKeys.set(homeKey, result)
+      return result
+    }
+    const dirKey = normalizeRuntimePathForComparison(realLocksDir)
+    let state = dirStates.get(dirKey)
+    if (!state) {
+      if (helperUnavailable) {
+        state = 'unavailable'
+      } else {
+        state = await sweepLockFolder(realLocksDir, sweepIds)
+        if (state === 'unavailable') {
+          helperUnavailable = true
         }
       }
+      dirStates.set(dirKey, state)
     }
-    keepsLocks ||= await lstat(locks).then(
-      (entry) => entry.isDirectory(),
-      () => false
-    )
+    const result = { state, locksDir: realLocksDir }
+    homeDirKeys.set(homeKey, result)
+    return result
   }
-  return !keepsLocks
+
+  return {
+    prepare: async (homes, sweepThreadIds = []) => {
+      const uniqueIds =
+        sweepThreadIds.length > 0 && sweepThreadIds.length <= MAX_SCOPED_SWEEP_IDS
+          ? [...new Set(sweepThreadIds.map((id) => id.toLowerCase()))]
+          : []
+      for (const home of homes) {
+        await prepareHome(home, uniqueIds)
+      }
+    },
+    isOpen: async (homes, stem) => {
+      const ids = extractCodexLockIds(stem)
+      if (ids.length === 0) {
+        return true
+      }
+      for (const home of homes) {
+        const { state, locksDir } = await prepareHome(home, [])
+        if (state === 'absent') {
+          continue
+        }
+        for (const id of ids) {
+          try {
+            await lstat(join(locksDir, `${id}.lock`))
+            return true
+          } catch (error) {
+            if (!isDefinitiveAbsence(error)) {
+              return true
+            }
+          }
+        }
+      }
+      return false
+    }
+  }
 }
 
 /** Positive proof that some home currently holds this thread's writer lock. */
 export async function hasCodexWriterLock(homes: readonly string[], stem: string): Promise<boolean> {
-  const ids = basename(stem).toLowerCase().match(UUID_PATTERN) ?? []
+  const ids = extractCodexLockIds(stem)
   for (const home of homes) {
     for (const id of ids) {
       try {
-        await lstat(join(home, 'thread-writer-locks', `${id}.lock`))
+        await lstat(join(home, WRITER_LOCKS, `${id}.lock`))
         return true
       } catch (error) {
         if (!isDefinitiveAbsence(error)) {

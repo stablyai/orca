@@ -177,6 +177,24 @@ async function runProbe(
   return answer === 'held' || answer === 'idle' || answer === 'unknown' ? { answer } : null
 }
 
+export type ThreadLockSweepResult = 'swept' | 'unavailable' | 'unknown'
+
+/**
+ * Sweeps free stale lock files in `locksDir` once under `.coordination.lock`, optionally scoped
+ * to `sweepIds`. Returns `'swept'` on `'idle'` or `'held'`, `'unavailable'` when no lock helper
+ * program exists here, or `'unknown'` on contention or transient failure.
+ */
+export async function sweepCodexThreadLockFolder(
+  locksDir: string,
+  sweepIds: readonly string[] = []
+): Promise<ThreadLockSweepResult> {
+  const probe = await startProbe([locksDir], false, [], undefined, sweepIds)
+  if (probe?.answer === 'unavailable') {
+    return 'unavailable'
+  }
+  return probe?.answer === 'idle' || probe?.answer === 'held' ? 'swept' : 'unknown'
+}
+
 /**
  * Sweeps a thread-writer-locks folder as Codex does and says whether a Codex may be writing there:
  * a lock counts only while some process holds it (any user, PID namespace or Windows session), and

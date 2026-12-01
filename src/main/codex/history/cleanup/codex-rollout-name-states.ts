@@ -1,7 +1,9 @@
-import { lstat, realpath, stat } from 'node:fs/promises'
+import { lstat, realpath, rm, stat, unlink } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isOutsideProtectedRoots, type ProtectedRoot } from './codex-rollout-protected-roots'
+import { isEmptyLegacyCopyName } from './codex-rollout-legacy-copy-names'
 import type { RolloutName } from './codex-rollout-names'
 
 /** One name as found: what it reads (a link's target), and enough to tell if it changed. */
@@ -97,4 +99,91 @@ export function freedBytesOf(removed: readonly NameState[]): number {
     }
   }
   return bytes
+}
+
+export async function removeRolloutName(
+  path: string,
+  protectedRoots: readonly ProtectedRoot[]
+): Promise<'removed' | 'absent' | 'protected'> {
+  try {
+    if (!(await isOutsideProtectedRoots(path, protectedRoots))) {
+      return 'protected'
+    }
+    await unlink(path)
+    return 'removed'
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return 'absent'
+    }
+    throw error
+  }
+}
+
+export async function removeRolloutCopyMarker(
+  path: string,
+  protectedRoots: readonly ProtectedRoot[]
+): Promise<void> {
+  if (await isOutsideProtectedRoots(path, protectedRoots)) {
+    await rm(path, { force: true })
+  }
+}
+
+export async function checkFoundRolloutNamesEligible(
+  found: readonly NameState[],
+  shouldDeletePath: (filePath: string) => Promise<boolean>
+): Promise<'eligible' | 'ineligible' | 'empty'> {
+  const checked = new Set<string>()
+  for (const state of found) {
+    if (
+      state.content === null ||
+      checked.has(state.content) ||
+      isEmptyLegacyCopyName(state.path, state.size)
+    ) {
+      continue
+    }
+    checked.add(state.content)
+    if (!(await shouldDeletePath(state.path))) {
+      return 'ineligible'
+    }
+  }
+  return checked.size > 0 ? 'eligible' : 'empty'
+}
+
+export async function unlinkVerifiedRolloutNames(args: {
+  found: readonly NameState[]
+  versions: ReadonlyMap<string, string>
+  protectedRoots: readonly ProtectedRoot[]
+  isOpen: () => Promise<boolean>
+  onRemoved?: (state: NameState) => void
+}): Promise<{
+  removed: NameState[]
+  outcome: 'ok' | 'changed' | 'open' | 'protected'
+}> {
+  const removed: NameState[] = []
+  let sawProtected = false
+  // Links first: removing a link's target first would read as the link having changed.
+  const order = [...args.found].sort((a, b) => Number(a.isHardLink) - Number(b.isHardLink))
+  for (const { name } of order) {
+    const state = await readName(name)
+    if (!state) {
+      continue
+    }
+    if (state.version !== args.versions.get(name.path)) {
+      return { removed, outcome: 'changed' }
+    }
+    if (await args.isOpen()) {
+      return { removed, outcome: 'open' }
+    }
+    const status = await removeRolloutName(state.path, args.protectedRoots)
+    if (status === 'removed') {
+      removed.push(state)
+      args.onRemoved?.(state)
+    } else if (status === 'protected') {
+      sawProtected = true
+    }
+  }
+  return {
+    removed,
+    outcome: removed.length === 0 && sawProtected ? 'protected' : 'ok'
+  }
 }

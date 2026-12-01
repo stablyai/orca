@@ -6,6 +6,7 @@ import {
   resolveWorkerThreadEntryPath
 } from '../../../worker-threads/worker-thread-entry-path'
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
+import type { FreedForkParents } from './codex-rollout-fork-links'
 import type { CodexRolloutHistoryReferences } from './codex-rollout-history-references'
 import type {
   CodexRolloutReferencesRequest,
@@ -23,10 +24,20 @@ type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => vo
 type Call = Exclude<CodexRolloutReferencesRequest, { op: 'abort' }>
 type CallBody = Call extends infer C ? (C extends Call ? Omit<C, 'id'> : never) : never
 
+function isFreedForkParents(value: unknown): value is FreedForkParents {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    ('base' in value ? value.base === null || typeof value.base === 'string' : false) &&
+    ('attachedParent' in value
+      ? value.attachedParent === null || typeof value.attachedParent === 'string'
+      : false)
+  )
+}
+
 /**
- * The sweep's fork index, run in its own worker thread: listing and diffing archive-sized folders
- * before every deletion would otherwise hold Electron main. A worker that fails or exits rejects
- * every call, so no rollout is proven unreferenced. `close` ends the worker once the sweep is done.
+ * The backfill's one-shot fork index, run in its own worker thread so walking large rollout
+ * directories stays off Electron main. `close` terminates the worker once the sweep finishes.
  */
 export function createCodexRolloutHistoryReferencesClient(
   signal: AbortSignal,
@@ -78,7 +89,6 @@ export function createCodexRolloutHistoryReferencesClient(
       return Promise.reject(failure)
     }
     try {
-      // A cancelled sweep still saves what it read.
       if (body.op !== 'save') {
         signal.throwIfAborted()
       }
@@ -95,15 +105,13 @@ export function createCodexRolloutHistoryReferencesClient(
   }
 
   return {
-    prepare: async (homes) => (await call({ op: 'prepare', homes })) === true,
-    refresh: async (homes) => (await call({ op: 'refresh', homes })) === true,
-    // Anything but a plain false skips the candidate: it is kept either way.
-    refreshBlocked: async (homes) => (await call({ op: 'refreshBlocked', homes })) !== false,
-    // Anything but a plain false keeps the rollout.
+    scan: async (homes) => (await call({ op: 'scan', homes })) === true,
     isReferenced: async (rolloutId) => (await call({ op: 'isReferenced', rolloutId })) !== false,
-    forget: async (rolloutId, paths) => {
-      const freed = await call({ op: 'forget', rolloutId, paths })
-      return typeof freed === 'string' ? freed : null
+    hasAttachedChild: async (threadId) =>
+      (await call({ op: 'hasAttachedChild', threadId })) !== false,
+    forget: async (rolloutId, threadId) => {
+      const freed = await call({ op: 'forget', rolloutId, threadId })
+      return isFreedForkParents(freed) ? freed : { base: null, attachedParent: null }
     },
     save: async () => {
       if (worker && !failure) {
