@@ -26,6 +26,7 @@ const MAX_HISTORY_SEED_BYTES: usize = 8 * 1024 * 1024;
 const MAX_HISTORY_SEED_TRANSFERS: usize = 32;
 
 struct StreamClient {
+    stream_id: u64,
     framing: StreamFraming,
     tx: mpsc::SyncSender<Vec<u8>>,
     closer: Option<DaemonStreamCloser>,
@@ -37,6 +38,10 @@ impl StreamClient {
             closer.close();
         }
     }
+}
+
+struct SpawnGate {
+    retiring: bool,
 }
 
 struct ExitedTombstone {
@@ -52,8 +57,8 @@ struct DaemonState {
     token: String,
     identity: DaemonEndpointIdentity,
     sessions: Mutex<HashMap<String, Arc<PtySession>>>,
-    /// Per-session spawn lock prevents concurrent createOrAttach from spawning duplicate PTYs.
-    spawn_lock: Mutex<()>,
+    /// Serializes session creation and idle retirement so createOrAttach and shutdownIfIdle cannot race.
+    spawn_lock: Mutex<SpawnGate>,
     exited_tombstones: Mutex<VecDeque<ExitedTombstone>>,
     history_transfers: Mutex<HashMap<String, HistorySeedTransfer>>,
     /// Maps client_id -> connection_id so an old closing connection cannot evict a reconnect.
@@ -209,7 +214,7 @@ pub fn run_server(
         token,
         identity,
         sessions: Mutex::new(HashMap::new()),
-        spawn_lock: Mutex::new(()),
+        spawn_lock: Mutex::new(SpawnGate { retiring: false }),
         exited_tombstones: Mutex::new(VecDeque::new()),
         history_transfers: Mutex::new(HashMap::new()),
         control_clients: Mutex::new(HashMap::new()),
@@ -242,9 +247,9 @@ pub fn run_server(
 
 fn spawn_stream_writer_thread(
     client_id: String,
+    stream_id: u64,
     mut writer: DaemonWriteHalf,
     rx: mpsc::Receiver<Vec<u8>>,
-    client_ref: Arc<StreamClient>,
     state: Arc<DaemonState>,
 ) {
     let _ = thread::Builder::new()
@@ -258,7 +263,7 @@ fn spawn_stream_writer_thread(
             if let Ok(mut map) = state.stream_clients.lock() {
                 if map
                     .get(&client_id)
-                    .is_some_and(|cur| Arc::ptr_eq(cur, &client_ref))
+                    .is_some_and(|cur| cur.stream_id == stream_id)
                 {
                     map.remove(&client_id);
                 }
@@ -376,8 +381,10 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
             // after the client reads hello is guaranteed to see this stream client (events buffer in tx).
             let _ = writer.set_write_timeout(Some(STREAM_WRITE_TIMEOUT));
             let closer = writer.try_clone_closer().ok();
+            let stream_id = state.next_conn_id.fetch_add(1, Ordering::AcqRel);
             let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(STREAM_CLIENT_QUEUE_CAP);
             let client = Arc::new(StreamClient {
+                stream_id,
                 framing,
                 tx,
                 closer,
@@ -394,7 +401,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 if let Ok(mut map) = state.stream_clients.lock() {
                     if map
                         .get(&hello.client_id)
-                        .is_some_and(|cur| Arc::ptr_eq(cur, &client))
+                        .is_some_and(|cur| cur.stream_id == stream_id)
                     {
                         map.remove(&hello.client_id);
                     }
@@ -402,10 +409,13 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 client.close();
                 return;
             }
+            // Drop local Arc<StreamClient> so only state.stream_clients owns tx; removing it from
+            // the map then immediately disconnects rx.recv() in the writer thread.
+            drop(client);
             // Drop read_half immediately so on Windows synchronous named pipes ReadFile never
             // competes with WriteFile in the dedicated stream writer thread.
             drop(reader);
-            spawn_stream_writer_thread(hello.client_id, writer, rx, client, state);
+            spawn_stream_writer_thread(hello.client_id, stream_id, writer, rx, state);
         }
         "control" => {
             let conn_id = state.next_conn_id.fetch_add(1, Ordering::AcqRel);
@@ -437,7 +447,7 @@ fn handle_connection(stream: DaemonStream, state: Arc<DaemonState>) {
                 };
                 let is_notify = req.id.starts_with(NOTIFY_PREFIX);
                 let (result, should_shutdown) =
-                    dispatch_rpc(&state, &hello.client_id, &req.req_type, &req.payload);
+                    dispatch_rpc(&state, &hello.client_id, conn_id, &req.req_type, &req.payload);
                 if !is_notify {
                     let write_res = match result {
                         Ok(payload) => write_ndjson_line(
@@ -502,8 +512,17 @@ fn cleanup_control_client(state: &DaemonState, client_id: &str, conn_id: u64) {
     } else {
         false
     };
+    // Always detach this specific connection's session attachments (never a reconnected conn_id).
+    let sessions: Vec<Arc<PtySession>> = state
+        .sessions
+        .lock()
+        .map(|m| m.values().cloned().collect())
+        .unwrap_or_default();
+    for session in sessions {
+        session.detach_client(client_id, conn_id);
+    }
     if was_current {
-        // Also close the paired stream writer thread and detach this client from all sessions.
+        // Also close the paired stream writer thread by dropping its Sender and closing its socket.
         let removed_stream = state
             .stream_clients
             .lock()
@@ -512,14 +531,6 @@ fn cleanup_control_client(state: &DaemonState, client_id: &str, conn_id: u64) {
         if let Some(stream) = removed_stream {
             stream.close();
         }
-        let sessions: Vec<Arc<PtySession>> = state
-            .sessions
-            .lock()
-            .map(|m| m.values().cloned().collect())
-            .unwrap_or_default();
-        for session in sessions {
-            session.detach_client(client_id);
-        }
     }
 }
 
@@ -527,6 +538,7 @@ fn cleanup_control_client(state: &DaemonState, client_id: &str, conn_id: u64) {
 fn dispatch_rpc(
     state: &Arc<DaemonState>,
     client_id: &str,
+    conn_id: u64,
     req_type: &str,
     payload: &Value,
 ) -> (Result<Value, String>, bool) {
@@ -610,13 +622,16 @@ fn dispatch_rpc(
             }
             // Serialize check + spawn + insert so concurrent createOrAttach for the same sessionId
             // can never orphan a duplicate PTY.
-            let Ok(_spawn_guard) = state.spawn_lock.lock() else {
+            let Ok(spawn_gate) = state.spawn_lock.lock() else {
                 return (Err("spawn lock poisoned".into()), false);
             };
+            if spawn_gate.retiring {
+                return (Err("Daemon is retiring".into()), false);
+            }
             if let Ok(map) = state.sessions.lock() {
                 if let Some(existing) = map.get(&req.session_id) {
                     if existing.is_alive() {
-                        existing.attach_client(client_id);
+                        existing.attach_client(client_id, conn_id);
                         return (Ok(existing.create_or_attach_payload(false)), false);
                     }
                 }
@@ -644,7 +659,7 @@ fn dispatch_rpc(
                 Ok(s) => s,
                 Err(err) => return (Err(err), false),
             };
-            session.attach_client(client_id);
+            session.attach_client(client_id, conn_id);
             let out = session.create_or_attach_payload(true);
             if let Ok(mut map) = state.sessions.lock() {
                 map.insert(req.session_id, session);
@@ -786,7 +801,7 @@ fn dispatch_rpc(
         }
         "detach" => {
             if let Ok(session) = get_session(state, payload) {
-                session.detach_client(client_id);
+                session.detach_client(client_id, conn_id);
                 session.set_paused(false);
                 session.report_focus_lost();
             }
@@ -946,9 +961,16 @@ fn dispatch_rpc(
             (Ok(json!({})), true)
         }
         "shutdownIfIdle" => {
-            // Never retire while a createOrAttach spawn is in flight.
+            // Commit retirement while spawn_lock is held so createOrAttach cannot race past it.
             let retiring = match state.spawn_lock.try_lock() {
-                Ok(_guard) => state.live_session_count() == 0,
+                Ok(mut gate) => {
+                    if state.live_session_count() == 0 {
+                        gate.retiring = true;
+                        true
+                    } else {
+                        false
+                    }
+                }
                 Err(_) => false,
             };
             (Ok(json!({ "retiring": retiring })), retiring)

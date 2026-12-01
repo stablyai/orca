@@ -119,7 +119,7 @@ pub struct PtySession {
     pub pane_key: Option<String>,
     pub history_seeded: bool,
     launch_note: Mutex<Option<Value>>,
-    attached_clients: Mutex<HashSet<String>>,
+    attached_clients: Mutex<HashSet<(String, u64)>>,
     is_alive: AtomicBool,
     startup_query_authority: AtomicBool,
     pause_gate: (Mutex<bool>, Condvar),
@@ -314,17 +314,31 @@ impl PtySession {
                                     scan_buf = [&query_carry[..], chunk].concat();
                                     &scan_buf
                                 };
-                                if scan.windows(4).any(|w| w == b"\x1b[6n") {
+                                let cpr_end = scan
+                                    .windows(4)
+                                    .rposition(|w| w == b"\x1b[6n")
+                                    .map(|i| i + 4);
+                                let da1_end = scan
+                                    .windows(3)
+                                    .rposition(|w| w == b"\x1b[c")
+                                    .map(|i| i + 3)
+                                    .max(
+                                        scan.windows(4)
+                                            .rposition(|w| w == b"\x1b[0c")
+                                            .map(|i| i + 4),
+                                    );
+                                if cpr_end.is_some() {
                                     let _ = session_ref.write_raw(b"\x1b[1;1R");
                                 }
-                                if scan.windows(3).any(|w| w == b"\x1b[c")
-                                    || scan.windows(4).any(|w| w == b"\x1b[0c")
-                                {
+                                if da1_end.is_some() {
                                     let _ = session_ref.write_raw(b"\x1b[?1;2c");
                                 }
+                                // Keep only the unmatched tail of scan (at most 3 bytes) so multi-byte
+                                // split queries match and completed queries are never answered twice.
+                                let consumed = cpr_end.unwrap_or(0).max(da1_end.unwrap_or(0));
+                                let tail_start = consumed.max(scan.len().saturating_sub(3));
                                 query_carry.clear();
-                                let keep = chunk.len().min(3);
-                                query_carry.extend_from_slice(&chunk[chunk.len() - keep..]);
+                                query_carry.extend_from_slice(&scan[tail_start..]);
                             } else if !query_carry.is_empty() {
                                 query_carry.clear();
                                 query_carry.shrink_to_fit();
@@ -399,15 +413,15 @@ impl PtySession {
         self.is_alive.load(Ordering::Acquire)
     }
 
-    pub fn attach_client(&self, client_id: &str) {
+    pub fn attach_client(&self, client_id: &str, conn_id: u64) {
         if let Ok(mut clients) = self.attached_clients.lock() {
-            clients.insert(client_id.to_string());
+            clients.insert((client_id.to_string(), conn_id));
         }
     }
 
-    pub fn detach_client(&self, client_id: &str) {
+    pub fn detach_client(&self, client_id: &str, conn_id: u64) {
         if let Ok(mut clients) = self.attached_clients.lock() {
-            clients.remove(client_id);
+            clients.remove(&(client_id.to_string(), conn_id));
         }
     }
 
