@@ -22,6 +22,7 @@ import {
 } from './profile-state-automation-runs-validation'
 
 import { readCurrentAutomationRunsState } from './profile-state-automation-runs-storage'
+import type { AutomationRunPersistedBase } from '../writer/profile-state-writer-protocol'
 
 type Representation = 'serialized' | 'parsed' | 'validated'
 type ReadDocument =
@@ -131,14 +132,24 @@ export function readProfileStateAutomationRunsDocument(
     representation === 'validated'
       ? {}
       : representation === 'parsed'
-        ? { value: values }
+        ? {
+            value: values,
+            automationRunsBase: {
+              revision: meta.revision,
+              contentHash: meta.contentHash,
+              count: values.length
+            }
+          }
         : { payload: `[${payloads.join(',')}]` }
   )
 }
 
 function makeAutomationRunsDocument(
   meta: AutomationRunsMeta,
-  content: { payload: string } | { value: unknown } | Record<string, never>
+  content:
+    | { payload: string }
+    | { value: unknown; automationRunsBase?: AutomationRunPersistedBase }
+    | Record<string, never>
 ): ReadDocument {
   return {
     domain: AUTOMATION_RUNS_DOMAIN,

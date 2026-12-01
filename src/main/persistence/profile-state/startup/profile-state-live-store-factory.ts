@@ -26,6 +26,9 @@ export async function createLiveProfileStateStore(
     initial.authority.retireForWorker(),
     workerOptions
   )
+  if (initial.automationRunsBase && Array.isArray(parsed?.automationRuns)) {
+    authority.seedAutomationRunSnapshot(initial.automationRunsBase, parsed.automationRuns)
+  }
   try {
     await authority.ready
     const initialAuthorityState = initial.takeParsedState

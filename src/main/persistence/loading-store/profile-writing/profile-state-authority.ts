@@ -2,6 +2,7 @@ import type { LegacyPaneKeyAliasEntry } from '../../../../shared/orca-profiles/p
 import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
 import type { ProfileStateDatabaseQuarantine } from '../../profile-state/recovery/profile-state-database-quarantine'
 import type { ProfileStateDomainPatch } from '../../profile-state/documents/profile-state-domain-patches'
+import type { AutomationRunPersistedBase } from '../../profile-state/writer/profile-state-writer-protocol'
 
 export type ProfileStateMaintenance = {
   resume(): Promise<void>
@@ -100,6 +101,7 @@ export type ProfileStateAuthorityInitialState<
 > = {
   readonly authority: Authority
   readonly unboundPaneAliases?: readonly ProfileStateStartupPaneAlias[]
+  readonly automationRunsBase?: AutomationRunPersistedBase
 } & (
   | { readonly serializedState: string | undefined; readonly takeParsedState?: never }
   | {

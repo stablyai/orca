@@ -5,14 +5,32 @@ import './profile-state-writer-worker-path'
 import { ProfileStateWriterError } from './profile-state-writer-errors'
 import {
   AUTOMATION_RUN_SNAPSHOT_MISS,
-  type AutomationRunDelta
+  type AutomationRunDelta,
+  type AutomationRunPersistedBase
 } from './profile-state-writer-protocol'
 import { automationRunSegments, serializeAutomationRun } from './profile-state-writer-run-delta'
 
+export type AutomationRunSnapshotSeed = {
+  persisted: AutomationRunPersistedBase
+  runs: readonly unknown[]
+}
+
 export class ProfileStateWriteWorkerClient extends ProfileStateWriterConnection {
-  /** The run history the writer committed last, by object identity; the writer holds its rows. */
-  private runSnapshot: { id: number; runs: readonly unknown[] } | undefined
+  /** The run history the writer committed last, by object identity; the writer holds or can rehydrate its rows. */
+  private runSnapshot:
+    | { id?: number; persisted?: AutomationRunPersistedBase; runs: readonly unknown[] }
+    | undefined
   private nextRunSnapshot = 1
+
+  seedAutomationRunSnapshot(persisted: AutomationRunPersistedBase, runs: readonly unknown[]): void {
+    this.runSnapshot = { persisted, runs: Array.from(runs) }
+  }
+
+  get committedAutomationRunSnapshot(): AutomationRunSnapshotSeed | undefined {
+    return this.runSnapshot?.persisted
+      ? { persisted: this.runSnapshot.persisted, runs: this.runSnapshot.runs }
+      : undefined
+  }
 
   assertWritable(): void {
     this.assertDispatchable()
@@ -68,18 +86,27 @@ export class ProfileStateWriteWorkerClient extends ProfileStateWriterConnection 
           ...(patches?.length ? { patches } : {})
         })
       const writeAll = () => write({ runPayloads: history.runs.map(serializeAutomationRun) })
-      const written = base
+      const canDelta = base !== undefined && (base.id !== undefined || base.persisted !== undefined)
+      const written = canDelta
         ? write({
-            runDelta: { base: base.id, segments: automationRunSegments(base.runs, history.runs) }
+            runDelta: {
+              ...(base.id !== undefined ? { base: base.id } : {}),
+              ...(base.persisted !== undefined ? { persistedBase: base.persisted } : {}),
+              segments: automationRunSegments(base.runs, history.runs)
+            }
           }).catch((error: unknown) =>
-            // The writer dropped its copy (idle or a failed write) before acting, so send it all.
+            // The writer dropped its copy and could not rehydrate from SQLite, so send it all.
             error instanceof ProfileStateWriterError && error.code === AUTOMATION_RUN_SNAPSHOT_MISS
               ? writeAll()
               : Promise.reject(error)
           )
         : writeAll()
       return written.then((response) => {
-        this.runSnapshot = history
+        this.runSnapshot = {
+          id: history.id,
+          ...(response.automationRunsBase ? { persisted: response.automationRunsBase } : {}),
+          runs: history.runs
+        }
         return response.revision
       })
     } catch (error) {

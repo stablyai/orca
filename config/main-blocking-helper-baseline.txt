@@ -990,7 +990,7 @@
 8 src/main/persistence/profile-state/legacy-json/profile-state-recovery.ts
 5 src/main/persistence/profile-state/legacy-json/profile-state-versioned-export.ts
 18 src/main/persistence/profile-state/offline-access/profile-state-offline-settings.ts
-17 src/main/persistence/profile-state/profile-state-sqlite-authority.ts
+16 src/main/persistence/profile-state/profile-state-sqlite-authority.ts
 2 src/main/persistence/profile-state/profile-state-worker-authority.ts
 5 src/main/persistence/profile-state/recovery/profile-state-database-quarantine.ts
 16 src/main/persistence/profile-state/recovery/profile-state-database-recovery.ts

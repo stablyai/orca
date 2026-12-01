@@ -1,13 +1,48 @@
 import type { ProfileStateWriterInitialization } from './profile-state-writer-protocol'
-import { profileStateWriterFailureOutcome } from './profile-state-writer-errors'
-import { ProfileStateWriteWorkerClient } from './profile-state-writer-worker-client'
+import {
+  ProfileStateWriterError,
+  profileStateWriterFailureOutcome
+} from './profile-state-writer-errors'
+import {
+  ProfileStateWriteWorkerClient,
+  type AutomationRunSnapshotSeed
+} from './profile-state-writer-worker-client'
 import type { ProfileStateWorkerAuthorityOptions } from '../profile-state-worker-authority'
+import type { ProfileStateBackupRotation } from '../backup/profile-state-backup-rotation'
+
+export function abortedProfileStateWriterError(): ProfileStateWriterError {
+  return new ProfileStateWriterError(
+    'profile-state-writer-aborted',
+    'Profile state writer was aborted',
+    'known-failure'
+  )
+}
+
+export async function finishCloseProfileStateAuthority(
+  backups: ProfileStateBackupRotation,
+  stopping: Promise<void> | undefined,
+  getWriter: () => ProfileStateWriteWorkerClient | null,
+  refreshLegacyDocuments: boolean
+): Promise<void> {
+  backups.stop()
+  // A stop already under way owns the writer; let it finish before deciding what is left to close.
+  const writerClosed = stopping
+    ? stopping.then(() => getWriter()?.close({ refreshLegacyDocuments }))
+    : getWriter()?.close({ refreshLegacyDocuments })
+  const settled = await Promise.allSettled([backups.drain(), writerClosed])
+  for (const result of settled) {
+    if (result.status === 'rejected') {
+      throw result.reason
+    }
+  }
+}
 
 export function createProfileStateWriter(
   initialization: ProfileStateWriterInitialization,
   options: ProfileStateWorkerAuthorityOptions,
   reportInitializationFailure: boolean,
-  onIndeterminateFailure: (writer: ProfileStateWriteWorkerClient, error: Error) => void
+  onIndeterminateFailure: (writer: ProfileStateWriteWorkerClient, error: Error) => void,
+  runSnapshotSeed?: AutomationRunSnapshotSeed
 ): ProfileStateWriteWorkerClient {
   let writer: ProfileStateWriteWorkerClient
   writer = new ProfileStateWriteWorkerClient(initialization, {
@@ -21,6 +56,9 @@ export function createProfileStateWriter(
       }
     }
   })
+  if (runSnapshotSeed) {
+    writer.seedAutomationRunSnapshot(runSnapshotSeed.persisted, runSnapshotSeed.runs)
+  }
   return writer
 }
 

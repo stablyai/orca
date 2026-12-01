@@ -15,6 +15,7 @@ import {
 } from './profile-state-document-validation'
 import { clearProfileStateAutomationRuns } from '../automation-runs/profile-state-automation-runs'
 import { rebuildProfileStateAutomationRunsProjection } from '../automation-runs/profile-state-automation-runs-writer'
+import type { AutomationRunPersistedBase } from '../writer/profile-state-writer-protocol'
 
 import { readProfileStateDocuments } from './profile-state-document-reader'
 import { clearProfileStateDocumentParts } from '../document-parts/profile-state-document-parts-storage'
@@ -39,6 +40,7 @@ export type ProfileStateSnapshot = {
 export type ProfileStateParsedSnapshot = {
   revision: number
   state: Record<string, unknown>
+  automationRunsBase?: AutomationRunPersistedBase
 }
 
 /** Atomically import a complete domain set. */
@@ -173,9 +175,14 @@ export function readProfileStateParsedSnapshot(db: Database.Database): ProfileSt
       profileRevision: revision,
       representation: 'parsed'
     })
+    const state = Object.fromEntries(documents.map((document) => [document.domain, document.value]))
+    const automationRunsBase = documents.find(
+      (document) => document.domain === 'automationRuns'
+    )?.automationRunsBase
     return {
       revision,
-      state: Object.fromEntries(documents.map((document) => [document.domain, document.value]))
+      state,
+      ...(automationRunsBase ? { automationRunsBase } : {})
     }
   })
 }
