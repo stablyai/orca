@@ -1,4 +1,5 @@
 import { startAcpStructuredSession } from './start/acp-structured-start'
+import { acpSpawnWindowKey } from '../launch/acp-launch-gate'
 
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { AgentSessionAcquisitionExitUnprovenError } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
@@ -74,7 +75,13 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     const sessionId = input.identity.sessionId
     const gate = this.deps.spec.launchGate?.enter(input.signal)
     const attempt = this.children.starts.begin(gate?.signal ?? input.signal)
+    let releaseSpawnWindow: (() => void) | undefined
     try {
+      releaseSpawnWindow = await this.deps.spec.launchGate?.enterSpawnWindow(
+        input.launch ? acpSpawnWindowKey(input.launch.accountHome) : '',
+        attempt.signal
+      )
+      attempt.signal.throwIfAborted()
       if (!(await this.children.stop(sessionId))) {
         throw new AgentSessionAcquisitionExitUnprovenError(
           new Error(
@@ -93,6 +100,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     } catch (error) {
       throw acpAcquireFailure(error)
     } finally {
+      releaseSpawnWindow?.()
       this.children.starts.end(attempt)
       gate?.leave()
     }

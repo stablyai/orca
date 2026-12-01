@@ -3,10 +3,20 @@
 import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { ProviderAcquisitionConnection } from '../../provider-process/provider-acquisition-starts'
+import {
+  agentSessionAccountHomePath,
+  type AgentSessionAccountHome
+} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+
+/** The same account home shares a startup window; another home never waits on it. */
+export function acpSpawnWindowKey(home: AgentSessionAccountHome): string {
+  return agentSessionAccountHomePath(home) ?? JSON.stringify(home)
+}
 
 export class AcpLaunchGate {
   private operating = false
   private readonly starts = new Map<AbortController, Promise<void>>()
+  private readonly spawnWindows = new Map<string, Promise<void>>()
   private readonly retained = new Set<ProviderAcquisitionConnection>()
   private readonly refusal: string
 
@@ -34,6 +44,56 @@ export class AcpLaunchGate {
         this.starts.delete(controller)
         left.resolve()
       }
+    }
+  }
+
+  /**
+   * Holds one account's startup window: the next spawn on the same key waits until this start
+   * reaches `session/new`, or fails. Live sessions release it before they run.
+   */
+  async enterSpawnWindow(key: string, signal?: AbortSignal): Promise<() => void> {
+    const previous = this.spawnWindows.get(key) ?? Promise.resolve()
+    const mine = Promise.withResolvers<void>()
+    const queued = previous.then(() => mine.promise)
+    this.spawnWindows.set(key, queued)
+    let held = false
+    let released = false
+    const release = (): void => {
+      if (released) {
+        return
+      }
+      released = true
+      mine.resolve()
+      if (held && this.spawnWindows.get(key) === queued) {
+        this.spawnWindows.delete(key)
+      }
+    }
+    if (signal?.aborted) {
+      release()
+      signal.throwIfAborted()
+    }
+    // Aborting a queued or held start must free the next spawn instead of leaving it waiting.
+    const stopped = Promise.withResolvers<'aborted'>()
+    const onAbort = (): void => {
+      release()
+      stopped.resolve('aborted')
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    try {
+      const turn = await Promise.race([previous.then(() => 'turn' as const), stopped.promise])
+      if (turn === 'aborted') {
+        throw signal?.reason ?? new Error('aborted')
+      }
+      signal?.throwIfAborted()
+      held = true
+      return () => {
+        signal?.removeEventListener('abort', onAbort)
+        release()
+      }
+    } catch (error) {
+      signal?.removeEventListener('abort', onAbort)
+      release()
+      throw error
     }
   }
 
