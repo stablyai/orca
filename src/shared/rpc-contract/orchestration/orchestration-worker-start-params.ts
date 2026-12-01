@@ -56,7 +56,7 @@ export const WorkerStartParams = lazyZodSchema(() =>
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['task'],
-          message: 'Missing --task or --spec'
+          message: 'Missing --task, --spec or --spec-file'
         })
       }
       if (params.task && params.spec) {
