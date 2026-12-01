@@ -34,7 +34,8 @@ function hold(sessionId: string): { cache: FindCache; release: () => void } {
         maxBytes: 32 * 2 ** 20,
         sizeOf: (text, key) => 2 * (text.length + key.length)
       }),
-      counts: new BoundedMap({ maxEntries: 8 }),
+      // A few recent queries' per-row counts: typing back and forth stays cached.
+      counts: new BoundedMap({ maxEntries: 4 }),
       holds: 0
     }
     caches.set(sessionId, cache)
@@ -72,6 +73,9 @@ async function readRows(reads: Reads, signal?: AbortSignal): Promise<JournalFind
   }
 }
 
+/** Text scanned on main between yields, so one long chat never holds the event loop. */
+const YIELD_CHARS = 2 * 2 ** 20
+
 /** Counts per row, a chunk at a time; only rows not yet parsed this Find session reach the reader. */
 async function countRows(
   reads: Reads,
@@ -81,38 +85,52 @@ async function countRows(
   until: (count: number) => boolean,
   signal?: AbortSignal
 ): Promise<number[]> {
-  let counts = cache.counts.get(query)
+  const folded = query.toLocaleLowerCase()
+  let counts = cache.counts.get(folded)
   if (!counts) {
     counts = new Map()
-    cache.counts.set(query, counts)
+    cache.counts.set(folded, counts)
   }
   const found: number[] = []
+  let scanned = 0
   for (let at = 0; at < rows.length; at += JOURNAL_FIND_TEXTS_PAGE) {
     signal?.throwIfAborted()
     const chunk = rows.slice(at, at + JOURNAL_FIND_TEXTS_PAGE)
+    // Counted from this read's own texts: the cache may not keep them all.
+    const read = new Map<string, string>()
     const missing = chunk.filter((row) => !counts.has(rowKey(row)) && !cache.texts.has(rowKey(row)))
     if (missing.length > 0) {
-      const read = await reads.findTexts(
-        missing.map((row) => row.itemId),
-        signal
-      )
-      for (const { itemId, revision, text } of read.texts) {
-        cache.texts.set(rowKey({ itemId, revision }), text)
+      for (const { itemId, text } of (
+        await reads.findTexts(
+          missing.map((row) => row.itemId),
+          signal
+        )
+      ).texts) {
+        read.set(itemId, text)
       }
     }
     for (const row of chunk) {
       const key = rowKey(row)
       let count = counts.get(key)
       if (count === undefined) {
-        count = countNativeChatFindMatches(cache.texts.get(key) ?? '', query)
+        const text = read.get(row.itemId) ?? cache.texts.get(key) ?? ''
+        if (read.has(row.itemId)) {
+          cache.texts.set(key, text)
+        }
+        scanned += text.length
+        count = countNativeChatFindMatches(text, folded)
         counts.set(key, count)
       }
       found.push(count)
       if (until(count)) {
         return found
       }
+      if (scanned >= YIELD_CHARS) {
+        scanned = 0
+        await yieldToMain()
+        signal?.throwIfAborted()
+      }
     }
-    await yieldToMain()
   }
   return found
 }
@@ -136,10 +154,10 @@ export async function findInStructuredAgentSession(
       const start = firstFrom(rows, input.anchor)
       const order = [...rows.slice(start), ...rows.slice(0, start)]
       const counts = await countRows(reads, cache, input.query, order, (count) => count > 0, signal)
-      const hit = counts.length - 1
+      const hit = order[counts.length - 1]
       const match =
-        counts[hit] > 0
-          ? { itemId: order[hit].itemId, sequence: order[hit].sequence, occurrence: 0, index: -1 }
+        hit && counts.at(-1)! > 0
+          ? { itemId: hit.itemId, sequence: hit.sequence, occurrence: 0, index: -1 }
           : null
       return { totalMatches: 0, complete: false, match, before: 0, covered: [] }
     }
@@ -150,32 +168,31 @@ export async function findInStructuredAgentSession(
       starts.push(total)
       total += count
     }
-    const range = input.range
+    const { range, index } = input
     const covered: NativeChatFindEntry[] = []
-    let before = total
+    let before = 0
     rows.forEach((row, at) => {
-      if (range && row.sequence >= range.from && row.sequence <= range.to) {
-        before = Math.min(before, starts[at])
+      if (range && row.sequence < range.from) {
+        before += counts[at]
+      } else if (range && row.sequence <= range.to) {
         covered.push({
           itemId: row.itemId,
           sequence: row.sequence,
           count: counts[at],
           startIndex: starts[at]
         })
-      } else if (range && row.sequence < range.from) {
-        before = starts[at] + counts[at]
       }
     })
     let hitRow = -1
-    if (input.index !== undefined && input.index < total) {
-      hitRow = starts.findLastIndex((start, at) => start <= input.index! && counts[at] > 0)
+    if (index !== undefined) {
+      hitRow =
+        index < total ? starts.findLastIndex((start, at) => start <= index && counts[at] > 0) : -1
     } else if (total > 0) {
       const start = firstFrom(rows, input.anchor)
       const after = counts.findIndex((count, at) => at >= start && count > 0)
       hitRow = after === -1 ? counts.findIndex((count) => count > 0) : after
     }
-    const occurrence =
-      hitRow === -1 ? 0 : Math.max(0, (input.index ?? starts[hitRow]) - starts[hitRow])
+    const occurrence = hitRow === -1 ? 0 : (index ?? starts[hitRow]) - starts[hitRow]
     const match =
       hitRow === -1
         ? null
@@ -185,7 +202,7 @@ export async function findInStructuredAgentSession(
             occurrence,
             index: starts[hitRow] + occurrence
           }
-    return { totalMatches: total, complete: true, match, before: range ? before : 0, covered }
+    return { totalMatches: total, complete: true, match, before, covered }
   } finally {
     release()
   }

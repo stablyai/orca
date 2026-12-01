@@ -84,12 +84,19 @@ export function useStructuredAgentSessionHistoryWindow(
       return 'failed'
     }
     const action = { type: 'older-page', requestedCursor: cursor, page: result.page } as const
-    setShown((current) =>
-      current?.generation === shown.generation
-        ? { ...current, state: reduceStructuredAgentSession(current.state, action) }
-        : current
-    )
     const grown = reduceStructuredAgentSession(shown.state, action)
+    // One reduction: a concurrent page for this window landed first only when the state moved on.
+    setShown((current) =>
+      current?.generation !== shown.generation
+        ? current
+        : {
+            ...current,
+            state:
+              current.state === shown.state
+                ? grown
+                : reduceStructuredAgentSession(current.state, action)
+          }
+    )
     return grown.items.length > shown.state.items.length ? 'applied' : 'exhausted'
   }, [read, shown])
 

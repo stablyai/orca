@@ -14,6 +14,8 @@ export type NativeChatHostFind = {
   liveItems: readonly AgentJournalRenderItem[]
   /** Shows the page ending at this row in place of the live tail; false when it could not load. */
   openAt: (sequence: number) => Promise<boolean>
+  /** Drops an older window, for a hit in the live tail. */
+  returnToLive: () => void
 }
 
 export const NativeChatHostFindContext = createContext<NativeChatHostFind | null>(null)
@@ -51,53 +53,69 @@ export function nativeChatFindDrawnRange(
 /** Host matches and drawn-only matches (tool, reasoning, live text) in one order. */
 export type NativeChatFindMerge = {
   total: number
-  /** Each drawn match's place in the whole order; -1 past what the host counted in its row. */
+  /** Each drawn match's place in the whole order; -1 where the host's answer can't place it yet. */
   positions: number[]
-  /** How many host matches precede each drawn-only match. */
+  /** How many host matches precede each drawn-only match, in order (never decreasing). */
   extrasAt: number[]
 }
 
+/** `range` is what `result` answered for; stored rows drawn outside it wait for the next answer. */
 export function mergeNativeChatFindMatches(
   matches: readonly Range[],
-  result: NativeChatFindResult
+  result: NativeChatFindResult,
+  range: { from: number; to: number } | undefined,
+  sequenceOf: ReadonlyMap<string, number>
 ): NativeChatFindMerge {
   const covered = new Map(result.covered.map((entry) => [entry.itemId, entry]))
-  const extrasAt: number[] = []
-  const hostIndex: number[] = []
+  const merge: NativeChatFindMerge = { total: 0, positions: [], extrasAt: [] }
   const nth = new Map<string, number>()
   let hostBefore = result.before
   for (const match of matches) {
-    const entry = covered.get(nativeChatFindEntryOf(match) ?? '')
-    if (!entry) {
-      extrasAt.push(hostBefore)
-      hostIndex.push(-1)
-      continue
+    const itemId = nativeChatFindEntryOf(match)
+    const entry = itemId === null ? undefined : covered.get(itemId)
+    const sequence = itemId === null ? undefined : sequenceOf.get(itemId)
+    if (entry) {
+      const occurrence = nth.get(entry.itemId) ?? 0
+      nth.set(entry.itemId, occurrence + 1)
+      hostBefore = entry.startIndex + entry.count
+      // Place is fixed below, once every drawn-only match before it is known.
+      merge.positions.push(occurrence < entry.count ? -2 - (entry.startIndex + occurrence) : -1)
+    } else if (sequence !== undefined && (!range || sequence < range.from || sequence > range.to)) {
+      // A stored row the last answer didn't list: counting it here too would count it twice.
+      merge.positions.push(-1)
+    } else {
+      merge.positions.push(hostBefore + merge.extrasAt.length)
+      merge.extrasAt.push(hostBefore)
     }
-    const occurrence = nth.get(entry.itemId) ?? 0
-    nth.set(entry.itemId, occurrence + 1)
-    hostBefore = entry.startIndex + entry.count
-    hostIndex.push(occurrence < entry.count ? entry.startIndex + occurrence : -2)
   }
-  let extra = 0
-  const merge: NativeChatFindMerge = {
-    total: result.totalMatches + extrasAt.length,
-    positions: [],
-    extrasAt
-  }
-  for (const host of hostIndex) {
-    merge.positions.push(
-      host === -1 ? extrasAt[extra] + extra++ : host < 0 ? -1 : nativeChatFindPlaceOf(merge, host)
-    )
-  }
+  merge.total = result.totalMatches + merge.extrasAt.length
+  merge.positions = merge.positions.map((place) =>
+    place <= -2 ? nativeChatFindPlaceOf(merge, -2 - place) : place
+  )
   return merge
+}
+
+/** How many of the sorted values are at most `limit`. */
+function countAtMost(sorted: readonly number[], limit: (at: number) => boolean): number {
+  let low = 0
+  let high = sorted.length
+  while (low < high) {
+    const mid = (low + high) >> 1
+    if (limit(mid)) {
+      low = mid + 1
+    } else {
+      high = mid
+    }
+  }
+  return low
 }
 
 /** A host match's place in the merged order. */
 function nativeChatFindPlaceOf(merge: NativeChatFindMerge, host: number): number {
-  return host + merge.extrasAt.filter((before) => before <= host).length
+  return host + countAtMost(merge.extrasAt, (at) => merge.extrasAt[at] <= host)
 }
 
 /** The host index at a merged place that no drawn match holds. */
 export function nativeChatFindHostIndexAt(merge: NativeChatFindMerge, place: number): number {
-  return place - merge.extrasAt.filter((before, at) => before + at < place).length
+  return place - countAtMost(merge.extrasAt, (at) => merge.extrasAt[at] + at < place)
 }

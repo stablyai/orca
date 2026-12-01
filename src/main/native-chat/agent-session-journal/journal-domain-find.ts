@@ -31,22 +31,19 @@ export function readJournalFindRows(
        WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1 ORDER BY sequence DESC LIMIT 1`
     )
     .get(...prefix)
+  const floor = Number(clear?.sequence ?? 0)
+  const start =
+    after && after.sequence >= floor ? [after.sequence, after.sequenceIndex, after.ordinal] : null
   const rows = db
     .prepare(
       `SELECT item_id, sequence, sequence_index, ordinal, revision
        FROM journal_items INDEXED BY journal_items_visible_position
-       WHERE session_id=? AND epoch=? AND sequence>=? AND (sequence, sequence_index, ordinal) > (?, ?, ?)
+       WHERE session_id=? AND epoch=? AND (sequence, sequence_index, ordinal) > (?, ?, ?)
          AND ${SEARCHABLE}
        ORDER BY sequence, sequence_index, ordinal LIMIT ?`
     )
-    .all(
-      ...prefix,
-      Number(clear?.sequence ?? 0),
-      after?.sequence ?? -1,
-      after?.sequenceIndex ?? -1,
-      after?.ordinal ?? -1,
-      JOURNAL_FIND_ROWS_PAGE + 1
-    )
+    // One tuple bound, so each page seeks past the last instead of rescanning from the /clear.
+    .all(...prefix, ...(start ?? [floor, -1, -1]), JOURNAL_FIND_ROWS_PAGE + 1)
     .map((row) => ({
       itemId: String(row.item_id),
       sequence: Number(row.sequence),
@@ -79,7 +76,8 @@ export function readJournalFindTexts(
     const item = JSON.parse(String(row.payload_json)) as AgentJournalRenderItem
     const message = projectStructuredItemToNativeChat(hydrateJournalTextTail(db, prefix, item))
     const source = message && nativeChatFindSource(message)
-    texts.push({ itemId, revision: item.revision, text: source ? nativeChatFindText(source) : '' })
+    // Folded once here, so main counts with plain index scans and no per-match allocation.
+    texts.push({ itemId, text: source ? nativeChatFindText(source).toLocaleLowerCase() : '' })
   }
   return { kind: 'find-texts', texts }
 }

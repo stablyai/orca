@@ -116,7 +116,6 @@ export function useNativeChatNavigation({
   sessionKey: string
   /** This transcript within its chat tab: session, subagent and conversation. */
   transcriptKey: string
-  /** A read that isn't ready restores nothing yet; `returnToLive` leaves an older window. */
   session: Pick<NativeChatLiveSession, 'sessionId' | 'readPhase' | 'returnToLive'>
   isVisible: boolean
   loadEarlier: () => Promise<NativeChatOlderPageResult>
@@ -130,8 +129,7 @@ export function useNativeChatNavigation({
   scrollToBottom: () => void
 }) {
   const { issue, nextRequestId } = request
-  const { sessionId, returnToLive } = session
-  const ready = session.readPhase === 'ready'
+  const { sessionId, returnToLive, readPhase } = session
   const requestRailJump = useCallback(
     (item: NativeChatRailItem) => {
       issue({ kind: 'rail', messageId: item.id, requestId: nextRequestId() })
@@ -206,12 +204,13 @@ export function useNativeChatNavigation({
       beginNavigation()
       readerLeavesEnd()
       if (item.slotIndex === null) {
+        returnToLive?.()
         startHistoryJump({ kind: 'rail', id: item.id })
         return
       }
       requestRailJump(item)
     },
-    [beginNavigation, readerLeavesEnd, requestRailJump, startHistoryJump]
+    [beginNavigation, readerLeavesEnd, requestRailJump, returnToLive, startHistoryJump]
   )
   const revealDiff = useCallback(
     (target: NativeChatDiffTarget) => {
@@ -224,7 +223,7 @@ export function useNativeChatNavigation({
   const restoring = useNativeChatReadingPosition({
     positionKey: transcriptKey,
     isVisible,
-    ready,
+    ready: readPhase === 'ready',
     scrollRef,
     readerAtEnd,
     messageIdAt: (index) => nativeChatSlotKeyAt(slots, index),
@@ -255,7 +254,7 @@ export function useNativeChatNavigation({
   }, [isVisible, restoring, startHistoryJump, subagentId])
   const linkTarget = useBotLinkItemTarget((state) => state.target)
   useEffect(() => {
-    if (isVisible && ready && linkTarget && linkTarget.sessionId === sessionId) {
+    if (isVisible && readPhase === 'ready' && linkTarget && linkTarget.sessionId === sessionId) {
       const itemId = linkTarget.itemId
       if (itemId === undefined) {
         consumeBotLinkItem(linkTarget)
@@ -277,7 +276,7 @@ export function useNativeChatNavigation({
     }
   }, [
     isVisible,
-    ready,
+    readPhase,
     linkTarget,
     sessionId,
     startHistoryJump,
@@ -285,7 +284,7 @@ export function useNativeChatNavigation({
     releaseHistory,
     scrollToBottom
   ])
-  // A Find hit's row: only a loaded row is reached; Find replaces the window for one that isn't.
+  // A Find hit's loaded row; older history pages from the live tail, never from an older window.
   const revealItem = useCallback(
     (id: string) => {
       beginNavigation()

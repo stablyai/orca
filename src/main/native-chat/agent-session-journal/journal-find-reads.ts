@@ -17,7 +17,8 @@ export type JournalFindRowsResult = { kind: 'find-rows'; rows: JournalFindRow[];
 export type JournalFindTextsRead = { kind: 'find-texts'; itemIds: readonly string[] }
 export type JournalFindTextsResult = {
   kind: 'find-texts'
-  texts: { itemId: string; revision: number; text: string }[]
+  /** Each row's drawn text, case-folded. */
+  texts: { itemId: string; text: string }[]
 }
 
 export type JournalSqlFindReads = {

@@ -11,6 +11,7 @@ import {
   commentMarkdownRehypePlugins
 } from '../../markdown/chat-markdown-pipeline'
 import { NATIVE_CHAT_FIND_SEGMENT_BREAK } from './native-chat-find-match-count'
+import { boundUnclosedHtmlComments } from '../../markdown/markdown-html-comment-guard'
 
 const MATH_CLASS_NAMES = new Set(['language-math', 'math-inline', 'math-display'])
 
@@ -36,15 +37,6 @@ export function nativeChatFindSource(message: NativeChatMessage): string | null 
   }
   const text = message.drawnMarkdown ?? nativeChatMessageCopyText(message)
   return text.trim() ? text : null
-}
-
-// An unclosed `<!--` makes the parser rescan to the paragraph's end from every later opener.
-function escapeUnterminatedHtmlComments(markdown: string): string {
-  const lastClose = markdown.lastIndexOf('-->')
-  const firstOpen = markdown.indexOf('<!--', lastClose === -1 ? 0 : lastClose)
-  return firstOpen === -1
-    ? markdown
-    : markdown.slice(0, firstOpen) + markdown.slice(firstOpen).replaceAll('<!--', '&lt;!--')
 }
 
 function isMath(node: Nodes): boolean {
@@ -77,7 +69,7 @@ function collect(node: Nodes, out: string[], inCode: boolean): void {
 /** The text runs a message's markdown draws, one parse through the transcript's own pipeline. */
 export function nativeChatFindText(markdown: string): string {
   processor ??= createProcessor()
-  const source = escapeUnterminatedHtmlComments(markdown)
+  const source = boundUnclosedHtmlComments(markdown)
   const segments: string[] = []
   collect(processor.runSync(processor.parse(source), source), segments, false)
   return segments.join(NATIVE_CHAT_FIND_SEGMENT_BREAK)
