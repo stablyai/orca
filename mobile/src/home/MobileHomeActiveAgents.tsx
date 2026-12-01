@@ -3,7 +3,7 @@ import { Text, View } from 'react-native'
 import type { AgentListRow } from '../agents/agent-list-rows'
 import { MobileAgentListRows, type AgentListRowHandlers } from '../agents/MobileAgentListRows'
 import { ArrivalFade } from '../components/motion/ArrivalFade'
-import { Presence } from '../components/motion/AutoHeight'
+import { AutoHeight } from '../components/motion/AutoHeight'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
@@ -61,8 +61,9 @@ export const MobileHomeActiveAgents = memo(function MobileHomeActiveAgents(props
   const slots = Math.min(ACTIVE_ROWS_SHOWN, props.rows.length + props.expected)
   // Rows that land in kept room fade in; rows Home already had at launch just draw.
   const [arriving] = useState(props.rows.length === 0 && slots > 0)
+  // Feed's section wrapper fades the section in and glides its neighbours; this only eases its height.
   return (
-    <Presence>
+    <AutoHeight>
       {slots > 0 ? (
         <>
           <MobileHomeSectionHeading
@@ -95,6 +96,6 @@ export const MobileHomeActiveAgents = memo(function MobileHomeActiveAgents(props
           </View>
         </>
       ) : null}
-    </Presence>
+    </AutoHeight>
   )
 }, areStructurallyEqual)

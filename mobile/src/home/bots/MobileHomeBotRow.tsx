@@ -108,6 +108,12 @@ export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
   ))
 })
 
+/** More than one computer's rows: stops at the second computer it meets. */
+export function spansComputers(rows: readonly HomeBotRow[]): boolean {
+  const first = rows[0]?.placeKey
+  return rows.some((row) => row.placeKey !== first)
+}
+
 /** The rows' computers, in the order their first rows come. */
 export function homeBotRowsByComputer(
   rows: readonly HomeBotRow[]
