@@ -1,5 +1,4 @@
 import { readPiSessionHeader, samePiDirectory } from './pi-session-header'
-export { readPiSessionHeader, samePiDirectory } from './pi-session-header'
 import { isAbsolute } from 'node:path'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
@@ -9,6 +8,7 @@ import {
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { pendingAgentSessionRewindFork } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { resolveCliCommand } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import {
@@ -171,9 +171,12 @@ export function piRpcLaunchPart(
       ) {
         throw new Error('Pi resume handle is not a host session file')
       }
-      const source = previous.handle.nativeId
+      // A saved rewind continues in its fork, even before the chat records the fork as its head.
+      const fork = pendingAgentSessionRewindFork(record.rewind, previous.handle.nativeId)
+      const source = fork?.sessionId ?? previous.handle.nativeId
       const header = await readPiSessionHeader(source)
       if (
+        !fork &&
         previous.origin === 'adopted' &&
         (!header ||
           header.id !== sessionIdFromFileName(source) ||
@@ -183,9 +186,10 @@ export function piRpcLaunchPart(
           reason: 'transcriptNotFound'
         })
       }
-      if (header === null) {
+      if (header === null && !fork) {
         replacement = previous.origin === 'created' ? 'unsaved' : 'restore-failed'
-      } else if (await samePiDirectory(header.cwd, cwd)) {
+      } else if (header === null || (await samePiDirectory(header.cwd, cwd))) {
+        // Pi saves a fork that keeps no messages with its next answer; resume starts it at that path.
         sessionFile = source
       } else {
         forkFile = source

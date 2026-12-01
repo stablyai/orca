@@ -19,7 +19,11 @@ import type { AgentSessionMutationEnvelope } from '../../agent-session-wire'
 import type { AgentSessionRewindReason } from './agent-session-rewind-reasons'
 
 export type AgentSessionRewindSupport =
-  | { supported: true }
+  | {
+      supported: true
+      /** The host cuts at the prompt text the agent received, so sent rows need no provider item id. */
+      cutsAtPrompt?: true
+    }
   | { supported: false; reason: AgentSessionRewindReason }
 export type AgentSessionRewindParams = {
   envelope: AgentSessionMutationEnvelope

@@ -1,9 +1,12 @@
 import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from './journal-sql-scope'
 import {
   JOURNAL_REWIND_CONTEXT,
   JOURNAL_REWIND_JOINS,
+  JOURNAL_REWIND_BOUNDARY,
   JOURNAL_REWIND_NATIVE_TURN,
+  JOURNAL_REWIND_POSITION,
   JOURNAL_REWIND_THREAD,
   rewindMember,
   rewindPosition,
@@ -19,7 +22,10 @@ export type JournalRewindCut = {
   providerItemId: string
 } & (
   | { beforeTurnId: string; keptTurnId: string | null }
-  | { beforeMessage: { sessionId: string; uuid: string } }
+  | {
+      /** Pi keys live prompts by Orca's ID, so its cut lists the prompts it removes, from the target on. */
+      beforeMessage: { sessionId: string; uuid: string } | { sessionId: string; prompts: string[] }
+    }
 )
 
 /** Provider indexes find the boundary; only its fixed-size plan crosses the reader channel. */
@@ -46,8 +52,10 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
   const providerItemId = String(selected.provider_item_id)
   const key = parseAgentJournalItemKey(providerItemId)
   const claude = key?.provider === 'claude' && target.provider === 'claude'
+  const pi = target.provider === 'pi'
   if (
     !claude &&
+    !pi &&
     (key?.provider !== 'codex' || target.provider !== 'codex' || key.threadId !== target.nativeId)
   ) {
     return null
@@ -56,7 +64,20 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
     floor,
     boundary: rewindPosition(selected),
     nativeId: target.nativeId,
-    claude
+    // Pi keeps late rows by the turn that owns them, as Claude does.
+    claude: claude || pi
+  }
+  if (pi) {
+    const prompts = piRewindPrompts(scope, membership, target.itemId)
+    if (!prompts) {
+      return null
+    }
+    const cut: JournalRewindCut = {
+      floor,
+      providerItemId,
+      beforeMessage: { sessionId: target.nativeId, prompts }
+    }
+    return { cut, membership }
   }
   if (claude && key?.provider === 'claude') {
     const cut: JournalRewindCut = {
@@ -139,4 +160,47 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
     keptTurnId: last ? String(last.turn_id) : null
   }
   return { cut, membership }
+}
+
+/** The prompt texts Pi received from the target on; null unless the target is itself one of them. */
+function piRewindPrompts(
+  scope: JournalSqlScope,
+  membership: JournalRewindMembership,
+  itemId: string
+): string[] | null {
+  const rows = scope.db
+    .prepare(`${JOURNAL_REWIND_CONTEXT}
+    SELECT item.item_id,item.payload_json FROM rewind_context context
+    CROSS JOIN journal_items item ${JOURNAL_REWIND_JOINS}
+    WHERE item.session_id=context.session_id AND item.epoch=context.epoch AND item.hidden=0
+      AND item.sequence>context.floor AND ${JOURNAL_REWIND_POSITION}>=${JOURNAL_REWIND_BOUNDARY}
+      AND item.kind='message' AND item.message_role='user'
+      AND (send.dispatch_state IS NULL OR (send.dispatch_state<>'rejected' AND send.queued=0))
+    ORDER BY item.sequence,item.sequence_index,item.ordinal`)
+    .all(...rewindContextBindings(scope, membership))
+  const prompts = rows.flatMap((row) => {
+    const text = piPromptText(
+      scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json)
+    )
+    return text === null ? [] : [{ itemId: String(row.item_id), text }]
+  })
+  // Pi forks only at a prompt it received, never at a command or subagent row.
+  return prompts[0]?.itemId === itemId ? prompts.map(({ text }) => text) : null
+}
+
+/** The prompt text Pi stored for a main-chat user message, joined as the prompt was sent. */
+function piPromptText(item: AgentJournalRenderItem): string | null {
+  const { body } = item
+  if (
+    body.kind !== 'message' ||
+    body.role !== 'user' ||
+    body.command !== undefined ||
+    body.sentAs !== undefined ||
+    item.agentId !== undefined
+  ) {
+    return null
+  }
+  return body.blocks
+    .flatMap((block) => (block.type === 'text' && block.text.length > 0 ? [block.text] : []))
+    .join('\n')
 }

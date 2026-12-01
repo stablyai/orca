@@ -207,7 +207,7 @@ export function createAgentSessionRewindHook(
         blockedRef.current ||
         blockedReason(captured) ||
         !agentSessionRewindTargetIds(
-          captured.state,
+          { ...captured.state, support: captured.support },
           agentSessionRewindContextFloor(captured.state, captured.contextFloor)
         ).has(itemId)
       ) {
@@ -312,7 +312,7 @@ export function createAgentSessionRewindHook(
     // Targets and the floor read no reply text, so they hold while a reply streams.
     const items = rowsBesideStreamedText(input.state.items)
     const { submissions, epoch } = input.state
-    const { contextFloor } = input
+    const { contextFloor, support } = input
     const floor = useMemo(
       () => agentSessionRewindContextFloor({ items, epoch }, contextFloor),
       [items, epoch, contextFloor]
@@ -320,10 +320,10 @@ export function createAgentSessionRewindHook(
     // Streaming rebuilds items per chunk; keep the set while its ids hold so row actions don't redraw.
     const heldTargets = useRef<ReadonlySet<string>>(new Set())
     const eligibleItemIds = useMemo(() => {
-      const next = agentSessionRewindTargetIds({ items, submissions }, floor)
+      const next = agentSessionRewindTargetIds({ items, submissions, support }, floor)
       const held = heldTargets.current
       return next.size === held.size && [...next].every((id) => held.has(id)) ? held : next
-    }, [floor, items, submissions])
+    }, [floor, items, submissions, support])
     useLayoutEffect(() => {
       heldTargets.current = eligibleItemIds
     }, [eligibleItemIds])

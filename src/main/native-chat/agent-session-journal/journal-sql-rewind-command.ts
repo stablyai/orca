@@ -110,14 +110,16 @@ export function applyJournalSqlRewindCommand(
     ) {
       throw new Error('agent_session_rewind:stale-context')
     }
+    const fork = rewind.providerFork
+    // A Pi fork is another session file of the same agent; only Claude's carries a resume cursor.
+    const continued = !fork
+      ? (handle ?? null)
+      : record.provider === 'claude' || !handle
+        ? claudeProviderHandle(fork.sessionId, fork.resumeCursor ?? null)
+        : { transport: handle.transport, agent: handle.agent, nativeId: fork.sessionId }
     const providerHandle = agentSessionJournalProviderHandle({
       agent: record.provider,
-      providerHandle: rewind.providerFork
-        ? claudeProviderHandle(
-            rewind.providerFork.sessionId,
-            rewind.providerFork.resumeCursor ?? null
-          )
-        : (handle ?? null)
+      providerHandle: continued
     })
     const nativeOrigin =
       rewind.providerFork?.coverage !== undefined &&
@@ -151,15 +153,6 @@ export function applyJournalSqlRewindCommand(
     commit.removedTurnIds = removed.removedTurnIds
     commit.items = removed.items
     if (!local) {
-      const providerHandle = agentSessionJournalProviderHandle({
-        agent: record.provider,
-        providerHandle: rewind.providerFork
-          ? claudeProviderHandle(
-              rewind.providerFork.sessionId,
-              rewind.providerFork.resumeCursor ?? null
-            )
-          : (handle ?? null)
-      })
       const origin =
         nativeOrigin ??
         (head.historyOrigin &&

@@ -3,7 +3,10 @@ import type {
   AgentSessionMcpOperation,
   AgentSessionMcpResult
 } from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
-import type { PrepareStructuredRewind } from './structured-agent-session-rewind-contract'
+import type {
+  ForkStructuredRewind,
+  PrepareStructuredRewind
+} from './structured-agent-session-rewind-contract'
 import type { ProviderProcessCloseOptions } from '../../../provider-process/provider-process-close'
 import type { NativeCopyCoverage } from '../../agent-session-journal/context-epochs/journal-history-origin'
 import type { StructuredAgentSessionConversationCopyInput } from './structured-agent-session-conversation-copy-input'
@@ -12,10 +15,7 @@ import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifec
 import type { StructuredAgentSessionAdmitFreshInput } from '../delivery/structured-agent-session-input-admission'
 import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { StructuredAgentSessionAdapterControls } from './structured-agent-session-adapter-account'
-import type {
-  AgentSessionRewindFork,
-  AgentSessionRewindSupport
-} from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindSupport } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 // The host owns journal/lease authority; adapters report delivery uncertainty without guessing.
 
@@ -251,13 +251,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     beforeTurnId: string
   }): Promise<{ ok: true } | { ok: false; reason: AgentSessionRewindReason }>
   /** Save the rewind fork before changing journal/record; refusals preserve the conversation, even at rest. */
-  forkForRewind?(input: {
-    record: AgentSessionRecord
-    beforeMessage: { sessionId: string; uuid: string }
-    rewindOperationId: string
-  }): Promise<
-    { ok: true; fork: AgentSessionRewindFork } | { ok: false; reason: AgentSessionRewindReason }
-  >
+  forkForRewind?: ForkStructuredRewind
+  /** Fork through the running agent: rewind starts it first and stops it once the fork is saved. */
+  readonly forksThroughAgent?: true
   /** Return provider compaction admission; translator ends the command turn unless child-exit recovery does first. */
   compact?(input: {
     sessionId: string
