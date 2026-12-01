@@ -176,7 +176,14 @@ export function conversationReplyFill(
     const silencedWhole = new Map<string, boolean>()
     for (const row of rows) {
       const conversation = JSON.stringify([row.account, row.conversation])
-      if (!filling.has(conversation) || silencedWhole.has(conversation) || !quietIn(row)) {
+      if (!filling.has(conversation) || silencedWhole.has(conversation)) {
+        continue
+      }
+      if (!quietIn(row)) {
+        // Every row heard the same answer: its head's rule decides, not a later older row's.
+        if (turn.prose) {
+          silencedWhole.set(conversation, false)
+        }
         continue
       }
       const ownerDm =
