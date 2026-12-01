@@ -228,7 +228,7 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
 
   /** A teammate opens a file in their agent's Home: an editor tab of their own workspace, opened the
    *  way a paired server opens one (main's layout), read from disk in the Home. A diff opens as on a
-   *  windowless host: not at all. */
+   *  windowless host: not at all. In a list the host's window holds, it opens there. */
   async openTabListFile(
     worktreeSelector: string,
     file: { relativePath: string; mode: 'edit' | 'diff'; oldPath?: string },
@@ -237,8 +237,12 @@ export abstract class OrcaRuntimeWithTeammateWorkspaceFrame extends OrcaRuntimeW
     const worktree = await this.resolveWorkspaceSelector(worktreeSelector)
     const list = personTabListOf(this.store?.getBots?.() ?? [], worktree.id, caller.person)
     if (windowOwns(list)) {
-      // Everyone else opens files in the host's window (`files.open`).
-      throw new Error('file_tab_needs_own_list')
+      // A list the host's window holds (a worker workspace's, the owner's) opens it there, as
+      // `files.open` does: beside its tabs, moving no screen but the caller's.
+      await (file.mode === 'diff'
+        ? this.openMobileDiff(worktreeSelector, file.relativePath, false, 'caller', file.oldPath)
+        : this.openMobileFile(worktreeSelector, file.relativePath, 'caller'))
+      return this.listMobileSessionTabs(worktreeSelector, caller.clientNavigationId)
     }
     for (const path of [file.relativePath, file.oldPath]) {
       if (path !== undefined && !isSafeMobileRelativePath(path)) {

@@ -95,6 +95,8 @@ const ACTS: Record<
       surface: 'chat',
       operationId: `${Date.now()}-${randomUUID().replaceAll('-', '')}`
     }),
+  'a file tab': (r, worktree) =>
+    r.call('mate-desk', 'session.tabs.openFile', { worktree, relativePath: 'notes/plan.md' }),
   'a file': (r, worktree) =>
     r.call('mate-desk', 'files.open', { worktree, relativePath: 'notes/plan.md' }),
   'a page': (r, worktree) =>
