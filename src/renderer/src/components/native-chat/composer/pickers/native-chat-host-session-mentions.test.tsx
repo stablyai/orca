@@ -187,16 +187,24 @@ describe('hostSessionMentions', () => {
     ])
   })
 
-  it("finds a legacy-keyed terminal agent's session only in a tab with one terminal", () => {
+  it("finds a legacy-keyed terminal agent's session only in a tab with one terminal and one session", () => {
     const split = { ...terminal('term_split_b', 'pty-split-b'), tabId: 'tab-term_split_a' }
     const mentions = hostSessionMentions(
       lists(
         [
           // An older status row keys the pane by its tab and a numeric pane id.
           { ...chat('legacy-session', 'tab-term_legacy:3'), kind: 'terminal' },
-          { ...chat('split-session', 'tab-term_split_a:4'), kind: 'terminal' }
+          { ...chat('split-session', 'tab-term_split_a:4'), kind: 'terminal' },
+          // Two sessions under one tab: a stale row, or a pane that closed between the lists.
+          { ...chat('closed-session', 'tab-term_two:5'), kind: 'terminal' },
+          { ...chat('open-session', 'tab-term_two:6'), kind: 'terminal' }
         ],
-        [terminal('term_legacy', 'pty-legacy'), terminal('term_split_a', 'pty-split-a'), split]
+        [
+          terminal('term_legacy', 'pty-legacy'),
+          terminal('term_two', 'pty-two'),
+          terminal('term_split_a', 'pty-split-a'),
+          split
+        ]
       ),
       { paneKey: 'pane-own', ptyId: null },
       new Set()
@@ -206,6 +214,7 @@ describe('hostSessionMentions', () => {
       [...mentions.references.values()].map(({ address, session }) => [address, session])
     ).toEqual([
       ['term_legacy', 'orca_session_id:legacy-session'],
+      ['term_two', undefined],
       ['term_split_a', undefined],
       ['term_split_b', undefined]
     ])
