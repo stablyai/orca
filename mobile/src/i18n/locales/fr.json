@@ -5754,7 +5754,9 @@
       "title": "Branche pour cet arbre de travail"
     },
     "activity": {
-      "permission": "Autorisation requise"
+      "permission": "Autorisation requise",
+      "failed": "Échec",
+      "unconfirmed": "Impossible de confirmer"
     }
   },
   "worktree": {

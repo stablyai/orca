@@ -5754,7 +5754,9 @@
       "title": "Rama para este árbol de trabajo"
     },
     "activity": {
-      "permission": "Necesita permiso"
+      "permission": "Necesita permiso",
+      "failed": "Fallido",
+      "unconfirmed": "No se pudo confirmar"
     }
   },
   "worktree": {

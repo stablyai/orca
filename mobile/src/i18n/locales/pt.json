@@ -5754,7 +5754,9 @@
       "title": "Branch para esta árvore de trabalho"
     },
     "activity": {
-      "permission": "Precisa de permissão"
+      "permission": "Precisa de permissão",
+      "failed": "Falhou",
+      "unconfirmed": "Não foi possível confirmar"
     }
   },
   "worktree": {
