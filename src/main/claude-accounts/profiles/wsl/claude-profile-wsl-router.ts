@@ -13,6 +13,7 @@ import { runWslGuestNodeHelper } from '../../../wsl/execution/wsl-guest-node-hel
 import { describeWslProcessFailure } from '../../../wsl/execution/wsl-process-failure'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
+import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import type { ClaudeProfileRouterSettings } from '../routing/claude-profile-router'
 import {
   claudeProfileMissing,
@@ -196,7 +197,14 @@ export class ClaudeWslProfileRouter {
   async removeAccount(distro: string, accountId: string): Promise<void> {
     await this.setups.get(accountId)?.catch(() => {})
     const { home } = await this.resolve(distro)
-    const folder = posix.dirname(wslClaudeProfile(home, distro, accountId).profile.home)
+    const profileHome = wslClaudeProfile(home, distro, accountId).profile.home
+    claudeCliFlagSupport.cancelSideloadProbe?.({
+      env: {},
+      cwd: home,
+      hostKey: `wsl:${distro}`,
+      accountConfigDir: profileHome
+    })
+    const folder = posix.dirname(profileHome)
     await runGuest(distro, { script: 'rm -rf -- "$1"', args: [folder], loginPath: 'none' })
   }
 

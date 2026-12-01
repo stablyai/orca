@@ -145,6 +145,7 @@ export async function prepareRuntimePtySpawn(
     })
   }
   const hostEnv = await resolvePtySpawnHostEnv({
+    envToDelete: args.envToDelete,
     launchAgent: args.launchAgent,
     command: args.command,
     resumeProviderSession: args.resumeProviderSession,

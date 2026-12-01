@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
+import { claudeCliFlagSupport } from '../../claude/cli-capabilities/claude-cli-flag-support'
 import { execSecurityCommand } from '../../macos-keychain/generic-password'
 import { describeClaudeProfile, readClaudeProfileObject } from '../profiles/claude-profile-paths'
 import { claudeConfigDirSpellings, claudeKeychainService } from '../runtime-auth/keychain'
@@ -224,6 +225,7 @@ export async function removeClaudeAccountFolder(
     }
   }
   const folder = dirname(home)
+  claudeCliFlagSupport.cancelSideloadProbe?.({ env: {}, cwd: folder, accountConfigDir: home })
   unlinkLinks(folder)
   rmSync(folder, { recursive: true, force: true })
 }

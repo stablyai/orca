@@ -17,7 +17,6 @@ import { DaemonPtyPreservedHostLoss } from './daemon-pty-preserved-host-loss'
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
 
 import type { DaemonEvent } from '../../protocol/daemon-stream-events'
-import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { DeveloperPermissionStatus } from '../../../../shared/app-lifecycle/permissions/developer-permissions-types'
 import {
@@ -127,11 +126,6 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
       // Older daemons and lost host contact cannot establish a permission verdict.
     }
     return 'unknown'
-  }
-
-  /** Identity of the daemon behind this adapter; null until hello completes or after a disconnect. */
-  getDaemonIdentity(): DaemonEndpointIdentity | null {
-    return this.client.getDaemonIdentity()
   }
 
   protected setupEventRouting(): void {

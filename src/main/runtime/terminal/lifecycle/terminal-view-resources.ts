@@ -43,6 +43,15 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     const ptyId = this.handles.get(handle)?.ptyId
     return ptyId ? this.ptysById.get(ptyId)?.spawnHostTerminalUsage : undefined
   }
+  /** The host a pane's Claude account refusals are kept under: `null` for SSH, `wsl:<distro>` for WSL. */
+  getClaudeAccountHostKey(ptyId: string): string | undefined | null {
+    const pty = this.ptysById.get(ptyId)
+    if (pty?.connectionId) {
+      return null
+    }
+    const distro = this.wslDistroByPtyId.get(ptyId) ?? pty?.wslDistro ?? undefined
+    return distro || pty?.isWsl ? `wsl:${distro ?? 'default'}` : undefined
+  }
   protected get leaves() {
     return this.terminalIdentity.leaves
   }

@@ -1,4 +1,6 @@
-import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
+import { prepareClaudeTerminalLaunch } from '../../../claude/agent-view/claude-terminal-sideload'
+import { markClaudePluginRefusedPane } from '../../../claude/agent-view/claude-plugin-refused-panes'
+import type { DaemonClaudeAccountEnvironment } from '../../../daemon/protocol/daemon-hello-protocol'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveLocalWindowsAgentStartupShell } from '../../../../shared/shell/launch/windows-terminal-shell'
 import { resolveEffectiveWindowsTerminalShellAsync } from '../../../pty/shell-startup/git-bash'
@@ -45,6 +47,7 @@ export type PtySpawnLaunchOptionsInput = {
   /** Window only: the renderer validated cwd; a daemon re-validates it in its own process. */
   prevalidatedCwd?: string
   isDaemonHostSpawn: boolean
+  inheritedClaudeAccountEnv?: DaemonClaudeAccountEnvironment | null
   preAdoptedStablePane: boolean
   isNewSession: boolean
   codexRuntime: CodexAccountSelectionTarget['runtime']
@@ -93,6 +96,8 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       terminalWindowsShell: effectiveWindowsShell
     })
   )
+  const wsl =
+    input.codexRuntime === 'wsl' ? { distro: input.expectedWslDistro ?? undefined } : undefined
   const openCodeLaunch = await prepareOpenCodePtyLaunch({
     command: input.launchCommand,
     agent: launchAgent,
@@ -102,9 +107,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     connectionId,
     isFreshLaunch: !input.preAdoptedStablePane && input.launchCommand !== undefined,
     shell,
-    ...(input.codexRuntime === 'wsl'
-      ? { wsl: { distro: input.expectedWslDistro ?? undefined } }
-      : {})
+    wsl
   })
   const settings = input.getSettings?.()
   const env = { ...openCodeLaunch.env }
@@ -122,11 +125,21 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     shell,
     connectionId
   })
-  const pluginDir = !connectionId ? env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR : undefined
-  const viewedCommand =
-    pluginDir && mcp.command
-      ? withClaudeAgentViewPlugin(mcp.command, pluginDir, shell)
-      : mcp.command
+  if (connectionId) {
+    // SSH launches never carry the plugin; a pane reused from a local launch must not keep its mark.
+    markClaudePluginRefusedPane(env.ORCA_PANE_KEY, false)
+  }
+  const viewedCommand = connectionId
+    ? mcp.command
+    : prepareClaudeTerminalLaunch({
+        env,
+        inheritedAccountEnv: input.inheritedClaudeAccountEnv,
+        envToDelete: input.envToDelete,
+        command: mcp.command,
+        cwd: input.cwd,
+        shell,
+        wsl
+      })
   // Claude exits as root on its bypass switch; only a shell on this host shares main's uid.
   const rootLaunch = planClaudeRootLaunch({
     command: viewedCommand,

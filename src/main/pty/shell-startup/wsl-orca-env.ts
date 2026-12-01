@@ -26,6 +26,11 @@ import {
   RUNTIME_SOURCE_PROFILE_PATH_ENV
 } from '../../../shared/remote-runtime/host-catalog/runtime-source-env'
 import { PI_CLIPBOARD_OSC52_ENV } from '../../ipc/pty/host-env/remote-viewer-clipboard-env'
+import {
+  CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV,
+  CLAUDE_DEFERRED_CONFIG_DIR_ENV,
+  CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV
+} from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 
 const WSLENV_ENTRY_SEPARATOR = ':'
 
@@ -126,6 +131,12 @@ export function addOrcaWslInteropEnv(env: Record<string, string>): void {
     'CLAUDE_CODE_FORCE_TERMINAL_IMAGES/u',
     ...(env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR?.startsWith('/')
       ? ['ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR/u', 'ORCA_CLAUDE_CONFIG_DIR/u']
+      : []),
+    ...(env[CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV]?.startsWith('/')
+      ? [`${CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV}/u`, `${CLAUDE_DEFERRED_CONFIG_DIR_ENV}/u`]
+      : []),
+    ...(env[CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV]?.startsWith('/')
+      ? [`${CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV}/u`]
       : []),
     // Forward only Orca's clipboard marker; a host SSH session must not leak into bare guest shells.
     ...(env.SSH_CONNECTION === CODEX_REMOTE_VIEWER_SSH_CONNECTION ? ['SSH_CONNECTION/u'] : []),

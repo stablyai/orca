@@ -1,5 +1,6 @@
 import { realpath, stat } from 'node:fs/promises'
-import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
+import { claudeAccountKey, createClaudeAccountRefusals } from './claude-account-refusals'
+import { createClaudeSideloadProbe } from './claude-sideload-probe-cache'
 import { claudeVersionReaches, probeClaudeCliVersion } from './claude-hook-event-versions'
 
 export type ClaudeCliFlag = { readonly option: string; readonly firstVersion: string }
@@ -86,6 +87,8 @@ export function claudeManagedSettingsRefuse(error: unknown, option: string): boo
 const MAX_REMEMBERED = 32
 
 export type ClaudeCliLaunch = {
+  hostKey?: string
+  accountConfigDir?: string
   command: string
   prefixArgs?: readonly string[]
   cwd: string
@@ -113,6 +116,32 @@ export type ClaudeCliFlagCheck = (
 ) => Promise<ClaudeCliFlagFact>
 
 export type ClaudeCliFlagSupport = {
+  sideloadRefused?: (
+    launch: Pick<ClaudeCliLaunch, 'env' | 'hostKey' | 'accountConfigDir' | 'cwd'>
+  ) => boolean
+  /** Normalized config folders on `hostKey` whose sideload refusal is currently remembered. */
+  sideloadRefusedFolders?: (hostKey?: string) => string[]
+  /** True when a probe for this account is already running or cached fresh, so callers skip env prep. */
+  sideloadProbeFresh?: (
+    launch: Pick<ClaudeCliLaunch, 'env' | 'hostKey' | 'accountConfigDir' | 'cwd'>
+  ) => boolean
+  /** Evict queued probes and cached facts for a removed profile folder. */
+  cancelSideloadProbe?: (
+    launch: Pick<ClaudeCliLaunch, 'env' | 'hostKey' | 'accountConfigDir' | 'cwd'>
+  ) => void
+  probeSideload?: (
+    launch: ClaudeCliLaunch,
+    /** `start` returns false when the subprocess budget is spent; skip that attempt. */
+    run: (start: () => boolean) => Promise<{
+      code: number | null
+      stdout: string
+      stderr: string
+      timedOut?: boolean
+      skipped?: boolean
+      retryAfterMs?: number
+    }>,
+    isCurrent?: () => boolean
+  ) => Promise<ClaudeCliFlagFact>
   /** Share probes by binary and cwd; budget expiry leaves the flag unknown for this launch only. */
   check: (
     flag: ClaudeCliFlag,
@@ -124,10 +153,7 @@ export type ClaudeCliFlagSupport = {
   /** Warm the version cache without waiting; failures remain retryable. */
   prewarm: (launch: ClaudeCliLaunch) => void
   /** Remember explicit flag rejection for this binary and cwd, and for the account if policy refused it. */
-  observeExit: (
-    launch: Pick<ClaudeCliLaunch, 'command' | 'prefixArgs' | 'cwd' | 'env'>,
-    error: Error
-  ) => void
+  observeExit: (launch: ClaudeCliLaunch, error: Error) => void
 }
 
 // Key by resolved file, mtime and cwd to handle self-updates and project-specific shims.
@@ -156,7 +182,6 @@ async function within<T>(pending: Promise<T>, ms: number): Promise<T | undefined
 type BinaryFacts = {
   version?: string
   refused: Set<string>
-  refusedByAccount: Map<string, Map<string, number>>
 }
 
 export function createClaudeCliFlagSupport(
@@ -179,11 +204,12 @@ export function createClaudeCliFlagSupport(
     return key === null ? null : JSON.stringify([key, launch.prefixArgs ?? []])
   }
   const known = new Map<string, BinaryFacts>()
+  const accounts = createClaudeAccountRefusals({ now: deps.now, ttlMs: managedRefusalTtlMs })
+  const pluginOptions = [CLAUDE_PLUGIN_DIR_FLAG.option, CLAUDE_PLUGIN_DIRS_ENV.option]
   const probing = new Map<string, { settled: Promise<void>; startedAt: number }>()
   const touch = (key: string): BinaryFacts => {
     const facts = known.get(key) ?? {
-      refused: new Set<string>(),
-      refusedByAccount: new Map<string, Map<string, number>>()
+      refused: new Set<string>()
     }
     known.delete(key)
     known.set(key, facts)
@@ -203,31 +229,9 @@ export function createClaudeCliFlagSupport(
   }
   const versionOf = (key: string): string | undefined =>
     known.has(key) ? touch(key).version : undefined
-  const isAccountRefused = (
-    facts: BinaryFacts | undefined,
-    account: string,
-    option: string
-  ): boolean => {
-    const accountRefused = facts?.refusedByAccount.get(account)
-    const expiresAt = accountRefused?.get(option)
-    if (expiresAt === undefined) {
-      return false
-    }
-    if (deps.now() < expiresAt) {
-      return true
-    }
-    accountRefused?.delete(option)
-    if (accountRefused && accountRefused.size === 0) {
-      facts?.refusedByAccount.delete(account)
-    }
-    return false
-  }
   const answer = (key: string, flag: ClaudeCliFlag, launch: ClaudeCliLaunch): ClaudeCliFlagFact => {
     const facts = known.get(key)
-    if (
-      facts?.refused.has(flag.option) ||
-      isAccountRefused(facts, defaultClaudeConfigDir(launch.env), flag.option)
-    ) {
+    if (facts?.refused.has(flag.option) || accounts.refused(launch, flag.option)) {
       return 'unsupported'
     }
     if (facts?.version === undefined) {
@@ -253,8 +257,43 @@ export function createClaudeCliFlagSupport(
     return started
   }
 
+  const remember = async (launch: ClaudeCliLaunch, error: Error): Promise<void> => {
+    const { options, perAccount } = refusedOptions(error.message)
+    if (options.length === 0) {
+      return
+    }
+    if (perAccount) {
+      accounts.remember(launch, options)
+      return
+    }
+    const key = await keyOf(launch)
+    if (key !== null) {
+      options.forEach((option) => touch(key).refused.add(option))
+    }
+  }
+
+  const sideloadProbe = createClaudeSideloadProbe({
+    accountKey: claudeAccountKey,
+    refused: (launch) => pluginOptions.some((option) => accounts.refused(launch, option)),
+    remember,
+    forget: (launch) => accounts.forget(launch, pluginOptions),
+    now: deps.now,
+    ttlMs: managedRefusalTtlMs
+  })
+
   return {
+    sideloadRefused: (launch) => accounts.everRefused(launch, pluginOptions),
+    sideloadRefusedFolders: (hostKey) => accounts.everRefusedFolders(hostKey, pluginOptions),
+    sideloadProbeFresh: sideloadProbe.isFresh,
+    cancelSideloadProbe: (launch) => {
+      sideloadProbe.cancelAccount(launch)
+      accounts.forget(launch, pluginOptions)
+    },
+    probeSideload: sideloadProbe.probe,
     check: async (flag, launch, budgetMs = deps.budgetMs, startProbe = true) => {
+      if (accounts.refused(launch, flag.option)) {
+        return 'unsupported'
+      }
       // Include binary lookup in the launch's wait budget.
       const deadline = deps.now() + budgetMs
       const key = await within(keyOf(launch), budgetMs)
@@ -283,25 +322,7 @@ export function createClaudeCliFlagSupport(
       )
     },
     observeExit: (launch, error) => {
-      const { options, perAccount } = refusedOptions(error.message)
-      if (options.length === 0) {
-        return
-      }
-      void keyOf(launch).then((key) => {
-        if (key === null) {
-          return
-        }
-        const facts = touch(key)
-        if (perAccount) {
-          const account = defaultClaudeConfigDir(launch.env)
-          const expiresAt = deps.now() + managedRefusalTtlMs
-          const accountRefused = facts.refusedByAccount.get(account) ?? new Map<string, number>()
-          facts.refusedByAccount.set(account, accountRefused)
-          options.forEach((option) => accountRefused.set(option, expiresAt))
-        } else {
-          options.forEach((option) => facts.refused.add(option))
-        }
-      })
+      void remember(launch, error)
     }
   }
 }

@@ -41,6 +41,21 @@ export const CLAUDE_AGENT_VIEW_SHORTCUTS = [
   { chord: 'ctrl+alt+v', input: '\u001b[118;7u' }
 ] as const
 
+/** `unsupported` because the session's config folder refuses Orca's plugin under managed settings. */
+export const CLAUDE_AGENT_VIEW_PLUGIN_REFUSED = 'plugin-refused'
+/** `unsupported` because the pane's launch left the plugin out, but this session's folder isn't known to refuse it. */
+export const CLAUDE_AGENT_VIEW_PLUGIN_OMITTED = 'plugin-omitted'
+
+/** Delimiter-separated normalized config folders known to refuse Orca's plugins on this host. */
+export const CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV = 'ORCA_CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS'
+/** Eligible agent-view plugin path preserved for allowed accounts when suppressed at pane spawn. */
+export const CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV =
+  'ORCA_CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR'
+/** Fallback config dir preserved alongside the deferred agent-view plugin for allowed accounts. */
+export const CLAUDE_DEFERRED_CONFIG_DIR_ENV = 'ORCA_CLAUDE_DEFERRED_CONFIG_DIR'
+/** Eligible status-hook plugin path preserved for allowed accounts when suppressed at pane spawn. */
+export const CLAUDE_DEFERRED_HOOK_PLUGIN_DIR_ENV = 'ORCA_CLAUDE_DEFERRED_HOOK_PLUGIN_DIR'
+
 export type ClaudeAgentViewResult = {
   status: 'viewed' | 'unsupported' | 'busy' | 'permission' | 'unavailable' | 'denied' | 'timeout'
   reason?: string

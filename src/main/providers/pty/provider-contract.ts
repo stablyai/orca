@@ -1,4 +1,5 @@
 import type { DaemonLaunchNoteChange } from '../../daemon/protocol/daemon-launch-note-protocol'
+import type { DaemonClaudeAccountEnvironment } from '../../daemon/protocol/daemon-hello-protocol'
 import type {
   PtyFencedTerminationRequest,
   PtyFencedTerminationOutcome
@@ -121,6 +122,7 @@ export type PtySpawnOptions = {
 type PtyProbeOptions = { signal?: AbortSignal }
 
 export type IPtyProvider = {
+  inheritedClaudeAccountEnv?: () => DaemonClaudeAccountEnvironment | null
   /** SSH providers only: the relay session generation that registered them. */
   readonly providerGeneration?: number
   requestHostRpc?: (

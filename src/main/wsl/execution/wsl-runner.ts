@@ -48,6 +48,8 @@ export type WslSpec = WslCommand & {
   timeoutMs?: number
   maxOutputBytes?: number
   signal?: AbortSignal
+  /** Wait for host-side child termination evidence before settling on timeout or abort. */
+  terminationBarrier?: boolean
   /** Guest stdin, so secrets stay off the command line; the command must fit argv delivery. */
   input?: string
 }
@@ -181,7 +183,8 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
     input: delivery === 'stdin' ? spec.script : spec.input,
     timeoutMs: remainingMs,
     maxOutputBytes: spec.maxOutputBytes,
-    signal: spec.signal
+    signal: spec.signal,
+    ...(spec.terminationBarrier ? { terminationBarrier: true } : {})
   })
 
   return {

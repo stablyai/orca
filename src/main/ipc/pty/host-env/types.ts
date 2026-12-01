@@ -1,3 +1,4 @@
+import type { DaemonClaudeAccountEnvironment } from '../../../daemon/protocol/daemon-hello-protocol'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
@@ -9,6 +10,8 @@ import type { CodexSessionResumePreparation } from '../../../codex/history/resum
 import type { WslHookRelayManager } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-manager'
 
 export type BuildPtyHostEnvOptions = {
+  inheritedClaudeAccountEnv?: DaemonClaudeAccountEnvironment | null
+  envToDelete?: readonly string[]
   isPackaged: boolean
   resourcesPath?: string
   userDataPath: string
@@ -18,6 +21,7 @@ export type BuildPtyHostEnvOptions = {
   stripInheritedOrcaCodexHome?: boolean
   /** Explicit launch command selects Pi/OMP extension targets; never infer agent identity from directories on disk. */
   launchCommand?: string
+  cwd?: string
   /** Trusted agent identity for wrapped commands that cannot be recognized from text. */
   launchAgent?: TuiAgent
   /** Selected execution shell, which may differ from inherited SHELL. */

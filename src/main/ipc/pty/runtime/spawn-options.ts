@@ -71,6 +71,9 @@ export async function buildRuntimePtySpawnOptions(
     cwd: ctx.cwd,
     prevalidatedCwd: ctx.prevalidatedCwd,
     isDaemonHostSpawn: ctx.isDaemonHostSpawn,
+    inheritedClaudeAccountEnv: ctx.isDaemonHostSpawn
+      ? (ctx.provider.inheritedClaudeAccountEnv?.() ?? null)
+      : undefined,
     preAdoptedStablePane: ctx.preAdoptedStablePane !== null,
     isNewSession: ctx.ownsNewIncarnation,
     codexRuntime: ctx.codexSelectionTarget.runtime,

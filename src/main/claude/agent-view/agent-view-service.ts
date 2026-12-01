@@ -1,6 +1,7 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { invalidateQueuedClaudeTerminalSideloadChecks } from './claude-terminal-sideload'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { getAgentLaunchExecutableName } from '../../../shared/agent-launch/startup/agent-command-line-intent'
@@ -75,6 +76,7 @@ export class ClaudeAgentViewService {
       return this.tail
     }
     this.key = key
+    invalidateQueuedClaudeTerminalSideloadChecks()
     this.enabled = enabled
     this.pluginRoot = undefined
     const generation = ++this.generation

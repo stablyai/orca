@@ -1,6 +1,13 @@
 import { delimiter } from 'node:path'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import {
+  CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV,
+  CLAUDE_DEFERRED_CONFIG_DIR_ENV,
+  CLAUDE_DEFERRED_HOOK_PLUGIN_DIR_ENV,
+  CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV
+} from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
+import { markClaudePluginRefusedPane } from '../../../claude/agent-view/claude-plugin-refused-panes'
 import type { BuildPtyHostEnvOptions } from './types'
 
 /** Drop an inherited Orca plugin path (named by `markerKey`) so a nested Orca's panes don't load another Orca's plugin. */
@@ -24,8 +31,15 @@ export function applyClaudeAgentViewEnv(
   opts: BuildPtyHostEnvOptions
 ): void {
   stripInheritedClaudePluginDir(env, 'ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR')
+  stripInheritedClaudePluginDir(env, CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV)
+  stripInheritedClaudePluginDir(env, CLAUDE_DEFERRED_HOOK_PLUGIN_DIR_ENV)
   delete env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR
   delete env.ORCA_CLAUDE_CONFIG_DIR
+  delete env[CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV]
+  delete env[CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV]
+  delete env[CLAUDE_DEFERRED_CONFIG_DIR_ENV]
+  delete env[CLAUDE_DEFERRED_HOOK_PLUGIN_DIR_ENV]
+  markClaudePluginRefusedPane(env.ORCA_PANE_KEY, false)
   if (
     !opts.agentStatusHooksEnabled ||
     opts.claudeSubagentNavigationEnabled === false ||

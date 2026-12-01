@@ -11,7 +11,12 @@ import {
   assertTerminalSendExactPtyBinding,
   terminalInputSourceForClient
 } from './terminal-input-delivery'
-import type { ClaudeAgentViewResult } from '../../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+import {
+  CLAUDE_AGENT_VIEW_PLUGIN_OMITTED,
+  CLAUDE_AGENT_VIEW_PLUGIN_REFUSED,
+  type ClaudeAgentViewResult
+} from '../../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+import { claudePluginMissingReason } from '../../../../claude/agent-view/claude-plugin-refused-panes'
 
 export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
   defineStreamingMethod({
@@ -106,6 +111,28 @@ export const TERMINAL_CLAUDE_AGENT_VIEW_METHODS = [
             return result.accepted
           }
         })
+        const transcriptPath = rows.find(
+          (row) => row.agentType === 'claude' && row.providerSession?.id === params.sessionId
+        )?.providerSession?.transcriptPath
+        const missing =
+          view.status === 'unsupported'
+            ? claudePluginMissingReason(
+                paneKey,
+                transcriptPath,
+                runtime.getClaudeAccountHostKey(ptyId)
+              )
+            : null
+        if (missing) {
+          return {
+            view: {
+              status: 'unsupported',
+              reason:
+                missing === 'policy'
+                  ? CLAUDE_AGENT_VIEW_PLUGIN_REFUSED
+                  : CLAUDE_AGENT_VIEW_PLUGIN_OMITTED
+            }
+          }
+        }
         return { view }
       } catch (error) {
         if (error instanceof Error && error.message === 'terminal_guard_permission') {

@@ -148,6 +148,9 @@ export class DaemonPtyRouter implements IPtyProvider {
       this.ownerResolver.resolveTermination(request.id, request.expectedIncarnationId)
     )
 
+  // New sessions spawn on current, so its account environment is the one they inherit.
+  readonly inheritedClaudeAccountEnv = () => this.current.inheritedClaudeAccountEnv()
+
   supportsAgentSessionCreateOperations(): boolean {
     // New sessions route to current; legacy adapters retain existing IDs.
     return this.current.supportsAgentSessionCreateOperations()

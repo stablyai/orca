@@ -1,3 +1,4 @@
+import { prepareClaudeTerminalHooks } from '../../../claude/agent-view/claude-terminal-sideload'
 import { applyClaudeAgentViewEnv, stripInheritedClaudePluginDir } from './claude-agent-view'
 import { resolveSetupAgentSequenceLaunchCommand } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import {
@@ -331,5 +332,6 @@ export function buildPtyHostEnv(
   if (!opts.isWsl) {
     ensureOpenCodeStartupPromptForLaunch(baseEnv)
   }
+  prepareClaudeTerminalHooks(baseEnv, opts)
   return baseEnv
 }

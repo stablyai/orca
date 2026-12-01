@@ -1,3 +1,7 @@
+import type {
+  DaemonClaudeAccountEnvironment,
+  DaemonEndpointIdentity
+} from '../../protocol/daemon-hello-protocol'
 import { PROVIDER_SPAWN_PROTOCOL_VERSION } from '../../protocol/daemon-provider-process-protocol'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import { PROVIDER_RELAY_PROTOCOL_VERSION } from '../../protocol/daemon-provider-relay-protocol'
@@ -30,6 +34,17 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
 
   getProviderProcessClient(): DaemonClient | null {
     return this.protocolVersion >= PROVIDER_SPAWN_PROTOCOL_VERSION ? this.client : null
+  }
+
+  /** Identity of the daemon behind this adapter; null until hello completes or after a disconnect. */
+  getDaemonIdentity(): DaemonEndpointIdentity | null {
+    return this.client.getDaemonIdentity()
+  }
+
+  inheritedClaudeAccountEnv(): DaemonClaudeAccountEnvironment | null {
+    return this.client.isConnected() && this.client.claudeAccountEnv
+      ? { ...this.client.claudeAccountEnv }
+      : null
   }
 
   /** The relay RPCs ride the same client; null on daemons that don't offer them. */

@@ -54,6 +54,8 @@ export class DaemonClient {
   private connectionAttemptGeneration = 0
   private daemonIdentity: DaemonEndpointIdentity | null = null
   private daemonResizeModel: string | null | undefined
+  /** The daemon's own account variables from its last hello; read only while connected. */
+  claudeAccountEnv: Readonly<Record<string, string>> | null = null
   private visibleProjectionSnapshots = false
   private observedAuthenticatedDisconnect = false
 
@@ -182,6 +184,7 @@ export class DaemonClient {
       this.observedAuthenticatedDisconnect = false
       this.daemonIdentity = controlHello.identity
       this.daemonResizeModel = controlHello.resizeModel
+      this.claudeAccountEnv = controlHello.claudeAccountEnv
       this.visibleProjectionSnapshots = controlHello.visibleProjectionSnapshots
       this.disconnectArmed = true
       this.connectionGeneration++
@@ -204,10 +207,7 @@ export class DaemonClient {
       this.streamSocket?.destroy()
       this.controlSocket = null
       this.streamSocket = null
-      this.connected = false
-      this.daemonIdentity = null
-      this.visibleProjectionSnapshots = false
-      this.disconnectArmed = false
+      this.forgetConnection()
       throw error
     }
   }
@@ -292,12 +292,13 @@ export class DaemonClient {
     return this.disconnectedListeners.add(listener)
   }
 
+  private forgetConnection(): void {
+    this.connected = this.visibleProjectionSnapshots = this.disconnectArmed = false
+    this.daemonIdentity = this.claudeAccountEnv = null
+  }
   disconnect(): void {
     this.connectionAttemptGeneration++
-    this.connected = false
-    this.daemonIdentity = null
-    this.visibleProjectionSnapshots = false
-    this.disconnectArmed = false
+    this.forgetConnection()
     this.cleanupActiveSocketListeners()
 
     this.pendingRequests.rejectAll('Disconnected')
@@ -325,10 +326,8 @@ export class DaemonClient {
     if (this.daemonIdentity) {
       this.observedAuthenticatedDisconnect = true
     }
-    this.connected = false
-    this.daemonIdentity = null
+    this.forgetConnection()
     this.daemonResizeModel = null
-    this.visibleProjectionSnapshots = false
     this.cleanupActiveSocketListeners()
 
     this.pendingRequests.rejectAll('Connection lost')

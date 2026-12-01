@@ -15,6 +15,7 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     command: args.command,
     resumeProviderSession: args.resumeProviderSession,
     env: ctx.baseEnv,
+    envToDelete: args.envToDelete,
     cwd: ctx.cwd,
     shellOverride: ctx.effectiveShellOverride,
     expectedWslDistro: ctx.expectedWslDistro,

@@ -70,6 +70,7 @@ export type PtySpawnHostEnv = {
 }
 
 type PtySpawnHostEnvArgs = {
+  envToDelete?: readonly string[]
   launchAgent: TuiAgent | undefined
   command: string | undefined
   resumeProviderSession: AgentProviderSessionMetadata | undefined
@@ -262,6 +263,11 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       wslHookRelay,
       stripInheritedOrcaCodexHome: hostEnv.stripInheritedOrcaCodexHome,
       launchCommand,
+      cwd: args.cwd,
+      inheritedClaudeAccountEnv: args.isDaemonHostSpawn
+        ? (args.provider.inheritedClaudeAccountEnv?.() ?? null)
+        : undefined,
+      envToDelete: args.envToDelete,
       launchAgent: isTuiAgent(args.launchAgent) ? args.launchAgent : undefined,
       shellPath: args.shellOverride,
       isWsl,
