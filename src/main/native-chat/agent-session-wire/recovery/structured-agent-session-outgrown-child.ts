@@ -27,6 +27,10 @@ type OutgrownChildReading = Pick<
   journal: Pick<AgentSessionJournal, 'reads' | 'cursor' | 'physicalCursor'>
 }
 
+type RetainedChildWork = StructuredAgentSessionChildWorkReads & {
+  childWork: () => readonly AgentChildWorkView[] | undefined
+}
+
 /** Wait for the lead’s wake-up after child completion; unlike idle sweep, immediate restart has no window. */
 function owesWakeUp(
   ended: number | undefined,
@@ -72,7 +76,7 @@ function picksNewLaunchModel(
 /** Loop-free while a start launches under the account `current` reads; a read that throws is no
  *  answer, so unreadable account evidence replaces nothing. In one home, the account key a start
  *  would record now tells accounts apart (agy swaps its one login there). */
-async function launchedUnderOtherAccount(
+export async function launchedUnderOtherAccount(
   child: OutgrownChildReading['child'],
   current: (() => Promise<AgentSessionAccountHome | null>) | undefined,
   currentKey: (() => string | null) | undefined,
@@ -94,6 +98,31 @@ async function launchedUnderOtherAccount(
   return key !== null && key !== child.accountKey
 }
 
+/** Keep the child if either the journal or live owed work changes before closing. */
+export async function prepareAccountChildRetirement(
+  session: OutgrownChildReading,
+  work: RetainedChildWork
+): Promise<(() => boolean) | null> {
+  const { child, journal, operationalRevision } = session
+  if (!child || child.close) {
+    return null
+  }
+  const cursor = journal.cursor()
+  const physical = journal.physicalCursor()
+  const current = await work.currentWork()
+  if (!current) {
+    return null
+  }
+  const stillIdle = () =>
+    session.child === child &&
+    !child.close &&
+    sameJournalCursor(cursor, journal.cursor()) &&
+    sameJournalCursor(physical, journal.physicalCursor()) &&
+    operationalRevision === session.operationalRevision &&
+    !childOwesWork(work, current)
+  return stillIdle() ? stillIdle : null
+}
+
 /** The bot's tools changed since this child launched; a start reads them again. */
 async function launchedWithOtherTools(
   child: OutgrownChildReading['child'],
@@ -111,9 +140,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
   session: OutgrownChildReading | undefined,
   deps: {
     /** Read records only for child endings the lead has not answered. */
-    work: StructuredAgentSessionChildWorkReads & {
-      childWork: () => readonly AgentChildWorkView[] | undefined
-    }
+    work: RetainedChildWork
     launchPermission?: () => Promise<AgentChatPermissionChoice | null>
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
     requireLaunchAccount?: boolean
@@ -145,32 +172,13 @@ export async function retireOutgrownStructuredAgentSessionChild(
     if (!(await launchedUnderOtherAccount(child, deps.launchAccountHome, deps.launchAccountKey))) {
       return
     }
-    const { journal } = session
-    const cursor = journal.cursor()
-    const physical = journal.physicalCursor()
-    const revision = session.operationalRevision
-    const work = await accountSwitch.currentWorkOnce()
-    // Uncertain or owed (a lead's wake-up for a finished background task included): keep it.
-    // Child work and held sends change without a journal row, so the stop asks again at the end.
-    const owes = (answer: JournalWorkAnswer<'child-work'>) =>
-      structuredAgentSessionChildHasOpenWork(deps.work, answer) ||
-      owesWakeUp(answer.newestTurnCompletedAt, deps.work.childWork())
-    if (!work || owes(work)) {
-      return
+    const stillIdle = await prepareAccountChildRetirement(session, {
+      ...deps.work,
+      currentWork: accountSwitch.currentWorkOnce
+    })
+    if (stillIdle) {
+      await stopOutgrown(sessionId, deps, () => stillIdle() && accountSwitch.committed())
     }
-    // Anything written since that read, owed since, or the selection moving on keeps the agent.
-    await stopOutgrown(
-      sessionId,
-      deps,
-      () =>
-        session.child === child &&
-        !child.close &&
-        sameJournalCursor(cursor, journal.cursor()) &&
-        sameJournalCursor(physical, journal.physicalCursor()) &&
-        revision === session.operationalRevision &&
-        !owes(work) &&
-        accountSwitch.committed()
-    )
     return
   }
   const facts = await session.journal.reads.outgrownChild({
@@ -200,16 +208,22 @@ export async function retireOutgrownStructuredAgentSessionChild(
               : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))
                 ? 'tools'
                 : null
+  if (reason === null) {
+    return
+  }
+  const stillIdle =
+    reason === 'account' ? await prepareAccountChildRetirement(session, deps.work) : null
   if (
-    reason === null ||
-    structuredAgentSessionChildHasOpenWork(deps.work, await deps.work.currentWork()) ||
-    owesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork())
+    reason === 'account'
+      ? !stillIdle
+      : structuredAgentSessionChildHasOpenWork(deps.work, await deps.work.currentWork()) ||
+        owesWakeUp(facts.newestTurnCompletedAt, deps.work.childWork())
   ) {
     return
   }
   // Says why, so an agent replaced instead of changed live can be traced.
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
-  await stopOutgrown(sessionId, deps)
+  await stopOutgrown(sessionId, deps, stillIdle ?? undefined)
 }
 
 function stopOutgrown(
@@ -229,14 +243,18 @@ function stopOutgrown(
   )
 }
 
-export async function structuredAgentSessionChildOwesWork(
-  work: StructuredAgentSessionChildWorkReads & {
-    childWork: () => readonly AgentChildWorkView[] | undefined
-  }
-): Promise<boolean> {
-  const current = await work.currentWork()
+function childOwesWork(
+  work: RetainedChildWork,
+  current: JournalWorkAnswer<'child-work'> | null
+): boolean {
   return (
     structuredAgentSessionChildHasOpenWork(work, current) ||
     owesWakeUp(current?.newestTurnCompletedAt, work.childWork())
   )
+}
+
+export async function structuredAgentSessionChildOwesWork(
+  work: RetainedChildWork
+): Promise<boolean> {
+  return childOwesWork(work, await work.currentWork())
 }

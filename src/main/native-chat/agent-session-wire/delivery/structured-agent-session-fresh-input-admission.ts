@@ -17,7 +17,8 @@ export function createFreshInputAdmission(
   getBinding: () => StructuredAgentSessionProviderChild,
   validate: (signal?: AbortSignal) => Promise<void>,
   toolsRefresh: () => Promise<LaunchToolsRefresh>,
-  accountChanged: () => boolean
+  accountChanged: () => boolean,
+  checkLaunchAccount: () => boolean | Promise<boolean> | undefined
 ): StructuredAgentSessionAdmitHostInput {
   return async (enqueue, signal, prepare, kind = 'fresh') => {
     let admission: StructuredAgentSessionInputAdmission | undefined
@@ -25,6 +26,12 @@ export function createFreshInputAdmission(
       await validate(signal)
       const body = kind === 'fresh' ? await prepare(getBinding().fence) : undefined
       await validate(signal)
+      if (kind === 'fresh') {
+        const mismatch = checkLaunchAccount()
+        if (mismatch && (await mismatch)) {
+          return { kind: 'acquire' as const, reason: 'account' as const }
+        }
+      }
       const mode = deps.immediatePermission?.(sessionId)
       if (
         mode &&
