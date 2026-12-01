@@ -204,7 +204,8 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
                 if (!isCurrent()) {
                   return null
                 }
-                const attributed = cachedReading()
+                const cached = cachedReading()
+                const attributed = cached?.usageMetadata?.source === 'live-session' ? null : cached
                 const scoped = owned(service.readScopedCodexUsage?.(cacheId, key) ?? null)
                 return scoped && scoped.updatedAt >= (attributed?.updatedAt ?? 0)
                   ? scoped

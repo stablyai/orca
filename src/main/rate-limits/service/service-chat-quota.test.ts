@@ -119,3 +119,42 @@ it('retries an attributable native host reading when the active usage target is 
   })
   expect((await quota.getState()).codexTarget).toEqual({ runtime: 'wsl', wslDistro: 'Fixture' })
 })
+
+it('keeps an eligible scoped reading when a newer live-session reading belongs to the same account', async () => {
+  const quota = (service = new RateLimitService())
+  const accountHome = { variable: 'CODEX_HOME' as const, path: '/fixture/destination' }
+  const accountId = 'destination'
+  const activeSource = { home: accountHome.path, provenance: accountId }
+  const http = { ...reading(accountId, 'ok'), updatedAt: NOW }
+  const live: ProviderRateLimits = {
+    ...http,
+    updatedAt: NOW + 1,
+    usageMetadata: { ...http.usageMetadata, source: 'live-session' }
+  }
+  vi.spyOn(quota, 'usageReadingAccount').mockReturnValue(activeSource)
+  vi.spyOn(quota, 'usageReading').mockReturnValue(live)
+  vi.mocked(fetchCodexBackendOnlyUsage).mockResolvedValue(http)
+  const settings = {
+    activeCodexManagedAccountId: accountId,
+    codexManagedAccounts: [
+      {
+        id: accountId,
+        email: 'destination@example.test',
+        managedHomePath: accountHome.path,
+        createdAt: NOW,
+        updatedAt: NOW,
+        lastAuthenticatedAt: NOW
+      }
+    ]
+  }
+  const { accountUsage } = usageLimitAccountSources({
+    rateLimits: () => quota,
+    settings: () => settings,
+    shellEnvironment: async () => ({}),
+    shellEnvironmentRevision: () => 1,
+    claudeLaunchEnv: () => ({})
+  })
+  const scope = await accountUsage('codex', accountHome, { kind: 'managed', id: accountId })
+  expect(scope?.account?.refresh(undefined, NOW)).toBe(true)
+  await vi.waitFor(() => expect(scope?.account?.read()).toEqual(http))
+})
