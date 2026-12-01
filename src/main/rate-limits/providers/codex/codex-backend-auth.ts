@@ -9,7 +9,11 @@ import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-option
 
 export const CODEX_BACKEND_TIMEOUT_MS = 10_000
 
-export type CodexBackendRequest = (url: string, init: RequestInit) => Promise<Response>
+export type CodexBackendRequest = (
+  url: string,
+  init: RequestInit,
+  beforeDispatch?: () => void
+) => Promise<Response>
 
 type CodexAuthFile = {
   tokens?: {

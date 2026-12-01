@@ -107,9 +107,15 @@ function processEnvWithoutCodexHome(): NodeJS.ProcessEnv {
   return env
 }
 
-function requestCodexBackend(url: string, init: RequestInit): Promise<Response> {
+function requestCodexBackend(
+  url: string,
+  init: RequestInit,
+  beforeDispatch?: () => void
+): Promise<Response> {
   // Keep account authentication explicit; the desktop session may hold unrelated cookies.
-  return getMainHttpClient().fetch(url, { ...init, credentials: 'omit' })
+  const client = getMainHttpClient()
+  const request: RequestInit = { ...init, credentials: 'omit' }
+  return beforeDispatch ? client.fetch(url, request, beforeDispatch) : client.fetch(url, request)
 }
 
 async function fetchViaRpc(options?: CodexRateLimitFetchOptions): Promise<ProviderRateLimits> {
@@ -154,6 +160,7 @@ async function fetchViaRpc(options?: CodexRateLimitFetchOptions): Promise<Provid
 export function consumeCodexRateLimitResetCredit(options: {
   codexHomePath?: string | null
   idempotencyKey: string
+  beforeDispatch?: () => void
 }): Promise<CodexRateLimitResetOutcome> {
   return consumeCodexRateLimitResetCreditFromBackend(options, requestCodexBackend)
 }

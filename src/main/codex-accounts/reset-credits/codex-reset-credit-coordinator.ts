@@ -228,10 +228,29 @@ export class CodexResetCreditCoordinator {
         if (isFresh) {
           await this.ledger.markProviderPending(idempotencyKey, attempt)
         }
-        if (
-          automaticExpiresAt !== undefined &&
-          !this.canDispatchAutomaticReset(expectedScope, automaticExpiresAt)
-        ) {
+        const refused = new Error(
+          'The automatic Codex reset is disabled, expired, or no longer available.'
+        )
+        const beforeDispatch =
+          automaticExpiresAt === undefined
+            ? undefined
+            : () => {
+                if (!this.canDispatchAutomaticReset(expectedScope, automaticExpiresAt)) {
+                  throw refused
+                }
+              }
+        let reset: CodexRateLimitResetResult
+        try {
+          reset = await this.dependencies.rateLimits.consumeCodexRateLimitResetCredit({
+            idempotencyKey,
+            target: expectedScope.target,
+            codexHomePath: validation.managedHomePath,
+            beforeDispatch
+          })
+        } catch (error) {
+          if (error !== refused) {
+            throw error
+          }
           if (isFresh) {
             await this.ledger.discardBeforeProvider(idempotencyKey, attempt)
           }
@@ -244,12 +263,7 @@ export class CodexResetCreditCoordinator {
             rateLimits: validation.rateLimits
           }
         }
-        const { outcome, state } =
-          await this.dependencies.rateLimits.consumeCodexRateLimitResetCredit({
-            idempotencyKey,
-            target: expectedScope.target,
-            codexHomePath: validation.managedHomePath
-          })
+        const { outcome, state } = reset
         // Capture selection and usage before releasing the queue to the next account mutation.
         const result: CodexResetCreditConsumedResult = {
           outcome,
