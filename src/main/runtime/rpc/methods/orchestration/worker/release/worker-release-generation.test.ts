@@ -8,6 +8,9 @@ import { readWorkerTerminalReleaseAttempt } from '../../../../../orchestration/d
 import { reconcileRequestedWorkerTerminalReleases } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-reconciliation'
 import type { PtyProcessInfo } from '../../../../../../providers/pty/process-info'
 import { completeWorkerTerminalRelease } from './worker-release-completion'
+import { RpcDispatcher } from '../../../../dispatcher'
+import { ORCHESTRATION_METHODS } from '../../orchestration'
+import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { releaseUnknownRecovery } from './worker-release-unknown-recovery'
 import {
   createWorkerReleaseFixture,
@@ -181,14 +184,22 @@ describe('a release superseded by a keep-open', () => {
     return { ...worker, release }
   }
 
-  it.each(['interactive', 'recovery'] as const)(
-    'reports Keep open then Allow Auto-Close with no new request as retained, not pending (%s)',
-    async (mode) => {
+  it.each([
+    ['interactive', 'armed'],
+    ['recovery', 'armed'],
+    ['interactive', 'suspended'],
+    ['recovery', 'suspended']
+  ] as const)(
+    'reports Keep open then Allow Auto-Close with no new request as retained, not pending (%s, %s)',
+    async (mode, deadline) => {
       const { dispatchId, resourceId, proof, release } = await heldAutomaticRelease(mode)
       await fixture.call('orchestration.workerKeepOpen', { paneKey: workerPaneKey, keep: true })
+      // A working agent suspends the countdown Allow Auto-Close restarts: no deadline is armed.
+      vi.mocked(fixture.runtime.isWorkerAgentInTurn).mockReturnValue(deadline === 'suspended')
       await fixture.call('orchestration.workerKeepOpen', { paneKey: workerPaneKey, keep: false })
       const allowed = db.getWorkerTerminalResource(resourceId)
       expect(allowed).toMatchObject({ release_state: 'not_requested', recovery_attempt_count: 0 })
+      expect(allowed?.auto_release_at === null).toBe(deadline === 'suspended')
 
       proof.resolve(alive)
 
@@ -218,6 +229,130 @@ describe('a release superseded by a keep-open', () => {
       lastError: 'close was not proven',
       recovery: releaseUnknownRecovery(dispatchId)
     })
+  })
+
+  it('charges a recovery a newer request overtook to nobody, before or after that request runs', async () => {
+    const { dispatchId, resourceId, proof, proving } = await lostWorker()
+    expect(db.requestWorkerTerminalRelease(dispatchId).disposition).toBe('requested')
+    const recovery = reconcileRequestedWorkerTerminalReleases(fixture.runtime)
+    await vi.waitFor(() => expect(proving).toHaveBeenCalledTimes(1))
+    fixture.terminalBack()
+    const b = await keepOpenThenRelease(dispatchId)
+    const observeB = holdNextObservation()
+
+    proof.resolve(alive)
+
+    await expect(recovery).resolves.toMatchObject({ attempted: 1, pending: 1 })
+    // B is still held: the stale recovery debited neither the count nor the timestamp of B's request.
+    expect(db.getWorkerTerminalResource(resourceId)).toMatchObject({
+      release_state: 'requested',
+      recovery_attempt_count: 0,
+      last_recovery_at: null
+    })
+    observeB()
+    await expect(b.release).resolves.toMatchObject({ state: 'released' })
+    expect(db.getWorkerTerminalResource(resourceId)?.recovery_attempt_count).toBe(0)
+  })
+
+  it('drives each backlog row as it is when reached, not as the backlog listed it', async () => {
+    const { dispatchId, proof, proving } = await lostWorker()
+    expect(db.requestWorkerTerminalRelease(dispatchId).disposition).toBe('requested')
+    /** An automatic request on a settled Dispatch with no worker terminal of its own. */
+    const otherRow = (name: string) => {
+      const task = db.createTask({ spec: name, runId: fixture.activeRunId })
+      const { dispatch } = db.createStartingWorkerDispatch({
+        creator: { kind: 'system' },
+        maxDepth: Number.MAX_SAFE_INTEGER,
+        taskId: task.id,
+        startOptions: {}
+      })
+      db.db
+        .prepare("UPDATE worker_dispatches SET state = 'succeeded' WHERE dispatch_id = ?")
+        .run(dispatch.id)
+      const paneKey = `tab_${name}:${incarnationId}`
+      db.db
+        .prepare(
+          `INSERT INTO worker_terminal_resources (id, origin_dispatch_id, owner_dispatch_id,
+             terminal_handle, pane_key, ownership_state, release_state, release_requested_at,
+             auto_release_at, auto_release_dispatch_id)
+           VALUES (?, ?, ?, ?, ?, 'owned', 'requested', datetime('now'), datetime('now'), ?)`
+        )
+        .run(`resource_${name}`, dispatch.id, dispatch.id, `term_${name}`, paneKey, dispatch.id)
+      return { id: `resource_${name}`, paneKey }
+    }
+    const reclaimed = otherRow('reclaimed')
+    const kept = otherRow('kept')
+    const recovery = reconcileRequestedWorkerTerminalReleases(fixture.runtime)
+    await vi.waitFor(() => expect(proving).toHaveBeenCalledTimes(1))
+    // While the first row awaits: one row is kept open, the other is kept, allowed and re-claimed.
+    expect(db.keepWorkerTerminalOpen(kept.paneKey)).toBe(1)
+    expect(db.keepWorkerTerminalOpen(reclaimed.paneKey)).toBe(1)
+    expect(db.allowWorkerTerminalAutoClose(reclaimed.paneKey, () => 0)).toBe(1)
+    expect(db.claimDueWorkerTerminalAutoReleases(Date.now())).toBe(1)
+    expect(readWorkerTerminalReleaseAttempt(db, reclaimed.id)).toBe(1)
+    const keptRow = db.getWorkerTerminalResource(kept.id)
+
+    proof.resolve(exited)
+
+    await expect(recovery).resolves.toMatchObject({ attempted: 2, released: 1, retained: 1 })
+    // Admitted at its fresh revision, so its own unproven identity applies; a listed revision would not.
+    expect(db.getWorkerTerminalResource(reclaimed.id)).toMatchObject({
+      release_state: 'retained',
+      retained_reason: 'identity_unproven',
+      recovery_attempt_count: 1
+    })
+    // The row kept meanwhile is skipped: no observation, no write, no debit.
+    expect(db.getWorkerTerminalResource(kept.id)).toEqual(keptRow)
+    const shown = vi.mocked(fixture.runtime.showTerminal).mock.calls.map(([handle]) => handle)
+    expect(shown).not.toContain('term_kept')
+    expect(shown).not.toContain('term_reclaimed')
+  })
+
+  it('replays each admission its own receipt by request ID, live and completed, with one close', async () => {
+    const { dispatchId, proof, proving } = await lostWorker()
+    const dispatcher = new RpcDispatcher({
+      runtime: fixture.runtime,
+      methods: ORCHESTRATION_METHODS
+    })
+    let calls = 0
+    const release = (request: string, dispatch = dispatchId) =>
+      dispatcher.dispatch({
+        id: `rpc_${++calls}`,
+        authToken: 'test-token',
+        method: 'orchestration.workerRelease',
+        params: { dispatch },
+        orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+        orchestrationRequestId: request
+      })
+    const a = release('release_a')
+    // The dispatcher loads its mutation executor on first use.
+    await vi.waitFor(() => expect(proving).toHaveBeenCalledTimes(1), { timeout: 30_000 })
+    const aLive = release('release_a')
+    fixture.terminalBack()
+    await fixture.call('orchestration.workerRetain', { dispatch: dispatchId })
+    const b = release('release_b')
+    await vi.waitFor(() =>
+      expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('requested')
+    )
+
+    proof.resolve(alive)
+
+    const first = { state: 'release_pending', recovery: superseded(dispatchId) }
+    await expect(a).resolves.toMatchObject({ ok: true, result: first })
+    await expect(aLive).resolves.toMatchObject({ ok: true, result: first })
+    await expect(b).resolves.toMatchObject({ ok: true, result: { state: 'released' } })
+    await expect(release('release_a')).resolves.toMatchObject({
+      ok: true,
+      result: { ...first, mutation: { requestId: 'release_a', replayed: true } }
+    })
+    await expect(release('release_b')).resolves.toMatchObject({
+      ok: true,
+      result: { state: 'released', mutation: { requestId: 'release_b', replayed: true } }
+    })
+    // The same request ID for another target is refused, not replayed.
+    await expect(release('release_a', 'dispatch_other')).resolves.toMatchObject({ ok: false })
+    expect(fixture.runtime.closeTerminal).toHaveBeenCalledTimes(1)
+    expect(proving).toHaveBeenCalledTimes(1)
   })
 
   it('still charges recovery for an exact exit it settles after the revision moved', async () => {

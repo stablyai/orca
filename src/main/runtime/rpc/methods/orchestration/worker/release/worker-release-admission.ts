@@ -2,7 +2,6 @@ import type { OrchestrationDb } from '../../../../../orchestration/db/orchestrat
 import type { WorkerTerminalResourceRow } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { readWorkerTerminalReleaseAttempt } from '../../../../../orchestration/db/worker-terminal/worker-terminal-release-attempt'
 import type { WorkerReleaseReceipt } from './worker-release-completion'
-import { releaseUnknownRecovery } from './worker-release-unknown-recovery'
 import {
   archiveSummary,
   receiptForUnchangedRelease,
@@ -25,40 +24,17 @@ export function classifyReleaseRow(
   admittedAttempt: number
 ): WorkerReleaseAdmission {
   const row = db.getWorkerTerminalResource(resourceId)
-  const answered = (receipt: WorkerReleaseReceipt): WorkerReleaseAdmission => ({
-    kind: 'answered',
-    receipt
-  })
-  if (!row || row.owner_dispatch_id !== dispatchId || row.release_state === 'released') {
-    // Another custody stays redacted; a settled row reads already released.
-    return answered(receiptForUnchangedRelease(dispatchId, row))
-  }
-  const archive = archiveSummary(row)
-  if (row.release_state === 'unknown') {
-    return answered({
-      dispatchId,
-      state: 'release_unknown',
-      processAction: 'none',
-      archive,
-      lastError: row.release_error ?? undefined,
-      recovery: releaseUnknownRecovery(dispatchId)
-    })
-  }
-  if (row.ownership_state !== 'owned' || row.release_state === 'retained') {
-    return answered(receiptForUnchangedRelease(dispatchId, row))
-  }
-  if (row.release_state === 'not_requested') {
-    // Keep open, then Allow Auto-Close, with no new request: nothing is pending and no hold is recorded.
-    return answered({ dispatchId, state: 'retained', processAction: 'none', archive })
+  if (!row || !holdsReleaseIntent(row, dispatchId)) {
+    // Settled, unknown, kept, withdrawn, or another custody (redacted): the row as it is answers.
+    return { kind: 'answered', receipt: receiptForUnchangedRelease(dispatchId, row) }
   }
   if (readWorkerTerminalReleaseAttempt(db, row.id) !== admittedAttempt) {
-    return answered({
-      dispatchId,
-      state: 'release_pending',
-      processAction: 'none',
-      archive,
-      recovery: supersededReleaseRecovery(dispatchId)
-    })
+    const archive = archiveSummary(row)
+    const recovery = supersededReleaseRecovery(dispatchId)
+    return {
+      kind: 'answered',
+      receipt: { dispatchId, state: 'release_pending', processAction: 'none', archive, recovery }
+    }
   }
   return { kind: 'current', row }
 }
