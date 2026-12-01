@@ -37,20 +37,16 @@ function childHasExited(child: Pick<ChildProcess, 'exitCode' | 'signalCode'>): b
 }
 
 function liveWorkerRootPid(root?: StoppedChild): number | null {
-  return root instanceof WorkerThreadChildProcess &&
-    !root.closed &&
-    !childHasExited(root) &&
-    root.pid
-    ? root.pid
-    : null
+  const live = root instanceof WorkerThreadChildProcess && !root.closed && !childHasExited(root)
+  return live ? root.pid || null : null
 }
 
 function admitTreeKillPid(pid: number, site = 'git-command-tree-kill'): boolean {
   return admitSelfInitiatedTreeKill({ pid, site, scope: 'win-taskkill-tree' })
 }
 
-function killFallbackRoot(root: StoppedChild): void {
-  if (root.kill()) {
+function killFallbackRoot(root: StoppedChild, pidOffLimits = false): void {
+  if (root.kill() || pidOffLimits) {
     return
   }
   const pid = liveWorkerRootPid(root)
@@ -201,11 +197,12 @@ function runTaskkill(pids: number[], onWorker: boolean, root?: StoppedChild): Tr
   const wait = Promise.withResolvers<void>()
   const settled = Promise.withResolvers<boolean>()
   const handle: TreeKillHandle = { wait: wait.promise, settled: settled.promise }
+  let rootPidOffLimits = false
   const prove = (ended: boolean): void => {
     wait.resolve()
     settled.resolve(ended)
     if (!ended && root) {
-      killFallbackRoot(root)
+      killFallbackRoot(root, rootPidOffLimits)
     }
   }
   const taskkill = windowsSystem32Binary('taskkill.exe')
@@ -271,6 +268,7 @@ function runTaskkill(pids: number[], onWorker: boolean, root?: StoppedChild): Tr
         void batchTaskkill(pids, false).then(prove)
         return
       }
+      rootPidOffLimits = liveRootPid !== null
     }
     finish(false)
   })
