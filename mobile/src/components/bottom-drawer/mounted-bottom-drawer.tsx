@@ -1,4 +1,12 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import {
   View,
   Pressable,
@@ -7,6 +15,7 @@ import {
   Keyboard,
   Modal,
   Platform,
+  type HostInstance,
   type ScrollViewInstance
 } from 'react-native'
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -285,6 +294,26 @@ export function MountedBottomDrawer({
   )
 
   const active = visible && interactive
+  const webScopeRef = useRef<HostInstance>(null)
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web') {
+      return
+    }
+    const node: unknown = webScopeRef.current
+    if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) {
+      return
+    }
+    // Block Tab into an obscured/closing sibling inside a shared ModalFocusTrap, and hand focus to the active sheet.
+    node.inert = !active
+    if (active) {
+      node.tabIndex = -1
+      const activeElement = node.ownerDocument.activeElement
+      if (!activeElement || !node.contains(activeElement)) {
+        node.focus({ preventScroll: true })
+      }
+    }
+  }, [active])
+
   const overlay = (
     <Animated.View
       pointerEvents={active ? 'auto' : 'none'}
@@ -296,62 +325,64 @@ export function MountedBottomDrawer({
       aria-hidden={!active}
       onAccessibilityEscape={active ? dismiss : undefined}
     >
-      <GestureHandlerRootView style={styles.root}>
-        {/* A pinned-under sheet keeps its dim, so a sheet stacked over it deepens the dim instead of flashing it. */}
-        <Animated.View
-          style={[styles.backdrop, !dimsBackground && styles.backdropClear, backdropStyle]}
-        >
-          {/* Sheets carry no close button, so the dimmed backdrop is the screen reader's way out. */}
-          {active ? (
-            <Pressable
-              style={styles.backdropPressable}
-              onPress={dismiss}
-              accessibilityRole="button"
-              accessibilityLabel={t(
-                'components.mountedBottomDrawer.dismissDrawer',
-                'Dismiss drawer'
-              )}
-            />
-          ) : null}
-        </Animated.View>
-
-        <View
-          style={[
-            styles.anchor,
-            isWideLayout && styles.anchorWide,
-            { paddingLeft: insets.left, paddingRight: insets.right }
-          ]}
-          pointerEvents="box-none"
-        >
+      <View ref={webScopeRef} style={styles.root}>
+        <GestureHandlerRootView style={styles.root}>
+          {/* A pinned-under sheet keeps its dim, so a sheet stacked over it deepens the dim instead of flashing it. */}
           <Animated.View
-            // Why: remount per window hand-back — see the windowEpoch effect.
-            key={windowEpoch}
-            // The sheet names itself so a check can find it without reading its styling.
-            testID="bottom-drawer-sheet"
-            style={[
-              styles.drawer,
-              fillAvailable ? styles.drawerFill : null,
-              {
-                width: '100%',
-                maxWidth: isWideLayout ? modalMaxWidth : undefined,
-                maxHeight: sheetMaxHeight,
-                // Fill shrinks height and adds marginBottom to align bottom above keys; content-sized mode retains translateY shift.
-                height: fillHeight,
-                marginBottom: fillAvailable ? keyboardInset : 0,
-                paddingBottom:
-                  fillAvailable && keyboardInset > 0 ? spacing.sm : insets.bottom + spacing.lg
-              },
-              drawerStyle
-            ]}
-            onLayout={(event) => {
-              sheetHeight.value = event.nativeEvent.layout.height
-            }}
+            style={[styles.backdrop, !dimsBackground && styles.backdropClear, backdropStyle]}
           >
-            {body}
-            <View style={styles.bottomExtension} />
+            {/* Sheets carry no close button, so the dimmed backdrop is the screen reader's way out. */}
+            {active ? (
+              <Pressable
+                style={styles.backdropPressable}
+                onPress={dismiss}
+                accessibilityRole="button"
+                accessibilityLabel={t(
+                  'components.mountedBottomDrawer.dismissDrawer',
+                  'Dismiss drawer'
+                )}
+              />
+            ) : null}
           </Animated.View>
-        </View>
-      </GestureHandlerRootView>
+
+          <View
+            style={[
+              styles.anchor,
+              isWideLayout && styles.anchorWide,
+              { paddingLeft: insets.left, paddingRight: insets.right }
+            ]}
+            pointerEvents="box-none"
+          >
+            <Animated.View
+              // Why: remount per window hand-back — see the windowEpoch effect.
+              key={windowEpoch}
+              // The sheet names itself so a check can find it without reading its styling.
+              testID="bottom-drawer-sheet"
+              style={[
+                styles.drawer,
+                fillAvailable ? styles.drawerFill : null,
+                {
+                  width: '100%',
+                  maxWidth: isWideLayout ? modalMaxWidth : undefined,
+                  maxHeight: sheetMaxHeight,
+                  // Fill shrinks height and adds marginBottom to align bottom above keys; content-sized mode retains translateY shift.
+                  height: fillHeight,
+                  marginBottom: fillAvailable ? keyboardInset : 0,
+                  paddingBottom:
+                    fillAvailable && keyboardInset > 0 ? spacing.sm : insets.bottom + spacing.lg
+                },
+                drawerStyle
+              ]}
+              onLayout={(event) => {
+                sheetHeight.value = event.nativeEvent.layout.height
+              }}
+            >
+              {body}
+              <View style={styles.bottomExtension} />
+            </Animated.View>
+          </View>
+        </GestureHandlerRootView>
+      </View>
     </Animated.View>
   )
 
