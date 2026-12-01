@@ -12,6 +12,7 @@ import {
   VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS
 } from './provider-snapshot-budget'
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
+import { unwrapTerminalLines } from '../wait/claude-model-wait-screen'
 import { visibleNonBlankTerminalLines } from './tail/terminal-tail-read'
 import type { RuledScreen } from '../wait/screen-input-veto'
 import { readScreenClearingBlockedTail } from '../wait/blocked-tail-screen-clear'
@@ -223,6 +224,16 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     const state = this.readWholeScreenModel(ptyId)
     // Why unawaited writeChain: callers are synchronous; a grid one chunk behind is re-read next poll.
     return state ? projectTerminalVisibleLines(state.emulator).lines : null
+  }
+
+  /** Logical (soft-wraps joined) visible lines of the live emulator, for width-invariant screen checks. */
+  protected readLiveTerminalLogicalScreenLines(ptyId: string | null | undefined): string[] | null {
+    const state = this.readWholeScreenModel(ptyId)
+    if (!state) {
+      return null
+    }
+    const { lines, tailRows } = projectTerminalVisibleLines(state.emulator)
+    return unwrapTerminalLines(lines, tailRows)
   }
 
   /** The ruled grid only once it has applied every PTY chunk; a lagging grid could miss a new dialog. */

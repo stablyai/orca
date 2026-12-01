@@ -1,17 +1,130 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { mapWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
 import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 import {
   countRemoteDispatches,
   listRemoteDispatches,
   type RemoteDispatchRow
 } from '../../db/remote-owned/remote-dispatch-records'
-import { getRemoteRunLink } from '../../db/remote-owned/remote-run-links'
+import { getRemoteRunLink, type RemoteRunLinkRow } from '../../db/remote-owned/remote-run-links'
 import type { PeerServerAnswerStatus } from '../peer-mail/peer-mail-relay'
+import { inServerTerms } from './remote-owned-answers'
+import { callRemoteOwnedServer, type RemoteOwnedRuntime } from './remote-owned-calls'
 
-type ReadsRuntime = Pick<
-  OrcaRuntimeService,
-  'getOrchestrationDb' | 'resolveOrchestrationWorkerServer' | 'getPeerServerAnswerStatus'
->
+const LIVE_READ_TIMEOUT_MS = 3_000
+const LIVE_READ_CONCURRENCY = 4
+
+type ReadsRuntime = RemoteOwnedRuntime & Pick<OrcaRuntimeService, 'getPeerServerAnswerStatus'>
+
+type LiveRemoteProjection = Record<string, unknown>
+
+function isOpenRemoteDispatch(record: Pick<RemoteDispatchRow, 'status'>): boolean {
+  return record.status === 'pending' || record.status === 'dispatched'
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: verified non-null, non-array object.
+      (value as Record<string, unknown>)
+    : null
+}
+
+function normalizeRemoteProjection(
+  raw: unknown,
+  serverName: string,
+  link: RemoteRunLinkRow
+): LiveRemoteProjection | null {
+  const projection = asRecord(raw)
+  if (!projection || !asRecord(projection.stage) || !asRecord(projection.liveness)) {
+    return null
+  }
+  const normalized = inServerTerms(projection, { server: serverName, link })
+  return {
+    ...normalized,
+    host: { kind: 'remote', id: serverName }
+  }
+}
+
+async function readLiveRemoteShowProjection(
+  runtime: ReadsRuntime,
+  link: RemoteRunLinkRow,
+  dispatchId: string,
+  serverName: string
+): Promise<LiveRemoteProjection | null> {
+  try {
+    const answer = await callRemoteOwnedServer(runtime, link, {
+      method: 'orchestration.workerShow',
+      params: { dispatch: dispatchId },
+      timeoutMs: LIVE_READ_TIMEOUT_MS,
+      whileLink: ['open']
+    })
+    return normalizeRemoteProjection(asRecord(answer)?.projection, serverName, link)
+  } catch {
+    return null
+  }
+}
+
+async function readLiveRemoteListProjections(
+  runtime: ReadsRuntime,
+  records: readonly ReturnType<typeof listRemoteDispatches>[number][],
+  name: (environmentId: string, recorded: string | null) => Promise<string>
+): Promise<Map<string, LiveRemoteProjection>> {
+  const conversations = new Map<string, { environmentId: string; recorded: string | null }>()
+  for (const record of records) {
+    if (
+      record.link_state === 'open' &&
+      isOpenRemoteDispatch(record) &&
+      !conversations.has(record.conversation_id)
+    ) {
+      conversations.set(record.conversation_id, {
+        environmentId: record.environment_id,
+        recorded: record.server_name
+      })
+    }
+  }
+  const projections = new Map<string, LiveRemoteProjection>()
+  if (conversations.size === 0) {
+    return projections
+  }
+  const db = runtime.getOrchestrationDb()
+  await mapWithConcurrency(
+    [...conversations.entries()],
+    LIVE_READ_CONCURRENCY,
+    async ([conversationId, info]) => {
+      const link = getRemoteRunLink(db, conversationId)
+      if (!link || link.state !== 'open') {
+        return
+      }
+      try {
+        const serverName = await name(info.environmentId, info.recorded)
+        const answer = await callRemoteOwnedServer(runtime, link, {
+          method: 'orchestration.workerList',
+          params: {},
+          timeoutMs: LIVE_READ_TIMEOUT_MS,
+          whileLink: ['open']
+        })
+        const workers = asRecord(answer)?.workers
+        if (!Array.isArray(workers)) {
+          return
+        }
+        for (const item of workers) {
+          const row = asRecord(item)
+          const dispatchId = typeof row?.dispatchId === 'string' ? row.dispatchId : undefined
+          if (!dispatchId) {
+            continue
+          }
+          const projection = normalizeRemoteProjection(row?.projection, serverName, link)
+          if (projection) {
+            projections.set(dispatchId, projection)
+          }
+        }
+      } catch {
+        // Offline or slow server falls back to this Orca's recorded rows without blocking worker-list.
+      }
+    }
+  )
+  return projections
+}
 
 /**
  * A remote worker's server as this Orca names it. `asOf` is when this Orca recorded the server's
@@ -52,10 +165,8 @@ export async function remoteServerName(
 }
 
 /**
- * worker-show for a worker a paired server runs: always this Orca's record, never a call there, so
- * it answers at once whether the server is awake, asleep or off, and agrees with worker-list. The
- * note says when the record is from and what the pull loop last heard from the server. Metadata
- * only: the worker's output stays on its server (worker-read), and a prompt wait arrives as mail.
+ * worker-show for a worker a paired server runs: starts from this Orca's record and layers a live
+ * projection (including stage.modelWait) from the owning host when the link is open and reachable.
  */
 export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDispatchRow) {
   const link = getRemoteRunLink(runtime.getOrchestrationDb(), record.conversation_id)
@@ -64,6 +175,10 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
     link?.state,
     async (id) => await remoteServerName(runtime, id, link?.server_name)
   )
+  const liveProjection =
+    link?.state === 'open' && isOpenRemoteDispatch(record)
+      ? await readLiveRemoteShowProjection(runtime, link, record.dispatch_id, server.name)
+      : null
   const heard = server.repaired
     ? undefined
     : runtime.getPeerServerAnswerStatus(record.environment_id)
@@ -91,7 +206,7 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
       lastError: record.last_failure,
       updatedAt: server.asOf
     },
-    projection: null,
+    projection: liveProjection,
     terminal: null,
     terminalResource: null,
     observation: {
@@ -133,7 +248,8 @@ export type RemoteWorkerListRow = Awaited<ReturnType<typeof remoteWorkerListRow>
 
 async function remoteWorkerListRow(
   record: ReturnType<typeof listRemoteDispatches>[number],
-  name: (environmentId: string, recorded: string | null) => Promise<string>
+  name: (environmentId: string, recorded: string | null) => Promise<string>,
+  projection?: LiveRemoteProjection
 ) {
   return {
     dispatchId: record.dispatch_id,
@@ -144,6 +260,7 @@ async function remoteWorkerListRow(
     agentTerminalHandle: null,
     terminalState: null,
     resource: null,
+    ...(projection ? { projection } : {}),
     server: await remoteWorkerServer(
       record,
       record.link_state,
@@ -192,9 +309,12 @@ export async function withRemoteWorkerRows<Page extends WorkerListPage>(
     }
     return known
   }
+  const records = listRemoteDispatches(db, { runId: params.run, limit: Math.max(0, maxRows) })
+  const liveProjections = await readLiveRemoteListProjections(runtime, records, name)
   const rows = await Promise.all(
-    listRemoteDispatches(db, { runId: params.run, limit: Math.max(0, maxRows) }).map(
-      async (record) => await remoteWorkerListRow(record, name)
+    records.map(
+      async (record) =>
+        await remoteWorkerListRow(record, name, liveProjections.get(record.dispatch_id))
     )
   )
   const warnings =
