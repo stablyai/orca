@@ -33,7 +33,8 @@ import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/wor
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { BotAvatar } from '../BotAvatar'
 import { BotCreateButton } from '../BotCreateButton'
-import { BotPickFilter, BotPickRow, BotPickRows, FILTER_FROM, filterByName } from '../BotPickList'
+import { BotPickRow, BotPickRows } from '../BotPickList'
+import { useBotPickSearch } from '../use-bot-pick-search'
 import { NewBotDialog } from '../NewBotDialog'
 import { openBotSession } from '../bot-session-open'
 import { botErrorMessage } from '../bot-presentation'
@@ -69,7 +70,6 @@ export function HandToBotFlow({
   // Host and id: the same id can name a bot on this computer and one on the workspace's server.
   const [pickedKey, setPickedKey] = useState<string | null>(null)
   const [popped, setPopped] = useState<string | null>(null)
-  const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   // A bot made here for this workspace: a retry tells it in its Home.
@@ -103,8 +103,27 @@ export function HandToBotFlow({
     agents.map((row) => row.agentType)
   )
   const picked = bots.find((bot) => botRefKey(bot) === pickedKey) ?? null
-  const shown = filterByName(bots, query, (bot) => bot.name)
   const name = worktree.displayName
+  const candidates = useMemo(
+    () =>
+      bots.map((item) => {
+        const key = botRefKey(item)
+        return { item, key, name: item.name, detail: purposes.get(key) }
+      }),
+    [bots, purposes]
+  )
+  const hasWorkspace = (bot: Bot): boolean => owner !== null && isSameBot(bot, owner)
+  const selectBot = (key: string): void => {
+    setPopped(key)
+    setPickedKey(key)
+  }
+  const search = useBotPickSearch({
+    candidates,
+    enabled: step === 'pick',
+    isPicked: (bot) => botRefKey(bot) === pickedKey,
+    isDisabled: (bot) => busy || hasWorkspace(bot),
+    onPick: (bot) => selectBot(botRefKey(bot))
+  })
 
   /** Moves the workspace, then tells the bot in `chat`. When either fails the picker stays open on
    *  the reason, with the workspace where it was, so the owner can try again. */
@@ -161,7 +180,7 @@ export function HandToBotFlow({
   }
 
   const submit = async (): Promise<void> => {
-    if (!picked || busy) {
+    if (!picked || busy || hasWorkspace(picked)) {
       return
     }
     setBusy(true)
@@ -216,6 +235,54 @@ export function HandToBotFlow({
   }
 
   const count = agents.length
+  const botsLabel = t('bots.handToBot.pick', 'Bots')
+  const newBot = (
+    <BotPickRow
+      onClick={() => setStep('new')}
+      picture={
+        <span className={NEW_BOT_TILE}>
+          <Plus className="size-3.5" />
+        </span>
+      }
+      name={t('bots.handToBot.newBot', 'New bot…')}
+      detail={t('bots.handToBot.newBotNote', 'Set one up for this workspace')}
+      on={false}
+      trailing={<ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
+    />
+  )
+  const rows = search.results.map((row) => {
+    const { item: bot, key, name, detail, nameRanges, detailRanges } = row
+    const has = hasWorkspace(bot)
+    const option = (
+      <BotPickRow
+        key={key}
+        pickKey={key}
+        picture={<BotAvatar bot={bot} className="size-7 rounded-lg text-sm" />}
+        name={name}
+        detail={detail}
+        nameRanges={nameRanges}
+        detailRanges={detailRanges}
+        on={key === pickedKey}
+        pop={popped === key}
+        active={row.optionId === search.activeId}
+        trailing={
+          has ? (
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {t('bots.handToBot.hasIt', 'Has it now')}
+            </span>
+          ) : null
+        }
+        {...(search.searching ? search.optionProps(row) : undefined)}
+      />
+    )
+    return search.searching ? (
+      option
+    ) : (
+      <RadioGroupItemSlot key={key} value={key} disabled={has}>
+        {option}
+      </RadioGroupItemSlot>
+    )
+  })
   return (
     <Dialog
       open
@@ -225,7 +292,11 @@ export function HandToBotFlow({
         }
       }}
     >
-      <DialogContent className="max-w-md sm:max-w-md">
+      <DialogContent
+        scrollable
+        className="max-w-md sm:max-w-md"
+        onEscapeKeyDown={search.onEscapeKeyDown}
+      >
         <DialogHeader>
           <DialogTitle>{t('bots.handToBot.title', 'Hand {{name}} to a bot', { name })}</DialogTitle>
           <DialogDescription>
@@ -252,59 +323,26 @@ export function HandToBotFlow({
           onKeyDown={(event) => {
             if (isScreenSubmitShortcut(event)) {
               event.preventDefault()
-              formRef.current?.requestSubmit()
+              if (!event.repeat) {
+                formRef.current?.requestSubmit()
+              }
             }
           }}
         >
-          <div>
-            {bots.length > FILTER_FROM ? <BotPickFilter value={query} onChange={setQuery} /> : null}
-            <BotPickRows>
-              <BotPickRow
-                onClick={() => setStep('new')}
-                picture={
-                  <span className={NEW_BOT_TILE}>
-                    <Plus className="size-3.5" />
-                  </span>
-                }
-                name={t('bots.handToBot.newBot', 'New bot…')}
-                detail={t('bots.handToBot.newBotNote', 'Set one up for this workspace')}
-                on={false}
-                trailing={<ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
-              />
+          <BotPickRows search={search} label={botsLabel} before={newBot}>
+            {search.searching ? (
+              rows
+            ) : (
               <RadioGroup
-                aria-label={t('bots.handToBot.pick', 'Bots')}
+                aria-label={botsLabel}
                 value={pickedKey ?? ''}
-                onValueChange={(key) => {
-                  setPopped(key)
-                  setPickedKey(key)
-                }}
+                onValueChange={selectBot}
                 layout="rows"
               >
-                {shown.map((bot) => {
-                  const has = owner !== null && isSameBot(bot, owner)
-                  const key = botRefKey(bot)
-                  return (
-                    <RadioGroupItemSlot key={key} value={key} disabled={has}>
-                      <BotPickRow
-                        picture={<BotAvatar bot={bot} className="size-7 rounded-lg text-sm" />}
-                        name={bot.name}
-                        detail={purposes.get(botRefKey(bot)) ?? null}
-                        on={key === pickedKey}
-                        pop={popped === key}
-                        trailing={
-                          has ? (
-                            <span className="shrink-0 text-xs text-muted-foreground">
-                              {t('bots.handToBot.hasIt', 'Has it now')}
-                            </span>
-                          ) : null
-                        }
-                      />
-                    </RadioGroupItemSlot>
-                  )
-                })}
+                {rows}
               </RadioGroup>
-            </BotPickRows>
-          </div>
+            )}
+          </BotPickRows>
           <div className="space-y-1.5">
             <Label htmlFor="hand-to-bot-goal">
               {t('bots.handToBot.goal', 'What should it do with this?')}
@@ -339,7 +377,11 @@ export function HandToBotFlow({
             </p>
           ) : null}
           <div className="flex justify-end">
-            <BotCreateButton type="submit" busy={busy} disabled={!picked || busy}>
+            <BotCreateButton
+              type="submit"
+              busy={busy}
+              disabled={!picked || busy || hasWorkspace(picked)}
+            >
               {owner && picked
                 ? t('bots.handToBot.moveTo', 'Move to {{bot}}', { bot: picked.name })
                 : t('bots.handToBot.handOver', 'Hand over')}
