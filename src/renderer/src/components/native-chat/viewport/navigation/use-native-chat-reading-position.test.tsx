@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { useRef, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -59,8 +59,7 @@ type Props = {
 }
 
 function useRestore({ tab, isVisible, host: chat, positionKey = 't', rows, atEnd, at }: Props) {
-  const scrollRef = useRef<HTMLDivElement | null>(null)
-  scrollRef.current = rows ?? null
+  const scrollRef = useMemo(() => ({ current: rows ?? null }), [rows])
   const jump = useNativeChatHistoryJump({
     step: () => chat.step(),
     loadEarlier: () => chat.load(),
