@@ -22591,7 +22591,7 @@
         "copyIdentity": "{{value0}} kopieren",
         "detachedCommit": "Commit {{head}} (kein Branch)",
         "mainCheckout": "Haupt-Checkout",
-        "turnWorking": "Warte, bis dieser Zug fertig ist.",
+        "turnWorking": "Warte, bis dieser Durchgang fertig ist.",
         "worktree": "Worktree"
       },
       "creationChatNotOpened": "Dein Worktree ist bereit, aber der Chat konnte nicht geöffnet werden. Erneut versuchen, um ihn mit deiner Nachricht zu öffnen.",
