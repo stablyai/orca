@@ -1,5 +1,6 @@
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { WorkerCreatedWorktree } from '../../runtime/orchestration/db/worker-dispatch/worker-created-worktrees'
 import { splitWorktreeId, worktreeIdentityKey } from '../../../shared/worktree/id'
 import {
   buildFolderMembership,
@@ -100,13 +101,15 @@ async function scanTargets(
   runtime: OrcaRuntimeService,
   worktreeIds: string[],
   signal: AbortSignal | undefined,
-  includeOrchestrationDb: boolean
+  includeOrchestrationDb: boolean,
+  precomputedReleasedWorkers: ReadonlyMap<string, WorkerCreatedWorktree>,
+  preserveLogFilesWorktreeIds: ReadonlySet<string>
 ): Promise<Map<string, WorkspaceCleanupCandidate>> {
   const candidates = new Map<string, WorkspaceCleanupCandidate>()
   for (let start = 0; start < worktreeIds.length; start += WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) {
     const batch = worktreeIds.slice(start, start + WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT)
     // Re-stat activity: a time rule must not fire on a stale persisted stamp.
-    // Pass orchestration DB only when the general orchestrationWorkers rule is enabled so bot-only scans skip global worker history.
+    // Pass orchestration DB only when general orchestrationWorkers is enabled; bot-only scans reuse pre-indexed released workers.
     const result = await scanWorkspaceCleanup(
       store,
       { worktreeIds: batch, refreshActivity: true },
@@ -114,7 +117,8 @@ async function scanTargets(
         signal,
         ...(includeOrchestrationDb
           ? { getOrchestrationDb: () => runtime.getExistingOrchestrationDb() }
-          : {})
+          : { precomputedReleasedWorkers }),
+        ...(preserveLogFilesWorktreeIds.size > 0 ? { preserveLogFilesWorktreeIds } : {})
       }
     )
     for (const candidate of result.candidates) {
@@ -230,7 +234,15 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
   const preScanLineage = { ...store.getAllWorkspaceLineage?.() }
   const candidates =
     gitTargets.length > 0
-      ? await scanTargets(store, runtime, gitTargets, signal, hasOrchestrationWorkerRule)
+      ? await scanTargets(
+          store,
+          runtime,
+          gitTargets,
+          signal,
+          hasOrchestrationWorkerRule,
+          botIndex.releasedBotWorkers(),
+          botGitTargetIds
+        )
       : new Map()
   const postScanBotIndex = await recheckScannedBotCleanupIndex({
     store,

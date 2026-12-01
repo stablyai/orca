@@ -22,9 +22,11 @@ export type WorkspaceCleanupReleasedWorkerLookup = (
 /** Reads the host's workers at most once per scan; a host that never ran orchestration has none. */
 export function createWorkspaceCleanupReleasedWorkerLookup(
   store: RuntimeStore,
-  getOrchestrationDb: (() => OrchestrationDb | null) | undefined
+  getOrchestrationDb: (() => OrchestrationDb | null) | undefined,
+  precomputedWorkers?: ReadonlyMap<string, WorkerCreatedWorktree>
 ): WorkspaceCleanupReleasedWorkerLookup {
-  let workerCreatedWorktrees: ReadonlyMap<string, WorkerCreatedWorktree> | undefined
+  let workerCreatedWorktrees: ReadonlyMap<string, WorkerCreatedWorktree> | undefined =
+    getOrchestrationDb ? undefined : precomputedWorkers
   return (worktree, repoWorktrees) => {
     workerCreatedWorktrees ??= readWorkerCreatedWorktrees(getOrchestrationDb)
     return resolveReleasedWorker(worktree, repoWorktrees, workerCreatedWorktrees, store)

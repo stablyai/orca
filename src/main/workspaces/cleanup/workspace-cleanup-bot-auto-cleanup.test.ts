@@ -37,7 +37,10 @@ import {
 const structuredHostMock = vi.hoisted(() => ({ host: null as StructuredHostStub | null }))
 
 vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
-  getStructuredAgentSessionHost: () => structuredHostMock.host
+  getStructuredAgentSessionHost: () => structuredHostMock.host,
+  setStructuredAgentSessionHost: (next: StructuredHostStub | null) => {
+    structuredHostMock.host = next
+  }
 }))
 
 const resources = new BotCleanupTestResources()

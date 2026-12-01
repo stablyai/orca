@@ -21,6 +21,7 @@ import {
   type BotItemGitHubCache
 } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
+import type { BotItemCleanupRefFilter } from './bot-items-reads'
 import type { ItemWaitEnded } from '../../shared/automations/item-wait-events'
 import { eventViewOf } from './bot-items-rows'
 import type { BotItemMail, BotItemRecord, BotItemSource } from './bot-items-schema'
@@ -283,8 +284,8 @@ export class BotItemsHost {
   }
 
   /** Open items (and items with owed mail) for workspace cleanup holds; null when unreadable (fail closed). */
-  openItemCleanupRefs = () =>
-    this.existingStore(false).then((s) => (s ? s.openItemCleanupRefs() : []), warn)
+  openItemCleanupRefs = (filter?: BotItemCleanupRefFilter) =>
+    this.existingStore(false).then((s) => (s ? s.openItemCleanupRefs(filter) : []), warn)
 
   /** Each bot's unstale Needs you items, counted at `now`; null when unreadable, never a false zero. */
   async needsYouCounts(now: number): Promise<BotNeedsYouCounts | null> {

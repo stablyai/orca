@@ -21,6 +21,7 @@ import type { OrchestrationBotCleanupSnapshot } from './workspace-cleanup-bot-or
 const MAX_LINEAGE_DEPTH = 32
 const BOT_PR_BACKFILL_BATCH_LIMIT = 16
 const HANDOVER_SOURCES = new Set(['bot-hand-over', 'manual-action'])
+const botPRBackfillCursorByStore = new WeakMap<RuntimeStore, string>()
 
 export type DedicatedBotClassification = {
   isBotWorkspace: boolean
@@ -117,12 +118,12 @@ export function selectBotCleanupGitTargetIds(args: {
   return ids
 }
 
-/** Most recent closed-PR verification timestamp (persisted or in-memory), or null if not cached as closed. */
+/** Most recent closed-PR verification timestamp (persisted or in-memory), plus terminal merged flag. */
 export function readClosedPRCacheVerifiedAt(
   summary: RuntimeWorktreePsSummary,
   repo: Repo | undefined,
   store: RuntimeStore
-): { isClosed: boolean; verifiedAt: number } {
+): { isClosed: boolean; isMerged: boolean; verifiedAt: number } {
   const prCache = store.getGitHubCache?.()?.pr ?? {}
   const entry = readWorkspaceReviewPREntry(
     {
@@ -134,14 +135,15 @@ export function readClosedPRCacheVerifiedAt(
     prCache
   )
   const pr = entry?.data
+  const isMerged = pr?.state === 'merged' || summary.linkedPR?.state === 'merged'
   if (pr?.state !== 'closed' && summary.linkedPR?.state !== 'closed') {
-    return { isClosed: false, verifiedAt: entry?.fetchedAt ?? 0 }
+    return { isClosed: false, isMerged, verifiedAt: entry?.fetchedAt ?? 0 }
   }
   const number = pr?.number ?? summary.linkedPR?.number
   const inMemory =
     repo && number !== undefined ? readVerifiedClosedPRAt(repo, summary.branch, number) : undefined
   const verifiedAt = Math.max(entry?.fetchedAt ?? 0, inMemory ?? 0)
-  return { isClosed: true, verifiedAt }
+  return { isClosed: true, isMerged, verifiedAt }
 }
 
 export function isClosedPRCacheStaleNow(
@@ -256,7 +258,7 @@ export function classifyDedicatedBotWorktree(args: {
   }
 }
 
-/** Selects up to 16 unheld bot worktrees sorted oldest-verified first so hourly closed-PR backfill advances across large fleets. */
+/** Selects up to 16 unheld non-merged bot PR worktrees using a per-store rotating cursor so large fleets never starve. */
 export function selectBotPRBackfillIds(args: {
   summaries: readonly RuntimeWorktreePsSummary[]
   policies: ReadonlyMap<string, ResolvedWorkspaceCleanupPolicy>
@@ -270,7 +272,8 @@ export function selectBotPRBackfillIds(args: {
   localFolderKeyOf: (summary: RuntimeWorktreePsSummary) => string | null
   siblingsOf: (summary: RuntimeWorktreePsSummary) => readonly string[]
 }): string[] {
-  const eligible: { id: string; verifiedAt: number }[] = []
+  const now = Date.now()
+  const eligible: string[] = []
   for (const summary of args.summaries) {
     const rules = args.policies.get(summary.repoId)!.rules
     if (
@@ -286,13 +289,33 @@ export function selectBotPRBackfillIds(args: {
     ) {
       continue
     }
-    const { verifiedAt } = readClosedPRCacheVerifiedAt(
+    const { isClosed, isMerged, verifiedAt } = readClosedPRCacheVerifiedAt(
       summary,
       args.repos.get(summary.repoId),
       args.store
     )
-    eligible.push({ id: summary.worktreeId, verifiedAt })
+    // Skip final merged PRs and freshly-verified closed PRs so batch slots go only to PRs needing refresh.
+    if (isMerged || (isClosed && now - verifiedAt <= HOST_PR_CACHE_FRESHNESS_TTL_MS)) {
+      continue
+    }
+    eligible.push(summary.worktreeId)
   }
-  eligible.sort((a, b) => a.verifiedAt - b.verifiedAt)
-  return eligible.slice(0, BOT_PR_BACKFILL_BATCH_LIMIT).map((entry) => entry.id)
+  if (eligible.length === 0) {
+    botPRBackfillCursorByStore.delete(args.store)
+    return []
+  }
+  eligible.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  const cursor = botPRBackfillCursorByStore.get(args.store)
+  let start = 0
+  if (cursor !== undefined) {
+    const nextIdx = eligible.findIndex((id) => id > cursor)
+    start = nextIdx === -1 ? 0 : nextIdx
+  }
+  const limit = Math.min(BOT_PR_BACKFILL_BATCH_LIMIT, eligible.length)
+  const selected: string[] = []
+  for (let i = 0; i < limit; i++) {
+    selected.push(eligible[(start + i) % eligible.length]!)
+  }
+  botPRBackfillCursorByStore.set(args.store, selected.at(-1)!)
+  return selected
 }

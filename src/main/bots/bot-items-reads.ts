@@ -19,6 +19,14 @@ import {
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
+import {
+  queryOpenItemCleanupRefs,
+  type BotItemCleanupRef,
+  type BotItemCleanupRefFilter,
+  type BotItemFileLinkCache
+} from './bot-items-cleanup-query'
+
+export type { BotItemCleanupRef, BotItemCleanupRefFilter }
 
 export type BotItemListQuery = {
   botId: string
@@ -34,16 +42,12 @@ export type BotItemListQuery = {
   cursor?: { at: number; number: number }
 }
 
-export type BotItemCleanupRef = {
-  uid: string
-  status: BotItemStatus
-  hasOwedMail: boolean
-  links: { kind: BotItemLinkKind; ref: string }[]
-}
-
 export type BotItemClose = { actor: BotItemActor; actsFor: readonly BotRequestAsker[] | null }
 
 export class BotItemsReads extends BotItemsTables {
+  private readonly cleanupFileLinkCache: { current: BotItemFileLinkCache | null } = {
+    current: null
+  }
   /** Links of a kind to any of these refs, across items. */
   linksTo(kind: BotItemLinkKind, refs: readonly string[]): BotItemLinkRecord[] {
     if (refs.length === 0) {
@@ -107,52 +111,8 @@ export class BotItemsReads extends BotItemsTables {
   }
 
   /** Open items (and closed items with undelivered owed mail) with their links, for workspace cleanup holds. */
-  openItemCleanupRefs(): BotItemCleanupRef[] {
-    // Uses partial indexes idx_items_open and idx_item_events_mail_owed_item without scanning closed-item history.
-    const rows = this.db
-      .prepare(
-        `WITH open_or_owed AS (
-           SELECT uid, status, 0 AS has_owed_mail FROM items WHERE status NOT IN ('done', 'canceled')
-           UNION ALL
-           SELECT i.uid, i.status, 1 AS has_owed_mail
-             FROM item_events e
-             JOIN items i ON i.uid = e.item_uid
-            WHERE e.mail = 'owed'
-         ),
-         grouped AS (SELECT uid, status, MAX(has_owed_mail) AS has_owed_mail FROM open_or_owed GROUP BY uid, status)
-         SELECT g.uid, g.status, g.has_owed_mail, l.kind AS link_kind, l.ref AS link_ref
-           FROM grouped g LEFT JOIN item_links l ON l.item_uid = g.uid`
-      )
-      .all()
-    const byUid = new Map<
-      string,
-      BotItemCleanupRef & { links: { kind: BotItemLinkKind; ref: string }[] }
-    >()
-    for (const row of rows) {
-      const uid = text(row, 'uid')
-      let entry = byUid.get(uid)
-      if (!entry) {
-        entry = {
-          uid,
-          status: statusOf(row.status),
-          hasOwedMail: integer(row, 'has_owed_mail') === 1,
-          links: []
-        }
-        byUid.set(uid, entry)
-      }
-      if (typeof row.link_kind === 'string' && typeof row.link_ref === 'string') {
-        const parsed = linkRecordOf({
-          item_uid: uid,
-          kind: row.link_kind,
-          ref: row.link_ref,
-          added_event: 0
-        })
-        if (parsed) {
-          entry.links.push({ kind: parsed.kind, ref: parsed.ref })
-        }
-      }
-    }
-    return [...byUid.values()]
+  openItemCleanupRefs(filter?: BotItemCleanupRefFilter): BotItemCleanupRef[] {
+    return queryOpenItemCleanupRefs(this.db, filter, this.cleanupFileLinkCache)
   }
 
   /** In progress items that link at least one Dispatch: the only non-waiting items a usage-limit stop can move. */

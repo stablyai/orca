@@ -91,7 +91,8 @@ export async function scanWorkspaceCleanup(
   const findAutomationRun = createWorkspaceCleanupAutomationRunLookup(store)
   const findReleasedWorker = createWorkspaceCleanupReleasedWorkerLookup(
     store,
-    options.getOrchestrationDb
+    options.getOrchestrationDb,
+    options.precomputedReleasedWorkers
   )
   const progress = createWorkspaceCleanupProgressEmitter(args.scanId, scannedAt, options)
   const errors: WorkspaceCleanupScanResult['errors'] = []
@@ -115,6 +116,7 @@ export async function scanWorkspaceCleanup(
           refreshTargetActivity: args.worktreeId !== undefined || args.refreshActivity === true,
           includeAllWorkspaces: args.includeAllWorkspaces === true,
           skipGitWorktreeIds: new Set(args.skipGitWorktreeIds ?? []),
+          preserveLogFilesWorktreeIds: options.preserveLogFilesWorktreeIds,
           signal: options.signal,
           onWorktreesDiscovered: progress.addDiscovered,
           onCandidateScanned: progress.addCandidate,
@@ -145,6 +147,7 @@ async function scanRepoWorkspaces(
     refreshTargetActivity: boolean
     includeAllWorkspaces: boolean
     skipGitWorktreeIds: Set<string>
+    preserveLogFilesWorktreeIds?: ReadonlySet<string>
     signal?: AbortSignal
   } & WorkspaceCleanupScanRepoProgress
 ): Promise<WorkspaceCleanupScanResult> {
@@ -160,6 +163,7 @@ async function scanRepoWorkspaces(
     refreshTargetActivity,
     includeAllWorkspaces,
     skipGitWorktreeIds,
+    preserveLogFilesWorktreeIds,
     signal,
     onWorktreesDiscovered,
     onCandidateScanned,
@@ -281,6 +285,7 @@ async function scanRepoWorkspaces(
         forceGitCheck: Boolean(targetWorktreeIds),
         findAutomationRun,
         releasedWorker: findReleasedWorker(worktreeWithActivity, mergedWorktrees),
+        preserveLogFiles: preserveLogFilesWorktreeIds?.has(worktreeWithActivity.id) === true,
         signal,
         repoRefs
       }).catch((error) => {

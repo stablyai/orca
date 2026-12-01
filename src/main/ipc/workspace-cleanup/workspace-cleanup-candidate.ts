@@ -40,6 +40,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
   forceGitCheck: boolean
   findAutomationRun: WorkspaceCleanupAutomationRunLookup
   releasedWorker?: WorkspaceCleanupReleasedWorker
+  preserveLogFiles?: boolean
   signal?: AbortSignal
   repoRefs: WorkspaceCleanupRepoRefs
 }): Promise<WorkspaceCleanupCandidate> {
@@ -52,6 +53,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
     skipGit,
     forceGitCheck,
     releasedWorker,
+    preserveLogFiles,
     signal,
     repoRefs
   } = args
@@ -87,7 +89,8 @@ export async function buildWorkspaceCleanupCandidate(args: {
         prCache,
         repoRefs,
         signal,
-        releasedWorker?.coordinatorBranch
+        releasedWorker?.coordinatorBranch,
+        preserveLogFiles === true
       )
   appendWorkspaceCleanupItems(blockers, gitEvidence.blockers)
   appendWorkspaceCleanupItems(reasons, getWorkspaceCleanupMergeReasons(gitEvidence.merge))

@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import { appendWorkspaceCleanupItems } from './workspace-cleanup-scan-primitives'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import type { WorkerCreatedWorktree } from '../../runtime/orchestration/db/worker-dispatch/worker-created-worktrees'
 
 const WORKSPACE_CLEANUP_PROGRESS_EMIT_INTERVAL_MS = 100
 
@@ -13,6 +14,10 @@ export type WorkspaceCleanupScanOptions = {
   signal?: AbortSignal
   /** The scanning host's orchestration database, so released workers' workspaces can be classified. */
   getOrchestrationDb?: () => OrchestrationDb | null
+  /** Pre-indexed released worker map (used by bot-only scans to avoid global worker-history scans). */
+  precomputedReleasedWorkers?: ReadonlyMap<string, WorkerCreatedWorktree>
+  /** Worktrees requiring lossless ignored-file detection (treats unique `.log` files as at-risk). */
+  preserveLogFilesWorktreeIds?: ReadonlySet<string>
 }
 
 export type WorkspaceCleanupProgressEmitter = {

@@ -6,11 +6,16 @@ import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-t
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { WorkspaceLineage } from '../../../shared/worktree/lineage-types'
+import type { WorkspaceLineage, WorktreeLineage } from '../../../shared/worktree/lineage-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { evaluateWorkspaceCleanup } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import type { BotItemCleanupRefFilter } from '../../bots/bot-items-reads'
 import type { BotItemsStore } from '../../bots/bot-items-store'
+import {
+  getStructuredAgentSessionHost,
+  setStructuredAgentSessionHost
+} from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -177,12 +182,17 @@ export async function evaluateBotCleanupHarness(args: {
   automations?: Automation[]
   automationRuns?: AutomationRun[]
   worktreeMeta?: WorktreeMeta
+  worktreeMetaById?: Record<string, WorktreeMeta>
   workspaceLineage?: Record<string, WorkspaceLineage>
+  worktreeLineage?: Record<string, WorktreeLineage>
   bots?: Bot[]
   globalRules?: ReturnType<typeof getDefaultWorkspaceCleanupRules>
   repoOverride?: Repo['workspaceCleanupPolicy']
   unsavedEditorIds?: string[]
   now?: number
+  skipDefaultStructuredHost?: boolean
+  ensureStructuredAgentSessionHost?: () => Promise<void>
+  onOpenItemCleanupRefs?: (filter?: BotItemCleanupRefFilter) => Promise<void> | void
 }): Promise<{
   workspace: WorkspaceCleanupWorkspace
   verdict: ReturnType<typeof evaluateWorkspaceCleanup>
@@ -190,6 +200,10 @@ export async function evaluateBotCleanupHarness(args: {
   backfillCalls: number
 }> {
   const now = args.now ?? BOT_CLEANUP_NOW
+  const installedDefaultHost = !args.skipDefaultStructuredHost && !getStructuredAgentSessionHost()
+  if (installedDefaultHost) {
+    setStructuredAgentSessionHost(makeStructuredHostStub() as never)
+  }
   const repo: Repo = {
     ...args.fixture.repo,
     ...(args.repoOverride ? { workspaceCleanupPolicy: args.repoOverride } : {})
@@ -202,11 +216,14 @@ export async function evaluateBotCleanupHarness(args: {
       workspaceCleanupPolicy: args.globalRules ?? getDefaultWorkspaceCleanupRules()
     }),
     getGitHubCache: () => ({ pr: args.prCache ?? {}, issue: {} }),
-    getWorktreeMeta: (id) => (id === args.fixture.worktreeId ? args.worktreeMeta : undefined),
+    getWorktreeMeta: (id) =>
+      args.worktreeMetaById?.[id] ??
+      (id === args.fixture.worktreeId ? args.worktreeMeta : undefined),
     listAutomations: () => args.automations ?? [],
     listAutomationRuns: () => args.automationRuns ?? [],
     getAllWorkspaceLineage: () => args.workspaceLineage ?? {},
-    getAllWorktreeLineage: () => ({}),
+    getWorktreeLineage: (id) => args.worktreeLineage?.[id],
+    getAllWorktreeLineage: () => args.worktreeLineage ?? {},
     getAllCrossStoreWorkspaceLineage: () => ({}),
     getWorkspaceSession: () =>
       ({
@@ -230,6 +247,9 @@ export async function evaluateBotCleanupHarness(args: {
       }
       return args.db ?? null
     },
+    ...(args.ensureStructuredAgentSessionHost
+      ? { ensureStructuredAgentSessionHost: args.ensureStructuredAgentSessionHost }
+      : {}),
     getLocalProvider: () => ({ listProcesses: async () => [] }),
     listTerminals: async () => ({ terminals: [], truncated: false }),
     hostPRCache: {
@@ -238,19 +258,27 @@ export async function evaluateBotCleanupHarness(args: {
       }
     },
     botItems: {
-      openItemCleanupRefs: async () =>
-        args.botItemsReadFails ? null : (args.itemStore?.openItemCleanupRefs() ?? [])
+      openItemCleanupRefs: async (filter?: BotItemCleanupRefFilter) => {
+        await args.onOpenItemCleanupRefs?.(filter)
+        return args.botItemsReadFails ? null : (args.itemStore?.openItemCleanupRefs(filter) ?? [])
+      }
     }
   } as unknown as OrcaRuntimeService
-  const workspaces = await collectWorkspaceCleanupWorkspaces({
-    store,
-    runtime,
-    globalRules: args.globalRules ?? getDefaultWorkspaceCleanupRules(),
-    now
-  })
-  expect(workspaces).toHaveLength(1)
-  const workspace = workspaces[0]!
-  const verdict = evaluateWorkspaceCleanup(workspace.input, workspace.policy, now)
-  const [decided] = await decideWorkspaceCleanups(runtime, workspaces, now)
-  return { workspace, verdict, decided: decided!, backfillCalls }
+  try {
+    const workspaces = await collectWorkspaceCleanupWorkspaces({
+      store,
+      runtime,
+      globalRules: args.globalRules ?? getDefaultWorkspaceCleanupRules(),
+      now
+    })
+    expect(workspaces).toHaveLength(1)
+    const workspace = workspaces[0]!
+    const verdict = evaluateWorkspaceCleanup(workspace.input, workspace.policy, now)
+    const [decided] = await decideWorkspaceCleanups(runtime, workspaces, now)
+    return { workspace, verdict, decided: decided!, backfillCalls }
+  } finally {
+    if (installedDefaultHost) {
+      setStructuredAgentSessionHost(null)
+    }
+  }
 }

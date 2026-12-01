@@ -3,25 +3,23 @@ import {
   isOpenBotItemStatus,
   parseBotItemPrRef
 } from '../../../shared/bots/bot-items'
-import { usageLimitStopOf } from '../../../shared/bots/bot-usage-limit-stop'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type {
   WorkspaceCleanupBlocker,
   WorkspaceCleanupMergeEvidence
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   UNCACHED_LINKED_PR_STATE,
   type RuntimeWorktreePsSummary
 } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { BotItemCleanupRef } from '../../bots/bot-items-reads'
-import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { buildBotWorktreeFileHoldMap } from './workspace-cleanup-bot-path-containment'
 
 export { isFilePathInsideWorktree } from './workspace-cleanup-bot-path-containment'
+export {
+  buildRecurringAutomationTargetSet,
+  hasUsageLimitWaitForWorktree
+} from './workspace-cleanup-bot-runtime-holds'
 
 type ParsedPrRef = { repo: string | null; number: number }
 
@@ -95,75 +93,6 @@ export function buildBotItemHoldIndex(
     }
   }
   return index
-}
-
-/** Worktree IDs targeted by enabled `existing`-mode recurring automations that still need the checkout. */
-export function buildRecurringAutomationTargetSet(store: RuntimeStore): Set<string> {
-  const targets = new Set<string>()
-  for (const automation of store.listAutomations?.() ?? []) {
-    if (!automation.enabled || automation.workspaceMode !== 'existing' || !automation.workspaceId) {
-      continue
-    }
-    targets.add(automation.workspaceId)
-    const parsed = parseWorkspaceKey(automation.workspaceId)
-    if (parsed?.type === 'worktree') {
-      targets.add(parsed.worktreeId)
-    }
-  }
-  return targets
-}
-
-/** Checks both in-memory status summary and persisted journal usage-limit wait (survives restarts). */
-export async function hasUsageLimitWaitForWorktree(args: {
-  summary: RuntimeWorktreePsSummary
-  dispatchSessions: ReadonlySet<string> | undefined
-  now: number
-}): Promise<boolean> {
-  const host = getStructuredAgentSessionHost()
-  if (!host) {
-    return false
-  }
-  const sessionIds = new Set<string>()
-  for (const agent of args.summary.agents) {
-    if (agent.orcaSessionId) {
-      sessionIds.add(agent.orcaSessionId)
-    }
-  }
-  for (const id of args.dispatchSessions ?? []) {
-    sessionIds.add(id)
-  }
-  const store = host.deps?.store
-  if (store?.listWorkspaceSessions) {
-    const listed = store.listWorkspaceSessions({
-      executionHostId: LOCAL_EXECUTION_HOST_ID,
-      wslDistro: parseWslUncPath(args.summary.path)?.distro ?? null,
-      workspaceId: args.summary.worktreeId,
-      workspaceKind: 'git-worktree'
-    })
-    if (listed.hasUnreadable) {
-      return true
-    }
-    for (const id of listed.sessionIds) {
-      sessionIds.add(id)
-    }
-  }
-  for (const sessionId of sessionIds) {
-    const summary = host.readStatusSummary?.(sessionId)
-    if (usageLimitStopOf(summary, args.now) !== null) {
-      return true
-    }
-    if (summary === undefined && host.readUsageLimitContinue) {
-      try {
-        const persisted = await host.readUsageLimitContinue(sessionId)
-        if (persisted && usageLimitStopOf({ usageLimitContinue: persisted }, args.now) !== null) {
-          return true
-        }
-      } catch {
-        return true
-      }
-    }
-  }
-  return false
 }
 
 function githubPrRepoFromUrl(url: string | undefined): string | null {

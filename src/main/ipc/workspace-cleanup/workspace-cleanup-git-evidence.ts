@@ -67,7 +67,8 @@ export async function readWorkspaceCleanupGitEvidence(
   prCache: PRCacheView<PRInfo>,
   repoRefs: WorkspaceCleanupRepoRefs,
   signal?: AbortSignal,
-  coordinatorBranch?: string | null
+  coordinatorBranch?: string | null,
+  preserveLogFiles = false
 ): Promise<WorkspaceCleanupGitEvidence> {
   const blockers: WorkspaceCleanupBlocker[] = []
   let status: GitStatusResult
@@ -147,7 +148,12 @@ export async function readWorkspaceCleanupGitEvidence(
     }
   }
 
-  const atRiskLocalFiles = await readCleanupAtRiskLocalFiles(worktree, repo, signal)
+  const atRiskLocalFiles = await readCleanupAtRiskLocalFiles(
+    worktree,
+    repo,
+    signal,
+    preserveLogFiles
+  )
   if (hasWorktreeAtRiskLocalFiles(atRiskLocalFiles)) {
     blockers.push('ignored-files')
   }
@@ -167,14 +173,16 @@ export async function readWorkspaceCleanupGitEvidence(
 async function readCleanupAtRiskLocalFiles(
   worktree: Worktree,
   repo: Repo,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  preserveLogFiles = false
 ): Promise<WorktreeAtRiskLocalFiles> {
   try {
     return await readWorktreeAtRiskLocalFiles({
       worktreePath: worktree.path,
       mainCheckoutPath: repo.path,
       gitOptions: signal ? { signal } : {},
-      deadlineMs: WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS
+      deadlineMs: WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
+      preserveLogFiles
     })
   } catch (error) {
     throwIfWorkspaceCleanupScanAborted(signal)
