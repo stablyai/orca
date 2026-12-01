@@ -265,7 +265,10 @@ export function preferredNativeChatPickerIndex(
   let bestIndex = 0
   let bestRank = Number.POSITIVE_INFINITY
   for (let index = 0; index < items.length; index += 1) {
-    const rank = getMatchRank(items[index], query, true)
+    const item = items[index]
+    // Enter never lands on a row that can't be picked.
+    const rank =
+      item.kind === 'skill' && item.unavailableReason ? null : getMatchRank(item, query, true)
     if (rank !== null && rank < bestRank) {
       bestRank = rank
       bestIndex = index

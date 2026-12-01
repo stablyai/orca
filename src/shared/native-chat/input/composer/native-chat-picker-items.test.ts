@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import { sessionReportedSkills } from '../commands/native-chat-slash-commands'
-import { buildNativeChatPickerItems } from './native-chat-picker-items'
+import {
+  buildNativeChatPickerItems,
+  preferredNativeChatPickerIndex
+} from './native-chat-picker-items'
 
 it('shows a skill row that can’t be picked with its reason, below the rows that can', () => {
   const sessionSkills = sessionReportedSkills([
@@ -24,4 +27,21 @@ it('shows a skill row that can’t be picked with its reason, below the rows tha
       unavailableReason: 'Connecting… its skills appear once it’s ready.'
     }
   ])
+})
+
+it('never makes a row that can’t be picked the Enter default, even on an exact name', () => {
+  const items = buildNativeChatPickerItems(
+    [],
+    [],
+    'team-skills:',
+    '/',
+    sessionReportedSkills([
+      { name: 'team-skills:', kind: 'skill', unavailableReason: 'Connecting…' },
+      { name: 'team-skills:code-review', kind: 'skill' }
+    ])
+  )
+
+  expect(items[preferredNativeChatPickerIndex(items, 'team-skills:')]?.token).toBe(
+    '/team-skills:code-review'
+  )
 })
