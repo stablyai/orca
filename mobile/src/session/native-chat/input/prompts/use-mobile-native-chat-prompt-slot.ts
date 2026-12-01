@@ -12,7 +12,7 @@ import type { MobileChatQuestion } from './mobile-native-chat-question'
 import { useMobileNativeChatPromptInputOwner } from './use-mobile-native-chat-prompt-input-owner'
 import {
   isMobileNativeChatAskScope,
-  useMobileNativeChatTextDestinationFocused
+  useMobileNativeChatDictationCaptured
 } from '../../composer/drafts/mobile-native-chat-text-destinations'
 import {
   activeMobileNativeChatPrompt,
@@ -49,7 +49,7 @@ export function useMobileNativeChatPromptSlot(
 ) {
   const focused = useMobileComposerFocused(composer.composerScopeKey)
   // Dictation into the card's typed answer leaves the card up rather than handing the input back.
-  const askDictating = useMobileNativeChatTextDestinationFocused(isMobileNativeChatAskScope)
+  const askDictating = useMobileNativeChatDictationCaptured(isMobileNativeChatAskScope)
   const micActive = composer.micActive === true && !askDictating
   const micProcessing = composer.micProcessing === true && !askDictating
   const hasDraft = useMobileNativeChatDraftHasText(composer.draftKey)

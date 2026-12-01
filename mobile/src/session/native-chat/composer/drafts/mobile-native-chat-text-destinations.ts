@@ -13,13 +13,9 @@ export const isMobileNativeChatAskScope = (scope: string): boolean =>
   scope.startsWith(MOBILE_NATIVE_CHAT_ASK_SCOPE_PREFIX)
 const textDestinations = new Map<string, () => MobileNativeChatTextDestination>()
 let focusedScope: string | null = null
-const focusedScopeListeners = new Set<() => void>()
-function setFocusedScope(scope: string | null): void {
-  if (focusedScope !== scope) {
-    focusedScope = scope
-    focusedScopeListeners.forEach((listener) => listener())
-  }
-}
+// Where the running (or last) dictation was captured to land, for surfaces that hold still while it runs.
+let capturedScope: string | null = null
+const capturedScopeListeners = new Set<() => void>()
 export function registerMobileNativeChatTextDestination(
   scope: string,
   capture: () => MobileNativeChatTextDestination
@@ -32,29 +28,32 @@ export function registerMobileNativeChatTextDestination(
   }
 }
 export function focusMobileNativeChatTextDestination(scope: string): void {
-  setFocusedScope(scope)
+  focusedScope = scope
 }
 // A closed field gives up the dictation target, so the next one falls back to the chat on screen.
 export function blurMobileNativeChatTextDestination(scope: string): void {
   if (focusedScope === scope) {
-    setFocusedScope(null)
+    focusedScope = null
   }
 }
 export function captureMobileNativeChatTextDestination():
   | MobileNativeChatTextDestination
   | undefined {
-  return focusedScope ? textDestinations.get(focusedScope)?.() : undefined
+  const destination = focusedScope ? textDestinations.get(focusedScope)?.() : undefined
+  if (capturedScope !== (destination?.scope ?? null)) {
+    capturedScope = destination?.scope ?? null
+    capturedScopeListeners.forEach((listener) => listener())
+  }
+  return destination
 }
-/** Whether dictation started now would land in a field whose scope passes `matches`. */
-export function useMobileNativeChatTextDestinationFocused(
-  matches: (scope: string) => boolean
-): boolean {
-  const read = (): boolean => focusedScope !== null && matches(focusedScope)
+/** Whether the dictation last started was captured by a field whose scope passes `matches`. */
+export function useMobileNativeChatDictationCaptured(matches: (scope: string) => boolean): boolean {
+  const read = (): boolean => capturedScope !== null && matches(capturedScope)
   return useSyncExternalStore(
     (listener) => {
-      focusedScopeListeners.add(listener)
+      capturedScopeListeners.add(listener)
       return () => {
-        focusedScopeListeners.delete(listener)
+        capturedScopeListeners.delete(listener)
       }
     },
     read,

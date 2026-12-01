@@ -113,7 +113,13 @@ export function MobileNativeChatAsk({
     ((current.clientMessageId === operationId ? evidence : undefined) ?? current.inFlight)
   const sending = operation?.inFlight === true && isLocalPending(operation)
   const submitting = isLocalPending(operation) || answerPending
-  const mic = useMobileNativeChatAskMic({ index, otherText, setOther, disabled: submitting })
+  const mic = useMobileNativeChatAskMic({
+    index,
+    questionKeys,
+    otherText,
+    setOther,
+    disabled: submitting
+  })
   const cancelBusy = busyControl === 'cancel' && isLocalPending(operation)
   const confirmBusy = submitting && !cancelBusy
   const [shownKeys, setShownKeys] = useState(questionKeys)

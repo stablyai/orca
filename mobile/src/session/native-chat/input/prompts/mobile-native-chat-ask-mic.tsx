@@ -12,10 +12,12 @@ import { MobileQueuedMessageComposerContext } from '../queued-messages/mobile-qu
 // The session's dictation, as the composer's: it lands in the typed answer of the step shown when it started.
 export function useMobileNativeChatAskMic(answer: {
   index: number
+  /** Each question's identity, so a transcript follows its question when the list changes. */
+  questionKeys: readonly string[] | undefined
   otherText: readonly string[]
   setOther: (qi: number, value: string) => void
   disabled: boolean
-}): { onFocus: () => void; trailing: React.JSX.Element | null } {
+}): { onFocus: () => void; trailing: React.JSX.Element | undefined } {
   const mic = useContext(MobileQueuedMessageComposerContext)
   const scope = `${MOBILE_NATIVE_CHAT_ASK_SCOPE_PREFIX}${useId()}`
   const answerRef = useRef(answer)
@@ -24,12 +26,18 @@ export function useMobileNativeChatAskMic(answer: {
   })
   useEffect(() => {
     const unregister = registerMobileNativeChatTextDestination(scope, () => {
-      const qi = answerRef.current.index
+      const started = answerRef.current
+      const key = started.questionKeys?.[started.index]
       return {
         scope,
         anchor: null,
         insert: (text) => {
-          const { otherText, setOther } = answerRef.current
+          const { questionKeys, otherText, setOther } = answerRef.current
+          const qi = key === undefined ? started.index : (questionKeys?.indexOf(key) ?? -1)
+          // Its question was answered elsewhere and left the card.
+          if (qi === -1) {
+            return false
+          }
           setOther(qi, insertDictationText(otherText[qi] ?? '', text, null).text)
         }
       }
@@ -53,6 +61,6 @@ export function useMobileNativeChatAskMic(answer: {
         targetScope={scope}
         disabled={answer.disabled}
       />
-    ) : null
+    ) : undefined
   }
 }
