@@ -459,10 +459,13 @@ describe('agents on a paired server messaging an agent on this computer', () => 
       )
     )
 
+    // A person's removal settles while the pairing still holds its credential, then the store drops it.
     await settlePairedServerAsksOnRemoval(rig.computer.runtime, 'env_s')
+    state.removed = true
 
     expect(access()).toBeNull()
-    expect(listeningClients(rig.server.runtime, 'install_a')).toEqual([])
+    // A pull already on its way may land after the leave; the loop then finds the pairing gone.
+    await vi.waitFor(() => expect(listeningClients(rig.server.runtime, 'install_a')).toEqual([]))
     expect(awaiting(sent.message.id)).toBeNull()
     expect(awaiting(waiting.message.id)).toBeNull()
   })
