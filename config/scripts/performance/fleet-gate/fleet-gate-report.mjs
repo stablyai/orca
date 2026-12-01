@@ -14,6 +14,8 @@ export const METRICS = [
   { key: 'stallMaxMs', label: 'main stall max ms', rel: 1, abs: 250 },
   { key: 'mainHeapMb', label: 'main heap MB', rel: 0.15, abs: 50 },
   { key: 'rendererHeapMb', label: 'renderer heap MB', rel: 0.15, abs: 100 },
+  // Idle-window gate: combined main and backend idle CPU must stay within base +0.5%.
+  { key: 'mainBackendCpuPct', label: 'main+backend CPU %', rel: 0, abs: 0.5, scenarios: ['idle'] },
   {
     key: 'typingEchoP99Ms',
     label: 'typing echo p99 ms',
@@ -60,6 +62,7 @@ export function windowMetrics(main, renderer, windowMs) {
     stallMaxMs: main.stallMaxMs,
     mainHeapMb: main.heapUsedMb,
     rendererHeapMb: renderer.heapUsedMb,
+    mainBackendCpuPct: main.mainBackendCpuPct,
     typingEchoP99Ms: renderer.typingEchoP99Ms ?? Number.NaN,
     rendererBusyPct,
     framesOver50: typeof renderer.framesOver50 === 'number' ? renderer.framesOver50 : Number.NaN

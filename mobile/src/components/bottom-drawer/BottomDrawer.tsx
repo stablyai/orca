@@ -15,7 +15,7 @@ import {
   PUSH_UNDER_DIM,
   PUSH_UNDER_SHIFT
 } from '../../navigation/push-motion'
-import { useDrawerReducedMotion } from './bottom-drawer-constants'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { REDUCED_MOTION_FADE_MS } from '../motion/sheet-motion-values'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { KeyedBottomDrawer } from './keyed-bottom-drawer'
@@ -65,7 +65,7 @@ function pageTiming(reducedMotion: boolean) {
 }
 
 export function useOptionPager<Key extends string>() {
-  const reducedMotion = useDrawerReducedMotion()
+  const reducedMotion = useReduceMotion()
   const [page, setPage] = useState<Key | null>(null)
   // 0 shows the page; 1 parks it one width to the right.
   const slide = useSharedValue(1)

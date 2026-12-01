@@ -3,6 +3,10 @@ import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import {
+  EMPTY_TAIL_LINE_RING,
+  EMPTY_TRANSCRIPT_LINE_RING
+} from '../../terminal/output/tail/terminal-line-ring'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { buildRuntimeMobileAgentStatus } from './runtime-mobile-agent-status-builder'
 import {
@@ -70,15 +74,15 @@ function workingTitlePty(titleAt: number): RuntimePtyWorktreeRecord {
     title: null,
     titleUpdatedAt: null,
     lastOutputAt: null,
-    tailBuffer: [],
-    tailTranscriptBuffer: [],
+    tailBuffer: EMPTY_TAIL_LINE_RING,
+    tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
     tailTranscriptChars: 0,
     tailPartialLine: '',
     tailPendingAnsi: '',
     tailRedrawCursor: null,
     tailTruncated: false,
     tailLinesTotal: 0,
-    preview: '',
+    tailPreview: '',
     waitBlockedAt: null
   }
 }
@@ -244,15 +248,15 @@ describe('paired-client frame lineage identity', () => {
       lastOutputAt: NOW - 500,
       lastExitCode: null,
       lastExitCause: null,
-      tailBuffer: [],
-      tailTranscriptBuffer: [],
+      tailBuffer: EMPTY_TAIL_LINE_RING,
+      tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
       tailTranscriptChars: 0,
       tailPartialLine: '',
       tailPendingAnsi: '',
       tailRedrawCursor: null,
       tailTruncated: false,
       tailLinesTotal: 0,
-      preview: '',
+      tailPreview: '',
       waitBlockedAt: null,
       lastAgentStatus: 'working' as const,
       lastAgentStatusObservedLive: true,

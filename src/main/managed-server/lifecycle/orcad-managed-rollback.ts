@@ -67,7 +67,7 @@ export async function rollbackManagedOrcadEnvironment(
           reason:
             census.liveSessions === null
               ? 'The server did not answer how many terminals it runs. Retry when it answers.'
-              : 'Close the terminals and chats running on this server before rolling it back.'
+              : 'Close the terminals running on this server before rolling it back.'
         }
       }
       const result = await rollbackOrcad({

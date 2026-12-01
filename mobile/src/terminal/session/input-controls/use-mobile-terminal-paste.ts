@@ -54,7 +54,9 @@ type UseMobileTerminalPasteOptions = {
   readonly flushPendingLiveInputBeforeExternalSend: (handle: string) => Promise<boolean>
   readonly getActiveWorktreeConnectionId: () => Promise<string | null>
   readonly onError: () => void
-  readonly onSuccess: () => void
+  /** The paste press, once the clipboard holds something to send. */
+  readonly onStart: () => void
+  readonly onSuccess?: () => void
   readonly ptyModesRef: RefObject<Map<string, TerminalModes>>
   readonly refreshCanPaste: () => void
   readonly showToast: (message: string, durationMs?: number) => void
@@ -75,6 +77,7 @@ export function useMobileTerminalPaste({
   flushPendingLiveInputBeforeExternalSend,
   getActiveWorktreeConnectionId,
   onError,
+  onStart,
   onSuccess,
   ptyModesRef,
   refreshCanPaste,
@@ -103,6 +106,7 @@ export function useMobileTerminalPaste({
         const modes = ptyModesRef.current.get(targetHandle)
         bracketed = modes?.bracketedPasteMode === true
         payload = buildMobileTerminalClipboardTextPayload(text, modes)
+        onStart()
       } else {
         const image = await clipboard.readImage()
         if (!image) {
@@ -118,6 +122,7 @@ export function useMobileTerminalPaste({
           refreshCanPaste()
           return
         }
+        onStart()
         const connectionId = await getActiveWorktreeConnectionId()
         const base64 = await fitMobileAgentImageBase64(image.data)
         const imagePath = await saveMobileClipboardImageAsTempFile(client, base64, {
@@ -197,7 +202,7 @@ export function useMobileTerminalPaste({
       if (firstRefused !== -1 || epoch(currentClient) !== pasteEpoch) {
         throw new Error('Terminal input was not accepted')
       }
-      onSuccess()
+      onSuccess?.()
       refreshCanPaste()
     } catch (e) {
       onError()
@@ -239,6 +244,7 @@ export function useMobileTerminalPaste({
     flushPendingLiveInputBeforeExternalSend,
     getActiveWorktreeConnectionId,
     onError,
+    onStart,
     onSuccess,
     ptyModesRef,
     refreshCanPaste,
