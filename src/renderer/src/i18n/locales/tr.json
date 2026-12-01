@@ -17878,7 +17878,9 @@
                 "e7a0d1897e": "Ana Ekran",
                 "6bd8dff42a": "Döndür",
                 "81b3571a07": "Bağlan",
-                "868c0f2938": "Çalışıyor…"
+                "868c0f2938": "İşleniyor…",
+                "statusConnected": "Bağlı",
+                "statusNotConnected": "Bağlı değil"
               }
             },
             "screen": {
