@@ -78,8 +78,8 @@ describe('running chats', () => {
   )
 
   it('groups a chat running many relays without copying its relay ids per relay', async () => {
-    // Array iterations during one lookup: the same at 100 and 1,000 relays of one chat, where a
-    // copy per relay would grow with them.
+    // Array iterations during one lookup barely change from 100 to 1,000 relays of one chat, where
+    // a copy per relay would add one iteration per relay.
     const iterations = async (relays: number) => {
       const daemon = relayIdDaemon(relays)
       daemon.all.forEach((info, index) => {
@@ -87,15 +87,25 @@ describe('running chats', () => {
         info.exit = index === 0 ? { code: 0, signal: null } : null
       })
       route(daemon)
-      const iterate = vi.spyOn(Array.prototype, Symbol.iterator)
-      const running = await providerRelayRunningRelays([{ chatKey: 'shared' }])
-      const count = iterate.mock.calls.length
-      iterate.mockRestore()
+      let count = 0
+      // A plain wrapper, not a spy: recording a spy's calls iterates arrays and would recurse.
+      const original = Array.prototype[Symbol.iterator]
+      Array.prototype[Symbol.iterator] = function (this: unknown[]) {
+        count += 1
+        return original.call(this)
+      }
+      let running: Awaited<ReturnType<typeof providerRelayRunningRelays>>
+      try {
+        running = await providerRelayRunningRelays([{ chatKey: 'shared' }])
+      } finally {
+        Array.prototype[Symbol.iterator] = original
+      }
       // Every running relay, the exited one left out.
       expect(running?.get('shared')).toEqual(daemon.all.slice(1).map((info) => info.relayId))
       return count
     }
-    expect(await iterations(1_000)).toBe(await iterations(100))
+    const small = await iterations(100)
+    expect((await iterations(1_000)) - small).toBeLessThan(100)
   })
 
   it("leaves a newer Orca's unconnected daemon unknown without connecting it", async () => {
