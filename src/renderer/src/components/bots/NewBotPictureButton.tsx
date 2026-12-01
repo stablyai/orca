@@ -1,10 +1,9 @@
 // New bot's picture: one tile with a pencil, the name beside it; a click opens the picker in a popover. An image pasted
 // or dropped anywhere in the dialog is taken too, into the dialog's one intake, which the popover's
-// picker shares: a decode outlives the popover, and the newest picture wins across both. The dialog's
-// Generate state is shared the same way: a run goes on with the popover closed, a spinner in the badge.
+// picker shares: a decode outlives the popover, and the newest picture wins across both. Closing the
+// popover cancels any Generate run and discards any waiting preview; nothing outside the popover changes.
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { CircleAlert, Pencil } from 'lucide-react'
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -55,7 +54,6 @@ export function NewBotPictureButton({
   if (disabled && open) {
     setOpen(false)
   }
-  const running = generate?.run.kind === 'running'
   // The popover stays inside the dialog's padding sideways, so a narrow dialog narrows it rather than its
   // edge; downward it may pass the dialog, so an open outfit grid shows whole.
   const [dialogWidth, setDialogWidth] = useState<number | null>(null)
@@ -82,6 +80,9 @@ export function NewBotPictureButton({
             if (next && line.kind === 'error') {
               intake.dismiss()
             }
+            if (!next) {
+              generate?.dismiss()
+            }
           }}
         >
           <PopoverTrigger asChild>
@@ -107,15 +108,11 @@ export function NewBotPictureButton({
                 aria-hidden
                 className={cn(
                   'absolute -right-1.5 -bottom-1.5 flex size-[22px] items-center justify-center rounded-full border border-border bg-popover text-muted-foreground shadow-[0_0_0_2px_var(--dialog-surface)] transition-colors group-hover/picture:text-foreground group-aria-expanded/picture:text-foreground',
-                  // The spinner reads at full contrast, as the pencil does on hover.
-                  running && 'text-foreground',
                   pencil === 'hover' &&
-                    !running &&
                     'opacity-0 transition-[color,opacity] group-hover/picture:opacity-100 group-focus-visible/picture:opacity-100 group-aria-expanded/picture:opacity-100'
                 )}
               >
-                {/* A picture still being made, picker open or closed; it waits on the picker for Use. */}
-                {running ? <LoadingSpinner className="size-3" /> : <Pencil className="size-3" />}
+                <Pencil className="size-3" />
               </span>
             </button>
           </PopoverTrigger>

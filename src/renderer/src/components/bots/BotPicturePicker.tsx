@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import React, { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ImageUp, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -19,12 +19,14 @@ import { BotPictureCarousel, type BotPictureFace } from './BotPictureCarousel'
 import {
   GenerateField,
   GenerateSlotTile,
+  useGenerateEscape,
   useGenerateFace,
   type GenerateFace,
   type GenerateFaceDraft
 } from './AvatarGenerateFace'
 import { BotPictureRowFold } from './BotPictureRowFold'
 import { avatarGenerationApi } from './avatar-generation-capability-store'
+import { subscribeBotPictureEvents } from './bot-picture-ops'
 import { CUSTOM_FACE, pictureFaceOrder, type PictureFaceKey } from './bot-picture-face-order'
 
 /** For the popover's content around a picker: outlined while a picture is dragged over it. */
@@ -122,14 +124,8 @@ export function BotPicturePicker({
   const generateId = useId()
   const showingCustom = value.kind === 'custom' && custom !== null
   const mascotIndex = pictureMascotIndex(value, custom)
-  // Opens on the bot's picture; only a run still going, failed, or waiting for Use reopens Generate.
-  const [generateOpen, setGenerateOpen] = useState(
-    () =>
-      sharedFace !== undefined &&
-      (sharedFace.run.kind === 'running' ||
-        sharedFace.run.kind === 'error' ||
-        sharedFace.made !== null)
-  )
+  // Always opens on the bot's saved picture; closing cancels any run and discards any preview.
+  const [generateOpen, setGenerateOpen] = useState(false)
   const ownIntake = useBotAvatarIntakeState({
     // A new picture replaces the custom one in place, or lands beside the mascot shown.
     onPicture: (png) => onUpload(png, showingCustom ? custom.after : mascotIndex),
@@ -180,11 +176,7 @@ export function BotPicturePicker({
   )
   const closeGenerate = (): void => {
     setGenerateOpen(false)
-    if (running) {
-      face.cancel()
-    }
-    face.supersede()
-    face.clearError()
+    face.dismiss()
   }
   // Every picture an intake takes, shared or not and even the same image again (Use's included), is
   // the newest choice: Generate closes, and a picture it made is dropped. A run still going keeps its
@@ -205,6 +197,20 @@ export function BotPicturePicker({
       latestFace.current.clearError()
     }
   }, [intake.taken])
+  // Any replacement choice for this owner (e.g. paste in Settings) also leaves Generate mode.
+  const onOwnerChoice = useEffectEvent(() => {
+    setGenerateOpen(false)
+  })
+  useEffect(
+    () =>
+      subscribeBotPictureEvents((event) => {
+        if (event.kind === 'choice' && event.key === face.ownerKey) {
+          onOwnerChoice()
+        }
+      }),
+    [face.ownerKey]
+  )
+  useGenerateEscape(rootRef, generateOpen, face, closeGenerate)
   // Closing Generate makes its rows inert, which drops focus from inside them (Esc in the field, Use).
   // Inside a dialog its focus trap would then pull focus out and close the picker, so focus moves to
   // Generate, or the carousel, before the browser drops it.
@@ -240,9 +246,12 @@ export function BotPicturePicker({
   const [outfitsOpen, setOutfitsOpen] = useState(false)
   const dressable = Boolean(onOutfitChange) && !generateOpen && pictureTakesLook(value, custom)
   const select = (key: PictureFaceKey | undefined): void => {
-    // Choosing a picture is the newest action, so one still being read is dropped.
+    // Choosing a picture is the newest action, so one still being read or generated is dropped.
     if (key !== undefined || line.kind === 'error') {
       intake.dismiss()
+    }
+    if (key !== undefined && generateOpen) {
+      closeGenerate()
     }
     if (key === CUSTOM_FACE) {
       onChange({ kind: 'custom' })
@@ -323,16 +332,14 @@ export function BotPicturePicker({
         {withGenerate ? (
           <BotPictureRowFold id={generateId} open={generateOpen} className="pt-2">
             {seenGenerate ? (
-              <GenerateField
-                face={face}
-                onUse={(made) => intake.place(made.png)}
-                onClose={closeGenerate}
-              />
+              <GenerateField face={face} onUse={(made) => intake.place(made.png)} />
             ) : null}
           </BotPictureRowFold>
         ) : null}
-        {/* Try again / Use stand in for the actions while a picture waits; Undo and errors always show. */}
-        <BotPictureRowFold open={line.kind !== 'hint' || !(generateOpen && face.made !== null)}>
+        {/* Stop or Try again / Use stand in for the actions; Undo and errors always show. */}
+        <BotPictureRowFold
+          open={line.kind !== 'hint' || !(generateOpen && (running || face.made !== null))}
+        >
           <BotPictureIntakeLine
             line={line}
             onUndo={() => {

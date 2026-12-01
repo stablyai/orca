@@ -1,7 +1,6 @@
-// Generating an avatar with a local image-capable agent. The run lives in the request store: unmounting
-// the hook releases it, which ends a run for a bot not yet made and lets one for a bot that exists land.
+// Generating an avatar with a local image-capable agent. Only Use saves a generated picture;
+// closing the picker or unmounting cancels any in-flight run.
 import { useEffect, useRef, useState } from 'react'
-import type { Bot } from '../../../../shared/bot-types'
 import { useAppStore } from '@/store'
 import type {
   AvatarGenerationFailure,
@@ -20,7 +19,6 @@ import {
 import {
   avatarRequestPending,
   cancelAvatarRequest,
-  handOffAvatarRequest,
   releaseAvatarRequest,
   startAvatarRequest,
   type AvatarRequestHost,
@@ -79,10 +77,6 @@ export function useAvatarGeneration(
   generate: (description: string) => void
   cancel: () => void
   clearError: () => void
-  /** Create took the dialog's picture: a run still going follows the bot being made. */
-  handOff: (
-    target: Parameters<typeof handOffAvatarRequest>[1]
-  ) => ReturnType<typeof handOffAvatarRequest>
   /** Releases a run still going (as unmounting does) and forgets the last result. */
   reset: () => void
   /** Names this host's picture choices for a bot not yet made, for `noteBotPictureChoice`. */
@@ -105,7 +99,6 @@ export function useAvatarGeneration(
   }
   const [result, setResult] = useState<GeneratedAvatar | null>(null)
   const current = useRef<string | null>(null)
-  const lastSaved = useRef<Bot | undefined>(undefined)
   // A result can land after the face moved; the host decides then whether it applies.
   const latest = useRef({ onResult, onStart, owner, onFailed })
   useEffect(() => {
@@ -166,27 +159,14 @@ export function useAvatarGeneration(
           refreshAvatarCapability({ fresh: true })
         }
       },
-      ended: (saved) => {
+      ended: () => {
         if (ours()) {
-          if (saved) {
-            lastSaved.current = saved
-          }
           current.current = null
           setRun({ kind: 'idle' })
         }
       }
     }
-    const target: AvatarRequestOwner = latest.current.owner?.() ?? { kind: 'draft', key: draftKey }
-    const saved = lastSaved.current
-    const owner =
-      target.kind === 'bot' &&
-      saved?.id === target.bot.id &&
-      saved.hostId === target.bot.hostId &&
-      (!target.bot.avatarRevisionEpoch ||
-        saved.avatarRevisionEpoch === target.bot.avatarRevisionEpoch) &&
-      (saved.avatarRevision ?? 0) > (target.bot.avatarRevision ?? 0)
-        ? { ...target, bot: saved }
-        : target
+    const owner: AvatarRequestOwner = latest.current.owner?.() ?? { kind: 'draft', key: draftKey }
     id = startAvatarRequest({
       description: text,
       agent,
@@ -227,7 +207,6 @@ export function useAvatarGeneration(
     generate,
     cancel,
     clearError: () => setRun((now) => (now.kind === 'error' ? { kind: 'idle' } : now)),
-    handOff: (target) => handOffAvatarRequest(current.current, target),
     reset: () => {
       if (current.current) {
         releaseAvatarRequest(current.current)

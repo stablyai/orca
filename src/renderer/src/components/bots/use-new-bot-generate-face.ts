@@ -1,10 +1,9 @@
-// Generate for a bot not yet made (New bot, Import): kept by the dialog, above the picker's popover, so a
-// run goes on with it closed and its picture waits for Use; a run still going at Create follows the bot.
+// Generate for a bot not yet made (New bot, Import): kept by the dialog so its prompt draft survives
+// closing the popover; closing the popover or pressing Create cancels any run and discards any preview.
 import { useRef, useState } from 'react'
 import { useGenerateFace, type GenerateFace } from './AvatarGenerateFace'
 import { useBotAvatarIntakeState, type BotAvatarIntake } from './use-bot-avatar-intake'
 import type { NewBotPicture } from './use-new-bot-picture'
-import type { Bot } from '../../../../shared/bot-types'
 
 function useNewBotGenerateFace(picture: NewBotPicture, intake: BotAvatarIntake): GenerateFace {
   // A picture taken in after Generate was asked for keeps the slot.
@@ -43,28 +42,4 @@ export function useNewBotDialogPicture(
     face.clearError()
   }
   return { intake, face }
-}
-
-/** Create takes the picture now: a run still going, unless a newer choice was made, follows the bot the
- *  returned call's create makes, and goes back to the dialog when it makes none. */
-export function followedByPicture(
-  face: GenerateFace,
-  target: Parameters<GenerateFace['handOff']>[0]
-): <T extends Bot | null>(create: Promise<T>) => Promise<T> {
-  const handOff = face.handOff(target)
-  return (create) =>
-    create.then(
-      (bot) => {
-        if (bot) {
-          handOff?.created(bot)
-        } else {
-          handOff?.failed()
-        }
-        return bot
-      },
-      (error: unknown) => {
-        handOff?.failed()
-        throw error
-      }
-    )
 }

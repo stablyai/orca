@@ -28647,6 +28647,7 @@
         "failedFor": "Couldn't generate a picture for {{name}}.",
         "cancel": "Cancel",
         "cancelRunning": "Cancel generating",
+        "stop": "Stop",
         "face": "Generate a picture",
         "agent": "Generate with {{agent}}",
         "checking": "Looking for {{first}} or {{second}}…",

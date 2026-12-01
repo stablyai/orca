@@ -97,7 +97,7 @@ vi.mock('./use-bot-slack-icons', () => ({
 import { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
 import { BotPictureButton } from './BotPictureButton'
 import { useBotPicturePaste } from './settings-view/use-bot-picture-paste'
-import { resetAvatarRequestsForTests, useBotPictureGenerating } from './avatar-generation-requests'
+import { resetAvatarRequestsForTests } from './avatar-generation-requests'
 import { refreshAvatarCapability } from './avatar-generation-capability-store'
 
 function initialBot(): Bot {
@@ -116,10 +116,9 @@ function MountedSettings(): React.JSX.Element {
   state.setBot = setBot
   const picture = useBotPictureSetting(bot, async () => bot)
   const onPaste = useBotPicturePaste(bot)
-  const generating = useBotPictureGenerating(bot)
   return (
     <TooltipProvider>
-      <div data-testid="settings-root" data-generating={String(generating)} onPaste={onPaste}>
+      <div data-testid="settings-root" onPaste={onPaste}>
         <BotPictureButton bot={bot} picture={picture} avatarClassName="size-12" />
       </div>
     </TooltipProvider>
@@ -150,7 +149,7 @@ async function startGeneration(prompt = 'a fox'): Promise<void> {
   fireEvent.click(screen.getByRole('button', { name: 'Generate picture' }))
 }
 
-describe('mounted Settings picture ownership and controls', () => {
+describe('mounted Settings picture ownership and Use contract', () => {
   beforeEach(() => {
     state.savedPng = null
     state.botAvatar = 'mascot:D1'
@@ -165,7 +164,7 @@ describe('mounted Settings picture ownership and controls', () => {
     vi.unstubAllGlobals()
   })
 
-  it('cancels a running generation on newer Settings paste, suppresses late errors/toasts and forced reopen, and keeps the pasted image', async () => {
+  it('cancels a running generation on newer Settings paste, leaves Generate mode, and suppresses late results/errors', async () => {
     let resolveRun: ((result: AvatarGenerationResult) => void) | null = null
     vi.stubGlobal('api', {
       avatarGeneration: {
@@ -184,28 +183,63 @@ describe('mounted Settings picture ownership and controls', () => {
     render(<MountedSettings />)
     await openPicker()
     await startGeneration('a fox')
+    await screen.findByRole('button', { name: 'Stop' })
 
-    await waitFor(() =>
-      expect(screen.getByTestId('settings-root').getAttribute('data-generating')).toBe('true')
-    )
-    await closePicker()
-
-    // Newer valid paste in Settings supersedes the running generation.
+    // Newer valid paste in Settings supersedes the running generation and leaves Generate mode.
     pasteImageOn(screen.getByTestId('settings-root'), 'PASTED_PNG')
     await waitFor(() => expect(state.savedPng).toBe('PASTED_PNG'))
-    expect(screen.getByTestId('settings-root').getAttribute('data-generating')).toBe('false')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull())
+    expect(screen.queryByRole('textbox', { name: 'Picture description' })).toBeNull()
 
-    // Late generation failure must not surface an error, toast, or forced Generate reopen.
+    // Late generation failure must not surface an error, toast, or overwrite the saved image.
     resolveRun?.({ ok: false, error: 'timed-out', agent: 'codex' })
     await new Promise((done) => setTimeout(done, 20))
     expect(state.errorToasts).toEqual([])
     expect(state.savedPng).toBe('PASTED_PNG')
 
-    // Reopen popover: Generate is not forced open, no Use button is offered, pasted image stays saved.
+    // Closing and reopening shows the pasted image, never forcing Generate open.
+    await closePicker()
     await openPicker()
     expect(screen.queryByRole('button', { name: 'Use' })).toBeNull()
     expect(screen.queryByRole('textbox', { name: 'Picture description' })).toBeNull()
     expect(state.savedPng).toBe('PASTED_PNG')
+  })
+
+  it('cancels a running generation and discards a waiting preview when the popover closes, never writing in the background', async () => {
+    let resolveRun: ((result: AvatarGenerationResult) => void) | null = null
+    vi.stubGlobal('api', {
+      avatarGeneration: {
+        capability: async (): Promise<AvatarGenerationCapability> => ({
+          agents: [{ agent: 'codex', status: 'ready' }]
+        }),
+        generate: () =>
+          new Promise<AvatarGenerationResult>((resolve) => {
+            resolveRun = resolve
+          }),
+        cancel: async () => {}
+      }
+    })
+    refreshAvatarCapability({ fresh: true })
+
+    render(<MountedSettings />)
+    await openPicker()
+    await startGeneration('a fox')
+    await screen.findByRole('button', { name: 'Stop' })
+
+    await closePicker()
+    resolveRun?.({
+      ok: true,
+      agent: 'codex',
+      image: { mimeType: 'image/png', base64: btoa('LATE_GEN') }
+    })
+    await new Promise((done) => setTimeout(done, 20))
+
+    // Nothing generated is applied in the background; reopening starts clean on the saved picture.
+    expect(state.savedPng).toBeNull()
+    expect(state.errorToasts).toEqual([])
+    await openPicker()
+    expect(screen.queryByRole('button', { name: 'Use' })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Picture description' })).toBeNull()
   })
 
   it('drops a waiting generated preview after a newer Settings paste so reopening cannot Use the older image', async () => {
@@ -228,23 +262,22 @@ describe('mounted Settings picture ownership and controls', () => {
     await openPicker()
     await startGeneration('a fox')
 
-    // Preview is waiting for Use and announced in the polite completion status.
+    // Preview waits for Use (not saved yet) and is announced in the polite completion status.
     await screen.findByRole('button', { name: 'Use' })
+    expect(state.savedPng).toBeNull()
     const liveRegions = [...document.querySelectorAll('[aria-live="polite"]')]
     expect(liveRegions.some((node) => node.textContent === 'Generated picture ready: a fox')).toBe(
       true
     )
 
-    await closePicker()
-
-    // Newer valid paste in Settings replaces the bot picture.
+    // Newer valid paste in Settings replaces the bot picture and discards the waiting preview.
     pasteImageOn(screen.getByTestId('settings-root'), 'NEWER_PASTE')
     await waitFor(() => expect(state.savedPng).toBe('NEWER_PASTE'))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Use' })).toBeNull())
 
-    // Reopen popover: Generate is not forced open, older preview and Use are gone, saved image stays NEWER_PASTE.
+    await closePicker()
     await openPicker()
     expect(screen.queryByRole('button', { name: 'Use' })).toBeNull()
-    expect(screen.queryByRole('textbox', { name: 'Picture description' })).toBeNull()
     expect(state.savedPng).toBe('NEWER_PASTE')
   })
 
@@ -267,19 +300,17 @@ describe('mounted Settings picture ownership and controls', () => {
     render(<MountedSettings />)
     await openPicker()
     await startGeneration('a fox')
-    await waitFor(() =>
-      expect(screen.getByTestId('settings-root').getAttribute('data-generating')).toBe('true')
-    )
+    await screen.findByRole('button', { name: 'Stop' })
 
     // Canceled file chooser (empty files) leaves the run active.
     const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]')!
     fireEvent.change(fileInput, { target: { files: [] } })
-    expect(screen.getByTestId('settings-root').getAttribute('data-generating')).toBe('true')
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeNull()
 
     // Failed decode on Settings paste reports an error toast but preserves the valid run.
     pasteImageOn(screen.getByTestId('settings-root'), 'BAD_IMAGE')
     await waitFor(() => expect(state.errorToasts.length).toBe(1))
-    expect(screen.getByTestId('settings-root').getAttribute('data-generating')).toBe('true')
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeNull()
 
     // The preserved run still finishes and Use saves it.
     resolveRun?.({
@@ -292,9 +323,11 @@ describe('mounted Settings picture ownership and controls', () => {
     await waitFor(() => expect(state.savedPng).toBe('VALID_GEN'))
   })
 
-  it('guards composing Escape and clears stale no-agent error after automatic fallback', async () => {
+  it('steps Escape one level per press, guards composing Escape, and clears stale no-agent error after automatic fallback', async () => {
     const [firstAgent, secondAgent] = AVATAR_IMAGE_AGENTS
     let resolveFresh: ((cap: AvatarGenerationCapability) => void) | null = null
+    let runCount = 0
+    let resolveSecondRun: ((result: AvatarGenerationResult) => void) | null = null
     const initial: AvatarGenerationCapability = {
       agents: [
         { agent: firstAgent, status: 'ready' },
@@ -311,11 +344,15 @@ describe('mounted Settings picture ownership and controls', () => {
           }
           return Promise.resolve(initial)
         },
-        generate: async (): Promise<AvatarGenerationResult> => ({
-          ok: false,
-          error: 'unavailable',
-          agent: firstAgent
-        }),
+        generate: (): Promise<AvatarGenerationResult> => {
+          runCount += 1
+          if (runCount === 1) {
+            return Promise.resolve({ ok: false, error: 'unavailable', agent: firstAgent })
+          }
+          return new Promise((resolve) => {
+            resolveSecondRun = resolve
+          })
+        },
         cancel: async () => {}
       }
     })
@@ -343,14 +380,32 @@ describe('mounted Settings picture ownership and controls', () => {
     await waitFor(() => expect(resolveFresh).not.toBeNull())
     resolveFresh?.({ agents: [{ agent: secondAgent, status: 'ready' }] })
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
-    expect(screen.getByRole('button', { name: 'Generate picture' }).hasAttribute('disabled')).toBe(
-      false
-    )
 
-    // Non-composing Escape closes Generate.
-    input.dispatchEvent(
+    // Start a run, then resolve to preview: Esc #1 discards preview (prompt kept), Esc #2 returns to colors.
+    fireEvent.click(screen.getByRole('button', { name: 'Generate picture' }))
+    await screen.findByRole('button', { name: 'Stop' })
+    resolveSecondRun?.({
+      ok: true,
+      agent: secondAgent,
+      image: { mimeType: 'image/png', base64: btoa('PREVIEW_PNG') }
+    })
+    const useButton = await screen.findByRole('button', { name: 'Use' })
+    useButton.focus()
+    useButton.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
     )
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Use' })).toBeNull())
+    expect(screen.getByRole('textbox', { name: 'Picture description' })).toHaveProperty(
+      'value',
+      'a fox'
+    )
+
+    // Esc #2 from typing returns to colors.
+    screen
+      .getByRole('textbox', { name: 'Picture description' })
+      .dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      )
     await waitFor(() =>
       expect(screen.queryByRole('textbox', { name: 'Picture description' })).toBeNull()
     )

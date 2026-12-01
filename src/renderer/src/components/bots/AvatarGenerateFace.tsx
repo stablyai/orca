@@ -1,7 +1,7 @@
 // Generate in the bot picture picker: the one-line description field that takes the colors' place, the
 // lines and Try again / Use under it, and the run's progress or result on the picture slot.
 import React, { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUp, Square, X } from 'lucide-react'
+import { ArrowUp, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -72,10 +72,17 @@ export function useGenerateFace(
   const [focus, setFocus] = useState(0)
   return {
     ...generation,
+    ownerKey,
     /** The picture just made, waiting for Use. */
     made,
     /** Drops the picture made; safe to call while rendering. */
     supersede: () => setSuperseded(true),
+    /** Cancels any active run, drops any waiting preview, and clears any error. */
+    dismiss: () => {
+      generation.cancel()
+      setSuperseded(true)
+      generation.clearError()
+    },
     description,
     setDescription: (next: string) => {
       setDescription(next)
@@ -106,6 +113,50 @@ export function useGenerateFace(
 
 export type GenerateFace = ReturnType<typeof useGenerateFace>
 
+/** Esc steps one level per press while Generate is open: running -> Stop; preview -> discard (prompt kept);
+ *  typing/stopped/failed -> back to colors; colors -> popover closes natively. */
+export function useGenerateEscape(
+  rootRef: React.RefObject<HTMLElement | null>,
+  open: boolean,
+  face: GenerateFace,
+  onClose: () => void
+): void {
+  const step = useEffectEvent(() => {
+    if (face.run.kind === 'running') {
+      face.cancel()
+      face.focusField()
+    } else if (face.made !== null) {
+      face.supersede()
+      face.focusField()
+    } else {
+      onClose()
+    }
+  })
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') {
+        return
+      }
+      const root = rootRef.current
+      if (!root || !(event.target instanceof Node) || !root.contains(event.target)) {
+        return
+      }
+      if (event.isComposing || event.keyCode === 229) {
+        event.stopPropagation()
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      step()
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [open, rootRef])
+}
+
 /** On the picture slot while Generate runs (hover to cancel) or its picture waits for Use. */
 export function GenerateSlotTile({ face }: { face: GenerateFace }): React.JSX.Element | null {
   const t = useTranslate()
@@ -117,7 +168,10 @@ export function GenerateSlotTile({ face }: { face: GenerateFace }): React.JSX.El
       <button
         type="button"
         aria-label={t('bots.avatar.generate.cancelRunning', 'Cancel generating')}
-        onClick={face.cancel}
+        onClick={() => {
+          face.cancel()
+          face.focusField()
+        }}
         className={cn(
           TILE,
           'group/edit relative block overflow-hidden outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50'
@@ -149,39 +203,10 @@ export function GenerateSlotTile({ face }: { face: GenerateFace }): React.JSX.El
   ) : null
 }
 
-function DescriptionField({
-  face,
-  onClose
-}: {
-  face: GenerateFace
-  onClose: () => void
-}): React.JSX.Element {
+function DescriptionField({ face }: { face: GenerateFace }): React.JSX.Element {
   const t = useTranslate()
   const ref = useRef<HTMLInputElement>(null)
   const running = face.run.kind === 'running'
-  // Esc cancels a run, or else goes back to the colors.
-  const onEscape = running ? face.cancel : onClose
-  const latestOnEscape = useRef(onEscape)
-  useEffect(() => {
-    latestOnEscape.current = onEscape
-  })
-  useEffect(() => {
-    // Dialogs and popovers dismiss on a document capture listener, so this runs earlier, on window,
-    // and marks the key handled.
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && event.target === ref.current) {
-        if (event.isComposing || event.keyCode === 229) {
-          // Let the IME cancel composition without closing Generate or the surrounding popover.
-          event.stopPropagation()
-          return
-        }
-        event.preventDefault()
-        latestOnEscape.current()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [])
   useEffect(() => {
     const box = ref.current
     if (face.focus === 0 || !box) {
@@ -233,16 +258,7 @@ function DescriptionField({
         }}
         className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground read-only:text-muted-foreground"
       />
-      {running ? (
-        <Button
-          type="button"
-          size="icon-xs"
-          aria-label={t('bots.avatar.generate.cancelRunning', 'Cancel generating')}
-          onClick={face.cancel}
-        >
-          <Square className="fill-current" />
-        </Button>
-      ) : face.made ? null : (
+      {running || face.made ? null : (
         <Button
           type="button"
           size="icon-xs"
@@ -265,15 +281,14 @@ function DescriptionField({
  */
 export function GenerateField({
   face,
-  onUse,
-  onClose
+  onUse
 }: {
   face: GenerateFace
   onUse: (made: GeneratedAvatar) => void
-  onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { run } = face
+  const running = run.kind === 'running'
   // An agent found signed out since (a check, or a run that found its agent gone) shows the sign-in note
   // with Check again in place of any older error, whose Retry couldn't run.
   const signedOut =
@@ -314,17 +329,22 @@ export function GenerateField({
       clearTimeout(timer)
     }
   }, [generatorGone])
-  // The last picture made stays while Try again / Use fold away.
+  // The last action row stays while Stop or Try again / Use fold away.
   const [lastMade, setLastMade] = useState<GeneratedAvatar | null>(face.made)
   if (face.made && face.made !== lastMade) {
     setLastMade(face.made)
   }
+  const actionRow = running ? 'running' : face.made ? 'made' : null
+  const [lastActionRow, setLastActionRow] = useState<'running' | 'made' | null>(actionRow)
+  if (actionRow && actionRow !== lastActionRow) {
+    setLastActionRow(actionRow)
+  }
+  const shownActionRow = actionRow ?? lastActionRow
   // Folding makes a row inert, which drops focus from inside it: Check again as a check finds an agent,
-  // or Try again as it starts a run. Inside a dialog its focus trap would then pull focus out and close
-  // the picker, so focus moves to the field before the browser drops it.
+  // Stop as a run stops, or Try again as it starts a run. Inside a dialog its focus trap would then pull
+  // focus out and close the picker, so focus moves to the field before the browser drops it.
   const rootRef = useRef<HTMLDivElement>(null)
-  const lineShown =
-    generator !== null ? 'generator' : note !== null ? 'note' : face.made ? 'made' : null
+  const lineShown = generator !== null ? 'generator' : note !== null ? 'note' : actionRow
   useLayoutEffect(() => {
     const root = rootRef.current
     const active = document.activeElement
@@ -338,7 +358,7 @@ export function GenerateField({
   return (
     <div ref={rootRef} tabIndex={-1} className="outline-none">
       <AgentCheckStatus checking={face.checking} agent={face.agent} ready={face.agentReady} />
-      <DescriptionField face={face} onClose={onClose} />
+      <DescriptionField face={face} />
       <BotPictureRowFold open={generator !== null}>
         {shownGenerator ? (
           <GeneratorLine state={shownGenerator} nudge={face.nudge} onRecheck={face.recheck} />
@@ -355,30 +375,46 @@ export function GenerateField({
           />
         ) : null}
       </BotPictureRowFold>
-      {/* A picture made stays usable whatever a later check finds; only Try again needs a ready agent. */}
-      <BotPictureRowFold open={face.made !== null}>
+      {/* Stop sits where Try again / Use go; a picture made stays usable whatever a later check finds. */}
+      <BotPictureRowFold open={actionRow !== null}>
         {/* Ends at the field's right edge; with the actions folded away, it keeps the card's 16px below. */}
         <div className="flex justify-end gap-1.5 pt-2 pb-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            disabled={!face.agentReady}
-            onClick={face.generate}
-          >
-            {t('bots.avatar.generate.tryAgain', 'Try again')}
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            onClick={() => {
-              if (lastMade) {
-                onUse(lastMade)
-              }
-            }}
-          >
-            {t('bots.avatar.generate.use', 'Use')}
-          </Button>
+          {shownActionRow === 'running' ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => {
+                face.cancel()
+                face.focusField()
+              }}
+            >
+              {t('bots.avatar.generate.stop', 'Stop')}
+            </Button>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={!face.agentReady}
+                onClick={face.generate}
+              >
+                {t('bots.avatar.generate.tryAgain', 'Try again')}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                onClick={() => {
+                  if (lastMade) {
+                    onUse(lastMade)
+                  }
+                }}
+              >
+                {t('bots.avatar.generate.use', 'Use')}
+              </Button>
+            </>
+          )}
         </div>
       </BotPictureRowFold>
     </div>

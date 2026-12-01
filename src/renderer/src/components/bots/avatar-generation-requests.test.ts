@@ -1,29 +1,14 @@
 // @vitest-environment happy-dom
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import type { AvatarGenerationResult } from '../../../../shared/avatar-generation/avatar-generation-contract'
 
 const mocks = vi.hoisted(() => ({
-  uploadBotAvatar: vi.fn(),
-  readHostBots: vi.fn((): Bot[] => []),
-  botHostHas: vi.fn(() => true),
-  keepSavedPictureDescription: vi.fn(),
-  toastError: vi.fn(),
   generate: vi.fn(),
   cancel: vi.fn(async () => {})
 }))
 
-vi.mock('@/lib/bot-catalog', () => ({
-  readBotGenerationRevision: async (_ref: unknown, revision: number, epoch?: string) => ({
-    revision,
-    epoch
-  }),
-  uploadBotAvatar: mocks.uploadBotAvatar,
-  readHostBots: mocks.readHostBots
-}))
-vi.mock('@/lib/bot-host-status', () => ({ botHostHas: mocks.botHostHas }))
-vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
 // The real crop draws on a canvas, which happy-dom lacks.
 vi.mock('./bot-avatar-intake', () => ({ avatarPngFromBlob: async () => 'CROPPED' }))
 vi.mock('./avatar-generation-capability-store', () => ({
@@ -31,31 +16,24 @@ vi.mock('./avatar-generation-capability-store', () => ({
   setAvatarAgentStatus: vi.fn()
 }))
 vi.mock('./generated-avatar-descriptions', () => ({
-  keepSavedPictureDescription: mocks.keepSavedPictureDescription,
   rememberGeneratedPicture: vi.fn()
 }))
 
 import {
   avatarRequestPending,
   cancelAvatarRequest,
-  handOffAvatarRequest,
   releaseAvatarRequest,
   resetAvatarRequestsForTests,
   startAvatarRequest,
   type AvatarRequestHost
 } from './avatar-generation-requests'
-import {
-  beginBotPictureOp,
-  noteBotPictureAck,
-  noteBotPictureChoice,
-  noteBotPictureFailure
-} from './bot-picture-ops'
+import { noteBotPictureChoice } from './bot-picture-ops'
 
 const IMAGE = { mimeType: 'image/png', base64: 'AAAA' }
 const BOT_KEY = 'local\u0000b1'
 
 function bot(overrides: Partial<Bot> = {}): Bot {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store reads only id, hostId, name and avatarRevision.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store reads only id and hostId.
   return { id: 'b1', hostId: 'local', name: 'Scout', avatar: 'mascot:A1', ...overrides } as Bot
 }
 
@@ -90,256 +68,62 @@ function startFor(owner: Parameters<typeof startAvatarRequest>[0]['owner'], at =
   return { id, host: at }
 }
 
-/** A run whose picker closed right after Generate: its picture lands on its own. */
-function startDetached(owner: Parameters<typeof startAvatarRequest>[0]['owner']) {
-  const started = startFor(owner)
-  releaseAvatarRequest(started.id)
-  return started
-}
-
-async function flush(): Promise<void> {
-  for (let i = 0; i < 5; i += 1) {
-    await new Promise((done) => setTimeout(done, 0))
-  }
-}
-
 describe('avatar generation requests', () => {
-  beforeEach(() => {
-    mocks.uploadBotAvatar.mockImplementation(async (ref: Bot) => ({
-      ...bot(),
-      id: ref.id,
-      avatar: 'upload:abc',
-      avatarRevision: 9
-    }))
-    mocks.botHostHas.mockReturnValue(true)
-    mocks.readHostBots.mockReturnValue([])
-  })
   afterEach(() => {
     resetAvatarRequestsForTests()
     vi.clearAllMocks()
   })
 
-  it("offers a bot's picture to its open picker and uploads nothing until Use", async () => {
+  it('offers a generated picture to its open picker and never writes on its own', async () => {
     const land = nextRun()
     const { id, host: at } = startFor({ kind: 'bot', bot: bot() })
 
     await land(made)
-    await flush()
 
     expect(at.landed).toHaveBeenCalledWith({ png: 'CROPPED', description: 'a fox' }, true)
-    expect(mocks.uploadBotAvatar).not.toHaveBeenCalled()
-    // The run is over: the bot's avatar no longer shows it generating.
     expect(avatarRequestPending(id)).toBe(false)
   })
 
-  it("uploads a bot's picture behind its revision, sending 0 for a bot that has none", async () => {
-    const land = nextRun()
-    const { host: at } = startDetached({ kind: 'bot', bot: bot() })
+  it('cancels on release for both bots and drafts, dropping late results and errors', async () => {
+    const landBot = nextRun()
+    const botRun = startFor({ kind: 'bot', bot: bot() })
+    releaseAvatarRequest(botRun.id)
+    expect(avatarRequestPending(botRun.id)).toBe(false)
+    await landBot(made)
+    expect(botRun.host.landed).not.toHaveBeenCalled()
 
-    await land(made)
-    await flush()
-
-    expect(at.landed).not.toHaveBeenCalled()
-    expect(mocks.uploadBotAvatar).toHaveBeenCalledTimes(1)
-    expect(mocks.uploadBotAvatar).toHaveBeenCalledWith({ hostId: 'local', id: 'b1' }, 'CROPPED', {
-      revision: 0,
-      epoch: undefined
-    })
-    expect(mocks.keepSavedPictureDescription).toHaveBeenCalledWith(
-      expect.objectContaining({ avatar: 'upload:abc' }),
-      'CROPPED',
-      'a fox',
-      { prefer: 'known' }
-    )
+    const failDraft = nextRun()
+    const draftRun = startFor({ kind: 'draft', key: 'draft-1' })
+    releaseAvatarRequest(draftRun.id)
+    expect(avatarRequestPending(draftRun.id)).toBe(false)
+    await failDraft({ ok: false, error: 'timed-out', agent: 'codex' })
+    expect(draftRun.host.failed).not.toHaveBeenCalled()
   })
 
-  it('makes no upload once a picture or color was chosen for the bot after Generate', async () => {
+  it('cancels an in-flight run when a newer choice is made, suppressing late results and errors', async () => {
     const land = nextRun()
-    startDetached({ kind: 'bot', bot: bot({ avatarRevision: 3 }) })
-
-    noteBotPictureChoice(BOT_KEY)
-    await land(made)
-    await flush()
-
-    expect(mocks.uploadBotAvatar).not.toHaveBeenCalled()
-  })
-
-  it('makes no upload where the host cannot check the revision, open or closed', async () => {
-    mocks.botHostHas.mockReturnValue(false)
-    const land = nextRun()
-    startFor({ kind: 'bot', bot: bot() })
-    await land(made)
-    await flush()
-    expect(mocks.uploadBotAvatar).not.toHaveBeenCalled()
-    expect(mocks.toastError).not.toHaveBeenCalled()
-
-    nextRun()
-    const closed = startFor({ kind: 'bot', bot: bot() })
-    releaseAvatarRequest(closed.id)
-    expect(mocks.cancel).toHaveBeenCalledWith({ requestId: closed.id })
-    expect(mocks.toastError).toHaveBeenCalledWith("Couldn't generate a picture for Scout.")
-    expect(mocks.uploadBotAvatar).not.toHaveBeenCalled()
-  })
-
-  it('waits for a save begun before Generate, and requires the revision it is acknowledged at', async () => {
-    const op = beginBotPictureOp(BOT_KEY)
-    const land = nextRun()
-    startDetached({ kind: 'bot', bot: bot({ avatarRevision: 2 }) })
-
-    await land(made)
-    await flush()
-    expect(mocks.uploadBotAvatar).not.toHaveBeenCalled()
-
-    noteBotPictureAck(BOT_KEY, 3)
-    op.end()
-    await flush()
-    expect(mocks.uploadBotAvatar).toHaveBeenCalledWith(expect.anything(), 'CROPPED', {
-      revision: 3,
-      epoch: undefined
-    })
-  })
-
-  it('keeps the revision at Generate when a save begun before it failed, past a newer write elsewhere', async () => {
-    // Another window set a picture (revision 7) while this window's own save was failing.
-    mocks.readHostBots.mockReturnValue([bot({ avatarRevision: 7 })])
-    const op = beginBotPictureOp(BOT_KEY)
-    const land = nextRun()
-    startDetached({ kind: 'bot', bot: bot({ avatarRevision: 2 }) })
-
-    noteBotPictureFailure(BOT_KEY)
-    op.end()
-    await land(made)
-    await flush()
-
-    expect(mocks.uploadBotAvatar).toHaveBeenCalledWith(expect.anything(), 'CROPPED', {
-      revision: 2,
-      epoch: undefined
-    })
-  })
-
-  it('stays silent when a newer write landed first, and saves no caption', async () => {
-    mocks.uploadBotAvatar.mockRejectedValueOnce(new Error('bot_avatar_changed'))
-    const land = nextRun()
-    const { id } = startFor({ kind: 'bot', bot: bot() })
-    releaseAvatarRequest(id)
-
-    await land(made)
-    await flush()
-
-    expect(mocks.uploadBotAvatar).toHaveBeenCalledTimes(1)
-    expect(mocks.toastError).not.toHaveBeenCalled()
-    expect(mocks.keepSavedPictureDescription).not.toHaveBeenCalled()
-  })
-
-  it('lands on its own once its settings view closes, and says so when it fails there', async () => {
-    const land = nextRun()
-    const { id, host: at } = startFor({ kind: 'bot', bot: bot() })
-    releaseAvatarRequest(id)
-    await land(made)
-    await flush()
-    expect(at.landed).not.toHaveBeenCalled()
-    expect(mocks.uploadBotAvatar).toHaveBeenCalledTimes(1)
-
-    const fail = nextRun()
-    const second = startFor({ kind: 'bot', bot: bot() })
-    releaseAvatarRequest(second.id)
-    await fail({ ok: false, error: 'timed-out', agent: 'codex' })
-    await flush()
-    expect(mocks.toastError).toHaveBeenCalledWith("Couldn't generate a picture for Scout.")
-  })
-
-  it('ends a run for a bot not yet made when its dialog goes', async () => {
-    const land = nextRun()
-    const { id, host: at } = startFor({ kind: 'draft', key: 'draft-1' })
-    releaseAvatarRequest(id)
-    await land(made)
-    await flush()
-
-    expect(mocks.cancel).toHaveBeenCalledWith({ requestId: id })
-    expect(at.landed).not.toHaveBeenCalled()
-  })
-
-  it('cancels an in-flight draft run once a newer choice is made, suppressing late results and errors', async () => {
-    const land = nextRun()
-    const first = startFor({ kind: 'draft', key: 'draft-1' })
-    await land(made)
-    expect(first.host.landed).toHaveBeenCalledWith(expect.anything(), true)
-
-    const again = nextRun()
-    const second = startFor({ kind: 'draft', key: 'draft-1' })
+    const draftRun = startFor({ kind: 'draft', key: 'draft-1' })
     noteBotPictureChoice('draft-1')
-    expect(avatarRequestPending(second.id)).toBe(false)
-    expect(second.host.ended).toHaveBeenCalledTimes(1)
-    await again(made)
-    expect(second.host.landed).not.toHaveBeenCalled()
-    expect(mocks.uploadBotAvatar).not.toHaveBeenCalled()
+    expect(avatarRequestPending(draftRun.id)).toBe(false)
+    expect(draftRun.host.ended).toHaveBeenCalledTimes(1)
+    await land(made)
+    expect(draftRun.host.landed).not.toHaveBeenCalled()
 
     const fail = nextRun()
-    const third = startFor({ kind: 'bot', bot: bot() })
+    const botRun = startFor({ kind: 'bot', bot: bot() })
     noteBotPictureChoice(BOT_KEY)
-    expect(avatarRequestPending(third.id)).toBe(false)
+    expect(avatarRequestPending(botRun.id)).toBe(false)
     await fail({ ok: false, error: 'timed-out', agent: 'codex' })
-    await flush()
-    expect(third.host.failed).not.toHaveBeenCalled()
-    expect(mocks.toastError).not.toHaveBeenCalled()
-  })
-
-  it('holds a picture made while Create runs, then uploads it once to the bot made', async () => {
-    const land = nextRun()
-    const { id, host: at } = startFor({ kind: 'draft', key: 'draft-1' })
-    const handOff = handOffAvatarRequest(id, { hostId: 'local', name: 'Scout' })
-
-    await land(made)
-    await flush()
-    expect(at.landed).not.toHaveBeenCalled()
-    expect(mocks.uploadBotAvatar).not.toHaveBeenCalled()
-
-    handOff?.created(bot({ id: 'b2', avatarRevision: 1 }))
-    releaseAvatarRequest(id)
-    await flush()
-    expect(mocks.uploadBotAvatar).toHaveBeenCalledTimes(1)
-    expect(mocks.uploadBotAvatar).toHaveBeenCalledWith({ hostId: 'local', id: 'b2' }, 'CROPPED', {
-      revision: 1,
-      epoch: undefined
-    })
-  })
-
-  it('uploads once to a bot made before its picture lands', async () => {
-    const land = nextRun()
-    const { id } = startFor({ kind: 'draft', key: 'draft-1' })
-    handOffAvatarRequest(id, { hostId: 'local', name: 'Scout' })?.created(bot({ id: 'b2' }))
-    releaseAvatarRequest(id)
-
-    await land(made)
-    await flush()
-
-    expect(mocks.uploadBotAvatar).toHaveBeenCalledTimes(1)
-    expect(mocks.uploadBotAvatar).toHaveBeenCalledWith({ hostId: 'local', id: 'b2' }, 'CROPPED', {
-      revision: 0,
-      epoch: undefined
-    })
-  })
-
-  it('gives the picture back to the dialog when Create fails', async () => {
-    const land = nextRun()
-    const { id, host: at } = startFor({ kind: 'draft', key: 'draft-1' })
-    const handOff = handOffAvatarRequest(id, { hostId: 'local', name: 'Scout' })
-    await land(made)
-    handOff?.failed()
-
-    expect(at.landed).toHaveBeenCalledWith(expect.anything(), true)
-    expect(mocks.uploadBotAvatar).not.toHaveBeenCalled()
+    expect(botRun.host.failed).not.toHaveBeenCalled()
   })
 
   it('cancels on request and ignores the late result', async () => {
     const land = nextRun()
     const { id, host: at } = startFor({ kind: 'bot', bot: bot() })
     cancelAvatarRequest(id)
+    expect(avatarRequestPending(id)).toBe(false)
     await land(made)
-    await flush()
 
-    expect(mocks.cancel).toHaveBeenCalledWith({ requestId: id })
     expect(at.landed).not.toHaveBeenCalled()
-    expect(mocks.uploadBotAvatar).not.toHaveBeenCalled()
   })
 })

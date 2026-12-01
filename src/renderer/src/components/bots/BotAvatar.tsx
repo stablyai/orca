@@ -8,10 +8,8 @@ import { parseBotAvatar } from '../../../../shared/bot-avatar'
 import { BOT_MASCOT_URLS } from './bot-mascots'
 import type { BotOutfitArt, BotPictureSize } from './bot-mascot-look'
 import type { BotOutfitSprite } from './bot-outfit-art'
-import { useBotPictureGenerating } from './avatar-generation-requests'
 
-/** The bot's picture, else its emoji, else its initial; veiled with a spinner while a new one is being
- *  made for it, from a picker open or closed. */
+/** The bot's picture, else its emoji, else its initial. */
 export function BotAvatar({
   bot,
   size,
@@ -32,7 +30,6 @@ export function BotAvatar({
       fallback={botFallback(bot)}
       className={className}
       style={style}
-      generating={useBotPictureGenerating(bot)}
     />
   )
 }

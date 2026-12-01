@@ -317,15 +317,15 @@ export const narrowSignedOut = defineFixture({
   interact: (frame) => openGenerate(frame, 'a tiny violet robot gardener', { submit: false })
 })
 
-// Stopping a running generation keeps focus inside Generate rather than dropping it to document.body.
+// Stopping a running generation returns to typing with the prompt kept and field focused.
 export const generateStopped = defineFixture({
   width: 420,
   setup: stubGeneration(READY, 'running'),
   render: () => <Settings />,
   interact: async (frame) => {
     await openGenerate(frame, 'a friendly orange fox astronaut')
-    const stop = document.querySelector<HTMLButtonElement>(
-      'input[aria-label="Picture description"] ~ button[aria-label="Cancel generating"]'
+    const stop = [...document.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent === 'Stop'
     )
     stop?.focus()
     stop?.click()
