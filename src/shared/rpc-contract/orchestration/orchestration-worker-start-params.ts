@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 import { CrossStoreParentRefSchema } from '../workspaces/cross-store-parent-params'
+import { AGENT_LAUNCH_SURFACES } from '../../agent-launch/contracts/agent-launch-surface'
 
 export const OptionalWorkerLaunchPreference = lazyZodSchema(() =>
   z
@@ -32,6 +33,9 @@ export const WorkerStartParams = lazyZodSchema(() =>
       setup: z.enum(['run', 'skip', 'inherit']).optional(),
       terminal: OptionalString,
       agent: OptionalString,
+      /** `--surface chat|terminal`: open this worker as a chat or in a terminal, over the agent's
+       *  Chat | CLI setting and over a chat lineage. */
+      surface: z.enum(AGENT_LAUNCH_SURFACES).optional(),
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
       retryOf: OptionalString,
@@ -64,6 +68,14 @@ export const WorkerStartParams = lazyZodSchema(() =>
           code: z.ZodIssueCode.custom,
           path: ['spec'],
           message: '--task and --spec are mutually exclusive'
+        })
+      }
+      if (params.surface && params.terminal) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['surface'],
+          message:
+            "--surface can't be combined with --terminal: a reused terminal keeps its surface"
         })
       }
       // spec creates a new Task, so retryOf cannot refer to a prior Dispatch for it.

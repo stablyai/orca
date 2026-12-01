@@ -91,7 +91,9 @@ export async function noteTerminalFallbackOnItem(
     !start.chatLineage ||
     start.terminal ||
     !parsed.success ||
-    parsed.data.mode.mode !== 'terminal'
+    parsed.data.mode.mode !== 'terminal' ||
+    // A terminal the start or its agent copy picked fell back from nothing.
+    parsed.data.mode.preferred === 'terminal'
   ) {
     return
   }
@@ -110,6 +112,6 @@ const TerminalFallbackReceipt = lazyZodSchema(() =>
   z.object({
     dispatchId: z.string(),
     state: z.enum(['ready', 'starting']),
-    mode: z.object({ mode: z.string(), detail: z.string() })
+    mode: z.object({ mode: z.string(), preferred: z.string().optional(), detail: z.string() })
   })
 )

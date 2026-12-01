@@ -177,6 +177,13 @@ describe('a chat-lineage start that took a terminal', () => {
     )
     await noteTerminalFallbackOnItem(runtime, { itemUid, chatLineage: true }, receipt('failed'))
     await noteTerminalFallbackOnItem(runtime, { itemUid, chatLineage: false }, receipt('ready'))
+    // A terminal the start or its agent copy picked is no fallback.
+    const picked = receipt('ready')
+    await noteTerminalFallbackOnItem(
+      runtime,
+      { itemUid, chatLineage: true },
+      { ...picked, mode: { ...picked.mode, preferred: 'terminal' } }
+    )
     expect(comments()).toEqual([])
     expect(changed).toEqual([])
 
