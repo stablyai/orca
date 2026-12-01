@@ -351,11 +351,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   private capabilityOwner(sessionId: string, agent?: string): StructuredAgentRegistration | null {
     const route = this.routes.get(sessionId)
-    return route?.state === 'live'
-      ? route.registration
-      : agent
-        ? this.agents.registration(agent)
-        : null
+    if (route?.state === 'live') return route.registration
+    return agent ? this.agents.registration(agent) : null
   }
 
   private liveOwnerOrNull(sessionId: string): Adapter | null {
@@ -367,9 +364,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     identity: Pick<AgentSessionJournalIdentity, 'agent'>
   ): StructuredAgentRegistration {
     const registration = this.agents.registration(identity.agent)
-    if (!registration) {
-      throw new Error(`structured sessions do not support ${identity.agent}`)
-    }
+    if (!registration) throw new Error(`structured sessions do not support ${identity.agent}`)
     return registration
   }
 

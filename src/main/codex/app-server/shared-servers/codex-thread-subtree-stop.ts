@@ -94,7 +94,7 @@ export async function discoverCodexLoadedSubtree(input: {
     const after = await listCodexLoadedThreads(input.reads).catch(() => null)
     ok = after !== null && failed.every((threadId) => !after.has(threadId))
   }
-  for (let changed = true; changed; ) {
+  for (let changed = true; changed;) {
     changed = false
     for (const [threadId, parentThreadId] of parentByThread) {
       if (subtree.has(parentThreadId) && !subtree.has(threadId)) {
