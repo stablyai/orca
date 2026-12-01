@@ -1,3 +1,4 @@
+import { withLaunchModelArgs } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AppState } from '@/store/types'
@@ -219,8 +220,9 @@ export async function restartPaneAgent(
       if (state.paneForegroundAgentByPaneKey[request.paneKey]?.suspendedAgent) {
         return refuse('suspended')
       }
+      // The pane's own Resume relaunches with the model it was started with, not only its session.
       startup = buildPaneAgentResumeStartup(
-        { agent, providerSession, launchConfig: source.launchConfig },
+        { agent, providerSession, launchConfig: withLaunchModelArgs(source.launchConfig) },
         target
       )
     }
