@@ -1168,7 +1168,8 @@ body[data-modal-overlay-open]
 }
 
 /* Why: a drag shouldn't flash the thumb; the lane keeps its width so nothing reflows. */
-.worktree-sidebar-scrollbar[data-sidebar-drag-active]::-webkit-scrollbar-thumb {
+.worktree-sidebar-scrollbar[data-sidebar-drag-active]::-webkit-scrollbar-thumb,
+[data-sidebar-drag-active] .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb {
   background-color: transparent !important;
 }
 
