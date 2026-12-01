@@ -16,6 +16,7 @@ const PROVIDER_BY_KEY: Record<ProviderKey, ProviderRateLimits['provider']> = {
   kimi: 'kimi',
   minimax: 'minimax',
   grok: 'grok',
+  antigravity: 'antigravity',
   cursor: 'cursor',
   zcode: 'zcode',
   muse: 'muse'
@@ -28,6 +29,7 @@ export const USAGE_PROVIDER_KEYS: readonly ProviderKey[] = [
   'kimi',
   'minimax',
   'grok',
+  'antigravity',
   'cursor',
   'zcode',
   'muse'
