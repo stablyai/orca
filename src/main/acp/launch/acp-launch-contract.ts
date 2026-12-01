@@ -18,11 +18,28 @@ import type { AcpLaunchGate } from './acp-launch-gate'
 import type { PublishSharedToolProcessSessionEnv } from '../../runtime/agent-session/environment/shared-tool-process-session-env'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AcpModelDiscovery } from '../discovery/acp-model-discovery-policy'
+import type { AcpSessionStarted } from '../protocol/acp-session-setup'
+import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type {
   Implementation,
   InitializeResponse,
   McpServer
 } from '../generated/acp-protocol.generated'
+
+export type AcpConversationBackend = {
+  record(
+    launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'>,
+    response: AcpSessionStarted['response'],
+    resumedCursor?: string,
+    reattach?: { kept: boolean; effectiveModel?: string }
+  ): string | undefined
+  withModel?(cursor: string | undefined, model: string | undefined): string | undefined
+  movedBeforeResume?(
+    cursor: string | undefined,
+    launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'>
+  ): boolean
+  movedAfterResume?(cursor: string | undefined, response: AcpSessionStarted['response']): boolean
+}
 
 /** Where preparation left a login several saved accounts share (`AcpLaunchAccount`): `key` is the
  *  account the launch runs on, `target` the selection it prepared for, `failure` why they differ. */
@@ -152,6 +169,7 @@ export type AcpLaunchSpec = {
   privateTempDirectory?: true
   /** Prefer session/resume even when loading is supported. */
   resumePreference?: 'resume'
+  conversationBackend?: AcpConversationBackend
   /** Extra ACP session metadata required by this provider's protocol implementation. */
   sessionMeta?: Readonly<Record<string, unknown>>
   /** Conversation-only configuration, resolved again when a process reopens its session. */

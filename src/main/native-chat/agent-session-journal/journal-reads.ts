@@ -71,6 +71,14 @@ export type JournalContinuationContext = {
   items: readonly AgentJournalRenderItem[]
   submissions: readonly AgentJournalSubmission[]
   continued: readonly JournalContinuedPayload[]
+  truncated: boolean
+}
+
+export type JournalContinuationBoundary = {
+  beforeFence: number
+  excludeSubmission: string
+  /** Keep the newest items within this UTF-8 byte budget so large chats stay under the reader reply limit. */
+  maxReplyBytes?: number
 }
 
 export type JournalContinuationSpill = Omit<JournalContinuedPayload, 'index' | 'bytes'> & {
@@ -125,7 +133,10 @@ export type AgentSessionJournalReads = {
   newestTurn(): Promise<AgentJournalTurnLifecycle | null>
   namedTurn(turnId: string): Promise<JournalNamedTurn>
   messageOptions(clientMessageId: string): Promise<JournalMessageOptions>
-  continuationContext(): Promise<JournalContinuationContext>
+  continuationContext(
+    boundary?: JournalContinuationBoundary,
+    signal?: AbortSignal
+  ): Promise<JournalContinuationContext>
   /** Bytes written, or null once the item is gone or revised (nothing written). */
   continuationSpill(spill: JournalContinuationSpill): Promise<number | null>
   /** The newest turn and its rows a restart settled, for the offer a crash leaves. */
