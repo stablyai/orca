@@ -178,8 +178,15 @@ export class WorktreeRemovalCommitQueue {
       return
     }
     if (state.batch) {
-      for (const waiter of state.batch.durableWaiters) {
-        waiter.resolve()
+      if (epoch !== this.sessionEpoch) {
+        const error = new Error(MISSING_DIRECTORY_ERROR)
+        for (const waiter of state.batch.durableWaiters) {
+          waiter.reject(error)
+        }
+      } else {
+        for (const waiter of state.batch.durableWaiters) {
+          waiter.resolve()
+        }
       }
       for (const resolve of state.batch.bestEffortWaiters) {
         resolve()

@@ -239,4 +239,34 @@ describe('worktree removal records group-commit persistence', () => {
     const loaded = await readWorktreeRemovalRecords(dir)
     expect(loaded.map((r) => r.worktreeId).sort()).toEqual(['repo::wt-1', 'repo::wt-3'])
   })
+
+  it('rejects an in-flight admission fail-closed when the directory session resets mid-write', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-removal-gc-reset-'))
+    createdDirs.push(dir)
+    setWorktreeRemovalRecordsDirectory(dir)
+
+    const realWrite = sidecarSnapshot.writeSidecarSnapshot
+    const writeStarted = createDeferred()
+    const writeGate = createDeferred()
+
+    vi.spyOn(sidecarSnapshot, 'writeSidecarSnapshot').mockImplementationOnce(
+      async (file, payload) => {
+        writeStarted.resolve()
+        await writeGate.promise
+        return realWrite(file, payload)
+      }
+    )
+
+    const record = makeRecord(1)
+    pendingWorktreeRemovals.set(record.worktreeId, record)
+    const admissionPromise = recordWorktreeRemoval(record)
+    await writeStarted.promise
+
+    // Resetting the directory session invalidates the active epoch before commitAdmissions runs.
+    setWorktreeRemovalRecordsDirectory(dir)
+    writeGate.resolve()
+
+    await expect(admissionPromise).rejects.toThrow('Could not start deletion')
+    expect(recordedWorktreeRemovals.has(record)).toBe(false)
+  })
 })
