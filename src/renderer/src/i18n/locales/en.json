@@ -9174,6 +9174,7 @@
             "checking": "Checking…",
             "unavailable": "Status unavailable",
             "retry": "Retry",
+            "hostOnly": "Change the Command Code API key in the desktop app on the computer running Orca.",
             "credits": "Credits remaining: {{credits}}",
             "plan": "Plan: {{plan}}",
             "clearFailed": "Could not clear the Command Code key",

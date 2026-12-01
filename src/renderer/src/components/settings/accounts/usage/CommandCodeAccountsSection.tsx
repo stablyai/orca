@@ -10,6 +10,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { callCommandCodeCredentials } from '@/runtime/provider-accounts/usage/runtime-usage-credentials-client'
 import { matchesSettingsSearch } from '../../search/settings-search'
 import { getAccountsCommandCodeSearchEntries } from '../accounts-search'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { usageCredentialAccessNotice, type UsageCredentialHost } from './usage-credential-host'
@@ -116,7 +117,14 @@ export function CommandCodeAccountsSection({
   const sessionPercent = usage?.session ? Math.round(usage.session.usedPercent) : null
   const weeklyPercent = usage?.weekly ? Math.round(usage.weekly.usedPercent) : null
   const balance = usage?.extraUsage?.unit === 'credits' ? usage.extraUsage.balance : null
-  const accessNotice = usageCredentialAccessNotice(host, access, t)
+  // The web client has no local key store, so only a remote host's key can be edited there.
+  const webLocal = isWebClientLocation() && host.owner.kind === 'local'
+  const accessNotice = webLocal
+    ? t(
+        'auto.components.settings.AccountsPane.commandCode.hostOnly',
+        'Change the Command Code API key in the desktop app on the computer running Orca.'
+      )
+    : usageCredentialAccessNotice(host, access, t)
 
   return (
     <SettingsGroup
@@ -157,7 +165,7 @@ export function CommandCodeAccountsSection({
           configured={configured}
           draft={draft}
           onDraftChange={setDraft}
-          disabled={busy || access !== 'ready'}
+          disabled={busy || access !== 'ready' || webLocal}
           onSave={() => void saveApiKey()}
           onClear={() => void clearApiKey()}
           notice={accessNotice}
