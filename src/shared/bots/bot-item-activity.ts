@@ -4,6 +4,7 @@
 // The owner's reply quotes the question line it answers (bot-item-question-answers.ts); the move the
 // first one caused (`cause: 'answer'`) is not shown while the question is loaded. Answers recorded by
 // older hosts are replies like any other.
+import { itemWaitEnded } from '../automations/item-wait-events'
 import { botItemCommentFiles } from './bot-item-comment-files'
 import { botItemNamedAnswers, botItemWordsBesideAnswers } from './bot-item-answer-lines'
 import {
@@ -184,6 +185,10 @@ function eventEntries(
   }
   for (const event of events) {
     if (event.kind === 'linked' && linksOnlyWorkers(event)) {
+      continue
+    }
+    // A newer host's shape this build can't read is left out, never drawn blank.
+    if (event.kind === 'wait_ended' && !itemWaitEnded(event.data)) {
       continue
     }
     if (!isSnoozeMark(event) && asksWith(prev(event), event)) {
