@@ -197,7 +197,8 @@ export class AcpSessionRuntime {
 
   requestExtension(method: string, params: unknown, timeoutMs = 30_000): Promise<unknown> {
     this.sessionId()
-    if (!method.startsWith('_')) {
+    // CodeBuddy uses an unprefixed private method for native steering.
+    if (!method.startsWith('_') && method !== 'session/steer') {
       throw new Error('ACP extension methods require an underscore')
     }
     return this.peer.request(method, params, { timeoutMs })

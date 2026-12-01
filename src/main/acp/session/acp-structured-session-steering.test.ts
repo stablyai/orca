@@ -24,6 +24,7 @@ const MAIL: AgentMessageSource = {
   orchestration: { message: 'mail-notice', mailbox: 'term_sender', dispatchId: null, messages: [] }
 }
 const EXTENSION = '_session/steering'
+const CODEBUDDY_STEER = 'session/steer'
 const PROMPT = 'session/prompt'
 const CANCEL = 'session/cancel'
 const SESSION = 'native-session'
@@ -39,14 +40,14 @@ afterEach(async () => {
 
 async function openChat(
   meta: unknown,
-  provider: 'omp' | 'cursor' = 'omp',
+  provider: 'omp' | 'cursor' | 'codebuddy' = 'omp',
   options: {
     dialect?: AcpDialect
     stopGraceMs?: number
     onClose?: (child: FakeAcpChild) => Promise<boolean>
   } = {}
 ) {
-  const base = provider === 'omp' ? acpLaunchSpecFor('omp')! : CURSOR_LAUNCH_SPEC
+  const base = provider === 'cursor' ? CURSOR_LAUNCH_SPEC : acpLaunchSpecFor(provider)!
   const spec = {
     ...base,
     ...(options.dialect ? { dialect: options.dialect } : {}),
@@ -62,8 +63,24 @@ async function openChat(
         ...(meta === undefined ? {} : { _meta: meta })
       })
     )
-    next.on('session/new', (request) => next.reply(request, { sessionId: SESSION }))
-    next.on('session/resume', (request) => next.reply(request, { sessionId: SESSION }))
+    const configOptions =
+      provider === 'codebuddy'
+        ? [
+            {
+              id: 'mode',
+              category: 'mode',
+              name: 'Permission mode',
+              type: 'select',
+              currentValue: 'default',
+              options: [{ value: 'default', name: 'Default' }]
+            }
+          ]
+        : []
+    next.on('session/new', (request) => next.reply(request, { sessionId: SESSION, configOptions }))
+    next.on('session/resume', (request) =>
+      next.reply(request, { sessionId: SESSION, configOptions })
+    )
+    next.on('session/set_config_option', (request) => next.reply(request, { configOptions }))
     agentsList.push(next)
     return next
   }
@@ -116,7 +133,11 @@ async function openChat(
       agent: provider,
       providerHandle: undefined,
       accountHome: {
-        variable: provider === 'omp' ? 'PI_CODING_AGENT_DIR' : 'CURSOR_CONFIG_DIR',
+        variable: {
+          omp: 'PI_CODING_AGENT_DIR',
+          cursor: 'CURSOR_CONFIG_DIR',
+          codebuddy: 'CODEBUDDY_CONFIG_DIR'
+        }[provider],
         path: join(tmpdir(), 'agent-account')
       }
     },
@@ -178,6 +199,67 @@ async function openChat(
       .filter((method) => method === PROMPT || method === CANCEL || method === EXTENSION)
   return { rig, agent, agentsList, adapter, request, finish, mail, submissions, methods, send }
 }
+
+it.each(['accepted', 'idle', 'unavailable', 'unclear'] as const)(
+  'keeps the current CodeBuddy turn running when a follow-up steer is %s',
+  async (answer) => {
+    const chat = await openChat(undefined, 'codebuddy')
+    const text = 'Also check the print layout.'
+    const followUp = chat.rig.send(text)
+    const result = await followUp.result
+    if (!result.ok || !('queued' in result.value)) {
+      throw new Error(`Expected a follow-up card: ${JSON.stringify(result)}`)
+    }
+    const { messageId } = result.value.queued
+    const readFollowUp = () => chat.submissions(messageId)
+    const inputMethods = () =>
+      chat.agent.frames
+        .map((frame) => frame.method)
+        .filter((method) => method === PROMPT || method === CANCEL || method === CODEBUDDY_STEER)
+    await eventually(() => expect(inputMethods()).toHaveLength(2))
+    expect(inputMethods()).toEqual([PROMPT, CODEBUDDY_STEER])
+    const steer = await chat.request(CODEBUDDY_STEER)
+    expect(steer.params).toMatchObject({
+      sessionId: SESSION,
+      contentBlocks: [{ type: 'text', text }]
+    })
+
+    if (answer === 'accepted') {
+      chat.agent.reply(steer, { steered: true, ownerRequestId: 'original-request' })
+      await eventually(async () => {
+        expect(await readFollowUp()).toMatchObject([
+          { dispatchState: 'accepted', answeredInTurn: { via: 'steer' } }
+        ])
+      })
+      await chat.finish()
+      expect(inputMethods()).toEqual([PROMPT, CODEBUDDY_STEER])
+    } else if (answer === 'unclear') {
+      chat.agent.reply(steer, {})
+      await eventually(async () => {
+        expect(await readFollowUp()).toMatchObject([{ dispatchState: 'unknown' }])
+      })
+      await chat.finish()
+      expect(inputMethods()).toEqual([PROMPT, CODEBUDDY_STEER])
+    } else {
+      if (answer === 'idle') {
+        chat.agent.reply(steer, { steered: false, reason: 'idle' })
+      } else {
+        chat.agent.fail(steer, -32601, 'Method not found')
+      }
+      await chat.finish()
+      const nextPrompt = await chat.request(PROMPT, 1)
+      expect(nextPrompt.params).toMatchObject({
+        sessionId: SESSION,
+        prompt: [{ type: 'text', text }]
+      })
+      expect(inputMethods()).toEqual([PROMPT, CODEBUDDY_STEER, PROMPT])
+      chat.agent.reply(nextPrompt, { stopReason: 'end_turn' })
+      await eventually(async () => {
+        expect(await readFollowUp()).toMatchObject([{ dispatchState: 'accepted' }])
+      })
+    }
+  }
+)
 
 describe('ACP orchestration mail steering', () => {
   it('settles an injected card once and places its original message in the running turn', async () => {

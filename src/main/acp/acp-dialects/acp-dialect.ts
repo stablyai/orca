@@ -21,6 +21,7 @@ import type {
   AvailableCommand,
   ClientCapabilities,
   CompactionUpdate,
+  ContentBlock,
   InitializeResponse,
   ModelInfo,
   SessionNotification,
@@ -162,10 +163,23 @@ export type AcpListedChatModel = {
   thinking: 'true' | 'false'
 }
 
+export type AcpSteeringProtocol = {
+  supported?(initialized: InitializeResponse): boolean
+  userFollowUps?: true
+  request(
+    sessionId: string,
+    prompt: ContentBlock[],
+    clientMessageId: string
+  ): { method: string; params: unknown }
+  response(reply: unknown): 'injected' | 'declined' | 'unknown'
+  /** Whether a provider error proves the input was not injected. */
+  refused?(error: AcpAgentError): boolean
+}
+
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
 export type AcpDialect = {
   /** The session steering extension can join a prompt without cancelling it. */
-  sessionSteering?: (initialized: InitializeResponse) => boolean
+  sessionSteering?: AcpSteeringProtocol
   /** Effort replaces part of the native composite model selection. */
   effortChangesModel?: true
   subagentStop?: {

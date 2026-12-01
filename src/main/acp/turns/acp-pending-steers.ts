@@ -1,5 +1,3 @@
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import {
   agentSessionFailureFact,
   type SubmissionRejectionFact
@@ -14,9 +12,6 @@ import type {
 } from './acp-turn-dispatch-contract'
 
 type Steer = { send: AcpTurnSend; mode: AcpSteerMode | 'wait' }
-const steeringReply = lazyZodSchema(() =>
-  z.looseObject({ outcome: z.enum(['injected', 'promptRequired', 'failed']) })
-)
 
 /** The provider keeps custody from admission through injection or the next prompt. */
 export class AcpPendingSteers {
@@ -29,7 +24,7 @@ export class AcpPendingSteers {
   constructor(
     private readonly deps: Pick<
       AcpStructuredTurnsDeps,
-      'connection' | 'steeringSessionId' | 'settle' | 'agentName'
+      'connection' | 'steering' | 'settle' | 'agentName'
     >,
     private readonly turns: {
       /** A prompt runs, or a model command owns the prompt slot. */
@@ -47,7 +42,9 @@ export class AcpPendingSteers {
 
   submit(send: AcpTurnSend, steer: AcpSteerMode): void {
     // Without the extension a mid-turn send keeps the cancel steer the host chose it for.
-    const mode = this.deps.steeringSessionId === undefined ? 'cancel' : steer
+    const steering = this.deps.steering
+    const inject = steering && (steering.protocol.userFollowUps || steer === 'mail')
+    const mode = inject ? 'mail' : 'cancel'
     this.queue.push({ send, mode })
     if (mode === 'cancel' && this.turns.busy()) {
       this.turns.cancel()
@@ -68,11 +65,11 @@ export class AcpPendingSteers {
       this.turns.cancel()
     } else if (next.mode !== 'wait') {
       const turn = this.turns.joinableTurn()
-      const sessionId = this.deps.steeringSessionId
-      if (turn && sessionId !== undefined) {
+      const steering = this.deps.steering
+      if (turn && steering) {
         this.queue.shift()
         this.inFlight = next.send
-        void this.inject(next.send, sessionId, turn)
+        void this.inject(next.send, steering, turn)
       }
     }
   }
@@ -132,20 +129,21 @@ export class AcpPendingSteers {
 
   private async inject(
     send: AcpTurnSend,
-    sessionId: string,
+    { sessionId, protocol }: NonNullable<AcpStructuredTurnsDeps['steering']>,
     turn: AgentJournalItemIdentity
   ): Promise<void> {
     const stop = this.stopped
     const { clientMessageId, prompt } = send
-    let outcome: 'injected' | 'promptRequired' | 'failed' | 'unknown' = 'unknown'
+    let outcome: ReturnType<typeof protocol.response>
     try {
-      const reply = steeringReply.safeParse(
-        await this.deps.connection.requestExtension('_session/steering', { sessionId, prompt })
-      )
-      outcome = reply.success ? reply.data.outcome : 'failed'
+      const { method, params } = protocol.request(sessionId, prompt, clientMessageId)
+      outcome = protocol.response(await this.deps.connection.requestExtension(method, params))
     } catch (error) {
       // Only the agent's own refusal proves the send was not injected; a lost reply may have been.
-      outcome = error instanceof AcpAgentError ? 'failed' : 'unknown'
+      outcome =
+        error instanceof AcpAgentError && (protocol.refused?.(error) ?? true)
+          ? 'declined'
+          : 'unknown'
     }
     if (this.inFlight !== send) {
       return

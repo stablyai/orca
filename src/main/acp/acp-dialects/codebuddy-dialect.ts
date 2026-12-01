@@ -21,6 +21,7 @@ const skillMetaSchema = lazyZodSchema(() =>
   z.looseObject({ _meta: z.looseObject({ type: z.literal('skill') }) })
 )
 
+const steerReplySchema = lazyZodSchema(() => z.looseObject({ steered: z.boolean() }))
 const SHELL_TAIL = /\nExit Code: -?\d+\nSignal: [^\n]*$/u
 const STDOUT = 'Stdout: '
 const STDERR = '\nStderr: '
@@ -74,6 +75,18 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
 }
 
 export const CODEBUDDY_ACP_DIALECT: AcpDialect = {
+  sessionSteering: {
+    userFollowUps: true,
+    request: (sessionId, contentBlocks, clientUserMessageId) => ({
+      method: 'session/steer',
+      params: { sessionId, contentBlocks, clientUserMessageId }
+    }),
+    response: (reply) => {
+      const steered = steerReplySchema.safeParse(reply).data?.steered
+      return steered === undefined ? 'unknown' : steered ? 'injected' : 'declined'
+    },
+    refused: (error) => error.code === -32601 || error.code === -32602
+  },
   normalizeToolUpdate,
   // Titles carry the call's input (`` `ls` ``); the tool itself is in `_meta`.
   toolName: (update) => toolMetaSchema.safeParse(update).data?._meta['codebuddy.ai/toolName'],

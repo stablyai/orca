@@ -29,6 +29,7 @@ const toolResultSchema = lazyZodSchema(() =>
   })
 )
 const asyncInputSchema = lazyZodSchema(() => z.looseObject({ async: z.literal(true) }))
+const steeringAccepted = lazyZodSchema(() => z.looseObject({ outcome: z.literal('injected') }))
 const steeringSupportSchema = lazyZodSchema(() =>
   z.looseObject({ steering: z.looseObject({ supported: z.literal(true) }) })
 )
@@ -154,7 +155,14 @@ export function reportsNoApiKey(error: AcpAgentError): boolean {
 }
 
 export const OMP_ACP_DIALECT: AcpDialect = {
-  sessionSteering: ({ _meta }) => steeringSupportSchema.safeParse(_meta).success,
+  sessionSteering: {
+    supported: ({ _meta }) => steeringSupportSchema.safeParse(_meta).success,
+    request: (sessionId, prompt) => ({
+      method: '_session/steering',
+      params: { sessionId, prompt }
+    }),
+    response: (reply) => (steeringAccepted.safeParse(reply).success ? 'injected' : 'declined')
+  },
   // OMP resolves any thinking level against the selected model (model-controls.ts setThinkingLevel).
   clampsUnlistedEffort: true,
   // OMP offers its `ask` tool and extension dialogs only to clients that answer forms.
