@@ -23,6 +23,7 @@ import {
   clearClaudePermissionNoticeDedupe,
   journalClaudeSessionPermissionNotice
 } from './claude-full-access-refusal-notice'
+import { claudePermissionPickHolds } from './claude-permission-picks'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -180,6 +181,7 @@ async function writeClaudePermissionMode(
   refusedBefore?: ReadonlySet<PermissionMode>
 ): Promise<PermissionMode | undefined> {
   const admits = claudePermissionWriteAdmitted(session, request, options?.signal)
+  const holdsPick = claudePermissionPickHolds(session)
   if (!admits()) {
     return
   }
@@ -192,7 +194,7 @@ async function writeClaudePermissionMode(
       }
     })
   )
-  if (!admits()) {
+  if (!admits() || !holdsPick()) {
     return
   }
   const now = Date.now()
@@ -220,6 +222,7 @@ async function writeClaudePermissionMode(
         session.fullAccessModeUnconfirmed = false
         if (session.launchIntent?.permissionMode === 'auto') {
           session.autoAccepted = true
+          session.autoRefusedForNow = undefined
           session.autoUnansweredAskRequest = undefined
           clearClaudePermissionNoticeDedupe(session)
         }

@@ -2,6 +2,11 @@ import { setImmediate } from 'node:timers/promises'
 import { expect, it } from 'vitest'
 import { ClaudeControlRequestTimeoutError } from '../../sdk-transport/claude-agent-sdk-control-requests'
 import { applyClaudeMessageOptions } from '../launch/claude-structured-message-options'
+import { applyLive } from '../../relay/claude-kept-permission'
+import {
+  claimClaudePermissionModeRequest,
+  setClaudeAllowedPermissionMode
+} from './claude-permission-mode-ladder'
 import {
   ClaudePermissionNoticeDedupe,
   MAX_ANNOUNCED_PERMISSION_NOTICES,
@@ -257,4 +262,128 @@ it('posts no warning when delivery retires before acknowledgement', async () => 
   acknowledged.resolve()
   await build
   expect(rows).toEqual([])
+})
+
+it('warns anew in the same live child after confirmed recovery clears both adapter and per-session notice state', async () => {
+  let allowBypass = false
+  const dedupe = new ClaudePermissionNoticeDedupe()
+  const { session, rows, admitTurn } = permissionTestSession(
+    'bypassPermissions',
+    async (mode) => {
+      if (mode === 'bypassPermissions' && !allowBypass) {
+        throw Object.assign(new Error('bypassPermissions because it is disabled by settings'), {
+          cause: { errorCode: 'bypass_disabled' }
+        })
+      }
+      if (mode === 'auto') {
+        throw new ClaudeControlRequestTimeoutError('set_permission_mode')
+      }
+    },
+    { dedupe }
+  )
+  await openPermissionTestSession(session, 'bypassPermissions', async () => ({
+    effective: { permissions: { disableBypassPermissionsMode: 'disable' } }
+  }))
+  await session.startupSettings
+  finishPermissionCatchUp(session)
+
+  await applyClaudeMessageOptions(session, {}, undefined)
+  expect(rows).toEqual([])
+  admitTurn()
+  expect(rows).toEqual([UNCONFIRMED])
+  expect(dedupe.get('provider-session')).toBe('running:unconfirmed')
+  expect(session.fullAccessRefusalNoticeId).toBe('running:unconfirmed')
+
+  // Confirmed recovery in the same live child clears both adapter dedupe and per-session notice ID.
+  allowBypass = true
+  session.bypassDisabled = false
+  expect(await setClaudeAllowedPermissionMode(session, 'bypassPermissions')).toBe(
+    'bypassPermissions'
+  )
+  expect(dedupe.get('provider-session')).toBeUndefined()
+  expect(session.fullAccessRefusalNoticeId).toBeUndefined()
+  // No recovery row emitted.
+  expect(rows).toEqual([UNCONFIRMED])
+
+  // A subsequent identical unconfirmed refusal in the same live child is not suppressed.
+  allowBypass = false
+  session.bypassDisabled = true
+  session.bypassAccepted = false
+  session.appliedInputOptions.delete('buildPermissionMode')
+  session.autoUnsettled = undefined
+  await applyClaudeMessageOptions(session, {}, undefined)
+  expect(rows).toEqual([UNCONFIRMED, UNCONFIRMED])
+})
+
+it('clears dedupe on admitted kept-bypass success so reattach can warn again, but not on failed or stale bypass', async () => {
+  const dedupe = new ClaudePermissionNoticeDedupe()
+  const startedOutsideWarning =
+    "Claude didn't start this chat in Full access, so Claude uses Approve for me instead."
+  let bypassBehavior: 'timeout' | 'deferred' | 'accept' = 'timeout'
+  const deferredBypass = Promise.withResolvers<void>()
+  const deferredStarted = Promise.withResolvers<void>()
+  const first = permissionTestSession(
+    'bypassPermissions',
+    async (mode) => {
+      if (mode === 'bypassPermissions') {
+        if (bypassBehavior === 'timeout') {
+          throw new ClaudeControlRequestTimeoutError('set_permission_mode')
+        }
+        if (bypassBehavior === 'deferred') {
+          deferredStarted.resolve()
+          await deferredBypass.promise
+        }
+      }
+    },
+    { dedupe }
+  )
+  Object.assign(first.session.connection, { kept: {} })
+  await openPermissionTestSession(first.session, 'default')
+  await first.session.startupSettings
+  first.frame('init', 'default')
+  finishPermissionCatchUp(first.session)
+  await setImmediate()
+  expect(first.rows).toEqual([])
+  first.admitTurn()
+  expect(first.rows).toEqual([startedOutsideWarning])
+  expect(dedupe.get('provider-session')).toBe('started-outside:auto')
+  expect(first.session.fullAccessRefusalNoticeId).toBe('started-outside:auto')
+
+  const livePick = applyLive(new Map([['chat', first.session]]), () => undefined)
+  // Failed/uncertain bypass does not clear dedupe evidence.
+  await expect(
+    livePick({ sessionId: 'chat', fence: first.session.fence, mode: 'full-access' })
+  ).rejects.toBeInstanceOf(ClaudeControlRequestTimeoutError)
+  expect(dedupe.get('provider-session')).toBe('started-outside:auto')
+  expect(first.session.fullAccessRefusalNoticeId).toBe('started-outside:auto')
+
+  // Superseded/stale bypass callback does not clear dedupe or mark bypass accepted.
+  bypassBehavior = 'deferred'
+  const stalePick = livePick({ sessionId: 'chat', fence: first.session.fence, mode: 'full-access' })
+  await deferredStarted.promise
+  claimClaudePermissionModeRequest(first.session)
+  deferredBypass.resolve()
+  await stalePick
+  expect(first.session.bypassAccepted).not.toBe(true)
+  expect(dedupe.get('provider-session')).toBe('started-outside:auto')
+  expect(first.session.fullAccessRefusalNoticeId).toBe('started-outside:auto')
+
+  // Admitted kept-bypass success clears both adapter dedupe and per-session notice ID with no recovery row.
+  bypassBehavior = 'accept'
+  await livePick({ sessionId: 'chat', fence: first.session.fence, mode: 'full-access' })
+  expect(first.session.bypassAccepted).toBe(true)
+  expect(dedupe.get('provider-session')).toBeUndefined()
+  expect(first.session.fullAccessRefusalNoticeId).toBeUndefined()
+  expect(first.rows).toEqual([startedOutsideWarning])
+
+  // Reattaching the same native session in the same adapter process can warn again on a real turn.
+  const reattached = permissionTestSession('bypassPermissions', undefined, { dedupe })
+  await openPermissionTestSession(reattached.session, 'default')
+  await reattached.session.startupSettings
+  reattached.frame('init', 'default')
+  finishPermissionCatchUp(reattached.session)
+  await setImmediate()
+  expect(reattached.rows).toEqual([])
+  reattached.admitTurn()
+  expect(reattached.rows).toEqual([startedOutsideWarning])
 })

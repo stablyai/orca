@@ -73,8 +73,12 @@ export function claudePermissionNoticeDedupeKey(
 }
 
 export function clearClaudePermissionNoticeDedupe(
-  session: Pick<ClaudeSession, 'providerSessionId' | 'permissionNoticeDedupe'>
+  session: Pick<
+    ClaudeSession,
+    'providerSessionId' | 'permissionNoticeDedupe' | 'fullAccessRefusalNoticeId'
+  >
 ): void {
+  session.fullAccessRefusalNoticeId = undefined
   const key = claudePermissionNoticeDedupeKey(session)
   if (key) {
     session.permissionNoticeDedupe?.clearSession(key)

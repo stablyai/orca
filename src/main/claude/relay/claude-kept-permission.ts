@@ -13,6 +13,10 @@ import {
   claudeBypassRefusalOf,
   setClaudeAllowedPermissionMode
 } from '../structured/permissions/claude-permission-mode-ladder'
+import {
+  clearClaudePermissionNoticeDedupe,
+  journalClaudeSessionPermissionNotice
+} from '../structured/permissions/claude-full-access-refusal-notice'
 import { keptClaudeAgentRelay } from './claude-kept-agent-connection'
 import { claudePermissionWriteAdmitted } from '../structured/permissions/claude-permission-dispatch-authority'
 import {
@@ -69,6 +73,8 @@ async function askKeptBypass(
     session.bypassAccepted = true
     session.bypassDisabled = false
     session.bypassRefusal = undefined
+    session.fullAccessModeUnconfirmed = false
+    clearClaudePermissionNoticeDedupe(session)
     return true
   } catch (error) {
     if (!admits()) {
@@ -110,8 +116,11 @@ async function applyPick(
     }
     const applied = await setClaudeAllowedPermissionMode(session, mode, { timeoutMs, signal })
     // Undefined: a newer request or the child's end took the write over; it records nothing.
-    if (applied !== undefined) {
+    if (applied !== undefined && holds()) {
       recordClaudeBuildMode(session, holds, applied)
+      if (mode === 'auto') {
+        journalClaudeSessionPermissionNotice(session)
+      }
     }
     return applied !== undefined
   } catch (error) {
