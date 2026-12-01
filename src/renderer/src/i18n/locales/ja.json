@@ -48,6 +48,7 @@
     },
     "settings": {
       "add": "追加",
+      "commandLabel": "コマンド",
       "customHint": "ワークスペースのホスト上で実行するコマンド。{prompt} はプロンプト引数の位置です。ない場合、プロンプトは stdin に渡されます。",
       "customLabel": "カスタムレビュアー",
       "description": "ワークスペースの変更に対する AI レビューのプロンプトとカスタムコマンドのレビュアー。",
@@ -82,7 +83,8 @@
       "reviewersWithOthers": "{{reviewer}}、ほかに {{others}}"
     },
     "toast": {
-      "finished": "AI レビューが完了しました。指摘: {{total}}"
+      "finished": "AI レビューが完了しました。指摘: {{total}}",
+      "reviewerFailed": "{{reviewer}}：{{error}}"
     }
   },
   "app": {

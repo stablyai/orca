@@ -34,7 +34,14 @@ function announceFinished(run: AiReviewRunStatus): void {
   })
   if (failed.length > 0) {
     toast.warning(title, {
-      description: failed.map((reviewer) => `${reviewer.label}: ${reviewer.error ?? ''}`).join('\n')
+      description: failed
+        .map((reviewer) =>
+          translate('aiReview.toast.reviewerFailed', '{{reviewer}}: {{error}}', {
+            reviewer: reviewer.label,
+            error: reviewer.error ?? ''
+          })
+        )
+        .join('\n')
     })
   } else {
     toast.success(title)
@@ -75,11 +82,18 @@ export function useAiReview(worktreeId: string | null): AiReviewState {
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const seenRunning = useRef(new Set<string>())
+  // Replies for a workspace this hook no longer shows are dropped.
+  const owner = `${key ?? ''}|${worktreeId ?? ''}`
+  const currentOwner = useRef(owner)
+  useEffect(() => {
+    currentOwner.current = owner
+  }, [owner])
 
   useEffect(() => {
     setRun(null)
     setReviewers(null)
     setError(null)
+    setStarting(false)
     if (!target || !worktreeId) {
       return
     }
@@ -130,38 +144,58 @@ export function useAiReview(worktreeId: string | null): AiReviewState {
     if (!target || !worktreeId) {
       return
     }
-    listAiReviewers(target, worktreeId).then(setReviewers, (failure: unknown) =>
-      setError(aiReviewErrorMessage(failure))
+    const requestedBy = owner
+    const current = (): boolean => currentOwner.current === requestedBy
+    listAiReviewers(target, worktreeId).then(
+      (next) => {
+        if (current()) {
+          setReviewers(next)
+        }
+      },
+      (failure: unknown) => {
+        if (current()) {
+          setError(aiReviewErrorMessage(failure))
+        }
+      }
     )
-  }, [target, worktreeId])
+  }, [owner, target, worktreeId])
 
   const start = useCallback(
     async (reviewerIds: string[], range: AiReviewRange) => {
       if (!target || !worktreeId) {
         return
       }
+      const requestedBy = owner
+      const current = (): boolean => currentOwner.current === requestedBy
       setStarting(true)
       setError(null)
       try {
-        const settings = useAppStore.getState().settings
         const started = await startAiReviewRun(target, {
           worktreeId,
           range,
           reviewers: reviewerIds,
-          promptTemplate: settings?.aiReview?.promptTemplate
+          promptTemplate: useAppStore.getState().settings?.aiReview?.promptTemplate
         })
         seenRunning.current.add(started.runId)
-        setRun(started)
+        if (current()) {
+          setRun(started)
+        }
+        // Read settings again after the await so edits made meanwhile are kept.
+        const latest = useAppStore.getState().settings?.aiReview
         void useAppStore.getState().updateSettings({
-          aiReview: { ...settings?.aiReview, defaultReviewers: reviewerIds }
+          aiReview: { ...latest, defaultReviewers: reviewerIds }
         })
       } catch (failure) {
-        setError(aiReviewErrorMessage(failure))
+        if (current()) {
+          setError(aiReviewErrorMessage(failure))
+        }
       } finally {
-        setStarting(false)
+        if (current()) {
+          setStarting(false)
+        }
       }
     },
-    [target, worktreeId]
+    [owner, target, worktreeId]
   )
 
   const cancel = useCallback(() => {

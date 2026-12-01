@@ -53,7 +53,10 @@ export function MobileAiReviewSheet({
     }
   }, [picked, reviewers])
   const running = run?.state === 'running'
-  const selection = picked ?? []
+  // A reviewer that became unavailable (e.g. uninstalled) leaves the selection.
+  const selection = (picked ?? []).filter((id) =>
+    reviewers?.some((reviewer) => reviewer.id === id && reviewer.available)
+  )
   const range: AiReviewRange =
     rangeKind === 'branch' && branchBaseRef
       ? { kind: 'branch', baseRef: branchBaseRef }

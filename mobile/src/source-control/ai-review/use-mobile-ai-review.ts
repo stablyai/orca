@@ -73,11 +73,20 @@ export function useMobileAiReview(
     setFindings([])
     setReviewers(null)
     setError(null)
+    setStarting(false)
   }
+  // Replies for another workspace or connection than the one shown now are dropped.
   const currentWorktree = useRef(worktree)
+  const currentClient = useRef(client)
   useEffect(() => {
     currentWorktree.current = worktree
-  }, [worktree])
+    currentClient.current = client
+  }, [client, worktree])
+  const owns = useCallback(
+    (requestClient: RpcClient): boolean =>
+      currentWorktree.current === worktree && currentClient.current === requestClient,
+    [worktree]
+  )
 
   // Status frames each refresh the list; only the newest answer for this workspace may land.
   const findingsRequest = useRef(0)
@@ -86,13 +95,16 @@ export function useMobileAiReview(
       return
     }
     const request = ++findingsRequest.current
-    const apply = (next: DiffComment[]): void => {
-      if (request === findingsRequest.current && currentWorktree.current === worktree) {
-        setFindings(next)
-      }
-    }
-    readFindings(client, worktree).then(apply, () => apply([]))
-  }, [client, worktree])
+    // A failed refresh keeps the findings already shown.
+    readFindings(client, worktree).then(
+      (next) => {
+        if (request === findingsRequest.current && owns(client)) {
+          setFindings(next)
+        }
+      },
+      () => {}
+    )
+  }, [client, owns, worktree])
 
   useEffect(() => {
     if (!client || !active) {
@@ -121,10 +133,19 @@ export function useMobileAiReview(
     setError(null)
     aiReviewReviewersRun
       .request(client, { worktree }, { timeoutMs: CALL_TIMEOUT_MS })
-      .then((reply) => setReviewers(aiReviewReviewersRun.interpret(reply).reviewers))
-      .catch((caught: unknown) => setError(failure(caught)))
+      .then((reply) => {
+        const next = aiReviewReviewersRun.interpret(reply).reviewers
+        if (owns(client)) {
+          setReviewers(next)
+        }
+      })
+      .catch((caught: unknown) => {
+        if (owns(client)) {
+          setError(failure(caught))
+        }
+      })
     refreshFindings()
-  }, [client, refreshFindings, worktree])
+  }, [client, owns, refreshFindings, worktree])
 
   const start = useCallback(
     (reviewerIds: string[], range: AiReviewRange) => {
@@ -139,11 +160,24 @@ export function useMobileAiReview(
           { worktree, range, reviewers: reviewerIds },
           { timeoutMs: CALL_TIMEOUT_MS }
         )
-        .then((reply) => setRun(aiReviewStartRun.interpret(reply).run))
-        .catch((caught: unknown) => setError(failure(caught)))
-        .finally(() => setStarting(false))
+        .then((reply) => {
+          const next = aiReviewStartRun.interpret(reply).run
+          if (owns(client)) {
+            setRun(next)
+          }
+        })
+        .catch((caught: unknown) => {
+          if (owns(client)) {
+            setError(failure(caught))
+          }
+        })
+        .finally(() => {
+          if (owns(client)) {
+            setStarting(false)
+          }
+        })
     },
-    [client, worktree]
+    [client, owns, worktree]
   )
 
   const cancel = useCallback(() => {
@@ -153,8 +187,12 @@ export function useMobileAiReview(
     aiReviewCancelRun
       .request(client, { worktree, runId: run.runId }, { timeoutMs: CALL_TIMEOUT_MS })
       .then((reply) => aiReviewCancelRun.interpret(reply))
-      .catch((caught: unknown) => setError(failure(caught)))
-  }, [client, run, worktree])
+      .catch((caught: unknown) => {
+        if (owns(client)) {
+          setError(failure(caught))
+        }
+      })
+  }, [client, owns, run, worktree])
 
   return {
     run,

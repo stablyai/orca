@@ -21,7 +21,7 @@ export function formatDiffComment(c: DiffComment): string {
     return [
       `File: ${c.filePath}`,
       locationLabel,
-      `Review finding (${formatAiReviewers(c.aiReview)}): ${c.aiReview.title}`,
+      `Review finding (${formatAiReviewers(c.aiReview)}): ${oneLine(c.aiReview.title)}`,
       `Details: "${escaped}"`
     ].join('\n')
   }
@@ -39,9 +39,17 @@ export function formatDiffComment(c: DiffComment): string {
   ].join('\n')
 }
 
+// Reviewer text stays on its line so it cannot add fields to the note an agent reads.
+function oneLine(text: string): string {
+  return text.replace(/\s*[\r\n]+\s*/g, ' ').trim()
+}
+
 function formatAiReviewers(tag: NonNullable<DiffComment['aiReview']>): string {
-  return [tag, ...(tag.also ?? [])]
-    .map((entry) => `${entry.reviewerLabel}, ${entry.severity}`)
+  return [
+    { reviewerLabel: tag.reviewerLabel, severity: tag.ownSeverity ?? tag.severity },
+    ...(tag.also ?? [])
+  ]
+    .map((entry) => `${oneLine(entry.reviewerLabel)}, ${entry.severity}`)
     .join('; ')
 }
 

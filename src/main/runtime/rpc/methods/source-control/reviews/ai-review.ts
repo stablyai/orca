@@ -72,18 +72,14 @@ export const AI_REVIEW_METHODS = [
     handler: async (params, { runtime }) => {
       const target = await runtime.resolveAiReviewTarget(params.worktree)
       const notes = runtime.requireStore().getWorktreeMeta(target.worktreeId)?.diffComments ?? []
-      const findings = notes.filter((note) => {
-        const tag = note.aiReview
-        return (
-          tag !== undefined &&
+      const { aiReviewNoteMatches } =
+        await import('../../../../../../shared/ai-review/ai-review-note-merge')
+      const findings = notes.filter(
+        (note) =>
+          note.aiReview !== undefined &&
           (params.includeSent === true || note.sentAt === undefined) &&
-          (!params.runId || tag.runId === params.runId) &&
-          (!params.origin || tag.origin === params.origin) &&
-          (!params.reviewerId ||
-            tag.reviewerId === params.reviewerId ||
-            (tag.also ?? []).some((entry) => entry.reviewerId === params.reviewerId))
-        )
-      })
+          aiReviewNoteMatches(note.aiReview, params)
+      )
       return { worktreeId: target.worktreeId, findings }
     }
   }),
@@ -91,9 +87,10 @@ export const AI_REVIEW_METHODS = [
     name: 'review.cancel',
     permission: 'workspace',
     params: AiReviewCancelParams,
-    handler: async (params) => {
+    handler: async (params, { runtime }) => {
+      const target = await runtime.resolveAiReviewTarget(params.worktree)
       const { cancelAiReviewRun } = await import('../../../../../ai-review/ai-review-run-registry')
-      return { canceled: cancelAiReviewRun(params.runId) }
+      return { canceled: cancelAiReviewRun(params.runId, target.worktreeId) }
     }
   }),
   // Emits every status change of runs in one worktree; the first frame is the latest run, if any.

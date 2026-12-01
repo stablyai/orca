@@ -48,6 +48,7 @@
     },
     "settings": {
       "add": "Adicionar",
+      "commandLabel": "Comando",
       "customHint": "Um comando executado no espaço de trabalho, no próprio host. {prompt} marca o argumento do prompt; sem ele, o prompt vai para o stdin.",
       "customLabel": "Revisores personalizados",
       "description": "Prompt e revisores por comando para revisões com IA das alterações de um espaço de trabalho.",
@@ -82,7 +83,8 @@
       "reviewersWithOthers": "{{reviewer}}, também {{others}}"
     },
     "toast": {
-      "finished": "Revisão com IA concluída. Achados: {{total}}"
+      "finished": "Revisão com IA concluída. Achados: {{total}}",
+      "reviewerFailed": "{{reviewer}}: {{error}}"
     }
   },
   "common": {

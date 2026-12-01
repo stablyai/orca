@@ -60,25 +60,35 @@ async function writeReviewerFindings(
   reviewerId: string,
   label: string,
   findings: AiReviewFinding[],
-  scope: AiReviewDiff['scope']
-): Promise<void> {
+  diff: AiReviewDiff
+): Promise<boolean> {
+  const snapshot = diff.treeOid !== undefined
   const notes = findings.map((finding) =>
     findingToNote(finding, {
       worktreeId: ctx.target.worktreeId,
       runId: ctx.runId,
       reviewerId,
       reviewerLabel: label,
-      scope,
+      ...(diff.scope ? { scope: diff.scope } : {}),
+      snapshot,
       ...(ctx.origin ? { origin: ctx.origin } : {}),
       now: Date.now(),
       makeId: randomUUID
     })
   )
+  let written = false
   await enqueueNoteWrite(ctx.target.worktreeId, async () => {
+    // A run canceled while this write waited must not replace the reviewer's earlier findings.
+    if (ctx.isCanceled()) {
+      return
+    }
     const base: DiffComment[] = ctx.host.readNotes(ctx.target.worktreeId) ?? []
-    const next = applyReviewerFindings(base, reviewerId, notes, scope)
+    const kind = snapshot ? 'snapshot' : diff.scope === 'branch' ? 'branch' : 'uncommitted'
+    const next = applyReviewerFindings(base, reviewerId, notes, kind)
     await ctx.host.writeNotes(ctx.target.selector, next, base)
+    written = true
   })
+  return written
 }
 
 async function runReviewer(
@@ -135,10 +145,15 @@ async function runReviewer(
   const findings = parsed.generalNote
     ? [...parsed.findings, generalNoteFinding(parsed.generalNote, diff)]
     : parsed.findings
+  let written: boolean
   try {
-    await writeReviewerFindings(ctx, reviewerId, resolved.label, findings, diff.scope)
+    written = await writeReviewerFindings(ctx, reviewerId, resolved.label, findings, diff)
   } catch (error) {
     fail(`Findings could not be saved: ${error instanceof Error ? error.message : String(error)}`)
+    return
+  }
+  if (!written) {
+    fail('Review canceled.')
     return
   }
   updateAiReviewer(worktreeId, ctx.runId, reviewerId, {

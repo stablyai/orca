@@ -49,7 +49,9 @@ function normalizePath(file: string): string {
 }
 
 function toFinding(raw: z.infer<typeof RawFindingSchema>): AiReviewFinding | null {
-  const severity = SEVERITY_ALIASES[(raw.severity ?? 'should-fix').trim().toLowerCase()]
+  const key = (raw.severity ?? 'should-fix').trim().toLowerCase()
+  // Own keys only: "constructor" and friends are not severities.
+  const severity = Object.hasOwn(SEVERITY_ALIASES, key) ? SEVERITY_ALIASES[key] : undefined
   const title = raw.title || raw.body?.split('\n')[0] || ''
   if (!severity || !title) {
     return null

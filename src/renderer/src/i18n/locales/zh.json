@@ -48,6 +48,7 @@
     },
     "settings": {
       "add": "添加",
+      "commandLabel": "命令",
       "customHint": "在工作区所在主机上运行的命令。{prompt} 标记提示词参数；没有它时提示词通过 stdin 传入。",
       "customLabel": "自定义审查者",
       "description": "用于工作区更改 AI 审查的提示词和自定义命令审查者。",
@@ -82,7 +83,8 @@
       "reviewersWithOthers": "{{reviewer}}，以及 {{others}}"
     },
     "toast": {
-      "finished": "AI 审查已完成。发现：{{total}}"
+      "finished": "AI 审查已完成。发现：{{total}}",
+      "reviewerFailed": "{{reviewer}}：{{error}}"
     }
   },
   "app": {

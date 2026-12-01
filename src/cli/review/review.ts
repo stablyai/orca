@@ -145,7 +145,9 @@ export const REVIEW_HANDLERS: Record<string, CommandHandler> = {
         ...(ctx.flags.get('skip-if-same-diff') === true ? { skipIfSameDiff: true } : {})
       }
     )
-    if (ctx.flags.get('no-wait') === true || started.result.skipped) {
+    // A skipped run may still be running; wait for it like a new one.
+    const settled = started.result.skipped && started.result.run.state !== 'running'
+    if (ctx.flags.get('no-wait') === true || settled) {
       printResult(started, ctx.json, ({ run }) => formatAiReviewRun(run))
       return
     }

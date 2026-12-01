@@ -48,6 +48,7 @@
     },
     "settings": {
       "add": "新增",
+      "commandLabel": "命令",
       "customHint": "在工作區所在主機上執行的命令。{prompt} 標記提示詞參數；沒有它時提示詞透過 stdin 傳入。",
       "customLabel": "自訂審查者",
       "description": "用於工作區變更 AI 審查的提示詞和自訂命令審查者。",
@@ -82,7 +83,8 @@
       "reviewersWithOthers": "{{reviewer}}，以及 {{others}}"
     },
     "toast": {
-      "finished": "AI 審查已完成。發現：{{total}}"
+      "finished": "AI 審查已完成。發現：{{total}}",
+      "reviewerFailed": "{{reviewer}}：{{error}}"
     }
   },
   "csv": {

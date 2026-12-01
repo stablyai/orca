@@ -52,15 +52,20 @@ describe('parseAiReviewOutput', () => {
 })
 
 describe('applyReviewerFindings', () => {
-  it('replaces only the reviewer’s open findings and merges overlapping lines across reviewers', () => {
+  it('replaces only the reviewer’s open findings of the same kind and merges overlapping lines across reviewers', () => {
     const sent = { ...note('claude', { lineNumber: 50 }), sentAt: 5 }
     const userNote: DiffComment = { ...note('x'), aiReview: undefined, id: 'user' }
-    const first = applyReviewerFindings([sent, userNote], 'claude', [note('claude')], undefined)
+    const first = applyReviewerFindings(
+      [sent, userNote],
+      'claude',
+      [note('claude', { severity: 'nit' })],
+      'uncommitted'
+    )
     const merged = applyReviewerFindings(
       first,
       'codex',
       [note('codex', { startLine: 9, lineNumber: 12, severity: 'blocker' })],
-      undefined
+      'uncommitted'
     )
 
     const open = merged.filter((entry) => entry.aiReview && !entry.sentAt)
@@ -69,15 +74,23 @@ describe('applyReviewerFindings', () => {
     expect(open[0].aiReview?.severity).toBe('blocker')
     expect(open[0].aiReview?.also?.map((entry) => entry.reviewerId)).toEqual(['codex'])
 
-    // A branch review by claude leaves its uncommitted-review findings alone.
+    // Branch and snapshot reviews by claude leave its uncommitted-review findings alone.
     expect(applyReviewerFindings(merged, 'claude', [], 'branch')).toEqual(merged)
-    // A claude re-run with nothing to say hands the shared note to codex; sent and user notes stay.
-    const rerun = applyReviewerFindings(merged, 'claude', [], undefined)
+    expect(applyReviewerFindings(merged, 'claude', [], 'snapshot')).toEqual(merged)
+    // A codex re-run with nothing to say gives claude back its own severity.
+    const codexGone = applyReviewerFindings(merged, 'codex', [], 'uncommitted')
+    expect(codexGone.find((entry) => entry.aiReview && !entry.sentAt)?.aiReview?.severity).toBe(
+      'nit'
+    )
+    // A claude re-run with nothing to say hands the shared note to codex, with codex's own lines.
+    const rerun = applyReviewerFindings(merged, 'claude', [], 'uncommitted')
     expect(rerun.map((entry) => entry.id)).toEqual(expect.arrayContaining([sent.id, 'user']))
     const handedOver = rerun.find((entry) => entry.aiReview && !entry.sentAt)
     expect(handedOver?.aiReview?.reviewerId).toBe('codex')
     expect(handedOver?.body).toBe('codex body')
     expect(handedOver?.aiReview?.also).toBeUndefined()
+    expect([handedOver?.startLine, handedOver?.lineNumber]).toEqual([9, 12])
+    expect(handedOver?.aiReview?.severity).toBe('blocker')
     expect(rerun).toHaveLength(3)
   })
 })

@@ -34,6 +34,8 @@ function diffHash(diff: AiReviewDiff, range: AiReviewRange): string {
   return createHash('sha256')
     .update(JSON.stringify([range, diff.files, diff.untracked]))
     .update('\0')
+    .update(diff.untrackedBlobs ?? '')
+    .update('\0')
     .update(diff.patch)
     .digest('hex')
 }
@@ -41,13 +43,23 @@ function diffHash(diff: AiReviewDiff, range: AiReviewRange): string {
 function sameReview(
   latest: AiReviewRunStatus | undefined,
   hash: string,
+  range: AiReviewRange,
   reviewerIds: readonly string[]
 ): latest is AiReviewRunStatus {
   if (!latest || latest.diffHash !== hash || latest.state === 'interrupted') {
     return false
   }
-  const ran = new Set(latest.reviewers.map((reviewer) => reviewer.reviewerId))
-  return reviewerIds.every((id) => ran.has(id))
+  // A snapshot's hash is its tree oid; a different base reviews a different diff of it.
+  if (JSON.stringify(latest.range) !== JSON.stringify(range)) {
+    return false
+  }
+  // A reviewer that failed or was canceled has not reviewed this diff, so a retry runs again.
+  const reviewed = new Set(
+    latest.reviewers
+      .filter((reviewer) => reviewer.state !== 'failed' && reviewer.state !== 'canceled')
+      .map((reviewer) => reviewer.reviewerId)
+  )
+  return reviewerIds.every((id) => reviewed.has(id))
 }
 
 /** Collects the diff, then starts the reviewers in parallel and returns at once. */
@@ -63,7 +75,7 @@ export async function startAiReview(
   const diff = await collectAiReviewDiff(target.cwd, request.range, target.gitOptions)
   const hash = diffHash(diff, request.range)
   const latest = getLatestAiReviewRun(target.worktreeId)
-  if (request.skipIfSameDiff && sameReview(latest, hash, reviewerIds)) {
+  if (request.skipIfSameDiff && sameReview(latest, hash, request.range, reviewerIds)) {
     return { run: latest, skipped: true }
   }
   // Reviewers of a snapshot read its own files, never the live working tree.
@@ -77,7 +89,7 @@ export async function startAiReview(
       await snapshot?.dispose()
       throw new Error('A review is already running in this workspace.')
     }
-    cancelAiReviewRun(active.runId)
+    cancelAiReviewRun(active.runId, target.worktreeId)
   }
   const reviewTarget = snapshot ? { ...target, cwd: snapshot.dir } : target
   // Custom command reviewers come only from the host's own settings, never from a caller.

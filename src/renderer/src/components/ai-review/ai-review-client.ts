@@ -97,14 +97,23 @@ export function subscribeAiReviewRuns(
     'review.subscribe',
     { worktree: toRuntimeWorktreeSelector(worktreeId) },
     {
+      // Frames that arrive after cleanup belong to a caller that has moved on.
       onEvent: (result) => {
         const run = readRun(result)
-        if (run !== undefined) {
+        if (run !== undefined && !closed) {
           handlers.onRun(run)
         }
       },
-      onError: (error) => handlers.onLost(error),
-      onClose: () => handlers.onLost()
+      onError: (error) => {
+        if (!closed) {
+          handlers.onLost(error)
+        }
+      },
+      onClose: () => {
+        if (!closed) {
+          handlers.onLost()
+        }
+      }
     }
   )
     .then((subscription) => {
@@ -114,7 +123,11 @@ export function subscribeAiReviewRuns(
         unsubscribe = subscription.unsubscribe
       }
     })
-    .catch((error: unknown) => handlers.onLost(error))
+    .catch((error: unknown) => {
+      if (!closed) {
+        handlers.onLost(error)
+      }
+    })
   return () => {
     closed = true
     unsubscribe?.()

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Plus, Trash } from 'lucide-react'
+import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { AiReviewCustomReviewer } from '../../../../../shared/ai-review/ai-review-types'
 import { DEFAULT_AI_REVIEW_PROMPT_TEMPLATE } from '../../../../../shared/ai-review/ai-review-prompt'
@@ -41,8 +42,13 @@ function AiReviewSettings({ settings, updateSettings }: Props): React.JSX.Elemen
   const [template, setTemplate] = useState(saved.promptTemplate ?? '')
   const [draft, setDraft] = useState({ label: '', command: '' })
   const custom = saved.customReviewers ?? []
-  const write = (patch: Partial<NonNullable<GlobalSettings['aiReview']>>): void =>
-    void updateSettings({ aiReview: { ...saved, ...patch } })
+  // Every save carries the prompt as typed, so a save that follows a prompt edit cannot drop it.
+  const write = (patch: Partial<NonNullable<GlobalSettings['aiReview']>>): Promise<void> =>
+    Promise.resolve(
+      updateSettings({
+        aiReview: { ...saved, promptTemplate: template.trim() ? template : undefined, ...patch }
+      })
+    )
 
   return (
     <div className="space-y-3">
@@ -64,7 +70,7 @@ function AiReviewSettings({ settings, updateSettings }: Props): React.JSX.Elemen
           rows={6}
           variant="code"
           onChange={(event) => setTemplate(event.target.value)}
-          onBlur={() => write({ promptTemplate: template.trim() ? template : undefined })}
+          onBlur={() => void write({})}
         />
       </div>
       <div className="space-y-1.5">
@@ -88,7 +94,7 @@ function AiReviewSettings({ settings, updateSettings }: Props): React.JSX.Elemen
                 label: reviewer.label
               })}
               onClick={() =>
-                write({ customReviewers: custom.filter((entry) => entry.id !== reviewer.id) })
+                void write({ customReviewers: custom.filter((entry) => entry.id !== reviewer.id) })
               }
             >
               <Trash className="size-3" />
@@ -99,6 +105,7 @@ function AiReviewSettings({ settings, updateSettings }: Props): React.JSX.Elemen
           <Input
             className="h-7 w-28"
             value={draft.label}
+            aria-label={t('aiReview.settings.namePlaceholder', 'Name')}
             placeholder={t('aiReview.settings.namePlaceholder', 'Name')}
             onChange={(event) => setDraft({ ...draft, label: event.target.value })}
           />
@@ -106,6 +113,7 @@ function AiReviewSettings({ settings, updateSettings }: Props): React.JSX.Elemen
             className="h-7 min-w-0 flex-1"
             variant="code"
             value={draft.command}
+            aria-label={t('aiReview.settings.commandLabel', 'Command')}
             placeholder={CUSTOM_COMMAND_EXAMPLE}
             onChange={(event) => setDraft({ ...draft, command: event.target.value })}
           />
@@ -115,13 +123,17 @@ function AiReviewSettings({ settings, updateSettings }: Props): React.JSX.Elemen
             disabled={!draft.label.trim() || !draft.command.trim()}
             onClick={() => {
               const label = draft.label.trim()
+              // The typed reviewer stays in the fields until it is saved.
               write({
                 customReviewers: [
                   ...custom,
                   { id: reviewerId(label, custom), label, command: draft.command.trim() }
                 ]
-              })
-              setDraft({ label: '', command: '' })
+              }).then(
+                () => setDraft({ label: '', command: '' }),
+                (error: unknown) =>
+                  toast.error(error instanceof Error ? error.message : String(error))
+              )
             }}
           >
             <Plus />

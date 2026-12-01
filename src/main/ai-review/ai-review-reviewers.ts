@@ -106,6 +106,14 @@ export function resolveAiReviewer(
         error: 'CodeRabbit cannot review a snapshot; it reviews the repository directly.'
       }
     }
+    // The base goes into a command line; quotes or other shell characters would change its arguments.
+    if (range.kind === 'branch' && !/^[\w./@+-]+$/.test(range.baseRef)) {
+      return {
+        ok: false,
+        label: 'CodeRabbit',
+        error: `CodeRabbit cannot review against ${range.baseRef}: pick a base without special characters.`
+      }
+    }
     return {
       ok: true,
       label: 'CodeRabbit',

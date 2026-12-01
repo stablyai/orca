@@ -48,6 +48,7 @@
     },
     "settings": {
       "add": "Ekle",
+      "commandLabel": "Komut",
       "customHint": "Çalışma alanında, kendi ana makinesinde çalışan bir komut. {prompt} istem argümanını gösterir; yoksa istem stdin'e gider.",
       "customLabel": "Özel inceleyiciler",
       "description": "Bir çalışma alanının değişikliklerine yönelik yapay zekâ incelemeleri için istem ve özel komut inceleyicileri.",
@@ -82,7 +83,8 @@
       "reviewersWithOthers": "{{reviewer}}, ayrıca {{others}}"
     },
     "toast": {
-      "finished": "Yapay zekâ incelemesi bitti. Bulgular: {{total}}"
+      "finished": "Yapay zekâ incelemesi bitti. Bulgular: {{total}}",
+      "reviewerFailed": "{{reviewer}}: {{error}}"
     }
   },
   "csv": {

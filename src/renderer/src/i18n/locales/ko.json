@@ -48,6 +48,7 @@
     },
     "settings": {
       "add": "추가",
+      "commandLabel": "명령",
       "customHint": "워크스페이스의 호스트에서 실행되는 명령입니다. {prompt}는 프롬프트 인수 위치이며, 없으면 프롬프트가 stdin으로 전달됩니다.",
       "customLabel": "사용자 지정 리뷰어",
       "description": "워크스페이스 변경에 대한 AI 리뷰의 프롬프트와 사용자 지정 명령 리뷰어입니다.",
@@ -82,7 +83,8 @@
       "reviewersWithOthers": "{{reviewer}}, 그리고 {{others}}"
     },
     "toast": {
-      "finished": "AI 리뷰 완료. 발견 사항: {{total}}"
+      "finished": "AI 리뷰 완료. 발견 사항: {{total}}",
+      "reviewerFailed": "{{reviewer}}: {{error}}"
     }
   },
   "app": {

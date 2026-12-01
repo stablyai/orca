@@ -48,6 +48,7 @@
     },
     "settings": {
       "add": "Ajouter",
+      "commandLabel": "Commande",
       "customHint": "Une commande lancée dans l’espace de travail, sur son propre hôte. {prompt} marque l’argument du prompt ; sans lui, le prompt passe par stdin.",
       "customLabel": "Relecteurs personnalisés",
       "description": "Prompt et relecteurs par commande pour les revues IA des modifications d’un espace de travail.",
@@ -82,7 +83,8 @@
       "reviewersWithOthers": "{{reviewer}}, aussi {{others}}"
     },
     "toast": {
-      "finished": "Revue IA terminée. Constats : {{total}}"
+      "finished": "Revue IA terminée. Constats : {{total}}",
+      "reviewerFailed": "{{reviewer}}: {{error}}"
     }
   },
   "app": {

@@ -14,6 +14,8 @@ export const AiReviewNoteTagSchema = lazyZodSchema(() =>
     severity: severity(),
     title: z.string(),
     origin: z.string().max(64).optional(),
+    kind: z.literal('snapshot').optional(),
+    ownSeverity: severity().optional(),
     also: z
       .array(
         z.object({
@@ -21,7 +23,11 @@ export const AiReviewNoteTagSchema = lazyZodSchema(() =>
           reviewerLabel: z.string(),
           severity: severity(),
           title: z.string(),
-          body: z.string()
+          body: z.string(),
+          runId: z.string().min(1).optional(),
+          origin: z.string().max(64).optional(),
+          startLine: z.number().int().nonnegative().optional(),
+          lineNumber: z.number().int().nonnegative().optional()
         })
       )
       .optional()
