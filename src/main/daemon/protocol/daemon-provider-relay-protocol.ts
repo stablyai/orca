@@ -109,8 +109,7 @@ export type ProviderRelayRequest =
   /** Several relays' acks in one request; `results` answers each in order, `{ error }` for a refused one. */
   | { id: string; type: 'relayAcks'; payload: { acks: ProviderRelayAckPayload[] } }
   | { id: string; type: 'relayClose'; payload: { relayId: string; grace?: 'brief' } }
-  /** `relayIds`, else `chatKeys`, lists only those relays; a daemon from before a filter lists all. */
-  | { id: string; type: 'relayList'; payload?: { relayIds?: string[]; chatKeys?: string[] } }
+  | { id: string; type: 'relayList' }
   | {
       id: string
       type: 'relayDetach'
@@ -312,8 +311,6 @@ export type ProviderRelayInfo = {
   nextSeq: number
   ackedSeq: number
   pendingCount: number
-  /** Its agent's output has all reached the spool; an older daemon never says so. */
-  outputEnded?: true
   /** Its agent's tool grants are held by this start's front (a newer daemon only). */
   toolGrants?: true
   /**
@@ -347,10 +344,6 @@ export function providerRelayRequirementsMet(
 export type ProviderRelayListResult = {
   relays: ProviderRelayInfo[]
   daemonInstance?: string
-  /** It answers a `chatKeys` list with those chats alone; an older daemon lists every relay. */
-  listsChats?: true
-  /** Its relays carry `outputEnded`; an older daemon's exited relays may still be draining. */
-  reportsOutputEnded?: true
 }
 
 /** A line longer than one frame piece arrives as consecutive pieces of one seq; `more` marks all but the last. */

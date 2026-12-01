@@ -1,7 +1,7 @@
 import { runProcess } from '@orca/process-host'
 import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
 import { createHash } from 'node:crypto'
-import { realpath, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 
 export type OpenCodeCredentialBackend = 'v1' | 'v2'
 
@@ -11,6 +11,13 @@ const probes = new Map<
   { result: Promise<OpenCodeCredentialBackend | null>; expiresAt: number }
 >()
 const MAX_PROBES = 32
+// mise and aqua shims may install a pinned-but-missing tool on first run; a background probe must not.
+const NO_SHIM_AUTO_INSTALL_ENV = {
+  MISE_AUTO_INSTALL: '0',
+  MISE_EXEC_AUTO_INSTALL: '0',
+  MISE_NOT_FOUND_AUTO_INSTALL: '0',
+  AQUA_DISABLE_LAZY_INSTALL: 'true'
+}
 
 export function resetOpenCodeCredentialBackendProbes(): void {
   probes.clear()
@@ -28,13 +35,13 @@ export async function detectOpenCodeCredentialBackend(
     return null
   }
   try {
-    const binary = await realpath(program)
-    const identity = await stat(binary)
+    // Run the PATH entry itself: mise/Volta/aqua shims link to a manager that dispatches on argv[0].
+    const identity = await stat(program)
     const environmentDigest = createHash('sha256')
       .update(JSON.stringify(Object.entries(environment).sort(([a], [b]) => a.localeCompare(b))))
       .digest('hex')
     const key = JSON.stringify([
-      binary,
+      program,
       identity.dev,
       identity.ino,
       identity.size,
@@ -47,7 +54,7 @@ export async function detectOpenCodeCredentialBackend(
     if (cached && cached.expiresAt > Date.now()) {
       return await cached.result
     }
-    const result = probeBackend(binary, environment, cwd)
+    const result = probeBackend(program, environment, cwd)
     const entry = { result, expiresAt: Number.POSITIVE_INFINITY }
     probes.set(key, entry)
     if (probes.size > MAX_PROBES) {
@@ -73,7 +80,7 @@ async function probeBackend(
     const result = await runProcess({
       program,
       args: ['--version'],
-      env: environment,
+      env: { ...environment, ...NO_SHIM_AUTO_INSTALL_ENV },
       cwd,
       timeoutMs: 5_000,
       maxOutputBytes: 1_024

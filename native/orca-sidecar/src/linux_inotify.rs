@@ -68,6 +68,7 @@ pub struct LinuxInotifyState {
     watches: Mutex<Watches>,
     wd_to_path: Mutex<HashMap<WatchDescriptor, PathBuf>>,
     deferred_recovery: Mutex<DeferredWatchRecovery>,
+    recovery_lock: Mutex<()>,
     wake_fd: RawFd,
 }
 
@@ -114,6 +115,12 @@ impl LinuxInotifyState {
         filter: &WatchFilter,
         stop: &AtomicBool,
     ) -> Result<(), String> {
+        let Ok(_guard) = self.recovery_lock.lock() else {
+            return Ok(());
+        };
+        if stop.load(Ordering::Acquire) {
+            return Ok(());
+        }
         let (full_rescan, dirs) = match self.deferred_recovery.lock() {
             Ok(mut recovery) => recovery.take(),
             Err(_) => return Ok(()),
@@ -173,6 +180,9 @@ impl LinuxInotifyState {
                 continue;
             };
             let is_dir = ent.file_type().is_dir();
+            if !is_dir && synthesized.is_none() {
+                continue;
+            }
             if is_dir {
                 let mask = if ent.path() == root {
                     ROOT_MASK
@@ -277,6 +287,7 @@ pub fn start_linux_inotify(
         watches: Mutex::new(inotify.watches()),
         wd_to_path: Mutex::new(HashMap::new()),
         deferred_recovery: Mutex::new(DeferredWatchRecovery::default()),
+        recovery_lock: Mutex::new(()),
         wake_fd,
     });
     state.register_tree(filter.root(), &filter, &stop, false, 0, None)?;
@@ -567,6 +578,7 @@ mod tests {
             watches: Mutex::new(inotify.watches()),
             wd_to_path: Mutex::new(HashMap::new()),
             deferred_recovery: Mutex::new(DeferredWatchRecovery::default()),
+            recovery_lock: Mutex::new(()),
             wake_fd: -1,
         };
         state

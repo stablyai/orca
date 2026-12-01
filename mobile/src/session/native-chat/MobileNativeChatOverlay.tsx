@@ -2,7 +2,7 @@ import type { ChatAccountSignIn } from '../../accounts/sign-in/use-chat-account-
 import { slackPeopleOf } from '../../../../src/shared/connectors/slack-mention-tokens'
 import { MobileQueuedMessageComposerContext } from './input/queued-messages/mobile-queued-message-composer-context'
 import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/parsing/mobile-markdown-mentions'
-import { Activity, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
@@ -36,11 +36,12 @@ import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobi
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
-type Props = {
+export type MobileNativeChatOverlayProps = {
   controller: MobileNativeChatController
   imageSource?: MobileNativeChatImageSource
   /** The workspace's folder on its host; null until known, which leaves chat paths unchecked. */
   worktreePath: string | null
+  worktreeHostId?: string | null
   connState: ConnectionState
   activeSessionTabId?: string | null
   /** `cwd` is the folder the chat runs in when its host pinned a workspace sub-folder. */
@@ -77,30 +78,11 @@ type Props = {
   hostOutage?: MobileNativeChatHostOutage | null
 }
 
-// Hide the last chat behind its terminal instead of unmounting it, so returning keeps its rows and parsed markdown.
-export function MobileNativeChatOverlay(props: Props): React.JSX.Element | null {
-  const shown = props.controller.showNativeChat
-  // While hidden, the live lane is starved to an empty chat; draw the last shown props so the hidden tree does no work.
-  const [lastShown, setLastShown] = useState<Props | null>(null)
-  if (shown && lastShown !== props) {
-    setLastShown(props)
-  }
-  const drawn = shown ? props : lastShown
-  // The same element while hidden lets React skip the hidden tree.
-  const content = useMemo(
-    () => (drawn ? <MobileNativeChatOverlayContent {...drawn} /> : null),
-    [drawn]
-  )
-  if (!content) {
-    return null
-  }
-  return <Activity mode={shown ? 'visible' : 'hidden'}>{content}</Activity>
-}
-
-function MobileNativeChatOverlayContent({
+export function MobileNativeChatOverlayContent({
   controller,
   imageSource,
   worktreePath,
+  worktreeHostId,
   connState,
   activeSessionTabId,
   onOpenFile,
@@ -128,7 +110,7 @@ function MobileNativeChatOverlayContent({
   onOpenAccounts,
   accountSignIn,
   onToast
-}: Props): React.JSX.Element {
+}: MobileNativeChatOverlayProps): React.JSX.Element {
   const session = controller.nativeChatSession
   const agent = controller.nativeChatAgent ?? ''
   const fullContent = useMobileNativeChatMessageDetail(
@@ -179,6 +161,7 @@ function MobileNativeChatOverlayContent({
   const { mentionFiles, markdownLinks, openFile } = useMobileNativeChatFiles({
     controller,
     worktreePath,
+    worktreeHostId,
     imageSource,
     connState,
     onOpenFile

@@ -105,8 +105,12 @@ export class AgentSessionStoreTransactions {
 
   admittedSendCount = (sessionId: string): number => this.admittedSends.get(sessionId) ?? 0
 
-  readCommandReceipt(scope: CommandReceiptScope, operationId: string) {
-    return this.journalDatabase.readCommandReceipt(scope, operationId)
+  readCommandReceipt(
+    scope: CommandReceiptScope,
+    operationId: string,
+    options?: { signal?: AbortSignal }
+  ) {
+    return this.journalDatabase.readCommandReceipt(scope, operationId, options)
   }
 
   record<C extends AgentSessionRecordCommand>(
@@ -308,10 +312,8 @@ export class AgentSessionStoreTransactions {
         this.deathEvidenceListeners.forEach((listener) => listener(id))
       }
       // Cleanup can delete the last chat, so held flips both ways.
-      if (
-        heldBefore !==
-        (this.published.records.size > 0 || this.published.unreadableRecords.size > 0)
-      ) {
+      const heldNow = this.published.records.size > 0 || this.published.unreadableRecords.size > 0
+      if (heldBefore !== heldNow) {
         this.heldChangeListeners.forEach((listener) => listener())
       }
       this.recordsChanged.notify(writes)

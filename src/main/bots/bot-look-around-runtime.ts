@@ -12,10 +12,12 @@ import { requireStructuredHost } from './bot-chat-session'
 import { noteInChat } from './bot-chat-status-line'
 import {
   limitedLookContinuesInItsChat,
-  LOOK_FAILURES_TO_TURN_OFF
+  LOOK_FAILURES_TO_TURN_OFF,
+  supersededLimitedLooks
 } from './bot-look-around-failures'
 import { BotLookAroundRunner } from './bot-look-around-runner'
 import { watchContinuedLooks } from './bot-look-around-continued'
+import { closeSupersededLooks } from './bot-superseded-look-close'
 
 const LOOK_TURNED_OFF = `Look around turned off: the last ${LOOK_FAILURES_TO_TURN_OFF} looks failed. Turn it back on in Settings.`
 import { watchBotTurnEnds } from './bot-run-turn-watch'
@@ -40,6 +42,7 @@ export function runtimeLookAroundRunner(runtime: OrcaRuntimeService): BotLookAro
   }
   const runner = new BotLookAroundRunner({
     bots: () => (runtime.bots.enabled() ? runtime.bots.list() : []),
+    unsettled: runtime.unsettledBotSessions,
     store: runtime.lookAround,
     hadConversation: async (bot) =>
       (await runtime.listChatSessionTabs(folderWorkspaceKey(bot.folderWorkspaceId))).length > 0,
@@ -72,6 +75,11 @@ export function runtimeLookAroundRunner(runtime: OrcaRuntimeService): BotLookAro
           !!cut && host.usageLimitContinue.readState(sessionId, cut)?.state === 'scheduled'
       })
     },
+    closeSupersededLooks: async (sessionIds) => {
+      if (sessionIds.length > 0) {
+        await closeSupersededLooks(await requireStructuredHost(runtime), sessionIds)
+      }
+    },
     watchTurns: async () => watchBotTurnEnds(await requireStructuredHost(runtime)),
     turnOff: async (bot) => {
       await runtime.bots.update(bot.id, { lookAround: { on: false } })
@@ -92,7 +100,12 @@ function watchContinuedLooksOnce(runtime: OrcaRuntimeService): void {
   }
   continuedLookWatches.add(runtime)
   void requireStructuredHost(runtime)
-    .then((host) => watchContinuedLooks(host, runtime.lookAround, Date.now))
+    .then((host) =>
+      // The continued look is the newest, so the limited looks before it are superseded.
+      watchContinuedLooks(host, runtime.lookAround, Date.now, (botId) => {
+        void closeSupersededLooks(host, supersededLimitedLooks(runtime.lookAround.get(botId).runs))
+      })
+    )
     .catch((error: unknown) => {
       continuedLookWatches.delete(runtime)
       console.warn('[bots] could not watch continued looks', error)

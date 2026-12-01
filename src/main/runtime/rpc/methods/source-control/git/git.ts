@@ -1,6 +1,7 @@
 import { GIT_STATUS_METHODS } from './git-status-methods'
 import { GIT_COMMIT_ACTION_METHODS } from './git-commit-action-methods'
 import { defineMethod } from '../../../core'
+import { GIT_LOCAL_BASE_BRANCH_SYNC_METHODS } from './git-local-base-branch-sync-methods'
 import { GIT_COMMIT_MESSAGE_GENERATION_METHODS } from './git-commit-message-generation-methods'
 import { GIT_BRANCH_METHODS } from './git-branch-methods'
 import { GIT_DIFF_METHODS } from './git-diff-methods'
@@ -29,6 +30,7 @@ import {
 
 export const GIT_METHODS = [
   ...GIT_STATUS_METHODS,
+  ...GIT_LOCAL_BASE_BRANCH_SYNC_METHODS,
   defineMethod({
     name: 'git.checkIgnored',
     permission: 'workspace',

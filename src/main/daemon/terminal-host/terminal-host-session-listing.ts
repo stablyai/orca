@@ -13,6 +13,10 @@ export function recordSessionSpawnPaneKey(session: Session, paneKey: string | un
   }
 }
 
+export function getSessionSpawnPaneKey(session: Session): string | null {
+  return spawnPaneKeys.get(session) ?? null
+}
+
 const wslGuestRoots = new WeakMap<Session, WslGuestRoot>()
 
 /** A WSL session's guest root shell, as its own launch output reported it. */

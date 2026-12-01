@@ -156,6 +156,11 @@ export const KNOWN_RATE_LIMIT_ERRORS_A: RateLimitKnownError[] = [
     vars: (m) => ({ status: m[1] ?? '' })
   },
   {
+    test: 'Grok usage is not available yet for Grok Build 2.0 sign-ins',
+    key: 'auto.lib.rateLimits.errors.grokBuild2UsageUnsupported',
+    fallback: 'Grok usage is not available yet for Grok Build 2.0 sign-ins'
+  },
+  {
     test: 'Codex not signed in',
     key: 'auto.lib.rateLimits.errors.codexNotSignedIn',
     fallback: 'Codex not signed in'

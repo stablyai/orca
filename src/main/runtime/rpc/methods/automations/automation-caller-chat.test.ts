@@ -135,12 +135,22 @@ it('saves a caller-bound wait by the stable chat ID using only keyed record read
     // Fire-time delivery resolves the live /clear successor, and falls back to Home dropping thread routing when closed.
     const sendToSession = vi.fn(async (_botId: string, sessionId: string) => ({
       sessionId,
-      outcome: { kind: 'sent' as const, clientMessageId: 'msg-1', submission: undefined },
+      outcome: {
+        kind: 'sent' as const,
+        clientMessageId: 'msg-1',
+        commandFingerprint: 'fp-1',
+        submission: undefined
+      },
       fingerprint: 'fp-1'
     }))
     const sendToChat = vi.fn(async () => ({
       sessionId: HOME,
-      outcome: { kind: 'sent' as const, clientMessageId: 'msg-2', submission: undefined },
+      outcome: {
+        kind: 'sent' as const,
+        clientMessageId: 'msg-2',
+        commandFingerprint: 'fp-2',
+        submission: undefined
+      },
       fingerprint: 'fp-2'
     }))
     const sessions = botAutomationSessions({
