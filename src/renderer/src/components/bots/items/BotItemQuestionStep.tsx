@@ -7,6 +7,7 @@
 // keeps its checked rows here, beside the box, until Next, Send, the box's Enter or a move to
 // another line takes them.
 import { LoaderCircle } from 'lucide-react'
+import { toast } from 'sonner'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -25,6 +26,7 @@ import {
   botItemSplitHeldMulti,
   useBotItemLineChecks
 } from './bot-item-line-checks'
+import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemFoldedLine } from './BotItemFoldedAnswer'
 import {
@@ -143,9 +145,14 @@ export function BotItemQuestionStep({
         sendButton.current
     )
   })
-  // The line's pick again keeps it and folds the line, as a new pick does.
+  // The line's pick again keeps it and folds the line, as a new pick does. Refused (the answers
+  // would pass one comment's limit), its rows stay checked, saying why.
   const hold = (index: number, answer: string | BotItemHeldAnswer): void => {
-    steps.pick(index, answer)
+    const over = steps.pick(index, answer)
+    if (over) {
+      toast.error(botItemHeldAnswersLimitNotice(t, over))
+      return
+    }
     lineChecks.set(idOf(index), undefined)
     moveFocus.current = true
   }
@@ -224,11 +231,14 @@ export function BotItemQuestionStep({
     moveFocus.current = true
   }
   const send = (): void => {
-    steps.send(
+    const outcome = steps.send(
       shown !== undefined && shownChanged && shownMulti
         ? { index: shown, words: shownNext }
         : undefined
     )
+    if (typeof outcome === 'object') {
+      toast.error(botItemHeldAnswersLimitNotice(t, outcome))
+    }
   }
   /** Type your answer…, or its key: answer this line in the box. */
   const answerInBox = (): void => {

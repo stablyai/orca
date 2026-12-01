@@ -17,9 +17,9 @@ impl From<io::Error> for EndpointError {
 }
 
 #[cfg(unix)]
-pub use unix_impl::{DaemonListener, DaemonStream, DaemonWriteHalf};
+pub use unix_impl::{DaemonListener, DaemonStream, DaemonStreamCloser, DaemonWriteHalf};
 #[cfg(windows)]
-pub use win_impl::{DaemonListener, DaemonStream, DaemonWriteHalf};
+pub use win_impl::{DaemonListener, DaemonStream, DaemonStreamCloser, DaemonWriteHalf};
 
 pub fn write_secret_file(path: &Path, contents: &[u8]) -> io::Result<()> {
     if let Some(parent) = path.parent() {
@@ -72,6 +72,29 @@ mod unix_impl {
 
     pub struct DaemonReadHalf(UnixStream);
     pub struct DaemonWriteHalf(UnixStream);
+    pub struct DaemonStreamCloser(UnixStream);
+
+    impl DaemonReadHalf {
+        pub fn into_unix_stream(self) -> UnixStream {
+            self.0
+        }
+    }
+
+    impl DaemonStreamCloser {
+        pub fn close(&self) {
+            let _ = self.0.shutdown(std::net::Shutdown::Both);
+        }
+    }
+
+    impl DaemonWriteHalf {
+        pub fn try_clone_closer(&self) -> io::Result<DaemonStreamCloser> {
+            Ok(DaemonStreamCloser(self.0.try_clone()?))
+        }
+
+        pub fn set_write_timeout(&self, dur: Option<std::time::Duration>) -> io::Result<()> {
+            self.0.set_write_timeout(dur)
+        }
+    }
 
     impl Read for DaemonReadHalf {
         fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
@@ -262,6 +285,21 @@ mod win_impl {
     // sockets only write after the hello handshake — so ReadFile and WriteFile never overlap.
     pub struct DaemonReadHalf(Arc<Stream>);
     pub struct DaemonWriteHalf(Arc<Stream>);
+    pub struct DaemonStreamCloser;
+
+    impl DaemonStreamCloser {
+        pub fn close(&self) {}
+    }
+
+    impl DaemonWriteHalf {
+        pub fn try_clone_closer(&self) -> io::Result<DaemonStreamCloser> {
+            Ok(DaemonStreamCloser)
+        }
+
+        pub fn set_write_timeout(&self, _dur: Option<std::time::Duration>) -> io::Result<()> {
+            Ok(())
+        }
+    }
 
     impl Read for DaemonReadHalf {
         fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {

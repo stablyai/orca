@@ -130,6 +130,7 @@ function Card({
           return botItemHeldAnswerIsReply(held, words) ? held : answer
         })
       )
+      return null
     },
     bind: () => {},
     reopened,

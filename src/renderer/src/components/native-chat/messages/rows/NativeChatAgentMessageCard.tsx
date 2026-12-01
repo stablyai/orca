@@ -21,6 +21,10 @@ import {
   agentMessageSenderIsSelfNamed,
   type AgentMessageHeading
 } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
+import {
+  foldedMailCard,
+  foldedMailSenderLabel
+} from '../../../../../../shared/agent-session/view/messages/folded-mail-card'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import { agentMessagePreviewLine } from '../../../../../../shared/agent-session/view/messages/agent-message-preview-line'
 import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
@@ -48,6 +52,7 @@ import {
   NATIVE_CHAT_READABLE_SHARE
 } from '../events/native-chat-inline-chip'
 import { NativeChatAgentMessageRow } from './NativeChatAgentMessageRow'
+import { NativeChatFoldedMailCard } from './NativeChatFoldedMailCard'
 import { ItemChip } from '../../bot-items/NativeChatBotItemNoteRow'
 import {
   agentMessageRowLead,
@@ -87,17 +92,44 @@ type AgentMessageCardProps = {
 
 /** A message between agents (a start, a task, a worker's update) as one line: the sender's agent mark
  *  with its worker's state, its name and the message's first line, with the whole message opening below. */
-export function NativeChatAgentMessageCard({
+export function NativeChatAgentMessageCard(props: AgentMessageCardProps): React.JSX.Element {
+  const { message, from, runtimeContext, onRefolded } = props
+  const owner = useNativeChatVisualOwner()
+  const worktreeId = owner?.worktreeId ?? runtimeContext?.worktreeId ?? null
+  const target = owner?.target ?? runtimeContext?.target
+  const folded = useMemo(
+    () => foldedMailCard(message.blocks, from, message.shortened),
+    [message.blocks, from, message.shortened]
+  )
+  if (folded) {
+    return (
+      <NativeChatFoldedMailCard
+        message={message}
+        from={from}
+        folded={folded}
+        worktreeId={worktreeId}
+        target={target}
+        runtimeContext={runtimeContext}
+        onRefolded={onRefolded}
+      />
+    )
+  }
+  return <SingleAgentMessageCard {...props} worktreeId={worktreeId} target={target} />
+}
+
+function SingleAgentMessageCard({
   message,
   from,
   runtimeContext,
   textAttachmentContent,
-  onRefolded
-}: AgentMessageCardProps): React.JSX.Element {
+  onRefolded,
+  worktreeId,
+  target
+}: AgentMessageCardProps & {
+  worktreeId: string | null
+  target?: RuntimeClientTarget
+}): React.JSX.Element {
   const t = useTranslate()
-  const owner = useNativeChatVisualOwner()
-  const worktreeId = owner?.worktreeId ?? runtimeContext?.worktreeId ?? null
-  const target = owner?.target ?? runtimeContext?.target
   // A sender's status change redraws the row; the body's text and first line are read once per body.
   const text = useMemo(
     () => agentMessageTranscriptText(message.blocks, from, message.shortened),
@@ -119,7 +151,7 @@ export function NativeChatAgentMessageCard({
   const forItems = t('components.native-chat.agentMessage.row.forItems', 'for')
   const preview = useMemo(() => agentMessagePreviewLine(text), [text])
   const senderName = useAgentMessageSenderName(sender, worktreeId, target, senderDispatchId)
-  const label = senderName ?? agentMessageRowFallback(heading, t)
+  const label = foldedMailSenderLabel(sender, senderName, agentMessageRowFallback(heading, t))
   const title = agentMessageHeadingNamesRecipient(heading)
     ? agentMessageRowRecipientName(label, t)
     : label

@@ -130,6 +130,8 @@ export function useBotAgentSetup(
     } satisfies BotAgentChatDefault,
     /** The permission Create writes for a kept one, even on an agent that can't offer it yet. */
     intent,
+    /** Whether the owner picked an agent, model, option or permission, so leaving must confirm. */
+    dirty: picked !== null,
     /** `permissionPicked` when the owner chose the permission, even the one already shown. */
     setSetup: (next: BotAgentSetup, permissionPicked = false) => {
       if (intent !== undefined) {

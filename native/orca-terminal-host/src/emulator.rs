@@ -442,7 +442,12 @@ fn find_alt_screen_enter(bytes: &[u8]) -> Option<usize> {
 }
 
 fn parse_osc7_file_uri(uri: &str) -> Option<String> {
-    if uri.len() < 7 || !uri[..7].eq_ignore_ascii_case("file://") {
+    // Check raw bytes first so a multibyte UTF-8 character straddling byte 7 can never panic.
+    if !uri
+        .as_bytes()
+        .get(..7)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"file://"))
+    {
         return None;
     }
     let without_scheme = &uri[7..];
@@ -615,22 +620,29 @@ fn serialize_grid_range(
     let mut cur_style = CellStyle::default();
     let mut cur_uri: Option<String> = None;
 
-    // Trim completely blank trailing screen rows below the cursor so a 1-line prompt does not
-    // emit 23 empty \r\n lines that inflate scrollback on reattach.
+    // Trim completely blank trailing screen rows below the cursor ONLY when no scrollback
+    // lines are emitted (start_line >= 0). When start_line < 0, all screen_lines must be emitted
+    // so line 0 lands at viewport row 0 instead of shifting downward into the bottom of the screen.
     let cursor = grid.cursor.point;
-    let mut effective_end = (cursor.line.0 + 1).clamp(start_line, end_line);
-    for line_idx in (effective_end..end_line).rev() {
-        let row = &grid[Line(line_idx)];
-        let has_content = (0..cols).any(|c| {
-            let cell = &row[Column(c)];
-            cell.c != ' '
-                || cell.bg != Color::Named(NamedColor::Background)
-                || cell.flags.intersects(STYLE_FLAGS_MASK)
-                || cell.hyperlink().is_some()
-        });
-        if has_content {
-            effective_end = line_idx + 1;
-            break;
+    let mut effective_end = if start_line < 0 {
+        end_line
+    } else {
+        (cursor.line.0 + 1).clamp(start_line, end_line)
+    };
+    if start_line >= 0 {
+        for line_idx in (effective_end..end_line).rev() {
+            let row = &grid[Line(line_idx)];
+            let has_content = (0..cols).any(|c| {
+                let cell = &row[Column(c)];
+                cell.c != ' '
+                    || cell.bg != Color::Named(NamedColor::Background)
+                    || cell.flags.intersects(STYLE_FLAGS_MASK)
+                    || cell.hyperlink().is_some()
+            });
+            if has_content {
+                effective_end = line_idx + 1;
+                break;
+            }
         }
     }
 
@@ -707,7 +719,23 @@ fn serialize_grid_range(
                 uri,
             });
         }
-        if !is_wrapped {
+        // Only omit `\r\n` for a wrapped row when the following row actually emits at least one
+        // character to trigger the pending wrap; otherwise an empty next row's `\r\n` cancels the
+        // pending wrap and shifts the entire viewport up by one row.
+        let next_row_has_chars = line_idx + 1 < effective_end && {
+            let next_row = &grid[Line(line_idx + 1)];
+            let next_wrapped =
+                cols > 0 && next_row[Column(cols - 1)].flags.contains(CellFlags::WRAPLINE);
+            next_wrapped
+                || (0..cols).any(|c| {
+                    let cell = &next_row[Column(c)];
+                    cell.c != ' '
+                        || cell.bg != Color::Named(NamedColor::Background)
+                        || cell.flags.intersects(STYLE_FLAGS_MASK)
+                        || cell.hyperlink().is_some()
+                })
+        };
+        if !(is_wrapped && next_row_has_chars) {
             if cur_uri.is_some() {
                 out.push_str("\x1b]8;;\x1b\\");
                 cur_uri = None;
@@ -726,16 +754,28 @@ fn serialize_grid_range(
         out.push_str("\x1b]8;;\x1b\\");
     }
 
-    // Position cursor; restore pending-wrap (input_needs_wrap) by re-printing the last column cell.
+    // Position cursor; restore pending-wrap (input_needs_wrap) by re-printing the last column cell
+    // (or the wide character at cols - 2 when cols - 1 is its WIDE_CHAR_SPACER).
     if grid.cursor.input_needs_wrap && cols > 0 {
         let last_cell = &grid[cursor.line][Column(cols - 1)];
-        let last_style = CellStyle::from_cell(last_cell);
-        let _ = write!(out, "\x1b[{};{}H", cursor.line.0 + 1, cols);
+        let (reprint_col_1based, cell) =
+            if last_cell.flags.contains(CellFlags::WIDE_CHAR_SPACER) && cols >= 2 {
+                (cols - 1, &grid[cursor.line][Column(cols - 2)])
+            } else {
+                (cols, last_cell)
+            };
+        let last_style = CellStyle::from_cell(cell);
+        let _ = write!(out, "\x1b[{};{}H", cursor.line.0 + 1, reprint_col_1based);
         if last_style != cur_style {
             write_sgr(&mut out, last_style);
             cur_style = last_style;
         }
-        out.push(last_cell.c);
+        out.push(cell.c);
+        if let Some(zw) = cell.zerowidth() {
+            for &ch in zw {
+                out.push(ch);
+            }
+        }
     } else {
         let _ = write!(out, "\x1b[{};{}H", cursor.line.0 + 1, cursor.column.0 + 1);
     }
@@ -892,5 +932,119 @@ mod tests {
             Some("C:/Users/dev/my app")
         );
         assert_eq!(parse_osc7_file_uri("file://localhost/tmp/bad%00path"), None);
+        // Multibyte UTF-8 straddling byte 7 must return None without panicking.
+        assert_eq!(parse_osc7_file_uri("éééé/not-a-file-uri"), None);
+        assert_eq!(parse_osc7_file_uri("abc🐳def"), None);
+    }
+
+    #[test]
+    fn snapshot_roundtrip_with_scrollback_and_clear_preserves_screen_rows_and_cursor() {
+        let mut src = HeadlessEmulator::new(40, 10, None);
+        for i in 0..25 {
+            src.feed(format!("scrollback-line-{i}\r\n").as_bytes());
+        }
+        // Clear screen and write a prompt at row 0 (rows 1..9 blank, history_size > 0).
+        src.feed(b"\x1b[H\x1b[2JPROMPT$ ");
+        let snap = src.get_snapshot(100, None);
+        assert!(snap.scrollback_lines > 0);
+
+        let mut dst = HeadlessEmulator::new(40, 10, None);
+        dst.feed(snap.snapshot_ansi.as_bytes());
+
+        let dst_proj = dst.get_visible_projection_snapshot(100);
+        assert_eq!(dst_proj.visible_projection.lines, vec!["PROMPT$"]);
+        assert_eq!(dst.term.grid().cursor.point.line.0, 0);
+        assert_eq!(dst.term.grid().cursor.point.column.0, 8);
+    }
+
+    #[test]
+    fn snapshot_roundtrip_preserves_wide_char_at_right_margin_with_pending_wrap() {
+        // 10 columns: 8 ASCII chars + 2-cell wide emoji at cols 8..9 -> input_needs_wrap = true.
+        let mut src = HeadlessEmulator::new(10, 4, None);
+        src.feed("12345678🐳".as_bytes());
+        assert!(src.term.grid().cursor.input_needs_wrap);
+
+        let snap = src.get_snapshot(10, None);
+        let mut dst = HeadlessEmulator::new(10, 4, None);
+        dst.feed(snap.snapshot_ansi.as_bytes());
+
+        let dst_proj = dst.get_visible_projection_snapshot(10);
+        assert_eq!(dst_proj.visible_projection.lines, vec!["12345678🐳"]);
+        assert!(dst.term.grid().cursor.input_needs_wrap);
+    }
+
+    #[test]
+    fn fuzz_osc7_parser_never_panics_or_emits_nul_across_5000_multibyte_inputs() {
+        let pieces = ["file://", "FILE://", "localhost", "/tmp/", "é", "中", "🐳", "%20", "%00", "%zz", "C:/", "a"];
+        let mut rng = 0xfeed_face_cafe_beefu64;
+        for _ in 0..5000 {
+            let count = {
+                rng ^= rng << 13;
+                rng ^= rng >> 7;
+                rng ^= rng << 17;
+                (rng % 8) as usize + 1
+            };
+            let mut s = String::new();
+            for _ in 0..count {
+                rng ^= rng << 13;
+                rng ^= rng >> 7;
+                rng ^= rng << 17;
+                s.push_str(pieces[(rng as usize) % pieces.len()]);
+            }
+            if let Some(decoded) = parse_osc7_file_uri(&s) {
+                assert!(!decoded.contains('\0'), "NUL leaked in {decoded:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn fuzz_vt_snapshot_roundtrip_preserves_visible_grid_and_cursor_across_300_programs() {
+        let ops: &[&[u8]] = &[
+            b"hello world\r\n",
+            b"\x1b[38;5;196mRED\x1b[0m ",
+            b"\x1b[38;2;10;200;100mRGB\x1b[0m\r\n",
+            "emoji 🐳 wide 漢\r\n".as_bytes(),
+            b"\x1b[H\x1b[2JPROMPT$ ",
+            b"\x1b[2;5HCURSOR_JUMP",
+            b"\x1b]8;;https://orca.dev\x1b\\LINK\x1b]8;;\x1b\\ ",
+            b"12345678901234567890",
+        ];
+        let mut rng = 0xdead_beef_1234_5678u64;
+        for case in 0..300 {
+            let mut src = HeadlessEmulator::new(20, 8, None);
+            let steps = {
+                rng ^= rng << 13;
+                rng ^= rng >> 7;
+                rng ^= rng << 17;
+                (rng % 20) as usize + 1
+            };
+            for _ in 0..steps {
+                rng ^= rng << 13;
+                rng ^= rng >> 7;
+                rng ^= rng << 17;
+                src.feed(ops[(rng as usize) % ops.len()]);
+            }
+            let snap = src.get_snapshot(case as u64, None);
+            let mut dst = HeadlessEmulator::new(20, 8, None);
+            dst.feed(snap.snapshot_ansi.as_bytes());
+
+            let src_proj = src.get_visible_projection_snapshot(case as u64);
+            let dst_proj = dst.get_visible_projection_snapshot(case as u64);
+            assert_eq!(
+                dst_proj.visible_projection.lines,
+                src_proj.visible_projection.lines,
+                "visible lines diverged on case {case}"
+            );
+            assert_eq!(
+                dst.term.grid().cursor.point,
+                src.term.grid().cursor.point,
+                "cursor point diverged on case {case}"
+            );
+            assert_eq!(
+                dst.term.grid().cursor.input_needs_wrap,
+                src.term.grid().cursor.input_needs_wrap,
+                "input_needs_wrap diverged on case {case}"
+            );
+        }
     }
 }
