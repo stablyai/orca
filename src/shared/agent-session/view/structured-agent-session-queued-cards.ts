@@ -29,6 +29,7 @@ import {
   readAgentMessageSource,
   type AgentMessageSource
 } from '../journal/agent-session-message-source'
+import { normalizeBotItemOwner, type BotItemOwner } from '../../bots/bot-item-owner'
 import { handedOffQueuedMessageIds } from './structured-agent-session-draft-hand-off'
 import { queuedMessageIsWaitingAgentMail } from './structured-agent-session-waiting-agent-mail'
 import {
@@ -69,6 +70,8 @@ export type QueuedMessageCard = {
   /** The typed fact the returned card's submission settled with; read like its `rejection`. */
   returnedRejection?: UnreadAgentSessionFailureFact
   from?: AgentMessageSource
+  /** Owning bot preserved on an edited item-mail card after `from` is removed. */
+  itemOwner?: BotItemOwner
   /** Typed by someone other than the host's owner, on their paired computer. */
   typedByOther?: OtherPersonTypist
 }
@@ -138,6 +141,8 @@ export function projectQueuedMessageCards(
             ? 'queue-paused'
             : 'turn'
     const from = readAgentMessageSource(message.body.from)
+    const rawOwner = message.itemOwner ?? message.body.itemOwner
+    const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
     const typedByOther = from ? undefined : otherPersonTypistOf(message.body.typedBy)
     // A queued automation run reads as its automation, never as the owner's prompt.
     const run =
@@ -173,6 +178,7 @@ export function projectQueuedMessageCards(
         ? { returnedRejection: message.returnedRejection }
         : {}),
       ...(from ? { from } : {}),
+      ...(itemOwner ? { itemOwner } : {}),
       ...(typedByOther ? { typedByOther } : {})
     }
   })

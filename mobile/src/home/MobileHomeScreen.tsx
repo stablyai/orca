@@ -9,7 +9,7 @@ import { useOpenMobileAccounts } from '../accounts/use-open-mobile-accounts'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { getHostListActionSheetActions } from '../host-list-action-sheet-actions'
-import { triggerMediumImpact } from '../platform/haptics/haptics'
+import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import { useSoftKeyboard } from '../platform/keyboard/keyboard-occlusion'
 import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
 import { useAgentListRowActions } from '../agents/use-agent-list-row-actions'
@@ -72,6 +72,7 @@ export function MobileHomeScreen() {
   const openBotHome = useOpenBotHome({ standalone: true })
   const [tabBarHeight, setTabBarHeight] = useState(0)
   const [agentsBarHeight, setAgentsBarHeight] = useState(0)
+  const [botsBarHeight, setBotsBarHeight] = useState(0)
   const [focused, setFocused] = useState(true)
   useFocusEffect(
     useCallback(() => {
@@ -79,8 +80,9 @@ export function MobileHomeScreen() {
       return () => setFocused(false)
     }, [])
   )
-  // What Home's bottom chrome covers: the tab bar, plus the Agents bar above it.
-  const bottomCovered = tabBarHeight + (tab === 'agents' ? agentsBarHeight : 0)
+  // What Home's bottom chrome covers: the tab bar, plus the Agents or Bots bar above it.
+  const bottomCovered =
+    tabBarHeight + (tab === 'agents' ? agentsBarHeight : tab === 'bots' ? botsBarHeight : 0)
   // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
   useMobileDictationClearance(focused ? bottomCovered : 0)
   const agentActions = useAgentListRowActions(
@@ -155,6 +157,7 @@ export function MobileHomeScreen() {
       data.setHostCatalog(await loadHostCatalog())
     } catch {
       setConfirmRemove(host)
+      triggerError()
       Alert.alert(
         t('home.screen.removeComputerFailed', 'Couldn’t remove computer'),
         t('home.screen.tryAgain', 'Please try again.')
@@ -241,11 +244,14 @@ export function MobileHomeScreen() {
                     onPastePairingCode={pastePairingCode}
                     onOpenTasks={openTasks}
                     onOpenSettings={openSettings}
+                    active={id === tab}
                   />
                 ) : id === 'bots' ? (
                   <MobileHomeBotsTab
                     data={data}
                     bottomInset={contentBottom}
+                    active={id === tab}
+                    onBarHeightChange={setBotsBarHeight}
                     onNewBot={canCreateBot ? openNewBot : undefined}
                     onOpenBot={openBot}
                   />
@@ -259,6 +265,7 @@ export function MobileHomeScreen() {
                   />
                 ) : id === 'usage' ? (
                   <MobileHomeUsageTab
+                    active={id === tab}
                     hosts={data.sortedHosts}
                     connectedHosts={data.connectedHosts}
                     hostStates={data.hostStates}
@@ -269,6 +276,7 @@ export function MobileHomeScreen() {
                   />
                 ) : (
                   <MobileHomeAutomationsTab
+                    active={id === tab}
                     hosts={data.sortedHosts}
                     connectedHosts={data.connectedHosts}
                     hostStates={data.hostStates}
@@ -384,7 +392,8 @@ function HomeTabBarUnderKeyboard(props: { focused: boolean; children: ReactNode 
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  container: { flex: 1, backgroundColor: colors.bgBase },
+  // Settings' grouped grey, so Home's white groups read in light.
+  container: { flex: 1, backgroundColor: colors.groupedPage },
   fill: { flex: 1 },
   hidden: { display: 'none' }
 }))

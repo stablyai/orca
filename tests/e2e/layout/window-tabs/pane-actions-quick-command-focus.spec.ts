@@ -62,7 +62,7 @@ function ownerStripState(page: Page, groupId: string) {
       element instanceof HTMLElement && element.checkVisibility({ visibilityProperty: true })
     return {
       paneActions: shown(strip?.querySelector('[data-pane-actions-menu-trigger]')),
-      inlineQuickCommands: shown(strip?.querySelector('button[aria-label="More quick commands"]'))
+      inlineQuickCommands: shown(strip?.querySelector('button[data-quick-commands-trigger]'))
     }
   }, groupId)
 }

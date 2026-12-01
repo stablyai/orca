@@ -3,11 +3,14 @@ import { disposeDesktopBrowserBridgeControl } from '../../ipc/browser/desktop-br
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import {
   finishQuitTeardown,
+  quitDataStoreDeadlineMs,
+  quitDiagnosticsDeadlineMs,
   quitTeardownDeadlineMs,
   quitWorkerStoreDeadlineMs,
   type NamedQuitTeardown
 } from './quit-teardown-deadline'
 import { quitTeardownStartGate } from './quit-teardown-start-gate'
+import { setUnreadDockBadgeCount } from '../../dock/unread-badge'
 import { destroySystemTray } from '../../tray/system-tray'
 import { waitForMacMenuBarRetirement } from '../../tray/mac-menu-bar-tray'
 import { applyTeamPolicyBeforeQuit, isQuittingForUpdate } from '../../updater/updater-service-slot'
@@ -60,6 +63,7 @@ function stopNativeObserversAndTray(updateQuitInProgress: boolean): void {
   }
   // Remove the Windows tray icon only after renderer vetoes are past.
   destroySystemTray()
+  setUnreadDockBadgeCount(0)
 }
 
 function retireBrowsers(): NamedQuitTeardown[] {
@@ -170,6 +174,7 @@ function installWillQuitHandler(): void {
               closeBrowserExtensionProfileStateStore()
             ])
           },
+          dataStoreDeadlineMs: quitDataStoreDeadlineMs(updateQuitInProgress),
           closeWorkerStores: async () => {
             const { closeEnvironmentStore } =
               await import('../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client')
@@ -181,18 +186,18 @@ function installWillQuitHandler(): void {
               import('../../telemetry/client'),
               import('../../observability/index')
             ])
-            await shutdownTelemetry()
-            await shutdownObservability()
-          }
+            await Promise.allSettled([shutdownTelemetry(), shutdownObservability()])
+          },
+          diagnosticsDeadlineMs: quitDiagnosticsDeadlineMs(updateQuitInProgress)
         })
         // Last: nothing reads the orchestration database again. Returns free pages (about 0.1 s), and on a
-        // desktop quit converts a small legacy file (2.5 s at most, 3 tries per file); not on Windows updates, whose exit
-        // watchdog leaves no room for it. Only after teardowns all fulfilled.
+        // normal desktop quit converts a small legacy file (2.5 s at most, 3 tries per file); skipped during
+        // update restarts so the 8 s exit watchdog has room and the updating bundle is not re-spawned.
         if (teardownsFulfilled && !isDevParentShutdownRequested()) {
           const { maintainOrchestrationDbAtQuit } =
             await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
           await maintainOrchestrationDbAtQuit(state.core.runtime, {
-            convert: !state.isServeMode && !(updateQuitInProgress && process.platform === 'win32')
+            convert: !state.isServeMode && !updateQuitInProgress
           })
         }
       } catch (error) {

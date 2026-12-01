@@ -12,7 +12,8 @@ below it, must consider every component around it:
 - queued messages
 - the composer itself (`editor/NativeChatComposerField.tsx`)
 - the token usage footer (`../usage/NativeChatTokenUsageFooter.tsx`)
-- the usage-limit notice (`../usage/NativeChatUsageLimitRow.tsx`)
+- the usage-limit card (`../usage/NativeChatUsageLimitCard.tsx`), joined to the top of the composer or of the
+  question card standing in for it (`../pane/dock/native-chat-dock-joined-card.tsx`)
 
 For each change, check:
 

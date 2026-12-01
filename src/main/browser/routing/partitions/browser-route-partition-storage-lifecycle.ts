@@ -1,5 +1,9 @@
 import { join } from 'node:path'
 import type { BrowserRoutePartitionBinding } from './browser-route-partition-binding-file'
+import {
+  isBrowserRoutePartitionRetiring,
+  runSerializedRoutePartitionRetirement
+} from './browser-route-partition-retirement-gate'
 
 const PERSIST_PARTITION_PREFIX = 'persist:'
 
@@ -33,33 +37,51 @@ export async function releaseBrowserRoutePartitionStorage(
   const clearedPartitions: string[] = []
   const livePartitions: string[] = []
   const failures: unknown[] = []
-  for (const partition of partitions) {
-    if (dependencies.isPartitionLive(partition)) {
+  let removedBindings = 0
+
+  const uniquePartitions = [...new Set(partitions)]
+  // Claim retirement slots synchronously before awaiting so admissions serialize after cleanup.
+  const tasks: Promise<void>[] = []
+  for (const partition of uniquePartitions) {
+    if (!isBrowserRoutePartitionRetiring(partition) && dependencies.isPartitionLive(partition)) {
       livePartitions.push(partition)
       continue
     }
-    try {
-      // Clear through Chromium first so a warm session cannot rewrite the directory.
-      await dependencies.clearPartitionStorage(partition)
-      await dependencies.removePartitionDirectory(partitionDirectory(dependencies, partition))
-      clearedPartitions.push(partition)
-    } catch (error) {
-      failures.push(error)
-    }
-  }
-  try {
-    return {
-      clearedPartitions,
-      livePartitions,
-      removedBindings:
-        clearedPartitions.length > 0 ? dependencies.bindings.remove(clearedPartitions) : 0,
-      failures
-    }
-  } finally {
-    dependencies.releaseRetiredPartitions?.(
-      partitions.filter((partition) => !livePartitions.includes(partition))
+    tasks.push(
+      runSerializedRoutePartitionRetirement(
+        partition,
+        async () => {
+          if (dependencies.isPartitionLive(partition)) {
+            livePartitions.push(partition)
+            return 'live'
+          }
+          try {
+            // Clear through Chromium first so a warm session cannot rewrite the directory.
+            await dependencies.clearPartitionStorage(partition)
+            if (dependencies.isPartitionLive(partition)) {
+              livePartitions.push(partition)
+              return 'live'
+            }
+            await dependencies.removePartitionDirectory(partitionDirectory(dependencies, partition))
+            if (dependencies.isPartitionLive(partition)) {
+              livePartitions.push(partition)
+              return 'live'
+            }
+            removedBindings += dependencies.bindings.remove([partition])
+            clearedPartitions.push(partition)
+            return 'cleared'
+          } catch (error) {
+            failures.push(error)
+            return 'failed'
+          }
+        },
+        () => dependencies.releaseRetiredPartitions?.([partition])
+      ).then(() => {})
     )
   }
+
+  await Promise.all(tasks)
+  return { clearedPartitions, livePartitions, removedBindings, failures }
 }
 
 // Disconnected owners retain their storage scopes; only missing or legacy scopes are collectible.
