@@ -7,6 +7,7 @@ import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
 } from '../../../shared/automations/scheduling/automation-schedule-occurrences'
+import { canonicalAutomationSchedule } from '../../../shared/automations/scheduling/automation-schedule-canonical-form'
 import type { AutomationStorageAuthority } from './automation-owner-projection'
 
 /**
@@ -131,7 +132,8 @@ export function updatedAutomationSchedule(
   authority: AutomationStorageAuthority,
   now = Date.now()
 ): Pick<Automation, 'rrule' | 'dtstart' | 'timezone' | 'nextRunAt'> {
-  const rrule = updates.rrule ?? current.rrule
+  const rrule =
+    updates.rrule === undefined ? current.rrule : canonicalAutomationSchedule(updates.rrule)
   const dtstart = updates.dtstart ?? current.dtstart
   // A save without a named zone (the editor resends its own) never replaces one the owner named.
   const keepsNamedZone = current.timezoneExplicit === true && updates.timezoneExplicit !== true
