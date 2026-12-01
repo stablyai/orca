@@ -13,7 +13,10 @@ import {
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { openTestAgentSessionDatabase } from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { openStructuredAgentSessionConversationJournal } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
-import { recordingStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
+import {
+  recordingStructuredAgentSessionLogger,
+  testEventSinkLogging
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import { claudeRecord } from '../../native-chat/agent-session-wire/recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import { crashCutResumeMarker } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-crash-cut-marker'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -24,7 +27,6 @@ import { createClaudeTranscriptItemReader } from './claude-transcript-item-reade
 import { ReaderSlot } from '../../native-chat/agent-session-journal/journal-sql-reader-slot'
 import * as readerSpawn from '../../native-chat/agent-session-journal/journal-sql-reader-spawn'
 import { createDeferredStructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import { testEventSinkLogging } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import type { StructuredAgentRegistration } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 
 // A Claude run kept by the terminal host while Orca was closed, then ended before Orca came back.
@@ -574,6 +576,7 @@ it('cancels queued SQL reads before and during readInOrder without running furth
   const gateReady = new Promise<void>((resolve) => {
     enteredGate = resolve
   })
+  const readInOrderSpy = vi.spyOn(journal, 'readInOrder')
   const blocking = journal.readInOrder(async () => {
     enteredGate()
     await gate
@@ -591,8 +594,8 @@ it('cancels queued SQL reads before and during readInOrder without running furth
     signal: beforeController.signal,
     logger
   })
-  // Give catch-up a tick to enqueue behind the blocking readInOrder.
-  await new Promise((resolve) => setTimeout(resolve, 25))
+  // Wait deterministically for catch-up to enqueue behind the blocking readInOrder.
+  await vi.waitFor(() => expect(readInOrderSpy).toHaveBeenCalledTimes(2))
   beforeController.abort(new Error('cancelled-before-sql'))
   releaseGate()
   await blocking
@@ -676,8 +679,8 @@ it('rejects a posted SQL reader request immediately when its signal aborts behin
       return 0
     }
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: controlled worker stub for ReaderSlot cancellation test.
   vi.spyOn(readerSpawn, 'spawnJournalSqlReader').mockReturnValue(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: controlled worker stub for ReaderSlot cancellation test.
     worker as unknown as readerSpawn.JournalSqlReaderWorker
   )
   const slot = new ReaderSlot('/tmp/test.sqlite', '/tmp/test.sqlite', '/tmp/worker.js')
@@ -693,9 +696,8 @@ it('rejects a posted SQL reader request immediately when its signal aborts behin
     { kind: 'point', request: { sessionId: 's1', operation: { kind: 'has-items' } } },
     { signal: controller.signal }
   )
-  // Wait for both requests to be admitted and posted to the worker.
-  await new Promise((resolve) => setTimeout(resolve, 20))
-  expect(posted).toHaveLength(2)
+  // Wait deterministically for both requests to be admitted and posted to the worker.
+  await vi.waitFor(() => expect(posted).toHaveLength(2))
 
   // Abort the second request while the first reply is still withheld: it must reject immediately.
   controller.abort(new Error('posted-read-cancelled'))
