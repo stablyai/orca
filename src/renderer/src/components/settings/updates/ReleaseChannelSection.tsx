@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Download, Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
@@ -36,10 +36,12 @@ export function ReleaseChannelSection(): React.JSX.Element {
   const [loading, setLoading] = useState(false)
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [settledOnce, setSettledOnce] = useState(false)
+  const [rowRetryActive, setRowRetryActive] = useState(false)
   const channelLabelId = useId()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const rowRefreshRef = useRef<HTMLButtonElement>(null)
   const restoreFocusTarget = useRef<'trigger' | 'rowRefresh' | null>(null)
+  const prevChannelRef = useRef<ReleaseChannel | null>(null)
 
   const platform = getShortcutPlatform()
   const arch = window.api?.platform?.get?.()?.arch
@@ -67,11 +69,15 @@ export function ReleaseChannelSection(): React.JSX.Element {
           if (current()) {
             setLoadError(null)
             setAppVersion(version)
+            if (getVersionChannel(version) === null) {
+              setRowRetryActive(false)
+            }
           }
         },
         (error: unknown) => {
           if (current()) {
             setLoadError({ message: errorMessage(error) })
+            setRowRetryActive(false)
           }
         }
       )
@@ -128,6 +134,7 @@ export function ReleaseChannelSection(): React.JSX.Element {
         if (!isStale()) {
           setLoading(false)
           setSettledOnce(true)
+          setRowRetryActive(false)
         }
       }
     },
@@ -140,7 +147,14 @@ export function ReleaseChannelSection(): React.JSX.Element {
     if (appVersion === null || runningChannel === null) {
       return
     }
-    restoreFocusTarget.current = null
+    const channelChanged =
+      prevChannelRef.current !== null && prevChannelRef.current !== activeChannel
+    prevChannelRef.current = activeChannel
+    // Preserve row-retry focus handoff across the initial version-to-build chain; clear on channel switches.
+    if (channelChanged) {
+      restoreFocusTarget.current = null
+      setRowRetryActive(false)
+    }
     setSettledOnce(false)
     setBuilds(null)
     setSelectedTag(null)
@@ -198,30 +212,50 @@ export function ReleaseChannelSection(): React.JSX.Element {
   )
 
   const hasBuilds = Boolean(builds && builds.length > 0)
-  // Keep row Refresh mounted through empty/error retries so keyboard focus does not drop mid-request.
-  const showRowRefresh = !hasBuilds && (settledOnce || shownError !== null)
+  // Keep row Refresh mounted through empty/error retries and version-to-build recovery so focus stays stable.
+  const showRowRefresh = !hasBuilds && (settledOnce || shownError !== null || rowRetryActive)
   const refreshing = loading || versionLoading
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (refreshing) {
       return
     }
+    const doc = triggerRef.current?.ownerDocument ?? rowRefreshRef.current?.ownerDocument
+    const active = doc?.activeElement ?? null
+    const focusDropped = active === null || active === doc?.body
+    const focusInClosingPicker =
+      active instanceof Element && Boolean(active.closest('[data-slot="popover-content"]'))
     if (hasBuilds && restoreFocusTarget.current === 'trigger') {
       restoreFocusTarget.current = null
-      triggerRef.current?.focus()
+      if (focusDropped) {
+        triggerRef.current?.focus()
+      }
     } else if (!hasBuilds && showRowRefresh && restoreFocusTarget.current === 'rowRefresh') {
       restoreFocusTarget.current = null
-      rowRefreshRef.current?.focus()
-    } else {
+      if (focusDropped || focusInClosingPicker) {
+        rowRefreshRef.current?.focus()
+      }
+    } else if (hasBuilds && restoreFocusTarget.current === 'rowRefresh') {
+      // Populated picker refresh stayed populated; focus never left the picker.
+      restoreFocusTarget.current = null
+    } else if (!hasBuilds && settledOnce && restoreFocusTarget.current === 'trigger') {
+      // Row retry settled empty or failed; row Refresh remained mounted.
       restoreFocusTarget.current = null
     }
-  }, [hasBuilds, refreshing, showRowRefresh])
+  }, [hasBuilds, refreshing, settledOnce, showRowRefresh])
+
+  const clearPendingFocus = useCallback((): void => {
+    restoreFocusTarget.current = null
+  }, [])
 
   const handleRefresh = (source: 'row' | 'picker'): void => {
     if (refreshing) {
       return
     }
     restoreFocusTarget.current = source === 'row' ? 'trigger' : 'rowRefresh'
+    if (source === 'row') {
+      setRowRetryActive(true)
+    }
     if (runningChannel === null) {
       loadVersion()
     } else {
@@ -275,6 +309,7 @@ export function ReleaseChannelSection(): React.JSX.Element {
               runningVersion={appVersion}
               onSelect={setSelectedTag}
               onRefresh={() => handleRefresh('picker')}
+              onRefreshFocusLost={clearPendingFocus}
               refreshing={refreshing}
               disabled={runningChannel === null || !hasBuilds}
               placeholder={
@@ -306,6 +341,12 @@ export function ReleaseChannelSection(): React.JSX.Element {
                 // Keep focus on the button while retrying; click guard enforces aria-disabled.
                 aria-disabled={refreshing}
                 onClick={() => handleRefresh('row')}
+                onBlur={(event) => {
+                  // Only a real focus move to another control forfeits focus handoff.
+                  if (event.relatedTarget !== null) {
+                    clearPendingFocus()
+                  }
+                }}
               >
                 {refreshing ? <Loader2 className="animate-spin" /> : <RefreshCw />}
               </Button>

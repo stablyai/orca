@@ -41,6 +41,7 @@ export function ReleaseBuildPicker({
   runningVersion,
   onSelect,
   onRefresh,
+  onRefreshFocusLost,
   refreshing = false,
   disabled,
   placeholder,
@@ -52,6 +53,7 @@ export function ReleaseBuildPicker({
   runningVersion?: string | null
   onSelect: (tag: string) => void
   onRefresh?: () => void
+  onRefreshFocusLost?: () => void
   refreshing?: boolean
   disabled: boolean
   placeholder: string
@@ -92,6 +94,9 @@ export function ReleaseBuildPicker({
       onOpenChange={(nextOpen) => {
         setQuery('')
         setOpen(nextOpen)
+        if (!nextOpen) {
+          onRefreshFocusLost?.()
+        }
       }}
     >
       <PopoverTrigger asChild>
@@ -116,6 +121,11 @@ export function ReleaseBuildPicker({
         align="start"
         aria-label={searchLabel}
         className="w-[var(--radix-popover-trigger-width)]"
+        onCloseAutoFocus={(event) => {
+          if (disabled) {
+            event.preventDefault()
+          }
+        }}
       >
         <Command shouldFilter={false} defaultValue={selectedTag ?? undefined} label={searchLabel}>
           <CommandInput
@@ -141,6 +151,12 @@ export function ReleaseBuildPicker({
                   onClick={() => {
                     if (!refreshing) {
                       onRefresh()
+                    }
+                  }}
+                  onBlur={(event) => {
+                    // Only a real focus move to another control forfeits focus handoff.
+                    if (event.relatedTarget !== null) {
+                      onRefreshFocusLost?.()
                     }
                   }}
                   // cmdk picks its highlighted row on Enter; isolate this button's activation keys.

@@ -73,7 +73,9 @@ export function SettingsSegmentedControl<T extends string | number>({
   const moveSelection = (startIndex: number, step: 1 | -1 | 'first' | 'last'): void => {
     const nextIndex = findNextEnabledIndex(options, startIndex, step)
     if (nextIndex !== -1) {
-      onChange(options[nextIndex].value)
+      if (options[nextIndex].value !== value) {
+        onChange(options[nextIndex].value)
+      }
       buttonRefs.current[nextIndex]?.focus()
     }
   }
