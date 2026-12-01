@@ -1,6 +1,7 @@
 // The few tidy-ups that run at once across bots; the rest wait their turn, Tidy now first.
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { awakeClock, type BackgroundRunPower } from './bot-background-run'
+import { UnsettledBotSessions } from './bot-unsettled-sessions'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 
 /** A host shutting down, desktop or headless, starts no tidy-up session: teardown already ran. */
@@ -32,14 +33,14 @@ export class BotTidyUpSlots {
   /** Bots with a tidy-up under way in this process, waiting for a slot included. */
   private readonly held = new Set<string>()
   /** Bots whose previous tidy-up hit the Stop bound while its turn was still reported running. */
-  private readonly unsettled = new Map<string, string>()
+  private readonly unsettled = new UnsettledBotSessions()
 
   /** `changed`: the bot's Tidy now began waiting or its run ended, so its view reads again. */
   constructor(private readonly changed: (botId: string) => void) {}
 
   /** Records a session that was still running after Stop timed out; blocks only the same bot. */
   markUnsettled(botId: string, sessionId: string): void {
-    this.unsettled.set(botId, sessionId)
+    this.unsettled.mark(botId, sessionId)
   }
 
   /** True while `botId` still has an unsettled tidy-up session running; prunes and calls `onIdle` once settled. */
@@ -48,28 +49,14 @@ export class BotTidyUpSlots {
     turnRunning: (sessionId: string) => boolean,
     onIdle: (sessionId: string) => void
   ): boolean {
-    const sessionId = this.unsettled.get(botId)
-    if (!sessionId) {
-      return false
-    }
-    if (!turnRunning(sessionId)) {
-      this.unsettled.delete(botId)
-      onIdle(sessionId)
-      return false
-    }
-    return true
+    return this.unsettled.has(botId, turnRunning, onIdle)
   }
 
   pruneUnsettled(
     turnRunning: (sessionId: string) => boolean,
     onIdle: (sessionId: string) => void
   ): void {
-    for (const [botId, sessionId] of this.unsettled) {
-      if (!turnRunning(sessionId)) {
-        this.unsettled.delete(botId)
-        onIdle(sessionId)
-      }
-    }
+    this.unsettled.prune(turnRunning, onIdle)
   }
 
   /** One run of the bot's at a time: held from before anything is awaited until it ends. */

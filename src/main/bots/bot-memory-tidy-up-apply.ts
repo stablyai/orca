@@ -123,23 +123,18 @@ async function applyTidyUpPlan(
   const { botId, folder, today, signal } = run
   let asked: BotMemoryChange = { added: [], removed: [] }
   const written = new Map<string, number>()
-  const checkAborted = (): void => {
-    if (signal?.aborted) {
-      throw signal.reason instanceof Error ? signal.reason : new Error('tidy-up apply aborted')
-    }
-  }
   try {
-    checkAborted()
+    throwIfAborted(signal, 'tidy-up apply aborted')
     const made = await deps.memory.change(
       botId,
       folder,
       { kind: 'tidy-up' },
       (file) => {
-        checkAborted()
+        throwIfAborted(signal, 'tidy-up apply aborted')
         return (asked = tidyUpChangeFor(plan, file))
       },
       async (willMake) => {
-        checkAborted()
+        throwIfAborted(signal, 'tidy-up apply aborted')
         // What the file will really lose, with the anchors History stores from it: a secret-looking
         // one (added since the run read the file) would make the row non-undoable, so refuse.
         if (plan.groups && willMake.removed.some(looksSecret)) {

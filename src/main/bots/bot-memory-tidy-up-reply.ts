@@ -9,7 +9,8 @@ import {
   type RunGate,
   type RunStart,
   startWithinLimit,
-  turnFailed
+  turnFailed,
+  withLimit
 } from './bot-background-run'
 import {
   type BotTidyUpState,
@@ -74,6 +75,9 @@ export async function tidyUpReply(
     : { error: TIDY_UP_FAILURES.unfinished, alerted: turnFailed(ended) }
 }
 
+export type TidyUpAppliedOutcome = Awaited<ReturnType<typeof applyTidyUpDraft>>
+const LATE_HISTORY_READ_LIMIT_MS = 10 * 1000
+
 /** Runs local apply and history read under a bounded awake-time deadline, fencing late writes on timeout. */
 export async function applyTidyUpReply(
   deps: Pick<BotTidyUpRunnerDeps, 'power' | 'memory' | 'fs' | 'salvage'>,
@@ -86,7 +90,7 @@ export async function applyTidyUpReply(
   ended: TidyUpFailed | { through: number }
   applied: TidyUpApplied | null
   historyRows: BotMemoryHistoryRow[]
-  pendingApply: Promise<unknown> | null
+  pendingApply: Promise<TidyUpAppliedOutcome> | null
 }> {
   const applyLimit = new TidyUpReads(deps.power, TIDY_UP_APPLY_LIMIT_MS, TIDY_UP_APPLY_TIMED_OUT)
   let settled = false
@@ -161,5 +165,50 @@ export function recordTidyUpEnd(
   })
   if (summary) {
     noteTidied(bot, { botId: bot.id, changes: tidyUpChangeCount(summary) })
+  }
+}
+
+/** Reconciles an already-timed-out run when an in-flight disk write still committed afterward. */
+export async function reconcileLateTidyUpApply(
+  outcome: TidyUpAppliedOutcome,
+  input: {
+    bot: Bot
+    sessionId: string
+    startedAt: number
+    chatCount: number
+    readAt: number
+    deps: Pick<BotTidyUpRunnerDeps, 'memory' | 'noteTidied' | 'now'>
+    change: (botId: string, next: (state: BotTidyUpState) => BotTidyUpState | null) => void
+  }
+): Promise<void> {
+  if ('error' in outcome) {
+    return
+  }
+  const { bot, sessionId, startedAt, chatCount, readAt, deps, change } = input
+  const read = await withLimit(
+    deps.memory.history(bot.id).catch(() => []),
+    LATE_HISTORY_READ_LIMIT_MS
+  )
+  const historyRows = read === 'timed_out' ? [] : read
+  const now = deps.now()
+  const summary = tidyUpRunSummary(historyRows, outcome, { startedAt, chats: chatCount, now })
+  change(bot.id, (state) => {
+    const runs = state.runs.map((run) => {
+      if (run.sessionId !== sessionId) {
+        return run
+      }
+      const { error: _error, alerted: _alerted, asleep: _asleep, ...base } = run
+      return outcome.opsFailed
+        ? { ...base, endedAt: now, error: outcome.opsFailed }
+        : { ...base, endedAt: now }
+    })
+    const { firstFrom: _firstFrom, ...withoutFirst } = { ...state, runs }
+    const next = outcome.opsFailed
+      ? { ...state, runs }
+      : { ...withoutFirst, through: Math.max(state.through ?? 0, readAt) }
+    return summary ? { ...next, last: summary } : next
+  })
+  if (summary) {
+    deps.noteTidied(bot, { botId: bot.id, changes: tidyUpChangeCount(summary) })
   }
 }

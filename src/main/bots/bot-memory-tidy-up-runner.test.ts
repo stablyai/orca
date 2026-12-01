@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
+import { BotLookAroundRunner, LOOK_RUN_LIMIT_MS } from './bot-look-around-runner'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
 import { TIDY_UP_CONCURRENCY } from './bot-tidy-up-slots'
@@ -516,6 +517,121 @@ it('keeps timers, turn-watch listeners, and concurrency bounded across N and 10N
 
     await runScale(4)
     await runScale(40)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('preserves Look around same-bot turn ownership when stopUntilIdle times out', async () => {
+  vi.useFakeTimers()
+  try {
+    const { bots, states, ends, deps } = rig(1)
+    bots[0].lookAround = { on: true, every: '1h', focus: '' }
+    let awake = 0
+    const running = new Set<string>()
+    const startedSessions: string[] = []
+    const runner = new BotLookAroundRunner({
+      bots: () => bots,
+      store: deps.store,
+      hadConversation: async () => true,
+      sessions: {
+        startConversation: async (bot, input) => {
+          startedSessions.push(input.sessionId!)
+          running.add(input.sessionId!)
+          return deps.sessions.startConversation(bot, input)
+        },
+        sendToChat: unused,
+        release: async () => {}
+      },
+      watchTurns: deps.watchTurns,
+      stopTurn: async () => ({ outcome: 'refused', reason: 'agent_not_reachable' }),
+      turnRunning: (sessionId) => running.has(sessionId),
+      usageLimitOf: async () => null,
+      usageLimitContinues: async () => false,
+      turnOff: async () => {},
+      power: { ...deps.power, awakeNow: () => awake },
+      now: deps.now
+    })
+    expect(runner.lookNow('bot-0')).toEqual({ started: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(startedSessions).toHaveLength(1)
+
+    awake = LOOK_RUN_LIMIT_MS + 1
+    await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+    expect(states.get('bot-0')?.runs[0]?.endedAt).toBeDefined()
+    // Wedged session is still running: Look now must refuse instead of overlapping.
+    expect(runner.lookNow('bot-0')).toEqual({ refused: 'running' })
+    expect(startedSessions).toHaveLength(1)
+
+    // Once the wedged session becomes idle, Look now can start a fresh session.
+    running.delete(startedSessions[0])
+    expect(runner.lookNow('bot-0')).toEqual({ started: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(startedSessions).toHaveLength(2)
+    ends.get(startedSessions[1])?.({ outcome: 'success', message: '' })
+    running.delete(startedSessions[1])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('reconciles watermark, summary, and note when an in-flight replaceText commits after apply timeout', async () => {
+  vi.useFakeTimers()
+  try {
+    const { states, ends, deps } = rig(1)
+    let awake = 0
+    deps.power = { ...deps.power, awakeNow: () => awake }
+    const memoryText = new Map<string, string>([['/homes/bot-0/MEMORY.md', '']])
+    let finishReplace: (() => void) | undefined
+    const fs: TidyUpFiles = {
+      readText: async (path) => memoryText.get(path) ?? '',
+      statFile: async () => null,
+      writeText: async (path, text) => (memoryText.set(path, text), true),
+      replaceText: async (path, _before, after) =>
+        new Promise<boolean>((resolve) => {
+          finishReplace = () => {
+            memoryText.set(path, after)
+            resolve(true)
+          }
+        }),
+      makeDirectory: async () => {}
+    }
+    deps.fs = fs
+    deps.memory = createBotMemoryRecord(fs)
+    const notes: number[] = []
+    deps.noteTidied = (_bot, note) => notes.push(note.changes)
+    const sessionByBot = new Map<string, string>()
+    const start = deps.sessions.startConversation
+    deps.sessions.startConversation = (bot, input) => {
+      sessionByBot.set(bot.id, input.sessionId!)
+      return start(bot, input)
+    }
+    const runner = new BotTidyUpRunner(deps)
+    await runner.tick()
+    await vi.advanceTimersByTimeAsync(0)
+    ends.get(sessionByBot.get('bot-0')!)?.({ outcome: 'success', message: VALID_DRAFT_REPLY })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(finishReplace).toBeDefined()
+
+    // Apply times out while replaceText is already in flight on disk.
+    awake = 2 * 60 * 1000
+    await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+    expect(tidyUpState(states.get('bot-0') ?? {}).runs[0]?.error).toBeDefined()
+    expect(tidyUpState(states.get('bot-0') ?? {}).through).toBeUndefined()
+    expect(runner.tidyNow('bot-0')).toEqual({ refused: 'running' })
+
+    // In-flight replaceText commits late: watermark, summary, note, and run outcome reconcile.
+    finishReplace?.()
+    await vi.advanceTimersByTimeAsync(0)
+    const after = tidyUpState(states.get('bot-0') ?? {})
+    expect(after.through).toBeDefined()
+    expect(after.runs[0]?.error).toBeUndefined()
+    expect(after.last).toBeDefined()
+    expect(notes).toEqual([1])
+    expect(runner.slots.holds('bot-0')).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
   } finally {
     vi.useRealTimers()
   }

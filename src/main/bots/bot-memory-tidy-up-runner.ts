@@ -40,8 +40,10 @@ import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 
 import {
   applyTidyUpReply,
+  reconcileLateTidyUpApply,
   recordTidyUpEnd,
   startTidyUpTurn,
+  type TidyUpAppliedOutcome,
   type TidyUpFailed as Failed,
   tidyUpReply
 } from './bot-memory-tidy-up-reply'
@@ -186,7 +188,7 @@ export class BotTidyUpRunner {
     let chatCount = 0
     let releaseSlot: (() => void) | undefined
     let reads: TidyUpReads | undefined
-    let pendingApply: Promise<unknown> | null = null
+    let pendingApply: Promise<TidyUpAppliedOutcome> | null = null
     /** Ends a run that began but could not go on, saying why. */
     const stop = (error: string): void => {
       this.change(bot.id, (state) => beginTidyUp(state, sessionId, startedAt))
@@ -258,8 +260,8 @@ export class BotTidyUpRunner {
       // Recorded before the session exists, so its launch already knows it gets no tools.
       this.change(bot.id, (state) => beginTidyUp((before = state), sessionId, startedAt))
       begun = true
-      // The ten minutes run from here, through the reply; the apply after is local and is never
-      // cut off midway, though a sleep in it still makes the run missed.
+      // The ten minutes run from here, through the reply; the local apply after has its own awake
+      // limit, though a sleep in it still makes the run missed.
       watch = watchBackgroundRun(this.deps.power, sessionId)
       const exempt = pilot ? salvageCandidateTest(names) : undefined
       const format = tidyUpFormat({ memory, files, chats, today, pilot, exempt })
@@ -316,7 +318,13 @@ export class BotTidyUpRunner {
         }
       }
       if (pendingApply) {
-        void pendingApply.finally(() => this.slots.drop(bot.id))
+        const ctx = { bot, sessionId, startedAt, chatCount, readAt, deps: this.deps }
+        void pendingApply
+          .then((late) =>
+            reconcileLateTidyUpApply(late, { ...ctx, change: (id, fn) => this.change(id, fn) })
+          )
+          .catch(() => undefined)
+          .finally(() => this.slots.drop(bot.id))
       } else {
         this.slots.drop(bot.id)
       }
