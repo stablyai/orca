@@ -9,6 +9,11 @@ import type { WorkerDockRowView } from './WorkerDockRow'
 import { WORKER_DOCK_CLOSE_DELAY, WORKER_DOCK_OPEN_DELAY } from './use-worker-dock-popover'
 import { NativeChatWorkerDockFrame } from './NativeChatWorkerDockFrame'
 import { NativeChatJumpToLatest } from '../../../viewport/scroll/NativeChatJumpToLatest'
+import {
+  NativeChatWorkerChipHost,
+  NativeChatWorkerChipSlot,
+  WorkerChipPortal
+} from './worker-chip-slot'
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
@@ -37,35 +42,56 @@ const worker: WorkerDockRowView = {
 function Dock({
   onOpen,
   onJump,
+  hosted,
   empty = false
 }: {
   onOpen: (row: WorkerDockRowView) => void
   onJump?: () => void
+  /** Drawn through the chip's host: in history's loading placeholder (no Jump to latest), or the
+   *  message list once ready, which moves the chip to the list's slot. */
+  hosted?: 'loading' | 'ready'
   /** No workers: the dock draws nothing. */
   empty?: boolean
 }) {
   const [expanded, setExpanded] = useState(false)
+  const jump = <NativeChatJumpToLatest visible onJump={onJump ?? (() => {})} />
+  const dock = (
+    <NativeChatWorkerDockFrame overlay>
+      <WorkerDockRoster
+        identities={empty ? [] : [worker]}
+        rows={new Map(empty ? [] : [[worker.id, worker]])}
+        visible
+        expanded={expanded}
+        onExpandedChange={setExpanded}
+        pending={new Set()}
+        onOpen={onOpen}
+        onAction={() => {}}
+        onClearAll={() => {}}
+      />
+    </NativeChatWorkerDockFrame>
+  )
   return (
     <TooltipProvider>
       <div data-native-chat-root="">
-        <div>
+        {hosted ? (
+          <NativeChatWorkerChipHost chip={<WorkerChipPortal>{dock}</WorkerChipPortal>}>
+            {hosted === 'ready' ? (
+              <div key="list">
+                <div>{jump}</div>
+                <NativeChatWorkerChipSlot />
+              </div>
+            ) : (
+              <div key="placeholder">
+                <NativeChatWorkerChipSlot />
+              </div>
+            )}
+          </NativeChatWorkerChipHost>
+        ) : (
           <div>
-            <NativeChatJumpToLatest visible onJump={onJump ?? (() => {})} />
+            <div>{jump}</div>
+            {dock}
           </div>
-          <NativeChatWorkerDockFrame overlay>
-            <WorkerDockRoster
-              identities={empty ? [] : [worker]}
-              rows={new Map(empty ? [] : [[worker.id, worker]])}
-              visible
-              expanded={expanded}
-              onExpandedChange={setExpanded}
-              pending={new Set()}
-              onOpen={onOpen}
-              onAction={() => {}}
-              onClearAll={() => {}}
-            />
-          </NativeChatWorkerDockFrame>
-        </div>
+        )}
       </div>
     </TooltipProvider>
   )
@@ -132,6 +158,44 @@ it('stays open while the pointer crosses onto Jump to latest above the panel, th
   wait(WORKER_DOCK_CLOSE_DELAY - 1)
   expect(pill()).toHaveAttribute('aria-expanded', 'true')
   wait(1)
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
+})
+
+it('a panel closed while the pointer is on Jump to latest does not count the pointer as still there', async () => {
+  render(
+    <>
+      <textarea aria-label="Message" />
+      <Dock onOpen={() => {}} />
+    </>
+  )
+  hoverOpen()
+  const jump = document.querySelector<HTMLElement>('[data-native-chat-jump-latest]')!
+  leave(panel()!)
+  fireEvent.pointerEnter(jump, mouse)
+  // Escape closes it; the pointer then moves away, a leave the closed panel no longer hears.
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
+  pill().focus()
+  fireEvent.click(pill(), { detail: 0 })
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  await act(async () => screen.getByLabelText('Message').focus())
+  wait(WORKER_DOCK_CLOSE_DELAY)
+  expect(pill()).toHaveAttribute('aria-expanded', 'false')
+})
+
+it('Jump to latest holds the open panel after the chip moves into the message list', () => {
+  const { rerender } = render(<Dock onOpen={() => {}} hosted="loading" />)
+  hoverOpen()
+  // History turns ready while the panel is open: the chip moves to the list's slot, next to Jump.
+  rerender(<Dock onOpen={() => {}} hosted="ready" />)
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  const jump = document.querySelector<HTMLElement>('[data-native-chat-jump-latest]')!
+  leave(panel()!)
+  fireEvent.pointerEnter(jump, mouse)
+  wait(1000)
+  expect(pill()).toHaveAttribute('aria-expanded', 'true')
+  fireEvent.pointerLeave(jump, { ...mouse, relatedTarget: document.body })
+  wait(WORKER_DOCK_CLOSE_DELAY)
   expect(pill()).toHaveAttribute('aria-expanded', 'false')
 })
 

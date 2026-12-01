@@ -56,6 +56,7 @@ const pointer = (event: { pointerType: string }) =>
 export function useWorkerDockHoverIntent({
   root,
   shown,
+  placement,
   expanded,
   onOpen,
   onClose,
@@ -65,6 +66,8 @@ export function useWorkerDockHoverIntent({
   root: RefObject<HTMLElement | null>
   /** The pill is drawn: hidden under the pointer, it never reports the pointer leaving. */
   shown: boolean
+  /** The slot the chip draws in: moved to another, this pane's Jump to latest is looked up again. */
+  placement: HTMLElement | null
   expanded: boolean
   onOpen: () => void
   onClose: () => void
@@ -74,7 +77,10 @@ export function useWorkerDockHoverIntent({
 }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const opener = useRef<WorkerDockOpener | null>(null)
+  // The pointer on the dock, or on Jump to latest above the open panel: each reports its own leave.
   const pointerInside = useRef(false)
+  const pointerOnJump = useRef(false)
+  const inside = () => pointerInside.current || pointerOnJump.current
   // A dialog or menu focus moved into straight from the dock: a row's, not the page's (a tour card).
   const dockDialog = useRef<Element | null>(null)
   const cancel = () => {
@@ -96,7 +102,7 @@ export function useWorkerDockHoverIntent({
   const settle = useLatestHandler(() => {
     timer.current = null
     const element = root.current
-    if (!element || pointerInside.current) {
+    if (!element || inside()) {
       return
     }
     const active = document.activeElement
@@ -158,7 +164,7 @@ export function useWorkerDockHoverIntent({
           dockDialog.current = dialog
         }
       }
-      if (!pointerInside.current) {
+      if (!inside()) {
         recheck()
       }
     }
@@ -177,47 +183,64 @@ export function useWorkerDockHoverIntent({
     }
     // Hidden under the pointer: no leave will come, and nothing is left to open or keep open.
     pointerInside.current = false
+    pointerOnJump.current = false
     cancel()
     if (expanded && (opener.current === 'hover' || opener.current === 'key')) {
       dismiss()
     }
   }, [shown, expanded, dismiss])
   useEffect(() => cancel, [])
-  const enter = useLatestHandler((event: { pointerType: string }) => {
+  const enterZone = (event: { pointerType: string }, zone: RefObject<boolean>) => {
     onEnter()
     if (!pointer(event)) {
       return
     }
-    pointerInside.current = true
+    zone.current = true
     cancel()
     if (!expanded) {
       timer.current = setTimeout(open, WORKER_DOCK_OPEN_DELAY)
     }
-  })
-  const leave = useLatestHandler((event: { pointerType: string }) => {
+  }
+  const leaveZone = (event: { pointerType: string }, zone: RefObject<boolean>) => {
     onLeave()
     if (!pointer(event)) {
       return
     }
-    pointerInside.current = false
+    zone.current = false
     recheck()
-  })
+  }
+  const enter = useLatestHandler((event: { pointerType: string }) =>
+    enterZone(event, pointerInside)
+  )
+  const leave = useLatestHandler((event: { pointerType: string }) =>
+    leaveZone(event, pointerInside)
+  )
+  const enterJump = useLatestHandler((event: PointerEvent) => enterZone(event, pointerOnJump))
+  const leaveJump = useLatestHandler((event: PointerEvent) => leaveZone(event, pointerOnJump))
   // Jump to latest rides just above the open panel: the pointer on it is still in the zone, so
   // reaching for it never closes the panel out from under it.
   useEffect(() => {
-    const jump = expanded
-      ? workerDockScope(root.current)?.querySelector<HTMLElement>('[data-native-chat-jump-latest]')
-      : null
+    const jump =
+      expanded && shown
+        ? workerDockScope(root.current)?.querySelector<HTMLElement>(
+            '[data-native-chat-jump-latest]'
+          )
+        : null
     if (!jump) {
       return
     }
-    jump.addEventListener('pointerenter', enter)
-    jump.addEventListener('pointerleave', leave)
+    jump.addEventListener('pointerenter', enterJump)
+    jump.addEventListener('pointerleave', leaveJump)
     return () => {
-      jump.removeEventListener('pointerenter', enter)
-      jump.removeEventListener('pointerleave', leave)
+      jump.removeEventListener('pointerenter', enterJump)
+      jump.removeEventListener('pointerleave', leaveJump)
+      // Its leave can no longer arrive (closed, or the chip moved to another slot's button).
+      if (pointerOnJump.current) {
+        pointerOnJump.current = false
+        recheck()
+      }
     }
-  }, [expanded, root, enter, leave])
+  }, [expanded, shown, placement, root, enterJump, leaveJump, recheck])
   return {
     enter,
     leave,
