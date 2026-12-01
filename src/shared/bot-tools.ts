@@ -163,7 +163,22 @@ export type BotToolContext = {
 }
 
 /** What a row says is wrong; a working tool shows nothing. */
-export type BotToolProblem = { kind: 'sign-in' | 'failed' | 'unconfirmed'; detail?: string }
+export type BotToolProblem = {
+  kind: 'sign-in' | 'failed' | 'unconfirmed'
+  detail?: string
+  /** A cause each client words itself; `detail` keeps the host's English for the CLI and older clients. */
+  reason?: 'lost-login'
+}
+
+/** A problem's text: Orca's own words for a cause it knows, else the host's (CLI or server output). */
+export function botToolProblemText(
+  problem: BotToolProblem | undefined,
+  t: CopyTranslate = englishTranslate
+): string | undefined {
+  return problem?.reason === 'lost-login'
+    ? t('bots.tools.lostLogin', 'Saved sign-in or key is missing')
+    : problem?.detail
+}
 
 export type BotOwnTool = {
   name: string

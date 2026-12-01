@@ -10,7 +10,7 @@ import {
 import { botToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
 import { COMPOSIO_SESSION_MCP_URL } from '../../../../src/shared/composio/composio-apps'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../src/shared/mcp-servers/mcp-servers'
-import type { BotToolProblem } from '../../../../src/shared/bot-tools'
+import { botToolProblemText, type BotToolProblem } from '../../../../src/shared/bot-tools'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
@@ -307,7 +307,8 @@ export function ToolRow(props: {
   const signIn = botToolSignInActionLabel(face, t) !== null
   const trouble =
     problem?.kind === 'failed'
-      ? t('bots.tools.wontStart', 'Won’t start')
+      ? ((problem.reason !== undefined ? botToolProblemText(problem, t) : undefined) ??
+        t('bots.tools.wontStart', 'Won’t start'))
       : problem?.kind === 'unconfirmed'
         ? t('bots.tools.unconfirmed', 'Not confirmed')
         : null
