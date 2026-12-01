@@ -1,13 +1,16 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   botItemHeldAnswer,
-  botItemHeldAnswersComment
+  botItemHeldAnswersComment,
+  writeBotItemHeldAnswers
 } from '../../../../../shared/bots/bot-item-held-answers'
 import { imageReferenceToken } from '../../../../../shared/native-chat/attachments/native-chat-image-reference'
-import { botItemAskText } from '../../../../../shared/bots/bot-item-ask'
+import { botItemAskText, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
+import { botItemReplyTargetKey } from '../../../../../shared/bots/bot-item-reply-target'
 import type {
   BotItem,
   BotItemCommentSkill,
@@ -23,7 +26,15 @@ import {
   updateNativeChatComposerDraft
 } from '../../native-chat/drafts/native-chat-composer-draft-store'
 import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
-import { botItemCommentDraftScope } from './bot-item-comment-draft'
+import {
+  replayNativeChatComposerDraftJournal,
+  snapshotNativeChatComposerDraftJournal
+} from '../../native-chat/drafts/native-chat-composer-draft-journal'
+import {
+  parseStoredNativeChatComposerDraft,
+  type StoredNativeChatComposerDraft
+} from '../../native-chat/drafts/native-chat-composer-draft-storage'
+import { botItemCommentDraftScope, botItemReplyTargetDrafts } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope, returnBotItemHeldAnswer } from './bot-item-held-answers'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 
@@ -93,7 +104,7 @@ const bot: Bot = {
 const NO_PENDING: readonly BotItemPendingComment[] = []
 
 // The item view's hook over `ask`, with every comment it posts to the host: each one wakes the agent.
-function steps(uid: string, own = asking, shown = item) {
+function steps(uid: string, own = asking, shown = item, eventsRead = false, host: BotRef = bot) {
   const posted: {
     text: string
     paths: readonly string[]
@@ -118,14 +129,126 @@ function steps(uid: string, own = asking, shown = item) {
   const initialProps: {
     pending: readonly BotItemPendingComment[]
     events?: readonly BotItemEvent[]
+    current?: BotItem
   } = { pending: NO_PENDING }
   const hook = renderHook(
-    ({ pending, events = [own] }) =>
-      useBotItemQuestionSteps(bot, { ...shown, uid }, events, send, pending),
+    ({ pending, events = [own], current = shown }) =>
+      useBotItemQuestionSteps(host, { ...current, uid }, events, send, pending, eventsRead),
     { initialProps }
   )
   return { hook, posted }
 }
+
+it.each(['paged', 'held', 'legacy'] as const)(
+  'isolates a recovered draft after a new ask with no visible open line (%s)',
+  (next) => {
+    const uid = `recovered-ask-${next}`
+    const originalAsk = { questions: [ask.questions[0]!] }
+    const original = {
+      ...asking,
+      data: { text: botItemAskText(originalAsk), ask: originalAsk }
+    }
+    const current = {
+      ...item,
+      question: { eventId: 'e2', text: original.data.text },
+      waitingAsk: 'e2'
+    }
+    const host: BotRef = next === 'legacy' ? { ...bot, hostId: 'runtime:legacy' } : bot
+    const first = steps(uid, original, current, true, host)
+    const scope = botItemCommentDraftScope(host, uid)
+    act(() => {
+      updateNativeChatComposerDraft(
+        scope,
+        { text: 'Shortened original reply', recoveredBotItemReplyTo: 'e2:0' },
+        'immediate'
+      )
+      if (next === 'held') {
+        const shape = botItemQuestionShape(asking.data)
+        updateNativeChatComposerDraft(
+          botItemHeldAnswersScope(bot, uid, 'e3'),
+          {
+            text: writeBotItemHeldAnswers(
+              shape,
+              ['Yes', 'Yes', 'Yes'].map((word) => botItemHeldAnswer(word))
+            )
+          },
+          'immediate'
+        )
+      }
+    })
+    first.hook.unmount()
+    const reopened = steps(uid, original, current, true, host)
+    reopened.hook.rerender({
+      pending: NO_PENDING,
+      events: next === 'held' ? [original, { ...asking, id: 'e3' }] : [],
+      current: { ...current, status: 'working', question: null, waitingAsk: 'e3' }
+    })
+    expect(reopened.hook.result.current.waitingLine).toBeNull()
+    if (next === 'legacy') {
+      act(() =>
+        expect(reopened.hook.result.current.fromBox('Shortened original reply', [], null)).toEqual({
+          kind: 'separate-comment-unsupported'
+        })
+      )
+      expect(reopened.posted).toEqual([])
+      return
+    }
+    act(() => void reopened.hook.result.current.fromBox('Shortened original reply', [], null))
+    expect(
+      reopened.posted.map(({ text, questionId, plain }) => ({ text, questionId, plain }))
+    ).toEqual([{ text: 'Shortened original reply', questionId: undefined, plain: true }])
+  }
+)
+
+it.each(['broadcast order', 'journal replay'] as const)(
+  'never infers a new question for recovered words delivered by %s',
+  (delivery) => {
+    const uid = `recover-delivery-${delivery}`
+    const activeAsk = { ...asking, id: 'e3' }
+    const current = {
+      ...item,
+      question: { eventId: 'e3', text: String(asking.data.text) },
+      waitingAsk: 'e3'
+    }
+    const { hook, posted } = steps(uid, activeAsk, current, true)
+    const scope = botItemCommentDraftScope(bot, uid)
+    const words = 'Recovered words from e2'
+    const recovered = { text: words, images: [], savedAt: NOW, recoveredBotItemReplyTo: 'e2:0' }
+    let draft = parseStoredNativeChatComposerDraft(recovered)!
+    if (delivery === 'journal replay') {
+      const key = 'orca:nativeChatComposerDraftJournal:v1'
+      const previous = localStorage.getItem(key)
+      const drafts = new Map<string, StoredNativeChatComposerDraft>()
+      try {
+        localStorage.setItem(
+          key,
+          JSON.stringify([{ scopeKey: scope, at: NOW, run: 'old', addition: recovered }])
+        )
+        replayNativeChatComposerDraftJournal(drafts, snapshotNativeChatComposerDraftJournal())
+      } finally {
+        if (previous === null) {
+          localStorage.removeItem(key)
+        } else {
+          localStorage.setItem(key, previous)
+        }
+      }
+      draft = drafts.get(scope)!
+    }
+    act(() => updateNativeChatComposerDraft(scope, draft, 'immediate'))
+    expect(hook.result.current.waitingLine).toBeNull()
+    act(() =>
+      botItemReplyTargetDrafts.write(
+        botItemReplyTargetKey(scope),
+        JSON.stringify({ bound: { id: 'e3:0', explicit: true }, wasEmpty: false, hidden: null })
+      )
+    )
+    expect(hook.result.current.waitingLine).toBeNull()
+    act(() => void hook.result.current.fromBox(words, [], 'e3:0'))
+    expect(posted.map(({ text, questionId, plain }) => ({ text, questionId, plain }))).toEqual([
+      { text: words, questionId: undefined, plain: true }
+    ])
+  }
+)
 
 it.each(['pick', 'box'] as const)(
   'holds answers until the last open line has one, then posts them all as one comment (%s)',
@@ -144,6 +267,36 @@ it.each(['pick', 'box'] as const)(
     expect(posted[0]!.skipped).toBeUndefined()
   }
 )
+
+it('keeps an oversized batch editable with its attachments until it fits as one comment', () => {
+  const uid = 'oversized-batch'
+  const first = 'example output alpha\n'.repeat(205).trim()
+  const second = 'example output beta\n'.repeat(205).trim()
+  const image = '/synthetic/example.png'
+  let { hook, posted } = steps(uid)
+  act(() => hook.result.current.steps!.pick(0, 'Yes'))
+  act(() => void hook.result.current.fromBox(`${first} [Image #1]`, [image], 'e2:1'))
+  act(() => void hook.result.current.fromBox(second, [], 'e2:2'))
+  act(() => void hook.result.current.steps!.send())
+  expect(posted).toEqual([])
+  hook.unmount()
+
+  ;({ hook, posted } = steps(uid))
+  expect(hook.result.current.steps!.picks[1]).toEqual({
+    words: `${first} [Image #1]`,
+    images: [image],
+    skills: []
+  })
+  expect(hook.result.current.steps!.picks[2]?.words).toBe(second)
+  act(() => hook.result.current.steps!.reopen(2))
+  act(() => void hook.result.current.fromBox('Short summary', [], 'e2:2'))
+  expect(posted).toHaveLength(1)
+  expect(posted[0]!.paths).toEqual([image])
+  expect(posted[0]!.questionId).toBe('e2')
+  expect(posted[0]!.text).toBe(
+    `${HOSTS} → Yes\n${GO} → ${first.replaceAll('\n', ' ')} [Image #1]\n${PLAN} → Short summary`
+  )
+})
 
 it.each(['folded', 'remounted'] as const)(
   "waits for a reopened line's new answer before posting on the last open line (%s)",
@@ -460,10 +613,16 @@ it('keeps in the box an answer whose images the held ones would take past one co
 
 it('posts words with no line named at once, the picks along, never answering a line', () => {
   const { hook, posted } = steps('ride-along')
-  act(() => hook.result.current.steps!.pick(1, 'Yes'))
-  act(() => hook.result.current.fromBox(`${HOSTS} → old answer`, [], null))
-  expect(posted.map(({ text }) => text)).toEqual([`${GO} → Yes\n> ${HOSTS} → old answer`])
-  expect(posted[0]!.intent?.answers).toEqual([null, 'Yes', null])
+  const heldSkill = { name: 'review', path: '/synthetic/held/SKILL.md' }
+  const rideSkill = { name: 'review', path: '/synthetic/ride/SKILL.md' }
+  act(() => hook.result.current.fromBox('Yes /review', [], 'e2:1', [heldSkill]))
+  act(() => hook.result.current.fromBox(`${HOSTS} → old answer /review`, [], null, [rideSkill]))
+  expect(posted.map(({ text }) => text)).toEqual([
+    `${GO} → Yes /review\n> ${HOSTS} → old answer /review`
+  ])
+  expect(posted[0]!.intent?.answers).toEqual([null, 'Yes /review', null])
+  expect(posted[0]!.skills).toEqual([heldSkill, rideSkill])
+  expect(posted[0]!.intent?.rideAlongSkills).toEqual([rideSkill])
 })
 
 it('keeps a line named by its own Type your answer in an empty box', () => {

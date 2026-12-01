@@ -30883,6 +30883,7 @@
         "moved": "moved this to",
         "noComments": "No comments yet.",
         "notSent": "Not sent.",
+        "editReply": "Edit reply",
         "retry": "Retry",
         "discard": "Discard",
         "reopened": "reopened this",
@@ -31093,7 +31094,16 @@
         "sending": "Sending…",
         "changeAnswer": "{{question}}: {{answer}}. Change answer",
         "heldImagesLimit": "Your answers go as one comment, which takes up to {{max}} images. Send the answers held so far first, or remove some.",
-        "heldSkillsLimit": "Your answers go as one comment, which takes up to {{max}} skills. Send the answers held so far first, or remove some."
+        "heldSkillsLimit": "Your answers go as one comment, which takes up to {{max}} skills. Send the answers held so far first, or remove some.",
+        "heldTextLimit": "This comment has {{length}} characters. The limit is {{max}}. Shorten the text or attach the details as a file.",
+        "finishDraftToEdit": "Finish or clear the comment box before editing this reply.",
+        "answerInFlight": "An answer to this question is being sent. Your draft is still in the comment box.",
+        "recoveredFullReply": "The full reply with its original skills is ready to edit as a separate comment.",
+        "recoveredSeparateReply": "This draft will send as a separate comment.",
+        "separateCommentUnsupported": "Update Orca on the bot’s computer to send this as a separate comment.",
+        "keepAnswer": "Keep answer",
+        "recoverReplacedReply": "The question changed. Edit this reply to send it as a separate comment.",
+        "recoveryNotSaved": "Could not save the draft. Your unsent reply is still in Activity."
       },
       "readMoreClosedFailed": "Reading more Closed items failed",
       "wait": {

@@ -45,6 +45,7 @@ function parseEntry(entry: unknown): JournalEntry[] {
   }
   const parsed = parseStoredNativeChatComposerDraft({
     text: typeof addition.text === 'string' ? addition.text : '',
+    recoveredBotItemReplyTo: addition.recoveredBotItemReplyTo,
     document: addition.document,
     pastedTextFiles: addition.pastedTextFiles,
     images: Array.isArray(addition.images) ? addition.images : [],
@@ -58,6 +59,9 @@ function parseEntry(entry: unknown): JournalEntry[] {
           run,
           addition: {
             text: parsed.text,
+            ...(parsed.recoveredBotItemReplyTo
+              ? { recoveredBotItemReplyTo: parsed.recoveredBotItemReplyTo }
+              : {}),
             images: parsed.images,
             document: parsed.document,
             pastedTextFiles: parsed.pastedTextFiles,

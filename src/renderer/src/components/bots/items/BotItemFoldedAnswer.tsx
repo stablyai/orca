@@ -75,6 +75,7 @@ export function BotItemFoldedLine({
         {onOpen ? (
           <button
             type="button"
+            data-bot-item-change-answer
             aria-label={t(
               'bots.items.ask.changeAnswer',
               '{{question}}: {{answer}}. Change answer',

@@ -18,6 +18,8 @@ export type NativeChatComposerDraftImage = {
 
 export type NativeChatComposerDraft = {
   readonly text: string
+  /** Routing for a bot item reply restored from a confirmed refusal. */
+  readonly recoveredBotItemReplyTo?: string
   readonly pastedTextFiles?: Readonly<Record<string, string>>
   /** The editor's document for exactly `text`; dropped when the text changes without one. */
   readonly document?: JSONContent
@@ -170,6 +172,9 @@ export function parseStoredNativeChatComposerDraft(
   const owner = parseOwner(value.owner)
   return {
     text,
+    ...(typeof value.recoveredBotItemReplyTo === 'string'
+      ? { recoveredBotItemReplyTo: value.recoveredBotItemReplyTo }
+      : {}),
     ...(pastedTextFiles ? { pastedTextFiles } : {}),
     ...(isEditorDocument(document) ? { document } : {}),
     images: images.flatMap((image) => parseImage(image) ?? []),
@@ -200,6 +205,7 @@ export function removeLegacyLocalStorageNativeChatComposerDrafts(): void {
 
 export type NativeChatComposerDraftChange = {
   text?: string
+  recoveredBotItemReplyTo?: string
   pastedTextFiles?: Readonly<Record<string, string>>
   /** Present, even as undefined, to replace the document. */
   document?: JSONContent

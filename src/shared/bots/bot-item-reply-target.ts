@@ -12,11 +12,12 @@ export type BotItemReplyMarkState = Pick<BotItemReplyTarget, 'hidden' | 'hide' |
 export type BotItemReplyTarget = {
   /** The line the box names; null: what it sends answers nothing. */
   line: BotItemWaitingLine | null
+  separate: boolean
   /** The owner chose this line (a line's edit, Type your answer, a step): it holds in an empty box too,
    *  until a send. */
   bind: (id: string) => void
   /** The box's next draft answers no line. */
-  none: () => void
+  none: (separate?: boolean) => void
   /** A send: the next draft takes the line named when it starts. */
   release: () => void
   /** The owner closed "Replying to" on `line` (its ×): the box sends a comment of its own. */
@@ -26,7 +27,7 @@ export type BotItemReplyTarget = {
   show: () => void
 }
 
-type Bound = { id: string; explicit: boolean } | 'none' | null
+type Bound = { id: string; explicit: boolean } | 'none' | 'separate' | null
 
 /** What one box's target keeps: the line its draft started on, whether the box was empty then, and
  *  the question whose "Replying to" the owner closed (×). */
@@ -67,8 +68,7 @@ export const sessionBotItemReplyTargets: BotItemReplyTargetStore = {
   }
 }
 
-/** Words the app puts back in an empty box (a refused reply's) answer no question, whether or not a
- *  box is open: set before the draft is written, so an open box reads it as it shows the words. */
+/** Returned words with no explicit target answer no question. */
 export function putBackBotItemReplyTarget(store: BotItemReplyTargetStore, scope: string): void {
   const key = botItemReplyTargetKey(scope)
   const hidden = parseKept(store.read(key))?.hidden ?? null
@@ -98,6 +98,7 @@ function isBound(value: unknown): value is Bound {
   return (
     value === null ||
     value === 'none' ||
+    value === 'separate' ||
     (typeof value === 'object' &&
       'id' in value &&
       typeof value.id === 'string' &&
@@ -158,9 +159,9 @@ function settleKept(
   if (wasEmpty !== boxEmpty) {
     if (!boxEmpty && !live) {
       bound = 'none'
-    } else if (!boxEmpty && bound !== 'none' && !(bound && asked(bound.id))) {
+    } else if (!boxEmpty && typeof bound !== 'string' && !(bound && asked(bound.id))) {
       bound = open[0] ? { id: open[0].id, explicit: false } : 'none'
-    } else if (boxEmpty && (bound === 'none' || (bound && !bound.explicit))) {
+    } else if (boxEmpty && (typeof bound === 'string' || (bound && !bound.explicit))) {
       bound = null
     }
     wasEmpty = boxEmpty
@@ -168,7 +169,7 @@ function settleKept(
   if (prune && hidden !== null && gone(hidden)) {
     hidden = null
   }
-  if (prune && bound !== null && bound !== 'none' && gone(bound.id)) {
+  if (prune && bound !== null && typeof bound !== 'string' && gone(bound.id)) {
     bound = boxEmpty ? null : 'none'
   }
   return { bound, wasEmpty, hidden }
@@ -198,7 +199,8 @@ export function createBotItemReplyTargetHook(
     /** The item is read and waits on no question. */
     noQuestion = false,
     /** Lines a draft started on keeps naming, though the box can't name them anew. */
-    kept: readonly BotItemWaitingLine[] = []
+    kept: readonly BotItemWaitingLine[] = [],
+    recovered?: { line: BotItemWaitingLine | null }
   ): BotItemReplyTarget {
     const key = botItemReplyTargetKey(scope)
     const subscribe = useCallback((listener: () => void) => store.subscribe(key, listener), [key])
@@ -217,12 +219,14 @@ export function createBotItemReplyTargetHook(
       }
     })
     const lineOf = ({ bound }: Kept): BotItemWaitingLine | null =>
-      bound === 'none'
-        ? null
-        : ((bound && open.find((line) => line.id === bound.id)) ??
-          (bound && !boxEmpty ? kept.find((line) => line.id === bound.id) : null) ??
-          (boxEmpty ? open[0] : null) ??
-          null)
+      recovered
+        ? recovered.line
+        : typeof bound === 'string'
+          ? null
+          : ((bound && open.find((line) => line.id === bound.id)) ??
+            (bound && !boxEmpty ? kept.find((line) => line.id === bound.id) : null) ??
+            (boxEmpty ? open[0] : null) ??
+            null)
     // Read fresh, so a second change in the same event keeps the first.
     const update = (change: (kept: Kept) => Partial<Kept>): void => {
       // Unpruned: a line this event just bound (its pick just cleared) is not in this render's `open`.
@@ -232,9 +236,10 @@ export function createBotItemReplyTargetHook(
     const line = lineOf(current)
     return {
       line,
+      separate: current.bound === 'separate',
       hidden: line !== null && current.hidden === line.id,
       bind: (id) => update(() => ({ bound: { id, explicit: true } })),
-      none: () => update(() => ({ bound: 'none' })),
+      none: (separate = false) => update(() => ({ bound: separate ? 'separate' : 'none' })),
       release: () => update(() => ({ bound: null })),
       hide: () => update((kept) => ({ hidden: lineOf(kept)?.id ?? null })),
       show: () => update(() => ({ hidden: null }))

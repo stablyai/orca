@@ -5,6 +5,7 @@
 // (BotItemQuestionStep), picks held until Send. Answered, a line reads "Question → answer", muted,
 // and the answer's own card is not drawn again.
 import { useTranslate } from '@/i18n/use-translate'
+import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
 import {
   botItemQuickReplyText,
@@ -14,7 +15,10 @@ import {
   botItemAnswer,
   botItemUnsentAnswers
 } from '../../../../../shared/bots/bot-item-answer-lines'
-import { botItemHeldAnswersComment } from '../../../../../shared/bots/bot-item-held-answers'
+import {
+  botItemHeldAnswer,
+  botItemHeldAnswersComment
+} from '../../../../../shared/bots/bot-item-held-answers'
 import {
   botItemShownAskEnd,
   type BotItemAskEnd
@@ -28,7 +32,12 @@ import {
   BotItemQuickReplyRows
 } from './BotItemQuickReplyRows'
 import { BotItemHeldAnswerAttachments, botItemShownAnswer } from './BotItemFoldedAnswer'
-import { useBotItemHeldAnswers } from './bot-item-held-answers'
+import {
+  botItemCommentTextLimit,
+  botItemEditOccupiedNotice,
+  botItemHeldAnswersLimitNotice,
+  useBotItemHeldAnswers
+} from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
 const NO_ANSWERS: readonly (BotItemEvent | null)[] = []
@@ -173,7 +182,19 @@ export function BotItemQuestionLines({
                       actions.send(text)
                     }
                   }}
-                  onOther={actions.send}
+                  onOther={(words) => {
+                    const limit = botItemCommentTextLimit(words)
+                    if (limit) {
+                      if (!actions.restore(botItemHeldAnswer(words))) {
+                        toast.error(botItemEditOccupiedNotice(t))
+                        return false
+                      }
+                      toast.error(botItemHeldAnswersLimitNotice(t, limit))
+                      return undefined
+                    }
+                    actions.send(words)
+                    return undefined
+                  }}
                   onAnswerInBox={(words) => actions.type(words)}
                 />
               ) : null}

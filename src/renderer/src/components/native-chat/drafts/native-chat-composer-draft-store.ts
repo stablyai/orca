@@ -116,7 +116,8 @@ export function updateNativeChatComposerDraft(
   change: NativeChatComposerDraftChange,
   persist: 'immediate' | 'deferred',
   append?: DraftAppend,
-  position?: NativeChatDraftPosition
+  position?: NativeChatDraftPosition,
+  journaledSavedAt?: number
 ): void {
   const scopeKey = currentDraftScope(reference)
   if (isNativeChatEditDraft(scopeKey) && !ephemeralDrafts.has(scopeKey)) {
@@ -124,6 +125,7 @@ export function updateNativeChatComposerDraft(
   }
   const current = records.get(scopeKey) ?? EMPTY_DRAFT
   const text = change.text ?? current.text
+  const recoveredBotItemReplyTo = change.recoveredBotItemReplyTo ?? current.recoveredBotItemReplyTo
   const document = 'document' in change ? change.document : current.document
   const pastedTextFiles = Object.fromEntries(
     Object.entries(change.pastedTextFiles ?? current.pastedTextFiles ?? {}).filter(([id]) =>
@@ -136,6 +138,7 @@ export function updateNativeChatComposerDraft(
     !position &&
     JSON.stringify(pastedTextFiles) === JSON.stringify(current.pastedTextFiles ?? {}) &&
     text === current.text &&
+    recoveredBotItemReplyTo === current.recoveredBotItemReplyTo &&
     sameNativeChatComposerDraftDocument(document, current.document) &&
     unsavedText === current.unsavedText &&
     sameNativeChatComposerDraftImages(images, current.images)
@@ -160,13 +163,14 @@ export function updateNativeChatComposerDraft(
   const owner = current.owner ?? change.owner ?? resolveNativeChatComposerDraftOwner(scopeKey)
   const record: DraftRecord = {
     text,
+    ...(recoveredBotItemReplyTo ? { recoveredBotItemReplyTo } : {}),
     ...(Object.keys(pastedTextFiles).length ? { pastedTextFiles } : {}),
     ...(document ? { document } : {}),
     // Why: an unchanged row keeps its identity, so typing does not re-render every image consumer.
     images: sameNativeChatComposerDraftImages(images, current.images)
       ? current.images
       : [...images],
-    savedAt: nextSavedAt(),
+    savedAt: journaledSavedAt ?? nextSavedAt(),
     ...(owner ? { owner } : {}),
     ...(unsavedText === undefined ? {} : { unsavedText })
   }
@@ -195,15 +199,30 @@ export function appendToNativeChatComposerDraft(
   const before = records.get(scopeKey)
   const current = readNativeChatComposerDraft(scopeKey)
   const placed = placeNativeChatComposerDraftAddition(current, addition)
+  // A retained source must remain the only editable copy if storage refuses the hand-back.
+  const journaledSavedAt =
+    placed.recoveredBotItemReplyTo && !isNativeChatMemoryOnlyDraft(scopeKey)
+      ? nextSavedAt()
+      : undefined
+  if (
+    journaledSavedAt !== undefined &&
+    !journalNativeChatComposerDraftAddition(scopeKey, placed, journaledSavedAt)
+  ) {
+    return false
+  }
   const add = independent
     ? withIndependentNativeChatComposerDraft
     : withNativeChatComposerDraftAddition
   const compose = (base: StoredNativeChatComposerDraft) => ({ ...base, ...add(base, placed) })
-  const { text, images, document, pastedTextFiles } = compose({ ...current, savedAt: 0 })
+  const { text, images, document, pastedTextFiles, recoveredBotItemReplyTo } = compose({
+    ...current,
+    savedAt: 0
+  })
   updateNativeChatComposerDraft(
     scopeKey,
     {
       text,
+      recoveredBotItemReplyTo,
       images,
       document,
       pastedTextFiles,
@@ -217,7 +236,8 @@ export function appendToNativeChatComposerDraft(
       }
       return merged
     },
-    position?.({ text, images, document, pastedTextFiles })
+    position?.({ text, images, document, pastedTextFiles }),
+    journaledSavedAt
   )
   if (text !== current.text) {
     notifyDraftAppend(scopeKey, placed, current)
@@ -231,6 +251,7 @@ export function appendToNativeChatComposerDraft(
     return true
   }
   return (
+    journaledSavedAt !== undefined ||
     isNativeChatMemoryOnlyDraft(scopeKey) ||
     journalNativeChatComposerDraftAddition(scopeKey, placed, after.savedAt)
   )

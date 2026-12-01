@@ -38,7 +38,7 @@ import { useBotItemStatusNotes } from './BotItemStatusNoteDialog'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemCommentBox, type BotItemCommentBoxHandle } from './BotItemCommentBox'
 import { NativeChatSelectionQuote } from '../../native-chat/selection-quotes/NativeChatSelectionQuote'
-import { revealBotItemComment } from './bot-item-comment-reveal'
+import { focusBotItemRecoveredReply, revealBotItemComment } from './bot-item-comment-reveal'
 import { BotItemHeader } from './BotItemHeader'
 import { setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing } from './BotItemSnooze'
@@ -203,7 +203,9 @@ export function BotItemBody({
     )
   const notes = useBotItemStatusNotes((_items, to, note) => setStatus(to, note))
   const ChatIcon = item.chat.kind === 'home' ? House : MessageSquare
-  const pending = useBotItemPendingComments(bot, item.uid, view.events)
+  const pending = useBotItemPendingComments(bot, item.uid, view, (askId) =>
+    focusBotItemRecoveredReply(pane.current, () => comment.current?.focus(), askId)
+  )
   // The header and comment box paint first; the Activity, the costly part, renders right after.
   const activityMounted = useDeferredValue(true, false)
   const { scrollRef, contentRef, scrollerProps, showJump, jumpToLatest, leaveEnd } =
@@ -257,16 +259,9 @@ export function BotItemBody({
         ? undefined
         : {
             send: quick,
-            edit: (text: string) => {
-              answerWaiting()
-              comment.current?.fill(text)
-            },
-            restore: (answer: BotItemHeldAnswer, plain?: boolean) => {
-              // A comment of its own answers no line, whatever the box names next.
-              const bind = plain ? answerNone : answerWaiting
-              bind()
-              return comment.current?.restore(answer, plain) ?? false
-            },
+            edit: (text: string) => comment.current?.fill(text, undefined, answerWaiting),
+            restore: (answer: BotItemHeldAnswer, plain?: boolean) =>
+              comment.current?.restore(answer, plain, plain ? answerNone : answerWaiting) ?? false,
             type: (words?: string) => {
               answerWaiting()
               comment.current?.answer(words)
