@@ -35,10 +35,11 @@ import {
 import { legacyLaunchTextUpdates } from '../../../../shared/agent-launch/choices/agent-launch-permission-updates'
 import { composeAgentLaunchProfile } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { agentLaunchSettingsRollbackUpdates } from '../../terminal/launch/agent-launch-settings-rollback'
-import type {
-  RuntimeClientSettings,
-  RuntimeClientSettingsUpdate,
-  RuntimeHostDisplayLabelOverrides
+import {
+  projectRuntimeClientSettingsUpdateReply,
+  type RuntimeClientSettings,
+  type RuntimeClientSettingsUpdate,
+  type RuntimeHostDisplayLabelOverrides
 } from './runtime-client-settings-shape'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { hostNativeChatDefaults } from '../../../../shared/native-chat/settings/native-chat-providers'
@@ -152,7 +153,7 @@ export class RuntimeClientSettingsController {
     }
   }
 
-  async update(updates: RuntimeClientSettingsUpdate): Promise<RuntimeClientSettings> {
+  async update(updates: RuntimeClientSettingsUpdate) {
     if (!this.store?.getSettings || !this.store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
@@ -200,7 +201,7 @@ export class RuntimeClientSettingsController {
     ) {
       await this.reconcileManagedAgentHooks()
     }
-    return this.get()
+    return projectRuntimeClientSettingsUpdateReply(this.get(), updates)
   }
 
   getTerminalQuickCommands(): TerminalQuickCommand[] {

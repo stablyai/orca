@@ -17,12 +17,14 @@ import type { JournalStepOutcome, JournalWriterStep } from './writing/journal-wr
 // writer's steps, at the time of the fake clock, against the Stop the journal saved. `deferred`:
 // writes wait for `drain()`, as the writer's queue resolves them after the producer moves on.
 // `rejecting`: the writer's queue refuses every resolved write, as under backpressure.
+// `transitions`: the sink also takes whole transitions, as the production sink does, so a turn's
+// settlement runs as the writer's settlement step, which writes a settlement id only once.
 
 export const target = { sessionId: 'chat-1', epoch: 'e' }
 const FENCE = 1
 const ROOM = 1_000_000
 
-export function openStopJournal(options: { deferred?: boolean } = {}) {
+export function openStopJournal(options: { deferred?: boolean; transitions?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'orca-stop-writer-'))
   const db = new Database(join(dir, 'journal.db'))
   migrateJournalDomainSchema(db)
@@ -91,7 +93,35 @@ export function openStopJournal(options: { deferred?: boolean } = {}) {
       }
     ])
   }
+  const transition: NonNullable<StructuredAgentSessionEventSink['tryAppendTransition']> = ({
+    steps,
+    onResolved
+  }) =>
+    rejecting
+      ? ({ accepted: false, reason: 'backpressure' } as const)
+      : write(
+          steps.map((step): JournalWriterStep =>
+            step.kind === 'item'
+              ? {
+                  kind: 'resolved-item',
+                  reservedBytes: step.reservedBytes,
+                  resolution: step.resolution,
+                  options: structuredAgentSessionJournalAppendOptions(FENCE, step.options)
+                }
+              : {
+                  kind: 'settlement',
+                  settlementId: step.settlementId,
+                  reservedBytes: step.reservedBytes,
+                  fence: FENCE,
+                  ownerFence: FENCE,
+                  ...(step.recovered ? { recovered: step.recovered } : {}),
+                  resolution: step.resolution
+                }
+          ),
+          (outcomes) => onResolved?.(outcomes)
+        )
   const sink: StructuredAgentSessionEventSink = {
+    ...(options.transitions ? { tryAppendTransition: transition } : {}),
     appendItem: item,
     tryAppendItem: (identity, body, options) => {
       item(identity, body, options)

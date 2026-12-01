@@ -1,3 +1,4 @@
+import type { PosixIdlePtyGuard } from '../../pty/process-retirement/idle-pty-teardown-refusal'
 import { createSessionInitialOutput } from './session-initial-output'
 import { isValidPtySize } from '../protocol/daemon-pty-size'
 import type { SessionOutputPlane, AttachedClient } from './session-output-plane'
@@ -11,7 +12,7 @@ import { SessionProcessInspection } from './session-process-inspection'
 import type { SessionOptions } from './session-options'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { randomUUID } from 'node:crypto'
-import { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
+import type { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
 
 import type {
   SessionState,
@@ -38,7 +39,7 @@ export class Session extends SessionProcessInspection {
   private readonly shellReady: SessionShellReadyBarrier
   private readonly termination: SessionTerminationController
   readonly startupIngress: PtyStartupIngress
-  private readonly recoveryBarrier: TerminalShellRecoveryBarrier
+  protected readonly recoveryBarrier: TerminalShellRecoveryBarrier
   private readonly focusReport = new SessionFocusReport()
 
   constructor(opts: SessionOptions) {
@@ -62,14 +63,7 @@ export class Session extends SessionProcessInspection {
     })
 
     this.shellReady = createSessionShellReady(opts, this.output, this)
-
-    this.startupIngress = new PtyStartupIngress({
-      ...(opts.startupIngress ? { intent: opts.startupIngress } : {}),
-      ...(opts.ownerBackend ? { ownerBackend: opts.ownerBackend } : {}),
-      readForegroundGroup: this.subprocess.readForegroundGroup,
-      write: (data) => this.subprocess.write(data),
-      onEmission: (emission) => this.recoveryBarrier.accept(emission)
-    })
+    this.startupIngress = pipeline.startupIngress
     try {
       this.subprocess.onData((data) => {
         this.noteOutput()
@@ -131,6 +125,7 @@ export class Session extends SessionProcessInspection {
   write(data: string): void {
     // Human input must reach rc-file readers while automatic startup commands wait for readiness.
     if (this.isAlive && !this._disposed && !this.startupIngress.answerLiveQueryReply(data)) {
+      this.recoveryBarrier.forgetIdlePromptOnInput()
       this.focusReport.observeInput(data, this.recoveryBarrier.focusReportingArming)
       this.shellReady.observeTypedInput(data)
       this.producerPause.noteInput(data)
@@ -172,9 +167,7 @@ export class Session extends SessionProcessInspection {
     return exited ? 'exited' : this.producerPause.pause(source, canPause, onStall)
   }
 
-  resumeProducer(source?: 'stream'): void {
-    this.producerPause.resumeClient(source)
-  }
+  resumeProducer = (source?: 'stream'): void => this.producerPause.resumeClient(source)
 
   /** Signal the root only after its descendant snapshot has completed. */
   signalTerminationRoot(): void {
@@ -186,9 +179,11 @@ export class Session extends SessionProcessInspection {
     this.termination.scheduleForceDisposeFallback()
   }
 
-  async forceKillAndWaitForExit(timeoutMs?: number): Promise<void> {
-    await this.termination.forceKillAndWaitForExit(timeoutMs)
+  forceKillAndWaitForExit(timeoutMs?: number, idleGuard?: PosixIdlePtyGuard): Promise<void> {
+    return this.termination.forceKillAndWaitForExit(timeoutMs, idleGuard)
   }
+
+  cancelTermination = (): void => this.termination.cancelTermination()
 
   signal(sig: string): void {
     this.termination.signal(sig)
@@ -245,13 +240,7 @@ export class Session extends SessionProcessInspection {
     return this.output.takePendingOutput(includeSnapshot, heldBytes, () => this.getSnapshot())
   }
 
-  getCwd(): string | null {
-    return this.output.getCwd()
-  }
-
-  confirmShellForeground(): Promise<boolean> {
-    return this.recoveryBarrier.confirmOwnerSettled()
-  }
+  getCwd = (): string | null => this.output.getCwd()
 
   async settleShellOwnershipConfirmation(): Promise<void> {
     await this.recoveryBarrier.awaitProofSettled()
@@ -259,13 +248,24 @@ export class Session extends SessionProcessInspection {
     await this.output.flushParsedWrites()
   }
 
-  clearScrollback(): void {
+  clearScrollback = (): void =>
     this.output.clearScrollback(this.subprocess, this.shellReady.isGatingWrites)
+
+  getMasterFd = (): number | null =>
+    this.isAlive && !this._disposed ? (this.subprocess.getMasterFd?.() ?? null) : null
+  flushParsedWrites = (): Promise<void> => this.output.flushParsedWrites()
+
+  finishHandover(): void {
+    this._state = 'exited'
+    this._disposed = true
+    this.shellReady.dispose()
+    this.recoveryBarrier.dispose()
+    this.output.disposeEmulator()
+    this.subprocess.releaseMasterFdAfterHandover?.()
   }
 
-  resetInputModes(): void {
+  resetInputModes = (): void =>
     this.output.applyInputModeGround(this.recoveryBarrier.groundInputModes())
-  }
 
   prepareForFinalSnapshot(): string {
     const held = this.shellReady.releaseHeldBytes()

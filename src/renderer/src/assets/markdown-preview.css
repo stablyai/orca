@@ -718,6 +718,15 @@
   max-width: 100%;
   height: auto;
 }
+/* Mermaid measures labels off-page, so host wrap rules must not reach them; inherit keeps Mermaid's own inline wrap styles. */
+.mermaid-block svg foreignObject {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.mermaid-block svg foreignObject * {
+  overflow-wrap: inherit;
+  word-break: inherit;
+}
 .mermaid-error {
   color: var(--color-warning, #d29922);
   font-size: 0.85em;

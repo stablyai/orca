@@ -34,7 +34,11 @@ type BrowserScreencastSnapshotCaptureDeps = {
 }
 
 export type BrowserScreencastSnapshotCapture = {
-  emitSnapshotFrame: (initialOnly: boolean, generation?: number) => Promise<void>
+  emitSnapshotFrame: (
+    initialOnly: boolean,
+    generation?: number,
+    cleanMark?: number
+  ) => Promise<void>
   /** A capture that a newer live frame makes stale, so it never replaces one. */
   emitStillFrame: () => Promise<void>
   scheduleNavigationFrameCapture: (reason?: 'navigation' | 'viewport-recovery') => void
@@ -90,10 +94,18 @@ export function createBrowserScreencastSnapshotCapture(
     (initialOnly && getSeq() > 0) ||
     (generation !== undefined && generation !== snapshotGeneration)
 
-  const emitSnapshotFrame = (initialOnly: boolean, generation?: number): Promise<void> =>
-    deps.runExclusive(() => captureSnapshotFrame(initialOnly, generation))
+  const emitSnapshotFrame = (
+    initialOnly: boolean,
+    generation?: number,
+    cleanMark?: number
+  ): Promise<void> =>
+    deps.runExclusive(() => captureSnapshotFrame(initialOnly, generation, cleanMark))
 
-  const captureSnapshotFrame = async (initialOnly: boolean, generation?: number): Promise<void> => {
+  const captureSnapshotFrame = async (
+    initialOnly: boolean,
+    generation?: number,
+    cleanMark?: number
+  ): Promise<void> => {
     if (isSnapshotStale(initialOnly, generation)) {
       return
     }
@@ -133,7 +145,9 @@ export function createBrowserScreencastSnapshotCapture(
             const buffer =
               options.format === 'png' ? capture.toPNG() : capture.toJPEG(options.quality)
             if (buffer.byteLength > 0) {
-              image = new Uint8Array(buffer)
+              // Avoid copying dedicated large PNG/JPEG allocations while still detaching slices of Node's shared pool.
+              image =
+                buffer.buffer.byteLength === buffer.byteLength ? buffer : new Uint8Array(buffer)
             }
           }
         } catch {
@@ -175,7 +189,8 @@ export function createBrowserScreencastSnapshotCapture(
         if (!data) {
           return
         }
-        image = new Uint8Array(Buffer.from(data, 'base64'))
+        const decoded = Buffer.from(data, 'base64')
+        image = decoded.buffer.byteLength === decoded.byteLength ? decoded : new Uint8Array(decoded)
       }
       if (isSnapshotStale(initialOnly, generation)) {
         return
@@ -191,7 +206,8 @@ export function createBrowserScreencastSnapshotCapture(
         // Include dimensions so mobile clients do not stretch static-page fallback frames.
         metadata: {
           ...baseMetadata,
-          ...(imageSize ? { imageWidth: imageSize.width, imageHeight: imageSize.height } : {})
+          ...(imageSize ? { imageWidth: imageSize.width, imageHeight: imageSize.height } : {}),
+          ...(cleanMark === undefined ? {} : { cleanMark })
         },
         image
       })

@@ -172,8 +172,17 @@ export function NativeChatQueuedMessageCard({
   const textId = useId()
   const sender = card.from ? (
     <NativeChatAgentMessageSenders from={card.from} chatWorktreeId={chatWorktreeId} queued />
-  ) : card.typedByOther ? (
-    <NativeChatTypedByQueuedLine typist={card.typedByOther} />
+  ) : card.itemOwner || card.typedByOther ? (
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2">
+      {card.itemOwner ? (
+        <NativeChatAgentMessageSenders
+          itemOwner={card.itemOwner}
+          chatWorktreeId={chatWorktreeId}
+          queued
+        />
+      ) : null}
+      {card.typedByOther ? <NativeChatTypedByQueuedLine typist={card.typedByOther} /> : null}
+    </div>
   ) : null
   if (editor) {
     return (

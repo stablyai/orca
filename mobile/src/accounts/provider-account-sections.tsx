@@ -24,6 +24,7 @@ import {
   antigravitySwitchFailedTitle,
   requestAntigravitySelect
 } from './antigravity-account-switch'
+import { triggerError } from '../platform/haptics/haptics'
 
 /** The sections after Claude and Codex: OpenCode and Devin profiles, saved Antigravity accounts, and every other provider's usage. */
 export function ProviderAccountSections({
@@ -70,6 +71,7 @@ export function ProviderAccountSections({
       await run(client)
       await onSwitched()
     } catch (e) {
+      triggerError()
       onNotice({
         title: failedTitle,
         message: e instanceof Error ? e.message : String(e)

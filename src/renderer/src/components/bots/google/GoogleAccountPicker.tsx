@@ -116,7 +116,7 @@ export function GoogleAccountPickerRow({
     <div className="group/row relative flex items-center gap-3 rounded-lg p-2 transition-colors hover:bg-accent/40">
       <span
         aria-hidden
-        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground"
+        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground"
       >
         {account.email.charAt(0).toUpperCase()}
       </span>

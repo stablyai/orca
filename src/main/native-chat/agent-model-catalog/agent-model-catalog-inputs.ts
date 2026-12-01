@@ -76,6 +76,7 @@ export class AgentModelCatalogInputs {
       const flight = this.state.refreshes.get(fingerprint)
       if (!before || !flight || before.has(flight)) {
         this.expireScope(fingerprint)
+        this.state.failures.clearUnavailable(fingerprint, 'notSignedIn')
       }
     }
   }
