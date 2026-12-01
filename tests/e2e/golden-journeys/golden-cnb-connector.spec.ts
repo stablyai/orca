@@ -15,17 +15,25 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
   orcaPage: page,
   seededRepoPath
 }, info) => {
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: seededRepoPath })
-  const reviewForBranch = (branch: string) =>
-    page.evaluate((branch) => {
-      const repo = window.__store!.getState().repos[0]!
-      return window.api.hostedReview.forBranch({
-        repoId: repo.id,
-        repoPath: repo.path,
-        branch,
-        userRefresh: true
-      })
-    }, branch)
+  const fixtureGit = (cwd: string, ...args: string[]) =>
+    execFileSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', ...args], {
+      cwd
+    })
+  const git = (...args: string[]) => fixtureGit(seededRepoPath, ...args)
+  const reviewForBranch = (branch: string, currentHeadOid?: string) =>
+    page.evaluate(
+      ({ branch, currentHeadOid }) => {
+        const repo = window.__store!.getState().repos[0]!
+        return window.api.hostedReview.forBranch({
+          repoId: repo.id,
+          repoPath: repo.path,
+          branch,
+          currentHeadOid,
+          userRefresh: true
+        })
+      },
+      { branch, currentHeadOid }
+    )
   const alternateWorktree = `${seededRepoPath}-cnb-alternate`
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -58,7 +66,16 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
   }
   const replacementToken = crypto.randomUUID()
   await electronApp.evaluate(
-    ({ shell }, { secure, replacementToken }) => {
+    ({ shell, safeStorage }, { secure, replacementToken }) => {
+      const encrypt = safeStorage.encryptString.bind(safeStorage)
+      let failFirstSave = true
+      safeStorage.encryptString = (value) => {
+        if (failFirstSave && value === replacementToken) {
+          failFirstSave = false
+          throw new Error('Fixture keyring write failure')
+        }
+        return encrypt(value)
+      }
       const openedUrls: string[] = []
       Object.assign(globalThis, { cnbFixtureOpenedUrls: openedUrls })
       shell.openExternal = async (url) => {
@@ -67,6 +84,8 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
       const fetch = globalThis.fetch
       let recoveryPostCount = 0
       let created = false
+      const associationPages: number[] = []
+      Object.assign(globalThis, { cnbFixtureAssociationPages: associationPages })
       Object.assign(globalThis, { cnbFixtureRecoveryPostCount: 0 })
       globalThis.fetch = (input, init) => {
         const url = new URL(input instanceof Request ? input.url : input)
@@ -99,11 +118,24 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
           title: 'Unrelated fork review',
           head: { ...pull.head, repo: { path: 'fixture/unrelated' } }
         }
+        const mergedPull = {
+          ...pull,
+          number: '23',
+          title: 'Merged CNB review',
+          state: 'merged',
+          head: { ...pull.head, ref: 'refs/heads/fix/merged' }
+        }
         const createdPull = {
           ...pull,
           number: '19',
           title: 'Create a fixture review',
           head: { ...pull.head, ref: 'refs/heads/fix/create-review' }
+        }
+        const closedCreatePull = {
+          ...createdPull,
+          number: '24',
+          state: 'closed',
+          title: 'Previously closed CNB review'
         }
         const recoveredPull = {
           ...pull,
@@ -112,6 +144,9 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
           head: { ...pull.head, ref: 'refs/heads/fix/lost-receipt' }
         }
         if (init?.method === 'POST' && url.pathname === '/fixture/reviews/-/pulls') {
+          if (!replacement) {
+            return Promise.resolve(new Response(null, { status: 403 }))
+          }
           const body = JSON.parse(String(init.body))
           if (body.head === 'fix/lost-receipt') {
             recoveryPostCount += 1
@@ -122,8 +157,7 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
             body.base === 'main' &&
             body.head === 'fix/create-review' &&
             body.title === 'Create a fixture review' &&
-            body.body === 'Fixture body' &&
-            replacement
+            body.body === 'Fixture body'
           ) {
             created = true
             return Promise.resolve(Response.json(createdPull, { status: 201 }))
@@ -132,33 +166,32 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
         }
         switch (url.pathname) {
           case '/user/token/introspect':
-            return Promise.resolve(Response.json({ scopes: ['repo-pr:r', 'repo-issue:r'] }))
-          case '/fixture/reviews/-/pulls': {
-            const page = Number(url.searchParams.get('page'))
-            const state = url.searchParams.get('state')
-            const unrelated = Array.from({ length: 100 }, (_, index) => ({
-              ...otherRepoPull,
-              number: String(100 * page + index)
-            }))
-            if (state === 'open' && page <= 10) {
-              return Promise.resolve(Response.json(unrelated))
-            }
-            if (state === 'closed') {
-              return Promise.resolve(Response.json(page === 1 ? [alternatePull] : []))
-            }
             return Promise.resolve(
-              Response.json(
-                page === 11
-                  ? [
-                      pull,
-                      ...(created ? [createdPull] : []),
-                      ...(recoveryPostCount ? [recoveredPull] : [])
-                    ]
-                  : state === 'all' && page <= 10
-                    ? unrelated
-                    : []
-              )
+              Response.json({ scopes: [replacement ? 'repo-pr:rw' : 'repo-pr:r'] })
             )
+          case '/fixture/reviews/-/pulls': {
+            const page = Number(url.searchParams.get('page') ?? '1')
+            const pageSize = Number(url.searchParams.get('page_size') ?? '10')
+            const state = url.searchParams.get('state') ?? 'open'
+            const ordered = [
+              alternatePull,
+              closedCreatePull,
+              ...Array.from({ length: 1_000 }, (_, index) => ({
+                ...otherRepoPull,
+                number: String(100 + index)
+              })),
+              mergedPull,
+              pull,
+              ...(created ? [createdPull] : []),
+              ...(recoveryPostCount ? [recoveredPull] : [])
+            ]
+            const rows = ordered
+              .filter((row) => state === 'all' || row.state === state)
+              .slice((page - 1) * pageSize, page * pageSize)
+            if (state === 'open' && rows.some((row) => row.number === pull.number)) {
+              associationPages.push(page)
+            }
+            return Promise.resolve(Response.json(rows))
           }
           case '/fixture/other-repo/-/pulls':
             return Promise.resolve(Response.json([{ ...pull, title: 'Other repository review' }]))
@@ -229,6 +262,7 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
   if (secure) {
     await expect(page.getByRole('button', { name: 'Remove token' })).toBeVisible()
     await expect.poll(tokenIsEmpty).toBe(true)
+    await expect(providers.getByText('Token scopes · repo-pr:r', { exact: true })).toBeVisible()
     expect(await reviewForBranch('fix/association')).toMatchObject({
       number: 18,
       title: 'Legacy CNB review'
@@ -238,7 +272,11 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
     await expect(reviewForBranch('fix/association')).rejects.toThrow('CNB HTTP 401')
     await token.click()
     await page.keyboard.insertText(replacementToken)
-    await page.getByRole('button', { name: 'Save token' }).click()
+    const saveToken = page.getByRole('button', { name: 'Save token' })
+    await saveToken.click()
+    await expect(page.getByText('Could not update the token. Check the OS keyring.')).toBeVisible()
+    expect(await tokenIsEmpty()).toBe(false)
+    await saveToken.click()
     await expect(page.getByRole('button', { name: 'Remove token' })).toBeVisible()
     await expect.poll(tokenIsEmpty).toBe(true)
   } else {
@@ -246,7 +284,7 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
   }
   await token.scrollIntoViewIfNeeded()
   if (secure) {
-    await expect(providers.getByText('Token scopes · repo-pr:r, repo-issue:r')).toBeVisible()
+    await expect(providers.getByText('Token scopes · repo-pr:rw')).toBeVisible()
   }
   await page.screenshot({ path: info.outputPath('integration-provider.png') })
   const review = await reviewForBranch('fix/association')
@@ -258,6 +296,15 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
     status: 'success',
     checksSummary: { total: 3, passed: 3 }
   })
+  const associationPages = await electronApp.evaluate(() =>
+    'cnbFixtureAssociationPages' in globalThis ? globalThis.cnbFixtureAssociationPages : null
+  )
+  expect(associationPages).toEqual(expect.arrayContaining([11]))
+  expect(await reviewForBranch('fix/merged', 'a'.repeat(40))).toMatchObject({
+    number: 23,
+    state: 'merged'
+  })
+  expect(await reviewForBranch('fix/merged', 'b'.repeat(40))).toBeNull()
   await page.getByRole('button', { name: 'Back to app' }).click()
   await activateGoldenWorktree(page, seededRepoPath, seededRepoPath)
   await page.evaluate(() => {
@@ -323,11 +370,7 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
   const otherRepo = mkdtempSync(path.join(tmpdir(), 'orca-cnb-other-repo-'))
   try {
     git('clone', '--branch', 'fix/association', '--', seededRepoPath, otherRepo)
-    execFileSync(
-      'git',
-      ['remote', 'set-url', 'origin', 'https://cnb.cool/fixture/other-repo.git'],
-      { cwd: otherRepo }
-    )
+    fixtureGit(otherRepo, 'remote', 'set-url', 'origin', 'https://cnb.cool/fixture/other-repo.git')
     await page.evaluate(async (repoPath) => {
       await window.__store!.getState().addRepoPath(repoPath, 'git', { runtimeEnvironmentId: null })
     }, otherRepo)
@@ -348,7 +391,7 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
     const withPushedBranch = async (branch: string, exercise: (path: string) => Promise<void>) => {
       const worktree = `${seededRepoPath}-${branch.replace('/', '-')}`
       git('worktree', 'add', '-b', branch, worktree)
-      const branchGit = (...args: string[]) => execFileSync('git', args, { cwd: worktree })
+      const branchGit = (...args: string[]) => fixtureGit(worktree, ...args)
       try {
         branchGit('commit', '--allow-empty', '-m', 'Fixture branch change')
         branchGit('update-ref', `refs/remotes/origin/${branch}`, 'HEAD')
@@ -360,25 +403,12 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
         git('worktree', 'remove', worktree, '--force')
       }
     }
-    const sourceControl = page.getByRole('button', { name: /Source Control/ })
-    const createReview = async (title: string, body = '') => {
-      await sourceControl.click()
-      await page
-        .getByRole('button', {
-          name: 'Create PR',
-          description: 'Create a pull request for this branch',
-          exact: true
-        })
-        .click()
-      await page.getByPlaceholder('Title', { exact: true }).fill(title)
-      await page.getByPlaceholder('Description (optional)').fill(body)
-      await page
-        .getByTestId('source-control-branch-context')
-        .getByRole('button', { name: 'Create PR', exact: true })
-        .click()
-    }
     await withPushedBranch('fix/create-review', async () => {
-      await createReview('Create a fixture review', 'Fixture body')
+      await page.getByRole('button', { name: /Source Control/ }).click()
+      await expect(page.getByRole('button', { name: 'PR #24', exact: true })).toBeVisible()
+      await page.getByPlaceholder('Title', { exact: true }).fill('Create a fixture review')
+      await page.getByPlaceholder('Description (optional)').fill('Fixture body')
+      await page.getByRole('button', { name: 'Create PR', exact: true }).click()
       await expect(page.getByText('Create a fixture review', { exact: true })).toBeVisible()
       await expect(page.getByRole('button', { name: '#19', exact: true }).first()).toBeVisible()
     })

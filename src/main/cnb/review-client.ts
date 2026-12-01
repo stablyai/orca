@@ -166,13 +166,13 @@ async function findPullByBranch(
   repo: string,
   input: ForgeReviewForBranchInput,
   token: string | null,
-  state: 'open' | 'closed'
+  scope: 'open' | 'historical'
 ) {
   const branch = normalizeHostedReviewHeadRef(input.branch)
   let previousPage: string | undefined
   for (let page = 1; ; page += 1) {
     const query = new URLSearchParams({
-      state,
+      state: scope === 'open' ? 'open' : 'all',
       order_by: '-updated_at',
       page: String(page),
       page_size: String(PR_PAGE_SIZE)
@@ -180,7 +180,7 @@ async function findPullByBranch(
     const pulls = pullsSchema.parse(await cnbRequest(`${pullPath(repo)}?${query}`, token))
     const match = pulls.find(
       (pull) =>
-        pull.state === state &&
+        (scope === 'open' ? pull.state === 'open' : pull.state !== 'open') &&
         normalizeHostedReviewHeadRef(pull.head?.ref ?? '') === branch &&
         (!pull.head?.repo?.path || pull.head.repo.path === repo) &&
         !shouldHideMergedImplicitReview(
@@ -231,7 +231,7 @@ export const cnbForgeProvider = {
     }
     const pull =
       (await findPullByBranch(repo, input, token, 'open')) ??
-      (await findPullByBranch(repo, input, token, 'closed'))
+      (await findPullByBranch(repo, input, token, 'historical'))
     return pull ? projectPull(repo, pull, token) : null
   },
   async getReviewByNumber(input) {

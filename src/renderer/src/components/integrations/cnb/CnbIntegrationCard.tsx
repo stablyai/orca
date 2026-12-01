@@ -119,6 +119,7 @@ function CnbReviewEditor({
     setError('')
     try {
       await window.api.cnbReview!.setToken(value)
+      setToken('')
       onSaved()
     } catch {
       setError(
@@ -128,7 +129,6 @@ function CnbReviewEditor({
         )
       )
     }
-    setToken('')
     setBusy(false)
   }
   return (
