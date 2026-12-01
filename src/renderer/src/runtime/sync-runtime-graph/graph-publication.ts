@@ -16,7 +16,10 @@ import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pan
 import { applyNativeChatLaunchDraftResolved } from '../native-chat/launch-drafts/native-chat-launch-draft-runtime-resolution'
 import { resolveTerminalLayoutRoot } from '../hosted-terminals/actions/remote-terminal-layout-resolution'
 import { buildMobileSessionTabSnapshots } from './mobile-session-snapshots'
-import { withAcknowledgedBrowserPageInventory } from './browser-page-inventory'
+import {
+  commitMobileSessionPublication,
+  partitionMobileSessionPublication
+} from './mobile-session-publication-diff'
 import { isWebOnlyMirroredTerminalTab } from './mobile-session-surfaces'
 import { resolveRuntimeTerminalTitle } from './sync-projections'
 import { getCachedTerminalGroupGridSizes } from './terminal-group-grid-sizes'
@@ -52,11 +55,7 @@ import {
   appliedOrchestrationRevision,
   applyOrchestrationReply
 } from './orchestration-graph-revision'
-import type {
-  RuntimeMobileSessionTabsPublication,
-  RuntimeMobileSessionTabsSnapshot,
-  RuntimeRendererSyncWindowGraph
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeRendererSyncWindowGraph } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export async function syncRuntimeGraph(): Promise<void> {
   if (!graphState.syncEnabled || !graphState.getStoreState) {
@@ -283,40 +282,4 @@ export async function syncRuntimeGraph(): Promise<void> {
 let scheduleTrailingGraphSync: () => void = () => undefined
 export function setTrailingGraphSyncScheduler(scheduler: () => void): void {
   scheduleTrailingGraphSync = scheduler
-}
-
-function partitionMobileSessionPublication(snapshots: RuntimeMobileSessionTabsSnapshot[]): {
-  changed: RuntimeMobileSessionTabsPublication[]
-  unchangedWorktrees: string[]
-} {
-  const changed: RuntimeMobileSessionTabsPublication[] = []
-  const unchangedWorktrees: string[] = []
-  for (const snapshot of snapshots) {
-    const published = graphState.publishedMobileSessionSnapshotByWorktree.get(snapshot.worktree)
-    if (published === snapshot) {
-      unchangedWorktrees.push(snapshot.worktree)
-    } else {
-      changed.push(withAcknowledgedBrowserPageInventory(snapshot, published))
-    }
-  }
-  return { changed, unchangedWorktrees }
-}
-
-function commitMobileSessionPublication(
-  snapshots: RuntimeMobileSessionTabsSnapshot[],
-  resyncWorktrees: string[] | undefined
-): void {
-  const published = new Set<string>()
-  for (const snapshot of snapshots) {
-    published.add(snapshot.worktree)
-    graphState.publishedMobileSessionSnapshotByWorktree.set(snapshot.worktree, snapshot)
-  }
-  for (const worktreeId of graphState.publishedMobileSessionSnapshotByWorktree.keys()) {
-    if (!published.has(worktreeId)) {
-      graphState.publishedMobileSessionSnapshotByWorktree.delete(worktreeId)
-    }
-  }
-  for (const worktreeId of resyncWorktrees ?? []) {
-    graphState.publishedMobileSessionSnapshotByWorktree.delete(worktreeId)
-  }
 }
