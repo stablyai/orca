@@ -137,7 +137,11 @@ function withListedModel(
   const { model, ...rest } = options
   const { chatModelIds, unlistedChatModel } = session.spec.dialect
   // A model this session already applied is listed.
-  if (!model || session.options.appliedInput.get('model') === model) {
+  if (
+    (!unlistedChatModel && !session.options.replacedBackend) ||
+    !model ||
+    session.options.appliedInput.get('model') === model
+  ) {
     return options
   }
   const listed = session.options.read().models.map((entry) => entry.id)
