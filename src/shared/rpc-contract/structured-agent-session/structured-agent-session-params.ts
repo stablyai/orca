@@ -214,8 +214,6 @@ export const HistoryParams = lazyZodSchema(() =>
     .strict()
 )
 
-const FindSequence = z.number().int().nonnegative()
-
 /** Finds text in a chat's settled stored messages on the host that keeps its journal. */
 export const FindParams = lazyZodSchema(() =>
   z
@@ -225,8 +223,11 @@ export const FindParams = lazyZodSchema(() =>
         .string()
         .min(1)
         .refine((query) => !isTextSearchQueryTooLarge(query)),
-      range: z.object({ from: FindSequence, to: FindSequence }).strict().optional(),
-      anchor: FindSequence.optional(),
+      range: z
+        .object({ from: z.number().int().nonnegative(), to: z.number().int().nonnegative() })
+        .strict()
+        .optional(),
+      anchor: z.number().int().nonnegative().optional(),
       index: z.number().int().nonnegative().optional(),
       firstOnly: z.literal(true).optional()
     })

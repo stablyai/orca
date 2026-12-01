@@ -25,8 +25,6 @@ export function useStructuredAgentSessionHistoryWindow(
   const [shown, setShown] = useState<HistoryWindow | null>(null)
   const [pending, setPending] = useState<number | null>(null)
   const generation = useRef(0)
-  const shownRef = useRef(shown)
-  shownRef.current = shown
 
   const returnToLive = useCallback(() => {
     generation.current++
@@ -72,29 +70,28 @@ export function useStructuredAgentSessionHistoryWindow(
   )
 
   const loadOlder = useCallback(async (): Promise<NativeChatOlderPageResult> => {
-    const window = shownRef.current
-    const cursor = window && oldestStructuredAgentSessionCursor(window.state)
-    if (!window || !cursor || !window.state.hasOlder) {
-      return window ? 'exhausted' : 'superseded'
+    const cursor = shown && oldestStructuredAgentSessionCursor(shown.state)
+    if (!shown || !cursor || !shown.state.hasOlder) {
+      return shown ? 'exhausted' : 'superseded'
     }
-    setPending(window.generation)
+    setPending(shown.generation)
     const result = await read(cursor).catch(() => null)
-    const current = shownRef.current
-    if (current?.generation !== window.generation) {
+    if (generation.current !== shown.generation) {
       return 'superseded'
     }
     setPending(null)
     if (!result?.ok) {
       return 'failed'
     }
-    const state = reduceStructuredAgentSession(current.state, {
-      type: 'older-page',
-      requestedCursor: cursor,
-      page: result.page
-    })
-    setShown({ generation: window.generation, state })
-    return state.items.length > current.state.items.length ? 'applied' : 'exhausted'
-  }, [read])
+    const action = { type: 'older-page', requestedCursor: cursor, page: result.page } as const
+    setShown((current) =>
+      current?.generation === shown.generation
+        ? { ...current, state: reduceStructuredAgentSession(current.state, action) }
+        : current
+    )
+    const grown = reduceStructuredAgentSession(shown.state, action)
+    return grown.items.length > shown.state.items.length ? 'applied' : 'exhausted'
+  }, [read, shown])
 
   return {
     state: shown?.state ?? null,

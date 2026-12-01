@@ -79,9 +79,9 @@ export function mergeNativeChatFindMatches(
     hostIndex.push(occurrence < entry.count ? entry.startIndex + occurrence : -2)
   }
   let extra = 0
-  const merge = {
+  const merge: NativeChatFindMerge = {
     total: result.totalMatches + extrasAt.length,
-    positions: [] as number[],
+    positions: [],
     extrasAt
   }
   for (const host of hostIndex) {

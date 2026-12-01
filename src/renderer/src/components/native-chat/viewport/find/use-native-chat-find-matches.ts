@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNativeChatViewRef } from '../../pane/ownership/native-chat-view-memory'
 import { keptMatchIndex, keptMatchOf, type KeptMatch } from './native-chat-find-kept-match'
 import {
@@ -116,10 +116,8 @@ export type NativeChatFindMatches = {
   step: (direction: 1 | -1) => void
   /** Makes this drawn match the active one and brings it into view. */
   select: (index: number) => void
-  /** The drawn matches of the latest search, in document order. */
-  matches: () => readonly Range[]
-  /** Bumped by every search, whether or not the count changed. */
-  version: number
+  /** The drawn matches of the latest search, in document order; a new array each search. */
+  matches: readonly Range[]
 }
 
 export function useNativeChatFindMatches({
@@ -128,7 +126,8 @@ export function useNativeChatFindMatches({
   query,
   isVisible,
   revealMatch,
-  restoredQuery = null
+  restoredQuery = null,
+  onSearched
 }: {
   rootRef: React.RefObject<HTMLDivElement | null>
   barRef: React.RefObject<HTMLElement | null>
@@ -137,11 +136,13 @@ export function useNativeChatFindMatches({
   revealMatch: (match: Range) => void
   /** The query a restored bar came back with: already searched, so it reveals nothing on its own. */
   restoredQuery?: string | null
+  /** After each search, with its matches: a caller picks its own match among them. */
+  onSearched?: (matches: readonly Range[]) => void
 }): NativeChatFindMatches {
   const [instance] = useState<DomTextSearchInstance>(() => ({}))
   const [matchCount, setMatchCount] = useState(0)
   const [activeIndex, setActiveIndex] = useState(-1)
-  const [version, setVersion] = useState(0)
+  const [matchList, setMatchList] = useState<readonly Range[]>([])
   const matchesRef = useRef<readonly Range[]>([])
   const activeIndexRef = useRef(-1)
   const anchorRef = useRef<MatchAnchor | null>(null)
@@ -166,7 +167,7 @@ export function useNativeChatFindMatches({
     [instance, keptRef]
   )
 
-  const search = useCallback(() => {
+  const searchDrawn = useCallback(() => {
     const root = rootRef.current
     const column = root?.querySelector<HTMLElement>(TRANSCRIPT_COLUMN_SELECTOR)
     const scroller = root?.querySelector(TRANSCRIPT_SCROLL_SELECTOR) ?? null
@@ -183,7 +184,7 @@ export function useNativeChatFindMatches({
     )
     chatFindHighlights.setMatches(instance, matches)
     setMatchCount(matches.length)
-    setVersion((count) => count + 1)
+    setMatchList(matches)
     const kept = keptRef.current
     resumingRef.current = resumingRef.current && !newQuery && kept?.query === query
     const keptIndex = resumingRef.current && kept ? keptMatchIndex(matches, kept) : -1
@@ -205,6 +206,15 @@ export function useNativeChatFindMatches({
       revealMatch(matches[first.index])
     }
   }, [activate, barRef, instance, keptRef, query, revealMatch, rootRef])
+  // Latest caller's handler, so a new one each render never re-runs the search effect.
+  const onSearchedRef = useRef(onSearched)
+  useLayoutEffect(() => {
+    onSearchedRef.current = onSearched
+  })
+  const search = useCallback(() => {
+    searchDrawn()
+    onSearchedRef.current?.(matchesRef.current)
+  }, [searchDrawn])
 
   useEffect(() => {
     const root = rootRef.current
@@ -319,7 +329,5 @@ export function useNativeChatFindMatches({
     },
     [activate, revealMatch]
   )
-  const matches = useCallback(() => matchesRef.current, [])
-
-  return { matchCount, activeIndex, step, select, matches, version }
+  return { matchCount, activeIndex, step, select, matches: matchList }
 }
