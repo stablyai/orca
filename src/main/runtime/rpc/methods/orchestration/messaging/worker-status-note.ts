@@ -101,14 +101,15 @@ export function recordWorkerStatusNoteIfOwnCoordinator(
   },
   delivery: {
     to: string
-    params: { type?: string; subject: string; body?: string; payload?: string }
+    params: { type?: string; subject: string; body?: string; threadId?: string; payload?: string }
     recordMutationReceipt: ((receipt: unknown) => void) | undefined
     withSendWarnings: <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
   }
 ): WorkerStatusNoteReceipt | null {
   const { db, dispatchId, finished, from, senderPaneKey } = sender
   const { to, params, recordMutationReceipt, withSendWarnings } = delivery
-  if ((params.type ?? 'status') !== 'status' || finished) {
+  // A threaded status (e.g. answering an open question via --thread-id) must still wake the asker.
+  if ((params.type ?? 'status') !== 'status' || finished || params.threadId) {
     return null
   }
   const byId = dispatchId ? db.getDispatchContextById(dispatchId) : undefined

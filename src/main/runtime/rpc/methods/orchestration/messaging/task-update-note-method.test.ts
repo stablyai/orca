@@ -409,6 +409,21 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
     expect(wakes).toEqual([])
     expect(changes).toEqual([{ dispatchId: child.id, change: 'progress' }])
 
+    // Threaded status answer (--thread-id) is never intercepted as passive and still wakes the asker.
+    await harness.call(
+      'orchestration.send',
+      {
+        from: OTHER_WORKER_HANDLE,
+        to: `run:${activeRunId}`,
+        type: 'status',
+        threadId: 'msg_open_question_1',
+        subject: 'Re: Question',
+        body: 'Yes, keep the flag.'
+      },
+      ctx
+    )
+    expect(wakes).toEqual([{ to: `run:${activeRunId}`, type: 'status' }])
+
     // Federated relay: non-reply status records passively (read=1, progress change); legacy reply with threadId stays unread (read=0).
     if (!activeRunId) {
       throw new Error('Expected activeRunId')

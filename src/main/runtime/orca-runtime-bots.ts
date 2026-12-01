@@ -375,11 +375,6 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
   }
 
   protected botDispatchChanged(dispatchId: string | null, change: DispatchRowChange): void {
-    if (change === 'progress' && dispatchId !== null) {
-      // Progress notes never change bot placements or usage-limit waits; refresh only owning bots in O(1).
-      this.botFederatedWorkersChanged([dispatchId])
-      return
-    }
     this.botChatTreeWorkers.rowChanged(dispatchId, change)
     this.botItems.workersWritten(dispatchId === null ? [] : [dispatchId], change === 'deleted')
     if (change !== 'deleted') {
