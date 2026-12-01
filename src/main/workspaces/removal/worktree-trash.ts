@@ -12,7 +12,6 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { Repo } from '../../../shared/repository/repo-types'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
-import { getPathOps } from './worktree-removal-home-guard'
 import { WORKTREE_TRASH_SIBLING_PATTERN } from './worktree-trash-rename'
 
 export {
@@ -116,7 +115,7 @@ async function collectLegacyTrashRoots(workspaceRoots: readonly string[]): Promi
   return [...legacyTrashRoots]
 }
 
-/** Workspace roots and known nested repo containers of local git repos — every place Orca creates worktree trash. */
+/** Workspace roots of local git repos — legacy one-level-down discovery handles nested repo folders without following symlinks. */
 export function collectWorktreeTrashSweepRoots(
   repos: readonly Repo[],
   settings: Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>
@@ -130,11 +129,6 @@ export function collectWorktreeTrashSweepRoots(
       const workspaceRoot = computeWorkspaceRoot(repo.path, getWorktreePathSettings(repo, settings))
       if (!parseWslPath(workspaceRoot)) {
         roots.add(workspaceRoot)
-        const pathOps = getPathOps(repo.path)
-        const repoName = pathOps.basename(repo.path).replace(/\.git$/, '')
-        if (repoName && repoName !== '.' && repoName !== '..') {
-          roots.add(pathOps.join(workspaceRoot, repoName))
-        }
       }
     } catch {
       // A repo with an unusable configured base path simply has no trash root to sweep.
