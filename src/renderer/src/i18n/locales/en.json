@@ -25654,7 +25654,8 @@
     "cancel": "Cancel",
     "unassigned": "Unassigned",
     "copy": "Copy",
-    "delete": "Delete"
+    "delete": "Delete",
+    "close": "Close"
   },
   "terminal": {
     "recentImages": {
@@ -31361,7 +31362,8 @@
         "expired": "The sign-in expired. Try again.",
         "couldNotSignIn": "Couldn’t sign in. Try again."
       }
-    }
+    },
+    "offline": "Offline"
   },
   "plugins": {
     "blockedByTeam": "Blocked by your team.",
@@ -31797,7 +31799,10 @@
     "caughtUpDetail": "Agents waiting on you, bots with tasks for you and finished work show up here. Running agents stay on their workspace cards.",
     "itemNeedsYou": "Needs you",
     "accessContextExpires": "Access request · {{source}} · Expires in {{left}}",
-    "toDo": "To do"
+    "toDo": "To do",
+    "openInBotMacHint": "Open in bot (⌘-click)",
+    "openInBotOtherHint": "Open in bot (Ctrl-click)",
+    "openInBot": "Open in bot"
   },
   "orchestration": {
     "progressNote": {
