@@ -76,9 +76,22 @@ export async function recordedStatusSender(
   return bot && isRecordedStatus(mail, sessionId) ? bot : null
 }
 
+/** Whether a paired remote bot's status send is recorded or refused instead of delivered as mail. */
+export function isPairedBotStatusMail(mail: {
+  params: { type?: string }
+  to: string
+  pairedSender?: PairedSender
+}): boolean {
+  return (
+    Boolean(mail.pairedSender?.botName) &&
+    mail.params.type === 'status' &&
+    !mail.to.includes('bot-group-member-')
+  )
+}
+
 /** A recorded status takes no files: refused before any is claimed. */
 export function assertNoStatusFiles(
-  statusSender: Bot | null,
+  statusSender: Bot | boolean | null,
   files: readonly string[] | undefined
 ) {
   if (statusSender && files?.length) {

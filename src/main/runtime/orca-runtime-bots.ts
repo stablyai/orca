@@ -377,7 +377,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
   protected botDispatchChanged(dispatchId: string | null, change: DispatchRowChange): void {
     this.botChatTreeWorkers.rowChanged(dispatchId, change)
     this.botItems.workersWritten(dispatchId === null ? [] : [dispatchId], change === 'deleted')
-    if (change !== 'deleted') {
+    if (change !== 'deleted' && change !== 'progress') {
       this.botItems.dispatchChanged(dispatchId)
     }
     if (this.botChatTreeIndex) {

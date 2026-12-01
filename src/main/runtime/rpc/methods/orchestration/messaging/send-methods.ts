@@ -41,6 +41,7 @@ import {
   passHeldWorkerMail,
   settledDispatchId
 } from './settled-worker-follow-through'
+import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 
 export const ORCHESTRATION_SEND_METHODS = [
   defineOrchestrationMethod({
@@ -66,7 +67,6 @@ export const ORCHESTRATION_SEND_METHODS = [
         markWorkerDoneMutationEffectFree,
         orchestrationCaller,
         orchestrationCompatibilityEvidence,
-        orchestrationMutation,
         signal
       } = context
       const db = runtime.getOrchestrationDb()
@@ -195,6 +195,13 @@ export const ORCHESTRATION_SEND_METHODS = [
         sendWarnings.length > 0 ? { ...receipt, warnings: sendWarnings } : receipt
 
       if (!isGroupAddress(to)) {
+        const passiveNote = recordWorkerStatusNoteIfOwnCoordinator(
+          { db, dispatchId: routing.dispatchId, finished: Boolean(finished), from, senderPaneKey },
+          { to, params, recordMutationReceipt, withSendWarnings }
+        )
+        if (passiveNote) {
+          return passiveNote
+        }
         let addressedDispatchId = to.startsWith('dispatch:')
           ? to.slice('dispatch:'.length)
           : undefined
@@ -210,19 +217,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           // Only a settled worker awaits; mail to a working one stays synchronous until it is inserted.
           const followUp =
             plan?.kind === 'start'
-              ? await startWorkerFollowUp({
-                  ctx: {
-                    runtime,
-                    orchestrationCompatibilityEvidence,
-                    orchestrationCaller,
-                    orchestrationMutation
-                  },
-                  db,
-                  plan,
-                  from,
-                  message: params,
-                  forItem
-                })
+              ? await startWorkerFollowUp({ ctx: context, db, plan, from, message: params, forItem })
               : plan
           assertFollowUpForItem(forItem, followUp?.kind === 'started')
           // The mail started the worker's next turn itself, so nothing holds it; `next` stays last.

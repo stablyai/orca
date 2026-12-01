@@ -28,6 +28,14 @@ export type WorkerStatusNoteReceipt = {
   warnings?: SendRecipientWarning[]
 }
 
+/** Cap a single-line progress note at ORCHESTRATION_PROGRESS_NOTE_MAX UTF-16 code units. */
+export function boundProgressNote(text: string): string {
+  if (text.length <= ORCHESTRATION_PROGRESS_NOTE_MAX) {
+    return text
+  }
+  return `${sliceAtCodeUnitLimit(text, ORCHESTRATION_PROGRESS_NOTE_MAX - 1)}\u2026`
+}
+
 /** Combine a status subject and optional body into a single bounded passive progress note. */
 export function formatWorkerStatusNote(subject: string, body?: string): string {
   const cleanSubject = subject.replace(/\s+/g, ' ').trim()
@@ -38,10 +46,7 @@ export function formatWorkerStatusNote(subject: string, body?: string): string {
         ? `${cleanSubject}: ${cleanBody}`
         : cleanBody
       : cleanSubject
-  if (combined.length <= ORCHESTRATION_PROGRESS_NOTE_MAX) {
-    return combined
-  }
-  return `${sliceAtCodeUnitLimit(combined, ORCHESTRATION_PROGRESS_NOTE_MAX - 1)}\u2026`
+  return boundProgressNote(combined)
 }
 
 function sameOrcaSession(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -86,18 +91,24 @@ export function isWorkerOwnCoordinatorTarget(
 
 /** Record an active worker's status mail to its own coordinator as a passive progress note,
  *  without inserting mail or waking the coordinator. Returns null for any other send. */
-export function recordWorkerStatusNoteIfOwnCoordinator(args: {
-  db: OrchestrationDb
-  dispatchId: string | undefined
-  from: string
-  senderPaneKey: string | undefined
-  to: string
-  params: { type?: string; subject: string; body?: string; payload?: string }
-  recordMutationReceipt: ((receipt: unknown) => void) | undefined
-  withSendWarnings: <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
-}): WorkerStatusNoteReceipt | null {
-  const { db, dispatchId, from, senderPaneKey, to, params } = args
-  if ((params.type ?? 'status') !== 'status') {
+export function recordWorkerStatusNoteIfOwnCoordinator(
+  sender: {
+    db: OrchestrationDb
+    dispatchId: string | undefined
+    finished?: boolean
+    from: string
+    senderPaneKey: string | undefined
+  },
+  delivery: {
+    to: string
+    params: { type?: string; subject: string; body?: string; payload?: string }
+    recordMutationReceipt: ((receipt: unknown) => void) | undefined
+    withSendWarnings: <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
+  }
+): WorkerStatusNoteReceipt | null {
+  const { db, dispatchId, finished, from, senderPaneKey } = sender
+  const { to, params, recordMutationReceipt, withSendWarnings } = delivery
+  if ((params.type ?? 'status') !== 'status' || finished) {
     return null
   }
   const byId = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
@@ -118,7 +129,7 @@ export function recordWorkerStatusNoteIfOwnCoordinator(args: {
   const updated = db.recordWorkerProgress({ dispatchId: dispatch.id, note })
   const progressUpdatedAt =
     exposeUtcTimestamp(updated.progress_updated_at) ?? updated.progress_updated_at ?? undefined
-  const receipt: WorkerStatusNoteReceipt = args.withSendWarnings({
+  const receipt: WorkerStatusNoteReceipt = withSendWarnings({
     recorded: {
       taskId: dispatch.task_id,
       dispatchId: dispatch.id,
@@ -129,6 +140,6 @@ export function recordWorkerStatusNoteIfOwnCoordinator(args: {
     recipients: 0,
     next: `Recorded as passive progress note on task ${dispatch.task_id}; NOT delivered as mail and did not wake your coordinator. Use \`orca orchestration task-update --note "..."\` for passive updates, or send \`--type question\`, \`--type escalation\`, or \`--type worker_done\` when your coordinator must act.`
   })
-  args.recordMutationReceipt?.(receipt)
+  recordMutationReceipt?.(receipt)
   return receipt
 }

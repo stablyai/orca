@@ -17,7 +17,11 @@ import { botChatTakingMail } from '../../bots-chats'
 import { mayReachBot, refuse } from './bot-recipient'
 import { sendToBot } from './bot-request-send'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import { assertNoStatusFiles, recordedStatusSender } from './bot-status-note'
+import {
+  assertNoStatusFiles,
+  isPairedBotStatusMail,
+  recordedStatusSender
+} from './bot-status-note'
 import { itemMailFilesBody, withItemMailFiles } from './bot-item-mail-files'
 
 /** `--chat new`: the receiving bot starts a new chat for a handoff or question. */
@@ -51,7 +55,10 @@ export async function routeBotMail(
     input.sender,
     callerSessionId
   )
-  assertNoStatusFiles(statusSender, input.params.files)
+  assertNoStatusFiles(
+    statusSender ?? isPairedBotStatusMail(input),
+    input.params.files?.length ? input.params.files : input.attachments
+  )
   const chat = await chatForItem(context.runtime, input.to, input.params, statusSender)
   const mail = await withItemMailFiles(context.runtime, input, chat)
   const newChat = chat === BOT_NEW_CHAT

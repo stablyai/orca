@@ -349,4 +349,129 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
     ).rejects.toMatchObject({ code: 'dispatch_inactive' })
     expect(db.getDispatchContextById(second.dispatch.id)?.progress_note).toBeNull()
   })
+
+  it('emits progress-only worker status notices, keeps child status to a settled parent passive, and preserves legacy federated replies', async () => {
+    const state = harness.setup()
+    const { db, runtime, ctx, activeRunId } = state
+    const changes: { dispatchId: string | null; change: string }[] = []
+    db.workerStatusListener = (dispatchId, change) => {
+      changes.push({ dispatchId, change })
+    }
+    vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
+      handle === WORKER_HANDLE
+        ? WORKER_PANE
+        : handle === OTHER_WORKER_HANDLE
+          ? OTHER_WORKER_PANE
+          : null
+    )
+    const wakes: { to: string; type: string | undefined }[] = []
+    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation((to, type) => {
+      wakes.push({ to, type })
+    })
+
+    const parent = startSupervisedWorker(state, WORKER_HANDLE, WORKER_PANE, 'Parent task')
+    const childTask = db.createTask({ spec: 'Child task' })
+    const { dispatch: child } = db.createStartingWorkerDispatch({
+      creator: { kind: 'dispatch', dispatchId: parent.dispatch.id },
+      maxDepth: 10,
+      taskId: childTask.id,
+      startOptions: { agent: 'codex' }
+    })
+    db.prepareStartingWorkerAuthority({
+      dispatchId: child.id,
+      handle: OTHER_WORKER_HANDLE,
+      paneKey: OTHER_WORKER_PANE,
+      processIncarnation: `runtime_test:${OTHER_WORKER_HANDLE}:1`,
+      worktreeId: 'repo_1::/tmp/wt-child',
+      effects: [],
+      setupState: 'not_applicable'
+    })
+    db.markWorkerDispatchReady(child.id)
+    // Settle the parent dispatch before the child sends a passive status to it.
+    db.failDispatch(parent.dispatch.id, 'done', { workerProcessExited: true })
+    changes.length = 0
+
+    // Child sends status to its settled parent: records passively on child, never starts a follow-up.
+    await expect(
+      harness.call(
+        'orchestration.send',
+        {
+          from: OTHER_WORKER_HANDLE,
+          to: `dispatch:${parent.dispatch.id}`,
+          type: 'status',
+          subject: 'Still building'
+        },
+        ctx
+      )
+    ).resolves.toMatchObject({
+      recorded: { taskId: childTask.id, dispatchId: child.id, progressNote: 'Still building' }
+    })
+    expect(wakes).toEqual([])
+    expect(changes).toEqual([{ dispatchId: child.id, change: 'progress' }])
+
+    // Federated relay: non-reply status records passively (read=1, progress change); legacy reply with threadId stays unread (read=0).
+    const fedTask = db.createTask({ spec: 'Remote task' })
+    const { dispatch: fed } = db.createStartingWorkerDispatch({
+      creator: { kind: 'session', orcaSessionId: CREATOR_SESSION },
+      maxDepth: 10,
+      taskId: fedTask.id,
+      startOptions: { agent: 'codex' }
+    })
+    db.prepareStartingWorkerAuthority({
+      dispatchId: fed.id,
+      handle: 'term_remote',
+      paneKey: 'tab_remote:dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      processIncarnation: 'runtime_test:term_remote:1',
+      worktreeId: 'repo_1::/tmp/wt-remote',
+      effects: [],
+      setupState: 'not_applicable'
+    })
+    db.markWorkerDispatchReady(fed.id)
+    db.createFederatedDispatch({
+      dispatchId: fed.id,
+      runId: activeRunId,
+      environmentId: 'env_remote',
+      peerFingerprint: 'fp_remote',
+      remoteRuntimeEpoch: 'epoch_1',
+      protocolVersion: 1
+    })
+    changes.length = 0
+
+    const passiveImported = db.importFederatedRelayItem({
+      dispatchId: fed.id,
+      sequence: 1,
+      message: {
+        id: 'msg_fed_status_1',
+        runId: activeRunId,
+        from: `dispatch:${fed.id}`,
+        to: `run:${activeRunId}`,
+        subject: 'Compiling',
+        body: 'Step 2 of 3',
+        type: 'status',
+        priority: 'normal'
+      },
+      lifecycle: { kind: 'none' }
+    })
+    expect(passiveImported.message.read).toBe(1)
+    expect(db.getDispatchContextById(fed.id)?.progress_note).toBe('Compiling: Step 2 of 3')
+    expect(changes).toEqual([{ dispatchId: fed.id, change: 'progress' }])
+
+    const legacyReplyImported = db.importFederatedRelayItem({
+      dispatchId: fed.id,
+      sequence: 2,
+      message: {
+        id: 'msg_fed_legacy_reply_2',
+        runId: activeRunId,
+        from: `dispatch:${fed.id}`,
+        to: `run:${activeRunId}`,
+        subject: 'Re: Question',
+        body: 'Use the new flag.',
+        type: 'status',
+        priority: 'normal',
+        threadId: 'msg_orig_question'
+      },
+      lifecycle: { kind: 'none' }
+    })
+    expect(legacyReplyImported.message.read).toBe(0)
+  })
 })

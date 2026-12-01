@@ -1,5 +1,4 @@
-import { ORCHESTRATION_PROGRESS_NOTE_MAX } from '../../../../../shared/rpc-contract/orchestration/orchestration-params'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { boundProgressNote } from '../../../rpc/methods/orchestration/messaging/worker-status-note'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
@@ -128,13 +127,9 @@ function describeModelWait(notice: WorkerModelWaitNotice, task: string): string 
 }
 
 function modelWaitRetryProgressNote(lastSeen?: string): string {
-  const base = lastSeen
-    ? `Retrying the model API: ${modelWaitLastSeenLine(lastSeen)}`
-    : 'Retrying the model API'
-  if (base.length <= ORCHESTRATION_PROGRESS_NOTE_MAX) {
-    return base
-  }
-  return `${sliceAtCodeUnitLimit(base, ORCHESTRATION_PROGRESS_NOTE_MAX - 1)}\u2026`
+  return boundProgressNote(
+    lastSeen ? `Retrying the model API: ${modelWaitLastSeenLine(lastSeen)}` : 'Retrying the model API'
+  )
 }
 
 /** The screen line as mail carries it: one line, capped, with no capability or credential it showed. */
