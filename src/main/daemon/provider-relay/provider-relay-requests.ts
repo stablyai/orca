@@ -54,7 +54,11 @@ export function answerProviderRelayRequest(
           payload.keep,
           payload.toolGrants
         )
-        .then((spawned) => ('relayId' in spawned ? { ...spawned, ...instance } : spawned))
+        .then((spawned) =>
+          'relayId' in spawned
+            ? { ...spawned, ...instance, releaseUsersRecorded: true as const }
+            : spawned
+        )
     case 'relayAttach':
       if (!client.streamSocket) {
         return Promise.reject(new Error('Daemon client connection is incomplete; reconnect'))
