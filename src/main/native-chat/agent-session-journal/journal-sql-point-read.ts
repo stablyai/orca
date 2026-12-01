@@ -10,7 +10,6 @@ import { readJournalDomainConsumer } from './journal-domain-consumer-reads'
 import { readJournalDomainRewindTarget } from './journal-domain-rewind-target'
 import { readJournalGeneration } from './journal-generation-read'
 import { readJournalDomainAcceptedSendUnopened } from './journal-domain-accepted-unopened'
-import { readJournalSqlRecentPersonalInputTimes } from './journal-sql-accepted-inputs'
 import { readJournalDomainSourceItems } from './journal-domain-source-items'
 import { readJournalDomainPublication } from './journal-domain-publication-read'
 import { readJournalDomainEntity } from './journal-domain-entity-read'
@@ -211,15 +210,6 @@ function read(
       return {
         kind: 'accepted-send-unopened',
         unopened: readJournalDomainAcceptedSendUnopened(scope)
-      }
-    case 'recent-personal-input-times':
-      return {
-        kind: 'recent-personal-input-times',
-        times: readJournalSqlRecentPersonalInputTimes(
-          scope.db,
-          scope.prefix,
-          Math.max(0, Math.min(10, Math.trunc(operation.limit)))
-        )
       }
     case 'queue':
       return { kind: 'queue', result: readJournalSqlQueue(scope, operation.operation) }

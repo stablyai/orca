@@ -59,8 +59,6 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   automationRun(messageId: string, inputIds: readonly string[]): Promise<AgentJournalSnapshot>
   /** Where a bot chat's person messages after `after` came from (all when null), never the rows. */
   botMemorySources(after: number | null): Promise<BotMemorySources>
-  /** Newest accepted personal-input submission times (`submitted_at`), newest first. */
-  recentPersonalInputTimes(limit: number): Promise<number[]>
   /** Automation-result notes since the last clear, with the sends that read them. */
   automationResultNotes(): Promise<AgentJournalSnapshot>
   /** The rows and sends that place these anchors' turns, never the whole conversation. */
@@ -168,8 +166,6 @@ export function journalSqlReads(
     automationRun: async (messageId, inputIds) =>
       (await read({ kind: 'automation-run', messageId, inputIds })).snapshot,
     botMemorySources: async (after) => (await read({ kind: 'bot-memory-sources', after })).sources,
-    recentPersonalInputTimes: async (limit) =>
-      (await read({ kind: 'recent-personal-input-times', limit })).times,
     automationResultNotes: async () => (await read({ kind: 'automation-result-notes' })).snapshot,
     operationWindow: async (anchors) => (await read({ kind: 'operation-window', anchors })).window,
     turnAttribution: async (turnId, through) =>

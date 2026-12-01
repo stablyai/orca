@@ -28,7 +28,7 @@ export type BotItemListView = {
   botName: string
   items: BotItem[]
   counts: Partial<Record<BotItemStatus, number>>
-  catchUp?: { cutoffAt: number | null; unavailable?: true }
+  catchUp?: { cutoffAt: number; explicit?: true }
   nextCursor?: string
 }
 
@@ -130,13 +130,9 @@ function snoozedUntil(item: BotItem, now: number): string | null {
 }
 
 function catchUpHeader(catchUp: NonNullable<BotItemListView['catchUp']>): string {
-  if (catchUp.unavailable) {
-    return 'Catch-up cutoff: unavailable (Current snapshot)'
-  }
-  if (catchUp.cutoffAt === null) {
-    return 'Catch-up cutoff: none (Current snapshot)'
-  }
-  return `Catch-up cutoff: ${formatLocalTime(catchUp.cutoffAt)}`
+  return catchUp.explicit
+    ? `Catch-up window: since ${formatLocalTime(catchUp.cutoffAt)}`
+    : `Catch-up window: last 24h (since ${formatLocalTime(catchUp.cutoffAt)})`
 }
 
 export function formatBotItemRow(

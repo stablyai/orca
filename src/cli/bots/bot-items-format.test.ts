@@ -72,30 +72,31 @@ describe('formatBotItemShow', () => {
 })
 
 describe('formatBotItemList catch-up', () => {
-  it('labels Current snapshot when there is no prior owner message or cutoff is unavailable', () => {
-    const noPrior = formatBotItemList(
+  it('labels the default 24h window and an explicit --since window', () => {
+    const defaultWindow = formatBotItemList(
       {
         botId: 'b1',
         botName: 'Helper',
         items: [item],
         counts: { working: 1 },
-        catchUp: { cutoffAt: null }
+        catchUp: { cutoffAt: 5_000 }
       },
       10_000
     )
-    expect(noPrior).toContain('Current snapshot')
+    expect(defaultWindow).toContain('Catch-up window: last 24h (since ')
 
-    const unavailable = formatBotItemList(
+    const explicitWindow = formatBotItemList(
       {
         botId: 'b1',
         botName: 'Helper',
         items: [item],
         counts: { working: 1 },
-        catchUp: { cutoffAt: null, unavailable: true }
+        catchUp: { cutoffAt: 5_000, explicit: true }
       },
       10_000
     )
-    expect(unavailable).toContain('unavailable (Current snapshot)')
+    expect(explicitWindow).toContain('Catch-up window: since ')
+    expect(explicitWindow).not.toContain('last 24h')
   })
 
   it('keeps an open decision older than the cutoff and marks a finished item changed after it', () => {
@@ -139,12 +140,12 @@ describe('formatBotItemList catch-up', () => {
         botName: 'Helper',
         items: [doneAfterCutoff, oldDecision],
         counts: { done: 1, needs_you: 1 },
-        catchUp: { cutoffAt }
+        catchUp: { cutoffAt, explicit: true }
       },
       10_000
     )
 
-    expect(rendered).toContain('Catch-up cutoff:')
+    expect(rendered).toContain('Catch-up window: since ')
     expect(rendered).toContain('42  Needs you  Export format')
     expect(rendered).not.toContain(
       '42  Needs you  Export format  Home Chat  0m  (changed after cutoff)'

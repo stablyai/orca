@@ -185,23 +185,46 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     const status = getOptionalStringFlag(flags, 'status')
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
     const catchUp = flags.has('catch-up')
+    const sinceRaw = getOptionalStringFlag(flags, 'since')
+    const since =
+      sinceRaw === undefined
+        ? undefined
+        : (() => {
+            const parsed = Date.parse(sinceRaw)
+            if (!Number.isFinite(parsed) || parsed <= 0) {
+              throw new RuntimeClientError(
+                'invalid_argument',
+                '--since takes an ISO-8601 timestamp, e.g. 2026-12-01T09:00:00-08:00.'
+              )
+            }
+            return Math.trunc(parsed)
+          })()
+    const effectiveCatchUp = catchUp || since !== undefined
     const result = await callBots<BotItemListView>(client, 'bots.items.list', {
       ...callerChat(),
       ...(botId ? { botId } : {}),
       ...(status ? { statuses: status.split(',').map(statusFlag) } : {}),
-      ...(flags.has('all') || (catchUp && !status) ? { all: true } : {}),
-      ...(catchUp ? { catchUp: true } : {}),
+      ...(flags.has('all') || (effectiveCatchUp && !status) ? { all: true } : {}),
+      ...(effectiveCatchUp ? { catchUp: true } : {}),
+      ...(since !== undefined ? { since } : {}),
       ...(flags.has('here') ? { here: true } : {}),
       ...optional('chat', getOptionalStringFlag(flags, 'chat')),
       ...optional('link', getOptionalStringFlag(flags, 'link')),
       ...(limit !== undefined ? { limit } : {}),
       ...optional('cursor', getOptionalStringFlag(flags, 'cursor'))
     })
+    const now = Date.now()
     const view =
-      catchUp && !flags.has('cursor') && result.result.catchUp === undefined
-        ? { ...result.result, catchUp: { cutoffAt: null, unavailable: true as const } }
+      effectiveCatchUp && result.result.catchUp === undefined
+        ? {
+            ...result.result,
+            catchUp: {
+              cutoffAt: since ?? now - 24 * 60 * 60 * 1000,
+              ...(since !== undefined ? { explicit: true as const } : {})
+            }
+          }
         : result.result
-    print({ ...result, result: view }, json, (value) => formatBotItemList(value, Date.now()))
+    print({ ...result, result: view }, json, (value) => formatBotItemList(value, now))
   },
   'bot item show': async ({ flags, client, json }) => {
     const result = await callBots<BotItemShowView>(client, 'bots.items.show', {

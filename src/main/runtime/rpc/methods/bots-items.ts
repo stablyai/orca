@@ -8,7 +8,6 @@ import {
   type BotItemStatus
 } from '../../../../shared/bots/bot-items'
 import { BotItemsList, BotItemsShow } from '../../../../shared/rpc-contract/bots-items-params'
-import { readRuntimeBotCatchUpCutoff } from '../../../bots/bot-catchup-cutoff'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { defineMethod } from '../core'
 import { itemsReader, itemsWriter } from './bots-items-caller'
@@ -43,21 +42,20 @@ const LIST = defineMethod({
     const cursor = parseCursor(params.cursor)
     const link = params.link !== undefined ? parseItemLink(params.link) : undefined
     const store = runtime.botItems.store()
-    const localCallerSessionId =
-      context.pairedDeviceId === undefined ? params.callerSessionId : undefined
-    const [page, catchUp] = await Promise.all([
-      store.list({
-        botId: bot.id,
-        statuses,
-        ...(chatId !== undefined ? { chatIds: [chatId] } : {}),
-        ...(link ? { link } : {}),
-        limit: limit + 1,
-        ...(cursor ? { cursor } : {})
-      }),
-      params.catchUp && !cursor
-        ? readRuntimeBotCatchUpCutoff(runtime, bot, localCallerSessionId)
-        : undefined
-    ])
+    const page = await store.list({
+      botId: bot.id,
+      statuses,
+      ...(chatId !== undefined ? { chatIds: [chatId] } : {}),
+      ...(link ? { link } : {}),
+      limit: limit + 1,
+      ...(cursor ? { cursor } : {})
+    })
+    const catchUp = params.catchUp
+      ? {
+          cutoffAt: params.since ?? Date.now() - 24 * 60 * 60 * 1000,
+          ...(params.since !== undefined ? { explicit: true as const } : {})
+        }
+      : undefined
     const rows = page.items.slice(0, limit)
     const last = rows.at(-1)
     const more = page.items.length > limit && last

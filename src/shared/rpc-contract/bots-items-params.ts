@@ -112,8 +112,10 @@ export const BotItemsList = lazyZodSchema(() =>
     botId: OptionalString,
     statuses: z.array(z.enum(BOT_ITEM_STATUSES)).optional(),
     all: OptionalBoolean,
-    /** Include closed statuses and the previous accepted Home owner message cutoff for catch-up. */
+    /** Include closed statuses and a catch-up window cutoff (default last 24h, or `since`). */
     catchUp: OptionalBoolean,
+    /** Epoch ms lower bound for catch-up change markers (`--since <ISO time>`). */
+    since: OptionalPositiveInt,
     chat: OptionalString,
     here: OptionalBoolean,
     /** Only items linking this PR, URL or file (a PR URL and `owner/repo#n` match). */
