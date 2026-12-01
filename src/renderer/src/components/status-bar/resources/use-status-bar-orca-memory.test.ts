@@ -2,9 +2,11 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MemorySnapshot } from '../../../../../shared/diagnostics/process-stats-types'
-import { STATUS_BAR_MEMORY_MAX_AGE_MS } from '../../../../../shared/diagnostics/status-bar-memory-settings'
 import {
   STATUS_BAR_MEMORY_FUTURE_SKEW_MS,
+  STATUS_BAR_MEMORY_MAX_AGE_MS
+} from '../../../../../shared/diagnostics/status-bar-memory-settings'
+import {
   STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS,
   useStatusBarOrcaMemory,
   type OrcaMemorySample
@@ -218,5 +220,15 @@ describe('cadence', () => {
     expect(hook.result.current.label).toBeNull()
     await advanceFakeTime(STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS)
     expect(api.reads).toHaveBeenCalled()
+  })
+
+  it('focus and hover retries follow elapsed time, not a wall clock that went back', async () => {
+    const { hook } = mount({ enabled: true, sample: null })
+    await focus()
+    expect(api.reads).toHaveBeenCalledTimes(1)
+    vi.setSystemTime(Date.now() - 3_600_000)
+    await advanceFakeTime(STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS)
+    act(() => hook.result.current.onLookedAt())
+    expect(api.reads).toHaveBeenCalledTimes(2)
   })
 })

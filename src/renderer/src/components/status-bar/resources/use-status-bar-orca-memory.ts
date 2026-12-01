@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useWindowActive } from '@/lib/window-activity/use-window-active'
 import type { MemorySnapshot } from '../../../../../shared/diagnostics/process-stats-types'
-import { STATUS_BAR_MEMORY_MAX_AGE_MS } from '../../../../../shared/diagnostics/status-bar-memory-settings'
+import {
+  STATUS_BAR_MEMORY_FUTURE_SKEW_MS,
+  STATUS_BAR_MEMORY_MAX_AGE_MS
+} from '../../../../../shared/diagnostics/status-bar-memory-settings'
 import { formatMemoryCompact } from './popover/resource-usage-metrics'
 
 // Why: focus flapping and repeated hovers inside this gap send no IPC; main answers from its cache anyway.
@@ -9,9 +12,6 @@ export const STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS = 15_000
 
 /** `sampledAt` is when the oldest reading behind `bytes` was taken; `complete` that every Orca process had a real one. */
 export type OrcaMemorySample = { bytes: number; sampledAt: number; complete: boolean }
-
-/** A sample stamped further ahead than this is taken as a clock rollback, so its age is unknown. */
-export const STATUS_BAR_MEMORY_FUTURE_SKEW_MS = 5_000
 
 /**
  * Shown only between 0 and 10 minutes old by the wall clock now. A sample from the future beyond the
@@ -62,23 +62,33 @@ export function useStatusBarOrcaMemory({
   // Why render-time: an effect would paint a stale or disabled value for a frame.
   if (!enabled && lastComplete !== null) {
     setLastComplete(null)
-  } else if (valid && (lastComplete === null || valid.sampledAt > lastComplete.sampledAt)) {
+  } else if (
+    valid &&
+    (lastComplete === null ||
+      valid.sampledAt > lastComplete.sampledAt ||
+      // The kept one aged out or was stamped in the future (clock went back): a lower stamp replaces it.
+      (lastComplete.sampledAt === agedOut && valid.sampledAt !== agedOut))
+  ) {
     setLastComplete(valid)
   }
   // The freshest source reading wins, whichever sweep carried it.
-  const candidate = enabled ? lastComplete : null
+  // A reading marked aged out (expired, or stamped in the future) never shadows another one.
+  const candidate = enabled && lastComplete?.sampledAt !== agedOut ? lastComplete : null
+  const usable = valid?.sampledAt !== agedOut ? valid : null
   const shown =
-    valid && (candidate === null || valid.sampledAt >= candidate.sampledAt) ? valid : candidate
+    usable && (candidate === null || usable.sampledAt >= candidate.sampledAt) ? usable : candidate
   const sampledAt = shown?.sampledAt ?? null
   const label =
     shown !== null && agedOut !== shown.sampledAt ? formatMemoryCompact(shown.bytes) : null
 
-  // Why layout effect: it runs before paint, so an already expired reading is never painted.
+  // Why layout effect: it runs before paint, so an already expired reading is never painted. It also
+  // runs when a new sample arrives, so a kept reading the clock now puts in the future gives way to it.
+  const incomingSampledAt = valid?.sampledAt ?? null
   useLayoutEffect(() => {
     if (sampledAt !== null && !isUnexpired(sampledAt, Date.now())) {
       setAgedOut(sampledAt)
     }
-  }, [sampledAt])
+  }, [sampledAt, incomingSampledAt])
 
   useEffect(() => {
     enabledRef.current = enabled
@@ -86,7 +96,8 @@ export function useStatusBarOrcaMemory({
 
   const refresh = useCallback(
     (force: boolean): Promise<void> => {
-      const now = Date.now()
+      // Monotonic: a wall clock that went back must not hold retries off.
+      const now = performance.now()
       if (!force && now - lastRequestAt.current < STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS) {
         return Promise.resolve()
       }

@@ -50,7 +50,7 @@ describe('resource view leases', () => {
     expect(hasResourceViewLease()).toBe(false)
   })
 
-  it.each(['render-process-gone', 'did-navigate', 'unresponsive', 'destroyed'])(
+  it.each(['render-process-gone', 'did-navigate', 'destroyed'])(
     'ends on %s, with no timeout, and a new document counts from 1 again',
     (event) => {
       const a = renderer(1)

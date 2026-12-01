@@ -21,7 +21,8 @@ describe('isOrcaMemoryComplete', () => {
     expect(isOrcaMemoryComplete({ ...base, platform: 'linux', memoryMetric: 'rss' })).toBe(true)
   })
 
-  it('tells a known absent daemon from an unresolved one', () => {
+  it('needs one daemon identity named by both sources', () => {
+    // Nothing proves a daemon absent: both null is unresolved too.
     expect(
       isOrcaMemoryComplete({
         ...base,
@@ -29,7 +30,7 @@ describe('isOrcaMemoryComplete', () => {
         knownDaemonPid: null,
         knownDaemonPidAtEnd: null
       })
-    ).toBe(true)
+    ).toBe(false)
     // A pid file while no daemon is authenticated (starting, degraded): unresolved, not complete.
     expect(isOrcaMemoryComplete({ ...base, knownDaemonPid: null, knownDaemonPidAtEnd: null })).toBe(
       false

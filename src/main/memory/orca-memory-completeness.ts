@@ -29,9 +29,10 @@ export function isOrcaMemoryComplete(args: {
   if (args.knownDaemonPid !== args.knownDaemonPidAtEnd) {
     return false
   }
-  // Proven absence: no authenticated daemon and no pid file. Anything else short of both naming the
-  // same pid is an unresolved lifecycle (starting, restarting, file unreadable), not an absent daemon.
-  return args.daemonPid === args.knownDaemonPid
+  // No source here proves a daemon absent: the pid file reads null when missing and when unreadable,
+  // and the authenticated pid is null before init, while degraded and before authentication. So both
+  // must name the same daemon; anything else is an unresolved lifecycle, reported incomplete.
+  return args.daemonPid !== null && args.daemonPid === args.knownDaemonPid
 }
 
 /** The snapshot's `app.complete` and `app.sampledAt`: a reused footprint sample keeps its own, older time. */

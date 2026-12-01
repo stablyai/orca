@@ -61,10 +61,18 @@ vi.mock('./host-memory', () => ({
 }))
 
 const { collectSharedSnapshot } = await import('./collector')
+const { setKnownLocalDaemonPidReader, setLocalDaemonPidReader } = await import('./local-daemon-pid')
 
 const MB = 1024 * 1024
 const SWEPT_AT = Date.UTC(2026, 10, 30, 12)
 const store = { getRepo: () => undefined, getWorktreeMeta: () => undefined }
+const DAEMON = 50
+
+/** The daemon as the collector reads it: the pid file, and the authenticated generation. */
+function daemon(pidFile: number | null, authenticated: () => number | null): void {
+  setLocalDaemonPidReader(() => pidFile)
+  setKnownLocalDaemonPidReader(authenticated)
+}
 
 function indexOf(rows: { pid: number; memory: number; memoryApproximate?: true }[]): ProcIndex {
   return {
@@ -91,6 +99,7 @@ beforeEach(() => {
   }
   setAppEnvironment(environment)
   host.gate = null
+  daemon(DAEMON, () => DAEMON)
   // Only Date is faked: the sweep's own time is fixed, its awaits run as usual.
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(SWEPT_AT)
@@ -104,12 +113,13 @@ describe('snapshot provenance (P2-3)', () => {
   it('a complete sweep says so, and carries the age of a reused footprint sample', async () => {
     const index = indexOf([
       { pid: 10, memory: 300 * MB },
-      { pid: 20, memory: 400 * MB }
+      { pid: 20, memory: 400 * MB },
+      { pid: DAEMON, memory: 100 * MB }
     ])
     index.footprintsSampledAt = SWEPT_AT - 8_000
     host.index = index
     const snapshot = await collectSharedSnapshot(store)
-    expect(snapshot.app.memory).toBe(700 * MB)
+    expect(snapshot.app.memory).toBe(800 * MB)
     expect(snapshot.app.complete).toBe(true)
     expect(snapshot.app.sampledAt).toBe(index.footprintsSampledAt)
   })
@@ -122,6 +132,43 @@ describe('snapshot provenance (P2-3)', () => {
       { pid: 20, memory: 400 * MB, memoryApproximate: true }
     ])
     expect((await collectSharedSnapshot(store)).app.complete).toBe(false)
+  })
+})
+
+describe('daemon identity through the collector (C1-04)', () => {
+  const rows = [
+    { pid: 10, memory: 300 * MB },
+    { pid: 20, memory: 400 * MB },
+    { pid: DAEMON, memory: 100 * MB }
+  ]
+
+  it('is complete only when the pid file and the authenticated daemon agree for the whole sweep', async () => {
+    host.index = indexOf(rows)
+    expect((await collectSharedSnapshot(store)).app.complete).toBe(true)
+  })
+
+  it.each([
+    ['unreadable or missing pid file, daemon authenticated', null, () => DAEMON],
+    ['absent: no pid file, no authenticated daemon (no source proves absence)', null, () => null],
+    ['pre-init or degraded: pid file, no authenticated daemon', DAEMON, () => null]
+  ] as const)('%s: incomplete', async (_case, pidFile, authenticated) => {
+    daemon(pidFile, authenticated)
+    host.index = indexOf(rows)
+    expect((await collectSharedSnapshot(store)).app.complete).toBe(false)
+  })
+
+  it('a daemon that changes while the sweep runs: incomplete', async () => {
+    let authenticated = DAEMON
+    daemon(DAEMON, () => authenticated)
+    host.index = indexOf(rows)
+    let release: () => void = () => {}
+    host.gate = new Promise((resolve) => {
+      release = resolve
+    })
+    const sweep = collectSharedSnapshot(store)
+    authenticated = DAEMON + 1
+    release()
+    expect((await sweep).app.complete).toBe(false)
   })
 })
 

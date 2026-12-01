@@ -14,17 +14,18 @@ import { refreshMemorySnapshotForStatusBar } from '../memory/status-bar-memory-r
 import { setResourceViewLease } from '../memory/resource-view-leases'
 
 /**
- * The Orca window behind a request from its own top frame, or null. Electron reports a null sender
- * frame once that frame has navigated or been destroyed, so a delayed message from a retired
- * document, or one from a subframe, is never trusted.
+ * The Orca window whose own WebContents sent this from its current main frame, or null. Electron
+ * reports a null sender frame once that frame has navigated or been destroyed, so a delayed message
+ * from a retired document is refused, as are subframes and views embedded in the window. Read it
+ * again after any wait: the answer can change.
  */
 function trustedSenderWindow(event: IpcMainInvokeEvent): BrowserWindow | null {
   const frame = event.senderFrame
-  if (!frame || frame.parent !== null) {
+  if (!frame || frame !== event.sender.mainFrame) {
     return null
   }
   const window = BrowserWindow.fromWebContents(event.sender)
-  return window && !window.isDestroyed() ? window : null
+  return window && !window.isDestroyed() && window.webContents === event.sender ? window : null
 }
 
 export function registerMemoryHandlers(store: Store, ipc: IpcHandleRegistrar = ipcMain): void {
@@ -38,15 +39,11 @@ export function registerMemoryHandlers(store: Store, ipc: IpcHandleRegistrar = i
         return Promise.reject(new Error('invalid_admission'))
       }
       if (kind === 'status-bar') {
-        // Only an Orca window's top frame, and only while focused, shown and not minimized; read again after waits.
-        const sender = trustedSenderWindow(event)
-        // isResourceWindowVisible covers shown and unminimized; focus is checked separately.
-        const eligible = (): boolean =>
-          sender !== null &&
-          event.senderFrame !== null &&
-          !sender.isDestroyed() &&
-          sender.isFocused() &&
-          isResourceWindowVisible(sender)
+        // Re-derived on every check, before and after waits: trusted sender, focused, shown, not minimized.
+        const eligible = (): boolean => {
+          const sender = trustedSenderWindow(event)
+          return sender !== null && sender.isFocused() && isResourceWindowVisible(sender)
+        }
         return refreshMemorySnapshotForStatusBar(store, eligible)
       }
       if (kind === 'resource-view') {

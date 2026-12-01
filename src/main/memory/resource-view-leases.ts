@@ -2,7 +2,7 @@
 type LeaseHolder = {
   id: number
   isDestroyed(): boolean
-  on(event: 'render-process-gone' | 'did-navigate' | 'unresponsive', listener: () => void): unknown
+  on(event: 'render-process-gone' | 'did-navigate', listener: () => void): unknown
   once(event: 'destroyed', listener: () => void): unknown
 }
 
@@ -17,8 +17,10 @@ const watched = new Set<number>()
  * sweep after that. Each call carries the renderer's increasing sequence number, so a close that
  * arrives late can't end a newer open. A lease counts only while its window is shown and not
  * minimized, read by main itself, so a hidden, minimized or hung renderer never holds ownership by
- * failing to send its close. Reload, crash, becoming unresponsive and destroy end the lease and forget
- * the sequence; a new document counts again, and the IPC layer refuses messages from a retired one.
+ * failing to send its close. A renderer that stops responding keeps its lease while its window stays
+ * shown: it still owns sampling, and when it recovers it carries on with the generation main still
+ * holds, so the two never disagree. Reload, crash and destroy end the lease and forget the sequence;
+ * a new document counts again, and the IPC layer refuses messages from a retired one.
  * Returns whether the call was applied.
  */
 export function setResourceViewLease(
@@ -44,7 +46,6 @@ export function setResourceViewLease(
     }
     holder.on('render-process-gone', forget)
     holder.on('did-navigate', forget)
-    holder.on('unresponsive', forget)
     holder.once('destroyed', () => {
       leases.delete(id)
       watched.delete(id)
