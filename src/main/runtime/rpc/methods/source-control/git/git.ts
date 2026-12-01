@@ -24,11 +24,19 @@ import {
   GitRemoteCommitUrl,
   GitRemoteFileUrl,
   GitTargetedRemote,
+  GitWorkingTreeCarry,
   WorktreeSelector
 } from '../../../../../../shared/rpc-contract/source-control/git-params'
 
 export const GIT_METHODS = [
   ...GIT_STATUS_METHODS,
+  defineMethod({
+    name: 'git.carryWorkingTreeChanges',
+    permission: 'workspace',
+    params: GitWorkingTreeCarry,
+    handler: async (params, { runtime }) =>
+      runtime.carryRuntimeWorkingTreeChanges(params.sourceWorktree, params.worktree)
+  }),
   defineMethod({
     name: 'git.checkIgnored',
     permission: 'workspace',

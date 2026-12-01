@@ -61,6 +61,7 @@ export class RuntimeGitCommands {
   readonly generateRuntimePullRequestFields: RuntimeGitGenerationCommands['generateRuntimePullRequestFields']
   readonly cancelRuntimeGeneratePullRequestFields: RuntimeGitGenerationCommands['cancelRuntimeGeneratePullRequestFields']
   readonly discoverRuntimeCommitMessageModels: RuntimeGitGenerationCommands['discoverRuntimeCommitMessageModels']
+  readonly carryRuntimeWorkingTreeChanges: RuntimeGitStagingCommands['carryRuntimeWorkingTreeChanges']
   readonly stageRuntimeGitPath: RuntimeGitStagingCommands['stageRuntimeGitPath']
   readonly resolveRuntimeGitConflict: RuntimeGitStagingCommands['resolveRuntimeGitConflict']
   readonly unstageRuntimeGitPath: RuntimeGitStagingCommands['unstageRuntimeGitPath']
@@ -170,6 +171,8 @@ export class RuntimeGitCommands {
     this.discoverRuntimeCommitMessageModels = async (...args) =>
       (await getGeneration()).discoverRuntimeCommitMessageModels(...args)
 
+    this.carryRuntimeWorkingTreeChanges = async (...args) =>
+      (await getStaging()).carryRuntimeWorkingTreeChanges(...args)
     this.stageRuntimeGitPath = async (...args) => (await getStaging()).stageRuntimeGitPath(...args)
     this.resolveRuntimeGitConflict = async (...args) =>
       (await getStaging()).resolveRuntimeGitConflict(...args)

@@ -31,7 +31,10 @@ export const ANTIGRAVITY_CONFIGURED_MODEL_RUNTIME_CAPABILITY =
 // Older servers lack bitbucket.connect; clients refuse rather than save the credential on the wrong machine.
 export const BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY = 'bitbucket.credentials.v1' as const
 
+export const GIT_WORKING_TREE_CARRY_CAPABILITY = 'git.carryWorkingTreeChanges.v1' as const
+
 export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
+  GIT_WORKING_TREE_CARRY_CAPABILITY,
   GIT_HISTORY_REFS_CAPABILITY,
   GIT_GRAPH_TAB_CAPABILITY,
   GIT_COMMIT_ACTIONS_CAPABILITY,
