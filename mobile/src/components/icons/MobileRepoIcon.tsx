@@ -32,8 +32,9 @@ import { monogramFontScale } from '../../../../src/shared/repository/appearance/
 import { radii } from '../../theme/mobile-theme'
 import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
 
+// Why no fill here: lucide passes `color` only as stroke, so the render gives this mark `fill={color}`.
 const PerforceMark = createLucideIcon('Perforce', [
-  ['path', { d: PERFORCE_MARK_PATH, fill: 'currentColor', stroke: 'none', key: 'mark' }]
+  ['path', { d: PERFORCE_MARK_PATH, stroke: 'none', key: 'mark' }]
 ])
 
 // Match desktop repo-icon picker’s lucide glyphs so mobile project headers retain chosen icons.
@@ -117,7 +118,12 @@ export function MobileRepoIcon({ repoIcon, size = 14, color: colorProp }: Props)
   const Icon = (repoIcon?.type === 'lucide' && REPO_LUCIDE_ICONS[repoIcon.name]) || Folder
   return (
     <View style={styles.glyph}>
-      <Icon size={size} color={color} strokeWidth={2} />
+      <Icon
+        size={size}
+        color={color}
+        strokeWidth={2}
+        {...(Icon === PerforceMark ? { fill: color } : {})}
+      />
     </View>
   )
 }
