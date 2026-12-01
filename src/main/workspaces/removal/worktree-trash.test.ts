@@ -155,7 +155,8 @@ describe('worktree-trash legacy sweep roots', () => {
   it('keeps pinned directory identity enforced across ASCII and Unicode case aliases on case-insensitive filesystems', async () => {
     for (const [repoName, onDiskName] of [
       ['app', 'App'],
-      ['\u017fta', 'sta']
+      ['\u017fta', 'sta'],
+      ['\u00df', '\u1e9e']
     ]) {
       const workspaceRoot = join(scratchDir, `workspaces-${onDiskName}`)
       const repoPath = join(scratchDir, 'repos', repoName)

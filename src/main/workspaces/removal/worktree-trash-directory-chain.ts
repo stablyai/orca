@@ -5,6 +5,7 @@ import { getPathOps } from './worktree-removal-home-guard'
 
 // `/iu` applies full Unicode case folding so names like `.orca-worktree-traſh` or `.orca-worKtree-trash` match too.
 const RESERVED_TRASH_LEAF_PATTERN = /^(?:\.orca-worktree-trash|wt-\d+-[0-9a-f]{8})$/iu
+const WINDOWS_SHORT_NAME_SEGMENT_PATTERN = /~[0-9]+(?:[./\\]|$)/
 
 export type VerifiedDirectoryStep = {
   path: string
@@ -24,8 +25,10 @@ export type WorktreeTrashSweepRootInput = string | WorktreeTrashSweepRoot
 
 export type PinnedDirectoryIdentities = {
   exact: Map<string, string | null>
-  /** NFC + Unicode case-folded index for O(1) live alias checks across ASCII and Unicode spellings (`ſ`/`s`, `K`/`k`, NFD/NFC). */
+  /** NFC + symmetric Unicode case-folded index for O(1) live alias checks (`ſ`/`s`, `K`/`k`, `ß`/`ẞ`, NFD/NFC, `\\?\`). */
   byFolded: Map<string, Map<string, string | null>>
+  /** Subset of pinned paths containing a Windows 8.3 short-name segment (e.g. `LONGPR~1`). */
+  shortNamePins: Map<string, string | null>
   /** Current inodes observed at pinned paths whose identity changed or conflicted; O(1) alias rejection. */
   revokedIdentities: Set<string>
   /** True only if an admitted root itself has a basename matching `.orca-worktree-trash` or `wt-*` (Unicode case-insensitively). */
@@ -36,6 +39,7 @@ export function createPinnedDirectoryIdentities(): PinnedDirectoryIdentities {
   return {
     exact: new Map(),
     byFolded: new Map(),
+    shortNamePins: new Map(),
     revokedIdentities: new Set(),
     hasReservedLeafPin: false
   }
@@ -49,9 +53,23 @@ export function normalizeSweepPath(targetPath: string): string {
   return getPathOps(targetPath).resolve(targetPath)
 }
 
+function stripWin32ExtendedPrefix(normalizedPath: string): string {
+  if (normalizedPath.startsWith('\\\\?\\UNC\\') || normalizedPath.startsWith('\\\\?\\unc\\')) {
+    return `\\\\${normalizedPath.slice(8)}`
+  }
+  if (normalizedPath.startsWith('\\\\?\\')) {
+    return normalizedPath.slice(4)
+  }
+  return normalizedPath
+}
+
 function foldSweepPath(normalizedPath: string): string {
-  // Upper-then-lower after NFC folds Unicode case pairs like `ſ` -> `S` -> `s` and `K` -> `K` -> `k` in O(1).
-  return normalizedPath.normalize('NFC').toUpperCase().toLowerCase()
+  // Lower -> upper -> lower after NFC symmetrically folds Unicode pairs like `ß`/`ẞ` (`ss`), `ſ`/`s`, and `K`/`k` in O(1).
+  return stripWin32ExtendedPrefix(normalizedPath)
+    .normalize('NFC')
+    .toLowerCase()
+    .toUpperCase()
+    .toLowerCase()
 }
 
 export function makeVerifiedStep(path: string, identity: string): VerifiedDirectoryStep {
@@ -96,6 +114,9 @@ export function recordPinnedIdentity(
   }
   foldedBucket.set(key, next)
 
+  if (WINDOWS_SHORT_NAME_SEGMENT_PATTERN.test(key)) {
+    pins.shortNamePins.set(key, next)
+  }
   if (RESERVED_TRASH_LEAF_PATTERN.test(getPathOps(key).basename(key))) {
     pins.hasReservedLeafPin = true
   }
@@ -145,16 +166,29 @@ async function hasConflictingLiveAlias(
   identity: string,
   pins: PinnedDirectoryIdentities
 ): Promise<boolean> {
-  const foldedBucket = pins.byFolded.get(foldSweepPath(normalized))
-  if (!foldedBucket) {
-    return false
-  }
-  for (const [pinnedPath, pinnedIdentity] of foldedBucket) {
-    if (pinnedPath === normalized) {
-      continue
+  const checked = new Set<string>([normalized])
+  const probePin = async (pinnedPath: string, pinnedIdentity: string | null): Promise<boolean> => {
+    if (checked.has(pinnedPath)) {
+      return false
     }
+    checked.add(pinnedPath)
     const aliasCurrent = await readRealDirectoryIdentity(pinnedPath)
-    if (aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)) {
+    return aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)
+  }
+
+  const foldedBucket = pins.byFolded.get(foldSweepPath(normalized))
+  if (foldedBucket) {
+    for (const [pinnedPath, pinnedIdentity] of foldedBucket) {
+      if (await probePin(pinnedPath, pinnedIdentity)) {
+        return true
+      }
+    }
+  }
+  const extraPins = WINDOWS_SHORT_NAME_SEGMENT_PATTERN.test(normalized)
+    ? pins.exact
+    : pins.shortNamePins
+  for (const [pinnedPath, pinnedIdentity] of extraPins) {
+    if (await probePin(pinnedPath, pinnedIdentity)) {
       return true
     }
   }
