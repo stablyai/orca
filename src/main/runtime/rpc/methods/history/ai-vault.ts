@@ -138,8 +138,9 @@ export const AI_VAULT_METHODS = [
         params.executionHostId
           ? restampAiVaultListResult(projected, params.executionHostId)
           : projected,
-        params.unlimited ? undefined : params.afterFingerprint,
-        params.force
+        params.unlimited && !projected.sessionIndex ? undefined : params.afterFingerprint,
+        params.force,
+        params.sessionIndex
       )
     }
   }),

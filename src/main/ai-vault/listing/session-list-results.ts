@@ -56,7 +56,15 @@ export function restampAiVaultListResult(
     ),
     ...(result.hiddenRowCount ? { hiddenRowCount: result.hiddenRowCount } : {}),
     issues: result.issues.map((issue) => ({ ...issue, executionHostId })),
-    scannedAt: result.scannedAt
+    scannedAt: result.scannedAt,
+    ...(result.sessionIndex
+      ? {
+          sessionIndex: {
+            ...result.sessionIndex,
+            project: { ...result.sessionIndex.project, hostId: executionHostId }
+          }
+        }
+      : {})
   }
 }
 

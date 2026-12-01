@@ -1,3 +1,7 @@
+import { dirname, join } from 'node:path'
+import { mkdir, writeFile, rename, rm } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { localAiVaultScanRoots } from '../discovery/ai-vault-scan-roots'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import { fork, type ChildProcess } from 'node:child_process'
@@ -73,6 +77,10 @@ export function spawnAiVaultServiceProcess(
   return child
 }
 
+function sessionIndexPath(): string {
+  return join(getProfileUserDataPath(), 'ai-vault', 'session-index.v1.sqlite')
+}
+
 let sharedClient: AiVaultScannerServiceClient | null = null
 let idleTimeoutMs: number | undefined
 
@@ -86,6 +94,7 @@ function getSharedClient(): AiVaultScannerServiceClient {
     processFactory: spawnAiVaultServiceProcess,
     resolveSessionSearchRoots: localAiVaultScanRoots,
     init: () => ({
+      sessionIndexPath: sessionIndexPath(),
       sessionParseCache: getSessionParseCachePersistenceOptions(),
       sessionSearch: sessionSearchServiceInit()
     }),
@@ -172,8 +181,21 @@ export function updateSessionSearchInService(init: AiVaultSessionSearchInit): vo
   getSharedClient().updateSessionSearch(init)
 }
 
-export function invalidateAiVaultServiceCache(paths: string[]): Promise<void> {
-  return sharedClient?.invalidate(paths) ?? Promise.resolve()
+export async function invalidateAiVaultServiceCache(paths: string[]): Promise<void> {
+  if (!paths.length) {
+    return
+  }
+  const marker = `${sessionIndexPath()}.revision`
+  const revision = randomUUID()
+  const temporary = `${marker}.${revision}`
+  try {
+    await mkdir(dirname(marker), { recursive: true, mode: 0o700 })
+    await writeFile(temporary, revision, { mode: 0o600 })
+    await rename(temporary, marker)
+  } finally {
+    await rm(temporary, { force: true })
+    await sharedClient?.invalidate(paths)
+  }
 }
 
 export function clearAiVaultServiceRestartCircuit(): void {

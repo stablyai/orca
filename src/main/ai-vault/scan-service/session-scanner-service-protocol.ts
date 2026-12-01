@@ -26,7 +26,9 @@ export const AI_VAULT_SERVICE_PROTOCOL_VERSION = 2
 // Why pages: one message for a whole history is one string the size of every session in main's heap.
 export const AI_VAULT_SERVICE_SESSIONS_PAGE_SIZE = 200
 
-export type AiVaultServiceScanOptions = Omit<AiVaultScanOptions, 'signal'>
+export type AiVaultServiceScanOptions = Omit<AiVaultScanOptions, 'signal'> & {
+  catalog?: 'read' | 'reconcile'
+}
 
 export type AiVaultServiceLane = 'cache' | 'interactive'
 export type AiVaultServiceOperation =
@@ -65,6 +67,7 @@ export type AiVaultSessionSearchInit = {
 export type AiVaultServiceInit = {
   type: 'init'
   protocol: typeof AI_VAULT_SERVICE_PROTOCOL_VERSION
+  sessionIndexPath?: string
   sessionParseCache: SessionParseCachePersistenceOptions | null
   sessionSearch: AiVaultSessionSearchInit | null
 }

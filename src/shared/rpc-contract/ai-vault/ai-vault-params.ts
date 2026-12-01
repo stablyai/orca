@@ -37,6 +37,14 @@ export const AiVaultListSessionsParams = lazyZodSchema(() =>
       includeAntigravityIdeSessions: OptionalBoolean,
       unlimited: OptionalBoolean,
       force: OptionalBoolean,
+      sessionIndex: z
+        .object({
+          project: z.object({ hostId: z.string().min(1), projectId: z.string().min(1) }),
+          hostIndex: z.number().int().nonnegative(),
+          projectIndex: z.number().int().nonnegative(),
+          fingerprint: z.string().min(1).max(128)
+        })
+        .optional(),
       afterFingerprint: z
         .string()
         .regex(/^[0-9a-f]{64}$/)

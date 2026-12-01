@@ -82,6 +82,10 @@ const aiVaultSessionSchema = lazyZodSchema(() =>
     totalTokens: z.number(),
     previewMessages: z.array(sessionPreviewMessageSchema),
     previewMessagesTruncated: z.boolean().optional(),
+    antigravityArtifactPath: z.string().optional(),
+    antigravityOpeningPrompt: z
+      .object({ hash: z.string(), timestamp: z.string().nullable() })
+      .optional(),
     firstUserPrompt: z.string().nullable().optional(),
     lastUserPrompt: z.string().nullable().optional(),
     queuedMessageCount: z.number().default(0),
@@ -103,6 +107,11 @@ const aiVaultSessionSchema = lazyZodSchema(() =>
       .default(null)
   })
 )
+
+export function isStoredAiVaultSession(value: unknown): value is AiVaultSession {
+  const row = aiVaultSessionSchema.safeParse(value)
+  return row.success && isAiVaultAgent(row.data.agent)
+}
 
 const aiVaultScanIssueSchema = lazyZodSchema(() =>
   z.object({
@@ -135,7 +144,22 @@ const aiVaultListResultEnvelopeSchema = lazyZodSchema(() =>
         .string()
         .regex(/^[0-9a-f]{64}$/)
         .optional(),
-      unchanged: z.literal(true).optional()
+      unchanged: z.literal(true).optional(),
+      sessionDelta: z
+        .object({
+          base: z.string().regex(/^[0-9a-f]{64}$/),
+          order: z.array(z.number().int().min(-1)),
+          orderHash: z.string().regex(/^[0-9a-f]{64}$/)
+        })
+        .optional(),
+      sessionIndex: z
+        .object({
+          project: z.object({ hostId: z.string().min(1), projectId: z.string().min(1) }),
+          hostIndex: z.number().int().nonnegative(),
+          projectIndex: z.number().int().nonnegative(),
+          fingerprint: z.string().min(1).max(128)
+        })
+        .optional()
     })
     .refine(
       (value) =>
@@ -203,6 +227,8 @@ export function parseAiVaultListResult(value: unknown): AiVaultListResult {
     issues,
     scannedAt: envelope.data.scannedAt,
     ...(envelope.data.fingerprint ? { fingerprint: envelope.data.fingerprint } : {}),
-    ...(envelope.data.unchanged ? { unchanged: true as const } : {})
+    ...(envelope.data.unchanged ? { unchanged: true as const } : {}),
+    ...(envelope.data.sessionDelta ? { sessionDelta: envelope.data.sessionDelta } : {}),
+    ...(envelope.data.sessionIndex ? { sessionIndex: envelope.data.sessionIndex } : {})
   }
 }

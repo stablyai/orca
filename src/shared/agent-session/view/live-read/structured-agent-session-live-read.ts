@@ -1,61 +1,23 @@
-import type { AgentJournalCursor } from '../../journal/agent-session-journal-identity'
+import { orderedSubscriptionFrames } from './agent-session-frame-fields'
 import type { AgentSessionSubscribeEvent } from '../../agent-session-wire'
 import * as coalescing from './structured-agent-session-coalescer'
-import {
-  type AgentSessionTextAppendCapabilities,
-  createAgentSessionTextAppendReader
-} from './agent-session-text-append'
+import { createAgentSessionTextAppendReader } from './agent-session-text-append'
 import {
   AGENT_SESSION_UNATTACHED_READ_GRACE_MS,
   agentSessionReadFailureText,
   isFinalAgentSessionReadRefusal,
   isUnattachedAgentSessionReadRefusal
 } from '../../failures/structured-agent-session-read-refusal'
-import type { AgentSessionRefusalReference } from '../../failures/agent-session-wire-refusals'
 import { readAgentSessionErrorRefusal } from '../../failures/agent-session-write-failure'
 import { createAgentSessionCurrentRequestsReader } from '../../requests/agent-session-current-requests-reader'
-import type {
-  AgentSessionCurrentRequestsPiece,
-  AgentSessionCurrentRequestsRead
-} from '../../requests/agent-session-current-requests-wire'
-import type { StructuredAgentSessionAction } from './structured-agent-session-reducer'
 import { createReconnectScheduler } from './structured-agent-session-reconnect'
 import { createStructuredAgentSessionSubscribeAsks } from './structured-agent-session-subscribe-asks'
-import type { StructuredAgentSessionLiveReadCredit } from './command-detail-authority'
-import type { StructuredAgentSessionLiveSubscribe } from './structured-agent-session-live-subscribe'
+import type { StructuredAgentSessionLiveReadArgs } from './structured-agent-session-live-subscribe'
 
 export type { StructuredAgentSessionLiveSubscribe } from './structured-agent-session-live-subscribe'
 
 /** Resume from the last applied cursor after stream end/failure with capped exponential backoff. */
-export function startStructuredAgentSessionLiveRead(args: {
-  applyRequests?: (action: StructuredAgentSessionAction) => void
-  applyEvent: (event: AgentSessionSubscribeEvent, options?: { opensSubscription: true }) => void
-  /** `message` is the failure's own text, for logs; `refusal` is what a surface words. */
-  applyError: (message: string, refusal?: AgentSessionRefusalReference) => void
-  getCursor: () => AgentJournalCursor | null
-  /** Mark retained content stale until reconnect delivers. */
-  onContactLost: () => void
-  onHistoryReadInvalidated: () => void
-  hydrate?: (shouldStop: () => boolean) => Promise<void>
-  sessionId: string
-  subscribe: StructuredAgentSessionLiveSubscribe
-  /** How streamed text batches merge, and whether a hidden viewer holds them; defaults apply. */
-  coalesce?: coalescing.StructuredAgentSessionCoalescing
-  /** The appends the host advertises; opens wait for it, and null or a rejection means none. */
-  textAppend?:
-    | Promise<AgentSessionTextAppendCapabilities | null>
-    | AgentSessionTextAppendCapabilities
-  /** Whether this reader shows prompt suggestions and the host takes the param; a rejection means no. */
-  promptSuggestions?: Promise<boolean> | boolean
-  liveTextViewer?: Parameters<typeof createStructuredAgentSessionSubscribeAsks>[0]['liveTextViewer']
-  readCurrentRequests: (
-    request: AgentSessionCurrentRequestsRead
-  ) => Promise<AgentSessionCurrentRequestsPiece>
-  /** Calls `retryNow` when the host is likely reachable again; returns what stops listening. */
-  subscribeRetryNow: (retryNow: () => void) => () => void
-  /** The exact-command credit latch's view of each open and frame. */
-  credit?: StructuredAgentSessionLiveReadCredit
-}): {
+export function startStructuredAgentSessionLiveRead(args: StructuredAgentSessionLiveReadArgs): {
   captureHistoryReadGuard: () => () => boolean
   dispose: () => void
 } {
@@ -65,6 +27,7 @@ export function startStructuredAgentSessionLiveRead(args: {
   let failedFinally = false
   let unattachedSince: number | null = null
   let opening = false
+  let acceptFrame = orderedSubscriptionFrames()
   let openGeneration = 0
   /** The open generation whose first frame has not arrived yet. */
   let openingFrameGeneration = 0
@@ -131,12 +94,13 @@ export function startStructuredAgentSessionLiveRead(args: {
   /** Resume from the last applied cursor on a new stream, which starts with whole items. */
   const replaceStream = (eventOpenGeneration: number): void => {
     replacedOpenGeneration = eventOpenGeneration
-    asks.refuseAppends()
     if (!connected) {
       // Still opening: retry later; the open drops its handle when it lands.
       loseContact()
       return
     }
+    coalescer.flush()
+    args.onContactLost()
     unsubscribe()
     unsubscribe = (): void => {}
     connected = false
@@ -153,8 +117,13 @@ export function startStructuredAgentSessionLiveRead(args: {
     ) {
       return
     }
+    if (received.type !== 'end' && !acceptFrame(received.frameSequence)) {
+      replaceStream(eventOpenGeneration)
+      return
+    }
     const event = readTextAppends ? readTextAppends(received) : received
     if (!event) {
+      asks.refuseAppends()
       replaceStream(eventOpenGeneration)
       return
     }
@@ -213,6 +182,7 @@ export function startStructuredAgentSessionLiveRead(args: {
       return
     }
     const currentOpenGeneration = ++openGeneration
+    acceptFrame = orderedSubscriptionFrames()
     args.credit?.openGenerationAdvanced(currentOpenGeneration)
     openingFrameGeneration = currentOpenGeneration
     requestReader.invalidate()

@@ -73,3 +73,50 @@ describe('live read credit hooks', () => {
     }
   })
 })
+
+it('requests the last applied journal position when a delivery frame is missing', async () => {
+  const streams: ((event: AgentSessionSubscribeEvent) => void)[] = []
+  const resumes: number[] = []
+  let sequence = 10
+  const read = startStructuredAgentSessionLiveRead({
+    applyEvent(event) {
+      if (event.type === 'batch') {
+        sequence = event.batch.cursor.sequence
+      }
+    },
+    applyError: () => {},
+    getCursor: () => ({ epoch: 'e', sequence }),
+    onContactLost: () => {},
+    onHistoryReadInvalidated: () => {},
+    sessionId: 's',
+    subscribe: async (params, onEvent) => {
+      resumes.push(params.cursor?.sequence ?? 0)
+      streams.push(onEvent)
+      return { unsubscribe() {} }
+    },
+    readCurrentRequests: async () => {
+      throw new Error('unused')
+    },
+    subscribeRetryNow: () => () => {}
+  })
+  try {
+    await settle()
+    function deliver(stream: number, frameSequence: number, cursor: number) {
+      const event = batch(cursor)
+      if (event.type === 'batch') {
+        streams[stream]({ ...event, frameSequence })
+      }
+    }
+    deliver(0, 1, 11)
+    deliver(0, 3, 19)
+    await settle()
+    expect(resumes).toEqual([10, 11])
+    expect(sequence).toBe(11)
+    deliver(0, 2, 12)
+    expect(sequence).toBe(11)
+    deliver(1, 1, 19)
+    expect(sequence).toBe(19)
+  } finally {
+    read.dispose()
+  }
+})

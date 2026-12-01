@@ -1,3 +1,9 @@
+import type { AppState } from '@/store/types'
+import {
+  journalCacheKey,
+  readJournalWindow,
+  saveJournalWindow
+} from './structured-session-journal-cache'
 import type { AgentJournalRenderItem } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentProviderSessionMetadata } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
@@ -31,7 +37,7 @@ export function createStructuredAgentSessionReadHydrate({
   apply: (action: StructuredAgentSessionAction) => void
   setProviderSession: (providerSession: AgentProviderSessionMetadata | undefined) => void
 }) {
-  return async (shouldStop: () => boolean): Promise<void> => {
+  const hydrate = async (shouldStop: () => boolean): Promise<void> => {
     if (!target) {
       return
     }
@@ -107,6 +113,61 @@ export function createStructuredAgentSessionReadHydrate({
         return
       }
       restored = getState().items.filter(countsTowardInitialHistory).length
+    }
+  }
+
+  let key: string | null = null
+  let resolveKey: () => string | null = () => null
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let lastCursor: string | undefined
+  return {
+    forRun(getAppState: () => AppState, initial: boolean) {
+      resolveKey = () => (target ? journalCacheKey(getAppState(), target, sessionId) : null)
+      const storageKey = resolveKey()
+      if (key !== storageKey) {
+        clearTimeout(timer)
+        timer = undefined
+        lastCursor = undefined
+        key = storageKey
+      }
+      if (!initial) {
+        return undefined
+      }
+      if (!storageKey || !target) {
+        return hydrate
+      }
+      return async (stopped: () => boolean) => {
+        const page = await readJournalWindow(storageKey, sessionId).catch(() => null)
+        if (stopped()) {
+          return
+        }
+        if (page && storageKey === journalCacheKey(getAppState(), target, sessionId)) {
+          apply({ type: 'history-page', page })
+        } else {
+          await hydrate(stopped)
+        }
+      }
+    },
+    save(state: StructuredAgentSessionState) {
+      key ??= resolveKey()
+      if (!key || timer || !state.cursor || JSON.stringify(state.cursor) === lastCursor) {
+        return
+      }
+      const storageKey = key
+      timer = setTimeout(() => {
+        timer = undefined
+        const current = getState()
+        if (!current.cursor || resolveKey() !== storageKey) {
+          return
+        }
+        lastCursor = JSON.stringify(current.cursor)
+        void saveJournalWindow(storageKey, current).catch(() => {
+          lastCursor = undefined
+        })
+      }, 1500)
+    },
+    dispose() {
+      clearTimeout(timer)
     }
   }
 }

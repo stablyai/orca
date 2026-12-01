@@ -48,6 +48,7 @@ export type AgentSessionSubscribeInput = {
 
 export type AgentSessionSubscriberEmit = (event: AgentSessionSubscribeEvent) => void
 export type Subscriber = {
+  frameSequence?: number
   id: string
   emit: AgentSessionSubscriberEmit
   end?: (cause: unknown) => void

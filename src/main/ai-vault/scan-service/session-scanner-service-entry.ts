@@ -1,14 +1,11 @@
+import { createSessionScannerCatalog } from './session-scanner-catalog'
 import { setActiveSink } from '../../observability/tracer'
 import { requestSessionSearchRoots } from './session-scanner-service-root-request'
-import { aiVaultScanWork, trackAiVaultScanProgress } from '../scan-lifecycle/ai-vault-scan-progress'
-import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
-import type { AiVaultListResult } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { readAiVaultFirstUserPrompt } from '../prompts/session-first-user-prompt-read'
 import {
   flushSessionParseCachePersist,
   initSessionParseCachePersistence
 } from '../parse-cache/session-parse-cache-persistence'
-import { scanAiVaultSessions } from '../session-scanner'
 import { createAiVaultScanCancelledError } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { invalidateSessionParseCacheEntry } from '../parse-cache/session-parse-cache-store'
 import { SessionScannerServiceSearch } from './session-scanner-service-search'
@@ -52,6 +49,7 @@ const invalidatedPaths = new Set<string>()
 const sessionSearch = new SessionScannerServiceSearch(requestSessionSearchRoots)
 let initialized = false
 let shuttingDown = false
+let catalog: ReturnType<typeof createSessionScannerCatalog> | undefined
 let cacheLane = Promise.resolve()
 let interactiveLane = Promise.resolve()
 
@@ -99,21 +97,6 @@ function titleKey(request: { agent: string; sessionId: string }): string {
   return `${request.agent}\0${request.sessionId}`
 }
 
-async function scanReportingProgress(
-  request: Extract<AiVaultServiceRequest, { operation: 'scan' }>,
-  signal: AbortSignal
-): Promise<{ result: AiVaultListResult; work: AiVaultScanWork | null }> {
-  const stopProgress = trackAiVaultScanProgress(signal, (work) =>
-    send({ type: 'progress', id: request.id, work })
-  )
-  try {
-    const result = await scanAiVaultSessions({ ...request.options, signal })
-    return { result, work: aiVaultScanWork(signal) }
-  } finally {
-    stopProgress()
-  }
-}
-
 async function executeRequest(request: AiVaultServiceRequest): Promise<AiVaultServiceResultValue> {
   const controller = new AbortController()
   controllers.set(request.id, controller)
@@ -153,7 +136,7 @@ async function executeRequest(request: AiVaultServiceRequest): Promise<AiVaultSe
       }
     }
     const startedAt = performance.now()
-    const { result, work } = await scanReportingProgress(request, controller.signal)
+    const { result, work } = await catalog!.scanReportingProgress(request, controller.signal)
     for (const session of result.sessions) {
       if ((session.agent === 'claude' || session.agent === 'codex') && session.title.trim()) {
         cacheServiceTitle(titleIndex, {
@@ -233,6 +216,7 @@ async function shutdown(): Promise<void> {
   await sessionSearch.close()
   await Promise.allSettled([cacheLane, interactiveLane])
   await flushSessionParseCachePersist()
+  catalog?.close()
   process.disconnect?.()
 }
 
@@ -243,6 +227,7 @@ process.on('message', (raw: AiVaultServiceParentMessage) => {
       return
     }
     initialized = true
+    catalog = createSessionScannerCatalog(raw, send)
     if (raw.sessionParseCache) {
       initSessionParseCachePersistence(raw.sessionParseCache)
     }
@@ -280,6 +265,7 @@ process.on('message', (raw: AiVaultServiceParentMessage) => {
       }
       invalidatedPaths.delete(oldest)
     }
+    catalog?.invalidate()
     titleIndex.clear()
     send({ type: 'invalidated', generation: raw.generation })
     return

@@ -48,6 +48,7 @@ export type StructuredAgentSessionAdmission = {
 }
 
 export type StructuredAgentSessionReadEffects = {
+  background?: boolean
   getState: () => AppState
   subscribeRetryNow: (retry: () => void) => () => void
   /** This reader draws reply and reasoning text, so the host may send it live text while shown. */

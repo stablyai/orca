@@ -197,6 +197,37 @@ export function useAiVaultSessionRefresh(
           setTerminalScopeKey(scanKey)
           return
         }
+        const failed = result.issues.filter((issue) => issue.kind === 'host')
+        if (failed.length) {
+          const last = await readLastAiVaultSessionList(request)
+          if (!requestCurrent()) {
+            return
+          }
+          const known = new Set(result.sessions.map((session) => session.id))
+          const missing =
+            last?.result.sessions.filter(
+              (session) =>
+                !known.has(session.id) &&
+                failed.some(
+                  (issue) =>
+                    !issue.executionHostId || issue.executionHostId === session.executionHostId
+                )
+            ) ?? []
+          const retained = {
+            ...result,
+            sessions: [...result.sessions, ...missing],
+            fingerprint: undefined,
+            sessionIndex: undefined
+          }
+          setFailure({ scopeKey: scanKey, cause: failed[0].message })
+          setTerminalScopeKey(scanKey)
+          publicationGateRef.current.publish(retained, (published) => {
+            if (requestCurrent()) {
+              applyListed(published)
+            }
+          })
+          return
+        }
         setFailure(null)
         cacheAiVaultSessionList(request, result, { replaceHostEntries: args.force === true })
         publicationGateRef.current.publish(result, (published) => {

@@ -24,7 +24,7 @@ export class RuntimeAiVaultCommands {
 
   async list(args?: AiVaultListArgs, signal?: AbortSignal): Promise<AiVaultListResult> {
     const { listAiVaultSessions } = await import('../../../ai-vault/listing/cached-session-list')
-    return listAiVaultSessions(args, { signal })
+    return listAiVaultSessions(args, { signal, catalog: 'read' })
   }
 
   async resolveTitles(
