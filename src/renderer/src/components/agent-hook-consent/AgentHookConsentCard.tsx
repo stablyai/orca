@@ -1,11 +1,9 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, ChevronLeft, ChevronRight, CircleHelp, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -15,12 +13,9 @@ import { installWindowVisibilityInterval } from '@/lib/window-activity/window-vi
 import type { AgentHookTarget } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { formatAgentProductName } from '../../../../shared/agent-status/presentation/agent-type-label'
 import { isAgentHookInstallFailure } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { AgentHookAllAgentsToggle } from './AgentHookAllAgentsToggle'
 import { AgentHookConsentSlide, agentHookConsentSlides } from './AgentHookConsentSlides'
-import {
-  AgentHookConsentResult,
-  agentNames,
-  type AgentHookConsentResultView
-} from './AgentHookConsentResult'
+import { AgentHookConsentResult, type AgentHookConsentResultView } from './AgentHookConsentResult'
 import {
   closeAgentHookConsentOffer,
   setAnsweringOnCard,
@@ -107,41 +102,12 @@ function WhatHooksDo({
   )
 }
 
-function AllAgentsIconRow({ agents }: { agents: readonly AgentHookTarget[] }): React.JSX.Element {
-  return (
-    <TooltipProvider delayDuration={200}>
-      <div className="flex flex-wrap items-center gap-1.5 pl-6 pt-1">
-        {agents.map((agent) => {
-          const label = formatAgentProductName(agent)
-          return (
-            <Tooltip key={agent}>
-              <TooltipTrigger asChild>
-                <span
-                  role="img"
-                  tabIndex={0}
-                  aria-label={label}
-                  title={label}
-                  className="inline-flex size-4 shrink-0 items-center justify-center rounded-xs focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
-                >
-                  <AgentTypeIcon agentType={agent} size={14} />
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side="top">{label}</TooltipContent>
-            </Tooltip>
-          )
-        })}
-      </div>
-    </TooltipProvider>
-  )
-}
-
 export function AgentHookConsentOfferCard({
   offer
 }: {
   offer: AgentHookConsentCardOffer
 }): React.JSX.Element {
   const t = useTranslate()
-  const allAgentsDescriptionId = useId()
   const name = formatAgentProductName(offer.agent)
   const slides = agentHookConsentSlides(offer.agent)
   const [slide, setSlide] = useState(0)
@@ -362,23 +328,13 @@ export function AgentHookConsentOfferCard({
           </Button>
         </div>
         {offer.agents.length > 1 ? (
-          <div className="px-2 pt-2">
-            <label className="flex cursor-pointer items-center gap-2">
-              <Checkbox
-                checked={all}
-                disabled={busy}
-                aria-describedby={allAgentsDescriptionId}
-                onCheckedChange={(checked) => setAll(checked === true)}
-              />
-              <span className="min-w-0 text-[13px] leading-[18px]">
-                {t('agentHookConsent.allAgents', 'Install for all my agents')}
-              </span>
-            </label>
-            <AllAgentsIconRow agents={offer.agents} />
-            <span id={allAgentsDescriptionId} className="sr-only">
-              {agentNames(offer.agents)}
-            </span>
-          </div>
+          <AgentHookAllAgentsToggle
+            agents={offer.agents}
+            checked={all}
+            disabled={busy}
+            onCheckedChange={setAll}
+            t={t}
+          />
         ) : null}
         <div className="flex items-center gap-1 px-2 pt-2">
           <Button

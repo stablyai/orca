@@ -31887,6 +31887,8 @@
     "slideN": "Slide {{n}}",
     "next": "Next",
     "allAgents": "Install for all my agents",
+    "showAgents": "Show {{count}} agents",
+    "agentCount": "{{count}} agents",
     "dontAsk": "Don’t ask again",
     "later": "Later",
     "install": "Install",
