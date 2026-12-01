@@ -23,6 +23,8 @@ export type SharedHost = {
 export type SharedHostRegistry = {
   host: (environmentId: string) => SharedHost | null
   environmentIds: () => readonly string[]
+  /** Every kept share's environment id, offer or not; null when the kept shares couldn't all be read. */
+  keptEnvironmentIds: () => readonly string[] | null
   ready: () => Promise<void>
 }
 
@@ -30,6 +32,7 @@ export type SharedHostRegistry = {
 export const NO_SHARED_HOSTS: SharedHostRegistry = {
   host: () => null,
   environmentIds: () => [],
+  keptEnvironmentIds: () => [],
   ready: () => Promise.resolve()
 }
 
@@ -58,6 +61,22 @@ export function setSharedHosts(registry: SharedHostRegistry | null) {
 export async function sharedHostsReady(): Promise<void> {
   await registered
   await hosts?.ready().catch(() => undefined)
+}
+
+/** The environment ids of every share this process keeps, once loaded; null when it can't say (no
+ *  registry set, or a kept share unreadable), so nothing is taken for a share that ended. */
+export async function keptSharedHostEnvironmentIds(): Promise<ReadonlySet<string> | null> {
+  const registry = hosts
+  if (!registry) {
+    return null
+  }
+  try {
+    await registry.ready()
+  } catch {
+    return null
+  }
+  const kept = registry.keptEnvironmentIds()
+  return kept ? new Set(kept) : null
 }
 
 /** Records the runtime a shared host answered from; false for any other host. */

@@ -148,16 +148,20 @@ const SharedBotHostsFile = lazyZodSchema(() =>
 function parseFile(text: string): {
   entries: SharedBotHostEntry[]
   declined: Map<string, number>
+  whole: boolean
 } {
   const file = SharedBotHostsFile.safeParse(JSON.parse(text))
-  return file.success
-    ? {
-        entries: file.data.shares.flatMap(
-          (entry) => SharedBotHostEntry.safeParse(entry).data ?? []
-        ),
-        declined: new Map(file.data.declined.map((entry) => [entry.shareId, entry.declinedAt]))
-      }
-    : { entries: [], declined: new Map() }
+  if (!file.success) {
+    return { entries: [], declined: new Map(), whole: false }
+  }
+  const entries = file.data.shares.flatMap(
+    (entry) => SharedBotHostEntry.safeParse(entry).data ?? []
+  )
+  return {
+    entries,
+    declined: new Map(file.data.declined.map((entry) => [entry.shareId, entry.declinedAt])),
+    whole: entries.length === file.data.shares.length
+  }
 }
 
 /** Read once at start; every change is kept in memory at once and written behind, in order. */
@@ -165,9 +169,12 @@ export class SharedBotHostStore {
   private readonly path: string
   private entries: SharedBotHostEntry[] = []
   private declinedAt = new Map<string, number>()
+  // False when the last load dropped a share it could not read, so the kept list is not every share.
+  private readWhole = true
   private writes: Promise<void> = Promise.resolve()
   // Hosts whose share ended this launch: their calls still answer, as no longer shared.
   private readonly removed = new Set<string>()
+  private readonly removedListeners = new Set<() => void>()
 
   constructor(userDataPath: string) {
     this.path = join(userDataPath, SHARED_BOT_HOSTS_FILENAME)
@@ -178,9 +185,17 @@ export class SharedBotHostStore {
       const file = parseFile(await readFile(this.path, 'utf8'))
       this.entries = file.entries
       this.declinedAt = file.declined
-    } catch {
+      this.readWhole = file.whole
+    } catch (error) {
       this.entries = []
+      // No file is no shares; any other failure is shares this load could not read.
+      this.readWhole = error instanceof Error && 'code' in error && error.code === 'ENOENT'
     }
+  }
+
+  /** Whether the last load read every kept share, so one missing from `list` is not kept. */
+  readEveryShare(): boolean {
+    return this.readWhole
   }
 
   list(): readonly SharedBotHostEntry[] {
@@ -210,7 +225,16 @@ export class SharedBotHostStore {
     }
     if (this.entries.some((entry) => shareIds.has(entry.shareId))) {
       this.write(this.entries.filter((entry) => !shareIds.has(entry.shareId)))
+      for (const listener of this.removedListeners) {
+        listener()
+      }
     }
+  }
+
+  /** Called once kept shares were removed (ended or revoked), after `list` stopped naming them. */
+  onRemoved(listener: () => void): () => void {
+    this.removedListeners.add(listener)
+    return () => this.removedListeners.delete(listener)
   }
 
   /** Keeps that this account declined the share at `at`, so it is never offered again. */

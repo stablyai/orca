@@ -100,6 +100,15 @@ export function readSharedBotHosts(): readonly SharedBotHostView[] {
   return views
 }
 
+/** The shared hosts' environment ids once main has said which are; null before then (or after a
+ *  failed read), so no caller takes "not listed yet" for "not shared". A paired web window keeps none. */
+export function listedSharedBotHostEnvironmentIds(): readonly string[] | null {
+  if (isPairedWebClientWindow()) {
+    return []
+  }
+  return hydrated ? views.map((view) => view.environmentId) : null
+}
+
 export function subscribeSharedBotHosts(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
