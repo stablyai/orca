@@ -81,11 +81,7 @@ export class CodexSharedServerPool {
     private readonly createWindowsJob: () => CodexSharedServerWindowsJob | null | undefined = () =>
       process.platform === 'win32' ? CodexSharedServerWindowsJob.create() : undefined
   ) {
-    onProviderRelayQuit(() => {
-      for (const server of this.allServers()) {
-        server.keep.settleQuit()
-      }
-    })
+    onProviderRelayQuit(() => this.allServers().forEach((server) => server.keep.settleQuit()))
   }
 
   /** The daemon runs servers where it can (never on Windows, nor for an injected test spawn). */
@@ -104,9 +100,7 @@ export class CodexSharedServerPool {
     const spec =
       keepable || !this.relaying ? launchSpec : { ...launchSpec, key: `${launchSpec.key}:app` }
     this.ceiling.sampleIfStale()
-    for (const stale of this.unproven) {
-      this.stop(stale)
-    }
+    this.unproven.forEach((stale) => void this.stop(stale))
     // A kept run is reattached where it runs, and stays kept, even when this launch's tools would
     // end with the app (its thread is open there); only a new server is chosen by keepability.
     const run = this.relaying ? codexPooledRunOf(options.sessionId) : null
@@ -114,7 +108,7 @@ export class CodexSharedServerPool {
     let server: CodexSharedServer
     for (;;) {
       server = kept ?? (await this.selectOrStartServer(spec, options.signal))
-      if (kept || (!server.draining && !server.exited && !server.retirement.isRetiring)) {
+      if (kept || (!server.draining && !server.exited && !server.retirement.isRecoveryGeneration)) {
         break
       }
     }
@@ -137,7 +131,7 @@ export class CodexSharedServerPool {
     server.keep.endedChats.delete(options.sessionId)
     try {
       await (this.contained.get(server) ?? server.ready)
-      if (server.closed || (!kept && server.draining)) {
+      if (server.closed || (!kept && (server.draining || server.retirement.isRecoveryGeneration))) {
         throw new Error('codex shared app-server exited before the chat joined it')
       }
       this.kept.placeRun(options.sessionId, server, lease)
@@ -164,7 +158,11 @@ export class CodexSharedServerPool {
   }
 
   private liveServer(key: string): CodexSharedServer | undefined {
-    return this.servers.get(key)?.find((server) => !server.draining && !server.exited)
+    return this.servers
+      .get(key)
+      ?.find(
+        (server) => !server.draining && !server.exited && !server.retirement.isRecoveryGeneration
+      )
   }
 
   private async selectOrStartServer(
@@ -253,6 +251,9 @@ export class CodexSharedServerPool {
       }
       return
     }
+    if (!server.retirement.isRecoveryGeneration) {
+      this.credits.notify(server.spec.key)
+    }
     server.keep.settleQuit()
     if (providerRelayQuitting() || server.leases.size > 0) {
       return
@@ -276,11 +277,8 @@ export class CodexSharedServerPool {
   }
 
   private cancelIdleStop(server: CodexSharedServer): void {
-    const timer = this.idleTimers.get(server)
-    if (timer) {
-      clearTimeout(timer)
-      this.idleTimers.delete(server)
-    }
+    clearTimeout(this.idleTimers.get(server))
+    this.idleTimers.delete(server)
   }
 
   private async retireRelayed(server: CodexSharedServer): Promise<void> {

@@ -105,6 +105,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   }
   requestRetirementClose = (): Promise<boolean> =>
     this.onRetire ? this.onRetire(this) : this.stop()
+  onRecoveryCleared = (): void => this.onEnded(this)
   get closed(): boolean {
     return (
       this.hasExited ||
@@ -318,12 +319,11 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     this.retirement.clear()
     this.turns.endAll()
     this.backlogs.dispose()
-    this.reaping = this.physicalConnection
-      ? this.physicalConnection.close().then(
-          () => {},
-          () => {}
-        )
-      : Promise.resolve()
+    this.reaping =
+      this.physicalConnection?.close().then(
+        () => {},
+        () => {}
+      ) ?? Promise.resolve()
     for (const lease of this.leases) {
       lease.fail(error, false)
     }

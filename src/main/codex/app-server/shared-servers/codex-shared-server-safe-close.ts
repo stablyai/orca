@@ -13,6 +13,7 @@ type RetirementServer = {
   draining: boolean
   hasRunningTurn: (threads: Iterable<string>) => boolean
   requestRetirementClose: () => Promise<boolean>
+  onRecoveryCleared?: () => void
 }
 
 export { CodexSharedLeaseRecovery } from './codex-shared-lease-host'
@@ -33,6 +34,10 @@ export class CodexSharedServerRetirement {
 
   get isRetiring(): boolean {
     return this.retiring
+  }
+
+  get isRecoveryGeneration(): boolean {
+    return this.pendingRetirements.size > 0 || this.pendingHang !== null || this.retiring
   }
 
   markRetiring(): void {
@@ -61,11 +66,8 @@ export class CodexSharedServerRetirement {
   clearInterrupt(lease: CodexSharedServerLease, turnId: string): void {
     lease.recovery.unsettledInterrupts.delete(turnId)
     const owners = this.unsettledInterruptOwners.get(turnId)
-    if (owners) {
-      owners.delete(lease)
-      if (owners.size === 0) {
-        this.unsettledInterruptOwners.delete(turnId)
-      }
+    if (owners?.delete(lease) && owners.size === 0) {
+      this.unsettledInterruptOwners.delete(turnId)
     }
   }
 
@@ -94,7 +96,7 @@ export class CodexSharedServerRetirement {
         this.pendingRequestOwners.delete(key)
       }
     }
-    this.clearLeaseQuarantine(lease)
+    this.pendingRetirements.delete(lease)
     lease.recovery.clear()
   }
 
@@ -217,13 +219,10 @@ export class CodexSharedServerRetirement {
         continue
       }
       const otherConsent = this.pendingRetirements.get(other)
-      if (otherConsent) {
-        if (!this.canCloseQuarantinedLease(other, otherConsent)) {
-          return false
-        }
-        continue
-      }
-      if (!this.isSiblingSafeToClose(other)) {
+      const safe = otherConsent
+        ? this.canCloseQuarantinedLease(other, otherConsent)
+        : this.isSiblingSafeToClose(other)
+      if (!safe) {
         return false
       }
     }
@@ -246,8 +245,12 @@ export class CodexSharedServerRetirement {
   }
 
   clearLeaseQuarantine(lease: CodexSharedServerLease): void {
+    const wasRecovery = this.isRecoveryGeneration
     lease.recovery.hasUnconfirmedTurn = false
     this.pendingRetirements.delete(lease)
+    if (wasRecovery && !this.isRecoveryGeneration) {
+      this.server.onRecoveryCleared?.()
+    }
   }
 
   onHangDetected(method: string, owner: CodexSharedServerLease | undefined, pid?: number): void {
@@ -292,18 +295,14 @@ export class CodexSharedServerRetirement {
   private beginRetirementClose(): void {
     this.retiring = true
     this.closing = true
-    void this.server.requestRetirementClose().then(
-      (proven) => {
+    void this.server
+      .requestRetirementClose()
+      .catch(() => false)
+      .then((proven) => {
         if (!proven && !this.server.exited) {
           this.closing = false
         }
-      },
-      () => {
-        if (!this.server.exited) {
-          this.closing = false
-        }
-      }
-    )
+      })
   }
 
   async stopIfAlone(lease: CodexSharedServerLease, pid?: number): Promise<void> {

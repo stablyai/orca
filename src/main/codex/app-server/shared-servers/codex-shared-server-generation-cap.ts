@@ -1,6 +1,6 @@
 import type { CodexSharedServer } from './codex-shared-server'
 
-/** At most two generations (live, draining, stopping, unproven) may exist per launch key. */
+/** At most two recovery, stopping, or unproven generations may exist per launch key. */
 export const MAX_CODEX_SHARED_SERVER_GENERATIONS = 2
 
 type GenerationCollections = {
@@ -15,7 +15,7 @@ export function countCodexSharedServerGenerations(
 ): number {
   const seen = new Set<CodexSharedServer>()
   for (const server of collections.servers.get(key) ?? []) {
-    if (!server.treeSettled) {
+    if (!server.treeSettled && server.retirement.isRecoveryGeneration) {
       seen.add(server)
     }
   }
@@ -32,7 +32,7 @@ export function countCodexSharedServerGenerations(
   return seen.size
 }
 
-/** Cancellable per-launch-key credit wait; woken only on physical settlement or live start. */
+/** Cancellable per-launch-key credit wait; woken on settlement, recovery clear, or live start. */
 export class CodexSharedServerGenerationCredits {
   private readonly waiters = new Map<string, Set<() => void>>()
 
