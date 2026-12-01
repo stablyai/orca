@@ -66,6 +66,7 @@ export function toolchainInstallHintLines(status: BuildToolchainStatus): string[
   return [
     '  Debian/Ubuntu:  sudo apt-get install -y build-essential python3',
     '  Fedora/RHEL:    sudo dnf install -y make gcc gcc-c++ python3',
+    '  SLES/openSUSE:  sudo zypper install -y gcc gcc-c++ make python3',
     '  Arch:           sudo pacman -S --needed base-devel python',
     '  Alpine:         sudo apk add build-base python3'
   ]
