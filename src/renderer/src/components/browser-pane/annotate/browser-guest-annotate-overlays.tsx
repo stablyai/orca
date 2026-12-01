@@ -14,6 +14,7 @@ import type { RefObject } from 'react'
 import { GrabConfirmationMenu } from './grab/grab-confirmation-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { MarkupOverlay } from './MarkupOverlay'
+import { ipcBrowserGuestToolsTransport } from './browser-guest-tools-transport'
 import type { MarkupModeController } from './capture/useMarkupMode'
 import type { GrabModeHook } from './grab/useGrabMode'
 import {
@@ -210,7 +211,9 @@ export function BrowserGuestAnnotateOverlays({
           // Only browser pages mirror Alt from a focused page; the preview's guest forwards no keys.
           pageId={showPaletteKeyHints ? toolSwitch.toolTargetId : null}
           ownerPageId={toolSwitch.toolTargetId}
-          labelAvoidFrameRef={guestSurfaceRef}
+          labelAvoidFrameRef={
+            grab.transport === ipcBrowserGuestToolsTransport ? guestSurfaceRef : undefined
+          }
           activeTool={activeTool}
           onSelectTool={toolSwitch.selectTool}
           onDone={toolSwitch.exit}
@@ -282,21 +285,21 @@ export function BrowserGuestAnnotateOverlays({
           onDrawDensityChange={setDrawDensity}
         />
       ) : null}
-      {markup?.isActive && markup.baseImage && markupTarget && toolSwitch
+      {markup?.isActive && markup.baseImage && markupTarget
         ? createPortal(
             <MarkupOverlay
-              key={toolSwitch.drawSession}
-              baseImage={markup?.baseImage}
+              key={toolSwitch?.drawSession ?? 0}
+              baseImage={markup.baseImage}
               busy={markup.state === 'composing'}
               onComplete={(input) => void markup.complete(input)}
               // Esc and Cancel go through the switch, so a discarded drawing can be undone.
-              onCancel={toolSwitch.exit}
+              onCancel={toolSwitch ? toolSwitch.exit : markup.cancel}
               controlsContainer={markupControlsContainer}
-              paletteSlot={drawSlot}
-              ownerPageId={toolSwitch.toolTargetId}
+              paletteSlot={toolSwitch ? drawSlot : undefined}
+              ownerPageId={toolSwitch?.toolTargetId ?? notesPageId}
               paletteDensity={drawDensity}
-              initialShapes={toolSwitch.restoredShapes}
-              onShapesChange={toolSwitch.reportShapes}
+              initialShapes={toolSwitch?.restoredShapes}
+              onShapesChange={toolSwitch?.reportShapes}
             />,
             markupTarget
           )

@@ -26238,7 +26238,8 @@
   },
   "browserTab": {
     "agentDriving": "Agent がこのページを使用中です",
-    "controlledByHost": "{{host}} が操作中"
+    "controlledByHost": "{{host}} が操作中",
+    "pendingPrompt": "ページが応答を待っています"
   },
   "quitAndStopAllSessions": {
     "title": "完全に終了",

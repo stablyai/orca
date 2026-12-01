@@ -26822,7 +26822,8 @@
   },
   "browserTab": {
     "agentDriving": "Ein Agent verwendet diese Seite",
-    "controlledByHost": "Gesteuert von {{host}}"
+    "controlledByHost": "Gesteuert von {{host}}",
+    "pendingPrompt": "Seite wartet auf eine Antwort"
   },
   "nativeChat": {
     "linkedMessageMissing": "Diese Nachricht wurde nicht gefunden.",
