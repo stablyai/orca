@@ -17,7 +17,7 @@ import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data
 /** The disk a bot home lives on; only this computer's today, an SSH/WSL adapter later. */
 export type BotHomeFilesystem = {
   /** Null when the file is missing or unreadable. */
-  readText(path: string, options?: { signal?: AbortSignal }): Promise<string | null>
+  readText(path: string): Promise<string | null>
   /** Null when the file is missing or unreadable. */
   readBytes(path: string): Promise<Buffer | null>
   /** A folder's entry names; none when it is missing or unreadable. */
@@ -38,10 +38,7 @@ export type BotHomeFilesystem = {
 }
 
 export const localBotHomeFilesystem: BotHomeFilesystem = {
-  readText: (path, options) =>
-    readFile(path, options?.signal ? { encoding: 'utf8', signal: options.signal } : 'utf8').catch(
-      () => null
-    ),
+  readText: (path) => readFile(path, 'utf8').catch(() => null),
   readBytes: (path) => readFile(path).catch(() => null),
   listNames: (path) => readdir(path).catch(() => []),
   statFile: (path) =>

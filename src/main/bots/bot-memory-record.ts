@@ -104,7 +104,7 @@ export function createBotMemoryRecord(
         let unreadable = false
         for (let attempt = 0; attempt < REWRITE_ATTEMPTS; attempt += 1) {
           signal?.throwIfAborted()
-          const current = await fs.readText(path, signal ? { signal } : undefined)
+          const current = await fs.readText(path)
           signal?.throwIfAborted()
           const base = current ?? ''
           const asked = await make(base, text)

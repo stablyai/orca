@@ -83,8 +83,4 @@ export class TidyUpHistoryReads {
     const rows = await withLimit(pending, 10_000)
     return rows === 'timed_out' ? [] : rows
   }
-
-  forget(botId: string): void {
-    this.reading.delete(botId)
-  }
 }

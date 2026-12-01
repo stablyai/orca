@@ -3,7 +3,6 @@ type Session = { id: string; release: (id: string) => Promise<void> }
 /** A timed-out background chat still owns its bot while the host reports work. */
 export class UnsettledBotSessions {
   private readonly byBot = new Map<string, Set<Session>>()
-  private readonly forgetListeners = new Set<(botId: string) => void>()
 
   finish(
     botId: string,
@@ -43,16 +42,7 @@ export class UnsettledBotSessions {
     }
   }
 
-  /** Notifies background runners when a bot is removed so they can drop per-bot holds and work. */
-  onForget(listener: (botId: string) => void): () => void {
-    this.forgetListeners.add(listener)
-    return () => this.forgetListeners.delete(listener)
-  }
-
   forget(botId: string): void {
     this.byBot.delete(botId)
-    for (const listener of this.forgetListeners) {
-      listener(botId)
-    }
   }
 }
