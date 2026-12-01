@@ -2,72 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_STALLED_TURN_SEND_REASON } from '../../../../shared/agent-session/delivery/agent-session-stalled-turn-send'
 import { structuredMessageSteeringOptionsDiffer } from '../../../../shared/agent-session/options/codex-message-compiler'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import { CodexBackgroundTaskTracker } from '../background-work/codex-background-task-tracker'
-import { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
-import { CodexPromptRegistry } from '../prompts/codex-prompt-registry'
 import { cancelCodexStructuredTurn } from '../prompts/codex-structured-prompt-ownership'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { isCodexSilentTurnSnapshotToolRunning } from './codex-silent-turn-activity'
 import { createCodexSilentTurnWatch } from './codex-silent-turn-watch'
+import { createFakeSession } from './codex-silent-turn-watch.test-fixture'
 import { attachCodexSilentTurnWatch } from './codex-silent-turn-watch-attach'
-import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import { readCodexMessageSteeringInputs } from './codex-structured-message-options'
 import { settleCodexSendsInEndedTurn } from './codex-structured-turn-end-settlement'
-import { createCodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 import { dispatchCodexTurn, startCodexTurn } from './codex-structured-turn-start'
-
-function createFakeSession(overrides: Partial<CodexSession> = {}) {
-  const requests: { method: string; params: Record<string, unknown> | undefined }[] = []
-  let requestImpl: (
-    method: string,
-    params?: Record<string, unknown>,
-    options?: { timeoutMs?: number | null; onReply?: (result?: unknown) => void }
-  ) => Promise<unknown> = async () => ({})
-  const forceCloseUnexpected = vi.fn(async () => true)
-  const subagentExecutions = new CodexSubagentExecutions()
-  const backgroundTasks = new CodexBackgroundTaskTracker('thread-1', subagentExecutions)
-  const prompts = new CodexPromptRegistry()
-  const session: CodexSession = {
-    threadId: 'thread-1',
-    fence: 1,
-    acquisitionGeneration: 'gen-1',
-    ended: false,
-    activeTurnIds: new Set<string>(),
-    abortedTurnIds: new Set<string>(),
-    dispatchEchoes: createCodexDispatchEchoes(),
-    turnOpenWaits: createCodexTurnOpenWaits(),
-    connection: {
-      pid: 123,
-      closed: false,
-      request: (method, params, options) => {
-        requests.push({ method, params })
-        return requestImpl(method, params, options)
-      },
-      notify: vi.fn(),
-      respond: vi.fn(),
-      respondWithError: vi.fn(),
-      close: vi.fn(async () => true)
-    },
-    prompts,
-    options: new Map(),
-    reportedOptions: {},
-    translator: null,
-    backgroundTasks,
-    forceCloseUnexpected,
-    ...overrides
-  }
-  return {
-    session,
-    requests,
-    prompts,
-    subagentExecutions,
-    backgroundTasks,
-    forceCloseUnexpected,
-    setRequestImpl: (impl: typeof requestImpl) => {
-      requestImpl = impl
-    }
-  }
-}
 
 describe('codex silent-turn keepalive recovery', () => {
   beforeEach(() => {
@@ -265,6 +208,23 @@ describe('codex silent-turn keepalive recovery', () => {
         durationMs: 60_000
       })
     ).toBe(true)
+    expect(
+      isCodexSilentTurnSnapshotToolRunning({
+        id: 'sleep-2',
+        type: 'sleep',
+        durationMs: 60_000,
+        startedAtMs: 1_700_000_000_000
+      })
+    ).toBe(true)
+    expect(
+      isCodexSilentTurnSnapshotToolRunning({
+        id: 'sleep-3',
+        type: 'sleep',
+        durationMs: 60_000,
+        startedAtMs: 1_700_000_000_000,
+        completedAtMs: 1_700_000_060_000
+      })
+    ).toBe(false)
     expect(
       isCodexSilentTurnSnapshotToolRunning({
         id: 'img-1',
@@ -545,7 +505,7 @@ describe('codex silent-turn keepalive recovery', () => {
     fake.prompts.forget(childPrompt)
     watch.syncHolds()
 
-    // Root turn later stalls; targeted Stop joins the pending interrupt (zero double-stop) and releases steers.
+    // Root turn later stalls; targeted Stop joins the pending interrupt (zero double-stop); steers release once it settles.
     let resolveInterrupt!: () => void
     fake.setRequestImpl(
       () =>
@@ -561,11 +521,12 @@ describe('codex silent-turn keepalive recovery', () => {
       sessions
     })
     expect(fake.requests.filter((r) => r.params?.turnId === 'turn-root')).toHaveLength(1)
-    expect(watch.holdsSteers()).toBe(false)
+    expect(watch.holdsSteers()).toBe(true)
     expect(watch.blocksSteer('turn-root')).toBe(false)
 
     resolveInterrupt()
     expect(await targetedStop).toEqual({ cancelled: true, turnId: 'turn-root' })
+    expect(watch.holdsSteers()).toBe(false)
     await vi.advanceTimersByTimeAsync(20_000)
     expect(fake.forceCloseUnexpected).not.toHaveBeenCalled()
     expect(vi.getTimerCount()).toBe(0)

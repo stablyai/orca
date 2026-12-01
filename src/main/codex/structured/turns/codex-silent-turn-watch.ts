@@ -47,7 +47,10 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
     state.recoveryAbort = null
   }
   const hasActiveTools = (): boolean => turns.some((w) => w.activeTools.size > 0)
-  const holdsSteers = (): boolean => turns.some((w) => w.expired || w.recovering || w.unconfirmed)
+  // Explicit Stops sharing an in-flight recovery interrupt hold steers until it settles.
+  let stopsAwaitingInterrupt = 0
+  const holdsSteers = (): boolean =>
+    stopsAwaitingInterrupt > 0 || turns.some((w) => w.expired || w.recovering || w.unconfirmed)
   const steerGate = createCodexSteerGate(holdsSteers)
 
   const armTimer = (state: WatchedCodexTurnState, session: CodexSilentTurnSession): void => {
@@ -181,6 +184,13 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
     }
   }
 
+  // A turn whose fallback close waited on a finished turn can escalate now.
+  const syncUnconfirmed = (): void => {
+    if (turns.some((w) => w.unconfirmed)) {
+      syncAll()
+    }
+  }
+
   return {
     seedRunningTurn: (turnId, runningToolItemIds = []) => startTurn(turnId, runningToolItemIds),
     observeNotification: (threadId, method, params) => {
@@ -199,6 +209,7 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
         const turnId = readCodexTurnId(params)
         if (turnId !== null && turns.takeStopped(turnId)) {
           steerGate.flush()
+          syncUnconfirmed()
           return
         }
         const state = turnId !== null ? turns.get(turnId) : turns.latest
@@ -210,6 +221,7 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
           if (finishClosing) {
             escalate(state, session, true)
           }
+          syncUnconfirmed()
         }
         return
       }
@@ -241,7 +253,15 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
     observeAnswer: () => syncAll(true),
     syncHolds: () => syncAll(false),
     noteExplicitStop: (turnId) => {
-      const pending = turnId !== undefined ? (turns.get(turnId)?.pendingInterrupt ?? null) : null
+      const pending =
+        turnId !== undefined ? (turns.getRunningOrStopped(turnId)?.pendingInterrupt ?? null) : null
+      if (pending) {
+        stopsAwaitingInterrupt += 1
+        void pending.finally(() => {
+          stopsAwaitingInterrupt -= 1
+          steerGate.flush()
+        })
+      }
       // Copied because tombstoning removes entries from `turns` mid-loop.
       for (const state of turnId === undefined ? [...turns.values()] : [turns.get(turnId)]) {
         if (!state) {

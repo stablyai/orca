@@ -115,8 +115,9 @@ export function isCodexTurnSilenceHeld(
 }
 
 export function hasOtherActiveCodexTurn(session: CodexSilentTurnSession, turnId: string): boolean {
+  // An acknowledged Stop may never send turn/completed, so it no longer counts as live work.
   for (const id of session.activeTurnIds ?? []) {
-    if (id !== turnId) {
+    if (id !== turnId && !session.abortedTurnIds?.has(id)) {
       return true
     }
   }
@@ -241,6 +242,7 @@ export async function runCodexSilentTurnRecovery(input: {
     if (state.recoveryAbort === recoveryAbort) {
       state.recoveryAbort = null
     }
+    state.pendingInterrupt = null
     state.recovering = false
     input.onFinish(unconfirmed)
   }
@@ -263,12 +265,10 @@ export async function runCodexSilentTurnRecovery(input: {
       return undefined
     })
   state.pendingInterrupt = pending
-  try {
-    await pending
-  } finally {
-    if (state.pendingInterrupt === pending) {
-      state.pendingInterrupt = null
-    }
+  // An acknowledged interrupt stays shareable through confirmation so a user Stop never resends it.
+  const outcome = await pending
+  if (!outcome?.cancelled && state.pendingInterrupt === pending) {
+    state.pendingInterrupt = null
   }
   const confirmDeadline = Date.now() + input.confirmMs
   while (stillCurrent()) {

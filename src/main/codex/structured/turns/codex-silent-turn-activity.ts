@@ -160,8 +160,16 @@ export function applyCodexSilentTurnEffect(
   return effect.kind === 'genuine-activity'
 }
 
+function hasCodexItemStartedTimestamp(item: CodexThreadItem): boolean {
+  return hasCodexItemTimestamp(item, ['startedAtMs', 'startedAt'])
+}
+
 function hasCodexItemCompletedTimestamp(item: CodexThreadItem): boolean {
-  for (const key of ['completedAtMs', 'completedAt'] as const) {
+  return hasCodexItemTimestamp(item, ['completedAtMs', 'completedAt'])
+}
+
+function hasCodexItemTimestamp(item: CodexThreadItem, keys: readonly string[]): boolean {
+  for (const key of keys) {
     const value = item[key]
     if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
       return true
@@ -179,8 +187,11 @@ export function isCodexSilentTurnSnapshotToolRunning(item: CodexThreadItem): boo
     return false
   }
   if (item.type === 'sleep') {
-    // Completed sleep snapshots carry only durationMs, so only an explicit status means running.
-    return item.status === 'inProgress' && !hasCodexItemCompletedTimestamp(item)
+    // Sleep items carry no status: a start time without a completion time means still running.
+    return (
+      !hasCodexItemCompletedTimestamp(item) &&
+      (item.status === 'inProgress' || hasCodexItemStartedTimestamp(item))
+    )
   }
   if (item.type === 'webSearch') {
     return (
