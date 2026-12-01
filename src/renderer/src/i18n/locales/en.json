@@ -28522,7 +28522,10 @@
       "needsYou": "Needs you",
       "askedCoordinator": "Asked {{name}} a question",
       "waitsOnBackground": "Waiting on its background task",
-      "chat": "Chat"
+      "chat": "Chat",
+      "stateFailed": "failed",
+      "stateRunning": "running",
+      "stateDone": "done"
     },
     "workspaces": {
       "showMore": "Show {{count}} more",

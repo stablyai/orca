@@ -144,7 +144,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
     props.stateLabel ??
     (props.running
       ? t('bots.activity.stateRunning', 'running')
-      : look?.status === 'error'
+      : look?.status === 'failed'
         ? t('bots.activity.stateFailed', 'failed')
         : t('bots.activity.stateDone', 'done'))
   // Keep ticking elapsed time out of the accessible name so it stays stable while running.
