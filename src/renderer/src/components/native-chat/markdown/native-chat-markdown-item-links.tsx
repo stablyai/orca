@@ -2,15 +2,16 @@
 // item (botItemPanel picks the panel). In any other chat they stay plain words: no item opens there.
 import type { ComponentPropsWithoutRef, ElementType, KeyboardEvent } from 'react'
 import type { Components, ExtraProps } from 'react-markdown'
-import { toast } from 'sonner'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import { openBotItemNumber } from '@/components/bots/items/bot-item-open'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
-import { openBotHome, readBots } from '@/lib/bot-catalog'
-import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import { openBotHome, useBots } from '@/lib/bot-catalog'
+import { useBotGroups } from '@/lib/bot-group-list'
+import { sayBotItemNotOpened } from '@/lib/bot-link-open'
 import type { BotRef } from '@/lib/bot-hosts'
-import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import type { Bot } from '../../../../../shared/bot-types'
+import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { botItemReferenceNumber } from '../../../../../shared/bots/bot-item-references'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -38,23 +39,23 @@ function markItemLinks(node: MarkdownNode): void {
 
 /** The bot or group whose home the chat is in, on the chat's own host; null for any other chat. */
 function chatHome(
+  bots: readonly Bot[],
+  groups: readonly BotGroup[],
   workspaceId: string | null,
   hostId: ExecutionHostId | null
 ): { bot: BotRef; group: boolean } | null {
-  const bot = findBotByWorkspace(readBots(), workspaceId, hostId ?? undefined)
+  const bot = findBotByWorkspace(bots, workspaceId, hostId ?? undefined)
   if (bot) {
     return { bot, group: false }
   }
-  const group = botOfHomeWorkspace(readBotGroups(), workspaceId)
+  const group = botOfHomeWorkspace(groups, workspaceId)
   return group && (!hostId || group.hostId === hostId) ? { bot: group, group: true } : null
 }
 
 function openChatItem(home: { bot: BotRef; group: boolean }, number: number): void {
-  void openBotItemNumber(home, number, openBotHome).then((opened) => {
-    if (!opened) {
-      toast.info(translate('bots.deepLink.itemMissing', "That item isn't on this computer."))
-    }
-  })
+  void openBotItemNumber(home, number, openBotHome).then((outcome) =>
+    sayBotItemNotOpened(outcome, home.bot.hostId)
+  )
 }
 
 type SpanProps = ComponentPropsWithoutRef<'span'> & ExtraProps
@@ -67,7 +68,8 @@ export function createNativeChatItemLinkExtension(
   function ItemLink({ number, children }: { number: number; children: React.ReactNode }) {
     const workspaceId = useAppStore((state) => state.activeWorktreeId)
     const hostId = useAppStore((state) => state.activeWorkspaceExecutionHostId ?? null)
-    const home = chatHome(workspaceId, hostId)
+    // Subscribed, so a link drawn before the catalogs load becomes one when they do.
+    const home = chatHome(useBots(), useBotGroups(), workspaceId, hostId)
     if (!home) {
       return <>{children}</>
     }

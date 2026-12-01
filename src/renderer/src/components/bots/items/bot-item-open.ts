@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
@@ -24,32 +25,43 @@ export function openBotItem(bot: BotRef, uid: string): void {
   announce()
 }
 
+/** How an item link's open ended: `unreachable` when its computer didn't answer, as opposed to
+ *  answering that it has no such item; `cancelled` when a newer navigation took over meanwhile. */
+export type BotItemNumberOpen = 'opened' | 'missing' | 'unreachable' | 'cancelled'
+
 /**
  * An agent's link to its tracked work (`item:<n>`): the item with that number on `home`'s computer,
  * shown in the panel botItemPanel picks. `openPage` shows a bot's page first where that panel is
- * another bot's (`always`: every time, as a link opened from outside does). False when the computer
- * has no such item or nothing opened.
+ * another bot's (`always`: every time, as a link opened from outside does).
  */
 export async function openBotItemNumber(
   home: { bot: BotRef; group: boolean },
   number: number,
   openPage: (bot: Bot) => boolean,
-  always?: Bot
-): Promise<boolean> {
+  options: { always?: Bot; signal?: AbortSignal } = {}
+): Promise<BotItemNumberOpen> {
   const shown = await callBotRpc<{ item: BotItem }>(home.bot, 'bots.items.owner.show', {
     item: String(number),
     newest: true
-  }).catch(() => null)
+  }).catch((error: unknown) =>
+    error instanceof RuntimeRpcCallError && error.code === 'not_found' ? null : undefined
+  )
+  if (options.signal?.aborted) {
+    return 'cancelled'
+  }
+  if (shown === undefined) {
+    return 'unreachable'
+  }
   const target = shown && botItemPanel(home, shown.item.owner.botId, readHostBots(home.bot.hostId))
   if (!shown || !target) {
-    return false
+    return 'missing'
   }
-  const page = target.opensFirst ?? always
+  const page = target.opensFirst ?? options.always
   if (page && !openPage(page)) {
-    return false
+    return 'missing'
   }
   openBotItem(target.panel, shown.item.uid)
-  return true
+  return 'opened'
 }
 
 /** Whether `bot`'s panel is about to open straight into one item instead of showing its Items list. */

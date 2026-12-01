@@ -14,8 +14,8 @@ export type ItemLinkTreeNode = {
 /** What becomes of one item link: kept as written, pointed at `url`, or its words alone. */
 export type ItemLinkFate = { keep: true } | { url: string } | { words: true }
 
-/** A cheap check before parsing: text without this holds no item link. */
-export const mayHoldItemLinks = (text: string): boolean => text.includes('](item:')
+/** A cheap check before parsing: text without this holds no item link, whatever its destination's form. */
+export const mayHoldItemLinks = (text: string): boolean => text.includes('item:')
 
 const ITEM_TARGET = /^item:([1-9]\d{0,9})$/
 
@@ -70,6 +70,8 @@ export function rewriteItemLinks(
 export function botItemReference(title: string, number: number): string {
   const words = title
     .replace(/[[\]]/g, (bracket) => (bracket === '[' ? '(' : ')'))
+    // A backslash would escape what follows it, even the link's closing bracket.
+    .replace(/\\/g, '\\\\')
     .replace(/\s+/g, ' ')
     .trim()
   return `[${words || `#${number}`}](item:${number})`

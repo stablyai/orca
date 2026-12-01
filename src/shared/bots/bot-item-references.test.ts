@@ -3,7 +3,12 @@ import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { botItemReference, rewriteItemLinks, type ItemLinkTreeNode } from './bot-item-references'
+import {
+  botItemReference,
+  mayHoldItemLinks,
+  rewriteItemLinks,
+  type ItemLinkTreeNode
+} from './bot-item-references'
 
 // The connector runs the same corpus against its copy (cloud item-links.test.ts).
 const corpus = z
@@ -35,6 +40,8 @@ describe('item links in Markdown', () => {
     ).toBe(linked)
     expect(rewriteItemLinks(text, parse(text), () => ({ words: true }))).toBe(words)
     expect(rewriteItemLinks(text, parse(text), () => ({ keep: true }))).toBe(text)
+    // The check that skips parsing never skips a text the rewrite would change.
+    expect(mayHoldItemLinks(text) || linked === text).toBe(true)
   })
 
   it('writes an item title on one line, as a link the rewrite reads', () => {
@@ -42,6 +49,10 @@ describe('item links in Markdown', () => {
     expect(written).toBe('[Header (copy) is unclear](item:737)')
     expect(rewriteItemLinks(written, parse(written), () => ({ words: true }))).toBe(
       'Header (copy) is unclear'
+    )
+    const pathTitle = botItemReference('Clean C:\\temp\\', 7)
+    expect(rewriteItemLinks(pathTitle, parse(pathTitle), () => ({ url: 'https://o.test/7' }))).toBe(
+      '[Clean C:\\\\temp\\\\](https://o.test/7)'
     )
   })
 })

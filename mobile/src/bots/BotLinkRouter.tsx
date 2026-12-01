@@ -53,9 +53,18 @@ export function BotLinkRouter() {
   const openBotHome = useOpenBotHome()
   const router = useRouter()
   const t = useMobileTranslation()
+  // Each open supersedes the last, so a slower host's late answer never navigates back.
+  const opens = useRef(0)
   const open = useCallback(
-    ({ computer, bot, botItem, hostBots }: BotLinkOpen) =>
-      openBotHome(computer, bot, botItem === undefined ? undefined : { item: botItem, hostBots }),
+    ({ computer, bot, botItem, hostBots }: BotLinkOpen) => {
+      const generation = ++opens.current
+      const current = (): boolean => opens.current === generation
+      openBotHome(
+        computer,
+        bot,
+        botItem === undefined ? { current } : { item: botItem, hostBots, current }
+      )
+    },
     [openBotHome]
   )
   const showUpdateNeeded = useCallback(

@@ -13,7 +13,7 @@ import {
   type BotLinkHostAnswer,
   type BotLinkResolution
 } from '../../../shared/bots/bot-link-resolution'
-import { openBotItemNumber } from '@/components/bots/items/bot-item-open'
+import { openBotItemNumber, type BotItemNumberOpen } from '@/components/bots/items/bot-item-open'
 import type { BotAccessRedeemOutcome } from '../../../shared/connector-bot-access-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -249,10 +249,19 @@ function sayNotOpened(
 
 /** An agent's link to its tracked work: that item in its bot's Items tab, on whichever computer
  *  lists the bot. Anyone else's Orca has no such bot: only its owner can open it. */
-export async function openBotLinkItem(botId: string, number: number): Promise<void> {
-  cancelPendingBotThreadOpen()
+export function openBotLinkItem(botId: string, number: number): Promise<void> {
+  // A newer navigation cancels it as it does a thread link, so a late read can't pull focus back.
+  return runBotThreadOpen(JSON.stringify([botId, 'item', number]), (signal) =>
+    openLinkedItem(botId, number, signal)
+  )
+}
+
+async function openLinkedItem(botId: string, number: number, signal: AbortSignal): Promise<void> {
   await refreshBots()
   const resolution = resolveBotLink(botId, botLinkHostAnswers())
+  if (signal.aborted) {
+    return
+  }
   if (resolution.kind === 'missing') {
     toast.info(
       translate(
@@ -267,9 +276,23 @@ export async function openBotLinkItem(botId: string, number: number): Promise<vo
     return
   }
   const { bot } = resolution.match
-  const opened = await openBotItemNumber({ bot, group: false }, number, openBotHome, bot)
-  if (!opened) {
+  // Its home must be in the catalog before its page can open (as openBotHomeTab loads it).
+  await useAppStore
+    .getState()
+    .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot)) })
+  const outcome = await openBotItemNumber({ bot, group: false }, number, openBotHome, {
+    always: bot,
+    signal
+  })
+  sayBotItemNotOpened(outcome, bot.hostId)
+}
+
+/** Why an item link opened nothing, when it didn't. */
+export function sayBotItemNotOpened(outcome: BotItemNumberOpen, hostId: ExecutionHostId): void {
+  if (outcome === 'missing') {
     toast.info(translate('bots.deepLink.itemMissing', "That item isn't on this computer."))
+  } else if (outcome === 'unreachable') {
+    sayUnreachable([hostId])
   }
 }
 

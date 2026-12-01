@@ -18,8 +18,8 @@ export type ItemLinkTreeNode = {
 /** What becomes of one item link: kept as written, pointed at `url`, or its words alone. */
 export type ItemLinkFate = { keep: true } | { url: string } | { words: true }
 
-/** A cheap check before parsing: text without this holds no item link. */
-export const mayHoldItemLinks = (text: string): boolean => text.includes('](item:')
+/** A cheap check before parsing: text without this holds no item link, whatever its destination's form. */
+export const mayHoldItemLinks = (text: string): boolean => text.includes('item:')
 
 const ITEM_TARGET = /^item:([1-9]\d{0,9})$/
 

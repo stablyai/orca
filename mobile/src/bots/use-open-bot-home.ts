@@ -86,7 +86,12 @@ export function useOpenBotHome({ standalone = false } = {}): (
             return
           }
           if (read.kind !== 'read') {
-            Alert.alert(botItemLinkMissingLine(translate))
+            // Only the computer's answer that it has no such item says so; anything else is reach.
+            Alert.alert(
+              read.notFound
+                ? botItemLinkMissingLine(translate)
+                : botLinkUnreachableLine(translate, [], getUiIntlLocale())
+            )
             return
           }
           const { uid, owner } = read.value.item
