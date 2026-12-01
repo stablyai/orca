@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-route'
 import { useAppStore } from '@/store/index'
 import {
   selectDetectedWorktreesByRepo,
@@ -53,8 +54,6 @@ function ensurePendingHookCommandSubscription(): void {
   let previousDetectedWorktreesByRepo = selectDetectedWorktreesByRepo(initial)
   let previousFolderWorkspaces = selectFolderWorkspaces(initial)
   let previousWorktreeLookup = initial.getKnownWorktreeById
-  let previousActiveWorktreeId = initial.activeWorktreeId
-  let previousActiveExecutionHostId = initial.activeWorkspaceExecutionHostId
   unsubscribePendingHookCommandDeliveries = useAppStore.subscribe((state) => {
     // Only these slices/adapter lookup can change workspace existence or first-tab availability.
     if (
@@ -62,9 +61,7 @@ function ensurePendingHookCommandSubscription(): void {
       selectWorktreesByRepo(state) === previousWorktreesByRepo &&
       selectDetectedWorktreesByRepo(state) === previousDetectedWorktreesByRepo &&
       selectFolderWorkspaces(state) === previousFolderWorkspaces &&
-      state.getKnownWorktreeById === previousWorktreeLookup &&
-      state.activeWorktreeId === previousActiveWorktreeId &&
-      state.activeWorkspaceExecutionHostId === previousActiveExecutionHostId
+      state.getKnownWorktreeById === previousWorktreeLookup
     ) {
       return
     }
@@ -73,8 +70,6 @@ function ensurePendingHookCommandSubscription(): void {
     previousDetectedWorktreesByRepo = selectDetectedWorktreesByRepo(state)
     previousFolderWorkspaces = selectFolderWorkspaces(state)
     previousWorktreeLookup = state.getKnownWorktreeById
-    previousActiveWorktreeId = state.activeWorktreeId
-    previousActiveExecutionHostId = state.activeWorkspaceExecutionHostId
     flushPendingHookCommandDeliveries()
   })
 }
@@ -104,13 +99,11 @@ function flushPendingHookCommandDeliveries(): void {
       continue
     }
     // Never deliver a paired/remote host's queued setup command into a local or different-host terminal.
-    if (
-      executionHostId &&
-      executionHostId !== 'local' &&
-      (state.activeWorktreeId !== worktreeId ||
-        state.activeWorkspaceExecutionHostId !== executionHostId)
-    ) {
-      continue
+    if (executionHostId && executionHostId !== 'local') {
+      const route = resolveWorktreeOperationRouteResult(state, worktreeId)
+      if (route.kind !== 'resolved' || route.route.executionHostId !== executionHostId) {
+        continue
+      }
     }
     const firstTerminalTabId = state.tabsByWorktree[worktreeId]?.[0]?.id
     if (!firstTerminalTabId) {
