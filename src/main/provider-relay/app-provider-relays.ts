@@ -318,6 +318,8 @@ async function launchRelayed(
     return null
   }
   const channel = providerRelayChannel(client)
+  // Capture before spawn: a disconnect between relaySpawn and child.start(0) clears getDaemonIdentity().
+  const spawnDaemon = client.getDaemonIdentity()
   await relay.beforeSpawn?.()
   const spawned = await spawnSettlingUnanswered(channel, chatKey, () =>
     channel.spawn(spec, chatKey, policyFor(markers), markers.agent, relay.keep, front?.kept)
@@ -332,7 +334,6 @@ async function launchRelayed(
   if (!spawned.releaseUsersRecorded) {
     void noteRuntimeReleaseUser([spec.command, ...spec.args], spawned.pid)
   }
-  const spawnDaemon = client.getDaemonIdentity()
   const child = relayedChild(channel, spawned.relayId, spawned.pid, relay)
   try {
     await child.start(0)

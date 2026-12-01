@@ -95,16 +95,15 @@ describe('emptyChatFolder live-relay guard', () => {
     await rm(root, { recursive: true, force: true })
   })
 
-  it('queries by recorded relayId without blocking on an unrelated offline daemon, while unplaced owners fail closed', async () => {
+  it('queries by recorded relayId in O(1) when all daemons answer, and fails closed if any daemon is offline', async () => {
     const all = Array.from({ length: 100 }, (_, i) => relayInfo(i))
     let rowsReturned = 0
     const current = healthyDaemonClient(all, (count) => {
       rowsReturned += count
     })
-    const other = offlineDaemonClient()
     installProviderRelayRoute({
       current: async () => current,
-      all: async () => [current, other],
+      all: async () => [current],
       appVersion: 'test',
       idleStopMs: () => null
     })
@@ -119,9 +118,24 @@ describe('emptyChatFolder live-relay guard', () => {
     expect(rowsReturned).toBe(0)
     expect(await readdir(folder)).toEqual(['.orca-chat'])
 
-    // An unplaced owner (no relayId) fails closed when another daemon generation is offline.
-    await writeFile(join(folder, '.orca-chat'), 'unplaced-chat')
+    // Even with a recorded relayId, an offline daemon generation must fail closed because
+    // recordChatFolderRelay can land before durable placement.
+    const other = offlineDaemonClient()
+    installProviderRelayRoute({
+      current: async () => current,
+      all: async () => [current, other],
+      appVersion: 'test',
+      idleStopMs: () => null
+    })
+    await writeFile(join(folder, '.orca-chat'), 'recorded-chat\nrelay-old')
     await writeFile(join(folder, 'agent.sock'), '')
+    await expect(emptyChatFolder(folder, 'recorded-chat')).rejects.toBeInstanceOf(
+      KeptProviderRelayUnreachableError
+    )
+    expect((await readdir(folder)).sort()).toEqual(['.orca-chat', 'agent.sock'])
+
+    // An unplaced owner (no relayId) also fails closed when another daemon generation is offline.
+    await writeFile(join(folder, '.orca-chat'), 'unplaced-chat')
     await expect(emptyChatFolder(folder, 'unplaced-chat')).rejects.toBeInstanceOf(
       KeptProviderRelayUnreachableError
     )

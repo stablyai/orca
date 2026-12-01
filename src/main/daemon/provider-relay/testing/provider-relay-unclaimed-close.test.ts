@@ -5,6 +5,7 @@ import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ManagedProviderProcess } from '../../../provider-process/managed-provider-process'
 import { ProviderRelay } from '../provider-relay'
+import { ProviderRelayHost, SPAWN_PREPARE_DEADLINE_MS } from '../provider-relay-host'
 
 function fakeManaged() {
   const stdout = new PassThrough()
@@ -70,5 +71,49 @@ describe('provider relay unclaimed close guard', () => {
     await claimedRelay.close()
     expect(second.close).toHaveBeenCalledTimes(1)
     await claimedRelay.dispose()
+  })
+
+  it('refuses a spawn without starting a child if prepare() exceeds SPAWN_PREPARE_DEADLINE_MS', async () => {
+    const spawnSpy = vi.fn()
+    const nowSpy = vi.spyOn(performance, 'now')
+    let clock = 1000
+    nowSpy.mockImplementation(() => clock)
+    const host = new ProviderRelayHost({
+      runtimeDir: dir,
+      appVersion: '1.0.0',
+      entryPath: null,
+      daemonInstance: 'daemon-deadline-1',
+      platform: 'darwin',
+      acceptsWork: () => true,
+      onLiveCountChanged: () => {},
+      log: () => {},
+      prepareDirectory: async () => {
+        clock += SPAWN_PREPARE_DEADLINE_MS + 1
+        return {
+          directory: dir,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spawnSpy must never be called past deadline.
+          spawn: spawnSpy as unknown as never,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reaper is unused when spawn is refused.
+          reaper: vi.fn() as unknown as never
+        }
+      }
+    })
+    try {
+      const result = await host.spawn(
+        {
+          command: 'agent',
+          args: [],
+          cwd: dir,
+          env: {},
+          ownerExecutable: '/usr/local/bin/orca-provider-exec'
+        },
+        'slow-prepare-chat'
+      )
+      expect(result).toEqual({ refused: 'unavailable' })
+      expect(spawnSpy).not.toHaveBeenCalled()
+    } finally {
+      nowSpy.mockRestore()
+      await host.dispose()
+    }
   })
 })
