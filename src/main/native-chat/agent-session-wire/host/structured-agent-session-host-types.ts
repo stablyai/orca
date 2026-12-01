@@ -39,6 +39,7 @@ import type {
 import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
+import type { AgentSessionAccountOverride } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-override'
 import type { AgentSessionUserNameWrite } from '../../../runtime/agent-session/records/agent-session-record-conversation-name'
 import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/agent-session-recovery-capsule'
 import type { AgentSessionSpawnTokenScan } from '../../../runtime/agent-session/ownership/agent-session-spawn-token-process-scan'
@@ -211,7 +212,8 @@ export type StructuredAgentSessionHostDeps = {
     /** The hold scope of a launch at `home` and its polled usage; undefined when it can't hold. */
     accountUsage?: (
       provider: AgentSessionRecord['provider'],
-      home: AgentSessionAccountHome
+      home: AgentSessionAccountHome,
+      scopedAccount?: AgentSessionAccountOverride
     ) => Promise<UsageLimitAccountScope | undefined>
     /** Synchronous witness of every source `accountUsage` reads; an attribution holds while it does. */
     accountWitness?: (provider: AgentSessionRecord['provider']) => string

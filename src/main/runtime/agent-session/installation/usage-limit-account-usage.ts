@@ -9,6 +9,8 @@ import { createStructuredAgentEnvironmentResolvers } from '../environment/struct
 import { CLAUDE_AUTH_ENV_VARS } from '../../../claude-accounts/runtime-auth/environment'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../shared/agent-accounts/host-system-default-usage'
+import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 
 type AccountUsageReader = NonNullable<
   NonNullable<StructuredAgentSessionHostDeps['usageLimitAutoContinue']>['accountUsage']
@@ -71,10 +73,10 @@ type WitnessedSource =
   | NonNullable<ReturnType<RateLimitService['usageReadingAccount']>>
 
 export type UsageLimitAccountSourceDeps = {
-  rateLimits: () => Pick<
-    RateLimitService,
-    'usageReadingAccount' | 'usageReading' | 'requestUsageReading'
-  > | null
+  rateLimits: () =>
+    | (Pick<RateLimitService, 'usageReadingAccount' | 'usageReading' | 'requestUsageReading'> &
+        Partial<Pick<RateLimitService, 'readInactiveCodexUsage' | 'requestInactiveCodexUsage'>>)
+    | null
   /** Replaced, never mutated, on every write, so its identity names the settings it holds. */
   settings: () => AccountSettings
   /** The cached login-shell capture launches start from; never starts a shell. */
@@ -113,7 +115,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
   return {
     accountWitness: (provider) =>
       `${idOf(deps.settings())}:${deps.shellEnvironmentRevision()}:${idOf(readingSource(provider))}`,
-    accountUsage: async (provider, accountHome) => {
+    accountUsage: async (provider, accountHome, scopedAccount) => {
       const path = agentSessionAccountHomePath(accountHome)
       const service = deps.rateLimits()
       if ((provider !== 'claude' && provider !== 'codex') || !path || !service) {
@@ -137,6 +139,40 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
         }
       }
       const scope = JSON.stringify([home, 'subscription'])
+      if (provider === 'codex' && scopedAccount && service.readInactiveCodexUsage) {
+        const managed =
+          scopedAccount.kind === 'managed'
+            ? settings.codexManagedAccounts?.find(
+                (account) => account.id === scopedAccount.id && account.managedHomeRuntime !== 'wsl'
+              )
+            : undefined
+        const expectedPath =
+          scopedAccount.kind === 'system' ? getSystemCodexHomePath() : managed?.managedHomePath
+        if (
+          expectedPath &&
+          normalizeRuntimePathForComparison(expectedPath) ===
+            normalizeRuntimePathForComparison(path) &&
+          (!reading || (await canonicalHome(reading.home)) !== home)
+        ) {
+          const cacheId = managed?.id ?? HOST_SYSTEM_DEFAULT_USAGE_IDS.codex
+          return {
+            scope,
+            requireFreshReading: true,
+            account: {
+              key: JSON.stringify([home, cacheId, managed?.email, managed?.providerAccountId]),
+              read: () => {
+                const limits = service.readInactiveCodexUsage?.(cacheId)
+                const owner = limits?.usageMetadata?.readingAccount
+                return owner?.runtime === 'host' && owner.accountId === (managed?.id ?? null)
+                  ? (limits ?? null)
+                  : null
+              },
+              refresh: (notWithinMs) =>
+                service.requestInactiveCodexUsage?.(cacheId, notWithinMs) ?? false
+            }
+          }
+        }
+      }
       if (!reading) {
         // No reading has said where it was taken yet (a headless start polls nothing on its own).
         return {

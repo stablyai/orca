@@ -102,6 +102,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         return record ? ((await deps.launchAccountHome?.(record, 'identity')) ?? null) : null
       },
       launchAccountKey: () => deps.adapter.launchAccountKey?.(sessionId) ?? null,
+      requireLaunchAccount: deps.store.getRecord(sessionId)?.accountOverride != null,
       launchToolsChanged: async () => {
         const kept = await deps.adapter.keptLaunchOutgrown?.(
           sessionId,

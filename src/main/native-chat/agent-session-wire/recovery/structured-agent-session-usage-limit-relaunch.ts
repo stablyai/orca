@@ -13,6 +13,7 @@ import type { AgentSessionRecordStore } from '../../../runtime/agent-session/rec
 import type { UsageLimitAccountScope } from './structured-agent-session-usage-limit-account-types'
 import { switchFreeIdentity, type SwitchReset } from './structured-agent-session-usage-limit-chain'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import type { AgentSessionAccountOverride } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-override'
 
 export function sameAccountHome(
   left: AgentSessionAccountHome,
@@ -52,6 +53,7 @@ export function usageLimitCutLaunch(
  *  named. A send binds to both. */
 export type UsageLimitAttributionBinding = {
   witness: string | undefined
+  accountOverride?: AgentSessionAccountOverride | null
   launchFence: number | undefined
   runtimeFence: number | undefined
 }
@@ -70,6 +72,7 @@ export function usageLimitAttributionBindingHolds(
     binding !== undefined &&
     record !== null &&
     host.usageLimitAutoContinue?.accountWitness?.(record.provider) === binding.witness &&
+    record.accountOverride === binding.accountOverride &&
     record.lease?.runtimeFence === binding.runtimeFence &&
     record.launchedAccount?.fence === binding.launchFence
   )

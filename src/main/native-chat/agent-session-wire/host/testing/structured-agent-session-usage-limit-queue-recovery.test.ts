@@ -21,6 +21,7 @@ import {
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 import { usageLimitContinueMutation } from '../../recovery/structured-agent-session-usage-limit-continue-message'
+import { requestedAgentSessionAccount } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-override'
 
 const RESET = NOW + 60_000
 let rig: QueuedMessageTestRig | undefined
@@ -36,6 +37,86 @@ function reading(usedPercent: number, updatedAt: number): ProviderRateLimits {
     status: 'ok'
   }
 }
+
+it('uses the scoped destination’s quota while the host selection stays on the spent account', async () => {
+  let clock = NOW
+  const from = { variable: 'CODEX_HOME' as const, path: join(tmpdir(), 'codex-chat-a') }
+  const to = { variable: 'CODEX_HOME' as const, path: join(tmpdir(), 'codex-chat-b') }
+  const destinationReset = RESET + 60_000
+  let destinationReading: ProviderRateLimits = {
+    ...reading(100, NOW),
+    weekly: { ...reading(100, NOW).weekly!, resetsAt: destinationReset },
+    usageMetadata: { readingAccount: { accountId: 'b', runtime: 'host', wslDistro: null } }
+  }
+  const settings = {
+    codexManagedAccounts: [
+      {
+        id: 'b',
+        email: 'b@example.test',
+        managedHomePath: to.path,
+        createdAt: NOW,
+        updatedAt: NOW,
+        lastAuthenticatedAt: NOW
+      }
+    ]
+  }
+  const activeSource = { home: from.path, provenance: 'a' }
+  const sources = usageLimitAccountSources({
+    rateLimits: () => ({
+      usageReadingAccount: () => activeSource,
+      usageReading: () => reading(100, clock),
+      requestUsageReading: () => false,
+      readInactiveCodexUsage: (id) => (id === 'b' ? destinationReading : null)
+    }),
+    settings: () => settings,
+    shellEnvironment: async () => ({}),
+    shellEnvironmentRevision: () => 1,
+    claudeLaunchEnv: () => ({})
+  })
+  let launchHome = from
+  rig = await createQueuedMessageTestRig({
+    now: () => clock,
+    restartable: true,
+    acquiredAccountHome: () => launchHome,
+    usageLimitAutoContinue: {
+      isEnabled: () => true,
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {},
+      ...sources
+    }
+  })
+  const { host, store } = rig
+  host.deps.launchAccountHome = async (record) =>
+    requestedAgentSessionAccount(record)?.kind === 'managed' ? to : from
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+  )
+  await store.setSessionTabVisibility(SESSION, true)
+  const { journal } = await host.conversation(SESSION)
+  await appendUsageLimitedTurn(journal, {
+    fence: store.getRecord(SESSION)!.lease.runtimeFence,
+    resetsAt: RESET
+  })
+  await host.serialize(SESSION, () =>
+    host.collaboratorsForTests().lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+  )
+  await store.updateRecord(SESSION, {
+    kind: 'account-override',
+    account: { kind: 'managed', id: 'b' },
+    now: NOW
+  })
+  launchHome = to
+  const continued = async () =>
+    (await journal.reads.pendingSubmissions()).filter(({ origin }) => origin === 'host')
+  clock = NOW + 20_000
+  await host.usageLimitContinue.tick()
+  expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({ continueAt: destinationReset })
+  expect(await continued()).toEqual([])
+  clock = destinationReset + 20_000
+  destinationReading = { ...destinationReading, ...reading(0, clock) }
+  await host.usageLimitContinue.tick()
+  expect(await continued()).toHaveLength(1)
+})
 
 async function relaunchedChat(reset: number | null = RESET) {
   let clock = NOW

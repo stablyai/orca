@@ -34,9 +34,14 @@ export function formatDataAccounts(label: string, state: ManagedDataAccountsStat
     .join('\n')}`
 }
 
-export function formatAccountsBlock(label: string, block: AccountsBlock): string {
+export function formatAccountsBlock(
+  label: string,
+  block: AccountsBlock,
+  chat?: { accountId: string | null }
+): string {
   const hostAccountId = block.activeAccountIdsByRuntime?.host ?? block.activeAccountId
-  const system = `  system  System default${hostAccountId === null ? ' (active)' : ''}`
+  const chatMark = (id: string | null) => (chat?.accountId === id ? '  CHAT' : '')
+  const system = `  system  System default${hostAccountId === null ? ' (active)' : ''}${chatMark(null)}`
   if (block.accounts.length === 0) {
     return `No managed ${label} accounts.\n${system}`
   }
@@ -52,7 +57,7 @@ export function formatAccountsBlock(label: string, block: AccountsBlock): string
       organization ? `  ${organization}` : ''
     }${activeAccountIds.has(account.id) ? ' (active)' : ''}${
       account.needsSignIn ? ' (sign in again in Orca Settings > AI Provider Accounts)' : ''
-    }`
+    }${chatMark(account.id)}`
   })
   return `Managed ${label} accounts (${block.accounts.length}):\n${system}\n${lines.join('\n')}`
 }

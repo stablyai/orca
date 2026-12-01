@@ -6,6 +6,11 @@ import { agentWorkspaceTrustDecisionForWorkspace } from '../../../agent-launch/t
 import { OrcaRuntimeWithStructuredSessionCliWriterHost } from './structured-session-cli-writer-host'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  requestedAgentSessionAccount,
+  type AgentSessionAccountOverride
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-override'
+import { createCodexRuntimeHomeLaunchPreparation } from '../../../codex/configuration/homes/codex-runtime-home-launch-preparation'
 
 export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRuntimeWithStructuredSessionCliWriterHost {
   /** Resolve account home through this host's agent registration; null means unregistered and create refuses. */
@@ -13,7 +18,8 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     agent: StructuredAgentId,
     worktree: string,
     purpose: 'launch' | 'read' | 'identity' | 'catalog',
-    hostLaunchDirectory?: string
+    hostLaunchDirectory?: string,
+    chatAccount?: AgentSessionAccountOverride
   ) {
     const registration = structuredAgentRuntimeMetadata(agent)
     if (!registration) {
@@ -35,8 +41,18 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
         },
         {
           getClaudeConfigDirectory: (target) => this.accounts.getClaudeConfigDirectory(target),
-          prepareCodexLaunchHome: this.prepareCodexStructuredLaunchFn,
-          readCodexLaunchHome: this.resolveCodexStructuredLaunchHomeFn,
+          prepareCodexLaunchHome: chatAccount
+            ? ({ launchEnv }) =>
+                this.prepareCodexChatHome(undefined, launchEnv, undefined, chatAccount)
+            : this.prepareCodexStructuredLaunchFn,
+          readCodexLaunchHome: chatAccount
+            ? () =>
+                chatAccount.kind === 'system'
+                  ? null
+                  : this.accounts
+                      .codexChatRuntimeHome()
+                      .resolveCodexAccountHomeForChat(chatAccount.id)
+            : this.resolveCodexStructuredLaunchHomeFn,
           workspaceTrustSettings: () => this.requireStore().getSettings(),
           workspaceTrustRepoDecision: (launchLocation) =>
             launchLocation?.workspaceKind === 'folder'
@@ -52,6 +68,19 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
           hostSettings: () => this.requireStore().getSettings()
         }
       )
+  }
+
+  private readonly prepareCodexChatHome = createCodexRuntimeHomeLaunchPreparation({
+    getRuntimeHome: () => this.accounts.codexChatRuntimeHome(),
+    getSettings: () => this.requireStore().getSettings()
+  })
+
+  readCodexChatAccountRoster() {
+    return this.accounts.getCodexAccountsSnapshot()
+  }
+
+  assertCodexChatAccountSignedIn(accountId: string): void {
+    this.accounts.assertCodexChatAccountSignedIn(accountId)
   }
 
   /** The account home a start of this chat would launch under now, read without side effects; null
@@ -72,7 +101,9 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     const read = this.structuredAgentAccountHomeResolver(
       provider,
       '',
-      beforeFirstTurn ? 'catalog' : purpose
+      beforeFirstTurn ? 'catalog' : purpose,
+      undefined,
+      provider === 'codex' ? requestedAgentSessionAccount(record) : undefined
     )
     const launchEnv = this.structuredAgentLaunchEnv(provider, this.requireStore().getSettings())
     return (await read?.({ launchEnv, location })) ?? null
@@ -87,7 +118,16 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     if (!structuredAgentRuntimeMetadata(provider)?.launchFollowsSelection?.()) {
       return null
     }
-    const prepare = this.structuredAgentAccountHomeResolver(provider, '', 'launch', launchDirectory)
+    const prepare = this.structuredAgentAccountHomeResolver(
+      provider,
+      '',
+      'launch',
+      launchDirectory,
+      provider === 'codex' ? requestedAgentSessionAccount(record) : undefined
+    )
+    if (provider === 'codex' && record.accountOverride?.kind === 'managed') {
+      this.accounts.assertCodexChatAccountSignedIn(record.accountOverride.id)
+    }
     await this.accounts.prepareHostAgentLaunch(provider)
     const launchEnv = this.structuredAgentLaunchEnv(provider, this.requireStore().getSettings())
     return (await prepare?.({ launchEnv, location })) ?? null

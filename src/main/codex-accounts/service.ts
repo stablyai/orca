@@ -15,7 +15,11 @@ import type { RateLimitService } from '../rate-limits/service/rate-limit-service
 import { admitSelfInitiatedTreeKill } from '../pty/process-retirement/own-chromium-tree-kill-guard'
 import type { CodexAccountSelectionTarget } from '../../shared/agent-accounts/codex/codex-selection-lane'
 import { CodexAccountIdentity } from './credentials/codex-account-identity'
-import type { CodexAuthIdentity as ResolvedCodexIdentity } from './credentials/codex-auth-identity'
+import {
+  codexAuthIdentityContradictsAccount,
+  type CodexAuthIdentity as ResolvedCodexIdentity
+} from './credentials/codex-auth-identity'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { CodexConfigMirror } from './managed-homes/codex-config-mirror'
 import { runCodexLoginSession, type CodexLoginChild } from './login/codex-login-session'
 import { CodexManagedHomePath } from './managed-homes/codex-managed-home-path'
@@ -277,8 +281,28 @@ export class CodexAccountService {
     return this.resetCredits.consumeCurrent()
   }
 
-  private getSnapshot(): Promise<CodexRateLimitAccountsState> {
+  getSnapshot(): Promise<CodexRateLimitAccountsState> {
     return this.selection.snapshot()
+  }
+
+  assertChatAccountSignedIn(accountId: string): void {
+    const account = this.selection.requireAccount(accountId)
+    const home = this.runtimeHome.resolveCodexAccountHomeForChat(accountId)
+    let identity: ResolvedCodexIdentity
+    try {
+      identity = this.identity.readFromTrustedHome(home)
+    } catch (error) {
+      if (isDefinitiveAbsence(error)) {
+        throw new Error('This Codex account needs to sign in again.')
+      }
+      throw error
+    }
+    if (
+      (!identity.email && !identity.providerAccountId) ||
+      codexAuthIdentityContradictsAccount(identity, account)
+    ) {
+      throw new Error('This Codex account needs to sign in again.')
+    }
   }
 
   private readIdentityFromHome(

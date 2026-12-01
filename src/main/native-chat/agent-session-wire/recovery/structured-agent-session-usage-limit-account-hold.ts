@@ -86,6 +86,7 @@ export class UsageLimitAccountHolds {
     const read = host.usageLimitAutoContinue?.accountUsage
     const binding = {
       witness: record ? host.usageLimitAutoContinue?.accountWitness?.(record.provider) : undefined,
+      accountOverride: record?.accountOverride,
       launchFence: record?.launchedAccount?.fence,
       runtimeFence: record?.lease?.runtimeFence
     }
@@ -99,15 +100,16 @@ export class UsageLimitAccountHolds {
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
       if (record && record.location.wslDistro === null) {
-        // Off WSL a launch home follows only the provider's selection, never the chat.
-        const target = JSON.stringify([binding.witness, record.provider])
+        const target = JSON.stringify([binding.witness, record.provider, record.accountOverride])
         let launch = this.launchHomes.get(target)
         if (!launch) {
           launch = (async () => (await host.launchAccountHome?.(record)) ?? null)()
           this.launchHomes.set(target, launch)
         }
         let home = (await launch) ?? record.accountHome
-        movedTo = hit.home && !sameAccountHome(home, hit.home) ? home : null
+        const hitHome =
+          hit.home ?? (record.accountOverride && !hit.relaunched ? record.accountHome : null)
+        movedTo = hitHome && !sameAccountHome(home, hitHome) ? home : null
         // In the same home, the selected account or sign-in method may differ from the cut's.
         const auto = host.usageLimitAutoContinue
         const hitAccount =
@@ -127,17 +129,18 @@ export class UsageLimitAccountHolds {
         movedTo = savedMove ? home : movedTo
         // The agent that hit the limit keeps its account while its work is open: no send replaces it.
         if (movedTo && (await this.cutAgentHasOpenWork(id, limited.fence))) {
-          home = hit.home ?? home
+          home = hitHome ?? home
           movedTo = null
           savedMove = null
         }
         relaunchedOn = hit.relaunched ? home : null
         const path = agentSessionAccountHomePath(home)
         if (read && home && path) {
-          const key = JSON.stringify([binding.witness, record.provider, path])
+          const scopedAccount = record.accountOverride ?? undefined
+          const key = JSON.stringify([binding.witness, record.provider, path, scopedAccount])
           let reading = this.readings.get(key)
           if (!reading) {
-            const pending = read(record.provider, home)
+            const pending = read(record.provider, home, scopedAccount)
             this.readings.set(key, pending)
             reading = pending
           }

@@ -1,24 +1,31 @@
 import type { CodexHomeLaunchContext } from '../../../ipc/pty/host-env/types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { codexHookService } from '../../hooks/installation/hook-service'
 import { getDefaultWslDistro } from '../../../wsl/discovery/distro-catalog'
-import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import {
+  isAgentStatusHooksEnabledForAgent,
+  type AgentStatusHooksSettings
+} from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { reconcileCodexHooksForLaunch } from '../../hooks/reconciliation/codex-hook-reconcile'
 import { grantCodexSandboxReadOnManagedHome } from './codex-windows-sandbox-read-grant'
 import type { CodexLaunchConfigPreparation } from '../../hooks/installation/codex-hook-launch-preparation'
 import type { CodexSettingsPromotionHomes } from '../settings/config-settings-promotion'
 import { syncSystemConfigIntoManagedCodexHome } from '../settings/codex-config-mirror'
+import type { AgentSessionAccountOverride } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-override'
 
 export function createCodexRuntimeHomeLaunchPreparation(deps: {
-  getRuntimeHome: () => Pick<CodexRuntimeHomeService, 'prepareForCodexLaunchAsync'> | null
-  getSettings: () => GlobalSettings | undefined
+  getRuntimeHome: () => Pick<
+    CodexRuntimeHomeService,
+    'prepareForCodexLaunchAsync' | 'prepareCodexAccountHomeForChat'
+  > | null
+  getSettings: () => AgentStatusHooksSettings
 }) {
   return async (
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
-    launchContext?: CodexHomeLaunchContext
+    launchContext?: CodexHomeLaunchContext,
+    chatAccount?: AgentSessionAccountOverride
   ): Promise<string | null> => {
     const runtimeHome = deps.getRuntimeHome()
     if (!runtimeHome) {
@@ -55,12 +62,15 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
     }
     try {
       // Propagate home failures: null selects the system account, which could launch the wrong identity (STA-4422).
-      const runtimeHomePath = await runtimeHome.prepareForCodexLaunchAsync(target, launchEnv, {
+      const options: Parameters<CodexRuntimeHomeService['prepareForCodexLaunchAsync']>[2] = {
         unavailableManagedHomePath: launchContext?.unavailableManagedHomePath,
         deferConfigSync: (homes) => {
           mirrorHomes = homes
         }
-      })
+      }
+      const runtimeHomePath = chatAccount
+        ? runtimeHome.prepareCodexAccountHomeForChat(chatAccount)
+        : await runtimeHome.prepareForCodexLaunchAsync(target, launchEnv, options)
       const launchesCodex = launchContext?.launchesCodex === true
       if (runtimeHomePath === null && target?.runtime !== 'wsl') {
         // Only terminal Codex launches wait for the scheduled hook reconciliation.

@@ -38,6 +38,10 @@ import {
 } from './accounts/agent-session-account-home'
 
 import type { AgentSessionRunPlacement } from './agent-session-run-placement'
+import {
+  isAgentSessionAccountOverride,
+  type AgentSessionAccountOverride
+} from './accounts/agent-session-account-override'
 
 export const AGENT_SESSION_RECORD_SCHEMA_VERSION = 2 as const
 
@@ -116,6 +120,8 @@ export type AgentSessionRecord = {
   providerHandleChain: AgentSessionProviderHandleLink[]
   providerContextBoundary?: AgentSessionProviderContextBoundary
   accountHome: AgentSessionAccountHome
+  /** Null follows the host again, retaining the scoped Codex history boundary. */
+  accountOverride?: AgentSessionAccountOverride | null
   /** Where the latest proven runtime actually launched; absent before any or from older hosts. */
   launchedAccount?: AgentSessionLaunchedAccount
   /** Where the last run started (in this app or under which daemon start); read through
@@ -319,6 +325,7 @@ export function isPersistedAgentSessionObservationRecord(
       isAgentSessionExecutionLocation(record.location) &&
       isStructuredAgentId(record.provider) &&
       isAgentSessionAccountHome(record.accountHome) &&
+      (record.accountOverride == null || isAgentSessionAccountOverride(record.accountOverride)) &&
       isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&
       (record.launchDirectory === undefined ||
         isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&

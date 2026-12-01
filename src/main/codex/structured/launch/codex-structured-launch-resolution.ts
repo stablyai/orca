@@ -26,7 +26,11 @@ import {
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { moveCodexThreadIntoAccountHome } from '../../history/resume/codex-thread-account-move'
+import {
+  assertCodexThreadAlreadyInHome,
+  moveCodexThreadIntoAccountHome
+} from '../../history/resume/codex-thread-account-move'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { resolveCodexCommand } from '../../../codex-cli/command'
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
@@ -165,11 +169,19 @@ export function codexStructuredLaunchPart(
       selectedHome &&
       !agentSessionAccountHomesEqual(selectedHome, record.accountHome)
     ) {
-      await moveCodexThreadIntoAccountHome({
-        threadId: resumeThreadId,
-        fromHome: recordHome.path,
-        toHome: accountHome.path
-      })
+      if (
+        record.accountOverride !== undefined &&
+        normalizeRuntimePathForComparison(accountHome.path) ===
+          normalizeRuntimePathForComparison(getSystemCodexHomePath())
+      ) {
+        await assertCodexThreadAlreadyInHome(resumeThreadId, accountHome.path)
+      } else {
+        await moveCodexThreadIntoAccountHome({
+          threadId: resumeThreadId,
+          fromHome: recordHome.path,
+          toHome: accountHome.path
+        })
+      }
     }
     const linkedSkills = await basis.linkedSkills()
     const developerInstructions = await basis.instructions(

@@ -1,4 +1,5 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionAccountOverride } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-override'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
 import { withAcquiredAgentSessionAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import {
@@ -57,6 +58,7 @@ export type AgentSessionRecordCommand =
       now: number
     }
   | { kind: 'launch-directory'; launchDirectory: string; now: number }
+  | { kind: 'account-override'; account: AgentSessionAccountOverride | null; now: number }
   | { kind: 'options'; args: AgentSessionOptionsReplacement }
   | { kind: 'pick-option'; args: AgentSessionOptionPick }
   | { kind: 'ran-options'; args: AgentSessionRanOptions }
@@ -132,6 +134,17 @@ export function applyAgentSessionRecordCommand(
     case 'launch-directory':
       next = pinAgentSessionRecordLaunchDirectory(record, command.launchDirectory, command.now)
       break
+    case 'account-override': {
+      const previous = record.accountOverride
+      const account = command.account
+      const unchanged =
+        previous === account ||
+        (previous === undefined && account === null) ||
+        (previous?.kind === 'system' && account?.kind === 'system') ||
+        (previous?.kind === 'managed' && account?.kind === 'managed' && previous.id === account.id)
+      next = unchanged ? record : { ...record, accountOverride: account, updatedAt: command.now }
+      break
+    }
     case 'options':
       next = replaceAgentSessionRecordOptions(record, command.args)
       break

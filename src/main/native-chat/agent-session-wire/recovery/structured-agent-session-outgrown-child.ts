@@ -75,14 +75,18 @@ function picksNewLaunchModel(
 async function launchedUnderOtherAccount(
   child: OutgrownChildReading['child'],
   current: (() => Promise<AgentSessionAccountHome | null>) | undefined,
-  currentKey: (() => string | null) | undefined
+  currentKey: (() => string | null) | undefined,
+  requireLaunchAccount = false
 ): Promise<boolean> {
   if (!child || child.phase === 'starting' || child.close) {
     return false
   }
   if (child.accountHome && current) {
     const home = await current().catch(() => null)
-    if (home !== null && !agentSessionAccountHomesEqual(home, child.accountHome)) {
+    if (
+      (home === null && requireLaunchAccount) ||
+      (home !== null && !agentSessionAccountHomesEqual(home, child.accountHome))
+    ) {
       return true
     }
   }
@@ -112,6 +116,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     }
     launchPermission?: () => Promise<AgentChatPermissionChoice | null>
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
+    requireLaunchAccount?: boolean
     launchAccountKey?: () => string | null
     launchToolsChanged?: () => Promise<boolean>
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
@@ -188,7 +193,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
             : (await launchedUnderOtherAccount(
                   session.child,
                   deps.launchAccountHome,
-                  deps.launchAccountKey
+                  deps.launchAccountKey,
+                  deps.requireLaunchAccount
                 ))
               ? 'account'
               : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))

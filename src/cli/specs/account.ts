@@ -30,10 +30,12 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['account', 'list'],
     summary: 'List managed agent accounts on this Orca host',
-    usage: 'orca account list [--agent claude|codex|opencode|devin|antigravity] [--json]',
-    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent'],
+    usage:
+      'orca account list [--agent claude|codex|opencode|devin|antigravity] [--chat <id>] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'chat'],
     notes: [
       "Lists the accounts on this machine with the ids `orca account select` and `orca account rm` accept. `system` is the provider's own sign-in outside Orca.",
+      'Use --chat with a copied Codex chat tab ID or a bot chat ID to mark the account that chat uses.',
       '`--environment` / `--pairing-code` are rejected rather than ignored; run it on the host whose accounts you want to see.'
     ],
     examples: ['orca account list', 'orca account list --agent claude']
@@ -42,10 +44,11 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     path: ['account', 'select'],
     summary: 'Select the account new agent launches use on this Orca host',
     usage:
-      'orca account select --agent claude|codex|opencode|devin|antigravity --account <id|email|label|system> [--json]',
-    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],
+      'orca account select --agent claude|codex|opencode|devin|antigravity --account <id|email|label|system|default> [--chat <id>] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account', 'chat'],
     notes: [
       "--account takes an id, email or label from `orca account list`, or `system` for the provider's own sign-in. An email shared by several accounts is refused; pass the id.",
+      'Use --agent codex --chat <id> to move one chat on its next turn. With --chat, --account default clears the chat choice.',
       'The selection applies to agents launched on this host after it, like the status-bar account switcher. Antigravity has no `system` default.'
     ],
     examples: [

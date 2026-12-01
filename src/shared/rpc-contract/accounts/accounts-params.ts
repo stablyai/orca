@@ -1,6 +1,14 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
+export const ListChatAccountsParams = lazyZodSchema(() =>
+  z.object({ sessionId: z.string().trim().min(1).max(500) })
+)
+
+export const SelectChatAccountParams = lazyZodSchema(() =>
+  ListChatAccountsParams.extend({ account: z.string().trim().min(1).max(200) })
+)
+
 export const ManagedDataAccountProviderParams = lazyZodSchema(() =>
   z.object({
     provider: z.enum(['opencode', 'devin'])

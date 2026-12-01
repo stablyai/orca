@@ -7,7 +7,10 @@ import {
   resolveOrcaManagedCodexHomePath,
   syncSystemCodexResourcesIntoManagedHome
 } from '../../../codex/configuration/homes/codex-home-paths'
-import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
+import {
+  syncSystemConfigIntoLegacySharedCodexHome,
+  syncSystemConfigIntoManagedCodexHome
+} from '../../../codex/configuration/settings/codex-config-mirror'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
@@ -22,8 +25,23 @@ import { CodexRuntimeHomeRouting } from './runtime-home-service-home-routing'
 import { blockedWslDistroForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
 import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
 import type { CodexHomeLaunchOptions } from '../runtime-home-service-types'
+import type { AgentSessionAccountOverride } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-override'
 
 export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
+  prepareCodexAccountHomeForChat(account: AgentSessionAccountOverride): string | null {
+    if (account.kind === 'system') {
+      return null
+    }
+    const home = this.resolveCodexAccountHomeForChat(account.id)
+    syncSystemCodexResourcesIntoManagedHome(home)
+    // Like a retained pane, a scoped launch cannot promote settings to the computer's account.
+    syncSystemConfigIntoLegacySharedCodexHome({
+      runtimeHomePath: home,
+      systemHomePath: getSystemCodexHomePath()
+    })
+    return home
+  }
+
   protected initializeLastSyncedState(): void {
     const settings = this.store.getSettings()
     const activeAccount = this.getActiveAccount(

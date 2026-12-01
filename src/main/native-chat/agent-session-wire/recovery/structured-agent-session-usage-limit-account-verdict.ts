@@ -136,9 +136,12 @@ export function accountHoldVerdict({
     resetsAt,
     unknownReset: hold.unknownReset === true,
     awaitingReading:
-      (account ? !fresh(resetsAt) : scope?.bootstrap !== undefined) &&
-      now >= waitFrom &&
-      now < waitFrom + READING_WAIT_MS,
+      (scope?.requireFreshReading === true &&
+        (!fresh(resetsAt) ||
+          (reading !== null && reading !== undefined && !rateLimitShowsRoom(reading)))) ||
+      ((account ? !fresh(resetsAt) : scope?.bootstrap !== undefined) &&
+        now >= waitFrom &&
+        now < waitFrom + READING_WAIT_MS),
     awaitingRoom: awaitingRoom && room === undefined,
     releasedByRoom
   }

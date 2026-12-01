@@ -33,6 +33,9 @@ type Prepared =
       clientMessageId: string
       readiness: StructuredAgentSessionStartReadiness | null
       before: Promise<void>
+      accountOverride: NonNullable<
+        ReturnType<StructuredAgentSessionDeliveryLoopDeps['record']>
+      >['accountOverride']
     }
 
 type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>
@@ -126,12 +129,7 @@ export class StructuredAgentSessionDeliveryLoop {
         }
         await prepared.before
         const handed = await owned(() =>
-          this.handOver(
-            sessionId,
-            prepared.awaited,
-            prepared.clientMessageId,
-            prepared.readiness !== null
-          )
+          this.handOver(sessionId, prepared.awaited, prepared.clientMessageId, prepared)
         )
         if (handed === 'stop') {
           return
@@ -209,7 +207,8 @@ export class StructuredAgentSessionDeliveryLoop {
       awaited: { generation: child.generation, fence: child.fence },
       clientMessageId: oldest.clientMessageId,
       readiness: child.phase === 'starting' ? this.deps.readiness(sessionId, child) : null,
-      before: this.deps.deliveryOrder.beforeSend(sessionId, oldest.clientMessageId)
+      before: this.deps.deliveryOrder.beforeSend(sessionId, oldest.clientMessageId),
+      accountOverride: this.deps.record(sessionId)?.accountOverride
     }
   }
 
@@ -217,7 +216,7 @@ export class StructuredAgentSessionDeliveryLoop {
     sessionId: string,
     awaited: StructuredAgentSessionProviderChildIdentity,
     clientMessageId: string,
-    waited: boolean
+    prepared: Pick<Extract<Prepared, { ok: true }>, 'readiness' | 'accountOverride'>
   ): Promise<'continue' | 'stop' | StructuredAgentSessionPendingHandover> {
     const session = this.deps.sessions.get(sessionId)
     if (!session || this.disposed) {
@@ -265,7 +264,10 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!next) {
       return this.stop(sessionId)
     }
-    if (waited) {
+    if (
+      prepared.readiness ||
+      prepared.accountOverride !== this.deps.record(sessionId)?.accountOverride
+    ) {
       // Verify awaited-child identity before rechecking launch permissions.
       await this.deps.retireOutgrownChild(sessionId, undefined, next)
       if (session.child !== awaitedChild) {

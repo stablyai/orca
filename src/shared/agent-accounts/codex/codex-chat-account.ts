@@ -1,0 +1,17 @@
+import type { CodexRateLimitAccountsState } from '../managed-account-types'
+
+export type CodexChatAccounts = {
+  sessionId: string
+  accounts: CodexRateLimitAccountsState
+  /** Null is the System default row. */
+  chatAccountId: string | null
+  followsHost: boolean
+}
+
+export type CodexChatAccountSelection = {
+  sessionId: string
+  accountLabel: string
+  followsHost: boolean
+  resetsAt?: number
+  runningAccountLabel?: string
+}

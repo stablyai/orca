@@ -22,6 +22,12 @@ import {
   formatDataAccounts
 } from './account-list-format'
 import { assertDataAccountsSupported, listDataAccounts } from './data-account-commands'
+import { chatSessionForTabId } from '../tab-reference/copied-tab-reference'
+import { parseOrcaSessionAddress } from '../../shared/agent-session/identity/orca-session-address'
+import type {
+  CodexChatAccounts,
+  CodexChatAccountSelection
+} from '../../shared/agent-accounts/codex/codex-chat-account'
 
 const ACCOUNT_AGENTS = ['claude', 'codex', 'opencode', 'devin', 'antigravity'] as const
 type AccountAgent = (typeof ACCOUNT_AGENTS)[number]
@@ -235,6 +241,67 @@ function readAccountFlag(ctx: HandlerContext): string {
   return account.trim()
 }
 
+function readChatFlag(ctx: HandlerContext): string {
+  const chat = ctx.flags.get('chat')
+  if (typeof chat !== 'string' || !chat.trim()) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Pass a copied chat tab ID or a bot chat ID with --chat.'
+    )
+  }
+  const id = chatSessionForTabId(chat) ?? chat.trim()
+  return parseOrcaSessionAddress(id) ?? id
+}
+
+function assertCodexChatAgent(agent: unknown): void {
+  if (agent !== undefined && agent !== 'codex') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Chat account selection is available with --agent codex.'
+    )
+  }
+}
+
+export async function listChatAccounts(ctx: HandlerContext): Promise<void> {
+  assertCodexChatAgent(ctx.flags.get('agent'))
+  const response = await ctx.client.call<CodexChatAccounts>('accounts.listForChat', {
+    sessionId: readChatFlag(ctx)
+  })
+  printResult(response, ctx.json, ({ accounts, chatAccountId }) =>
+    formatAccountsBlock('Codex', accounts, { accountId: chatAccountId })
+  )
+}
+
+async function selectChatAccount(ctx: HandlerContext, query: string): Promise<void> {
+  const sessionId = readChatFlag(ctx)
+  let account = query
+  if (query !== 'default' && query !== 'system') {
+    const { result } = await ctx.client.call<CodexChatAccounts>('accounts.listForChat', {
+      sessionId
+    })
+    account = resolveSavedAccountId(
+      'Codex',
+      getManagedAccountLookupNames(result.accounts.accounts),
+      query
+    )
+  }
+  const response = await ctx.client.call<CodexChatAccountSelection>('accounts.selectForChat', {
+    sessionId,
+    account
+  })
+  printResult(
+    response,
+    ctx.json,
+    ({ sessionId: id, accountLabel, followsHost, runningAccountLabel }) =>
+      [
+        `Chat ${id} uses ${followsHost ? 'the default: ' : ''}${accountLabel}.`,
+        ...(runningAccountLabel && runningAccountLabel !== accountLabel
+          ? [`A running turn finishes on ${runningAccountLabel} first.`]
+          : [])
+      ].join('\n')
+  )
+}
+
 /**
  * Resolves `--account` to a saved account id: an exact id first, then a
  * case-insensitive email, label or subject. `system` is the provider's own sign-in
@@ -290,6 +357,11 @@ function resolveSavedAccountId(
 export async function selectAgentAccount(ctx: HandlerContext): Promise<void> {
   const agent = readAgentFlag(ctx)
   const query = readAccountFlag(ctx)
+  if (ctx.flags.has('chat')) {
+    assertCodexChatAgent(agent)
+    await selectChatAccount(ctx, query)
+    return
+  }
   // Why: accounts.selectClaude carries no target, so `system` from the WSL bridge
   // would reset the Windows host's selection instead of the distro's.
   if (agent === 'claude' && query === 'system' && getWslAccountTarget(ctx.cwd)) {

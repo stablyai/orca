@@ -8,6 +8,8 @@ export type UsageLimitAccountUsage = {
 
 export type UsageLimitAccountScope = {
   scope: string
+  /** A scoped destination cannot borrow the old account's reset when its own quota is unknown. */
+  requireFreshReading?: true
   account?: UsageLimitAccountUsage
   bootstrap?: (notWithinMs?: number) => boolean
 }

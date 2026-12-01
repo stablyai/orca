@@ -49,6 +49,7 @@ import {
 import { resolveOpenCodeLoginCommand } from './opencode-account-login-command'
 import {
   listAgentAccounts,
+  listChatAccounts,
   readAntigravityAccountsForList,
   removeAgentAccount,
   selectAgentAccount
@@ -273,6 +274,10 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
   },
   'account list': async (ctx) => {
     rejectAccountRemoteSelectionFlags(ctx, 'orca account list')
+    if (ctx.flags.has('chat')) {
+      await listChatAccounts(ctx)
+      return
+    }
     const provider = ctx.flags.get('agent')
     if (provider !== undefined) {
       await listAgentAccounts(ctx, provider)

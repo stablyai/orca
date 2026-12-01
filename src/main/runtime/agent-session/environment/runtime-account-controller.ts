@@ -132,6 +132,18 @@ export class RuntimeAccountController {
     return this.requireServices().claudeAccounts.listAccounts()
   }
 
+  codexChatRuntimeHome() {
+    return this.requireServices().codexAccounts.runtimeHomeService
+  }
+
+  getCodexAccountsSnapshot(): Promise<CodexRateLimitAccountsState> {
+    return this.requireServices().codexAccounts.getSnapshot()
+  }
+
+  assertCodexChatAccountSignedIn(accountId: string): void {
+    this.requireServices().codexAccounts.assertChatAccountSignedIn(accountId)
+  }
+
   async getSnapshot(): Promise<AccountsSnapshot> {
     return readRuntimeAccountsSnapshot(this.requireServices(), () => this.dataAccountsSnapshot())
   }
