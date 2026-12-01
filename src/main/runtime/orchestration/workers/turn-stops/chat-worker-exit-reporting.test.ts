@@ -462,10 +462,7 @@ it('records a passive note when the first turn hits its limit before the Dispatc
   await worker.readReports()
   expect(worker.database.getDispatchContextById(worker.dispatch.id)).toMatchObject({
     status: 'pending',
-    progress_note:
-      'Usage limit reached. Orca is scheduled to continue this worker at ' +
-      new Date(NOW + 60_000).toISOString() +
-      '.'
+    progress_note: `Usage limit reached. Orca is scheduled to continue this worker at ${new Date(NOW + 60_000).toISOString()}.`
   })
   expect(worker.wakes).toEqual([])
   expect(worker.unread()).toEqual([])
