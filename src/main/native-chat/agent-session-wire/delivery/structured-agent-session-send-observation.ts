@@ -83,34 +83,22 @@ export async function observeStructuredSend(
   return {
     card,
     journal: snapshot,
-    // Only the live agent's questions count: one left by an agent that has since stopped gets no answer.
+    // Only the live agent's actionable prompts count: read from currentWork without rescanning tool history.
     asking: async (turnItemId) => {
       signal?.throwIfAborted()
       const work = await host.currentWork(sessionId)
       signal?.throwIfAborted()
-      // A turn-shape read leaves out the prompt rows, so the question is read when asked.
-      const items =
-        work === null || !window.turnShape
-          ? snapshot.items
-          : (
-              await reads.operationWindow(
-                {
-                  ...window,
-                  turnShape: false,
-                  operationIds: [clientMessageId]
-                },
-                options
-              )
-            ).snapshot.items
-      const prompt =
-        work === null
-          ? undefined
-          : items.find(
-              (item) =>
-                item.turnScope?.kind === 'turn' &&
-                item.turnScope.turnItemId === turnItemId &&
-                pendingStructuredAgentSessionPrompt(work.scope)(item)
-            )
+      if (work === null) {
+        return null
+      }
+      const prompt = work
+        .actionablePrompts()
+        .find(
+          (item) =>
+            item.turnScope?.kind === 'turn' &&
+            item.turnScope.turnItemId === turnItemId &&
+            pendingStructuredAgentSessionPrompt(work.scope)(item)
+        )
       return !prompt ? null : prompt.body.kind === 'approval' ? 'permission' : 'question'
     }
   }

@@ -1,27 +1,35 @@
 import { isOrchestrationRetryRequestId } from '../../../../../shared/orchestration/orchestration-retry-request-id'
+import { AGENT_CONVERSATION_REFUSAL_CODES as CODES } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import { retryNotReplayable } from '../../../orchestration/db/mutation-receipts/replay-only-request'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
+import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
+import { AgentConversationRefusal } from '../../../agent-conversations/agent-conversation-refusal'
 
-/** Validates method-specific request IDs and opens the orchestration DB without creating one on a replay miss. */
-export function openMutationReceiptAccess(
+/** Validates method-specific request IDs and opens the orchestration DB without creating one on a miss or cold refusal. */
+export async function openMutationReceiptAccess(
   runtime: OrcaRuntimeService,
   method: string,
+  params: unknown,
   requestId: string,
   requireExisting: boolean,
   callerFingerprintOverride?: string
-): { db: OrchestrationDb; callerFingerprint: string } {
+): Promise<{ db: OrchestrationDb; callerFingerprint: string }> {
   if (method === 'agent.send' && !isOrchestrationRetryRequestId(requestId)) {
     throw new OrchestrationError(
       'invalid_argument',
       'Invalid orchestrationRequestId for `agent.send`: expected a UUID.'
     )
   }
-  const db = requireExisting ? runtime.getExistingOrchestrationDb() : runtime.getOrchestrationDb()
-  if (!db) {
+  const existingDb = runtime.getExistingOrchestrationDb()
+  if (!existingDb && requireExisting) {
     throw retryNotReplayable(requestId, 'receipt_absent')
   }
+  if (!existingDb && method === 'agent.send') {
+    await refuseUnsupportedFreshAgentSend(runtime, params)
+  }
+  const db = existingDb ?? runtime.getOrchestrationDb()
   const callerFingerprint =
     callerFingerprintOverride ??
     (requireExisting
@@ -31,6 +39,23 @@ export function openMutationReceiptAccess(
     throw retryNotReplayable(requestId, 'receipt_absent')
   }
   return { db, callerFingerprint }
+}
+
+async function refuseUnsupportedFreshAgentSend(
+  runtime: OrcaRuntimeService,
+  params: unknown
+): Promise<void> {
+  const id =
+    typeof params === 'object' && params !== null && 'id' in params && typeof params.id === 'string'
+      ? params.id
+      : ''
+  const resolved = await resolveAgentConversation(runtime, id)
+  if (resolved.kind === 'terminal') {
+    throw new AgentConversationRefusal(
+      CODES.terminalUnsupported,
+      `Agent ${resolved.orcaSessionId} is a terminal agent. This Orca host can't send to terminal agents by ID yet; message it with \`orca orchestration send\` to its terminal handle, which \`orca agent show\` lists. Nothing was sent.`
+    )
+  }
 }
 
 export function beginAtomicWorkerReceipt(

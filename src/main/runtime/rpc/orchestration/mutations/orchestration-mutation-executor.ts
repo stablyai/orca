@@ -83,9 +83,10 @@ export class OrchestrationMutationExecutor {
       }
       return await invoke()
     }
-    const { db, callerFingerprint } = openMutationReceiptAccess(
+    const { db, callerFingerprint } = await openMutationReceiptAccess(
       this.runtime,
       request.method,
+      params,
       requestId,
       requireExisting,
       callerFingerprintOverride

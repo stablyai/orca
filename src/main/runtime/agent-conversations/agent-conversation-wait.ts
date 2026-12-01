@@ -35,7 +35,6 @@ export type AgentSendWaitHost = StructuredSendObservationHost &
   }
 
 const JOURNAL_WAKE = { flushMs: 300, maxWaitMs: 2_000 }
-const FINAL_PROMPT_CHECK_CAP_MS = 1_000
 
 /** `orca agent wait`: whether the turn that took one `agent send` ended, judged from this host's
  *  stored receipt for this caller and the accepting chat's own journal, never a later one. */
@@ -173,13 +172,7 @@ export async function watchAgentSend(
         if (signal?.aborted || lastTimedOut.stage !== 'turn_running') {
           return lastTimedOut
         }
-        const finalSignal = signal
-          ? AbortSignal.any([signal, AbortSignal.timeout(FINAL_PROMPT_CHECK_CAP_MS)])
-          : AbortSignal.timeout(FINAL_PROMPT_CHECK_CAP_MS)
-        const finalVerdict = await readOrUnread(host, chat, true, finalSignal)
-        return finalVerdict.status === 'unproven' && finalSignal.aborted
-          ? lastTimedOut
-          : finalVerdict
+        return await readOrUnread(host, chat, true, signal)
       }
     }
   } finally {

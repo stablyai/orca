@@ -739,6 +739,15 @@ it('completes the orchestration receipt once, rejects non-UUID send IDs, and kee
     ok: false,
     error: { code: 'retry_not_replayable' }
   })
+  // A fresh send to an unsupported terminal handle on a cold profile also opens no DB.
+  vi.spyOn(runtime, 'getExistingOrchestrationDb').mockReturnValueOnce(null)
+  expect(
+    await dispatch(
+      'agent.send',
+      { id: 'term_00000000-0000-0000-0000-000000000001', text: 'nope' },
+      { orchestrationRequestId: REQUEST_C }
+    )
+  ).toMatchObject({ ok: false, error: { code: 'agent_terminal_handle' } })
   expect(getDbSpy).not.toHaveBeenCalled()
 })
 
