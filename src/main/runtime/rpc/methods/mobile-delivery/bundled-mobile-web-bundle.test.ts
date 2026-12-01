@@ -62,4 +62,30 @@ describe('hasValidBundledMobileWebBundle', () => {
     expect(await loadBundledMobileWebBundle()).toBeNull()
     expect(hasValidBundledMobileWebBundle()).toBe(false)
   })
+
+  it('recovers asynchronously after a cached miss expires when the bundle returns', async () => {
+    let now = 1_000_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+
+    const bundleRoot = join(scratch, 'out', 'mobile-web')
+    writeSyntheticMobileWebBundle(bundleRoot, 1)
+    expect(await loadBundledMobileWebBundle()).not.toBeNull()
+    expect(hasValidBundledMobileWebBundle()).toBe(true)
+
+    // Simulate a transient removal during package replacement.
+    rmSync(join(bundleRoot, 'manifest.json'))
+    expect(await loadBundledMobileWebBundle()).toBeNull()
+    expect(hasValidBundledMobileWebBundle()).toBe(false)
+
+    // Restoring the bundle stays suppressed within the miss window, then recovers asynchronously once expired.
+    writeSyntheticMobileWebBundle(bundleRoot, 1)
+    now += 1_000
+    expect(hasValidBundledMobileWebBundle()).toBe(false)
+
+    now += 60_000
+    expect(hasValidBundledMobileWebBundle()).toBe(false)
+    await vi.waitFor(() => {
+      expect(hasValidBundledMobileWebBundle()).toBe(true)
+    })
+  })
 })

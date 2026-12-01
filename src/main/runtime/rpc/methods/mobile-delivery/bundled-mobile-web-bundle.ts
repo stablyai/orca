@@ -11,6 +11,7 @@ import {
 } from '../../../../../shared/mobile-web-bundle/manifest-contract'
 
 const MANIFEST_FILENAME = 'manifest.json'
+const ABSENT_RECHECK_INTERVAL_MS = 10_000
 
 export type BundledMobileWebBundle = {
   root: string
@@ -23,8 +24,13 @@ let probedRoot: { appPath: string; root: string } | undefined
 // Once a manifest validates for this appPath, getStatus() advertises it with zero fs calls until an async load observes it gone/invalid.
 let validatedRoot: { appPath: string; root: string } | undefined
 
-// When an async load observes no bundle for this appPath, getStatus() returns false with zero fs calls.
-let absentAppPath: string | undefined
+// When an async load observes no bundle for this appPath, getStatus() returns false with zero sync fs calls
+// and triggers a throttled async reload after ABSENT_RECHECK_INTERVAL_MS so a restored bundle recovers.
+let absentState: { appPath: string; checkedAt: number } | undefined
+let pendingAbsentRefresh:
+  | { appPath: string; promise: Promise<BundledMobileWebBundle | null> }
+  | undefined
+let loadGeneration = 0
 
 // Linux package managers replace the install under a running app, so the cache holds only while manifest.json's bytes do.
 let cached: { root: string; raw: Buffer; bundle: BundledMobileWebBundle | null } | undefined
@@ -48,6 +54,7 @@ export async function loadBundledMobileWebBundle(): Promise<BundledMobileWebBund
     return null
   }
   const appPath = getAppEnvironment().getAppPath()
+  const generation = ++loadGeneration
   for (const root of candidateBundleRoots(appPath)) {
     const manifestPath = join(root, MANIFEST_FILENAME)
     let raw: Buffer
@@ -59,23 +66,40 @@ export async function loadBundledMobileWebBundle(): Promise<BundledMobileWebBund
       }
       continue
     }
-    probedRoot = { appPath, root }
     const bundle = parseAndCacheBundledMobileWebBundle(root, manifestPath, raw)
-    if (bundle) {
-      validatedRoot = { appPath, root }
-      absentAppPath = undefined
-    } else if (validatedRoot?.appPath === appPath) {
-      validatedRoot = undefined
-      absentAppPath = appPath
-    } else {
-      absentAppPath = appPath
+    if (
+      generation === loadGeneration &&
+      hasAppEnvironment() &&
+      getAppEnvironment().getAppPath() === appPath
+    ) {
+      probedRoot = { appPath, root }
+      if (bundle) {
+        validatedRoot = { appPath, root }
+        if (absentState?.appPath === appPath) {
+          absentState = undefined
+        }
+      } else {
+        if (validatedRoot?.appPath === appPath) {
+          validatedRoot = undefined
+        }
+        absentState = { appPath, checkedAt: Date.now() }
+      }
     }
     return bundle
   }
-  if (validatedRoot?.appPath === appPath) {
-    validatedRoot = undefined
+  if (
+    generation === loadGeneration &&
+    hasAppEnvironment() &&
+    getAppEnvironment().getAppPath() === appPath
+  ) {
+    if (probedRoot?.appPath === appPath) {
+      probedRoot = undefined
+    }
+    if (validatedRoot?.appPath === appPath) {
+      validatedRoot = undefined
+    }
+    absentState = { appPath, checkedAt: Date.now() }
   }
-  absentAppPath = appPath
   return null
 }
 
@@ -88,7 +112,22 @@ export function hasValidBundledMobileWebBundle(): boolean {
   if (validatedRoot?.appPath === appPath) {
     return true
   }
-  if (absentAppPath === appPath) {
+  if (absentState?.appPath === appPath) {
+    const now = Date.now()
+    if (
+      (now < absentState.checkedAt || now - absentState.checkedAt >= ABSENT_RECHECK_INTERVAL_MS) &&
+      pendingAbsentRefresh?.appPath !== appPath
+    ) {
+      absentState = { appPath, checkedAt: now }
+      const promise = loadBundledMobileWebBundle()
+        .catch(() => null)
+        .finally(() => {
+          if (pendingAbsentRefresh?.promise === promise) {
+            pendingAbsentRefresh = undefined
+          }
+        })
+      pendingAbsentRefresh = { appPath, promise }
+    }
     return false
   }
   for (const root of candidateBundleRoots(appPath)) {
@@ -101,6 +140,7 @@ export function hasValidBundledMobileWebBundle(): boolean {
     }
     probedRoot = { appPath, root }
     if (parseAndCacheBundledMobileWebBundle(root, manifestPath, raw) !== null) {
+      loadGeneration += 1
       validatedRoot = { appPath, root }
       return true
     }

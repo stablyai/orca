@@ -1,6 +1,5 @@
-import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDirectory } from '../claude-profile-homes'
+import { isDirectory, isDirectoryAsync } from '../claude-profile-homes'
 // Keep the router setup graph out of scan workers.
 import type { ClaudeProfileRouter } from './claude-profile-router'
 import type { ClaudeWslProfileRouter } from '../wsl/claude-profile-wsl-router'
@@ -67,13 +66,7 @@ export async function claudeProfileHistoryDirsAsync(
     ...accountHomes
   ].filter((home): home is string => Boolean(home))
   const candidates = homes.map((home) => join(home, surface))
-  const checks = await Promise.all(
-    candidates.map((dir) =>
-      stat(dir)
-        .then((stats) => stats.isDirectory())
-        .catch(() => false)
-    )
-  )
+  const checks = await Promise.all(candidates.map((dir) => isDirectoryAsync(dir)))
   const dirs = candidates.filter((_, index) => checks[index])
   return dirs.filter((dir, index) => dirs.indexOf(dir) === index)
 }
