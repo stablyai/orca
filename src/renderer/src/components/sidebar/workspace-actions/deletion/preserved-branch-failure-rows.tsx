@@ -1,5 +1,5 @@
 import { Fragment, useId, useState } from 'react'
-import { ChevronDown, Trash2 } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
@@ -7,6 +7,7 @@ import type { PreservedBranchForceDeleteFailure } from '../../../../../../shared
 import { toSafeDisplayLine } from '../../../../../../shared/text/display-text-safety'
 import {
   preservedBranchFailureCopy,
+  preservedBranchFailureTitle,
   type PreservedBranchFailureCopy
 } from '@/store/slices/worktrees/teardown/preserved-branch-force-delete-failure'
 
@@ -101,11 +102,7 @@ function PreservedBranchFailureReason({
 }: {
   copy: PreservedBranchFailureCopy
 }): React.JSX.Element {
-  return (
-    <bdi className="break-words" title={copy.detail}>
-      {copy.reason}
-    </bdi>
-  )
+  return <bdi className="break-words">{copy.reason}</bdi>
 }
 
 function FailureDetailsToggle({
@@ -124,7 +121,7 @@ function FailureDetailsToggle({
       variant="ghost-muted-disclosure"
       size="xs"
       aria-expanded={open}
-      aria-controls={controls}
+      aria-controls={open ? controls : undefined}
       onClick={onToggle}
     >
       {t('workspaceDeletion.branchRefusal.details', 'Details')}
@@ -145,9 +142,10 @@ function FailureDetailsBlock({
   return (
     <div
       id={id}
+      role="region"
       tabIndex={0}
       aria-label={t('workspaceDeletion.branchRefusal.details', 'Details')}
-      className="scrollbar-sleek max-h-32 overflow-auto font-mono text-xs whitespace-pre-wrap break-words text-muted-foreground"
+      className="scrollbar-sleek max-h-32 w-full min-w-0 space-y-1.5 overflow-auto rounded-md border bg-muted/40 px-2.5 py-2 font-mono text-xs break-words whitespace-pre-wrap text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
     >
       {children}
     </div>
@@ -169,18 +167,32 @@ function PreservedBranchFailureDescription({
   return (
     <div className="flex w-full min-w-0 flex-col items-start gap-1">
       <PreservedBranchFailureReason copy={copy} />
-      {detailsOpen ? (
-        <FailureDetailsBlock id={detailsId}>
-          <bdi>{copy.detail}</bdi>
-        </FailureDetailsBlock>
-      ) : null}
       <FailureDetailsToggle
         open={detailsOpen}
         controls={detailsId}
         onToggle={() => setDetailsOpen(!detailsOpen)}
       />
+      {detailsOpen ? (
+        <FailureDetailsBlock id={detailsId}>
+          <bdi>{copy.detail}</bdi>
+        </FailureDetailsBlock>
+      ) : null}
     </div>
   )
+}
+
+function PreservedBranchSingleFailureTitle({
+  branchName
+}: {
+  branchName: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  return <>{preservedBranchFailureTitle(branchName, t)}</>
+}
+
+/** The single-branch toast title; a component so it follows live language switches. */
+export function preservedBranchFailureTitleNode(branchName: string): React.JSX.Element {
+  return <PreservedBranchSingleFailureTitle branchName={branchName} />
 }
 
 /** The single-branch toast description; a component so it follows live language switches. */
@@ -218,7 +230,6 @@ export function PreservedBranchFailureList({
   const hiddenCount = rows.length - MAX_FAILURE_ROWS
   const retry = (
     <Button type="button" variant="destructive" size="sm" onClick={onRetry}>
-      <Trash2 className="size-3.5" />
       {t('workspaceDeletion.branchRefusal.retry', 'Retry')}
     </Button>
   )
@@ -244,19 +255,6 @@ export function PreservedBranchFailureList({
           </li>
         ) : null}
       </ul>
-      {detailsOpen && unexpected.length > 0 ? (
-        <FailureDetailsBlock id={detailsId}>
-          {unexpected.map(({ key, branchName, copy }) => (
-            <div key={key}>
-              <BatchRowLine
-                parts={parts}
-                branch={<FailedBranchName name={branchName} />}
-                reason={<bdi>{copy.detail}</bdi>}
-              />
-            </div>
-          ))}
-        </FailureDetailsBlock>
-      ) : null}
       {unexpected.length > 0 ? (
         <div className="flex items-center justify-between gap-2">
           <FailureDetailsToggle
@@ -269,6 +267,20 @@ export function PreservedBranchFailureList({
       ) : (
         <div className="flex justify-end">{retry}</div>
       )}
+      {/* Below the actions so it opens under Details in both reading and Tab order. */}
+      {detailsOpen && unexpected.length > 0 ? (
+        <FailureDetailsBlock id={detailsId}>
+          {unexpected.map(({ key, branchName, copy }) => (
+            <div key={key}>
+              <BatchRowLine
+                parts={parts}
+                branch={<bdi>{toSafeDisplayLine(branchName)}</bdi>}
+                reason={<bdi>{copy.detail}</bdi>}
+              />
+            </div>
+          ))}
+        </FailureDetailsBlock>
+      ) : null}
     </div>
   )
 }

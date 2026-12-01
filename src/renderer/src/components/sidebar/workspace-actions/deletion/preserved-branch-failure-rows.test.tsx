@@ -60,13 +60,17 @@ function details(): HTMLElement {
   return screen.getByRole('button', { name: 'Details' })
 }
 
+function detailsPanel(): HTMLElement | null {
+  return screen.queryByRole('region', { name: 'Details' })
+}
+
 describe('PreservedBranchFailureList', () => {
   it('renders slot-like and HTML-like host text as escaped text', () => {
     const branch = 'a<reason/>b"<img src=x onerror=1>'
     const container = renderList([entry(branch, '<0>x</0> & <b>')])
     fireEvent.click(details())
     expect(container.querySelector('img, b')).toBeNull()
-    const block = container.querySelector('[tabindex="0"]')
+    const block = detailsPanel()
     expect(block?.innerHTML).toContain('&lt;0&gt;x&lt;/0&gt; &amp; &lt;b&gt;</bdi>')
     expect(block?.textContent).toBe(`${branch}: <0>x</0> & <b>`)
     expect(rows(container)).toEqual([`${branch}: Unexpected error.`])
@@ -87,29 +91,32 @@ describe('PreservedBranchFailureList', () => {
       'b2: Unexpected error.',
       '+3 more'
     ])
-    expect(container.querySelectorAll('li')[3].className).toContain('text-muted-foreground')
     const toggle = details()
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(toggle.firstChild?.textContent).toBe('Details')
-    expect(toggle.lastElementChild?.tagName.toLowerCase()).toBe('svg')
-    expect(container.querySelector('[tabindex="0"]')).toBeNull()
-    expect(toggle.parentElement?.className).toContain('justify-between')
-    expect(toggle.parentElement?.lastElementChild?.textContent).toBe('Retry')
+    expect(toggle.getAttribute('aria-controls')).toBeNull()
+    expect(detailsPanel()).toBeNull()
 
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    const block = container.querySelector('[tabindex="0"]')
-    expect(block?.getAttribute('aria-label')).toBe('Details')
+    const block = detailsPanel()
     expect(block?.id).toBe(toggle.getAttribute('aria-controls'))
     expect(block?.textContent).toBe('b2: fatal: one\n  hint: twob5: fatal: hidden')
+
+    fireEvent.click(toggle)
+    expect(detailsPanel()).toBeNull()
   })
 
-  it('right-aligns Retry alone when every failure is classified', () => {
-    renderList([entry('b0', 'runtime_unavailable', 'runtime_unavailable')])
-    expect(screen.queryByRole('button', { name: 'Details' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Retry' }).parentElement?.className).toBe(
-      'flex justify-end'
+  it('offers Retry without Details when every failure is classified', () => {
+    let retries = 0
+    render(
+      <PreservedBranchFailureList
+        failures={[entry('b0', 'runtime_unavailable', 'runtime_unavailable')]}
+        onRetry={() => retries++}
+      />
     )
+    expect(screen.queryByRole('button', { name: 'Details' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(retries).toBe(1)
   })
 
   it('follows a translation that reorders the slots', () => {
@@ -148,7 +155,7 @@ describe('preservedBranchFailureDescription', () => {
     )
     expect(container.textContent).toBe('Unexpected error.Details')
     fireEvent.click(details())
-    expect(container.querySelector('[tabindex="0"]')?.textContent).toBe('fatal: <x> &\n\tindented')
+    expect(detailsPanel()?.textContent).toBe('fatal: <x> &\n\tindented')
   })
 
   it('shows a classified refusal without Details', () => {

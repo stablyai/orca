@@ -110,6 +110,15 @@ describe('toPreservedBranchForceDeleteFailure', () => {
     })
   })
 
+  it('keeps wrapper-like RPC text as sent even on the IPC path (web window.api is RPC)', () => {
+    const message = `${IPC}repo_not_found`
+    expect(
+      toPreservedBranchForceDeleteFailure(rpc('runtime_error', message), BRANCH, {
+        fromElectronIpc: true
+      })
+    ).toEqual({ ok: false, error: message, detail: message, refusalCode: null })
+  })
+
   it('reads non-Error throws as text', () => {
     expect(toPreservedBranchForceDeleteFailure('a\nb', BRANCH)).toEqual({
       ok: false,

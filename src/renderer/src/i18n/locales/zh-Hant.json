@@ -2593,7 +2593,6 @@
           "localBaseRefRefreshTurnedOff": "Orca 將不再更新本機 {{value0}}",
           "localBaseRefRefreshTurnedOffDescription": "可在「設定」›「{{value0}}」重新開啟。",
           "localBaseRefRefreshTurnOffFailed": "無法關閉 {{value0}}",
-          "0216895fb5": "刪除分支失敗",
           "c6cf133786": "該工作區不再可用。",
           "5366d13eec": "工作區已刪除，分支已保留",
           "2e17f825d4": "工作樹已刪除，分支已保留",
@@ -8572,13 +8571,10 @@
                 "e61d78054f": "刪除本機分支：{{value0}}",
                 "1e1a5f6763": "已刪除本機分支：{{value0}}",
                 "43d9395605": "{{value0}} 已刪除，{{value1}} 未刪除",
-                "d42f1f14e0_one": "重試刪除 {{count}} 個分支",
-                "d42f1f14e0_other": "重試刪除 {{count}} 個分支",
                 "0e0379f24a": "已保留 {{count}} 個分支",
                 "6310412304": "審查 {{count}} 個分支",
                 "a3cdd9d9e6": "Git 已保留 {{count}} 個本機分支，因為其中可能含有未合併的提交。保留分支不會一併保留工作區資料夾；提交仍會留在存放庫中。Orca 可能會繼續在背景釋放工作區的磁碟空間。",
-                "cea24c2b7d": "已移除 {{count}} 個工作區",
-                "d42f1f14e0": "重試刪除 {{count}} 個分支"
+                "cea24c2b7d": "已移除 {{count}} 個工作區"
               }
             }
           }
@@ -25583,26 +25579,7 @@
     "moreActions": "更多強制刪除選項",
     "moreBranchActions": "更多分支刪除選項",
     "alwaysForceDeleteBranches": "始終刪除保留的分支",
-    "alwaysForceDeleteBranchesDescription": "適用於日後刪除工作區後保留的分支。",
-    "branchRefusal": {
-      "batchNoneDeleted_other": "無法刪除 {{count}} 個分支",
-      "batchRow": "<branch/>：<reason/>",
-      "moreCount_other": "另有 {{count}} 個",
-      "notPending": "已不再等待刪除。",
-      "checkedOut": "已在另一個工作樹中檢出。",
-      "moved": "自工作區刪除後已有變更。",
-      "hostAmbiguous": "符合多個主機。",
-      "projectUnavailable": "找不到專案。",
-      "runtimeUnavailable": "主機不可用。",
-      "folderWorkspace": "資料夾工作區沒有 Git 分支。",
-      "missingCommit": "沒有可供比較的已儲存提交。",
-      "invalidName": "分支名稱無效。",
-      "singleTitle": "無法刪除「{{branch}}」",
-      "hostMultiplePending": "在多個主機上等待處理。",
-      "unknown": "發生未預期的錯誤。",
-      "details": "詳細資料",
-      "retry": "重試"
-    }
+    "alwaysForceDeleteBranchesDescription": "適用於日後刪除工作區後保留的分支。"
   },
   "worktree": {
     "setupTrust": {

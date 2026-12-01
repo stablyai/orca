@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { RuntimeRpcCallError } from '../../../../runtime/rpc/calls/runtime-rpc-result'
 import { readOutermostSpecificRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   toSafeDisplayBlock,
@@ -53,8 +54,9 @@ export function toPreservedBranchForceDeleteFailure(
   if (err instanceof PreservedBranchRendererRefusal) {
     return { ok: false, error, detail: error.trim(), refusalCode: err.refusalCode }
   }
-  // Only a rejected local IPC invoke carries Electron's wrapper; any other text is left exactly as sent.
-  const detail = (fromElectronIpc ? unwrapElectronIpcMessage(error) : error).trim()
+  // Only a rejected Electron IPC invoke carries the wrapper; web clients reach window.api over RPC.
+  const unwrap = fromElectronIpc && !(err instanceof RuntimeRpcCallError)
+  const detail = (unwrap ? unwrapElectronIpcMessage(error) : error).trim()
   // Infers display copy only: codes and text come from the host and prove nothing about origin.
   // The outermost specific code wins, so a timeout or forbidden envelope is never read as its message.
   const specificCode = readOutermostSpecificRuntimeRpcErrorCode(err)

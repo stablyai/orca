@@ -14,12 +14,14 @@ import type { ForceDeleteWorktreeBranchResult } from '../../../../../../shared/w
 import { preservedBranchRuntimeTargetByCleanupKey } from './preserved-branch-cleanup-target'
 import { ambiguousWorkspaceOwnerMessage } from '@/lib/workspace/ownership/duplicate-paired-servers'
 import { notPendingMessage } from '../../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
-import { preservedBranchFailureDescription } from '@/components/sidebar/workspace-actions/deletion/preserved-branch-failure-rows'
+import {
+  preservedBranchFailureDescription,
+  preservedBranchFailureTitleNode
+} from '@/components/sidebar/workspace-actions/deletion/preserved-branch-failure-rows'
 import {
   hostMultiplePendingMessage,
   PreservedBranchRendererRefusal,
   preservedBranchFailureCopy,
-  preservedBranchFailureTitle,
   toPreservedBranchForceDeleteFailure
 } from './preserved-branch-force-delete-failure'
 
@@ -114,7 +116,7 @@ export function createForceDeletePreservedBranch(
         fromElectronIpc: awaitingElectronIpc
       })
       if (options?.suppressToast !== true) {
-        toast.error(preservedBranchFailureTitle(branchName), {
+        toast.error(preservedBranchFailureTitleNode(branchName), {
           description: preservedBranchFailureDescription(failure),
           // Stays until dismissed so keyboard and screen reader users can reach Details.
           ...(preservedBranchFailureCopy(failure).detail !== undefined

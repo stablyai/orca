@@ -1862,7 +1862,6 @@
           "localBaseRefNotUpdatedDirty": "{{value0}} に未コミットの変更があります。",
           "localBaseRefNotUpdatedNotFastForward": "{{value0}} にローカルのみのコミットがあります。",
           "localBaseRefNotUpdatedError": "Git エラー。",
-          "0216895fb5": "ブランチの削除に失敗しました",
           "5366d13eec": "ワークスペースを削除しました、ブランチは保持されました",
           "2e17f825d4": "ワークツリーを削除しました、ブランチは保持されました",
           "78e08cd877": "Git はブランチ\"{{value0}}\"を安全に削除できなかったため、Orca はローカルコミットを失わないように保持しました。",
@@ -7865,13 +7864,10 @@
                 "e61d78054f": "ローカルブランチの削除: {{value0}}",
                 "1e1a5f6763": "ローカルブランチが削除されました: {{value0}}",
                 "43d9395605": "{{value0}} は削除されましたが、{{value1}} は削除されていません",
-                "d42f1f14e0_one": "{{count}} ブランチを再試行します",
-                "d42f1f14e0_other": "{{count}} ブランチを再試行",
                 "0e0379f24a": "{{count}} ブランチが保持されました",
                 "6310412304": "{{count}} ブランチを確認する",
                 "a3cdd9d9e6": "Git では、マージされていないコミットが含まれる可能性があるため、{{count}} ローカルブランチを保持しました。保持されたブランチはワークスペースフォルダーを保持しません。彼らのコミットはリポジトリに残ります。 Orca はバックグラウンドでワークスペースのディスク領域を解放し続ける可能性があります。",
-                "cea24c2b7d": "{{count}} ワークスペースが削除されました",
-                "d42f1f14e0": "{{count}} ブランチを再試行"
+                "cea24c2b7d": "{{count}} ワークスペースが削除されました"
               }
             }
           }
@@ -25757,26 +25753,7 @@
     "moreActions": "その他の強制削除オプション",
     "alwaysForceDeleteBranches": "保持したブランチを常に削除する",
     "moreBranchActions": "その他のブランチ削除オプション",
-    "alwaysForceDeleteBranchesDescription": "将来のワークスペースの削除後に保持されるブランチに適用されます。",
-    "branchRefusal": {
-      "batchNoneDeleted_other": "{{count}} 個のブランチを削除できませんでした",
-      "batchRow": "<branch/>：<reason/>",
-      "moreCount_other": "他 {{count}} 件",
-      "notPending": "削除待ちではなくなりました。",
-      "checkedOut": "別のワークツリーでチェックアウトされています。",
-      "moved": "ワークスペースの削除後に変更されています。",
-      "hostAmbiguous": "複数のホストに一致します。",
-      "projectUnavailable": "プロジェクトが見つかりません。",
-      "runtimeUnavailable": "ホストを利用できません。",
-      "folderWorkspace": "フォルダーワークスペースには Git ブランチがありません。",
-      "missingCommit": "比較対象の保存済みコミットがありません。",
-      "invalidName": "無効なブランチ名です。",
-      "singleTitle": "「{{branch}}」を削除できませんでした",
-      "hostMultiplePending": "複数のホストで保留中です。",
-      "unknown": "予期しないエラーです。",
-      "details": "詳細",
-      "retry": "再試行"
-    }
+    "alwaysForceDeleteBranchesDescription": "将来のワークスペースの削除後に保持されるブランチに適用されます。"
   },
   "workspace": {
     "branchChoice": {

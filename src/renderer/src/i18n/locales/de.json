@@ -2643,7 +2643,6 @@
           "localBaseRefRefreshTurnedOff": "Orca aktualisiert den lokalen Branch {{value0}} nicht mehr",
           "localBaseRefRefreshTurnedOffDescription": "Unter Einstellungen › {{value0}} wieder aktivieren.",
           "localBaseRefRefreshTurnOffFailed": "{{value0}} konnte nicht deaktiviert werden",
-          "0216895fb5": "Branch konnte nicht gelöscht werden",
           "c6cf133786": "Dieser Arbeitsbereich ist nicht mehr verfügbar.",
           "5366d13eec": "Arbeitsbereich gelöscht, Branch beibehalten",
           "2e17f825d4": "Worktree gelöscht, Branch beibehalten",
@@ -8730,13 +8729,10 @@
                 "e61d78054f": "Lokale Branches werden gelöscht: {{value0}}",
                 "1e1a5f6763": "Lokale Branches gelöscht: {{value0}}",
                 "43d9395605": "{{value0}} gelöscht, {{value1}} nicht gelöscht",
-                "d42f1f14e0_one": "Für {{count}} Branch erneut versuchen",
-                "d42f1f14e0_other": "Für {{count}} Branches erneut versuchen",
                 "0e0379f24a": "{{count}} Branches beibehalten",
                 "6310412304": "{{count}} Branches prüfen",
                 "a3cdd9d9e6": "Git hat {{count}} lokale Branches beibehalten, da sie möglicherweise nicht gemergte Commits enthalten. Beibehaltene Branches behalten keine Arbeitsbereichsordner; ihre Commits bleiben im Repository. Orca gibt möglicherweise weiterhin im Hintergrund Speicherplatz von Arbeitsbereichen frei.",
-                "cea24c2b7d": "{{count}} Arbeitsbereiche entfernt",
-                "d42f1f14e0": "Für {{count}} Branches erneut versuchen"
+                "cea24c2b7d": "{{count}} Arbeitsbereiche entfernt"
               }
             }
           }
@@ -25944,28 +25940,7 @@
     "moreActions": "Weitere Optionen zum erzwungenen Löschen",
     "moreBranchActions": "Weitere Optionen zum Löschen von Branches",
     "alwaysForceDeleteBranches": "Beibehaltene Branches immer löschen",
-    "alwaysForceDeleteBranchesDescription": "Gilt für Branches, die nach zukünftigen Löschvorgängen von Arbeitsbereichen beibehalten werden.",
-    "branchRefusal": {
-      "batchNoneDeleted_one": "{{count}} Branch konnte nicht gelöscht werden",
-      "batchNoneDeleted_other": "{{count}} Branches konnten nicht gelöscht werden",
-      "batchRow": "<branch/>: <reason/>",
-      "moreCount_one": "+{{count}} weiterer",
-      "moreCount_other": "+{{count}} weitere",
-      "notPending": "Löschung steht nicht mehr aus.",
-      "checkedOut": "In einem anderen Worktree ausgecheckt.",
-      "moved": "Seit dem Löschen des Arbeitsbereichs geändert.",
-      "hostAmbiguous": "Passt zu mehr als einem Host.",
-      "projectUnavailable": "Projekt nicht gefunden.",
-      "runtimeUnavailable": "Host nicht verfügbar.",
-      "folderWorkspace": "Ordner-Arbeitsbereiche haben keine Git-Branches.",
-      "missingCommit": "Kein gespeicherter Commit zum Vergleichen.",
-      "invalidName": "Ungültiger Branch-Name.",
-      "singleTitle": "„{{branch}}“ konnte nicht gelöscht werden",
-      "hostMultiplePending": "Auf mehr als einem Host ausstehend.",
-      "unknown": "Unerwarteter Fehler.",
-      "details": "Details",
-      "retry": "Erneut versuchen"
-    }
+    "alwaysForceDeleteBranchesDescription": "Gilt für Branches, die nach zukünftigen Löschvorgängen von Arbeitsbereichen beibehalten werden."
   },
   "worktree": {
     "nestedRemoval": {
