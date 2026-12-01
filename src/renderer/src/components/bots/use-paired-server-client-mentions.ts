@@ -7,7 +7,10 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { PairedServerServersResult } from '../../../../shared/rpc-contract/paired-server-asks-params'
+import {
+  PairedServerServersResult,
+  type PairedServerListItem
+} from '../../../../shared/rpc-contract/paired-server-asks-params'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { readLiveBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -74,20 +77,19 @@ function publish(): void {
   listeners.forEach((listener) => listener())
 }
 
-/** Shows a server's switch as just set on `hostId` until the host's next read answers. */
+/** Shows a server's switch as just set on `hostId` until the host's next read answers, or as it
+ *  was when the host refused the change. */
 export function showPairedServerAccess(
   hostId: ExecutionHostId,
   environmentId: string,
-  allowed: boolean
+  access: PairedServerListItem['access']
 ): void {
   const entry = entries.get(hostId)
   if (!entry) {
     return
   }
   const servers = entry.read.servers.map((server) =>
-    server.environmentId === environmentId
-      ? { ...server, access: allowed ? ('allowed' as const) : ('dismissed' as const) }
-      : server
+    server.environmentId === environmentId ? { ...server, access } : server
   )
   entries.set(hostId, { ...entry, read: { ...entry.read, servers } })
   publish()

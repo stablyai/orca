@@ -55,11 +55,13 @@ export function PairedHostServerAccessSwitches({
     [hostId]
   )
   const change = (server: PairedServerListItem, allowed: boolean): void => {
-    showPairedServerAccess(hostId, server.environmentId, allowed)
+    showPairedServerAccess(hostId, server.environmentId, allowed ? 'allowed' : 'dismissed')
     setPairedServerAgentAccess(server.environmentId, allowed, hostId)
-      .catch((error: unknown) =>
+      .catch((error: unknown) => {
+        // Refused (the server is no longer paired there, say): only this switch goes back.
+        showPairedServerAccess(hostId, server.environmentId, server.access)
         toast.error(error instanceof Error ? error.message : String(error))
-      )
+      })
       .finally(() => requestPairedServerHost(hostId, true))
   }
   return (
