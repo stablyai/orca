@@ -50,7 +50,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef }: Props) {
       ? [
           {
             id: 'agentHistory',
-            label: t('session.headerMoreActionsSheet.agentHistory', 'Agent History'),
+            label: t('session.headerMoreActionsSheet.agentHistory', 'Agent history'),
             hint: t(
               'session.headerMoreActionsSheet.agentHistoryHint',
               'Browse and resume agent sessions'

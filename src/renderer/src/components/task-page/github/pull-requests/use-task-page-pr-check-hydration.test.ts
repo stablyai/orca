@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { useCallback, useRef, useState } from 'react'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import type { TaskPageJiraCreationMetadataModel } from '../../jira/creation/use-task-page-jira-creation-metadata'
@@ -28,12 +28,12 @@ function searchRow(): GitHubWorkItem {
   }
 }
 
-// #53448: a list landing swaps in search rows without checks; the row must get its checks back.
-it('restores checks when the list replaces a row that had them', async () => {
-  const fetchPRChecks = vi.fn(async () => [
-    { name: 'ci', status: 'completed', conclusion: 'success', url: null }
-  ])
-  const { result } = renderHook(() => {
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+function renderHydrationHook(fetchPRChecks: ReturnType<typeof vi.fn>) {
+  return renderHook(() => {
     const [pages, setPages] = useState<(GitHubWorkItem[] | null)[]>([[searchRow()]])
     const paginationGenerationRef = useRef(0)
     const patchTaskPageWorkItemRows = useCallback(
@@ -62,8 +62,51 @@ it('restores checks when the list replaces a row that had them', async () => {
     useTaskPagePRCheckHydration(model, pages[0] ?? [], true)
     return { row: pages[0]?.[0], setPages }
   })
+}
+
+// #53448: a list landing swaps in search rows without checks; the row must get its checks back.
+it('restores checks when the list replaces a row that had them', async () => {
+  const fetchPRChecks = vi.fn(async () => [
+    { name: 'ci', status: 'completed', conclusion: 'success', url: null }
+  ])
+  const { result } = renderHydrationHook(fetchPRChecks)
 
   await waitFor(() => expect(result.current.row?.checksSummary?.state).toBe('success'))
   act(() => result.current.setPages([[searchRow()]]))
   await waitFor(() => expect(result.current.row?.checksSummary?.state).toBe('success'))
+  expect(fetchPRChecks).toHaveBeenCalledTimes(1)
+})
+
+// STA-20677: same-head CI status changes; a replay past the checks TTL must re-read, not restore stale green.
+it('re-reads instead of replaying a stored summary older than the checks TTL', async () => {
+  const realNow = Date.now.bind(Date)
+  let clockSkewMs = 0
+  vi.spyOn(Date, 'now').mockImplementation(() => realNow() + clockSkewMs)
+  const fetchPRChecks = vi
+    .fn(async () => [{ name: 'ci', status: 'completed', conclusion: 'failure', url: null }])
+    .mockResolvedValueOnce([{ name: 'ci', status: 'completed', conclusion: 'success', url: null }])
+  const { result } = renderHydrationHook(fetchPRChecks)
+
+  await waitFor(() => expect(result.current.row?.checksSummary?.state).toBe('success'))
+  clockSkewMs = 61_000
+  act(() => result.current.setPages([[searchRow()]]))
+  await waitFor(() => expect(result.current.row?.checksSummary?.state).toBe('failure'))
+  expect(fetchPRChecks).toHaveBeenCalledTimes(2)
+})
+
+// An empty detail list means checks may not have started; replays honor its shorter 10s TTL.
+it('re-reads an empty summary after the empty-list TTL instead of the full checks TTL', async () => {
+  const realNow = Date.now.bind(Date)
+  let clockSkewMs = 0
+  vi.spyOn(Date, 'now').mockImplementation(() => realNow() + clockSkewMs)
+  const fetchPRChecks = vi
+    .fn(async () => [{ name: 'ci', status: 'completed', conclusion: 'success', url: null }])
+    .mockResolvedValueOnce([])
+  const { result } = renderHydrationHook(fetchPRChecks)
+
+  await waitFor(() => expect(result.current.row?.checksSummary?.state).toBe('none'))
+  clockSkewMs = 11_000
+  act(() => result.current.setPages([[searchRow()]]))
+  await waitFor(() => expect(result.current.row?.checksSummary?.state).toBe('success'))
+  expect(fetchPRChecks).toHaveBeenCalledTimes(2)
 })

@@ -242,7 +242,10 @@ export class WebSocketTransport implements RpcTransport {
         !this.sourceCap.admit(socket)
       ) {
         socket.destroy()
+        return
       }
+      // Disable Nagle so small interactive terminal/RPC frames don't stall on delayed ACKs.
+      socket.setNoDelay(true)
     })
 
     const wss = new WebSocketServer({
