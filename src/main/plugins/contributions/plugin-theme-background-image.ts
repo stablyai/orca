@@ -6,6 +6,7 @@ import type {
 import { pluginInstalledImageUrl } from '../../../shared/plugins/images/plugin-image-url'
 import { PLUGIN_THEME_MAX_BYTES } from '../artifacts/plugin-artifact-validation'
 import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
+import { pluginDevRevision } from '../development/plugin-dev-revision'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 
 const THEME_BACKGROUND_SLOT = /^theme-(0|[1-9]\d{0,2})(-video)?$/
@@ -13,7 +14,7 @@ const THEME_BACKGROUND_SLOT = /^theme-(0|[1-9]\d{0,2})(-video)?$/
 /** The renderer-facing image and video. Bytes are checked when served, not here: registering every
  *  theme of every plugin would otherwise read megabytes per theme that nobody may select. */
 export function resolvePluginThemeBackground(
-  plugin: ValidDiscoveredPlugin,
+  plugin: Pick<ValidDiscoveredPlugin, 'isDev' | 'pluginKey' | 'rootDir' | 'contentHash'>,
   themeIndex: number,
   background: PluginThemeBackgroundArtifact | undefined
 ): PluginThemeBackground | undefined {
@@ -21,7 +22,10 @@ export function resolvePluginThemeBackground(
   if (!background || !contentHash || themeIndex < 0) {
     return undefined
   }
-  const url = (slot: string) => pluginInstalledImageUrl(plugin.pluginKey, contentHash, slot)
+  // Why: a dev URL is otherwise fixed, so the renderer would keep the image it already decoded.
+  const version = plugin.isDev ? `?v=${pluginDevRevision(plugin.rootDir)}` : ''
+  const url = (slot: string) =>
+    `${pluginInstalledImageUrl(plugin.pluginKey, contentHash, slot)}${version}`
   return {
     url: url(`theme-${themeIndex}`),
     ...(background.videoPath ? { videoUrl: url(`theme-${themeIndex}-video`) } : {}),
