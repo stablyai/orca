@@ -23,7 +23,7 @@ import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mob
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { stylesSheet } from './mobile-session-styles'
-import { renderAnimatedToast } from '../components/feedback/TransientToast'
+import { TransientToast } from '../components/feedback/TransientToast'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { useMobileSessionContentKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { useOpenUrlInOrca } from '../browser/tab-navigation/use-open-url-in-orca'
@@ -106,7 +106,7 @@ export function MobileSessionActiveContent(props: {
     showLoadingState,
     showEmptyState
   } = controller
-  const { keyboardLift, activeTerminalKeyboardLift, toastAnimatedStyle } =
+  const { keyboardLift, activeTerminalKeyboardLift } =
     useMobileSessionContentKeyboardLift(controller)
   const openUrlInOrca = useOpenUrlInOrca(controller)
   const terminalLinks = useMobileTerminalLinkOpen(controller, openUrlInOrca)
@@ -155,7 +155,7 @@ export function MobileSessionActiveContent(props: {
   // Review notes are for working-tree diffs only.
   const fileTabTakesNotes =
     activeFileTab?.diffSource === 'staged' || activeFileTab?.diffSource === 'unstaged'
-  const toast = renderAnimatedToast(toastContent, toastAnimatedStyle)
+  const toast = <TransientToast message={toastContent} bottomInset={0} lift={keyboardLift} />
   const content =
     showLoadingState || showEmptyState || showOfflineState ? (
       <MobileSessionContentState

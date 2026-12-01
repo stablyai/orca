@@ -21,10 +21,12 @@ import {
   type AntigravityUsageEnabledResolver,
   type ClaudeOAuthUsageEnabledResolver,
   type MuseUsageEnabledResolver,
+  type ProviderUsagePolicyResolver,
   type ZcodePlanRateLimitConfig,
   type InactiveCodexAccountInfo,
   type InternalRateLimitState
 } from './service-types'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
@@ -126,6 +128,11 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.lastInactiveClaudeFetchAt = 0
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
+    this.providerUsageGate.clearSuspendedReading('claude')
+    if (!this.isProviderUsageEnabled('claude')) {
+      this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })
+      return
+    }
     this.updateState({ ...this.state, claude: this.claudeUsageWithoutOAuth() })
     if (!this.lastClaudeAuthSnapshot) {
       void this.fetchClaudeOnly({ force: true })
@@ -133,7 +140,36 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   setMuseUsageEnabledResolver(resolver: MuseUsageEnabledResolver): void {
-    this.museUsageEnabledResolver = resolver
+    this.providerUsageGate.setMuseUsageEnabledResolver(resolver)
+  }
+
+  setProviderUsagePolicyResolver(resolver: ProviderUsagePolicyResolver): void {
+    this.providerUsageGate.setProviderUsagePolicyResolver(resolver)
+    this.reconcileProviderUsage()
+  }
+
+  reconcileProviderUsage(options: { triggerRefresh?: boolean } = {}): boolean {
+    const { nextState, stateChanged, reEnabled } = this.providerUsageGate.reconcileState(
+      this.state,
+      this.usageViewers > 0,
+      (provider) => {
+        this.activeFailureStreakByProvider[provider] = 0
+      }
+    )
+
+    if (stateChanged) {
+      this.updateState(nextState)
+    }
+    if (options.triggerRefresh !== false && reEnabled && this.shouldBackgroundPoll()) {
+      if (this.isFetching) {
+        if (this.getActiveWindowRefreshPlan(Date.now()).kind !== 'none') {
+          this.fullFetchQueued ??= { force: false }
+        }
+      } else {
+        void this.refreshIfWatched()
+      }
+    }
+    return reEnabled
   }
 
   setAntigravityUsageEnabledResolver(resolver: AntigravityUsageEnabledResolver): void {
@@ -173,11 +209,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.usageHistory = recorder
     recorder.record(this.state)
     // A client that read state before the saved history loaded gets it without waiting for a poll.
-    void recorder.loaded.then(() => {
-      if (this.usageHistory === recorder) {
-        this.pushToRenderer()
-      }
-    })
+    void recorder.loaded.then(() => this.usageHistory === recorder && this.pushToRenderer())
   }
 
   setInactiveClaudeAccountsResolver(resolver: () => InactiveClaudeAccount[]): void {
@@ -223,12 +255,27 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   /** Counts a paired client's usage stream so polls run without a focused window; returns its release. */
   addUsageViewer(): () => void {
+    const hadViewer = this.usageViewers > 0
     this.usageViewers += 1
+    if (!hadViewer) {
+      // Queue a follow-up cycle only if connecting this viewer actually re-enabled a provider.
+      const reEnabled = this.reconcileProviderUsage({ triggerRefresh: false })
+      if (
+        reEnabled &&
+        this.isFetching &&
+        this.getActiveWindowRefreshPlan(Date.now()).kind !== 'none'
+      ) {
+        this.fullFetchQueued ??= { force: false }
+      }
+    }
     let released = false
     return () => {
       if (!released) {
         released = true
         this.usageViewers -= 1
+        if (this.usageViewers === 0) {
+          this.reconcileProviderUsage()
+        }
       }
     }
   }
@@ -241,7 +288,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     } else {
       this.scheduleDeferredStartupRefresh()
       // Passive terminal usage needs account attribution even without a usage viewer.
-      if (!this.isClaudeOAuthUsageEnabled()) {
+      if (this.isProviderUsageEnabled('claude') && !this.isClaudeOAuthUsageEnabled()) {
         void this.fetchClaudeOnly({ force: true })
       }
     }
