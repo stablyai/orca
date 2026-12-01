@@ -177,9 +177,8 @@ export function keepReplaced(
     delete next[deleteStateKey]
     return { ...versionPatch, deleteStateByWorktreeId: next }
   })
-  void get().fetchWorktrees(repoId, {
-    ...(refreshHostId ? { executionHostId: refreshHostId } : {}),
-    forceFresh: true
-  })
+  void (refreshHostId
+    ? get().fetchWorktrees(repoId, { executionHostId: refreshHostId })
+    : get().fetchWorktrees(repoId))
   return { ok: true, replacementCheckoutAtPath: true }
 }

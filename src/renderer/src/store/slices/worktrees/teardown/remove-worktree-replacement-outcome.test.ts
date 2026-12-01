@@ -119,8 +119,7 @@ describe('removeWorktree replacement checkout outcome', () => {
     expect(replacement.shutdownWorktreeBrowsers).not.toHaveBeenCalled()
     expect(replacement.shutdownWorktreeTerminals).not.toHaveBeenCalled()
     expect(replacement.fetchWorktrees).toHaveBeenCalledWith(REPO_ID, {
-      executionHostId: 'local',
-      forceFresh: true
+      executionHostId: 'local'
     })
 
     const normal = setupWorktreeRemovalStore(async () => ({}))
