@@ -237,7 +237,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
         )
       }
       return withWarnings(
-        `Sent ${value.messages.length} messages to ${value.recipients} recipients`
+        `Sent ${value.messages.length} message${value.messages.length === 1 ? '' : 's'} to ${value.recipients} recipient${value.recipients === 1 ? '' : 's'}`
       )
     })
   }
