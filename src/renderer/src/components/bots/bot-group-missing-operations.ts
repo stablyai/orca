@@ -3,6 +3,9 @@ import type {
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { MAX_EARLIER_OPERATIONS_QUERY } from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import type { indexBotGroupJournal } from '../../../../shared/bots/bot-group'
 
 function isBotGroupTurnLoaded(
@@ -108,11 +111,7 @@ export function classifyMissingBotGroupOperations(
       const openerSeq =
         itemSequenceById.get(agentJournalSubmissionKey(submission.clientMessageId)) ??
         (submission.providerItemId ? itemSequenceById.get(submission.providerItemId) : undefined)
-      if (
-        submission.answeredInTurn?.turnItemId !== undefined ||
-        openerSeq === undefined ||
-        (oldestSequence !== null && openerSeq <= oldestSequence)
-      ) {
+      if (openerSeq === undefined || (oldestSequence !== null && openerSeq <= oldestSequence)) {
         admittedOnPage = true
       }
     }
@@ -122,4 +121,39 @@ export function classifyMissingBotGroupOperations(
     admittedOnPage,
     missingPrecedesLoaded: candidates.some((entry) => entry.index < lastLoadedIndex)
   }
+}
+
+export async function queryEarliestEarlierOperation(params: {
+  target: RuntimeClientTarget
+  sessionId: string
+  operationIds: readonly string[]
+  beforeSequence: number
+  epoch: string | null
+  isCurrent: () => boolean
+}): Promise<number | null> {
+  const { operationIds } = params
+  let earliest: number | null = null
+  for (let offset = 0; offset < operationIds.length; offset += MAX_EARLIER_OPERATIONS_QUERY) {
+    if (!params.isCurrent()) {
+      return null
+    }
+    const result = await callStructuredAgentSession<{ earliestSequence: number | null }>(
+      params.target,
+      'agentSession.earlierOperations',
+      {
+        sessionId: params.sessionId,
+        operationIds: operationIds.slice(offset, offset + MAX_EARLIER_OPERATIONS_QUERY),
+        beforeSequence: params.beforeSequence,
+        ...(params.epoch ? { epoch: params.epoch } : {})
+      }
+    )
+    if (!params.isCurrent()) {
+      return null
+    }
+    const seq = result?.earliestSequence
+    if (typeof seq === 'number' && seq < params.beforeSequence) {
+      earliest = earliest === null ? seq : Math.min(earliest, seq)
+    }
+  }
+  return earliest
 }

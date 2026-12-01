@@ -650,4 +650,36 @@ describe('BotGroupSessionReader on unified bounded history path', () => {
       expect(latest?.groupTurnItems('op-1').length).toBe(25)
     })
   })
+
+  it('chunks earlierOperations queries past 128 missing operations instead of settling early', async () => {
+    const sessionId = 'bot-group-member-over-128-missing'
+    const journal = build100RowJournal()
+    const server = installSyntheticServer(sessionId, journal)
+    const preClearOps = Array.from({ length: 135 }, (_, index) => `pre-clear-op-${index + 1}`)
+    let latest: BotGroupSession | null = null
+
+    render(
+      <BotGroupSessionReader
+        target={TARGET}
+        turn={{
+          sessionId,
+          agent: 'codex',
+          operationIds: [...preClearOps, ...journal.operationIds]
+        }}
+        visible
+        report={(_id, session) => {
+          latest = session
+        }}
+      />
+    )
+
+    await waitFor(() => {
+      expect(latest?.journalItems.length).toBe(100)
+      expect(latest?.groupTurnItems('op-1').length).toBe(25)
+    })
+
+    expect(server.earlierOperationsCalls).toHaveLength(2)
+    expect(server.earlierOperationsCalls[0]?.operationIds).toHaveLength(128)
+    expect(server.earlierOperationsCalls[1]?.operationIds).toContain('op-1')
+  })
 })

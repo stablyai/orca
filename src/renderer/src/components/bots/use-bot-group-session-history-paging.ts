@@ -3,15 +3,14 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { MAX_EARLIER_OPERATIONS_QUERY } from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
 import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import type { indexBotGroupJournal } from '../../../../shared/bots/bot-group'
 import type { NativeChatOlderPageResult } from '../native-chat/viewport/history/native-chat-pagination'
 import {
   classifyMissingBotGroupOperations,
   createBotGroupPagingTracker,
+  queryEarliestEarlierOperation,
   resetBotGroupPagingTracker,
   type BotGroupPagingTracker
 } from './bot-group-missing-operations'
@@ -230,28 +229,22 @@ export function useBotGroupSessionHistoryPaging(opts: BotGroupHistoryPagingOptio
     }
 
     paging.inFlight = true
-    void callStructuredAgentSession<{ earliestSequence: number | null }>(
+    void queryEarliestEarlierOperation({
       target,
-      'agentSession.earlierOperations',
-      {
-        sessionId,
-        operationIds: missingIds.slice(0, MAX_EARLIER_OPERATIONS_QUERY),
-        beforeSequence: oldestSequence,
-        ...(epoch ? { epoch } : {})
-      }
-    ).then(
-      (result) => {
+      sessionId,
+      operationIds: missingIds,
+      beforeSequence: oldestSequence,
+      epoch,
+      isCurrent
+    }).then(
+      (earliestSequence) => {
         if (!isCurrent()) {
           return
         }
         paging.inFlight = false
-        if (
-          result &&
-          typeof result.earliestSequence === 'number' &&
-          result.earliestSequence < oldestSequence
-        ) {
+        if (earliestSequence !== null && earliestSequence < oldestSequence) {
           paging.failedAttempts = 0
-          paging.targetSequence = result.earliestSequence
+          paging.targetSequence = earliestSequence
           runLoadOlder()
         } else {
           paging.targetSequence = null
