@@ -32,6 +32,7 @@ import {
 } from '../../../codex/history/cleanup/codex-rollout-permanent-delete'
 import { listHostCodexRolloutHomes } from '../../../codex/history/cleanup/codex-host-rollout-homes'
 import { createCodexRolloutHistoryReferencesClient } from '../../../codex/history/cleanup/codex-rollout-history-references-client'
+import { createCodexWriterLockSweepState } from '../../../codex/history/cleanup/codex-rollout-writer-lock'
 
 export type { ChatHistorySweepResult }
 
@@ -234,9 +235,9 @@ export function deleteChatHistoryOfDeletedWorkspaces(
   signal: AbortSignal,
   onlyOrcaChats?: ReadonlySet<string>
 ): Promise<ChatHistorySweepParts> {
-  // One fork index and stale-lock sweep set shared across every gone folder in the sweep.
+  // One fork index and writer-lock probe state shared across every gone folder in the sweep.
   const references = createCodexRolloutHistoryReferencesClient(signal)
-  const sweptLockDirs = new Set<string>()
+  const lockSweepState = createCodexWriterLockSweepState()
   return sweepDeletedWorkspaceChatHistory({
     store,
     now: Date.now(),
@@ -266,7 +267,7 @@ export function deleteChatHistoryOfDeletedWorkspaces(
               references,
               stillGone,
               noteKept,
-              sweptLockDirs,
+              lockSweepState,
               signal
             )
           : empty

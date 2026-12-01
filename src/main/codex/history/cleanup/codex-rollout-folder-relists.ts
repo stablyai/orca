@@ -14,6 +14,7 @@ export type CodexRolloutRoot = { path: string; archive: boolean }
 
 export type RelistListingResult = { ok: boolean; sawNewEntry: boolean }
 export type RelistOutcome = 'ok' | 'relistCap' | 'incomplete'
+export type RefreshBlockState = 'ok' | 'blocked' | 'checkTargetFolders'
 
 /** Each home's real rollout roots, once each; `complete` is false when one couldn't be resolved. */
 export async function resolveCodexRolloutRoots(
@@ -57,7 +58,7 @@ export type CodexRolloutFolderRelists = {
     roots: readonly CodexRolloutRoot[],
     dates: readonly string[][],
     targetFolders?: readonly string[]
-  ): Promise<boolean>
+  ): Promise<RefreshBlockState>
   /** Lists a folder again when it changed; own unlinks only spend external budget on new entries. */
   relist(
     folder: string,
@@ -143,8 +144,18 @@ export function createCodexRolloutFolderRelists(signal?: AbortSignal): CodexRoll
       return folders
     },
     unchanged,
-    blocked: async (roots, dates, targetFolders = []) => {
+    blocked: async (roots, dates, targetFolders) => {
       const folders = await foldersOf(roots, dates)
+      if (targetFolders !== undefined) {
+        if (ownUnlinksLeft === 0 && targetFolders.length > 0) {
+          const tracked = new Set(folders)
+          if (targetFolders.some((folder) => tracked.has(folder))) {
+            ownRefused += 1
+            return 'blocked'
+          }
+        }
+        return 'ok'
+      }
       if (left === 0) {
         for (const folder of folders) {
           if (ownMutated.has(folder)) {
@@ -153,18 +164,11 @@ export function createCodexRolloutFolderRelists(signal?: AbortSignal): CodexRoll
           const entry = await statFolderUnlessAbsent(folder)
           if (entry === undefined || (entry && stamps.state(folder, entry) !== 'current')) {
             refused += 1
-            return true
+            return 'blocked'
           }
         }
       }
-      if (ownUnlinksLeft === 0 && targetFolders.length > 0) {
-        const tracked = new Set(folders)
-        if (targetFolders.some((folder) => tracked.has(folder))) {
-          ownRefused += 1
-          return true
-        }
-      }
-      return false
+      return ownUnlinksLeft === 0 ? 'checkTargetFolders' : 'ok'
     },
     relist: async (folder, list) => {
       const statAt = Date.now()
@@ -187,13 +191,11 @@ export function createCodexRolloutFolderRelists(signal?: AbortSignal): CodexRoll
       }
       stamps.listed(folder, entry, statAt)
       if (own) {
-        if (listed.sawNewEntry) {
-          ownMutated.delete(folder)
-          if (left > 0) {
-            left -= 1
-          }
-        } else if (stamps.state(folder, entry) === 'current') {
-          ownMutated.delete(folder)
+        // Consume the own-unlink exemption on the first listing so repeated unsettled retries draw
+        // from the external budget instead of bypassing both caps.
+        ownMutated.delete(folder)
+        if (listed.sawNewEntry && left > 0) {
+          left -= 1
         }
       } else {
         left -= 1

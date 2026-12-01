@@ -1,7 +1,8 @@
 import type { OwnFolderUnlink } from './codex-rollout-folder-stamps'
-import type { RelistOutcome } from './codex-rollout-folder-relists'
+import type { RefreshBlockState, RelistOutcome } from './codex-rollout-folder-relists'
 
 export type RefreshOutcome = RelistOutcome
+export type { RefreshBlockState }
 
 /**
  * Which rollouts other rollouts read their history prefix from (`session_meta.history_base`); a
@@ -16,7 +17,10 @@ export type CodexRolloutHistoryReferences = {
    */
   refresh(homes: readonly string[]): Promise<RefreshOutcome>
   /** Whether `refresh` or an unlink in `targetFolders` would be refused now by the sweep caps. */
-  refreshBlocked(homes: readonly string[], targetFolders?: readonly string[]): Promise<boolean>
+  refreshBlocked(
+    homes: readonly string[],
+    targetFolders?: readonly string[]
+  ): Promise<RefreshBlockState>
   /** Also reads again any deleted fork of it that came back under a name it was deleted from. */
   isReferenced(rolloutId: string): Promise<boolean>
   /**

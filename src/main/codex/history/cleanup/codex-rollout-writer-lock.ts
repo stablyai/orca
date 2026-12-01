@@ -4,13 +4,44 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 import {
   holdsAnyThreadLock,
   sweepStaleThreadLocks,
-  WRITER_LOCKS
+  WRITER_LOCKS,
+  type ThreadLockProbeOutcome
 } from '../shared-store/codex-thread-writer-locks'
 import { linksIntoWsl } from './codex-rollout-path-probes'
 
 const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
 const LOCK_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const SMALL_BATCH_LIMIT = 16
+const PROBE_FAILURE_BACKOFF_MS = 30_000
+
+/** Shared across a sweep so missing helpers or transient timeouts don't respawn per candidate. */
+export type CodexWriterLockSweepState = {
+  sweptDirs: Set<string>
+  helperUnavailable: boolean
+  backoffUntil: number
+}
+
+export function createCodexWriterLockSweepState(): CodexWriterLockSweepState {
+  return { sweptDirs: new Set(), helperUnavailable: false, backoffUntil: 0 }
+}
+
+function shouldSkipLockProbe(state?: CodexWriterLockSweepState): boolean {
+  return Boolean(state && (state.helperUnavailable || Date.now() < state.backoffUntil))
+}
+
+function recordLockProbeOutcome(
+  state: CodexWriterLockSweepState | undefined,
+  outcome: ThreadLockProbeOutcome | 'ok'
+): void {
+  if (!state) {
+    return
+  }
+  if (outcome === 'unavailable') {
+    state.helperUnavailable = true
+  } else if (outcome === 'failed') {
+    state.backoffUntil = Date.now() + PROBE_FAILURE_BACKOFF_MS
+  }
+}
 
 /** A reverted thread's name carries its thread id and its rollout id: either can be the lock's. */
 export function extractCodexLockThreadIds(stem: string): string[] {
@@ -65,11 +96,15 @@ async function listPresentLockIds(
 export async function sweepStaleCodexWriterLocks(
   homes: readonly string[],
   stems: readonly string[],
-  sweptLockDirs?: Set<string>,
-  signal?: AbortSignal
+  sweepState?: CodexWriterLockSweepState,
+  signal?: AbortSignal,
+  sweepAll = false
 ): Promise<void> {
   signal?.throwIfAborted()
-  const candidateIds = sweptLockDirs ? null : new Set<string>()
+  if (shouldSkipLockProbe(sweepState)) {
+    return
+  }
+  const candidateIds = sweepAll ? null : new Set<string>()
   if (candidateIds) {
     for (const stem of stems) {
       for (const id of extractCodexLockThreadIds(stem)) {
@@ -80,9 +115,12 @@ export async function sweepStaleCodexWriterLocks(
       return
     }
   }
-  const seenDirs = sweptLockDirs ?? new Set<string>()
+  const seenDirs = sweepState?.sweptDirs ?? new Set<string>()
   for (const home of homes) {
     signal?.throwIfAborted()
+    if (shouldSkipLockProbe(sweepState)) {
+      return
+    }
     const locks = join(home, WRITER_LOCKS)
     if (await linksIntoWsl(locks)) {
       continue
@@ -94,7 +132,11 @@ export async function sweepStaleCodexWriterLocks(
     seenDirs.add(resolved)
     const matching = await listPresentLockIds(resolved, candidateIds, signal)
     if (matching.length > 0) {
-      await sweepStaleThreadLocks(resolved, matching, signal)
+      const outcome = await sweepStaleThreadLocks(resolved, matching, signal)
+      recordLockProbeOutcome(sweepState, outcome)
+      if (outcome !== 'ok') {
+        return
+      }
     }
   }
 }
@@ -108,7 +150,8 @@ export async function sweepStaleCodexWriterLocks(
 export async function isOpenInCodex(
   homes: readonly string[],
   stem: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  sweepState?: CodexWriterLockSweepState
 ): Promise<boolean> {
   signal?.throwIfAborted()
   const ids = extractCodexLockThreadIds(stem)
@@ -157,8 +200,15 @@ export async function isOpenInCodex(
         }
       }
     }
-    if (presentIds.length > 0 && (await holdsAnyThreadLock(resolved, presentIds, signal))) {
-      return true
+    if (presentIds.length > 0) {
+      if (shouldSkipLockProbe(sweepState)) {
+        return true
+      }
+      const outcome = await holdsAnyThreadLock(resolved, presentIds, signal)
+      recordLockProbeOutcome(sweepState, outcome)
+      if (outcome !== 'idle') {
+        return true
+      }
     }
   }
   return !keepsLocks

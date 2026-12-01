@@ -3,7 +3,11 @@ import type { Dirent } from 'node:fs'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
-import { readRolloutHeaderStatus } from './codex-rollout-history-base-header'
+import {
+  checkPendingRolloutStat,
+  readRolloutHeaderStatus,
+  type PendingRolloutStat
+} from './codex-rollout-history-base-header'
 import { isNamedOn, recentDates } from './codex-rollout-recent-dates'
 import { linksIntoWsl, lstatUnlessAbsent, statUnlessAbsent } from './codex-rollout-path-probes'
 import type { OwnFolderUnlink } from './codex-rollout-folder-stamps'
@@ -12,15 +16,8 @@ import {
   resolveCodexRolloutRoots,
   type CodexRolloutRoot
 } from './codex-rollout-folder-relists'
-import {
-  createCodexRolloutForkLinks,
-  hasReturnedDeletedFork,
-  type DeletedForkRecord
-} from './codex-rollout-fork-links'
-import {
-  loadCodexRolloutHistoryBaseCache,
-  type CodexRolloutHistoryBaseCache
-} from './codex-rollout-history-base-cache'
+import { createCodexRolloutForkLinks, hasReturnedDeletedFork } from './codex-rollout-fork-links'
+import { loadCodexRolloutHistoryBaseCache } from './codex-rollout-history-base-cache'
 import type {
   CodexRolloutHistoryReferences,
   RefreshOutcome
@@ -32,12 +29,11 @@ const PENDING_RETRY_MS = 5000
 const STAT_CHECK_CAP = 16
 
 /** A folder, rollout or link to read again: it couldn't be settled yet. */
-type PendingStat = { path: string; size: number; mtimeMs: number }
 type Pending = {
   kind: 'folder' | 'rollout' | 'link'
   rolloutId: string | null
   recursive: boolean
-  stat?: PendingStat
+  stat?: PendingRolloutStat
 }
 type VisitOutcome = 'settled' | 'unfinished' | 'blocking'
 
@@ -46,7 +42,7 @@ export function createCodexRolloutHistoryReferences(
   cachePath: string,
   signal?: AbortSignal
 ): CodexRolloutHistoryReferences {
-  let cache: CodexRolloutHistoryBaseCache | undefined
+  let cache: Awaited<ReturnType<typeof loadCodexRolloutHistoryBaseCache>> | undefined
   let warned = false
   let pruned = false
   const seen = new Set<string>()
@@ -54,7 +50,7 @@ export function createCodexRolloutHistoryReferences(
   const headerless = new Set<string>()
   const forks = createCodexRolloutForkLinks()
   // Each parent's deleted forks by name: a backup can put one back anywhere, even in an old folder.
-  const deletedForks = new Map<string, DeletedForkRecord[]>()
+  const deletedForks = new Map<string, { rolloutId: string; path: string }[]>()
   // Real sessions/archived_sessions folders read in full.
   const walkedRoots = new Set<string>()
   // Each re-listed folder's names when last listed.
@@ -197,18 +193,19 @@ export function createCodexRolloutHistoryReferences(
       }
       signal?.throwIfAborted()
       const path = join(folder, name)
-      if (!pendingRollouts.has(path) && !known?.has(name)) {
+      // Known pending entries stay behind the shared retry/stat gate instead of re-reading here.
+      if (pendingRollouts.has(path) || blockingPending.has(path)) {
+        continue
+      }
+      if (!known?.has(name)) {
         sawNewEntry = true
       }
       const entry = await lstatUnlessAbsent(path)
-      if (entry === null) {
-        continue
-      }
       if (entry === undefined) {
         blockingPending.set(path, { kind: 'link', rolloutId, recursive: false })
-      } else if (entry.isFile() && rolloutId) {
+      } else if (rolloutId && (entry === null || entry.isFile())) {
         await visit(path, { kind: 'rollout', rolloutId, recursive: false }, visited)
-      } else if (entry.isSymbolicLink()) {
+      } else if (entry?.isSymbolicLink()) {
         await visit(path, { kind: 'link', rolloutId, recursive: false }, visited)
       }
     }
@@ -240,8 +237,10 @@ export function createCodexRolloutHistoryReferences(
       } else if (recent && pendingRollouts.size > 0 && pendingRollouts.size <= STAT_CHECK_CAP) {
         for (const [path, entry] of Array.from(pendingRollouts)) {
           signal?.throwIfAborted()
-          const st = await statUnlessAbsent(entry.stat?.path ?? path)
-          if (!st || st.size !== entry.stat?.size || st.mtimeMs !== entry.stat?.mtimeMs) {
+          const state = await checkPendingRolloutStat(path, entry.stat)
+          if (state === 'wsl') {
+            pendingRollouts.delete(path)
+          } else if (state === 'changed') {
             await visit(path, entry, visited)
           }
         }
@@ -269,7 +268,8 @@ export function createCodexRolloutHistoryReferences(
       }
       pendingRetriedAt = hasPending() ? pendingRetriedAt || Date.now() : 0
       complete &&= !recent || (await relists.unchanged(roots, dates))
-      complete &&= blockingPending.size === 0
+      // Past STAT_CHECK_CAP we cannot verify pending headers per refresh, so defer conservatively.
+      complete &&= blockingPending.size === 0 && pendingRollouts.size <= STAT_CHECK_CAP
       // Once every folder was read in full with no pending rollouts, stale cache entries drop out.
       if (complete && pendingRollouts.size === 0 && !pruned) {
         pruned = true
@@ -291,12 +291,10 @@ export function createCodexRolloutHistoryReferences(
   return {
     prepare: async (homes) => (await update(homes, false)) === 'ok',
     refresh: (homes) => update(homes, true),
-    refreshBlocked: async (homes, targetFolders) =>
-      relists.blocked(
-        (await resolveCodexRolloutRoots(homes, new Set())).roots,
-        recentDates(),
-        targetFolders
-      ),
+    refreshBlocked: async (homes, targetFolders) => {
+      const { roots } = await resolveCodexRolloutRoots(homes, new Set())
+      return relists.blocked(roots, recentDates(), targetFolders)
+    },
     isReferenced: async (rolloutId) =>
       (await hasReturnedDeletedFork(deletedForks.get(rolloutId) ?? [], link)) ||
       forks.isReferenced(rolloutId),
@@ -306,9 +304,10 @@ export function createCodexRolloutHistoryReferences(
       headerless.delete(rolloutId)
       const base = forks.baseOf(rolloutId)
       if (base) {
-        const deleted = deletedForks.get(base) ?? []
-        deleted.push(...paths.map((path) => ({ rolloutId, path })))
-        deletedForks.set(base, deleted)
+        deletedForks.set(base, [
+          ...(deletedForks.get(base) ?? []),
+          ...paths.map((path) => ({ rolloutId, path }))
+        ])
       }
       return forks.forget(rolloutId)
     },

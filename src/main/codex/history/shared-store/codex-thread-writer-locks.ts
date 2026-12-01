@@ -267,32 +267,28 @@ const NO_THREAD = '-'
 // Keeps ORCA_CODEX_SWEEP_IDS well below OS environment-variable size limits.
 const SWEEP_ID_CHUNK = 200
 
+export type ThreadLockProbeOutcome = 'held' | 'idle' | 'unavailable' | 'failed'
+
 /**
  * Probes whether any of `threadIds` has an actively held OS lock in `locksDir`, removing free
  * stale lock files among them under coordination. Skips the per-lock shell fallback when Perl or
- * PowerShell is missing and falls back conservatively to file presence.
+ * PowerShell is missing so callers can cache unavailability and fall back to file presence.
  */
 export async function holdsAnyThreadLock(
   locksDir: string,
   threadIds: readonly string[],
   signal?: AbortSignal
-): Promise<boolean> {
+): Promise<ThreadLockProbeOutcome> {
   if (threadIds.length === 0) {
-    return false
+    return 'idle'
   }
   signal?.throwIfAborted()
   const probe = await startProbe([locksDir], false, threadIds, undefined, threadIds, signal, false)
   signal?.throwIfAborted()
-  if (probe && probe.answer !== 'unavailable') {
-    return probe.answer !== 'idle'
+  if (!probe || probe.answer === 'unavailable') {
+    return probe ? 'unavailable' : 'failed'
   }
-  for (const id of threadIds) {
-    signal?.throwIfAborted()
-    if ((await lstatIfPresent(join(locksDir, `${id}.lock`)).catch(() => 'error')) !== null) {
-      return true
-    }
-  }
-  return false
+  return probe.answer === 'idle' ? 'idle' : 'held'
 }
 
 /** Removes free stale lock files for `threadIds` in `locksDir` in bounded batches, leaving held locks untouched. */
@@ -300,16 +296,20 @@ export async function sweepStaleThreadLocks(
   locksDir: string,
   threadIds: readonly string[],
   signal?: AbortSignal
-): Promise<void> {
+): Promise<'ok' | 'unavailable' | 'failed'> {
   for (let start = 0; start < threadIds.length; start += SWEEP_ID_CHUNK) {
     signal?.throwIfAborted()
     const chunk = threadIds.slice(start, start + SWEEP_ID_CHUNK)
     const probe = await startProbe([locksDir], false, [NO_THREAD], undefined, chunk, signal, false)
     signal?.throwIfAborted()
-    if (!probe || probe.answer === 'unavailable' || probe.answer === 'unknown') {
-      return
+    if (!probe || probe.answer === 'unavailable') {
+      return probe ? 'unavailable' : 'failed'
+    }
+    if (probe.answer === 'unknown') {
+      return 'ok'
     }
   }
+  return 'ok'
 }
 
 /**
