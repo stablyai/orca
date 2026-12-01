@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -11,6 +11,11 @@ import {
 import { createEmptyRateLimitState } from '../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { ZcodeResetCreditCoordinator } from './zcode-reset-credit-coordinator'
 import { zcodeResetCreditScope } from './zcode-reset-credit-scope'
+import {
+  fetchZcodeResetCredits,
+  readZcodeResetAccountId,
+  redeemZcodeResetCredit
+} from './zcode-reset-credits'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -22,6 +27,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  vi.unstubAllGlobals()
   await closeTestStores()
   rmSync(testState.dir, { recursive: true, force: true })
 })
@@ -111,4 +117,62 @@ it('refuses a confirmation shown for another account before persisting or spendi
   expect(store.getZcodeResetCreditAttempts()).toEqual({ version: 2, pending: [] })
   await coordinator.consumeCurrent('FIVE_HOUR', zcodeResetCreditScope('account-b'))
   expect(requests).toBe(1)
+})
+
+it('refuses a successful confirmation replay when the client loses the host reply', async () => {
+  const path = join(testState.dir, 'synthetic-credentials.json')
+  writeFileSync(
+    path,
+    JSON.stringify({
+      zcodejwttoken: 'synthetic-jwt',
+      'oauth:bigmodel:access_token': 'synthetic-plan-token',
+      'oauth:bigmodel:user_info': JSON.stringify({ id: 'synthetic-account' }),
+      'oauth:active_provider': 'bigmodel'
+    })
+  )
+  const host = { home: testState.dir, platform: 'linux' as const, username: 'synthetic', env: {} }
+  let requests = 0
+  vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+    if (String(input).endsWith('/status')) {
+      return Response.json({
+        code: 200,
+        data: { available_five_hour_resets: [], available_week_resets: [] }
+      })
+    }
+    requests++
+    return Response.json({ code: 200, data: { used: true } })
+  })
+  await fetchZcodeResetCredits({ credentialStorePath: path, host })
+  const accountId = await readZcodeResetAccountId(path, host)
+  if (!accountId) {
+    throw new Error('Synthetic account did not decode')
+  }
+  const store = createStore()
+  const coordinator = new ZcodeResetCreditCoordinator({
+    store,
+    readAccountId: () => accountId,
+    rateLimits: {
+      consumeZcodeResetCredit: async (resetType, key, expectedAccountId) => {
+        if (!key) {
+          throw new Error('Missing persisted key')
+        }
+        await redeemZcodeResetCredit({
+          credentialStorePath: path,
+          credentialHost: host,
+          resetType,
+          idempotencyKey: key,
+          accountId: expectedAccountId
+        })
+        return createEmptyRateLimitState()
+      }
+    }
+  })
+  const confirmation = zcodeResetCreditScope(accountId)
+  await coordinator.consumeCurrent('FIVE_HOUR', confirmation)
+  expect(store.getZcodeResetCreditAttempts()).toEqual({ version: 2, pending: [] })
+  await expect(coordinator.consumeCurrent('FIVE_HOUR', confirmation)).rejects.toThrow(
+    'confirmation is stale'
+  )
+  expect(requests).toBe(1)
+  expect(zcodeResetCreditScope(accountId)).not.toBe(confirmation)
 })
