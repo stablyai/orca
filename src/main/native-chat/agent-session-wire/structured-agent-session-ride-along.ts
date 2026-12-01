@@ -14,7 +14,6 @@ import {
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentSessionHandoverContext } from './host/structured-agent-session-host-types'
 import { agentSessionInstructionsContext } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
-import type { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { AutomationResultNote } from '../../../shared/bots/bot-automation-result-note'
 import {
   automationResultsRideAlong,
@@ -43,9 +42,7 @@ export type StructuredAgentSessionRideAlong = {
 // Synchronous to the pending write: a yield before it lets the loop hand over a settled send again.
 export function structuredAgentSessionRideAlong(
   ctx: Pick<AgentSessionHandoverContext, 'sessionId' | 'journal' | 'turnContext'> &
-    Partial<Pick<AgentSessionHandoverContext, 'record' | 'recordRanOptions'>> & {
-      catchUpFailures?: BoundedMap<string, number>
-    },
+    Partial<Pick<AgentSessionHandoverContext, 'record' | 'recordRanOptions'>>,
   submission: AgentJournalSubmission,
   body: AgentJournalMessageItem
 ): StructuredAgentSessionRideAlong {
@@ -125,18 +122,14 @@ export function structuredAgentSessionRideAlong(
         return
       }
       const target = replacementTarget
-      const prepared = await readReplacementCatchUp(
-        ctx.journal,
-        {
-          sessionId: ctx.sessionId,
-          wslDistro: target.wslDistro,
-          linkId: target.linkId,
-          beforeFence: target.beforeFence,
-          submissionId: submission.clientMessageId,
-          signal
-        },
-        ctx.catchUpFailures
-      )
+      const prepared = await readReplacementCatchUp(ctx.journal, {
+        sessionId: ctx.sessionId,
+        wslDistro: target.wslDistro,
+        linkId: target.linkId,
+        beforeFence: target.beforeFence,
+        submissionId: submission.clientMessageId,
+        signal
+      })
       if (signal?.aborted) {
         return
       }
@@ -157,13 +150,7 @@ export function structuredAgentSessionRideAlong(
     },
     taken: async (fence) => {
       if (catchUp) {
-        await markReplacementCaughtUp(
-          ctx.journal,
-          catchUp,
-          submission.clientMessageId,
-          fence,
-          ctx.catchUpFailures
-        )
+        await markReplacementCaughtUp(ctx.journal, catchUp, submission.clientMessageId, fence)
       }
       const writeReceipt = ctx.recordRanOptions?.instructions
       if (!plan) {

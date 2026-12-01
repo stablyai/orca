@@ -17,12 +17,7 @@ import {
 import { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import { JournalReaderAdmission } from '../agent-session-journal/journal-sql-reader-admission'
 import { journalSqlReads } from '../agent-session-journal/journal-sql-reads'
-import {
-  createReplacementCatchUpFailureTracker,
-  readReplacementCatchUp
-} from './structured-agent-session-replacement-catch-up'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../shared/agent-session/journal/agent-session-turn-notice'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { readReplacementCatchUp } from './structured-agent-session-replacement-catch-up'
 import { beginSubmissionHandover } from './delivery/structured-agent-session-handover'
 import { StructuredAgentSessionInputNotAdmitted } from './delivery/structured-agent-session-input-admission'
 import { structuredAgentSessionRideAlong } from './structured-agent-session-ride-along'
@@ -142,18 +137,18 @@ it('carries the earlier journal once for a replacement, including after it has b
       const delivered = await claim('later', later, 3)
       expect(delivered.outgoing(later)).toEqual(later)
 
-      // Transient failure on send 1 writes no receipt; recovery on send 2 delivers catch-up and writes readWith receipt.
-      const transientLink: AgentSessionProviderHandleLink = {
+      // A non-abort export failure writes the catch-up receipt so subsequent sends do not retry forever;
+      // an aborted export never writes a receipt.
+      const brokenLink: AgentSessionProviderHandleLink = {
         ...replacement,
-        linkId: 'replacement-transient',
+        linkId: 'replacement-broken',
         mintedAtFence: 4
       }
-      record.providerHandleChain = [...record.providerHandleChain, transientLink]
-      const appRunTracker = createReplacementCatchUpFailureTracker()
-      let transientReads = 0
+      record.providerHandleChain = [...record.providerHandleChain, brokenLink]
+      let reads = 0
       const realContinuationContext = journal.reads.continuationContext.bind(journal.reads)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ride-along uses only reads, stateDirectory, and appendItem.
-      const transientJournal = {
+      const flakyJournal = {
         stateDirectory: journal.stateDirectory,
         appendItem: journal.appendItem.bind(journal),
         reads: {
@@ -162,24 +157,19 @@ it('carries the earlier journal once for a replacement, including after it has b
             boundary?: Parameters<typeof realContinuationContext>[0],
             signal?: AbortSignal
           ) => {
+            reads += 1
             if (signal?.aborted) {
               throw signal.reason
             }
-            transientReads += 1
-            if (transientReads === 1) {
-              throw new Error('journal reader startup timeout')
+            if (reads === 1) {
+              throw new Error('journal reader reply limit exceeded')
             }
             return realContinuationContext(boundary, signal)
           }
         }
       } as unknown as AgentSessionJournal
       const firstFail = structuredAgentSessionRideAlong(
-        {
-          sessionId,
-          journal: transientJournal,
-          record: () => record,
-          catchUpFailures: appRunTracker
-        },
+        { sessionId, journal: flakyJournal, record: () => record },
         submission('fail-1'),
         later
       )
@@ -187,164 +177,15 @@ it('carries the earlier journal once for a replacement, including after it has b
       await firstFail.prepareCatchUp()
       expect(firstFail.outgoing(later)).toEqual(later)
       await firstFail.taken(4)
-      expect(
-        await journal.reads.itemBody(
-          agentJournalSubmissionKey('history-catch-up:replacement-transient')
-        )
-      ).toBeNull()
-      expect(
-        await journal.reads.itemBody(
-          agentJournalSubmissionKey('history-catch-up-skipped:replacement-transient')
-        )
-      ).toBeNull()
-      const recoveredTry = structuredAgentSessionRideAlong(
-        {
-          sessionId,
-          journal: transientJournal,
-          record: () => record,
-          catchUpFailures: appRunTracker
-        },
+      const secondTry = structuredAgentSessionRideAlong(
+        { sessionId, journal: flakyJournal, record: () => record },
         submission('fail-2'),
         later
       )
-      await recoveredTry.claim(4, scope)
-      await recoveredTry.prepareCatchUp()
-      expect(messageWords(recoveredTry.outgoing(later))).toContain('[user] Earlier saved message')
-      await recoveredTry.taken(4)
-      expect(
-        await journal.reads.itemBody(
-          agentJournalSubmissionKey('history-catch-up:replacement-transient')
-        )
-      ).toEqual({
-        kind: 'status',
-        text: '',
-        presentation: 'history-catch-up',
-        readWith: 'fail-2'
-      })
-      const afterRecovered = structuredAgentSessionRideAlong(
-        {
-          sessionId,
-          journal: transientJournal,
-          record: () => record,
-          catchUpFailures: appRunTracker
-        },
-        submission('fail-3'),
-        later
-      )
-      await afterRecovered.claim(4, scope)
-      await afterRecovered.prepareCatchUp()
-      expect(afterRecovered.outgoing(later)).toEqual(later)
-      expect(transientReads).toBe(2)
-
-      // 3 consecutive non-abort failures stop retrying for this app run and emit one visible warning note;
-      // an aborted read never consumes an attempt; a fresh tracker (restart) retries cleanly on recovery.
-      const brokenLink: AgentSessionProviderHandleLink = {
-        ...replacement,
-        linkId: 'replacement-broken',
-        mintedAtFence: 4
-      }
-      record.providerHandleChain = [...record.providerHandleChain, brokenLink]
-      let brokenReads = 0
-      let readerRecovered = false
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ride-along uses only reads, stateDirectory, and appendItem.
-      const brokenJournal = {
-        stateDirectory: journal.stateDirectory,
-        appendItem: journal.appendItem.bind(journal),
-        reads: {
-          ...journal.reads,
-          continuationContext: async (
-            boundary?: Parameters<typeof realContinuationContext>[0],
-            signal?: AbortSignal
-          ) => {
-            if (signal?.aborted) {
-              throw signal.reason
-            }
-            brokenReads += 1
-            if (!readerRecovered) {
-              throw new Error('journal reader unavailable')
-            }
-            return realContinuationContext(boundary, signal)
-          }
-        }
-      } as unknown as AgentSessionJournal
-      const abortCtrl = new AbortController()
-      abortCtrl.abort(new Error('cancelled'))
-      const abortedAttempt = structuredAgentSessionRideAlong(
-        {
-          sessionId,
-          journal: brokenJournal,
-          record: () => record,
-          catchUpFailures: appRunTracker
-        },
-        submission('broken-abort'),
-        later
-      )
-      await abortedAttempt.claim(4, scope)
-      await abortedAttempt.prepareCatchUp(abortCtrl.signal)
-      await abortedAttempt.taken(4)
-      expect(brokenReads).toBe(0)
-      for (const id of ['broken-1', 'broken-2', 'broken-3', 'broken-4']) {
-        const attempt = structuredAgentSessionRideAlong(
-          {
-            sessionId,
-            journal: brokenJournal,
-            record: () => record,
-            catchUpFailures: appRunTracker
-          },
-          submission(id),
-          later
-        )
-        await attempt.claim(4, scope)
-        await attempt.prepareCatchUp()
-        expect(attempt.outgoing(later)).toEqual(later)
-        await attempt.taken(4)
-      }
-      expect(brokenReads).toBe(3)
-      // Never persisted as a durable catch-up receipt.
-      expect(
-        await journal.reads.itemBody(
-          agentJournalSubmissionKey('history-catch-up:replacement-broken')
-        )
-      ).toBeNull()
-      // Visible warning status note emitted once on the 3rd failure.
-      expect(
-        await journal.reads.itemBody(
-          agentJournalSubmissionKey('history-catch-up-skipped:replacement-broken')
-        )
-      ).toEqual({
-        kind: 'status',
-        tone: 'warning',
-        presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
-        text: 'Earlier messages could not be included right now. Restart Orca to retry loading them.'
-      })
-      // Fresh in-memory tracker (simulating Orca restart) retries cleanly and delivers catch-up on recovery.
-      readerRecovered = true
-      const afterRestartTracker = createReplacementCatchUpFailureTracker()
-      const afterRestart = structuredAgentSessionRideAlong(
-        {
-          sessionId,
-          journal: brokenJournal,
-          record: () => record,
-          catchUpFailures: afterRestartTracker
-        },
-        submission('broken-after-restart'),
-        later
-      )
-      await afterRestart.claim(4, scope)
-      await afterRestart.prepareCatchUp()
-      expect(messageWords(afterRestart.outgoing(later))).toContain('[user] Earlier saved message')
-      await afterRestart.taken(4)
-      expect(brokenReads).toBe(4)
-      expect(
-        await journal.reads.itemBody(
-          agentJournalSubmissionKey('history-catch-up:replacement-broken')
-        )
-      ).toEqual({
-        kind: 'status',
-        text: '',
-        presentation: 'history-catch-up',
-        readWith: 'broken-after-restart'
-      })
+      await secondTry.claim(4, scope)
+      await secondTry.prepareCatchUp()
+      expect(secondTry.outgoing(later)).toEqual(later)
+      expect(reads).toBe(1)
       // Earlier saved transcript remains intact despite the export failure.
       expect(await journal.reads.itemBody('orca:earlier')).not.toBeNull()
 
@@ -665,12 +506,7 @@ it('withdraws queued catch-up exports before reader admission when aborted and r
       ticket.consumed()
     }
     const liveResult = await live
-    expect(liveResult).toEqual({
-      sessionId: 'chat-abort',
-      linkId: 'l3',
-      clientMessageId: 'history-catch-up:l3',
-      text: null
-    })
+    expect(liveResult).toEqual({ clientMessageId: 'history-catch-up:l3', text: null })
     expect(continuationExecutions).toBe(1)
     expect(admission.stats()).toMatchObject({ inFlight: 0, unconsumed: 0, waiting: 0 })
   } finally {
