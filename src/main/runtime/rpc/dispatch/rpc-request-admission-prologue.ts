@@ -33,7 +33,6 @@ import {
   SHARED_LIST_BROWSER_METHODS,
   teammateBrowserBucket
 } from '../../../bots/team-share/teammate-browser-methods'
-import { hasLiveRegisteredBrowserPage } from '../../browser/commands/browser-live-registered-pages'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { admitTeammateCall } from '../../../bots/team-share/teammate-call-admission'
 import { rpcCallContext } from '../rpc-call-context'
@@ -120,13 +119,10 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
           pairedDeviceId: options?.pairedDeviceId,
           pageDeviceOf: (page) =>
             getRuntimeBrowserPageRegistry(runtime).getPage(page)?.pairedDeviceId,
-          teammate: callerScope,
-          terminalHolderOf: (handle) => runtime.terminalHolderOfHandle(handle),
           inOwnList,
-          hostPageLive: (page) => {
-            const bridge = runtime.getAgentBrowserBridge()
-            return bridge !== null && hasLiveRegisteredBrowserPage(bridge, undefined, page)
-          }
+          // Registered: the host shows it, so using it brings nothing up in the owner's window.
+          hostPageLive: (page) =>
+            runtime.getAgentBrowserBridge()?.getRegisteredPageWebContentsId(page) !== undefined
         })
       ) {
         reportAgentShareFailure({ stage: 'admission_refused', reason: 'host_window' })

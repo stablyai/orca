@@ -1242,7 +1242,7 @@
         "browser.clipboardWrite"
       ],
       "unfocusedInOwnList": ["browser.tabSwitch"],
-      "ownWorkspaceTerminal": ["terminal.split"],
+      "namedTerminal": ["terminal.split"],
       "ownOrShownHostPage": [
         "browser.addWordToDictionary",
         "browser.back",

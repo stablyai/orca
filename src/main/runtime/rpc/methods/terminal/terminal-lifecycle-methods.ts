@@ -1,3 +1,4 @@
+import { splitFocuses } from '../../../../bots/team-share/teammate-rules'
 import { bindTerminalToCallingWorker } from '../../../orchestration/workers/lifecycle/worker-created-terminal-owner'
 import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
@@ -181,7 +182,9 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         ...viewer,
         telemetrySource: params.telemetrySource,
         retrySplit: params.retrySplit,
-        ...(caller?.kind === 'local-cli' ? { activate: false } : {}),
+        ...(caller?.kind === 'local-cli' || !splitFocuses(runtime, context.callerScope, params)
+          ? { activate: false }
+          : {}),
         wslUserAct: true
       })
       bindCreatedTerminal(runtime, context, split.handle, params.keepOpen === true)

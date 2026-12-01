@@ -256,6 +256,7 @@ it('forgets a view’s picks when its socket closes', async () => {
     view.server['deviceRegistry']!,
     view.server['e2eeKeypair']!
   )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: onClose reads only the socket's ids, device and ws, which the stand-in has.
   wiring['onClose']({ ...view.socket, ws: {} } as never, false)
   expect(clients().some((client) => client.startsWith('peer-view:'))).toBe(false)
 })

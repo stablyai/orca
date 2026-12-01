@@ -122,7 +122,8 @@ it('opens a page on the teammate’s own computer, never on the host’s window'
     // Any navigation but the caller's moves someone else's screen.
     ['files.open', { worktree: 'id:wt', relativePath: 'a.ts', navigation: 'clients' }],
     ['session.tabs.activate', { worktree: 'id:wt', tabId: 't', navigation: 'clients' }],
-    ['terminal.split', { terminal: 't' }],
+    // A pane-only split names the window's own pane.
+    ['terminal.split', { pane: { worktreeId: 'wt', tabId: 't', leafId: 'l' } }],
     ['agentSession.reveal', { sessionId: '00000000-0000-4000-8000-000000000001' }],
     ['worktree.create', { repo: 'id:r', name: 'n', activate: true }],
     // Running its hooks activates the new workspace as `activate` does.

@@ -106,10 +106,6 @@ export type HostWindowCondition = keyof typeof classes.hostWindow.conditional
 export type HostWindowCaller = {
   pairedDeviceId?: string
   pageDeviceOf: (browserPageId: string) => string | undefined
-  /** The caller's own tab list (theirs in their agent's Home), and the list a terminal handle's PTY
-   *  is stamped with (`holder`). */
-  teammate?: TabTeammate
-  terminalHolderOf?: (handle: string) => TeammateTabListKey | undefined
   /** Whether a browser call lands in the caller's own list (`browserTabListOf`). */
   inOwnList?: boolean
   /** Whether a host page is live in the host's window or engine: using one that is not would
@@ -165,12 +161,9 @@ export const HOST_WINDOW_CONDITIONS: Record<
   // Their own list's selection, which no window shows (pages and indices both read that list).
   unfocusedInOwnList: (params, caller) =>
     params.focus !== true && (caller.inOwnList === true || ownClientPage(params, caller)),
-  // A terminal of the caller's own workspace has no window: its split stays there. Anyone else's
-  // (a worker workspace's, the owner's) is in the host's window.
-  ownWorkspaceTerminal: (params, caller) =>
-    params.terminal !== undefined &&
-    caller.teammate !== undefined &&
-    caller.terminalHolderOf?.(params.terminal) === teammateTabListKey(caller.teammate)
+  // A terminal they name, split without focus outside their own list (`selectsInList`); a pane-only
+  // split names the window's own pane.
+  namedTerminal: (params) => params.terminal !== undefined
 }
 
 const HOST_WINDOW_REFUSED = new Set(classes.hostWindow.refused)
@@ -280,6 +273,16 @@ export function selectsInList(
   return scope?.kind !== 'bot-share'
     ? list === 'host'
     : scope.viewedBy === undefined && list === teammateTabListKey(scope)
+}
+
+/** Rule 3: a split focuses its new pane only in the caller's own list; in anyone else's (a teammate's
+ *  in a worker workspace or a viewed list) it opens beside, focusing nothing. */
+export function splitFocuses(
+  runtime: { terminalHolderOfHandle(handle: string): TeammateTabListKey | undefined },
+  scope: RpcCallerScope | undefined,
+  params: { terminal?: string }
+): boolean {
+  return selectsInList(scope, runtime.terminalHolderOfHandle(params.terminal ?? '') ?? 'host')
 }
 
 export function callerTabPerson(scope: RpcCallerScope | undefined): TabPerson {

@@ -37,6 +37,10 @@ function movesWindow({ name, args }: Call): boolean {
     return true
   }
   const opts = JSON.stringify(args)
+  // A window split focuses its new pane unless told not to.
+  if (name === 'splitTerminal') {
+    return !opts.includes('"activate":false')
+  }
   return (
     ['revealTerminalSession', 'createTerminal', 'openFile', 'openDiff', 'revealEditorTab'].includes(
       name
@@ -61,16 +65,26 @@ function windowProbe(r: Rig) {
 
 /** What each other person's screen shows in `workspace`: the host's selection and each device's. */
 async function othersSelection(r: Rig, workspace: string, devices: readonly string[]) {
-  const shown: Record<string, string | null> = {
-    host: (await r.runtime.listMobileSessionTabs(workspace)).activeTabId
+  // The tab each screen shows, and the pane focused in it.
+  const shownOf = (list: {
+    activeTabId: string | null
+    tabs: { id: string; isActive?: unknown }[]
+  }) => [list.activeTabId, list.tabs.filter((tab) => tab.isActive === true).map((tab) => tab.id)]
+  const shown: Record<string, unknown> = {
+    host: shownOf(await r.runtime.listMobileSessionTabs(workspace))
   }
   for (const device of devices) {
-    shown[device] = (await r.list(device, `id:${workspace}`)).activeTabId
+    shown[device] = shownOf(await r.list(device, `id:${workspace}`))
   }
   return JSON.stringify(shown)
 }
 
-const ACTS: Record<string, (r: Rig, worktree: string) => Promise<unknown>> = {
+const ACTS: Record<
+  string,
+  (r: Rig, worktree: string, owners: { terminal: string }) => Promise<unknown>
+> = {
+  'a split of the owner’s terminal': (r, _worktree, owners) =>
+    r.call('mate-desk', 'terminal.split', { terminal: owners.terminal }),
   'a terminal': (r, worktree) => r.call('mate-desk', 'session.tabs.createTerminal', { worktree }),
   'a terminal by handle': (r, worktree) => r.call('mate-desk', 'terminal.create', { worktree }),
   'a chat': (r, worktree) => r.create('mate-desk', worktree),
@@ -122,7 +136,7 @@ for (const [act, run] of Object.entries(ACTS)) {
     const before = await othersSelection(r, r.workspace, devices)
     const window = windowProbe(r)
     try {
-      await run(r, `id:${r.workspace}`)
+      await run(r, `id:${r.workspace}`, owners)
       await chatTabCommandsSettled()
       expect(window.moves()).toEqual([])
       expect(await othersSelection(r, r.workspace, devices)).toBe(before)
