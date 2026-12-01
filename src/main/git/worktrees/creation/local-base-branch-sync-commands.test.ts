@@ -64,6 +64,10 @@ beforeEach(async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-local-base-sync-config-'))
   roots.push(root)
   await writeFile(join(root, 'empty-gitconfig'), '')
+  // Hooks, `git bisect run` and `rebase --exec` export these; they would point Git at the launching repo.
+  for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']) {
+    vi.stubEnv(name, undefined)
+  }
   vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
   vi.stubEnv('GIT_CONFIG_GLOBAL', join(root, 'empty-gitconfig'))
 })

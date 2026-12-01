@@ -94,7 +94,9 @@ async function ownedReceipt(
   const commonDir = await receipt.commonDir
   const sameRepo = commonDir !== undefined && commonDir === (await commonDirOf(git, scope.repoPath))
   // The receipt may have expired or been replaced while the repository was read.
-  return sameRepo && receipts.get(scope.operationId) === receipt ? receipt : undefined
+  return sameRepo && receipts.get(scope.operationId) === receipt && !isExpired(receipt, Date.now())
+    ? receipt
+    : undefined
 }
 
 /** The "main not updated" card's Sync, on the host that ran the refresh. Repeating an operation id never writes twice. */

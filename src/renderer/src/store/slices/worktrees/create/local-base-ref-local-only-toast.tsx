@@ -260,7 +260,7 @@ function runUndo(ctx: LocalOnlyToastContext, operationId: string, backupBranch: 
           ? { kind: 'restored', backupBranch: result.backupBranch }
           : result.status === 'failed'
             ? { kind: 'undo_failed', operationId, backupBranch, failure: result }
-            : { kind: 'undo_uncertain', backupBranch }
+            : { kind: 'undo_uncertain', operationId, backupBranch }
       )
     )
     .finally(() => undosInFlight.delete(operationId))

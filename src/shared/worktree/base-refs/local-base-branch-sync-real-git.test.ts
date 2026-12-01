@@ -31,8 +31,16 @@ async function createDivergedRepo(): Promise<Fixture> {
   tempRoots.push(root)
   await writeFile(join(root, 'empty-gitconfig'), '')
   // Why: keep the user's global/system config (hooksPath, signing) out of these repos.
+  // Hooks, `git bisect run` and `rebase --exec` export GIT_DIR and friends; they would point Git at the launching repo.
+  const {
+    GIT_DIR: _gitDir,
+    GIT_WORK_TREE: _workTree,
+    GIT_INDEX_FILE: _indexFile,
+    GIT_COMMON_DIR: _commonDir,
+    ...inherited
+  } = process.env
   const env = {
-    ...process.env,
+    ...inherited,
     HOME: root,
     USERPROFILE: root,
     XDG_CONFIG_HOME: root,
@@ -410,5 +418,30 @@ describe('undoLocalBaseBranchSync against real Git', () => {
     expect(result).toEqual({ status: 'failed', reason: 'changed' })
     expect(tipOf(fixture, 'main')).toBe(newer)
     expect(tipOf(fixture, 'main-backup')).toBe(fixture.localOid)
+  })
+
+  it('reports a failed read of the branch as a Git error, not as a moved branch', async () => {
+    const fixture = await createDivergedRepo()
+    const git = realGit(fixture)
+    await syncLocalBaseBranchToRemote(git, fixture.repoPath, request(fixture))
+    let failNextRead = true
+    const flaky: LocalBaseBranchGit = {
+      ...git,
+      exec: (args, cwd) => {
+        if (failNextRead && args.includes('refs/heads/main^{commit}')) {
+          failNextRead = false
+          return Promise.reject(new Error('transient read failure'))
+        }
+        return git.exec(args, cwd)
+      }
+    }
+
+    const result = await undoLocalBaseBranchSync(flaky, fixture.repoPath, {
+      ...request(fixture),
+      backupBranch: 'main-backup'
+    })
+
+    expect(result).toMatchObject({ status: 'failed', reason: 'error' })
+    expect(tipOf(fixture, 'main')).toBe(fixture.remoteOid)
   })
 })

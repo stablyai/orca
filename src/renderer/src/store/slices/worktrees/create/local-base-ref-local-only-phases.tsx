@@ -49,7 +49,7 @@ export type Phase =
       backupBranch: string
       failure: LocalBaseBranchSyncFailure
     }
-  | { kind: 'undo_uncertain'; backupBranch: string }
+  | { kind: 'undo_uncertain'; operationId: string; backupBranch: string }
 
 /** What a card's buttons do; the toast module guards each against stale cards. */
 export type PhaseActions = {
@@ -194,9 +194,11 @@ export function phaseCard(
           : undoUncertainReason(branch)
       const kept = stillOnBackupLine(phase.backupBranch)
       const gitOutput = phase.kind === 'undo_failed' ? phase.failure.gitOutput : undefined
-      // A proven refusal (checked out, unverifiable, Git error, busy) left Undo usable on the host.
+      // An unconfirmed Undo may never have reached the host; trying again is safe, since the host
+      // runs Undo at most once and only while the branch is still where Sync left it.
       const retry =
-        phase.kind === 'undo_failed' && UNDO_RETRY_REASONS.has(phase.failure.reason)
+        phase.kind === 'undo_uncertain' ||
+        (phase.kind === 'undo_failed' && UNDO_RETRY_REASONS.has(phase.failure.reason))
           ? phase
           : undefined
       return {

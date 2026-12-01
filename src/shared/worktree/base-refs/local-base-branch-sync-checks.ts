@@ -1,6 +1,7 @@
 import { isShowRefNoMatchError } from '../../git/refs/git-show-ref-no-match'
 import {
   isProvenCompleteRepo,
+  isRefProvenAbsent,
   revParseCommit,
   type LocalBaseBranchGit
 } from './local-base-branch-fast-forward'
@@ -71,7 +72,12 @@ export async function checkBranchFreeAt(
   fullRef: string,
   expectedOid: string
 ): Promise<LocalBaseBranchSyncFailure | undefined> {
-  if ((await readTip(git, repoPath, fullRef)) !== expectedOid) {
+  const tip = await readTip(git, repoPath, fullRef)
+  // A read that failed is not proof the branch moved: report a Git error, which can be retried.
+  if (tip === undefined && !(await isRefProvenAbsent(git, repoPath, fullRef))) {
+    throw new Error(`Could not read ${fullRef}`)
+  }
+  if (tip !== expectedOid) {
     return { status: 'failed', reason: 'changed' }
   }
   const use = await git.readBranchUse(repoPath, fullRef, true)
