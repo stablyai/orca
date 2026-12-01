@@ -1,5 +1,4 @@
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { nativeChatTextReferences } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 
 // Browser Files lack paths; use claim tokens ending in the filename so path-based chips still display basename correctly.
 const TOKEN_PREFIX = 'orca-browser-file:'
@@ -16,22 +15,70 @@ export function browserAttachmentTokenName(token: string): string {
   return token.slice(token.indexOf('/', TOKEN_PREFIX.length) + 1)
 }
 
+/** Where a quoted reference opened at `from` closes, or -1; `\"` doesn't close a double-quoted one. */
+function closingQuote(text: string, from: number, quote: string): number {
+  if (quote === "'") {
+    return text.indexOf("'", from)
+  }
+  for (let at = from; at < text.length; at += 1) {
+    if (text[at] === '\\' && text[at + 1] === '"') {
+      at += 1
+    } else if (text[at] === '"') {
+      return at
+    }
+  }
+  return -1
+}
+
+/**
+ * Every `@` reference to a browser token, found by the token's own prefix rather than through ordinary `@`
+ * spans, so no earlier `@`, quote or length limit can hide one. A quoted one ends at its closing quote; a
+ * bare or unclosed one at the next whitespace, every character kept. One linear pass: the search resumes
+ * past each reference, and a token inside another already makes the outer one count.
+ */
+function browserTokenReferences(text: string): string[] {
+  const found: string[] = []
+  // A quote with no close after one reference has none after any later one: never scan for it twice.
+  const unclosed = new Set<string>()
+  let from = 0
+  for (let at = text.indexOf(TOKEN_PREFIX); at !== -1; at = text.indexOf(TOKEN_PREFIX, from)) {
+    const quote = text[at - 1] === '"' || text[at - 1] === "'" ? text[at - 1] : ''
+    from = at + TOKEN_PREFIX.length
+    if (text[at - 1 - quote.length] !== '@') {
+      continue
+    }
+    const closed = quote && !unclosed.has(quote) ? closingQuote(text, at, quote) : -1
+    if (quote && closed === -1) {
+      unclosed.add(quote)
+    }
+    if (closed !== -1) {
+      const path = text.slice(at, closed)
+      found.push(quote === '"' ? path.replace(/\\"/g, '"') : path)
+      from = closed + 1
+      continue
+    }
+    const whitespace = /\s/g
+    whitespace.lastIndex = at
+    const end = whitespace.exec(text)?.index ?? text.length
+    found.push(text.slice(at, end))
+    from = end
+  }
+  return found
+}
+
 /**
  * Tokens a submission carries, by position: image chips from attachments, references from text (quoted or
- * not). A reference too long to read as a file path still counts: one is never let through as plain text.
+ * not, of any length). Every outbound guard reads tokens here, so none leaves as plain text.
  */
 export function browserAttachmentTokensIn(input: {
   text: string
   attachments?: readonly { path: string }[]
 }): { images: string[]; references: string[] } {
   const images = (input.attachments ?? []).map(({ path }) => path).filter(isBrowserAttachmentToken)
-  const references = new Set<string>()
-  for (const { path } of nativeChatTextReferences(input.text)) {
-    if (isBrowserAttachmentToken(path)) {
-      references.add(path)
-    }
+  return {
+    images: [...new Set(images)],
+    references: [...new Set(browserTokenReferences(input.text))]
   }
-  return { images: [...new Set(images)], references: [...references] }
 }
 
 /** Tokens left in an outgoing body: image-ref paths and text references. Empty for every valid send. */

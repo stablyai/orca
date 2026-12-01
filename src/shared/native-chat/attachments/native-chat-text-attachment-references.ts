@@ -18,26 +18,6 @@ export function isChatAttachmentStorePath(path: string): boolean {
 }
 
 export type ChatAttachmentPart = { text: string; path?: string }
-
-/** Longest `@` reference read as a file path; longer ones stay plain text. */
-const MAX_REFERENCE_LENGTH = 8192
-
-/** Every `@` reference in `text`, quoted or not, of any length, with the path it names. */
-export function* nativeChatTextReferences(
-  text: string
-): Generator<{ index: number; token: string; path: string }> {
-  for (const match of text.matchAll(/@"(?:\\"|[^"])*"|@'[^']*'|@[^\s]+/g)) {
-    const token = match[0]
-    const quoted = token[1] === '"' || token[1] === "'"
-    const path = quoted
-      ? token[1] === '"'
-        ? token.slice(2, -1).replace(/\\"/g, '"')
-        : token.slice(2, -1)
-      : token.slice(1)
-    yield { index: match.index, token, path }
-  }
-}
-
 /** Discover exact source tokens independently of their presentation. */
 export function nativeChatTextAttachmentParts(
   text: string,
@@ -48,16 +28,27 @@ export function nativeChatTextAttachmentParts(
     return [{ text }]
   }
   const parts: ChatAttachmentPart[] = []
+  const pattern = /@"(?:\\"|[^"])*"|@'[^']*'|@[^\s]+/g
   let end = 0
-  for (const { index, token, path } of nativeChatTextReferences(text)) {
-    if (token.length > MAX_REFERENCE_LENGTH || !acceptPath(path)) {
+  for (const match of text.matchAll(pattern)) {
+    const token = match[0]
+    if (token.length > 8192) {
       continue
     }
-    if (index > end) {
-      parts.push({ text: text.slice(end, index) })
+    const quoted = token[1] === '"' || token[1] === "'"
+    const path = quoted
+      ? token[1] === '"'
+        ? token.slice(2, -1).replace(/\\"/g, '"')
+        : token.slice(2, -1)
+      : token.slice(1)
+    if (!acceptPath(path)) {
+      continue
+    }
+    if (match.index > end) {
+      parts.push({ text: text.slice(end, match.index) })
     }
     parts.push({ text: token, path })
-    end = index + token.length
+    end = match.index + token.length
   }
   if (end < text.length) {
     parts.push({ text: text.slice(end) })

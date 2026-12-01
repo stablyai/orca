@@ -26,8 +26,7 @@ import { dispatchNativeChatStructuredComposerText } from './native-chat-structur
 import type { NativeChatComposerSendIntent } from './native-chat-composer-send-intent'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
-import { nativeChatAttachImagesAgainReason } from '../../attachments/chips/native-chat-image-reattach'
-import { nativeChatCommandAttachmentsRefusal } from '../../attachments/intake/native-chat-attachment-notices'
+import { nativeChatComposerSendRefusal } from '../../attachments/intake/native-chat-attachment-notices'
 import { browserAttachmentTokensIn } from '@/lib/files/drop/browser-attachment-files'
 import { nativeChatNoticeFromError } from '../controls/native-chat-composer-notice'
 import { agentSessionWriteNoticeText } from '../../messages/notices/agent-session-write-notice-text'
@@ -104,17 +103,10 @@ export function useNativeChatStructuredComposerSend({
       ) {
         return false
       }
-      // A command picked while images await re-attaching would send them without a file.
-      const attachAgain = nativeChatAttachImagesAgainReason(attachments)
-      if (attachAgain) {
-        structuredTransport.onError(attachAgain)
-        return false
-      }
-      const commandRefusal = hostCommand
-        ? nativeChatCommandAttachmentsRefusal({ text, attachments })
-        : null
-      if (commandRefusal) {
-        structuredTransport.onError(commandRefusal)
+      // Images awaiting re-attachment, or a command carrying any attachment, would leave without a file.
+      const refusal = nativeChatComposerSendRefusal({ hostCommand, text, attachments })
+      if (refusal) {
+        structuredTransport.onError(refusal)
         return false
       }
       // A conversation command reveals at the press, not after its round trip; options move nothing.

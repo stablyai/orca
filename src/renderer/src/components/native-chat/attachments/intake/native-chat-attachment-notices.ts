@@ -6,7 +6,11 @@ import {
   browserAttachmentTokenName,
   browserAttachmentTokensIn
 } from '../../../../lib/files/drop/browser-attachment-files'
-import { nativeChatPastedImagesNotKeptReason } from '../chips/native-chat-image-reattach'
+import {
+  nativeChatAttachImagesAgainReason,
+  nativeChatPastedImagesNotKeptReason
+} from '../chips/native-chat-image-reattach'
+import type { NativeChatComposerImageAttachment } from '../chips/native-chat-image-attachment'
 import { nativeChatNoticeNamingFile } from '../../composer/controls/native-chat-notice-file-names'
 
 export function nativeChatWorktreeNotReadyNotice(): string {
@@ -45,6 +49,24 @@ export function nativeChatCommandAttachmentsRefusal(
         'Remove attachments before using a chat-session command.'
       )
     : null
+}
+
+/**
+ * Why the composer won't send this draft, decided before any upload; null when nothing stops it. A command
+ * is refused first: attaching again never helps one, so its refusal never says to.
+ */
+export function nativeChatComposerSendRefusal(
+  draft: {
+    hostCommand: boolean
+    text: string
+    attachments: readonly NativeChatComposerImageAttachment[]
+  },
+  t: Translate = translate
+): string | null {
+  return (
+    (draft.hostCommand ? nativeChatCommandAttachmentsRefusal(draft, t) : null) ??
+    nativeChatAttachImagesAgainReason(draft.attachments, t)
+  )
 }
 
 /**

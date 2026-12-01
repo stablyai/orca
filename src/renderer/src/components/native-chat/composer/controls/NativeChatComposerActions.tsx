@@ -130,7 +130,10 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     if (stops) {
       onStop?.()
     } else {
-      sendPressed(event.currentTarget)
+      // Keyboard activation clicks with detail 0; a mouse click on a focused Send must not arm it.
+      if (event.detail === 0) {
+        sendPressed(event.currentTarget)
+      }
       onSend()
     }
   }

@@ -15,7 +15,7 @@ export function NativeChatNoticeFileText({
   const text = before + name + after
   return (
     <>
-      <span className="sr-only">{text}</span>
+      <span className="sr-only select-none">{text}</span>
       <span
         ref={ref}
         aria-hidden="true"

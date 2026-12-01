@@ -27,3 +27,23 @@ it.each([8192, 8193, 20_000])(
     ).toHaveLength(length > 8192 ? 0 : 2)
   }
 )
+
+// Earlier `@` spans, quotes and unclosed quotes around a browser reference, short and past the path limit.
+const around: [string, (reference: string) => string][] = [
+  ["an earlier @'s span", (t) => `@'s note @${t} isn't ready`],
+  ['an earlier @" span', (t) => `@"draft @${t} later" and more`],
+  ["a quoted @' reference after one", (t) => `@x's @'${t}' it's`],
+  ['a quoted @" reference after one', (t) => `@"a @"${t}" b"`],
+  ['an unclosed @" at the end', (t) => `see @"${t}`],
+  ["an unclosed @' before a space", (t) => `see @'${t} later`],
+  ['an unclosed @" before a newline', (t) => `see @"${t}\nnext`]
+]
+it.each(
+  around.flatMap(([name, text]) => [40, 9000].map((length) => [name, length, text] as const))
+)(
+  'names the browser reference after %s (%i characters), every character kept',
+  (_, length, text) => {
+    const reference = token(length, false)
+    expect(browserAttachmentTokensIn({ text: text(reference) }).references).toEqual([reference])
+  }
+)
