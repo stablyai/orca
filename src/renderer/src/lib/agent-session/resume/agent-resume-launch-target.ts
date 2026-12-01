@@ -35,8 +35,6 @@ export type AgentResumeLaunchTargetArgs = {
   runtimeHostPlatform?: NodeJS.Platform | null
   /** The Windows shell a paired server spawns its terminals in; null/undefined when unreported. */
   runtimeHostTerminalWindowsShell?: string | null
-  /** Whether Git Bash is installed on the target Windows host; undefined when unknown. */
-  gitBashAvailable?: boolean
 }
 
 function isRemoteResumeTarget(args: AgentResumeLaunchTargetArgs): boolean {
@@ -169,8 +167,8 @@ export function resolveAgentResumeLaunchTarget(
           ? null
           : args.runtimeHostTerminalWindowsShell
         : args.terminalWindowsShell,
-      gitBashAvailable:
-        args.gitBashAvailable ?? (isRemote ? undefined : readLocalGitBashAvailability())
+      // A paired server already reports its shell with a missing Git Bash resolved.
+      gitBashAvailable: isRemote ? undefined : readLocalGitBashAvailability()
     })
   }
 }
