@@ -23,9 +23,11 @@ export type AccountsReadOutcome =
 export async function readAccountsOnce(
   client: Pick<RpcClient, 'sendRequest' | 'getLastConnectedAt' | 'getGeneration'>
 ): Promise<AccountsReadOutcome> {
-  const sentAt = Date.now()
   // A relay cutover can move the connection mid-read; compare the connection itself, not the clock.
   const connectedAt = client.getLastConnectedAt()
+  // Never dated before the connection it was sent on, even with the device clock stepped back, so whatever it
+  // writes counts as this connection's and it replaces anything from an earlier one.
+  const sentAt = Math.max(Date.now(), connectedAt ?? 0)
   const generation = client.getGeneration?.()
   const superseded = () =>
     client.getLastConnectedAt() !== connectedAt || client.getGeneration?.() !== generation

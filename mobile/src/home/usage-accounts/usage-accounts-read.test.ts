@@ -41,6 +41,13 @@ describe('readAccountsOnce', () => {
     expect(outcome).toMatchObject({ kind: 'snapshot', sentAt: 1000 })
   })
 
+  it('is never dated before the connection it was sent on', async () => {
+    const outcome = await readAccountsOnce(
+      client({ id: '1', ok: true, result: snapshot }, { connectedAt: 5000, generation: 1 })
+    )
+    expect(outcome).toMatchObject({ kind: 'snapshot', sentAt: 5000 })
+  })
+
   it('fails on an error reply or a snapshot this phone cannot read, dated by the send', async () => {
     expect(
       await readAccountsOnce(
