@@ -29,7 +29,7 @@ export function samePaneTitleRecord(
 }
 
 export class LiveTabTitleStore {
-  readonly paneTitles = new KeyedEntityStore<Readonly<Record<number, string>>>()
+  readonly paneTitles = new KeyedEntityStore<Record<number, string>>()
   readonly terminalTitles = new KeyedEntityStore<string>()
   readonly tabLabels = new KeyedEntityStore<string>()
   private readonly anyListeners = new Set<
@@ -66,7 +66,7 @@ export class LiveTabTitleStore {
   }
 
   applyUpdates(args: {
-    paneTitles?: Iterable<readonly [string, Readonly<Record<number, string>> | undefined]>
+    paneTitles?: Iterable<readonly [string, Record<number, string> | undefined]>
     terminalTitles?: Iterable<readonly [string, string | undefined]>
     tabLabels?: Iterable<readonly [string, string | undefined]>
   }): Set<string> {
@@ -111,7 +111,7 @@ export class LiveTabTitleStore {
     }
     const merged: Record<string, Record<number, string>> = { ...baseline }
     for (const [tabId, titles] of this.paneTitles.entries()) {
-      merged[tabId] = titles as Record<number, string>
+      merged[tabId] = titles
     }
     this.cachedPaneTitlesBase = baseline
     this.cachedPaneTitlesVersion = currentVersion
@@ -228,7 +228,7 @@ export function readLiveRuntimePaneTitles(
 ): Record<number, string> | undefined {
   const live = store ? liveTabTitleStoreFor(store).paneTitles.get(tabId) : undefined
   if (live !== undefined) {
-    return live as Record<number, string>
+    return live
   }
   return runtimePaneTitlesByTabId?.[tabId]
 }

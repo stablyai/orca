@@ -1,8 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { create } from 'zustand'
-import type { AppState } from '../types'
-import { createTerminalSlice } from '../terminals/create-terminal-slice'
-import { createTabsSlice } from '../slices/tabs/create-tabs-slice'
+import { afterEach, describe, expect, it } from 'vitest'
+import { useAppStore } from '../index'
 import { replaceTabBuckets } from '../record-transitions/keyed-record-transitions'
 import {
   liveTabTitleStoreFor,
@@ -21,19 +18,26 @@ import {
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 
-function createKeyedTestStore() {
-  return create<AppState>()(
-    (set, get, api) =>
-      ({
-        activeWorktreeId: 'wt-active',
-        sortEpoch: 1,
-        settings: null,
-        agentStatusByPaneKey: new Map() as unknown as AppState['agentStatusByPaneKey'],
-        ...createTerminalSlice(set, get, api),
-        ...createTabsSlice(set, get, api)
-      }) as AppState
-  )
+function resetKeyedTestStore() {
+  useAppStore.setState({
+    activeWorktreeId: 'wt-active',
+    sortEpoch: 1,
+    settings: null,
+    tabsByWorktree: {},
+    unifiedTabsByWorktree: {},
+    runtimePaneTitlesByTabId: {},
+    lastTerminalInputAtByPaneKey: {}
+  })
 }
+
+function createKeyedTestStore() {
+  resetKeyedTestStore()
+  return useAppStore
+}
+
+afterEach(() => {
+  resetKeyedTestStore()
+})
 
 function makeTerminalTab(
   id: string,

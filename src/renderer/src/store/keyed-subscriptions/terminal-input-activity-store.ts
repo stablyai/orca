@@ -60,10 +60,10 @@ export function readKeyedTerminalInputAt(
   return keyedAt > storedAt ? keyedAt : storedAt
 }
 
-export function mergeKeyedTerminalInputActivity<T extends Record<string, number | undefined>>(
-  stored: T,
+export function mergeKeyedTerminalInputActivity(
+  stored: Record<string, number | undefined>,
   store: StoreKeySource | null = boundAppStore
-): T {
+): Record<string, number | undefined> {
   const keyed = store ? terminalInputActivityStoreFor(store) : null
   if (!keyed || keyed.size === 0) {
     return stored
@@ -77,5 +77,5 @@ export function mergeKeyedTerminalInputActivity<T extends Record<string, number 
     next ??= { ...stored }
     next[paneKey] = at
   }
-  return (next as T | null) ?? stored
+  return next ?? stored
 }

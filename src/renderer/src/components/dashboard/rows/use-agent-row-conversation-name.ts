@@ -81,7 +81,7 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
       ? undefined
       : resolveAgentRowPaneLiveTitle(
           s.terminalLayoutsByTabId?.[agent.tab.id],
-          livePaneTitles as Record<number, string>,
+          livePaneTitles,
           ownLeafId,
           agent.runtimePaneId
         )

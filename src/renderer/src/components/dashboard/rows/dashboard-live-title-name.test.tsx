@@ -70,7 +70,7 @@ describe('dashboard live terminal title naming', () => {
         stateStartedAt: 100,
         stateHistory: [],
         updatedAt: 100
-      } as unknown as DashboardAgentRow['entry']
+      }
     }
 
     const emptyChatNames = new Map()

@@ -1,12 +1,54 @@
+import { deriveGeneratedTabTitle } from '../../../../../../shared/agent-status/presentation/agent-tab-title'
+import { tabHasProtectedTitle } from '../../../../../../shared/agent-status/presentation/agent-generated-tab-title-rules'
+import {
+  parseLegacyNumericPaneKey,
+  parsePaneKey
+} from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { AppState } from '../../../types'
+import { replaceRecordEntries } from '../../../record-transitions/keyed-record-transitions'
 import {
-  replaceRecordEntries,
-  replaceTabBuckets
-} from '../../../record-transitions/keyed-record-transitions'
-import { adoptTerminalTabOwnerMetadataOnlyBuckets } from '../../ownership/terminal-tab-owner-index'
+  adoptTerminalTabOwnerMetadataOnlyBuckets,
+  getTerminalTabOwners
+} from '../../ownership/terminal-tab-owner-index'
 import { buildUpdatedPaneTitleAuthoritativeRevisions } from './renderer-owned-pane-title'
+
+export type RuntimePaneTitleOptions = {
+  alsoTabTitle?: boolean
+  rawTitle?: string
+  /** Set true only for renderer-inferred clears main did not observe via OSC. */
+  syncRuntimeGraph?: boolean
+}
+
+export type TerminalTabTitleUpdate = {
+  tabId: string
+  title: string
+  paneId?: number
+  alsoTabTitle?: boolean
+  rawTitle?: string
+  syncRuntimeGraph?: boolean
+}
+
+export type GeneratedTabTitleUpdate = {
+  paneKey: string
+  prompt: string
+  options?: { replaceExistingGeneratedTitle?: boolean }
+}
+
+export function getFallbackTabTitle(tab: TerminalTab): string {
+  return (
+    tab.customTitle?.trim() ||
+    tab.quickCommandLabel?.trim() ||
+    tab.defaultTitle?.trim() ||
+    tab.title ||
+    'Terminal 1'
+  )
+}
+
+export function getTabIdFromPaneKey(paneKey: string): string | null {
+  return parsePaneKey(paneKey)?.tabId ?? parseLegacyNumericPaneKey(paneKey)?.tabId ?? null
+}
 
 export type TitleState = Pick<
   AppState,
@@ -122,9 +164,46 @@ export function updateStageUnifiedLabel(
   stage.unifiedTabs[index] = { ...stage.unifiedTabs[index], [key]: value }
 }
 
+export function stageGeneratedTabTitleUpdates(
+  state: TitleState,
+  stages: Map<string, OwnerStage>,
+  updates: readonly GeneratedTabTitleUpdate[]
+): void {
+  const ownerByTabId = getTerminalTabOwners(state.tabsByWorktree)
+  for (const { paneKey, prompt, options } of updates) {
+    const tabId = getTabIdFromPaneKey(paneKey)
+    const ownerWorktreeId = tabId ? ownerByTabId.get(tabId) : undefined
+    if (!tabId || !ownerWorktreeId || prompt.length === 0) {
+      continue
+    }
+    const stage = getOwnerStage(state, stages, ownerWorktreeId)
+    const tabIndexes = stage.tabIndexesById.get(tabId)
+    const currentTab = tabIndexes ? stage.tabs[tabIndexes[0]] : undefined
+    if (!currentTab || !tabIndexes || tabHasProtectedTitle(currentTab)) {
+      continue
+    }
+    const existingGeneratedTitle = currentTab.generatedTitle?.trim()
+    if (existingGeneratedTitle && options?.replaceExistingGeneratedTitle !== true) {
+      continue
+    }
+    const generatedTitle = deriveGeneratedTabTitle(prompt)
+    if (!generatedTitle || existingGeneratedTitle === generatedTitle) {
+      continue
+    }
+    updateStageTabs(stage, tabIndexes, (tab) => ({ ...tab, generatedTitle }))
+    updateStageUnifiedLabel(stage, tabId, 'generatedLabel', generatedTitle)
+  }
+}
+
 export function finishTitleStages(
   state: TitleState,
   stages: Map<string, OwnerStage>,
+  applyBuckets: (
+    patch: TitlePatch,
+    stageEntries: readonly [string, OwnerStage][],
+    tabsChanged: boolean,
+    unifiedTabsChanged: boolean
+  ) => void,
   options: {
     stagedPaneTitlesByTabId?: Map<string, Record<number, string>> | null
     paneTitleAuthoritativeWritesByTabId?: Map<string, Map<number, boolean>> | null
@@ -164,22 +243,7 @@ export function finishTitleStages(
       stagedPaneTitlesByTabId.entries()
     )
   }
-  if (tabsChanged) {
-    patch.tabsByWorktree = replaceTabBuckets(
-      state.tabsByWorktree,
-      stageEntries.flatMap(([worktreeId, stage]) =>
-        stage.tabsChanged ? [[worktreeId, stage.tabs] as const] : []
-      )
-    )
-  }
-  if (unifiedTabsChanged) {
-    patch.unifiedTabsByWorktree = replaceTabBuckets(
-      state.unifiedTabsByWorktree,
-      stageEntries.flatMap(([worktreeId, stage]) =>
-        stage.unifiedTabsChanged ? [[worktreeId, stage.unifiedTabs] as const] : []
-      )
-    )
-  }
+  applyBuckets(patch, stageEntries, tabsChanged, unifiedTabsChanged)
   if (sortEpochIncrement > 0) {
     patch.sortEpoch = state.sortEpoch + sortEpochIncrement
   }

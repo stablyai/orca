@@ -1,61 +1,58 @@
-import { deriveGeneratedTabTitle } from '../../../../../../shared/agent-status/presentation/agent-tab-title'
-import { tabHasProtectedTitle } from '../../../../../../shared/agent-status/presentation/agent-generated-tab-title-rules'
 import { getDecorativeTitleGateKey } from '../../../../../../shared/agent-status/title/agent-decorative-title-signature'
 import {
   isTitleClassificationChanged,
   titleSemanticSignature
 } from './terminal-tab-title-classification'
-import {
-  parseLegacyNumericPaneKey,
-  parsePaneKey
-} from '../../../../../../shared/workspace-layout/stable-pane-id'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { LiveTabTitleStore } from '../../../keyed-subscriptions/live-tab-title-store'
+import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
 import { getTerminalTabOwners } from '../../ownership/terminal-tab-owner-index'
 import {
   finishTitleStages,
+  getFallbackTabTitle,
   getOwnerStage,
+  getTabIdFromPaneKey,
+  stageGeneratedTabTitleUpdates,
   updateStageTabs,
   updateStageUnifiedLabel,
+  type GeneratedTabTitleUpdate,
   type OwnerStage,
+  type RuntimePaneTitleOptions,
+  type TerminalTabTitleUpdate,
+  type TitlePatch,
   type TitleState,
   type TitleUpdateResult
 } from './terminal-tab-title-stage'
 
-export type RuntimePaneTitleOptions = {
-  alsoTabTitle?: boolean
-  rawTitle?: string
-  /** Set true only for renderer-inferred clears main did not observe via OSC. */
-  syncRuntimeGraph?: boolean
+export {
+  getTabIdFromPaneKey,
+  type GeneratedTabTitleUpdate,
+  type RuntimePaneTitleOptions,
+  type TerminalTabTitleUpdate
 }
 
-export type TerminalTabTitleUpdate = {
-  tabId: string
-  title: string
-  paneId?: number
-  alsoTabTitle?: boolean
-  rawTitle?: string
-  syncRuntimeGraph?: boolean
-}
-
-export type GeneratedTabTitleUpdate = {
-  paneKey: string
-  prompt: string
-  options?: { replaceExistingGeneratedTitle?: boolean }
-}
-
-function getFallbackTabTitle(tab: TerminalTab): string {
-  return (
-    tab.customTitle?.trim() ||
-    tab.quickCommandLabel?.trim() ||
-    tab.defaultTitle?.trim() ||
-    tab.title ||
-    'Terminal 1'
-  )
-}
-
-export function getTabIdFromPaneKey(paneKey: string): string | null {
-  return parsePaneKey(paneKey)?.tabId ?? parseLegacyNumericPaneKey(paneKey)?.tabId ?? null
+function applyStagedTabBuckets(
+  state: TitleState,
+  patch: TitlePatch,
+  stageEntries: readonly [string, OwnerStage][],
+  tabsChanged: boolean,
+  unifiedTabsChanged: boolean
+): void {
+  if (tabsChanged) {
+    patch.tabsByWorktree = replaceTabBuckets(
+      state.tabsByWorktree,
+      stageEntries.flatMap(([worktreeId, stage]) =>
+        stage.tabsChanged ? [[worktreeId, stage.tabs] as const] : []
+      )
+    )
+  }
+  if (unifiedTabsChanged) {
+    patch.unifiedTabsByWorktree = replaceTabBuckets(
+      state.unifiedTabsByWorktree,
+      stageEntries.flatMap(([worktreeId, stage]) =>
+        stage.unifiedTabsChanged ? [[worktreeId, stage.unifiedTabs] as const] : []
+      )
+    )
+  }
 }
 
 export function applyTerminalTabTitleUpdates(
@@ -94,7 +91,7 @@ export function applyTerminalTabTitleUpdates(
       const currentByPane =
         stagedPaneTitlesByTabId?.get(tabId) ??
         liveOnlyPaneTitlesByTabId?.get(tabId) ??
-        (liveTitleStore?.paneTitles.get(tabId) as Record<number, string> | undefined) ??
+        liveTitleStore?.paneTitles.get(tabId) ??
         baselineByPane
       const prevPaneTitle = currentByPane?.[paneId]
       const isRendererOwnedClear = update.syncRuntimeGraph === true
@@ -258,54 +255,39 @@ export function applyTerminalTabTitleUpdates(
     (liveOnlyTerminalTitlesByTabId?.size ?? 0) > 0 ||
     (liveOnlyTabLabelsByTabId?.size ?? 0) > 0
 
-  return finishTitleStages(state, stages, {
-    stagedPaneTitlesByTabId,
-    paneTitleAuthoritativeWritesByTabId,
-    sortEpochIncrement: sortEpochBumped ? 1 : 0,
-    runtimeGraphChanged,
-    liveUpdates: hasLiveUpdates
-      ? {
-          ...(liveOnlyPaneTitlesByTabId?.size ? { paneTitles: liveOnlyPaneTitlesByTabId } : {}),
-          ...(liveOnlyTerminalTitlesByTabId?.size
-            ? { terminalTitles: liveOnlyTerminalTitlesByTabId }
-            : {}),
-          ...(liveOnlyTabLabelsByTabId?.size ? { tabLabels: liveOnlyTabLabelsByTabId } : {})
-        }
-      : null
-  })
+  return finishTitleStages(
+    state,
+    stages,
+    (patch, entries, tabsChanged, unifiedChanged) =>
+      applyStagedTabBuckets(state, patch, entries, tabsChanged, unifiedChanged),
+    {
+      stagedPaneTitlesByTabId,
+      paneTitleAuthoritativeWritesByTabId,
+      sortEpochIncrement: sortEpochBumped ? 1 : 0,
+      runtimeGraphChanged,
+      liveUpdates: hasLiveUpdates
+        ? {
+            ...(liveOnlyPaneTitlesByTabId?.size ? { paneTitles: liveOnlyPaneTitlesByTabId } : {}),
+            ...(liveOnlyTerminalTitlesByTabId?.size
+              ? { terminalTitles: liveOnlyTerminalTitlesByTabId }
+              : {}),
+            ...(liveOnlyTabLabelsByTabId?.size ? { tabLabels: liveOnlyTabLabelsByTabId } : {})
+          }
+        : null
+    }
+  )
 }
 
 export function applyGeneratedTabTitleUpdates(
   state: TitleState,
   updates: readonly GeneratedTabTitleUpdate[]
 ): TitleUpdateResult {
-  const ownerByTabId = getTerminalTabOwners(state.tabsByWorktree)
   if (state.settings?.tabAutoGenerateTitle !== true) {
     return { patch: null, runtimeGraphChanged: false }
   }
   const stages = new Map<string, OwnerStage>()
-  for (const { paneKey, prompt, options } of updates) {
-    const tabId = getTabIdFromPaneKey(paneKey)
-    const ownerWorktreeId = tabId ? ownerByTabId.get(tabId) : undefined
-    if (!tabId || !ownerWorktreeId || prompt.length === 0) {
-      continue
-    }
-    const stage = getOwnerStage(state, stages, ownerWorktreeId)
-    const tabIndexes = stage.tabIndexesById.get(tabId)
-    const currentTab = tabIndexes ? stage.tabs[tabIndexes[0]] : undefined
-    if (!currentTab || !tabIndexes || tabHasProtectedTitle(currentTab)) {
-      continue
-    }
-    const existingGeneratedTitle = currentTab.generatedTitle?.trim()
-    if (existingGeneratedTitle && options?.replaceExistingGeneratedTitle !== true) {
-      continue
-    }
-    const generatedTitle = deriveGeneratedTabTitle(prompt)
-    if (!generatedTitle || existingGeneratedTitle === generatedTitle) {
-      continue
-    }
-    updateStageTabs(stage, tabIndexes, (tab) => ({ ...tab, generatedTitle }))
-    updateStageUnifiedLabel(stage, tabId, 'generatedLabel', generatedTitle)
-  }
-  return finishTitleStages(state, stages)
+  stageGeneratedTabTitleUpdates(state, stages, updates)
+  return finishTitleStages(state, stages, (patch, entries, tabsChanged, unifiedChanged) =>
+    applyStagedTabBuckets(state, patch, entries, tabsChanged, unifiedChanged)
+  )
 }

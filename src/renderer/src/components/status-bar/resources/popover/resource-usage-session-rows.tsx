@@ -60,7 +60,7 @@ function LiveTitleLabel({
 }): React.JSX.Element {
   const baseline = React.useContext(RuntimePaneTitlesContext)[tabId]
   const liveTitles = useLiveRuntimePaneTitles(tabId, baseline)
-  const label = firstRuntimePaneTitle(liveTitles as Record<number, string>) || fallback
+  const label = firstRuntimePaneTitle(liveTitles) || fallback
   return (
     <span className={ROW_NAME_CLS} title={label}>
       {label}

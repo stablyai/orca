@@ -45,7 +45,9 @@ export function usePaletteLiveTitleUpdates(enabled: boolean): PaletteLiveTitleSt
       for (const tabId of changedTabIds) {
         const terminalWorktreeId = getTerminalTabOwnerWorktreeId(tabsByWorktree, tabId)
         if (terminalWorktreeId) {
-          pendingWorktrees ??= new Set()
+          if (pendingWorktrees === null) {
+            pendingWorktrees = new Set()
+          }
           pendingWorktrees.add(terminalWorktreeId)
         }
       }

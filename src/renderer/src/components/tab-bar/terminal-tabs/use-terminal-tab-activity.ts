@@ -94,7 +94,7 @@ export function useTerminalTabActivity(
   const baselinePaneTitles = useAppStore((s) => s.runtimePaneTitlesByTabId[tab.id])
   const livePaneTitles = useLiveRuntimePaneTitles(tab.id, baselinePaneTitles)
   const singleTabPaneTitles = useMemo(
-    () => ({ [tab.id]: livePaneTitles as Record<number, string> }),
+    () => ({ [tab.id]: livePaneTitles }),
     [tab.id, livePaneTitles]
   )
   const activityStatus = useAppStore((s) =>
