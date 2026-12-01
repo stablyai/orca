@@ -70,8 +70,8 @@ export function getBotRequestOutcome(
 }
 
 /** Whether a handoff or question sent while answering `messageId` is still out: it has no outcome,
- *  or mail on its thread to its sender (the answer or notice its outcome sent) is still unread. Either
- *  wakes its sender again on `messageId`. A reservation whose mail was never stored is never out. */
+ *  or the mail its outcome sent (an answer or a notice, threaded on it) is still unread. Either wakes
+ *  its sender again on `messageId`. A reservation whose mail was never stored is never out. */
 export function hasOpenRequestAnswering(this: OrchestrationDb, messageId: string): boolean {
   return (
     this.db
@@ -81,34 +81,11 @@ export function hasOpenRequestAnswering(this: OrchestrationDb, messageId: string
          LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
          WHERE json_extract(r.record, '$.answersRequest') = ? AND r.purpose IN ('handoff', 'question')
            AND (o.message_id IS NULL
-             OR EXISTS (SELECT 1 FROM messages t WHERE t.thread_id = COALESCE(m.thread_id, m.id)
-               AND t.to_handle = m.from_handle AND t.read = 0))
+             OR EXISTS (SELECT 1 FROM messages t WHERE t.thread_id = r.message_id AND t.read = 0))
          LIMIT 1`
       )
       .get(messageId) !== undefined
   )
-}
-
-/** The requests that handoffs or questions this bot sent on `thread` (their own, or one they were
- *  sent on) were sent to answer: mail on that thread is their answer or notice. */
-export function requestsHandedOnInThread(
-  this: OrchestrationDb,
-  fromBotId: string,
-  thread: string
-): string[] {
-  return this.db
-    .prepare(
-      `SELECT DISTINCT json_extract(r.record, '$.answersRequest') AS parent
-       FROM messages m JOIN bot_requests r ON r.message_id = m.id
-       WHERE (m.id = ? OR m.thread_id = ?) AND r.from_bot_id = ?
-         AND r.purpose IN ('handoff', 'question') AND parent IS NOT NULL`
-    )
-    .all(thread, thread, fromBotId)
-    .flatMap((row) =>
-      row && typeof row === 'object' && 'parent' in row && typeof row.parent === 'string'
-        ? [row.parent]
-        : []
-    )
 }
 
 /** Requests to a bot that no one has read yet and that have no outcome, with their mail. */
@@ -137,7 +114,6 @@ export type BotRequestOutcomeMethods = {
   getBotRequestOutcome: typeof getBotRequestOutcome
   listUnreadBotRequests: typeof listUnreadBotRequests
   hasOpenRequestAnswering: typeof hasOpenRequestAnswering
-  requestsHandedOnInThread: typeof requestsHandedOnInThread
 }
 
 export function attachBotRequestOutcomes(ctor: { prototype: object }): void {
@@ -146,7 +122,6 @@ export function attachBotRequestOutcomes(ctor: { prototype: object }): void {
     recordBotAnswer,
     getBotRequestOutcome,
     listUnreadBotRequests,
-    hasOpenRequestAnswering,
-    requestsHandedOnInThread
+    hasOpenRequestAnswering
   })
 }

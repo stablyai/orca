@@ -15,8 +15,8 @@ export async function botRequestsTurnAnswered(
   isBotRequest: (messageId: string) => boolean,
   {
     reportFallback,
-    handedOnFor = () => []
-  }: { reportFallback: boolean; handedOnFor?: (mailId: string) => string[] }
+    handedOnFor = () => null
+  }: { reportFallback: boolean; handedOnFor?: (mailId: string) => string | null }
 ): Promise<string[]> {
   const { messages } = await reads.turnAttribution(turnId, Number.MAX_SAFE_INTEGER)
   if (!messages?.length) {
@@ -24,10 +24,11 @@ export async function botRequestsTurnAnswered(
   }
   const taken = messages.flatMap((item) => botRequestIdsOf(item.body, isBotRequest))
   const handedBack = reportFallback
-    ? messages.flatMap((item) => mailIdsOf(item.body).flatMap(handedOnFor))
+    ? messages.flatMap((item) => mailIdsOf(item.body).flatMap((id) => handedOnFor(id) ?? []))
     : []
-  if (taken.length > 0 || !reportFallback || messages.some((item) => !isAgentMail(item.body))) {
-    return [...new Set([...taken, ...handedBack])]
+  const requests = [...new Set([...taken, ...handedBack])]
+  if (requests.length > 0 || !reportFallback || messages.some((item) => !isAgentMail(item.body))) {
+    return requests
   }
   // Only which requests it took matters here, not whom they act for.
   const acting = await readNewestBotActingTurn(
@@ -40,7 +41,7 @@ export async function botRequestsTurnAnswered(
     },
     turnId
   )
-  return [...new Set([...handedBack, ...acting.requestIds])]
+  return acting.requestIds
 }
 
 const isAgentMail = (body: AgentJournalItemBody): boolean =>
