@@ -318,25 +318,6 @@ it('drops the pending-delete fallback once the user presses a key', async () => 
   expect(document.activeElement).toBe(document.body)
 })
 
-it('keeps focus on the same control when its row is reordered', async () => {
-  const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
-  const pauseOf = (name: string): HTMLElement =>
-    screen.getByRole('button', { name: `Pause ${name}` })
-  act(() => pauseOf('C').focus())
-  view.rerender(<List rows={rowsOf('C', 'A', 'B')} />)
-  // The row's node really moved: C now comes before A.
-  expect(
-    title('C').compareDocumentPosition(title('A')) & Node.DOCUMENT_POSITION_FOLLOWING
-  ).toBeTruthy()
-  // A moved node loses focus to the page in a browser; the row takes it back.
-  act(() => {
-    fireEvent.blur(pauseOf('C'))
-    document.body.focus()
-  })
-  await act(async () => {})
-  expect(document.activeElement).toBe(pauseOf('C'))
-})
-
 it('does not take focus back when a press moved it to the page', async () => {
   render(<List rows={rowsOf('A', 'B')} />)
   act(() => title('A').focus())

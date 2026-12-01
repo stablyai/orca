@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render as mount, screen } from '@testing-library/react'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { WorkerActivityRow } from './WorkerActivityRow'
 
@@ -15,6 +16,8 @@ function rowBox(index: number): DOMRect {
   return DOMRect.fromRect({ x: 100, y: top, width: 300, height: ROW_HEIGHT })
 }
 
+const render = (ui: React.ReactElement) => mount(ui, { wrapper: TooltipProvider })
+
 beforeEach(() => {
   vi.useFakeTimers()
   cardOverflows = true
@@ -28,7 +31,9 @@ beforeEach(() => {
       return DOMRect.fromRect({ x: 100, y: below, width: 300, height: 200 })
     }
     const row = this.closest<HTMLElement>('[data-row]')
-    return row ? rowBox(Number(row.dataset.row)) : DOMRect.fromRect()
+    return row
+      ? rowBox(Number(row.dataset.row))
+      : DOMRect.fromRect({ x: 0, y: 0, width: 0, height: 0 })
   })
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
     this: HTMLElement

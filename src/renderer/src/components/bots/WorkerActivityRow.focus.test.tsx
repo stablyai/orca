@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render as mount, screen } from '@testing-library/react'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatTreeWorker } from '../../../../shared/bots/bot-chat-tree'
@@ -18,6 +19,8 @@ vi.mock('@/lib/focused-chat-workers', () => ({
 
 import { ChatWorkersActivity } from './ChatWorkersActivity'
 import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
+
+const render = (ui: React.ReactElement) => mount(ui, { wrapper: TooltipProvider })
 
 afterEach(() => {
   vi.useRealTimers()
