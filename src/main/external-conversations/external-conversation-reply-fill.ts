@@ -33,6 +33,8 @@ export type EndedTurnReplies = {
   /** A bot's newest root prose in the turn: before its last tool call, its answer when no retry asks
    *  again; after it, its last message, all an older build's row read for the quiet marker. */
   earlierProse?: string
+  /** The candidate answer before cleanup, when the ordinary answer was only a quiet marker. */
+  beforeTeardownProse?: string
   /** A tool call inside the turn may have changed something (toolCallHasSideEffects). */
   toolsRan?: boolean
   bot: boolean
@@ -155,24 +157,36 @@ export function conversationReplyFill(
     }
     // No retry asks again: words before the last tool answer, except where the chat posted its own,
     // and never for a row already retried: an empty retry closes with the no-answer line.
-    const answeredIn = (row: JournalConnectorReplyRow): EndedTurnReplies =>
-      turn.prose ||
-      !turn.earlierProse ||
-      row.emptyRetried === true ||
-      retry?.posted(turn, row.conversation.externalId)
-        ? turn
-        : { ...turn, prose: turn.earlierProse }
+    let postedByConversation: Map<string, boolean> | undefined
+    const postedIn = (externalId: string): boolean => {
+      if (!retry) {
+        return false
+      }
+      const known = postedByConversation?.get(externalId)
+      if (known !== undefined) {
+        return known
+      }
+      const posted = retry.posted(turn, externalId)
+      const byConversation = (postedByConversation ??= new Map())
+      byConversation.set(externalId, posted)
+      return posted
+    }
+    const answeredIn = (row: JournalConnectorReplyRow): string => {
+      const beforeTeardown = turn.outcome === 'success' ? turn.beforeTeardownProse : undefined
+      const fallback =
+        beforeTeardown || (!turn.prose && !row.emptyRetried ? turn.earlierProse : undefined)
+      return fallback && !postedIn(row.conversation.externalId) ? fallback : turn.prose
+    }
     // One answer per conversation, under the rule its turn began with: its head's (its earliest row
     // still kept, filled or not). A row an older build admitted read the bot's last message alone
     // (its newest prose, once it answered): a marker ending it silences the whole reply, though the
     // answer leaves out a message of only the marker, except to its owner in their own DM.
     const quietIn = (row: JournalConnectorReplyRow) => {
-      const answered = answeredIn(row)
       const heard =
         row.quietRule === undefined && turn.prose
           ? (turn.earlierProse ?? turn.prose)
-          : answered.prose
-      return answered.bot && answered.outcome === 'success' && isQuietBotResult(heard)
+          : answeredIn(row)
+      return turn.bot && turn.outcome === 'success' && isQuietBotResult(heard)
     }
     const filling = new Set(own.map((row) => JSON.stringify([row.account, row.conversation])))
     const silencedWhole = new Map<string, boolean>()
@@ -199,7 +213,8 @@ export function conversationReplyFill(
     for (const row of own) {
       const conversation = JSON.stringify([row.account, row.conversation])
       const { outcome, prose } = connectorReplyTurnOutcome({
-        ...answeredIn(row),
+        ...turn,
+        prose: answeredIn(row),
         silencedWhole: silencedWhole.get(conversation) === true
       })
       const answerDeliveryId = answers.get(conversation) ?? row.deliveryId

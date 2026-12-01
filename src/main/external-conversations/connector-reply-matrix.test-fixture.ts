@@ -295,6 +295,7 @@ export function start(
     outcomes,
     publish,
     limited,
+    retry,
     fillTurn: fill,
     items: () => items,
     chat

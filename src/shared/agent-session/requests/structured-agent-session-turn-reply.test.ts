@@ -23,7 +23,7 @@ const diff: AgentJournalItemBody = {
   patch: { head: '', byteLength: 0, digest: '', truncated: false }
 }
 
-function botReply(bodies: AgentJournalItemBody[]) {
+function turnReply(bodies: AgentJournalItemBody[]) {
   const items: AgentJournalRenderItem[] = bodies.map((body, n) => ({
     itemId: `i${n}`,
     revision: 1,
@@ -32,7 +32,11 @@ function botReply(bodies: AgentJournalItemBody[]) {
     body,
     turnScope: { kind: 'turn', turnItemId: 't' }
   }))
-  const { botProse } = structuredAgentSessionTurnReply(items, 't')
+  return structuredAgentSessionTurnReply(items, 't')
+}
+
+function botReply(bodies: AgentJournalItemBody[]) {
+  const { botProse } = turnReply(bodies)
   return connectorReplyTurnOutcome({ outcome: 'success', prose: botProse, bot: true })
 }
 
@@ -70,5 +74,53 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
     ['the marker after a diff', [say('Editing.'), diff, say('NO_REPLY')]]
   ])('stays quiet for %s', (_, bodies) => {
     expect(botReply(bodies)).toEqual(quiet)
+  })
+
+  const tool = (name: string, input: unknown = {}): AgentJournalItemBody => ({
+    kind: 'tool-call',
+    name,
+    input,
+    state: 'completed'
+  })
+  const kill = tool('Manage task', { Action: 'kill', TaskId: 'task-36' })
+  const status = tool('Task status', { action: 'status', task_id: 'task-36' })
+  it.each(
+    [
+      [
+        tool('List tasks', { Action: 'list' }),
+        tool('Task status', { Action: 'status', TaskId: 'task-35' }),
+        status,
+        kill,
+        status
+      ],
+      [tool('manage_subagents', { Action: 'kill', ConversationIds: ['sub-1'] })],
+      [tool('manage_subagents', { Action: 'kill_all' })],
+      [tool('ToolSearch', { query: 'select:TaskStop' }), tool('TaskStop', { task_id: 'task-36' })],
+      [tool('KillShell', { shell_id: 'shell-1' })]
+    ].map((steps) => [steps])
+  )('keeps the reply before a trailing teardown (%j)', (steps) => {
+    expect(turnReply([call, say('The report.'), ...steps, say('NO_REPLY')])).toEqual({
+      prose: 'NO_REPLY',
+      botProse: 'NO_REPLY',
+      beforeTeardownProse: 'The report.',
+      toolsRan: true
+    })
+  })
+
+  it('requires a matching kill for a trailing status lookup', () => {
+    const wrongKill = tool('manage_task', { Action: 'kill', TaskId: 'task-37' })
+    expect(turnReply([say('Checking.'), wrongKill, status, say('NO_REPLY')])).toEqual({
+      prose: 'NO_REPLY',
+      botProse: 'NO_REPLY',
+      toolsRan: true
+    })
+  })
+
+  it('does not recover words from before another tool that ran before the teardown', () => {
+    expect(turnReply([say('Posting the reply.'), call, kill, say('NO_REPLY')])).toEqual({
+      prose: 'NO_REPLY',
+      botProse: 'NO_REPLY',
+      toolsRan: true
+    })
   })
 })

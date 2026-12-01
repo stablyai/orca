@@ -48,7 +48,8 @@ export const CONNECTOR_REACT_METHOD = defineMethod({
     const answer = await actAsBot(
       { sessionId, verb: 'react', ref, args: { emoji } },
       context,
-      turn ?? undefined
+      turn ?? undefined,
+      conversation?.source === 'slack' ? conversation.externalId : undefined
     )
     if (!answer.ok) {
       throw new ConnectorActError('connector_refused', answer.message)

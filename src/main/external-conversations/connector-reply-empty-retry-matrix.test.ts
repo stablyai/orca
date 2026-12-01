@@ -7,6 +7,9 @@ import type {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import { journalItemHasSideEffects } from '../../shared/agent-session/requests/tool-call-side-effects'
+import { ANTIGRAVITY_ACP_DIALECT } from '../acp/acp-dialects/antigravity-dialect'
+import { AcpItemOwnership } from '../acp/timeline/acp-item-ownership'
+import { AcpToolTimeline } from '../acp/timeline/acp-tool-timeline'
 import { codexImageItemBody } from '../codex/structured/items/codex-image-item-translation'
 
 import type { EmptyRetrySend } from './external-conversation-reply-empty-retry'
@@ -239,4 +242,59 @@ describe('an empty turn is asked once more, from its live end only', () => {
       { d1: { outcome: 'quiet', head: 'd1' }, d2: { outcome: 'quiet', head: 'd2' } }
     ])
   })
+
+  it.each([false, true])(
+    'recovers ACP teardown prose unless the bot already acted in the thread (posted: %s)',
+    async (posted) => {
+      const key = 'item:t1'
+      const owners = new AcpItemOwnership()
+      owners.open(key)
+      const timeline = new AcpToolTimeline(owners)
+      const [event] = timeline.translate(
+        {
+          toolCallId: 'call-kill-36',
+          title: 'Manage task',
+          kind: 'other',
+          status: 'completed',
+          rawInput: { Action: 'kill', TaskId: 'conv/task-36' }
+        },
+        ANTIGRAVITY_ACP_DIALECT,
+        { thread: 'chat-1', turn: key }
+      )
+      if (!event || !('body' in event) || event.body.kind !== 'tool-call') {
+        throw new Error('Expected a task teardown tool call')
+      }
+      const p = start({ bot: true, retry: { posted, send: send('accepted') } })
+      admit(p.db, 'm1', asked('d1'))
+      const [answer, marker, terminal] = p.turn(key, 'm1', 'completed', [
+        'The report.\nNO_REPLY',
+        'NO_REPLY'
+      ])
+      p.show([
+        p.message('m1'),
+        { ...answer!, sequence: 50 },
+        { ...tool(key, 60), body: event.body },
+        { ...marker!, sequence: 70 },
+        { ...terminal!, sequence: 80 }
+      ])
+      const reply = structuredAgentSessionTurnReply(p.items(), key)
+      await (posted
+        ? p.fillTurn({
+            ...solo,
+            ...end('m1', key, reply.toolsRan),
+            prose: reply.botProse,
+            earlierProse: 'The report.\nNO_REPLY',
+            beforeTeardownProse: reply.beforeTeardownProse!
+          })
+        : p.recovery.boot())
+      expect([asks.length, p.outcomes()]).toEqual([
+        0,
+        {
+          d1: posted
+            ? { outcome: 'quiet', head: 'd1' }
+            : { outcome: 'answered', prose: 'The report.', head: 'd1' }
+        }
+      ])
+    }
+  )
 })

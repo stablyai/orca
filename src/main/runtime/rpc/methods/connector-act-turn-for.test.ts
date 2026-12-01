@@ -29,6 +29,8 @@ vi.mock('../../../bots/bot-chat-session', () => ({
 vi.mock('../../../connector-cloud/connector-actions', () => ({ postConnectorAction }))
 
 import { CONNECTOR_ACT_METHOD } from './connector-act'
+import { connectorPostAttempts } from '../../../external-conversations/connector-post-attempts'
+import { chatPaneKey } from '../../../external-conversations/external-conversation-chat'
 
 const CHAT = '55555555-5555-4555-8555-555555555555'
 const OTHER_CHAT = '66666666-6666-4666-8666-666666666666'
@@ -212,4 +214,41 @@ describe('connector.act read on the owner’s chat', () => {
       expect(await readSends(CHAT)).toBeUndefined()
     }
   })
+})
+
+it('counts a generic Slack reaction only for its resolved reply thread', async () => {
+  const sessionId = '77777777-7777-4777-8777-777777777777'
+  const thread = 'T1:C1:1712.1:UBOT'
+  const sameThread = 'slack:T1:C1:1712.1:1712.2'
+  const otherThread = 'slack:T1:C1:1713.1:1713.2'
+  const reacted = () => connectorPostAttempts.since(chatPaneKey(sessionId), 0, Infinity, thread)
+  const react = (ref: string, actingSessionId = sessionId) =>
+    CONNECTOR_ACT_METHOD.handler(
+      { sessionId: actingSessionId, verb: 'react', ref, args: { emoji: ':eyes:' } },
+      context()
+    )
+  const accepted = (ref: string) => ({ ok: true, value: { ok: true, result: { target: { ref } } } })
+  runningTurn(fromDana, false)
+
+  postConnectorAction.mockResolvedValueOnce(accepted(otherThread))
+  await react(otherThread)
+  expect(reacted()).toBe(false)
+
+  postConnectorAction.mockResolvedValueOnce({
+    ok: true,
+    value: { ok: false, refusal: 'invalid_args', message: 'Invalid reaction.' }
+  })
+  await react(sameThread)
+  expect(reacted()).toBe(false)
+
+  postConnectorAction.mockResolvedValueOnce(accepted(sameThread))
+  await react('https://example.slack.com/archives/C1/p1712200000?thread_ts=1712.1')
+  expect(reacted()).toBe(true)
+
+  const rootRef = 'slack:T1:C1::1712.1'
+  postConnectorAction.mockImplementationOnce(async () => {
+    expect(connectorPostAttempts.since(chatPaneKey(OTHER_CHAT), 0, Infinity, thread)).toBe(true)
+    return accepted(rootRef)
+  })
+  await react(rootRef, OTHER_CHAT)
 })

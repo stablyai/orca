@@ -18,6 +18,7 @@ import {
   threadMuteSaves
 } from '../../../connector-cloud/connector-thread-mute-saves'
 import { chatPaneKey } from '../../../external-conversations/external-conversation-chat'
+import { connectorPostAttempts } from '../../../external-conversations/connector-post-attempts'
 import { readThreadMute } from '../../../external-conversations/external-conversation-link-writes'
 import { defineMethod } from '../core'
 import { ConnectorActError } from './connector-act'
@@ -79,6 +80,7 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
     // unknown, is saved again first.
     if (thread.muted && thread.leaveLine === turnId) {
       await alreadyLeft(store, key, turnId)
+      connectorPostAttempts.attempted(chatPaneKey(sessionId), undefined, key.externalId)
       return { ok: true as const, already: true as const }
     }
     // Replies arriving from now on wait for this leave to save or be refused, so none slips past it
@@ -89,6 +91,7 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
     } finally {
       release()
     }
+    connectorPostAttempts.attempted(chatPaneKey(sessionId), undefined, key.externalId)
     // The turn's end posts the line, after its answer; the link keeps it owed until then.
     return { ok: true as const }
   }

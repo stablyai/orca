@@ -74,6 +74,17 @@ export async function fillRecoveredTurn(
 
 /** A recovered turn's words, as the live end reads them for a bot or another chat. */
 function turnReplyOf(items: AgentJournalSnapshot['items'], turnItemId: string, bot: boolean) {
-  const { prose, botProse, toolsRan } = structuredAgentSessionTurnReply(items, turnItemId)
-  return bot ? { prose: botProse, earlierProse: prose, toolsRan, bot } : { prose, toolsRan, bot }
+  const { prose, botProse, toolsRan, beforeTeardownProse } = structuredAgentSessionTurnReply(
+    items,
+    turnItemId
+  )
+  return bot
+    ? {
+        prose: botProse,
+        earlierProse: prose,
+        ...(beforeTeardownProse ? { beforeTeardownProse } : {}),
+        toolsRan,
+        bot
+      }
+    : { prose, toolsRan, bot }
 }
