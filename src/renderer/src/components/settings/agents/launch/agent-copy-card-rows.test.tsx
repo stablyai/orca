@@ -52,8 +52,6 @@ function setup(local = true) {
         ({
           agentId: agent.id,
           label: agent.label,
-          isSavedDefault: true,
-          defaultMark: 'chosen',
           cliUpdate: 'update',
           opensAs: { value: 'chat', cliMissing: false, onChange: vi.fn() }
         }) as unknown as AgentCatalogRowProps
@@ -70,8 +68,6 @@ describe("an agent copy's card", () => {
     expect(scopes[0]?.isCopy).toBe(true)
     expect(rows[0]).toMatchObject({
       agentId: 'claude',
-      isSavedDefault: false,
-      defaultMark: null,
       cliUpdate: undefined,
       copy: { baseLabel: 'Claude' }
     })
