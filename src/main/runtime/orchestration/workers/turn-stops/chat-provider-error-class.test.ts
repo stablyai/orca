@@ -37,16 +37,18 @@ describe('naming a provider transport failure', () => {
         }
       }) as unknown as WorkerTurnStop
     const context = { task: 'task_t', taskId: 'task_t', dispatchId: 'ctx_terra' }
-    const step =
-      'read what the turn already did with your Orca CLI\'s `orchestration worker-read --dispatch ctx_terra`, then send only what is left with `orchestration send --to dispatch:ctx_terra --subject "Retry" --body "..."`.'
+    const read =
+      "the turn already did with your Orca CLI's `orchestration worker-read --dispatch ctx_terra`"
+    const send =
+      'send only what is left with `orchestration send --to dispatch:ctx_terra --subject "Retry" --body "..."`.'
     const gateway = describeStop(stop(GATEWAY), context)
     expect(gateway).toContain(`Details from the agent: ${GATEWAY}`)
     expect(gateway.split('\n').at(-1)).toBe(
-      `Provider error: provider_gateway_owner_unavailable. The gateway can't reach the account that owns this conversation's last response. Later, ${step}`
+      `Provider error: provider_gateway_owner_unavailable. The gateway can't reach the account that owns this conversation's last response. Read what ${read}; later, ${send}`
     )
     const dropped = describeStop(stop(DROPPED), context)
     expect(dropped.split('\n').at(-1)).toBe(
-      `Provider error: provider_stream_disconnected. The provider's stream closed before the response finished. To retry, ${step}`
+      `Provider error: provider_stream_disconnected. The provider's stream closed before the response finished. To retry, read what ${read}, then ${send}`
     )
     // A terminal worker gets the same one step, not a second next step or output line.
     const terminal = describeStop(stop(DROPPED, 'term_worker'), context)

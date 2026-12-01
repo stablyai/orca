@@ -28,8 +28,9 @@ export function classifyChatProviderError(error: {
 /** The line coordinator mail adds under the error: what failed, then its one next step. The turn
  *  may have done part of its work first, so a retry sends only what is left. */
 export function describeChatProviderError(code: ChatProviderErrorCode, dispatchId: string): string {
-  const step = `read what the turn already did with your Orca CLI's \`orchestration worker-read --dispatch ${dispatchId}\`, then send only what is left with \`orchestration send --to dispatch:${dispatchId} --subject "Retry" --body "..."\`.`
+  const read = `the turn already did with your Orca CLI's \`orchestration worker-read --dispatch ${dispatchId}\``
+  const send = `send only what is left with \`orchestration send --to dispatch:${dispatchId} --subject "Retry" --body "..."\`.`
   return code === 'provider_gateway_owner_unavailable'
-    ? `Provider error: ${code}. The gateway can't reach the account that owns this conversation's last response. Later, ${step}`
-    : `Provider error: ${code}. The provider's stream closed before the response finished. To retry, ${step}`
+    ? `Provider error: ${code}. The gateway can't reach the account that owns this conversation's last response. Read what ${read}; later, ${send}`
+    : `Provider error: ${code}. The provider's stream closed before the response finished. To retry, read what ${read}, then ${send}`
 }

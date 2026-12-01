@@ -22,16 +22,14 @@ it("says the chat ended, in words, so Orca's own stop never reads as a provider 
       ...(followUp === 'planned' ? { argv } : {})
     })
   expect(line('idle')).toMatch(
-    /^history saved \(chat ended: idle\); to try giving it more work \(the send still checks your Run access and its workspace\): .*orchestration send --to dispatch:ctx_neon/
+    /^history saved \(chat ended: idle\); to try giving it more work: .*orchestration send --to dispatch:ctx_neon/
   )
   expect(line('account-switch', 'changed')).toMatch(
-    /^history saved \(chat ended: account switch; account changed at its last launch\); to try giving it more work \(the send still checks your Run access and its workspace\): /
+    /^history saved \(chat ended: account switch; account changed at its last launch\); to try giving it more work: /
   )
   // Same and unknown never print alike.
   expect(line('idle', 'same')).toContain('(chat ended: idle);')
-  expect(line('idle', 'unknown')).toContain(
-    '(chat ended: idle; account at its last launch not known);'
-  )
+  expect(line('idle', 'unknown')).toContain('(chat ended: idle; last-launch account unknown);')
   // Saved history alone is no promise; a refused plan and an unreadable one say different things.
   expect(line('idle', 'same', 'refused')).toBe(
     'history saved (chat ended: idle); Orca starts no follow-up for this Dispatch'

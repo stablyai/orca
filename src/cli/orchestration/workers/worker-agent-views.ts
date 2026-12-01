@@ -128,11 +128,11 @@ export function describeWorkerContinuation(
       ? '; account changed at its last launch'
       : continuation.accountAtLastLaunch === 'same'
         ? ''
-        : '; account at its last launch not known'
+        : '; last-launch account unknown'
   return [
     `history saved (chat ended: ${ended}${account})`,
     command
-      ? `; to try giving it more work (the send still checks your Run access and its workspace): ${command}`
+      ? `; to try giving it more work: ${command}`
       : continuation.followUp === 'refused'
         ? '; Orca starts no follow-up for this Dispatch'
         : "; Orca couldn't read whether it starts a follow-up"
