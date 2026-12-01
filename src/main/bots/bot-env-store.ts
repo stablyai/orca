@@ -74,10 +74,18 @@ export async function botLaunchEnv(folder: string): Promise<Record<string, strin
   }
 }
 
-/** Replaces the bot's variables with `rows`; a `keep` row carries its saved value over. */
-export function saveBotEnv(folder: string, rows: readonly BotEnvRow[]): Promise<BotEnvName[]> {
+/** Replaces the bot's variables with `rows`; a `keep` row carries its saved value over. `stillHere`
+ *  is asked in turn with a deletion's removal, so a save queued behind it can't write the file back. */
+export function saveBotEnv(
+  folder: string,
+  rows: readonly BotEnvRow[],
+  stillHere: () => boolean = () => true
+): Promise<BotEnvName[]> {
   // One save at a time per bot, so a save never writes over one that read the same file.
   return inCredentialFileOrder(botEnvPath(folder), async () => {
+    if (!stillHere()) {
+      throw new Error('This bot is being deleted.')
+    }
     const current = rows.some((row) => 'keep' in row) ? await readBotEnv(folder) : {}
     const next: Record<string, string> = {}
     for (const row of rows) {

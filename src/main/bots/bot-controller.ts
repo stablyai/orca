@@ -23,7 +23,8 @@ import { proposalSoul } from '../../shared/bots/bot-proposal'
 import { botTemplate } from '../../shared/bots/bot-templates'
 import { templateBotFolderName } from '../../shared/bots/bot-template-view'
 import { botOfferCreation } from './bot-offer-creation'
-import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
+import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
+import { deleteStoredBot } from './bot-deletion'
 import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from './bot-memory-record'
 import { stampBotLinkOwners } from '../../shared/bot-link-owners'
@@ -73,6 +74,7 @@ export type BotControllerDependencies = {
 export class BotController {
   // One change at a time: two creates must never write the same home folder.
   private tail: Promise<unknown> = Promise.resolve()
+  private readonly deleting = new Set<string>()
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
   readonly memory: BotMemoryRecord
@@ -87,6 +89,11 @@ export class BotController {
   /** Off, bots take no conversations or runs, and nothing creates or opens one; their homes stay. */
   enabled(): boolean {
     return areHostBotsEnabled(this.deps.getStore()?.getSettings())
+  }
+
+  /** While true, nothing may write state for the bot that its deletion is removing. */
+  isDeleting(botId: string): boolean {
+    return this.deleting.has(botId)
   }
 
   assertEnabled(): void {
@@ -328,28 +335,12 @@ export class BotController {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const bot = requireStoredBot(store, botId)
-      const folderPath = botHomeFolder(bot, this.deps.botsRoot())
-      if (deleteFolder) {
-        await assertBotOwnsHome(this.deps.filesystem, folderPath, botId)
+      this.deleting.add(botId)
+      try {
+        return await deleteStoredBot(this.deps, store, bot, deleteFolder)
+      } finally {
+        this.deleting.delete(botId)
       }
-      // First, so none starts a run in a workspace being torn down; a failure leaves the bot to retry.
-      await this.deps.deleteBotAutomations(botId)
-      // Before its workspace goes, so its group turns freeze and a room it anchored moves.
-      await this.deps.leaveBotGroups?.(botId)
-      // Missing after a by-hand removal or an earlier failed delete; either way, go on.
-      if (store.getFolderWorkspaces().some((entry) => entry.id === bot.folderWorkspaceId)) {
-        // Stops the workspace's processes, which could otherwise hold the folder open.
-        await this.deps.deleteFolderWorkspace(bot.folderWorkspaceId)
-      }
-      if (deleteFolder) {
-        // Before the record goes, so a failed removal can be retried.
-        await this.deps.filesystem.removeTree(folderPath)
-      }
-      store.removeBot(bot)
-      await persistBotStore(store)
-      this.deps.forgetBot?.(bot.id)
-      this.deps.notifyBotsWritten(true)
-      return { deleted: true }
     })
   }
 

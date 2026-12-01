@@ -39,7 +39,6 @@ import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { botSkillProjectViews, relinkBotSkills } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView, linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
-import { forgetBotEnv } from '../../../bots/bot-env-store'
 import { listedBotsFacts } from './bots-list-facts'
 import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
@@ -268,8 +267,6 @@ export const BOT_METHODS = [
         // Listed first so a crash mid-delete still cleans up; nothing goes while the bot is here.
         await composioBotsOf(runtime).willDelete(bot.id)
         await forgetDeletedBotTools(runtime, bot)
-        // While the bot is still listed, so a failed removal can be retried by deleting again.
-        await forgetBotEnv(botHomeFolder(bot))
       }
       const deleted = await runtime.bots.delete(params)
       if (bot) {

@@ -40,7 +40,10 @@ export const BOT_ENV_METHODS = [
       const bot = targetBot(params, context)
       try {
         // Running chats keep the variables they started with; the next start gets these.
-        return { env: await saveBotEnv(botHomeFolder(bot), params.env) }
+        const { bots } = context.runtime
+        const stillHere = (): boolean =>
+          !bots.isDeleting(bot.id) && bots.list().some((entry) => entry.id === bot.id)
+        return { env: await saveBotEnv(botHomeFolder(bot), params.env, stillHere) }
       } catch (error) {
         throw failure(error)
       }

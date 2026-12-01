@@ -37,6 +37,7 @@ export const BotEnvRowSchema = lazyZodSchema(() =>
       key: Key,
       value: z
         .string()
+        .min(1, 'Enter a value, or remove the row')
         .max(BOT_ENV_MAX_VALUE_LENGTH)
         .refine((value) => !value.includes('\0'), 'A value can’t contain a NUL character')
     }),

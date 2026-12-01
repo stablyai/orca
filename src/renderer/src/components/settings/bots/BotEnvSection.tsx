@@ -26,12 +26,16 @@ import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 const draftsOf = (env: readonly BotEnvName[]): SecretDraft[] =>
   env.map(({ key }) => ({ id: createBrowserUuid(), key, value: '', configured: true }))
 
-/** A blank new row is dropped; a saved row left blank keeps its value. */
-function rowsToSave(drafts: readonly SecretDraft[]): BotEnvRow[] {
+/** A blank new row is dropped; a blank row whose name has a saved value keeps it, even after a rename
+ *  back to that name. */
+function rowsToSave(drafts: readonly SecretDraft[], saved: readonly BotEnvName[]): BotEnvRow[] {
+  const savedNames = new Set(saved.map(({ key }) => key))
   return drafts
     .filter((row) => row.key.trim() !== '' || row.value !== '')
     .map(({ key, value, configured }) =>
-      configured && value === '' ? { key: key.trim(), keep: true } : { key: key.trim(), value }
+      value === '' && (configured || savedNames.has(key.trim()))
+        ? { key: key.trim(), keep: true }
+        : { key: key.trim(), value }
     )
 }
 
@@ -82,7 +86,7 @@ export function BotEnvSection({ bot }: { bot: Bot }): React.JSX.Element {
     }
   }, [botId, hostId])
 
-  const rows = rowsToSave(drafts)
+  const rows = rowsToSave(drafts, saved ?? [])
   const parsed = BotEnvRowsSchema.safeParse(rows)
   const problem = parsed.success ? null : (parsed.error.issues[0]?.message ?? null)
   const dirty =
