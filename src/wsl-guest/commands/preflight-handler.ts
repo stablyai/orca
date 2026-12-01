@@ -1,13 +1,9 @@
 import { execFile } from 'node:child_process'
 import { userInfo } from 'node:os'
 import { promisify } from 'node:util'
-import path, { win32 } from 'node:path'
+import path from 'node:path'
 import type { RelayDispatcher } from '../transport/publication/dispatcher'
 import { buildRelayCommandEnv } from './relay-command-env'
-import { isWindowsPwshInstalledAsync } from '../../main/providers/shell-launch/windows/powershell-launch-async'
-import { isWslAvailableAsync } from '../../main/wsl/discovery/wsl-availability'
-import { listWslDistrosAsync } from '../../main/wsl/discovery/distro-catalog'
-import { isGitBashAvailable } from '../../main/pty/shell-startup/git-bash'
 import { buildPosixCommandPathLookupScript } from '../../shared/shell/command-resolution/posix-command-path-lookup'
 import { runProcess } from '@orca/process-host'
 
@@ -16,11 +12,9 @@ const execFileAsync = promisify(execFile)
 type CommandLookupSpec = {
   file: string
   args: string[]
-  windowsHide?: true
 }
 
 type RelayCommandLookupOptions = {
-  platform?: NodeJS.Platform
   env?: NodeJS.ProcessEnv
   accountLoginShell?: string | null
 }
@@ -46,9 +40,6 @@ export class PreflightHandler {
 
   private registerHandlers(): void {
     this.dispatcher.onRequest('preflight.detectAgents', (p) => this.detectAgents(p))
-    this.dispatcher.onRequest('preflight.detectWindowsTerminalCapabilities', () =>
-      this.detectWindowsTerminalCapabilities()
-    )
   }
 
   // Why: client-supplied commands keep the relay independent of the agent catalog.
@@ -109,47 +100,19 @@ export class PreflightHandler {
       ...(Object.keys(versions).length > 0 ? { versions } : {})
     }
   }
-
-  private async detectWindowsTerminalCapabilities(): Promise<{
-    wslAvailable: boolean
-    wslDistros: string[]
-    pwshAvailable: boolean
-    gitBashAvailable: boolean
-    hostPlatform: NodeJS.Platform | null
-  }> {
-    const [wslAvailable, pwshAvailable, gitBashAvailable] = await Promise.all([
-      isWslAvailableAsync().catch(() => false),
-      isWindowsPwshInstalledAsync().catch(() => false),
-      Promise.resolve(isGitBashAvailable()).catch(() => false)
-    ])
-    const wslDistros = wslAvailable ? await listWslDistrosAsync().catch(() => []) : []
-    return {
-      wslAvailable,
-      wslDistros,
-      pwshAvailable,
-      gitBashAvailable,
-      hostPlatform: process.platform
-    }
-  }
-
-  // SSH exec lacks shell startup env; probe the configured shell so agent lookup matches interactive terminals.
-  // Native Windows OpenSSH has no POSIX shell; use where.exe there.
 }
 
 async function probeCommandVersion(executablePath: string): Promise<string | null> {
   try {
     const env = buildRelayCommandEnv(process.env, process.platform)
-    const pathKey = process.platform === 'win32' && env.Path !== undefined ? 'Path' : 'PATH'
     const executableDir = path.dirname(executablePath)
-    const inheritedPath = env[pathKey]
+    const inheritedPath = env.PATH
     const result = await runProcess({
       program: executablePath,
       args: ['--version'],
       env: {
         ...env,
-        [pathKey]: inheritedPath
-          ? `${executableDir}${path.delimiter}${inheritedPath}`
-          : executableDir
+        PATH: inheritedPath ? `${executableDir}${path.delimiter}${inheritedPath}` : executableDir
       },
       // Why: a CLI wrapper that never exits keeps its children alive after a root-only kill.
       terminationBarrier: true,
@@ -173,19 +136,13 @@ function isDetectionUnsupportedInRuntime(
   return command.unsupportedRuntimes?.includes(runtime) === true
 }
 
+// SSH exec lacks shell startup env; probe the configured shell so agent lookup matches interactive terminals.
 export function buildCommandLookupSpecs(
   command: string,
-  platform: NodeJS.Platform,
   env: NodeJS.ProcessEnv = process.env,
   accountLoginShell?: string | null
 ): CommandLookupSpec[] {
-  if (platform === 'win32') {
-    return [{ file: 'where.exe', args: [command], windowsHide: true }]
-  }
-  const trustedShell = pickTrustedPosixShell(
-    env,
-    resolveAccountLoginShell(platform, accountLoginShell)
-  )
+  const trustedShell = pickTrustedPosixShell(env, resolveAccountLoginShell(accountLoginShell))
   const specs: CommandLookupSpec[] = []
 
   if (trustedShell) {
@@ -211,19 +168,17 @@ export async function resolveCommandPathForRelay(
   command: string,
   options: RelayCommandLookupOptions = {}
 ): Promise<string | null> {
-  const platform = options.platform ?? process.platform
   const env = options.env ?? process.env
-  const specs = buildCommandLookupSpecs(command, platform, env, options.accountLoginShell)
+  const specs = buildCommandLookupSpecs(command, env, options.accountLoginShell)
 
   for (const spec of specs) {
     try {
       const { stdout } = await execFileAsync(spec.file, spec.args, {
         encoding: 'utf-8',
-        env: buildRelayCommandEnv(env, platform),
-        timeout: 5000,
-        ...(spec.windowsHide ? { windowsHide: true } : {})
+        env: buildRelayCommandEnv(env, process.platform),
+        timeout: 5000
       })
-      const resolvedPath = getAbsoluteCommandPath(stdout, platform)
+      const resolvedPath = getAbsoluteCommandPath(stdout)
       if (resolvedPath) {
         return resolvedPath
       }
@@ -235,25 +190,19 @@ export async function resolveCommandPathForRelay(
   return null
 }
 
-export function hasAbsoluteCommandPath(output: string, platform: NodeJS.Platform): boolean {
-  return getAbsoluteCommandPath(output, platform) !== null
+export function hasAbsoluteCommandPath(output: string): boolean {
+  return getAbsoluteCommandPath(output) !== null
 }
 
-function getAbsoluteCommandPath(output: string, platform: NodeJS.Platform): string | null {
-  const pathOps = platform === 'win32' ? win32 : path
+function getAbsoluteCommandPath(output: string): string | null {
   return (
     output
       .split(/\r?\n/)
       .map((line) => line.trim())
-      .map((line) => {
-        const resolvedPath =
-          platform === 'win32'
-            ? line
-            : line.startsWith(AGENT_PATH_PREFIX)
-              ? line.slice(AGENT_PATH_PREFIX.length)
-              : ''
-        return pathOps.isAbsolute(resolvedPath) ? resolvedPath : null
-      })
+      .map((line) =>
+        line.startsWith(AGENT_PATH_PREFIX) ? line.slice(AGENT_PATH_PREFIX.length) : ''
+      )
+      .map((resolvedPath) => (path.posix.isAbsolute(resolvedPath) ? resolvedPath : null))
       .find((resolvedPath): resolvedPath is string => resolvedPath !== null) ?? null
   )
 }
@@ -285,15 +234,9 @@ function buildFishCommandLookupScript(command: string): string {
   return `exec /bin/sh -c ${fishQuote(buildShCommandLookupScript(command))}`
 }
 
-function resolveAccountLoginShell(
-  platform: NodeJS.Platform,
-  accountLoginShell?: string | null
-): string | null {
+function resolveAccountLoginShell(accountLoginShell?: string | null): string | null {
   if (accountLoginShell !== undefined) {
     return accountLoginShell
-  }
-  if (platform === 'win32') {
-    return null
   }
   try {
     return userInfo().shell ?? null
