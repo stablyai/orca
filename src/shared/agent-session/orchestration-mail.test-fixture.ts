@@ -1,5 +1,6 @@
 import type { NativeChatMessage } from '../native-chat/native-chat-types'
 import type { AgentMessageSource } from './journal/agent-session-message-source'
+import { parseOrcaSessionAddress } from './identity/orca-session-address'
 
 // Recorded current mail envelope keeps browser fixtures independent of server imports.
 export function orchestrationMailFixture({
@@ -37,9 +38,11 @@ ${body}
   }
 }
 
-export function workerMailFixture(count: 1 | 2): NativeChatMessage & { from: AgentMessageSource } {
+export function workerMailFixture(
+  count: 1 | 2,
+  address = 'dispatch:review-dispatch'
+): NativeChatMessage & { from: AgentMessageSource } {
   const message = orchestrationMailFixture()
-  const address = 'dispatch:review-dispatch'
   return {
     ...message,
     from: {
@@ -47,7 +50,7 @@ export function workerMailFixture(count: 1 | 2): NativeChatMessage & { from: Age
       senders: [
         {
           ...message.from.senders[0]!,
-          party: { address, orcaSessionId: null, terminalHandle: null }
+          party: { address, orcaSessionId: parseOrcaSessionAddress(address), terminalHandle: null }
         }
       ],
       orchestration: {

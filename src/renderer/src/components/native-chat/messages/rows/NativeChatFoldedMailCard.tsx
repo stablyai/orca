@@ -1,4 +1,4 @@
-import { Fragment, useContext, useState } from 'react'
+import { Fragment, memo, useContext, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -22,14 +22,11 @@ import {
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
 import {
-  senderActivityBadge,
-  sessionWorkerActivityBadge
+  sessionWorkerActivityBadge,
+  type WorkerActivityBadge
 } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
 import { useAgentMessageSenderName } from '../agent-senders/native-chat-agent-message-sender-label'
-import {
-  useAgentMessageSenderOpens,
-  useAgentMessageSenderView
-} from '../agent-senders/native-chat-agent-message-sender-view'
+import { useAgentMessageSenderOpens } from '../agent-senders/native-chat-agent-message-sender-view'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
@@ -54,29 +51,37 @@ type FoldedMailCardProps = {
 /** A folded burst of orchestration mail: stacked distinct sender icons (capped at 5 + "+N"),
  *  sender names (or first subject + "and N more" for a single sender), and "N messages".
  *  Expanded, every message gets its own row with its sender icon, type and subject. */
-export function NativeChatFoldedMailCard({
+export function NativeChatFoldedMailCard(props: FoldedMailCardProps): React.JSX.Element {
+  return props.folded.singleSender && !props.message.queued ? (
+    <FoldedWorkerMailCard {...props} />
+  ) : (
+    <FoldedMailCardContent {...props} badge={null} />
+  )
+}
+
+function FoldedWorkerMailCard(props: FoldedMailCardProps) {
+  const worker = agentMessageSessionWorker(props.message, useNativeChatWorkers())
+  return (
+    <FoldedMailCardContent {...props} badge={worker ? sessionWorkerActivityBadge(worker) : null} />
+  )
+}
+
+const FoldedMailCardContent = memo(function FoldedMailCardContent({
   message,
   from,
   folded,
   worktreeId,
   target,
-  onRefolded
-}: FoldedMailCardProps): React.JSX.Element {
+  onRefolded,
+  badge
+}: FoldedMailCardProps & { badge: WorkerActivityBadge | null }): React.JSX.Element {
   const t = useTranslate()
   const heading = agentMessageHeading(from, message)
   const lead = agentMessageRowLead(heading, t)
   const fallback = agentMessageRowFallback(heading, t)
   const waiting = message.queued === true
   const waitingId = agentMessageWaitingQueuedId(message)
-  const sender = folded.singleSender && !waiting ? folded.shownSenders[0] : undefined
-  const workers = useNativeChatWorkers()
-  const worker = sender ? agentMessageSessionWorker(message, workers) : undefined
-  const view = useAgentMessageSenderView(worker ? undefined : sender, worktreeId, target)
-  const badge = worker
-    ? sessionWorkerActivityBadge(worker)
-    : sender?.relation === 'worker' || sender?.party.address.startsWith('dispatch:')
-      ? senderActivityBadge(view.dot)
-      : null
+  const sender = folded.shownSenders[0]
   const countLabel = t('components.native-chat.agentMessage.foldedCount', '{{count}} messages', {
     count: folded.messageCount
   })
@@ -194,7 +199,7 @@ export function NativeChatFoldedMailCard({
       }
     />
   )
-}
+})
 
 function FoldedMailSenderText({
   sender,

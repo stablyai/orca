@@ -1,5 +1,9 @@
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
-import { parseOrcaSessionAddress } from '../../../../../../src/shared/agent-session/identity/orca-session-address'
+import {
+  formatOrcaSessionAddress,
+  isOrcaSessionId,
+  parseOrcaSessionAddress
+} from '../../../../../../src/shared/agent-session/identity/orca-session-address'
 import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
 import {
   agentMessageSavedKind,
@@ -17,6 +21,7 @@ import {
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import { agentDotState } from '../../../../worktree/agent-lineage/agent-row-display'
 import type { WorkerDockEntry } from '../../../../../../src/shared/orchestration/dock/worker-dock'
+import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   senderActivityBadge,
   workerDockActivityBadge
@@ -32,6 +37,27 @@ import {
 
 type Sender = AgentMessageSource['senders'][number]
 const EMPTY_VIEW: AgentMessageSenderView = Object.freeze({})
+const EMPTY_DOCK: readonly WorkerDockEntry[] = []
+
+function dockSenderKeys(sender: Sender | undefined, dispatchId: string | undefined): string[] {
+  const address = sender?.party.address
+  if (dispatchId) {
+    return [`dispatch:${dispatchId}`]
+  }
+  if (!address || address.startsWith('dispatch:')) {
+    return address ? [address] : []
+  }
+  const session = sender?.party.orcaSessionId
+  return [
+    ...new Set(
+      [
+        address,
+        sender?.party.terminalHandle,
+        session && isOrcaSessionId(session) ? formatOrcaSessionAddress(session) : undefined
+      ].filter((key): key is string => Boolean(key))
+    )
+  ]
+}
 
 type ResolvedTabMatch = {
   facts: MobileIndexedTab | undefined
@@ -81,6 +107,8 @@ export function createMobileAgentMessageSource(
   const worktree = worktreeId ?? ''
   const owner = Symbol('mobile-agent-message-source')
   const views = new WeakMap<Sender, Map<string, AgentMessageSenderView>>()
+  let dock = new Map<string, WorkerDockEntry | null>()
+  const dockListeners = new Map<string, Set<() => void>>()
 
   function resolveLiveMatch(sender: Sender, dispatchId: string | undefined): ResolvedTabMatch {
     const resolution = activeStore.resolve(host, sender, dispatchId)
@@ -134,6 +162,67 @@ export function createMobileAgentMessageSource(
   }
 
   return {
+    updateDock(rows: readonly WorkerDockEntry[] = EMPTY_DOCK) {
+      const previous = dock
+      dock = new Map()
+      for (const row of rows) {
+        if (row.kind !== 'worker') {
+          continue
+        }
+        dock.set(`dispatch:${row.dispatchId}`, row)
+        for (const address of row.senderAddresses ?? []) {
+          const other = dock.get(address)
+          dock.set(address, other === undefined || other === row ? row : null)
+        }
+      }
+      for (const key of new Set([...previous.keys(), ...dock.keys()])) {
+        const before = previous.get(key)
+        const after = dock.get(key)
+        if (
+          before === after ||
+          (before &&
+            after &&
+            before.state === after.state &&
+            before.startedAt === after.startedAt &&
+            before.dispatchId === after.dispatchId)
+        ) {
+          continue
+        }
+        for (const notify of dockListeners.get(key) ?? []) {
+          notify()
+        }
+      }
+    },
+    subscribeDock(keys: readonly string[], notify: () => void) {
+      for (const key of keys) {
+        const listeners = dockListeners.get(key) ?? new Set()
+        listeners.add(notify)
+        dockListeners.set(key, listeners)
+      }
+      return () => {
+        for (const key of keys) {
+          const listeners = dockListeners.get(key)
+          listeners?.delete(notify)
+          if (listeners?.size === 0) {
+            dockListeners.delete(key)
+          }
+        }
+      }
+    },
+    dockBadge(keys: readonly string[], sentAt: number | null | undefined) {
+      for (const key of keys) {
+        const row = dock.get(key)
+        if (row === undefined) {
+          continue
+        }
+        return row &&
+          (key.startsWith('dispatch:') ||
+            (sentAt != null && row.startedAt != null && row.startedAt <= sentAt))
+          ? workerDockActivityBadge(row)
+          : null
+      }
+      return undefined
+    },
     update(
       nextTabs: readonly MobileSessionTab[],
       nextTerminals: readonly MobileTerminalIdentity[],
@@ -194,26 +283,30 @@ export const MobileAgentMessageContext = createContext<ReturnType<
 export const MobileAgentMessageOpenContext = createContext<
   ((from: AgentMessageSource, sender: Sender) => void) | undefined
 >(undefined)
-export const MobileAgentMessageDockContext = createContext<ReadonlyMap<string, WorkerDockEntry>>(
-  new Map()
-)
+const noopSubscribe = () => () => {}
 
 export function useMobileAgentMessageBadge(
   sender: Sender | undefined,
   dot: AgentMessageSenderView['dot'],
-  dispatchId?: string
+  { agentStartDispatchId, timestamp }: Pick<NativeChatMessage, 'agentStartDispatchId' | 'timestamp'>
 ) {
-  const dock = useContext(MobileAgentMessageDockContext)
-  const address = sender?.party.address
-  const id = dispatchId ?? (address?.startsWith('dispatch:') ? address.slice(9) : undefined)
-  const row = id ? dock.get(id) : undefined
-  if (row) {
-    return workerDockActivityBadge(row)
+  const source = useContext(MobileAgentMessageContext)
+  const dispatchId = sender ? agentStartDispatchId : undefined
+  const keys = useMemo(() => dockSenderKeys(sender, dispatchId), [sender, dispatchId])
+  const subscribe = useCallback(
+    (notify: () => void) =>
+      source && keys.length > 0 ? source.subscribeDock(keys, notify) : noopSubscribe(),
+    [source, keys]
+  )
+  const read = useCallback(() => source?.dockBadge(keys, timestamp), [source, keys, timestamp])
+  const badge = useSyncExternalStore(subscribe, read, read)
+  if (badge !== undefined) {
+    return badge
   }
-  return id || sender?.relation === 'worker' ? senderActivityBadge(dot) : null
+  return sender?.relation === 'worker' || keys[0]?.startsWith('dispatch:')
+    ? senderActivityBadge(dot)
+    : undefined
 }
-
-const noopSubscribe = () => () => {}
 
 export function useMobileAgentMessageName(
   sender: Sender | undefined,

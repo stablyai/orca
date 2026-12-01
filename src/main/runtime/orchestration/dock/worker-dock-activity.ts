@@ -14,6 +14,9 @@ import { chatPaneKey } from '../../../../shared/agent-session/view/structured-ag
 import { mintFleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type { WorkerDockEntry } from '../../../../shared/orchestration/dock/worker-dock'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentBackgroundWait } from '../../../../shared/agent-status/lifecycle/agent-background-wait'
+import { sessionWorkerActivityBadge } from '../../../../shared/orchestration/workers/worker-activity-badge'
+import { DISPATCH_PENDING_QUESTION_SQL } from '../db/worker-terminal/worker-terminal-attention-query'
 
 export type WorkerDockActivity = {
   episode: string
@@ -83,7 +86,13 @@ export function paneStatuses(runtime: ActivityRuntime, pane: string): AgentStatu
 /** What one pane's status adds to the dock's look; a heartbeat leaves it the same. */
 export function paneSignature(rows: readonly AgentStatusIpcPayload[], now: number): string {
   return JSON.stringify(
-    rows.map((row) => [row.state, row.stateStartedAt, row.structuredHost, statusFresh(row, now)])
+    rows.map((row) => [
+      row.state,
+      row.stateStartedAt,
+      row.structuredHost,
+      statusFresh(row, now),
+      Boolean(agentBackgroundWait(row))
+    ])
   )
 }
 
@@ -204,15 +213,21 @@ export function deriveActivity(
       }
     }
     // A session the host proved exited (e.g. Orca quit mid-turn) stopped; it is not unavailable.
+    const badge = fresh
+      ? sessionWorkerActivityBadge({
+          state: 'working',
+          activity: status.state,
+          backgroundWait: agentBackgroundWait(status) ?? undefined,
+          pendingQuestion: row.pending_question === 1
+        })
+      : null
     const state = !fresh
       ? session?.status === 'exited'
         ? 'unexpected'
         : 'unavailable'
-      : status.state === 'working'
+      : badge === 'working'
         ? 'running'
-        : status.state === 'done'
-          ? 'idle'
-          : 'coordinator'
+        : (badge ?? 'coordinator')
     const episode = fresh
       ? JSON.stringify([row.process_incarnation, status.stateStartedAt, state])
       : state
@@ -249,7 +264,8 @@ export function refreshWorkerDockActivity(
   const source = workerDockSession(party)
   const candidates = db.db
     .prepare(
-      `SELECT d.id, d.assignee_pane_key, d.assignee_handle, d.process_incarnation
+      `SELECT d.id, d.assignee_pane_key, d.assignee_handle, d.process_incarnation,
+      ${DISPATCH_PENDING_QUESTION_SQL} AS pending_question
     FROM worker_dock_facts f INDEXED BY worker_dock_source_state
     JOIN dispatch_contexts d ON d.id = f.dispatch_id WHERE f.source = ? AND f.state = 'ready'`
     )

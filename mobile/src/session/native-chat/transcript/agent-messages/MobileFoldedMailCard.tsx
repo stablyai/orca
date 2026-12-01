@@ -71,7 +71,7 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
   const sender = folded.singleSender && !waiting ? folded.shownSenders[0] : undefined
   const dispatch = sender ? message.agentStartDispatchId : undefined
   const view = useMobileAgentMessageView(sender, dispatch)
-  const badge = useMobileAgentMessageBadge(sender, view.dot, dispatch)
+  const badge = useMobileAgentMessageBadge(sender, view.dot, message)
   const text = useMemo(() => mobileNativeChatDisplayCopyText(message), [message])
   const canCopy = agentMessageCanCopy(text)
   const countLabel = t('chat.agentMessage.foldedCount', '{{count}} messages', {

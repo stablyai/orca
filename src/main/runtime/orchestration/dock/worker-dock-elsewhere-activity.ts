@@ -2,6 +2,7 @@
 // and kept apart from those chats' own activity, so their own islands and versions are untouched.
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../db/orchestration-db'
+import { DISPATCH_PENDING_QUESTION_SQL } from '../db/worker-terminal/worker-terminal-attention-query'
 import {
   activityStore,
   collectAssigneePanes,
@@ -42,7 +43,8 @@ export function refreshWorkerDockElsewhereActivity(
     const rows = dispatchIds.length
       ? db.db
           .prepare(
-            `SELECT d.id, d.assignee_pane_key, d.assignee_handle, d.process_incarnation
+            `SELECT d.id, d.assignee_pane_key, d.assignee_handle, d.process_incarnation,
+            ${DISPATCH_PENDING_QUESTION_SQL} AS pending_question
           FROM json_each(?) selected CROSS JOIN worker_dock_facts f ON f.dispatch_id = selected.value
           JOIN dispatch_contexts d ON d.id = f.dispatch_id WHERE f.source = ? AND f.state = 'ready'`
           )

@@ -41,6 +41,8 @@ export const WorkerDockEntry = lazyZodSchema(() =>
       .default('worker'),
     id: z.string(),
     dispatchId: z.string(),
+    /** Live worker mailbox aliases, absent on older hosts. */
+    senderAddresses: z.array(z.string()).optional(),
     source: z.string(),
     name: z.string(),
     title: z.string(),

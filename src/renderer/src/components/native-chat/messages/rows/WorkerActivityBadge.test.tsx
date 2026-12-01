@@ -46,13 +46,16 @@ it('shares the live badge and spoken state across the dock, Workers tray and bot
     stoppable: false,
     ownerActionsAvailable: true
   }
-  const tree = (state: 'running' | 'idle' | 'coordinator') => {
-    const live: OrchestrationSessionWorker = {
+  type DockState = 'running' | 'idle' | 'coordinator'
+  const workersInState = (state: DockState): [OrchestrationSessionWorker] => [
+    {
       ...worker,
       activity: state === 'running' ? 'working' : 'done',
       pendingQuestion: state === 'coordinator'
     }
-    const workers = [live]
+  ]
+  const tree = (state: DockState, workers: [OrchestrationSessionWorker]) => {
+    const [live] = workers
     return (
       <TooltipProvider>
         <WorkerDockRow
@@ -94,13 +97,13 @@ it('shares the live badge and spoken state across the dock, Workers tray and bot
       </TooltipProvider>
     )
   }
-  const { rerender } = render(tree('running'))
+  const { rerender } = render(tree('running', workersInState('running')))
   for (const [state, badge, spoken] of [
     ['running', 'working', 'Working'],
     ['idle', 'idle', 'Idle'],
     ['coordinator', 'coordinator', 'Waiting on coordinator']
   ] as const) {
-    rerender(tree(state))
+    rerender(tree(state, workersInState(state)))
     for (const name of ['Dock worker', 'Tray worker']) {
       const row = screen.getByRole('button', { name: new RegExp(`${name}.*${spoken}`) })
       expect(row.querySelector(`[data-event-badge="${badge}"]`)).not.toBeNull()
@@ -119,4 +122,10 @@ it('shares the live badge and spoken state across the dock, Workers tray and bot
       expect(card.querySelector(`[data-event-badge="${badge}"]`)).not.toBeNull()
     }
   }
+  rerender(tree('running', [{ ...worker, activity: 'unknown' }]))
+  expect(
+    screen.getByRole('button', { name: 'Tray worker' }).querySelector('[data-event-badge]')
+  ).toBeNull()
+  expect(screen.getByTestId('single').querySelector('[data-event-badge]')).toBeNull()
+  expect(screen.getByTestId('folded').querySelector('[data-event-badge]')).toBeNull()
 })

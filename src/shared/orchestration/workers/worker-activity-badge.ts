@@ -23,13 +23,19 @@ export function workerActivityBadgeLabel(
 }
 
 export function sessionWorkerActivityBadge(
-  worker: OrchestrationSessionWorker
+  worker: Pick<
+    OrchestrationSessionWorker,
+    'state' | 'activity' | 'pendingQuestion' | 'backgroundWait'
+  >
 ): WorkerActivityBadge | null {
   if (worker.state !== 'working') {
     return null
   }
   if (sessionWorkerAsksCoordinator(worker)) {
     return 'coordinator'
+  }
+  if (!worker.backgroundWait && (!worker.activity || worker.activity === 'unknown')) {
+    return null
   }
   return senderActivityBadge(sessionWorkerAgentState(worker))
 }

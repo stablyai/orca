@@ -38,6 +38,11 @@ import {
   workerDockDelegationsBackfillStarted
 } from './worker-dock-delegations'
 import { workerDockDelegationWake } from './worker-dock-delegation-wake'
+import { structuredWorkerSessionIdOf } from '../workers/lifecycle/session-worker-liveness'
+import {
+  formatOrcaSessionAddress,
+  isOrcaSessionId
+} from '../../../../shared/agent-session/identity/orca-session-address'
 
 const stateSql = `CASE f.state
   WHEN 'ready' THEN 'unavailable' WHEN 'succeeded' THEN CASE WHEN f.result_lost_at IS NOT NULL THEN 'unavailable' ELSE 'saving' END
@@ -203,7 +208,7 @@ function readWorkerDockOnce(
       workers.length
         ? db.db
             .prepare(`SELECT f.dispatch_id, f.source, f.changed_at, f.report_id, f.reason,
-      w.start_options, w.created_at, w.last_error, w.state,
+      w.start_options, w.created_at, w.last_error, w.state, d.assignee_handle, d.process_incarnation,
       EXISTS(SELECT 1 FROM federated_dispatches remote WHERE remote.dispatch_id = f.dispatch_id) AS remote, d.last_failure, d.progress_note, d.progress_updated_at, COALESCE(t.task_title, t.spec) AS title, t.display_name
       FROM json_each(?) selected CROSS JOIN worker_dock_facts f ON f.dispatch_id = selected.value
       CROSS JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id
@@ -220,8 +225,27 @@ function readWorkerDockOnce(
       const launch = launchOptions(row.start_options)
       const agent = workerStartOptionsAgentValue(launch)
       const active = row.state === 'starting' || row.state === 'ready'
+      const handle = typeof row.assignee_handle === 'string' ? row.assignee_handle : null
+      const session = structuredWorkerSessionIdOf(
+        {
+          agentTerminalHandle: handle,
+          resource: {
+            processIncarnation:
+              typeof row.process_incarnation === 'string' ? row.process_incarnation : null
+          }
+        },
+        null
+      )
       return WorkerDockEntry.parse({
         ...identity,
+        ...(handle
+          ? {
+              senderAddresses:
+                session && isOrcaSessionId(session)
+                  ? [handle, formatOrcaSessionAddress(session)]
+                  : [handle]
+            }
+          : {}),
         source,
         name: row.display_name ?? launch.name ?? agent ?? 'Worker',
         title: row.title,

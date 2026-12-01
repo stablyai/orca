@@ -186,7 +186,6 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
   const resolvedSenderName = useMobileAgentMessageName(sender, senderDispatchId)
   const senderName = foldedMailSenderLabel(sender, resolvedSenderName, unnamed)
   const view = useMobileAgentMessageView(sender, dispatchId)
-  const badge = useMobileAgentMessageBadge(sender, view.dot, dispatchId)
   const words = mobileAgentMessageLead(heading, t)
   const kind = kindWord(heading, t)
   const preview = useMemo(() => agentMessagePreviewLine(text).line, [text])
@@ -197,6 +196,11 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
   const several = shown.length > 1
   // Not taken by the agent yet: dimmed, with no time, until its delivered row replaces it in place.
   const waiting = message.queued === true
+  const badge = useMobileAgentMessageBadge(
+    waiting || several || isItemMail ? undefined : sender,
+    view.dot,
+    message
+  )
   // A row with details is a button VoiceOver names by its label, which says a waiting one is not sent yet.
   const expandable =
     waiting ||
@@ -229,8 +233,13 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
           <MobileAgentMessageSenderMark agentType={view.agentType} sender={sender} />
         )
       }
-      // The live state never marks a row failed: a restarted worker would un-fail it. Waiting mail shows no status.
-      badge={isItemMail || waiting ? null : (badge ?? (view.dot === 'working' ? 'running' : null))}
+      badge={
+        isItemMail || waiting
+          ? null
+          : badge === undefined && view.dot === 'working'
+            ? 'running'
+            : badge
+      }
       label={`${spokenHead}${waiting ? `, ${t('chat.agentMessage.row.notSentYet', 'not sent yet')}` : ''}${
         preview ? `: ${preview}` : ''
       }`}

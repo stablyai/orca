@@ -152,7 +152,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
                 >
                   <AgentTypeIcon agentType={worker?.agent ?? null} size={14} />
                 </NativeChatEventIcon>
-              ) : look ? (
+              ) : look && !(worker?.state === 'working' && look.group === 'working') ? (
                 <StatusIndicator status={look.status} />
               ) : props.dot ? (
                 <AgentStateDot state={props.dot} />
@@ -167,7 +167,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
             meta={
               props.meta !== undefined ? (
                 props.meta
-              ) : worker && look ? (
+              ) : worker && look && (look.group !== 'working' || badge) ? (
                 <Elapsed worker={worker} look={look} coordinator={props.coordinator} />
               ) : null
             }

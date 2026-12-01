@@ -164,9 +164,9 @@ function SingleAgentMessageCard({
     ? worker.state === 'failed'
       ? 'failed'
       : sessionWorkerActivityBadge(worker)
-    : sender?.relation === 'worker' || sender?.party.address.startsWith('dispatch:')
+    : sender?.party.address.startsWith('dispatch:')
       ? senderActivityBadge(view.dot)
-      : view.dot === 'working'
+      : sender?.relation !== 'worker' && view.dot === 'working'
         ? 'running'
         : null
   return (

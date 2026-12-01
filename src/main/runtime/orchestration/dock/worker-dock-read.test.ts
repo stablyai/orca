@@ -127,6 +127,25 @@ describe('worker dock lifecycle projection', () => {
     statuses = [{ ...statuses[0], receivedAt: 1794657610000, isReplay: true }]
     refreshWorkerDockActivity(db, party, runtime)
     expect(read().rows[0].changedAt).toBe(at)
+    statuses = [
+      {
+        ...statuses[0],
+        state: 'working',
+        workingMode: 'monitoring',
+        backgroundCommands: ['verify release'],
+        mainAgent: { state: 'done', stateStartedAt: 200, outcome: 'success' }
+      }
+    ]
+    refreshWorkerDockActivity(db, party, runtime)
+    expect(read().rows[0]).toMatchObject({ state: 'idle', senderAddresses: ['term_episode'] })
+    db.createQuestion({
+      runId: 'run_legacy_local',
+      dispatchId: id,
+      askerHandle: 'term_episode',
+      question: 'Continue?'
+    })
+    refreshWorkerDockActivity(db, party, runtime)
+    expect(read().rows[0].state).toBe('coordinator')
     statuses = []
     refreshWorkerDockActivity(db, party, runtime)
     expect(read().rows[0]).toMatchObject({ dispatchId: id, state: 'unavailable' })

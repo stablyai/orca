@@ -72,14 +72,15 @@ export function MobileBotWorkerRow({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const counting = worker.state === 'running' && !worker.waitsOnBackground
+  const idle = worker.idle || worker.waitsOnBackground
+  const counting = worker.state === 'running' && !idle
   const now = useNow(1_000, counting)
   const end = counting ? now : worker.settledAt
-  const workerState = worker.waitsOnBackground
+  const workerState = idle
     ? workerActivityBadgeLabel('idle', t)
     : botWorkerStateWord(worker.state, t)
   const value =
-    worker.state === 'needs-you' || worker.state === 'unreachable' || worker.waitsOnBackground
+    worker.state === 'needs-you' || worker.state === 'unreachable' || idle
       ? (workerState ?? undefined)
       : worker.state === 'asking-bot'
         ? t('bots.chats.askingBot', 'Asking {{name}}', { name: bot.name })
@@ -113,11 +114,7 @@ export function MobileBotWorkerRow({
         subtitleLines={subtitle === undefined ? undefined : 1}
         leading={
           leading ??
-          (worker.waitsOnBackground ? (
-            <AgentStateDot state="idle" decorative />
-          ) : (
-            <WorkerIcon state={worker.state} />
-          ))
+          (idle ? <AgentStateDot state="idle" decorative /> : <WorkerIcon state={worker.state} />)
         }
         value={value}
         accessible={onOpen === undefined ? true : undefined}
