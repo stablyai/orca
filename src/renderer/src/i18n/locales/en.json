@@ -31096,6 +31096,13 @@
         "confirmWhy": "Reason sent to the bot: “{{reason}}” Nothing is deleted.",
         "reason": "No activity for {{count}} days."
       },
+      "priority": {
+        "group": "{{group}} · {{priority}}",
+        "high": "High",
+        "low": "Low",
+        "normal": "Normal",
+        "urgent": "Urgent"
+      },
       "status": {
         "canceled": "Canceled",
         "done": "Done",

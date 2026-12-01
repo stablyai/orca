@@ -5,12 +5,15 @@ import type { BotItemsStale } from '../bot-types'
 import { shownRowCount } from '../list-overflow'
 import {
   BOT_ITEM_DEFAULT_STALE_DAYS,
+  BOT_ITEM_PRIORITIES,
+  botItemPriority,
   botItemActivityAt,
   isBotItemSnoozed,
   isBotItemStale,
   botItemNeedsYouStaleAt,
   parseBotItemEventId,
-  type BotItem
+  type BotItem,
+  type BotItemPriority
 } from './bot-items'
 
 /** Rows a group shows before "Show N more". */
@@ -58,6 +61,21 @@ export const BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT: ReadonlySet<BotItemGroupId> = ne
 ])
 
 export type BotItemGroups = Record<BotItemGroupId, BotItem[]>
+
+export function botItemListSections(
+  groups: BotItemGroups
+): { id: BotItemGroupId; priority: BotItemPriority; items: BotItem[] }[] {
+  const sections = BOT_ITEM_PRIORITIES.flatMap((priority) =>
+    BOT_ITEM_GROUP_IDS.filter((id) => id !== 'closed').map((id) => ({
+      id,
+      priority,
+      items: groups[id].filter((item) => botItemPriority(item.priority) === priority)
+    }))
+  ).filter(
+    ({ id, priority, items }) => items.length > 0 || (id === 'needs_you' && priority === 'normal')
+  )
+  return [...sections, { id: 'closed', priority: 'normal', items: groups.closed }]
+}
 
 /** The tab's filter: chats and bots (null: all), and only what needs the owner. */
 export type BotItemFilter = {
@@ -162,10 +180,16 @@ export function groupBotsItems(
   const unseen = (item: BotItem) => Number(unseenUids.has(item.uid))
   const activity = (item: BotItem) => botItemActivityAt(item, now)
   for (const [id, rows] of Object.entries(groups)) {
-    rows.sort(
+    const withinPriority =
       id === 'snoozed'
-        ? (a, b) => (a.snoozedUntil ?? 0) - (b.snoozedUntil ?? 0) || b.number - a.number
-        : (a, b) => unseen(b) - unseen(a) || activity(b) - activity(a) || b.number - a.number
+        ? (a: BotItem, b: BotItem) =>
+            (a.snoozedUntil ?? 0) - (b.snoozedUntil ?? 0) || b.number - a.number
+        : (a: BotItem, b: BotItem) =>
+            unseen(b) - unseen(a) || activity(b) - activity(a) || b.number - a.number
+    rows.sort(
+      (a, b) =>
+        BOT_ITEM_PRIORITIES.indexOf(botItemPriority(a.priority)) -
+          BOT_ITEM_PRIORITIES.indexOf(botItemPriority(b.priority)) || withinPriority(a, b)
     )
   }
   return groups

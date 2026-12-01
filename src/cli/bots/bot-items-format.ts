@@ -8,6 +8,7 @@ import { formatLocalTime } from '../output/local-time'
 import {
   botItemCommentImages,
   BOT_ITEM_STATUSES,
+  botItemPriority,
   isBotItemSnoozed,
   type BotItem,
   type BotItemEvent,
@@ -134,7 +135,7 @@ export function formatBotItemRow(item: BotItem, now: number): string {
   const snoozed = until ? `\n    snoozed ${snoozedWords(until)}` : ''
   const question = item.question ? `\n    asks: ${item.question.text.split('\n')[0]}` : ''
   const wait = item.wait ? `\n    waits on: ${item.wait.text}` : ''
-  return `${item.number}  ${STATUS_WORDS[item.status]}  ${what}  ${chatWords(item)}  ${age(item.updatedAt, now)}${snoozed}${question}${wait}`
+  return `${item.number}  ${botItemPriority(item.priority)}  ${STATUS_WORDS[item.status]}  ${what}  ${chatWords(item)}  ${age(item.updatedAt, now)}${snoozed}${question}${wait}`
 }
 
 export function formatBotItemList(view: BotItemListView, now: number): string {
@@ -217,7 +218,7 @@ export function formatBotItemShow(view: BotItemShowView, now = Date.now()): stri
   const { item } = view
   const until = snoozedUntil(item, now)
   const lines = [
-    `item ${item.number} · ${STATUS_WORDS[item.status]} · ${titleLine(item)} · ${chatWords(item)} · owner ${item.owner.name ?? item.owner.botId}`,
+    `item ${item.number} · ${botItemPriority(item.priority)} · ${STATUS_WORDS[item.status]} · ${titleLine(item)} · ${chatWords(item)} · owner ${item.owner.name ?? item.owner.botId}`,
     `Version: ${item.version}`,
     ...(until ? [`Snoozed ${snoozedWords(until)}.`] : []),
     ...(item.description ? [item.description] : []),

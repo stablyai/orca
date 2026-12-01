@@ -1,5 +1,7 @@
 // Which of a bot's panel cards its owner folded, remembered per bot and shared with the sidebar.
 import { useCallback, useSyncExternalStore } from 'react'
+import type { BotItemGroupId } from '../../../../shared/bots/bot-item-groups'
+import type { BotItemPriority } from '../../../../shared/bots/bot-items'
 
 // Items groups: the stored flag says the owner flipped the group's default.
 export type BotPanelFoldId =
@@ -12,6 +14,7 @@ export type BotPanelFoldId =
   | 'items-snoozed'
   | 'items-stale'
   | 'items-closed'
+  | `items-${BotItemGroupId}-${Exclude<BotItemPriority, 'normal'>}`
 
 const FOLDS_KEY = 'orca.bots.panelFolds'
 

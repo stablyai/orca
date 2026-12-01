@@ -2,7 +2,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { itemChatTarget } from './items/item-chat-target'
 import { ScrollView, View } from 'react-native'
 import { Inbox, ListFilter } from 'lucide-react-native'
-import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '../../../src/shared/bots/bot-item-groups'
+import {
+  BOT_ITEM_GROUP_IDS,
+  botItemListSections,
+  type BotItemGroupId
+} from '../../../src/shared/bots/bot-item-groups'
 import type { BotItem } from '../../../src/shared/bots/bot-items'
 import { botItemWalkOf } from '../../../src/shared/bots/bot-item-walk'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
@@ -211,17 +215,18 @@ export function MobileBotGroupItems({
     body = (
       <>
         {allClear ? <MobileBotGroupItemsAllClear members={members} /> : null}
-        {BOT_ITEM_GROUP_IDS.map((id) =>
+        {botItemListSections(groups).map(({ id, priority, items: groupedItems }) =>
           id === 'needs_you' ? (
             <MobileBotNeedsYouGroup
-              key={id}
+              key={`${priority}:${id}`}
               botName={group?.name ?? ''}
-              asks={asks.map(({ ask }) => ask)}
+              priority={priority}
+              asks={priority === 'normal' ? asks.map(({ ask }) => ask) : []}
               ownerOf={(ask) => {
                 const bot = askBots.get(ask.key)
                 return bot ? { name: bot.name, avatar: mobileBotAvatarSource(bot) } : undefined
               }}
-              items={groups.needs_you}
+              items={groupedItems}
               now={now}
               disabled={failed}
               renderItem={(item) => row(item, id)}
@@ -244,11 +249,12 @@ export function MobileBotGroupItems({
             />
           ) : (
             <ItemGroup
-              key={id}
+              key={`${priority}:${id}`}
               id={id}
-              items={groups[id]}
+              priority={priority}
+              items={groupedItems}
               total={
-                id === 'closed' ? Math.max(closedTotal, groups.closed.length) : groups[id].length
+                id === 'closed' ? Math.max(closedTotal, groupedItems.length) : groupedItems.length
               }
               onMoreClosed={
                 id === 'closed' && !needsYouOnly && moreClosed.length > 0

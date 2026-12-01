@@ -6,7 +6,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { Inbox } from 'lucide-react-native'
 import {
-  BOT_ITEM_GROUP_IDS,
+  botItemListSections,
   BOT_ITEM_GROUP_ROWS,
   botItemGroupNextStep,
   BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT,
@@ -17,7 +17,7 @@ import {
   type BotItemGroupId
 } from '../../../../src/shared/bots/bot-item-groups'
 import { mergeBotItemsByUid } from '../../../../src/shared/bots/bot-item-merge'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
+import type { BotItem, BotItemPriority } from '../../../../src/shared/bots/bot-items'
 import { botItemWalkOf, type BotItemWalk } from '../../../../src/shared/bots/bot-item-walk'
 import { botItemGroupName } from '../../../../src/shared/bots/bot-item-status-name'
 import {
@@ -205,13 +205,14 @@ export function MobileBotItemsTab({
       online &&
       !bot.paused &&
       groups.needs_you.length + groups.working.length === 0
-    const list = BOT_ITEM_GROUP_IDS.map((id) =>
+    const list = botItemListSections(groups).map(({ id, priority, items: groupedItems }) =>
       id === 'needs_you' ? (
         <MobileBotNeedsYouGroup
-          key={id}
+          key={`${priority}:${id}`}
           botName={botName}
-          asks={asks}
-          items={groups.needs_you}
+          priority={priority}
+          asks={priority === 'normal' ? asks : []}
+          items={groupedItems}
           now={now}
           disabled={disabled}
           renderItem={(item) => row(item, id)}
@@ -221,16 +222,17 @@ export function MobileBotItemsTab({
         />
       ) : (
         <ItemGroup
-          key={id}
+          key={`${priority}:${id}`}
           id={id}
-          items={groups[id]}
-          total={id === 'closed' ? Math.max(closedTotal, groups.closed.length) : groups[id].length}
+          priority={priority}
+          items={groupedItems}
+          total={id === 'closed' ? Math.max(closedTotal, groupedItems.length) : groupedItems.length}
           onMoreClosed={id === 'closed' && !filter.needsYou ? items.loadMoreClosed : null}
           isUnseen={(item) => isBotItemUnseen(item, seenEventId)}
           renderItem={(item) => row(item, id)}
           onCancelAll={
-            id === 'stale' && groups.stale.length > 0 && !failed && online
-              ? () => setSheet({ kind: 'stale', items: groups.stale, reason: staleReason })
+            id === 'stale' && groupedItems.length > 0 && !failed && online
+              ? () => setSheet({ kind: 'stale', items: groupedItems, reason: staleReason })
               : null
           }
         />
@@ -270,6 +272,7 @@ export function ReadFailed({ onRetry }: { onRetry: () => void }) {
 /** One folding group under its "Name N" header, five rows then Show N more; Closed reads more pages. */
 export function ItemGroup({
   id,
+  priority,
   items,
   total,
   onMoreClosed,
@@ -278,6 +281,7 @@ export function ItemGroup({
   onCancelAll
 }: {
   id: BotItemGroupId
+  priority?: BotItemPriority
   items: BotItem[]
   total: number
   onMoreClosed: (() => Promise<unknown>) | null
@@ -314,9 +318,9 @@ export function ItemGroup({
   return (
     <View>
       <SectionHeader
-        title={botItemGroupName(id, t)}
+        title={botItemGroupName(id, t, priority)}
         count={total}
-        accessibilityLabel={`${botItemGroupName(id, t)} ${total}`}
+        accessibilityLabel={`${botItemGroupName(id, t, priority)} ${total}`}
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
         action={

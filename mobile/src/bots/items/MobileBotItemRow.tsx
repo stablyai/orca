@@ -10,7 +10,10 @@ import {
   isBotItemLive,
   type BotItem
 } from '../../../../src/shared/bots/bot-items'
-import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
+import {
+  botItemPriorityName,
+  botItemStatusName
+} from '../../../../src/shared/bots/bot-item-status-name'
 import { botItemQuestionLine } from '../../../../src/shared/bots/bot-item-ask'
 import { ListRow } from '../../components/list/ListGroup'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -70,7 +73,7 @@ export function MobileBotItemRow({
     <View ref={anchor} collapsable={false}>
       <ListRow
         title={item.title}
-        titlePrefix={formatBotItemNumber(item.number)}
+        titlePrefix={`${formatBotItemNumber(item.number)} · ${botItemPriorityName(item.priority, t)}`}
         emphasis="content"
         strong={unseen}
         subtitle={owner ? undefined : question}

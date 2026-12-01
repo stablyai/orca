@@ -10,10 +10,11 @@ import type { Bot } from '../../../../../shared/bot-types'
 import {
   formatBotItemNumber,
   type BotItem,
+  type BotItemPriority,
   type BotItemStatus
 } from '../../../../../shared/bots/bot-items'
 import {
-  BOT_ITEM_GROUP_IDS,
+  botItemListSections,
   BOT_ITEM_GROUP_ROWS,
   botItemGroupNextStep,
   botItemGroupPageStep,
@@ -45,7 +46,8 @@ import { listOwner, type BotItemsListMembers, type ListOwner } from './bot-items
 
 export type { BotItemsListMembers }
 
-const foldId = (id: BotItemGroupId): BotPanelFoldId => `items-${id}`
+const foldId = (id: BotItemGroupId, priority: BotItemPriority): BotPanelFoldId =>
+  priority === 'normal' ? `items-${id}` : `items-${id}-${priority}`
 
 export type BotItemsListProps = {
   /** Status above the list, whose presence changes every windowed group’s offset. */
@@ -82,7 +84,8 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const t = useTranslate()
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [anchor, setAnchor] = useState<string | null>(null)
-  const ordered = useMemo(() => BOT_ITEM_GROUP_IDS.flatMap((id) => groups[id]), [groups])
+  const sections = useMemo(() => botItemListSections(groups), [groups])
+  const ordered = useMemo(() => sections.flatMap(({ items }) => items), [sections])
   // Every row's number column fits the widest number, so titles start in one column at #100 too.
   const numberColumn = useMemo(
     (): React.CSSProperties & { '--bot-item-number-chars': number } => ({
@@ -168,18 +171,21 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
       style={numberColumn}
       onKeyDown={(event) => event.key === 'Escape' && setSelected(new Set())}
     >
-      {BOT_ITEM_GROUP_IDS.map((id) => (
+      {sections.map(({ id, priority, items }) => (
         <BotItemGroup
-          key={id}
+          key={foldId(id, priority)}
           id={id}
           {...props}
+          priority={priority}
+          items={items}
+          asks={priority === 'normal' ? props.asks : NO_ASKS}
           owner={owner}
           selected={selected}
           onSelect={select}
           onAction={act}
           snoozing={snoozing}
           viewport={viewport}
-          onCancelAll={id === 'stale' ? () => move(groups.stale, 'canceled', staleReason) : null}
+          onCancelAll={id === 'stale' ? () => move(items, 'canceled', staleReason) : null}
           staleReason={staleReason}
         />
       ))}
@@ -208,7 +214,8 @@ function BotItemGroup({
   id,
   allClear,
   owner,
-  groups,
+  items,
+  priority,
   closedTotal,
   onMoreClosed,
   now,
@@ -225,6 +232,8 @@ function BotItemGroup({
   viewport
 }: BotItemsListProps & {
   id: BotItemGroupId
+  items: BotItem[]
+  priority: BotItemPriority
   viewport: BotItemsViewport
   owner: ListOwner
   selected: ReadonlySet<string>
@@ -235,8 +244,7 @@ function BotItemGroup({
   staleReason: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const items = groups[id]
-  const fold = useBotPanelFold(owner.foldKey, foldId(id))
+  const fold = useBotPanelFold(owner.foldKey, foldId(id, priority))
   const foldedByDefault = BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT.has(id)
   const open = foldedByDefault ? !fold.open : fold.open
   const setOpen = (next: boolean): void => fold.onOpenChange(foldedByDefault ? !next : next)
@@ -319,7 +327,7 @@ function BotItemGroup({
   return (
     <section ref={section} className="flex flex-col gap-0.5">
       <BotPanelSectionHeader
-        title={botItemGroupName(id, t)}
+        title={botItemGroupName(id, t, priority)}
         fold={{ open, onOpenChange: setOpen }}
         // Open, the rows count themselves; folded, nothing else says what it hides.
         summary={

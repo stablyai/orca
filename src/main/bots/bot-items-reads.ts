@@ -1,10 +1,13 @@
 // Item reads beyond one row: a bot's list with exact counts, links by what they point at, and the rows
 // item views need in one round trip.
 import {
+  BOT_ITEM_PRIORITIES,
+  BOT_ITEM_PRIORITY_STATUS_ORDER,
   type BotItemActor,
   botItemEventId,
   isOpenBotItemStatus,
   type BotItemLinkKind,
+  type BotItemPriority,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
 import {
@@ -20,9 +23,25 @@ import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
 
+export type BotItemListCursor = {
+  at: number
+  number: number
+  priority?: BotItemPriority
+  status?: BotItemStatus
+}
+
+const priorityRank = `CASE priority ${BOT_ITEM_PRIORITIES.map(
+  (priority, rank) => `WHEN '${priority}' THEN ${rank}`
+).join(' ')} ELSE ${BOT_ITEM_PRIORITIES.indexOf('normal')} END`
+const statusRank = `CASE status ${BOT_ITEM_PRIORITY_STATUS_ORDER.map(
+  (status, rank) => `WHEN '${status}' THEN ${rank}`
+).join(' ')} ELSE ${BOT_ITEM_PRIORITY_STATUS_ORDER.length} END`
+
 export type BotItemListQuery = {
   botId: string
   statuses: readonly BotItemStatus[]
+  priority?: BotItemPriority
+  byPriority?: boolean
   /** Only these chats' items, counts included. */
   chatIds?: readonly string[]
   /** Only items linking this: `item list --link`. */
@@ -31,7 +50,7 @@ export type BotItemListQuery = {
   uids?: readonly string[]
   limit: number
   /** The last row of the previous page. */
-  cursor?: { at: number; number: number }
+  cursor?: BotItemListCursor
 }
 
 export type BotItemClose = { actor: BotItemActor; actsFor: readonly BotRequestAsker[] | null }
@@ -123,11 +142,13 @@ export class BotItemsReads extends BotItemsTables {
     const link = query.link
       ? ' AND uid IN (SELECT item_uid FROM item_links WHERE kind = ? AND ref = ?)'
       : ''
-    const scope = `owner_bot_id = ?${chat}${link}`
+    const priority = query.priority === undefined ? '' : ' AND priority = ?'
+    const scope = `owner_bot_id = ?${chat}${link}${priority}`
     const scopeArgs = [
       query.botId,
       ...(query.chatIds ? [JSON.stringify(query.chatIds)] : []),
-      ...(query.link ? [query.link.kind, query.link.ref] : [])
+      ...(query.link ? [query.link.kind, query.link.ref] : []),
+      ...(query.priority === undefined ? [] : [query.priority])
     ]
     const counts: Partial<Record<BotItemStatus, number>> = {}
     for (const row of this.db
@@ -140,19 +161,35 @@ export class BotItemsReads extends BotItemsTables {
       ? 'json_each(?) AS named CROSS JOIN items WHERE items.uid = named.value AND'
       : 'items WHERE'
     const cursor = query.cursor
-      ? ' AND (last_activity_at < ? OR (last_activity_at = ? AND number < ?))'
+    const rankedCursor = cursor?.priority !== undefined && cursor.status !== undefined
+    const ranked = query.byPriority === true && (!cursor || rankedCursor)
+    const after = cursor
+      ? ranked
+        ? ` AND (${priorityRank}, ${statusRank}, -last_activity_at, -number) > (?, ?, ?, ?)`
+        : ' AND (last_activity_at < ? OR (last_activity_at = ? AND number < ?))'
       : ''
+    const afterArgs = !cursor
+      ? []
+      : ranked && rankedCursor
+        ? [
+            BOT_ITEM_PRIORITIES.indexOf(cursor.priority!),
+            BOT_ITEM_PRIORITY_STATUS_ORDER.indexOf(cursor.status!),
+            -cursor.at,
+            -cursor.number
+          ]
+        : [cursor.at, cursor.at, cursor.number]
+    const order = ranked ? `${priorityRank}, ${statusRank}, ` : ''
     const items = this.db
       .prepare(
         `SELECT items.* FROM ${from} ${scope}
-           AND status IN (SELECT value FROM json_each(?))${cursor}
-         ORDER BY last_activity_at DESC, number DESC LIMIT ?`
+           AND status IN (SELECT value FROM json_each(?))${after}
+         ORDER BY ${order}last_activity_at DESC, number DESC LIMIT ?`
       )
       .all(
         ...(query.uids ? [JSON.stringify(query.uids)] : []),
         ...scopeArgs,
         JSON.stringify(query.statuses),
-        ...(query.cursor ? [query.cursor.at, query.cursor.at, query.cursor.number] : []),
+        ...afterArgs,
         query.limit
       )
       .map(itemRecordOf)
