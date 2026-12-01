@@ -10,6 +10,7 @@ export const RESTORED_MAIL_RECHECK_MS = [2_000, 10_000, 30_000, 60_000]
 export const RESTORED_MAIL_BATCH = 8
 export const RESTORED_MAIL_MAX_IN_FLIGHT = RESTORED_MAIL_BATCH
 export const RESTORED_MAIL_TICK_MS = 500
+const RESTORED_MAIL_MAX_CONSECUTIVE_PROBE_ERRORS = 3
 
 export type RestoredChatAgent = 'running' | 'unknown' | 'none'
 
@@ -51,6 +52,7 @@ export class RestoredMailRedrive {
   private ticking = false
   private generation = 0
   private probeErrorWarned = false
+  private consecutiveProbeErrors = 0
 
   constructor(
     private readonly deps: {
@@ -104,10 +106,13 @@ export class RestoredMailRedrive {
     }
   }
 
-  private probe(handle: string): RestoredChatAgent {
+  private probe(handle: string): RestoredChatAgent | 'error' {
     try {
-      return this.deps.agent(handle)
+      const agent = this.deps.agent(handle)
+      this.consecutiveProbeErrors = 0
+      return agent
     } catch (error) {
+      this.consecutiveProbeErrors++
       if (!this.probeErrorWarned && !this.isStopped()) {
         this.probeErrorWarned = true
         try {
@@ -119,13 +124,14 @@ export class RestoredMailRedrive {
           // A broken stderr must not turn a logged fault into an uncaught timer exception.
         }
       }
-      return 'none'
+      return 'error'
     }
   }
 
   private clearPending(): void {
     this.generation++
     this.probeErrorWarned = false
+    this.consecutiveProbeErrors = 0
     if (this.timer !== undefined) {
       clearTimeout(this.timer)
       this.timer = undefined
@@ -230,6 +236,15 @@ export class RestoredMailRedrive {
             this.clearPending()
           }
           return
+        }
+        if (agent === 'error') {
+          this.queued.delete(entry.handle)
+          if (this.consecutiveProbeErrors >= RESTORED_MAIL_MAX_CONSECUTIVE_PROBE_ERRORS) {
+            this.clearPending()
+            return
+          }
+          // Yield after a synchronous probe fault so a locked DB cannot block a full batch on main.
+          break
         }
         if (agent === 'unknown' && stage + 1 < this.stages.length) {
           this.stages[stage + 1].push({

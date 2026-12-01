@@ -81,17 +81,19 @@ it('contains synchronous target-probe and host-store throws across ticks without
     now: () => Date.now()
   })
 
-  // Exceed one batch so surviving handles require both same-tick continuation and re-arming.
+  // Interleave isolated probe faults across multiple ticks so healthy handles must continue draining.
   const healthy = Array.from(
     { length: RESTORED_MAIL_BATCH + 2 },
     (_, index) => `dispatch:ok-${index}`
   )
   redrive.start([
     'dispatch:resolve-throws',
+    healthy[0],
     'dispatch:agent-throws',
+    healthy[1],
     'dispatch:store-throws',
     'dispatch:recheck-throws',
-    ...healthy
+    ...healthy.slice(2)
   ])
 
   for (let step = 0; step < 50 && vi.getTimerCount() > 0; step++) {
