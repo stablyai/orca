@@ -1,6 +1,6 @@
 // Read-only orchestration queries on their own thread: a contended or slow database waits there, not on
-// the runtime's loop. Started on first use, released when idle. A database with no file (tests) reads
-// in place; a failed, timed-out or crashed read fails its caller and never moves onto the runtime's thread.
+// the runtime's loop. Started on first use, released when idle. Tests with an in-memory database inject
+// their reader; a failed, timed-out or crashed read never moves onto the runtime's thread.
 import { spawnWorkerThread } from '../../../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -11,11 +11,6 @@ import type {
   WorkerRequestTransport,
   WorkerThreadFactory
 } from '../../../../worker-threads/worker-thread-transport'
-import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
-import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
-import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
-import { readBotGroupPosts } from './bot-group-post-read'
-import { readBotGroupTurnSource } from './bot-group-turn-source'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReadName,
@@ -38,18 +33,11 @@ function spawnOrchestrationReader(): WorkerRequestTransport {
   )
 }
 
-const IN_PLACE: {
+type InProcessOrchestrationReads = {
   [K in OrchestrationReadName]: (
     connection: OrchestrationDbConnection,
     args: OrchestrationReads[K]['args']
   ) => OrchestrationReads[K]['value']
-} = {
-  connectorWorkerCandidates: (connection, args) =>
-    readConnectorWorkerCandidates(connection, args.sessionIds, args.now),
-  workerTerminalListPage: (connection, args) => readWorkerTerminalListPage(connection, args),
-  workerReportWaitRows: (connection, args) => readWorkerReportWaitRows(connection, args.runId),
-  botGroupTurnSource: (connection, args) => readBotGroupTurnSource(connection.db, args),
-  botGroupPosts: (connection, args) => readBotGroupPosts(connection.db, args)
 }
 
 /** The file a connection reads; empty for an in-memory database. */
@@ -71,7 +59,7 @@ export class OrchestrationReaderClient {
   constructor(
     factory: WorkerThreadFactory = spawnOrchestrationReader,
     private readonly timeoutMs = READ_TIMEOUT_MS,
-    private readonly inPlace: Partial<typeof IN_PLACE> = {}
+    private readonly inPlace: Partial<InProcessOrchestrationReads> = {}
   ) {
     this.queue = new WorkerThreadRequestQueue({
       factory,
@@ -105,7 +93,12 @@ export class OrchestrationReaderClient {
       this.files.set(connection, path)
     }
     if (!path) {
-      return (this.inPlace[read] ?? IN_PLACE[read])(connection, args)
+      const inPlace = this.inPlace[read]
+      if (!inPlace) {
+        throw new Error(`orchestration read ${read} needs a test in-process reader`)
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mapped handler shares K with read and args.
+      return (inPlace as InProcessOrchestrationReads[K])(connection, args)
     }
     const response = await this.queue.dispatch(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `read` and `args` share K, which the union cannot correlate.
@@ -151,7 +144,7 @@ export async function closeOrchestrationReader(): Promise<void> {
 
 /** Test composition for an in-memory orchestration database, which a worker thread cannot open. */
 export function installInProcessOrchestrationReaderForTest(
-  inPlace: Partial<typeof IN_PLACE>
+  inPlace: Partial<InProcessOrchestrationReads>
 ): () => void {
   if (shared) {
     throw new Error('The orchestration reader is already installed.')

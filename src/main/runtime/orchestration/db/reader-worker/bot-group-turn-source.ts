@@ -1,5 +1,6 @@
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { BotGroupTurnSchema } from '../../../../../shared/bots/bot-group-schema'
+import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { BotGroupTurnDetailPage } from '../../../../../shared/bots/use-bot-group-turn-details'
 import {
   HISTORY_PAGE_CONTENT_BUDGET_BYTES,
@@ -9,7 +10,9 @@ import { agentJournalItemForWire } from '../../../../native-chat/agent-session-w
 import type Database from '../../../../sqlite/sync-database'
 import type { BotGroupTurnSource, BotGroupTurnSourceInput } from './orchestration-reader-protocol'
 
-const turnHeader = BotGroupTurnSchema.pick({ sessionId: true, turnItemId: true })
+const turnHeader = lazyZodSchema(() =>
+  BotGroupTurnSchema.pick({ sessionId: true, turnItemId: true })
+)
 const initialized = new WeakSet<Database>()
 const archiveUse = new WeakMap<Database, Map<string, number>>()
 const PAGE_ROWS = 128
