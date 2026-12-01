@@ -81,8 +81,8 @@ export async function executeWorktreeRemoval(
       worktreePath,
       registeredWorktrees,
       localWorktreeGitOptions,
-      (trashPath) => retryFailedLocalWorktreeRemoval(context, args, removalHostId, trashPath),
-      args.force ?? false
+      () => retryFailedLocalWorktreeRemoval(context, args, removalHostId),
+      args.force
     )
   ) {
     return { removing: true }

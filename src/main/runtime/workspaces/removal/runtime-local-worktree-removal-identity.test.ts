@@ -316,7 +316,7 @@ it('preserves a folder restored at the original path when retrying a trashed wor
       worktreePath,
       [],
       {},
-      (resolvedTrashPath) => {
+      () => {
         retryPromise = retryFailedWorktreeRemoval(
           worktreeId,
           undefined,
@@ -354,8 +354,7 @@ it('preserves a folder restored at the original path when retrying a trashed wor
               publish: () => {}
             }),
           true,
-          false,
-          resolvedTrashPath
+          false
         )
         return retryPromise as Promise<Record<string, never>> | undefined
       },

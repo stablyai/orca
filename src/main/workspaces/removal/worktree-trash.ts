@@ -1,11 +1,19 @@
 // Rename worktrees aside to a unique same-volume sibling before recursive deletion, and sweep crash leftovers.
 
 import { randomUUID } from 'node:crypto'
-import { lstat, readdir, rename, rmdir } from '../../filesystem/asar-transparent-fs'
+import {
+  lstat,
+  lstatBigInt,
+  readdir,
+  readdirWithFileTypes,
+  rename,
+  rmdir
+} from '../../filesystem/asar-transparent-fs'
 import { join } from 'node:path'
 import { removeHostTree, toHostRemovalPath } from '../../filesystem/host-tree-removal'
 import { describeRemovalFailure } from '../../filesystem/host-tree-removal-failure'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import { differentCheckoutAtPathError } from '../../../shared/worktree/removal/removal'
 import {
   computeWorkspaceRoot,
   getWorktreePathSettings
@@ -14,9 +22,9 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { Repo } from '../../../shared/repository/repo-types'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
-import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import { getPathOps } from './worktree-removal-home-guard'
+import { readCheckoutMarkerState } from './worktree-removal-gitdir-identity'
 
 export const WORKTREE_TRASH_DIR_NAME = '.orca-worktree-trash'
 export const WORKTREE_TRASH_SIBLING_PREFIX = '.orca-trash-'
@@ -28,9 +36,29 @@ const WORKTREE_TRASH_SIBLING_PATTERN =
 
 const TRASH_SWEEP_MAX_CONTAINERS = 200
 
+export type WorktreeTrashRenameVerification = {
+  expectedRoot?: string
+  expectedMarker?: string
+}
+
+export type SweepWorktreeTrashOptions = {
+  tryClaim?: (trashPath: string) => (() => void) | null
+  signal?: AbortSignal
+}
+
 export function isWorktreeTrashPath(targetPath: string): boolean {
   const pathOps = getPathOps(targetPath)
   return WORKTREE_TRASH_SIBLING_PATTERN.test(pathOps.basename(targetPath))
+}
+
+export async function removeWorktreeTrashPath(
+  trashPath: string,
+  signal?: AbortSignal
+): Promise<void> {
+  if (!isWorktreeTrashPath(trashPath)) {
+    throw new Error(`Refusing to delete non-trash worktree path: ${trashPath}`)
+  }
+  await removeHostTree(trashPath, { signal })
 }
 
 export function createWorktreeTrashSiblingPath(worktreePath: string): string {
@@ -43,12 +71,51 @@ export function createWorktreeTrashSiblingPath(worktreePath: string): string {
   return pathOps.join(parent, `${WORKTREE_TRASH_SIBLING_PREFIX}${randomUUID()}`)
 }
 
+async function verifyCheckoutIdentity(
+  targetPath: string,
+  originalPath: string,
+  verify: WorktreeTrashRenameVerification
+): Promise<boolean> {
+  const hostPath = toHostRemovalPath(targetPath)
+  let stats
+  try {
+    stats = await lstatBigInt(hostPath)
+  } catch (error) {
+    const code = getErrorCode(error)
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return false
+    }
+    throw describeRemovalFailure(error)
+  }
+  if (stats.isSymbolicLink() || !stats.isDirectory()) {
+    throw differentCheckoutAtPathError(originalPath)
+  }
+  if (
+    verify.expectedRoot !== undefined &&
+    stats.dev !== undefined &&
+    stats.ino !== undefined &&
+    `${stats.dev}:${stats.ino}` !== verify.expectedRoot
+  ) {
+    throw differentCheckoutAtPathError(originalPath)
+  }
+  if (verify.expectedMarker !== undefined) {
+    const marker = await readCheckoutMarkerState(targetPath)
+    if (marker.kind !== 'file' || marker.identity !== verify.expectedMarker) {
+      throw differentCheckoutAtPathError(originalPath)
+    }
+  }
+  return true
+}
+
 /** Atomically move a real directory to a unique sibling on the same volume; fail safe if rename fails. */
-export async function renameDirectoryToWorktreeTrash(worktreePath: string): Promise<string | null> {
+export async function renameDirectoryToWorktreeTrash(
+  worktreePath: string,
+  verify?: WorktreeTrashRenameVerification
+): Promise<string | null> {
   const hostSource = toHostRemovalPath(worktreePath)
   let stats
   try {
-    stats = await lstat(hostSource)
+    stats = await lstatBigInt(hostSource)
   } catch (error) {
     const code = getErrorCode(error)
     if (code === 'ENOENT' || code === 'ENOTDIR') {
@@ -62,14 +129,32 @@ export async function renameDirectoryToWorktreeTrash(worktreePath: string): Prom
   if (isWorktreeTrashPath(worktreePath)) {
     return worktreePath
   }
+  if (verify) {
+    if (!(await verifyCheckoutIdentity(worktreePath, worktreePath, verify))) {
+      return null
+    }
+  }
   const trashPath = createWorktreeTrashSiblingPath(worktreePath)
+  const hostTrash = toHostRemovalPath(trashPath)
   try {
-    await rename(hostSource, toHostRemovalPath(trashPath))
+    await rename(hostSource, hostTrash)
   } catch (error) {
     if (getErrorCode(error) === 'ENOENT') {
       return null
     }
     throw describeRemovalFailure(error)
+  }
+  if (verify) {
+    try {
+      const stillMatches = await verifyCheckoutIdentity(trashPath, worktreePath, verify)
+      if (!stillMatches) {
+        return null
+      }
+    } catch (error) {
+      // A replacement slipped in right before rename; restore it so nothing is lost.
+      await rename(hostTrash, hostSource).catch(() => {})
+      throw error
+    }
   }
   return trashPath
 }
@@ -77,23 +162,35 @@ export async function renameDirectoryToWorktreeTrash(worktreePath: string): Prom
 /** Delete leftover sibling `.orca-trash-*` directories and legacy trash entries from prior runs. */
 export async function sweepStaleWorktreeTrash(
   workspaceRoots: readonly string[],
-  activeTrashPaths: ReadonlySet<string> = new Set()
+  options: SweepWorktreeTrashOptions = {}
 ): Promise<{ removed: number }> {
   let removed = 0
+  const { tryClaim, signal } = options
   const { parentDirs, legacyTrashRoots } = await collectTrashSweepTargets(workspaceRoots)
   for (const parentDir of parentDirs) {
-    let entries: string[]
+    if (signal?.aborted) {
+      break
+    }
+    let entries
     try {
-      entries = await readdir(toHostRemovalPath(parentDir))
+      entries = await readdirWithFileTypes(toHostRemovalPath(parentDir))
     } catch {
       continue
     }
     for (const entry of entries) {
-      if (!WORKTREE_TRASH_SIBLING_PATTERN.test(entry)) {
+      if (signal?.aborted) {
+        break
+      }
+      if (
+        !WORKTREE_TRASH_SIBLING_PATTERN.test(entry.name) ||
+        entry.isSymbolicLink() ||
+        !entry.isDirectory()
+      ) {
         continue
       }
-      const entryPath = join(parentDir, entry)
-      if (activeTrashPaths.has(canonicalWorktreePath(entryPath))) {
+      const entryPath = join(parentDir, entry.name)
+      const releaseClaim = tryClaim ? tryClaim(entryPath) : () => {}
+      if (!releaseClaim) {
         continue
       }
       try {
@@ -101,14 +198,21 @@ export async function sweepStaleWorktreeTrash(
         if (!entryStat.isDirectory() || entryStat.isSymbolicLink()) {
           continue
         }
-        await removeHostTree(entryPath)
+        await removeHostTree(entryPath, { signal })
         removed += 1
       } catch (error) {
-        console.warn(`[worktrees] Failed to sweep leftover worktree at ${entryPath}`, error)
+        if (!signal?.aborted) {
+          console.warn(`[worktrees] Failed to sweep leftover worktree at ${entryPath}`, error)
+        }
+      } finally {
+        releaseClaim()
       }
     }
   }
   for (const trashRoot of legacyTrashRoots) {
+    if (signal?.aborted) {
+      break
+    }
     let entries: string[]
     try {
       const trashRootStat = await lstat(toHostRemovalPath(trashRoot))
@@ -120,20 +224,27 @@ export async function sweepStaleWorktreeTrash(
       continue
     }
     for (const entry of entries) {
+      if (signal?.aborted) {
+        break
+      }
       if (!TRASH_ENTRY_PATTERN.test(entry)) {
         continue
       }
       try {
-        await removeHostTree(join(trashRoot, entry))
+        await removeHostTree(join(trashRoot, entry), { signal })
         removed += 1
       } catch (error) {
-        console.warn(
-          `[worktrees] Failed to sweep leftover worktree at ${trashRoot}/${entry}`,
-          error
-        )
+        if (!signal?.aborted) {
+          console.warn(
+            `[worktrees] Failed to sweep leftover worktree at ${trashRoot}/${entry}`,
+            error
+          )
+        }
       }
     }
-    await rmdir(toHostRemovalPath(trashRoot)).catch(() => {})
+    if (!signal?.aborted) {
+      await rmdir(toHostRemovalPath(trashRoot)).catch(() => {})
+    }
   }
   if (removed > 0) {
     console.log(`[worktrees] Swept ${removed} leftover worktree director(ies) from a previous run`)
@@ -151,25 +262,26 @@ async function collectTrashSweepTargets(workspaceRoots: readonly string[]): Prom
   for (const workspaceRoot of new Set(workspaceRoots)) {
     parentDirs.add(workspaceRoot)
     legacyTrashRoots.add(join(workspaceRoot, WORKTREE_TRASH_DIR_NAME))
-    let entryNames: string[] = []
+    let entries
     try {
-      entryNames = await readdir(toHostRemovalPath(workspaceRoot))
+      entries = await readdirWithFileTypes(toHostRemovalPath(workspaceRoot))
     } catch {
       continue
     }
     let containerCount = 0
-    for (const name of entryNames) {
+    for (const entry of entries) {
       if (containerCount >= TRASH_SWEEP_MAX_CONTAINERS) {
         break
       }
-      if (name === WORKTREE_TRASH_DIR_NAME || WORKTREE_TRASH_SIBLING_PATTERN.test(name)) {
+      if (
+        !entry.isDirectory() ||
+        entry.isSymbolicLink() ||
+        entry.name === WORKTREE_TRASH_DIR_NAME ||
+        WORKTREE_TRASH_SIBLING_PATTERN.test(entry.name)
+      ) {
         continue
       }
-      const containerPath = join(workspaceRoot, name)
-      const stat = await lstat(toHostRemovalPath(containerPath)).catch(() => null)
-      if (!stat || !stat.isDirectory() || stat.isSymbolicLink()) {
-        continue
-      }
+      const containerPath = join(workspaceRoot, entry.name)
       containerCount += 1
       parentDirs.add(containerPath)
       legacyTrashRoots.add(join(containerPath, WORKTREE_TRASH_DIR_NAME))

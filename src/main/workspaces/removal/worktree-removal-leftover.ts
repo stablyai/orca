@@ -32,7 +32,6 @@ import {
   isDangerousWorktreeRemovalPath,
   ORPHANED_WORKTREE_DIRECTORY_MESSAGE
 } from './worktree-removal-safety'
-import { renameDirectoryToWorktreeTrash } from './worktree-trash'
 
 export { CheckoutIdentityRefusal, differentCheckoutAtPathError }
 
@@ -202,49 +201,41 @@ export async function isLeftoverStillRemovable(
   return removable
 }
 
-/** Registered paths use normal deletion; otherwise move any proven leftover to trash before recording a retry. */
+/** Registered paths use normal deletion; otherwise retry saved trash or verify any proven leftover before admission. */
 export async function retryFailedRemovalUnlessRegistered(
   worktreeId: string,
   worktreePath: string,
   registeredWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[],
   localOptions: LocalProjectWorktreeGitOptions,
-  retry: (trashPath?: string) => Promise<RemoveWorktreeResult> | undefined,
+  retry: () => Promise<RemoveWorktreeResult> | undefined,
   force?: boolean
 ): Promise<boolean> {
   if (registeredWorktrees.some((worktree) => areWorktreePathsEqual(worktree.path, worktreePath))) {
     return false
   }
-  let trashPath: string | undefined
   const failed = failedWorktreeRemovals.get(worktreeId)
-  if (failed) {
-    if (failed.trashPath) {
-      trashPath = failed.trashPath
-    } else {
-      const leftover = await assertUnregisteredLeftoverRemovable(
-        failed.repoPath,
-        failed.worktreePath,
-        registeredWorktrees
-      )
-      try {
-        if (leftover) {
-          await assertLeftoverIsRecordedCheckout(failed, localOptions)
-        }
-      } catch (error) {
-        // The recorded intent no longer describes this folder; the next delete starts fresh instead of looping on the refusal.
-        if (failed.gitdir && failedWorktreeRemovals.delete(worktreeId)) {
-          void persistWorktreeRemovalRecords()
-        }
-        throw error
-      }
+  if (failed && !failed.trashPath) {
+    const leftover = await assertUnregisteredLeftoverRemovable(
+      failed.repoPath,
+      failed.worktreePath,
+      registeredWorktrees
+    )
+    try {
       if (leftover) {
-        if (!(force ?? failed.force)) {
-          throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
-        }
-        trashPath = (await renameDirectoryToWorktreeTrash(failed.worktreePath)) ?? undefined
+        await assertLeftoverIsRecordedCheckout(failed, localOptions)
       }
+    } catch (error) {
+      // The recorded intent no longer describes this folder; the next delete starts fresh instead of looping on the refusal.
+      if (failed.gitdir && failedWorktreeRemovals.delete(worktreeId)) {
+        void persistWorktreeRemovalRecords()
+      }
+      throw error
+    }
+    if (leftover && !(force ?? failed.force)) {
+      throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
     }
   }
-  if (retry(trashPath) === undefined) {
+  if (retry() === undefined) {
     return false
   }
   await waitForWorktreeRemovalAcceptance(worktreeId)

@@ -103,17 +103,21 @@ export async function readWorktreeRemovalRecords(
   return parsed.removals.flatMap((entry) => parseRecord(entry) ?? [])
 }
 
-/** Read current records when the queued write runs so newer state wins. */
+/** Read current records when the queued write runs so newer state wins; returning null skips a redundant write. */
 export function writeWorktreeRemovalRecords(
   directory: string,
-  current: () => WorktreeRemovalRecord[],
+  current: () => WorktreeRemovalRecord[] | null,
   committed?: () => void
 ): Promise<void> {
   const file = worktreeRemovalRecordsFile(directory)
   return withSidecarSnapshotQueue(file, async () => {
+    const removals = current()
+    if (removals === null) {
+      return
+    }
     await writeSidecarSnapshot(file, {
       version: RECORDS_VERSION,
-      removals: current()
+      removals
     } satisfies PersistedWorktreeRemovalRecords)
     committed?.()
   })

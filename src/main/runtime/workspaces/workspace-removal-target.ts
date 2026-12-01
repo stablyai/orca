@@ -102,7 +102,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
       target.path,
       registeredWorktrees,
       localOptions,
-      (trashPath) =>
+      () =>
         retryFailedWorktreeRemoval(
           target.id,
           hostId,
@@ -114,11 +114,10 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
                   allowUnverifiedStop: allowUnverifiedPtyStop
                 })
             }),
-          options.force === true,
-          options.deleteBranch,
-          trashPath
+          options.force,
+          options.deleteBranch
         ),
-      options.force === true
+      options.force
     )
   }
 

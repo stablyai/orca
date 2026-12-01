@@ -19,14 +19,22 @@ export const failedWorktreeRemovals = new Map<string, WorktreeRemovalRecord>()
 // In-flight listings retain completed records only until their stale Git read is projected.
 export const finishedWorktreeRemovals = new WeakSet<WorktreeRemovalRecord>()
 let recordsDirectory: string | null = null
+let journalGeneration = 0
+let flushedGeneration = 0
+let pendingPersist: { started: boolean; promise: Promise<void> } | null = null
+const claimedTrashPaths = new Set<string>()
 
 export function setWorktreeRemovalRecordsDirectory(directory: string | null): void {
   recordsDirectory = directory
+  journalGeneration = 0
+  flushedGeneration = 0
+  pendingPersist = null
 }
 
 export function closeWorktreeRemovalRecords(): Promise<void> {
   const directory = recordsDirectory
   recordsDirectory = null
+  pendingPersist = null
   return directory
     ? withSidecarSnapshotQueue(worktreeRemovalRecordsFile(directory), async () => {})
     : Promise.resolve()
@@ -36,9 +44,44 @@ export function persistWorktreeRemovalRecords(): Promise<void> {
   if (!recordsDirectory) {
     return Promise.resolve()
   }
-  return writeWorktreeRemovalRecords(recordsDirectory, journalRecords).catch((error: unknown) => {
-    console.warn('[worktrees] failed to persist worktree removal records', error)
-  })
+  journalGeneration += 1
+  return flushWorktreeRemovalJournal(recordsDirectory, journalGeneration)
+}
+
+function flushWorktreeRemovalJournal(directory: string, targetGeneration: number): Promise<void> {
+  if (targetGeneration <= flushedGeneration) {
+    return Promise.resolve()
+  }
+  if (pendingPersist && !pendingPersist.started) {
+    return pendingPersist.promise
+  }
+  let capturedGeneration = 0
+  const entry = { started: false, promise: Promise.resolve() }
+  const promise = writeWorktreeRemovalRecords(
+    directory,
+    () => {
+      entry.started = true
+      if (journalGeneration <= flushedGeneration) {
+        return null
+      }
+      capturedGeneration = journalGeneration
+      return journalRecords()
+    },
+    () => {
+      flushedGeneration = Math.max(flushedGeneration, capturedGeneration)
+    }
+  )
+    .catch((error: unknown) => {
+      console.warn('[worktrees] failed to persist worktree removal records', error)
+    })
+    .finally(() => {
+      if (pendingPersist?.promise === promise) {
+        pendingPersist = null
+      }
+    })
+  entry.promise = promise
+  pendingPersist = entry
+  return promise
 }
 
 function journalRecords(candidate?: WorktreeRemovalRecord): WorktreeRemovalRecord[] {
@@ -61,12 +104,18 @@ export function recordWorktreeRemoval(record: WorktreeRemovalRecord): Promise<vo
       new Error('Could not start deletion. Reopen the workspace and try again.')
     )
   }
+  journalGeneration += 1
+  let capturedGeneration = 0
   return writeWorktreeRemovalRecords(
     recordsDirectory,
-    () => journalRecords(record),
+    () => {
+      capturedGeneration = journalGeneration
+      return journalRecords(record)
+    },
     () => {
       recordedWorktreeRemovals.add(record)
       failedWorktreeRemovals.delete(record.worktreeId)
+      flushedGeneration = Math.max(flushedGeneration, capturedGeneration)
     }
   )
 }
@@ -86,15 +135,32 @@ export function hasPendingWorktreeRemovals(): boolean {
   return pendingWorktreeRemovals.size > 0
 }
 
-/** Canonical trash paths currently owned by an active removal so startup sweep does not race them. */
-export function activeWorktreeTrashPaths(): Set<string> {
-  const paths = new Set<string>()
+/** Live check: true when any pending or failed removal owns this canonical trash path. */
+export function isOwnedWorktreeTrashPath(targetPath: string): boolean {
+  const canonical = canonicalWorktreePath(targetPath)
   for (const record of pendingWorktreeRemovals.values()) {
-    if (record.trashPath) {
-      paths.add(canonicalWorktreePath(record.trashPath))
+    if (record.trashPath && canonicalWorktreePath(record.trashPath) === canonical) {
+      return true
     }
   }
-  return paths
+  for (const record of failedWorktreeRemovals.values()) {
+    if (record.trashPath && canonicalWorktreePath(record.trashPath) === canonical) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Claim an unowned trash path for startup sweep; returns null if a removal or sweep already owns it. */
+export function tryClaimWorktreeTrashPath(targetPath: string): (() => void) | null {
+  const canonical = canonicalWorktreePath(targetPath)
+  if (claimedTrashPaths.has(canonical) || isOwnedWorktreeTrashPath(canonical)) {
+    return null
+  }
+  claimedTrashPaths.add(canonical)
+  return () => {
+    claimedTrashPaths.delete(canonical)
+  }
 }
 
 /** Record the moved-aside trash path on the active removal before recursive deletion begins. */

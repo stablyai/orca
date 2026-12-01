@@ -74,7 +74,10 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
         if (markerAfter.kind !== 'file' || markerAfter.identity !== guard.expectedMarker) {
           throw differentCheckoutAtPathError(path)
         }
-        const trashPath = await renameDirectoryToWorktreeTrash(path).catch((error: unknown) => {
+        const trashPath = await renameDirectoryToWorktreeTrash(path, {
+          expectedRoot: guard.expectedRoot,
+          expectedMarker: guard.expectedMarker
+        }).catch((error: unknown) => {
           throwIfSignalAborted(signal)
           if (error instanceof CheckoutIdentityRefusal) {
             throw error
@@ -83,12 +86,7 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
         })
         if (trashPath) {
           await onTrashed?.(trashPath)
-          await removeHostTree(trashPath, { signal }).catch((error: unknown) => {
-            throwIfSignalAborted(signal)
-            if (error instanceof CheckoutIdentityRefusal) {
-              throw error
-            }
-          })
+          await removeHostTree(trashPath, { signal })
         }
       }
     } else {

@@ -171,7 +171,10 @@ export async function recoverPartialLocalWorktreeRemoval(
         !parseWslPath(args.canonicalWorktreePath) &&
         verifiedMarkerOptions.expectedMarker !== undefined
       if (canRenameToTrash) {
-        const trashPath = await renameDirectoryToWorktreeTrash(args.canonicalWorktreePath)
+        const trashPath = await renameDirectoryToWorktreeTrash(args.canonicalWorktreePath, {
+          expectedRoot: verifiedMarkerOptions.expectedRoot,
+          expectedMarker: args.expectedMarker ?? verifiedMarkerOptions.expectedMarker
+        })
         if (trashPath) {
           await args.onTrashed?.(trashPath)
           await removeHostTree(trashPath, { signal: args.signal })

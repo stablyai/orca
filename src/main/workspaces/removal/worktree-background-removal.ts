@@ -133,8 +133,7 @@ export function retryFailedWorktreeRemoval(
   hostId: ExecutionHostId | undefined,
   jobFor: (record: WorktreeRemovalRecord) => BackgroundWorktreeRemovalJob,
   force?: boolean,
-  deleteBranch?: boolean,
-  trashPath?: string
+  deleteBranch?: boolean
 ): Promise<RemoveWorktreeResult> | undefined {
   const pending = waitForPendingWorktreeRemoval(worktreeId, hostId, deleteBranch)
   if (pending) {
@@ -151,11 +150,9 @@ export function retryFailedWorktreeRemoval(
   const release = worktreeRemovalLifetime.acquirePreparation()
   try {
     const { failure: _failure, ...original } = failed
-    const resolvedTrashPath = original.trashPath ?? trashPath
     const record: WorktreeRemovalRecord = {
       ...original,
-      force: force ?? original.force,
-      ...(resolvedTrashPath ? { trashPath: resolvedTrashPath } : {})
+      force: force ?? original.force
     }
     const settlement = addPendingRemoval(record)
     const job = jobFor(record)
