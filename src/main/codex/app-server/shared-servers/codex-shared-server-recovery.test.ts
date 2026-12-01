@@ -8,6 +8,10 @@ import {
   CodexSharedServerPool,
   MAX_CODEX_SHARED_SERVER_GENERATIONS
 } from './codex-shared-server-pool'
+import { CodexSharedServerLease } from './codex-shared-server-lease'
+import { CodexSharedServerRetirement } from './codex-shared-server-safe-close'
+import { CodexSharedServerTurns } from './codex-shared-server-turns'
+import type { CodexSharedLeaseHost } from './codex-shared-lease-host'
 import { chat, fakeCodex, launch, startThread } from './codex-shared-server-pool-fixture'
 
 afterEach(() => {
@@ -637,5 +641,158 @@ describe('CodexSharedServer safe-close predicate, hang watch, and generation cap
     // Subsequent close reuses the cached proven result without extra reaps.
     expect(await runClose()).toEqual({ root: 'exited', tree: 'exited' })
     expect(reaps).toBe(2)
+  })
+
+  const makeDrainHost = (
+    physical: CodexAppServerConnection,
+    turns: CodexSharedServerTurns,
+    retirement: Partial<CodexSharedServerRetirement>,
+    onTurnsChanged: () => void
+  ) =>
+    ({
+      pid: 1,
+      closed: false,
+      connection: physical,
+      claim: () => {},
+      backlog: () => {},
+      refuse: () => {},
+      answer: () => true,
+      hasRunningTurn: (threads: Iterable<string>) =>
+        [...threads].some((threadId) => turns.runningOn(threadId) !== undefined),
+      turnsChanged: onTurnsChanged,
+      retirement,
+      releaseMayProve: async () => {},
+      router: { heldByOther: () => false, unclaim: () => {}, openSettled: () => {} },
+      abandon: async () => true,
+      threadReleased: async () => {},
+      trackTurnStart: () => {},
+      noteTurnStarted: () => {},
+      release: async () => ({ writerStopped: true, workloadGone: true }),
+      workloadVerdict: () => 'exited' as const,
+      afterReap: async () => {}
+    }) as unknown as CodexSharedLeaseHost
+
+  const enqueueChunkedPayload = (lease: CodexSharedServerLease, frameCount: number) => {
+    const text = 'x'.repeat(10 * 1024)
+    lease.pauseReading()
+    for (let i = 0; i < frameCount; i += 1) {
+      lease.deliver({
+        kind: 'notification',
+        method: 'item/agentMessage/delta',
+        params: { threadId: 'thread-b', delta: text }
+      })
+    }
+  }
+
+  it('wakes retirement exactly once after a 210 KB+ async setImmediate queue drain with zero per-chunk scans', async () => {
+    const createDrainHarness = () => {
+      const leases = new Set<CodexSharedServerLease>()
+      const turns = new CodexSharedServerTurns()
+      let retirementCloses = 0
+      let turnsChangedCalls = 0
+      const physical = {
+        closed: false,
+        close: vi.fn(async () => true)
+      } as unknown as CodexAppServerConnection
+      const retirement = new CodexSharedServerRetirement({
+        leases,
+        turns,
+        exited: false,
+        physicalConnection: physical,
+        draining: false,
+        hasRunningTurn: (threads) =>
+          [...threads].some((threadId) => turns.runningOn(threadId) !== undefined),
+        requestRetirementClose: async () => {
+          retirementCloses += 1
+          return true
+        }
+      })
+      turns.onChanged(() => {
+        turnsChangedCalls += 1
+        retirement.tryCloseWhenSafe()
+      })
+      const host = makeDrainHost(physical, turns, retirement, () => turns.changed())
+      const leaseA = new CodexSharedServerLease(host, {}, 'a')
+      const leaseB = new CodexSharedServerLease(host, {}, 'b')
+      leases.add(leaseA)
+      leases.add(leaseB)
+      return {
+        leaseA,
+        leaseB,
+        retirement,
+        getCloses: () => retirementCloses,
+        getWakes: () => turnsChangedCalls
+      }
+    }
+
+    // 24 x 10 KB (~240 KB) spans 4 x 64 KB async chunks via setImmediate.
+    const h = createDrainHarness()
+    enqueueChunkedPayload(h.leaseB, 24)
+    expect(h.leaseB.queue.bytes).toBeGreaterThan(210 * 1024)
+    h.retirement.quarantineLease(h.leaseA, () => true)
+    expect(h.getCloses()).toBe(0)
+
+    h.leaseB.resumeReading()
+    expect(h.leaseB.queue.pending).toBeGreaterThan(0)
+    expect(h.getCloses()).toBe(0)
+    expect(h.getWakes()).toBe(0)
+
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(h.leaseB.queue.pending).toBeGreaterThan(0)
+    expect(h.getCloses()).toBe(0)
+    expect(h.getWakes()).toBe(0)
+
+    await vi.waitFor(() => expect(h.leaseB.queue.pending).toBe(0))
+    expect(h.getWakes()).toBe(1)
+    expect(h.getCloses()).toBe(1)
+
+    // N vs 10N drain bounds: 10 frames (~100 KB) vs 100 frames (~1 MB) each wake retirement once.
+    const small = createDrainHarness()
+    enqueueChunkedPayload(small.leaseB, 10)
+    small.leaseB.resumeReading()
+    await vi.waitFor(() => expect(small.leaseB.queue.pending).toBe(0))
+
+    const large = createDrainHarness()
+    enqueueChunkedPayload(large.leaseB, 100)
+    large.leaseB.resumeReading()
+    await vi.waitFor(() => expect(large.leaseB.queue.pending).toBe(0))
+
+    expect(small.getWakes()).toBe(1)
+    expect(large.getWakes()).toBe(1)
+  })
+
+  it('cancels pending async drain callbacks on drop, endQuietly, and finish', async () => {
+    const runCancelCase = async (cancel: (lease: CodexSharedServerLease) => void) => {
+      let wakes = 0
+      let dispatched = 0
+      const physical = { closed: false } as unknown as CodexAppServerConnection
+      const host = makeDrainHost(
+        physical,
+        new CodexSharedServerTurns(),
+        { clearLease: () => {} },
+        () => {
+          wakes += 1
+        }
+      )
+      const lease = new CodexSharedServerLease(
+        host,
+        { onNotification: () => void (dispatched += 1) },
+        'cancel-test'
+      )
+      enqueueChunkedPayload(lease, 24)
+      lease.resumeReading()
+      expect(lease.queue.pending).toBeGreaterThan(0)
+      const dispatchedBeforeCancel = dispatched
+      cancel(lease)
+      for (let i = 0; i < 5; i += 1) {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      }
+      expect(wakes).toBe(0)
+      expect(dispatched).toBe(dispatchedBeforeCancel)
+    }
+
+    await runCancelCase((lease) => lease.queue.drop())
+    await runCancelCase((lease) => lease.endQuietly())
+    await runCancelCase((lease) => lease.fail(new Error('server died'), false))
   })
 })

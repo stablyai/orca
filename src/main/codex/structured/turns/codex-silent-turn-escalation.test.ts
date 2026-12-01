@@ -4,7 +4,8 @@ import { CodexSubagentExecutions } from '../background-work/codex-subagent-execu
 import { CodexPromptRegistry } from '../prompts/codex-prompt-registry'
 import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import { createCodexTurnOpenWaits } from './codex-structured-turn-open-wait'
-import { readKeptThread } from '../threads/codex-kept-snapshot'
+import { readKeptCodexSnapshot, readKeptThread } from '../threads/codex-kept-snapshot'
+import { attachCodexSilentTurnWatch } from './codex-silent-turn-escalation'
 import {
   CODEX_SILENT_TURN_BUDGET_MS,
   CODEX_SILENT_TURN_CONFIRM_MS,
@@ -133,5 +134,166 @@ describe('Codex silent-turn escalation edge invariants', () => {
     const result = await read
     expect(result.turn?.turnId).toBe('turn-ok')
     expect(errors).toEqual([{ threadId: THREAD_ID, retried: true }])
+  })
+
+  it('holds silence watch past 10 minutes on reattach for an active statusless sleep item and rearms on completion', async () => {
+    const request = vi.fn(async (method: string) => {
+      if (method === 'thread/turns/list') {
+        return {
+          data: [
+            {
+              id: TURN_ID,
+              status: 'inProgress',
+              items: [
+                {
+                  type: 'sleep',
+                  id: 'sleep-1h',
+                  durationMs: 60 * 60 * 1_000,
+                  startedAtMs: 1_700_000_000_000,
+                  completedAtMs: null
+                }
+              ]
+            }
+          ]
+        }
+      }
+      return {}
+    })
+    const snapshot = await readKeptCodexSnapshot({
+      connection: { request },
+      translator: {
+        seedTurnOrdinals: () => {},
+        seedRunningItems: () => [],
+        seedKeptTurns: () => {}
+      },
+      threadId: THREAD_ID,
+      ownServer: false,
+      timeoutMs: 5_000,
+      onError: () => {}
+    })
+    const session = {
+      threadId: THREAD_ID,
+      fence: 1,
+      acquisitionGeneration: 'gen-sleep',
+      ended: false,
+      activeTurnIds: new Set<string>([TURN_ID]),
+      abortedTurnIds: new Set<string>(),
+      dispatchEchoes: createCodexDispatchEchoes(),
+      turnOpenWaits: createCodexTurnOpenWaits(),
+      prompts: new CodexPromptRegistry(),
+      backgroundTasks: new CodexBackgroundTaskTracker(THREAD_ID, new CodexSubagentExecutions()),
+      connection: { closed: false, request }
+    } as unknown as CodexSession
+    const sessions = new Map<string, CodexSession>([['sess-sleep', session]])
+    attachCodexSilentTurnWatch({
+      sessionId: 'sess-sleep',
+      session,
+      sessions,
+      deps: {},
+      keptTurns: snapshot.turns
+    })
+    request.mockClear()
+
+    // Active statusless sleep must survive past the 10-minute silence budget without interrupt.
+    await vi.advanceTimersByTimeAsync(CODEX_SILENT_TURN_BUDGET_MS + 5 * 60_000)
+    expect(request).not.toHaveBeenCalledWith('turn/interrupt', expect.anything(), expect.anything())
+
+    // Authoritative completion releases the sleep hold and rearms the 10-minute budget.
+    session.silentTurnWatch?.observeNotification(THREAD_ID, 'item/completed', {
+      threadId: THREAD_ID,
+      turnId: TURN_ID,
+      item: { type: 'sleep', id: 'sleep-1h', durationMs: 60 * 60 * 1_000 }
+    })
+    await vi.advanceTimersByTimeAsync(CODEX_SILENT_TURN_BUDGET_MS - 1)
+    expect(request).not.toHaveBeenCalledWith('turn/interrupt', expect.anything(), expect.anything())
+    await vi.advanceTimersByTimeAsync(1)
+    expect(request).toHaveBeenCalledWith(
+      'turn/interrupt',
+      { threadId: THREAD_ID, turnId: TURN_ID },
+      expect.anything()
+    )
+    session.silentTurnWatch?.dispose()
+  })
+
+  it('does not hold silence watch on reattach for completed sleep items or non-running items', async () => {
+    const cases: {
+      name: string
+      turnStatus: string
+      items: Record<string, unknown>[]
+      expectsInterrupt: boolean
+    }[] = [
+      {
+        name: 'completedAtMs sleep and completed mcp tool',
+        turnStatus: 'inProgress',
+        items: [
+          {
+            type: 'sleep',
+            id: 'sleep-done',
+            durationMs: 60 * 60 * 1_000,
+            startedAtMs: 1_700_000_000_000,
+            completedAtMs: 1_700_000_005_000
+          },
+          { type: 'mcpToolCall', id: 'mcp-done', status: 'completed' },
+          { type: 'agentMessage', id: 'msg-1', text: 'still thinking' }
+        ],
+        expectsInterrupt: true
+      },
+      {
+        name: 'explicitly completed status sleep',
+        turnStatus: 'inProgress',
+        items: [
+          { type: 'sleep', id: 'sleep-status', durationMs: 60 * 60 * 1_000, status: 'completed' }
+        ],
+        expectsInterrupt: true
+      },
+      {
+        name: 'sleep inside completed turn',
+        turnStatus: 'completed',
+        items: [{ type: 'sleep', id: 'sleep-ended-turn', durationMs: 60 * 60 * 1_000 }],
+        expectsInterrupt: false
+      }
+    ]
+    for (const tc of cases) {
+      const request = vi.fn(async (method: string) => {
+        if (method === 'thread/turns/list') {
+          return { data: [{ id: TURN_ID, status: tc.turnStatus, items: tc.items }] }
+        }
+        return {}
+      })
+      const read = await readKeptThread({
+        connection: { request },
+        translator: { seedKeptTurns: () => {} },
+        threadId: THREAD_ID,
+        primary: true,
+        timeoutMs: 5_000,
+        onError: () => {}
+      })
+      const session = {
+        threadId: THREAD_ID,
+        fence: 1,
+        acquisitionGeneration: `gen-${tc.name}`,
+        ended: false,
+        activeTurnIds: new Set<string>(tc.turnStatus === 'inProgress' ? [TURN_ID] : []),
+        abortedTurnIds: new Set<string>(),
+        dispatchEchoes: createCodexDispatchEchoes(),
+        turnOpenWaits: createCodexTurnOpenWaits(),
+        prompts: new CodexPromptRegistry(),
+        backgroundTasks: new CodexBackgroundTaskTracker(THREAD_ID, new CodexSubagentExecutions()),
+        connection: { closed: false, request }
+      } as unknown as CodexSession
+      const sessions = new Map<string, CodexSession>([[tc.name, session]])
+      attachCodexSilentTurnWatch({
+        sessionId: tc.name,
+        session,
+        sessions,
+        deps: {},
+        keptTurns: read.turn ? [read.turn] : []
+      })
+      request.mockClear()
+      await vi.advanceTimersByTimeAsync(CODEX_SILENT_TURN_BUDGET_MS)
+      const interruptCalls = request.mock.calls.filter(([method]) => method === 'turn/interrupt')
+      expect(interruptCalls, tc.name).toHaveLength(tc.expectsInterrupt ? 1 : 0)
+      session.silentTurnWatch?.dispose()
+    }
   })
 })

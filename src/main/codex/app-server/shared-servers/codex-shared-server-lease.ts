@@ -60,7 +60,8 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     canDispatch: () => !this.paused && !this.handedOff && this.state !== 'ended',
     dispatch: (frame) => this.dispatch(frame),
     backlog: (deltaBytes) => this.host.backlog(this, deltaBytes),
-    refuse: (frame) => this.host.refuse(frame)
+    refuse: (frame) => this.host.refuse(frame),
+    onDrained: () => this.host.turnsChanged()
   })
   /** Dropped for falling behind: its frames are discarded until it ends. */
   private shedding = false
@@ -185,13 +186,9 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   }
 
   resumeReading = (): void => {
-    const hadQueued = this.queue.pending > 0
     this.paused = false
     this.queue.drain()
     this.noteWaiting()
-    if (hadQueued && this.queue.pending === 0) {
-      this.host.turnsChanged()
-    }
   }
   get reading(): boolean {
     return !this.paused && !this.shedding && this.state !== 'ended'

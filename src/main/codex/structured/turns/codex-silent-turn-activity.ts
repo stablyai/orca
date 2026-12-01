@@ -1,5 +1,5 @@
 import { readRecord, readString } from '../../app-server/codex-item-field-readers'
-import { readCodexThreadItem } from '../items/codex-thread-item-identity'
+import { readCodexThreadItem, type CodexThreadItem } from '../items/codex-thread-item-identity'
 
 export const CODEX_SILENT_TURN_TOOL_ITEM_TYPES: ReadonlySet<string> = new Set([
   'commandExecution',
@@ -96,4 +96,29 @@ export function classifyCodexSilentTurnNotification(
   return CODEX_GENUINE_TURN_ACTIVITY_METHODS.has(method)
     ? { kind: 'genuine-activity' }
     : { kind: 'ignore' }
+}
+
+/** Whether a tool item in a kept in-progress turn snapshot is still running and holds silence. */
+export function isCodexSilentTurnSnapshotToolRunning(item: CodexThreadItem): boolean {
+  if (!CODEX_SILENT_TURN_TOOL_ITEM_TYPES.has(item.type)) {
+    return false
+  }
+  if (item.type === 'sleep') {
+    if (
+      typeof item.durationMs !== 'number' ||
+      !Number.isFinite(item.durationMs) ||
+      item.durationMs <= 0
+    ) {
+      return false
+    }
+    if (
+      typeof item.completedAtMs === 'number' &&
+      Number.isFinite(item.completedAtMs) &&
+      item.completedAtMs > 0
+    ) {
+      return false
+    }
+    return typeof item.status !== 'string' || item.status === 'inProgress'
+  }
+  return item.status === 'inProgress'
 }

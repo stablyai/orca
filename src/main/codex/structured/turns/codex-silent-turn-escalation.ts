@@ -10,7 +10,7 @@ import {
 import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import {
-  CODEX_SILENT_TURN_TOOL_ITEM_TYPES,
+  isCodexSilentTurnSnapshotToolRunning,
   type CodexSilentTurnNotificationEffect
 } from './codex-silent-turn-activity'
 import { abortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
@@ -303,12 +303,7 @@ export function attachCodexSilentTurnWatch(input: {
       // Reattach replays no starts, so every tool the snapshot shows running holds the turn.
       watch.seedRunningTurn(
         turn.turnId,
-        turn.items
-          .filter(
-            (item) =>
-              item.status === 'inProgress' && CODEX_SILENT_TURN_TOOL_ITEM_TYPES.has(item.type)
-          )
-          .map((item) => item.id)
+        turn.items.filter(isCodexSilentTurnSnapshotToolRunning).map((item) => item.id)
       )
     }
   }
