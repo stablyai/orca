@@ -95,6 +95,8 @@ export type RuntimeStatus = {
   /** Absent from older hosts and from hosts whose profile could not persist an installation id. */
   hostDescriptor?: RuntimeHostDescriptor
   terminalWindowsShell?: string | null
+  /** Reported by Windows hosts so clients know whether a saved `git-bash` shell will fall back to PowerShell. */
+  gitBashAvailable?: boolean
   deviceScope?: DeviceScope
   floatingWorkspaceEnabled?: boolean
   // COMPAT(runtimeStatusMobileAliases): added 2026-05-15 for older mobile builds.

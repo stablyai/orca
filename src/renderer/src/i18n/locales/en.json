@@ -5861,6 +5861,8 @@
           "TabGroupPanel": {
             "814fb04c43": "Loading editor...",
             "9acaf92093": "Pane Actions",
+            "addCommand": "Add command…",
+            "addCommandOnHost": "Add command on {{value0}}…",
             "closePaneColumn": "Close split pane"
           },
           "AiVaultSessionDropLayer": {
@@ -5986,17 +5988,9 @@
           "TabBarQuickCommandsButton": {
             "a2c7a33831": "Command",
             "20bbd75896": "No commands",
-            "b82e237a4b": "More quick commands",
-            "85482c57bc": "Run quick command",
-            "b775303755": "Run quick command: {{value0}}",
             "196593b6a9": "Remove {{value0}}",
             "15529ede69": "Edit {{value0}}",
-            "1d411fb6a5": "Save a quick command for this repo",
-            "8f1e971966": "Add quick command",
             "3220e2da27": "This quick command will be removed from your saved list.",
-            "37e1bb90ce": "Run: {{value0}}",
-            "77ac113df0": "Start {{value0}}: {{value1}}",
-            "7b1c9d6ae1": "Run",
             "be8f0ff166": "Delete",
             "f3a8c2d1e7": "Search quick commands...",
             "b4e7f9a2c1": "No commands match",
@@ -6064,10 +6058,6 @@
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Unread agent completion"
-          },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "Command",
-            "b856c833ae": "Command on {{value0}}"
           },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "Host unavailable",
@@ -8866,7 +8856,8 @@
           "architectureMismatchCause": "Git doesn't match this host's CPU.",
           "details": "Details",
           "retryButton": "Retry",
-          "copyDetails": "Copy details"
+          "copyDetails": "Copy details",
+          "copied": "Copied"
         },
         "LocalGitToolchainScanBanner": {
           "xcodeLicenseTitle": "Accept the Xcode license to use Git",
@@ -28311,7 +28302,7 @@
       "newBot": "New bot",
       "startFromScratch": "Start from scratch",
       "emptyCardTitle": "Your AI teammate",
-      "emptyTemplates": "Templates",
+      "emptySkip": "Skip",
       "expand": "Expand Bots",
       "collapse": "Collapse Bots",
       "summary": "{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",

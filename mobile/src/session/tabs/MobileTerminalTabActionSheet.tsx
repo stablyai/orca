@@ -43,7 +43,7 @@ export function MobileTerminalTabActionSheet({
   return (
     <ActionSheetModal
       visible={actionTarget != null}
-      {...mobileSessionTabMenuHeader(targetTab, controller.terminals, t)}
+      {...mobileSessionTabMenuHeader(targetTab, t)}
       groupDestructive
       title={actionTarget?.title || t('session.sheets.terminal', 'Terminal')}
       actions={getMobileTerminalActionSheetActions({
