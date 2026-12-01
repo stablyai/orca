@@ -11,6 +11,7 @@ function withPlatform(platform: NodeJS.Platform): void {
 function clearSubprocess(foregroundProcess: string) {
   const write = vi.fn()
   const subprocess = { getForegroundProcess: () => foregroundProcess, write }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the plane only reads getForegroundProcess and write from the handle.
   return { subprocess: subprocess as unknown as SubprocessHandle, write }
 }
 

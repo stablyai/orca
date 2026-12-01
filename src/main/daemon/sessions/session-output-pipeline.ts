@@ -14,7 +14,11 @@ export function createSessionOutputPipeline(
   opts: SessionOptions,
   isAlive: () => boolean,
   repaintAfterClear?: { requestRepaint(): void }
-): { output: SessionOutputPlane; recoveryBarrier: TerminalShellRecoveryBarrier } {
+): {
+  output: SessionOutputPlane
+  recoveryBarrier: TerminalShellRecoveryBarrier
+  startupIngress: PtyStartupIngress
+} {
   const { subprocess } = opts
   let barrier: TerminalShellRecoveryBarrier | null = null
   const output = new SessionOutputPlane({
