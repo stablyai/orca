@@ -41,7 +41,8 @@ const UsageReadingAccountSchema = z.object({
 const UsageMetadataSchema = z
   .object({
     readingAccount: UsageReadingAccountSchema.optional().catch(undefined),
-    attemptedAccount: UsageReadingAccountSchema.optional().catch(undefined)
+    attemptedAccount: UsageReadingAccountSchema.optional().catch(undefined),
+    authFailureAccount: UsageReadingAccountSchema.optional().catch(undefined)
   })
   .passthrough()
 

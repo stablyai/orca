@@ -127,4 +127,21 @@ describe('indexAccountUsageObservations', () => {
     expect(getObservedAccountUsage(observations, { accountId: 'a', ...host })).toBeNull()
     expect(getObservedAccountUsage(observations, { accountId: 'b', ...host })).toBeNull()
   })
+
+  it('falls back to legacy authFailureAccount when attemptedAccount is absent', () => {
+    const failure: ProviderRateLimits = {
+      ...reading(),
+      session: null,
+      status: 'error',
+      error: 'Sign in again to use this account.',
+      usageMetadata: { authFailureAccount: { accountId: 'b', ...host } }
+    }
+    const observations = indexAccountUsageObservations(failure, [])
+
+    expect(getObservedAccountUsage(observations, { accountId: 'b', ...host })).toMatchObject({
+      status: 'error',
+      error: 'Sign in again to use this account.'
+    })
+    expect(getObservedAccountUsage(observations, { accountId: 'a', ...host })).toBeNull()
+  })
 })

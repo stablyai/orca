@@ -23,14 +23,14 @@ export function codexRateLimitTargetMatchesAccountRuntime(
   if (runtime.runtime === 'host') {
     return true
   }
-  return !runtime.wslDistro || target.wslDistro === runtime.wslDistro
+  return !runtime.wslDistro || target.wslDistro?.toLowerCase() === runtime.wslDistro.toLowerCase()
 }
 
 /** The parts of a usage read this verdict looks at, so a client's own decoded copy fits too. */
 type CodexUsageRead = Pick<ProviderRateLimits, 'status' | 'error'> & {
   usageMetadata?: Pick<
     NonNullable<ProviderRateLimits['usageMetadata']>,
-    'failureKind' | 'attemptedAccount'
+    'failureKind' | 'attemptedAccount' | 'authFailureAccount'
   > | null
 }
 
@@ -66,7 +66,8 @@ export function getCodexAccountAuthWarning(args: {
     return null
   }
   // Another window can switch accounts mid-fetch; only the slot the fetch tried failed to sign in.
-  const attempted = args.limits.usageMetadata?.attemptedAccount
+  const attempted =
+    args.limits.usageMetadata?.attemptedAccount ?? args.limits.usageMetadata?.authFailureAccount
   // An unnamed WSL target reads the default distro, which its own attempt names.
   const target: RateLimitRuntimeTarget =
     args.target.runtime === 'wsl' && args.target.wslDistro === null

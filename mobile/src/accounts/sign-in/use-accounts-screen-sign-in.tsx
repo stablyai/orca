@@ -178,7 +178,10 @@ function accountSignedOut(
         ? {
             status: limits.status,
             error: limits.error,
-            usageMetadata: { attemptedAccount: limits.usageMetadata?.attemptedAccount }
+            usageMetadata: {
+              attemptedAccount: limits.usageMetadata?.attemptedAccount,
+              authFailureAccount: limits.usageMetadata?.authFailureAccount
+            }
           }
         : null,
       target: snapshot.rateLimits.codexTarget,

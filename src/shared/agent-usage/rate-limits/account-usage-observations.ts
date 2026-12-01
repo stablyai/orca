@@ -9,6 +9,7 @@ type StampedReading = {
   usageMetadata?: {
     readingAccount?: UsageReadingAccount
     attemptedAccount?: UsageReadingAccount
+    authFailureAccount?: UsageReadingAccount
   } | null
 }
 
@@ -42,11 +43,12 @@ function readingSlot<T extends StampedReading>(
   if (metadata?.readingAccount) {
     return { account: metadata.readingAccount, reading }
   }
-  if (reading.status === 'ok' || !metadata?.attemptedAccount) {
+  const attempted = metadata?.attemptedAccount ?? metadata?.authFailureAccount
+  if (reading.status === 'ok' || !attempted) {
     return undefined
   }
   return {
-    account: metadata.attemptedAccount,
+    account: attempted,
     reading: {
       ...reading,
       session: null,
