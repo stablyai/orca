@@ -7,13 +7,8 @@ import type { BotAutomationSessions } from '../automations/bot-automation-launch
 import type { BotRunSend } from './bot-run-turn-watch'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { StructuredSessionTurnOutcome } from '../runtime/orchestration/turn-delivery/send-agent-turn'
-import {
-  botMessageBody,
-  runtimeBotChats,
-  startBotSession,
-  type BotRunFields,
-  type botChatSessions
-} from './bot-chat-session'
+import { runtimeBotChats, startBotSession, type botChatSessions } from './bot-chat-session'
+import { botMessageBody, type BotRunFields } from './bot-run-message-body'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { chatIsIdle, stopChat } from '../external-conversations/external-conversation-chat'
 import { botChatTakingMail } from '../runtime/rpc/methods/bots-chats'

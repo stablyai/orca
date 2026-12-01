@@ -24,6 +24,7 @@ import type { AutomationRun } from '../../shared/automations/history/automation-
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
+import type { RuntimeLocalWorktreeTerminalPorts } from '../runtime/workspaces/startup/runtime-local-worktree-terminal-startup'
 import { agentLaunchSurfaceFactory } from '../runtime/rpc/methods/agent-launch/agent-launch-surfaces'
 import { OrcaRuntimeWithGroupFolderSetup } from '../runtime/workspaces/creation/runtime-group-folder-setup-host'
 import { StructuredAgentSessionDeliveryLoop } from '../native-chat/agent-session-wire/delivery/structured-agent-session-delivery-loop'
@@ -559,14 +560,20 @@ describe('a launch step that timed out is withdrawn', () => {
         return { setupSpawned: false, setupTerminalHandle: null }
       }
     }
+    type Ports = RuntimeLocalWorktreeTerminalPorts
+    type TerminalOptions = Parameters<Ports['createTerminal']>[1]
+    type Followup = Parameters<Ports['sendFollowup']>[1]
+    type Terminal = Parameters<Ports['sendFollowup']>[2]
+    type ProvisionArgs = Parameters<Ports['provision']>[0]
     type TerminalPorts = {
       localWorktreeTerminalPorts: (
         args: { signal?: AbortSignal },
         activate: () => void
       ) => {
-        createTerminal: (selector: string, options: object) => Promise<unknown>
-        sendFollowup: (handle: string, followup: object, terminal: unknown) => void
-        provision: (options: object) => Promise<unknown>
+        // Only what each port reads here: the test checks the launch's signal reaches it.
+        createTerminal: (selector: string, options: Partial<TerminalOptions>) => Promise<unknown>
+        sendFollowup: (handle: string, followup: Followup, terminal: Partial<Terminal>) => void
+        provision: (options: Pick<ProvisionArgs, 'worktreeSelector'>) => Promise<unknown>
       }
     }
     const setupHost = OrcaRuntimeWithGroupFolderSetup.prototype
