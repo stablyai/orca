@@ -597,12 +597,12 @@ describe('codex silent-turn keepalive recovery', () => {
     watch.dispose()
   })
 
-  it('protects running webSearch and contextCompaction items without status on reattach and skips completed ones', async () => {
+  it('protects running webSearch items without status on reattach and skips completed or timestamp-free compaction items', async () => {
     const fake = createFakeSession()
     const sessions = new Map<string, CodexSession>([['sess-1', fake.session]])
     fake.session.activeTurnIds?.add('turn-reattach')
 
-    // Running webSearch (no status, no action) and running contextCompaction (no status, no completedAtMs) hold silence.
+    // Running webSearch (no status, no action) holds silence until completed.
     attachCodexSilentTurnWatch({
       sessionId: 'sess-1',
       session: fake.session,
@@ -613,10 +613,7 @@ describe('codex silent-turn keepalive recovery', () => {
           threadId: 'thread-1',
           turnId: 'turn-reattach',
           status: 'inProgress',
-          items: [
-            { id: 'ws-1', type: 'webSearch', query: 'orca' },
-            { id: 'cc-1', type: 'contextCompaction' }
-          ],
+          items: [{ id: 'ws-1', type: 'webSearch', query: 'orca' }],
           startedAt: null,
           completedAt: null
         }
@@ -629,12 +626,6 @@ describe('codex silent-turn keepalive recovery', () => {
     watch.observeNotification('thread-1', 'item/completed', {
       item: { id: 'ws-1', type: 'webSearch', query: 'orca', action: { type: 'search' } }
     })
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(fake.requests).toHaveLength(0)
-
-    watch.observeNotification('thread-1', 'item/completed', {
-      item: { id: 'cc-1', type: 'contextCompaction' }
-    })
     await vi.advanceTimersByTimeAsync(10_000)
     expect(fake.requests).toEqual([
       { method: 'turn/interrupt', params: { threadId: 'thread-1', turnId: 'turn-reattach' } }
@@ -646,7 +637,7 @@ describe('codex silent-turn keepalive recovery', () => {
     })
     watch.dispose()
 
-    // Completed webSearch (action present) and completed contextCompaction (completedAtMs set) must NOT hold silence.
+    // Completed webSearch (action present) and timestamp-free contextCompaction must NOT hold silence.
     const fakeDone = createFakeSession()
     const doneSessions = new Map<string, CodexSession>([['sess-2', fakeDone.session]])
     fakeDone.session.activeTurnIds?.add('turn-done-items')
@@ -662,7 +653,7 @@ describe('codex silent-turn keepalive recovery', () => {
           status: 'inProgress',
           items: [
             { id: 'ws-2', type: 'webSearch', query: 'orca', action: { type: 'search' } },
-            { id: 'cc-2', type: 'contextCompaction', completedAtMs: 12345 }
+            { id: 'cc-2', type: 'contextCompaction' }
           ],
           startedAt: null,
           completedAt: null
@@ -680,5 +671,117 @@ describe('codex silent-turn keepalive recovery', () => {
     })
     expect(vi.getTimerCount()).toBe(0)
     fakeDone.session.silentTurnWatch?.dispose()
+  })
+
+  it('clears unknown subagent holds when closeAgent completes with notFound', async () => {
+    const fake = createFakeSession()
+    const watch = createCodexSilentTurnWatch({
+      sessionId: 'sess-1',
+      session: () => fake.session,
+      isCurrent: () => !fake.session.ended,
+      budgetMs: 10_000,
+      interruptTimeoutMs: 5_000,
+      confirmMs: 5_000
+    })
+    fake.session.silentTurnWatch = watch
+
+    // closeAgent start registers its receiver; notFound completion must retire unknownExecution.
+    const startEvent = {
+      method: 'item/started',
+      threadId: 'thread-1',
+      params: {
+        item: {
+          id: 'close-1',
+          type: 'collabAgentToolCall',
+          tool: 'closeAgent',
+          status: 'inProgress',
+          receiverThreadIds: ['missing-child']
+        }
+      }
+    }
+    fake.session.backgroundTasks.observe(startEvent)
+    expect(fake.session.backgroundTasks.hasProtectedWork()).toBe(true)
+
+    const completedEvent = {
+      method: 'item/completed',
+      threadId: 'thread-1',
+      params: {
+        item: {
+          id: 'close-1',
+          type: 'collabAgentToolCall',
+          tool: 'closeAgent',
+          status: 'completed',
+          receiverThreadIds: ['missing-child'],
+          agentsStates: { 'missing-child': { status: 'notFound' } }
+        }
+      }
+    }
+    fake.session.backgroundTasks.observe(completedEvent)
+    expect(fake.session.backgroundTasks.hasProtectedWork()).toBe(false)
+
+    // Subsequent silent parent turn recovers normally instead of staying held forever.
+    fake.session.activeTurnIds?.add('turn-after-notfound')
+    watch.observeNotification('thread-1', 'turn/started', { turn: { id: 'turn-after-notfound' } })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(fake.requests).toEqual([
+      { method: 'turn/interrupt', params: { threadId: 'thread-1', turnId: 'turn-after-notfound' } }
+    ])
+    fake.session.activeTurnIds?.delete('turn-after-notfound')
+    watch.observeNotification('thread-1', 'turn/completed', {
+      threadId: 'thread-1',
+      turn: { id: 'turn-after-notfound', status: 'interrupted' }
+    })
+    expect(vi.getTimerCount()).toBe(0)
+    watch.dispose()
+  })
+
+  it('ignores duplicate thread/tokenUsage/updated notifications while honoring genuinely changing totals', async () => {
+    const fake = createFakeSession()
+    const watch = createCodexSilentTurnWatch({
+      sessionId: 'sess-1',
+      session: () => fake.session,
+      isCurrent: () => !fake.session.ended,
+      budgetMs: 60_000,
+      interruptTimeoutMs: 5_000,
+      confirmMs: 5_000
+    })
+
+    // Turn 1: advancing token counts count as genuine progress and never falsely interrupt.
+    fake.session.activeTurnIds?.add('turn-progress')
+    watch.observeNotification('thread-1', 'turn/started', { turn: { id: 'turn-progress' } })
+    for (let step = 1; step <= 4; step += 1) {
+      await vi.advanceTimersByTimeAsync(30_000)
+      watch.observeNotification('thread-1', 'thread/tokenUsage/updated', {
+        threadId: 'thread-1',
+        tokenUsage: { total: { totalTokens: 1_000 + step * 50 }, last: { totalTokens: 500 + step } }
+      })
+    }
+    expect(fake.requests).toHaveLength(0)
+    fake.session.activeTurnIds?.delete('turn-progress')
+    watch.observeNotification('thread-1', 'turn/completed', {
+      threadId: 'thread-1',
+      turn: { id: 'turn-progress', status: 'completed' }
+    })
+
+    // Turn 2: identical repeated tokenUsage every 5s must NOT postpone recovery.
+    fake.session.activeTurnIds?.add('turn-dup-usage')
+    watch.observeNotification('thread-1', 'turn/started', { turn: { id: 'turn-dup-usage' } })
+    for (let i = 0; i < 12; i += 1) {
+      await vi.advanceTimersByTimeAsync(5_000)
+      watch.observeNotification('thread-1', 'thread/tokenUsage/updated', {
+        threadId: 'thread-1',
+        tokenUsage: { total: { totalTokens: 1_200 }, last: { totalTokens: 504 } }
+      })
+    }
+    expect(fake.requests).toEqual([
+      { method: 'turn/interrupt', params: { threadId: 'thread-1', turnId: 'turn-dup-usage' } }
+    ])
+    fake.session.activeTurnIds?.delete('turn-dup-usage')
+    watch.observeNotification('thread-1', 'turn/completed', {
+      threadId: 'thread-1',
+      turn: { id: 'turn-dup-usage', status: 'interrupted' }
+    })
+    expect(vi.getTimerCount()).toBe(0)
+    watch.dispose()
   })
 })

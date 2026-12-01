@@ -5,7 +5,10 @@ import type { AgentJournalSubmission } from '../../../../../../shared/agent-sess
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { stripNoiseMessages } from '../../../../../../shared/native-chat/transcript/messages/native-chat-noise'
 import { structuredAgentSessionDeliveryNotices } from '../../session/structured/delivery/structured-agent-session-delivery-notices'
-import { sameNoticesKept } from '../../session/structured/delivery/use-structured-agent-session-delivery-notices'
+import {
+  sameNoticesKept,
+  stabilizeDeliveryNotices
+} from '../../session/structured/delivery/use-structured-agent-session-delivery-notices'
 import { transcriptTailRow } from './native-chat-transcript-tail-row'
 
 it('hides opening activity only for a shown pending send before a turn runs', () => {
@@ -116,4 +119,54 @@ it('skips scanning shownRows through notice stabilization when only historical s
     ).toBe('activity')
     expect(lookups).toBe(0)
   }
+})
+
+it('does zero entry visits on repeated unchanged renders after a historical notice update', () => {
+  const emptyNotices = structuredAgentSessionDeliveryNotices({
+    pending: [],
+    submissions: [],
+    agentName: 'Codex',
+    startFailures: []
+  })
+  const submissions: AgentJournalSubmission[] = Array.from({ length: 1_000 }, (_, i) => ({
+    clientMessageId: `stalled-${i}`,
+    fence: 1,
+    payloadFingerprint: `fp-${i}`,
+    dispatchState: 'unknown',
+    providerItemId: null,
+    reason: AGENT_SESSION_STALLED_TURN_SEND_REASON,
+    submittedAt: i + 1,
+    resolvedAt: i + 1
+  }))
+  const rawHistorical = structuredAgentSessionDeliveryNotices({
+    pending: [],
+    submissions,
+    agentName: 'Codex',
+    startFailures: []
+  })
+
+  // First update stabilizes the 1,000 historical notices and stores { raw, stable }.
+  let visits = 0
+  const countedRaw = Object.assign(new Map(rawHistorical), {
+    hasSending: rawHistorical.hasSending,
+    [Symbol.iterator]() {
+      visits += 1
+      return rawHistorical[Symbol.iterator]()
+    }
+  })
+  const firstStable = stabilizeDeliveryNotices(
+    { raw: emptyNotices, stable: emptyNotices },
+    countedRaw
+  )
+  expect(firstStable.size).toBe(1_000)
+  expect(firstStable.hasSending).toBe(false)
+  expect(visits).toBe(1)
+
+  // Repeated unchanged renders with the same raw map reference must do 0 entry visits.
+  const committed = { raw: countedRaw, stable: firstStable }
+  visits = 0
+  for (let render = 0; render < 100; render += 1) {
+    expect(stabilizeDeliveryNotices(committed, countedRaw)).toBe(firstStable)
+  }
+  expect(visits).toBe(0)
 })

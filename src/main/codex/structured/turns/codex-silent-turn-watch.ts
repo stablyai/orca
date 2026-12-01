@@ -40,12 +40,11 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
   const stalledTurnIds = new Set<string>()
   let disposed = false
   let closingServer = false
+  const tokenUsage: { lastSignature: string | null } = { lastSignature: null }
 
   const clearTimer = (state: WatchedCodexTurnState): void => {
-    if (state.timer !== null) {
-      clearTimeout(state.timer)
-      state.timer = null
-    }
+    clearTimeout(state.timer ?? undefined)
+    state.timer = null
   }
   const clearTurn = (state: WatchedCodexTurnState): void => {
     clearTimer(state)
@@ -224,7 +223,7 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
         return
       }
       const effect = classifyCodexSilentTurnNotification(method, params)
-      if (applyCodexSilentTurnEffect(state.activeTools, effect)) {
+      if (applyCodexSilentTurnEffect(state.activeTools, effect, tokenUsage)) {
         state.activeSinceCheck = true
         if (
           effect.kind === 'tool-started' ||
@@ -269,6 +268,7 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
     waitUntilSteerGateClears: steerGate.wait,
     dispose: () => {
       disposed = true
+      tokenUsage.lastSignature = null
       for (const state of turns.values()) {
         clearTurn(state)
       }

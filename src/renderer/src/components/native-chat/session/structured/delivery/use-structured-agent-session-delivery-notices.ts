@@ -46,13 +46,29 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
       }),
     [pending, submissions, agentName, startFailures, commandItemIds]
   )
-  // Reuse unchanged notices/maps across submission batches to avoid rerendering rows.
-  const previousRef = useRef(notices)
-  const stable = sameNoticesKept(previousRef.current, notices)
+  // Reuse unchanged notices/maps across submission batches without rescanning unchanged raw maps.
+  const previousRef = useRef<StabilizedDeliveryNotices | null>(null)
+  const stable = stabilizeDeliveryNotices(previousRef.current, notices)
   useEffect(() => {
-    previousRef.current = stable
-  }, [stable])
+    previousRef.current = { raw: notices, stable }
+  }, [notices, stable])
   return stable
+}
+
+export type StabilizedDeliveryNotices = {
+  raw: NativeChatDeliveryNoticeMap
+  stable: NativeChatDeliveryNoticeMap
+}
+
+/** Process each raw notice-map identity once so unchanged renders do zero entry visits. */
+export function stabilizeDeliveryNotices(
+  previous: StabilizedDeliveryNotices | null,
+  notices: NativeChatDeliveryNoticeMap
+): NativeChatDeliveryNoticeMap {
+  if (previous !== null && previous.raw === notices) {
+    return previous.stable
+  }
+  return sameNoticesKept(previous?.stable ?? notices, notices)
 }
 
 const NO_COMMANDS: ReadonlySet<string> = new Set()

@@ -39,7 +39,6 @@ const CODEX_GENUINE_TURN_ACTIVITY_METHODS: ReadonlySet<string> = new Set([
   'item/autoApprovalReview/completed',
   'autoApprovalReview/strictReviewRequired',
   'thread/compacted',
-  'thread/tokenUsage/updated',
   'thread/realtime/started',
   'thread/realtime/itemAdded',
   'thread/realtime/item/started',
@@ -53,8 +52,38 @@ const CODEX_GENUINE_TURN_ACTIVITY_METHODS: ReadonlySet<string> = new Set([
 export type CodexSilentTurnNotificationEffect =
   | { kind: 'tool-started'; key: string }
   | { kind: 'tool-completed'; key: string; genuine: boolean }
+  | { kind: 'token-usage'; signature: string }
   | { kind: 'genuine-activity' }
   | { kind: 'ignore' }
+
+function readFiniteTokenCount(record: Record<string, unknown>, key: string): number | null {
+  const value = record[key]
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
+}
+
+function readCodexTokenUsageSignature(params: unknown): string | null {
+  const root = readRecord(params)
+  const usage = readRecord(root.tokenUsage)
+  const total = readRecord(usage.total)
+  const last = readRecord(usage.last)
+  const counts = [
+    readFiniteTokenCount(total, 'totalTokens') ??
+      readFiniteTokenCount(usage, 'totalTokens') ??
+      readFiniteTokenCount(root, 'totalTokens'),
+    readFiniteTokenCount(total, 'inputTokens') ?? readFiniteTokenCount(usage, 'inputTokens'),
+    readFiniteTokenCount(total, 'outputTokens') ?? readFiniteTokenCount(usage, 'outputTokens'),
+    readFiniteTokenCount(total, 'reasoningOutputTokens') ??
+      readFiniteTokenCount(usage, 'reasoningOutputTokens'),
+    readFiniteTokenCount(last, 'totalTokens'),
+    readFiniteTokenCount(last, 'inputTokens'),
+    readFiniteTokenCount(last, 'outputTokens'),
+    readFiniteTokenCount(last, 'reasoningOutputTokens')
+  ]
+  if (!counts.some((count) => count !== null && count > 0)) {
+    return null
+  }
+  return counts.map((count) => (count === null ? '' : String(count))).join(':')
+}
 
 function readHookKey(params: unknown): string {
   const record = readRecord(params)
@@ -91,6 +120,10 @@ export function classifyCodexSilentTurnNotification(
   if (method === 'hook/completed') {
     return { kind: 'tool-completed', key: readHookKey(params), genuine: true }
   }
+  if (method === 'thread/tokenUsage/updated') {
+    const signature = readCodexTokenUsageSignature(params)
+    return signature ? { kind: 'token-usage', signature } : { kind: 'ignore' }
+  }
   if (!CODEX_GENUINE_TURN_ACTIVITY_METHODS.has(method)) {
     return { kind: 'ignore' }
   }
@@ -107,7 +140,8 @@ export function classifyCodexSilentTurnNotification(
 
 export function applyCodexSilentTurnEffect(
   activeTools: Set<string>,
-  effect: CodexSilentTurnNotificationEffect
+  effect: CodexSilentTurnNotificationEffect,
+  tokenUsage?: { lastSignature: string | null }
 ): boolean {
   if (effect.kind === 'tool-started') {
     activeTools.add(effect.key)
@@ -115,6 +149,13 @@ export function applyCodexSilentTurnEffect(
   }
   if (effect.kind === 'tool-completed') {
     return activeTools.delete(effect.key) || effect.genuine
+  }
+  if (effect.kind === 'token-usage') {
+    if (!tokenUsage || tokenUsage.lastSignature === effect.signature) {
+      return false
+    }
+    tokenUsage.lastSignature = effect.signature
+    return true
   }
   return effect.kind === 'genuine-activity'
 }
@@ -153,12 +194,6 @@ export function isCodexSilentTurnSnapshotToolRunning(item: CodexThreadItem): boo
   if (item.type === 'webSearch') {
     return (
       item.action == null &&
-      !hasCodexItemCompletedTimestamp(item) &&
-      (typeof item.status !== 'string' || item.status === 'inProgress')
-    )
-  }
-  if (item.type === 'contextCompaction') {
-    return (
       !hasCodexItemCompletedTimestamp(item) &&
       (typeof item.status !== 'string' || item.status === 'inProgress')
     )
