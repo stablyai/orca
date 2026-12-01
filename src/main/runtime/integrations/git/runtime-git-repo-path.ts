@@ -1,5 +1,5 @@
-import { realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join, normalize, sep } from 'node:path'
+import { readFile, realpath, stat } from 'node:fs/promises'
+import { isAbsolute, join, normalize, resolve, sep } from 'node:path'
 
 /**
  * The directory a runtime git command reads: the worktree itself, or a repository inside it.
@@ -57,13 +57,33 @@ async function canonicalWorktreePath(path: string): Promise<string> {
 }
 
 /**
- * Whether `dir` is the top level of its own repository: a `.git` directory, or a `.git` file
- * naming a linked worktree's or a submodule's gitdir.
+ * Whether `dir` is the top level of its own repository: a `.git` directory holding HEAD, or a
+ * `.git` file naming a linked worktree's or a submodule's gitdir that holds HEAD. An empty `.git`
+ * directory is not a repository — Git walks up from it, which is the outcome this check prevents.
  */
 async function isRepositoryRoot(dir: string): Promise<boolean> {
+  const dotGit = join(dir, '.git')
   try {
-    const info = await stat(join(dir, '.git'))
-    return info.isDirectory() || info.isFile()
+    const info = await stat(dotGit)
+    if (info.isDirectory()) {
+      return await hasHeadFile(dotGit)
+    }
+    if (!info.isFile()) {
+      return false
+    }
+    const text = await readFile(dotGit, 'utf8')
+    const match = /^gitdir:\s*(.+)$/m.exec(text.trim())
+    return match ? await hasHeadFile(resolve(dir, match[1].trim())) : false
+  } catch {
+    return false
+  }
+}
+
+/** A gitdir that holds a HEAD ref; a directory without one is not a repository. */
+async function hasHeadFile(gitDir: string): Promise<boolean> {
+  try {
+    const info = await stat(join(gitDir, 'HEAD'))
+    return info.isFile()
   } catch {
     return false
   }
