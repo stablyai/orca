@@ -4,6 +4,9 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { workspaceKindForWorktreeId } from '../../../../shared/agent-launch/contracts/workspace-launch-kind'
 import { pluginHookWanted, runPluginHook } from '../../../plugins/hooks/plugin-hook-dispatch'
 import { assertLegacyAiVaultResumeCommandAllowed } from '../../../ai-vault/structured-sessions/structured-session-ownership'
+import type { AgentStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { buildShellCommandFromArgv } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { launchCommandArgv } from '../../../../shared/agent-launch/startup/launch-command-argv'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 
 type AgentSpawnArgs = {
@@ -24,7 +27,8 @@ type AgentSpawnArgs = {
  */
 export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
   args: Args,
-  runtime: { ensureStructuredAgentSessionHost(): Promise<void> } | undefined
+  runtime: { ensureStructuredAgentSessionHost(): Promise<void> } | undefined,
+  resolveShell: () => AgentStartupShell
 ): Promise<Args> {
   const { launchAgent, command } = args
   if (
@@ -38,6 +42,8 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
     return args
   }
   const kind = args.worktreeId ? workspaceKindForWorktreeId(args.worktreeId) : null
+  const shell = resolveShell()
+  const argv = launchCommandArgv(command, shell)
   const decided = await runPluginHook(
     'agent.launch.before',
     PLUGIN_HOOK_SPECS['agent.launch.before'].payload,
@@ -47,13 +53,22 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
       workspaceKind: kind === 'folder' ? 'folder' : kind === 'git-worktree' ? 'worktree' : null,
       ...(args.preAllocatedHandle ? { terminalId: args.preAllocatedHandle } : {}),
       command,
+      shell,
+      ...(argv ? { argv } : {}),
       env: {}
     }
   )
-  if (decided.command !== command) {
+  // Why command wins: a plugin that rewrote the whole line meant that line, not the old argv.
+  const argvChanged =
+    decided.argv !== undefined && JSON.stringify(decided.argv) !== JSON.stringify(argv)
+  const finalCommand =
+    decided.command === command && argvChanged && decided.argv
+      ? buildShellCommandFromArgv(decided.argv, shell)
+      : decided.command
+  if (finalCommand !== command) {
     // The caller checked its own command; a plugin's must not resume a chat-owned session either.
     await assertLegacyAiVaultResumeCommandAllowed(
-      decided.command,
+      finalCommand,
       () => runtime?.ensureStructuredAgentSessionHost() ?? Promise.resolve()
     )
   }
@@ -63,5 +78,5 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
     // wsl.exe imports only the variables WSLENV names.
     addWslEnvKeys(env, addedKeys)
   }
-  return { ...args, command: decided.command, ...(env ? { env } : {}) }
+  return { ...args, command: finalCommand, ...(env ? { env } : {}) }
 }
