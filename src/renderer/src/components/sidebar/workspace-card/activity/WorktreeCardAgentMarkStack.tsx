@@ -1,8 +1,7 @@
 import React, { useCallback, useMemo } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { Activity, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -66,30 +65,6 @@ function moreUrgentBadge(a: MarkBadgeKind, b: MarkBadgeKind): MarkBadgeKind {
     return a
   }
   return MARK_BADGE_PRIORITY[a] <= MARK_BADGE_PRIORITY[b] ? a : b
-}
-
-function AgentMarkStatusRing({
-  badge
-}: {
-  badge: Exclude<MarkBadgeKind, null>
-}): React.JSX.Element {
-  if (badge === 'working') {
-    return (
-      <AgentWorkingSpinner className="pointer-events-none absolute inset-0 size-full border-[1.5px] border-agent-working/25 border-t-agent-working" />
-    )
-  }
-  return (
-    <span
-      aria-hidden="true"
-      data-agent-mark-badge={badge}
-      className={cn(
-        'pointer-events-none absolute inset-0 rounded-full border-[1.5px]',
-        badge === 'monitoring' && 'border-dashed border-agent-working/75 animate-pulse',
-        badge === 'needs' && 'border-agent-working bg-agent-working/10',
-        badge === 'failed' && 'border-destructive bg-destructive/10'
-      )}
-    />
-  )
 }
 
 /** Single-pass top-3 summary key by urgency rank; identical displayed facts produce the same key. */
@@ -274,15 +249,32 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
             key={kind}
             className={cn(
               'relative inline-flex shrink-0 items-center justify-center',
-              badge ? 'size-4' : 'size-3.5'
+              badge === 'monitoring' ? 'gap-0.5' : 'size-3.5'
             )}
           >
-            {badge ? <AgentMarkStatusRing badge={badge} /> : null}
             <AgentTypeIcon
               agentType={kind}
-              size={badge ? 10 : 12}
-              className={cn('shrink-0', badge ? 'size-2.5' : 'size-3 opacity-85')}
+              size={12}
+              className={cn('size-3 shrink-0', badge === null && 'opacity-85')}
             />
+            {badge === 'monitoring' ? (
+              <Activity
+                aria-hidden="true"
+                data-agent-mark-badge="monitoring"
+                className="size-2.5 shrink-0 text-agent-working"
+              />
+            ) : badge ? (
+              <span
+                aria-hidden="true"
+                data-agent-mark-badge={badge}
+                className={cn(
+                  'pointer-events-none absolute -right-0.5 -bottom-0.5 block size-1.5 rounded-full',
+                  badge === 'working' && 'bg-agent-working animate-pulse',
+                  badge === 'needs' && 'bg-agent-working',
+                  badge === 'failed' && 'bg-destructive'
+                )}
+              />
+            ) : null}
           </span>
         ))}
       </span>

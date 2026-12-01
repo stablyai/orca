@@ -21,10 +21,9 @@
     "details": "(vars.newStyle ? (links.nonReviewCount != null && links.nonReviewCount > 0) : links.count > 0) || (options.show.issue && links.issue) || (options.show.linearIssue && links.linearIssue) || (options.show.jiraIssue && links.jiraIssue) || (!vars.newStyle && options.show.pr && review != null) || (options.show.comment && vars.hasComment) || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot",
     "ports": "options.show.ports && ports.count > 0",
     "indicators": "vars.details || vars.ports",
-    "line2Project": "vars.newStyle && options.detailsRow && repo != null && (place.showProjectName || place.inPinnedSection)",
     "line2Agents": "vars.newStyle && options.detailsRow && options.show.inlineAgents && options.agentRows == 'compact' && agents != null && agents.count > 0",
     "line2Children": "vars.newStyle && options.detailsRow && lineage.toggleable",
-    "line2Lead": "vars.line2Children || vars.line2Project || vars.line2Agents || vars.conflict || git.cacheTimerActive",
+    "line2Lead": "vars.line2Children || vars.line2Agents || vars.conflict || git.cacheTimerActive",
     "metaLead": "vars.hostBadge || vars.folderInMeta || vars.branch || vars.detachedInMeta || vars.conflict || git.cacheTimerActive",
     "metaIndicators": "vars.metaRow && vars.indicators && (vars.newStyle ? vars.line2Lead : vars.classic || vars.metaLead)",
     "titleIndicators": "vars.indicators && !vars.metaIndicators",
@@ -57,7 +56,7 @@
               "children": [
                 {
                   "el": "RepoChip",
-                  "when": "!vars.line2Project && (vars.pinnedRepo || vars.inlineRepo)",
+                  "when": "vars.pinnedRepo || vars.inlineRepo",
                   "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 },
                 {
@@ -177,13 +176,6 @@
               "el": "Row",
               "props": { "grow": true, "align": "center", "gap": "md", "overflow": "clip" },
               "children": [
-                {
-                  "el": "RepoChip",
-                  "when": "vars.line2Project",
-                  "props": {
-                    "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming"
-                  }
-                },
                 {
                   "el": "ChildToggle",
                   "when": "vars.line2Children",
