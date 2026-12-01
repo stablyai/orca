@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import contractJson from '../../../shared/remote-runtime/orcad-distribution/local-build-compatibility-contract.json'
 import { LOCAL_BUILD_COMPATIBILITY_CONTRACT } from '../../../shared/remote-runtime/orcad-distribution/local-build-compatibility-contract'
@@ -65,4 +67,13 @@ it("the parser accepts our own build's compatibility metadata", () => {
   ]) {
     expect(list.length * 2).toBeLessThanOrEqual(MAX_LOCAL_BUILD_COMPATIBILITY_VERSIONS)
   }
+})
+
+it('native/orca-terminal-host matches PROTOCOL_VERSION', () => {
+  const rustProtocol = readFileSync(
+    resolve(__dirname, '../../../../native/orca-terminal-host/src/protocol.rs'),
+    'utf8'
+  )
+  const match = rustProtocol.match(/pub const PROTOCOL_VERSION:\s*u32\s*=\s*(\d+);/)
+  expect(Number(match?.[1])).toBe(PROTOCOL_VERSION)
 })

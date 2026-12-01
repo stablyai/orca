@@ -15,7 +15,7 @@ import {
 import { Check } from 'lucide-react-native'
 import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -170,84 +170,101 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
           ]}
           accessibilityRole="menu"
         >
-          <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
-            {shown.map((group, groupIndex) => (
-              <View key={groupIndex} style={groupIndex > 0 && styles.groupGap}>
-                {group.map((action, index) => {
-                  const Icon = action.icon
-                  const tint = action.destructive ? colors.statusRed : colors.textPrimary
-                  return (
-                    <Pressable
-                      key={action.id ?? action.label}
-                      style={({ pressed }) => [
-                        styles.item,
-                        index > 0 && styles.itemDivider,
-                        pressed && styles.itemPressed,
-                        action.disabled && styles.itemDisabled
-                      ]}
-                      disabled={action.disabled || action.loading}
-                      onPress={() => press(action)}
-                      accessibilityRole="menuitem"
-                      accessibilityLabel={
-                        action.status ? `${action.label}, ${action.status}` : action.label
-                      }
-                      accessibilityHint={action.hint}
-                      accessibilityState={
-                        action.checked === undefined ? undefined : { checked: action.checked }
-                      }
-                    >
-                      <View style={styles.labelBlock}>
-                        <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
-                          {action.label}
-                        </Text>
-                        {/* No tooltips on a phone: a disabled item says why, a destructive one what it replaces. */}
-                        {(action.disabled || action.destructive) && action.hint ? (
-                          <Text style={styles.hint} numberOfLines={2}>
-                            {action.hint}
+          <View style={styles.menuClip}>
+            <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
+              {shown.map((group, groupIndex) => (
+                <View
+                  key={groupIndex}
+                  style={
+                    groupIndex > 0 &&
+                    // Two single items read as one list: a hairline, not the band.
+                    (group.length === 1 && shown[groupIndex - 1].length === 1
+                      ? styles.itemDivider
+                      : styles.groupGap)
+                  }
+                >
+                  {group.map((action, index) => {
+                    const Icon = action.icon
+                    const tint = action.destructive ? colors.statusRed : colors.textPrimary
+                    return (
+                      <Pressable
+                        key={action.id ?? action.label}
+                        style={({ pressed }) => [
+                          styles.item,
+                          index > 0 && styles.itemDivider,
+                          pressed && styles.itemPressed,
+                          action.disabled && styles.itemDisabled
+                        ]}
+                        disabled={action.disabled || action.loading}
+                        onPress={() => press(action)}
+                        accessibilityRole="menuitem"
+                        accessibilityLabel={
+                          action.status ? `${action.label}, ${action.status}` : action.label
+                        }
+                        accessibilityHint={action.hint}
+                        accessibilityState={
+                          action.checked === undefined ? undefined : { checked: action.checked }
+                        }
+                      >
+                        <View style={styles.labelBlock}>
+                          <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
+                            {action.label}
+                          </Text>
+                          {/* No tooltips on a phone: a disabled item says why, a destructive one what it replaces. */}
+                          {(action.disabled || action.destructive) && action.hint ? (
+                            <Text style={styles.hint} numberOfLines={2}>
+                              {action.hint}
+                            </Text>
+                          ) : null}
+                        </View>
+                        {action.status ? (
+                          <Text style={styles.status} numberOfLines={1}>
+                            {action.status}
                           </Text>
                         ) : null}
-                      </View>
-                      {action.status ? (
-                        <Text style={styles.status} numberOfLines={1}>
-                          {action.status}
-                        </Text>
-                      ) : null}
-                      {action.checked ? (
-                        <Check size={17} color={tint} strokeWidth={2.2} />
-                      ) : action.renderIcon ? (
-                        action.renderIcon()
-                      ) : (
-                        Icon && <Icon size={17} color={tint} strokeWidth={2} />
-                      )}
-                    </Pressable>
-                  )
-                })}
-              </View>
-            ))}
-          </ScrollView>
+                        {action.checked ? (
+                          <Check size={17} color={tint} strokeWidth={2.2} />
+                        ) : action.renderIcon ? (
+                          action.renderIcon()
+                        ) : (
+                          Icon && <Icon size={17} color={tint} strokeWidth={2} />
+                        )}
+                      </Pressable>
+                    )
+                  })}
+                </View>
+              ))}
+            </ScrollView>
+          </View>
         </Animated.View>
       ) : null}
     </Modal>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
+  // Outer view casts the shadow without overflow: 'hidden', which clips CALayer shadows on iOS.
   menu: {
     position: 'absolute',
     borderRadius: radii.surface,
-    overflow: 'hidden',
-    backgroundColor: colors.bgRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
+    backgroundColor: colors.sheetGroup,
     shadowColor: '#000',
-    shadowOpacity: 0.45,
+    shadowOpacity: scheme === 'dark' ? 0.45 : 0.18,
     shadowRadius: 24,
-    shadowOffset: { width: 0, height: 12 },
+    shadowOffset: { width: 0, height: 10 },
     elevation: 12
   },
+  // Inner view clips pressed-row highlights and scroll content to the continuous rounded border.
+  menuClip: {
+    flexShrink: 1,
+    borderRadius: radii.surface,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.floatingCardBorder
+  },
   groupGap: {
-    borderTopWidth: 6,
-    borderTopColor: colors.bgBase
+    borderTopWidth: spacing.xsm,
+    borderTopColor: colors.sheetSurface
   },
   item: {
     minHeight: 44,
@@ -259,7 +276,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   itemDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle
+    borderTopColor: colors.separator
   },
   itemPressed: {
     backgroundColor: colors.translucentFill
@@ -272,8 +289,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: 2
   },
   label: {
-    flexShrink: 1,
-    fontSize: 15.5
+    ...type.rowTitle,
+    flexShrink: 1
   },
   hint: {
     color: colors.textSecondary,

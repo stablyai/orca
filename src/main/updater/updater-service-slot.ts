@@ -6,7 +6,7 @@ export type RegisteredUpdaterService = {
   isQuittingForUpdate: () => boolean
   isNativeUpdateInstallUnderWay: () => boolean
   applyTeamPolicyBeforeQuit: () => void
-  applyAutomaticUpdatesSetting: (enabled: boolean | undefined) => void
+  applyAutomaticUpdatesSetting: () => void
 }
 
 let registered: RegisteredUpdaterService | null = null
@@ -36,8 +36,6 @@ export function applyTeamPolicyBeforeQuit(): void {
   registered?.applyTeamPolicyBeforeQuit()
 }
 
-export function applyAutomaticUpdatesSetting(enabled: boolean | undefined): void {
-  if (enabled === true) {
-    registered?.applyAutomaticUpdatesSetting(true)
-  }
+export function applyAutomaticUpdatesSetting(): void {
+  registered?.applyAutomaticUpdatesSetting()
 }

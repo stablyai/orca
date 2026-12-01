@@ -3,7 +3,7 @@ import { isMacInstallRequested } from '../mac-install/updater-mac-install'
 import type { UpdateCheckOptions } from '../../../shared/updater/update-status-types'
 import type { ReleaseChannel } from '../../../shared/updater/release-channel'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
-import { managesUpdates } from '../releases/updater-release-policy'
+import { isTeamUpdatesDisabled, managesUpdates } from '../releases/updater-release-policy'
 import { UpdaterScheduling } from './updater-scheduling'
 import { isPendingTeamRestart } from './updater-state'
 
@@ -24,6 +24,14 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
       return
     }
     const team = this.getTeamUpdatePolicy?.()
+    if (isTeamUpdatesDisabled(team, app.getVersion())) {
+      this.sendStatus({
+        state: 'error',
+        ...updaterCodedMessage('teamUpdatePolicy'),
+        userInitiated: true
+      })
+      return
+    }
     if (
       managesUpdates(team) &&
       (options?.localBuild || options?.targetTag || options?.includePerfPrerelease)

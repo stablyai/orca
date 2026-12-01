@@ -5,7 +5,7 @@ import { Pressable, Text, View } from 'react-native'
 import { ChevronRight, Columns2, CornerDownRight } from 'lucide-react-native'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 import { AutoHeight, Presence } from '../../components/motion/AutoHeight'
-import { SHEET_HEIGHT_DURATION_MS } from '../../components/motion/sheet-motion-values'
+import { CONTENT_RESIZE_MS } from '../../components/motion/sheet-motion-values'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { agentStateLabel } from '../../worktree/agent-lineage/agent-row-display'
 import { radii, spacing } from '../../theme/mobile-theme'
@@ -133,7 +133,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
         setLeavingState(keys, null)
         closingKeysRef.current.delete(key)
       })()
-    }, SHEET_HEIGHT_DURATION_MS)
+    }, CONTENT_RESIZE_MS)
   }
 
   // Each row folds on its own, keyed apart from its entry so a split's panes fold with their tab.
