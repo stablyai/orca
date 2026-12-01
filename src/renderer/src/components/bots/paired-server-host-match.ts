@@ -9,13 +9,14 @@ export type PairedServerHostRead = {
   servers: readonly PairedServerListItem[]
 }
 
-/** The host key of the server at `environmentId` in `host`'s pairings, once known to send asks. */
+/** The host key of the server at `environmentId` in `host`'s pairings, once known to send asks; a
+ *  server not probed yet counts as one that can't. */
 export function pairedServerKeyOf(
   host: PairedServerHostRead | undefined,
   environmentId: string
 ): string | null {
   const server = host?.servers.find((entry) => entry.environmentId === environmentId)
-  return server && server.supported !== false ? server.serverKey : null
+  return server?.supported === true ? server.serverKey : null
 }
 
 /** The agent hosts, other than the server's own, that are paired to the server with `serverKey`,
@@ -30,7 +31,7 @@ export function hostsPairedToServer(
     if (hostId === serverHostId || !read.installationId) {
       continue
     }
-    if (read.servers.some((entry) => entry.serverKey === serverKey && entry.supported !== false)) {
+    if (read.servers.some((entry) => entry.serverKey === serverKey && entry.supported === true)) {
       hosts.set(hostId, read.installationId)
     }
   }

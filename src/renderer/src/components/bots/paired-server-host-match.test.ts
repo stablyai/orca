@@ -46,9 +46,18 @@ describe('paired server host match', () => {
   it('knows no key for a server not yet probed or unable to send asks', () => {
     const host: PairedServerHostRead = {
       installationId: 'inst',
-      servers: [server('env-new', null, null), server('env-old', 'key-old', false)]
+      servers: [
+        server('env-new', null, null),
+        server('env-unprobed', 'key-unprobed', null),
+        server('env-old', 'key-old', false)
+      ]
     }
     expect(pairedServerKeyOf(host, 'env-new')).toBeNull()
+    // Its key is known, but whether its Orca can send asks is not yet.
+    expect(pairedServerKeyOf(host, 'env-unprobed')).toBeNull()
     expect(pairedServerKeyOf(host, 'env-old')).toBeNull()
+    expect(
+      hostsPairedToServer(new Map([['runtime:env-wsl', host]]), 'key-unprobed', 'local')
+    ).toEqual(new Map())
   })
 })
