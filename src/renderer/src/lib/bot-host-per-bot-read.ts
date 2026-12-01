@@ -16,7 +16,7 @@ type ByBot<T> = Readonly<Record<string, T>>
 export type BotHostPerBotRead<T> = {
   /** The bot's value; undefined when none, or from a host without the method. */
   useValue: (bot: BotRef | null) => T | undefined
-  /** Outside React and never reading: undefined until its host answered, then the bot's value. */
+  /** Outside React and never reading: the bot's value only while it is current, else undefined. */
   peek: (bot: BotRef) => { value: T | undefined } | undefined
   /** Reads the host's values again now. */
   read: (hostId: ExecutionHostId) => Promise<void>
@@ -161,7 +161,14 @@ export function createBotHostPerBotRead<T, Answer>(args: {
     },
     peek: (bot) => {
       const values = byHost.get(bot.hostId)
-      return values && { value: values[bot.id] }
+      // Current means answered, heard since (someone listens), not failed since, and no notice
+      // still being read: a value that may be stale reads as not known.
+      const current =
+        values !== undefined &&
+        stopListening !== null &&
+        !owesAll.has(bot.hostId) &&
+        !reads.has(bot.hostId)
+      return current ? { value: values[bot.id] } : undefined
     },
     read
   }

@@ -26,8 +26,8 @@ export function useBotOwnChats(bot: BotRef | null): readonly BotRowLineChat[] | 
   return ownChats.useValue(bot)
 }
 
-/** The bot's side chats as last read (a host lists only bots that have some); undefined until its
- *  host answered. Never starts a read. */
+/** The bot's side chats (a host lists only bots that have some); undefined while not known for
+ *  sure: unanswered, failed, a change still being read, or nothing listening. Never starts a read. */
 export function readBotOwnChats(bot: BotRef): readonly BotRowLineChat[] | undefined {
   const read = ownChats.peek(bot)
   return read && (read.value ?? [])

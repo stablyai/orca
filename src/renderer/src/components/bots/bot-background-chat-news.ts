@@ -23,7 +23,7 @@ export function isBotBackgroundChatNews({
   /** The bot sessions with no tab, standing in for one. */
   standIns: readonly Tab[]
   homeChatSessionId: string | null | undefined
-  /** The person's side chats with the bot; undefined until its host says, and then all count as theirs. */
+  /** The person's side chats with the bot; undefined while not known for sure, and then all count as theirs. */
   ownChatPaneKeys: readonly string[] | undefined
 }): boolean {
   // A group member's reply reads in its room, so it keeps its unread.
