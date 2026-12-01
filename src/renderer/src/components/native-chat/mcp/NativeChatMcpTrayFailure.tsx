@@ -1,6 +1,39 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 
+export function McpTrayFailureStatus({
+  hasDetails,
+  open,
+  detailsId,
+  onToggle
+}: {
+  hasDetails: boolean
+  open: boolean
+  detailsId: string
+  onToggle: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <button
+      type="button"
+      className="inline rounded-sm text-left text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      aria-expanded={hasDetails ? open : undefined}
+      aria-controls={hasDetails ? detailsId : undefined}
+      disabled={!hasDetails}
+      onClick={onToggle}
+    >
+      <span className="mr-1 inline-block size-1.5 rounded-full bg-chat-warning" aria-hidden />
+      {t('components.native-chat.mcp.readFailed', 'Couldn’t load')}
+      {hasDetails ? (
+        <span aria-hidden>
+          {'\u00a0'}
+          {open ? '▴' : '▾'}
+        </span>
+      ) : null}
+    </button>
+  )
+}
+
 export function NativeChatMcpTrayFailure({ message }: { message: string }): React.JSX.Element {
   const t = useTranslate()
   const region = useRef<HTMLDivElement>(null)
@@ -35,7 +68,7 @@ export function NativeChatMcpTrayFailure({ message }: { message: string }): Reac
       tabIndex={overflows || focused ? 0 : undefined}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      className="scrollbar-sleek max-h-21 overflow-y-auto rounded-sm p-0.5 break-words text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="scrollbar-sleek max-h-22 overflow-y-auto px-3 pb-2 break-words text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <div ref={content}>{message}</div>
     </div>

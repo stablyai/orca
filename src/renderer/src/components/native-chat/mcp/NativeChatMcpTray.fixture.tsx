@@ -70,6 +70,7 @@ function fixture(
     shortViewport?: boolean
     language?: 'en' | 'de' | 'ru'
     focusFailure?: boolean
+    expandFailure?: boolean
   } = {}
 ) {
   return defineFixture({
@@ -81,16 +82,17 @@ function fixture(
         settings ? { settings: { ...settings, uiLanguage: language } } : {}
       )
       await i18n.changeLanguage(language)
-      if (options.focusFailure) {
-        for (let attempt = 0; attempt < 120; attempt++) {
-          const region = frame.querySelector<HTMLElement>('[role="region"][tabindex="0"]')
-          if (region) {
-            region.focus({ focusVisible: true })
-            return
-          }
-          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      if (options.focusFailure || options.expandFailure) {
+        const button = frame.querySelector<HTMLButtonElement>('button[aria-expanded]')
+        if (!button) {
+          throw new Error('Failure status button missing')
         }
-        throw new Error('Failure region did not become focusable')
+        if (options.expandFailure) {
+          button.click()
+        }
+        if (options.focusFailure) {
+          button.focus({ focusVisible: true })
+        }
       }
     },
     render: () => (
@@ -184,7 +186,7 @@ export const notRunning = fixture({ result: { status: 'not-running' } })
 export const readFailed = fixture({ result: { status: 'failed', message: null } })
 
 export const failedShort360 = fixture(
-  { result: { status: 'failed', message: null } },
+  { result: { status: 'failed', message: 'Connection timed out.' } },
   { width: 360, manageable: true, language: 'en' }
 )
 export const failedLong360 = fixture(
@@ -211,6 +213,10 @@ export const failedVeryLong360Short = fixture(
 export const failedFocused360 = fixture(
   { result: { status: 'failed', message: 'The connection to the host timed out. '.repeat(8) } },
   { width: 360, shortViewport: true, manageable: true, focusFailure: true }
+)
+export const failedExpanded360 = fixture(
+  { result: { status: 'failed', message: 'The connection to the host timed out. '.repeat(8) } },
+  { width: 360, shortViewport: true, manageable: true, expandFailure: true }
 )
 export const failedGerman360 = fixture(
   { result: { status: 'failed', message: null } },

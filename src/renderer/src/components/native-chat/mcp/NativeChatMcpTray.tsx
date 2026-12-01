@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -37,7 +37,7 @@ import { useSettingsHostLabel } from '@/components/settings/host-scope/use-host-
 import { NativeChatComposerTabStrip } from '../composer/controls/NativeChatComposerTabStrip'
 import { useStructuredAgentSessionHostExecutionPhase } from '../session/status/structured-agent-session-status-hooks'
 import { mcpSourceLabel, mcpTraySummary } from './native-chat-mcp-server-text'
-import { NativeChatMcpTrayFailure } from './NativeChatMcpTrayFailure'
+import { NativeChatMcpTrayFailure, McpTrayFailureStatus } from './NativeChatMcpTrayFailure'
 import {
   NativeChatMcpServerRow,
   PendingLabel,
@@ -180,6 +180,10 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
   const t = useTranslate()
   const title = t('components.native-chat.mcp.title', 'MCP servers')
   const closeLabel = t('components.native-chat.mcp.close', 'Close')
+  const [failureOpen, setFailureOpen] = useState(false)
+  const failureId = useId()
+  const failureMessage = props.state.result?.status === 'failed' ? props.state.result.message : null
+  const hasDetails = Boolean(failureMessage?.trim())
   // An agent at rest lists what its next start gets under the line saying it isn't running.
   const listed = props.state.result !== null && props.state.servers.length > 0
   return (
@@ -197,16 +201,31 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
       >
         <div
           className={cn(
-            'flex gap-2 pr-1 pl-3',
-            props.state.result?.status === 'failed' ? 'items-start py-1.5' : 'h-8 items-center'
+            'flex min-h-8 gap-2 pr-1 pl-3',
+            props.state.result?.status === 'failed' ? 'items-start py-1' : 'items-center'
           )}
         >
           <div
-            className={cn('min-w-0 flex-1', props.state.result?.status !== 'failed' && 'truncate')}
+            className={cn(
+              'min-w-0 flex-1',
+              props.state.result?.status === 'failed' ? 'pt-0.5' : 'truncate'
+            )}
           >
-            <span className="font-medium text-foreground">{title}</span>
+            <span className="whitespace-nowrap font-medium text-foreground">{title}</span>
+            {props.state.result?.status === 'failed' ? (
+              <span className="text-muted-foreground">{SEPARATOR}</span>
+            ) : null}
             <div className="inline" aria-live="polite">
-              <McpTrayStatus {...props} />
+              {props.state.result?.status === 'failed' ? (
+                <McpTrayFailureStatus
+                  hasDetails={hasDetails}
+                  open={failureOpen}
+                  detailsId={failureId}
+                  onToggle={() => setFailureOpen((open) => !open)}
+                />
+              ) : (
+                <McpTrayStatus {...props} />
+              )}
             </div>
           </div>
           {props.state.result?.status === 'failed' ? (
@@ -215,7 +234,10 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
               variant="outline"
               size="xs"
               disabled={props.retrying}
-              onClick={props.retry}
+              onClick={() => {
+                setFailureOpen(false)
+                props.retry()
+              }}
             >
               <PendingLabel pending={props.retrying}>
                 {t('components.native-chat.mcp.retry', 'Retry')}
@@ -239,6 +261,11 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
             </TooltipContent>
           </Tooltip>
         </div>
+        {props.state.result?.status === 'failed' && hasDetails ? (
+          <div id={failureId} hidden={!failureOpen}>
+            {failureOpen ? <NativeChatMcpTrayFailure message={failureMessage!} /> : null}
+          </div>
+        ) : null}
         {listed && props.state.servers.some((server) => server.status === 'unreported') ? (
           <p className="border-t border-border px-3 py-1.5 text-muted-foreground">
             {t(
@@ -302,14 +329,11 @@ function McpTrayStatus({ state, checking }: McpTrayViewProps): React.JSX.Element
     : state.result.status === 'unsupported'
       ? t('components.native-chat.mcp.notAvailable', 'Not available for this chat')
       : state.result.status === 'failed'
-        ? (state.result.message ?? t('components.native-chat.mcp.readFailed', 'Couldn’t load'))
+        ? null
         : state.servers.length === 0
           ? t('components.native-chat.mcp.empty', 'None set up for this chat')
           : null
   if (line !== null) {
-    if (state.result.status === 'failed') {
-      return <NativeChatMcpTrayFailure message={line} />
-    }
     return (
       <>
         <span title={line}>
