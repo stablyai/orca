@@ -165,6 +165,19 @@ export async function installOnJournal(
       }
     })
   }
+  const turnReplied = deps.turnContext?.turnReplied
+  if (turnReplied) {
+    // Held ends too: a reply is final when its turn ends, even if a later turn supersedes it before its work finishes.
+    host.subscribeTurnCompletions({
+      id: 'host-turn-replied',
+      includeHeld: true,
+      emit: (event) => {
+        if (event.type === 'completion') {
+          turnReplied(event.completion.sessionId, event.completion.turnId)
+        }
+      }
+    })
+  }
   let turnAttention:
     | ReturnType<NonNullable<StructuredAgentSessionRuntimeDeps['createTurnAttention']>>
     | undefined

@@ -14,6 +14,7 @@ import type {
 import {
   finishUsageLimitDockLeave,
   initialUsageLimitDockState,
+  nativeChatUsageLimitDockCut,
   nextUsageLimitDockState,
   resolveActiveUsageLimitStop
 } from '../../usage/native-chat-usage-limit-dock-state'
@@ -69,20 +70,16 @@ export function NativeChatDockJoinedCardHost({
   const reducedMotion = usePrefersReducedMotion()
   const primaryActionRef = useRef<HTMLButtonElement>(null)
 
+  const { usageLimitCut, usageLimitTurnItemId } = view
   const activeCut = useMemo(
-    () =>
-      view.usageLimitCut !== undefined
-        ? view.usageLimitCut
-        : view.usageLimitTurnItemId !== null
-          ? { turnItemId: view.usageLimitTurnItemId }
-          : null,
-    [view.usageLimitCut, view.usageLimitTurnItemId]
+    () => nativeChatUsageLimitDockCut({ usageLimitCut, usageLimitTurnItemId }),
+    [usageLimitCut, usageLimitTurnItemId]
   )
   const currentUsage = useMemo(
     () => resolveActiveUsageLimitStop(messages, activeCut, agentName),
     [messages, activeCut, agentName]
   )
-  const actionable = view.usageLimitTurnItemId !== null
+  const actionable = usageLimitTurnItemId !== null
 
   const activeSignInCard = signInDock?.owner === 'dock' ? signInDock.card : null
   const activeKind: DockCardKind =

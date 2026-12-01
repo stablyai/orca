@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as BotChatSession from '../../../bots/bot-chat-session'
 import type { RpcCallerIdentity } from '../callers/rpc-caller-identity'
-import type { RpcContext } from '../core'
+import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { InvalidArgumentError, type RpcContext } from '../core'
 import { GOOGLE_METHODS } from './google'
 
 type Send = { envelope: { sessionId: string }; body: { blocks: { text: string }[] } }
@@ -9,7 +10,14 @@ type Send = { envelope: { sessionId: string }; body: { blocks: { text: string }[
 // Chats in b1's home, and one in another bot's home.
 const { host, sends, state } = vi.hoisted(() => {
   const sends: Send[] = []
-  const state: { defaultAccount: string | null } = { defaultAccount: 'main@example.com' }
+  const state: {
+    defaultAccount: string | null
+    /** Google on this computer: missing on an older build, failing to load, or its saved accounts unreadable. */
+    google: 'ready' | 'missing' | 'unloadable' | 'unreadable'
+    /** Why the chat record refuses before any send, or why the send itself fails. */
+    record: Error | null
+    send: Error | null
+  } = { defaultAccount: 'main@example.com', google: 'ready', record: null, send: null }
   const host = {
     deps: {
       store: {
@@ -20,11 +28,19 @@ const { host, sends, state } = vi.hoisted(() => {
             workspaceId: sessionId === 'other-bot-chat' ? 'folder:home-2' : 'folder:home-1'
           }
         }),
-        requireWritableRecord: () => ({ lease: { runtimeFence: 1 } })
+        requireWritableRecord: () => {
+          if (state.record) {
+            throw state.record
+          }
+          return { lease: { runtimeFence: 1 } }
+        }
       }
     },
     send: async (_caller: unknown, input: Send) => {
       sends.push(input)
+      if (state.send) {
+        throw state.send
+      }
       return { ok: true, value: { clientMessageId: 'm1', queued: {} } }
     },
     waitForSendSettlement: async () => undefined
@@ -33,10 +49,22 @@ const { host, sends, state } = vi.hoisted(() => {
 })
 
 vi.mock('../../../google/google-connect-slot', () => ({
-  resolveGoogleConnect: async () => ({
-    accounts: async () => [{ email: 'main@example.com' }, { email: 'work@example.com' }],
-    defaultAccount: async () => state.defaultAccount
-  })
+  resolveGoogleConnect: async () => {
+    if (state.google === 'unloadable') {
+      throw new Error('Cannot find module google-connect')
+    }
+    return state.google === 'missing'
+      ? null
+      : {
+          accounts: async () => {
+            if (state.google === 'unreadable') {
+              throw new Error('EACCES: google accounts')
+            }
+            return [{ email: 'main@example.com' }, { email: 'work@example.com' }]
+          },
+          defaultAccount: async () => state.defaultAccount
+        }
+  }
 }))
 
 vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
@@ -94,6 +122,9 @@ describe('google.bot.connected', () => {
   beforeEach(() => {
     sends.length = 0
     state.defaultAccount = 'main@example.com'
+    state.google = 'ready'
+    state.record = null
+    state.send = null
   })
 
   it("tells the bot the account as a hidden card answer, never as the owner's message", async () => {
@@ -138,6 +169,41 @@ describe('google.bot.connected', () => {
     await expect(connected('work@example.com', 'other-bot-chat')).rejects.toThrow(
       "That chat isn't one of this bot's."
     )
+    expect(sends).toHaveLength(1)
+  })
+
+  // The card gives its claim back on a refusal (an invalid_argument, or sent: false) and keeps it on a throw.
+  it('refuses before sending when Google is missing on this computer, keeping why', async () => {
+    state.google = 'missing'
+    const refused = connected('work@example.com')
+    await expect(refused).rejects.toBeInstanceOf(InvalidArgumentError)
+    await expect(refused).rejects.toThrow('Google is not available on this computer.')
+    expect(sends).toHaveLength(0)
+  })
+
+  it("answers not sent when Google won't load, the accounts can't be read or the chat record refuses", async () => {
+    state.google = 'unloadable'
+    await expect(connected('work@example.com')).resolves.toEqual({ sent: false })
+    state.google = 'unreadable'
+    await expect(connected('work@example.com')).resolves.toEqual({ sent: false })
+    state.google = 'ready'
+    state.record = agentSessionRefusalError('execution_owner_reconciling', {
+      reason: 'recordUnreadable'
+    })
+    await expect(connected('work@example.com')).resolves.toEqual({ sent: false })
+    expect(sends).toHaveLength(0)
+  })
+
+  it('still refuses an account that is not connected, with its message', async () => {
+    const refused = connected('stranger@example.com')
+    await expect(refused).rejects.toBeInstanceOf(InvalidArgumentError)
+    await expect(refused).rejects.toThrow("stranger@example.com isn't connected on this computer.")
+    expect(sends).toHaveLength(0)
+  })
+
+  it('still fails once the send may have reached the chat', async () => {
+    state.send = new Error('host socket closed')
+    await expect(connected('work@example.com')).rejects.toThrow('host socket closed')
     expect(sends).toHaveLength(1)
   })
 })

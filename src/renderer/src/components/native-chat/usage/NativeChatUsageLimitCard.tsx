@@ -24,7 +24,7 @@ import {
   type NativeChatUsageLimitAutoContinueState
 } from './native-chat-usage-limit-auto-continue-setting'
 import { useUsageLimitContinueClock } from './use-usage-limit-continue-clock'
-import { USAGE_LIMIT_COPY_CAP, usageLimitCopyText } from './native-chat-usage-limit-copy-text'
+import { usageLimitNoticeCopyText } from './native-chat-usage-limit-copy-text'
 import { usageLimitRowWords, type UsageLimitPhase } from './native-chat-usage-limit-row-words'
 import {
   restoreUsageLimitFocus,
@@ -45,34 +45,7 @@ async function copyUsageLimitError(
   detail: string | undefined,
   t: Translate
 ): Promise<void> {
-  const frame = block.providerFrame
-  const text = usageLimitCopyText({
-    sentence: summary,
-    detail,
-    ...(frame
-      ? {
-          frame: {
-            provider: frame.provider,
-            summary: frame.kind,
-            head: frame.payload.head,
-            ...(frame.payload.truncated
-              ? {
-                  truncatedNote: t(
-                    'components.native-chat.notices.truncatedResponse',
-                    'Provider response truncated (original size: {{bytes}} bytes).',
-                    { bytes: frame.payload.byteLength }
-                  )
-                }
-              : {})
-          }
-        }
-      : {}),
-    copyNote: t(
-      'components.native-chat.usageLimitActions.copyTruncated',
-      'Copied text was shortened to fit {{count}} characters.',
-      { count: USAGE_LIMIT_COPY_CAP }
-    )
-  })
+  const text = usageLimitNoticeCopyText(block, summary, detail, t)
   try {
     await window.api.ui.writeClipboardText(text)
   } catch {
