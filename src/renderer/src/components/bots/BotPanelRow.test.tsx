@@ -33,12 +33,18 @@ function Row({
   rowKey = name,
   pauseLabel = 'Pause',
   pauseDisabled = false,
+  pinFirst = false,
+  pauseSlot,
   leaveFocusOwned
 }: {
   name: string
   rowKey?: string
   pauseLabel?: string
   pauseDisabled?: boolean
+  /** Another action ahead of Pause, so Pause's place among the controls shifts. */
+  pinFirst?: boolean
+  /** Remounts Pause's slot with a new button when it changes, as a swap of action type does. */
+  pauseSlot?: string
   leaveFocusOwned?: boolean
 }): React.JSX.Element {
   return (
@@ -52,7 +58,17 @@ function Row({
       contextMenu={[{ icon: null, label: `Delete ${name}`, onSelect: vi.fn() }]}
       actions={
         <>
-          <BotRowIconButton label={pauseLabel} disabled={pauseDisabled} onClick={vi.fn()}>
+          {pinFirst ? (
+            <BotRowIconButton label="Pin" onClick={vi.fn()}>
+              <Pause />
+            </BotRowIconButton>
+          ) : null}
+          <BotRowIconButton
+            key={pauseSlot}
+            label={pauseLabel}
+            disabled={pauseDisabled}
+            onClick={vi.fn()}
+          >
             <Pause />
           </BotRowIconButton>
           <BotRowMoreMenu
@@ -69,13 +85,22 @@ function List({
   pendingDelete = null,
   section = true,
   leaveAction = null,
-  open = true
+  open = true,
+  offline = false
 }: {
-  rows: readonly { key: string; name: string; pauseLabel?: string }[]
+  rows: readonly {
+    key: string
+    name: string
+    pauseLabel?: string
+    pinFirst?: boolean
+    pauseSlot?: string
+  }[]
   pendingDelete?: string | null
   section?: boolean
   leaveAction?: (() => boolean) | null
   open?: boolean
+  /** The panel's rows sit in a fieldset that disables them offline; its gear stays outside. */
+  offline?: boolean
 }): React.JSX.Element {
   return (
     <TooltipProvider>
@@ -83,21 +108,25 @@ function List({
         <button type="button" data-bot-panel-gear="">
           Settings
         </button>
-        {section ? (
-          <BotPanelRowLeaveAction value={leaveAction}>
-            <BotPanelSection title="Automations" fold={{ open, onOpenChange: vi.fn() }}>
-              {rows.map((row) => (
-                <Row
-                  key={row.key}
-                  rowKey={row.key}
-                  name={row.name}
-                  pauseLabel={row.pauseLabel}
-                  leaveFocusOwned={row.name === pendingDelete}
-                />
-              ))}
-            </BotPanelSection>
-          </BotPanelRowLeaveAction>
-        ) : null}
+        <fieldset disabled={offline}>
+          {section ? (
+            <BotPanelRowLeaveAction value={leaveAction}>
+              <BotPanelSection title="Automations" fold={{ open, onOpenChange: vi.fn() }}>
+                {rows.map((row) => (
+                  <Row
+                    key={row.key}
+                    rowKey={row.key}
+                    name={row.name}
+                    pauseLabel={row.pauseLabel}
+                    pinFirst={row.pinFirst}
+                    pauseSlot={row.pauseSlot}
+                    leaveFocusOwned={row.name === pendingDelete}
+                  />
+                ))}
+              </BotPanelSection>
+            </BotPanelRowLeaveAction>
+          ) : null}
+        </fieldset>
       </div>
       <button type="button">Outside</button>
     </TooltipProvider>
@@ -470,6 +499,80 @@ it('falls back to the panel gear when the whole section goes', async () => {
   const view = render(<List rows={rowsOf('A')} />)
   act(() => title('A').focus())
   view.rerender(<List rows={rowsOf('A')} section={false} />)
+  await act(async () => {})
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Settings' }))
+})
+
+const pauseOf = (name: string): HTMLElement => screen.getByRole('button', { name: `Pause ${name}` })
+
+it("treats an unrelated new row in a leaving row's place as a neighbour, not the same row", async () => {
+  const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
+  act(() => pauseOf('B').focus())
+  view.rerender(<List rows={rowsOf('A', 'X', 'C')} />)
+  await act(async () => {})
+  expect(document.activeElement).toBe(title('C'))
+})
+
+it("keeps a re-keyed row's named control when the controls ahead of it change", async () => {
+  const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
+  act(() => pauseOf('B').focus())
+  view.rerender(
+    <List
+      rows={[
+        { key: 'A', name: 'A' },
+        { key: 'B-repaired', name: 'B', pinFirst: true },
+        { key: 'C', name: 'C' }
+      ]}
+    />
+  )
+  await act(async () => {})
+  expect(document.activeElement).toBe(pauseOf('B'))
+})
+
+it('keeps focus on the same control when React moves its row, with no blur event', async () => {
+  const view = render(<List rows={rowsOf('A', 'B', 'C')} />)
+  act(() => pauseOf('C').focus())
+  view.rerender(<List rows={rowsOf('C', 'A', 'B')} />)
+  await act(async () => {})
+  expect(
+    title('C').compareDocumentPosition(title('A')) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy()
+  expect(document.activeElement).toBe(pauseOf('C'))
+})
+
+it('leaves focus on the page when code blurs a row control that stayed in place', async () => {
+  render(<List rows={rowsOf('A', 'B')} />)
+  act(() => title('A').focus())
+  act(() => title('A').blur())
+  await act(async () => {})
+  expect(document.activeElement).toBe(document.body)
+})
+
+it('leaves focus on the page after a touch release took it there', async () => {
+  render(<List rows={rowsOf('A', 'B')} />)
+  act(() => title('A').focus())
+  fireEvent.pointerDown(document.body, { pointerType: 'touch' })
+  // The press's own task is over by the time a touch release moves focus.
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+  act(() => title('A').blur())
+  await act(async () => {})
+  expect(document.activeElement).toBe(document.body)
+})
+
+it("moves focus to the new control when a focused action's slot is replaced", async () => {
+  const view = render(<List rows={[{ key: 'A', name: 'A', pauseSlot: 'pause' }]} />)
+  act(() => pauseOf('A').focus())
+  view.rerender(
+    <List rows={[{ key: 'A', name: 'A', pauseSlot: 'resume', pauseLabel: 'Resume' }]} />
+  )
+  await act(async () => {})
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Resume A' }))
+})
+
+it('moves focus to the panel gear when the panel goes offline under a focused row', async () => {
+  const view = render(<List rows={rowsOf('A', 'B')} />)
+  act(() => pauseOf('B').focus())
+  view.rerender(<List rows={rowsOf('A', 'B')} offline />)
   await act(async () => {})
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Settings' }))
 })

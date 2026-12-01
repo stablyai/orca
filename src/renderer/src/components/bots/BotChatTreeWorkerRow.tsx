@@ -106,6 +106,29 @@ function Meta({
   return <Elapsed worker={worker} />
 }
 
+/** The state the row is named with, as its glyph shows it. */
+function treeWorkerStateWord(t: Translate, worker: BotChatTreeWorker, usageLimit: boolean): string {
+  if (usageLimit) {
+    return t('bots.activity.stateUsageLimit', 'stopped at usage limit')
+  }
+  switch (worker.state) {
+    case 'needs-you':
+      return t('bots.activity.stateNeedsYou', 'needs you')
+    case 'asking-bot':
+      return t('bots.activity.stateWaiting', 'waiting')
+    case 'unreachable':
+      return t('bots.activity.stateUnconfirmed', 'unconfirmed')
+    case 'failed':
+      return t('bots.activity.stateFailed', 'failed')
+    case 'done':
+      return t('bots.activity.stateDone', 'done')
+    case 'running':
+      return worker.waitsOnBackground
+        ? t('bots.activity.stateWaiting', 'waiting')
+        : t('bots.activity.stateRunning', 'running')
+  }
+}
+
 /** Still open: it can be stopped, and its row stays bright. */
 export function botChatTreeWorkerRunning(worker: BotChatTreeWorker): boolean {
   return (
@@ -208,7 +231,8 @@ export function BotChatTreeWorkerRow({
         )
       }
       meta={stop ? usageLimitStopMeta(t, stop) : <Meta bot={bot} worker={worker} host={host} />}
-      stateLabel={worker.state === 'failed' ? t('bots.activity.stateFailed', 'failed') : undefined}
+      stateLabel={treeWorkerStateWord(t, worker, Boolean(stop))}
+      description={line2}
       detail={
         showChat ? (
           <span className="block truncate text-2xs text-muted-foreground">{line2}</span>

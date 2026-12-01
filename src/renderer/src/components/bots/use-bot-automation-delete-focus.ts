@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { userInputCount } from './keyboard-navigation-focus'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { focusElement, usable } from './row-focus-keeper'
 import type { AutomationEnabledOverride } from './bot-automation-row-membership'
 import type {
   BotAutomationDeleteAdmission,
@@ -23,27 +23,37 @@ type FollowedDelete = {
   leftOtherwise: boolean
   foldedPending: boolean
   outcome: BotAutomationDeleteOutcome | null
-  /** The user's key/press count when the row went from the list; null while it is listed. A handoff
-   *  that lands after the user acted since then is theirs to skip. */
-  goneAt: number | null
+  /** Focus went somewhere other than the row, its menu or its confirm since the delete was admitted
+   *  (Tab, a press, a screen reader, code): the handoff is no longer the user's. */
+  yielded: boolean
 }
 
-const ROW_OPEN = '[data-bot-row-open]'
-
-function openableRows(section: HTMLElement | null): Map<string, HTMLElement> {
+/** Each row's first usable control, by key: a wait's name takes focus as an automation's does. */
+function focusableRows(section: HTMLElement | null): Map<string, HTMLElement> {
   const rows = new Map<string, HTMLElement>()
-  for (const button of section?.querySelectorAll<HTMLElement>(ROW_OPEN) ?? []) {
-    const key = button.closest<HTMLElement>('[data-bot-panel-row]')?.dataset.botPanelRow
-    if (key) {
+  for (const row of section?.querySelectorAll<HTMLElement>('[data-bot-panel-row]') ?? []) {
+    const key = row.dataset.botPanelRow
+    const button = [...row.querySelectorAll<HTMLElement>('button')].find((each) => usable(each))
+    if (key && button && !rows.has(key)) {
       rows.set(key, button)
     }
   }
   return rows
 }
 
-function focus(element: HTMLElement | null | undefined): boolean {
-  element?.focus()
-  return Boolean(element && element.ownerDocument.activeElement === element)
+const focus = focusElement
+
+/** Where focus may go while a delete is pending without the user having left it: the deleted row, the
+ *  menu or confirm dialog it came from, or the page. */
+function withinDelete(entry: FollowedDelete, target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) {
+    return true
+  }
+  const row = target.closest<HTMLElement>('[data-bot-panel-row]')
+  return (
+    row?.dataset.botPanelRow === entry.intent.rowKey ||
+    Boolean(target.closest('[role="menu"], [role="alertdialog"], [role="dialog"]'))
+  )
 }
 
 function canMoveFocus(entry: FollowedDelete, button?: HTMLElement): boolean {
@@ -87,6 +97,28 @@ export function useBotAutomationDeleteFocus({
   const closing = useRef(new Map<number, FollowedDelete>())
   const liveDeletion = useRef(deletion)
   const [revision, wake] = useState(0)
+  // While a delete is followed, focus or a press landing outside it hands the user's place back to them.
+  const stopWatching = useRef<(() => void) | null>(null)
+  const watchFocus = (doc: Document): void => {
+    if (stopWatching.current) {
+      return
+    }
+    const onMove = (event: Event): void => {
+      for (const entry of followed.current.values()) {
+        if (!entry.awaitingClose && !withinDelete(entry, event.target)) {
+          entry.yielded = true
+        }
+      }
+    }
+    doc.addEventListener('focusin', onMove, true)
+    doc.addEventListener('pointerdown', onMove, true)
+    stopWatching.current = () => {
+      doc.removeEventListener('focusin', onMove, true)
+      doc.removeEventListener('pointerdown', onMove, true)
+      stopWatching.current = null
+    }
+  }
+  useEffect(() => () => stopWatching.current?.(), [])
 
   const follow = (
     intent: BotAutomationFocusIntent,
@@ -100,13 +132,13 @@ export function useBotAutomationDeleteFocus({
       intent,
       mount: section.current,
       opId: admission.opId,
-      order: [...openableRows(section.current).keys()],
+      order: [...focusableRows(section.current).keys()],
       awaitingClose: dialog !== undefined,
       restoreRow: false,
       leftOtherwise: false,
       foldedPending: false,
       outcome: null,
-      goneAt: null
+      yielded: false
     }
     for (const [id, previous] of followed.current) {
       if (previous.intent.rowKey === intent.rowKey) {
@@ -118,6 +150,7 @@ export function useBotAutomationDeleteFocus({
       setNewShown(false)
     }
     followed.current.set(entry.opId, entry)
+    watchFocus(entry.mount.ownerDocument)
     if (dialog !== undefined) {
       closing.current.set(dialog, entry)
     }
@@ -151,9 +184,10 @@ export function useBotAutomationDeleteFocus({
   useLayoutEffect(() => {
     liveDeletion.current = deletion
     if (!revealing.current && followed.current.size === 0) {
+      stopWatching.current?.()
       return
     }
-    const rows = openableRows(section.current)
+    const rows = focusableRows(section.current)
     const foldButton = section.current?.querySelector<HTMLElement>('button[aria-expanded]')
     const tryFocus = (entry: FollowedDelete, target?: HTMLElement | null): boolean =>
       ownsFocus(entry, section.current, deletion) &&
@@ -171,7 +205,7 @@ export function useBotAutomationDeleteFocus({
         ownsFocus(entry, section.current, deletion) &&
         !entry.leftOtherwise &&
         !rows.has(intent.rowKey) &&
-        (entry.goneAt === null || entry.goneAt === userInputCount()) &&
+        !entry.yielded &&
         canMoveFocus(entry) &&
         ((entry.outcome === 'hidden' &&
           (deletion.hidden.has(intent.id) || membership === 'absent')) ||
@@ -187,7 +221,12 @@ export function useBotAutomationDeleteFocus({
     const reveal = revealing.current
     if (reveal && newShown) {
       revealing.current = null
-      if (mayHandOff(reveal)) {
+      // Folded or offline since it asked, New is no place for focus: the fold header or panel is.
+      if (!open || deletion.offline) {
+        if (mayHandOff(reveal)) {
+          fallback(reveal)
+        }
+      } else if (mayHandOff(reveal)) {
         if (!tryFocus(reveal, newButton.current)) {
           fallback(reveal)
         }
@@ -205,11 +244,6 @@ export function useBotAutomationDeleteFocus({
       const stillPending = deletion.pending.get(entry.intent.id)?.opId === opId
       if (open || stillPending) {
         entry.foldedPending = !open && Boolean(button)
-      }
-      if (button) {
-        entry.goneAt = null
-      } else if (entry.goneAt === null) {
-        entry.goneAt = userInputCount()
       }
       if (button) {
         entry.order = [...rows.keys()]
@@ -251,6 +285,9 @@ export function useBotAutomationDeleteFocus({
       } else {
         fallback(entry)
       }
+    }
+    if (followed.current.size === 0) {
+      stopWatching.current?.()
     }
   }, [deletion, newShown, open, panelFallback, revision, troubleCleared])
 

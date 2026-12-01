@@ -11,7 +11,7 @@ import type { BotOnHost } from '@/lib/bot-hosts'
 import { openBotAutomation } from './bot-automation-open'
 import { BotItemNumberColumn } from './items/BotItemNumberColumn'
 import { BotRowHoverCard } from './BotPanelRow'
-import { BOT_ITEM_ROW_HOVER_ACTIONS } from './items/bot-item-row-hover-actions'
+import { BOT_ITEM_ROW_TABBABLE_ACTIONS } from './items/bot-item-row-hover-actions'
 import { useNeedsYouRowCommit } from './use-needs-you-focus'
 import type { Bot } from '../../../../shared/bot-types'
 import { BotItemRowFace } from './items/BotItemRowFace'
@@ -143,12 +143,18 @@ export function NeedRow({
       {/* All the hover card says, for focus that doesn't open it: a named action leaves out the title. */}
       <span id={descriptionId} hidden>
         {action?.named ? `${title}. ` : null}
-        {host}
+        {host ? (
+          <>
+            {host}
+            {'. '}
+          </>
+        ) : null}
         {facts}
       </span>
       {action || skip ? (
-        // The body is the row's tab stop and name; this shows its action, fading over the title.
-        <span className={cn(BOT_ITEM_ROW_HOVER_ACTIONS, 'gap-0.5')}>
+        // The body is the row's tab stop and name; this shows its action, fading over the title. Laid
+        // out while hidden, so Tab reaches Skip after the body.
+        <span className={cn(BOT_ITEM_ROW_TABBABLE_ACTIONS, 'gap-0.5')}>
           {skip ? (
             <Button
               variant="ghost"

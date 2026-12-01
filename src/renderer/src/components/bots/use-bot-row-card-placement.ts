@@ -140,7 +140,7 @@ export function useBotRowCardPlacement(cardWidth: number = ROW_CARD_WIDTH) {
   }, [open, side, cardElement])
   const passThrough = side !== 'left' && !overflows
 
-  const crossing = useRef<{ hold: () => boolean; stop: () => void } | null>(null)
+  const crossing = useRef<{ hold: (at?: Point) => boolean; stop: () => void } | null>(null)
   const settle = useCallback(() => {
     crossing.current?.stop()
     crossing.current = null
@@ -159,8 +159,14 @@ export function useBotRowCardPlacement(cardWidth: number = ROW_CARD_WIDTH) {
     row.addEventListener('pointerdown', close, true)
     // A card keyboard focus opened has no pointer on its row to leave: the pointer reaching another row
     // closes it, so that row's card never opens beside this one.
+    // On the way to a card below (or above) its row, the pointer crosses the next row's trigger in the
+    // gap: that keeps the card while the pointer stays between the row and the card.
     const onOver = (event: PointerEvent): void => {
-      if (event.pointerType !== 'touch' && overAnotherTrigger(event.target, triggerNode.current)) {
+      if (
+        event.pointerType !== 'touch' &&
+        overAnotherTrigger(event.target, triggerNode.current) &&
+        !crossing.current?.hold({ x: event.clientX, y: event.clientY })
+      ) {
         close()
       }
     }
@@ -183,7 +189,9 @@ export function useBotRowCardPlacement(cardWidth: number = ROW_CARD_WIDTH) {
         close()
         return
       }
-      if (overAnotherTrigger(event.relatedTarget, row)) {
+      // Beside the panel nothing lies between the row and its card: another row is where the pointer went.
+      const vertical = side !== 'left'
+      if (!vertical && overAnotherTrigger(event.relatedTarget, row)) {
         return
       }
       // A fast move can report its destination as the leave coordinate.
@@ -198,13 +206,19 @@ export function useBotRowCardPlacement(cardWidth: number = ROW_CARD_WIDTH) {
             }
       let pointer: Point | null = { x: event.clientX, y: event.clientY }
       let held = false
-      const hold = (): boolean => {
+      const hold = (at?: Point): boolean => {
+        if (at) {
+          pointer = at
+        }
         const card = cardNode.current?.getBoundingClientRect()
         held = Boolean(pointer && card && inRowCardGraceArea(pointer, exit, card))
         return held
       }
       const onMove = (move: PointerEvent): void => {
-        pointer = overAnotherTrigger(move.target, row) ? null : { x: move.clientX, y: move.clientY }
+        pointer =
+          !vertical && overAnotherTrigger(move.target, row)
+            ? null
+            : { x: move.clientX, y: move.clientY }
         if (held && !hold()) {
           close()
         }

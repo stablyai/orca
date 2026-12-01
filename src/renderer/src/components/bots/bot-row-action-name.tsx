@@ -1,6 +1,6 @@
 // A right-panel row's actions stay in the accessibility tree while hidden, so each is named for its row
 // ("Pause Morning digest", "More Morning digest"): its own label, then the row's bare name.
-import { createContext, useContext, useId, useLayoutEffect, useRef } from 'react'
+import { createContext, useContext, useId } from 'react'
 
 /** The id of the row's bare name; null outside a row. */
 export const BotRowNameId = createContext<string | null>(null)
@@ -22,21 +22,4 @@ export function useRowActionName(label: string): {
         )
       }
     : { labelledBy: undefined, labelNode: null }
-}
-
-/**
- * The action's ref. An action that turns disabled while it has focus (Pause while it saves) would drop
- * focus to the page a frame later; focus moves to its row's name first, so the user stays on the row.
- */
-export function useRowActionKeepsFocus(
-  disabled: boolean
-): React.RefObject<HTMLButtonElement | null> {
-  const ref = useRef<HTMLButtonElement | null>(null)
-  useLayoutEffect(() => {
-    const button = ref.current
-    if (disabled && button && button.ownerDocument.activeElement === button) {
-      button.closest('[data-bot-panel-row]')?.querySelector<HTMLElement>('button')?.focus()
-    }
-  }, [disabled])
-  return ref
 }

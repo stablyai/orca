@@ -58,7 +58,6 @@ import {
   PauseResumeButton,
   updateBotReporting
 } from './bot-automation-row-controls'
-import { useRowActionKeepsFocus } from './bot-row-action-name'
 
 const HOUR = { hour: 'numeric' } as const
 
@@ -287,8 +286,6 @@ function WaitRow({
   const t = useTranslate()
   const { automation } = row
   const [cancelling, setCancelling] = useState(false)
-  // Cancel turns disabled while it works: focus moves to the row's name instead of the page.
-  const cancelRef = useRowActionKeepsFocus(cancelling)
   if (folded) {
     return null
   }
@@ -312,7 +309,6 @@ function WaitRow({
           variant="ghost"
           size="xs"
           className="h-6"
-          ref={cancelRef}
           disabled={cancelling}
           onClick={cancel}
           aria-label={t('bots.waits.cancelNamed', 'Cancel waiting for {{name}}', {

@@ -1,0 +1,168 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { Bot } from '../../../../shared/bot-types'
+import type { BotChatTreeWorker } from '../../../../shared/bots/bot-chat-tree'
+import type { OrchestrationSessionWorker } from '../../../../shared/orchestration-session-workers'
+
+// The focused chat's workers, as its host read reports them.
+const chat = vi.hoisted(() => ({ workers: [] as OrchestrationSessionWorker[] }))
+vi.mock('@/lib/focused-chat-workers', () => ({
+  useFocusedChatWorkers: () => ({
+    tab: { id: 'tab', label: 'Planning', customLabel: null },
+    target: { kind: 'local' },
+    workers: chat.workers
+  })
+}))
+
+import { ChatWorkersActivity } from './ChatWorkersActivity'
+import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
+
+afterEach(() => {
+  vi.useRealTimers()
+  cleanup()
+})
+
+function worker(
+  dispatchId: string,
+  title: string,
+  extra: Partial<OrchestrationSessionWorker> = {}
+): OrchestrationSessionWorker {
+  return {
+    dispatchId,
+    taskId: `task-${dispatchId}`,
+    runId: 'run',
+    title,
+    agent: null,
+    state: 'working',
+    liveness: 'live',
+    host: 'local',
+    worktreeId: null,
+    address: `term:${dispatchId}`,
+    paneKey: null,
+    chatSessionId: null,
+    startedAt: 0,
+    settledAt: null,
+    ...extra
+  }
+}
+
+function showWorkers(...workers: OrchestrationSessionWorker[]): React.JSX.Element {
+  chat.workers = workers
+  return <ChatWorkersActivity />
+}
+
+const button = (name: string): HTMLElement => screen.getByRole('button', { name })
+const description = (name: string): string | null | undefined => {
+  const id = button(name).getAttribute('aria-describedby')
+  return id ? document.getElementById(id)?.textContent : null
+}
+
+it('keeps focus on a worker whose focused Stop goes as it ends and moves to Completed', async () => {
+  const view = render(showWorkers(worker('w1', 'Fix login'), worker('w2', 'Write docs')))
+  act(() => button('Stop Fix login').focus())
+  view.rerender(
+    showWorkers(
+      worker('w1', 'Fix login', { state: 'completed', settledAt: 5_000 }),
+      worker('w2', 'Write docs')
+    )
+  )
+  await act(async () => {})
+  expect(screen.getByRole('heading', { name: 'Completed' })).toBeTruthy()
+  expect(document.activeElement).toBe(button('Fix login, done'))
+})
+
+it('keeps focus on a worker row React moves within its section', async () => {
+  const view = render(showWorkers(worker('w1', 'Fix login'), worker('w2', 'Write docs')))
+  act(() => button('Write docs, running').focus())
+  view.rerender(showWorkers(worker('w2', 'Write docs'), worker('w1', 'Fix login')))
+  await act(async () => {})
+  expect(
+    button('Write docs, running').compareDocumentPosition(button('Fix login, running')) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy()
+  expect(document.activeElement).toBe(button('Write docs, running'))
+})
+
+it('leaves focus on the page when code blurs a worker row that stayed in place', async () => {
+  render(showWorkers(worker('w1', 'Fix login'), worker('w2', 'Write docs')))
+  act(() => button('Fix login, running').focus())
+  act(() => button('Fix login, running').blur())
+  await act(async () => {})
+  expect(document.activeElement).toBe(document.body)
+})
+
+it('names each recorded worker with its own state and describes what tells it apart', () => {
+  render(
+    showWorkers(
+      worker('w1', 'Busy'),
+      worker('w2', 'Permit', { activity: 'blocked' }),
+      worker('w3', 'Ask', { pendingQuestion: true }),
+      worker('w4', 'Lost', { state: 'unverifiable' }),
+      worker('w5', 'Halted', { state: 'stopped', settledAt: 5_000 }),
+      worker('w6', 'Broke', { state: 'failed', settledAt: 5_000 }),
+      worker('w7', 'Fine', { state: 'completed', settledAt: 5_000 })
+    )
+  )
+  for (const name of [
+    'Busy, running',
+    'Permit, needs permission',
+    'Ask, waiting',
+    'Lost, unconfirmed',
+    'Halted, interrupted',
+    'Broke, failed',
+    'Fine, done'
+  ]) {
+    expect(button(name)).toBeTruthy()
+  }
+  expect(description('Ask, waiting')).toBe('Asked Planning a question · Started in Planning')
+  expect(description('Busy, running')).toBe('Started in Planning')
+})
+
+it('keeps a running worker named the same while its time ticks', () => {
+  vi.useFakeTimers({ now: 60_000 })
+  render(showWorkers(worker('w1', 'Busy', { startedAt: 0 })))
+  const row = button('Busy, running')
+  const before = row.textContent
+  act(() => {
+    vi.advanceTimersByTime(3_000)
+  })
+  expect(row.textContent).not.toBe(before)
+  expect(row.getAttribute('aria-label')).toBe('Busy, running')
+})
+
+const bot = { id: 'b1', name: 'Scout', hostId: 'local' } as Bot
+
+function treeWorker(
+  title: string,
+  state: BotChatTreeWorker['state'],
+  extra: Partial<BotChatTreeWorker> = {}
+): BotChatTreeWorker {
+  return { key: title, title, state, startedAt: 0, branch: 'feat/login', ...extra }
+}
+
+it('names a bot chat tree worker with its state and describes its chat and branch', () => {
+  render(
+    <>
+      <BotChatTreeWorkerRow bot={bot} chat="Planning" worker={treeWorker('Needs', 'needs-you')} />
+      <BotChatTreeWorkerRow bot={bot} chat="Planning" worker={treeWorker('Asks', 'asking-bot')} />
+      <BotChatTreeWorkerRow
+        bot={bot}
+        chat="Planning"
+        showChat
+        worker={treeWorker('Gone', 'unreachable')}
+      />
+      <BotChatTreeWorkerRow
+        bot={bot}
+        chat="Planning"
+        worker={treeWorker('Waits', 'running', { waitsOnBackground: true })}
+      />
+    </>
+  )
+  expect(button('Needs, needs you')).toBeTruthy()
+  expect(button('Asks, waiting')).toBeTruthy()
+  expect(button('Waits, waiting')).toBeTruthy()
+  expect(description('Gone, unconfirmed')).toBe('Planning · feat/login')
+  expect(description('Needs, needs you')).toBe('feat/login')
+})

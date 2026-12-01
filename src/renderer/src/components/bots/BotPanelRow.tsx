@@ -24,7 +24,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { upcomingAt, upcomingShort } from './bot-upcoming-copy'
-import { BotRowNameId, useRowActionKeepsFocus, useRowActionName } from './bot-row-action-name'
+import { BotRowNameId, useRowActionName } from './bot-row-action-name'
 import { isRowMenuKey, openRowMenuFromKeyboard } from './bot-row-keyboard-menu'
 import { BOT_ITEM_ROW_TABBABLE_ACTIONS } from './items/bot-item-row-hover-actions'
 import { useBotPanelRowLeaveFocus } from './use-bot-panel-row-leave-focus'
@@ -153,7 +153,11 @@ export function BotPanelRow({
   ]
     .filter(Boolean)
     .join(', ')
-  const { ref: rowFocusRef, onBlur: onRowBlur } = useBotPanelRowLeaveFocus(rowKey, leaveFocusOwned)
+  const {
+    ref: rowFocusRef,
+    onFocus: onRowFocus,
+    onBlur: onRowBlur
+  } = useBotPanelRowLeaveFocus(rowKey, leaveFocusOwned, title)
   const keyboardTitle = useRef<HTMLButtonElement | null>(null)
   const restoreOnEscape = useRef(false)
   const hasContextMenu = Boolean(contextMenu?.length)
@@ -186,8 +190,10 @@ export function BotPanelRow({
   const row = (
     <div
       ref={rowFocusRef}
+      onFocus={onRowFocus}
       onBlur={onRowBlur}
       data-bot-panel-row={rowKey}
+      data-bot-row-name={title}
       className={cn(
         'group/item relative flex min-w-0 items-center gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[data-bot-row-actions]:focus-within]:bg-accent has-[[data-state=open]]:bg-accent',
         hasContextMenu &&
@@ -353,12 +359,10 @@ export function BotRowIconButton({
   children: React.ReactNode
 }): React.JSX.Element {
   const name = useRowActionName(label)
-  const ref = useRowActionKeepsFocus(Boolean(disabled))
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
-          ref={ref}
           variant="ghost"
           size="icon-xs"
           aria-label={label}

@@ -43,6 +43,8 @@ import {
   type BotAutomationFocusIntent
 } from './use-bot-automation-delete-focus'
 import { BotPanelRowLeaveAction } from './use-bot-panel-row-leave-focus'
+import { focusAtPage, focusElement, usable } from './row-focus-keeper'
+import { focusRowOrNeighbour, focusSectionOrPanel } from './bot-upcoming-dialog-focus'
 
 type DeleteTarget = Omit<BotAutomationFocusIntent, 'admittedAsTrouble' | 'saved'>
 
@@ -135,6 +137,8 @@ export function BotUpcomingSection({
       panelFallback,
       troubleCleared: (intent) => troubleCleared(intent, rows)
     })
+  const focusSectionFallback = (): void =>
+    focusSectionOrPanel(section.current, panelFallback.current)
   // After its last row leaves, focus goes to New automation, as after deleting the last one. The row
   // calls this after the commit that removed it, which may also have folded the section or taken the
   // bot offline: it reads that commit's state, not the render the row last saw.
@@ -146,32 +150,35 @@ export function BotUpcomingSection({
   const focusNewAfterLeave = useCallback((): boolean => {
     const { open, offline, newShown: shown } = leaveState.current
     const button = newButton.current
-    if (!open || offline || !button?.isConnected) {
+    if (!open || offline || !usable(button)) {
       return false
     }
     if (shown) {
-      button.focus()
-      return document.activeElement === button
+      return focusElement(button)
     }
     focusNewWhenShown.current = true
     setNewShown(true)
     return true
   }, [newButton, setNewShown])
+  // The reveal lands only while it is still current: unfolded, online, and focus still on the page. Any
+  // of those changing first hides New again; focus nobody else took goes to the fold header, then the panel.
   useLayoutEffect(() => {
-    if (!newShown || !focusNewWhenShown.current) {
+    if (!focusNewWhenShown.current) {
       return
     }
     focusNewWhenShown.current = false
-    const active = document.activeElement
-    if (active && active !== document.body) {
+    if (!newShown) {
       return
     }
-    newButton.current?.focus()
-    if (document.activeElement !== newButton.current) {
-      setNewShown(false)
-      section.current?.querySelector<HTMLElement>('button[aria-expanded]')?.focus()
+    const atPage = focusAtPage(document)
+    if (atPage && fold.open && !deletion.offline && focusElement(newButton.current)) {
+      return
     }
-  }, [newShown, section, newButton, setNewShown])
+    setNewShown(false)
+    if (atPage) {
+      focusSectionFallback()
+    }
+  })
   const admit = (route: DeleteTarget, dialog?: number): boolean => {
     const current = deletion.currentReadFor(route)
     const card =
@@ -204,6 +211,8 @@ export function BotUpcomingSection({
 
   /** The row whose Delete opened the confirm, for focus when it closes without deleting. */
   const dialogRow = useRef<string | null>(null)
+  /** The section's rows when that Delete asked, for its neighbours if the row is gone when it closes. */
+  const dialogOrder = useRef<string[]>([])
   const request = (row: BotAutomationCardRow): void => {
     if (row.kind !== 'automation' || !deletion.authority) {
       return
@@ -220,6 +229,9 @@ export function BotUpcomingSection({
       admit(intent)
     } else if (deletion.canAdmit(intent)) {
       dialogRow.current = row.key
+      dialogOrder.current = [
+        ...(section.current?.querySelectorAll<HTMLElement>('[data-bot-panel-row]') ?? [])
+      ].flatMap((each) => (each.dataset.botPanelRow ? [each.dataset.botPanelRow] : []))
       setDialogId((id) => id + 1)
       setDontAskAgain(false)
       setTarget(intent)
@@ -230,22 +242,21 @@ export function BotUpcomingSection({
   // (or its name); the menu that opened the dialog is gone, so the dialog has nothing else to return to.
   const closeDialogFocus = (event: Event): void => {
     onCloseAutoFocus(dialogId, event)
+    const order = dialogOrder.current
     const key = dialogRow.current
     dialogRow.current = null
-    const row = key
-      ? section.current?.querySelector<HTMLElement>(`[data-bot-panel-row="${CSS.escape(key)}"]`)
-      : null
-    if (event.defaultPrevented || !row) {
+    if (event.defaultPrevented || !key) {
       return
     }
+    // The menu that opened the dialog is gone, so Radix has nothing usable to return to.
     event.preventDefault()
-    const to =
-      row.querySelector<HTMLElement>('button[data-bot-row-more]:not([disabled])') ??
-      row.querySelector<HTMLElement>('button')
-    const focusOptions: FocusOptions & { focusVisible?: boolean } = { focusVisible: true }
-    to?.focus(focusOptions)
+    if (section.current && focusRowOrNeighbour(section.current, key, order)) {
+      return
+    }
+    if (!focusNewAfterLeave()) {
+      focusSectionFallback()
+    }
   }
-
   const confirm = (): void => {
     if (!target) {
       return

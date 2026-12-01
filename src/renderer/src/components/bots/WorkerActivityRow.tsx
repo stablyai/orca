@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useId, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
@@ -6,9 +6,10 @@ import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusI
 import { Button } from '@/components/ui/button'
 import { ActivityRowButton } from './ActivityRowButton'
 import { useBotRowCardPlacement } from './use-bot-row-card-placement'
+import { useRowFocusKeeper } from './row-focus-keeper'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { useNow } from '@/lib/window-activity/use-now'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { selectOrchestrationWorkerWorkspaceLabel } from '@/lib/orchestration-worker-workspace-label'
 import { stopOrchestrationWorker } from '@/lib/stop-orchestration-worker'
@@ -41,8 +42,11 @@ export type WorkerActivityRowProps = {
   /** Set by a row that draws its own state, time and line 2 rather than reading a host record. */
   icon?: React.ReactNode
   meta?: React.ReactNode
-  /** Short state word for the row's accessible name ("running", "done", "failed"). */
+  /** Short state word for the row's accessible name ("running", "needs you", "failed"), for a row
+   *  without a host record; a recorded worker's comes from its record. */
   stateLabel?: string
+  /** What tells the row apart, for its accessible description, for a row that draws its own line 2. */
+  description?: string
   /** Line 2; null for none. */
   detail?: React.ReactNode
   agent?: string
@@ -121,39 +125,34 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   const progressAge = useProgressNoteAge(worker?.progressUpdatedAt)
   const where = workspace ?? props.origin
   const canShowStop = props.running && props.canStop
-  const mainButtonRef = useRef<HTMLButtonElement | null>(null)
-  const stopButtonRef = useRef<HTMLButtonElement | null>(null)
-  const stopFocusedRef = useRef(false)
-  useLayoutEffect(() => {
-    const stopButton = stopButtonRef.current
-    if (stopping && stopButton && stopButton.ownerDocument.activeElement === stopButton) {
-      mainButtonRef.current?.focus()
-      return
-    }
-    if (!canShowStop && stopFocusedRef.current) {
-      stopFocusedRef.current = false
-      const main = mainButtonRef.current
-      const active = main?.ownerDocument.activeElement
-      if (main && (!active || active === main.ownerDocument.body)) {
-        main.focus()
-      }
-    }
-  }, [canShowStop, stopping])
+  // Its controls keep focus through a reorder, Stop going or turning disabled, and the move to Completed.
+  const focusKeeper = useRowFocusKeeper(props.dispatchId ? `worker:${props.dispatchId}` : undefined)
+  const descriptionId = useId()
   const rowTitle = props.title || t('bots.activity.worker', 'Worker')
-  const rowState =
-    props.stateLabel ??
-    (props.running
-      ? t('bots.activity.stateRunning', 'running')
-      : look?.status === 'failed'
-        ? t('bots.activity.stateFailed', 'failed')
-        : t('bots.activity.stateDone', 'done'))
-  // Keep ticking elapsed time out of the accessible name so it stays stable while running.
-  const rowLabel = `${rowTitle}, ${rowState}`
+  // Ticking elapsed time stays out of the name, so it holds still while the worker runs.
+  const rowLabel = `${rowTitle}, ${props.stateLabel ?? workerStateWord(t, look, props.running)}`
+  const counting = Boolean(
+    worker && look && sessionWorkerIsRunning(worker) && look.group === 'working'
+  )
+  const description =
+    props.description ??
+    [
+      look && worker && sessionWorkerIsRunning(worker) && !counting
+        ? sessionWorkerRestingLabel(look, props.coordinator)
+        : null,
+      progressNote ? `${progressNote} ${progressAge}` : null,
+      where
+    ]
+      .filter(Boolean)
+      .join(' · ')
   // The `workspace-details` card is 360 px wide: it needs that much room beside the panel.
   const placement = useBotRowCardPlacement(360)
   return (
     <HoverCard openDelay={400} closeDelay={100} {...placement.root}>
       <div
+        ref={focusKeeper.ref}
+        onFocus={focusKeeper.onFocus}
+        onBlur={focusKeeper.onBlur}
         className={cn(
           'group/worker flex w-full min-w-0 items-start gap-1 rounded-sm hover:bg-accent has-[[data-state=open]]:bg-accent',
           props.nested && 'relative'
@@ -161,9 +160,11 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
       >
         <HoverCardTrigger asChild {...placement.trigger}>
           <ActivityRowButton
-            ref={mainButtonRef}
             aria-label={rowLabel}
-            disabled={!props.onOpen}
+            aria-describedby={description ? descriptionId : undefined}
+            // Focusable with nothing to open, so focus has a place on the row when Stop goes.
+            aria-disabled={props.onOpen ? undefined : true}
+            className={props.onOpen ? undefined : 'enabled:cursor-default'}
             onClick={props.onOpen}
             nested={props.nested}
             icon={
@@ -208,6 +209,11 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
             }
           />
         </HoverCardTrigger>
+        {description ? (
+          <span id={descriptionId} hidden>
+            {description}
+          </span>
+        ) : null}
         {canShowStop ? (
           // Shown on hover, as the row's other actions are; centered on the title's line box.
           <span
@@ -218,7 +224,6 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
             )}
           >
             <Button
-              ref={stopButtonRef}
               type="button"
               variant="ghost"
               size="xs"
@@ -226,20 +231,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
                 value0: props.title
               })}
               disabled={stopping}
-              onFocus={() => {
-                stopFocusedRef.current = true
-              }}
-              onBlur={() => {
-                stopFocusedRef.current = false
-              }}
-              onClick={(event) => {
-                // Hand focus to the row before Stop disables or unmounts, so keyboard Stop never drops to body.
-                if (event.currentTarget.ownerDocument.activeElement === event.currentTarget) {
-                  stopFocusedRef.current = false
-                  mainButtonRef.current?.focus()
-                }
-                stop()
-              }}
+              onClick={stop}
             >
               {t('bots.activity.stop', 'Stop')}
             </Button>
@@ -263,6 +255,30 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
       </HoverCardContent>
     </HoverCard>
   )
+}
+
+/** The state a recorded worker's row is named with, as its glyph and resting words show it. */
+function workerStateWord(t: Translate, look: SessionWorkerLook | null, running: boolean): string {
+  if (look && running && (look.asksCoordinator || look.waitsOnBackground)) {
+    return t('bots.activity.stateWaiting', 'waiting')
+  }
+  switch (look?.status) {
+    case 'permission':
+      return t('bots.activity.statePermission', 'needs permission')
+    case 'failed':
+      return t('bots.activity.stateFailed', 'failed')
+    case 'interrupted':
+      return t('bots.activity.stateInterrupted', 'interrupted')
+    case 'unconfirmed':
+      return t('bots.activity.stateUnconfirmed', 'unconfirmed')
+    case 'active':
+    case 'inactive':
+    case 'done':
+      if (running) {
+        return t('bots.activity.stateIdle', 'idle')
+      }
+  }
+  return running ? t('bots.activity.stateRunning', 'running') : t('bots.activity.stateDone', 'done')
 }
 
 /** Stops the worker through `target`, the host that owns its Dispatch; `stopping` while the request is out.
