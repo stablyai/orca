@@ -223,17 +223,20 @@ function BotItemCommentField({
   const images = attachments.imageAttachments
   const leads = !reply.quote && images.length + mentions.notices.length === 0
   const layout = useBotItemCommentStacked(draft, field, reply.crowded, leads)
+  const empty = !draft.trim() && images.length === 0
+  const holdEscape = !empty || mentions.autocomplete.mode !== 'none'
   const caretToEnd = useBotItemCommentBoxHandle(ref, {
     scopeKey,
     input: () => input.current,
+    field,
     composer,
     reply,
-    setDraft
+    setDraft,
+    holdEscape
   })
   // The thumbnails' order numbers their pills, as in chat.
   const imageRow = useMemo(() => images.map(({ id }) => id), [images])
   const pending = images.some((image) => image.pending) || attachments.pastedTextSaving
-  const empty = !draft.trim() && images.length === 0
   const send = (): void => {
     if (empty || pending || mentions.sendHeld) {
       return
