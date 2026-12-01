@@ -1,5 +1,4 @@
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
-import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
 import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
 import { reopenKeptCodexState, type KeptCodexHelperLeads } from '../threads/codex-kept-reopen'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
@@ -20,6 +19,8 @@ import {
 } from '../background-work/codex-background-task-tracker'
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
+import { attachCodexSilentTurnWatch } from '../turns/codex-silent-turn-watch'
+import { finishKeptCodexReattach } from '../turns/codex-silent-turn-steer-gate'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
 import { openCodexThread } from '../threads/codex-structured-thread-open'
@@ -269,17 +270,11 @@ export async function openCodexStructuredSession(
   }
   current()
   sessions.set(sessionId, session)
+  attachCodexSilentTurnWatch({ sessionId, session, sessions, deps, keptTurns })
   for (const event of attempt.window.drain()) {
     event()
   }
-  restateKeptCodexBackgroundWork(
-    session.backgroundTasks,
-    keptTurns,
-    connection.relay?.endedWork()?.command,
-    connection.relay?.openWork()?.command ?? kept.open,
-    kept.spawns,
-    start.subagentExecutions
-  )
+  finishKeptCodexReattach(session, kept, start.subagentExecutions)
   kept.settleUnrebuilt?.()
   connection.relay?.releaseOutput()
   current()

@@ -33,7 +33,8 @@ export function handleCodexSessionExit(input: {
     return false
   }
   session.exitObservedAt ??= Date.now()
-  // Release waits even if terminal journal rows are refused.
+  // Release waits and cancel silence timers even if terminal journal rows are refused.
+  session.silentTurnWatch?.dispose()
   session.turnOpenWaits.releaseAll()
   const event: StructuredAgentSessionEndedEvent = {
     type: 'ended',
@@ -122,8 +123,11 @@ export async function closeCodexPublishedSession(
     requested: options?.requestedClose ?? true,
     reason: options?.unexpectedReason ?? new Error('codex session closed')
   }
-  // Keep unproven closes indexed for a safe retry.
-  const exited = await session.connection.close()
+  // Keep unproven closes indexed for a safe retry; unexpected shared-lease closes retry on change.
+  const exited =
+    options?.requestedClose === false && session.connection.failUnexpected
+      ? await session.connection.failUnexpected(session.orcaClose.reason)
+      : await session.connection.close()
   if (exited !== true) {
     return false
   }

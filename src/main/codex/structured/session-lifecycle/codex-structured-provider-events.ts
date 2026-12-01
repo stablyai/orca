@@ -108,6 +108,8 @@ export function deliverCodexServerRequest(
       -32001,
       `Orca could not durably record ${request.method} prompt (${admission.reason})`
     )
+  } else {
+    session.silentTurnWatch?.syncHolds()
   }
   return admission
 }

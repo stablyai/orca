@@ -26,6 +26,7 @@ export type CodexMessageCompilerInputs = {
 export type StructuredMessageSteeringInputs =
   | { kind: 'other' }
   | { kind: 'codex-unavailable' }
+  | { kind: 'codex-no-steer' }
   | { kind: 'codex'; compiler: CodexMessageCompilerInputs }
 
 export function codexServiceTierForFastMode(
@@ -103,6 +104,9 @@ export function structuredMessageSteeringOptionsDiffer(
 ): boolean {
   if (input.kind === 'other') {
     return false
+  }
+  if (input.kind === 'codex-no-steer') {
+    return true
   }
   if (input.kind === 'codex-unavailable') {
     return false

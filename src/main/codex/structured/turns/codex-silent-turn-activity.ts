@@ -1,0 +1,140 @@
+import { readRecord, readString } from '../../app-server/codex-item-field-readers'
+import { isCodexImageGenerationRunningStatus } from '../items/codex-image-item-translation'
+import { readCodexThreadItem, type CodexThreadItem } from '../items/codex-thread-item-identity'
+
+export const CODEX_SILENT_TURN_TOOL_ITEM_TYPES: ReadonlySet<string> = new Set([
+  'commandExecution',
+  'fileChange',
+  'mcpToolCall',
+  'dynamicToolCall',
+  'webSearch',
+  'imageView',
+  'imageGeneration',
+  'collabAgentToolCall',
+  'subAgentActivity',
+  'sleep',
+  'contextCompaction'
+])
+
+const CODEX_GENUINE_TURN_ACTIVITY_METHODS: ReadonlySet<string> = new Set([
+  'item/agentMessage/delta',
+  'item/plan/delta',
+  'item/reasoning/summaryTextDelta',
+  'item/reasoning/summaryPartAdded',
+  'item/reasoning/textDelta',
+  'item/commandExecution/outputDelta',
+  'item/commandExecution/terminalInteraction',
+  'item/fileChange/outputDelta',
+  'item/fileChange/patchUpdated',
+  'item/mcpToolCall/progress',
+  'command/exec/outputDelta',
+  'process/outputDelta',
+  'process/exited',
+  'turn/diff/updated',
+  'turn/plan/updated',
+  'turn/moderationMetadata',
+  'rawResponseItem/completed',
+  'rawResponse/completed',
+  'item/autoApprovalReview/started',
+  'item/autoApprovalReview/completed',
+  'autoApprovalReview/strictReviewRequired',
+  'thread/compacted',
+  'thread/tokenUsage/updated',
+  'thread/realtime/started',
+  'thread/realtime/itemAdded',
+  'thread/realtime/item/started',
+  'thread/realtime/item/transcript/delta',
+  'thread/realtime/item/completed',
+  'thread/realtime/transcript/delta',
+  'thread/realtime/transcript/done',
+  'thread/realtime/outputAudio/delta'
+])
+
+export type CodexSilentTurnNotificationEffect =
+  | { kind: 'tool-started'; key: string }
+  | { kind: 'tool-completed'; key: string; genuine: boolean }
+  | { kind: 'genuine-activity' }
+  | { kind: 'ignore' }
+
+function readHookKey(params: unknown): string {
+  const record = readRecord(params)
+  const id =
+    readString(readRecord(record.run), 'id') ??
+    readString(record, 'hookId') ??
+    readString(record, 'id') ??
+    readString(readRecord(record.hook), 'id') ??
+    'active'
+  return `hook:${id}`
+}
+
+export function classifyCodexSilentTurnNotification(
+  method: string,
+  params: unknown
+): CodexSilentTurnNotificationEffect {
+  if (method === 'item/started' || method === 'item/completed') {
+    const item = readCodexThreadItem(readRecord(params).item)
+    if (!item) {
+      return { kind: 'ignore' }
+    }
+    const key = `item:${item.id}`
+    if (method === 'item/started') {
+      if (CODEX_SILENT_TURN_TOOL_ITEM_TYPES.has(item.type)) {
+        return { kind: 'tool-started', key }
+      }
+      return item.type === 'userMessage' ? { kind: 'ignore' } : { kind: 'genuine-activity' }
+    }
+    return { kind: 'tool-completed', key, genuine: item.type !== 'userMessage' }
+  }
+  if (method === 'hook/started') {
+    return { kind: 'tool-started', key: readHookKey(params) }
+  }
+  if (method === 'hook/completed') {
+    return { kind: 'tool-completed', key: readHookKey(params), genuine: true }
+  }
+  return CODEX_GENUINE_TURN_ACTIVITY_METHODS.has(method)
+    ? { kind: 'genuine-activity' }
+    : { kind: 'ignore' }
+}
+
+export function applyCodexSilentTurnEffect(
+  activeTools: Set<string>,
+  effect: CodexSilentTurnNotificationEffect
+): boolean {
+  if (effect.kind === 'tool-started') {
+    activeTools.add(effect.key)
+    return true
+  }
+  if (effect.kind === 'tool-completed') {
+    return activeTools.delete(effect.key) || effect.genuine
+  }
+  return effect.kind === 'genuine-activity'
+}
+
+/** Whether a tool item in a kept in-progress turn snapshot is still running and holds silence. */
+export function isCodexSilentTurnSnapshotToolRunning(item: CodexThreadItem): boolean {
+  if (!CODEX_SILENT_TURN_TOOL_ITEM_TYPES.has(item.type)) {
+    return false
+  }
+  if (item.type === 'sleep') {
+    if (
+      typeof item.durationMs !== 'number' ||
+      !Number.isFinite(item.durationMs) ||
+      item.durationMs <= 0
+    ) {
+      return false
+    }
+    if (
+      typeof item.completedAtMs === 'number' &&
+      Number.isFinite(item.completedAtMs) &&
+      item.completedAtMs > 0
+    ) {
+      return false
+    }
+    return typeof item.status !== 'string' || item.status === 'inProgress'
+  }
+  if (item.type === 'imageGeneration') {
+    const status = readString(item, 'status')
+    return status === 'inProgress' || isCodexImageGenerationRunningStatus(status)
+  }
+  return item.status === 'inProgress'
+}
