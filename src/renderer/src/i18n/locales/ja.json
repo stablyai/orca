@@ -1527,8 +1527,7 @@
         "add": "このリポジトリにサーバーを追加",
         "files": "このリポジトリのファイルから",
         "open": "{{file}} を開く"
-      },
-      "unreadable": "保存されたサインインまたはキーをこのコンピューターで開けません"
+      }
     }
   },
   "menu": {
@@ -6740,6 +6739,8 @@
           "vmRecipeChangedBody": "<code>orca.yaml</code> は前回の承認後に変更されました。VM のプロビジョニングに先立って実行される前に、再確認してください。",
           "setupRunBody": "このリポジトリの <code>orca.yaml</code> は、このワークスペースの作成時にお使いのマシンで実行されます。<repo/> を信頼できる場合のみ実行してください。",
           "archiveRunBody": "このリポジトリの <code>orca.yaml</code> は、このワークスペースの削除時にお使いのマシンで実行されます。<repo/> を信頼できる場合のみ実行してください。",
+          "archiveSharedFolderRunBody": "このプロジェクトのすべてのワークスペースはフォルダー <folder/> を共有しています。このプロジェクトの <code>orca.yaml</code> のアーカイブスクリプトは、このワークスペースの削除時にそこで実行されます。<repo/> を信頼できる場合のみ実行してください。",
+          "archiveSharedFolderChangedBody": "<code>orca.yaml</code> は前回の承認後に変更されました。このプロジェクトのすべてのワークスペースはフォルダー <folder/> を共有しており、このワークスペースの削除時にアーカイブスクリプトがそこで実行されます。",
           "issueCommandRunBody": "このリポジトリの <code>orca.yaml</code> は、リンクされた Issue があるこのワークスペースの起動時にお使いのマシンで実行されます。<repo/> を信頼できる場合のみ実行してください。",
           "vmRecipeRunBody": "このリポジトリの <code>orca.yaml</code> は、VM のプロビジョニング前にお使いのマシンで実行されます。<repo/> を信頼できる場合のみ実行してください。",
           "newSetupScript": "新しいセットアップスクリプト",
@@ -22155,7 +22156,6 @@
         "close": "閉じる",
         "loading": "読み込み中…",
         "notRunning": "次のメッセージ送信時に接続",
-        "unsupported": "ここで管理するには、このチャットのホストの Orca を更新",
         "readFailed": "読み込みに失敗",
         "retry": "再試行",
         "empty": "このチャットには未設定",
@@ -28052,7 +28052,9 @@
       "updateHost": "アプリにサインインするには {{host}} の Orca を更新してください",
       "updateServer": "アプリにサインインするにはサーバーの Orca を更新してください",
       "updateHostShort": "{{host}} の Orca を更新",
-      "updateServerShort": "サーバーの Orca を更新"
+      "updateServerShort": "サーバーの Orca を更新",
+      "keyMissing": "保存されたキーがありません",
+      "enterKey": "キーを入力"
     },
     "handToBot": {
       "cantMove": "{{name}} はここから {{bot}} の下に移動できません。",
@@ -29068,6 +29070,7 @@
         "rateLimited": "試行回数が多すぎます。1 分ほど待ってから、もう一度お試しください。",
         "slackUnavailable": "Slack から応答がありませんでした。もう一度お試しください。",
         "slackRefused": "Slack がアプリのセットアップを拒否しました。",
+        "slackRefusedReason": "Slack がアプリのセットアップを拒否しました: {{reason}}",
         "unknownBot": "Orca Cloud はまだこのボットを認識していません。1 分ほどしてから、もう一度お試しください。",
         "wrongWorkspace": "このボットの Slack アプリは別のワークスペースにあります。先に Slack から削除してください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",

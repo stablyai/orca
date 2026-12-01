@@ -1536,8 +1536,7 @@
         "add": "이 저장소에 서버 추가",
         "files": "이 저장소 파일에 있는 서버",
         "open": "{{file}} 열기"
-      },
-      "unreadable": "저장된 로그인 또는 키를 이 컴퓨터에서 열 수 없습니다"
+      }
     }
   },
   "menu": {
@@ -6834,6 +6833,8 @@
           "vmRecipeChangedBody": "마지막 승인 이후 <code>orca.yaml</code>이 변경되었습니다. VM 프로비저닝에 앞서 실행되기 전에 다시 검토하세요.",
           "setupRunBody": "이 저장소의 <code>orca.yaml</code>은 이 워크스페이스를 만들 때 사용자의 컴퓨터에서 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 실행하세요.",
           "archiveRunBody": "이 저장소의 <code>orca.yaml</code>은 이 워크스페이스를 제거할 때 사용자의 컴퓨터에서 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 실행하세요.",
+          "archiveSharedFolderRunBody": "이 프로젝트의 모든 워크스페이스는 폴더 <folder/>를 공유합니다. 이 프로젝트의 <code>orca.yaml</code> 아카이브 스크립트는 이 워크스페이스를 제거할 때 그 폴더에서 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 실행하세요.",
+          "archiveSharedFolderChangedBody": "마지막 승인 이후 <code>orca.yaml</code>이 변경되었습니다. 이 프로젝트의 모든 워크스페이스는 폴더 <folder/>를 공유하며, 이 워크스페이스를 제거할 때 아카이브 스크립트가 그 폴더에서 실행됩니다.",
           "issueCommandRunBody": "이 저장소의 <code>orca.yaml</code>은 연결된 이슈가 있는 이 워크스페이스를 시작할 때 사용자의 컴퓨터에서 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 실행하세요.",
           "vmRecipeRunBody": "이 저장소의 <code>orca.yaml</code>은 VM 프로비저닝 전에 사용자의 컴퓨터에서 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 실행하세요.",
           "newSetupScript": "새 설정 스크립트",
@@ -22430,7 +22431,6 @@
         "close": "닫기",
         "loading": "불러오는 중…",
         "notRunning": "다음 메시지를 보내면 연결됩니다",
-        "unsupported": "여기서 관리하려면 이 채팅 호스트의 Orca를 업데이트하세요",
         "readFailed": "불러오지 못함",
         "retry": "다시 시도",
         "empty": "이 채팅에 설정된 서버 없음",
@@ -28349,7 +28349,9 @@
       "updateHost": "앱에 로그인하려면 {{host}}의 Orca를 업데이트하세요",
       "updateServer": "앱에 로그인하려면 서버의 Orca를 업데이트하세요",
       "updateHostShort": "{{host}}의 Orca 업데이트",
-      "updateServerShort": "서버의 Orca 업데이트"
+      "updateServerShort": "서버의 Orca 업데이트",
+      "keyMissing": "저장된 키가 없습니다",
+      "enterKey": "키 입력"
     },
     "handToBot": {
       "cantMove": "여기서는 {{name}}을(를) {{bot}} 아래로 옮길 수 없습니다.",
@@ -29756,6 +29758,7 @@
         "rateLimited": "시도 횟수가 너무 많습니다. 1분 뒤에 다시 시도하세요.",
         "slackUnavailable": "Slack이 응답하지 않았습니다. 다시 시도하세요.",
         "slackRefused": "Slack이 앱 설정을 거부했습니다.",
+        "slackRefusedReason": "Slack이 앱 설정을 거부했습니다: {{reason}}",
         "unknownBot": "Orca Cloud에 아직 이 봇이 등록되지 않았습니다. 1분 뒤에 다시 시도하세요.",
         "wrongWorkspace": "이 봇의 Slack 앱은 다른 워크스페이스에 있습니다. 먼저 Slack에서 제거하세요.",
         "notInstalled": "먼저 이 봇을 Slack에 추가하세요.",
