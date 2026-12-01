@@ -193,13 +193,14 @@ export function botStructuredSessionWiring(deps: {
       }
     },
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
-    resolveSessionToolServers: async (record, launchDirectory, relays) => {
+    resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {
       const { tools, launched } = await sessionMcpLaunchTools(
         botOfRecord(record),
         record,
         launchDirectory,
         {
           relays,
+          ...(spawnToken ? { spawnToken } : {}),
           isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true
         }
       )

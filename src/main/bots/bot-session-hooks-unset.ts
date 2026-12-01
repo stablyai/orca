@@ -11,5 +11,6 @@ export const UNSET_BOT_SESSION_HOOKS: BotSessionHooks = {
   chatsOf: async () => [],
   sendItemMail: async () => false,
   routeItemTurn: async () => null,
-  mayRouteItemTurn: () => false
+  mayRouteItemTurn: () => false,
+  forgetItemTurnSession: () => {}
 }

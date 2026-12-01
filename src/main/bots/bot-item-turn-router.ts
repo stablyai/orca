@@ -1,13 +1,9 @@
 // Routes eligible bot item mail and item-origin worker reports into one fresh background session
-// per item while open, publishes owed owner replies to Home as passive notes, and releases idle
-// item sessions once settled. Any deadline miss, error, or refusal falls back to the original route.
+// per item while open, publishes owed owner replies to Home as passive notes, persists active
+// state across restarts, and releases idle item sessions once settled.
 import type { Bot } from '../../shared/bot-types'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import {
-  makeItemTurnReplyNote,
-  type BotItemTurnReplyNote
-} from '../../shared/bots/bot-item-turn-note'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
@@ -16,56 +12,46 @@ import type {
   StructuredMailTargetRouter
 } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import { botItemMailImageBlocks } from '../runtime/orchestration/mailbox/structured-mail/bot-item-mail-images'
-import {
-  classifyItemTurnMail,
-  mayRouteItemTurnMessage,
-  type ItemTurnMailReason
-} from './bot-item-turn-eligibility'
+import { classifyItemTurnMail, mayRouteItemTurnMessage } from './bot-item-turn-eligibility'
 import type { BotItemTurnRouterDeps } from './bot-item-turn-runtime'
+import { settleItemTurnDeliveries, type ItemTurnSessionState } from './bot-item-turn-settlement'
+import type { StoredItemTurnSession } from './bot-item-turn-store'
 
 const ITEM_READ_DEADLINE_MS = 2_000
 const SESSION_START_DEADLINE_MS = 5_000
-const NOTE_RETRY_DELAYS_MS = [1_500, 5_000, 15_000] as const
-
-type TrackedDelivery = {
-  deliveryKey: string
-  operationId: string
-  messageIds: string[]
-  reason: ItemTurnMailReason
-  itemUid: string
-  itemNumber: number
-  itemTitle: string
-}
-
-type ActiveItemSession = {
-  itemKey: string
-  botId: string
-  itemUid: string
-  itemNumber: number
-  itemTitle: string
-  homeSessionId: string
-  sessionId: string
-  oweOwnerReply: boolean
-  inFlight: Map<string, TrackedDelivery>
-}
 
 export class BotItemTurnRouter<TBot extends Pick<Bot, 'id' | 'paused'> = Bot> {
-  private readonly activeByItem = new Map<string, ActiveItemSession>()
-  private readonly activeBySession = new Map<string, ActiveItemSession>()
+  private readonly activeByItem = new Map<string, ItemTurnSessionState>()
+  private readonly activeBySession = new Map<string, ItemTurnSessionState>()
   private readonly itemLocks = new Map<string, Promise<void>>()
 
   constructor(private readonly deps: BotItemTurnRouterDeps<TBot>) {}
 
-  mayRoute(db: OrchestrationDb, message: MessageRow): boolean {
+  mayRoute(db: OrchestrationDb, message: MessageRow, targetSessionId?: string): boolean {
+    if (
+      targetSessionId &&
+      (this.deps.isGroupMember(targetSessionId) || this.deps.isConnectorBound(targetSessionId))
+    ) {
+      return false
+    }
     return mayRouteItemTurnMessage(db, message)
   }
 
   isItemTurnSession(sessionId: string): boolean {
-    return this.activeBySession.has(sessionId)
+    return this.ensureActiveBySession(sessionId) !== null
+  }
+
+  forgetSession(sessionId: string): void {
+    const active = this.activeBySession.get(sessionId)
+    if (active) {
+      this.forgetActive(active)
+    } else {
+      this.deps.store?.delete(sessionId)
+    }
   }
 
   async turnSnapshot(sessionId: string, botId: string): Promise<string | null> {
-    const active = this.activeBySession.get(sessionId)
+    const active = this.ensureActiveBySession(sessionId)
     if (!active || active.botId !== botId) {
       return null
     }
@@ -85,7 +71,7 @@ export class BotItemTurnRouter<TBot extends Pick<Bot, 'id' | 'paused'> = Bot> {
     ) {
       return null
     }
-    const existingActive = this.activeBySession.get(defaultTarget.sessionId)
+    const existingActive = this.ensureActiveBySession(defaultTarget.sessionId)
     const home = existingActive
       ? this.deps.resolveHomeBot(existingActive.homeSessionId)
       : this.deps.resolveHomeBot(defaultTarget.sessionId)
@@ -106,23 +92,28 @@ export class BotItemTurnRouter<TBot extends Pick<Bot, 'id' | 'paused'> = Bot> {
       if (!item || item.ownerBotId !== home.bot.id) {
         return null
       }
-      let active = this.activeByItem.get(itemKey)
+      let active = this.ensureActiveByItem(home.bot.id, eligible.itemUid)
       let createdFresh = false
       if (active && !this.deps.isSessionAlive(active.sessionId)) {
         this.forgetActive(active)
-        active = undefined
+        active = null
       }
       if (!active) {
         const startDeadline = this.deps.sessionStartDeadlineMs ?? SESSION_START_DEADLINE_MS
-        const sessionId = await withTimeout(
-          this.deps.startItemSession(home.bot, item).catch(() => null),
-          startDeadline,
-          null
-        )
-        if (!sessionId || !this.deps.isSessionAlive(sessionId)) {
-          if (sessionId) {
-            void this.deps.closeUnusedSession(sessionId).catch(() => undefined)
+        let timedOut = false
+        const startPromise = this.deps.startItemSession(home.bot, item).catch(() => null)
+        void startPromise.then((lateId) => {
+          if (timedOut && lateId) {
+            void this.deps.closeUnusedSession(lateId).catch(() => undefined)
           }
+        })
+        const sessionId = await withTimeout(startPromise, startDeadline, null)
+        if (!sessionId) {
+          timedOut = true
+          return null
+        }
+        if (!this.deps.isSessionAlive(sessionId)) {
+          void this.deps.closeUnusedSession(sessionId).catch(() => undefined)
           return null
         }
         createdFresh = true
@@ -135,6 +126,7 @@ export class BotItemTurnRouter<TBot extends Pick<Bot, 'id' | 'paused'> = Bot> {
           homeSessionId: home.homeSessionId,
           sessionId,
           oweOwnerReply: eligible.reason === 'item-comment',
+          pendingAdmissions: 0,
           inFlight: new Map()
         }
         this.activeByItem.set(itemKey, active)
@@ -153,7 +145,7 @@ export class BotItemTurnRouter<TBot extends Pick<Bot, 'id' | 'paused'> = Bot> {
           false
         )
         if (!claimed) {
-          if (createdFresh && active.inFlight.size === 0) {
+          if (createdFresh && active.inFlight.size === 0 && active.pendingAdmissions === 0) {
             this.forgetActive(active)
             void this.deps.closeUnusedSession(active.sessionId).catch(() => undefined)
           }
@@ -161,6 +153,7 @@ export class BotItemTurnRouter<TBot extends Pick<Bot, 'id' | 'paused'> = Bot> {
         }
       }
       const targetSession = active
+      targetSession.pendingAdmissions += 1
       return {
         target: { sessionId: targetSession.sessionId, dispatchId: defaultTarget.dispatchId },
         routed: true,
@@ -173,11 +166,19 @@ export class BotItemTurnRouter<TBot extends Pick<Bot, 'id' | 'paused'> = Bot> {
             reason: eligible.reason,
             itemUid: item.uid,
             itemNumber: item.number,
-            itemTitle: item.title
+            itemTitle: item.title,
+            admittedAt: Date.now()
           })
+          this.persistActive(targetSession)
         },
-        onFailed: () => {
-          if (createdFresh && targetSession.inFlight.size === 0) {
+        onSettled: (admitted) => {
+          targetSession.pendingAdmissions = Math.max(0, targetSession.pendingAdmissions - 1)
+          if (
+            !admitted &&
+            createdFresh &&
+            targetSession.inFlight.size === 0 &&
+            targetSession.pendingAdmissions === 0
+          ) {
             this.forgetActive(targetSession)
             void this.deps.closeUnusedSession(targetSession.sessionId).catch(() => undefined)
           }
@@ -186,104 +187,103 @@ export class BotItemTurnRouter<TBot extends Pick<Bot, 'id' | 'paused'> = Bot> {
     })
   }
 
-  async turnEnded(sessionId: string, turnId: string, ended?: TurnEndedVerdict): Promise<void> {
-    const active = this.activeBySession.get(sessionId)
+  /** Publish owed Home reply as soon as the turn replies (before any child workers hold turnEnded). */
+  async turnReplied(sessionId: string, turnId: string): Promise<void> {
+    const active = this.ensureActiveBySession(sessionId)
     if (!active) {
       return
     }
-    const turn = await this.deps.readTurn(sessionId, turnId).catch(() => null)
-    const outcome: 'finished' | 'failed' = ended?.outcome === 'failure' ? 'failed' : 'finished'
-    const matched = this.takeMatchedDeliveries(active, turn?.messageIds ?? [])
-    active.oweOwnerReply = [...active.inFlight.values()].some(
-      (delivery) => delivery.reason === 'item-comment'
+    await settleItemTurnDeliveries(this.deps, active, turnId, 'finished', (s) =>
+      this.persistActive(s)
     )
-    const replyText =
-      outcome === 'failed'
-        ? turn?.error?.trim() || turn?.reply.trim() || 'Item work turn could not finish.'
-        : (turn?.reply.trim() ?? '')
-    for (const delivery of matched) {
-      const owesNote =
-        (delivery.reason === 'item-comment' && (replyText.length > 0 || outcome === 'failed')) ||
-        outcome === 'failed'
-      if (!owesNote) {
-        continue
-      }
-      const note = makeItemTurnReplyNote({
-        deliveryKey: delivery.deliveryKey,
-        itemUid: delivery.itemUid,
-        itemNumber: delivery.itemNumber,
-        itemTitle: delivery.itemTitle,
-        sessionId,
-        outcome,
-        reply: replyText,
-        at: Date.now()
-      })
-      void this.publishNoteWithRetry(active.botId, active.homeSessionId, note)
+  }
+
+  async turnEnded(sessionId: string, turnId: string, ended?: TurnEndedVerdict): Promise<void> {
+    const active = this.ensureActiveBySession(sessionId)
+    if (!active) {
+      return
     }
-    if (active.inFlight.size === 0) {
+    const outcome: 'finished' | 'failed' = ended?.outcome === 'failure' ? 'failed' : 'finished'
+    await settleItemTurnDeliveries(this.deps, active, turnId, outcome, (s) => this.persistActive(s))
+    await runKeyedSerializedOperation(this.itemLocks, active.itemKey, async () => {
+      if (
+        this.activeBySession.get(sessionId) !== active ||
+        active.inFlight.size > 0 ||
+        active.pendingAdmissions > 0
+      ) {
+        return
+      }
       const pending = await this.deps.hasPendingWork(sessionId).catch(() => false)
       if (
         !pending &&
         this.activeBySession.get(sessionId) === active &&
-        active.inFlight.size === 0
+        active.inFlight.size === 0 &&
+        active.pendingAdmissions === 0
       ) {
         this.forgetActive(active)
         await this.deps.releaseSession(sessionId).catch(() => undefined)
       }
-    }
+    })
   }
 
-  private takeMatchedDeliveries(
-    active: ActiveItemSession,
-    messageIds: readonly string[]
-  ): TrackedDelivery[] {
-    if (messageIds.length > 0) {
-      const idSet = new Set(messageIds)
-      const matched: TrackedDelivery[] = []
-      for (const [key, delivery] of active.inFlight) {
-        if (delivery.messageIds.some((id) => idSet.has(id))) {
-          matched.push(delivery)
-          active.inFlight.delete(key)
-        }
-      }
-      if (matched.length > 0) {
-        return matched
-      }
+  private ensureActiveBySession(sessionId: string): ItemTurnSessionState | null {
+    const existing = this.activeBySession.get(sessionId)
+    if (existing) {
+      return existing
     }
-    const first = active.inFlight.entries().next()
-    if (!first.done) {
-      active.inFlight.delete(first.value[0])
-      return [first.value[1]]
-    }
-    return []
+    const stored = this.deps.store?.getBySession(sessionId)
+    return stored ? this.hydrate(stored) : null
   }
 
-  private async publishNoteWithRetry(
-    botId: string,
-    homeSessionId: string,
-    note: BotItemTurnReplyNote
-  ): Promise<void> {
-    const delays = this.deps.noteRetryDelaysMs ?? NOTE_RETRY_DELAYS_MS
-    for (let attempt = 0; attempt <= delays.length; attempt++) {
-      try {
-        await this.deps.publishHomeNote(botId, homeSessionId, note)
-        return
-      } catch (error) {
-        if (attempt === delays.length) {
-          console.warn('[bots] could not publish item turn reply note to Home', error)
-          return
-        }
-        await new Promise<void>((r) => setTimeout(r, delays[attempt]).unref?.())
-      }
+  private ensureActiveByItem(botId: string, itemUid: string): ItemTurnSessionState | null {
+    const itemKey = `${botId}:${itemUid}`
+    const existing = this.activeByItem.get(itemKey)
+    if (existing) {
+      return existing
     }
+    const stored = this.deps.store?.getByItem(botId, itemUid)
+    return stored ? this.hydrate(stored) : null
   }
 
-  private forgetActive(active: ActiveItemSession): void {
+  private hydrate(stored: StoredItemTurnSession): ItemTurnSessionState {
+    const itemKey = `${stored.botId}:${stored.itemUid}`
+    const active: ItemTurnSessionState = {
+      itemKey,
+      botId: stored.botId,
+      itemUid: stored.itemUid,
+      itemNumber: stored.itemNumber,
+      itemTitle: stored.itemTitle,
+      homeSessionId: stored.homeSessionId,
+      sessionId: stored.sessionId,
+      oweOwnerReply: stored.oweOwnerReply,
+      pendingAdmissions: 0,
+      inFlight: new Map(stored.deliveries.map((d) => [d.deliveryKey, d]))
+    }
+    this.activeByItem.set(itemKey, active)
+    this.activeBySession.set(stored.sessionId, active)
+    return active
+  }
+
+  private persistActive(active: ItemTurnSessionState): void {
+    this.deps.store?.save({
+      sessionId: active.sessionId,
+      botId: active.botId,
+      itemUid: active.itemUid,
+      itemNumber: active.itemNumber,
+      itemTitle: active.itemTitle,
+      homeSessionId: active.homeSessionId,
+      oweOwnerReply: active.oweOwnerReply,
+      deliveries: [...active.inFlight.values()]
+    })
+  }
+
+  private forgetActive(active: ItemTurnSessionState): void {
     if (this.activeByItem.get(active.itemKey) === active) {
       this.activeByItem.delete(active.itemKey)
     }
     if (this.activeBySession.get(active.sessionId) === active) {
       this.activeBySession.delete(active.sessionId)
     }
+    this.deps.store?.delete(active.sessionId)
   }
 }

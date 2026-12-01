@@ -72,7 +72,8 @@ export type BotSessionHooks = {
   sendItemMail: (mail: BotItemMail) => Promise<boolean>
   /** Routes eligible item mail and item-origin worker reports into item-scoped work turns. */
   routeItemTurn: StructuredMailTargetRouter
-  mayRouteItemTurn: (db: OrchestrationDb, message: MessageRow) => boolean
+  mayRouteItemTurn: (db: OrchestrationDb, message: MessageRow, targetSessionId: string) => boolean
+  forgetItemTurnSession: (sessionId: string) => void
 }
 
 /** The turn's live-work slot; a slow or failed read keeps what the chat last got (undefined). */
@@ -124,7 +125,12 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         .turnEnded(sessionId, turnId, ended)
         .catch((error: unknown) => console.warn('[bots] could not settle an item work turn', error))
     },
-    turnReplied: (sessionId, turnId) => botTurnReplied(runtime, sessionId, turnId),
+    turnReplied: (sessionId, turnId) => {
+      botTurnReplied(runtime, sessionId, turnId)
+      void itemTurns
+        .turnReplied(sessionId, turnId)
+        .catch((error: unknown) => console.warn('[bots] could not publish item turn reply', error))
+    },
     requestFailed: (failure) =>
       void import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
         .then(({ settleBotRequestFailure }) => settleBotRequestFailure(runtime, failure))
@@ -223,6 +229,8 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
       return sendBotItemMail(runtime, mail)
     },
     routeItemTurn: itemTurns.routeTarget,
-    mayRouteItemTurn: (db, message) => itemTurns.mayRoute(db, message)
+    mayRouteItemTurn: (db, message, targetSessionId) =>
+      itemTurns.mayRoute(db, message, targetSessionId),
+    forgetItemTurnSession: (sessionId) => itemTurns.forgetSession(sessionId)
   }
 }

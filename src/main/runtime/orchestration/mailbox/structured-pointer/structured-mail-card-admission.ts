@@ -278,7 +278,6 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
         admit
       )
       if (routedStep !== null) {
-        first = false
         at += 1
         if (routedStep === 'park') {
           return routedStep
@@ -292,7 +291,8 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
         // action, and never past one that goes as its own card.
         const solos = batch.findIndex(
           (message, index) =>
-            index > at && (solo(message) || (ctx.deps.mayRouteTarget?.(db, message) ?? false))
+            index > at &&
+            (solo(message) || (ctx.deps.mayRouteTarget?.(db, message, target.sessionId) ?? false))
         )
         const action = batch.findIndex((message, index) => index > at && !isFyi(message))
         const through = Math.min(
@@ -309,7 +309,7 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
         fold &&
         end < batch.length &&
         !solo(batch[end]!) &&
-        !(ctx.deps.mayRouteTarget?.(db, batch[end]!) ?? false) &&
+        !(ctx.deps.mayRouteTarget?.(db, batch[end]!, target.sessionId) ?? false) &&
         offered(batch[end]!) === offered(head) &&
         ready(batch[end]!.id)
       ) {

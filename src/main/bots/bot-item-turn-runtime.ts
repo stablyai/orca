@@ -1,5 +1,5 @@
 // Runtime wiring for item-scoped work turns: resolves Home bots, creates/releases background
-// item sessions, reads settled turns, and publishes passive Home notes.
+// item sessions, reads settled turns, persists active turns, and publishes passive Home notes.
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import type { Bot } from '../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
@@ -17,7 +17,7 @@ import {
   getAgentSessionAttachmentClaimer,
   getAgentSessionAttachmentStore
 } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
-import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
+import { findLinksForSession } from '../external-conversations/external-conversation-links'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import { botItemMailImageBlocks } from '../runtime/orchestration/mailbox/structured-mail/bot-item-mail-images'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -29,6 +29,7 @@ import {
 } from './bot-chat-session'
 import { BotItemTurnRouter } from './bot-item-turn-router'
 import { readBotItemTurnSnapshot } from './bot-item-turn-snapshot'
+import { BotItemTurnStore } from './bot-item-turn-store'
 import type { BotItemRecord } from './bot-items-schema'
 
 export type ItemTurnReadResult = {
@@ -54,12 +55,18 @@ export type BotItemTurnRouterDeps<TBot extends Pick<Bot, 'id' | 'paused'> = Bot>
   closeUnusedSession: (sessionId: string) => Promise<void>
   releaseSession: (sessionId: string) => Promise<void>
   hasPendingWork: (sessionId: string) => Promise<boolean>
-  readTurn: (sessionId: string, turnId: string) => Promise<ItemTurnReadResult | null>
+  readTurn: (
+    sessionId: string,
+    turnId: string,
+    operationIds: readonly string[]
+  ) => Promise<ItemTurnReadResult | null>
+  readBotItemCommentSince?: (itemUid: string, sinceMs: number) => Promise<string | null>
   publishHomeNote: (
     botId: string,
     homeSessionId: string,
     note: BotItemTurnReplyNote
   ) => Promise<void>
+  store?: Pick<BotItemTurnStore, 'save' | 'getBySession' | 'getByItem' | 'delete'>
   itemReadDeadlineMs?: number
   sessionStartDeadlineMs?: number
   noteRetryDelaysMs?: readonly number[]
@@ -67,7 +74,15 @@ export type BotItemTurnRouterDeps<TBot extends Pick<Bot, 'id' | 'paused'> = Bot>
 
 export function runtimeBotItemTurnRouter(runtime: OrcaRuntimeService): BotItemTurnRouter {
   const chats = runtimeBotChats(runtime)
+  const store = new BotItemTurnStore(() => {
+    try {
+      return runtime.getExistingOrchestrationDb?.() ?? runtime.getOrchestrationDb()
+    } catch {
+      return null
+    }
+  })
   return new BotItemTurnRouter({
+    store,
     resolveHomeBot: (sessionId) => {
       const root = runtime.botItems.chatRootOf(sessionId)
       const bot = runtime.bots
@@ -81,7 +96,7 @@ export function runtimeBotItemTurnRouter(runtime: OrcaRuntimeService): BotItemTu
     isGroupMember: (sessionId) => isBotGroupMemberSession(sessionId),
     isConnectorBound: (sessionId) => {
       try {
-        return sessionRepliesInSlack(runtime.requireStore(), sessionId)
+        return findLinksForSession(runtime.requireStore(), sessionId).length > 0
       } catch {
         return false
       }
@@ -135,11 +150,13 @@ export function runtimeBotItemTurnRouter(runtime: OrcaRuntimeService): BotItemTu
         history.ok && history.page.queuedMessages?.some((card) => card.state === 'waiting') === true
       )
     },
-    readTurn: async (sessionId, turnId) => {
+    readTurn: async (sessionId, turnId, operationIds) => {
       const host = await requireStructuredHost(runtime)
-      const { snapshot } = await (
-        await host.journalReads(sessionId)
-      ).operationWindow({ turnIds: [turnId], withoutToolOutput: true })
+      const query =
+        operationIds.length > 0
+          ? { operationIds: [...operationIds], withoutToolOutput: true as const }
+          : { turnIds: [turnId], withoutToolOutput: true as const }
+      const { snapshot } = await (await host.journalReads(sessionId)).operationWindow(query)
       const turnRow = snapshot.items.find(
         (item) => item.body.kind === 'turn' && item.body.turnId === turnId
       )
@@ -162,6 +179,22 @@ export function runtimeBotItemTurnRouter(runtime: OrcaRuntimeService): BotItemTu
         }
       }
       return { reply, ...(error ? { error } : {}), messageIds }
+    },
+    readBotItemCommentSince: async (itemUid, sinceMs) => {
+      const events = await runtime.botItems.eventsBefore(itemUid, 0, 8)
+      for (let i = events.length - 1; i >= 0; i--) {
+        const event = events[i]!
+        if (
+          event.kind === 'commented' &&
+          event.actor.kind === 'bot' &&
+          event.createdAt >= sinceMs &&
+          typeof event.data.text === 'string' &&
+          event.data.text.trim().length > 0
+        ) {
+          return event.data.text.trim()
+        }
+      }
+      return null
     },
     publishHomeNote: async (botId, _homeSessionId, note) => {
       const host = await requireStructuredHost(runtime)

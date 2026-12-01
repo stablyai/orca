@@ -16,7 +16,9 @@ import {
 } from '../../shared/bots/bot-item-turn-note'
 import type { StructuredMailboxPointerHost } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
+import { StructuredMailboxParking } from '../runtime/orchestration/mailbox/structured-mail/structured-mailbox-parking'
 import { BotItemTurnRouter } from './bot-item-turn-router'
+import { BotItemTurnStore } from './bot-item-turn-store'
 
 const HOME_SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000001')
 const HOME_MAILBOX = `orca_session_id:${HOME_SESSION}`
@@ -219,6 +221,7 @@ describe('item-scoped work turns', () => {
       publishHomeNote: async (botId, homeSessionId, note) => {
         publishedNotes.push({ botId, homeSessionId, note })
       },
+      store: new BotItemTurnStore(() => db),
       noteRetryDelaysMs: [10],
       ...overrides
     })
@@ -231,7 +234,7 @@ describe('item-scoped work turns', () => {
           ? { sessionId: HOME_SESSION, dispatchId: null }
           : null,
       routeTarget: router.routeTarget,
-      mayRouteTarget: (d, m) => router.mayRoute(d, m),
+      mayRouteTarget: (d, m, s) => router.mayRoute(d, m, s),
       getCliCommand: () => 'orca',
       senderSnapshot: (party) => ({ party, name: party.address, agent: null }),
       host: chatHost.host()
@@ -422,5 +425,131 @@ describe('item-scoped work turns', () => {
 
     expect(chatHost.sentOrder).toHaveLength(1)
     expect(db.getMessageById('msg_restart_1')?.read).toBe(1)
+
+    // A fresh router after restart hydrates from SQLite, serves the snapshot, and publishes the Home note.
+    const restartedNotes: BotItemTurnReplyNote[] = []
+    const restartedRouter = new BotItemTurnRouter<typeof TEST_BOT>({
+      resolveHomeBot: (sessionId) =>
+        sessionId === HOME_SESSION ? { bot: TEST_BOT, homeSessionId: HOME_SESSION } : null,
+      isGroupMember: () => false,
+      isConnectorBound: () => false,
+      readItem: async () => ({ uid: ITEM_UID, ownerBotId: BOT_ID, number: 42, title: 'Fix query' }),
+      readSnapshot: async (uid, owe) => `SNAPSHOT:${uid}:owe=${owe}`,
+      startItemSession: async () => itemSessionId,
+      isSessionAlive: (sessionId) => chatHost.aliveSessions.has(sessionId),
+      closeUnusedSession: async () => undefined,
+      releaseSession: async (sessionId) => {
+        releasedSessions.push(sessionId)
+      },
+      hasPendingWork: async () => false,
+      readTurn: async () => ({
+        reply: 'Recovered answer after restart.',
+        messageIds: ['msg_restart_1']
+      }),
+      publishHomeNote: async (_botId, _home, note) => {
+        restartedNotes.push(note)
+      },
+      store: new BotItemTurnStore(() => db)
+    })
+
+    expect(restartedRouter.isItemTurnSession(itemSessionId)).toBe(true)
+    expect(await restartedRouter.turnSnapshot(itemSessionId, BOT_ID)).toBe(
+      `SNAPSHOT:${ITEM_UID}:owe=true`
+    )
+    await restartedRouter.turnEnded(itemSessionId, 'turn_after_restart', { outcome: 'success' })
+    await vi.waitFor(() => expect(restartedNotes).toHaveLength(1))
+    expect(restartedNotes[0]!.reply).toBe('Recovered answer after restart.')
+    expect(releasedSessions).toContain(itemSessionId)
+  })
+
+  it('re-selects and delivers a delegated resend to Home in the same pass when the delegated session is gone', async () => {
+    const goneSession = '00000000-0000-4000-8000-000000000088'
+    makeItemCommentMail(db, 'msg_resend_gone', ITEM_UID, 42)
+    db.reserveStructuredMailSend({
+      mailbox_handle: HOME_MAILBOX,
+      message_id: 'msg_resend_gone',
+      session_id: goneSession,
+      operation_id: `${String(Date.now()).padStart(13, '0')}-${'a'.repeat(32)}`,
+      minted_at_ms: Date.now(),
+      delegated_from_session_id: HOME_SESSION
+    })
+
+    const { delivery } = createHarness({
+      startItemSession: async () => {
+        throw new Error('force fallback to Home')
+      }
+    })
+    delivery.deliverForHandle(HOME_MAILBOX)
+    await vi.waitFor(() => expect(chatHost.sentOrder).toHaveLength(1))
+    expect(chatHost.sentOrder[0]!.sessionId).toBe(HOME_SESSION)
+  })
+
+  it('closes late-created sessions after startItemSession timeout and cleans up via forgetSession', async () => {
+    let resolveLate!: (id: string) => void
+    const lateSession = '00000000-0000-4000-8000-000000000066'
+    const { router, delivery } = createHarness({
+      sessionStartDeadlineMs: 10,
+      startItemSession: () =>
+        new Promise<string>((resolve) => {
+          resolveLate = resolve
+        })
+    })
+
+    makeItemCommentMail(db, 'msg_timeout_1', ITEM_UID, 42)
+    delivery.deliverForHandle(HOME_MAILBOX)
+    await vi.waitFor(() => expect(chatHost.sentOrder).toHaveLength(1))
+    expect(chatHost.sentOrder[0]!.sessionId).toBe(HOME_SESSION)
+
+    chatHost.aliveSessions.add(lateSession)
+    resolveLate(lateSession)
+    await vi.waitFor(() => expect(closedSessions).toContain(lateSession))
+
+    // forgetSession removes tracked state so abandoned sessions do not leak.
+    router.forgetSession(lateSession)
+    expect(router.isItemTurnSession(lateSession)).toBe(false)
+  })
+
+  it('never leaks NO_REPLY into Home notes and uses the bot item comment when the bot answered on the item', async () => {
+    const { router, delivery } = createHarness({
+      readTurn: async () => ({ reply: 'NO_REPLY', messageIds: ['msg_quiet_comment'] }),
+      readBotItemCommentSince: async () => 'Answered directly on the item.'
+    })
+
+    makeItemCommentMail(db, 'msg_quiet_comment', ITEM_UID, 42)
+    delivery.deliverForHandle(HOME_MAILBOX)
+    await vi.waitFor(() => expect(chatHost.sentOrder).toHaveLength(1))
+    const session = chatHost.sentOrder[0]!.sessionId
+
+    await router.turnReplied(session, 'turn_quiet')
+    await vi.waitFor(() => expect(publishedNotes).toHaveLength(1))
+    expect(publishedNotes[0]!.note.reply).toBe('Answered directly on the item.')
+    expect(itemTurnHomeNoteBody(publishedNotes[0]!.note).text).not.toContain('NO_REPLY')
+    expect(itemTurnHomeNoteBody(publishedNotes[0]!.note).text).not.toContain('orca://')
+  })
+
+  it('reconciles parked mailbox watches without recreating unchanged subscriptions', () => {
+    let watchCalls = 0
+    let unwatchCalls = 0
+    const parking = new StructuredMailboxParking({
+      watchJournal: () => {
+        watchCalls += 1
+        return () => {
+          unwatchCalls += 1
+        }
+      },
+      onActivity: () => undefined
+    })
+
+    parking.reconcile(HOME_MAILBOX, [HOME_SESSION, 'item-1', 'item-2'])
+    expect(watchCalls).toBe(3)
+    expect(unwatchCalls).toBe(0)
+
+    parking.reconcile(HOME_MAILBOX, [HOME_SESSION, 'item-1', 'item-2'])
+    expect(watchCalls).toBe(3)
+    expect(unwatchCalls).toBe(0)
+
+    parking.reconcile(HOME_MAILBOX, [HOME_SESSION, 'item-2'])
+    expect(watchCalls).toBe(3)
+    expect(unwatchCalls).toBe(1)
   })
 })

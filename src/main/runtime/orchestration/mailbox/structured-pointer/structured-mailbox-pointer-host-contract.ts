@@ -92,7 +92,7 @@ export type StructuredMailRouteDecision = {
   target: StructuredPointerTarget
   routed: boolean
   onAdmitted?: (operationId: string, members: readonly MessageRow[]) => void
-  onFailed?: () => void
+  onSettled?: (admitted: boolean) => void
 }
 
 export type StructuredMailTargetRouter = (input: {
@@ -111,7 +111,9 @@ export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationM
   /** Optional per-message target router at admission (e.g. item-scoped bot work turns). */
   routeTarget?: StructuredMailTargetRouter
   /** Synchronous pre-check so routable messages are never folded into a default-target card. */
-  mayRouteTarget?: (db: OrchestrationDb, message: MessageRow) => boolean
+  mayRouteTarget?: (db: OrchestrationDb, message: MessageRow, targetSessionId: string) => boolean
+  /** Notified when a session is forgotten so routers can release retained per-session state. */
+  onSessionForgotten?: (sessionId: string) => void
   /** Whether nothing can own the mailbox again; read from the database unless a test supplies it. */
   mailboxEnded?: (mailboxHandle: string) => boolean
   /** Why no chat resolves a mailbox; read from the database unless a test supplies it. */

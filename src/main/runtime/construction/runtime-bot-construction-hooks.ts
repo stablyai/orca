@@ -29,7 +29,22 @@ export abstract class RuntimeBotConstructionHooks extends RuntimeConstructionSer
 
   // Routes eligible item mail and item-origin worker reports into item-scoped work sessions.
   protected structuredMailRouteTarget?: StructuredMailTargetRouter
-  protected structuredMailMayRouteTarget?: (db: OrchestrationDb, message: MessageRow) => boolean
+  protected structuredMailMayRouteTarget?: (
+    db: OrchestrationDb,
+    message: MessageRow,
+    targetSessionId: string
+  ) => boolean
+  protected onStructuredSessionForgotten?: (sessionId: string) => void
+
+  protected structuredMailRoutingDeps() {
+    return {
+      routeTarget: (i: Parameters<StructuredMailTargetRouter>[0]) =>
+        this.structuredMailRouteTarget?.(i) ?? Promise.resolve(null),
+      mayRouteTarget: (db: OrchestrationDb, m: MessageRow, s: string) =>
+        this.structuredMailMayRouteTarget?.(db, m, s) ?? false,
+      onSessionForgotten: (s: string) => this.onStructuredSessionForgotten?.(s)
+    }
+  }
 
   // The chat's bound conversation and whether its answer to this mail lands there; null if unbound.
   protected chatConversationPlace?(

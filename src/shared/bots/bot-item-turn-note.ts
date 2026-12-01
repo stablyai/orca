@@ -38,10 +38,10 @@ export function makeItemTurnReplyNote(
   return { ...input, reply: clip(input.reply.trim(), ITEM_TURN_REPLY_NOTE_MAX_CHARS) }
 }
 
+/** Plain text fallback for older clients that do not render `itemTurnReply` directly. */
 export function itemTurnHomeNoteText(note: BotItemTurnReplyNote): string {
   const header = `Item #${note.itemNumber} · ${note.itemTitle}`
-  const link = `[${header}](orca://bot-item/${encodeURIComponent(note.itemUid)})`
-  return note.reply ? `${link}\n\n${note.reply}` : link
+  return note.reply ? `${header}\n\n${note.reply}` : header
 }
 
 export function itemTurnHomeNoteBody(note: BotItemTurnReplyNote): BotItemTurnReplyNoteItem {

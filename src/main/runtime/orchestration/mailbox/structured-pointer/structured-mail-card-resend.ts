@@ -33,18 +33,26 @@ export async function tryAdmitRoutedMailCard<TWaiter extends OrchestrationMessag
     return null
   }
   ctx.parkAdditional?.(mailboxHandle, routed.target.sessionId)
-  const step = await admitStructuredMailCard(
-    ctx,
-    db,
-    mailboxHandle,
-    routed.target,
-    [head],
-    senderSnapshot,
-    target.sessionId,
-    routed.onAdmitted
-  )
+  let admitted = false
+  let step: StructuredMailAdmitStep
+  try {
+    step = await admitStructuredMailCard(
+      ctx,
+      db,
+      mailboxHandle,
+      routed.target,
+      [head],
+      senderSnapshot,
+      target.sessionId,
+      (operationId, members) => {
+        admitted = true
+        routed.onAdmitted?.(operationId, members)
+      }
+    )
+  } finally {
+    routed.onSettled?.(admitted)
+  }
   if (step === 'park') {
-    routed.onFailed?.()
     return fallback([head])
   }
   return step
@@ -57,7 +65,8 @@ export async function resendStructuredMailCards<TWaiter extends OrchestrationMes
   mailboxHandle: string,
   target: StructuredPointerTarget,
   resend: readonly mailCustody.StructuredMailResend[],
-  senderSnapshot: SenderSnapshotResolver
+  senderSnapshot: SenderSnapshotResolver,
+  outstanding?: Set<string>
 ): Promise<StructuredMailAdmitStep> {
   const ctx = withItemReads(base)
   const mine = resend.filter(
@@ -112,9 +121,11 @@ export async function resendStructuredMailCards<TWaiter extends OrchestrationMes
     )
     if (step === 'park') {
       if (delegated) {
-        // Delegated session is gone or refused: release its rows so the pass routes them fresh or falls back.
+        // Delegated session is gone or refused: release its rows and let this pass re-select them.
         for (const again of card.rows) {
-          db.releaseStructuredMailSend(again.row)
+          if (db.releaseStructuredMailSend(again.row)) {
+            outstanding?.delete(again.row.message_id)
+          }
         }
         continue
       }

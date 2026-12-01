@@ -12,6 +12,8 @@ export class StructuredMailboxParking {
   private readonly sessionsOf = new Map<string, Set<string>>()
   /** Sessions with parked mail hear their own journal, coordinators included, not only status edges. */
   private readonly watches = new Map<string, () => void>()
+  /** Delegated session that triggered a localized journal edge; null forces a full settle. */
+  private readonly changedSession = new Map<string, string | null>()
 
   constructor(
     private readonly deps: {
@@ -22,11 +24,49 @@ export class StructuredMailboxParking {
   ) {}
 
   park(mailboxHandle: string, sessionId: string, reservedTypes?: ReadonlySet<string>): void {
-    const existing = this.sessionsOf.get(mailboxHandle)
-    if (existing && (existing.size !== 1 || !existing.has(sessionId))) {
-      this.unpark(mailboxHandle)
+    this.reconcile(mailboxHandle, [sessionId], reservedTypes)
+  }
+
+  /** Reconcile watches for `targetSessionId` plus any delegated sessions holding cards from this mailbox. */
+  parkMailbox(
+    db: { getStructuredMailSends: (handle: string) => readonly { session_id: string }[] },
+    mailboxHandle: string,
+    targetSessionId: string,
+    reservedTypes?: ReadonlySet<string>
+  ): void {
+    const sessions = new Set<string>([targetSessionId])
+    for (const row of db.getStructuredMailSends(mailboxHandle)) {
+      sessions.add(row.session_id)
     }
-    this.parkAdditional(mailboxHandle, sessionId, reservedTypes)
+    this.reconcile(mailboxHandle, sessions, reservedTypes)
+  }
+
+  /** Reconcile the exact set of sessions watched for `mailboxHandle` without recreating unchanged watches. */
+  reconcile(
+    mailboxHandle: string,
+    sessionIds: Iterable<string>,
+    reservedTypes?: ReadonlySet<string>
+  ): void {
+    const desired = new Set(sessionIds)
+    const existing = this.sessionsOf.get(mailboxHandle)
+    if (existing) {
+      for (const prev of existing) {
+        if (!desired.has(prev)) {
+          existing.delete(prev)
+          const own = this.parked.get(prev)
+          own?.delete(mailboxHandle)
+          if (!own?.size) {
+            this.forget(prev)
+          }
+        }
+      }
+      if (existing.size === 0) {
+        this.sessionsOf.delete(mailboxHandle)
+      }
+    }
+    for (const sessionId of desired) {
+      this.parkAdditional(mailboxHandle, sessionId, reservedTypes)
+    }
   }
 
   /** Watch an additional session (such as a routed item-turn session) for this mailbox without
@@ -71,6 +111,24 @@ export class StructuredMailboxParking {
 
   parkedFor(sessionId: string): [string, ParkedMailbox][] {
     return Array.from(this.parked.get(sessionId) ?? [])
+  }
+
+  noteActivity(mailboxHandle: string, sessionId: string, owner: string | undefined): void {
+    const prev = this.changedSession.get(mailboxHandle)
+    this.changedSession.set(
+      mailboxHandle,
+      owner && sessionId !== owner && (prev === undefined || prev === sessionId) ? sessionId : null
+    )
+  }
+
+  clearNarrowed(mailboxHandle: string): void {
+    this.changedSession.set(mailboxHandle, null)
+  }
+
+  takeNarrowed(mailboxHandle: string, owner: string | null): string | undefined {
+    const narrowed = this.changedSession.get(mailboxHandle) ?? undefined
+    this.changedSession.delete(mailboxHandle)
+    return narrowed && narrowed !== owner ? narrowed : undefined
   }
 
   forget(sessionId: string): void {

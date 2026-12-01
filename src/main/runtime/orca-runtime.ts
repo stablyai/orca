@@ -208,6 +208,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
     this.botSessions = botSessionHooks(this)
     this.structuredMailRouteTarget = this.botSessions.routeItemTurn
     this.structuredMailMayRouteTarget = this.botSessions.mayRouteItemTurn
+    this.onStructuredSessionForgotten = this.botSessions.forgetItemTurnSession
     this.botChatTreeIndex = runtimeBotChatTreeIndex(this)
     this.automation.botChat = botGroups.withGroupRoomChats(this, this.automation.botChat)
     syncPRAutoRefreshCadence(this.store)
