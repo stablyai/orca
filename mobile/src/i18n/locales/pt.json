@@ -2575,17 +2575,17 @@
       "offManyTitle": "Os bots estão desativados nos seus computadores",
       "offManyBody": "Para ativá-los, abra o Orca em cada computador e vá em Configurações › Bots › Ativar bots.",
       "waits": {
+        "questions_one": "{{count}} pergunta",
         "questions_many": "{{count}} perguntas",
-        "questions_one": "pergunta",
         "questions_other": "{{count}} perguntas",
+        "access_one": "{{count}} pedido de acesso",
         "access_many": "{{count}} pedidos de acesso",
-        "access_one": "pedido de acesso",
         "access_other": "{{count}} pedidos de acesso",
+        "workers_one": "{{count}} worker",
         "workers_many": "{{count}} workers",
-        "workers_one": "worker",
         "workers_other": "{{count}} workers",
+        "items_one": "{{count}} item",
         "items_many": "{{count}} itens",
-        "items_one": "item",
         "items_other": "{{count}} itens"
       },
       "pairComputer": "Pareie um computador para ver os bots dele aqui.",
@@ -3123,7 +3123,6 @@
       "cantMergeYet": "Ainda não é possível mesclar:",
       "willMergeWhenReady": "Irá mesclar quando estiver pronto",
       "mergeWhenReady": "Mesclar quando estiver pronto",
-      "commentsOnFiles": "{{comments}} comentários em {{files}} arquivos",
       "filesChanged_one": "{{count}} arquivo alterado",
       "filesChanged_other": "{{count}} arquivos alterados",
       "editDescription": "Editar descrição",
@@ -3131,6 +3130,9 @@
       "showLess": "Mostrar menos",
       "showMore": "Mostrar mais",
       "viewedOf": "{{viewed}} de {{total}} visualizados",
+      "fileComments_one": "{{count}} comentário",
+      "fileComments_many": "{{count}} comentários",
+      "fileComments_other": "{{count}} comentários",
       "filesChanged_many": "{{count}} arquivos alterados"
     },
     "menu": {
@@ -3184,10 +3186,17 @@
       "passedSection": "Aprovado",
       "neutralSection": "Neutro",
       "filterComments": "Filtrar comentários",
-      "unresolvedCount": "Não resolvido {{count}}",
+      "unresolved": "Não resolvidos",
+      "all": "Todos",
+      "resolved": "Resolvidos",
+      "commentsSubtitleUnresolved": "#{{number}} · {{count}} não resolvidos",
+      "commentsSubtitleAll": "#{{number}} · {{count}} no total",
+      "comment": "Comentário",
+      "previewSuggestion": "Alteração sugerida",
+      "previewNoText": "Apenas código ou imagens",
+      "showAll": "Mostrar todos",
       "noUnresolved": "Não há tópicos não resolvidos.",
       "hideBots": "Ocultar bots",
-      "bot": "robô",
       "commentActions": "Mais para este comentário",
       "replyAndMore": "{{body}} (+{{count}} mais)",
       "severityCritical": "Crítico",
@@ -3211,7 +3220,6 @@
       "running": "{{count}} em execução",
       "commentOnPr": "Comente em #{{number}}…",
       "allCount": "Todos {{count}}",
-      "resolvedCount": "Resolvido {{count}}",
       "threadSubtitle_one": "{{author}} · {{count}} mensagem",
       "threadSubtitle_other": "{{author}} · {{count}} mensagens",
       "fixWith": "Corrigir com {{agent}}",
@@ -3659,9 +3667,6 @@
       "photos": "Fotos",
       "skills": "Skills",
       "workspaceFile": "Arquivo do espaço de trabalho"
-    },
-    "nativeChatCardHeaderAction": {
-      "collapse": "Recolher"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "Continuar no terminal"
@@ -6894,7 +6899,6 @@
         "replaced": "O agente fez uma nova pergunta. Leia e responda.",
         "replacedByNewer": "Substituída por uma pergunta mais recente",
         "skipped": "Ignoradas",
-        "notNow": "Agora não",
         "heldImagesLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} fotos. Remova algumas e tente novamente.",
         "heldSkillsLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} habilidades. Remova algumas e tente novamente.",
         "heldTextLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} caracteres. Encurte uma resposta e tente novamente."
@@ -6940,7 +6944,6 @@
       "whereItRuns": "{{need}} · abra onde ele é executado",
       "actionFor": "{{action}}: {{title}}",
       "open": "Abrir",
-      "chat": "Seu chat com {{name}}",
       "access": "{{person}} pediu acesso",
       "fixConnector": "Abrir {{name}}",
       "pairedAsk": "{{from}} quer enviar mensagens para {{name}}",

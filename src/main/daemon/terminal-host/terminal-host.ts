@@ -318,7 +318,7 @@ export class TerminalHost {
   hasLiveSessions = (): boolean => hasLiveTerminalHostSessions(this.sessions)
 
   exportSessions = (target: string, token: string, bin?: string) =>
-    exportTerminalHostSessions(this.sessions, target, token, bin)
+    exportTerminalHostSessions(this.sessions, target, token, bin, this.agentSessionOwners)
 
   /** Last resort when shutdown overruns its deadline: an async group sweep may not have signalled yet. */
   killLiveSessionGroupsSync(): void {
