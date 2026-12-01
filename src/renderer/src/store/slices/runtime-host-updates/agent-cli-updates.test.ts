@@ -4,10 +4,7 @@ import {
   type AgentCliUpdate
 } from '../../../../../shared/agent-launch/installation/agent-cli-update'
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import {
-  RUNTIME_CAPABILITIES,
-  type RuntimeCapability
-} from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import { RUNTIME_CAPABILITIES } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { createTestStore } from '../../testing/app-store-test-fixture'
@@ -28,10 +25,11 @@ const stale: AgentCliUpdate = {
   runnable: true
 }
 
-const hostStatus = (
-  capabilities: RuntimeCapability[] = [...RUNTIME_CAPABILITIES]
-): RuntimeEnvironmentStatus => ({
-  status: { ...createCompatibleRuntimeStatusResponse().result, capabilities },
+const hostStatus = (): RuntimeEnvironmentStatus => ({
+  status: {
+    ...createCompatibleRuntimeStatusResponse().result,
+    capabilities: [...RUNTIME_CAPABILITIES]
+  },
   checkedAt: 1
 })
 
