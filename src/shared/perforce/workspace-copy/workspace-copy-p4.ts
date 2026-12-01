@@ -145,16 +145,16 @@ export async function streamIntegrationState(
     : null
 }
 
-/** Reads `field` for every have-revision of `client` as one `-F` line per file. */
+/** Reads `value` (a `-F` format) for every have-revision of `client` as one line per file. */
 async function readClientPathMap(
   host: WorkspaceCopyHost,
   client: string,
   cwd: string,
   args: readonly string[],
-  field: string
+  value: string
 ): Promise<ClientPathMap> {
   const prefix = `//${client}/`.toLowerCase()
-  const result = await host.p4(['-ztag', '-F', `%clientFile%|%${field}%`, '-c', client, ...args], {
+  const result = await host.p4(['-ztag', '-F', `%clientFile%|${value}`, '-c', client, ...args], {
     cwd
   })
   const tolerated = /file\(s\) not on client|no such file|not in client view/i
@@ -178,18 +178,26 @@ export function haveRevisions(
   client: string,
   cwd: string
 ): Promise<ClientPathMap> {
-  return readClientPathMap(host, client, cwd, ['have', `//${client}/...`], 'haveRev')
+  return readClientPathMap(host, client, cwd, ['have', `//${client}/...`], '%haveRev%')
 }
 
-/** The server's digest of each have revision; compares two workspaces without reading their files. */
+/**
+ * The server's digest and file type of each have revision, or '' without a digest; compares two
+ * workspaces without reading their files. The type matters too: +x, +w or text vs binary change
+ * the synced file even when the depot content is the same.
+ */
 export async function haveDigests(
   host: WorkspaceCopyHost,
   client: string,
   cwd: string
 ): Promise<ClientPathMap> {
   // -Op prints clientFile in //client/ syntax; without it the paths are host paths and nothing matches.
-  const args = ['fstat', '-Olp', '-T', 'clientFile,digest', `//${client}/...#have`]
-  const map = await readClientPathMap(host, client, cwd, args, 'digest')
+  const args = ['fstat', '-Olp', '-T', 'clientFile,digest,headType', `//${client}/...#have`]
+  const map = await readClientPathMap(host, client, cwd, args, '%digest% %headType%')
+  for (const entry of map.values()) {
+    // Why: a missing digest leaves only the type, which must not compare equal to another's.
+    entry.value = entry.value.includes(' ') ? entry.value : ''
+  }
   if (map.size === 0) {
     // Why: an empty map would read as "nothing differs" and leave the copy silently wrong.
     throw new WorkspaceCopyError(

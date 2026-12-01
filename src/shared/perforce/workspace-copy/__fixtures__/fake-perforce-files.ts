@@ -43,6 +43,7 @@ export function haveCommand(client: FakeClient, format: string, digests: boolean
     return format
       .replace('%clientFile%', `//${client.name}/${file.rel}`)
       .replace(/%(haveRev|digest)%/, value)
+      .replace('%headType%', 'text')
   })
   return ok(lines.map((line) => `${line}\n`).join(''))
 }
