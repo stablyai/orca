@@ -49,8 +49,6 @@ export type WorktreeCardProps = {
   lineageDescendantIdentities?: WorktreeLineageSource
   lineageChildren?: React.ReactNode
   lineageChildrenStyle?: React.CSSProperties
-  /** Connectors for a compact workspace row and its inline children. */
-  lineageGuide?: React.ReactNode
   onLineageToggle?: (event: React.MouseEvent<HTMLElement>) => void
   isLineageDropTarget?: boolean
   onActivate?: () => void

@@ -31,7 +31,6 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     nativeDragEnabled,
     lineageChildren,
     lineageChildrenStyle,
-    lineageGuide,
     newCardStyle,
     titleRenaming,
     isDeleting,
@@ -149,19 +148,6 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     </WorktreeContextMenu>
   )
 
-  const surface = card.compactLine ? (
-    <div
-      className="relative"
-      data-worktree-card-lineage={lineageGuide ? (affiliateListMode ? 'affiliate' : '') : undefined}
-      data-worktree-lineage-single-line={titleOnlyCard || undefined}
-    >
-      {cardTrigger}
-      {lineageGuide}
-    </div>
-  ) : (
-    cardTrigger
-  )
-
   const parentPaddingLeft = cardStyle?.paddingLeft ?? 0
   const childMarginLeft = lineageChildrenStyle?.marginLeft ?? 0
   // A descendant starts where it did inside the parent surface, but its box now spans the row.
@@ -169,14 +155,10 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
 
   return (
     <>
-      {surface}
+      {cardTrigger}
       {lineageChildren ? (
         <div
-          className={cn(
-            'relative',
-            !card.compactLine && 'space-y-1',
-            !card.compactLine && (newCardStyle ? 'mt-1.5' : 'mt-3')
-          )}
+          className={cn('relative space-y-1', newCardStyle ? 'mt-1.5' : 'mt-3')}
           data-worktree-lineage-children=""
           style={{
             marginLeft: fullWidthChildMarginLeft,
