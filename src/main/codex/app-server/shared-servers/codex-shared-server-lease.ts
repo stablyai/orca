@@ -165,7 +165,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
 
   respond(id: number | string, result: unknown): void {
     if (this.state === 'open' && this.host.answer(id)) {
-      this.recovery.resolveServerRequest(id)
+      this.host.retirement.resolveServerRequest(id)
       this.host.connection.respond(id, result)
       this.host.turnsChanged()
     }
@@ -173,7 +173,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
 
   respondWithError(id: number | string, code: number, message: string): void {
     if (this.state === 'open' && this.host.answer(id)) {
-      this.recovery.resolveServerRequest(id)
+      this.host.retirement.resolveServerRequest(id)
       this.host.connection.respondWithError(id, code, message)
       this.host.turnsChanged()
     }
@@ -185,30 +185,27 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   }
 
   resumeReading = (): void => {
+    const hadQueued = this.queue.pending > 0
     this.paused = false
     this.queue.drain()
     this.noteWaiting()
+    if (hadQueued && this.queue.pending === 0) {
+      this.host.turnsChanged()
+    }
   }
-
   get reading(): boolean {
     return !this.paused && !this.shedding && this.state !== 'ended'
   }
-
-  /** Reading and owed frames: a paused shared reader would stall this chat. */
   get waiting(): boolean {
     return (
       this.releasing ||
       (this.state === 'open' &&
         !this.paused &&
-        // One still catching up on its own queue waits on itself, not on the others.
         this.queue.bytes === 0 &&
         (this.outstanding.size > 0 || this.host.hasRunningTurn(this.threads)))
     )
   }
-
-  noteWaiting(): void {
-    this.host.backlog(this, 0)
-  }
+  noteWaiting = (): void => this.host.backlog(this, 0)
 
   deliver(frame: CodexSharedServerFrame): void {
     // A chat that is leaving can't answer; Codex gets a refusal instead of waiting forever.
@@ -244,7 +241,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
       return
     }
     if (frame.kind === 'request') {
-      this.recovery.addServerRequest(frame.request.id)
+      this.host.retirement.trackServerRequest(this, frame.request.id)
     }
     dispatchCodexLeaseFrame(this.handlers, frame, (error) => this.fail(error, true))
   }
@@ -298,17 +295,13 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
       })
   }
 
-  /** The server can take no more requests; its exit, reported to every chat, follows. */
-  serverClosing(error: Error): void {
-    this.announceClose(error)
-  }
-
   private announceClose(error: Error): void {
     if (!this.closeAnnounced) {
       this.closeAnnounced = true
       this.handlers.onClose?.(error)
     }
   }
+  serverClosing = (error: Error): void => this.announceClose(error)
 
   /** Ends this chat's lease alone: the server died, or this chat can no longer keep up. */
   fail(error: Error, releaseOnServer: boolean): void {

@@ -107,11 +107,16 @@ export class CodexSubagentExecutions {
     return { child, execution }
   }
 
-  /** Closing a working child without turn/completed leaves its outcome unknown. */
+  /** Closing a working or unstarted child settles its protection so silence watches can re-arm. */
   closeThread(agentThreadId: string): void {
-    const current = this.children.get(agentThreadId)?.execution
-    if (current?.state === 'working') {
-      this.observeTurn(agentThreadId, current.turnId, 'unverifiable')
+    const child = this.children.get(agentThreadId)
+    if (!child) {
+      return
+    }
+    if (child.execution?.state === 'working') {
+      this.observeTurn(agentThreadId, child.execution.turnId, 'unverifiable')
+    } else if (this.unknownExecution.delete(agentThreadId)) {
+      child.registered = false
     }
   }
 

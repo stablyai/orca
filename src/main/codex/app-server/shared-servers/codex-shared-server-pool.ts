@@ -111,7 +111,13 @@ export class CodexSharedServerPool {
     // end with the app (its thread is open there); only a new server is chosen by keepability.
     const run = this.relaying ? codexPooledRunOf(options.sessionId) : null
     const kept = run ? await this.kept.serverFor(options.sessionId, run, launchSpec) : null
-    const server = kept ?? (await this.selectOrStartServer(spec, options.signal))
+    let server: CodexSharedServer
+    for (;;) {
+      server = kept ?? (await this.selectOrStartServer(spec, options.signal))
+      if (kept || (!server.draining && !server.exited && !server.retirement.isRetiring)) {
+        break
+      }
+    }
     this.cancelIdleStop(server)
     if (kept) {
       // Its own commands keep their tag, and its threads come back with what they held.
@@ -131,7 +137,7 @@ export class CodexSharedServerPool {
     server.keep.endedChats.delete(options.sessionId)
     try {
       await (this.contained.get(server) ?? server.ready)
-      if (server.closed) {
+      if (server.closed || (!kept && server.draining)) {
         throw new Error('codex shared app-server exited before the chat joined it')
       }
       this.kept.placeRun(options.sessionId, server, lease)
@@ -217,7 +223,13 @@ export class CodexSharedServerPool {
   }
 
   private track(server: CodexSharedServer): CodexSharedServer {
-    server.ready.catch(() => this.remove(server))
+    server.ready.catch(() => {
+      if (server.physicalConnection && !server.treeSettled) {
+        void this.stop(server)
+      } else {
+        this.remove(server)
+      }
+    })
     const group = this.servers.get(server.spec.key) ?? []
     group.push(server)
     this.servers.set(server.spec.key, group)
@@ -233,6 +245,9 @@ export class CodexSharedServerPool {
         this.stopping.delete(server)
         this.unproven.delete(server)
         this.credits.notify(server.spec.key)
+      } else if (server.reapDone) {
+        this.stopping.delete(server)
+        this.unproven.add(server)
       } else {
         this.stopping.add(server)
       }
@@ -253,11 +268,7 @@ export class CodexSharedServerPool {
         if (server.leases.size > 0 || providerRelayQuitting()) {
           return
         }
-        if (server.relay) {
-          void this.retireRelayed(server)
-        } else {
-          this.stop(server)
-        }
+        void (server.relay ? this.retireRelayed(server) : this.stop(server))
       }, IDLE_SERVER_STOP_MS)
       timer.unref?.()
       this.idleTimers.set(server, timer)
@@ -272,26 +283,18 @@ export class CodexSharedServerPool {
     }
   }
 
-  /** Goes back to its daemon with the work Codex reports, which stops it a minute after nothing
-   *  runs. Never stopped here: the read is a snapshot (a helper's start can reach Orca after its
-   *  parent's idle reply), and only the daemon counts every line after it (acks are held). */
   private async retireRelayed(server: CodexSharedServer): Promise<void> {
     const open = await server.keep.fencedOpenWork()
     if (server.leases.size > 0 || providerRelayQuitting() || server.exited) {
       server.keep.unfence()
       return
     }
-    this.handBack(server, open)
-  }
-
-  /** Its daemon idle-stops it once nothing runs; a later open of one of its chats reattaches it. */
-  private handBack(server: CodexSharedServer, open: Record<string, string[][]> | null): void {
     this.remove(server)
     void this.kept.handBack(server, open).then((handed) => {
       if (handed) {
         server.exitedWith(new Error('codex app-server handed back to its daemon'))
       } else if (!server.exited) {
-        this.stop(server)
+        void this.stop(server)
       }
     })
   }
@@ -307,7 +310,7 @@ export class CodexSharedServerPool {
         this.credits.notify(server.spec.key)
         return true
       }
-      if (proven && server.exited) {
+      if (proven && server.exited && !server.reapDone) {
         return false
       }
       this.stopping.delete(server)
@@ -321,15 +324,11 @@ export class CodexSharedServerPool {
   private remove(server: CodexSharedServer): void {
     this.cancelIdleStop(server)
     this.kept.forget(server)
-    const group = this.servers.get(server.spec.key)
-    if (!group) {
-      return
-    }
-    const remaining = group.filter((candidate) => candidate !== server)
-    if (remaining.length > 0) {
-      this.servers.set(server.spec.key, remaining)
-    } else {
+    const remaining = this.servers.get(server.spec.key)?.filter((c) => c !== server)
+    if (!remaining?.length) {
       this.servers.delete(server.spec.key)
+    } else {
+      this.servers.set(server.spec.key, remaining)
     }
   }
 }

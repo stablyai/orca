@@ -56,10 +56,10 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
   const holdsSteers = (): boolean =>
     [...turns.values()].some((w) => w.recovering || w.unconfirmed || w.expired)
   const steerGate = createCodexSteerGateWaiters(holdsSteers)
-  const targetTurn = (params: unknown): WatchedTurnState | undefined =>
-    readCodexTurnId(params) !== null
-      ? turns.get(readCodexTurnId(params)!)
-      : [...turns.values()].at(-1)
+  const targetTurn = (params: unknown): WatchedTurnState | undefined => {
+    const turnId = readCodexTurnId(params)
+    return turnId !== null ? turns.get(turnId) : [...turns.values()].at(-1)
+  }
 
   const schedule = (state: WatchedTurnState, session: CodexSilentTurnSession): void => {
     if (

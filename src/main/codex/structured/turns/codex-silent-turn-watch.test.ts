@@ -827,5 +827,30 @@ describe('CodexSilentTurnWatch', () => {
     }
     await vi.advanceTimersByTimeAsync(CODEX_SILENT_TURN_BUDGET_MS)
     expect(child.interrupts()).toHaveLength(1)
+
+    // 3) Announced child closed before starting any turn clears protection and rearms the watch.
+    const neverStarted = createHarness()
+    neverStarted.subagents.register('child-closed-unstarted', 'helper', THREAD_ID)
+    neverStarted.start()
+    expect(neverStarted.backgroundTasks.hasProtectedWork()).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+    const hadBeforeClose = neverStarted.backgroundTasks.hasProtectedWork()
+    const closedEvent = {
+      sessionId: SESSION_ID,
+      threadId: 'child-closed-unstarted',
+      method: 'thread/closed',
+      params: { threadId: 'child-closed-unstarted' }
+    }
+    const projClosed = neverStarted.backgroundTasks.observe(closedEvent)
+    expect(projClosed).toBe(false)
+    expect(neverStarted.backgroundTasks.hasProtectedWork()).toBe(false)
+    if (projClosed || neverStarted.backgroundTasks.hasProtectedWork() !== hadBeforeClose) {
+      syncCodexSilentTurnRecoveryState(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test session provides watch and connection.
+        { ...neverStarted.session, silentTurnWatch: neverStarted.watch } as never
+      )
+    }
+    await vi.advanceTimersByTimeAsync(CODEX_SILENT_TURN_BUDGET_MS)
+    expect(neverStarted.interrupts()).toHaveLength(1)
   })
 })

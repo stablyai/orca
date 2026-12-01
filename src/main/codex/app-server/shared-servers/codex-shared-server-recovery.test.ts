@@ -477,4 +477,136 @@ describe('CodexSharedServer safe-close predicate, hang watch, and generation cap
     await expect(third).rejects.toThrow('blocked by unproven cap')
     expect(spawns).toBe(2)
   })
+
+  it('retries root-exited servers with unverified trees on later opens and frees credit once proven', async () => {
+    let spawns = 0
+    let proveTree = false
+    const exits: (() => void)[] = []
+    const pool = new CodexSharedServerPool(async (_launch, handlers = {}) => {
+      spawns += 1
+      let closed = false
+      let closeResult: CodexAppServerConnection['closeResult'] = null
+      const conn: CodexAppServerConnection = {
+        pid: 8100 + spawns,
+        get closed() {
+          return closed
+        },
+        get closeResult() {
+          return closeResult
+        },
+        request: async () => ({}),
+        notify: () => {},
+        respond: () => {},
+        respondWithError: () => {},
+        close: async () => {
+          closeResult = { root: 'exited', tree: proveTree ? 'exited' : 'unverifiable' }
+          if (!closed) {
+            closed = true
+            handlers.onClose?.(new Error('exited'))
+            handlers.onExit?.(new Error('exited'), { expected: true })
+          }
+          return true
+        }
+      }
+      exits.push(() => {
+        closeResult = { root: 'exited', tree: proveTree ? 'exited' : 'unverifiable' }
+        if (!closed) {
+          closed = true
+          handlers.onClose?.(new Error('exited'))
+          handlers.onExit?.(new Error('exited'), { expected: true })
+        }
+      })
+      return conn
+    })
+    const opts = (sessionId: string) => ({
+      sessionId,
+      skillRoots: [] as const,
+      codexVersion: '0.172.0'
+    })
+    const g1 = await pool.open(launch(), chat().handlers, opts('g1'))
+    g1.sharedRecovery?.quarantine(() => true)
+    await Promise.resolve()
+    await Promise.resolve()
+    const g2 = await pool.open(launch(), chat().handlers, opts('g2'))
+    g2.sharedRecovery?.quarantine(() => true)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(spawns).toBe(2)
+
+    // Both exited with unverifiable trees; once tree proof becomes available, a new open retries and succeeds.
+    proveTree = true
+    const g3 = await pool.open(launch(), chat().handlers, opts('g3'))
+    expect(g3).toBeTruthy()
+    expect(spawns).toBe(3)
+    expect(exits).toHaveLength(3)
+  })
+
+  it('does not kill a new healthy running turn on a delayed hang-watch owner', async () => {
+    const { servers, pool } = fakeCodex('ignored')
+    const a = chat()
+    const b = chat()
+    const connA = await pool.open(launch(), a.handlers, { sessionId: 'a', skillRoots: [] })
+    const connB = await pool.open(launch(), b.handlers, { sessionId: 'b', skillRoots: [] })
+    const threadA = await startThread(connA)
+    const threadB = await startThread(connB)
+
+    // Sibling B has a pending approval while A's account/read triggers hang detection.
+    servers[0]!.handlers.onServerRequest?.({
+      id: 404,
+      method: 'item/commandExecution/requestApproval',
+      params: { threadId: threadB, turnId: 'turn-b', itemId: 'cmd-b' }
+    })
+    vi.useFakeTimers()
+    void connA.request('turn/start', { threadId: threadA, timesOut: true }).catch(() => {})
+    await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS)
+    expect(a.exits).toEqual([])
+    expect(b.exits).toEqual([])
+
+    // Traffic resumes and A starts a new healthy turn before B's approval resolves.
+    servers[0]!.handlers.onNotification?.('turn/started', {
+      threadId: threadA,
+      turn: { id: 'healthy-turn-a' }
+    })
+    servers[0]!.handlers.onNotification?.('serverRequest/resolved', {
+      threadId: threadB,
+      requestId: 404
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(a.exits).toEqual([])
+    expect(b.exits).toEqual([])
+
+    // Once A's healthy turn finishes, delayed retirement can safely close.
+    servers[0]!.handlers.onNotification?.('turn/completed', {
+      threadId: threadA,
+      turn: { id: 'healthy-turn-a', status: 'completed' }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(a.exits).toHaveLength(1)
+    expect(b.exits).toHaveLength(1)
+  })
+
+  it('wakes quarantined safe-close immediately when a paused sibling drains its final queued frame', async () => {
+    const { servers, pool } = fakeCodex('ignored')
+    const a = chat()
+    const b = chat()
+    const connA = await pool.open(launch(), a.handlers, { sessionId: 'a', skillRoots: [] })
+    const connB = await pool.open(launch(), b.handlers, { sessionId: 'b', skillRoots: [] })
+    const threadB = await startThread(connB)
+
+    connB.pauseReading?.()
+    servers[0]!.handlers.onNotification?.('thread/status/changed', {
+      threadId: threadB,
+      status: { type: 'idle' }
+    })
+    connA.sharedRecovery?.quarantine(() => true)
+    expect(a.exits).toEqual([])
+    expect(b.exits).toEqual([])
+
+    // Draining B's final queued idle frame must wake safe-close without any extra notification.
+    connB.resumeReading?.()
+    await vi.waitFor(() => {
+      expect(a.exits).toHaveLength(1)
+      expect(b.exits).toHaveLength(1)
+    })
+  })
 })

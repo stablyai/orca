@@ -15,35 +15,7 @@ type RetirementServer = {
   requestRetirementClose: () => Promise<boolean>
 }
 
-/** Per-lease recovery state read synchronously by CodexSharedServerRetirement. */
-export class CodexSharedLeaseRecovery {
-  readonly unsettledInterrupts = new Set<string>()
-  readonly pendingServerRequests = new Set<string>()
-  hasUnconfirmedTurn = false
-  private protectedWorkloadCheck: (() => boolean) | null = null
-
-  get hasProtectedWorkload(): boolean {
-    return this.protectedWorkloadCheck?.() === true
-  }
-
-  setProtectedWorkload(check: () => boolean): void {
-    this.protectedWorkloadCheck = check
-  }
-
-  addServerRequest(id: number | string): void {
-    this.pendingServerRequests.add(`${typeof id}:${id}`)
-  }
-
-  resolveServerRequest(id: number | string): boolean {
-    return this.pendingServerRequests.delete(`${typeof id}:${id}`)
-  }
-
-  clear(): void {
-    this.pendingServerRequests.clear()
-    this.unsettledInterrupts.clear()
-    this.hasUnconfirmedTurn = false
-  }
-}
+export { CodexSharedLeaseRecovery } from './codex-shared-lease-host'
 
 /** Tracks live sibling work and evaluates the synchronous same-tick safe-close predicate. */
 export class CodexSharedServerRetirement {
@@ -53,6 +25,7 @@ export class CodexSharedServerRetirement {
   /** threadId -> (itemKey -> turnId | null), cleared on item/turn/thread/lease settlement. */
   private readonly liveItemsByThread = new Map<string, Map<string, string | null>>()
   private readonly unsettledInterruptOwners = new Map<string, Set<CodexSharedServerLease>>()
+  private readonly pendingRequestOwners = new Map<string, CodexSharedServerLease>()
   private readonly pendingRetirements = new Map<CodexSharedServerLease, () => boolean>()
   private pendingHang: { lease: CodexSharedServerLease | undefined } | null = null
 
@@ -96,9 +69,30 @@ export class CodexSharedServerRetirement {
     }
   }
 
+  trackServerRequest(lease: CodexSharedServerLease, id: number | string): void {
+    const key = `${typeof id}:${id}`
+    lease.recovery.pendingServerRequests.add(key)
+    this.pendingRequestOwners.set(key, lease)
+  }
+
+  resolveServerRequest(id: number | string): boolean {
+    const key = `${typeof id}:${id}`
+    const owner = this.pendingRequestOwners.get(key)
+    if (!owner) {
+      return false
+    }
+    this.pendingRequestOwners.delete(key)
+    return owner.recovery.pendingServerRequests.delete(key)
+  }
+
   clearLease(lease: CodexSharedServerLease): void {
     for (const turnId of lease.recovery.unsettledInterrupts) {
       this.clearInterrupt(lease, turnId)
+    }
+    for (const key of lease.recovery.pendingServerRequests) {
+      if (this.pendingRequestOwners.get(key) === lease) {
+        this.pendingRequestOwners.delete(key)
+      }
     }
     this.clearLeaseQuarantine(lease)
     lease.recovery.clear()
@@ -282,11 +276,14 @@ export class CodexSharedServerRetirement {
     if (this.pendingHang) {
       const { lease } = this.pendingHang
       const activeOwner = lease && this.server.leases.has(lease) ? lease : undefined
-      if (
-        (!activeOwner ||
-          (!this.leaseHasProtectedWork(activeOwner) && activeOwner.queue.pending === 0)) &&
-        this.canCloseSafely(activeOwner)
-      ) {
+      const ownerSafe =
+        !activeOwner ||
+        (!this.leaseHasProtectedWork(activeOwner) &&
+          activeOwner.queue.pending === 0 &&
+          activeOwner.pendingOpens.size === 0 &&
+          activeOwner.recovery.unsettledInterrupts.size === 0 &&
+          !this.server.hasRunningTurn([...activeOwner.threads, ...activeOwner.abandonedThreads]))
+      if (ownerSafe && this.canCloseSafely(activeOwner)) {
         this.beginRetirementClose()
       }
     }
@@ -326,5 +323,6 @@ export class CodexSharedServerRetirement {
     this.pendingHang = null
     this.liveItemsByThread.clear()
     this.unsettledInterruptOwners.clear()
+    this.pendingRequestOwners.clear()
   }
 }

@@ -50,7 +50,8 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   readonly router = new CodexSharedServerRouter(
     () => this.leases,
     (frame) => this.refuse(frame),
-    () => this.relay?.requests
+    () => this.relay?.requests,
+    (id) => this.retirement.resolveServerRequest(id) && this.turns.changed()
   )
   readonly ready: Promise<void>
 
@@ -96,6 +97,9 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   get exited(): boolean {
     return this.hasExited
   }
+  get reapDone(): boolean {
+    return this.reapSettled
+  }
   get treeSettled(): boolean {
     return this.hasExited && this.reapSettled && this.workloadVerdict() === 'exited'
   }
@@ -115,25 +119,20 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     }
     return this.physicalConnection
   }
-
   claim = (threadId: string, lease: CodexSharedServerLease, opened?: boolean, history?: boolean) =>
     this.router.claim(threadId, lease, opened, history)
-
   backlog = (lease: CodexSharedServerLease, deltaBytes: number): void =>
     this.backlogs.change(lease, deltaBytes)
-  /** True the first time an answer to this request may be sent. */
   answer = (id: number | string): boolean => this.relay?.requests.answer(id) ?? true
   turnsChanged = (): void => this.turns.changed()
   hasRunningTurn = (threads: Iterable<string>): boolean =>
     [...threads].some((threadId) => this.turns.runningOn(threadId) !== undefined)
-
-  releaseMayProve(lease: CodexSharedServerLease): Promise<boolean> {
-    return waitForCodexLeaseReleaseProof(lease, this.turns, {
+  releaseMayProve = (lease: CodexSharedServerLease): Promise<boolean> =>
+    waitForCodexLeaseReleaseProof(lease, this.turns, {
       hasExited: () => this.hasExited,
       leaseCount: () => this.leases.size,
       hasRunningTurn: this.hasRunningTurn
     })
-  }
 
   trackTurnStart = (threadId: string, request: Promise<unknown>): void =>
     this.turns.trackStart(threadId, request)
@@ -293,12 +292,12 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   }
 
   refuse(frame: CodexSharedServerFrame): void {
-    if (frame.kind !== 'request' || this.closed || this.keep.toDaemon) {
-      // Handed to its daemon, a request waits there for the next attach: never answered here.
-      return
-    }
-    // A relayed server's request a leaving chat can't answer waits for its thread's next chat.
-    if (this.relay?.requests.unclaim(frame, (id) => this.router.isRetired(id))) {
+    if (
+      frame.kind !== 'request' ||
+      this.closed ||
+      this.keep.toDaemon ||
+      this.relay?.requests.unclaim(frame, (id) => this.router.isRetired(id))
+    ) {
       return
     }
     if (this.answer(frame.request.id)) {
@@ -319,23 +318,18 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     this.retirement.clear()
     this.turns.endAll()
     this.backlogs.dispose()
-    // Root exit says nothing of the commands it ran; reap and judge the tree for every chat.
     this.reaping = this.physicalConnection
       ? this.physicalConnection.close().then(
           () => {},
           () => {}
         )
       : Promise.resolve()
-    // Every chat on it sees its own unexpected exit and reopens its thread on its next send.
     for (const lease of this.leases) {
       lease.fail(error, false)
     }
     this.leases.clear()
     this.router.clear()
     this.onEnded(this)
-    void this.reaping.finally(() => {
-      this.reapSettled = true
-      this.onEnded(this)
-    })
+    void this.reaping.finally(() => ((this.reapSettled = true), this.onEnded(this)))
   }
 }

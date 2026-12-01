@@ -10,6 +10,28 @@ import type { CodexSharedServerLease } from './codex-shared-server-lease'
 import type { CodexSharedServerRetirement } from './codex-shared-server-safe-close'
 import { registerPooledProviderRelayChat } from '../../../provider-relay/app-provider-relays'
 
+/** Per-lease recovery state read synchronously by CodexSharedServerRetirement. */
+export class CodexSharedLeaseRecovery {
+  readonly unsettledInterrupts = new Set<string>()
+  readonly pendingServerRequests = new Set<string>()
+  hasUnconfirmedTurn = false
+  private protectedWorkloadCheck: (() => boolean) | null = null
+
+  get hasProtectedWorkload(): boolean {
+    return this.protectedWorkloadCheck?.() === true
+  }
+
+  setProtectedWorkload(check: () => boolean): void {
+    this.protectedWorkloadCheck = check
+  }
+
+  clear(): void {
+    this.pendingServerRequests.clear()
+    this.unsettledInterrupts.clear()
+    this.hasUnconfirmedTurn = false
+  }
+}
+
 /** A release's outcome: whether the chat's turns are proven over (else it stays on the server for
  *  a retry), and whether its commands are proven gone. */
 export type CodexLeaseRelease = { writerStopped: boolean; workloadGone: boolean }
@@ -44,6 +66,8 @@ export type CodexSharedLeaseHost = {
     | 'isRetiring'
     | 'trackInterrupt'
     | 'clearInterrupt'
+    | 'trackServerRequest'
+    | 'resolveServerRequest'
   >
   /** Settles once a retried release could prove more: a turn ended, another chat left, or the
    *  server exited. */
