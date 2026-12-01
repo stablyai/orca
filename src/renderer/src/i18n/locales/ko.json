@@ -1,6 +1,10 @@
 {
   "orcaProfiles": {
-    "switcher": { "defaultName": "새 프로필" }
+    "switcher": {
+      "defaultName": "새 프로필",
+      "defaultNameNumbered": "새 프로필 {{number}}",
+      "servicesWarning": "프로필이 전환되었습니다. 프로필 설정 적용을 완료하려면 Orca를 다시 시작하세요."
+    }
   },
   "agentLaunch": {
     "connectSsh": "이 워크스페이스의 SSH 호스트에 연결한 후 다시 시도하세요.",

@@ -1,6 +1,10 @@
 {
   "orcaProfiles": {
-    "switcher": { "defaultName": "Nouveau profil" }
+    "switcher": {
+      "defaultName": "Nouveau profil",
+      "defaultNameNumbered": "Nouveau profil {{number}}",
+      "servicesWarning": "Profil changé. Redémarrez Orca pour terminer l’application des paramètres du profil."
+    }
   },
   "agentLaunch": {
     "connectSsh": "Connectez-vous à l’hôte SSH de cet espace de travail, puis réessayez.",

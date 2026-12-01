@@ -1,6 +1,10 @@
 {
   "orcaProfiles": {
-    "switcher": { "defaultName": "新配置文件" }
+    "switcher": {
+      "defaultName": "新配置文件",
+      "defaultNameNumbered": "新配置文件 {{number}}",
+      "servicesWarning": "已切换配置文件。请重启 Orca 以完成应用配置文件设置。"
+    }
   },
   "agentLaunch": {
     "connectSsh": "连接到此工作区的 SSH 主机，然后重试",

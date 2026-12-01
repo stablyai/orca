@@ -1,6 +1,10 @@
 {
   "orcaProfiles": {
-    "switcher": { "defaultName": "新しいプロフィール" }
+    "switcher": {
+      "defaultName": "新しいプロフィール",
+      "defaultNameNumbered": "新しいプロフィール {{number}}",
+      "servicesWarning": "プロフィールを切り替えました。プロフィール設定の適用を完了するには Orca を再起動してください。"
+    }
   },
   "agentLaunch": {
     "connectSsh": "このワークスペースのSSHホストに接続してから、もう一度お試しください。",

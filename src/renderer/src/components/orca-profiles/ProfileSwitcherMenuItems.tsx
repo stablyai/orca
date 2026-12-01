@@ -42,7 +42,9 @@ export function ProfileSwitcherMenuItems(): React.JSX.Element {
       .createLocalOrcaProfile(
         nextNewProfileName(
           profiles.map((profile) => profile.name),
-          t('orcaProfiles.switcher.defaultName', 'New Profile')
+          t('orcaProfiles.switcher.defaultName', 'New Profile'),
+          (number) =>
+            t('orcaProfiles.switcher.defaultNameNumbered', 'New Profile {{number}}', { number })
         )
       )
       .then((created) => {

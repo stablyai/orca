@@ -31570,6 +31570,7 @@
       "menu": "Profiles",
       "new": "New profile",
       "defaultName": "New Profile",
+      "defaultNameNumbered": "New Profile {{number}}",
       "servicesWarning": "Profile switched. Restart Orca to finish applying profile settings.",
       "switching": "Switching…"
     }

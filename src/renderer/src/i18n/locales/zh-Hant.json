@@ -1,6 +1,10 @@
 {
   "orcaProfiles": {
-    "switcher": { "defaultName": "新設定檔" }
+    "switcher": {
+      "defaultName": "新設定檔",
+      "defaultNameNumbered": "新設定檔 {{number}}",
+      "servicesWarning": "已切換設定檔。請重新啟動 Orca 以完成套用設定檔設定。"
+    }
   },
   "agentLaunch": {
     "connectSsh": "連線至此工作區的 SSH 主機，然後再試一次。",
