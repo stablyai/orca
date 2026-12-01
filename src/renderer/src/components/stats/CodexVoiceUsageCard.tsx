@@ -6,6 +6,7 @@ import {
   summarizeCodexVoiceUsage,
   useCodexVoiceUsageLedger
 } from '../native-chat/voice/codex-voice-usage-ledger'
+import { NativeChatVoiceBetaBadge } from '../native-chat/voice/NativeChatVoiceBetaBadge'
 import { StatCard } from './StatCard'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
@@ -39,8 +40,9 @@ export function CodexVoiceUsageCard(): React.JSX.Element {
       className="space-y-2"
       aria-label={t('components.stats.codexVoiceUsage.title', 'Voice mode')}
     >
-      <h3 className="px-1 text-sm font-medium text-foreground">
+      <h3 className="flex items-center gap-2 px-1 text-sm font-medium text-foreground">
         {t('components.stats.codexVoiceUsage.title', 'Voice mode')}
+        <NativeChatVoiceBetaBadge />
       </h3>
       <div className="grid gap-3 md:grid-cols-3">
         <StatCard

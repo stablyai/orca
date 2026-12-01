@@ -24372,7 +24372,8 @@
         "transcriptVoice": "Voz do Codex",
         "endShort": "Encerrar",
         "voiceUnavailable": "O Codex desta conversa não oferece a voz {{voice}}, então fala a voz padrão dele.",
-        "defaultVoiceSpeaking": "Voz padrão do Codex"
+        "defaultVoiceSpeaking": "Voz padrão do Codex",
+        "beta": "Beta"
       }
     },
     "tab": {

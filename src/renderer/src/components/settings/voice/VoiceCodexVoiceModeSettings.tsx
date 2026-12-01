@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { NativeChatVoiceBetaBadge } from '../../native-chat/voice/NativeChatVoiceBetaBadge'
 
 // Radix Select cannot hold an empty value, and no Codex voice name has a colon.
 const CODEX_DEFAULT_VALUE = 'codex:default'
@@ -40,7 +41,12 @@ export function VoiceCodexVoiceModeSettings({
   return (
     <SettingsGroup
       bodyClassName="@container"
-      title={t('components.settings.voice.codexVoiceMode.title', 'Codex Voice mode')}
+      title={
+        <span className="inline-flex items-center gap-2">
+          {t('components.settings.voice.codexVoiceMode.title', 'Codex Voice mode')}
+          <NativeChatVoiceBetaBadge />
+        </span>
+      }
       description={t(
         'components.settings.voice.codexVoiceMode.description',
         'Talk with Codex out loud in a chat. Separate from dictation.'

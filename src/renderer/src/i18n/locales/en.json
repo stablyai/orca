@@ -23476,7 +23476,8 @@
         "transcriptVoice": "Codex voice",
         "endShort": "End",
         "voiceUnavailable": "This chat's Codex doesn't offer the voice {{voice}}, so its default voice speaks.",
-        "defaultVoiceSpeaking": "Codex default voice"
+        "defaultVoiceSpeaking": "Codex default voice",
+        "beta": "Beta"
       }
     },
     "tab": {

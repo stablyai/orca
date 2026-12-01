@@ -23954,7 +23954,10 @@
         "reviewChanges_many": "Проверить {{count}} изменений",
         "reviewChanges_other": "Проверить {{count}} изменения"
       },
-      "tookOver": "Взял на себя {{workspace}}"
+      "tookOver": "Взял на себя {{workspace}}",
+      "voice": {
+        "beta": "Бета"
+      }
     },
     "tab": {
       "bar": {

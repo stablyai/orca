@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatComposerTabStrip } from '../composer/controls/NativeChatComposerTabStrip'
 import type { CodexVoiceCallState, CodexVoiceFailure } from './codex-voice-call'
 import { NativeChatVoiceBars } from './NativeChatVoiceBars'
+import { NativeChatVoiceBetaBadge } from './NativeChatVoiceBetaBadge'
 
 type Translate = ReturnType<typeof useTranslate>
 
@@ -154,6 +155,7 @@ export function NativeChatCodexVoiceStrip(props: {
                 )}
         </span>
       </div>
+      <NativeChatVoiceBetaBadge />
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
