@@ -178,9 +178,6 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
       this.options.sendRequestedRpc(parsed.data.ok ? parsed.data.result : undefined)
       return
     }
-    if (parsed.data.ok) {
-      this.options.handshake.observeStatusResult?.(parsed.data.result)
-    }
     this.options.finishResponse(parsed.data as RuntimeRpcResponse<TResult>)
   }
 

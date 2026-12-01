@@ -7,7 +7,10 @@ import {
   formatRemoteRuntimeCloseMessage,
   ignoreSettledRemoteRuntimeSocketError
 } from '../remote-runtime-client-handshake'
-import { createRemoteRuntimeClientHandshake } from '../remote-runtime-client-framing'
+import {
+  clearRemoteRuntimeHostAes256GcmSupport,
+  createRemoteRuntimeClientHandshake
+} from '../remote-runtime-client-framing'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import {
   remoteRuntimeConnectFailureMessage,
@@ -221,17 +224,6 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
     }
 
     function onOpen(): void {
-      if (ws && '_socket' in ws) {
-        const socket: unknown = ws._socket
-        if (
-          socket &&
-          typeof socket === 'object' &&
-          'setNoDelay' in socket &&
-          typeof socket.setNoDelay === 'function'
-        ) {
-          socket.setNoDelay(true)
-        }
-      }
       ws?.send(handshake.helloText())
     }
 
@@ -254,6 +246,9 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
         )
       )
       if (!settled) {
+        if (code === 4001) {
+          clearRemoteRuntimeHostAes256GcmSupport(connection.hostPublicKeyB64)
+        }
         settled = true
         reject(
           new RemoteRuntimeClientError(

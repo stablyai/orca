@@ -31,7 +31,6 @@ export function attachNodeWebSocketLifecycle(args: {
   getConnectionCloseHandler: () => WebSocketConnectionCloseHandler | null
 }): void {
   const { ws } = args
-  disableSocketNagle(ws)
   let finalized = false
   const onPong = (): void => args.heartbeat.notePong(ws)
   const onMessage = (data: WebSocket.RawData, isBinary: boolean): void => {
@@ -95,21 +94,6 @@ export function attachNodeWebSocketLifecycle(args: {
   if (args.heartbeatConnections.size === 1) {
     // Pre-auth timeout owns unauthenticated sockets; start probes after E2EE binds identity to avoid handshake control frames.
     args.heartbeat.start(() => args.clientIds.keys())
-  }
-}
-
-function disableSocketNagle(ws: WebSocket): void {
-  if (!('_socket' in ws)) {
-    return
-  }
-  const socket: unknown = ws._socket
-  if (
-    socket &&
-    typeof socket === 'object' &&
-    'setNoDelay' in socket &&
-    typeof socket.setNoDelay === 'function'
-  ) {
-    socket.setNoDelay(true)
   }
 }
 

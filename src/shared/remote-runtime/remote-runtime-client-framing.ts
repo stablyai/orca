@@ -31,14 +31,8 @@ const policies = new Map<
 // Hosts whose `status.get` advertised hardware-accelerated AES-256-GCM E2EE v2 frames.
 const aes256GcmHosts = new Set<string>()
 
-export function observeRemoteRuntimeHostStatusResponse(
-  method: string,
-  hostPublicKeyB64: string,
-  response: { ok: boolean; result?: unknown }
-): void {
-  if (method === 'status.get' && response.ok) {
-    observeRemoteRuntimeHostStatusCapabilities(hostPublicKeyB64, response.result)
-  }
+export function clearRemoteRuntimeHostAes256GcmSupport(hostPublicKeyB64: string): void {
+  aes256GcmHosts.delete(hostPublicKeyB64)
 }
 
 export function observeRemoteRuntimeHostStatusCapabilities(
@@ -82,7 +76,7 @@ export type RemoteRuntimeClientHandshake = PairedE2EEClientHandshake & {
    * How this dial's failure relates to v2: `older-host` (an unproven host refused v2 the way older
    * hosts do; the redial uses legacy), `latched-host` (a host that took v2 before refused it), or null.
    */
-  v2Refusal: (error: unknown) => 'older-host' | 'latched-host' | null
+  v2Refusal: (error: unknown) => 'older-host' | 'latched-host' | 'cipher-fallback' | null
 }
 
 type HandshakeOptions = {
@@ -111,14 +105,13 @@ export function createRemoteRuntimeClientHandshake(
       : options.probeV2
         ? policy.framingForNextDial()
         : 'legacy'
+  const offeredAes256Gcm = framing === 'v2' && aes256GcmHosts.has(hostPublicKeyB64)
   const handshake = createPairedE2EEClientHandshake({
     primitives: NODE_PAIRED_E2EE_PRIMITIVES,
     hostPublicKeyB64,
     framing,
     transport: 'direct',
-    ...(framing === 'v2' && aes256GcmHosts.has(hostPublicKeyB64)
-      ? { ciphers: ['aes-256-gcm', 'xsalsa20-poly1305'] as const }
-      : {}),
+    ...(offeredAes256Gcm ? { ciphers: ['aes-256-gcm', 'xsalsa20-poly1305'] as const } : {}),
     ...(options.latchedHostCheck ? {} : { legacyGate: policy }),
     v2TokenCapabilities: true,
     parseJson: parseRemoteRuntimeJsonText,
@@ -152,6 +145,11 @@ export function createRemoteRuntimeClientHandshake(
         error.closeCode === UNSUPPORTED_HELLO_CLOSE_CODE
       if (handshake.framing !== 'v2' || (!helloRefused && !authShapeRefused)) {
         return null
+      }
+      if (offeredAes256Gcm && helloRefused) {
+        // Rolled-back v2 hosts reject the optional `ciphers` field with 4001; retry v2 on XSalsa20.
+        aes256GcmHosts.delete(hostPublicKeyB64)
+        return 'cipher-fallback'
       }
       // Why: an on-path party can fake a refusal, so a latched host is never redialed with legacy here.
       if (policy.helloRefusalIsAuthFailure()) {

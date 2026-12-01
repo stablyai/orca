@@ -67,6 +67,10 @@ describe('mobile E2EE v2 framing', () => {
     expect(attempt({ direction: 'desktop-to-mobile' })).toBeNull()
     expect(attempt({ payloadKind: 'text' })).toBeNull()
     expect(attempt({ sessionId: new Uint8Array(32).fill(9) })).toBeNull()
+    // Flip a late sessionId byte (outside the 2-byte IV prefix) to prove full-session AAD binding.
+    const lateSessionId = sessionId.slice()
+    lateSessionId[31]! ^= 0x01
+    expect(attempt({ sessionId: lateSessionId })).toBeNull()
   })
 
   it('round-trips AES-256-GCM frames and rejects tamper, replay, reflection, kind confusion, and cross-session', () => {
@@ -99,6 +103,10 @@ describe('mobile E2EE v2 framing', () => {
     expect(attempt({ direction: 'mobile-to-desktop' })).toBeNull()
     expect(attempt({ payloadKind: 'text' })).toBeNull()
     expect(attempt({ sessionId: new Uint8Array(32).fill(9) })).toBeNull()
+    // Flip a late sessionId byte (outside the 2-byte IV prefix) to prove full-session AAD binding.
+    const lateSessionId = sessionId.slice()
+    lateSessionId[31]! ^= 0x01
+    expect(attempt({ sessionId: lateSessionId })).toBeNull()
 
     // Tampering with IV, auth tag, or ciphertext must fail authentication.
     for (const index of [0, 12, frame.length - 1]) {
