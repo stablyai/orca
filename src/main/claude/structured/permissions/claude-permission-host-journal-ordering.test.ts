@@ -11,7 +11,7 @@ import {
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { closeTestJournalHostDatabase } from '../../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { createStructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import {
   HOST_TEST_NOW,
   HOST_TEST_SESSION,
@@ -61,12 +61,22 @@ async function openRealHostRig(root: string, scenario: FakeConnectionScenario) {
   const store = await openTestAgentSessionRecordStore(root)
   const journalDatabase = await openTestAgentSessionDatabase(root)
   const sentMessages: Record<string, unknown>[] = []
+  const logs: string[] = []
+  const logger: StructuredAgentSessionLogger = {
+    warn: (message, fields) => {
+      logs.push(`WARN ${message} ${JSON.stringify(fields)}`)
+    },
+    error: (message, fields) => {
+      logs.push(`ERROR ${message} ${JSON.stringify(fields)}`)
+    }
+  }
   let onMessage: ClaudeStreamJsonConnectionHandlers['onMessage']
   const sendMode = setClaudePermissionMode({
     setPermissionMode: async () => {}
   })
   let host!: StructuredAgentSessionHost
   const adapter = new ClaudeStructuredSessionAdapter({
+    logger,
     onDispatchSettledLate: (settlement) => {
       void host.settleLateDispatch(settlement)
     },
@@ -149,7 +159,7 @@ async function openRealHostRig(root: string, scenario: FakeConnectionScenario) {
   let spawnCount = 0
   host = new StructuredAgentSessionHost({
     agents: claudeAndCodexDeclared(),
-    logger: createStructuredAgentSessionLogger(),
+    logger,
     store,
     adapter,
     journalDatabase,
@@ -209,13 +219,15 @@ async function openRealHostRig(root: string, scenario: FakeConnectionScenario) {
     return clientOperationId
   }
 
-  const close = async () => {
+  const close = async (closeDb = false) => {
     await host.flushAllStreamedEvents()
     await adapter.closeAll()
-    await closeTestJournalHostDatabase(root)
+    if (closeDb) {
+      await closeTestJournalHostDatabase(root)
+    }
   }
 
-  return { host, adapter, sentMessages, readItems, sendPrompt, close }
+  return { host, adapter, sentMessages, logs, readItems, sendPrompt, close }
 }
 
 function hasPromptText(
@@ -293,7 +305,7 @@ it('places prompt before fallback warning through real host, SQLite journal, and
 
     await second.sendPrompt('third prompt after restart')
     await eventually(async () => {
-      expect(second.sentMessages).toHaveLength(1)
+      expect(second.sentMessages, second.logs.join('\n')).toHaveLength(1)
       const items = await second.readItems()
       const prompt = items.find((item) => hasPromptText(item, 'third prompt after restart'))
       const warnings = items.filter(
@@ -333,7 +345,7 @@ it('places prompt before fallback warning through real host, SQLite journal, and
       ).toBe(true)
     })
   } finally {
-    await third.close()
+    await third.close(true)
   }
 })
 
@@ -369,6 +381,6 @@ it('places prompt before independent Full-access unconfirmed warning through rea
       expect(prompt!.sequence).toBeLessThan(warnings[0].sequence)
     })
   } finally {
-    await rig.close()
+    await rig.close(true)
   }
 })
