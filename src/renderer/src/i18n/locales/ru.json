@@ -22604,8 +22604,6 @@
         "stateWaitingCount": "В ожидании: {{value0}}",
         "stateWorkingCount": "В работе: {{value0}}",
         "openAgent": "Открыть {{value0}}",
-        "needsAttention_few": "{{count}} требуют внимания",
-        "needsAttention_many": "{{count}} требуют внимания",
         "countAgents_few": "{{count}} агента",
         "countAgents_many": "{{count}} агентов",
         "countShell_few": "{{count}} оболочки",

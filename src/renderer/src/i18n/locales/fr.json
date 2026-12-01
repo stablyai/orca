@@ -21903,8 +21903,7 @@
         "stateUnverifiableCount": "{{value0}} au statut indisponible",
         "stateWaitingCount": "{{value0}} en attente",
         "stateWorkingCount": "{{value0}} en cours",
-        "openAgent": "Ouvrir {{value0}}",
-        "needsAttention_many": "{{count}} requièrent votre attention"
+        "openAgent": "Ouvrir {{value0}}"
       },
       "railLabel": "Vos messages",
       "railImageMessage": "Image jointe",

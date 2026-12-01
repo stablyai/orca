@@ -21585,8 +21585,7 @@
         "stateUnverifiableCount": "{{value0}} con estado no disponible",
         "stateWaitingCount": "{{value0}} esperando",
         "stateWorkingCount": "{{value0}} trabajando",
-        "openAgent": "Abrir {{value0}}",
-        "needsAttention_many": "{{count}} requieren atención"
+        "openAgent": "Abrir {{value0}}"
       },
       "taskList": {
         "title": "Tareas",

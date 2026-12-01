@@ -262,12 +262,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
           className="relative [container-type:size]"
         >
           <NativeChatSubagentSheetLayer {...subagents.layer}>
-            {nativeChatPaneHeader(
-              props,
-              ownerWorktreeId,
-              surface.appearance.colorScheme,
-              handOff
-            )}
+            {nativeChatPaneHeader(props, ownerWorktreeId, surface.appearance.colorScheme, handOff)}
             <NativeChatWorkerAutoCloseBanner pane={props} />
             <NativeChatDockTranscript>
               <NativeChatWorkerChipHost chip={subagents.chip}>
@@ -378,9 +373,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 agentLabel={agentLabel}
                 setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
                 composerStopControls={bot.stopControls.composer}
-                steerHead={
-                  bot.stopControls.stopping ? undefined : submits.queuedMessages.steerHead
-                }
+                steerHead={bot.stopControls.stopping ? undefined : submits.queuedMessages.steerHead}
                 transport={transport}
                 notices={notices}
                 messages={session.messages}

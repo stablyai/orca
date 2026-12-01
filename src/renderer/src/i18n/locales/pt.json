@@ -22810,8 +22810,7 @@
         "stateUnverifiableCount": "Status indisponível: {{value0}}",
         "stateWaitingCount": "Aguardando: {{value0}}",
         "stateWorkingCount": "Trabalhando: {{value0}}",
-        "openAgent": "Abrir {{value0}}",
-        "needsAttention_many": "{{count}} precisam de atenção"
+        "openAgent": "Abrir {{value0}}"
       },
       "jumpToLatest": "Ir para o mais recente",
       "toggle": {
