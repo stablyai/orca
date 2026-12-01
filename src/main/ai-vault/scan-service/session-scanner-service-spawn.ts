@@ -57,24 +57,24 @@ function aiVaultServiceHeapMb(afterOutOfMemory: boolean): number {
   )
 }
 
-let cachedAiVaultServiceEntryPath: string | null = null
-let cachedAiVaultServiceEntryExists = false
+let cachedAiVaultServiceEntry: { path: string; exists: boolean } | null = null
 
 void (async () => {
   const resolved = await getForkedChildEntryPathAsync(AI_VAULT_SERVICE_ENTRY_FILENAME)
-  cachedAiVaultServiceEntryPath = resolved
-  cachedAiVaultServiceEntryExists = await access(resolved).then(
+  const exists = await access(resolved).then(
     () => true,
     () => false
   )
+  cachedAiVaultServiceEntry = { path: resolved, exists }
 })()
 
 export function spawnAiVaultServiceProcess(
   options: { afterOutOfMemory: boolean } = { afterOutOfMemory: false }
 ): ChildProcess {
+  const fallbackDir = __dirname.replace(/([\\/])app\.asar(?=([\\/]|$))/, '$1app.asar.unpacked')
   const entryPath =
-    cachedAiVaultServiceEntryPath ?? join(__dirname, AI_VAULT_SERVICE_ENTRY_FILENAME)
-  if (cachedAiVaultServiceEntryPath !== null && !cachedAiVaultServiceEntryExists) {
+    cachedAiVaultServiceEntry?.path ?? join(fallbackDir, AI_VAULT_SERVICE_ENTRY_FILENAME)
+  if (cachedAiVaultServiceEntry !== null && !cachedAiVaultServiceEntry.exists) {
     throw new Error(`AI Vault service entry not found: ${entryPath}`)
   }
   const child = fork(entryPath, [], {

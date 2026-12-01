@@ -24,8 +24,15 @@ export class CoalescingFileWriter<T> {
   // Callers waiting for the state saved as `generation` (or a newer one) to land or fail.
   private waiters: { generation: number; settle: (landed: boolean) => void }[] = []
 
+  private readonly maxRetries: number
+
   /** `commit` resolves false on a failure it has reported; a rejection counts as one too. */
-  constructor(private readonly commit: (state: T) => Promise<boolean>) {}
+  constructor(
+    private readonly commit: (state: T) => Promise<boolean>,
+    options: { maxRetries?: number } = {}
+  ) {
+    this.maxRetries = options.maxRetries ?? Number.POSITIVE_INFINITY
+  }
 
   /** What a reader must use instead of the file while it hasn't landed. */
   get pending(): T | undefined {
@@ -85,12 +92,14 @@ export class CoalescingFileWriter<T> {
 
   private async drain(): Promise<void> {
     let retryMs = 0
+    let retriesForGeneration = 0
     while (this.wanted !== undefined) {
       const { wanted, generation } = this
       const attempt = ++this.attempts
       const landed = await this.commit(wanted).catch(() => false)
       this.settleWaiters(generation, landed)
       if (generation !== this.generation) {
+        retriesForGeneration = 0
         continue
       }
       if (landed) {
@@ -105,6 +114,11 @@ export class CoalescingFileWriter<T> {
         }
         continue
       }
+      if (retriesForGeneration >= this.maxRetries) {
+        this.gaveUp = true
+        return
+      }
+      retriesForGeneration += 1
       retryMs = Math.min(RETRY_MAX_MS, Math.max(RETRY_MIN_MS, retryMs * 2))
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, retryMs)

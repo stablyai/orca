@@ -32,7 +32,7 @@ type WatcherSupervisorSubscribeOptions = {
   callback: WatcherProcessCallback
   opts: WatcherProcessSubscribeOptions
   hooks: WatcherProcessHooks
-  shutdownRequested: boolean
+  isShutdownRequested: () => boolean
   entryPath: string
   useInProcessVitestFallback: boolean
   allocateId: () => number
@@ -70,7 +70,7 @@ export async function subscribeThroughWatcherSupervisor({
   callback: rawCallback,
   opts,
   hooks,
-  shutdownRequested,
+  isShutdownRequested,
   entryPath,
   useInProcessVitestFallback,
   allocateId,
@@ -85,7 +85,7 @@ export async function subscribeThroughWatcherSupervisor({
   sendToChild,
   cancelPendingSubscribe
 }: WatcherSupervisorSubscribeOptions): Promise<WatcherProcessSubscription> {
-  if (shutdownRequested) {
+  if (isShutdownRequested()) {
     throw new WatcherProcessFailure(
       'file watcher supervisor disposed',
       'supervisor',
@@ -111,6 +111,20 @@ export async function subscribeThroughWatcherSupervisor({
     () => true,
     () => false
   )
+  if (isShutdownRequested()) {
+    throw new WatcherProcessFailure(
+      'file watcher supervisor disposed',
+      'supervisor',
+      'supervisor_disposed'
+    )
+  }
+  if (hooks.signal?.aborted) {
+    throw new WatcherProcessFailure(
+      'file watcher subscription aborted',
+      'subscription',
+      'subscribe_aborted'
+    )
+  }
   if (!hasEntry) {
     throw new WatcherProcessFailure(
       `watcher process entry is missing: ${entryPath}`,

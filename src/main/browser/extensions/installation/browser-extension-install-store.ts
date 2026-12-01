@@ -41,7 +41,10 @@ export class BrowserExtensionInstallStore {
   private cache: Map<string, InstalledBrowserExtension> | null = null
   private removals: Map<string, number> | null = null
   private preloading: Promise<void> | null = null
-  private readonly writer = new CoalescingFileWriter<string>((payload) => this.commit(payload))
+  private removalsWriteChain: Promise<void> = Promise.resolve()
+  private readonly writer = new CoalescingFileWriter<string>((payload) => this.commit(payload), {
+    maxRetries: 0
+  })
   private staleTempsSwept = false
   private closed = false
 
@@ -177,16 +180,7 @@ export class BrowserExtensionInstallStore {
     if (!existing) {
       return null
     }
-    const removals = new Map(this.removalGenerations())
-    removals.set(extensionId, (removals.get(extensionId) ?? 0) + 1)
-    await mkdir(this.rootDirectory, { recursive: true })
-    const removalTarget = join(this.rootDirectory, REMOVALS_FILE_NAME)
-    await writeFileDurable(
-      durableWriteTempPath(removalTarget),
-      removalTarget,
-      JSON.stringify(Object.fromEntries(removals))
-    )
-    this.removals = removals
+    await this.recordRemovalGeneration(extensionId)
     entries.delete(extensionId)
     this.persist(entries)
     await this.flush()
@@ -199,6 +193,25 @@ export class BrowserExtensionInstallStore {
       await rm(ownedDirectory, { recursive: true, force: true, maxRetries: 3 })
     }
     return existing
+  }
+
+  private recordRemovalGeneration(extensionId: string): Promise<void> {
+    const next = this.removalsWriteChain
+      .catch(() => {})
+      .then(async () => {
+        const removals = new Map(this.removalGenerations())
+        removals.set(extensionId, (removals.get(extensionId) ?? 0) + 1)
+        await mkdir(this.rootDirectory, { recursive: true })
+        const removalTarget = join(this.rootDirectory, REMOVALS_FILE_NAME)
+        await writeFileDurable(
+          durableWriteTempPath(removalTarget),
+          removalTarget,
+          JSON.stringify(Object.fromEntries(removals))
+        )
+        this.removals = removals
+      })
+    this.removalsWriteChain = next
+    return next
   }
 
   async flush(): Promise<void> {

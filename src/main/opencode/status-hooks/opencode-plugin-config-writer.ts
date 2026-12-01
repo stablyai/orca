@@ -1,18 +1,6 @@
-import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
-import {
-  access,
-  chmod,
-  lstat,
-  mkdir,
-  readFile,
-  realpath,
-  rename,
-  stat,
-  unlink,
-  writeFile
-} from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { access, mkdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   getOpenCodeLegacySharedConfigDir,
@@ -37,6 +25,10 @@ import {
   writeOpenCodeTuiPlugin,
   writeOpenCodeTuiPluginDirectory
 } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
+import {
+  writeCanonicalOpenCodeFileIfStaleAsync,
+  writeOpenCodeTuiPluginDirectoryAsync
+} from './opencode-tui-plugin-async'
 
 let cachedSourceBytes: { source: string; bytes: Buffer } | null = null
 
@@ -81,57 +73,6 @@ export function writeOpenCodePluginConfig(options: {
   }
 }
 
-async function resolveCanonicalPluginWritePathAsync(pluginPath: string): Promise<string> {
-  try {
-    const info = await lstat(pluginPath)
-    if (!info.isSymbolicLink()) {
-      return pluginPath
-    }
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return pluginPath
-    }
-    throw error
-  }
-  try {
-    return await realpath(pluginPath)
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return pluginPath
-    }
-    throw error
-  }
-}
-
-async function writeAtomicFileAsync(targetPath: string, content: string): Promise<void> {
-  const dir = dirname(targetPath)
-  await mkdir(dir, { recursive: true })
-  let existingMode: number | undefined
-  try {
-    existingMode = (await stat(targetPath)).mode & 0o777
-  } catch {}
-  const tmpPath = join(dir, `.${basename(targetPath)}.${process.pid}.${randomUUID()}.tmp`)
-  try {
-    await writeFile(tmpPath, content, { encoding: 'utf8', mode: existingMode })
-    if (existingMode !== undefined) {
-      await chmod(tmpPath, existingMode)
-    }
-    await rename(tmpPath, targetPath)
-  } catch (error) {
-    await unlink(tmpPath).catch(() => {})
-    throw error
-  }
-}
-
-async function writeCanonicalIfStaleAsync(pluginPath: string, source: string): Promise<void> {
-  const existing = await readFile(pluginPath, 'utf8').catch(() => null)
-  if (existing === source) {
-    return
-  }
-  const target = await resolveCanonicalPluginWritePathAsync(pluginPath)
-  await writeAtomicFileAsync(target, source)
-}
-
 export async function refreshLegacySharedOpenCodePluginAsync(options: {
   sharedConfigDir: string
   pluginFileName: string
@@ -153,13 +94,15 @@ export async function refreshLegacySharedOpenCodePluginAsync(options: {
   try {
     const source = options.getSource()
     if (options.installsTuiPlugin) {
-      await writeCanonicalIfStaleAsync(
-        join(pluginsDir, openCodeTuiPluginDirName(options.pluginFileName), 'tui.js'),
-        source
+      await writeOpenCodeTuiPluginDirectoryAsync(
+        pluginsDir,
+        openCodeTuiPluginDirName(options.pluginFileName),
+        source,
+        openCodeConfigDirExistsAsync
       )
     }
     if (installed !== source) {
-      await writeCanonicalIfStaleAsync(pluginPath, source)
+      await writeCanonicalOpenCodeFileIfStaleAsync(pluginPath, source)
     }
   } catch (error) {
     console.warn('[OpenCode] Failed to repair legacy status plugin:', pluginPath, error)
@@ -177,18 +120,18 @@ export async function prepareOpenCodeCanonicalDirAsync(options: {
   if (options.preparedDirs.has(options.targetDir)) {
     return
   }
-  const pluginPath = join(options.targetDir, 'plugins', options.pluginFileName)
-  const existing = await readFile(pluginPath, 'utf8').catch(() => null)
-  if (existing !== options.getSource()) {
+  try {
     await writeOpenCodePluginConfigAsync({
       configDir: options.targetDir,
       pluginFileName: options.pluginFileName,
       getSource: options.getSource,
       installsTuiPlugin: options.installsTuiPlugin,
       tuiOnlyDirectory: options.tuiOnlyDirectory
-    }).catch(() => {})
+    })
+    options.preparedDirs.add(options.targetDir)
+  } catch {
+    // Retry on the next launch rather than caching a failed preparation.
   }
-  options.preparedDirs.add(options.targetDir)
 }
 
 const preparedCanonicalDirsByAgent = {
@@ -207,7 +150,7 @@ export function refreshDefaultLegacyOpenCodePluginAsync(
     ),
     pluginFileName: isV2 ? 'orca-opencode2-status.js' : ORCA_OPENCODE_PLUGIN_FILE,
     getSource: isV2 ? getOpenCode2PluginSource : getOpenCodePluginSource,
-    installsTuiPlugin: isV2
+    installsTuiPlugin: true
   })
 }
 
@@ -221,7 +164,7 @@ export async function prepareDefaultOpenCodePluginsAsync(
     targetDir,
     pluginFileName: isV2 ? 'orca-opencode2-status.js' : ORCA_OPENCODE_PLUGIN_FILE,
     getSource: isV2 ? getOpenCode2PluginSource : getOpenCodePluginSource,
-    installsTuiPlugin: isV2,
+    installsTuiPlugin: true,
     tuiOnlyDirectory: undefined,
     preparedDirs: preparedCanonicalDirsByAgent[agent]
   })
@@ -245,13 +188,21 @@ export async function writeOpenCodePluginConfigAsync(options: {
   await mkdir(pluginsDir, { recursive: true })
   const source = options.getSource()
   if (options.tuiOnlyDirectory) {
-    const entry = join(pluginsDir, options.tuiOnlyDirectory, 'tui.js')
-    await writeCanonicalIfStaleAsync(entry, source)
+    await writeOpenCodeTuiPluginDirectoryAsync(
+      pluginsDir,
+      options.tuiOnlyDirectory,
+      source,
+      openCodeConfigDirExistsAsync
+    )
     return
   }
   if (options.installsTuiPlugin) {
-    const entry = join(pluginsDir, openCodeTuiPluginDirName(options.pluginFileName), 'tui.js')
-    await writeCanonicalIfStaleAsync(entry, source)
+    await writeOpenCodeTuiPluginDirectoryAsync(
+      pluginsDir,
+      openCodeTuiPluginDirName(options.pluginFileName),
+      source,
+      openCodeConfigDirExistsAsync
+    )
   }
-  await writeCanonicalIfStaleAsync(join(pluginsDir, options.pluginFileName), source)
+  await writeCanonicalOpenCodeFileIfStaleAsync(join(pluginsDir, options.pluginFileName), source)
 }

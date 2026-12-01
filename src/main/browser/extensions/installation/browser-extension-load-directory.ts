@@ -218,12 +218,22 @@ async function fileIdentity(path: string): Promise<string | null> {
   }
 }
 
+const MAX_PRIVATE_FILE_STAT_CONCURRENCY = 32
+
 /** True for a resource that is one of Orca's private files on disk, whatever its spelling. */
 async function buildPrivateFileOnDiskLookup(
   directory: string,
   manifest: Record<string, unknown>,
   packageFiles: readonly string[]
 ): Promise<(resource: string) => boolean> {
+  const candidates = new Set<string>()
+  withPrivateFilesHiddenFromWebAccessibleResources(manifest, packageFiles, (resource) => {
+    candidates.add(resource)
+    return false
+  })
+  if (candidates.size === 0) {
+    return () => false
+  }
   const privateIds = new Set(
     (
       await Promise.all(ORCA_PRIVATE_FILES.map((file) => fileIdentity(join(directory, file))))
@@ -232,30 +242,20 @@ async function buildPrivateFileOnDiskLookup(
   if (privateIds.size === 0) {
     return () => false
   }
-  const candidates = new Set<string>(packageFiles)
-  const entries = manifest.web_accessible_resources
-  if (Array.isArray(entries)) {
-    for (const entry of entries) {
-      if (entry && typeof entry === 'object' && !Array.isArray(entry) && 'resources' in entry) {
-        const { resources } = entry
-        if (Array.isArray(resources)) {
-          for (const resource of resources) {
-            if (typeof resource === 'string' && !/[*?]/.test(resource)) {
-              candidates.add(resource)
-            }
-          }
-        }
-      }
-    }
-  }
   const privateResources = new Set<string>()
+  const queue = [...candidates]
+  const workerCount = Math.min(MAX_PRIVATE_FILE_STAT_CONCURRENCY, queue.length)
+  let index = 0
   await Promise.all(
-    [...candidates].map(async (resource) => {
-      const target = resolveInsideExtensionDirectory(directory, resource)
-      if (target !== null) {
-        const id = await fileIdentity(target)
-        if (id !== null && privateIds.has(id)) {
-          privateResources.add(resource)
+    Array.from({ length: workerCount }, async () => {
+      while (index < queue.length) {
+        const resource = queue[index++]!
+        const target = resolveInsideExtensionDirectory(directory, resource)
+        if (target !== null) {
+          const id = await fileIdentity(target)
+          if (id !== null && privateIds.has(id)) {
+            privateResources.add(resource)
+          }
         }
       }
     })

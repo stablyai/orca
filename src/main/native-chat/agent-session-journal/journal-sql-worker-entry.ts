@@ -8,10 +8,7 @@ import { dirname } from 'node:path'
 import { parentPort, workerData } from 'node:worker_threads'
 import type Database from '../../sqlite/sync-database'
 import { journalDomainDatabasePath } from './database/journal-host-database'
-import {
-  initializeJournalDomainDatabase,
-  openJournalDomainDatabase
-} from './database/journal-domain-database'
+import * as journalDomainDb from './database/journal-domain-database'
 import { JournalCheckpointOwner } from './database/journal-checkpoint-owner'
 import { journalWalWriterRelief } from './database/journal-wal-writer-relief'
 import { JournalSqlBatch, JournalSqlBatchError } from './journal-sql-batch'
@@ -36,13 +33,12 @@ import { setJournalStoredOutputWrites, settleJournalLazyOutputs } from './journa
 
 installWorkerSendLedger('orca-journal-sql-writer')
 
-function legacyDestinationMain(filename: string): string {
-  return legacyDestinationFileIdentity(lstatSync(filename, { bigint: true }))
-}
-
-function legacyDestinationIdentity(filename: string) {
-  return { main: legacyDestinationMain(filename), wal: legacyDestinationMain(`${filename}-wal`) }
-}
+const legacyDestinationMain = (filename: string): string =>
+  legacyDestinationFileIdentity(lstatSync(filename, { bigint: true }))
+const legacyDestinationIdentity = (filename: string) => ({
+  main: legacyDestinationMain(filename),
+  wal: legacyDestinationMain(`${filename}-wal`)
+})
 
 if (
   !parentPort ||
@@ -77,9 +73,9 @@ async function open(): Promise<void> {
   try {
     mkdirSync(dirname(workerData.filename), { recursive: true })
     if (workerData.filename === journalDomainDatabasePath(stateDirectory)) {
-      await initializeJournalDomainDatabase(stateDirectory)
+      await journalDomainDb.initializeJournalDomainDatabase(stateDirectory)
     }
-    const opened = openJournalDomainDatabase(workerData.filename)
+    const opened = journalDomainDb.openJournalDomainDatabase(workerData.filename)
     db = opened.db
     try {
       destinationMain = legacyDestinationMain(workerData.filename)
@@ -313,10 +309,8 @@ function scheduleNextDrain(): void {
   // Requests admitted while this drain awaited its commands start the next drain.
   if (queue.size > 0 && db) {
     scheduled = true
-    setImmediate(() => {
-      void drain()
-    })
-  } else {
-    scheduleIdleShrink()
+    setImmediate(() => void drain())
+    return
   }
+  scheduleIdleShrink()
 }

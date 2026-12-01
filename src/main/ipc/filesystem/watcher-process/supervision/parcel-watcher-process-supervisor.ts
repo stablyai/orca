@@ -1,19 +1,12 @@
 import type { ChildProcess } from 'node:child_process'
 import { restartCancelledWatcherChild } from './parcel-watcher-cancellation-restart'
 import { WatcherCancellationTracker } from './parcel-watcher-cancellation-tracker'
-import {
-  getWatcherProcessEntryPath,
-  getWatcherProcessEntryPathAsync,
-  watcherProcessEntryExists
-} from '../parcel-watcher-entry-path'
+import * as entryPaths from '../parcel-watcher-entry-path'
 import { WatcherChildSlot } from '../child-lifecycle/parcel-watcher-child-slot'
 import * as termination from '../child-lifecycle/parcel-watcher-child-termination'
 import { launchWatcherChild } from '../child-lifecycle/parcel-watcher-child-launch'
 import * as ipc from '../child-lifecycle/parcel-watcher-child-messaging'
-import {
-  recoverWatcherRecordsAfterChildGone,
-  terminateDisconnectedWatcherChild
-} from './parcel-watcher-child-recovery'
+import * as recovery from './parcel-watcher-child-recovery'
 import { resetWatcherChildRegistryForTest } from '../child-lifecycle/parcel-watcher-child-registry'
 import { WatcherSupervisorCapacityWait } from './parcel-watcher-supervisor-capacity-wait'
 import { WatcherProcessCrashFuse } from './parcel-watcher-crash-fuse'
@@ -66,34 +59,38 @@ export class WatcherProcessSupervisor {
     opts: WatcherProcessSubscribeOptions,
     hooks: WatcherProcessHooks = {}
   ): Promise<WatcherProcessSubscription> {
-    const queued = this.terminationQueue.waitFor(() => this.subscribe(dir, callback, opts, hooks))
+    const retry = () => this.subscribe(dir, callback, opts, hooks)
+    const queued = this.terminationQueue.waitFor(retry)
     if (queued) {
       return queued
     }
-    const entryPath = this.options.entryPath ?? (await getWatcherProcessEntryPathAsync())
-    return this.capacityWait.run(
-      subscribeThroughWatcherSupervisor({
-        dir,
-        callback,
-        opts,
-        hooks,
-        shutdownRequested: this.shutdown.requested,
-        entryPath,
-        useInProcessVitestFallback: this.options.useInProcessVitestFallback ?? true,
-        allocateId: () => this.nextSubscriptionId++,
-        records: this.records,
-        pendingUnsubscribes: this.pendingUnsubscribes,
-        ensureWatcherProcess: (entryPath) => this.ensureWatcherProcess(entryPath),
-        getChild: () => this.slot.child,
-        getTerminationPromise: () => this.terminationQueue.getCurrent(),
-        killWatcherChildIfIdle: () => this.killWatcherChildIfIdle(),
-        terminateUnavailableChild: (child) => this.terminateUnavailableChild(child),
-        sendSubscribe: sendWatcherSubscribe,
-        sendToChild: ipc.sendToWatcherChild,
-        cancelPendingSubscribe: (record, error) => this.cancelPendingSubscribe(record, error)
-      }),
-      () => this.subscribe(dir, callback, opts, hooks),
-      hooks.signal
+    const entryPath = this.options.entryPath ?? (await entryPaths.getWatcherProcessEntryPathAsync())
+    return (
+      this.terminationQueue.waitFor(retry) ??
+      this.capacityWait.run(
+        subscribeThroughWatcherSupervisor({
+          dir,
+          callback,
+          opts,
+          hooks,
+          isShutdownRequested: () => this.shutdown.requested,
+          entryPath,
+          useInProcessVitestFallback: this.options.useInProcessVitestFallback ?? true,
+          allocateId: () => this.nextSubscriptionId++,
+          records: this.records,
+          pendingUnsubscribes: this.pendingUnsubscribes,
+          ensureWatcherProcess: (path) => this.ensureWatcherProcess(path),
+          getChild: () => this.slot.child,
+          getTerminationPromise: () => this.terminationQueue.getCurrent(),
+          killWatcherChildIfIdle: () => this.killWatcherChildIfIdle(),
+          terminateUnavailableChild: (child) => this.terminateUnavailableChild(child),
+          sendSubscribe: sendWatcherSubscribe,
+          sendToChild: ipc.sendToWatcherChild,
+          cancelPendingSubscribe: (record, error) => this.cancelPendingSubscribe(record, error)
+        }),
+        retry,
+        hooks.signal
+      )
     )
   }
 
@@ -126,7 +123,7 @@ export class WatcherProcessSupervisor {
   disposeAndWait = (): Promise<void> => this.ownedChildren.disposeAndWait(() => this.dispose())
 
   private ensureWatcherProcess(
-    entryPath = this.options.entryPath ?? getWatcherProcessEntryPath()
+    entryPath = this.options.entryPath ?? entryPaths.getWatcherProcessEntryPath()
   ): ChildProcess | null {
     if (this.shutdown.requested || this.slot.terminating) {
       return null
@@ -134,7 +131,7 @@ export class WatcherProcessSupervisor {
     if (ipc.isWatcherChildConnected(this.slot.child)) {
       return this.slot.child
     }
-    if (this.crashFuse.isOpen() || !watcherProcessEntryExists(entryPath)) {
+    if (this.crashFuse.isOpen() || !entryPaths.watcherProcessEntryExists(entryPath)) {
       return null
     }
     const launched = launchWatcherChild(
@@ -207,7 +204,7 @@ export class WatcherProcessSupervisor {
     this.deliveryHealth.reset()
     this.cancelledSubscribes.completeForChild(proc)
     resolvePendingWatcherUnsubscribes(this.pendingUnsubscribes)
-    recoverWatcherRecordsAfterChildGone(
+    recovery.recoverWatcherRecordsAfterChildGone(
       this.records,
       this.crashFuse,
       this.shutdown.requested,
@@ -239,7 +236,7 @@ export class WatcherProcessSupervisor {
     this.slot.child = null
     this.slot.beginTermination(proc)
     return this.terminationQueue.track(
-      terminateDisconnectedWatcherChild(
+      recovery.terminateDisconnectedWatcherChild(
         proc,
         this.records,
         this.pendingUnsubscribes,

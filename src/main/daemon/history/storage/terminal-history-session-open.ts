@@ -157,10 +157,10 @@ export async function prepareOpenedTerminalHistorySessionDir(args: {
   ) {
     throw new Error('terminal_history_recovery_generation_changed')
   }
-  releaseFreeze()
   await ensurePrivateDirAsync(dir)
   await writeTerminalHistoryMetaAsync(dir, newTerminalHistoryMeta(opts, hostingResizeModel))
   if (!opts.quarantineUnreadableRecovery) {
     await clearReplayableTerminalHistorySessionFilesAsync(dir)
   }
+  releaseFreeze()
 }

@@ -7,7 +7,9 @@ import {
   startCodexHookHashLookup
 } from '../../trust/hooks/codex-hook-hash-lookup'
 import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivation'
+import { getRealHomeCodexHookHome } from '../../trust/hooks/codex-hook-orca-approvals'
 import { reconcileRealHomeCodexHookEntriesOnTrustWorker } from '../../trust/project-trust/codex-project-trust-worker-client'
+import { runExclusivelyForCodexTrustConfig } from '../../trust/toml/codex-trust-config-mutation-queue'
 import { reconcileRealHomeCodexHookEntries } from './codex-real-home-hook-install'
 
 type ReconcileConfig = {
@@ -160,9 +162,19 @@ async function reconcileOnce(realHomeLaunch: boolean): Promise<void> {
   if (!current.isEnabled()) {
     return
   }
-  try {
-    await reconcileRealHomeCodexHookEntriesOnTrustWorker({ hashes, convertOlderForms })
-  } catch {
+  const home = getRealHomeCodexHookHome()
+  let workerFailed = false
+  await runExclusivelyForCodexTrustConfig(home.tomlPath, async () => {
+    if (!current.isEnabled()) {
+      return
+    }
+    try {
+      await reconcileRealHomeCodexHookEntriesOnTrustWorker({ hashes, convertOlderForms })
+    } catch {
+      workerFailed = true
+    }
+  })
+  if (workerFailed && current.isEnabled()) {
     // Fallback to in-process only when the worker cannot start (e.g. unit tests without built worker).
     await reconcileRealHomeCodexHookEntries({
       hashes,

@@ -25,6 +25,7 @@ import {
   schedulePendingSessionTreeRemovals
 } from './terminal-history-session-tombstone'
 import { TerminalHistorySessionWriter } from './terminal-history-session-writer'
+import { tightenTerminalHistorySessionDirModeAsync } from './terminal-history-session-files'
 import {
   readTerminalHistoryMetaFromDir,
   updateTerminalHistoryMeta,
@@ -67,8 +68,11 @@ export class HistoryManager {
     try {
       this.disabledSessions.delete(sessionId)
       const dir = this.sessionDir(sessionId)
+      const writer = new TerminalHistorySessionWriter(dir, true, this.checkpointMaxBytes)
       recoveryFreeze ??= await this.freezeForRecovery(sessionId)
       const activeFreeze = this.requireRecoveryFreeze(sessionId, recoveryFreeze)
+      const quarantine = () =>
+        quarantineTerminalHistorySession(this.basePath, sessionId, activeFreeze.fingerprint ?? null)
       await prepareOpenedTerminalHistorySessionDir({
         basePath: this.basePath,
         sessionId,
@@ -76,18 +80,11 @@ export class HistoryManager {
         opts,
         activeFreeze,
         hostingResizeModel: this.hostingResizeModel() ?? null,
-        quarantine: () =>
-          quarantineTerminalHistorySession(
-            this.basePath,
-            sessionId,
-            activeFreeze.fingerprint ?? null
-          ),
-        releaseFreeze: () => this.recoveryFreezes.release(sessionId)
+        quarantine,
+        releaseFreeze: () => {}
       })
-      this.writers.set(
-        sessionId,
-        new TerminalHistorySessionWriter(dir, true, this.checkpointMaxBytes)
-      )
+      this.writers.set(sessionId, writer)
+      this.recoveryFreezes.release(sessionId)
     } catch (err) {
       if (recoveryFreeze) {
         this.abandonRecoveryFreeze(recoveryFreeze)
@@ -151,6 +148,9 @@ export class HistoryManager {
       !isProtected && recoveryFreeze
         ? await fingerprintTerminalHistorySessionAsync(this.basePath, sessionId)
         : undefined
+    if (this.writers.has(sessionId)) {
+      return
+    }
     this.completeWriterRegistration(sessionId, recoveryFreeze, isProtected, () => fp)
   }
 
@@ -174,10 +174,13 @@ export class HistoryManager {
         onWriteError: (err) => this.handleWriteError(sessionId, err)
       })
     ) {
+      const dir = this.sessionDir(sessionId)
       this.writers.set(
         sessionId,
-        new TerminalHistorySessionWriter(this.sessionDir(sessionId), false, this.checkpointMaxBytes)
+        new TerminalHistorySessionWriter(dir, false, this.checkpointMaxBytes)
       )
+      // Track warm-attach permission tightening so freezeForRecovery waits before fingerprinting.
+      void this.mutations.track(sessionId, tightenTerminalHistorySessionDirModeAsync(dir))
     }
   }
 
@@ -299,12 +302,9 @@ export class HistoryManager {
     this.writers.clear()
     this.recoveryFreezes.releaseAll()
     await Promise.all(openWriters.map(([sessionId]) => this.mutations.wait(sessionId)))
-    await markTerminalHistoryWritersEndedAsync(openWriters, (sessionId) => {
-      this.disabledSessions.add(sessionId)
-    })
+    await markTerminalHistoryWritersEndedAsync(openWriters, (id) => this.disabledSessions.add(id))
   }
 
-  // Disable best-effort history on error instead of rejecting fire-and-forget callers.
   private handleWriteError(sessionId: string, err: unknown): void {
     this.disabledSessions.add(sessionId)
     this.onWriteError?.(sessionId, err as Error)
@@ -313,14 +313,13 @@ export class HistoryManager {
   private sessionDir = (sessionId: string): string =>
     join(this.basePath, getHistorySessionDirName(sessionId))
 
-  private requireRecoveryFreeze(
+  private requireRecoveryFreeze = (
     sessionId: string,
     recoveryFreeze: HistoryRecoveryFreeze
-  ): ActiveHistoryRecoveryFreeze {
-    return requireActiveTerminalHistoryRecoveryFreeze(
+  ): ActiveHistoryRecoveryFreeze =>
+    requireActiveTerminalHistoryRecoveryFreeze(
       sessionId,
       recoveryFreeze,
       this.recoveryFreezes.get(sessionId)
     )
-  }
 }

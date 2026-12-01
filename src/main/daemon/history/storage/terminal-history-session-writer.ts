@@ -16,7 +16,6 @@ import {
   PRIVATE_FILE_MODE,
   tightenPathModeAsync
 } from '../../endpoint/publication/daemon-private-file-modes'
-import { tightenTerminalHistorySessionDirModeAsync } from './terminal-history-session-files'
 
 // Bound replay work and disk use; a full log requests a checkpoint before accepting more output.
 const LOG_MAX_BYTES = 5 * 1024 * 1024
@@ -37,8 +36,6 @@ export class TerminalHistorySessionWriter {
     this.logPath = join(dir, 'output.log')
     this.logGeneration = fresh ? 0 : null
     this.logBytes = fresh ? 0 : null
-    // Warm attach must tighten files created with older, umask-derived permissions.
-    void tightenTerminalHistorySessionDirModeAsync(dir)
   }
 
   async appendIncrements(

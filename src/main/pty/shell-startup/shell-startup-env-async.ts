@@ -63,6 +63,8 @@ async function shellStartupFilesAsync(
   return { paths: [], syntax: 'export' }
 }
 
+const inFlightReads = new Map<string, Promise<string | undefined>>()
+
 async function readStartupFilesEnvVarAsync(
   name: string,
   home: string | undefined,
@@ -81,29 +83,41 @@ async function readStartupFilesEnvVarAsync(
     cache.set(cacheKey, cached)
     return cached
   }
-  let lastMatch: string | undefined
-  const { paths, syntax } = await shellStartupFilesAsync(home, shell, configHome)
-  for (const path of paths) {
-    let content: string
-    try {
-      content = await readFile(path, 'utf8')
-    } catch {
-      continue
-    }
-    const match = parseAssignedValue(content, name, home, syntax)
-    if (match !== undefined) {
-      lastMatch = match
-    }
+  const existing = inFlightReads.get(cacheKey)
+  if (existing) {
+    return existing
   }
-  cache.set(cacheKey, lastMatch)
-  while (cache.size > SHELL_STARTUP_ENV_CACHE_MAX_ENTRIES) {
-    const oldest = cache.keys().next()
-    if (oldest.done) {
-      break
+  const readPromise = (async () => {
+    let lastMatch: string | undefined
+    const { paths, syntax } = await shellStartupFilesAsync(home, shell, configHome)
+    for (const path of paths) {
+      let content: string
+      try {
+        content = await readFile(path, 'utf8')
+      } catch {
+        continue
+      }
+      const match = parseAssignedValue(content, name, home, syntax)
+      if (match !== undefined) {
+        lastMatch = match
+      }
     }
-    cache.delete(oldest.value)
-  }
-  return lastMatch
+    cache.set(cacheKey, lastMatch)
+    while (cache.size > SHELL_STARTUP_ENV_CACHE_MAX_ENTRIES) {
+      const oldest = cache.keys().next()
+      if (oldest.done) {
+        break
+      }
+      cache.delete(oldest.value)
+    }
+    return lastMatch
+  })().finally(() => {
+    if (inFlightReads.get(cacheKey) === readPromise) {
+      inFlightReads.delete(cacheKey)
+    }
+  })
+  inFlightReads.set(cacheKey, readPromise)
+  return readPromise
 }
 
 export async function readShellStartupEnvVarAsync(

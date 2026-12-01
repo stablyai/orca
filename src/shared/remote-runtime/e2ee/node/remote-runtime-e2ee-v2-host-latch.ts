@@ -1,6 +1,6 @@
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { readNodeFileWithinLimit } from '../../../file-content/node-bounded-file-reader'
+import { writeSecureFileAsync } from '../../../secure-storage/secure-file'
 import type { PairedE2EEV2LatchStore } from '../paired-e2ee-framing-policy'
 
 export type NodeE2EEV2HostLatchStore = PairedE2EEV2LatchStore & {
@@ -39,19 +39,24 @@ export function remoteRuntimeE2EEV2HostLatchStore(): NodeE2EEV2HostLatchStore {
  * app and the CLI through the profile directory; a null path keeps the latch in memory only.
  */
 export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2EEV2HostLatchStore {
-  let latched = new Set<string>()
+  const latched = new Set<string>()
+  const pendingLatches = new Set<string>()
+  const pendingUnlatches = new Set<string>()
+  let hydrated = !filePath
   let persistQueue: Promise<void> = Promise.resolve()
-  let mutationVersion = 0
 
   const hydrateFromDisk = async (): Promise<Set<string>> => {
     await persistQueue.catch(() => {})
-    const versionBeforeRead = mutationVersion
     const diskHosts = await readLatchedHostsAsync(filePath)
-    if (mutationVersion === versionBeforeRead) {
-      for (const key of diskHosts) {
+    for (const key of diskHosts) {
+      if (!pendingUnlatches.has(key)) {
         latched.add(key)
       }
     }
+    for (const key of pendingLatches) {
+      latched.add(key)
+    }
+    hydrated = true
     return latched
   }
 
@@ -59,11 +64,32 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
     if (!filePath) {
       return
     }
-    const snapshot = [...latched].slice(-MAX_LATCHED_HOSTS)
     persistQueue = persistQueue
       .catch(() => {})
       .then(async () => {
-        await writeLatchedHostsAsync(filePath, snapshot)
+        if (pendingLatches.size === 0 && pendingUnlatches.size === 0) {
+          return
+        }
+        const added = new Set(pendingLatches)
+        const removed = new Set(pendingUnlatches)
+        pendingLatches.clear()
+        pendingUnlatches.clear()
+        const diskHosts = await readLatchedHostsAsync(filePath)
+        const merged = new Set(diskHosts)
+        for (const key of removed) {
+          merged.delete(key)
+        }
+        for (const key of added) {
+          merged.add(key)
+        }
+        for (const key of merged) {
+          if (!pendingUnlatches.has(key)) {
+            latched.add(key)
+          }
+        }
+        hydrated = true
+        const hosts = [...merged].slice(-MAX_LATCHED_HOSTS)
+        await writeSecureFileAsync(filePath, `${JSON.stringify({ version: 1, hosts })}\n`)
       })
       .catch((error) => {
         // The in-memory latch still applies for this process.
@@ -80,38 +106,38 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
     hydrate: async () => {
       await hydrateFromDisk()
     },
-    isLatched: (hostPublicKeyB64) => latched.has(hostPublicKeyB64),
+    isLatched: (hostPublicKeyB64) => {
+      if (latched.has(hostPublicKeyB64)) {
+        return true
+      }
+      if (!hydrated) {
+        return pendingUnlatches.has(hostPublicKeyB64) ? false : null
+      }
+      return false
+    },
     latch: (hostPublicKeyB64) => {
-      if (!hostPublicKeyB64 || latched.has(hostPublicKeyB64)) {
+      if (!hostPublicKeyB64) {
         return
       }
-      mutationVersion += 1
+      pendingUnlatches.delete(hostPublicKeyB64)
+      if (hydrated && latched.has(hostPublicKeyB64)) {
+        return
+      }
       latched.add(hostPublicKeyB64)
+      pendingLatches.add(hostPublicKeyB64)
       enqueuePersist()
     },
     unlatch: (hostPublicKeyB64) => {
-      if (latched.delete(hostPublicKeyB64)) {
-        mutationVersion += 1
-        enqueuePersist()
+      if (!hostPublicKeyB64) {
+        return
       }
-    }
-  }
-}
-
-async function writeLatchedHostsAsync(filePath: string, hosts: readonly string[]): Promise<void> {
-  await mkdir(dirname(filePath), { recursive: true })
-  const tempPath = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`
-  let renamed = false
-  try {
-    await writeFile(tempPath, `${JSON.stringify({ version: 1, hosts })}\n`, {
-      encoding: 'utf8',
-      mode: 0o600
-    })
-    await rename(tempPath, filePath)
-    renamed = true
-  } finally {
-    if (!renamed) {
-      await rm(tempPath, { force: true }).catch(() => {})
+      const deleted = latched.delete(hostPublicKeyB64)
+      pendingLatches.delete(hostPublicKeyB64)
+      if (hydrated && !deleted) {
+        return
+      }
+      pendingUnlatches.add(hostPublicKeyB64)
+      enqueuePersist()
     }
   }
 }

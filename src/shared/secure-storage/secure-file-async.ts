@@ -1,10 +1,34 @@
 import { randomBytes } from 'node:crypto'
 import { chmod, mkdir, open, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { recordHardeningOutcome } from './secure-path-hardening-retry-budget'
-import { writeRestrictedWindowsFileAsync } from './secure-path-windows-acl'
+import {
+  DEFAULT_HARDENING_CACHE_BOUNDS,
+  SecurePathHardeningCache
+} from './secure-path-hardening-cache'
+import { mayAttemptHardening, recordHardeningOutcome } from './secure-path-hardening-retry-budget'
+import {
+  restrictWindowsDirectory,
+  writeRestrictedWindowsFileAsync
+} from './secure-path-windows-acl'
 
 const UNSUPPORTED_DIRECTORY_FSYNC_CODES = new Set(['EINVAL', 'ENOTSUP', 'EOPNOTSUPP'])
+
+const hardenedDirectoryPathsThisProcess = new SecurePathHardeningCache<true>(
+  DEFAULT_HARDENING_CACHE_BOUNDS
+)
+
+function hardenWindowsDirectoryOnce(dirPath: string): void {
+  if (hardenedDirectoryPathsThisProcess.get(dirPath) || !mayAttemptHardening(dirPath)) {
+    return
+  }
+  hardenedDirectoryPathsThisProcess.set(dirPath, true)
+  void restrictWindowsDirectory(dirPath).then((restricted) => {
+    recordHardeningOutcome(dirPath, restricted)
+    if (!restricted) {
+      hardenedDirectoryPathsThisProcess.delete(dirPath)
+    }
+  })
+}
 
 async function writeModeRestrictedFileAsync(tmpFile: string, contents: string): Promise<boolean> {
   await writeFile(tmpFile, contents, { encoding: 'utf-8', mode: 0o600 })
@@ -38,21 +62,23 @@ async function bestEffortFsyncDirectoryAsync(directory: string): Promise<void> {
   }
 }
 
-/** Async counterpart to writeSecureFile for timer/IPC paths. */
+/** Async counterpart to writeSecureFile for timer/IPC paths (use secure-file-async-write.ts when shouldPublish atomicity is needed). */
 export async function writeSecureFileAsync(
   targetPath: string,
   contents: string,
   options: {
     durable?: boolean
-    shouldPublish?: () => boolean
     onPublished?: () => void
     ownerOnly?: boolean
   } = {}
 ): Promise<boolean> {
   const dir = dirname(targetPath)
   await mkdir(dir, { recursive: true, mode: 0o700 })
-  if (process.platform !== 'win32') {
-    await chmod(dir, 0o700).catch(() => {})
+  if (process.platform === 'win32') {
+    hardenWindowsDirectoryOnce(dir)
+  } else if (!hardenedDirectoryPathsThisProcess.get(dir)) {
+    await chmod(dir, 0o700)
+    hardenedDirectoryPathsThisProcess.set(dir, true)
   }
 
   const tmpFile = `${targetPath}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`
@@ -69,10 +95,6 @@ export async function writeSecureFileAsync(
     }
     if (options.durable) {
       await fsyncPathAsync(tmpFile, process.platform === 'win32' ? 'r+' : 'r')
-    }
-    if (options.shouldPublish && !options.shouldPublish()) {
-      await rm(tmpFile, { force: true })
-      return false
     }
     await rename(tmpFile, targetPath)
     options.onPublished?.()

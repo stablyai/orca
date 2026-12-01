@@ -98,7 +98,8 @@ const tallyWriter = new CoalescingFileWriter<{ path: string; payload: string }>(
       // Failed persistence only delays the notice until another prompt.
       return false
     }
-  }
+  },
+  { maxRetries: 0 }
 )
 
 function saveTally(): void {

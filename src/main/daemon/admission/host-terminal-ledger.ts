@@ -1,5 +1,5 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
 import {
@@ -98,6 +98,9 @@ export class HostTerminalLedger {
   private dirFailed = false
   private published: HostTerminalShare | null = null
   private refreshTimer: ReturnType<typeof setInterval> | null = null
+  private writeGeneration = 0
+  private refreshSeq = 0
+  private closed = false
 
   constructor(private readonly options: HostTerminalLedgerOptions) {
     this.pid = options.pid ?? process.pid
@@ -147,10 +150,12 @@ export class HostTerminalLedger {
 
   private async writeRefreshAsync(share: HostTerminalShare): Promise<void> {
     const dir = this.options.dir
-    if (dir === null || this.dirFailed || !this.dirReady) {
+    if (this.closed || dir === null || this.dirFailed || !this.dirReady) {
       return
     }
+    const generation = this.writeGeneration
     const path = join(dir, `${this.pid}.json`)
+    const tmpPath = `${path}.refresh.${++this.refreshSeq}.tmp`
     const entry: HostTerminalLedgerEntry = {
       schemaVersion: 1,
       pid: this.pid,
@@ -159,14 +164,21 @@ export class HostTerminalLedger {
       automaticAdmits: recentAutomaticAdmits(share.automaticAdmits, this.now())
     }
     try {
-      await writeFile(`${path}.tmp`, JSON.stringify(entry), { mode: 0o600 })
-      await renameFileWithWindowsRetryAsync(`${path}.tmp`, path)
+      await writeFile(tmpPath, JSON.stringify(entry), { mode: 0o600 })
+      if (this.closed || this.writeGeneration !== generation) {
+        await rm(tmpPath, { force: true }).catch(() => {})
+        return
+      }
+      await renameFileWithWindowsRetryAsync(tmpPath, path)
     } catch {
+      await rm(tmpPath, { force: true }).catch(() => {})
       // Best-effort heartbeat; tryReserve/publish recreates the directory if needed.
     }
   }
 
   close(): void {
+    this.closed = true
+    this.writeGeneration += 1
     if (this.refreshTimer) {
       clearInterval(this.refreshTimer)
       this.refreshTimer = null
@@ -203,6 +215,8 @@ export class HostTerminalLedger {
   }
 
   private write(share: HostTerminalShare, retried = false): void {
+    this.closed = false
+    this.writeGeneration += 1
     this.published = share
     const dir = this.usableDir()
     if (dir === null) {

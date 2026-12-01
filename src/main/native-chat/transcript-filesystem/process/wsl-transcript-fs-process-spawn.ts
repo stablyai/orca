@@ -42,8 +42,7 @@ export function resolveWslTranscriptFsProcessEntryPath(
   return join(process.cwd(), 'out', 'main', PROCESS_ENTRY_FILENAME)
 }
 
-let cachedWslTranscriptEntryPath: string | null = null
-let cachedWslTranscriptEntryExists = false
+let cachedWslTranscriptEntry: { path: string; exists: boolean } | null = null
 
 function getWslTranscriptFsCandidates(
   moduleDir: string,
@@ -62,22 +61,23 @@ function getWslTranscriptFsCandidates(
 }
 
 void (async () => {
-  for (const candidate of getWslTranscriptFsCandidates(__dirname)) {
+  const candidates = getWslTranscriptFsCandidates(__dirname)
+  for (const candidate of candidates) {
     const ok = await access(candidate).then(
       () => true,
       () => false
     )
     if (ok) {
-      cachedWslTranscriptEntryPath = candidate
-      cachedWslTranscriptEntryExists = true
+      cachedWslTranscriptEntry = { path: candidate, exists: true }
       return
     }
   }
+  cachedWslTranscriptEntry = { path: candidates[0]!, exists: false }
 })()
 
 export function forkWslTranscriptFsProcess(): ChildProcess {
-  const entryPath = cachedWslTranscriptEntryPath ?? getWslTranscriptFsCandidates(__dirname)[0]
-  if (cachedWslTranscriptEntryPath !== null && !cachedWslTranscriptEntryExists) {
+  const entryPath = cachedWslTranscriptEntry?.path ?? getWslTranscriptFsCandidates(__dirname)[0]!
+  if (cachedWslTranscriptEntry !== null && !cachedWslTranscriptEntry.exists) {
     throw new Error(`WSL transcript filesystem process entry not found: ${entryPath}`)
   }
   return fork(entryPath, [], {

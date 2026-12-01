@@ -4,14 +4,38 @@ import type { BackgroundTransientFactRelay } from './daemon-background-transient
 /** Set ORCA_DAEMON_STREAM_BACKLOG_FILE to append queue and socket diagnostics as JSONL. */
 import { appendFile } from 'node:fs/promises'
 
-let appendQueue: Promise<void> = Promise.resolve()
+const MAX_PENDING_LINES = 64
 
-function enqueueAppend(filePath: string, line: string): void {
-  appendQueue = appendQueue
-    .then(() => appendFile(filePath, line))
+let draining = false
+const pendingWrites: { filePath: string; line: string }[] = []
+
+function drainPendingWrites(): void {
+  if (draining) {
+    return
+  }
+  const next = pendingWrites.shift()
+  if (!next) {
+    return
+  }
+  draining = true
+  void appendFile(next.filePath, next.line)
     .catch(() => {
       // Diagnostics must never break the daemon.
     })
+    .finally(() => {
+      draining = false
+      if (pendingWrites.length > 0) {
+        drainPendingWrites()
+      }
+    })
+}
+
+function enqueueAppend(filePath: string, line: string): void {
+  if (pendingWrites.length >= MAX_PENDING_LINES) {
+    pendingWrites.shift()
+  }
+  pendingWrites.push({ filePath, line })
+  drainPendingWrites()
 }
 
 export type StreamBacklogClientSample = {
@@ -52,7 +76,10 @@ export function startDaemonStreamBacklogProbe(sample: () => StreamBacklogSample)
     }
   }, SAMPLE_INTERVAL_MS)
   timer.unref?.()
-  return () => clearInterval(timer)
+  return () => {
+    clearInterval(timer)
+    pendingWrites.length = 0
+  }
 }
 
 export function daemonClientBacklogSampler(
