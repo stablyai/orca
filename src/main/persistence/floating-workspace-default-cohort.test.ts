@@ -144,6 +144,7 @@ describe('floating workspace default cohort', () => {
         nonMacSearchKeybindingSeed: settings.nonMacSearchKeybindingSeed,
         experimentalNewWorktreeCardStyle: settings.experimentalNewWorktreeCardStyle,
         experimentalAppRail: settings.experimentalAppRail,
+        showMobileButton: settings.showMobileButton,
         worktreeCardsIntroNoticeSeen: ui.worktreeCardsIntroNoticeSeen,
         worktreeCardsUpdateNoticeSeen: ui.worktreeCardsUpdateNoticeSeen,
         nativeChatMarkNewMessages: settings.nativeChatMarkNewMessages,
@@ -151,7 +152,9 @@ describe('floating workspace default cohort', () => {
         floatingWorkspaceInSettings: settings.floatingWorkspaceInSettings,
         floatingTerminalEnabled: settings.floatingTerminalEnabled,
         claudeCodeThemeSync: settings.claudeCodeThemeSync,
-        claudeCodeThemeSyncOffer: settings.claudeCodeThemeSyncOffer
+        claudeCodeThemeSyncOffer: settings.claudeCodeThemeSyncOffer,
+        deleteOrcaChatsWithWorkspace: settings.deleteOrcaChatsWithWorkspace,
+        deleteAgentTranscriptsWithWorkspace: settings.deleteAgentTranscriptsWithWorkspace
       }
     }
 
@@ -162,7 +165,8 @@ describe('floating workspace default cohort', () => {
       searchKeybindingSeed: 'done',
       nonMacSearchKeybindingSeed: 'done',
       experimentalNewWorktreeCardStyle: true,
-      experimentalAppRail: true,
+      experimentalAppRail: false,
+      showMobileButton: false,
       worktreeCardsIntroNoticeSeen: true,
       worktreeCardsUpdateNoticeSeen: true,
       nativeChatMarkNewMessages: false,
@@ -170,7 +174,9 @@ describe('floating workspace default cohort', () => {
       floatingWorkspaceInSettings: false,
       floatingTerminalEnabled: false,
       claudeCodeThemeSync: false,
-      claudeCodeThemeSyncOffer: 'pending'
+      claudeCodeThemeSyncOffer: 'pending',
+      deleteOrcaChatsWithWorkspace: true,
+      deleteAgentTranscriptsWithWorkspace: false
     })
     rmSync(testState.dir, { recursive: true, force: true })
     writeDataFile(TELEMETRY_ONLY)

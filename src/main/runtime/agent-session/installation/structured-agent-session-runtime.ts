@@ -1,6 +1,7 @@
 // Install lazily after Electron finalizes the profile path; runtimes without structured requests need no store. Journal-open failures install a refusal.
 
 import { stopPRWatchRuntime, withPRWatchRecovery } from '../lifecycle/pr-watch-runtime'
+import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   structuredAgentSessionTeardownTrigger,
@@ -23,6 +24,8 @@ import {
 import { migrateLegacyNativeChatVisualsFolders } from '../../../native-chat/conversation-files/native-chat-scratch-folder-migration'
 
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
+import { withinAwakeDeadline } from '../../../power/awake-deadline'
+import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
 
 import {
   ensureStructuredAgentModelCatalogOwner,
@@ -41,16 +44,43 @@ export const STRUCTURED_AGENT_LAUNCH_ARGS_REQUIRED =
 export const STRUCTURED_AGENT_SESSION_LOGGER_REQUIRED =
   'structured agent-session host requires a logger'
 
+/** As long as a chat's start may take; past it every caller would wait on one wedged install. */
+export const STRUCTURED_AGENT_SESSION_INSTALL_WAIT_MS = STRUCTURED_AGENT_SESSION_START_WAIT_MS
+
+const STRUCTURED_AGENT_SESSION_INSTALL_TIMED_OUT = `The chat host did not start within ${STRUCTURED_AGENT_SESSION_INSTALL_WAIT_MS / 1000} s.`
+
+const INSTALL_ABANDONED = 'structured agent-session host install was abandoned'
+
+/** Background work that must not outlive the app or server: once it is shutting down, the host is
+ *  never installed for it, even after waiting out a stop; it cancels instead. */
+export type StructuredAgentSessionHostRequest = { refuseDuringShutdown?: boolean }
+
 /** A factory runs only when this call installs: building deps has side effects (e.g. the bot tool-secret sweep). */
 export function ensureStructuredAgentSessionHost(
-  deps: StructuredAgentSessionRuntimeDeps | (() => StructuredAgentSessionRuntimeDeps)
+  deps: StructuredAgentSessionRuntimeDeps | (() => StructuredAgentSessionRuntimeDeps),
+  request: StructuredAgentSessionHostRequest = {}
 ): Promise<StructuredAgentSessionHost> {
-  if (stopping) {
-    return stopping.then(() => ensureStructuredAgentSessionHost(deps))
+  // Checked here, after every await its caller made and again after a stop it waited out.
+  if (request.refuseDuringShutdown && isHostShuttingDown()) {
+    return Promise.reject(
+      Object.assign(new Error('structured_sessions_shutting_down'), { name: 'AbortError' })
+    )
   }
-  // A failed open must not poison the slot forever — the next call retries.
+  if (stopping) {
+    return stopping.then(() => ensureStructuredAgentSessionHost(deps, request))
+  }
+  // A failed or wedged open must not poison the slot forever — the next call retries.
   if (!installing) {
-    const pending = install(typeof deps === 'function' ? deps() : deps).catch((error) => {
+    const attempt = { abandoned: false }
+    const work = install(typeof deps === 'function' ? deps() : deps, attempt)
+    // An abandoned attempt's own refusal reaches no one.
+    work.catch(() => {})
+    const pending = withinAwakeDeadline(
+      work,
+      STRUCTURED_AGENT_SESSION_INSTALL_WAIT_MS,
+      STRUCTURED_AGENT_SESSION_INSTALL_TIMED_OUT
+    ).catch((error) => {
+      attempt.abandoned = true
       if (installing === pending) {
         installing = null
       }
@@ -147,7 +177,10 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
   }
 }
 
-async function install(deps: StructuredAgentSessionRuntimeDeps): Promise<InstalledRuntime> {
+async function install(
+  deps: StructuredAgentSessionRuntimeDeps,
+  attempt: { abandoned: boolean }
+): Promise<InstalledRuntime> {
   // A default policy could attribute sign-in failures to the wrong account.
   if (typeof deps.resolveClaudeAuthPolicy !== 'function') {
     throw new Error(CLAUDE_STRUCTURED_AUTH_POLICY_REQUIRED)
@@ -169,6 +202,10 @@ async function install(deps: StructuredAgentSessionRuntimeDeps): Promise<Install
       logger
     })
   )
+  // An attempt given up on while the record store opened must not register a catalog owner.
+  if (attempt.abandoned) {
+    throw new Error(INSTALL_ABANDONED)
+  }
   const catalogOwner = await ensureStructuredAgentModelCatalogOwner(deps)
   try {
     // Without the Arguments source there is nothing to fill from; missing modes run Ask.
@@ -185,5 +222,9 @@ async function install(deps: StructuredAgentSessionRuntimeDeps): Promise<Install
   // Before the host serves reads: a chat opened right after an update finds its visuals in place.
   await migrateLegacyNativeChatVisualsFolders(deps.stateDirectory, logger)
   const { installOnJournal } = await import('./structured-agent-session-host-assembly')
+  // Installing publishes the host synchronously, so an attempt given up on never installs a second one.
+  if (attempt.abandoned) {
+    throw new Error(INSTALL_ABANDONED)
+  }
   return await installOnJournal({ ...deps, logger }, recordStore, catalogOwner)
 }

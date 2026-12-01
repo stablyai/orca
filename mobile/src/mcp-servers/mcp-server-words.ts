@@ -1,12 +1,30 @@
 // How an MCP server reads on the phone: its address cut to what a row has room for, and the agents
 // and workspaces it's on for, in the mocks' words.
+import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
 import { botToolSubtitle, botToolTitle } from '../../../src/shared/bots/bot-tool-labels'
+import { MCP_FILE_AGENTS, type McpFileAgent } from '../../../src/shared/mcp-servers/mcp-servers'
 import {
   MCP_SERVER_CATALOG,
   type McpServerCatalogEntry
 } from '../../../src/shared/mcp-servers/mcp-server-catalog'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { PhoneMcpServer, PhoneMcpWorkspaces } from './mcp-server-operations'
+
+export const MCP_AGENT_FILES: Record<McpFileAgent, string> = {
+  grok: '~/.grok/config.toml',
+  cursor: '~/.cursor/mcp.json',
+  droid: '~/.factory/mcp.json'
+}
+
+export const isMcpFileAgent = (agent: string): agent is McpFileAgent =>
+  MCP_FILE_AGENTS.some((fileAgent) => fileAgent === agent)
+
+// Gemini CLI isn't an agent Orca launches, but its settings can still hold servers.
+const AGENT_NAMES: Partial<Record<string, string>> = { claude: 'Claude Code', gemini: 'Gemini CLI' }
+
+/** An agent as the bots and the mocks name it: "Claude Code", "GitHub Copilot". */
+export const mcpAgentName = (agent: string): string =>
+  AGENT_NAMES[agent] ?? formatAgentTypeLabel(agent)
 
 export const ALL_MCP_WORKSPACES: PhoneMcpWorkspaces = { later: true, on: [], off: [] }
 
@@ -68,37 +86,59 @@ export function mcpAgentsValue(
     : t('mcpServers.agentsOf', '{{on}} of {{total}}', { on, total: agents.length })
 }
 
-/** Every workspace, including ones added later. */
-export const isAllMcpWorkspaces = (workspaces: PhoneMcpWorkspaces): boolean =>
-  workspaces.later && workspaces.off.length === 0
+/** Every known workspace, including ones added later. */
+export const isAllMcpWorkspaces = (
+  workspaces: PhoneMcpWorkspaces,
+  names?: ReadonlyMap<string, string> | null
+): boolean =>
+  workspaces.later &&
+  (names ? workspaces.off.every((key) => !names.has(key)) : workspaces.off.length === 0)
 
 export const isMcpWorkspaceOn = (workspaces: PhoneMcpWorkspaces, key: string): boolean =>
   workspaces.on.includes(key) || (workspaces.later && !workspaces.off.includes(key))
 
-/** "All", "All but orca-docs", "orca" or "None"; `names` maps a workspace key to its name. */
+/** "All", "All but orca-docs", "orca" or "None"; `names` maps known workspace keys to names (null while loading). */
 export function mcpWorkspacesValue(
   workspaces: PhoneMcpWorkspaces,
-  names: ReadonlyMap<string, string>,
+  names: ReadonlyMap<string, string> | null,
   t: Translate,
   intlLocale: string
 ): string {
+  if (names === null) {
+    if (workspaces.later) {
+      return workspaces.off.length === 0
+        ? t('mcpServers.workspacesAll', 'All')
+        : t('mcpServers.workspacesAllButCount', 'All but {{count}}', {
+            count: workspaces.off.length
+          })
+    }
+    return workspaces.on.length === 0
+      ? t('mcpServers.workspacesNone', 'None')
+      : t('mcpServers.workspacesCount', '{{count}} workspaces', {
+          count: workspaces.on.length,
+          defaultValue_one: '{{count}} workspace'
+        })
+  }
+  // Filter against known workspaces so deleted workspace UUIDs never leak into row subtitles.
+  const known = (keys: readonly string[]) => keys.filter((key) => names.has(key))
   // Past two names a row's value would crowd its label out, so it counts them instead.
   const named = (keys: readonly string[]) =>
     keys.length > 2
       ? t('mcpServers.workspacesCount', '{{count}} workspaces', { count: keys.length })
       : listOf(
-          keys.map((key) => names.get(key) ?? key.replace(/^folder:/, '')),
+          keys.map((key) => names.get(key) ?? ''),
           intlLocale
         )
   if (workspaces.later) {
-    const { off } = workspaces
+    const off = known(workspaces.off)
     return off.length === 0
       ? t('mcpServers.workspacesAll', 'All')
       : off.length > 2
         ? t('mcpServers.workspacesAllButCount', 'All but {{count}}', { count: off.length })
         : t('mcpServers.workspacesAllBut', 'All but {{names}}', { names: named(off) })
   }
-  return workspaces.on.length === 0 ? t('mcpServers.workspacesNone', 'None') : named(workspaces.on)
+  const on = known(workspaces.on)
+  return on.length === 0 ? t('mcpServers.workspacesNone', 'None') : named(on)
 }
 
 /**
@@ -122,4 +162,17 @@ export function toggleMcpWorkspace(
     return on ? { ...rest, off: [...rest.off, key] } : rest
   }
   return on ? rest : { ...rest, on: [...rest.on, key] }
+}
+
+/**
+ * "Workspaces added later" flipped: known workspaces keep their current on/off state written out.
+ */
+export function setMcpWorkspacesLater(
+  workspaces: PhoneMcpWorkspaces,
+  known: readonly string[],
+  later: boolean
+): PhoneMcpWorkspaces {
+  const on = known.filter((key) => isMcpWorkspaceOn(workspaces, key))
+  const off = known.filter((key) => !isMcpWorkspaceOn(workspaces, key))
+  return later ? { later: true, on: [], off } : { later: false, on, off: [] }
 }

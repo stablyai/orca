@@ -13,7 +13,7 @@ export function onBotToolSignInChanged(listener: Listener): () => void {
   return () => listeners.delete(listener)
 }
 
-function announceBotToolSignInChanged(folder: string): void {
+export function announceBotToolSignInChanged(folder: string): void {
   for (const listener of listeners) {
     try {
       listener(resolve(folder))

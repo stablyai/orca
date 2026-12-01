@@ -52,7 +52,6 @@ export const SESSION_TAB_MUTATION_METHODS = [
               }
             }
           : {}),
-        includeAgentSenders: clientKind !== 'mobile',
         notifyClients: params.notifyClients !== false,
         clientNavigationId: pairedDeviceId,
         ...(params.intent ? { intent: params.intent } : {}),

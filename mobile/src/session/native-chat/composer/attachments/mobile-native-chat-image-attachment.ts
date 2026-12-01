@@ -46,7 +46,8 @@ export type UploadNativeChatImagesDeps<S = MobileImageSource> = {
   readonly fitImages?: (image: PickedMobileImage, maxImages: number) => Promise<PickedMobileImage[]>
   /** Read the current draft again after uploading in case another picker finished first. */
   readonly remainingImageSlots?: () => number
-  readonly onPhotoUploaded?: (images: Omit<PendingNativeChatImage, 'id'>[]) => void
+  /** Retains each completed upload, tile by tile, if a later image in the same selection fails. */
+  readonly onImageUploaded?: (image: Omit<PendingNativeChatImage, 'id'>) => void
 }
 
 // Upload without pasting: chat holds composer chips until submit so visible attachments cannot diverge from agent input.
@@ -61,7 +62,7 @@ export async function uploadMobileNativeChatImages<S>(
     fitImage,
     fitImages,
     remainingImageSlots,
-    onPhotoUploaded
+    onImageUploaded
   }: UploadNativeChatImagesDeps<S>
 ): Promise<Omit<PendingNativeChatImage, 'id'>[]> {
   const picked = await pickImages(source)
@@ -96,27 +97,31 @@ export async function uploadMobileNativeChatImages<S>(
     if (fitted.length > slots()) {
       throw new MobileImageCountError()
     }
-    const photo: Omit<PendingNativeChatImage, 'id'>[] = []
     for (const image of fitted) {
       if (canContinue?.() === false) {
         return uploaded
       }
+      if (slots() < 1) {
+        throw new MobileImageCountError()
+      }
       const path = await saveMobileClipboardImageAsTempFile(client, image.base64, { connectionId })
       const previewUri = image.uri ?? `data:image/png;base64,${image.base64}`
+      // Another picker can fill the last slot while this tile is saving; recheck before publishing.
+      if (slots() < 1) {
+        throw new MobileImageCountError()
+      }
       const result = {
         path,
         previewUri
       }
-      photo.push(result)
+      uploaded.push(result)
+      // Per tile, not per pick: a tall screenshot's tiles must reach the draft one by one so a
+      // later failure still keeps the tiles already uploaded.
+      onImageUploaded?.(result)
     }
     if (canContinue?.() === false) {
       break
     }
-    if (photo.length > slots()) {
-      throw new MobileImageCountError()
-    }
-    uploaded.push(...photo)
-    onPhotoUploaded?.(photo)
   }
   return uploaded
 }

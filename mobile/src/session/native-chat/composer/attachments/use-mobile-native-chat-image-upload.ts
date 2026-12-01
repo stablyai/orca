@@ -45,7 +45,7 @@ export function useMobileNativeChatImageUpload(args: {
     scope: MobileNativeChatDraftDestination,
     images: UploadedNativeChatImage[]
   ) => void
-  onAttachSuccess?: () => void
+  onUploadStart?: () => void
   onError?: () => void
 }): {
   attachImage: (source: MobileImageSource | MobilePastedImages) => Promise<void>
@@ -56,7 +56,7 @@ export function useMobileNativeChatImageUpload(args: {
     client,
     connState,
     getActiveWorktreeConnectionId,
-    onAttachSuccess,
+    onUploadStart,
     onError,
     onImagesUploaded,
     scopeKey,
@@ -89,7 +89,7 @@ export function useMobileNativeChatImageUpload(args: {
         pending: (inputs.pending ?? 0) + 1
       }))
       let started = false
-      let addedPhoto = false
+      const uploadedImages: UploadedNativeChatImage[] = []
       let uploadError: unknown = null
       try {
         await uploadMobileNativeChatImages(source, {
@@ -103,14 +103,14 @@ export function useMobileNativeChatImageUpload(args: {
           remainingImageSlots: () =>
             AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT -
             readMobileNativeChatDraftInputs(destination.scope).images.length,
-          onPhotoUploaded: (images) => {
-            onImagesUploaded(destination, images)
-            addedPhoto = true
+          onImageUploaded: (image) => {
+            uploadedImages.push(image)
           },
           onUploadStart: () => {
             started = true
             attachingCount.current += 1
             setIsAttaching(true)
+            onUploadStart?.()
           },
           fitImages: fitMobileAgentImages
         })
@@ -124,8 +124,10 @@ export function useMobileNativeChatImageUpload(args: {
           }
         }
       }
-      if (addedPhoto) {
-        onAttachSuccess?.()
+      // Each tile reached the draft as it finished; read the moved draft once more so a tile that
+      // outlived a destination switch is not counted twice.
+      if (uploadedImages.length > 0) {
+        onImagesUploaded(destination, uploadedImages)
       }
       updateMobileNativeChatDraftInputs(destination, (inputs) => ({
         ...inputs,
@@ -174,7 +176,7 @@ export function useMobileNativeChatImageUpload(args: {
       client,
       connState,
       getActiveWorktreeConnectionId,
-      onAttachSuccess,
+      onUploadStart,
       onError,
       onImagesUploaded,
       clipboard,

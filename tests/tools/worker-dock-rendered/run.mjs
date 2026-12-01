@@ -16,7 +16,7 @@ import {
 import { runLoadingAndLayerChecks } from './loading-and-layer-checks.mjs'
 import { runChipNameChecks } from './chip-name-checks.mjs'
 import { runCommandGroupChecks } from './command-group-checks.mjs'
-import { runMorphChecks } from './morph-checks.mjs'
+import { runPopoverChecks } from './popover-checks.mjs'
 import { runLayerPlacementChecks } from './layer-placement-checks.mjs'
 import { runListScrollChecks } from './list-scroll-checks.mjs'
 import { mkdirSync } from 'node:fs'
@@ -128,7 +128,7 @@ await check('opens and folds after a held gesture that ended outside the card', 
 await runChipNameChecks({ check, scene, assert })
 await runCommandGroupChecks({ check, scene, assert, open, shot })
 
-await runMorphChecks({ check, scene, assert })
+await runPopoverChecks({ check, scene, assert })
 
 await check('a worker waiting on you leads the pill and the card, then failed, running, done', () =>
   scene('askOpen720', {}, async (page) => {
@@ -250,54 +250,52 @@ await check('hover shows Stop over the row end; it does not show at rest', () =>
     assert((await shown()) === '1', `on hover: ${await shown()}`)
     const [rowBox, fillTarget] = await Promise.all([row.boundingBox(), region(page).boundingBox()])
     assert(Math.abs(rowBox.width - fillTarget.width) <= 1, 'hover fill stops short of the card')
+    // The age under Stop hides, so a wide one never peeks out beside it.
+    const ageShows = await row.evaluate((element) => {
+      const age = element.querySelector('[data-worker-dock-open] .tabular-nums')
+      return age ? getComputedStyle(age).visibility !== 'hidden' : false
+    })
+    assert(!ageShows, 'the age shows beside Stop')
     await shot(page, 'row-hover')
   })
 )
 
-await check(
-  'the open panel grows from the chip, which heads it; spans the message box; one line per row',
-  () =>
-    scene('threeOpen720', {}, async (page) => {
-      const [box, composer] = await Promise.all([
-        card(page).boundingBox(),
-        page.locator('[data-fixture-composer]').locator('..').boundingBox()
-      ])
-      assert(Math.abs(box.width - composer.width) <= 1, `panel is ${box.width}px wide`)
-      assert((await page.locator('[data-worker-dock-pill]').count()) === 1, 'a second pill shows')
-      const header = await toggle(page).boundingBox()
-      assert(Math.abs(header.y - (box.y + 1)) <= 1, 'the chip does not head the panel')
-      assert(
-        Math.abs(header.height - 32) <= 1,
-        `the header is ${header.height}px, not a row's 32px`
-      )
-      // No footer: the last row ends the card.
-      const last = await page.locator('[data-worker-dock-row]').last().boundingBox()
-      assert(
-        box.y + box.height - (last.y + last.height) <= 6,
-        'something is drawn under the last row'
-      )
-      // The header's dot sits over the rows' marks.
-      const [dot, mark] = await Promise.all([
-        toggle(page).locator('[aria-hidden="true"]').first().boundingBox(),
-        // A row's mark slot: a worker's provider icon or a command's status mark.
-        page.locator('[data-worker-dock-open] > span').first().boundingBox()
-      ])
-      assert(Math.abs(dot.x - mark.x) <= 1, `header dot at ${dot.x}, row marks at ${mark.x}`)
-      await page.mouse.move(1, 1)
-      // Every row is one 32px line, and its title takes the row's room beside the age.
-      const bad = await page.evaluate(() =>
-        [...document.querySelectorAll('[data-worker-dock-row]')].some((row) => {
-          const title = row.querySelector('[data-worker-dock-open] .truncate')
-          const rowBox = row.getBoundingClientRect()
-          return (
-            Math.abs(rowBox.height - 32) > 1 ||
-            title.getClientRects().length !== 1 ||
-            title.getBoundingClientRect().width < rowBox.width / 2
-          )
-        })
-      )
-      assert(!bad, 'a row wraps or its title is squeezed')
-    })
+await check('the open panel sits centered above the chip, at most 580px wide; two-line rows', () =>
+  scene('threeOpen720', {}, async (page) => {
+    const [box, composer, chipBox] = await Promise.all([
+      card(page).boundingBox(),
+      page.locator('[data-fixture-composer]').locator('..').boundingBox(),
+      chip(page).boundingBox()
+    ])
+    assert(Math.abs(box.width - Math.min(580, composer.width)) <= 1, `panel is ${box.width}px wide`)
+    assert((await page.locator('[data-worker-dock-pill]').count()) === 1, 'a second pill shows')
+    const centers = [box.x + box.width / 2, chipBox.x + chipBox.width / 2]
+    assert(Math.abs(centers[0] - centers[1]) <= 1, `panel centered at ${centers.join()}`)
+    // No summary header and no footer: rows fill the panel.
+    const [first, last] = await Promise.all([
+      page.locator('[data-worker-dock-row]').first().boundingBox(),
+      page.locator('[data-worker-dock-row]').last().boundingBox()
+    ])
+    assert(first.y - box.y <= 8, 'something is drawn above the first row')
+    assert(
+      box.y + box.height - (last.y + last.height) <= 8,
+      'something is drawn under the last row'
+    )
+    await page.mouse.move(1, 1)
+    // Every row is two lines, about 52px, and its title takes the row's room beside the age.
+    const bad = await page.evaluate(() =>
+      [...document.querySelectorAll('[data-worker-dock-row]')].some((row) => {
+        const title = row.querySelector('[data-worker-dock-open] .truncate')
+        const rowBox = row.getBoundingClientRect()
+        return (
+          Math.abs(rowBox.height - 52) > 2 ||
+          title.getClientRects().length !== 1 ||
+          title.getBoundingClientRect().width < rowBox.width / 2
+        )
+      })
+    )
+    assert(!bad, 'a row is not two lines, or its title is squeezed')
+  })
 )
 
 await check('the list fades where rows are out of view', () =>
@@ -522,7 +520,7 @@ await check('a narrow pane keeps the chip to a short count, inside the pane', ()
       ' '
     )
     assert(
-      /^\d+ (running|workers|needs you · \d+ workers)$/.test(title ?? ''),
+      /^\d+ (running|workers|needs you( · \d+ workers)?)$/.test(title ?? ''),
       `chip shows "${title}"`
     )
     const box = await chip(page).boundingBox()
