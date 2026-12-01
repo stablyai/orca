@@ -7,6 +7,7 @@ import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { hostBotChatItems } from './host-bot-chat-items'
 import { MobileBotChatRow } from './MobileBotChatRows'
 import { setBotChatFold } from './bot-chat-fold-store'
+import type * as BotChatFoldStore from './bot-chat-fold-store'
 import type { MobileBotChatRowFacts } from './host-bot-row-facts'
 
 vi.mock('react-native', () => ({
@@ -56,7 +57,7 @@ vi.mock('./MobileBotChatLeading', () => ({
 }))
 
 vi.mock('./bot-chat-fold-store', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./bot-chat-fold-store')>()
+  const actual = await importOriginal<typeof BotChatFoldStore>()
   return {
     ...actual,
     setBotChatFold: vi.fn()
