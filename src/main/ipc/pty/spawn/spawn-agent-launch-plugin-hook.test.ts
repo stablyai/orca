@@ -77,7 +77,12 @@ describe('agent.launch.before argv', () => {
       'claude "x\\"\'$HOME\'"',
       'claude *.md',
       "claude 'a b'",
-      'FOO=1 claude'
+      'FOO=1 claude',
+      'claude\necho done',
+      'claude\r\necho done',
+      'claude\techo',
+      'claude  --x',
+      'claude \0--x'
     ]
     for (const command of commands) {
       await applyAgentLaunchPluginHook({ launchAgent: 'claude', command }, undefined, () => 'posix')
