@@ -1,0 +1,110 @@
+// @vitest-environment happy-dom
+import { cleanup, render } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { DEFAULT_STATUS_BAR_USAGE_FORMAT } from '../../../../../shared/status-bar/status-bar-usage-format'
+import { useAppStore } from '../../../store/index'
+import * as usageSections from '../composition/status-bar-usage-sections'
+import { ProviderSegment } from './StatusBarProviderSegment'
+import { UsageOverflowChip } from './usage-overflow-chip'
+
+vi.mock('../composition/status-bar-usage-sections', async (importOriginal) => {
+  const actual = await importOriginal<typeof usageSections>()
+  return { ...actual, getStatusBarUsageSections: vi.fn(actual.getStatusBarUsageSections) }
+})
+
+const FABLE: ProviderRateLimits = {
+  provider: 'claude',
+  status: 'ok',
+  session: null,
+  weekly: null,
+  fableWeekly: { usedPercent: 96, windowMinutes: 10_080, resetsAt: null, resetDescription: null },
+  updatedAt: 1,
+  error: null
+}
+
+const COPILOT: ProviderRateLimits = {
+  provider: 'copilot',
+  status: 'ok',
+  session: null,
+  weekly: null,
+  updatedAt: 1,
+  error: null,
+  buckets: [
+    {
+      name: 'AIC',
+      usedPercent: 12,
+      windowMinutes: 43_200,
+      resetsAt: null,
+      resetDescription: null
+    },
+    {
+      name: 'Chat',
+      usedPercent: 40,
+      windowMinutes: 43_200,
+      resetsAt: null,
+      resetDescription: null
+    },
+    {
+      name: 'Completions',
+      usedPercent: 55,
+      windowMinutes: 43_200,
+      resetsAt: null,
+      resetDescription: null
+    }
+  ]
+}
+
+beforeEach(() => {
+  vi.mocked(usageSections.getStatusBarUsageSections).mockClear()
+  useAppStore.setState({ statusBarUsageFormat: { template: '' } })
+})
+afterEach(() => {
+  cleanup()
+  useAppStore.setState({ statusBarUsageFormat: { ...DEFAULT_STATUS_BAR_USAGE_FORMAT } })
+})
+
+function chipTitle(container: HTMLElement): string | null {
+  return container.firstElementChild?.getAttribute('title') ?? null
+}
+
+it('titles a compact chip from the sections it already derived', () => {
+  const { container } = render(
+    <ProviderSegment p={FABLE} mode="compact" display="used" hostLabel="build-box" />
+  )
+  expect(chipTitle(container)).toBe('Claude Fable 96% used\nbuild-box')
+  expect(usageSections.getStatusBarUsageSections).toHaveBeenCalledTimes(1)
+})
+
+it('builds no tooltip for an off-layout measuring chip', () => {
+  const { container } = render(
+    <ProviderSegment p={FABLE} mode="compact" display="used" measuring countdownActive={false} />
+  )
+  expect(chipTitle(container)).toBeNull()
+  expect(usageSections.getStatusBarUsageSections).toHaveBeenCalledTimes(1)
+})
+
+it('keeps naming hidden providers in the overflow chip tooltip', () => {
+  const { container } = render(
+    <UsageOverflowChip hidden={[FABLE]} providerCount={2} display="used" />
+  )
+  expect(chipTitle(container)).toBe('Also: Claude Fable 96% used')
+})
+
+it('shows only AIC remaining on the Copilot chip when the shared template lists every bucket', () => {
+  useAppStore.setState({ statusBarUsageFormat: { template: '{buckets}' } })
+  const { container } = render(<ProviderSegment p={COPILOT} display="used" />)
+  const text = container.textContent ?? ''
+  expect(text).toContain('AIC')
+  expect(text).toContain('88% left')
+  expect(text).not.toContain('Chat')
+  expect(text).not.toContain('Completions')
+  expect(text).not.toContain('% used')
+})
+
+it('names a hidden Copilot chip as remaining while other hidden chips follow the global display', () => {
+  const { container } = render(
+    <UsageOverflowChip hidden={[FABLE, COPILOT]} providerCount={3} display="used" />
+  )
+  expect(chipTitle(container)).toBe('Also: Claude Fable 96% used, Copilot AIC 88% left')
+})

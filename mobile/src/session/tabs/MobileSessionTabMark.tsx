@@ -1,32 +1,30 @@
 import { useState } from 'react'
 import { Image } from 'react-native'
-import { Bell, File, FileText, Globe, SquareTerminal } from 'lucide-react-native'
+import { File, FileText, Globe, SquareTerminal } from 'lucide-react-native'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
-import { colors } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import type { MobileSessionTabRow } from './mobile-session-tab-rows'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { mobileSessionTabKindLabel, type MobileSessionTabRow } from './mobile-session-tab-rows'
+import type { MobileSessionTab } from './mobile-session-tabs'
+import type { Translate } from '../../i18n/mobile-i18n'
 
-/** A bell while the tab's agent is unread, else its agent icon, else the page's favicon, else the tab kind's icon. */
+/** A tab menu's header: the tab's title centred, with what kind of tab it is under it. */
+export function mobileSessionTabMenuHeader(
+  tab: MobileSessionTab | null | undefined,
+  t: Translate
+): { centeredTitle: true; subtitle?: string } {
+  return tab
+    ? { centeredTitle: true, subtitle: mobileSessionTabKindLabel(tab, t) }
+    : { centeredTitle: true }
+}
+
+/** The tab's agent icon, else the page's favicon, else an icon for what kind of tab it is. */
 export function MobileSessionTabMark({
   row,
   size
 }: {
-  row: Pick<MobileSessionTabRow, 'tab' | 'agentId' | 'unread'>
+  row: Pick<MobileSessionTabRow, 'tab' | 'agentId'>
   size: number
 }) {
-  useMobileColorScheme()
-  const t = useMobileTranslation()
-  if (row.unread) {
-    return (
-      <Bell
-        size={size}
-        color={colors.statusAmber}
-        fill={colors.statusAmber}
-        accessibilityLabel={t('agents.list.unread', 'Unread')}
-      />
-    )
-  }
   if (row.agentId) {
     return <MobileAgentIcon agentId={row.agentId} size={size} />
   }
@@ -44,6 +42,7 @@ function MobileSessionTabKindIcon({
   type: MobileSessionTabRow['tab']['type']
   size: number
 }) {
+  const colors = useMobileColors()
   const Icon =
     type === 'browser'
       ? Globe

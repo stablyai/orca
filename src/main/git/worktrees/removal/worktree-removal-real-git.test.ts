@@ -6,13 +6,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { removeWorktree } from './worktree-removal'
+import {
+  _queuedWorktreeDeletesForTests,
+  runUnderWorktreeDeleteLimit,
+  WORKTREE_DELETE_CONCURRENCY
+} from './worktree-delete-limit'
 import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
 import { isPrunableGitFileWorktree } from '../../../workspaces/removal/worktree-prunable-git-file'
@@ -71,6 +76,48 @@ afterEach(async () => {
 })
 
 describe('worktree removal against the real Git binary', () => {
+  it('keeps the checkout when the pre-delete check refuses', async () => {
+    await expect(
+      removeWorktree(repoPath, worktreePath, true, {
+        beforeCheckoutDelete: async () => {
+          throw new Error('different checkout')
+        }
+      })
+    ).rejects.toThrow('different checkout')
+
+    expect(existsSync(worktreePath)).toBe(true)
+    expect(await isRegistered(worktreePath)).toBe(true)
+  })
+
+  it('checks identity only after a queued delete acquires its slot', async () => {
+    let releaseSlots!: () => void
+    const held = new Promise<void>((resolve) => {
+      releaseSlots = resolve
+    })
+    const holders = Array.from({ length: WORKTREE_DELETE_CONCURRENCY }, () =>
+      runUnderWorktreeDeleteLimit(() => held)
+    )
+    let replaced = false
+    const removal = removeWorktree(repoPath, worktreePath, true, {
+      beforeCheckoutDelete: async () => {
+        if (replaced) {
+          throw new Error('different checkout')
+        }
+      }
+    })
+    try {
+      await vi.waitFor(() => expect(_queuedWorktreeDeletesForTests()).toBe(1))
+    } finally {
+      // Swapped while the request queued for a slot; always free the slots so a failed wait cannot starve later tests.
+      replaced = true
+      releaseSlots()
+    }
+    await Promise.all(holders)
+
+    await expect(removal).rejects.toThrow('different checkout')
+    expect(existsSync(worktreePath)).toBe(true)
+  })
+
   it('preserves a branch whose only unmerged commit is empty', async () => {
     await git(['commit', '--allow-empty', '-qm', 'unique empty commit'], worktreePath)
     const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
@@ -172,11 +219,12 @@ describe('worktree removal against the real Git binary', () => {
     ).rejects.toThrow('Worktree has uncommitted or untracked changes, and it contains submodules.')
   }, 60_000)
 
-  it('prunes a proven malformed registration while retaining checkout files and its branch', async () => {
+  it('refuses a malformed registration whose path exists on disk and keeps checkout files, branch and admin record', async () => {
     const markerPath = join(worktreePath, '.git')
     const marker = await readFile(markerPath, 'utf8')
     const adminPath = marker.trim().replace(/^gitdir: /, '')
-    await writeFile(join(adminPath, 'gitdir'), `${join(markerPath, '.git')}\n`)
+    // Git strips literal "/.git" from admin gitdir entries, even on Windows.
+    await writeFile(join(adminPath, 'gitdir'), `${markerPath.replaceAll('\\', '/')}/.git\n`)
     await writeFile(join(worktreePath, 'untracked.txt'), 'keep this work\n')
     const row = (await listWorktreesStrict(repoPath)).find((entry) =>
       areWorktreePathsEqual(entry.path, markerPath)
@@ -185,6 +233,40 @@ describe('worktree removal against the real Git binary', () => {
       throw new Error('Missing malformed registration')
     }
     expect(await isPrunableGitFileWorktree(row)).toBe(true)
+
+    await expect(
+      removeStaleLocalWorktreeRegistration({
+        canonicalWorktreePath: row.path,
+        repoPath,
+        localWorktreeGitOptions: {},
+        registeredWorktree: row,
+        deleteBranch: true
+      })
+    ).rejects.toThrow(/git worktree repair.*git worktree prune/)
+
+    expect(await readFile(markerPath, 'utf8')).toBe(marker)
+    expect(await readFile(join(worktreePath, 'untracked.txt'), 'utf8')).toBe('keep this work\n')
+    expect(await git(['rev-parse', 'refs/heads/feature'], repoPath)).toBe(`${row.head}\n`)
+    expect(await isRegistered(markerPath)).toBe(true)
+    expect(existsSync(adminPath)).toBe(true)
+  })
+
+  it('unregisters a missing worktree without pruning another unreachable worktree record', async () => {
+    const otherWorktreePath = join(workspaceRoot, 'repo', 'other-feature')
+    await git(['worktree', 'add', '-q', otherWorktreePath, '-b', 'other-feature'], repoPath)
+    const otherAdminPath = (await readFile(join(otherWorktreePath, '.git'), 'utf8'))
+      .trim()
+      .replace(/^gitdir: /, '')
+
+    await removeTree(otherWorktreePath)
+    await removeTree(worktreePath)
+
+    const row = (await listWorktreesStrict(repoPath)).find((entry) =>
+      areWorktreePathsEqual(entry.path, worktreePath)
+    )
+    if (!row) {
+      throw new Error('Missing stale registration')
+    }
 
     const result = await removeStaleLocalWorktreeRegistration({
       canonicalWorktreePath: row.path,
@@ -195,11 +277,9 @@ describe('worktree removal against the real Git binary', () => {
     })
 
     expect(result).toEqual({ preservedBranch: { branchName: 'feature', head: row.head } })
-    expect(await readFile(markerPath, 'utf8')).toBe(marker)
-    expect(await readFile(join(worktreePath, 'untracked.txt'), 'utf8')).toBe('keep this work\n')
-    expect(await git(['rev-parse', 'refs/heads/feature'], repoPath)).toBe(`${row.head}\n`)
-    expect(await isRegistered(markerPath)).toBe(false)
-    expect(existsSync(adminPath)).toBe(false)
+    expect(await isRegistered(worktreePath)).toBe(false)
+    expect(await isRegistered(otherWorktreePath)).toBe(true)
+    expect(existsSync(otherAdminPath)).toBe(true)
   })
 
   it('sweeps trash an older release left behind', async () => {

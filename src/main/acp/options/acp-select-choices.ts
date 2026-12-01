@@ -26,22 +26,49 @@ export function acpSelectChoices(option: SelectOption): SessionConfigSelectOptio
   return choices
 }
 
+type ListedModelChoice = { id: string; label: string; description?: string }
+
+function uniqueListedModels(rows: readonly ListedModelChoice[]): ListedModelChoice[] {
+  const byId = new Map<string, ListedModelChoice>()
+  for (const row of rows) {
+    const existing = byId.get(row.id)
+    if (!existing || (!existing.description && row.description)) {
+      byId.set(row.id, row)
+    }
+  }
+  return [...byId.values()]
+}
+
 /** The model select's choices, or the legacy model list when the agent offers no select. */
 export function acpListedModels(
   modelOption: SelectOption | null,
   models: SessionModelState | null
-): { id: string; label: string; description?: string }[] {
-  return modelOption
-    ? acpSelectChoices(modelOption).map((choice) => ({
-        id: choice.value,
-        label: choice.name,
-        ...(choice.description ? { description: choice.description } : {})
-      }))
-    : (models?.availableModels.map((model) => ({
-        id: model.modelId,
-        label: model.name,
-        ...(model.description ? { description: model.description } : {})
-      })) ?? [])
+): ListedModelChoice[] {
+  return uniqueListedModels(
+    modelOption
+      ? acpSelectChoices(modelOption).map((choice) => ({
+          id: choice.value,
+          label: choice.name,
+          ...(choice.description ? { description: choice.description } : {})
+        }))
+      : (models?.availableModels.map((model) => ({
+          id: model.modelId,
+          label: model.name,
+          ...(model.description ? { description: model.description } : {})
+        })) ?? [])
+  )
+}
+
+/** The options with a mode the agent reported apart from them; null when it lists no mode select. */
+export function acpWithCurrentMode(
+  options: readonly SessionConfigOption[],
+  modeId: string
+): SessionConfigOption[] | null {
+  const isMode = (option: SessionConfigOption): option is SelectOption =>
+    option.category === 'mode' && option.type === 'select'
+  return options.some(isMode)
+    ? options.map((option) => (isMode(option) ? { ...option, currentValue: modeId } : option))
+    : null
 }
 
 /** An agent may list an on/off thinking switch beside its effort levels; effort is the longer menu. */

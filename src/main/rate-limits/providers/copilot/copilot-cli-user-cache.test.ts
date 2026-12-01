@@ -43,3 +43,21 @@ it('falls back to the account that has an AIC allowance', () => {
   expect(selectCopilotCliUserPayload(cache, null)).toMatchObject({ login: 'cli-user' })
   expect(selectCopilotCliUserPayload({ copilotUserCache: {} }, null)).toBeNull()
 })
+
+it('does not use another account allowance when the configured login has no cache', () => {
+  const otherAccountWithAllowance = {
+    copilotUserCache: {
+      business: {
+        retrievedAt: '2026-11-20T07:27:00.000Z',
+        response: {
+          login: 'other-user',
+          quota_snapshots: { premium_interactions: { entitlement: 6500 } }
+        }
+      }
+    }
+  }
+  expect(selectCopilotCliUserPayload(otherAccountWithAllowance, 'cli-user')).toBeNull()
+  expect(selectCopilotCliUserPayload(otherAccountWithAllowance, null)).toMatchObject({
+    login: 'other-user'
+  })
+})

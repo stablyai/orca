@@ -1,87 +1,227 @@
+import { serialize } from 'node:v8'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { UtilityWorkerRelayBudget } from './utility-worker-relay-budget'
+import type {
+  UtilityWorkerHostRequest,
+  UtilityWorkerPortEvent
+} from './utility-worker-host-protocol'
 
-const MB = 2 ** 20
-
-/** Each worker's first message (its ready) goes at once; start them so later replies can be held. */
-function budgetOf(limit: number, workers: number[], now = () => 0) {
-  const sent: string[] = []
-  const expired: number[] = []
-  let seq = 0
-  const budget = new UtilityWorkerRelayBudget(
-    (id, bytes, replySeq) => {
-      sent.push(`${id}:${bytes.byteLength}`)
-      seq = replySeq ?? seq
-    },
-    (id) => expired.push(id),
-    now
-  )
-  budget.setLimit(limit)
-  for (const id of workers) {
-    budget.offer(id, new Uint8Array(1))
-    budget.ack(seq)
+const electronMock = await vi.hoisted(async () => {
+  const { EventEmitter } = await import('node:events')
+  class FakePort extends EventEmitter {
+    peer?: FakePort
+    closed = false
+    start(): void {}
+    close(): void {
+      if (this.closed) {
+        return
+      }
+      this.closed = true
+      this.peer?.emit('close')
+    }
+    postMessage(data: unknown): void {
+      if (!this.closed) {
+        this.peer?.emit('message', { data })
+      }
+    }
   }
-  sent.length = 0
-  return { budget, sent, expired, lastSeq: () => seq }
-}
-
-afterEach(() => {
-  vi.useRealTimers()
+  class FakeUtilityChild extends EventEmitter {
+    posted: UtilityWorkerHostRequest[] = []
+    killed = false
+    stderr = new EventEmitter()
+    postMessage(message: UtilityWorkerHostRequest): void {
+      this.posted.push(message)
+    }
+    kill(): boolean {
+      this.killed = true
+      return true
+    }
+  }
+  const children: FakeUtilityChild[] = []
+  const portPairs: { port1: FakePort; port2: FakePort }[] = []
+  return {
+    FakePort,
+    FakeUtilityChild,
+    children,
+    portPairs,
+    appEmitter: new EventEmitter()
+  }
 })
 
-describe('UtilityWorkerRelayBudget', () => {
-  it('holds replies past the budget until main acks earlier ones', () => {
-    const { budget, sent, lastSeq } = budgetOf(4 * MB, [1, 2])
-    budget.offer(1, new Uint8Array(3 * MB))
-    budget.offer(2, new Uint8Array(3 * MB))
-    expect(sent).toEqual([`1:${3 * MB}`])
-    const first = lastSeq()
-    budget.ack(first)
-    budget.ack(first)
-    expect(sent).toEqual([`1:${3 * MB}`, `2:${3 * MB}`])
-  })
+vi.mock('electron', () => ({
+  app: electronMock.appEmitter,
+  utilityProcess: {
+    fork: () => {
+      const child = new electronMock.FakeUtilityChild()
+      electronMock.children.push(child)
+      return child
+    }
+  },
+  MessageChannelMain: class {
+    port1 = new electronMock.FakePort()
+    port2 = new electronMock.FakePort()
+    constructor() {
+      this.port1.peer = this.port2
+      this.port2.peer = this.port1
+      electronMock.portPairs.push({ port1: this.port1, port2: this.port2 })
+    }
+  }
+}))
 
-  it('sends a reply larger than the whole budget only when nothing else is outstanding', () => {
-    const { budget, sent, lastSeq } = budgetOf(4 * MB, [1])
-    budget.offer(1, new Uint8Array(1 * MB))
-    budget.offer(1, new Uint8Array(9 * MB))
-    expect(sent).toEqual([`1:${MB}`])
-    budget.ack(lastSeq())
-    expect(sent).toEqual([`1:${MB}`, `1:${9 * MB}`])
-  })
+import { UtilityWorkerHost } from './utility-worker-host'
 
-  it("sends a new worker's first message while other replies wait for room", () => {
-    const { budget, sent } = budgetOf(4 * MB, [1])
-    budget.offer(1, new Uint8Array(4 * MB))
-    budget.offer(1, new Uint8Array(1))
-    budget.offer(2, new Uint8Array(16))
-    expect(sent).toEqual([`1:${4 * MB}`, '2:16'])
-  })
+afterEach(() => {
+  electronMock.children.length = 0
+  electronMock.portPairs.length = 0
+  electronMock.appEmitter.removeAllListeners()
+})
 
-  it("keeps a worker's exit behind its own held replies, not behind another worker's", () => {
-    const { budget, sent, lastSeq } = budgetOf(4 * MB, [1, 2, 3])
-    budget.offer(1, new Uint8Array(4 * MB))
-    budget.offer(2, new Uint8Array(1))
-    budget.after(2, () => sent.push('2:exit'))
-    budget.after(3, () => sent.push('3:exit'))
-    expect(sent).toEqual([`1:${4 * MB}`, '3:exit'])
-    budget.ack(lastSeq())
-    expect(sent).toEqual([`1:${4 * MB}`, '3:exit', '2:1', '2:exit'])
-  })
+describe('UtilityWorkerRelayBudget batched ack accounting', () => {
+  it('returns the relay budget to exact 0 after 1,000 replies acked in batches and singles', () => {
+    const relayed: { id: number; bytes: number; seq: number | undefined }[] = []
+    const expired: number[] = []
+    const budget = new UtilityWorkerRelayBudget(
+      (id, bytes, seq) => relayed.push({ id, bytes: bytes.byteLength, seq }),
+      (id) => expired.push(id)
+    )
+    budget.setLimit(128)
 
-  it('fails the worker whose reply waited too long and drops what it posts afterwards', () => {
-    vi.useFakeTimers()
-    let clock = 0
-    const { budget, sent, expired, lastSeq } = budgetOf(4 * MB, [1, 2], () => clock)
-    budget.offer(1, new Uint8Array(4 * MB))
-    budget.offer(2, new Uint8Array(1 * MB))
-    budget.after(2, () => expired.push(-2))
-    clock = 60_000
-    vi.advanceTimersByTime(60_000)
-    // The failure reaches main before the exit the worker queued behind its reply.
-    expect(expired).toEqual([2, -2])
-    budget.offer(2, new Uint8Array(1))
-    budget.ack(lastSeq())
-    expect(sent).toEqual([`1:${4 * MB}`])
+    const totalReplies = 1_000
+    const batchSize = 10
+    let ackCursor = 0
+    for (let i = 0; i < totalReplies; i += 1) {
+      budget.offer(1, new Uint8Array(64))
+      if (relayed.length - ackCursor >= 2) {
+        const batch: number[] = []
+        while (ackCursor < relayed.length && batch.length < batchSize) {
+          const seq = relayed[ackCursor++]!.seq
+          if (seq !== undefined) {
+            batch.push(seq)
+          }
+        }
+        // Mix single acks, batched acks, and duplicate/unknown seqs.
+        if (i % 25 === 0 && batch.length > 0) {
+          for (const seq of batch) {
+            budget.ack(seq)
+          }
+        } else {
+          budget.ackBatch([...batch, batch[0] ?? 999_999, 999_999])
+        }
+      }
+    }
+    // Ack all remaining relayed replies in one final batch.
+    const remaining: number[] = []
+    while (ackCursor < relayed.length) {
+      const seq = relayed[ackCursor++]!.seq
+      if (seq !== undefined) {
+        remaining.push(seq)
+      }
+    }
+    budget.ackBatch(remaining)
+
+    expect(expired).toEqual([])
+    expect(relayed).toHaveLength(totalReplies)
+
+    // Prove outstanding === 0: a full-budget (128 B) reply relays immediately; a second 64 B reply
+    // waits until that 128 B reply is acked, then relays immediately.
+    budget.offer(1, new Uint8Array(128))
+    expect(relayed).toHaveLength(totalReplies + 1)
+    const fullSeq = relayed.at(-1)!.seq!
+    budget.offer(1, new Uint8Array(64))
+    expect(relayed).toHaveLength(totalReplies + 1)
+    budget.ackBatch([fullSeq])
+    expect(relayed).toHaveLength(totalReplies + 2)
+  })
+})
+
+describe('UtilityWorkerHost batched acks', () => {
+  it('coalesces acks per setImmediate and flushes before worker exit or host retire', async () => {
+    const host = new UtilityWorkerHost(
+      'test-readers',
+      () => '/tmp/host-entry.js',
+      () => {
+        throw new Error('should not fall back in-process')
+      },
+      undefined,
+      undefined,
+      1024
+    )
+
+    const worker = host.spawn({ filename: '/tmp/reader.js', name: 'orca-journal-sql-reader' })
+    const child = electronMock.children[0]!
+    const { port1 } = electronMock.portPairs[0]!
+
+    child.emit('message', { type: 'ready' })
+    const releases: (() => void)[] = []
+    worker.on('message', (_message: unknown, release?: () => void) => {
+      if (release) {
+        releases.push(release)
+      }
+    })
+
+    const sendReply = (seq: number) => {
+      const event: UtilityWorkerPortEvent = {
+        type: 'message',
+        bytes: serialize({ ok: seq }),
+        more: false,
+        seq
+      }
+      port1.postMessage(event)
+    }
+
+    sendReply(1)
+    sendReply(2)
+    sendReply(3)
+    for (const release of releases.splice(0)) {
+      release()
+    }
+
+    // Not flushed synchronously; coalesced into a single { type: 'ack', seqs } on setImmediate.
+    const acksBefore = child.posted.filter((msg) => msg.type === 'ack')
+    expect(acksBefore).toEqual([])
+
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    const acksAfter = child.posted.filter((msg) => msg.type === 'ack')
+    expect(acksAfter).toEqual([{ type: 'ack', seqs: [1, 2, 3] }])
+
+    // Pending acks flush synchronously before worker exit.
+    sendReply(4)
+    sendReply(5)
+    for (const release of releases.splice(0)) {
+      release()
+    }
+    const exitEvent: UtilityWorkerPortEvent = { type: 'exit', code: 0 }
+    port1.postMessage(exitEvent)
+    const acksOnExit = child.posted.filter((msg) => msg.type === 'ack')
+    expect(acksOnExit).toEqual([
+      { type: 'ack', seqs: [1, 2, 3] },
+      { type: 'ack', seqs: [4, 5] }
+    ])
+
+    // Also flush on host retire / will-quit if a second worker leaves pending acks.
+    const worker2 = host.spawn({ filename: '/tmp/reader.js', name: 'orca-journal-sql-reader' })
+    const { port1: port1b } = electronMock.portPairs[1]!
+    const releases2: (() => void)[] = []
+    worker2.on('message', (_message: unknown, release?: () => void) => {
+      if (release) {
+        releases2.push(release)
+      }
+    })
+    port1b.postMessage({
+      type: 'message',
+      bytes: serialize({ ok: 6 }),
+      more: false,
+      seq: 6
+    } satisfies UtilityWorkerPortEvent)
+    releases2.pop()?.()
+    electronMock.appEmitter.emit('will-quit')
+    expect(child.posted.filter((msg) => msg.type === 'ack')).toEqual([
+      { type: 'ack', seqs: [1, 2, 3] },
+      { type: 'ack', seqs: [4, 5] },
+      { type: 'ack', seqs: [6] }
+    ])
+    const terminated = worker2.terminate()
+    port1b.postMessage({ type: 'exit', code: 0 } satisfies UtilityWorkerPortEvent)
+    await terminated
   })
 })

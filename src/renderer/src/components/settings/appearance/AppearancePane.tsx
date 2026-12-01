@@ -9,6 +9,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '../../../store/index'
+import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 import { USAGE_PERCENTAGE_DISPLAY_SETTING_ID } from './appearance-usage-percentage-search'
 import { getAppIconEntries } from './appearance-app-icon-search'
 import {
@@ -17,6 +18,7 @@ import {
   getLayoutEntries,
   getStatusBarEntries,
   getThemeEntries,
+  getTilingWindowModeEntry,
   getTitlebarEntries,
   getTypographyEntries,
   getZoomEntries
@@ -38,6 +40,10 @@ import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platfo
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  type SettingsHostScope
+} from '../host-scope/settings-host-scope'
 
 type AppearancePaneProps = {
   settings: GlobalSettings
@@ -49,6 +55,7 @@ type AppearancePaneProps = {
   systemPrefersDark: boolean
   terminalConfigImport: UseTerminalConfigImportReturn
   warpThemes: UseWarpThemeImportReturn
+  hostScope?: SettingsHostScope
 }
 
 export function AppearancePane({
@@ -60,7 +67,8 @@ export function AppearancePane({
   onRequestFontSuggestions,
   systemPrefersDark,
   terminalConfigImport,
-  warpThemes
+  warpThemes,
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE
 }: AppearancePaneProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStore((state) => state.settingsSearchQuery)
@@ -72,6 +80,11 @@ export function AppearancePane({
   // Windows web clients have no local system tray; require desktop Electron.
   const isDesktopWindows = getRendererAppPlatform() === 'win32' && !isWebClient
   const isDesktopMac = getRendererAppPlatform() === 'darwin' && !isWebClient
+  const tilingWindowModeEntry =
+    getRendererAppPlatform() === 'linux' && !isWebClient ? getTilingWindowModeEntry(t) : undefined
+  // The new card style ignores the layout, and switching it would reset the user's card picks.
+  const drawsNewWorktreeCards = useAppStore(selectDrawsNewWorktreeCards)
+  const workspaceCardLayoutEntry = drawsNewWorktreeCards ? undefined : getWorkspaceCardLayoutEntry()
 
   useLayoutEffect(() => {
     if (!appearanceAccordionDeepLink) {
@@ -124,8 +137,9 @@ export function AppearancePane({
     ...getStatusBarEntries(),
     ...getSidebarEntries(),
     ...getLayoutEntries(),
+    ...(tilingWindowModeEntry ? [tilingWindowModeEntry] : []),
     getLeftSidebarAppearanceEntry(),
-    getWorkspaceCardLayoutEntry()
+    ...(workspaceCardLayoutEntry ? [workspaceCardLayoutEntry] : [])
   ]
 
   const interfaceMatches = matchesSettingsSearch(searchQuery, interfaceSearchEntries)
@@ -167,6 +181,7 @@ export function AppearancePane({
             terminalConfigImport={terminalConfigImport}
             warpThemes={warpThemes}
             forceVisiblePrimary={terminalLabelMatches}
+            hostScope={hostScope}
           />
         </SettingsGroup>
       ) : null}
@@ -176,6 +191,8 @@ export function AppearancePane({
           <AppearanceWindowSidebarSection
             settings={settings}
             updateSettings={updateSettings}
+            tilingWindowModeEntry={tilingWindowModeEntry}
+            workspaceCardLayoutEntry={workspaceCardLayoutEntry}
             forceVisiblePrimary={windowLabelMatches}
           />
         </SettingsGroup>

@@ -12,8 +12,11 @@ describe('director config', () => {
       hostname: DIRECTOR_HOST,
       edgeUrl: EDGE_URL,
       frontDoorUrl: FRONT_DOOR_URL,
-      frontDoorCountries: ['CN']
+      frontDoorCountries: ['CN'],
+      takeBack: false
     })
+    expect(parseDirectorConfig({ ...VALID, DIRECTOR_TAKE_BACK: '1' }).config?.takeBack).toBe(true)
+    expect(parseDirectorConfig({ ...VALID, DIRECTOR_TAKE_BACK: '0' }).config?.takeBack).toBe(false)
     expect(parseDirectorConfig({ DIRECTOR_HOSTNAME: DIRECTOR_HOST, DIRECTOR_EDGE_URL: EDGE_URL }).config?.frontDoorUrl).toBeNull()
     expect(parseDirectorConfig({ ...VALID, DIRECTOR_FRONT_DOOR_COUNTRIES: 'cn, hk' }).config?.frontDoorCountries).toEqual(['CN', 'HK'])
   })
@@ -26,6 +29,7 @@ describe('director config', () => {
     expect(problems({ DIRECTOR_FRONT_DOOR_URL: 'cn.relay.example' }).problems).toEqual(['front_door_url_invalid'])
     expect(problems({ DIRECTOR_FRONT_DOOR_COUNTRIES: 'China' }).problems).toEqual(['countries_invalid'])
     expect(problems({ DIRECTOR_HOSTNAME: 'https://director' }).problems).toEqual(['hostname_invalid'])
+    expect(problems({ DIRECTOR_TAKE_BACK: 'true' }).problems).toEqual(['take_back_invalid'])
     // Handing out the director's own host as a cell would send clients in a loop.
     expect(problems({ DIRECTOR_EDGE_URL: `https://${DIRECTOR_HOST}` }).problems).toEqual(['cell_url_is_director'])
   })

@@ -1,6 +1,7 @@
 import { legacyDestinationFileIdentity } from './journal-legacy-retirement-files'
 import { JournalForkStages } from './journal-fork-stages'
 import { JOURNAL_ASYNC_QUESTION_INDEXES } from './database/journal-async-question-index'
+import { JOURNAL_PRODUCER_ORDINAL_INDEX } from './database/journal-producer-ordinal-index'
 import { JOURNAL_ENDED_TURN_COUNTS_SCHEMA } from './database/journal-ended-turn-counts'
 import { runJournalTransaction } from './database/journal-database'
 import { mkdirSync, lstatSync } from 'node:fs'
@@ -13,18 +14,20 @@ import {
   openJournalDomainDatabase
 } from './database/journal-domain-database'
 import { JournalCheckpointOwner } from './database/journal-checkpoint-owner'
-import { JournalSqlBatch, JournalSqlBatchError } from './journal-sql-batch'
+import { journalWalWriterRelief } from './database/journal-wal-writer-relief'
+import { JournalSqlBatch } from './journal-sql-batch'
 import { JournalSqlCommand } from './journal-sql-command'
-import { applyJournalWriterEffect } from './journal-writer-effects'
+import type { JournalSqlWriteContext, JournalSqlWriteRequest } from './journal-sql-write-request'
+import { runJournalSqlWorkerWrites } from './journal-sql-worker-writes'
 import { journalSqlFailure } from './journal-sql-failure'
 import type { JournalSqlRequest, JournalSqlResponse } from './journal-sql-protocol'
-import { assertJournalWritable } from './writing/journal-write-guards'
-import { applyJournalSqlMaintenance } from './journal-sql-maintenance'
 import { tryFoldJournalTextTails } from './journal-text-tail'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
 import { JournalSqlQueueClock, journalSqlTimedGate } from './journal-sql-writer-timing'
 import { JournalSqlWriterQueue } from './journal-sql-writer-queue'
 import { JournalSqlWalParking } from './journal-sql-wal-parking'
+import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
+import { setJournalStoredOutputWrites, settleJournalLazyOutputs } from './journal-stored-output'
 
 installWorkerSendLedger('orca-journal-sql-writer')
 
@@ -46,6 +49,8 @@ if (
 }
 const port = parentPort
 const stateDirectory: string = workerData.stateDirectory
+setJournalStoredOutputWrites(workerData.storedOutputWrites !== false)
+const CONTROL_COMMANDS = new Set(['close', 'promote', 'stored-output-writes'])
 let db: Database.Database | undefined
 let batch: JournalSqlBatch | undefined
 let commands: JournalSqlCommand | undefined
@@ -57,6 +62,7 @@ let readOnly = true
 let fault: unknown
 let closing = false
 let scheduled = false
+const idleShrink = new SqliteIdleShrinkTimer()
 const queue = new JournalSqlWriterQueue()
 let parking: JournalSqlWalParking | undefined
 const clock = new JournalSqlQueueClock(() => parking?.mark() ?? { bulk: 0, urgent: 0 })
@@ -77,17 +83,22 @@ async function open(): Promise<void> {
     }
     readOnly = opened.readOnly
     if (!readOnly) {
-      db.exec(JOURNAL_ASYNC_QUESTION_INDEXES)
+      // Keep hot B-tree index pages warm on the single writer; idleShrinkTimer trims via shrink_memory.
+      db.pragma('cache_size = -16384')
+      db.exec(`${JOURNAL_ASYNC_QUESTION_INDEXES};${JOURNAL_PRODUCER_ORDINAL_INDEX}`)
       runJournalTransaction(db, (writer) => writer.exec(JOURNAL_ENDED_TURN_COUNTS_SCHEMA))
     }
     forks = new JournalForkStages(db, stateDirectory)
     commands = new JournalSqlCommand(db, stateDirectory, forks)
     if (!readOnly) {
-      checkpoint = new JournalCheckpointOwner(db, workerData.filename)
+      checkpoint = new JournalCheckpointOwner(db, workerData.filename, {
+        relief: journalWalWriterRelief(db, workerData.filename)
+      })
       parking = new JournalSqlWalParking(checkpoint)
     }
     batch = new JournalSqlBatch(db, checkpoint && journalSqlTimedGate(checkpoint, gate))
     reply({ type: 'ready', readOnly })
+    scheduleIdleShrink()
   } catch (error) {
     fault = error
     reply({
@@ -109,6 +120,10 @@ port.on('message', (request: JournalSqlRequest) => {
     }
     return
   }
+  if (request.command.type === 'stored-output-writes') {
+    setJournalStoredOutputWrites(request.command.enabled)
+    return
+  }
   if (closing || !db) {
     reply({
       type: 'failed',
@@ -119,9 +134,12 @@ port.on('message', (request: JournalSqlRequest) => {
     return
   }
   if (request.command.type === 'close') {
+    idleShrink.clear()
     closing = true
     checkpointClosing = checkpoint?.close()
     void checkpointClosing?.catch(() => undefined)
+  } else {
+    scheduleIdleShrink()
   }
   clock.receive(request.id)
   if (queue.push(request)) {
@@ -136,16 +154,10 @@ port.on('message', (request: JournalSqlRequest) => {
 })
 
 function reply(response: JournalSqlResponse): void {
+  settleJournalLazyOutputs(response)
   port.postMessage(response)
 }
 
-type WriteRequest = {
-  id: number
-  urgent?: true
-  command: Exclude<JournalSqlRequest['command'], { type: 'close' } | { type: 'promote' }>
-}
-type CommitResponse = Extract<JournalSqlResponse, { type: 'committed' | 'effects' | 'maintenance' }>
-type TimedResponse = CommitResponse | Extract<JournalSqlResponse, { type: 'failed' }>
 /** Bound ready work before opening a transaction, then yield after its acknowledgements. */
 async function drain(): Promise<void> {
   const head = queue.peek()
@@ -160,102 +172,41 @@ async function drain(): Promise<void> {
   const pending = queue.take()
   const urgent = pending.every((request) => request.urgent)
   const writes = pending.filter(
-    (request): request is WriteRequest =>
-      request.command.type !== 'close' && request.command.type !== 'promote'
+    (request): request is JournalSqlWriteRequest => !CONTROL_COMMANDS.has(request.command.type)
   )
   const close = pending.find((request) => request.command.type === 'close')
   const database = db
+  let retried = false
   if (writes.length > 0 && database && batch && commands) {
-    const executor = commands
-    let responses: TimedResponse[] = []
-    try {
-      if (fault) {
-        throw fault
-      }
-      assertJournalWritable(readOnly, 'database')
-      const result = await batch.run<WriteRequest, CommitResponse>(
-        writes,
-        async (request) => {
-          const { command, id } = request
-          const checkpoint = forks!.checkpoint()
-          try {
-            if (command.type === 'maintenance') {
-              if (command.operation.kind === 'legacy-retirement-save') {
-                if (
-                  destinationMain !== legacyDestinationMain(workerData.filename) ||
-                  (command.operation.destination &&
-                    JSON.stringify(command.operation.destination) !==
-                      JSON.stringify(legacyDestinationIdentity(workerData.filename)))
-                ) {
-                  throw new Error('journal destination generation changed')
-                }
-              }
-              return {
-                type: 'maintenance',
-                id,
-                result:
-                  command.operation.kind === 'fork-source-hold' ||
-                  command.operation.kind === 'fork-source-release' ||
-                  command.operation.kind === 'fork-stage-begin' ||
-                  command.operation.kind === 'fork-stage-page' ||
-                  command.operation.kind === 'fork-abort'
-                    ? forks!.apply(command.operation, Date.now())
-                    : applyJournalSqlMaintenance(database, command.operation)
-              }
-            }
-            return command.type === 'write'
-              ? { type: 'committed', id, commit: await executor.apply(command.command, Date.now()) }
-              : {
-                  type: 'effects',
-                  id,
-                  results: command.effects.map((effect) =>
-                    applyJournalWriterEffect(database, stateDirectory, effect)
-                  )
-                }
-          } catch (error) {
-            forks!.rollback(checkpoint)
-            throw error
-          }
-        },
-        writes.some(
-          (request) =>
-            request.command.type === 'maintenance' &&
-            request.command.operation.kind === 'legacy-retirement-save' &&
-            request.command.operation.durable
-        )
-          ? 'retirement'
-          : writes.some(
-                (request) => request.command.type === 'write' && request.command.command.forkInstall
-              )
-            ? 'full'
-            : 'normal',
-        urgent
-      )
-      forks!.acknowledge()
-      // All acknowledged commits precede a fault notice; it never retracts a successful COMMIT.
-      responses = result.outcomes.map((outcome, index) =>
-        outcome.committed
-          ? outcome.value
-          : {
-              type: 'failed',
-              id: writes[index]!.id,
-              outcome: 'rolled-back',
-              error: journalSqlFailure(outcome.error)
-            }
-      )
-    } catch (error) {
-      forks?.rollback()
-      const outcome = error instanceof JournalSqlBatchError ? error.outcome : 'not-dispatched'
-      fault ??= batch.fault
-      responses = writes.map((request) => ({
-        type: 'failed',
-        id: request.id,
-        outcome,
-        fatal: fault !== undefined,
-        error: journalSqlFailure(error)
-      }))
+    const context: JournalSqlWriteContext = {
+      database,
+      executor: commands,
+      forks: forks!,
+      stateDirectory,
+      destinationCurrent: (operation) =>
+        destinationMain === legacyDestinationMain(workerData.filename) &&
+        (!operation.destination ||
+          JSON.stringify(operation.destination) ===
+            JSON.stringify(legacyDestinationIdentity(workerData.filename)))
     }
+    const writeResult = await runJournalSqlWorkerWrites(context, batch, writes, {
+      urgent,
+      readOnly,
+      fault
+    })
+    fault = writeResult.fault
+    let { responses } = writeResult
+    const { rolledBack } = writeResult
+    // A whole-transaction failure (a full disk) sends each write back alone, so only its cause fails.
     const runMs = performance.now() - startedAt - gate.ms
+    if (rolledBack && writes.length > 1) {
+      for (const request of writes) {
+        clock.retried(request.id, gate.ms, runMs)
+      }
+      queue.retryAlone(writes)
+      retried = true
+      responses = []
+    }
     const walFrames = checkpoint?.log ?? 0
     // A transfer failure after COMMIT must surface as a lost acknowledgement, never a rollback.
     for (const [index, response] of responses.entries()) {
@@ -264,8 +215,7 @@ async function drain(): Promise<void> {
         ...response,
         timing: {
           depth,
-          ...clock.timing(request, startedAt, gate.ms),
-          runMs,
+          ...clock.timing(request, startedAt, gate.ms, runMs),
           batch: writes.length,
           walFrames
         }
@@ -273,8 +223,12 @@ async function drain(): Promise<void> {
     }
     gate.ms = 0
   }
-  for (const request of pending) {
+  for (const request of retried ? [] : pending) {
     clock.forget(request.id)
+  }
+  if (parking && !queue.hasBulk) {
+    // A send that promoted every bulk write must not leave its old WAL wait rechecking.
+    parking.release(false)
   }
   if (close) {
     try {
@@ -300,6 +254,12 @@ async function drain(): Promise<void> {
   scheduleNextDrain()
 }
 
+function scheduleIdleShrink(): void {
+  if (!closing && db) {
+    idleShrink.schedule(() => (closing || scheduled || queue.size > 0 ? null : (db ?? null)))
+  }
+}
+
 function scheduleNextDrain(): void {
   scheduled = false
   // Requests admitted while this drain awaited its commands start the next drain.
@@ -308,5 +268,7 @@ function scheduleNextDrain(): void {
     setImmediate(() => {
       void drain()
     })
+  } else {
+    scheduleIdleShrink()
   }
 }

@@ -1,30 +1,31 @@
-import {
-  localAccountRuntimeTargetKey,
-  type LocalAccountRuntimeTarget
-} from '../../../shared/agent-accounts/local-account-runtime'
 import type { BrowserWindow } from 'electron'
 import { hasMiniMaxSessionCookie } from '../../minimax/minimax-cookie-store'
 import { hasMiniMaxApiKey } from '../../minimax/minimax-api-key-store'
 import { hasZcodePlanApiKey } from '../../zcode/zcode-plan-api-key-store'
-import { RateLimitServiceAccountRefresh } from './service-account-refresh'
-import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
+import { RateLimitServiceTargetUsageRead } from './service-target-usage-read'
 import {
   type CodexAccountSelectionTarget,
   normalizeCodexAccountSelectionTarget
 } from '../../../shared/agent-accounts/codex/codex-selection-lane'
-import type {
-  CodexHomePathResolver,
-  KimiHomeResolver,
-  ClaudeAuthPreparationResolver,
-  OpenCodeGoRateLimitConfig,
-  MiniMaxRateLimitConfig,
-  AntigravityUsageEnabledResolver,
-  ClaudeOAuthUsageEnabledResolver,
-  MuseUsageEnabledResolver,
-  ZcodePlanRateLimitConfig,
-  GeminiCliOAuthEnabledResolver,
-  InactiveCodexAccountInfo
+import {
+  MIN_REFETCH_MS,
+  type CodexHomePathResolver,
+  type KimiHomeResolver,
+  type ClaudeAuthPreparationResolver,
+  type OpenCodeGoRateLimitConfig,
+  type MiniMaxRateLimitConfig,
+  type AntigravityUsageEnabledResolver,
+  type ClaudeOAuthUsageEnabledResolver,
+  type MuseUsageEnabledResolver,
+  type ProviderUsagePolicyResolver,
+  type ZcodePlanRateLimitConfig,
+  type InactiveCodexAccountInfo
 } from './service-types'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
+import {
+  localAccountRuntimeTargetKey,
+  type LocalAccountRuntimeTarget
+} from '../../../shared/agent-accounts/local-account-runtime'
 import {
   type ClaudeAccountSelectionTarget,
   normalizeClaudeAccountSelectionTarget
@@ -33,7 +34,20 @@ import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-a
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 
-export class RateLimitService extends RateLimitServiceAccountRefresh {
+export class RateLimitService extends RateLimitServiceTargetUsageRead {
+  private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
+
+  refreshOnOwnerReturn(): Promise<void> {
+    const now = Date.now()
+    const elapsed = now - this.lastOwnerReturnAt
+    // Admit and restamp after a backward clock change.
+    if (elapsed >= 0 && elapsed < MIN_REFETCH_MS) {
+      return Promise.resolve()
+    }
+    this.lastOwnerReturnAt = now
+    return this.refreshIfWatched()
+  }
+
   setCodexHomePathResolver(resolver: CodexHomePathResolver): void {
     this.codexHomePathResolver = resolver
   }
@@ -74,10 +88,6 @@ export class RateLimitService extends RateLimitServiceAccountRefresh {
     this.zcodePlanConfigResolver = resolver
   }
 
-  setGeminiCliOAuthEnabledResolver(resolver: GeminiCliOAuthEnabledResolver): void {
-    this.geminiCliOAuthEnabledResolver = resolver
-  }
-
   setClaudeOAuthUsageEnabledResolver(resolver: ClaudeOAuthUsageEnabledResolver): void {
     this.claudeOAuthUsageEnabledResolver = resolver
   }
@@ -93,10 +103,48 @@ export class RateLimitService extends RateLimitServiceAccountRefresh {
     this.lastInactiveClaudeFetchAt = 0
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
+    this.providerUsageGate.clearSuspendedReading('claude')
+    if (!this.isProviderUsageEnabled('claude')) {
+      this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })
+      return
+    }
     this.updateState({ ...this.state, claude: this.claudeUsageWithoutOAuth() })
     if (!this.lastClaudeAuthSnapshot) {
       void this.fetchClaudeOnly({ force: true })
     }
+  }
+
+  setMuseUsageEnabledResolver(resolver: MuseUsageEnabledResolver): void {
+    this.providerUsageGate.setMuseUsageEnabledResolver(resolver)
+  }
+
+  setProviderUsagePolicyResolver(resolver: ProviderUsagePolicyResolver): void {
+    this.providerUsageGate.setProviderUsagePolicyResolver(resolver)
+    this.reconcileProviderUsage()
+  }
+
+  reconcileProviderUsage(options: { triggerRefresh?: boolean } = {}): boolean {
+    const { nextState, stateChanged, reEnabled } = this.providerUsageGate.reconcileState(
+      this.state,
+      this.usageViewers > 0,
+      (provider) => {
+        this.activeFailureStreakByProvider[provider] = 0
+      }
+    )
+
+    if (stateChanged) {
+      this.updateState(nextState)
+    }
+    if (options.triggerRefresh !== false && reEnabled && this.shouldBackgroundPoll()) {
+      if (this.isFetching) {
+        if (this.getActiveWindowRefreshPlan(Date.now()).kind !== 'none') {
+          this.fullFetchQueued ??= { force: false }
+        }
+      } else {
+        void this.refreshIfWatched()
+      }
+    }
+    return reEnabled
   }
 
   setAntigravityUsageEnabledResolver(resolver: AntigravityUsageEnabledResolver): void {
@@ -104,25 +152,28 @@ export class RateLimitService extends RateLimitServiceAccountRefresh {
   }
 
   setAntigravityFetchTarget(target: LocalAccountRuntimeTarget): void {
-    if (
-      localAccountRuntimeTargetKey(target) ===
-      localAccountRuntimeTargetKey(this.antigravityFetchTarget)
-    ) {
+    const changed =
+      localAccountRuntimeTargetKey(this.antigravityFetchTarget) !==
+      localAccountRuntimeTargetKey(target)
+    this.antigravityFetchTarget = target
+    if (!changed) {
       return
     }
-    this.antigravityFetchTarget = { ...target }
+    this.abortAntigravityUsageFetch()
     this.antigravityFetchGeneration += 1
-    this.antigravityAccounts = []
     this.activeFailureStreakByProvider.antigravity = 0
-    this.updateState({ ...this.state, antigravity: null })
+    if (this.state.antigravity !== null) {
+      this.updateState({ ...this.state, antigravity: null })
+    }
   }
 
-  setAntigravityAccountUsageRecorder(recorder: AntigravityAccountUsageRecorder): void {
-    this.antigravityAccountUsageRecorder = recorder
-  }
-
-  setMuseUsageEnabledResolver(resolver: MuseUsageEnabledResolver): void {
-    this.museUsageEnabledResolver = resolver
+  discardAntigravityUsage(): void {
+    this.abortAntigravityUsageFetch()
+    this.antigravityFetchGeneration += 1
+    this.activeFailureStreakByProvider.antigravity = 0
+    if (this.state.antigravity !== null) {
+      this.updateState({ ...this.state, antigravity: null })
+    }
   }
 
   setNetworkProxySettingsResolver(resolver: () => NetworkProxySettings): void {
@@ -172,12 +223,27 @@ export class RateLimitService extends RateLimitServiceAccountRefresh {
 
   /** Counts a paired client's usage stream so polls run without a focused window; returns its release. */
   addUsageViewer(): () => void {
+    const hadViewer = this.usageViewers > 0
     this.usageViewers += 1
+    if (!hadViewer) {
+      // Queue a follow-up cycle only if connecting this viewer actually re-enabled a provider.
+      const reEnabled = this.reconcileProviderUsage({ triggerRefresh: false })
+      if (
+        reEnabled &&
+        this.isFetching &&
+        this.getActiveWindowRefreshPlan(Date.now()).kind !== 'none'
+      ) {
+        this.fullFetchQueued ??= { force: false }
+      }
+    }
     let released = false
     return () => {
       if (!released) {
         released = true
         this.usageViewers -= 1
+        if (this.usageViewers === 0) {
+          this.reconcileProviderUsage()
+        }
       }
     }
   }
@@ -190,7 +256,7 @@ export class RateLimitService extends RateLimitServiceAccountRefresh {
     } else {
       this.scheduleDeferredStartupRefresh()
       // Passive terminal usage needs account attribution even without a usage viewer.
-      if (!this.isClaudeOAuthUsageEnabled()) {
+      if (this.isProviderUsageEnabled('claude') && !this.isClaudeOAuthUsageEnabled()) {
         void this.fetchClaudeOnly({ force: true })
       }
     }
@@ -235,7 +301,7 @@ export class RateLimitService extends RateLimitServiceAccountRefresh {
         this.inactiveCodexCache,
         this.inactiveCodexFetching
       ),
-      antigravityAccounts: this.antigravityAccounts
+      antigravityAccounts: []
     }
   }
 }

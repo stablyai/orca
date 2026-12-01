@@ -75,9 +75,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   appIcon: AppIconId
   appFontFamily: string
   editorAutoSave: boolean
-  /** Days a release must be public before Orca offers it; absent/0 offers releases immediately. */
-  updateDelayDays?: number
-  automaticUpdates?: boolean
   editorAutoSaveDelayMs: number
   editorMinimapEnabled: boolean
   /** Inline git blame after the cursor line; the status-bar item is separate. */
@@ -147,10 +144,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalWordSeparator?: string
   terminalCursorOpacity?: number
   terminalQuickCommands?: TerminalQuickCommand[]
-  /** Windows-only: close (X) hides to tray instead of quitting; the tray icon is always present regardless. */
-  minimizeToTrayOnClose?: boolean
-  /** macOS: toggles the additive menu-bar entry (Orca survives last-window close); doesn't change Dock behavior. */
-  showMenuBarIcon?: boolean
   /** Windows convention: right-click pastes; macOS/Linux keep the context menu. */
   terminalRightClickToPaste: boolean
   /** One-shot guard distinguishing the old global true default from a per-platform choice. */
@@ -213,9 +206,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   nativeChatResumeWorkOnRestart?: boolean
   /** Queue follow-ups while the agent works on capable hosts; absent means on. */
   nativeChatQueueFollowUps?: boolean
-  /** Opt-in: when a chat stops on a usage limit with a known reset time, send it "Continue where
-   *  you left off." once the limit resets, unless that chat was told not to. */
-  nativeChatAutoContinueAfterUsageLimit?: boolean
   /** Teach newly started native chats to create inline visuals; absent means on. */
   nativeChatInlineVisuals?: boolean
   /** Hovering a web link in chat fetches the page to preview it; absent means on. GitHub cards ignore this. */
@@ -275,6 +265,12 @@ export type GlobalSettings = GlobalSettingsBase & {
   floatingTerminalEnabled: boolean
   /** Main-side new-page kill switch for paired Electron client-hosted browser placement. */
   browserClientHostedRemoteEnabled?: boolean
+  /** No longer read: Orca's Antigravity ACP server is retired. Kept so older clients' updates of
+   *  this host-owned key are still accepted. */
+  antigravityServerAutoUpdateEnabled?: boolean
+  /** No longer read: Google-account chats always use agy's own login. Kept so older clients'
+   *  updates of this host-owned key are still accepted. */
+  antigravityGoogleSignIn?: 'auto' | 'agy' | 'orca'
   /** Browser profile new tabs in a workspace use; missing = 'shared' (the Default profile). */
   browserProfileScope?: BrowserProfileScope
   /** Profile new tabs use per browser host when no repo/workspace profile applies; missing = Default. */
@@ -285,8 +281,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   browserSshWorkspaceRoutingDisabledTargetIds?: string[]
   /** Targets whose forwarding preflight the user overrode via "Try anyway" (e.g. PermitOpen allows their sites); skips the probe, never changes egress. */
   browserSshWorkspaceRoutingProbeSkippedTargetIds?: string[]
-  /** One-shot migration flag for the floating-workspace default-on rollout; after migration an explicit off sticks. */
-  floatingTerminalDefaultedForAllUsers?: boolean
   /** Start dir for new floating-workspace terminal tabs; empty or '~' = home dir. */
   floatingTerminalCwd: string
   /** Picker-approved floating-workspace dirs reauthorized across restarts; renderer text alone must not populate this. */
@@ -372,17 +366,15 @@ export type GlobalSettings = GlobalSettingsBase & {
   minimaxEndpoint: MiniMaxEndpoint
   /** GLM Coding Plan site whose API key is saved in AI Provider Accounts; defaults to the international Z.AI console. */
   zcodePlanSite?: ZcodePlanSite
-  /** Extract OAuth credentials from the local Gemini CLI for rate-limit fetching. Off by default (explicit opt-in). */
-  geminiCliOAuthEnabled: boolean
   /** Poll Claude usage with existing CLI credentials. Off uses live terminal readings only. */
   claudeOAuthUsageEnabled: boolean
+  /** Opt-in background Antigravity usage checks via `agy -p /usage`; off by default per Antigravity team's guidance. */
+  antigravityUsageEnabled: boolean
   /** Per-agent CLI command overrides. A missing key means use the catalog default binary name. */
   agentCmdOverrides: Partial<Record<TuiAgent, string>>
   /** Off keeps each Codex home's history to itself: Orca links no sessions between accounts or
    *  into ~/.codex, and removes nothing already linked (#24511). Absent means on (#10770). */
   codexShareHistoryAcrossAccounts?: boolean
-  /** Workspace cleanup also deletes agent chat history whose Orca workspace folder is gone. Absent means off. */
-  deleteChatHistoryWithWorkspace?: boolean
   /** Custom CODEX_HOME for Codex session-history discovery (defaults to ~/.codex).
    *  History-only: does not change which account/config/hooks Orca uses. */
   codexSessionSourceHome?: {
@@ -442,6 +434,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   mobilePairingCustomAddress?: string | null
   /** Saved custom addresses available in both mobile pairing pickers. */
   mobilePairingCustomAddresses?: string[]
+  /** Share this computer: interface picked for "Another device", kept while it is briefly disconnected. */
+  runtimePairingInterface?: { name: string; address: string } | null
   /** Name this runtime reports to paired clients; empty uses the host's detected name. */
   machineName: string
   /** Opt-in animated pet overlay; off unmounts it and renderer toggles apply immediately. */
@@ -454,8 +448,10 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalAgentDashboardPopout?: boolean
   /** Experimental: panel beside chats and terminals listing the agents each agent works with; off mounts nothing. */
   experimentalOrchestrationPanel?: boolean
-  /** Experimental: icon-only app rail left of the workspace list for switching between Orca destinations. */
+  /** Experimental: icon-only app rail left of the workspace list for switching between Orca destinations; on for new profiles, off for profiles saved before this default. */
   experimentalAppRail?: boolean
+  /** Experimental: Activity Center inbox on the app rail for agents and bots needing attention; requires experimentalAppRail. */
+  experimentalActivityCenter?: boolean
   /** Set after the one-time legacy Agents tab introduction has been acknowledged. */
   agentsSidebarIntroShown?: boolean
   /** True when the profile previously opted into the legacy Agents view. */

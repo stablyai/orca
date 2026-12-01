@@ -4,13 +4,28 @@ import type { AgentSessionConversationView } from '../../shared/agent-session/li
 import type { Bot } from '../../shared/bot-types'
 import type { AgentSessionRecordReader } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionTabClosedCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
-import type { BotHomeRecords } from './bot-home-records'
+import type { BotHomeRecords, RecordWorkspaceChange } from './bot-home-records'
 import {
   botChatBaseChat,
-  botChatRecordShown,
   type BotChatBaseBuild,
   type BotChatBaseContext
 } from './bot-chat-tree-base'
+
+/** What of a record its chat row shows; a commit that leaves this as it was (a lease renewal, say)
+ *  changes no chat. */
+export function botChatRecordShown(record: AgentSessionConversationView): string {
+  return JSON.stringify([
+    record.location.workspaceId,
+    record.conversationName ?? null,
+    record.conversationNameSource ?? null,
+    record.conversationCommand ?? null,
+    record.lastTurn ?? null,
+    record.provider,
+    record.providerHandleChain.length > 0,
+    // An unturned chat lists by when its record last changed.
+    record.lastTurn ? null : record.updatedAt
+  ])
+}
 
 export type BotChatTreeEntry = {
   build: BotChatBaseBuild
@@ -66,7 +81,7 @@ export function newBotChatTreeEntry(
 
 /** A tab commit: the kept bots whose home records' tabs closed or reopened, those records marked to
  *  read again. Every kept bot from no reader. */
-export function botChatTreeTabsMoved(
+function botChatTreeTabsMoved(
   entries: ReadonlyMap<string, BotChatTreeEntry>,
   reader: AgentSessionRecordReader | null
 ): string[] {
@@ -86,6 +101,29 @@ export function botChatTreeTabsMoved(
     }
     return moved ? [botId] : []
   })
+}
+
+/** The kept bots a commit concerns before any home check. A tab commit names no session: only the bots
+ *  whose kept chats' tabs closed or reopened hear it. A deleted chat that worked for a bot (a worker in
+ *  its own workspace, say) leaves that bot's list. */
+export function botChatTreeCommitTouched(
+  entries: ReadonlyMap<string, BotChatTreeEntry>,
+  reader: AgentSessionRecordReader | null,
+  changes: readonly RecordWorkspaceChange[],
+  tabsChanged: boolean
+): Set<string> {
+  const touched = new Set(tabsChanged ? botChatTreeTabsMoved(entries, reader) : [])
+  for (const { sessionId, after } of changes) {
+    if (after !== undefined) {
+      continue
+    }
+    for (const [botId, entry] of entries) {
+      if (entry.creatorSessions.has(sessionId)) {
+        touched.add(botId)
+      }
+    }
+  }
+  return touched
 }
 
 /** The sessions, panes and worktrees whose changes are this bot's, from its Dispatches as placed now. */

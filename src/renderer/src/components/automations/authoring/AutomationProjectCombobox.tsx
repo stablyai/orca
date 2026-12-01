@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronsUpDown, FolderPlus } from 'lucide-react'
+import { ChevronsUpDown, Plus, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { COMBOBOX_MENU_ROW } from '@/components/new-workspace/type-ahead/type-ahead-combobox-styles'
+import { openManageProjectsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { useAppStore } from '@/store/index'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
@@ -21,9 +23,13 @@ import {
   hasMultipleAutomationProjectHosts,
   getAutomationProjectSelectedSource
 } from './automation-project-groups'
-import { AutomationProjectHostMenu } from './AutomationProjectHostMenu'
+import { AutomationProjectOptionRow } from './AutomationProjectOptionRow'
 import { BotAvatar } from '@/components/bots/BotAvatar'
+import { AutomationBotTargetOptions } from './AutomationBotTargetOptions'
 import { botTargetLabel } from './automation-bot-target-label'
+import type { BotRef } from '@/lib/bot-hosts'
+
+type BotTargetOption = Pick<Bot, 'id' | 'name' | 'avatar' | 'hostId'>
 
 type AutomationProjectComboboxProps = {
   repos: readonly Repo[]
@@ -35,12 +41,13 @@ type AutomationProjectComboboxProps = {
   getRepoHostLabel?: (repo: Repo) => string | null | undefined
   allowAddProject?: boolean
   /** Bots offered as targets beside projects; choosing one runs the automation as that bot. */
-  bots?: readonly Pick<Bot, 'id' | 'name' | 'avatar' | 'hostId'>[]
-  selectedBotId?: string | null
-  onBotChange?: (botId: string) => void
+  bots?: readonly BotTargetOption[]
+  selectedBot?: BotTargetOption | null
+  onBotChange?: (bot: BotRef) => void
+  onManageProjects?: (repoId: string | null) => void
 }
 
-const NO_BOTS: readonly Pick<Bot, 'id' | 'name' | 'avatar' | 'hostId'>[] = []
+const NO_BOTS: readonly BotTargetOption[] = []
 
 export default function AutomationProjectCombobox({
   repos,
@@ -52,8 +59,9 @@ export default function AutomationProjectCombobox({
   getRepoHostLabel,
   allowAddProject = true,
   bots = NO_BOTS,
-  selectedBotId = null,
-  onBotChange
+  selectedBot = null,
+  onBotChange,
+  onManageProjects = openManageProjectsSettings
 }: AutomationProjectComboboxProps): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -74,18 +82,25 @@ export default function AutomationProjectCombobox({
   const mountedRef = useMountedRef()
 
   const groups = useMemo(() => getAutomationProjectGroups(repos, value), [repos, value])
-  const selectedGroup = useMemo(
-    () => getAutomationProjectGroupForRepo(groups, value),
-    [groups, value]
-  )
+  const selectedGroup = getAutomationProjectGroupForRepo(groups, value)
   const recordedChoice =
     recordedProject && !repos.some((repo) => repo.id === recordedProject.id)
       ? recordedProject
       : null
-  const selectedBot = bots.find((bot) => bot.id === selectedBotId) ?? null
   const selectedRepo =
     !selectedBot && selectedGroup ? getAutomationProjectSelectedSource(selectedGroup, value) : null
   const showHostLabels = useMemo(() => hasMultipleAutomationProjectHosts(repos), [repos])
+  const ambiguousProjectNames = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const group of groups) {
+      counts.set(group.repo.displayName, (counts.get(group.repo.displayName) ?? 0) + 1)
+    }
+    return new Set(
+      groups
+        .filter((group) => (counts.get(group.repo.displayName) ?? 0) > 1)
+        .map((group) => group.repo.displayName)
+    )
+  }, [groups])
   const filteredGroups = useMemo(() => {
     if (isRepoSearchQueryTooLarge(query)) {
       return []
@@ -188,8 +203,8 @@ export default function AutomationProjectCombobox({
     [onValueChange, resetHostMenuHover]
   )
 
-  const handleSelectBot = (botId: string): void => {
-    onBotChange?.(botId)
+  const handleSelectBot = (bot: BotRef): void => {
+    onBotChange?.(bot)
     handleOpenChange(false)
   }
 
@@ -241,7 +256,7 @@ export default function AutomationProjectCombobox({
               <RepoBadgeLabel
                 name={selectedRepo.displayName}
                 color={selectedRepo.badgeColor}
-                badgeClassName="size-1.5"
+                repo={selectedRepo}
               />
             </span>
           ) : (
@@ -261,136 +276,104 @@ export default function AutomationProjectCombobox({
         <Command shouldFilter={false} value={commandValue} onValueChange={setCommandValue}>
           <CommandInput
             ref={setInputNode}
-            placeholder={t(
-              'auto.components.automations.AutomationProjectCombobox.search',
-              'Search projects/folders...'
-            )}
+            placeholder={
+              bots.length > 0
+                ? t('automations.botTarget.search', 'Search bots and projects...')
+                : t(
+                    'auto.components.automations.AutomationProjectCombobox.search',
+                    'Search projects/folders...'
+                  )
+            }
             value={query}
             onValueChange={setQuery}
           />
           <CommandList>
-            {recordedChoice ? (
-              <button
-                type="button"
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-accent hover:text-accent-foreground"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => handleSelect(recordedChoice.id)}
-              >
-                {recordedChoice.label}
-              </button>
-            ) : null}
-            {filteredGroups.length === 0 && filteredBots.length === 0 && !recordedChoice ? (
-              <div className="px-3 py-6 text-center text-xs text-muted-foreground">
-                {t(
-                  'auto.components.automations.AutomationProjectCombobox.empty',
-                  'No projects/folders match your search.'
-                )}
-              </div>
-            ) : null}
-            {filteredGroups.map((group) => {
-              const selectedSource = getAutomationProjectSelectedSource(group, value)
-              const selectedProject = group.sources.some((source) => source.id === value)
-              const hasHostMenu = hasMultipleAutomationProjectHosts(group.sources)
-              const hostLabel = showHostLabels ? getRepoHostLabel?.(selectedSource) : null
-              const detail = hasHostMenu
-                ? `${hostLabel?.trim() || getRepoExecutionHostId(selectedSource)} · ${projectHostCountLabel(group.sources.length, t)}`
-                : getAutomationProjectRepoDetail(selectedSource, hostLabel)
-              return (
-                <div
-                  key={group.projectKey}
-                  onMouseEnter={() => {
-                    setCommandValue(group.repo.id)
-                    if (hasHostMenu) {
-                      setHostMenuHover(group.projectKey, 'row', true)
-                    }
-                  }}
-                  onMouseLeave={() => {
-                    if (hasHostMenu) {
-                      setHostMenuHover(group.projectKey, 'row', false)
-                    }
-                  }}
+            <div className="p-1">
+              {/* Bots first: a long project list would push them out of view. */}
+              <AutomationBotTargetOptions
+                bots={filteredBots}
+                selectedBot={selectedBot}
+                highlightedValue={commandValue}
+                onHighlight={setCommandValue}
+                onSelect={handleSelectBot}
+              />
+              {recordedChoice ? (
+                <button
+                  type="button"
                   className={cn(
-                    'group/automation-project-row flex items-stretch transition-colors hover:bg-accent hover:text-accent-foreground',
-                    commandValue === group.repo.id && 'bg-accent text-accent-foreground'
+                    COMBOBOX_MENU_ROW,
+                    'w-full text-left hover:bg-accent hover:text-accent-foreground'
                   )}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => handleSelect(recordedChoice.id)}
                 >
-                  <button
-                    type="button"
-                    onClick={() => handleSelect(selectedSource.id)}
-                    onMouseDown={(event) => event.preventDefault()}
-                    className="flex min-w-0 flex-1 items-center gap-2 px-3 py-1.5 text-left text-xs"
-                  >
-                    <Check
-                      className={cn(
-                        'size-3 text-foreground',
-                        selectedProject ? 'opacity-100' : 'opacity-0'
+                  {recordedChoice.label}
+                </button>
+              ) : null}
+              {filteredGroups.length === 0 && filteredBots.length === 0 && !recordedChoice ? (
+                <div className="px-3 py-6 text-center text-xs text-muted-foreground">
+                  {bots.length > 0
+                    ? t(
+                        'automations.botTarget.searchEmpty',
+                        'No bots or projects match your search.'
+                      )
+                    : t(
+                        'auto.components.automations.AutomationProjectCombobox.empty',
+                        'No projects/folders match your search.'
                       )}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <RepoBadgeLabel
-                        name={group.repo.displayName}
-                        color={group.repo.badgeColor}
-                        className="max-w-full"
-                      />
-                      <p className="mt-0.5 truncate text-[10px] text-muted-foreground">{detail}</p>
-                    </div>
-                  </button>
-                  {hasHostMenu ? (
-                    <AutomationProjectHostMenu
-                      sources={group.sources}
-                      selectedSourceId={selectedSource.id}
-                      open={hostMenuProjectKey === group.projectKey}
-                      onOpenChange={(nextOpen) =>
-                        setHostMenuProjectKey(nextOpen ? group.projectKey : null)
-                      }
-                      onHoverChange={(hovered) =>
-                        setHostMenuHover(group.projectKey, 'content', hovered)
-                      }
-                      hostLabelOf={(source) =>
-                        (showHostLabels ? getRepoHostLabel?.(source) : null) ??
-                        getRepoExecutionHostId(source)
-                      }
-                      onSelect={handleSelect}
-                    />
-                  ) : null}
                 </div>
-              )
-            })}
-            {filteredBots.map((bot) => (
-              <button
-                key={bot.id}
-                type="button"
-                onClick={() => handleSelectBot(bot.id)}
-                onMouseDown={(event) => event.preventDefault()}
-                onMouseEnter={() => setCommandValue(bot.id)}
-                className={cn(
-                  'flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground',
-                  commandValue === bot.id && 'bg-accent text-accent-foreground'
-                )}
-              >
-                <Check
-                  className={cn(
-                    'size-3 text-foreground',
-                    bot.id === selectedBotId ? 'opacity-100' : 'opacity-0'
-                  )}
-                />
-                <BotAvatar bot={bot} className="size-4 rounded-[4px] text-3xs" />
-                <span className="truncate">{botTargetLabel(bot.name)}</span>
-              </button>
-            ))}
+              ) : null}
+              {filteredGroups.map((group) => {
+                const selectedSource = getAutomationProjectSelectedSource(group, value)
+                const selectedProject = group.sources.some((source) => source.id === value)
+                const hasHostMenu = hasMultipleAutomationProjectHosts(group.sources)
+                const hostLabel = showHostLabels ? getRepoHostLabel?.(selectedSource) : null
+                const detail = hasHostMenu
+                  ? `${hostLabel?.trim() || getRepoExecutionHostId(selectedSource)} · ${projectHostCountLabel(group.sources.length, t)}`
+                  : getAutomationProjectRepoDetail(selectedSource, hostLabel)
+                return (
+                  <AutomationProjectOptionRow
+                    key={group.projectKey}
+                    repo={group.repo}
+                    sources={group.sources}
+                    selectedSource={selectedSource}
+                    selectedProject={selectedProject}
+                    highlighted={commandValue === group.repo.id}
+                    hasHostMenu={hasHostMenu}
+                    hostMenuOpen={hostMenuProjectKey === group.projectKey}
+                    detail={detail}
+                    showDetail={
+                      Boolean(detail) && ambiguousProjectNames.has(group.repo.displayName)
+                    }
+                    showHostLabels={showHostLabels}
+                    getRepoHostLabel={getRepoHostLabel}
+                    onHighlight={() => setCommandValue(group.repo.id)}
+                    onHostMenuHover={(region, hovered) =>
+                      setHostMenuHover(group.projectKey, region, hovered)
+                    }
+                    onHostMenuOpenChange={(nextOpen) =>
+                      setHostMenuProjectKey(nextOpen ? group.projectKey : null)
+                    }
+                    onSelect={handleSelect}
+                  />
+                )
+              })}
+            </div>
           </CommandList>
           {allowAddProject ? (
-            <div className="border-t border-border">
-              <Button
+            <div className="border-t border-border p-1">
+              <button
                 type="button"
-                variant="ghost"
                 disabled={isAdding}
                 onClick={() => void handleAddFolder()}
                 onMouseDown={(event) => event.preventDefault()}
                 onMouseEnter={() => setCommandValue('')}
-                className="h-8 w-full justify-start rounded-none px-3 text-xs font-normal"
+                className={cn(
+                  COMBOBOX_MENU_ROW,
+                  'w-full text-left hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50'
+                )}
               >
-                <FolderPlus className="size-3.5 text-muted-foreground" />
+                <Plus className="size-3.5 text-muted-foreground" />
                 <span>
                   {isAdding
                     ? t(
@@ -402,7 +385,28 @@ export default function AutomationProjectCombobox({
                         'Add project'
                       )}
                 </span>
-              </Button>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false)
+                  onManageProjects(selectedRepo?.id ?? null)
+                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setCommandValue('')}
+                className={cn(
+                  COMBOBOX_MENU_ROW,
+                  'w-full text-left hover:bg-accent hover:text-accent-foreground'
+                )}
+              >
+                <Settings className="size-3.5 text-muted-foreground" />
+                <span>
+                  {t(
+                    'auto.components.new.workspace.ProjectCombobox.manageProjects',
+                    'Manage projects'
+                  )}
+                </span>
+              </button>
             </div>
           ) : null}
         </Command>

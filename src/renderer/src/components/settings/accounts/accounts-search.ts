@@ -3,12 +3,6 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getAccountsClaudeSearchEntries } from './accounts-claude-search'
-import {
-  getAccountsCopilotSearchEntries,
-  getAccountsCursorSearchEntries
-} from './accounts-cursor-copilot-search'
-
-export { getAccountsCopilotSearchEntries, getAccountsCursorSearchEntries }
 
 export const ACCOUNTS_SECTION_IDS = {
   codex: 'accounts-codex',
@@ -87,37 +81,6 @@ export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [
       ),
       ...translateSearchKeyword('auto.components.settings.accounts.search.f2d666a886', 'optional'),
       ...translateSearchKeyword('auto.components.settings.accounts.search.35b461d817', 'sign in')
-    ]
-  }
-])
-
-export const getAccountsGeminiSearchEntries = createLocalizedCatalog(() => [
-  {
-    title: translate(
-      'auto.components.settings.accounts.search.d819755b02',
-      'Use Gemini CLI credentials'
-    ),
-    description: translate(
-      'auto.components.settings.accounts.search.bada4a3218',
-      'Extracts OAuth credentials from your local Gemini CLI installation to authenticate with Google.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.accounts.search.e8e1ff3887', 'gemini'),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.8630464352', 'cli'),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.933deaf732', 'oauth'),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.7118d2f908',
-        'credentials'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.b7c2cee442',
-        'experimental'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.e949b08ffb',
-        'rate limit'
-      ),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.86edc96bc9', 'status bar')
     ]
   }
 ])
@@ -228,12 +191,67 @@ export const getAccountsAntigravitySearchEntries = createLocalizedCatalog(() => 
       ...translateSearchKeyword('accounts.antigravity.keyword.google', 'google'),
       ...translateSearchKeyword('accounts.antigravity.keyword.accounts', 'accounts'),
       ...translateSearchKeyword('auto.components.settings.accounts.search.a9f3d7b5c8', 'login'),
+      ...translateSearchKeyword('accounts.antigravity.chatTitle', 'Antigravity Chat'),
+      ...translateSearchKeyword('accounts.antigravity.terminalTitle', 'agy in the terminal')
+    ]
+  }
+])
+
+export const getAccountsCursorSearchEntries = createLocalizedCatalog(() => [
+  {
+    targetSectionId: ACCOUNTS_SECTION_IDS.cursor,
+    title: translate('auto.components.settings.accounts.search.cursor.39bbdebe13', 'Cursor usage'),
+    description: translate(
+      'auto.components.settings.accounts.search.cursor.description',
+      'Plan usage read from the Cursor sign-in already on this computer (cursor-agent login).'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.cursor.kw.cursor',
+        'cursor'
+      ),
       ...translateSearchKeyword(
         'auto.components.settings.accounts.search.cursor.kw.usage',
         'usage'
       ),
-      ...translateSearchKeyword('accounts.antigravity.chatTitle', 'Antigravity Chat'),
-      ...translateSearchKeyword('accounts.antigravity.terminalTitle', 'agy in the terminal')
+      ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.cursor.kw.spend',
+        'spend'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.cursor.kw.rateLimit',
+        'rate limit'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.cursor.kw.statusBar',
+        'status bar'
+      )
+    ]
+  }
+])
+
+export const getAccountsCopilotSearchEntries = createLocalizedCatalog(() => [
+  {
+    targetSectionId: ACCOUNTS_SECTION_IDS.copilot,
+    title: translate('auto.components.settings.accounts.search.copilot.title', 'Copilot usage'),
+    description: translate(
+      'auto.components.settings.accounts.search.copilot.description',
+      'AI credit balance. Copilot CLI is the primary source and GitHub CLI is the fallback.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.copilot.kw.copilot',
+        'copilot'
+      ),
+      ...translateSearchKeyword('auto.components.settings.accounts.search.copilot.kw.aic', 'aic'),
+      ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.cursor.kw.usage',
+        'usage'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.cursor.kw.statusBar',
+        'status bar'
+      )
     ]
   }
 ])
@@ -275,7 +293,6 @@ export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsS
   ...getAccountsLocationSearchEntries(),
   ...getAccountsClaudeSearchEntries(),
   ...getAccountsCodexSearchEntries(),
-  ...getAccountsGeminiSearchEntries(),
   ...getAccountsOpencodeSearchEntries(),
   ...getAccountsMiniMaxSearchEntries(),
   ...getAccountsGrokSearchEntries(),

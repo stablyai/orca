@@ -16,21 +16,16 @@ export async function collectSessionTabsInventory(
   changeSequence: number
 }> {
   const { runtime, pairedDeviceId, signal } = context
-  const delivery = { includeAgentSenders: context.clientKind !== 'mobile' }
   // Census failure reuses its scan without authority, never collecting twice.
   if (!includeChangeSequence) {
     const inventory = runtime.supportsAuthoritativeSessionTabsInventory()
-      ? await runtime.listAllMobileSessionTabsInventory(pairedDeviceId, signal, delivery)
-      : { snapshots: await runtime.listAllMobileSessionTabs(pairedDeviceId, delivery) }
+      ? await runtime.listAllMobileSessionTabsInventory(pairedDeviceId, signal)
+      : { snapshots: await runtime.listAllMobileSessionTabs(pairedDeviceId) }
     return { inventory, changeSequence: 0 }
   }
   const collected = runtime.supportsAuthoritativeSessionTabsInventory()
-    ? await runtime.listAllMobileSessionTabsInventoryWithChangeSequence(
-        pairedDeviceId,
-        signal,
-        delivery
-      )
-    : await runtime.listAllMobileSessionTabsWithChangeSequence(pairedDeviceId, delivery)
+    ? await runtime.listAllMobileSessionTabsInventoryWithChangeSequence(pairedDeviceId, signal)
+    : await runtime.listAllMobileSessionTabsWithChangeSequence(pairedDeviceId)
   return {
     inventory: collected,
     changeSequence: collected.changeSequence
@@ -51,7 +46,12 @@ function projectInventory(
 ): SessionTabsInventory {
   return {
     snapshots: inventory.snapshots.map((snapshot) =>
-      projectSessionTabsForClient(snapshot, context.clientKind, context.clientCapabilities)
+      projectSessionTabsForClient(
+        snapshot,
+        context.clientKind,
+        context.clientCapabilities,
+        context.runtime
+      )
     ),
     ...(inventory.authoritative && clientUnderstandsAuthoritativeInventory(context)
       ? { authoritative: true as const }

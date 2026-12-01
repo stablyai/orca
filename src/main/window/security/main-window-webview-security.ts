@@ -5,9 +5,11 @@ import {
   closeBrowserMemoryRenderer,
   startBrowserPageAttach
 } from '../../browser/guest-lifecycle/browser-page-memory'
-import { app, type BrowserWindow } from 'electron'
+import { app, session, type BrowserWindow } from 'electron'
 import { join } from 'node:path'
+import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
 import { ORCA_BROWSER_GUEST_WEB_PREFERENCES } from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
+import { BROWSER_TAB_SCROLLBARS_ARGUMENT } from '../../../shared/browser/guest-lifecycle/browser-guest-native-theme'
 import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
@@ -38,7 +40,9 @@ import { getBrowserExtensionSessionForProfile } from '../../browser/extensions/p
 import { isBrowserExtensionEnabledInProfile } from '../../browser/extensions/web-store/browser-extension-webstore-service'
 import { isBrowserExtensionSupportEnabled } from '../../browser/extensions/browser-extension-support'
 import { holdWebviewFirstLoadForExtensions } from '../../browser/extensions/profile-sessions/browser-extension-page-start'
+import { linkBrowserExtensionsToRouteSession } from '../../browser/extensions/profile-sessions/browser-extension-route-sessions'
 import { installBrowserJavaScriptDialogs } from '../../browser/guest-lifecycle/prompts/browser-javascript-dialogs'
+import { trackBrowserGuestNativeTheme } from '../../browser/guest-lifecycle/browser-guest-native-theme'
 import { installNativeChatVisualGuestTheme } from '../../host/native-chat-visual-guest-theme'
 import {
   admitPluginFrameAttach,
@@ -46,7 +50,6 @@ import {
   isPluginFramePartition,
   PLUGIN_FRAME_GUEST_RENDERER_ARGUMENTS
 } from '../../plugins/panels/guest-isolation/plugin-frame-guest-registry'
-import { attachBrowserPasswordGuest } from '../../browser-passwords/browser-password-guest-service'
 import {
   admitBrowserExtensionSidePanelAttach,
   isBrowserExtensionSidePanelAttachMarker,
@@ -66,8 +69,8 @@ function isAdmissibleDocPreviewAttach(partition: string, src: string): boolean {
 
 /**
  * Why its own rule: extension pages (options, tabs.create) are not typed URLs, so they attach only
- * in a local browser-profile partition with that extension installed and enabled. Route, SSH and
- * doc-preview partitions never qualify.
+ * in a partition whose extension profile has that extension installed and enabled: a local
+ * profile's, or an SSH page's. This-device and doc-preview partitions never qualify.
  */
 function isAdmissibleExtensionPageAttach(profileId: string | null, src: string): boolean {
   const extensionUrl = parseChromeExtensionUrl(src)
@@ -116,10 +119,11 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
   // Install containment before any plugin/chat srcdoc frame is created.
   registerHostFrameNavigationGuard(mainWindow.webContents)
 
-  const browserGuestPreload = join(__dirname, 'browser-guest-preload.js')
+  const mainBundleDir = resolveMainBundleDir(__dirname)
+  const browserGuestPreload = join(mainBundleDir, 'browser-guest-preload.js')
   // Only previews get this pinned editor-link preload; never accept renderer preload values or expose it to browsing guests.
-  const docPreviewLinkPreload = join(__dirname, 'doc-preview-link-preload.js')
-  const pluginFrameGuestPreload = join(__dirname, 'plugin-frame-guest-preload.js')
+  const docPreviewLinkPreload = join(mainBundleDir, 'doc-preview-link-preload.js')
+  const pluginFrameGuestPreload = join(mainBundleDir, 'plugin-frame-guest-preload.js')
   mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
     const src = typeof params.src === 'string' ? params.src : ''
     let attachArgument: string | null = null
@@ -150,12 +154,21 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
       }
     }
     const isDocPreviewAttach = isAdmissibleDocPreviewAttach(partition, src)
-    const isExtensionPageAttach = isAdmissibleExtensionPageAttach(profileId, src)
+    // SSH and This-device pages run their local profile's extensions in their own session.
+    const extensionProfileId =
+      profileId ??
+      (isRoutePartition || isLocalSshPartition
+        ? linkBrowserExtensionsToRouteSession(session.fromPartition(partition))
+        : null)
+    const isExtensionPageAttach = isAdmissibleExtensionPageAttach(
+      isRoutePartition ? null : extensionProfileId,
+      src
+    )
     // Why a main-minted marker: main must know a panel guest before it loads, and picks its page.
     let isSidePanelAttach = false
     if (isBrowserExtensionSidePanelAttachMarker(src)) {
       if (
-        !profileId ||
+        !extensionProfileId ||
         !isBrowserExtensionSupportEnabled() ||
         !admitBrowserExtensionSidePanelAttach(src, mainWindow.webContents.id, partition)
       ) {
@@ -199,12 +212,15 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     webPreferences.sandbox = true
     // Force hardened guest preferences even if host markup omits/misspells them.
     Object.assign(webPreferences, ORCA_BROWSER_GUEST_WEB_PREFERENCES)
+    if (!isDocPreviewAttach && !isSidePanelAttach) {
+      webPreferences.additionalArguments = [BROWSER_TAB_SCROLLBARS_ARGUMENT]
+    }
     // Preserve only the registry-validated partition so isolated profiles keep their storage.
     webPreferences.partition = partition
-    if (profileId) {
-      // A profile starts its extensions with its first tab, not at launch.
-      browserSessionRegistry.attachExtensions(profileId)
-      holdWebviewFirstLoadForExtensions(mainWindow.webContents, profileId, params)
+    // A profile starts its extensions with its first tab, not at launch.
+    if (extensionProfileId) {
+      browserSessionRegistry.attachExtensions(extensionProfileId)
+      holdWebviewFirstLoadForExtensions(mainWindow.webContents, extensionProfileId, params)
     }
   })
 
@@ -227,12 +243,29 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     }
     // Install popup/navigation policy at creation or early redirects/target=_blank can outrun registration.
     browserManager.attachGuestPolicies(guest)
+    trackBrowserGuestNativeTheme(guest)
     installBrowserJavaScriptDialogs(guest, () => browserManager.resolvePagePromptTarget(guest))
     // Route guests stay blank until exact main-owned registration and override generic popup routing.
     const routeGuest = browserRouteWebContentsRegistry.attachGuest(guest)
     // Proxies cannot block WebRTC UDP; enforce it per WebContents.
     enforceLocalSshWebRtcPolicyForGuest(guest)
-    attachBrowserPasswordGuest(guest)
+    let domReadyFired = false
+    const onEarlyDomReady = (): void => {
+      domReadyFired = true
+    }
+    guest.once('dom-ready', onEarlyDomReady)
+    void import('../../browser-passwords/browser-password-guest-service')
+      .then(({ attachBrowserPasswordGuest }) => {
+        if (guest.isDestroyed()) {
+          return
+        }
+        guest.removeListener('dom-ready', onEarlyDomReady)
+        attachBrowserPasswordGuest(guest, domReadyFired)
+      })
+      .catch((error) => {
+        guest.removeListener('dom-ready', onEarlyDomReady)
+        console.warn('[browser-passwords] Failed to load password guest service:', error)
+      })
     if (!routeGuest) {
       startBrowserPageAttach(guest)
     }

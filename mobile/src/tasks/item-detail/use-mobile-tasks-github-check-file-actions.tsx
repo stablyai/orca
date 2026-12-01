@@ -1,3 +1,4 @@
+import { triggerError } from '../../platform/haptics/haptics'
 import { githubTaskKey, requireGitHubTaskTarget } from './github-task-identity'
 import type { HostedCommentReviewActionsModel } from './use-mobile-tasks-hosted-comment-review-actions'
 import {
@@ -91,6 +92,7 @@ export function useMobileTasksGithubCheckFileActions<
       if (!isCurrent()) {
         return
       }
+      triggerError()
       setError(err instanceof Error ? err.message : 'Failed to rerun checks')
     } finally {
       finish()
@@ -153,6 +155,7 @@ export function useMobileTasksGithubCheckFileActions<
       if (!isCurrent()) {
         return
       }
+      triggerError()
       setError(err instanceof Error ? err.message : 'Failed to update viewed state')
     } finally {
       finish()
@@ -206,6 +209,7 @@ export function useMobileTasksGithubCheckFileActions<
       if (!isCurrent()) {
         return
       }
+      triggerError()
       setError(err instanceof Error ? err.message : 'Failed to update review thread')
     } finally {
       finish()
@@ -349,18 +353,20 @@ export function useMobileTasksGithubCheckFileActions<
       if (!isCurrent()) {
         return
       }
+      triggerError()
       setError(err instanceof Error ? err.message : 'Failed to add review comment')
     } finally {
       finish()
     }
   }
-  return Object.assign(model, {
+  return {
+    ...model,
     rerunGitHubChecks,
     toggleGitHubFileViewed,
     toggleGitHubReviewThread,
     toggleGitHubFileExpansion,
     addGitHubFileReviewComment
-  })
+  }
 }
 
 export type GithubCheckFileActionsModel = HostedCommentReviewActionsModel &

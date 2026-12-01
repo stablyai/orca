@@ -42,8 +42,8 @@ export function copilotCacheHome(): string {
   return join(xdg || join(homedir(), '.cache'), 'copilot')
 }
 
-/** Picks the Copilot CLI login when present, otherwise the account that has an AIC allowance. */
-export function selectCopilotCliUserPayload(cache: unknown, login: string | null): unknown | null {
+/** Picks the configured Copilot CLI login. Allowance is the fallback only when no login is set. */
+export function selectCopilotCliUserPayload(cache: unknown, login: string | null): unknown {
   if (!isRecord(cache) || !isRecord(cache.copilotUserCache)) {
     return null
   }
@@ -56,10 +56,7 @@ export function selectCopilotCliUserPayload(cache: unknown, login: string | null
     return [{ response: entry.response, login: entryLogin, retrievedAt }]
   })
   if (login) {
-    const match = entries.find((entry) => entry.login === login)
-    if (match) {
-      return match.response
-    }
+    return entries.find((entry) => entry.login === login)?.response ?? null
   }
   return (
     entries
@@ -88,7 +85,7 @@ function loginFromConfig(config: unknown): string | null {
   return typeof config.lastLoggedInUser.login === 'string' ? config.lastLoggedInUser.login : null
 }
 
-function parseJsonObject(text: string): unknown | null {
+function parseJsonObject(text: string): unknown {
   const start = text.indexOf('{')
   if (start === -1) {
     return null

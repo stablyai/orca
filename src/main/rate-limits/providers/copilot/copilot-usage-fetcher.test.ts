@@ -3,6 +3,7 @@ import { expect, it } from 'vitest'
 import { fetchCopilotRateLimits, type FetchCopilotRateLimitsOptions } from './copilot-usage-fetcher'
 
 const FIXTURE = {
+  login: 'gh-user',
   copilot_plan: 'individual',
   quota_reset_date: '2026-12-01',
   quota_snapshots: {
@@ -51,6 +52,7 @@ it('reads Copilot quotas through gh api without a live call', async () => {
   })
   expect(result.status).toBe('ok')
   expect(result.planType).toBe('individual')
+  expect(result.usageMetadata?.copilotLogin).toBe('gh-user')
   expect(result.buckets?.map((bucket) => bucket.name)).toEqual(['Chat', 'Completions'])
   expect(result.session).toMatchObject({ usedPercent: 0, resetsAt: Date.parse('2026-12-01') })
   expect(result.error).toBeNull()
@@ -69,6 +71,7 @@ it('uses the Copilot CLI account instead of a different gh login', async () => {
     ...options,
     readUser: async () => ({
       payload: {
+        login: 'cli-user',
         copilot_plan: 'business',
         quota_reset_date: '2026-12-01',
         quota_snapshots: {
@@ -86,6 +89,7 @@ it('uses the Copilot CLI account instead of a different gh login', async () => {
   })
 
   expect(calls).toEqual([])
+  expect(result.usageMetadata?.copilotLogin).toBe('cli-user')
   expect(result.buckets?.map((bucket) => bucket.name)).toEqual(['AIC', 'Chat', 'Completions'])
   expect(result.session).toMatchObject({ usedPercent: 93.3 })
 })

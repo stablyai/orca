@@ -6,9 +6,9 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
 import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
-import { colors, feedback, radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BOTTOM_DRAWER_EASING } from '../bottom-drawer/bottom-drawer-constants'
 import { MobileSearchField } from '../controls/MobileSearchField'
 import { useMobileDictationClearance } from '../../dictation/mobile-dictation-host-context'
@@ -26,6 +26,8 @@ type BarButton = {
   disabled?: boolean
   /** A filter is applied: the button lights up and shows the count. */
   badge?: number
+  /** A primary drawn like the filter button instead of filled, e.g. Tasks' New issue. */
+  plain?: boolean
 }
 
 type BottomSearchBarProps = {
@@ -36,6 +38,8 @@ type BottomSearchBarProps = {
   bottomInset: number
   /** Usually filters or view options. Hidden while searching. */
   leading?: BarButton
+  /** Filters that narrow a search, e.g. Tasks': the leading button returns once the keyboard is down. */
+  leadingWithSearch?: boolean
   /** The screen's primary action, e.g. New workspace. Gives way to Close while searching. */
   primary?: BarButton
   /** How much of the screen's bottom the bar and keyboard cover; lists and empty states pad by it. */
@@ -49,6 +53,10 @@ type BottomSearchBarProps = {
   hasSearch?: boolean
   editable?: boolean
   accessibilityLabel?: string
+  /** Pinned under a sheet's page: the sheet insets its sides and rides the keyboard, and the fade is the sheet's colour. */
+  inSheet?: boolean
+  /** Over a grouped page (grey under white groups): the fade is the page's grey. */
+  grouped?: boolean
 }
 
 // Search lives under the thumb on every list screen: a wide field, with a filter button and the primary action beside it.
@@ -58,6 +66,7 @@ export function BottomSearchBar({
   placeholder,
   bottomInset,
   leading,
+  leadingWithSearch = false,
   primary,
   onCoveredHeightChange,
   onSubmitEditing,
@@ -65,15 +74,20 @@ export function BottomSearchBar({
   onClear,
   hasSearch,
   editable,
-  accessibilityLabel
+  accessibilityLabel,
+  inSheet = false,
+  grouped = false
 }: BottomSearchBarProps) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const keyboardHeight = useKeyboardOcclusion()
   const keyboardUp = keyboardHeight > 0
+  const fadeId = inSheet ? `${FADE_ID}-sheet` : grouped ? `${FADE_ID}-grouped` : FADE_ID
+  const fadeColor = inSheet ? colors.sheetSurface : grouped ? colors.groupedPage : colors.bgBase
   const [focused, setFocused] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
-  const coveredHeight = barHeight + keyboardHeight
+  const coveredHeight = barHeight + (inSheet ? 0 : keyboardHeight)
   useEffect(() => {
     onCoveredHeightChange?.(coveredHeight)
   }, [coveredHeight, onCoveredHeightChange])
@@ -95,25 +109,32 @@ export function BottomSearchBar({
     <View
       style={[
         styles.bar,
-        keyboardUp
-          ? { bottom: keyboardHeight, paddingBottom: spacing.sm }
-          : { paddingBottom: Math.max(bottomInset, spacing.lg) }
+        inSheet
+          ? styles.barInSheet
+          : keyboardUp
+            ? { bottom: keyboardHeight, paddingBottom: spacing.sm }
+            : { paddingBottom: Math.max(bottomInset, spacing.lg) }
       ]}
       onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}
     >
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <Svg width="100%" height="100%">
           <Defs>
-            <LinearGradient id={FADE_ID} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={colors.bgBase} stopOpacity={0} />
-              <Stop offset="0.45" stopColor={colors.bgBase} stopOpacity={1} />
+            <LinearGradient id={fadeId} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={fadeColor} stopOpacity={0} />
+              <Stop offset="0.45" stopColor={fadeColor} stopOpacity={1} />
             </LinearGradient>
           </Defs>
-          <Rect width="100%" height="100%" fill={`url(#${FADE_ID})`} />
+          <Rect width="100%" height="100%" fill={`url(#${fadeId})`} />
         </Svg>
       </View>
       <View style={styles.row}>
-        {leading ? <LeadingSlot button={leading} hidden={searching} /> : null}
+        {leading ? (
+          <LeadingSlot
+            button={leading}
+            hidden={leadingWithSearch ? focused || keyboardUp : searching}
+          />
+        ) : null}
         <View style={styles.search}>
           <MobileSearchField
             value={value}
@@ -141,7 +162,7 @@ export function BottomSearchBar({
             }}
           />
         ) : primary ? (
-          <RoundButton button={primary} emphasis />
+          <RoundButton button={primary} emphasis={!primary.plain} />
         ) : null}
       </View>
     </View>
@@ -150,6 +171,7 @@ export function BottomSearchBar({
 
 // Folds the leading button's slot away while searching, so the field grows instead of jumping.
 function LeadingSlot({ button, hidden }: { button: BarButton; hidden: boolean }) {
+  const styles = useThemedStyles(stylesSheet)
   const reducedMotion = useReducedMotionEnabled()
   const shown = useSharedValue(hidden ? 0 : 1)
   useEffect(() => {
@@ -177,6 +199,8 @@ function LeadingSlot({ button, hidden }: { button: BarButton; hidden: boolean })
 }
 
 function RoundButton({ button, emphasis = false }: { button: BarButton; emphasis?: boolean }) {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const { icon: Icon, badge = 0 } = button
   const lit = badge > 0
   return (
@@ -209,7 +233,7 @@ function RoundButton({ button, emphasis = false }: { button: BarButton; emphasis
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   bar: {
     position: 'absolute',
     left: 0,
@@ -218,6 +242,7 @@ const styles = themedStyleSheet(() => ({
     paddingTop: 36,
     paddingHorizontal: spacing.md
   },
+  barInSheet: { paddingHorizontal: 0, paddingBottom: 0 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -231,14 +256,13 @@ const styles = themedStyleSheet(() => ({
     flex: 1,
     minWidth: 0
   },
+  // The pill wears the round buttons' fill and hairline, so the bar reads as one set.
   field: {
     minHeight: BUTTON_SIZE,
     borderRadius: radii.pill,
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6
+    backgroundColor: colors.bgRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.composerBorder
   },
   button: {
     width: BUTTON_SIZE,
@@ -248,12 +272,7 @@ const styles = themedStyleSheet(() => ({
     justifyContent: 'center',
     backgroundColor: colors.bgRaised,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.composerBorder,
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6
+    borderColor: colors.composerBorder
   },
   buttonEmphasis: {
     backgroundColor: colors.createActionFill,
@@ -281,8 +300,7 @@ const styles = themedStyleSheet(() => ({
     backgroundColor: colors.accentBlue
   },
   badgeText: {
-    color: colors.onAccent,
-    fontSize: 11,
-    fontWeight: '700'
+    ...type.badge,
+    color: colors.onAccent
   }
 }))

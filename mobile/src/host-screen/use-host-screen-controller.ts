@@ -49,7 +49,7 @@ export function useHostScreenController({
   hostId: hostIdProp,
   onHideSidebar
 }: HostScreenProps = {}) {
-  useMobileTranslation()
+  const t = useMobileTranslation()
   const params = useLocalSearchParams<{ hostId: string; notice?: string }>()
   const hostId = hostIdProp ?? params.hostId
   const [dismissedNotice, setDismissedNotice] = useState<string | null>(null)
@@ -68,15 +68,21 @@ export function useHostScreenController({
   const forceReconnectHost = useForceReconnect()
   const { hostCapabilities, statusReadable, floatingWorkspaceEnabled, hostInstallationId } =
     useHostProtocolGates()
-  const state = useHostScreenState(hostId, peekStoredHost(hostId))
+  const storedHost = peekStoredHost(hostId)
+  const state = useHostScreenState(hostId, storedHost)
   const settings = useHostViewSettings({ client, connState, state })
-  const connectionVerdict = classifyConnection({
-    state: connState,
-    reconnectAttempts,
-    lastConnectedAt,
-    hostName: state.hostName,
-    ...relayRecovery
-  })
+  const connectionVerdict = classifyConnection(
+    {
+      state: connState,
+      reconnectAttempts,
+      lastConnectedAt,
+      hostName: state.hostName,
+      // Link-local hosts are never dialed directly, so a refusal there must advise re-pairing.
+      endpoint: storedHost?.endpoint,
+      ...relayRecovery
+    },
+    t
+  )
   const hostDisplay = useHostDisplay(
     hostId && state.hostName
       ? { id: hostId, name: state.hostName, ...state.hostStoredDescriptor }
@@ -107,7 +113,13 @@ export function useHostScreenController({
     syncViewSettingsFromDesktop: settings.syncViewSettingsFromDesktop,
     onBotsChanged: noteBotsChanged
   })
-  useHostRepoMetadata({ client, hostId, state, subscribed: catalog.subscribed })
+  useHostRepoMetadata({
+    client,
+    hostId,
+    state,
+    subscribed: catalog.subscribed,
+    refreshGeneration: catalog.refreshGeneration
+  })
   const feed = sidebarFeed?.feed ?? null
   useHostProjectSections({
     client,
@@ -154,6 +166,7 @@ export function useHostScreenController({
   })
   const sectionsResult = useHostListSections({
     client,
+    connected: connState === 'connected',
     hostId,
     feed,
     displayWorktrees,
@@ -162,7 +175,9 @@ export function useHostScreenController({
     hostInstallationId,
     hostCapabilities,
     state,
-    bots
+    bots,
+    capBots: !embedded && !isWideLayout,
+    refreshGeneration: catalog.refreshGeneration
   })
   const { collapsedGroups, projectOrderBy } = sectionsResult
   const { uniqueRepos } = sectionsResult
@@ -176,6 +191,13 @@ export function useHostScreenController({
   )
   const existingWorktreePaths = useMemo(() => state.worktrees.map((w) => w.path), [state.worktrees])
   const activeWorktreeScroll = useActiveWorktreeScroll(sectionsResult.sections, collapsedGroups)
+  // Rebuilds the connection where this document owns it; a page in the app shell can only nudge it.
+  const reconnect =
+    hostId && forceReconnectHost
+      ? () => void forceReconnectHost(hostId)
+      : client
+        ? () => client.notifyForeground('app-resume')
+        : null
 
   return {
     actions,
@@ -204,6 +226,7 @@ export function useHostScreenController({
     lastConnectedAt,
     noticeParam,
     onHideSidebar,
+    reconnect,
     reconnectAttempts,
     relayRecovery,
     routeNotice,

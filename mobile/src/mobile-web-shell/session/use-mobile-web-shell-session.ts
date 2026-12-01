@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
+import { notePageVersion } from '../../transport/connection/mobile-page-client-capabilities'
 import {
   createDownloadProgressFeed,
   downloadFraction,
@@ -52,7 +53,11 @@ export type MobileWebShellSessionView = {
   // Explain fallback beside the running page without replacing it.
   readonly updateNotice: MobileWebShellUpdateNotice | null
   readonly retry: () => void
-  readonly reportShellFailure: (reason: MobileWebShellReportedFailure, reclaimed?: boolean) => void
+  readonly reportShellFailure: (
+    reason: MobileWebShellReportedFailure,
+    reclaimed?: boolean,
+    detail?: string
+  ) => void
   readonly reportDocumentStarted: () => void
   readonly reportDocumentLoaded: () => void
   readonly reportPageReady: () => void
@@ -84,8 +89,8 @@ export function useMobileWebShellSession(args: {
   const runtimeRef = useRef<MobileWebShellRuntime | null>(null)
   runtimeRef.current ??= args.runtime ?? createMobileWebShellRuntime()
   const runtime = runtimeRef.current
-  const storeRef = useRef<GenerationStore | null>(null)
-  storeRef.current ??= runtime.createStore()
+  const [initialStore] = useState(() => runtime.createStore())
+  const storeRef = useRef<GenerationStore | null>(initialStore)
 
   const sessionRef = useRef(createMobileWebShellSession(routePathname, wide, appNamesRoute))
   const [state, setState] = useState(sessionRef.current.state)
@@ -147,6 +152,10 @@ export function useMobileWebShellSession(args: {
           }) ?? null
       } else {
         releaseHold()
+      }
+      if (next.kind === 'ready') {
+        // Before the document loads, so the host never sends this page what it can't draw.
+        notePageVersion(hostIdRef.current, next.compat.pageVersion ?? 0)
       }
       if (next.kind === 'fetching') {
         downloadProgress.publish(downloadFraction(next.receivedBytes, next.totalBytes))
@@ -272,8 +281,13 @@ export function useMobileWebShellSession(args: {
   )
 
   const reportShellFailure = useCallback(
-    (reason: MobileWebShellReportedFailure, reclaimed = false) => {
-      const event = { type: 'shell-failed', reason, reclaimed } as const
+    (reason: MobileWebShellReportedFailure, reclaimed = false, detail?: string) => {
+      const event = {
+        type: 'shell-failed',
+        reason,
+        reclaimed,
+        ...(detail ? { detail } : {})
+      } as const
       // Profile reads come from the screen, not the view, so no retired document can send one.
       return reason === 'host-profile-unreadable'
         ? dispatch(epochRef.current, event)
@@ -282,28 +296,15 @@ export function useMobileWebShellSession(args: {
     [dispatch, reportFromView]
   )
 
-  const reportDocumentStarted = useCallback(
-    () => reportFromView({ type: 'document-started' }),
-    [reportFromView]
-  )
-
-  const reportDocumentLoaded = useCallback(
-    () => reportFromView({ type: 'document-loaded' }),
-    [reportFromView]
-  )
-
-  const reportPageReady = useCallback(
-    () => reportFromView({ type: 'page-ready' }),
-    [reportFromView]
-  )
-
-  const reportPagePainted = useCallback(
-    () => reportFromView({ type: 'page-painted' }),
-    [reportFromView]
-  )
-
-  const reportPageBackClaim = useCallback(
-    (claimed: boolean) => reportFromView({ type: 'page-back-claim', claimed }),
+  const viewReporters = useMemo(
+    () => ({
+      reportDocumentStarted: () => reportFromView({ type: 'document-started' }),
+      reportDocumentLoaded: () => reportFromView({ type: 'document-loaded' }),
+      reportPageReady: () => reportFromView({ type: 'page-ready' }),
+      reportPagePainted: () => reportFromView({ type: 'page-painted' }),
+      reportPageBackClaim: (claimed: boolean) =>
+        reportFromView({ type: 'page-back-claim', claimed })
+    }),
     [reportFromView]
   )
 
@@ -324,11 +325,7 @@ export function useMobileWebShellSession(args: {
     updateNotice: sessionRef.current.updateNotice,
     retry,
     reportShellFailure,
-    reportDocumentStarted,
-    reportDocumentLoaded,
-    reportPageReady,
-    reportPagePainted,
-    reportPageBackClaim,
+    ...viewReporters,
     reportSwapSafe,
     backClaimed
   }

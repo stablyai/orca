@@ -18,3 +18,20 @@ export type AgentSessionRestartActivity = {
   prompts: AgentSessionRestartPrompt[]
   tasks: AgentSessionRestartTask[]
 }
+
+/** Its saved approval or question died with the agent; resuming only makes the agent ask again. */
+export function restartActivityWaitsOnPerson(
+  activity: AgentSessionRestartActivity | undefined
+): boolean {
+  return activity?.state === 'blocked' && activity.prompts.length > 0
+}
+
+/** Nothing but a person's answer is owed. Cut background commands, monitors and workflows still
+ *  resume; a cut subagent may be the one asking, so it waits with the prompt. */
+export function restartActivityOnlyWaitsOnPerson(
+  activity: AgentSessionRestartActivity | undefined
+): boolean {
+  return (
+    restartActivityWaitsOnPerson(activity) && !activity?.tasks.some((task) => task.kind !== 'agent')
+  )
+}

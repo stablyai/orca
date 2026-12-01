@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os'
 import { runProcess } from '@orca/process-host'
 import type {
   ProviderRateLimits,
@@ -5,7 +6,6 @@ import type {
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
-import { resolveHiddenProbeCwd } from '../../../lib/hidden-probe-cwd'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import { readCopilotCliUser, type CopilotCliUserRead } from './copilot-cli-user-cache'
 import { COPILOT_AIC_BUCKET_NAME } from '../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
@@ -45,9 +45,22 @@ function failure(
   }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function readPayloadLogin(payload: unknown): string | null {
+  if (!isRecord(payload) || !('login' in payload)) {
+    return null
+  }
+  const login = payload.login
+  return typeof login === 'string' && login.trim() ? login : null
+}
+
 function limitsFromMapping(
   mapped: CopilotUsageMapping | null,
-  updatedAt: number
+  updatedAt: number,
+  login: string | null
 ): ProviderRateLimits | null {
   if (!mapped || mapped.buckets.length === 0) {
     return null
@@ -70,7 +83,7 @@ function limitsFromMapping(
     updatedAt,
     error: null,
     status: 'ok',
-    usageMetadata: { source: 'cli', attemptedSources: ['cli'] }
+    usageMetadata: { source: 'cli', attemptedSources: ['cli'], copilotLogin: login }
   }
 }
 
@@ -98,7 +111,11 @@ export async function fetchCopilotRateLimits(
     }
     const cached = await (options.readUser ?? readCopilotCliUser)()
     const cachedLimits = cached
-      ? limitsFromMapping(mapCopilotUsagePayload(cached.payload), now())
+      ? limitsFromMapping(
+          mapCopilotUsagePayload(cached.payload),
+          now(),
+          readPayloadLogin(cached.payload)
+        )
       : null
     if (cachedLimits) {
       return cachedLimits
@@ -123,7 +140,8 @@ export async function fetchCopilotRateLimits(
       program,
       args: COPILOT_USAGE_ARGS,
       env,
-      cwd: (options.resolveCwd ?? resolveHiddenProbeCwd)(),
+      // tmpdir already exists. The sync probe helper would mark this fetch as main-thread blocking.
+      cwd: options.resolveCwd?.() ?? tmpdir(),
       timeoutMs: COPILOT_USAGE_TIMEOUT_MS,
       maxOutputBytes: COPILOT_MAX_OUTPUT_BYTES,
       signal: options.signal
@@ -155,7 +173,11 @@ export async function fetchCopilotRateLimits(
         now()
       )
     }
-    const mapped = limitsFromMapping(mapCopilotUsagePayload(payload), now())
+    const mapped = limitsFromMapping(
+      mapCopilotUsagePayload(payload),
+      now(),
+      readPayloadLogin(payload)
+    )
     if (mapped) {
       return mapped
     }

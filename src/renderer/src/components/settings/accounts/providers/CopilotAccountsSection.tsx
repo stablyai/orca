@@ -6,23 +6,61 @@ import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../../../store/index'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
-import type { CopilotAccountStatus } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  CopilotAccountStatus,
+  ProviderRateLimits
+} from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { COPILOT_AIC_BUCKET_NAME } from '../../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
 import { getDisplayedUsagePercentage } from '../../../../../../shared/agent-usage/display/usage-percentage-display'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { matchesSettingsSearch } from '../../search/settings-search'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
+import { ACCOUNTS_SECTION_IDS, getAccountsCopilotSearchEntries } from '../accounts-search'
+
+async function refreshShownCopilotUsage(
+  refreshRateLimits: () => Promise<unknown>,
+  setRefreshing: (refreshing: boolean) => void
+): Promise<void> {
+  setRefreshing(true)
+  try {
+    await refreshRateLimits()
+  } finally {
+    setRefreshing(false)
+  }
+}
+
+/** Accounts pane row. Hidden unless this owner shows Copilot and search matches. */
+export function copilotAccountsPaneSection(
+  searchQuery: string,
+  shown: boolean
+): React.JSX.Element | null {
+  if (!shown || !matchesSettingsSearch(searchQuery, getAccountsCopilotSearchEntries())) {
+    return null
+  }
+  return <CopilotAccountsSection key="copilot" />
+}
 
 const COPILOT_SETTINGS_URL = 'https://github.com/settings/copilot'
 const SEARCH_KEYWORDS = ['copilot', 'usage', 'aic', 'credits', 'github', 'status bar']
 
-export function CopilotAccountsSection(): React.JSX.Element {
+export function CopilotAccountsSection({
+  status: statusOverride,
+  usage: usageOverride
+}: {
+  /** Skip the host sign-in read and show this account. Used to render two readings together. */
+  status?: CopilotAccountStatus | null
+  /** Skip the store reading and show this usage. Omit it to keep the live rate limits. */
+  usage?: ProviderRateLimits | null
+} = {}): React.JSX.Element {
   const t = useTranslate()
   const refreshRateLimits = useAppStore((s) => s.refreshRateLimits)
-  const copilotUsage = useAppStore((s) => s.rateLimits.copilot)
-  const [status, setStatus] = useState<CopilotAccountStatus | null>(null)
-  const [loading, setLoading] = useState(true)
+  const storedUsage = useAppStore((s) => s.rateLimits.copilot)
+  const copilotUsage = usageOverride === undefined ? storedUsage : usageOverride
+  const [loadedStatus, setStatus] = useState<CopilotAccountStatus | null>(null)
+  const status = statusOverride === undefined ? loadedStatus : statusOverride
+  const [loaded, setLoaded] = useState(statusOverride !== undefined)
+  const loading = statusOverride === undefined ? !loaded : false
   const [refreshing, setRefreshing] = useState(false)
   const latestLoad = useRef(0)
 
@@ -34,7 +72,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
         return
       }
       setStatus(next)
-      setLoading(false)
+      setLoaded(true)
     }
     try {
       apply(await window.api.copilotAccounts.getStatus())
@@ -50,22 +88,35 @@ export function CopilotAccountsSection(): React.JSX.Element {
   }, [])
 
   useEffect(() => {
-    void loadStatus()
-  }, [loadStatus, copilotUsage?.updatedAt])
-
-  const handleRefreshUsage = async (): Promise<void> => {
-    setRefreshing(true)
-    try {
-      await refreshRateLimits()
-    } finally {
-      setRefreshing(false)
+    if (statusOverride !== undefined) {
+      return
     }
-  }
+    void loadStatus()
+  }, [loadStatus, statusOverride, storedUsage?.updatedAt])
+
+  const handleRefreshUsage = (): Promise<void> =>
+    refreshShownCopilotUsage(refreshRateLimits, setRefreshing)
 
   const signedIn = status?.signedIn === true
   const buckets = copilotUsage?.buckets ?? []
   const aic = buckets.find((bucket) => bucket.name === COPILOT_AIC_BUCKET_NAME) ?? null
   const detailBuckets = buckets.filter((bucket) => bucket.name !== COPILOT_AIC_BUCKET_NAME)
+  const displayedLogin = status?.login ?? null
+  const usageLogin = copilotUsage?.usageMetadata?.copilotLogin
+  const creditsMatchDisplayedLogin =
+    displayedLogin != null && usageLogin != null && usageLogin === displayedLogin
+  const usageLoginUnconfirmed = displayedLogin == null || usageLogin == null
+  const usageAttributionNotice = creditsMatchDisplayedLogin
+    ? null
+    : usageLoginUnconfirmed
+      ? t(
+          'auto.components.settings.CopilotAccountsSection.usageDescriptionUnconfirmedLogin',
+          'The status bar shows how much of this AIC allowance is left. The sign-in for this reading is not confirmed. Chat and completions stay in the usage details.'
+        )
+      : t(
+          'auto.components.settings.CopilotAccountsSection.usageDescriptionUnmatchedLogin',
+          'These credits are not from the Copilot CLI login shown here. Chat and completions stay in the usage details.'
+        )
 
   return (
     <div id={ACCOUNTS_SECTION_IDS.copilot} className="scroll-mt-6">
@@ -78,7 +129,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
         }
         description={t(
           'auto.components.settings.CopilotAccountsSection.subtitle',
-          'Shows AI credits from the Copilot CLI sign-in on this computer. Orca only reads it and never changes that login.'
+          'Copilot CLI is the primary source of AI credits. GitHub CLI is the fallback. Orca only reads usage and never changes that login.'
         )}
         action={
           <a
@@ -113,15 +164,26 @@ export function CopilotAccountsSection(): React.JSX.Element {
                 </p>
                 <p className="text-xs text-muted-foreground">
                   {status?.planType
-                    ? t(
-                        'auto.components.settings.CopilotAccountsSection.signedInPlan',
-                        'Signed in with Copilot CLI ({{plan}}). The status bar shows this account’s AI credits.',
-                        { plan: status.planType }
-                      )
-                    : t(
-                        'auto.components.settings.CopilotAccountsSection.signedInGeneric',
-                        'Signed in with Copilot CLI. The status bar shows this account’s AI credits.'
-                      )}
+                    ? creditsMatchDisplayedLogin
+                      ? t(
+                          'auto.components.settings.CopilotAccountsSection.signedInPlan',
+                          'Signed in with Copilot CLI ({{plan}}). The status bar shows this account’s AI credits.',
+                          { plan: status.planType }
+                        )
+                      : t(
+                          'auto.components.settings.CopilotAccountsSection.signedInPlanOnly',
+                          'Signed in with Copilot CLI ({{plan}}).',
+                          { plan: status.planType }
+                        )
+                    : creditsMatchDisplayedLogin
+                      ? t(
+                          'auto.components.settings.CopilotAccountsSection.signedInGeneric',
+                          'Signed in with Copilot CLI. The status bar shows this account’s AI credits.'
+                        )
+                      : t(
+                          'auto.components.settings.CopilotAccountsSection.signedInGenericOnly',
+                          'Signed in with Copilot CLI.'
+                        )}
                 </p>
               </>
             ) : (
@@ -161,10 +223,13 @@ export function CopilotAccountsSection(): React.JSX.Element {
         {aic ? (
           <SearchableSetting
             title={t('auto.components.settings.CopilotAccountsSection.usageTitle', 'AI credits')}
-            description={t(
-              'auto.components.settings.CopilotAccountsSection.usageDescription',
-              'The status bar shows how much of this AIC allowance is left. Chat and completions stay in the usage details.'
-            )}
+            description={
+              usageAttributionNotice ??
+              t(
+                'auto.components.settings.CopilotAccountsSection.usageDescription',
+                'The status bar shows how much of this AIC allowance is left. Chat and completions stay in the usage details.'
+              )
+            }
             keywords={SEARCH_KEYWORDS}
             className="py-3"
           >
@@ -178,6 +243,9 @@ export function CopilotAccountsSection(): React.JSX.Element {
                 <span className="text-muted-foreground">
                   {t('auto.components.settings.CopilotAccountsSection.aicRemaining', 'AIC left')}
                 </span>
+                {usageAttributionNotice ? (
+                  <span className="text-muted-foreground">{usageAttributionNotice}</span>
+                ) : null}
               </div>
               {detailBuckets.map((bucket) => (
                 <div key={bucket.name} className="flex items-center gap-2 text-xs">

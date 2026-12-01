@@ -1,77 +1,195 @@
-import { MessageChannel, type MessagePort } from 'node:worker_threads'
-import { afterEach, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { BackendPortRpc, type BackendPort } from './backend-port-rpc'
 
-const connections: BackendPortRpc[] = []
-const ports: MessagePort[] = []
-function adapt(port: MessagePort): BackendPort {
-  ports.push(port)
-  return {
-    postMessage: (message) => port.postMessage(message),
-    onMessage(listener) {
-      port.on('message', listener)
-      return () => {
-        port.off('message', listener)
+function createLinkedPorts(): [BackendPort, BackendPort] {
+  const listenersA = new Set<(message: unknown) => void>()
+  const listenersB = new Set<(message: unknown) => void>()
+  const closeA = new Set<() => void>()
+  const closeB = new Set<() => void>()
+  let closed = false
+
+  const closeBoth = (): void => {
+    if (closed) {
+      return
+    }
+    closed = true
+    for (const fn of Array.from(closeA)) {
+      fn()
+    }
+    for (const fn of Array.from(closeB)) {
+      fn()
+    }
+  }
+
+  const makePort = (
+    ownListeners: Set<(message: unknown) => void>,
+    peerListeners: Set<(message: unknown) => void>,
+    ownClose: Set<() => void>
+  ): BackendPort => ({
+    postMessage(message: unknown) {
+      if (closed) {
+        throw new Error('Port is closed.')
       }
+      queueMicrotask(() => {
+        if (closed) {
+          return
+        }
+        for (const fn of Array.from(peerListeners)) {
+          fn(message)
+        }
+      })
+    },
+    onMessage(listener) {
+      ownListeners.add(listener)
+      return () => ownListeners.delete(listener)
     },
     onClose(listener) {
-      port.on('close', listener)
-      return () => {
-        port.off('close', listener)
-      }
+      ownClose.add(listener)
+      return () => ownClose.delete(listener)
     },
-    close: () => port.close()
-  }
+    close: closeBoth
+  })
+
+  return [makePort(listenersA, listenersB, closeA), makePort(listenersB, listenersA, closeB)]
 }
-function pair(invoke: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>) {
-  const channel = new MessageChannel()
-  const server = new BackendPortRpc(adapt(channel.port1), 'backend-1', invoke)
-  const client = new BackendPortRpc(adapt(channel.port2), 'renderer-1', async () => null)
-  connections.push(server, client)
-  return { client, server }
-}
-afterEach(() => {
-  connections.splice(0).forEach((connection) => connection.close())
-  ports.splice(0).forEach((port) => port.close())
-})
-it('transfers a report directly and rejects outstanding calls on document disconnect', async () => {
-  const started = Promise.withResolvers<AbortSignal>()
-  const release = Promise.withResolvers<unknown>()
-  const { client, server } = pair(async (method, params, signal) => {
-    if (method === 'snapshot') {
-      return { summary: { inputTokens: 123 }, selection: params }
+
+describe('BackendPortRpc', () => {
+  it('isolates per-channel concurrency so one saturated channel never starves another', async () => {
+    const [clientPort, serverPort] = createLinkedPorts()
+    const releases: (() => void)[] = []
+    const limits = {
+      defaultLimit: 2,
+      channels: {
+        'orchestration-db': 2,
+        usage: 2
+      }
     }
-    started.resolve(signal)
-    return release.promise
+
+    const server = new BackendPortRpc(
+      serverPort,
+      'inc-1',
+      async (method) => {
+        if (method === 'orchestration-db:write') {
+          await new Promise<void>((resolve) => {
+            releases.push(resolve)
+          })
+          return 'db-ok'
+        }
+        return `ok:${method}`
+      },
+      undefined,
+      undefined,
+      { limits }
+    )
+
+    const client = new BackendPortRpc(
+      clientPort,
+      'renderer',
+      async () => null,
+      undefined,
+      'inc-1',
+      { limits }
+    )
+
+    // Saturate orchestration-db channel completely (2/2 in flight).
+    const db1 = client.call('orchestration-db:write')
+    const db2 = client.call('orchestration-db:write')
+    await expect(client.call('orchestration-db:write')).rejects.toThrow(
+      /Too many orchestration-db requests/
+    )
+
+    // Other configured channels and the default bucket still proceed immediately.
+    await expect(client.call('usage:getSummary')).resolves.toBe('ok:usage:getSummary')
+    await expect(client.call('other:ping')).resolves.toBe('ok:other:ping')
+
+    // Releasing orchestration-db frees its credits for subsequent requests.
+    for (const release of releases) {
+      release()
+    }
+    await expect(Promise.all([db1, db2])).resolves.toEqual(['db-ok', 'db-ok'])
+    await expect(client.call('orchestration-db:read')).resolves.toBe('ok:orchestration-db:read')
+
+    client.close()
+    server.close()
   })
-  await expect(client.call('snapshot', { range: '30d' })).resolves.toEqual({
-    summary: { inputTokens: 123 },
-    selection: { range: '30d' }
+
+  it('probes in-flight silence without killing healthy slow calls, catches wedged peers, and never polls while idle', async () => {
+    vi.useFakeTimers()
+    try {
+      const [clientPort, serverPort] = createLinkedPorts()
+      let releaseSlow: (() => void) | undefined
+      const onStall = vi.fn()
+
+      const server = new BackendPortRpc(serverPort, 'inc-1', async (method) => {
+        if (method === 'usage:slowScan') {
+          await new Promise<void>((resolve) => {
+            releaseSlow = resolve
+          })
+        }
+        return 'ok'
+      })
+
+      const client = new BackendPortRpc(
+        clientPort,
+        'renderer',
+        async () => null,
+        undefined,
+        'inc-1',
+        { stallTimeoutMs: 5_000, probeTimeoutMs: 1_000, onStall }
+      )
+
+      // Idle: hours pass with zero stall triggers or probes.
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
+      expect(onStall).not.toHaveBeenCalled()
+
+      // Healthy slow scan (> stallTimeoutMs): server answers { ping } with { pong } so it is never killed.
+      const slow = client.call('usage:slowScan')
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(onStall).not.toHaveBeenCalled()
+      releaseSlow?.()
+      await expect(slow).resolves.toBe('ok')
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(onStall).not.toHaveBeenCalled()
+
+      // Active stream keeps stall check armed until ended, and peer activity extends deadline.
+      const endStream = client.beginStream()
+      await vi.advanceTimersByTimeAsync(4_000)
+      client.notePeerActivity()
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(onStall).not.toHaveBeenCalled()
+      endStream()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(onStall).not.toHaveBeenCalled()
+
+      // Wedged peer (ignores requests and probes): triggers onStall at stallTimeoutMs + probeTimeoutMs.
+      const wedgedOnStall = vi.fn()
+      const wedgedPort: BackendPort = {
+        postMessage() {},
+        onMessage: () => () => {},
+        onClose: () => () => {},
+        close() {}
+      }
+      const wedgedClient = new BackendPortRpc(
+        wedgedPort,
+        'renderer',
+        async () => null,
+        undefined,
+        'inc-1',
+        { stallTimeoutMs: 5_000, probeTimeoutMs: 1_000, onStall: wedgedOnStall }
+      )
+      const hung = wedgedClient.call('usage:hang')
+      const hungRejection = expect(hung).rejects.toThrow(/disconnected/i)
+      await vi.advanceTimersByTimeAsync(5_999)
+      expect(wedgedOnStall).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(wedgedOnStall).toHaveBeenCalledTimes(1)
+      wedgedClient.close()
+      await hungRejection
+
+      client.close()
+      server.close()
+    } finally {
+      vi.useRealTimers()
+    }
   })
-  const pending = client.call('refresh')
-  const rejected = expect(pending).rejects.toThrow()
-  const signal = await started.promise
-  server.close()
-  await rejected
-  expect(signal.aborted).toBe(true)
-  release.resolve(null)
-})
-it('disconnects when a peer acknowledges a still-running request', async () => {
-  const channel = new MessageChannel()
-  const pending = Promise.withResolvers<unknown>()
-  const invoked = Promise.withResolvers<void>()
-  const disconnected = Promise.withResolvers<void>()
-  const invoke = async () => {
-    invoked.resolve()
-    return pending.promise
-  }
-  connections.push(
-    new BackendPortRpc(adapt(channel.port1), 'backend-1', invoke, () => disconnected.resolve())
-  )
-  ports.push(channel.port2)
-  channel.port2.postMessage({ id: '1', method: 'refresh' })
-  await invoked.promise
-  channel.port2.postMessage({ ack: '1' })
-  await disconnected.promise
-  pending.resolve(null)
 })

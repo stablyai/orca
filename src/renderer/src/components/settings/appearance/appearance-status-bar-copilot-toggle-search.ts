@@ -27,7 +27,7 @@ export function getCopilotStatusBarToggleSearchEntry(): {
     ],
     toggleDescription: translate(
       'settings.appearance.statusBar.copilotToggleDescription',
-      'Show Copilot chat, completions, and premium quota from GitHub CLI.'
+      'Show remaining AI credits from the Copilot CLI account. GitHub CLI is only the fallback.'
     )
   }
 }
