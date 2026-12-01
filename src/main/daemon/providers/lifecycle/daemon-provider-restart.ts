@@ -211,7 +211,13 @@ async function runRestartDaemon(
       if (newProvider instanceof DaemonPtyRouter) {
         newProvider.disposeRouterOnly()
       }
-      if (!isDaemonOwnershipLost()) {
+      if (isDaemonOwnershipLost()) {
+        releaseDaemonAdoptionLease(currentSpawner.getHandle())
+        newCurrent.fenceOwnershipLoss()
+        for (const legacy of legacyAdapters) {
+          legacy.fenceOwnershipLoss()
+        }
+      } else {
         await cleanupFailedDaemonAdoption(currentSpawner, newCurrent)
       }
     } catch (caught) {

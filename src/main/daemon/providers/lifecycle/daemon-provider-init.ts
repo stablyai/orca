@@ -199,6 +199,7 @@ export async function initDaemonPtyProvider(
       routedAdapter.disposeRouterOnly()
     }
     if (isDaemonOwnershipLost()) {
+      releaseDaemonAdoptionLease(newSpawner.getHandle())
       newAdapter.fenceOwnershipLoss()
       for (const legacy of legacyAdapters) {
         legacy.fenceOwnershipLoss()
