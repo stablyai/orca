@@ -72,12 +72,7 @@ function isIncompleteReasonList(
 ): value is readonly CodexForkIndexIncompleteReason[] {
   return (
     Array.isArray(value) &&
-    value.every(
-      (item) =>
-        item === 'readError' ||
-        item === 'emptyPlainWithCompressedSibling' ||
-        item === 'archiveRestoredDuringScan'
-    )
+    value.every((item) => item === 'readError' || item === 'emptyPlainWithCompressedSibling')
   )
 }
 

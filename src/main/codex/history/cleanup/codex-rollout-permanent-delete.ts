@@ -96,9 +96,6 @@ async function deleteRollout(
         if (reasons.includes('emptyPlainWithCompressedSibling')) {
           ctx.kept.emptyPlainWithCompressedSibling += 1
         }
-        if (reasons.includes('archiveRestoredDuringScan')) {
-          ctx.kept.archiveRestoredDuringScan += 1
-        }
         if (reasons.length === 0 || reasons.includes('readError')) {
           ctx.kept.forkIndexIncomplete += 1
         }

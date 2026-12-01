@@ -15,7 +15,6 @@ export type CodexRolloutDeleteKeptCounts = {
   openInCodex: number
   forkIndexIncomplete: number
   emptyPlainWithCompressedSibling: number
-  archiveRestoredDuringScan: number
   forkReferenced: number
   attachedChild: number
   ineligible: number
@@ -31,7 +30,6 @@ export function createCodexRolloutDeleteKeptCounts(): CodexRolloutDeleteKeptCoun
     openInCodex: 0,
     forkIndexIncomplete: 0,
     emptyPlainWithCompressedSibling: 0,
-    archiveRestoredDuringScan: 0,
     forkReferenced: 0,
     attachedChild: 0,
     ineligible: 0,

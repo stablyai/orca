@@ -11,17 +11,13 @@ import {
   type CodexRolloutHistoryBaseCache
 } from './codex-rollout-history-base-cache'
 
-export type CodexForkIndexIncompleteReason =
-  | 'readError'
-  | 'emptyPlainWithCompressedSibling'
-  | 'archiveRestoredDuringScan'
+export type CodexForkIndexIncompleteReason = 'readError' | 'emptyPlainWithCompressedSibling'
 
 /**
  * One-shot stateless fork/attached-child reference index for explicit backfill sweeps.
  * Walks `sessions/` to completion before resolving and walking `archived_sessions/`, ignores
  * symlinks, caches settled headers, and marks the scan incomplete whenever directory/header reads
- * fail, an empty/partial `.jsonl` sits beside a `.jsonl.zst` sibling, or an archived rollout
- * leaves `archived_sessions/` mid-scan without being seen in `sessions/`.
+ * fail or an empty/partial `.jsonl` sits beside a `.jsonl.zst` sibling.
  */
 export type CodexRolloutHistoryReferences = {
   /** Walks any root in `homes` not yet scanned in this sweep. False if scan is incomplete. */
@@ -44,7 +40,6 @@ export function createCodexRolloutHistoryReferences(
   let warned = false
   const seen = new Set<string>()
   const incompleteReasons = new Set<CodexForkIndexIncompleteReason>()
-  const restoredHomes = new Set<string>()
   // Maps each real root path to whether its single DFS completed cleanly.
   const scannedRoots = new Map<string, boolean>()
   // Caches existing/failed root resolutions; absent roots are never cached so newly created
@@ -52,7 +47,7 @@ export function createCodexRolloutHistoryReferences(
   const resolvedRoots = new Map<string, { kind: 'path'; path: string } | { kind: 'failed' }>()
   const forks = createCodexRolloutForkLinks()
 
-  const walkRoot = async (rootPath: string, listedIdsOut?: Set<string>): Promise<boolean> => {
+  const walkRoot = async (rootPath: string): Promise<boolean> => {
     let complete = true
     const stack: string[] = [rootPath]
     while (stack.length > 0) {
@@ -79,12 +74,6 @@ export function createCodexRolloutHistoryReferences(
           plainFiles.add(entry.name)
         } else if (entry.name.endsWith('.jsonl.zst')) {
           zstFiles.add(entry.name)
-        }
-        if (listedIdsOut) {
-          const id = codexPhysicalRolloutId(entry.name)
-          if (id) {
-            listedIdsOut.add(id)
-          }
         }
       }
       for (const entry of entries) {
@@ -136,64 +125,10 @@ export function createCodexRolloutHistoryReferences(
     return complete
   }
 
-  const snapshotArchivedRolloutIds = async (
-    homes: readonly string[]
-  ): Promise<{
-    beforeByRoot: Map<string, Set<string>>
-    homesByRoot: Map<string, string[]>
-    readError: boolean
-  }> => {
-    const beforeByRoot = new Map<string, Set<string>>()
-    const homesByRoot = new Map<string, string[]>()
-    let readError = false
-    for (const home of homes) {
-      signal?.throwIfAborted()
-      const rawArchived = join(home, 'archived_sessions')
-      let realArchived: string
-      try {
-        realArchived = await realpath(rawArchived)
-      } catch (error) {
-        if (!isDefinitiveAbsence(error)) {
-          readError = true
-          incompleteReasons.add('readError')
-        }
-        continue
-      }
-      const rootHomes = homesByRoot.get(realArchived) ?? []
-      rootHomes.push(home)
-      homesByRoot.set(realArchived, rootHomes)
-      if (scannedRoots.has(realArchived) || beforeByRoot.has(realArchived)) {
-        continue
-      }
-      try {
-        const entries = await readdir(realArchived, { withFileTypes: true })
-        const ids = new Set<string>()
-        for (const entry of entries) {
-          if (!entry.isFile()) {
-            continue
-          }
-          const id = codexPhysicalRolloutId(entry.name)
-          if (id) {
-            ids.add(id)
-          }
-        }
-        beforeByRoot.set(realArchived, ids)
-      } catch (error) {
-        if (!isDefinitiveAbsence(error)) {
-          readError = true
-          incompleteReasons.add('readError')
-          scannedRoots.set(realArchived, false)
-        }
-      }
-    }
-    return { beforeByRoot, homesByRoot, readError }
-  }
-
   const scanSubdirPhase = async (
     homes: readonly string[],
     subdir: 'sessions' | 'archived_sessions',
-    seenRootsInCall: Set<string>,
-    listedIdsByRoot?: Map<string, Set<string>>
+    seenRootsInCall: Set<string>
   ): Promise<boolean> => {
     let complete = true
     const toWalk: string[] = []
@@ -230,11 +165,7 @@ export function createCodexRolloutHistoryReferences(
       }
     }
     for (const rootPath of toWalk) {
-      const listedIds = listedIdsByRoot ? new Set<string>() : undefined
-      const ok = await walkRoot(rootPath, listedIds)
-      if (listedIdsByRoot && listedIds) {
-        listedIdsByRoot.set(rootPath, listedIds)
-      }
+      const ok = await walkRoot(rootPath)
       scannedRoots.set(rootPath, ok)
       if (!ok) {
         complete = false
@@ -249,34 +180,11 @@ export function createCodexRolloutHistoryReferences(
         signal?.throwIfAborted()
         cache ??= await loadCodexRolloutHistoryBaseCache(cachePath)
         const seenRootsInCall = new Set<string>()
-        const archivedBefore = await snapshotArchivedRolloutIds(homes)
         // Resolve and walk `sessions/` to completion BEFORE resolving `archived_sessions/`, so a
         // fork moved into a newly created `archived_sessions/` dir mid-scan is still discovered.
         const sessionsComplete = await scanSubdirPhase(homes, 'sessions', seenRootsInCall)
-        const archivedAfterByRoot = new Map<string, Set<string>>()
-        const archivedComplete = await scanSubdirPhase(
-          homes,
-          'archived_sessions',
-          seenRootsInCall,
-          archivedAfterByRoot
-        )
-        let restoredDuringScan = homes.some((home) => restoredHomes.has(home))
-        for (const [realArchived, beforeIds] of archivedBefore.beforeByRoot) {
-          const afterIds = archivedAfterByRoot.get(realArchived)
-          for (const rolloutId of beforeIds) {
-            if (!afterIds?.has(rolloutId) && !seen.has(rolloutId)) {
-              restoredDuringScan = true
-              incompleteReasons.add('archiveRestoredDuringScan')
-              scannedRoots.set(realArchived, false)
-              for (const home of archivedBefore.homesByRoot.get(realArchived) ?? []) {
-                restoredHomes.add(home)
-              }
-              break
-            }
-          }
-        }
-        const complete =
-          sessionsComplete && archivedComplete && !archivedBefore.readError && !restoredDuringScan
+        const archivedComplete = await scanSubdirPhase(homes, 'archived_sessions', seenRootsInCall)
+        const complete = sessionsComplete && archivedComplete
         if (complete && !pruned && seenRootsInCall.size > 0) {
           pruned = true
           cache.prune(seen)
