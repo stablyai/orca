@@ -8,10 +8,11 @@ import type * as BotHosts from './bot-hosts'
 
 // The host answers each read from here; a read waits until the test settles it. While offline it
 // is not among the hosts read when listening starts.
-const host = vi.hoisted(() => ({
-  pending: [] as { resolve: (answer: unknown) => void; reject: (error: Error) => void }[],
-  online: true
-}))
+type Host = {
+  pending: { resolve: (answer: unknown) => void; reject: (error: Error) => void }[]
+  online: boolean
+}
+const host = vi.hoisted((): Host => ({ pending: [], online: true }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: () => new Promise((resolve, reject) => host.pending.push({ resolve, reject }))
 }))

@@ -37,10 +37,16 @@ const CREW_HOME = folderWorkspaceKey('crew-home')
 
 // The bot host: its groups, its sessions, the person's side chats with each bot, and whether its
 // session records are open (until they are, it refuses to say which chats are whose).
-const host = vi.hoisted(() => ({
-  groups: [] as BotGroup[],
-  sessions: new Map<string, AgentSessionStatusSummary>(),
-  ownChats: {} as Record<string, BotRowLineChat[]>,
+type BotHost = {
+  groups: BotGroup[]
+  sessions: Map<string, AgentSessionStatusSummary>
+  ownChats: Record<string, BotRowLineChat[]>
+  recordsOpen: boolean
+}
+const host = vi.hoisted((): BotHost => ({
+  groups: [],
+  sessions: new Map(),
+  ownChats: {},
   recordsOpen: true
 }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
