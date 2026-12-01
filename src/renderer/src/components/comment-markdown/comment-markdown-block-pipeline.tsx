@@ -3,16 +3,12 @@ import Markdown from 'react-markdown'
 import { unified, type Processor } from 'unified'
 import remarkParse from 'remark-parse'
 import type { CommentMarkdownExtension } from './CommentMarkdown'
-import { isChatMathTypesetterLoaded, useChatMathRendering } from './chat-markdown-math-rendering'
+import { useChatMathRendering } from './chat-markdown-math-rendering'
 import { rehypeWordFade } from './comment-markdown-word-fade'
 import {
   CommentMarkdownClosingFenceContext,
   createClosingFenceCheck
 } from './comment-markdown-code-fence'
-import {
-  MAX_CACHED_HAST_SOURCE_LENGTH,
-  renderCachedCommentMarkdown
-} from './comment-markdown-hast-cache'
 import {
   splitMarkdownTopLevelBlocks,
   type HtmlRendersAsText,
@@ -37,8 +33,6 @@ type MemoizedMarkdownProps = React.ComponentProps<typeof Markdown> & {
   fadeBase?: number
   block?: MarkdownBlock
   authoredCodeFenceSource?: string
-  /** Semantic key prefix for caching settled HAST trees across chat switches. */
-  cacheKeyPrefix?: string
 }
 
 /** Equal props, except that a settled block's moving fade point doesn't count until it renders plain. */
@@ -80,7 +74,6 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
   fadeBase = 0,
   block,
   authoredCodeFenceSource,
-  cacheKeyPrefix,
   ...props
 }: MemoizedMarkdownProps) {
   const renderMath = useChatMathRendering(math)
@@ -129,28 +122,7 @@ export const MemoizedMarkdown = React.memo(function DeferredMarkdown({
         : createClosingFenceCheck(authoredCodeFenceSource, drawn),
     [authoredCodeFenceSource, drawn]
   )
-  const mathLoaded = isChatMathTypesetterLoaded()
-  const needsUnloadedMath =
-    math && !mathLoaded && (drawn.includes('$') || drawn.includes('\\(') || drawn.includes('\\['))
-  const canUseHastCache =
-    cacheKeyPrefix !== undefined &&
-    !block?.tree &&
-    fadeFrom === undefined &&
-    !needsUnloadedMath &&
-    drawn.length <= MAX_CACHED_HAST_SOURCE_LENGTH
-  const mathCacheFlag = math ? (mathLoaded ? 'm1' : 'm0') : 'm-'
-  const markdown = canUseHastCache ? (
-    renderCachedCommentMarkdown({
-      cacheKey: `${cacheKeyPrefix}:${mathCacheFlag}\0${drawn}`,
-      source: drawn,
-      remarkPlugins: props.remarkPlugins ?? [],
-      rehypePlugins: plugins,
-      components: props.components,
-      urlTransform: props.urlTransform
-    })
-  ) : (
-    <Markdown {...props} remarkPlugins={parsedPlugins} rehypePlugins={plugins} />
-  )
+  const markdown = <Markdown {...props} remarkPlugins={parsedPlugins} rehypePlugins={plugins} />
   return checkClosingFence === null ? (
     markdown
   ) : (

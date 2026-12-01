@@ -12,7 +12,6 @@ import {
 import CommentMarkdown, {
   type CommentMarkdownExtension
 } from '@/components/comment-markdown/CommentMarkdown'
-import { stableMarkdownOptionId } from '@/components/comment-markdown/comment-markdown-hast-cache'
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { createDocumentCommentMarkdownComponents } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { cn } from '@/lib/class-names'
@@ -31,7 +30,6 @@ import {
 } from '@/components/comment-markdown/comment-markdown-code-renderers'
 import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
-import { NativeChatViewTabContext } from '../pane/ownership/native-chat-view-memory'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
 import {
   createNativeChatMentionExtension,
@@ -244,13 +242,6 @@ export function NativeChatMarkdown({
     () => ({ rowKey, growing: contentGrowing }),
     [rowKey, contentGrowing]
   )
-  const viewTab = useContext(NativeChatViewTabContext)
-  const hasVisualDirective =
-    visualExtension?.extraFlowSyntaxMarkers?.some((marker) => content.includes(marker)) ?? false
-  const cacheScopeKey =
-    !contentGrowing && !hasVisualDirective
-      ? `${variant ?? 'compact'}:${viewTab?.worktreeId ?? ''}:${linkifyFilePaths ? 1 : 0}:${everyone ? 1 : 0}:${slackMentions ? 1 : 0}:${mentionNames ? [...mentionNames].join(',') : ''}:${stableMarkdownOptionId(slackPeople ?? undefined)}`
-      : undefined
   return (
     <NativeChatMarkdownCodeBlockContext.Provider value={codeBlockContext}>
       <CommentMarkdownCarouselImageContext.Provider
@@ -260,7 +251,6 @@ export function NativeChatMarkdown({
           {...props}
           variant={variant}
           growing={contentGrowing}
-          cacheScopeKey={cacheScopeKey}
           // Only the document variant's links can peek; bare #123 links follow it.
           githubRepo={variant === 'document' ? githubRepo?.referenceRepo : undefined}
           onLinkClick={onLinkClick}
