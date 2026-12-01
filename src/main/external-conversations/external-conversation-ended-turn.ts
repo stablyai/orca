@@ -41,6 +41,8 @@ export type EndedChatTurn = {
   turnProse?: string
   /** A bot's answer in it: its prose after its last tool call (structuredAgentSessionTurnReply). */
   turnBotProse?: string
+  /** True when `turnBotProse` was preserved from before a trailing background-task teardown. */
+  turnFromBeforeTeardown?: true
   turnToolsRan?: boolean
   /** The turn answered a message besides its opener (a steer, a joined bot request): no one asker. */
   turnAnsweredOthers?: boolean
@@ -144,7 +146,10 @@ function outboxTurn(
   if (!turnItemId) {
     return {}
   }
-  const { prose, botProse, toolsRan } = structuredAgentSessionTurnReply(items, turnItemId)
+  const { prose, botProse, toolsRan, fromBeforeTeardown } = structuredAgentSessionTurnReply(
+    items,
+    turnItemId
+  )
   const answered = journalTurnAnsweredMessages({ items, submissions }, opener, turnItemId)
   return {
     turnItemId,
@@ -152,6 +157,7 @@ function outboxTurn(
     stamps: connectorReplyStampsOf(opener, answered),
     turnProse: prose,
     turnBotProse: botProse,
+    ...(fromBeforeTeardown ? { turnFromBeforeTeardown: true as const } : {}),
     turnToolsRan: toolsRan,
     turnAnsweredOthers: answered.length > 1,
     ...(answered.some(typedOnAnotherDevice) ? { typedByAnother: true as const } : {})

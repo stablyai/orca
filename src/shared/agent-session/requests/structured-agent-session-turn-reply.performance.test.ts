@@ -105,7 +105,8 @@ describe('structuredAgentSessionTurnReply scan', () => {
     expect(structuredAgentSessionTurnReply(items, 't')).toEqual({
       prose: 'NO_REPLY',
       botProse: 'The report.',
-      toolsRan: true
+      toolsRan: true,
+      fromBeforeTeardown: true
     })
     expect(rowsRead()).toBe(4)
   })

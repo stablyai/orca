@@ -105,6 +105,27 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
       ]
     ],
     [
+      'the marker after cleanup commentary between an explicit bot reply and task teardown',
+      [
+        tool('Bash', { command: 'orca bot reply --text "Done"' }),
+        say('Stopping the background watcher now.'),
+        tool('manage_task', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'the marker after standalone ToolSearch for TaskStop',
+      [
+        say('Checking tools.'),
+        tool('ToolSearch', { query: 'select:TaskStop', max_results: 5 }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'the marker after standalone ACP fallback list',
+      [say('Listing tasks.'), tool('other', { Action: 'list' }), say('NO_REPLY')]
+    ],
+    [
       'the marker after a read-only check',
       [say('Let me check.'), tool('Read', { file_path: 'a.ts' }), say('NO_REPLY')]
     ],
@@ -180,10 +201,33 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
       ]
     ],
     [
-      'ACP fallback kind other with manage_task kill input',
+      'ACP fallback kind other with manage_task list and kill input',
       [
         say('The report.'),
+        tool('other', { Action: 'list' }),
         tool('other', { action: 'kill', task_id: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'ACP fallback kind other with manage_subagents kill_all input',
+      [say('The report.'), tool('other', { Action: 'kill_all' }), say('NO_REPLY')]
+    ],
+    [
+      'read-only rg mentioning orca bot reply before answer and teardown',
+      [
+        tool('execute', { command: 'rg "orca bot reply" src/' }),
+        say('The report.'),
+        tool('manage_task', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'Claude deferred ToolSearch before TaskStop',
+      [
+        say('The report.'),
+        tool('ToolSearch', { query: 'select:TaskStop', max_results: 5 }),
+        tool('TaskStop', { task_id: 'bldvwpquq' }),
         say('NO_REPLY')
       ]
     ],

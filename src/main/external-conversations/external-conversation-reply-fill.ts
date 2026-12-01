@@ -33,6 +33,8 @@ export type EndedTurnReplies = {
   /** A bot's newest root prose in the turn: before its last tool call, its answer when no retry asks
    *  again; after it, its last message, all an older build's row read for the quiet marker. */
   earlierProse?: string
+  /** True when `prose` was preserved from before a trailing background-task teardown. */
+  fromBeforeTeardown?: true
   /** A tool call inside the turn may have changed something (toolCallHasSideEffects). */
   toolsRan?: boolean
   bot: boolean
@@ -155,13 +157,18 @@ export function conversationReplyFill(
     }
     // No retry asks again: words before the last tool answer, except where the chat posted its own,
     // and never for a row already retried: an empty retry closes with the no-answer line.
-    const answeredIn = (row: JournalConnectorReplyRow): EndedTurnReplies =>
-      turn.prose ||
-      !turn.earlierProse ||
-      row.emptyRetried === true ||
-      retry?.posted(turn, row.conversation.externalId)
+    const answeredIn = (row: JournalConnectorReplyRow): EndedTurnReplies => {
+      const postedHere = retry?.posted(turn, row.conversation.externalId) === true
+      if (turn.fromBeforeTeardown && postedHere) {
+        return {
+          ...turn,
+          prose: turn.earlierProse && isQuietBotResult(turn.earlierProse) ? turn.earlierProse : ''
+        }
+      }
+      return turn.prose || !turn.earlierProse || row.emptyRetried === true || postedHere
         ? turn
         : { ...turn, prose: turn.earlierProse }
+    }
     // One answer per conversation, under the rule its turn began with: its head's (its earliest row
     // still kept, filled or not). A row an older build admitted read the bot's last message alone
     // (its newest prose, once it answered): a marker ending it silences the whole reply, though the

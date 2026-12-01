@@ -280,17 +280,61 @@ describe('an empty turn is asked once more, from its live end only', () => {
       { ...quietRow!, sequence: 70, observedAt: 70 },
       { ...turnRow!, sequence: 80, observedAt: 80 }
     ])
-    const { prose, botProse, toolsRan } = structuredAgentSessionTurnReply(p.items(), 'item:t1')
+    const { prose, botProse, toolsRan, fromBeforeTeardown } = structuredAgentSessionTurnReply(
+      p.items(),
+      'item:t1'
+    )
     await p.fillTurn({
       ...solo,
       ...end('m1', 'item:t1', toolsRan),
       prose: botProse,
-      earlierProse: prose
+      earlierProse: prose,
+      ...(fromBeforeTeardown ? { fromBeforeTeardown } : {})
     })
     expect([asks.length, p.outcomes()]).toEqual([
       0,
       { d1: { outcome: 'answered', prose: 'Root cause found.', head: 'd1' } }
     ])
+  })
+
+  it('suppresses cleanup commentary before task teardown when the turn already posted into the thread', async () => {
+    const p = start({ bot: true, retry: { posted: true, send: send('accepted') } })
+    admit(p.db, 'm1', asked('d1'))
+    const said = p.turn('item:t1', 'm1', 'completed', [
+      'Stopping the background watcher now.',
+      'NO_REPLY'
+    ])
+    const [commentaryRow, quietRow, turnRow] = said
+    const killTool: AgentJournalRenderItem = {
+      ...tool('item:t1', 60),
+      itemId: 'tool-kill',
+      body: {
+        kind: 'tool-call',
+        name: 'manage_task',
+        input: { Action: 'kill', TaskId: 'conv/task-36' },
+        state: 'completed'
+      }
+    }
+    p.show([
+      p.message('m1'),
+      tool('item:t1', 40),
+      { ...commentaryRow!, sequence: 50, observedAt: 50 },
+      killTool,
+      { ...quietRow!, sequence: 70, observedAt: 70 },
+      { ...turnRow!, sequence: 80, observedAt: 80 }
+    ])
+    const { prose, botProse, toolsRan, fromBeforeTeardown } = structuredAgentSessionTurnReply(
+      p.items(),
+      'item:t1'
+    )
+    await p.fillTurn({
+      ...solo,
+      ...end('m1', 'item:t1', toolsRan),
+      prose: botProse,
+      earlierProse: prose,
+      ...(fromBeforeTeardown ? { fromBeforeTeardown } : {})
+    })
+    expect([asks.length, p.outcomes()]).toEqual([0, { d1: { outcome: 'quiet', head: 'd1' } }])
   })
 
   it('keeps an already-replied turn quiet across restart even with trailing task teardown and NO_REPLY', async () => {

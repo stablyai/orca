@@ -4,7 +4,7 @@ import type {
 } from '../journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { rootAssistantProse } from './structured-agent-session-latest-request'
-import { journalItemHasSideEffects } from './tool-call-side-effects'
+import { journalItemHasSideEffects, shellCommandOnlyReads } from './tool-call-side-effects'
 import { addressedBotWords, isQuietBotResult } from '../../bot-quiet-result'
 import { isCommandToolName } from '../../native-chat/tools/native-chat-tool-activity'
 
@@ -16,6 +16,8 @@ const TASK_STOP_TOOL_NAMES: ReadonlySet<string> = new Set([
   'killshell',
   'kill_shell'
 ])
+const TOOL_SEARCH_NAMES: ReadonlySet<string> = new Set(['toolsearch', 'tool_search'])
+const TASK_STOP_QUERY = /\b(?:task_?stop|kill_?shell)\b/i
 const MANAGE_TASK_NAME = /^manage[\s_-]?task\b/i
 const MANAGE_SUBAGENTS_NAME = /^manage[\s_-]?subagents?\b/i
 const MANAGE_TASK_KEYS: ReadonlySet<string> = new Set(['action', 'taskid', 'task_id'])
@@ -24,6 +26,10 @@ const MANAGE_SUBAGENTS_KEYS: ReadonlySet<string> = new Set([
   'conversationids',
   'conversation_ids'
 ])
+const WRAPPED_SHELL =
+  /^(?:(?:\/usr|\/usr\/local|\/opt\/homebrew)?\/bin\/)?(?:ba|z)?sh[ \t]+-l?c[ \t]+'((?:[^']|'\\'')*)'$/
+const BOT_REPLY_SEGMENT =
+  /^\s*(?:(?:\S*\/)?orca|"\$\{ORCA_CLI_COMMAND:-orca\}"|\$\{ORCA_CLI_COMMAND:-orca\})\s+bot\s+reply(?:\s|$)/
 
 function inputRecord(input: unknown): Record<string, unknown> | null {
   return typeof input === 'object' && input !== null && !Array.isArray(input)
@@ -57,16 +63,35 @@ function isNonEmptyStringArray(value: unknown): boolean {
   )
 }
 
+function isBotReplyCommand(body: AgentJournalToolCallItem): boolean {
+  if (!isCommandToolName(body.name)) {
+    return false
+  }
+  const input = inputRecord(body.input)
+  const raw = input && typeof input.command === 'string' ? input.command.trim() : ''
+  if (!raw || shellCommandOnlyReads(raw)) {
+    return false
+  }
+  const wrapped = WRAPPED_SHELL.exec(raw)
+  const line = wrapped ? wrapped[1]!.replace(/'\\''/g, "'") : raw
+  return line.split(/&&|\|\||[;|\n]/).some((part) => BOT_REPLY_SEGMENT.test(part))
+}
+
 /** Background-task teardown (`kill`) and its immediate lookups (`list`/`status`), which clean up
  *  orphaned background work inside the same open turn rather than starting new work. */
 function taskTeardownRole(body: AgentJournalToolCallItem): TaskTeardownRole | null {
   const name = body.name.trim().replace(/^default_api:/i, '')
-  if (TASK_STOP_TOOL_NAMES.has(name.toLowerCase())) {
+  const lower = name.toLowerCase()
+  if (TASK_STOP_TOOL_NAMES.has(lower)) {
     return 'kill'
   }
   const input = inputRecord(body.input)
   if (!input) {
     return null
+  }
+  if (TOOL_SEARCH_NAMES.has(lower)) {
+    const query = readLowerString(input, ['query'])
+    return query && TASK_STOP_QUERY.test(query) ? 'lookup' : null
   }
   const action = readLowerString(input, ['Action', 'action'])
   if (!action) {
@@ -90,7 +115,7 @@ function taskTeardownRole(body: AgentJournalToolCallItem): TaskTeardownRole | nu
     if (action === 'status' && hasTaskId) {
       return 'lookup'
     }
-    if (action === 'list' && /\btasks?\b/i.test(name)) {
+    if (action === 'list') {
       return 'lookup'
     }
   }
@@ -99,10 +124,10 @@ function taskTeardownRole(body: AgentJournalToolCallItem): TaskTeardownRole | nu
     if (action === 'kill' && isNonEmptyStringArray(ids)) {
       return 'kill'
     }
-    if (action === 'kill_all' && /\bsubagents?\b/i.test(name)) {
+    if (action === 'kill_all') {
       return 'kill'
     }
-    if (action === 'list' && /\bsubagents?\b/i.test(name)) {
+    if (action === 'list') {
       return 'lookup'
     }
   }
@@ -124,12 +149,13 @@ function quietOnly(said: string): boolean {
 export function structuredAgentSessionTurnReply(
   items: readonly AgentJournalRenderItem[],
   turnItemId: string
-): { prose: string; botProse: string; toolsRan: boolean } {
+): { prose: string; botProse: string; toolsRan: boolean; fromBeforeTeardown?: true } {
   let prose = ''
   const answer: string[] = []
   let quiet = ''
   let answered = false
   let inTeardown = false
+  let crossedTeardown = false
   let seen = false
   let toolsRan = false
   for (let index = items.length - 1; index >= 0; index -= 1) {
@@ -155,7 +181,19 @@ export function structuredAgentSessionTurnReply(
             : null
         if (teardown === 'kill') {
           inTeardown = true
+          crossedTeardown = true
         } else if (teardown !== 'lookup' || !inTeardown) {
+          // Cleanup commentary written after an explicit bot reply must not double-post across teardown.
+          if (
+            !answered &&
+            crossedTeardown &&
+            answer.length > 0 &&
+            quiet &&
+            item.body.kind === 'tool-call' &&
+            isBotReplyCommand(item.body)
+          ) {
+            answer.length = 0
+          }
           answered = true
           inTeardown = false
         }
@@ -178,5 +216,11 @@ export function structuredAgentSessionTurnReply(
       break
     }
   }
-  return { prose, botProse: answer.toReversed().join('\n\n') || quiet, toolsRan }
+  const botProse = answer.toReversed().join('\n\n') || quiet
+  return {
+    prose,
+    botProse,
+    toolsRan,
+    ...(crossedTeardown && answer.length > 0 ? { fromBeforeTeardown: true as const } : {})
+  }
 }

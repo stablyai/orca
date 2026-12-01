@@ -155,6 +155,7 @@ export async function endRepliedTurn(
     ...(turn.steered ? { steered: true as const } : {}),
     prose: (link.bot ? turn.turnBotProse : turn.turnProse) ?? '',
     ...(link.bot && turn.turnProse ? { earlierProse: turn.turnProse } : {}),
+    ...(link.bot && turn.turnFromBeforeTeardown ? { fromBeforeTeardown: true as const } : {}),
     toolsRan: turn.turnToolsRan === true,
     postsUntil: end.ended.at,
     // A leave line owed at this end would post before a retry's answer: no retry then.
