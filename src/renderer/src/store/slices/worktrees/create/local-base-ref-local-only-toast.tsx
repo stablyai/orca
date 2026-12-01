@@ -14,9 +14,10 @@ import {
   undoFailedTitle
 } from './local-base-ref-local-only-copy'
 import {
+  backupLine,
+  branchTitle,
   LocalBaseRefCardDetailText,
   LocalBaseRefNotUpdatedCard,
-  TextAroundName,
   TruncatedLine,
   type LocalBaseRefCardAction,
   type LocalBaseRefCardTone
@@ -58,12 +59,17 @@ type Phase =
   | { kind: 'undoing'; operationId: string; backupBranch: string }
   | { kind: 'restored'; backupBranch: string }
   | { kind: 'sync_failed'; failure: LocalBaseBranchSyncFailure }
-  | { kind: 'sync_uncertain'; backupBranch?: string }
+  | { kind: 'sync_uncertain'; operationId: string; backupBranch?: string; checking: boolean }
   | { kind: 'undo_failed'; backupBranch: string; failure: LocalBaseBranchSyncFailure }
   | { kind: 'undo_uncertain'; backupBranch: string }
 
 // Why: while Git runs, or while a card says a branch was made, a newer create result must not replace it.
 const pinnedTargets = new Set<string>()
+// Why: a close or auto-close callback of a card's older phase must not retire or unpin its newer phase.
+const phaseTokens = new Map<string, number>()
+let lastPhaseToken = 0
+// Why: Undo is single-use on the host; a second click must not turn a restore into an error card.
+const undosInFlight = new Set<string>()
 
 // Why: sonner's public options omit this, but an in-place variant switch must clear it.
 const CLEAR_INFO_TOAST_FIELDS: Record<string, undefined> = { type: undefined }
@@ -99,7 +105,12 @@ function showPhase(ctx: LocalOnlyToastContext, phase: Phase): void {
   // The open card's id, or a fresh one when the user closed it while Git ran: an outcome is always shown.
   const id = openLocalBaseRefToastId(ctx.target)
   const busy = phase.kind === 'syncing' || phase.kind === 'undoing'
+  const token = ++lastPhaseToken
+  phaseTokens.set(ctx.target, token)
   const onClosed = (): void => {
+    if (phaseTokens.get(ctx.target) !== token) {
+      return
+    }
     retireLocalBaseRefToast(ctx.target, id)
     // A running write keeps its pin so its outcome still shows; a closed outcome releases it.
     if (!busy) {
@@ -115,6 +126,9 @@ function showPhase(ctx: LocalOnlyToastContext, phase: Phase): void {
     toast.custom(
       () => (
         <LocalBaseRefNotUpdatedCard
+          // Remounts only to open the details by default, when a checkout landed as the branch moved.
+          key={phase.kind === 'synced' && phase.checkedOutAfter ? 'synced-checked-out' : 'card'}
+          defaultOpen={phase.kind === 'synced' && phase.checkedOutAfter}
           {...phaseCard(ctx, phase, close)}
           closeLabel={translate('auto.store.slices.worktrees.localBaseRefClose', 'Close')}
           onClose={close}
@@ -131,6 +145,7 @@ function showPhase(ctx: LocalOnlyToastContext, phase: Phase): void {
         closeButton: false,
         dismissible: true,
         onDismiss: onClosed,
+        onAutoClose: onClosed,
         ...CLEAR_INFO_TOAST_FIELDS
       }
     )
@@ -220,7 +235,7 @@ function phaseCard(ctx: LocalOnlyToastContext, phase: Phase, close: () => void):
       return {
         tone: 'success',
         ...branchTitle(syncedTitle, branch),
-        reason: backupLine(movedFormat, ctx, phase.backupBranch),
+        reason: backupLine(movedFormat, branch, phase.backupBranch),
         reasonText: movedFormat(phase.backupBranch),
         action: {
           label:
@@ -248,7 +263,7 @@ function phaseCard(ctx: LocalOnlyToastContext, phase: Phase, close: () => void):
       return {
         tone: 'success',
         ...branchTitle(restoredTitle, branch),
-        reason: backupLine(stayFormat, ctx, phase.backupBranch),
+        reason: backupLine(stayFormat, branch, phase.backupBranch),
         reasonText: stayFormat(phase.backupBranch)
       }
     }
@@ -273,7 +288,7 @@ function phaseCard(ctx: LocalOnlyToastContext, phase: Phase, close: () => void):
           )
         : translate(
             'auto.store.slices.worktrees.localBaseRefSyncUncertain',
-            'If it went through, your commits are on a new branch named {{value0}}-backup.',
+            'If it went through, your commits are on a new branch starting with {{value0}}-backup.',
             { value0: branch }
           )
       return {
@@ -281,6 +296,13 @@ function phaseCard(ctx: LocalOnlyToastContext, phase: Phase, close: () => void):
         ...branchTitle(syncUncertainTitle, branch),
         reason: <TruncatedLine text={reasonText} />,
         reasonText,
+        action: {
+          label: phase.checking
+            ? translate('auto.store.slices.worktrees.localBaseRefChecking', 'Checking…')
+            : translate('auto.store.slices.worktrees.localBaseRefCheckAgain', 'Check again'),
+          pending: phase.checking,
+          onClick: () => runCheckAgain(ctx, phase.operationId, phase.backupBranch)
+        },
         details: (
           <p className="mt-1 text-popover-foreground/80 [overflow-wrap:anywhere]">{reasonText}</p>
         )
@@ -318,33 +340,6 @@ function phaseCard(ctx: LocalOnlyToastContext, phase: Phase, close: () => void):
   }
 }
 
-/** A line naming the backup branch, which shortens in the middle so its words stay whole. */
-function backupLine(
-  format: (slot: string) => string,
-  ctx: LocalOnlyToastContext,
-  backupBranch: string
-): React.ReactNode {
-  return (
-    <TextAroundName
-      format={format}
-      name={backupBranch}
-      code
-      // Keeps `backup-2` after the "…": it tells the new branch apart from the synced one.
-      tailLength={Math.max(
-        1,
-        Array.from(backupBranch).length - Array.from(ctx.localBranch).length - 1
-      )}
-    />
-  )
-}
-
-function branchTitle(
-  format: (slot: string) => string,
-  branch: string
-): Pick<PhaseCard, 'title' | 'titleText'> {
-  return { title: <TextAroundName format={format} name={branch} />, titleText: format(branch) }
-}
-
 function syncPhase(operationId: string, result: LocalBaseBranchSyncResult): Phase {
   switch (result.status) {
     case 'synced':
@@ -357,7 +352,12 @@ function syncPhase(operationId: string, result: LocalBaseBranchSyncResult): Phas
     case 'failed':
       return { kind: 'sync_failed', failure: result }
     case 'uncertain':
-      return { kind: 'sync_uncertain', backupBranch: result.backupBranch }
+      return {
+        kind: 'sync_uncertain',
+        operationId,
+        backupBranch: result.backupBranch,
+        checking: false
+      }
   }
 }
 
@@ -385,7 +385,27 @@ function runSync(ctx: LocalOnlyToastContext): void {
     .then((result) => showPhase(ctx, syncPhase(operationId, result)))
 }
 
+function runCheckAgain(
+  ctx: LocalOnlyToastContext,
+  operationId: string,
+  backupBranch: string | undefined
+): void {
+  showPhase(ctx, { kind: 'sync_uncertain', operationId, backupBranch, checking: true })
+  void settleLostSync(ctx, operationId).then((result) =>
+    showPhase(
+      ctx,
+      result.status === 'uncertain' && !result.backupBranch
+        ? { kind: 'sync_uncertain', operationId, backupBranch, checking: false }
+        : syncPhase(operationId, result)
+    )
+  )
+}
+
 function runUndo(ctx: LocalOnlyToastContext, operationId: string, backupBranch: string): void {
+  if (undosInFlight.has(operationId)) {
+    return
+  }
+  undosInFlight.add(operationId)
   showPhase(ctx, { kind: 'undoing', operationId, backupBranch })
   // The host restores only what this operation moved, and only once.
   void callRuntimeRpc<LocalBaseBranchUndoResult>(
@@ -396,6 +416,7 @@ function runUndo(ctx: LocalOnlyToastContext, operationId: string, backupBranch: 
   )
     .catch((): LocalBaseBranchUndoResult => ({ status: 'uncertain', backupBranch }))
     .then((result) => {
+      undosInFlight.delete(operationId)
       if (result.status === 'restored') {
         showPhase(ctx, { kind: 'restored', backupBranch: result.backupBranch })
       } else if (result.status === 'failed') {

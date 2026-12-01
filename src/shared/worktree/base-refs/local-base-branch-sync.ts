@@ -1,11 +1,14 @@
 import { readGitCommandFailureStderr } from '../../git/commands/git-command-failure-text'
 import { retryOnGitLockContention } from '../../git/commands/git-lock-contention'
-import { isShowRefNoMatchError } from '../../git/refs/git-show-ref-no-match'
+import type { LocalBaseBranchGit } from './local-base-branch-fast-forward'
 import {
-  isProvenCompleteRepo,
-  revParseCommit,
-  type LocalBaseBranchGit
-} from './local-base-branch-fast-forward'
+  checkBranchFreeAt,
+  checkEligible,
+  checkIdsAndRef,
+  pickBackupBranch,
+  readTip,
+  refExists
+} from './local-base-branch-sync-checks'
 
 export type LocalBaseBranchSyncRequest = {
   localBranch: string
@@ -50,16 +53,9 @@ export type LocalBaseBranchUndoResult =
   | LocalBaseBranchSyncFailure
   | { status: 'uncertain'; backupBranch: string }
 
-const MAX_BACKUP_SUFFIX = 100
 const MAX_NAME_RACES = 3
 // Why: update-ref runs the reference-transaction hook; this action must never run repo code.
 const NO_HOOKS = ['-c', 'core.hooksPath=/dev/null']
-const FULL_OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
-const ZERO_OID = /^0+$/
-
-export function backupBranchCandidate(localBranch: string, attempt: number): string {
-  return attempt <= 1 ? `${localBranch}-backup` : `${localBranch}-backup-${attempt}`
-}
 
 /** Saves the local tip on a new backup branch and moves the branch to the remote tip in one Git transaction. Ref-only; never rejects; never deletes. */
 export async function syncLocalBaseBranchToRemote(
@@ -109,6 +105,10 @@ export async function syncLocalBaseBranchToRemote(
         return await refusedAsInUse(git, repoPath, fullRef)
       }
     } catch (error) {
+      // Only Git's own exit settles the write; after a lost caller result the child may still commit.
+      if (!isGitExit(error)) {
+        return { status: 'uncertain', backupBranch }
+      }
       const settled = await readOutcome(git, repoPath, request, backupRef)
       if (settled === 'committed') {
         return await synced(git, repoPath, fullRef, backupBranch)
@@ -145,6 +145,10 @@ export async function undoLocalBaseBranchSync(
     if (blocked) {
       return blocked
     }
+  } catch (error) {
+    return failure('error', error)
+  }
+  try {
     const moved = await retryOnGitLockContention(() =>
       git.updateRefUnlessInUse(repoPath, fullRef, [
         ...NO_HOOKS,
@@ -161,6 +165,9 @@ export async function undoLocalBaseBranchSync(
       return await refusedAsInUse(git, repoPath, fullRef)
     }
   } catch (error) {
+    if (!isGitExit(error)) {
+      return { status: 'uncertain', backupBranch }
+    }
     const tip = await readTip(git, repoPath, fullRef)
     if (tip === localOid) {
       return { status: 'restored', backupBranch }
@@ -173,6 +180,30 @@ export async function undoLocalBaseBranchSync(
       : { status: 'failed', reason: 'changed' }
   }
   return { status: 'restored', backupBranch }
+}
+
+/** For an outcome left uncertain: once Git has had time to finish, a committed write reads as synced; anything else stays uncertain. */
+export async function reconcileUncertainSync(
+  git: LocalBaseBranchGit,
+  repoPath: string,
+  request: LocalBaseBranchSyncRequest,
+  backupBranch: string
+): Promise<LocalBaseBranchSyncResult> {
+  const fullRef = `refs/heads/${request.localBranch}`
+  return (await readOutcome(git, repoPath, request, `refs/heads/${backupBranch}`)) === 'committed'
+    ? await synced(git, repoPath, fullRef, backupBranch)
+    : { status: 'uncertain', backupBranch }
+}
+
+/** A numeric exit code means the Git process ran to its end; a transport or abandoned-worker error does not. */
+function isGitExit(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof error.code === 'number' &&
+    error.code > 0
+  )
 }
 
 async function synced(
@@ -216,116 +247,6 @@ async function readOutcome(
     return 'not_committed'
   }
   return tip === undefined ? 'unknown' : 'branch_moved'
-}
-
-async function checkEligible(
-  git: LocalBaseBranchGit,
-  repoPath: string,
-  request: LocalBaseBranchSyncRequest
-): Promise<LocalBaseBranchSyncFailure | undefined> {
-  const invalid = await checkIdsAndRef(git, repoPath, request)
-  if (invalid) {
-    return invalid
-  }
-  const { localOid, remoteOid } = request
-  if ((await revParseCommit(git, repoPath, remoteOid)) !== remoteOid) {
-    return { status: 'failed', reason: 'not_eligible' }
-  }
-  // A shallow boundary makes old commits look local-only; only a proven-complete repo with real local commits qualifies.
-  if (!(await isProvenCompleteRepo(git, repoPath))) {
-    return { status: 'failed', reason: 'not_eligible' }
-  }
-  const { stdout } = await git.exec(['rev-list', '--count', `${remoteOid}..${localOid}`], repoPath)
-  return Number.parseInt(stdout.trim(), 10) > 0
-    ? undefined
-    : { status: 'failed', reason: 'not_eligible' }
-}
-
-/** Full, nonzero ids and a branch that is a valid, direct (non-symbolic) ref. */
-async function checkIdsAndRef(
-  git: LocalBaseBranchGit,
-  repoPath: string,
-  { localBranch, localOid, remoteOid }: LocalBaseBranchSyncRequest
-): Promise<LocalBaseBranchSyncFailure | undefined> {
-  const validOid = (oid: string) => FULL_OID.test(oid) && !ZERO_OID.test(oid)
-  if (!validOid(localOid) || !validOid(remoteOid) || localOid.length !== remoteOid.length) {
-    return { status: 'failed', reason: 'not_eligible' }
-  }
-  const fullRef = `refs/heads/${localBranch}`
-  await git.exec(['check-ref-format', fullRef], repoPath)
-  try {
-    await git.exec(['symbolic-ref', '-q', fullRef], repoPath)
-    // A symbolic branch would move the ref it names.
-    return { status: 'failed', reason: 'not_eligible' }
-  } catch (error) {
-    if (!isShowRefNoMatchError(error)) {
-      throw error
-    }
-  }
-  return undefined
-}
-
-/** A failure when the branch is no longer at `expectedOid` or a checkout, rebase or bisect owns it. */
-async function checkBranchFreeAt(
-  git: LocalBaseBranchGit,
-  repoPath: string,
-  fullRef: string,
-  expectedOid: string
-): Promise<LocalBaseBranchSyncFailure | undefined> {
-  if ((await readTip(git, repoPath, fullRef)) !== expectedOid) {
-    return { status: 'failed', reason: 'changed' }
-  }
-  const use = await git.readBranchUse(repoPath, fullRef, true)
-  return use.reserved || use.ownerPath ? { status: 'failed', reason: 'checked_out' } : undefined
-}
-
-async function readTip(
-  git: LocalBaseBranchGit,
-  repoPath: string,
-  fullRef: string
-): Promise<string | undefined> {
-  try {
-    return await revParseCommit(git, repoPath, fullRef)
-  } catch {
-    return undefined
-  }
-}
-
-async function refExists(
-  git: LocalBaseBranchGit,
-  repoPath: string,
-  fullRef: string
-): Promise<boolean> {
-  try {
-    await git.exec(['show-ref', '--verify', '--quiet', '--', fullRef], repoPath)
-    return true
-  } catch {
-    return false
-  }
-}
-
-/** The first `<branch>-backup[-N]` no branch takes, compared case-insensitively since macOS and Windows fold ref file names. */
-async function pickBackupBranch(
-  git: LocalBaseBranchGit,
-  repoPath: string,
-  localBranch: string
-): Promise<string> {
-  const { stdout } = await git.exec(
-    ['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads/'],
-    repoPath
-  )
-  const taken = stdout
-    .split('\n')
-    .filter(Boolean)
-    .map((name) => name.toLowerCase())
-  for (let attempt = 1; attempt <= MAX_BACKUP_SUFFIX; attempt += 1) {
-    const name = backupBranchCandidate(localBranch, attempt)
-    const folded = name.toLowerCase()
-    if (!taken.some((each) => each === folded || each.startsWith(`${folded}/`))) {
-      return name
-    }
-  }
-  throw new Error(`No free backup branch name for ${localBranch}`)
 }
 
 function failure(

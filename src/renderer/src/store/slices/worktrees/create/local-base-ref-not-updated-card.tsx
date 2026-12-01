@@ -31,6 +31,7 @@ function ActionButton({ action }: { action: LocalBaseRefCardAction }): React.JSX
       variant="secondary"
       size="xs-notice"
       disabled={action.pending}
+      aria-busy={action.pending || undefined}
       onClick={action.onClick}
     >
       {action.label}
@@ -58,6 +59,7 @@ export function LocalBaseRefNotUpdatedCard({
   reasonText,
   action,
   details,
+  defaultOpen = false,
   closeLabel,
   onClose,
   onResize
@@ -71,11 +73,13 @@ export function LocalBaseRefNotUpdatedCard({
   action?: LocalBaseRefCardAction
   /** Behind the title's chevron; no chevron without it. */
   details?: React.ReactNode
+  /** Opens the details on first show, for something the user must not miss. */
+  defaultOpen?: boolean
   closeLabel: string
   onClose: () => void
   onResize: () => void
 }): React.JSX.Element {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(defaultOpen)
   const detailId = useId()
   const cardRef = useRef<HTMLDivElement>(null)
   useToastHeightChange(cardRef, onResize)
@@ -215,4 +219,28 @@ export function TextAroundName({
       {after ? <span className="shrink-0 whitespace-pre">{after}</span> : null}
     </>
   )
+}
+
+/** A line naming the backup branch, which shortens in the middle so its words stay whole. */
+export function backupLine(
+  format: (slot: string) => string,
+  branch: string,
+  backupBranch: string
+): React.ReactNode {
+  return (
+    <TextAroundName
+      format={format}
+      name={backupBranch}
+      code
+      // Keeps `backup-2` after the "…": it tells the new branch apart from the synced one.
+      tailLength={Math.max(1, Array.from(backupBranch).length - Array.from(branch).length - 1)}
+    />
+  )
+}
+
+export function branchTitle(
+  format: (slot: string) => string,
+  branch: string
+): { title: React.ReactNode; titleText: string } {
+  return { title: <TextAroundName format={format} name={branch} />, titleText: format(branch) }
 }

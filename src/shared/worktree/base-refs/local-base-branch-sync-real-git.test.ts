@@ -5,7 +5,11 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parseWorktreeList } from '../../git/worktrees/git-worktree-porcelain-parser'
 import { inspectLocalBaseBranch, type LocalBaseBranchGit } from './local-base-branch-fast-forward'
-import { syncLocalBaseBranchToRemote, undoLocalBaseBranchSync } from './local-base-branch-sync'
+import {
+  reconcileUncertainSync,
+  syncLocalBaseBranchToRemote,
+  undoLocalBaseBranchSync
+} from './local-base-branch-sync'
 
 const tempRoots: string[] = []
 
@@ -288,26 +292,43 @@ describe('syncLocalBaseBranchToRemote against real Git', () => {
     expect(tipOf(fixture, 'main')).toBe(fixture.remoteOid)
   })
 
-  it('reports a write whose reply was lost as synced and keeps the backup', async () => {
+  it('calls a write whose reply was lost uncertain, then reconciles it from the refs', async () => {
     const fixture = await createDivergedRepo()
-    const lossy = withWriteHook(realGit(fixture), () => {}, 'commit-then-lose-reply')
+    const git = realGit(fixture)
+    const lossy = withWriteHook(git, () => {}, 'commit-then-lose-reply')
 
     const result = await syncLocalBaseBranchToRemote(lossy, fixture.repoPath, request(fixture))
 
-    expect(result).toEqual({ status: 'synced', backupBranch: 'main-backup' })
-    expect(tipOf(fixture, 'main')).toBe(fixture.remoteOid)
+    expect(result).toEqual({ status: 'uncertain', backupBranch: 'main-backup' })
     expect(tipOf(fixture, 'main-backup')).toBe(fixture.localOid)
+    expect(
+      await reconcileUncertainSync(git, fixture.repoPath, request(fixture), 'main-backup')
+    ).toEqual({ status: 'synced', backupBranch: 'main-backup' })
   })
 
-  it('reports a failure, with nothing changed, when Git never ran', async () => {
+  it('never reports a lost write as failed, since Git may still finish it', async () => {
     const fixture = await createDivergedRepo()
-    const lossy = withWriteHook(realGit(fixture), () => {}, 'lose-reply-before-write')
+    const git = realGit(fixture)
+    const lossy = withWriteHook(git, () => {}, 'lose-reply-before-write')
 
     const result = await syncLocalBaseBranchToRemote(lossy, fixture.repoPath, request(fixture))
 
-    expect(result).toMatchObject({ status: 'failed', reason: 'error' })
+    expect(result).toEqual({ status: 'uncertain', backupBranch: 'main-backup' })
     expect(tipOf(fixture, 'main')).toBe(fixture.localOid)
     expect(refExists(fixture, 'refs/heads/main-backup')).toBe(false)
+    expect(
+      await reconcileUncertainSync(git, fixture.repoPath, request(fixture), 'main-backup')
+    ).toEqual({ status: 'uncertain', backupBranch: 'main-backup' })
+
+    // The abandoned child completes after the caller gave up: the next status reads it as synced.
+    execFileSync('git', ['update-ref', '--stdin'], {
+      cwd: fixture.repoPath,
+      env: fixture.env,
+      input: `create refs/heads/main-backup ${fixture.localOid}\nupdate refs/heads/main ${fixture.remoteOid} ${fixture.localOid}\n`
+    })
+    expect(
+      await reconcileUncertainSync(git, fixture.repoPath, request(fixture), 'main-backup')
+    ).toEqual({ status: 'synced', backupBranch: 'main-backup' })
   })
 
   it('runs no reference-transaction hook', async () => {

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   readLocalBaseBranchSyncStatus,
   syncLocalBaseBranch,
@@ -13,7 +13,17 @@ import {
 
 const roots: string[] = []
 
+// Why: keep the user's global/system Git config (hooks, signing, case handling) out of these repos.
+beforeEach(async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-local-base-sync-config-'))
+  roots.push(root)
+  await writeFile(join(root, 'empty-gitconfig'), '')
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
+  vi.stubEnv('GIT_CONFIG_GLOBAL', join(root, 'empty-gitconfig'))
+})
+
 afterEach(async () => {
+  vi.unstubAllEnvs()
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
@@ -132,5 +142,23 @@ describe('local base branch Sync on the host', () => {
     expect(git(repoPath, ['rev-parse', 'main'])).toBe(localOid)
     expect(git(repoPath, ['branch', '--list', 'main-backup'])).toBe('')
     expect(git(repoPath, ['status', '--porcelain'])).toBe('')
+  })
+
+  it('keeps Undo usable after a refusal, and uses it up on a restore', async () => {
+    const { repoPath, localOid, remoteOid } = await createRepo()
+    const id = 'op-dddddddddddddddd'
+    await syncLocalBaseBranch(operation(repoPath, id), { localBranch: 'main', localOid, remoteOid })
+    git(repoPath, ['checkout', '--quiet', 'main'])
+
+    expect(await undoLocalBaseBranchSyncOnHost(operation(repoPath, id))).toEqual({
+      status: 'failed',
+      reason: 'checked_out'
+    })
+    git(repoPath, ['checkout', '--quiet', 'develop'])
+    expect(await undoLocalBaseBranchSyncOnHost(operation(repoPath, id))).toEqual({
+      status: 'restored',
+      backupBranch: 'main-backup'
+    })
+    expect(git(repoPath, ['rev-parse', 'main'])).toBe(localOid)
   })
 })
