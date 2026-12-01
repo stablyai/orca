@@ -1,3 +1,4 @@
+import { boundProgressNote } from '../../../rpc/methods/orchestration/messaging/worker-status-note'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
@@ -87,6 +88,17 @@ export function reportWorkerModelWait(
       return true
     }
     const { dispatch } = target
+    // A provider retry is informational: record it passively on the dispatch without waking the coordinator.
+    if (notice.kind === 'retrying') {
+      if (db.getDispatchContextById(dispatchId)?.status !== 'dispatched') {
+        return false
+      }
+      db.recordWorkerProgress({
+        dispatchId,
+        note: modelWaitRetryProgressNote(notice.lastSeen)
+      })
+      return true
+    }
     const sent = escalateWorkerFailure(
       db,
       dispatch,
@@ -95,9 +107,7 @@ export function reportWorkerModelWait(
         from: notice.from,
         mailbox: () => dispatchReportMailbox(db, dispatch),
         describe: (task) => ({ subject, body: describeModelWait(notice, task) }),
-        payload: { taskId: dispatch.task_id, ...payload },
-        // A retry often clears on its own; a long wait may need the coordinator.
-        ...(notice.kind === 'retrying' ? { notice: true as const } : {})
+        payload: { taskId: dispatch.task_id, ...payload }
       },
       notify
     )
@@ -127,6 +137,14 @@ function describeModelWait(notice: WorkerModelWaitNotice, task: string): string 
   }
   // Inferred from silence, so it names no cause.
   return `Worker ${notice.from} has made no progress on task ${task} for ${minutes} min. It may be waiting on a slow reply, stuck on a tool, or the machine may be busy.${seen} It is still running; nothing was stopped.`
+}
+
+function modelWaitRetryProgressNote(lastSeen?: string): string {
+  return boundProgressNote(
+    lastSeen
+      ? `Retrying the model API: ${modelWaitLastSeenLine(lastSeen)}`
+      : 'Retrying the model API'
+  )
 }
 
 /** The screen line as mail carries it: one line, capped, with no capability or credential it showed. */

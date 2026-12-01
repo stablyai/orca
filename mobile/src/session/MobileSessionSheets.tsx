@@ -5,7 +5,7 @@ import { Copy, FileText, RefreshCw } from 'lucide-react-native'
 import { MobileSessionTerminalLayoutSheet } from '../terminal/session/pane-layout/MobileSessionTerminalLayoutSheet'
 import { QuickCommandsSheet } from '../terminal/quick-commands/QuickCommandsSheet'
 import { triggerError } from '../platform/haptics/haptics'
-import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
+import { ActionSheetModal, type ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { MobileTerminalRenameModal } from '../terminal/session/tab-actions/MobileTerminalRenameModal'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { CustomKeyModal } from '../terminal/shortcuts/settings/CustomKeyModal'
@@ -62,7 +62,6 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     showToast,
     readFileTab,
     discardMarkdownLocalContent,
-    copyMarkdownPath,
     copyMarkdownText,
     markdownDocs,
     confirmDiscardMarkdown,
@@ -79,6 +78,34 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     sendDiffNotesAgentActions
   } = controller
   const clipboard = useClipboardWriter()
+  const copyTabPathAction = (
+    target: { filePath: string; relativePath: string } | null,
+    dismiss: () => void
+  ): ActionSheetAction[] => {
+    const path = target ? target.filePath || target.relativePath : ''
+    return path
+      ? [
+          {
+            id: 'copyPath',
+            label: t('session.sheets.copyPath', 'Copy path'),
+            icon: FileText,
+            onPress: () => {
+              dismiss()
+              void clipboard.writeText(path).then(
+                () => showToast(t('session.useMarkdownActions.pathCopied', 'Path copied')),
+                () => {
+                  triggerError()
+                  showToast(
+                    t('session.useMarkdownActions.copyPathFailed', "Couldn't copy path"),
+                    1500
+                  )
+                }
+              )
+            }
+          }
+        ]
+      : []
+  }
   const markdownActionDoc = markdownActionTarget
     ? markdownDocs.get(markdownActionTarget.id)
     : undefined
@@ -194,18 +221,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
                 }
               ]
             : []),
-          {
-            id: 'copyPath',
-            label: t('session.sheets.copyPath', 'Copy path'),
-            icon: FileText,
-            onPress: () => {
-              const target = markdownActionTarget
-              setMarkdownActionTarget(null)
-              if (target) {
-                void copyMarkdownPath(target)
-              }
-            }
-          },
+          ...copyTabPathAction(markdownActionTarget, () => setMarkdownActionTarget(null)),
           {
             id: 'refresh',
             label: t('common.refresh', 'Refresh'),
@@ -230,6 +246,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
         groupDestructive
         title={fileActionTarget?.title || t('session.sheets.file', 'File')}
         actions={[
+          ...copyTabPathAction(fileActionTarget, () => setFileActionTarget(null)),
           {
             id: 'refresh',
             label: t('common.refresh', 'Refresh'),
