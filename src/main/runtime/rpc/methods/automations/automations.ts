@@ -113,7 +113,9 @@ export const AUTOMATION_METHODS = [
       refuseFromLookAround(callerSessionId, context)
       const caller = chatOfCaller(callerSessionId, context)
       const bot =
-        params.bot && (runsInDefault || (waitInCallerChat && params.once))
+        params.bot &&
+        (runsInDefault ||
+          (params.once && (waitInCallerChat || (params.bot.runsIn === 'chat' && !params.bot.chat))))
           ? await targetInCallerChat(context.runtime, caller, params.bot, Boolean(params.once))
           : params.bot
       const { plugin } = context

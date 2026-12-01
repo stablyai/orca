@@ -1,4 +1,5 @@
 import type { AgentSessionForkNaming } from './conversation-naming/agent-session-fork-name'
+import type { AgentSessionContextUsage } from './conversation-context/agent-session-context-usage'
 import type { AgentSessionFrameFields } from './view/live-read/agent-session-frame-fields'
 import type { AgentSessionUsageLimitContinue } from './lifecycle/stopping/agent-session-usage-limit-continue-wire'
 import type { AgentSessionCurrentWorkFields } from './requests/agent-session-current-work-wire'
@@ -173,6 +174,8 @@ export type AgentSessionSubscribeEvent =
       activity?: AgentSessionTurnActivity | null
       /** Sent only to subscribers that asked for suggestions; null clears, absent keeps. */
       promptSuggestion?: AgentSessionPromptSuggestion | null
+      /** Additive ephemeral mid-turn context reading; null clears, absent keeps. */
+      contextUsage?: AgentSessionContextUsage | null
       /** Rides every batch that carries rows, removals or submissions, so absent there means an
        *  older host; absent on one that carries none, which changes no turn. */
       latestTurn?: AgentSessionLatestTurn | null

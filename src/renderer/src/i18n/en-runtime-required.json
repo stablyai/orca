@@ -804,6 +804,10 @@
           "syncedServerPlural": "Synced {{count}} servers",
           "syncedServerSingular": "Synced {{count}} server"
         },
+        "SshPaneToolbar": {
+          "hostCount_one": "{{count}} host",
+          "hostCount_other": "{{count}} hosts"
+        },
         "WarpThemeImportModal": {
           "found_theme": "Found {{value0}} themes",
           "found_theme_one": "Found {{value0}} theme",
@@ -3718,6 +3722,16 @@
       "skills": {
         "count_one": "{{count}} skill",
         "count_other": "{{count}} skills"
+      }
+    },
+    "browser": {
+      "passwords": {
+        "importInvalid_one": "{{count}} unreadable row",
+        "importInvalid_other": "{{count}} unreadable rows",
+        "imported_one": "Imported {{count}} password",
+        "imported_other": "Imported {{count}} passwords",
+        "neverHeading_one": "Never saved for {{count}} site",
+        "neverHeading_other": "Never saved for {{count}} sites"
       }
     },
     "diagnostics": {

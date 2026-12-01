@@ -412,14 +412,14 @@
         "edit": "編集",
         "copy": "パスワードをコピー",
         "delete": "削除…",
-        "neverHeading": "保存しないサイト ({{count}} 件)",
+        "neverHeading_other": "保存しないサイト ({{count}} 件)",
         "removeNever": "削除",
         "importFailed": "パスワードをインポートできませんでした",
         "importDuplicates": "{{count}} 件は保存済み",
         "importConflicts": "{{count}} 件は別のパスワードが保存済みのため既存のものを保持",
-        "importInvalid": "読み取れない行 {{count}} 件",
+        "importInvalid_other": "読み取れない行 {{count}} 件",
         "importUndecryptable": "{{count}} 件はブラウザで保護されているため、そのブラウザから CSV をエクスポートしてください",
-        "imported": "{{count}} 件のパスワードをインポートしました",
+        "imported_other": "{{count}} 件のパスワードをインポートしました",
         "deleteAllConfirmDescription": "{{profile}} プロファイルの保存済みパスワード、メモ、保存しないサイトがすべて完全に削除されます。この操作は元に戻せません。",
         "deletedAll": "パスワードデータを削除しました",
         "form": {
@@ -722,7 +722,8 @@
           "custom": "カスタム",
           "indentation": "インデント",
           "long_lines": "長い行",
-          "about": "バージョン情報"
+          "about": "バージョン情報",
+          "aboutTitle": "バージョン情報"
         }
       },
       "cli": {
@@ -769,7 +770,7 @@
         "title": "タブ"
       },
       "about": {
-        "title": "バージョン情報",
+        "title": "Orca のアップデート",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "インライン Git blame",
@@ -5782,7 +5783,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "Antigravityの使用状況について",
-            "whyOptIn": "デフォルトでオフです。オフのままでも、Orca上でAntigravityは通常通り動作します。"
+            "whyOptIn": "使用状況の確認はデフォルトでオフです。オフのままでも、Orca上でAntigravityは通常通り動作します。"
           }
         }
       },
@@ -13742,7 +13743,7 @@
           "clear": "選択解除",
           "removeSelected": "{{count}} 件を削除",
           "restoreRemovedCount": "削除したホストを復元（{{count}}）…",
-          "hostCount": "{{count}} 件のホスト",
+          "hostCount_other": "{{count}} 件のホスト",
           "selectMatching": "一致する {{count}} 件をすべて選択",
           "testSelected": "テスト",
           "clearFilter": "フィルターをクリア",

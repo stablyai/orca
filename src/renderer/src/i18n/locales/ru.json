@@ -1212,14 +1212,23 @@
         "edit": "Изменить",
         "copy": "Копировать пароль",
         "delete": "Удалить…",
-        "neverHeading": "Никогда не сохранять для сайтов ({{count}})",
+        "neverHeading_one": "Никогда не сохранять: {{count}} сайт",
+        "neverHeading_few": "Никогда не сохранять: {{count}} сайта",
+        "neverHeading_many": "Никогда не сохранять: {{count}} сайтов",
+        "neverHeading_other": "Никогда не сохранять: {{count}} сайта",
         "removeNever": "Удалить",
         "importFailed": "Не удалось импортировать пароли",
         "importDuplicates": "Уже сохранено: {{count}}",
         "importConflicts": "Оставлено, так как сохранён другой пароль: {{count}}",
-        "importInvalid": "Нечитаемых строк: {{count}}",
+        "importInvalid_one": "Нечитаемых строк: {{count}}",
+        "importInvalid_few": "Нечитаемых строк: {{count}}",
+        "importInvalid_many": "Нечитаемых строк: {{count}}",
+        "importInvalid_other": "Нечитаемых строк: {{count}}",
         "importUndecryptable": "Защищено браузером: {{count}}; экспортируйте из него CSV",
-        "imported": "Импортировано паролей: {{count}}",
+        "imported_one": "Импортировано паролей: {{count}}",
+        "imported_few": "Импортировано паролей: {{count}}",
+        "imported_many": "Импортировано паролей: {{count}}",
+        "imported_other": "Импортировано паролей: {{count}}",
         "deleteAllConfirmDescription": "В профиле «{{profile}}» будут безвозвратно удалены сохранённые пароли, заметки и список сайтов, для которых запрещено сохранять пароли. Это действие нельзя отменить.",
         "deletedAll": "Данные паролей удалены",
         "form": {
@@ -1965,7 +1974,8 @@
           "custom": "свои",
           "indentation": "отступы",
           "long_lines": "длинные строки",
-          "about": "о программе"
+          "about": "о программе",
+          "aboutTitle": "О приложении"
         }
       },
       "cli": {
@@ -2012,7 +2022,7 @@
         "title": "Вкладки"
       },
       "about": {
-        "title": "О приложении",
+        "title": "Обновления Orca",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Встроенный git blame",
@@ -6803,7 +6813,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "Об использовании Antigravity",
-            "whyOptIn": "Отключено по умолчанию. Antigravity в Orca продолжает работать как обычно и без этого."
+            "whyOptIn": "Проверка использования отключена по умолчанию. Antigravity в Orca продолжает работать как обычно и без этого."
           }
         }
       },
@@ -14947,7 +14957,10 @@
           "clear": "Очистить",
           "removeSelected": "Удалить: {{count}}",
           "restoreRemovedCount": "Восстановить удалённые серверы ({{count}})…",
-          "hostCount": "Серверов: {{count}}",
+          "hostCount_one": "{{count}} сервер",
+          "hostCount_few": "{{count}} сервера",
+          "hostCount_many": "{{count}} серверов",
+          "hostCount_other": "{{count}} сервера",
           "selectMatching": "Выбрать все подходящие: {{count}}",
           "testSelected": "Проверить",
           "clearFilter": "Сбросить фильтр",
