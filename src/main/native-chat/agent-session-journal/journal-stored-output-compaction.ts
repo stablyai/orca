@@ -1,6 +1,7 @@
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
+import { JOURNAL_COMPRESSED_WIRE_VERSION } from './journal-domain-item-wire'
 import { journalStoredItemRow } from './journal-stored-output-rows'
 import { JOURNAL_DOMAIN_ITEM_COLUMNS } from './journal-domain-item-read-columns'
 import {
@@ -91,7 +92,8 @@ export function compactJournalStoredOutputPage(
     cursor = Number(header.rowid)
     if (
       (header.kind !== 'tool-call' && header.kind !== 'diff') ||
-      header.wire_version !== AGENT_SESSION_ITEM_WIRE_VERSION ||
+      (header.wire_version !== AGENT_SESSION_ITEM_WIRE_VERSION &&
+        header.wire_version !== JOURNAL_COMPRESSED_WIRE_VERSION) ||
       !header.inline ||
       size < MIN_ROW_BYTES ||
       // Judged from the record header: a row this large is never loaded inside a page.
