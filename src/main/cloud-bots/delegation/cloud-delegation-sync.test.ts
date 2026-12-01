@@ -94,6 +94,10 @@ describe('cloud delegation: reserve, receipt, settle once', () => {
       agent: 'claude',
       create: { spec: 'fix the bug' }
     })
+    // The row's age is read against the test clock, not the wall clock.
+    db.db
+      .prepare('UPDATE cloud_delegations SET created_at = ? WHERE dispatch_id = ?')
+      .run(new Date(clock).toISOString().slice(0, 19).replace('T', ' '), dispatchId)
     return { run, dispatchId, attemptId, taskId: reserved.task.id }
   }
 
