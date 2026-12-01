@@ -31,7 +31,8 @@ export function renderClaudeAccountRow(
   account: ClaudeRateLimitAccountsState['accounts'][number],
   model: AccountsPaneSectionModel,
   t: Translate = translate,
-  intlLocale?: string
+  intlLocale?: string,
+  orderHandle?: React.ReactNode
 ): React.JSX.Element {
   const {
     accountOwner,
@@ -97,6 +98,7 @@ export function renderClaudeAccountRow(
     <AccountCard
       key={account.id}
       title={accountLabel}
+      orderHandle={orderHandle}
       tags={
         <AccountCardTag tone="runtime">
           {getClaudeAccountRuntimeLabel(account, accountRuntime.label)}

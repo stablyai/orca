@@ -1,0 +1,117 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type {
+  ClaudeManagedAccount,
+  CodexManagedAccount
+} from '../../shared/agent-accounts/managed-account-types'
+import {
+  applyProviderAccountViewOrder,
+  normalizeProviderAccountOrder
+} from '../../shared/agent-accounts/provider-account-order'
+import { SettingsUpdate } from '../../shared/rpc-contract/client-ui/client-settings-params'
+import { projectHostOwnedSettings } from '../../shared/settings/host-owned-settings'
+import { closeTestStores, createStore, testState, writeDataFile } from './persistence-test-harness'
+
+vi.mock('electron', () => ({
+  app: { getPath: () => testState.dir },
+  safeStorage: { isEncryptionAvailable: () => false }
+}))
+
+function account(id: string) {
+  return { id, email: `${id}@example.com`, createdAt: 1, updatedAt: 1, lastAuthenticatedAt: 1 }
+}
+
+function claude(id: string): ClaudeManagedAccount {
+  return { ...account(id), managedAuthPath: `/fixture/${id}`, authMethod: 'subscription-oauth' }
+}
+
+function codex(id: string): CodexManagedAccount {
+  return { ...account(id), managedHomePath: `/fixture/${id}` }
+}
+
+describe('provider account order', () => {
+  beforeEach(() => {
+    testState.dir = mkdtempSync(join(tmpdir(), 'orca-provider-account-order-'))
+  })
+
+  afterEach(async () => {
+    await closeTestStores()
+    rmSync(testState.dir, { recursive: true, force: true })
+  })
+
+  it('keeps the saved permutation through roster updates and reopen and rejects stale writes', async () => {
+    const personal = claude('personal')
+    const work = claude('work')
+    const wsl = { ...claude('wsl'), managedAuthRuntime: 'wsl' as const, wslDistro: 'Ubuntu' }
+    const side = claude('side')
+    const first = codex('first')
+    const second = codex('second')
+    writeDataFile({
+      schemaVersion: 1,
+      settings: {
+        claudeManagedAccounts: [personal, wsl, work],
+        codexManagedAccounts: [first, second],
+        activeClaudeManagedAccountId: 'personal'
+      }
+    })
+    const store = createStore()
+    const original = store.getSettings()
+    expect(
+      normalizeProviderAccountOrder(
+        original.claudeManagedAccounts,
+        original.providerAccountOrder?.claude
+      )
+    ).toEqual([personal, wsl, work])
+
+    const next = applyProviderAccountViewOrder(original.claudeManagedAccounts, undefined, [
+      'work',
+      'personal'
+    ])
+    store.updateSettings(SettingsUpdate.parse({ providerAccountOrder: { claude: next } }))
+    store.updateSettings(
+      SettingsUpdate.parse({ providerAccountOrder: { codex: ['second', 'first'] } })
+    )
+    expect(store.getSettings().providerAccountOrder).toEqual({
+      claude: ['work', 'wsl', 'personal'],
+      codex: ['second', 'first']
+    })
+    store.updateSettings({ claudeManagedAccounts: [personal, wsl, side, work] })
+    const afterSignIn = store.getSettings()
+    expect(afterSignIn.providerAccountOrder?.claude).toEqual(['work', 'wsl', 'personal', 'side'])
+    for (const ids of [
+      ['work', 'wsl', 'personal'],
+      ['work', 'wsl', 'personal', 'missing'],
+      ['work', 'wsl', 'personal', 'personal']
+    ]) {
+      expect(() => store.updateSettings({ providerAccountOrder: { claude: ids } })).toThrow(
+        'Accounts changed'
+      )
+      expect(store.getSettings()).toBe(afterSignIn)
+    }
+
+    store.updateSettings({ claudeManagedAccounts: [personal, side, work] })
+    await store.flushAsync()
+    await closeTestStores()
+
+    const reopened = createStore().getSettings()
+    expect(projectHostOwnedSettings(reopened).providerAccountOrder).toEqual({
+      claude: ['work', 'personal', 'side'],
+      codex: ['second', 'first']
+    })
+    expect(reopened.activeClaudeManagedAccountId).toBe('personal')
+  })
+
+  it('returns exactly the current accounts and appends missing IDs in roster order', () => {
+    const roster = [account('a'), account('b'), account('c'), account('d')]
+    const result = normalizeProviderAccountOrder(roster, ['d', 'unknown', 'b', 'd'])
+    expect(result.map(({ id }) => id)).toEqual(['d', 'b', 'a', 'c'])
+    expect(
+      normalizeProviderAccountOrder(
+        roster,
+        result.map(({ id }) => id)
+      )
+    ).toEqual(result)
+  })
+})

@@ -39,6 +39,7 @@ export function AccountCardPlaceholder({
  *  string also tags the card with it. */
 export function AccountCard({
   title,
+  orderHandle,
   tags,
   active = false,
   attention,
@@ -49,6 +50,7 @@ export function AccountCard({
   selectDisabled = false
 }: {
   title: React.ReactNode
+  orderHandle?: React.ReactNode
   /** Tags before Active, such as the account's runtime. */
   tags?: React.ReactNode
   active?: boolean
@@ -117,22 +119,25 @@ export function AccountCard({
             : cn('border-border/70', onSelect && 'hover:border-border hover:bg-accent/8')
       )}
     >
-      <div className="flex w-full min-w-0 items-center justify-between gap-2.5 @max-[420px]:flex-col @max-[420px]:items-start">
-        {tooltip ? (
-          <Tooltip>
-            <TooltipTrigger asChild>{primaryContent}</TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {tooltip}
-            </TooltipContent>
-          </Tooltip>
-        ) : (
-          primaryContent
-        )}
-        {actions ? (
-          <div className="relative flex shrink-0 items-center justify-end gap-0.5 @max-[420px]:w-full">
-            {actions}
-          </div>
-        ) : null}
+      <div className="flex w-full min-w-0 items-start gap-1.5">
+        {orderHandle}
+        <div className="flex min-w-0 flex-1 items-center justify-between gap-2.5 @max-[420px]:flex-col @max-[420px]:items-start">
+          {tooltip ? (
+            <Tooltip>
+              <TooltipTrigger asChild>{primaryContent}</TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {tooltip}
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            primaryContent
+          )}
+          {actions ? (
+            <div className="relative flex shrink-0 items-center justify-end gap-0.5 @max-[420px]:w-full">
+              {actions}
+            </div>
+          ) : null}
+        </div>
       </div>
     </div>
   )

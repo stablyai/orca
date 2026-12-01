@@ -26141,6 +26141,13 @@
       "unsupportedHost": "Update Orca on {{host}} to change this setting there."
     },
     "lastSignedInTooltip": "Last signed in: {{value0}}",
+    "order": {
+      "handle": "Reorder {{account}}",
+      "hint": "When an account runs out, Orca continues on the next one in this order.",
+      "moveDown": "Move down",
+      "moveUp": "Move up",
+      "saveFailed": "Could not save account order"
+    },
     "search": {
       "placeholder": "Search accounts…",
       "ariaLabel": "Search accounts",

@@ -26,7 +26,8 @@ export function renderCodexAccountRow(
   account: CodexRateLimitAccountsState['accounts'][number],
   model: AccountsPaneSectionModel,
   t: Translate = translate,
-  intlLocale?: string
+  intlLocale?: string,
+  orderHandle?: React.ReactNode
 ): React.JSX.Element {
   const {
     accountRuntime,
@@ -92,6 +93,7 @@ export function renderCodexAccountRow(
     <AccountCard
       key={account.id}
       title={getManagedAccountPrimaryLabel(account)}
+      orderHandle={orderHandle}
       tags={
         <AccountCardTag tone="runtime">
           {getCodexAccountRuntimeLabel(account, accountRuntime.label)}

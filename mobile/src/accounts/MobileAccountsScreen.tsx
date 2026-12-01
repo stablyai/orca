@@ -43,6 +43,14 @@ import { NavBarButton, NavBarButtonOnSheetContext } from '../components/nav-bar/
 import { ListGroup, SectionHeader, ListRow } from '../components/list/ListGroup'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useMobileAccountsSnapshot } from './use-mobile-accounts-snapshot'
+import { normalizeProviderAccountOrder } from '../../../src/shared/agent-accounts/provider-account-order'
+import { useHostQuery } from '../query/host-query'
+import { useHostSettingsChangeSignal } from '../query/settings-change-signal'
+import {
+  ACCOUNTS_HOST_TARGET,
+  accountOrderQuery,
+  NO_ACCOUNT_ORDER_INPUT
+} from './mobile-provider-account-order'
 import { ProviderAccountSections } from './provider-account-sections'
 import {
   getManagedAccountInlineLabel,
@@ -88,11 +96,19 @@ export function MobileAccountsScreen() {
     lastConnectedAt: connectionInputs.lastConnectedAt
   })
   const { snapshot, live, refreshing, acceptSnapshot } = accounts
+  const orderSignalled = useHostSettingsChangeSignal(hostId, client)
+  const { data: accountOrder, refetch: refreshAccountOrder } = useHostQuery(
+    accountOrderQuery,
+    { hostId, client },
+    ACCOUNTS_HOST_TARGET,
+    NO_ACCOUNT_ORDER_INPUT,
+    { enabled: connState === 'connected', staleTime: orderSignalled ? Infinity : undefined }
+  )
   const [providerAccountsReload, setProviderAccountsReload] = useState(0)
   const refresh = useCallback(async () => {
     setProviderAccountsReload((value) => value + 1)
-    await accounts.refresh()
-  }, [accounts.refresh])
+    await Promise.all([accounts.refresh(), refreshAccountOrder()])
+  }, [accounts.refresh, refreshAccountOrder])
   const error = accounts.error ?? hostError
   // Stored accounts stay up while connecting or offline; re-pair and a failed read on a live connection say so instead.
   const showsAccounts =
@@ -210,6 +226,10 @@ export function MobileAccountsScreen() {
       return null
     }
     const state = provider === 'claude' ? snapshot.claude : snapshot.codex
+    const orderedAccounts =
+      provider === 'claude'
+        ? normalizeProviderAccountOrder(snapshot.claude.accounts, accountOrder?.claude)
+        : normalizeProviderAccountOrder(snapshot.codex.accounts, accountOrder?.codex)
     const activeAccountId =
       provider === 'codex' && snapshot.codex.activeAccountIdsByRuntime
         ? getActiveCodexAccountIdForRateLimitTarget(snapshot)
@@ -251,7 +271,7 @@ export function MobileAccountsScreen() {
             selected={activeAccountId === null}
             onPress={switchBlocked ? undefined : () => void selectAccount(provider, null)}
           />
-          {state.accounts.map((account) => {
+          {orderedAccounts.map((account) => {
             const isActive = activeAccountId === account.id
             const inactiveEntry = !isActive
               ? getInactiveProviderUsage(snapshot, provider, account.id)

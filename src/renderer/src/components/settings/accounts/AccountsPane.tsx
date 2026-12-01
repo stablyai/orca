@@ -66,6 +66,7 @@ import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
 import { useUsageHostSettings } from './usage/use-usage-host-settings'
 import { ManagedDataAccountsSection } from './providers/ManagedDataAccountsSection'
 import { renderAccountsRemovalDialogs } from './accounts-pane-removal-dialogs'
+import { useAccountsPaneOrder } from './accounts-pane-order'
 
 export function AccountsPane({
   settings,
@@ -106,6 +107,7 @@ export function AccountsPane({
   const accountOwner = hostScope.target
   const isRemoteAccountScope = accountOwner.kind === 'environment'
   const scopeEnvironmentId = runtimeTargetEnvironmentId(hostScope.target)
+  const accountOrder = useAccountsPaneOrder(scopeEnvironmentId, settings, updateSettingsOrThrow, t)
   // Late select/remove results belong to their original owner, not the newly shown host.
   const accountOwnerKey = getProviderAccountsOwnerKey(accountOwner)
   const currentAccountOwnerKeyRef = useRef(accountOwnerKey)
@@ -307,6 +309,7 @@ export function AccountsPane({
     })
   const model: AccountsPaneSectionModel = {
     settings,
+    accountOrder,
     accountOwner,
     updateSettings,
     updateSettingsOrThrow,
