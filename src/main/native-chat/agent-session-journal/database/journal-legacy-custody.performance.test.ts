@@ -235,9 +235,7 @@ it.each([10, 100])(
         'INSERT INTO agent_session_attachment_claims VALUES (?, ?, ?)'
       )
       runJournalTransaction(current, () => {
-        current
-          .prepare('INSERT INTO agent_session_records VALUES (?, ?)')
-          .run('session-kept', '{}')
+        current.prepare('INSERT INTO agent_session_records VALUES (?, ?)').run('session-kept', '{}')
         for (let i = 0; i < count; i++) {
           const uploadId = `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`
           claimedIds.push(uploadId)

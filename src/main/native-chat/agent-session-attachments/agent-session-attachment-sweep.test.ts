@@ -175,19 +175,23 @@ it('skips custody writer IPC across idle 6-hour sweeps and admits once when work
       }
     )
     try {
+      const waitPass = async () => {
+        await passDone.promise
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      }
       vi.advanceTimersByTime(0)
-      await passDone.promise
+      await waitPass()
       for (let pass = 0; pass < 2; pass++) {
         passDone = Promise.withResolvers<void>()
         vi.advanceTimersByTime(6 * 60 * 60 * 1000)
-        await passDone.promise
+        await waitPass()
       }
       expect(writerSweepOps).toEqual([])
 
       await upload(store, ORPHAN, 'orphan.png')
       passDone = Promise.withResolvers<void>()
       vi.advanceTimersByTime(6 * 60 * 60 * 1000)
-      await passDone.promise
+      await waitPass()
       await closed.promise
     } finally {
       sweeper.stop()
