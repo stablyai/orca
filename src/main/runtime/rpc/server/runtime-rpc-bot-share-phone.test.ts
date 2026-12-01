@@ -267,6 +267,12 @@ describe('sharing off for this account', () => {
     ).rejects.toThrow('share_phone_refused')
     const list = await server.callAsPhone('phone-a', false, 'sharedBots.phone.list', null)
     expect(list).toMatchObject({ ok: false, error: { message: 'shared_bot_phone_refused' } })
+    // Refused as the caller it is, before any share is read (this host keeps none).
+    const provisioned = await server.callAsPhone('phone-a', false, 'sharedBots.phone.provision', {
+      shareId: 'share-alice',
+      ...phoneAsk().params
+    })
+    expect(provisioned).toMatchObject({ ok: false, error: { message: 'shared_bot_phone_refused' } })
     expect(devices.list().map((device) => device.deviceId)).toEqual([computer.deviceId, deviceId])
 
     process.env.ORCA_TEST_TEAM_SHARING = '1'

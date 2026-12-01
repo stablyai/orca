@@ -9,6 +9,9 @@ import { BotSchema, type Bot } from '../../shared/bot-types'
 import { starterSoul } from '../../shared/bot-soul'
 import { ConnectorBotPurposes, helloBotPurpose } from './connector-bot-purposes'
 import { connectorBots } from './connector-places'
+import { withTeamSharingOn } from '../bots/team-share/team-sharing-switch.test-fixture'
+
+withTeamSharingOn()
 
 const roots: string[] = []
 

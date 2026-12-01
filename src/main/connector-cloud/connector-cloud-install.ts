@@ -230,8 +230,11 @@ export function createConnectorCloud({
         // One hello per write, once Google's read has what it changed.
         runtime.onBotsWritten(() => void google.botsWritten(listener))
         runtime.onBotShareHostKeyReady(listener)
-        // Shares, the host key and whether to hold the connection all follow sharing on or off.
-        onTeamSharingSwitched(() => listener())
+        // Shares, purposes, cards, the host key and whether to hold the connection all follow
+        // sharing on or off: the purposes and cards are read again (or dropped) first.
+        onTeamSharingSwitched(
+          () => void Promise.all([purposes.refresh(), google.refresh()]).finally(listener)
+        )
         runtime.onClientEvent(
           (event) => {
             if (event.type === 'reposChanged' || event.type === 'automationsChanged') {

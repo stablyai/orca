@@ -16,6 +16,8 @@ export type RuntimeRpcClientActivity = {
 }
 
 export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
+  private readonly stopFollowingSharing: () => void
+
   constructor(options: OrcaRuntimeRpcServerOptions) {
     super(options)
     // Its share device store owns teammates' devices; the share list and connector reach them here.
@@ -26,7 +28,7 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
       this.mobileSocketWiring?.closeSockets((socket) => peerViewEnded(socket.device, bots))
     })
     // Sharing off: every teammate's socket closes at once; their devices stay stored for when it's back.
-    onTeamSharingSwitched((on) => {
+    this.stopFollowingSharing = onTeamSharingSwitched((on) => {
       if (!on) {
         this.mobileSocketWiring?.closeSockets((socket) => socket.device.botShare !== undefined)
       }
@@ -69,6 +71,7 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
   }
 
   async stop(): Promise<void> {
+    this.stopFollowingSharing()
     // Fence new exposure and await pending rebind before snapshotting transports, or late wide listeners can leak into cleared arrays (STA-2370).
     this.stopping = true
     const pendingExposure = this.networkExposurePromise

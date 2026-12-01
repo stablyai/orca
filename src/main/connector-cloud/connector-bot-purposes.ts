@@ -1,5 +1,6 @@
 // What each shared bot is for, as `bot list` and the @ picker read it (SOUL.md's first paragraph), kept
 // for the hello, which is said without reading files: the cloud shows it to the people it is shared with.
+import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import { join } from 'node:path'
 import { CONNECTOR_LIMITS } from '../../../cloud/packages/connector-contract/src/connector-limits'
 import type { Bot } from '../../shared/bot-types'
@@ -50,8 +51,10 @@ export class ConnectorBotPurposes {
   }
 
   private async read(): Promise<void> {
-    // Only a shared bot's: nobody else is shown it, and each read is a file.
-    const shared = this.deps.bots().filter((bot) => (bot.shares?.length ?? 0) > 0)
+    // Only a shared bot's, while sharing is on: nobody else is shown it, and each read is a file.
+    const shared = teamSharingOn()
+      ? this.deps.bots().filter((bot) => (bot.shares?.length ?? 0) > 0)
+      : []
     const read = this.deps.readSoul ?? readSoul
     const next = new Map<string, string>()
     for (const bot of shared) {

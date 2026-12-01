@@ -1,5 +1,6 @@
 // Which shared bots' Google works, as `orca bot connectors` reads it (botGoogleConnectState), kept for the
 // hello, which is said without reading credentials: a teammate's invite lists Google for them.
+import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import type { Bot } from '../../shared/bot-types'
 import { botGoogleConnectState } from '../../shared/google/google-bot-connect-state'
 import type { GoogleAccountView } from '../../shared/google/google-connect-types'
@@ -46,10 +47,11 @@ export class ConnectorBotGoogle {
   }
 
   private async read(): Promise<void> {
-    // Only a shared bot with Google on: nobody else's card is shown, and none means no read.
-    const shared = this.deps
-      .bots()
-      .filter((bot) => (bot.shares?.length ?? 0) > 0 && bot.google === true)
+    // Only a shared bot with Google on, while sharing is on: nobody else's card is shown, and none
+    // means no read.
+    const shared = teamSharingOn()
+      ? this.deps.bots().filter((bot) => (bot.shares?.length ?? 0) > 0 && bot.google === true)
+      : []
     const accounts = shared.length > 0 ? await (this.deps.accounts()?.catch(() => []) ?? []) : []
     const next = new Set(
       shared

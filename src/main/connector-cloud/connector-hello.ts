@@ -34,7 +34,8 @@ import { jsonBytes } from './connector-snapshot'
 // askerNote: Orca's lines on where a bot was asked come apart from the asker's words.
 // connector-wake-v1: takes a wake offer (connector-wake-channel.ts). resume: a send's `resume`
 // continues a chat whose newest turn failed (external-conversation-resume.ts). bots.shares: it
-// handles every share delivery (share_resolved, share_accept, share_send).
+// handles every share delivery (share_resolved, share_accept, share_send); said whether or not
+// sharing is on, since while it is off each one is answered unsupported and the cloud keeps it.
 const FEATURES = [
   'answer',
   CONNECTOR_ANSWER_TEXT_FEATURE,

@@ -84,8 +84,9 @@ function sharedWith(shares: readonly BotShare[] | undefined): { sharedWith?: Con
   return people.length > 0 ? { sharedWith: people } : {}
 }
 
+// Only a shared bot's, so none while sharing is off.
 function purposeField(botPurpose: string | undefined): { botPurpose?: string } {
-  return botPurpose ? { botPurpose } : {}
+  return botPurpose && teamSharingOn() ? { botPurpose } : {}
 }
 
 // Only an agent the hello lists as shared: nobody else is shown it.

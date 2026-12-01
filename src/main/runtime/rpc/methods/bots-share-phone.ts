@@ -112,7 +112,10 @@ export const BOT_SHARE_PHONE_METHODS = [
     permission: 'pairing-admin',
     share: 'not-shared',
     params: SharedBotsPhoneProvisionParams,
-    handler: async (params, context) =>
-      await (await grants()).provisionPhone(ownPhone(context), params)
+    handler: async (params, context) => {
+      // The caller first, so a refused one learns so before any share is read.
+      const phone = ownPhone(context)
+      return await (await grants()).provisionPhone(phone, params)
+    }
   })
 ]
