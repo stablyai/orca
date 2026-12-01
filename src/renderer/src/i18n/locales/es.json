@@ -5021,7 +5021,9 @@
           "TabGroupPanel": {
             "814fb04c43": "Cargando editor...",
             "9acaf92093": "Acciones del panel",
-            "closePaneColumn": "Cerrar panel dividido"
+            "closePaneColumn": "Cerrar panel dividido",
+            "addCommand": "Agregar comando…",
+            "addCommandOnHost": "Agregar comando en {{value0}}…"
           },
           "AiVaultSessionDropLayer": {
             "dropOntoTerminalPane": "Suelta sobre un panel de terminal para reanudar esta sesión.",
@@ -5146,17 +5148,9 @@
           "TabBarQuickCommandsButton": {
             "a2c7a33831": "Comando",
             "20bbd75896": "Sin comandos",
-            "b82e237a4b": "Más comandos rápidos",
-            "85482c57bc": "Ejecutar comando rápido",
-            "b775303755": "Ejecutar comando rápido: {{value0}}",
             "196593b6a9": "Quitar {{value0}}",
             "15529ede69": "Editar {{value0}}",
-            "1d411fb6a5": "Guarda un comando rápido para este repositorio",
-            "8f1e971966": "Agregar comando rápido",
             "3220e2da27": "Este comando rápido se eliminará de tu lista guardada.",
-            "37e1bb90ce": "Ejecutar: {{value0}}",
-            "77ac113df0": "Iniciar {{value0}}: {{value1}}",
-            "7b1c9d6ae1": "Ejecutar",
             "be8f0ff166": "Eliminar",
             "f3a8c2d1e7": "Buscar comandos rápidos...",
             "b4e7f9a2c1": "No hay comandos coincidentes",
@@ -5224,10 +5218,6 @@
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Finalización de agente sin leer"
-          },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "Dominio",
-            "b856c833ae": "Comando en {{value0}}"
           },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "Anfitrión no disponible",
@@ -29774,7 +29764,7 @@
       "newBot": "Nuevo bot",
       "startFromScratch": "Empezar de cero",
       "emptyCardTitle": "Tu compañero de equipo con IA",
-      "emptyTemplates": "Plantillas",
+      "emptySkip": "Omitir",
       "expand": "Expandir Bots",
       "collapse": "Contraer Bots",
       "summary": "{{action}}, total de bots: {{total}}, requieren tu atención: {{attention}}, sin leer: {{unread}}, en actividad: {{working}}",
