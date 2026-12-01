@@ -9,14 +9,15 @@ import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-sessio
 import { readSessionParties } from '../runtime/orchestration/addressing/session-party-reader'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 
-/** Bot id to its open side chats, Home and threads left out (the line names those its own way). */
+/** Bot id to its open side chats, Home and threads left out (the line names those its own way).
+ *  Throws while the session records can't be read: which chats are whose is not known then. */
 export async function readBotOwnChatPanes(
   host: BotChatTreeHost,
   botIds?: readonly string[]
 ): Promise<Record<string, BotRowLineChat[]>> {
   const store = await host.sessionRecords()
   if (!store) {
-    return {}
+    throw new Error('runtime_unavailable')
   }
   const db = host.db()
   const byBot: Record<string, BotRowLineChat[]> = {}
