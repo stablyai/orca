@@ -8,7 +8,7 @@ import {
 } from './agent-session-attachment-references'
 import { type AgentSessionAttachmentStore, removeQuietly } from './agent-session-attachment-store'
 
-export const UNCLAIMED_ATTACHMENT_MAX_AGE_MS = 24 * 60 * 60 * 1000
+export const UNCLAIMED_ATTACHMENT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 const ABANDONED_PART_MAX_AGE_MS = 60 * 60 * 1000
 
 type CustodyDecision = JournalUploadCustody | Promise<JournalUploadCustody>
@@ -20,7 +20,10 @@ export type AgentSessionAttachmentSweepFacts = {
   resume: (uploadId: string) => CustodyDecision
   listBeingSwept: (stopped?: () => boolean) => string[] | Promise<string[]>
   finishSweep: (uploadId: string) => void | Promise<void>
-  pruneClaims: (stopped: () => boolean) => boolean | Promise<boolean>
+  pruneClaims: (
+    stopped: () => boolean,
+    admitCustody?: () => Promise<boolean>
+  ) => boolean | Promise<boolean>
   /** Item mail uploads have no durable item mail recipient to claim them. */
   retention?: {
     /** Null means a store that can retain uploads could not be read; keep every upload. */
@@ -51,18 +54,26 @@ export async function sweepAgentSessionAttachments(
     }
     return { removed }
   }
+  let custodyAdmitted = false
+  let custodyKnown: boolean | undefined
   let closing: Promise<void> | undefined
-  const close = () => (closing ??= Promise.resolve(facts.endLegacyCustody(unknown)))
+  const close = () => {
+    if (!custodyAdmitted) {
+      return Promise.resolve()
+    }
+    return (closing ??= Promise.resolve(facts.endLegacyCustody(unknown)))
+  }
   const stop = () => void close()
   signal?.addEventListener('abort', stop, { once: true })
+  const admitCustody = async (): Promise<boolean> => {
+    if (custodyKnown !== undefined) {
+      return custodyKnown
+    }
+    custodyAdmitted = true
+    custodyKnown = await facts.legacyCustodyKnown()
+    return custodyKnown
+  }
   try {
-    if (!(await facts.legacyCustodyKnown())) {
-      return hold()
-    }
-    if (stopped()) {
-      return { removed }
-    }
-
     let retained: ReadonlySet<string> | null | undefined
     const retainedUploads = async (): Promise<ReadonlySet<string> | null> => {
       if (retained === undefined) {
@@ -85,6 +96,12 @@ export async function sweepAgentSessionAttachments(
       }
       if (!isAgentSessionAttachmentUploadId(uploadId)) {
         continue
+      }
+      if (!(await admitCustody())) {
+        return hold()
+      }
+      if (stopped()) {
+        return { removed }
       }
       const kept = await retainedUploads()
       if (stopped()) {
@@ -137,7 +154,23 @@ export async function sweepAgentSessionAttachments(
       ) {
         continue
       }
-      if (stored) {
+      if (!(await admitCustody())) {
+        return hold()
+      }
+      if (stopped()) {
+        return { removed }
+      }
+      if (stored && facts.retention) {
+        const preflight = await facts.candidate(uploadId, now, false)
+        if (preflight === 'unknown') {
+          return hold()
+        }
+        if (stopped()) {
+          return { removed }
+        }
+        if (preflight === 'protected' || store.isUploadInFlight(uploadId)) {
+          continue
+        }
         const kept = await retainedUploads()
         if (stopped()) {
           return { removed }
@@ -164,7 +197,7 @@ export async function sweepAgentSessionAttachments(
       facts.onUploadRemoved?.(uploadDir)
       removed.push(uploadDir)
     }
-    if (!stopped() && !(await facts.pruneClaims(stopped))) {
+    if (!stopped() && !(await facts.pruneClaims(stopped, admitCustody))) {
       return hold()
     }
     return { removed }

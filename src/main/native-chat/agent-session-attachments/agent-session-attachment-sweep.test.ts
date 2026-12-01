@@ -2,7 +2,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { JournalSqlDatabase } from '../agent-session-journal/database/journal-sql-database'
 import {
   journalSqlReaderPath,
@@ -14,7 +14,11 @@ import {
   agentSessionAttachmentStoreRoot
 } from './agent-session-attachment-references'
 import { AgentSessionAttachmentStore } from './agent-session-attachment-store'
-import { sweepAgentSessionAttachments } from './agent-session-attachment-sweep'
+import {
+  UNCLAIMED_ATTACHMENT_MAX_AGE_MS,
+  startAgentSessionAttachmentSweeps,
+  sweepAgentSessionAttachments
+} from './agent-session-attachment-sweep'
 
 const NOW = 1_750_000_000_000
 const KEPT = '0b6f8a52-4a3e-4c4e-9a59-1d5d1f2b8c01'
@@ -112,5 +116,85 @@ it('rejects a required claim after marking and reaps the upload on the next swee
     await sweepAgentSessionAttachments(store, facts, NOW)
     expect(await readdir(dirname(dirname(path)))).toEqual([])
     expect(await facts.listBeingSwept()).toEqual([])
+  })
+})
+
+it('preserves unclaimed stored drafts within the 7-day window and sweeps older ones', async () => {
+  expect(UNCLAIMED_ATTACHMENT_MAX_AGE_MS).toBe(7 * 24 * 60 * 60 * 1000)
+  await withSweep(async (database, store) => {
+    const sixDaysOld = await upload(store, KEPT, 'draft.png')
+    const pastSevenDays = await upload(store, ORPHAN, 'stale.png')
+    const sixDaysAgo = new Date(NOW - 6 * 24 * 60 * 60 * 1000)
+    const pastWindow = new Date(NOW - UNCLAIMED_ATTACHMENT_MAX_AGE_MS - 1_000)
+    await utimes(dirname(sixDaysOld), sixDaysAgo, sixDaysAgo)
+    await utimes(dirname(pastSevenDays), pastWindow, pastWindow)
+
+    const facts = structuredAgentSessionAttachmentSweepFacts(database)
+    const result = await sweepAgentSessionAttachments(store, facts, NOW)
+    expect(result.removed).toEqual([dirname(pastSevenDays)])
+    expect(await readFile(sixDaysOld, 'utf8')).toBe('bytes')
+    expect(await readdir(store.rootDir)).toEqual([KEPT])
+  })
+})
+
+it('skips custody writer IPC across idle 6-hour sweeps and admits once when work appears', async () => {
+  await withSweep(async (database, store) => {
+    const writerSweepOps: string[] = []
+    const originalEffects = database.effects.bind(database)
+    vi.spyOn(database, 'effects').mockImplementation((effects) => {
+      for (const effect of effects) {
+        if (effect.kind === 'sweep') {
+          writerSweepOps.push(effect.operation.kind)
+        }
+      }
+      return originalEffects(effects)
+    })
+
+    const facts = structuredAgentSessionAttachmentSweepFacts(database)
+    let passDone = Promise.withResolvers<void>()
+    const closed = Promise.withResolvers<void>()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] })
+    const sweeper = startAgentSessionAttachmentSweeps(
+      store,
+      {
+        ...facts,
+        endLegacyCustody: async (unknown) => {
+          await facts.endLegacyCustody(unknown)
+          closed.resolve()
+        },
+        pruneClaims: async (stopped, admitCustody) => {
+          const result = await facts.pruneClaims(stopped, admitCustody)
+          passDone.resolve()
+          return result
+        }
+      },
+      {
+        initialDelayMs: 0,
+        intervalMs: 6 * 60 * 60 * 1000,
+        onError: (error) => passDone.reject(error)
+      }
+    )
+    try {
+      vi.advanceTimersByTime(0)
+      await passDone.promise
+      for (let pass = 0; pass < 2; pass++) {
+        passDone = Promise.withResolvers<void>()
+        vi.advanceTimersByTime(6 * 60 * 60 * 1000)
+        await passDone.promise
+      }
+      expect(writerSweepOps).toEqual([])
+
+      await upload(store, ORPHAN, 'orphan.png')
+      passDone = Promise.withResolvers<void>()
+      vi.advanceTimersByTime(6 * 60 * 60 * 1000)
+      await passDone.promise
+      await closed.promise
+    } finally {
+      sweeper.stop()
+      vi.useRealTimers()
+    }
+    expect(writerSweepOps.filter((kind) => kind === 'legacy-custody-gate')).toHaveLength(1)
+    expect(writerSweepOps.filter((kind) => kind === 'legacy-custody-end')).toHaveLength(1)
+    expect(await readdir(store.rootDir)).toEqual([])
   })
 })

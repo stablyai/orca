@@ -13,7 +13,10 @@ import { dirname, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { AgentSessionAttachmentStore } from '../../agent-session-attachments/agent-session-attachment-store'
 import { agentSessionAttachmentStoreRoot } from '../../agent-session-attachments/agent-session-attachment-references'
-import { startAgentSessionAttachmentSweeps } from '../../agent-session-attachments/agent-session-attachment-sweep'
+import {
+  startAgentSessionAttachmentSweeps,
+  sweepAgentSessionAttachments
+} from '../../agent-session-attachments/agent-session-attachment-sweep'
 import { structuredAgentSessionAttachmentSweepFacts } from '../../../runtime/agent-session/installation/structured-agent-session-attachment-sweep'
 import { openJournalDatabase, runJournalTransaction } from './journal-database'
 import { openJournalDomainDatabase } from './journal-domain-database'
@@ -21,7 +24,10 @@ import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-d
 import { JOURNAL_LEGACY_REVISIONS_KEPT } from './journal-legacy-reconcile'
 import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './journal-legacy-source-receipt'
 import { captureJournalLegacySourceReceipt } from './journal-legacy-source-capture'
-import { journalSqlReaderPath } from '../journal-sql-worker-bundle.test-fixture'
+import {
+  journalSqlReaderPath,
+  journalSqlWorkerPath
+} from '../journal-sql-worker-bundle.test-fixture'
 import { custodyTestWorker } from '../journal-sql-custody-worker.test-fixture'
 import { SqlAgentSessionJournal } from '../journal-sql-store'
 import { JournalSqlDatabase } from './journal-sql-database'
@@ -175,7 +181,7 @@ it('closes the source on stop during an item read and takes a fresh anchor on re
         .trim()
         .split('\n')
         .filter((line) => line !== 'fork snapshot')
-    ).toEqual(['open', 'close'])
+    ).toEqual(['open', 'seek', 'close'])
     release.resolve()
   } finally {
     sweeper.stop()
@@ -213,3 +219,72 @@ it('closes the source on stop during an item read and takes a fresh anchor on re
     await reopened.close()
   }
 })
+
+it.each([10, 100])(
+  'skips item-mail retention reads for %i already-claimed aged uploads',
+  async (count) => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-custody-preflight-'))
+    roots.push(root)
+    const store = new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(root), {
+      hasSession: () => true
+    })
+    const claimedIds: string[] = []
+    const current = openJournalDomainDatabase(journalDomainDatabasePath(root)).db
+    try {
+      const insertClaim = current.prepare(
+        'INSERT INTO agent_session_attachment_claims VALUES (?, ?, ?)'
+      )
+      runJournalTransaction(current, () => {
+        current
+          .prepare('INSERT INTO agent_session_records VALUES (?, ?)')
+          .run('session-kept', '{}')
+        for (let i = 0; i < count; i++) {
+          const uploadId = `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`
+          claimedIds.push(uploadId)
+          insertClaim.run(uploadId, 'session-kept', 1)
+          const dir = join(store.rootDir, uploadId)
+          mkdirSync(dir, { recursive: true })
+          writeFileSync(join(dir, 'shot.png'), 'bytes')
+          utimesSync(dir, new Date(0), new Date(0))
+        }
+      })
+    } finally {
+      current.close()
+    }
+    const database = await JournalSqlDatabase.open(root, {
+      writerPath: journalSqlWorkerPath(),
+      readerPath: journalSqlReaderPath(),
+      onMaintenanceError: () => {}
+    })
+    try {
+      let retentionReads = 0
+      const pendingMailId = '11111111-1111-4111-8111-000000000001'
+      const facts = structuredAgentSessionAttachmentSweepFacts(database, async () => {
+        retentionReads++
+        return new Set([pendingMailId])
+      })
+      await sweepAgentSessionAttachments(store, facts)
+      expect(retentionReads).toBe(0)
+      for (const id of claimedIds) {
+        expect(existsSync(join(store.rootDir, id, 'shot.png'))).toBe(true)
+      }
+
+      for (const id of [pendingMailId, ORPHAN]) {
+        const dir = join(store.rootDir, id)
+        mkdirSync(dir, { recursive: true })
+        writeFileSync(join(dir, 'shot.png'), 'bytes')
+        utimesSync(dir, new Date(0), new Date(0))
+      }
+      await sweepAgentSessionAttachments(store, facts)
+      expect(retentionReads).toBe(1)
+      expect(existsSync(join(store.rootDir, pendingMailId, 'shot.png'))).toBe(true)
+      expect(existsSync(join(store.rootDir, ORPHAN))).toBe(false)
+      for (const id of claimedIds) {
+        expect(existsSync(join(store.rootDir, id, 'shot.png'))).toBe(true)
+      }
+    } finally {
+      await database.close()
+    }
+  },
+  20_000
+)

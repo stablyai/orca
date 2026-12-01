@@ -46,7 +46,7 @@ export function structuredAgentSessionAttachmentSweepFacts(
     finishSweep: async (uploadId) => {
       await sweep({ kind: 'finish', uploadId })
     },
-    pruneClaims: async (stopped) => {
+    pruneClaims: async (stopped, admitCustody) => {
       let after = 0
       while (!stopped() && writable()) {
         const page = await database.readers.database({ kind: 'attachment-claims', after })
@@ -58,6 +58,12 @@ export function structuredAgentSessionAttachmentSweepFacts(
         }
         if (page.claims.length === 0) {
           break
+        }
+        if (admitCustody && !(await admitCustody())) {
+          return false
+        }
+        if (stopped()) {
+          return true
         }
         const result = await sweep({ kind: 'prune', pairs: page.claims }).catch(() => undefined)
         if (typeof result !== 'number') {

@@ -676,3 +676,65 @@ it('retains a legacy upload after deleting its whole chat in the current store',
     await database.close()
   }
 })
+
+it.each(['destination-claim', 'legacy-change'])(
+  'rechecks candidate custody after item retention when %s lands across the await',
+  async (change) => {
+    const root = profile()
+    original(root, (db) => chat(db, 'session-kept'))
+    await launch(root, 0)
+    const ownedPath = upload(root, OWNED)
+    const database = await open(root)
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    let unknownHolds = 0
+    const facts = structuredAgentSessionAttachmentSweepFacts(database, async () => {
+      entered.resolve()
+      await release.promise
+      return new Set()
+    })
+    const sweep = sweepAgentSessionAttachments(attachments(root), {
+      ...facts,
+      onLegacyCustodyUnknown: () => {
+        unknownHolds++
+      }
+    })
+    try {
+      await Promise.race([entered.promise, sweep])
+      if (change === 'destination-claim') {
+        await database.effects([
+          {
+            kind: 'claim',
+            claim: {
+              sessionId: 'session-kept',
+              required: true,
+              body: {
+                kind: 'message',
+                role: 'user',
+                blocks: [{ type: 'image-ref', path: ownedPath }]
+              },
+              now: Date.now()
+            }
+          }
+        ])
+      } else {
+        original(root, (db) => claim(db, OWNED, 'session-kept'))
+      }
+      release.resolve()
+      await sweep
+    } finally {
+      release.resolve()
+      await sweep.catch(() => {})
+      await database.close()
+    }
+    expect(stored(root, OWNED)).toBe(true)
+    expect(marks(root)).toEqual([])
+    if (change === 'destination-claim') {
+      expect(unknownHolds).toBe(0)
+      expect(claims(root)).toEqual([OWNED])
+    } else {
+      expect(unknownHolds).toBe(1)
+      expect(claims(root)).toEqual([])
+    }
+  }
+)
