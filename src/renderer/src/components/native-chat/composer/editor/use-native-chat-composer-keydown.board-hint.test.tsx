@@ -22,7 +22,7 @@ afterEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
-function Composer({ interrupt }: { interrupt: () => void }): React.JSX.Element {
+function Composer({ interrupt }: { interrupt?: () => void }): React.JSX.Element {
   const onKeyDown = useNativeChatComposerKeyDown({
     autocomplete: { mode: 'none' },
     mentionFiles: { files: [], loading: false, failed: false },
@@ -41,6 +41,21 @@ function Composer({ interrupt }: { interrupt: () => void }): React.JSX.Element {
   })
   return <textarea aria-label="Message" onKeyDown={onKeyDown} />
 }
+
+it('releases composer focus on Escape when no turn interrupt is available', () => {
+  render(<Composer />)
+  const composer = screen.getByRole('textbox', { name: 'Message' })
+  composer.focus()
+  expect(document.activeElement).toBe(composer)
+
+  act(() => {
+    composer.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    )
+  })
+
+  expect(document.activeElement).not.toBe(composer)
+})
 
 it('stops a running turn on Escape while the "board moved" hint shows', () => {
   useAppStore.setState({
