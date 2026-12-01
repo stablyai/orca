@@ -156,7 +156,7 @@ export function BotPickRows<T>({
               aria-label={label}
               aria-labelledby={labelledBy}
               aria-multiselectable={search.multiple || undefined}
-              className={cn('grid shrink-0', !compact && 'gap-0.5')}
+              className={cn('grid shrink-0 grid-cols-1', !compact && 'gap-0.5')}
             >
               {children}
             </div>
@@ -166,7 +166,7 @@ export function BotPickRows<T>({
               ref={plainRows}
               role={role}
               aria-labelledby={role ? labelledBy : undefined}
-              className={cn('grid shrink-0', !compact && 'gap-0.5')}
+              className={cn('grid shrink-0 grid-cols-1', !compact && 'gap-0.5')}
             >
               {children}
             </div>
