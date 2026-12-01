@@ -41,6 +41,9 @@ vi.mock(
   }
 )
 vi.mock('../../components/composer-input/MessageBox', () => ({ MessageBox: 'MessageBox' }))
+vi.mock('../../session/native-chat/composer/dictation/MobileNativeChatComposerMic', () => ({
+  MobileNativeChatComposerMic: 'Mic'
+}))
 vi.mock(
   '../../session/native-chat/input/session-options/MobileNativeChatOptionPreviewSheet',
   () => ({
