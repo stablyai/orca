@@ -39,6 +39,7 @@ import {
   type MutationPlan
 } from './structured-agent-session-mutation-plans'
 import { promptPlan } from './structured-agent-session-prompt-plan'
+import { noteBackgroundStopRequested } from '../termination/background-stop-requests'
 import { agentSessionMutationAdmitsNow } from './structured-agent-session-mutation-admits-now'
 import {
   admitStructuredAgentSessionSend,
@@ -76,8 +77,13 @@ export function sendStructuredAgentSessionTurn(
     /** Host-origin personal text, including launch prompts; other agents carry from instead. */
     personsMessage?: true
     beforeRun?: () => void | Promise<void>
+    /** The journal has the message: called as soon as its admission commits. */
+    admitted?: () => void
   } & Parameters<typeof sendTellingAdmitted>[2] &
-    Pick<StructuredSendAdmissionParams, 'expectedContinuationLaunch'>,
+    Pick<
+      StructuredSendAdmissionParams,
+      'expectedContinuationLaunch' | 'expectedEpoch' | 'admitting'
+    >,
   arrival?: Parameters<typeof sendPreparation>[2]
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const plan = sendPlan(params)
@@ -108,7 +114,9 @@ export function sendStructuredAgentSessionTurn(
             const sent = await sendTellingAdmitted(context.deps, record, params, ctx, () =>
               admitStructuredAgentSessionSend(context, ctx, params)
             )
-            if (!sent.ok) {
+            if (sent.ok) {
+              params.admitted?.()
+            } else {
               forgetNativeChatPrompt(ctx.journal, params.envelope.clientOperationId)
             }
             return sent
@@ -141,6 +149,7 @@ export function cancelStructuredAgentSessionTurn(
 ): Promise<AgentSessionMutationResult<AgentSessionCancelResult>> {
   if (params.scope) {
     const { sessionId } = params.envelope
+    noteBackgroundStopRequested(sessionId)
     return mutateStructuredAgentSession(
       context,
       caller,

@@ -21,11 +21,13 @@ export type RpcDispatchStreamingOptions = Pick<
   | 'capabilitySource'
   | 'updateClientCapabilities'
   | 'pairing'
+  | 'pairingDirectEndpoints'
   | 'pairingOffers'
   | 'deviceSelf'
   | 'mobileRelayHosts'
   | 'peerDesktops'
   | 'delegatedMobileDevices'
+  | 'delegatedPhoneServerOffers'
   | 'sendBinary'
   | 'registerBinaryStreamHandler'
   | 'registerBinaryMessageHandler'
@@ -79,11 +81,13 @@ export function rpcContextFromTransport(
     updateClientCapabilities: options?.updateClientCapabilities,
     authenticatedCallerFingerprint: options?.authenticatedCallerFingerprint,
     pairing: options?.pairing,
+    pairingDirectEndpoints: options?.pairingDirectEndpoints,
     pairingOffers: options?.pairingOffers,
     deviceSelf: options?.deviceSelf,
     mobileRelayHosts: options?.mobileRelayHosts,
     peerDesktops: options?.peerDesktops,
     delegatedMobileDevices: options?.delegatedMobileDevices,
+    delegatedPhoneServerOffers: options?.delegatedPhoneServerOffers,
     sendBinary: options?.sendBinary,
     registerBinaryStreamHandler: options?.registerBinaryStreamHandler,
     registerBinaryMessageHandler: options?.registerBinaryMessageHandler,

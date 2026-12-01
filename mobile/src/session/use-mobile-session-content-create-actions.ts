@@ -1,4 +1,10 @@
-import { normalizeBrowserUrl } from '../browser/pane-view/browser-url'
+import { createNonSecureContextUuid as createBrowserPageId } from '../../../src/shared/identifiers/non-secure-context-uuid'
+import { isBlankBrowserUrl, normalizeBrowserUrl } from '../browser/pane-view/browser-url'
+import { markNewBrowserTabForAddressFocus } from '../browser/pane-view/new-browser-tab-address-focus'
+import {
+  markPhoneOpenedBrowserPage,
+  unmarkPhoneOpenedBrowserPage
+} from '../browser/pane-view/mobile-browser-view-mode-state'
 import { translate } from '../i18n/mobile-i18n'
 import { captureMobileFileMutationOwnership } from '../files/mutation-ownership/mobile-file-mutation-ownership'
 import {
@@ -128,6 +134,9 @@ export function useMobileSessionContentCreateActions(
       return false
     }
 
+    // Mark a preallocated id before sending so snapshots arriving before the reply mount in mobile view.
+    const provisionalPageId = createBrowserPageId()
+    markPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
     setCreatingBrowser(true)
     setCreateError('')
     try {
@@ -136,11 +145,16 @@ export function useMobileSessionContentCreateActions(
         {
           worktree: `id:${worktreeId}`,
           url,
+          page: provisionalPageId,
           activate: true,
+          waitForRegistration: true,
           ...(profileId ? { profileId } : {})
         },
         { timeoutMs: 30_000 }
       )
+      if (!response.ok) {
+        unmarkPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
+      }
       const created = interpretOrThrowRefusalMessage(
         () => sessionBrowserTabCreate.interpret(response),
         ''
@@ -148,6 +162,17 @@ export function useMobileSessionContentCreateActions(
       // Poll briefly for async host registration before focusing the new browser tab.
       if (created.browserPageId) {
         pendingBrowserFocusPageIdRef.current = created.browserPageId
+        if (created.browserPageId !== provisionalPageId) {
+          // Older hosts drop tabCreate.page and mint their own id.
+          unmarkPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
+          markPhoneOpenedBrowserPage(worktreeId, created.browserPageId)
+        }
+        // A blank tab has nothing to show yet, so its address field takes the first tap's place.
+        if (isBlankBrowserUrl(url)) {
+          markNewBrowserTabForAddressFocus(created.browserPageId)
+        }
+      } else {
+        unmarkPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
       }
       void fetchSessionTabs()
       scheduleDelayedAction(() => void fetchPendingBrowserSessionTabs(), 400)

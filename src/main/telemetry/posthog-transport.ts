@@ -72,13 +72,23 @@ export function shouldOptOutSdkAtInit(consent: ConsentState): boolean {
   return consent.effective === 'disabled'
 }
 
-// Load the SDK with the client; requiring it at startup costs ~58ms before any window (#35752).
-function loadPostHogSdk(): typeof PostHogSdk {
-  return require('posthog-node')
+let sdk: typeof PostHogSdk | null = null
+let sdkLoad: Promise<void> | null = null
+
+// The SDK is bundled into its own lazy chunk; loading it at startup costs ~58ms before any window (#35752).
+export function loadPostHogSdk(): Promise<void> {
+  return (sdkLoad ??= import('posthog-node').then((module) => {
+    sdk = module
+  }))
 }
 
+export const isPostHogSdkLoaded = (): boolean => sdk !== null
+
 export function createPostHogClient(writeKey: string, consent: ConsentState): PostHogSdk.PostHog {
-  const client = new (loadPostHogSdk().PostHog)(writeKey, {
+  if (!sdk) {
+    throw new Error('PostHog SDK is not loaded')
+  }
+  const client = new sdk.PostHog(writeKey, {
     host: 'https://us.i.posthog.com',
     flushAt: POSTHOG_FLUSH_AT,
     flushInterval: POSTHOG_FLUSH_INTERVAL_MS,

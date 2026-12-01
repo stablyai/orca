@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { itemChatTarget } from './items/item-chat-target'
 import { ScrollView, View } from 'react-native'
 import { Inbox, ListFilter } from 'lucide-react-native'
 import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '../../../src/shared/bots/bot-item-groups'
@@ -19,12 +20,13 @@ import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botHomeWorktreeId, hostBotsKey } from './host-bots-read'
 import type { PhoneBot } from './host-bots-operations'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
+import { MobileBotFaceStack } from './MobileBotFaceStack'
 import { openBotItemFile } from './items/bot-item-file-open'
 import { MobileBotItemPage } from './items/MobileBotItemPage'
 import { MobileBotGroupItemsAllClear } from './items/MobileBotItemsAllClear'
@@ -69,7 +71,8 @@ export function MobileBotGroupItems({
   /** Opens one of the group's rooms: the original's (undefined) or a thread's. */
   onOpenRoom: (threadId: string | undefined) => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const pager = useOptionPager<Page>()
@@ -123,6 +126,12 @@ export function MobileBotGroupItems({
     retry
   } = read
   const working = groups.working.length
+  // Only while the drawer shows: a closed one stays mounted under the room.
+  const faces = useMemo(
+    () =>
+      visible ? members.map((bot) => ({ id: bot.id, avatar: mobileBotAvatarSource(bot) })) : [],
+    [visible, members]
+  )
   const needsYouShown = groups.needs_you.length + asks.length
 
   const open = useMobileBotGroupItemOpeners({
@@ -133,8 +142,10 @@ export function MobileBotGroupItems({
     onOpenRoom,
     showToast
   })
-  const openChat = (item: BotItem) =>
-    open.chat(ownerOf.get(item.uid), item.chat.id, item.chat.kind === 'home')
+  const openChat = (item: BotItem, chatId?: string) => {
+    const target = itemChatTarget(item, chatId)
+    open.chat(ownerOf.get(item.uid), target.chatId, target.home)
+  }
   const askBots = new Map(asks.map(({ ask, bot }) => [ask.key, bot]))
 
   let body: ReactNode
@@ -186,7 +197,7 @@ export function MobileBotGroupItems({
           disabled={failed}
           owner={owner ? { name: owner.name, avatar: mobileBotAvatarSource(owner) } : undefined}
           onPress={() => walk.open(item, botItemWalkOf(groups, groups.closed.length, item.uid))}
-          onLongPress={() => setSheet({ kind: 'row', item })}
+          onLongPress={(anchor) => setSheet({ kind: 'row', item, anchor })}
         />
       )
     }
@@ -271,6 +282,11 @@ export function MobileBotGroupItems({
     <View style={styles.root}>
       <SheetHeader
         title={group?.name ?? t('bots.groups.group', 'Group')}
+        titleLeading={
+          faces.length > 0 ? (
+            <MobileBotFaceStack faces={faces} slot={TITLE_FACES} ringColor={colors.sheetSurface} />
+          ) : undefined
+        }
         {...(summary ? { subtitle: summary } : {})}
         trailingButtons={
           <NavBarButton
@@ -367,7 +383,10 @@ export function MobileBotGroupItems({
     </>
   )
 }
-const styles = themedStyleSheet(() => ({
+// The room's NavBar faces.
+const TITLE_FACES = 24
+
+const stylesSheet = themedStyleSheet(() => ({
   root: { flex: 1 },
   scrollContent: { paddingBottom: spacing.lg }
 }))

@@ -5,7 +5,7 @@ import { NATIVE_CHAT_APPEARANCE_ROOT_CLASS } from './appearance/native-chat-appe
 import { NativeChatFindBar } from './viewport/find/NativeChatFindBar'
 import { NativeChatFindQueryContext } from './viewport/find/native-chat-find-query'
 import { NativeChatSessionHistoryScopeContext } from './native-chat-session-history-scope'
-import { NativeChatLinkClickContext } from './links/actions/native-chat-link-click-context'
+import { NativeChatLinkProviders } from './links/actions/NativeChatLinkProviders'
 import type { NativeChatSurfaceState } from './use-native-chat-surface'
 
 /** Every chat screen's root: the surface's handlers, appearance, context menu, link popover, and
@@ -23,32 +23,44 @@ export function NativeChatSurface({
   /** Extra root classes, e.g. the size container a structured chat's worker dock measures. */
   className?: string
 } & Record<`data-${string}`, string | undefined>): React.JSX.Element {
+  const {
+    rootRef,
+    rootProps,
+    appearance,
+    onLinkClick,
+    openFile,
+    sessionHistory,
+    find,
+    menu,
+    linkActionRequest,
+    closeLinkActions
+  } = surface
   return (
     <div
-      ref={surface.rootRef}
+      ref={rootRef}
       data-native-chat-root="true"
       data-native-chat-working={working ? 'true' : 'false'}
       tabIndex={-1}
       {...dataAttributes}
-      {...surface.rootProps}
+      {...rootProps}
       className={cn(
         NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
         'flex h-full min-h-0 w-full flex-col focus:outline-none',
         className
       )}
-      style={surface.appearance}
-      data-native-chat-scheme={surface.appearance.colorScheme}
+      style={appearance}
+      data-native-chat-scheme={appearance.colorScheme}
     >
-      <NativeChatLinkClickContext value={surface.onLinkClick}>
-        <NativeChatSessionHistoryScopeContext.Provider value={surface.sessionHistory}>
-          <NativeChatFindQueryContext value={surface.find.isOpen ? surface.find.query : ''}>
+      <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
+        <NativeChatSessionHistoryScopeContext.Provider value={sessionHistory}>
+          <NativeChatFindQueryContext value={find.isOpen ? find.query : ''}>
             {children}
           </NativeChatFindQueryContext>
         </NativeChatSessionHistoryScopeContext.Provider>
-      </NativeChatLinkClickContext>
+      </NativeChatLinkProviders>
 
-      {surface.menu}
-      <LinkActionPopover request={surface.linkActionRequest} onClose={surface.closeLinkActions} />
+      {menu}
+      <LinkActionPopover request={linkActionRequest} onClose={closeLinkActions} />
     </div>
   )
 }

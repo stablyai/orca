@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { resolveClaudeGlobalConfigFile } from './claude-folder-trust-file'
+import { resolveClaudeGlobalConfigFileAsync } from './claude-folder-trust-file-async'
 import { claudeVersionReaches } from '../cli-capabilities/claude-hook-event-versions'
 import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 
@@ -50,14 +49,13 @@ export async function readClaudeDiffPanelPreference(
   const configDir = input.configDirEnv ?? join(home, '.claude')
   const store = await readJsonObject(claudeDiffPanelStorePath(configDir))
   // Older releases saved the preference globally; the plugin migrates it only without a store value.
-  const globalConfig = resolveClaudeGlobalConfigFile({
+  const globalConfig = await resolveClaudeGlobalConfigFileAsync({
     env: {
       CLAUDE_CONFIG_DIR: input.configDirEnv,
       CLAUDE_CODE_CUSTOM_OAUTH_URL: process.env.CLAUDE_CODE_CUSTOM_OAUTH_URL
     },
     homeDir: home,
-    style: (input.platform ?? process.platform) === 'win32' ? 'win32' : 'posix',
-    exists: existsSync
+    style: (input.platform ?? process.platform) === 'win32' ? 'win32' : 'posix'
   })
   return asBoolean(store?.open) ?? asBoolean((await readJsonObject(globalConfig))?.diffSidebarOpen)
 }

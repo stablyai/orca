@@ -40,7 +40,7 @@ import {
   type RuntimeServiceCommandSurface,
   installRuntimeServiceCommandSurface
 } from './runtime-service-command-surface'
-import { RuntimeSkillCommands } from '../integrations/skill/runtime-skill-command-surface'
+import { LazyRuntimeSkillCommands } from '../integrations/skill/lazy-runtime-skill-commands'
 import {
   type RuntimeSkillCommandSurface,
   installRuntimeSkillCommandSurface
@@ -49,8 +49,8 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import { RuntimeClientSettingsController } from '../client/settings/runtime-client-settings'
 import { RuntimeSessionSearchSettingsController } from '../integrations/ai-vault/runtime-session-search-settings'
 import { RuntimeAutomationController } from '../integrations/automations/runtime-automation-controller'
-import { RuntimeOrchestrationFederation } from '../orchestration/federation/runtime-orchestration-federation'
-import { configureAiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-scan-roots'
+import { LazyRuntimeOrchestrationFederation } from '../orchestration/federation/lazy-runtime-orchestration-federation'
+import { configureRuntimeAiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { configureHostReadableTranscriptPathSources } from '../../native-chat/transcript-discovery/host-readable-transcript-path'
 import { createEphemeralAgentSessionClaimSigner } from '../agent-session/ownership/agent-session-claim-identity'
 import { registerConptyDa1OverrideInstaller } from '../terminal/output/terminal-model-query-authority'
@@ -191,12 +191,11 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
       subscriptions: this.subscriptions,
       mobileNotifications: this.mobileNotifications,
       accounts: this.accounts,
-      mobileSpeech: this.mobileSpeech,
-      mobileDictation: this.mobileDictation,
+      mobileSpeechOwners: this.mobileSpeechOwners,
       browserDrivers: this.browserDrivers,
       messageWaiters: this.messageWaiters
     })
-    this.skillCommands = new RuntimeSkillCommands({
+    this.skillCommands = new LazyRuntimeSkillCommands({
       getRuntimeId: () => this.runtimeId,
       getUserDataPath: () => getAppEnvironment().getPath('userData'),
       isPackaged: () => getAppEnvironment().isPackaged(),
@@ -244,7 +243,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
     })
     this.orchestrationEnvironmentTransport = deps?.orchestrationEnvironmentTransport ?? null
     this.workspaceSleepPlatform = deps?.workspaceSleepPlatform ?? null
-    this.orchestrationFederation = new RuntimeOrchestrationFederation(
+    this.orchestrationFederation = new LazyRuntimeOrchestrationFederation(
       this,
       this.orchestrationEnvironmentTransport
     )
@@ -278,11 +277,9 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
     this.canRecoverPersistentLocalPtysFn = deps?.canRecoverPersistentLocalPtys ?? (() => true)
     this.getPairedDeviceNameFn = deps?.getPairedDeviceName ?? (() => null)
     this.getPairedDeviceAccountFn = deps?.getPairedDeviceAccount ?? (() => null)
-    // Headless serve skips registerCoreHandlers but still needs managed-Codex/WSL AiVault sources.
+    // Headless serve skips registerCoreHandlers but still needs managed-Codex/WSL/folder AiVault sources.
+    configureRuntimeAiVaultSessionSources(store, deps?.getAdditionalAiVaultCodexHomePaths)
     if (deps?.getAdditionalAiVaultCodexHomePaths) {
-      configureAiVaultSessionSources({
-        getAdditionalCodexHomePaths: deps.getAdditionalAiVaultCodexHomePaths
-      })
       configureHostReadableTranscriptPathSources({
         getAdditionalCodexHomePaths: deps.getAdditionalAiVaultCodexHomePaths
       })

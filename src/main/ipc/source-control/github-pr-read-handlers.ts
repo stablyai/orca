@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { GitHubReactionContent } from '../../../shared/github/comments/comment-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
@@ -9,7 +10,6 @@ import { getRepoSlug, getRepoUpstream } from '../../github/client/fetch/repo-slu
 import { resolveReviewThread } from '../../github/client/update/resolve-review-thread'
 import { setPRCommentReaction } from '../../github/client/update/pr-comment-reaction'
 import type { Store } from '../../persistence/loading-store/store'
-import { getRepoSshConnectionId } from '../../../shared/execution-host/execution-host'
 import {
   assertRegisteredGitHubRepo,
   getGitHubLocalGitOptionArgs,
@@ -18,14 +18,17 @@ import {
 } from './github-repo-routing'
 
 /** Register PR and Actions reads using the existing account-aware repository routing boundary. */
-export function registerGitHubPRReadHandlers(store: Store): void {
-  ipcMain.handle(
+export function registerGitHubPRReadHandlers(
+  store: Store,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
+  ipc.handle(
     'gh:repoSlug',
     (_event, args: { repoPath: string; requireVerifiedSshProbe?: boolean }) => {
       const repo = assertRegisteredGitHubRepo(args, store)
       const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)[0]
       if (args.requireVerifiedSshProbe) {
-        return getRepoSlug(repo.path, getRepoSshConnectionId(repo), {
+        return getRepoSlug(repo.path, getGitHubRepoConnectionId(repo), {
           localGitExecOptions: localGitOptions,
           requireVerifiedSshProbe: true
         })
@@ -38,7 +41,7 @@ export function registerGitHubPRReadHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle('gh:repoUpstream', (_event, args: { repoPath: string }) => {
+  ipc.handle('gh:repoUpstream', (_event, args: { repoPath: string }) => {
     const repo = assertRegisteredGitHubRepo(args, store)
     const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)[0]
     return localGitOptions
@@ -48,7 +51,7 @@ export function registerGitHubPRReadHandlers(store: Store): void {
       : getRepoUpstream(repo.path, getGitHubRepoConnectionId(repo))
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:prChecks',
     (
       _event,
@@ -85,7 +88,7 @@ export function registerGitHubPRReadHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:prCheckDetails',
     (
       _event,
@@ -116,7 +119,7 @@ export function registerGitHubPRReadHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:prComments',
     (
       _event,
@@ -140,7 +143,7 @@ export function registerGitHubPRReadHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:setPRCommentReaction',
     (
       _event,
@@ -170,7 +173,7 @@ export function registerGitHubPRReadHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:resolveReviewThread',
     async (
       _event,

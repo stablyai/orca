@@ -1,0 +1,66 @@
+name: Rust native checks
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'native/**/*.rs'
+      - 'native/**/Cargo.toml'
+      - 'native/**/Cargo.lock'
+      - 'native/**/.cargo/**'
+      - 'config/scripts/native-build/rust-clippy.mjs'
+      - 'config/scripts/native-build/build-orca-sidecar.mjs'
+      - 'config/scripts/native-build/build-orca-terminal-host.mjs'
+      - '.github/workflows/rust-native.yml'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - 'native/**/*.rs'
+      - 'native/**/Cargo.toml'
+      - 'native/**/Cargo.lock'
+      - 'native/**/.cargo/**'
+      - 'config/scripts/native-build/rust-clippy.mjs'
+      - 'config/scripts/native-build/build-orca-sidecar.mjs'
+      - 'config/scripts/native-build/build-orca-terminal-host.mjs'
+      - '.github/workflows/rust-native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rust-native-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  rust:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: '0'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Ensure clippy component
+        run: rustup component add clippy
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            native/orca-sidecar/target
+            native/orca-terminal-host/target
+            native/windows-cli-launcher/target
+            native/windows-agent-hook/target
+          key: rust-native-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('native/**/Cargo.lock') }}
+          restore-keys: |
+            rust-native-${{ runner.os }}-${{ runner.arch }}-
+      - name: Run Clippy and Rust tests
+        run: node config/scripts/native-build/rust-clippy.mjs --require-toolchain --test
+      - name: Build release orca-sidecar binary
+        run: node config/scripts/native-build/build-orca-sidecar.mjs
+      - name: Build release orca-terminal-host binary
+        run: node config/scripts/native-build/build-orca-terminal-host.mjs

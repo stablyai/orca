@@ -1,4 +1,6 @@
 import type { ActionsDetailMetadata } from '../actions/actions-types'
+import type { GitLabProjectRef } from '../../gitlab/gitlab-types'
+
 export type PRCheckDetail = {
   actionsIdentity?: string
   name: string
@@ -25,6 +27,7 @@ export type PRCheckDetail = {
   workflowRunId?: number
   // GitLab trace retrieval requires numeric job id, so carry it through the Checks row.
   gitlabJobId?: number
+  gitlabJobProjectRef?: GitLabProjectRef
   gitlabAllowedFailure?: boolean
 }
 

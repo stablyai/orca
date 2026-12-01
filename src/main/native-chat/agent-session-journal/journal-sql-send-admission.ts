@@ -17,6 +17,7 @@ import {
   settleJournalDomainCarriedCards
 } from './journal-domain-carried-cards'
 import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-sql-command-result'
+import { journalDomainPublicCursor } from './journal-domain-context-replacement'
 import {
   queuedMessagePublishedBytesRefusal,
   publishedQueuedBodyBytes
@@ -100,6 +101,20 @@ export function applyJournalSqlSendAdmission(
           )
         })
       : empty({ kind: 'admitted', value: { clientMessageId: id, submission: existing } })
+  }
+  if (
+    operation.expectedEpoch !== undefined &&
+    journalDomainPublicCursor(db, target, Number(head.last_sequence)).epoch !==
+      operation.expectedEpoch
+  ) {
+    return empty({
+      kind: 'refused',
+      refusal: refuse(
+        'agent_session_operation_invalid',
+        { reason: 'continuationSuperseded' },
+        'This chat’s conversation was replaced before the send was admitted.'
+      )
+    })
   }
   const eligibility = journalDomainInputEligibility(scope, facts.send)
   const superseded = () =>

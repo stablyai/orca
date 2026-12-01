@@ -1,6 +1,7 @@
 import { awaitProviderChildSpawn, directOwnerUnreaped, type ProviderChild } from './provider-child'
 import { DirectProviderChild } from './direct-provider-child'
 import { registerAgentProcess } from '../memory/agent-process-registry'
+import { noteRuntimeReleaseUser } from '../node-runtime/managed-runtime-release-users'
 import { spawnProviderProcess, type ProviderProcessSpawner } from './provider-process-spawn'
 import { RetryableProcessExitProof } from '@orca/process-host/retryable-process-exit-proof'
 import type { ProviderProcessLaunch } from './provider-process-launch'
@@ -44,6 +45,8 @@ type ManagedProviderProcessOptions = {
   spawnImpl?: ProviderProcessSpawner
   /** False keeps the launch in this app even where the agent host is available. */
   allowHost?: boolean
+  /** Native owner path for a host without the app's resources (the terminal daemon). */
+  ownerExecutable?: string
   platform?: NodeJS.Platform
   inheritedEnv?: NodeJS.ProcessEnv
   /** Defaults to accepting root exit or delivered writer termination without descendant proof. */
@@ -106,7 +109,8 @@ export function spawnManagedProviderProcess(
       closeRequest: closePolicy(true).signalSupervisorOnClose
         ? 'stdin-end-and-sigterm'
         : 'stdin-end',
-      ...(options.lifetime ? { lifetime: options.lifetime } : {})
+      ...(options.lifetime ? { lifetime: options.lifetime } : {}),
+      ...(options.ownerExecutable ? { ownerExecutable: options.ownerExecutable } : {})
     }
   )
   const policy = closePolicy(spec.supervised)
@@ -195,6 +199,8 @@ export function spawnManagedProviderProcess(
   })
   // Hosted launches publish their pid only once the agent host starts them.
   void awaitProviderChildSpawn(child).then(() => {
+    // A chat running Orca's copy holds that release until it exits.
+    void noteRuntimeReleaseUser([spec.command, ...spec.args], child.pid)
     if (child.pid !== undefined && !agentMemoryRetired && !child.numericIdentityRetired) {
       // A directly spawned owner keeps its pid until reaped, so its tree (what it still holds after the
       // CLI exits) counts until then. Otherwise, once the leader exits or its outcome is lost, its pid
