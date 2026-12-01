@@ -1,4 +1,5 @@
 import { useLayoutEffect } from 'react'
+import { useRouteShown } from '../navigation/route-shown'
 import { useMobileSessionItemLink } from './use-mobile-session-item-link'
 import { useMobileStructuredSessionOpening } from './use-mobile-structured-session-opening'
 import { useNotificationPaneNavigation } from './tabs/use-notification-pane-navigation'
@@ -61,8 +62,10 @@ export function useMobileSessionController() {
       : []
   }
   const { visibleTerminalHandles, visibleTerminalHandlesRef } = nativeChatDictation
+  // Under another screen no terminal streams: they part as a hidden tab's do and resume on return.
+  const routeShown = useRouteShown()
   useLayoutEffect(() => {
-    visibleTerminalHandlesRef.current = visibleTerminalHandles
+    visibleTerminalHandlesRef.current = routeShown ? visibleTerminalHandles : []
   })
   const subscriptionFoundation = Object.assign(
     nativeChatDictation,

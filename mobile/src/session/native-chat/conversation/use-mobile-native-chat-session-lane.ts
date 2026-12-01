@@ -27,6 +27,7 @@ export function useMobileNativeChatSessionLane({
   appendComposerTextRef,
   enabled,
   connState,
+  covered,
   onSendError,
   onQueuedEditNotice,
   onActionResolved,
@@ -45,6 +46,8 @@ export function useMobileNativeChatSessionLane({
   appendComposerTextRef: { readonly current: (text: string) => boolean }
   enabled: boolean
   connState: ConnectionState
+  /** Under another screen: streams part and resume on return, while the connection itself stays up. */
+  covered: boolean
   onQueuedEditNotice?: (message: string) => void
   onSendError: MobileNativeChatSendErrorReporter
   onActionResolved?: () => void
@@ -62,6 +65,7 @@ export function useMobileNativeChatSessionLane({
     useCallback((text: string) => appendComposerTextRef.current(text), [appendComposerTextRef]),
     { captureOrigin: () => appendComposerTextRef.current }
   )
+  const live = connState === 'connected' && !covered
   const agent = resolution?.agent ?? null
   const sessionId = resolution?.sessionId ?? null
   // One read serves both send-side ownership and the composer's `/` menu.
@@ -70,11 +74,11 @@ export function useMobileNativeChatSessionLane({
     hostId,
     sessionId: structured ? sessionId : null,
     commandsOnRequest: hostSupport?.commandsOnRequest === true,
-    enabled: enabled && connState === 'connected'
+    enabled: enabled && live
   })
   const bridgeSession = useMobileNativeChatSession({
     client,
-    connected: connState === 'connected',
+    connected: live,
     sourceIdentity,
     agent: structured ? null : agent,
     sessionId: structured ? null : sessionId,
@@ -93,7 +97,7 @@ export function useMobileNativeChatSessionLane({
     enabled,
     // Holds are connection-scoped; dropping this on transport loss lets the hook
     // reacquire the provider without clearing the cached transcript.
-    connected: connState === 'connected',
+    connected: live,
     agent: structured ? agent : null,
     sessionCommands: sessionCommands.commands,
     onCommandsChanged: sessionCommands.invalidate,
@@ -104,7 +108,7 @@ export function useMobileNativeChatSessionLane({
   // A coordinator's workers report to its session, on the host that runs them.
   const workerApprovals = useMobileWorkerApprovals({
     client,
-    connState,
+    connected: live,
     // A terminal chat's id is its agent's own, never an Orca session a worker reports to.
     sessionId: structured ? sessionId : null,
     onAnswered: onActionResolved,
@@ -112,14 +116,14 @@ export function useMobileNativeChatSessionLane({
   })
   const workerDock = useMobileWorkerDock({
     client,
-    connState,
+    connected: live,
     sessionId: structured ? sessionId : null,
     presence: structured ? structuredSession.backgroundTasks.view.workerDock : undefined
   })
   // Asks from paired servers' agents wait in this agent's Home chat on its host.
   const pairedServerAsks = useMobilePairedServerAsks({
     client,
-    connected: connState === 'connected',
+    connected: live,
     sessionId: structured ? sessionId : null,
     onAnswerError: onSendError
   })

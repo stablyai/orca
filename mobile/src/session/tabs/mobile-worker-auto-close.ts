@@ -7,6 +7,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rp
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
+import { useRouteShown } from '../../navigation/route-shown'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { ORCHESTRATION_WORKER_KEEP_OPEN_RUNTIME_CAPABILITY } from '../../../../src/shared/orchestration/orchestration-runtime-capabilities'
 import {
@@ -101,18 +102,20 @@ export function useMobileWorkerAutoClose(
   )
   const state = useSyncExternalStore(subscribe, () => readPublishedWorkerAutoClose(key))
   const [nowMs, setNowMs] = useState(() => Date.now())
+  // Under another screen neither the poll nor the countdown runs; both catch up on return.
+  const shown = useRouteShown()
 
   useEffect(() => {
-    if (!key || !client || connState !== 'connected' || !subject || !supported) {
+    if (!key || !client || connState !== 'connected' || !subject || !supported || !shown) {
       return
     }
     return pollWorkerAutoClose(
       () => readMobileWorkerAutoClose(client, subject),
       (next) => publishWorkerAutoClose(key, next)
     )
-  }, [client, connState, key, supported])
+  }, [client, connState, key, shown, supported])
 
-  const ticking = state !== null && !state.kept && state.closesAt !== null
+  const ticking = shown && state !== null && !state.kept && state.closesAt !== null
   useEffect(() => {
     if (!ticking) {
       return
