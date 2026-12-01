@@ -1,25 +1,13 @@
 import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-preparation'
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
+import { settleSiblingProviderResult } from './service-sibling-provider-result'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
-  settleSiblingProviderResult,
-  type SettledProviderResult
-} from './service-sibling-provider-result'
-import { disabledUsageSnapshot, providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
-import { prepareMuseUsageFetch } from './service-muse-usage-fetch'
+  hasKnownProvenanceChange,
+  resolveAntigravityCycleState
+} from './service-antigravity-usage-fetch'
+import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-
-function hasKnownProvenanceChange(
-  previous: ProviderRateLimits | null,
-  fresh: ProviderRateLimits
-): boolean {
-  const previousProvenance = previous?.usageMetadata?.authProvenance
-  const freshProvenance = fresh.usageMetadata?.authProvenance
-  return (
-    previousProvenance !== undefined &&
-    freshProvenance !== undefined &&
-    previousProvenance !== freshProvenance
-  )
-}
 
 export abstract class RateLimitServiceFullCycleApplication extends RateLimitServiceFullCyclePreparation {
   protected async runFetchAllCycle(
@@ -29,10 +17,14 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const museBeforeFetch = this.state.muse
     const museEnabled = this.isProviderUsageEnabled('muse')
     const museProviderSignal = this.providerUsageAbortSignal('muse')
-    const museResultPromise = this.startMuseUsageFetch(
-      this.providerUsageFetchSignal('muse', signal),
-      museEnabled
-    )
+    const museResultPromise = startMuseUsageFetch({
+      signal: this.providerUsageFetchSignal('muse', signal),
+      enabled: museEnabled,
+      previous: museBeforeFetch,
+      hasDisabledMuseOverride: this.providerUsageGate.hasDisabledMuseOverride(),
+      withFetchingStatus: (prev) => this.withFetchingStatus(prev, 'muse'),
+      onBeforeFetch: (muse) => this.updateState({ ...this.state, muse })
+    })
     const prepared = await this.prepareFetchAllCycle(signal, options)
     if (!prepared) {
       return
@@ -270,24 +262,29 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     if (signal.aborted) {
       return
     }
-    const museEnabledNow = this.isProviderUsageEnabled('muse')
-    const shouldApplyMuse = museEnabled && museEnabledNow && !museProviderSignal.aborted
-    const muse = settleSiblingProviderResult('muse', museSettled)
-    if (shouldApplyMuse) {
-      this.trackActiveFailureStreak('muse', muse)
-    }
-    const shouldApplyAntigravity =
-      antigravityEnabled &&
-      !antigravityFetchGated &&
-      antigravitySettled !== null &&
-      this.isAntigravityUsageEnabled() &&
-      antigravityGeneration === this.antigravityFetchGeneration
-    const antigravity = shouldApplyAntigravity
-      ? settleSiblingProviderResult('antigravity', antigravitySettled)
-      : null
-    if (antigravity) {
-      this.trackActiveFailureStreak('antigravity', antigravity)
-    }
+    const muse = resolveMuseCycleState({
+      museEnabledAtStart: museEnabled,
+      museEnabledNow: this.isProviderUsageEnabled('muse'),
+      aborted: museProviderSignal.aborted,
+      settled: museSettled,
+      beforeFetch: museBeforeFetch,
+      current: this.state.muse,
+      hasDisabledMuseOverride: this.providerUsageGate.hasDisabledMuseOverride(),
+      applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
+      onSettled: (reading) => this.trackActiveFailureStreak('muse', reading)
+    })
+    const antigravity = resolveAntigravityCycleState({
+      antigravityEnabled,
+      antigravityFetchGated,
+      antigravitySettled,
+      isEnabledNow: this.isAntigravityUsageEnabled(),
+      generationMatches: antigravityGeneration === this.antigravityFetchGeneration,
+      previous: previousState.antigravity,
+      current: this.state.antigravity,
+      hasProvenanceChange: hasKnownProvenanceChange,
+      applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
+      onSettled: (reading) => this.trackActiveFailureStreak('antigravity', reading)
+    })
     this.lastCodexFullGate =
       !codexDisabled && latestCodexHome.skip
         ? {
@@ -297,39 +294,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             reading: codexReading
           }
         : null
-    this.updateState({
-      ...this.state,
-      muse: !museEnabledNow
-        ? this.providerUsageGate.hasDisabledMuseOverride()
-          ? (museBeforeFetch ?? disabledUsageSnapshot('muse'))
-          : providerDisabledUsageSnapshot('muse')
-        : shouldApplyMuse
-          ? this.applyStalePolicy(muse, museBeforeFetch)
-          : this.state.muse,
-      antigravity: !this.isAntigravityUsageEnabled()
-        ? null
-        : antigravity
-          ? hasKnownProvenanceChange(previousState.antigravity, antigravity)
-            ? antigravity
-            : this.applyStalePolicy(antigravity, previousState.antigravity)
-          : this.state.antigravity
-    })
-  }
-
-  // Started before the shared preparation awaits; hidden meters skip the CLI spawn entirely.
-  private startMuseUsageFetch(
-    signal: AbortSignal,
-    enabled: boolean
-  ): Promise<SettledProviderResult> {
-    const previous = this.state.muse
-    const beforeFetch = enabled
-      ? this.withFetchingStatus(previous, 'muse')
-      : this.providerUsageGate.hasDisabledMuseOverride()
-        ? (previous ?? disabledUsageSnapshot('muse'))
-        : providerDisabledUsageSnapshot('muse')
-    if (beforeFetch !== previous) {
-      this.updateState({ ...this.state, muse: beforeFetch })
-    }
-    return prepareMuseUsageFetch(signal, enabled, beforeFetch)
+    this.updateState({ ...this.state, muse, antigravity })
   }
 }

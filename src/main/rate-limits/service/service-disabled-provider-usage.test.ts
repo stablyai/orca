@@ -10,6 +10,7 @@ import type { StatusBarItem } from '../../../shared/ui-chrome/ui-chrome-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { resolveProviderUsagePolicy } from '../../providers/accounts/provider-usage-policy'
 import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-usage-fetch'
+import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity-usage-fetcher'
 import { fetchInactiveClaudeAccountUsage } from '../providers/claude/claude-managed-account-usage'
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import { fetchCursorRateLimits } from '../providers/cursor/cursor-fetcher'
@@ -36,6 +37,9 @@ const { okReading } = vi.hoisted(() => ({
 
 vi.mock('../providers/claude/claude-active-usage-fetch', () => ({
   fetchActiveClaudeRateLimits: vi.fn()
+}))
+vi.mock('../providers/antigravity/antigravity-usage-fetcher', () => ({
+  fetchAntigravityRateLimits: vi.fn()
 }))
 vi.mock('../providers/claude/claude-managed-account-usage', () => ({
   fetchInactiveClaudeAccountUsage: vi.fn()
@@ -131,6 +135,9 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
     vi.mocked(fetchActiveClaudeRateLimits)
       .mockReset()
       .mockImplementation(async () => okReading('claude', 11))
+    vi.mocked(fetchAntigravityRateLimits)
+      .mockReset()
+      .mockImplementation(async () => okReading('antigravity', 15))
     vi.mocked(fetchInactiveClaudeAccountUsage)
       .mockReset()
       .mockImplementation(async () => okReading('claude', 12))
@@ -763,6 +770,29 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       const bothDisabled = await service.refresh()
       expect(bothDisabled.claude?.status).toBe('unavailable')
       expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('leaves Antigravity opt-in usage meter behavior unchanged regardless of disabled/hidden policy', async () => {
+    const service = new RateLimitService()
+    let antigravityOptIn = false
+    service.setAntigravityUsageEnabledResolver(() => antigravityOptIn)
+    wirePolicy(service, {
+      disabledTuiAgents: ['antigravity'],
+      statusBarVisible: false
+    })
+
+    try {
+      const optedOut = await service.refresh()
+      expect(optedOut.antigravity).toBeNull()
+      expect(fetchAntigravityRateLimits).not.toHaveBeenCalled()
+
+      antigravityOptIn = true
+      const optedIn = await service.refresh()
+      expect(optedIn.antigravity?.session?.usedPercent).toBe(15)
+      expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(1)
     } finally {
       service.stop()
     }

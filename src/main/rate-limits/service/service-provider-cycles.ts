@@ -1,4 +1,5 @@
 import { RateLimitServiceFullCycleApplication } from './service-full-cycle-application'
+import { fetchSingleAntigravityReading } from './service-antigravity-usage-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
@@ -285,29 +286,15 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       antigravity: this.withFetchingStatus(previousState.antigravity, 'antigravity')
     })
 
-    const antigravity = await import('../providers/antigravity/antigravity-usage-fetcher')
-      .then(({ fetchAntigravityRateLimits }) => {
-        if (
-          signal.aborted ||
-          !this.isAntigravityUsageEnabled() ||
-          generation !== this.antigravityFetchGeneration
-        ) {
-          return null
-        }
-        return fetchAntigravityRateLimits({
-          signal: this.antigravityUsageFetchSignal(signal),
-          target,
-          networkProxySettings: this.networkProxySettingsResolver?.()
-        })
-      })
-      .catch((err): ProviderRateLimits => ({
-        provider: 'antigravity',
-        session: null,
-        weekly: null,
-        updatedAt: Date.now(),
-        error: err instanceof Error ? err.message : 'Unknown error',
-        status: 'error'
-      }))
+    const antigravity = await fetchSingleAntigravityReading({
+      signal: this.antigravityUsageFetchSignal(signal),
+      target,
+      networkProxySettings: this.networkProxySettingsResolver?.(),
+      isStillValid: () =>
+        !signal.aborted &&
+        this.isAntigravityUsageEnabled() &&
+        generation === this.antigravityFetchGeneration
+    })
 
     if (
       !antigravity ||

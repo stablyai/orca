@@ -17,12 +17,12 @@ import {
   type AntigravityUsageEnabledResolver,
   type ClaudeOAuthUsageEnabledResolver,
   type MuseUsageEnabledResolver,
-  type GatedUsageProvider,
   type InternalRateLimitState,
   type ProviderUsagePolicyResolver,
   type ZcodePlanRateLimitConfig,
   type InactiveCodexAccountInfo
 } from './service-types'
+import { GATED_PROVIDER_STATE_SLOTS } from './provider-usage-gate'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { LocalAccountRuntimeTarget } from '../../../shared/agent-accounts/local-account-runtime'
 import {
@@ -123,21 +123,11 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   reconcileProviderUsage(options: { triggerRefresh?: boolean } = {}): boolean {
-    const slots: readonly (readonly [GatedUsageProvider, keyof InternalRateLimitState])[] = [
-      ['claude', 'claude'],
-      ['codex', 'codex'],
-      ['opencode-go', 'opencodeGo'],
-      ['minimax', 'minimax'],
-      ['grok', 'grok'],
-      ['cursor', 'cursor'],
-      ['zcode', 'zcode'],
-      ['muse', 'muse']
-    ]
     const nextState: InternalRateLimitState = { ...this.state }
     let stateChanged = false
     let reEnabled = false
 
-    for (const [provider, slot] of slots) {
+    for (const [provider, slot] of GATED_PROVIDER_STATE_SLOTS) {
       const policy = this.getProviderUsagePolicy(provider)
       const previousPolicy = this.providerUsageGate.recordPolicyTransition(provider, policy)
       const disabledSnapshot = providerDisabledUsageSnapshot(provider)

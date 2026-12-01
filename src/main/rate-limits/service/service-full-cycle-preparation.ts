@@ -1,9 +1,8 @@
-import { ZCODE_PLAN_SITE_BASE_URLS } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { RateLimitServiceFetchPolicy } from './service-fetch-policy'
 import { prepareAntigravityUsageFetch } from './service-antigravity-usage-fetch'
 import type { FetchAllCyclePrepared } from './full-cycle-prepared'
 import type { GatedUsageProvider } from './service-types'
-import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
+import { buildFullCycleStartState, resolveZcodePlanCredential } from './full-cycle-start-state'
 import {
   hasOpenCodeGoConfiguredCredential,
   hasZcodeConfiguredCredential
@@ -85,7 +84,6 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const zcodePlanConfigResult = zcodeBlockedBeforeProbe
       ? EMPTY_ZCODE_PLAN_CONFIG_RESULT
       : await this.resolveZcodePlanConfig()
-    const zcodePlanApiKey = zcodePlanConfigResult.config.apiKey
     const zcodeSkippedAtPrep = zcodeBlockedBeforeProbe
       ? true
       : this.providerUsageGate.settleConfiguredOnlySkip(
@@ -155,51 +153,32 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       this.minimaxFetchGeneration,
       this.zcodeFetchGeneration
     ]
-    const zcodePlanCredential = zcodePlanApiKey
-      ? {
-          apiKey: zcodePlanApiKey,
-          baseUrl: ZCODE_PLAN_SITE_BASE_URLS[zcodePlanConfigResult.config.site]
-        }
-      : null
-    const startSlot = (
-      skipped: boolean,
-      p: GatedUsageProvider,
-      prev: typeof previousState.claude,
-      reset = false
-    ) =>
-      skipped ? providerDisabledUsageSnapshot(p) : this.withFetchingStatus(reset ? null : prev, p)
+    const zcodePlanCredential = resolveZcodePlanCredential(zcodePlanConfigResult)
     const antigravityEnabled = this.isAntigravityUsageEnabled()
     const antigravityGeneration = this.antigravityFetchGeneration
     const antigravityFetchGated =
       !antigravityEnabled ||
       (!options?.force && this.shouldSkipAutomatedFetch('antigravity', previousState.antigravity))
-    this.updateState({
-      ...previousState,
-      claude: this.claudeStateAtCycleStart(previousState.claude),
-      codex: codexDisabled
-        ? previousState.codex?.updatedAt
-          ? previousState.codex
-          : providerDisabledUsageSnapshot('codex')
-        : codexFetchGated
-          ? codexStateBeforeFetch
-          : this.withFetchingStatus(previousState.codex, 'codex'),
-      opencodeGo: startSlot(
+    this.updateState(
+      buildFullCycleStartState({
+        previousState,
+        claude: this.claudeStateAtCycleStart(previousState.claude),
+        codexDisabled,
+        codexFetchGated,
+        codexStateBeforeFetch,
         opencodeSkipped,
-        'opencode-go',
-        previousState.opencodeGo,
-        opencodeConfigChanged
-      ),
-      kimi: this.withFetchingStatus(previousState.kimi, 'kimi'),
-      minimax: startSlot(miniMaxDisabled, 'minimax', previousState.minimax, miniMaxConfigChanged),
-      grok: startSlot(grokDisabled, 'grok', previousState.grok),
-      antigravity: !antigravityEnabled
-        ? null
-        : antigravityFetchGated
-          ? previousState.antigravity
-          : this.withFetchingStatus(previousState.antigravity, 'antigravity'),
-      cursor: startSlot(cursorDisabled, 'cursor', previousState.cursor),
-      zcode: startSlot(zcodeSkipped, 'zcode', previousState.zcode, zcodeConfigChanged)
-    })
+        opencodeConfigChanged,
+        miniMaxDisabled,
+        miniMaxConfigChanged,
+        grokDisabled,
+        antigravityEnabled,
+        antigravityFetchGated,
+        cursorDisabled,
+        zcodeSkipped,
+        zcodeConfigChanged,
+        withFetchingStatus: (limits, provider) => this.withFetchingStatus(limits, provider)
+      })
+    )
     const antigravityResultPromise = prepareAntigravityUsageFetch({
       signal: this.antigravityUsageFetchSignal(signal),
       enabled: antigravityEnabled,

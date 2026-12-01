@@ -2,12 +2,27 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 import type {
   ActiveRateLimitProvider,
   GatedUsageProvider,
+  InternalRateLimitState,
   MuseUsageEnabledResolver,
   OpenCodeGoResolvedConfig,
   ProviderUsagePolicy,
   ProviderUsagePolicyResolver,
   ZcodePlanResolvedConfig
 } from './service-types'
+
+export const GATED_PROVIDER_STATE_SLOTS: readonly (readonly [
+  GatedUsageProvider,
+  keyof InternalRateLimitState
+])[] = [
+  ['claude', 'claude'],
+  ['codex', 'codex'],
+  ['opencode-go', 'opencodeGo'],
+  ['minimax', 'minimax'],
+  ['grok', 'grok'],
+  ['cursor', 'cursor'],
+  ['zcode', 'zcode'],
+  ['muse', 'muse']
+]
 
 export function hasOpenCodeGoConfiguredCredential(config: OpenCodeGoResolvedConfig): boolean {
   return (
@@ -66,7 +81,7 @@ export class ProviderUsageGate {
   }
 
   isActiveForPolling(provider: ActiveRateLimitProvider, hasPairedViewer: boolean): boolean {
-    if (provider === 'kimi') {
+    if (provider === 'kimi' || provider === 'antigravity') {
       return true
     }
     const policy = this.getPolicy(provider, hasPairedViewer)
