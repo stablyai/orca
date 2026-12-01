@@ -74,6 +74,12 @@ mod unix_impl {
     pub struct DaemonWriteHalf(UnixStream);
     pub struct DaemonStreamCloser(UnixStream);
 
+    impl DaemonReadHalf {
+        pub fn into_unix_stream(self) -> UnixStream {
+            self.0
+        }
+    }
+
     impl DaemonStreamCloser {
         pub fn close(&self) {
             let _ = self.0.shutdown(std::net::Shutdown::Both);

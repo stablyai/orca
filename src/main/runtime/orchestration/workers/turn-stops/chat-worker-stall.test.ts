@@ -1,0 +1,103 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type {
+  AgentJournalItemBody,
+  AgentJournalRenderItem
+} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { OrchestrationDb } from '../../db/orchestration-db'
+import '../../db/contract-constants'
+import '../../db/messages/mailbox-routing-page'
+import '../../db/dispatch-row-writer'
+import '../../db/attempt-outcome-projection'
+import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
+import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
+import { readWorkerModelWaitStall, workerModelWaitStallCount } from './worker-model-wait-stalls'
+
+const SESSION = testOrcaSessionId('3e9a6c21-4b7d-4f58-8a02-6d1c9e4b7f13')
+const MINUTE = 60_000
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+/** One chat worker on an open Dispatch, with a journal the test writes rows into. */
+function chatWorker() {
+  const db = new OrchestrationDb(':memory:')
+  const run = db.createRun({
+    objective: 'ship',
+    coordinatorHandle: 'term_coordinator',
+    coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+  })
+  const rows = new Map<string, AgentJournalRenderItem>()
+  const feed: { onItems?: (ids: readonly string[] | null) => void } = {}
+  const journal: ChatModelWaitJournal = {
+    observe: (_sessionId, listener) => {
+      feed.onItems = listener
+      return () => {}
+    },
+    item: async (_sessionId, itemId) => rows.get(itemId) ?? null
+  }
+  let sequence = 0
+  const write = async (itemId: string, body: AgentJournalItemBody) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only these fields.
+    rows.set(itemId, {
+      itemId,
+      body,
+      revision: 1,
+      sequence: ++sequence,
+      observedAt: Date.now()
+    } as AgentJournalRenderItem)
+    feed.onItems?.([itemId])
+    await vi.advanceTimersByTimeAsync(0)
+  }
+  const watch = () =>
+    new ChatWorkerModelWait(
+      { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
+      journal
+    )
+  return { db, run, write, watch }
+}
+
+function openDispatch(db: OrchestrationDb, runId: string): string {
+  const taskId = db.createTask({ spec: 'work', runId }).id
+  return createRootDispatch(db, taskId, formatOrcaSessionAddress(SESSION)).id
+}
+
+const toolCall = (state: 'running' | 'completed'): AgentJournalItemBody => ({
+  kind: 'tool-call',
+  name: 'Bash',
+  input: { command: 'make' },
+  state
+})
+
+it('shows the stall in worker status only while the silence lasts', async () => {
+  const worker = chatWorker()
+  const dispatchId = openDispatch(worker.db, worker.run.id)
+  const watch = worker.watch()
+  watch.observe(SESSION, 'working')
+  await worker.write('tool-1', toolCall('completed'))
+  const since = Date.now()
+  await vi.advanceTimersByTimeAsync(9 * MINUTE)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(2 * MINUTE)
+  expect(readWorkerModelWaitStall(dispatchId)).toEqual({ since })
+
+  // Output resuming ends the stall at once, before any timer runs.
+  await worker.write('reply', { kind: 'message', role: 'assistant', blocks: [] })
+  expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+
+  // A new silence is a new stall; the turn ending clears it immediately without a read.
+  const beforeSecond = workerModelWaitStallCount()
+  await vi.advanceTimersByTimeAsync(11 * MINUTE)
+  expect(workerModelWaitStallCount()).toBe(beforeSecond + 1)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
+  watch.observe(SESSION, 'idle')
+  expect(workerModelWaitStallCount()).toBe(beforeSecond)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+  watch.dispose()
+  worker.db.close()
+})

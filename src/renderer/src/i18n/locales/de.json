@@ -1259,7 +1259,6 @@
       "defaultOpensAsChat": "Chat",
       "defaultOpensAsCli": "CLI",
       "save": "Speichern",
-      "clearDefault": "Standardagent-Auswahl aufheben",
       "autoUnsupported": "„Genehmigen lassen“ erfordert eine neuere Orca-Version auf diesem Host.",
       "permissionsDescription": "Legt fest, wie viel Agenten ohne Rückfrage tun dürfen. Agenten mit benutzerdefinierten Startargumenten behalten diese bei.",
       "permissionsAutoDescription": "<agents>Unterstützte Agenten</agents> genehmigen sichere Aktionen selbstständig.",
@@ -1334,7 +1333,6 @@
       "agentActions": "Aktionen für {{agent}}",
       "showAgentDetails": "Details zu {{agent}} anzeigen",
       "hideAgentDetails": "Details zu {{agent}} ausblenden",
-      "defaultAutoBadge": "Standard · Auto",
       "newAgentsTitle": "Neue Agenten",
       "defaultSurfaceServerDescription": "Der Standard für Agenten, die {{host}} selbst startet, etwa über seine CLI oder Orchestrierungs-Worker. Agenten, die du von diesem Computer aus öffnest, folgen der Auswahl für „Dieser Computer“."
     },
@@ -4685,13 +4683,11 @@
         "f58b5c57a6": "Neu:",
         "ec8fe71cfc": "Aktualisieren",
         "44324ef542": "Versionshinweise",
-        "fdd4a364fa": "Sitzungen werden nicht unterbrochen.",
         "05ad78a6d1": "Orca v{{value0}} ist bereit.",
         "318d3b4bc7": "Aktualisierung ausblenden",
         "9abc59f814": "Aktualisierung verfügbar",
         "aad383aecc": "Versionshinweise",
         "b1d867f4fb": "Terminal-Sitzungen werden während der Aktualisierung nicht unterbrochen.",
-        "2d6c3703a9": "Deine Terminalsitzungen und die meisten Chats werden durch das Update nicht unterbrochen.",
         "09a55c39b5": "Wird installiert…",
         "ea2a41adbe": "Die neueste Version ist installiert.",
         "ba5ffc949c": "Es wird nach Aktualisierungen gesucht…",
@@ -4734,7 +4730,8 @@
           "statusDownloaded": "Aktualisierung zur Installation bereit",
           "statusError": "Aktualisierungsfehler"
         },
-        "b3b02a9d84": "Erneut versuchen"
+        "b3b02a9d84": "Erneut versuchen",
+        "2d6c3703a9": "Deine Terminalsitzungen und die meisten Chats werden durch das Update nicht unterbrochen."
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "Navigieren",
@@ -7389,13 +7386,16 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "670864ab52": "Lokaler Branch {{value0}} wird aktuell gehalten",
                   "84c62e4d7f": "{{value0}} konnte nicht aktiviert werden",
                   "442552c656": "Einstellungen öffnen und erneut versuchen.",
-                  "34a03a6565": "{{value0}} aktuell halten",
-                  "4a18052018": "Lokaler Branch {{value0}} liegt hinter {{value1}}",
-                  "staleLocalBranch_one": "Der neue Worktree ist aktuell, aber der lokale Branch {{branch}} liegt {{count}} Commit zurück. KI-Diffs vergleichen daher möglicherweise mit einem veralteten Verlauf. Orca kann ihn automatisch aktuell halten. Dies lässt sich jederzeit unter <settings>Einstellungen › {{setting}}</settings> ändern",
-                  "staleLocalBranch_other": "Der neue Worktree ist aktuell, aber der lokale Branch {{branch}} liegt {{count}} Commits zurück. KI-Diffs vergleichen daher möglicherweise mit einem veralteten Verlauf. Orca kann ihn automatisch aktuell halten. Dies lässt sich jederzeit unter <settings>Einstellungen › {{setting}}</settings> ändern"
+                  "dismiss": "Schließen",
+                  "confirmedTitle": "Auto-Sync ist aktiviert",
+                  "confirmedBody": "Orca aktualisiert {{branch}}, wenn du einen Workspace erstellst. <settings>Einstellungen</settings>",
+                  "promptTitle": "{{branch}} aktuell halten?",
+                  "promptBody_one": "Lokaler Branch {{branch}} liegt <count>{{count}} Commit zurück</count>. Orca kann ihn synchronisieren, damit KI-Diffs genau bleiben.",
+                  "promptBody_other": "Lokaler Branch {{branch}} liegt <count>{{count}} Commits zurück</count>. Orca kann ihn synchronisieren, damit KI-Diffs genau bleiben.",
+                  "notNow": "Nicht jetzt",
+                  "keepUpToDate": "Aktuell halten"
                 }
               }
             }
@@ -8717,11 +8717,6 @@
         "RepoScanUnavailableIndicator": {
           "title": "Worktree-Suche für {{value0}} fehlgeschlagen",
           "retry": "Suche wiederholen",
-          "retained": "Vorhandene Worktrees bleiben erhalten, bis eine Suche erfolgreich ist. Zum Wiederholen auf das Warnsymbol klicken.",
-          "xcodeLicense": "Die Apple-Entwicklerwerkzeuge erfordern die Annahme der Lizenz, bevor Git ausgeführt werden kann.",
-          "developerTools": "Die Apple-Entwicklerwerkzeuge für die Befehlszeile fehlen oder sind nicht verfügbar.",
-          "architectureMismatch": "Eine zu Git gehörende ausführbare Datei konnte nicht ausgeführt werden, da ihre CPU-Architektur mit diesem Ausführungshost inkompatibel ist. Git und zugehörige Werkzeuge für die Architektur des Hosts installieren.",
-          "copyDiagnostics": "Diagnosedaten kopieren",
           "wslStoppedTitle": "WSL-Distribution {{value0}} ist gestoppt",
           "wslUnverifiableTitle": "Konnte nicht bestätigen, dass die WSL-Distribution {{value0}} läuft",
           "wslRetained": "Angezeigt werden die Worktrees, die Orca bereits kannte. Sie werden aktualisiert, sobald Orca die Distribution laufen sieht.",
@@ -9187,8 +9182,6 @@
           "0d9e293a02": "Aktualisieren",
           "c9b33eb5c0": "Wird aktualisiert…",
           "13647f9f80": "PATH der Shell erneut einlesen und installierte Agenten erneut ermitteln",
-          "24e032fa34": "Standard",
-          "5f986a9b92": "Als Standard festlegen",
           "cfb3f35775": "Argumente",
           "6f99bf5dd0": "Keine Standardargumente",
           "8fbe1f37c1": "Umgebung",
@@ -10443,9 +10436,6 @@
           "repair": "Erneut koppeln…",
           "serverAccessRevoked": "Zugriff widerrufen",
           "pairedTwice": "Derselbe Server wie {{value0}}, zweimal gekoppelt. Einen Eintrag entfernen, damit seine Projekte bearbeitet werden können.",
-          "removeDefaultServerDescription": "Dieser Server ist der Standard-Host für neue Projekte. Vor dem Entfernen unter „Neue Projekte öffnen auf“ einen anderen auswählen. Bestehende Host-Sitzungen bleiben unverändert.",
-          "connectedNewProjectsHint": "Mit {{value0}} verbunden. Um dort standardmäßig neue Projekte zu erstellen, diesen Host unter „Neue Projekte öffnen auf“ auswählen.",
-          "removeDefaultServerBlocked": "Dieser Server ist der Standard-Host für neue Projekte. Vor dem Entfernen unter „Neue Projekte öffnen auf“ einen anderen auswählen.",
           "serverReplaced": "{{value0}} ist nicht der Orca-Server, mit dem dieser Computer gekoppelt wurde: Orca verbindet sich als ein anderer SSH-Benutzer mit dem Host oder dessen Server wurde neu installiert. Öffne hier das Menü ⋯ und wähle „Vergessen…“. Verbinde dann den SSH-Host, um ihn mit seinem aktuellen Server zu koppeln.",
           "6f303a89a3": "Server wechseln",
           "4ae8a4a381": "Server entfernen"
@@ -13123,9 +13113,7 @@
         "providerAccountScope": {
           "remoteServer": "Entfernter Server: {{value0}}",
           "remoteServerRateLimit": "Das API-Kontingent für {{value0}} wird über die CLI auf diesem entfernten Server abgerufen. Um das Kontingent eines anderen Hosts anzuzeigen, diesen im Menü „Host“ oben in den Einstellungen auswählen.",
-          "localRateLimit": "Das API-Kontingent für {{value0}} wird über die CLI auf diesem Desktop-Client abgerufen. Um das Kontingent eines Servers anzuzeigen, diesen im Menü „Host“ oben in den Einstellungen auswählen.",
-          "remoteServerCredentialsNewProjects": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem entfernten Server verwaltet. Für einen anderen Host die Option Einstellungen > Entfernte Orca-Server > Neue Projekte öffnen auf ändern.",
-          "localCredentialsNewProjects": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem Desktop-Client verwaltet. Für einen Server die Option Einstellungen > Entfernte Orca-Server > Neue Projekte öffnen auf ändern."
+          "localRateLimit": "Das API-Kontingent für {{value0}} wird über die CLI auf diesem Desktop-Client abgerufen. Um das Kontingent eines Servers anzuzeigen, diesen im Menü „Host“ oben in den Einstellungen auswählen."
         },
         "settingOwnership": {
           "clientDefault": "Client-Standard",
@@ -13554,8 +13542,7 @@
           "headlessServeHelp": "Remote-Updates sind aus: Dieser Server führt orca serve ohne Update-Supervisor aus und kann sich daher nicht selbst in einer neuen Version neu starten. Aktualisiere Orca auf dem Server und starte dann den Dienst neu.",
           "systemPackageHelp": "Remote-Updates sind aus: Orca wurde auf diesem Server über ein Systempaket oder einen anderen Installer installiert, der es auch aktualisieren muss. Aktualisiere es auf demselben Weg, zum Beispiel mit apt oder dnf bei einem .deb- oder .rpm-Paket.",
           "devBuildHelp": "Remote-Updates sind aus: Dieser Server führt einen Entwicklungs-Build aus. Aktualisiere ihn über seinen Quellcode-Checkout.",
-          "legacyHelp": "Remote-Updates sind für diesen Server nicht verfügbar. Orca auf dem Server-Host aktualisieren.",
-          "managedOverSshHelp": "Dieser Desktop aktualisiert diesen Server über SSH. In dessen Zeile unter „Entfernte Orca-Server“ auf „Aktualisieren“ klicken."
+          "legacyHelp": "Remote-Updates sind für diesen Server nicht verfügbar. Orca auf dem Server-Host aktualisieren."
         },
         "BrowserLinkRoutingSetting": {
           "description": "http(s)-Links aus ganz Orca im integrierten Browser von Orca öffnen. Anmeldeseiten und {{shortcut}} verwenden immer den Systembrowser.",
@@ -14318,7 +14305,6 @@
             "stopIncomplete": "Nicht abgeschlossen: Orca konnte nicht bestätigen, dass der aktuelle Server beendet wurde, und hat das Update daher nicht gestartet. Vor einem erneuten Versuch orcad.log im Installationsordner des Servers unter ~/.orca-remote auf dem Host prüfen.",
             "rollbackStopIncomplete": "Nicht abgeschlossen: Orca konnte nicht bestätigen, dass der aktuelle Server beendet wurde, und hat daher nicht zurückgesetzt. Vor einem erneuten Versuch orcad.log im Installationsordner des Servers unter ~/.orca-remote auf dem Host prüfen.",
             "failed": "Orca konnte diesen Vorgang auf dem Server nicht abschließen. Erneut versuchen.",
-            "defaultServer": "Nicht abgeschlossen: Dieser Server ist der Standard-Host für neue Projekte. Vor dem Stoppen unter „Neue Projekte öffnen auf“ einen anderen Host auswählen.",
             "wslMoveRunning": "Nicht abgeschlossen: Ein Projekt wird auf diesen Server verschoben. Orca aktualisiert ihn, sobald der Vorgang abgeschlossen ist.",
             "recoveryRequired": "Nicht abgeschlossen: Ein unterbrochenes Update oder ein unterbrochener Stopp blockiert diesen Host. „Wiederherstellen“ oder „Stoppen abbrechen“ verwenden, falls Orca dies anbietet, und dann erneut versuchen.",
             "snapshotSpace": "Nicht abgeschlossen: Auf diesem Host ist kein Platz für die Kopie, die Orca vor dem Update anlegt. Speicherplatz auf dem Host freigeben und dann erneut versuchen.",
@@ -14626,19 +14612,14 @@
           "sshTunnelChip": "SSH-Tunnel",
           "sshDialogTitle": "{{name}} über SSH verbinden",
           "sshDialogDescription": "Diese Option verwenden, wenn der Server nicht direkt erreichbar ist. Orca öffnet einen Tunnel über einen SSH-Host.",
-          "defaultHostLabel": "Neue Projekte öffnen auf",
           "thisComputer": "Dieser Computer",
-          "defaultHostHelp": "Bestehende Projekte bleiben an ihrem bisherigen Speicherort.",
-          "defaultHostWebHelp": "Dieser Browser öffnet neue Projekte auf dem ausgewählten Server.",
           "updateAll": "Alle aktualisieren",
           "updatesCount_other": "{{count}} Aktualisierungen verfügbar",
-          "shareRowHint": "Einem anderen Orca die Verbindung hierher ermöglichen.",
           "manageShare": "Verwalten",
           "share": "Teilen",
           "serversCaption": "Server",
           "updatesCount_one": "{{count}} Aktualisierungen verfügbar",
           "addServer": "Server hinzufügen",
-          "moreWaysToAdd": "Weitere Möglichkeiten zum Hinzufügen eines Servers",
           "pasteAccessLink": "Zugriffslink einfügen",
           "checkForUpdates": "Nach Updates suchen",
           "movePaused": "Verschieben pausiert",
@@ -14651,9 +14632,7 @@
           "loopbackTip": "Eine 127.0.0.1-Adresse funktioniert nur über einen SSH-Tunnel.",
           "lastSeen": "Zuletzt gesehen {{when}}",
           "retry": "Erneut versuchen",
-          "pasteAccessLinkHelp": "Mit Orca koppeln, das bereits auf einem anderen Rechner läuft.",
           "cloudVm": "Cloud-VM",
-          "cloudVmHelp": "Wird für jeden Arbeitsbereich aus einem Umgebungsrezept erstellt.",
           "addDescriptionShort": "Den Zugriffslink aus „Diesen Computer freigeben“ auf dem anderen Rechner einfügen.",
           "installHostPlaceholder": "Einen SSH-Host ohne Orca auswählen",
           "oneActiveLink": "1 aktiver Link",
@@ -14662,11 +14641,9 @@
           "shownAs": "Anderen als {{name}} angezeigt",
           "editName": "Bearbeiten",
           "close": "Schließen",
-          "noSavedServers": "Keine gespeicherten Server",
           "hideError": "Fehler ausblenden",
           "showError": "Fehler anzeigen",
           "neverConnected": "Noch nie verbunden",
-          "defaultHostEmptyLine": "Neue Projekte werden auf diesem Computer geöffnet, bis ein Server hinzugefügt wird.",
           "installNamePlaceholder": "Wie der SSH-Host",
           "setUpDone": "Orca ist auf {{name}} eingerichtet.",
           "settingUpInBackground": "Orca wird im Hintergrund auf {{name}} eingerichtet. Sobald die Einrichtung abgeschlossen ist, erscheint der Server in der Liste.",
@@ -16404,8 +16381,8 @@
               },
               "content": {
                 "status": {
-                  "3f425c239c": "Keine Änderungen auf diesem Branch",
-                  "640f6fdb36": "Dieser Arbeitsbereich ist unverändert und dieser Branch enthält keine zusätzlichen Änderungen gegenüber {{value0}}",
+                  "3f425c239c": "Keine Änderungen",
+                  "640f6fdb36": "Nichts voraus gegenüber {{value0}}",
                   "8deb86bbec": "Basis",
                   "978eba351e": "Suchtext ist zu lang",
                   "0bce43409f": "Einen kürzeren Dateifilter verwenden.",
@@ -18222,11 +18199,6 @@
           "docLinkAmbiguous": "Dokumentlink ist mehrdeutig",
           "docLinkNotFound": "Dokument nicht gefunden"
         },
-        "MarkdownImageCarousel": {
-          "label": "Bildkarussell",
-          "roledescription": "Karussell",
-          "unavailable": "Bild nicht verfügbar"
-        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Keine Überschriften",
           "bbe8369097": "Inhaltsverzeichnis schließen",
@@ -18835,6 +18807,11 @@
           "tooLarge": "{{value0}} ist zu groß, um in {{value1}} geöffnet zu werden ({{value2}}; das Limit ist {{value3}}).",
           "unsupported": "{{value0}} kann diese Datei an ihrem Speicherort nicht lesen. Aktualisiere den Orca-Server, auf dem sie liegt, oder wechsle zu „Quelle“.",
           "readFailed": "{{value0}} konnte für {{value1}} nicht gelesen werden. {{value2}}"
+        },
+        "MarkdownImageCarousel": {
+          "label": "Bildkarussell",
+          "roledescription": "Karussell",
+          "unavailable": "Bild nicht verfügbar"
         }
       },
       "diff": {
@@ -21274,6 +21251,8 @@
       },
       "agentSurface": {
         "chat": {
+          "shortLabel": "Chat",
+          "shortDescription": "Formatierte Nachrichten und Diffs",
           "label": "Chat-Oberfläche",
           "description": "Agenten antworten in einem Chat mit formatierten Nachrichten und Diffs.",
           "recommended": "Empfohlen",
@@ -21281,6 +21260,7 @@
           "noneDetected": "Keiner deiner erkannten Agenten funktioniert in der Chat-Oberfläche."
         },
         "terminal": {
+          "shortDescription": "Die eigene CLI jedes Agenten",
           "label": "Terminal",
           "description": "Die eigene CLI jedes Agenten, genau so, wie sie ausgeliefert wird. Funktioniert mit jedem CLI-Agenten."
         },
@@ -21578,16 +21558,12 @@
         "historyItemTooLarge": "Dieser Teil des Chats war zu groß für die Anzeige.",
         "continuedOutside": "Außerhalb dieses Chats fortgesetzt.",
         "continuedOutsideRewound": "Außerhalb dieses Chats fortgesetzt. Die obigen früheren Antworten sind nicht mehr im Verlauf dieser Unterhaltung enthalten.",
-        "antigravityOutdated": "Ihre Antigravity CLI ist älter als 1.5.15. Ein Hintergrund-Subagent kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach Ihrer nächsten Nachricht angezeigt. Führen Sie \"agy update\" aus und starten Sie dann einen neuen Chat.",
-        "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starten Sie einen neuen Chat, um die neue Version zu verwenden.",
         "stoppedBeforeStart": "Manuell gestoppt",
         "dismiss": "Ausblenden",
         "copyError": "Fehler kopieren",
         "orcaStopUpdate": "Orca auf {{machine}} wurde während dieser Antwort für ein Update neu gestartet.",
         "orcaStopQuit": "Orca auf {{machine}} wurde während dieser Antwort geschlossen.",
         "orcaStopCrash": "Orca auf {{machine}} wurde während dieser Antwort unerwartet beendet.",
-        "orcaStopReboot": "{{machine}} wurde während dieser Antwort neu gestartet.",
-        "orcaStopRebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet.",
         "orcaStopRemote": "Orca auf {{machine}} wurde während dieser Antwort gestoppt.",
         "orcaStopCanContinue": "Die Unterhaltung kann fortgesetzt werden.",
         "orcaStopUnnamedServer": "dem entfernten Server",
@@ -21610,7 +21586,11 @@
         "accountNotMoved": "Dieser Chat konnte nicht zu {{to}} wechseln: {{reason}}",
         "modelFallback": "Claude hat das Modell gewechselt: {{from}} → {{to}}.",
         "forkedFrom": "Abgezweigt von",
-        "forkedFromUnknown": "Abgezweigt von einem anderen Chat"
+        "forkedFromUnknown": "Abgezweigt von einem anderen Chat",
+        "antigravityOutdated": "Ihre Antigravity CLI ist älter als 1.5.15. Ein Hintergrund-Subagent kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach Ihrer nächsten Nachricht angezeigt. Führen Sie \"agy update\" aus und starten Sie dann einen neuen Chat.",
+        "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starten Sie einen neuen Chat, um die neue Version zu verwenden.",
+        "orcaStopReboot": "{{machine}} wurde während dieser Antwort neu gestartet.",
+        "orcaStopRebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet."
       },
       "composer": {
         "send": "Senden",
@@ -23057,16 +23037,12 @@
         "clearFailedWorkers": "Fehlgeschlagene Worker entfernen",
         "mixedCount": "{{workers}} · {{commands}}",
         "mixedCountSpoken": "{{workers}}, {{commands}}",
-        "elsewhereChip_one": "{{count}} anderswo",
-        "elsewhereChip_other": "{{count}} anderswo",
+        "elsewhereRow_one": "{{chat}}, {{count}} Worker läuft, öffnet den Chat",
+        "elsewhereRowStatic_one": "{{chat}}, {{count}} Worker läuft",
+        "elsewhereRow_other": "{{chat}}, {{count}} Worker laufen, öffnet den Chat",
+        "elsewhereRowStatic_other": "{{chat}}, {{count}} Worker laufen",
         "elsewhereSpoken_one": "{{count}} Worker läuft in anderen Chats",
         "elsewhereSpoken_other": "{{count}} Worker laufen in anderen Chats",
-        "elsewhereMoreSpoken_one": "{{count}} weiterer läuft in anderen Chats",
-        "elsewhereMoreSpoken_other": "{{count}} weitere laufen in anderen Chats",
-        "elsewhereRow_one": "{{chat}}, {{count}} laufend, öffnet den Chat",
-        "elsewhereRowStatic_one": "{{chat}}, {{count}} laufend",
-        "elsewhereRow_other": "{{chat}}, {{count}} laufend, öffnet den Chat",
-        "elsewhereRowStatic_other": "{{chat}}, {{count}} laufend",
         "moreChats_one": "+{{count}} weiterer Chat",
         "moreChats_other": "+{{count}} weitere Chats",
         "otherChats": "Andere Chats",
@@ -26730,21 +26706,14 @@
       "pid": "PID",
       "idCopied": "Orca-Sitzungs-ID kopiert",
       "copyFailed": "Orca-Sitzungs-ID konnte nicht kopiert werden",
-      "detailsNamed": "Details zu {{terminal}}",
       "goToTerminal": "Zum Terminal wechseln",
       "copyId": "Orca-Sitzungs-ID kopieren",
       "refreshBeforeEnd": "Beenden ist erst nach dem Aktualisieren der PTYs verfügbar.",
       "endUnsupported": "Beenden ist für dieses Terminal nicht verfügbar. Sein Host unterstützt die erforderlichen Sicherheitsprüfungen nicht. Das Terminal über seinen Tab oder auf seinem Host schließen.",
       "checkingTabs": "Tabs werden geprüft…",
-      "lastProcess": "Zuletzt beobachteter Prozess: {{process}}",
       "ending": "Wird beendet…",
       "unassigned": "Nicht zugewiesen",
-      "thisComputer": "Dieser Computer",
-      "localOwnedCount_one": "{{count}} Orca-PTY auf diesem Computer",
-      "localOwnedCount_other": "{{count}} Orca-PTYs auf diesem Computer",
-      "withoutTab": "{{count}} ohne Tab",
       "observedTime": "Zuletzt beobachtet: {{time}}",
-      "failed": "Nicht überprüfbar: Lokale Terminals konnten nicht aktualisiert werden. Die zuletzt beobachteten Terminals werden angezeigt.",
       "retry": "Erneut versuchen",
       "loading": "Terminals werden geladen…",
       "noLocalOrcaPtys": "Keine lokalen Orca-PTYs",
@@ -26754,11 +26723,7 @@
       "endHint": "Dieses Terminal und seine untergeordneten Prozesse beenden.",
       "claimed": "Dieses Terminal ist jetzt einem Agenten zugeordnet. Vor einem erneuten Versuch aktualisieren.",
       "attached": "Ein Client ist jetzt mit diesem Terminal verbunden. Vor einem erneuten Versuch aktualisieren.",
-      "unverifiableEnd": "Nicht überprüfbar: Der Host konnte das Ergebnis nicht bestätigen. Das Terminal läuft möglicherweise noch.",
-      "selectAll": "Alle Terminals auswählen",
-      "selectAllShort": "Alle auswählen",
-      "endSelected": "Ausgewählte beenden ({{count}})",
-      "selectNamed": "{{terminal}} auswählen"
+      "unverifiableEnd": "Nicht überprüfbar: Der Host konnte das Ergebnis nicht bestätigen. Das Terminal läuft möglicherweise noch."
     },
     "resources": "Ressourcen",
     "ptys": "PTYs",
@@ -27484,8 +27449,6 @@
       "subject": "bei {{subject}}",
       "contains": "mit „{{text}}“",
       "from": "von {{people}}",
-      "except": "außer von {{people}}",
-      "project": "im Projekt {{projects}}",
       "you": "dir",
       "onOwnerMessage": "bei deinen Nachrichten",
       "slackThread": "in einem Thread in {{channel}}",
@@ -27501,8 +27464,6 @@
         "githubRepo_other": "{{count}} Repositorys",
         "linearTeam_one": "einem Linear-Team",
         "linearTeam_other": "{{count}} Linear-Teams",
-        "linearProject_one": "einem Linear-Projekt",
-        "linearProject_other": "{{count}} Linear-Projekten",
         "githubSubject": "einem Issue oder Pull Request",
         "linearSubject": "einem Linear-Issue",
         "people_one": "{{count}} Person",
@@ -27510,12 +27471,16 @@
         "slackChannel": "{{count}} Slack-Kanälen",
         "githubRepo": "{{count}} Repositorys",
         "linearTeam": "{{count}} Linear-Teams",
-        "people": "{{count}} Personen"
+        "people": "{{count}} Personen",
+        "linearProject_one": "einem Linear-Projekt",
+        "linearProject_other": "{{count}} Linear-Projekten"
       },
       "newDraft": "Richte eine Automatisierung ein, die ausgeführt wird, wenn ",
       "addDraft": "Ändere die Automatisierung „{{name}}“ so, dass sie auch ausgeführt wird, wenn ",
       "editDraft": "Ändere die Automatisierung „{{name}}“: ",
-      "nextRun": "Läuft bei Ereignissen"
+      "nextRun": "Läuft bei Ereignissen",
+      "except": "außer von {{people}}",
+      "project": "im Projekt {{projects}}"
     },
     "wontFire": "Wird nicht ausgeführt: benötigt den Connector {{connectors}}",
     "eventsWontFire": "Läuft nur nach Zeitplan: benötigt den Connector {{connectors}}",
@@ -28723,14 +28688,6 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Antwort auf: {{question}}. Zur Frage gehen",
         "linked": "hat {{links}} verknüpft",
-        "setWait": "hat Warten {{name}} gesetzt",
-        "waitWokeOn": "Warten {{name}} wurde geweckt: {{event}}",
-        "waitWoke": "Warten {{name}} wurde geweckt",
-        "waitWokeAtDeadline": "Warten {{name}} wurde zur Frist geweckt",
-        "waitExpired": "Warten {{name}} ist abgelaufen, ohne zu wecken",
-        "waitCancelled": "Warten {{name}} wurde abgebrochen",
-        "openChat": "Chat öffnen",
-        "onPr": "auf PR #{{number}}",
         "made": "· Element hinzugefügt",
         "madeNeedsYou": "· Element mit Status „Braucht dich“ hinzugefügt",
         "moved": "· Verschoben in den Status",
@@ -28748,7 +28705,15 @@
         "snoozedBare": "· Zurückgestellt",
         "unsnoozed": "· Zurückstellung aufgehoben",
         "snoozeEnded": "Zurückstellung vorzeitig beendet",
-        "waitingOn": "Wartet auf"
+        "waitingOn": "Wartet auf",
+        "setWait": "hat Warten {{name}} gesetzt",
+        "waitWokeOn": "Warten {{name}} wurde geweckt: {{event}}",
+        "waitWoke": "Warten {{name}} wurde geweckt",
+        "waitWokeAtDeadline": "Warten {{name}} wurde zur Frist geweckt",
+        "waitExpired": "Warten {{name}} ist abgelaufen, ohne zu wecken",
+        "waitCancelled": "Warten {{name}} wurde abgebrochen",
+        "openChat": "Chat öffnen",
+        "onPr": "auf PR #{{number}}"
       },
       "cancel": {
         "confirmMany": "{{count}} abbrechen",
@@ -29010,7 +28975,6 @@
       "search": "Chats und Worker durchsuchen",
       "empty": "Nebenchats, Slack- und Linear-Threads sowie Automatisierungsläufe erscheinen hier, jeweils mit den Workern, die sie starten.",
       "searchRetry": "Erneut versuchen",
-      "showEightMoreWorkers": "8 weitere Worker anzeigen",
       "showMoreWorkers_one": "{{count}} weiteren Worker anzeigen",
       "showMoreWorkers_other": "{{count}} weitere Worker anzeigen",
       "runningCount": "{{count}} laufend",
@@ -31178,8 +31142,8 @@
         "disabledDescription": "Antigravity funktioniert in Orca weiterhin normal."
       },
       "disclaimer": {
-        "title": "Antigravity-Nutzung anzeigen?",
-        "body": "Das Abfragen der Antigravity-Nutzung aus externen Apps wird nicht offiziell unterstützt und ist daher standardmäßig deaktiviert. Aktivieren Sie es nur, wenn Sie damit einverstanden sind.",
+        "title": "Antigravity-Nutzung auf diesem Gerät anzeigen?",
+        "body": "Das Abfragen der Antigravity-Nutzung aus externen Apps wird nicht offiziell unterstützt und ist daher standardmäßig deaktiviert. Wenn Sie dies aktivieren, wird die Auswahl auf diesem Gerät gespeichert und das hier angemeldete agy-Konto abgefragt; Remote-Hosts behalten ihre eigene Einstellung.",
         "reassure": "Antigravity funktioniert in Orca auch ohne diese Option normal.",
         "cancel": "Abbrechen",
         "confirm": "Aktivieren"
