@@ -16,7 +16,6 @@ import {
   withoutRelayedTwins,
   type BotLinkComputerAnswer
 } from './bot-link-host-reads'
-import { isBotLinkHostRefused } from './bot-link-host-refusal'
 
 // A link must settle even when a paired computer is asleep; a host silent this long is skipped.
 export const BOT_LINK_HOST_WAIT_MS = 10_000
@@ -103,7 +102,11 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
       if (deadlinePassed.current || startedRef.current.has(entry.hostId)) {
         continue
       }
-      if (isBotLinkHostRefused(entry, relayedHostIds.has(entry.hostId))) {
+      // Why: one route's refusal says nothing of the other's, so a relay-paired host waits for the deadline.
+      if (
+        !relayedHostIds.has(entry.hostId) &&
+        (entry.state === 'auth-failed' || entry.pairingRejected)
+      ) {
         startedRef.current.add(entry.hostId)
         record(entry.hostId, [unreachable(entry.hostId)])
       } else if (entry.state === 'connected') {
