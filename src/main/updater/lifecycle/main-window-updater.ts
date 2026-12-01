@@ -208,14 +208,9 @@ export function scheduleMainWindowAutoUpdaterSetup(
     updaterSetupFallback = null
     updaterSetupAfterPaint = null
   }
-  let quitting = false
-  const onBeforeQuit = (): void => {
-    quitting = true
-    clearSetupTimers()
-  }
   const clearDeferredSetup = (): void => {
     clearSetupTimers()
-    app.removeListener('before-quit', onBeforeQuit)
+    app.removeListener('will-quit', clearSetupTimers)
     if (pendingAutoUpdaterSetup === setupAutoUpdaterDeferred) {
       pendingAutoUpdaterSetup = null
     }
@@ -234,7 +229,8 @@ export function scheduleMainWindowAutoUpdaterSetup(
     return updaterSetupPromise
   }
   pendingAutoUpdaterSetup = setupAutoUpdaterDeferred
-  app.once('before-quit', onBeforeQuit)
+  // will-quit fires only once no handler canceled the quit; a canceled quit keeps setup scheduled.
+  app.once('will-quit', clearSetupTimers)
   mainWindow.once('ready-to-show', () => {
     if (updaterSetupPromise) {
       return
@@ -247,16 +243,7 @@ export function scheduleMainWindowAutoUpdaterSetup(
     }, UPDATER_SETUP_AFTER_PAINT_MS)
     updaterSetupAfterPaint.unref?.()
   })
-  mainWindow.once('closed', () => {
-    clearSetupTimers()
-    // macOS stays alive windowless; set up now rather than lose update checks for the session.
-    // Elsewhere closing the last window quits, before before-quit fires.
-    if (process.platform === 'darwin' && !quitting && !updaterSetupPromise) {
-      void setupAutoUpdaterDeferred().catch((error: unknown) => {
-        console.warn('[updater] setup after window close failed:', error)
-      })
-    }
-  })
+  // A closed macOS window leaves the app running; pending timers still set up the updater without a window.
   updaterSetupFallback = setTimeout(() => {
     updaterSetupFallback = null
     void setupAutoUpdaterDeferred().catch((error: unknown) => {
