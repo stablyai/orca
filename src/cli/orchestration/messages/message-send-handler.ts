@@ -28,7 +28,7 @@ import {
 } from '../identity/terminal-identity'
 import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/background-wake-sender'
-import { ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import { buildSendCallOptions, resolveSendInterruptFlag } from './send-interrupt-options'
 
 const WORKER_DONE_RETRY_MS = 120_000
 
@@ -115,22 +115,10 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       throwNoActiveSenderTerminal()
     }
 
-    const interruptFlag = flags.get('interrupt')
-    if (typeof interruptFlag === 'string') {
-      throw new RuntimeClientError('invalid_argument', '--interrupt does not take a value.')
-    }
-    const interrupt = interruptFlag === true ? true : undefined
-    let interruptRuntimeId: string | undefined
-    if (interrupt) {
-      const contract = await client.ensureOrchestrationContractCompatible()
-      if (!contract.capabilities.includes(ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY)) {
-        throw new RuntimeClientError(
-          'unsupported_capability',
-          "This Orca doesn't support orchestration send --interrupt yet."
-        )
-      }
-      interruptRuntimeId = contract.runtimeId
-    }
+    const { interrupt, runtimeId: interruptRuntimeId } = await resolveSendInterruptFlag(
+      flags,
+      client
+    )
 
     // Preserve the env handle across remints for older runtimes' lifecycle ownership checks.
     // A background job's wake keeps its sender name; the host still binds the session it runs as.
@@ -163,35 +151,12 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       devMode: isDevCliInvocation()
     }
     const dispatchCapability = getOptionalStringFlag(flags, 'dispatch-capability')
-    const sendOptions =
-      dispatchCapability || interrupt
-        ? {
-            ...(dispatchCapability ? { orchestrationCapability: dispatchCapability } : {}),
-            ...(interrupt
-              ? {
-                  ...(interruptRuntimeId ? { preflightRuntimeId: interruptRuntimeId } : {}),
-                  requestSelection: {
-                    paramsForStatus: (status: unknown) => {
-                      const caps =
-                        typeof status === 'object' &&
-                        status !== null &&
-                        'capabilities' in status &&
-                        Array.isArray(status.capabilities)
-                          ? status.capabilities
-                          : []
-                      if (!caps.includes(ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY)) {
-                        throw new RuntimeClientError(
-                          'unsupported_capability',
-                          "This Orca doesn't support orchestration send --interrupt yet."
-                        )
-                      }
-                      return sendParams
-                    }
-                  }
-                }
-              : {})
-          }
-        : undefined
+    const sendOptions = buildSendCallOptions(
+      dispatchCapability,
+      interrupt,
+      interruptRuntimeId,
+      sendParams
+    )
     const result = await callOrchestrationMutation<OrchestrationSendResult>(
       client,
       flags,
