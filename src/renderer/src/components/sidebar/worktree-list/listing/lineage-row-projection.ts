@@ -1,8 +1,7 @@
 import { useAppStore } from '@/store'
 import { useMemo } from 'react'
-import { createStringListFingerprinter } from '../../../../../../shared/text/string-fingerprint'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { getRenderRowKey, type RenderRow } from './render-row'
+import { buildRenderRowKeyIndex, type RenderRow } from './render-row'
 import {
   composeWorktreeHostIdentity,
   getWorktreeHostIdentity,
@@ -17,8 +16,9 @@ import {
   FLUSH_CARD_CONTENT_PULLBACK,
   NEW_CARD_STYLE_STATUS_LANE_EXTRA_PULLBACK,
   FLUSH_CARD_MIN_CONTENT_INSET,
-  WORKTREE_CARD_SURFACE_MARGIN,
-  LINEAGE_CHILDREN_INLINE_OFFSET
+  WORKTREE_CARD_SURFACE_LEFT_INSET,
+  LINEAGE_CHILDREN_INLINE_OFFSET,
+  LEGACY_STATUS_LANE_CENTER
 } from '../rows/indentation'
 
 export type LineageRowFrame = {
@@ -50,9 +50,11 @@ export type LineageRowGuides = {
 // Why: children inset LINEAGE_CHILDREN_INLINE_OFFSET from the parent's status lane, so the lane
 // center sits this far left of the child surface (w-5 new-style lane vs size-4 legacy dot).
 const NEW_STYLE_GUIDE_OFFSET = 8
-const LEGACY_GUIDE_OFFSET = 10
+const LEGACY_GUIDE_OFFSET = LINEAGE_CHILDREN_INLINE_OFFSET - LEGACY_STATUS_LANE_CENTER
 // Why: ends the elbow on the child card's left border (ml-1 margin + 1px border).
-const BRANCH_END_INSET = WORKTREE_CARD_SURFACE_MARGIN + 1
+const BRANCH_END_INSET = WORKTREE_CARD_SURFACE_LEFT_INSET
+// Why: a compact line has no branch icon, so its tick runs to its own status glyph; CSS trims it by the glyph's ink.
+const COMPACT_TICK_END = BRANCH_END_INSET + FLUSH_CARD_MIN_CONTENT_INSET + LEGACY_STATUS_LANE_CENTER
 
 export type LineageRowProjection = ReturnType<typeof buildLineageRowProjection>
 
@@ -60,68 +62,38 @@ export function buildLineageRowProjection(
   rows: readonly RenderRow[],
   groupBy: WorktreeGroupBy,
   newCardStyle: boolean,
-  statusLane = newCardStyle
+  statusLane = newCardStyle,
+  // Compact lines (as under a bot) stack flush in normal flow, with no gaps between rows.
+  { compactLine = false }: { compactLine?: boolean } = {}
 ) {
-  const rowIndexByKey = new Map<string, number>()
-  const restoreFingerprinter = createStringListFingerprinter()
+  const rowGap = compactLine ? 0 : 6
   const frames: LineageRowFrame[] = []
   const stack: number[] = []
   const isGrouped = groupBy !== 'none'
   let hasNestedLineage = false
   let hasCollapsedLineage = false
-  const close = (next: number) => {
-    const index = stack.pop()!
-    frames[index].end = next - 1
-  }
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]
-    const key = getRenderRowKey(row)
-    restoreFingerprinter.push(key)
-    rowIndexByKey.set(key, index)
     const isWorkspace = row.type === 'item' || row.type === 'folder-workspace'
     while (stack.length > 0) {
-      const parent = rows[stack.at(-1)!]
+      const top = stack.at(-1)!
+      const parentRow = rows[top]
       if (
         isWorkspace &&
-        (parent.type === 'item' || parent.type === 'folder-workspace') &&
-        parent.depth < row.depth
+        (parentRow.type === 'item' || parentRow.type === 'folder-workspace') &&
+        parentRow.depth < row.depth
       ) {
         break
       }
-      close(index)
+      stack.pop()
+      frames[top].end = index - 1
     }
     const parent = isWorkspace ? (stack.at(-1) ?? null) : null
-    const frame: LineageRowFrame = {
-      parent,
-      root: parent === null ? index : frames[parent].root,
-      end: index,
-      left: 0,
-      right: 0,
-      contentIndent: 0,
-      before: 0,
-      after: 6,
-      closing: 0,
-      guides: null
-    }
+    let left = 0
+    let right = 0
+    let contentIndent = 0
+    let before = 0
     if (isWorkspace) {
-      if (row.type === 'folder-workspace') {
-        const geometry = getFolderWorkspaceRowGeometry({
-          experimentalNewWorktreeCardStyle: newCardStyle,
-          isFolderBackedWorkspaceChild:
-            groupBy === 'repo' && row.projectGroup.createdFrom === 'folder-scan',
-          isGrouped,
-          groupDepth: row.groupDepth,
-          lineageDepth: row.depth
-        })
-        frame.left = geometry.surfaceInset
-        frame.contentIndent = Math.max(0, geometry.cardContentIndent)
-      } else {
-        const surfaceInset = getWorktreeCardSurfaceInsetDirect(isGrouped, row.groupDepth)
-        const contentIndent =
-          getWorktreeCardContentIndentDirect(isGrouped, row.groupDepth, row.depth) - surfaceInset
-        frame.left = surfaceInset
-        frame.contentIndent = Math.max(0, contentIndent)
-      }
       if (row.lineageCollapsed === true) {
         hasCollapsedLineage = true
       }
@@ -134,33 +106,61 @@ export function buildLineageRowProjection(
             FLUSH_CARD_CONTENT_PULLBACK -
             (statusLane ? NEW_CARD_STYLE_STATUS_LANE_EXTRA_PULLBACK : 0)
         )
-        frame.left =
+        left =
           ancestor.left +
-          WORKTREE_CARD_SURFACE_MARGIN +
-          1 +
+          WORKTREE_CARD_SURFACE_LEFT_INSET +
           padding +
           LINEAGE_CHILDREN_INLINE_OFFSET
-        frame.right = ancestor.right + 7
-        frame.contentIndent = 0
-        frame.before = parent === index - 1 ? (newCardStyle ? 6 : 12) : 4
+        right = ancestor.right
+        // Why: the parent card already carries pb-1.5 + 1px border below the children toggle; avoid double-counting.
+        before = compactLine ? 0 : parent === index - 1 ? (newCardStyle ? 0 : 6) : 4
+      } else if (row.type === 'folder-workspace') {
+        const geometry = getFolderWorkspaceRowGeometry({
+          experimentalNewWorktreeCardStyle: newCardStyle,
+          isFolderBackedWorkspaceChild:
+            groupBy === 'repo' && row.projectGroup.createdFrom === 'folder-scan',
+          isGrouped,
+          groupDepth: row.groupDepth,
+          lineageDepth: row.depth
+        })
+        left = geometry.surfaceInset
+        contentIndent = Math.max(0, geometry.cardContentIndent)
+      } else {
+        const surfaceInset = getWorktreeCardSurfaceInsetDirect(isGrouped, row.groupDepth)
+        left = surfaceInset
+        contentIndent = Math.max(
+          0,
+          getWorktreeCardContentIndentDirect(isGrouped, row.groupDepth, row.depth) - surfaceInset
+        )
       }
     }
-    frames.push(frame)
+    frames.push({
+      parent,
+      root: parent === null ? index : frames[parent].root,
+      end: index,
+      left,
+      right,
+      contentIndent,
+      before,
+      after: rowGap,
+      closing: 0,
+      guides: null
+    })
     if (isWorkspace) {
       stack.push(index)
     }
   }
   while (stack.length > 0) {
-    close(rows.length)
+    frames[stack.pop()!].end = rows.length - 1
   }
   if (hasNestedLineage) {
     for (let index = 0; index < frames.length; index += 1) {
       const frame = frames[index]
-      if (frame.end > index) {
+      if (frame.end > index && !compactLine) {
         frames[frame.end].closing += 7
       }
       const next = frames[index + 1]
-      frame.after = next?.root === frame.root ? 0 : 6
+      frame.after = next?.root === frame.root ? 0 : rowGap
     }
     const guideOffset = statusLane ? NEW_STYLE_GUIDE_OFFSET : LEGACY_GUIDE_OFFSET
     const guideX = (index: number) => frames[index].left - guideOffset
@@ -176,7 +176,7 @@ export function buildLineageRowProjection(
       if (parent !== null) {
         branch = {
           x: guideX(index),
-          to: frame.left + BRANCH_END_INSET,
+          to: frame.left + (compactLine ? COMPACT_TICK_END : BRANCH_END_INSET),
           last: frame.end === frames[parent].end
         }
         // Why: this runs for every row before virtualization, so extend the parent's shared rail list
@@ -196,6 +196,7 @@ export function buildLineageRowProjection(
     }
   }
   let cachedOccurrencesByIdentity: Map<string, number[]> | null = null
+  let rowKeys: ReturnType<typeof buildRenderRowKeyIndex> | null = null
   const hasAnyLineageFamily = hasNestedLineage || hasCollapsedLineage
   return {
     frames,
@@ -206,8 +207,13 @@ export function buildLineageRowProjection(
       }
       return cachedOccurrencesByIdentity
     },
-    rowIndexByKey,
-    restoreSignal: restoreFingerprinter.digest()
+    // Why: only the virtual list reads these; other callers skip hashing every row key.
+    get rowIndexByKey(): Map<string, number> {
+      return (rowKeys ??= buildRenderRowKeyIndex(rows)).rowIndexByKey
+    },
+    get restoreSignal(): string {
+      return (rowKeys ??= buildRenderRowKeyIndex(rows)).restoreSignal
+    }
   }
 }
 
@@ -302,7 +308,9 @@ export function useLineageRowProjection(args: {
   activeWorkspaceExecutionHostId: ExecutionHostId | null
 }) {
   const { rows, groupBy, newCardStyle, activeWorktreeId, activeWorkspaceExecutionHostId } = args
-  const statusLane = useAppStore((s) => s.worktreeCardProperties.includes('status')) && newCardStyle
+  const statusLane = useAppStore((s) =>
+    newCardStyle ? s.worktreeCardProperties.includes('status') : false
+  )
   const projection = useMemo(
     () => buildLineageRowProjection(rows, groupBy, newCardStyle, statusLane),
     [rows, groupBy, newCardStyle, statusLane]

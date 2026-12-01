@@ -5,7 +5,11 @@ import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { triggerError, triggerSuccess } from '../../../../platform/haptics/haptics'
+import {
+  triggerError,
+  triggerSelection,
+  triggerSuccess
+} from '../../../../platform/haptics/haptics'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
@@ -14,7 +18,6 @@ import {
   hostedReviewCopy,
   mobileHostedReviewCreateIntentProgressMessage
 } from '../../creation/hosted-review-copy'
-import '../../creation/mobile-hosted-review-create-intent'
 import type { MobileHostedReviewCreateIntentProgress } from '../../creation/mobile-hosted-review-create-intent'
 
 import {
@@ -220,6 +223,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
       return
     }
     createInFlightRef.current = true
+    triggerSelection()
     const createdKey = keptKey
     setCreating(true)
     setMessage(null)

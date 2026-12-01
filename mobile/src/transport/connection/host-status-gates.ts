@@ -9,6 +9,8 @@ import { recordHostDescriptorFromStatus } from '../../host-descriptors/host-desc
 import { readConnectionStatusProbe, startRuntimeStatusProbe } from './runtime-status-probe'
 
 export type HostStatusGates = {
+  /** The paired host this gate belongs to; absent when scoped to a non-paired server client. */
+  hostId?: string
   hostCapabilities: string[]
   floatingWorkspaceEnabled: boolean
   desktopAppVersion: string | null
@@ -132,17 +134,23 @@ export function useHostStatusGates(args: {
   }, [client, connState, hostId])
 
   const probed = readProbedGates(client, connState)
-  if (probed) {
-    return probed
+  const probedWithHost = useMemo(
+    () => (probed && hostId ? { ...probed, hostId } : probed),
+    [probed, hostId]
+  )
+  if (probedWithHost) {
+    return probedWithHost
   }
+  const withHost = (gates: HostStatusGates): HostStatusGates =>
+    hostId ? { ...gates, hostId } : gates
   // Why: effects run after render, so key loaded gates by host and client to fail closed during route reuse.
   const proven = loaded && loaded.hostId === hostId && loaded.client === client ? loaded : null
   // The seed stands only for the connection the shell proved it on; after a drop the page reads again.
   if (!proven && seeded && !unverified && connState === 'connected' && client !== null) {
-    return { ...seeded, statusPending: false }
+    return withHost({ ...seeded, statusPending: false })
   }
   if (!proven) {
-    return {
+    return withHost({
       hostCapabilities: EMPTY_HOST_CAPABILITIES,
       floatingWorkspaceEnabled: false,
       desktopAppVersion: null,
@@ -150,9 +158,9 @@ export function useHostStatusGates(args: {
       hostProtocolWindow: EMPTY_HOST_PROTOCOL_WINDOW,
       statusPending: connState === 'connected' && client !== null,
       statusReadable: false
-    }
+    })
   }
-  return {
+  return withHost({
     hostCapabilities: proven.hostCapabilities,
     floatingWorkspaceEnabled: proven.floatingWorkspaceEnabled,
     desktopAppVersion: proven.desktopAppVersion,
@@ -163,7 +171,7 @@ export function useHostStatusGates(args: {
     ...(proven.hostInstallationId ? { hostInstallationId: proven.hostInstallationId } : {}),
     ...(proven.hostPlatform ? { hostPlatform: proven.hostPlatform } : {}),
     ...(proven.hostUpdateSupport ? { hostUpdateSupport: proven.hostUpdateSupport } : {})
-  }
+  })
 }
 
 // Settle closed on first failure while the owned probe keeps retrying; return its stop function to React.

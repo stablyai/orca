@@ -39,6 +39,7 @@ import {
 import type { PendingSafeFitContinuation } from './pane-fit-continuation-registry'
 import { notifyPaneFitSucceeded } from './pane-fit-webgl-attach-signal'
 import { recordPaneFitClientSize } from './pane-fit-client-size'
+import { repairPaneWebglCanvasDpr } from '../terminal-rendering/terminal-canvas-dpr-repair'
 
 export type SafeFitContinuationHandle = {
   completion: Promise<boolean>
@@ -83,6 +84,8 @@ function performSafeFit(pane: ManagedPane): boolean {
   if (flushDeferredPaneMetricOptions(pane) && !canMeasurePaneForFit(pane)) {
     return false
   }
+  // Repair a renderer that missed a DPR change before measuring; repairing after the fit would change cells with nothing left to refit.
+  repairPaneWebglCanvasDpr(pane)
   let scrollIntent = null as ReturnType<typeof captureTerminalStructuralScrollIntent>
   let pinnedScrollState: ScrollState | null = null
   let shouldRestoreScroll = false

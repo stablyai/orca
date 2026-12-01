@@ -1,6 +1,7 @@
 import { legacyDestinationFileIdentity } from './journal-legacy-retirement-files'
 import { JournalForkStages } from './journal-fork-stages'
 import { JOURNAL_ASYNC_QUESTION_INDEXES } from './database/journal-async-question-index'
+import { JOURNAL_PRODUCER_ORDINAL_INDEX } from './database/journal-producer-ordinal-index'
 import { JOURNAL_ENDED_TURN_COUNTS_SCHEMA } from './database/journal-ended-turn-counts'
 import { runJournalTransaction } from './database/journal-database'
 import { mkdirSync, lstatSync } from 'node:fs'
@@ -21,11 +22,11 @@ import { journalWalWriterRelief } from './database/journal-wal-writer-relief'
 import { JournalSqlBatch } from './journal-sql-batch'
 import { JournalSqlCommand } from './journal-sql-command'
 import {
-  runJournalSqlWriteRequests,
   journalSqlLeavesForksAlone,
   type JournalSqlWriteContext,
   type JournalSqlWriteRequest
 } from './journal-sql-write-request'
+import { runJournalSqlWorkerWrites } from './journal-sql-worker-writes'
 import { journalSqlFailure } from './journal-sql-failure'
 import type { JournalSqlRequest, JournalSqlResponse } from './journal-sql-protocol'
 import { tryFoldJournalTextTails } from './journal-text-tail'
@@ -33,6 +34,8 @@ import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger
 import { JournalSqlQueueClock, journalSqlTimedGate } from './journal-sql-writer-timing'
 import { JournalSqlWriterQueue } from './journal-sql-writer-queue'
 import { JournalSqlWalParking } from './journal-sql-wal-parking'
+import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
+import { setJournalStoredOutputWrites, settleJournalLazyOutputs } from './journal-stored-output'
 
 installWorkerSendLedger('orca-journal-sql-writer')
 
@@ -54,6 +57,8 @@ if (
 }
 const port = parentPort
 const stateDirectory: string = workerData.stateDirectory
+setJournalStoredOutputWrites(workerData.storedOutputWrites !== false)
+const CONTROL_COMMANDS = new Set(['close', 'promote', 'stored-output-writes'])
 let db: Database.Database | undefined
 let batch: JournalSqlBatch | undefined
 let commands: JournalSqlCommand | undefined
@@ -66,6 +71,7 @@ let readOnly = true
 let fault: unknown
 let closing = false
 let scheduled = false
+const idleShrink = new SqliteIdleShrinkTimer()
 const queue = new JournalSqlWriterQueue()
 let parking: JournalSqlWalParking | undefined
 const clock = new JournalSqlQueueClock(() => parking?.mark() ?? { bulk: 0, urgent: 0 })
@@ -95,7 +101,9 @@ async function open(): Promise<void> {
       legacyCustody = new JournalLegacyCustody(sourcePath, beforeInitialization)
     }
     if (!readOnly) {
-      db.exec(JOURNAL_ASYNC_QUESTION_INDEXES)
+      // Keep hot B-tree index pages warm on the single writer; idleShrinkTimer trims via shrink_memory.
+      db.pragma('cache_size = -16384')
+      db.exec(`${JOURNAL_ASYNC_QUESTION_INDEXES};${JOURNAL_PRODUCER_ORDINAL_INDEX}`)
       runJournalTransaction(db, (writer) => writer.exec(JOURNAL_ENDED_TURN_COUNTS_SCHEMA))
     }
     forks = new JournalForkStages(db, stateDirectory)
@@ -108,6 +116,7 @@ async function open(): Promise<void> {
     }
     batch = new JournalSqlBatch(db, checkpoint && journalSqlTimedGate(checkpoint, gate))
     reply({ type: 'ready', readOnly })
+    scheduleIdleShrink()
   } catch (error) {
     fault = error
     reply({
@@ -135,6 +144,10 @@ port.on('message', (request: JournalSqlRequest) => {
     }
     return
   }
+  if (request.command.type === 'stored-output-writes') {
+    setJournalStoredOutputWrites(request.command.enabled)
+    return
+  }
   if (closing || !db) {
     reply({
       type: 'failed',
@@ -145,10 +158,13 @@ port.on('message', (request: JournalSqlRequest) => {
     return
   }
   if (request.command.type === 'close') {
+    idleShrink.clear()
     closing = true
     discardLegacyCustody()
     checkpointClosing = checkpoint?.close()
     void checkpointClosing?.catch(() => undefined)
+  } else {
+    scheduleIdleShrink()
   }
   clock.receive(request.id)
   if (queue.push(request)) {
@@ -163,6 +179,7 @@ port.on('message', (request: JournalSqlRequest) => {
 })
 
 function reply(response: JournalSqlResponse): void {
+  settleJournalLazyOutputs(response)
   port.postMessage(response)
 }
 
@@ -186,8 +203,7 @@ async function drain(): Promise<void> {
   const pending = queue.take()
   const urgent = pending.every((request) => request.urgent)
   const writes = pending.filter(
-    (request): request is JournalSqlWriteRequest =>
-      request.command.type !== 'close' && request.command.type !== 'promote'
+    (request): request is JournalSqlWriteRequest => !CONTROL_COMMANDS.has(request.command.type)
   )
   const close = pending.find((request) => request.command.type === 'close')
   const database = db
@@ -205,15 +221,18 @@ async function drain(): Promise<void> {
           JSON.stringify(operation.destination) ===
             JSON.stringify(legacyDestinationIdentity(workerData.filename)))
     }
-    let { responses, rolledBack } = await runJournalSqlWriteRequests(context, batch, writes, {
+    const writeResult = await runJournalSqlWorkerWrites(context, batch, writes, {
       urgent,
       readOnly,
       fault
     })
+    fault = writeResult.fault
     if (batch.fault) {
       fault ??= batch.fault
       discardLegacyCustody()
     }
+    let { responses } = writeResult
+    const { rolledBack } = writeResult
     // A whole-transaction failure (a full disk) sends each write back alone, so only its cause fails.
     const runMs = performance.now() - startedAt - gate.ms
     if (rolledBack && writes.length > 1) {
@@ -243,6 +262,10 @@ async function drain(): Promise<void> {
   for (const request of retried ? [] : pending) {
     clock.forget(request.id)
   }
+  if (parking && !queue.hasBulk) {
+    // A send that promoted every bulk write must not leave its old WAL wait rechecking.
+    parking.release(false)
+  }
   if (close) {
     try {
       if (!readOnly && db) {
@@ -267,6 +290,11 @@ async function drain(): Promise<void> {
   scheduleNextDrain()
 }
 
+function scheduleIdleShrink(): void {
+  if (!closing && db) {
+    idleShrink.schedule(() => (closing || scheduled || queue.size > 0 ? null : (db ?? null)))
+  }
+}
 function scheduleNextDrain(): void {
   scheduled = false
   // Requests admitted while this drain awaited its commands start the next drain.
@@ -275,5 +303,7 @@ function scheduleNextDrain(): void {
     setImmediate(() => {
       void drain()
     })
+  } else {
+    scheduleIdleShrink()
   }
 }

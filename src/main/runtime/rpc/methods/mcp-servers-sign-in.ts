@@ -54,7 +54,8 @@ export const MCP_SERVER_SIGN_IN_METHODS = [
     permission: 'workspace',
     params: McpServerTarget,
     handler: (params, context) =>
-      onHost(context, async () => changed(await signOutMcpServer(params.id)), true)
+      // Sign-in state changes notify clients and advance epoch through `onMcpHostListSignInChanged`.
+      onHost(context, async () => changed(await signOutMcpServer(params.id)))
   }),
   defineMethod({
     name: 'mcpServers.signIn.wait',
