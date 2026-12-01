@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { posix } from 'node:path'
 
 export const MACOS_MANAGED_PREFERENCES_BUNDLE_ID = 'com.stablyai.orca'
 export const MACOS_MANAGED_PREFERENCES_DIR = '/Library/Managed Preferences'
@@ -8,10 +8,10 @@ export const LINUX_MANAGED_POLICY_PATH = '/etc/orca/managed-policy.json'
 /** Machine-level Managed Preferences take precedence over user-level Managed Preferences. */
 export function getMacOsManagedPreferencesPaths(username: string | undefined): string[] {
   const plistName = `${MACOS_MANAGED_PREFERENCES_BUNDLE_ID}.plist`
-  const paths = [join(MACOS_MANAGED_PREFERENCES_DIR, plistName)]
+  const paths = [posix.join(MACOS_MANAGED_PREFERENCES_DIR, plistName)]
   const cleanUser = username?.trim()
   if (cleanUser && !cleanUser.includes('/') && !cleanUser.includes('\\') && cleanUser !== '..') {
-    paths.push(join(MACOS_MANAGED_PREFERENCES_DIR, cleanUser, plistName))
+    paths.push(posix.join(MACOS_MANAGED_PREFERENCES_DIR, cleanUser, plistName))
   }
   return paths
 }
@@ -24,7 +24,7 @@ export function parseWindowsRegQueryOutput(stdout: string): Record<string, unkno
     if (!line || line.startsWith('HKEY_') || line.startsWith('HKLM\\')) {
       continue
     }
-    const match = /^(\S+)\s+(REG_SZ|REG_EXPAND_SZ|REG_DWORD|REG_MULTI_SZ)\s+(.*)$/.exec(line)
+    const match = /^(\S+)\s+(REG_[A-Z0-9_]+)\s+(.*)$/.exec(line)
     if (!match) {
       continue
     }
@@ -42,8 +42,11 @@ export function parseWindowsRegQueryOutput(stdout: string): Record<string, unkno
         .split('\\0')
         .map((item) => item.trim())
         .filter((item) => item.length > 0)
-    } else {
+    } else if (type === 'REG_SZ' || type === 'REG_EXPAND_SZ') {
       result[name] = value
+    } else {
+      // Preserve unsupported types so policy validation fails closed instead of dropping keys.
+      result[name] = { unsupportedRegType: type }
     }
   }
   return result

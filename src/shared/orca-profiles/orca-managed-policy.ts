@@ -221,8 +221,8 @@ export function sessionMatchesAllowedOrgs(
     return true
   }
   const allowed = new Set(allowedOrgIds)
-  if (activeOrgId && allowed.has(activeOrgId)) {
-    return true
+  if (activeOrgId) {
+    return allowed.has(activeOrgId)
   }
   return Boolean(organizations?.some((org) => allowed.has(org.orgId)))
 }

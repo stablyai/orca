@@ -5,7 +5,7 @@ import {
   parseRawManagedPolicy,
   type OrcaManagedPolicyLoadState
 } from '../../../shared/orca-profiles/orca-managed-policy'
-import { isPackagedOrcaBuild } from '../cloud-auth/profile-cloud-auth-config'
+import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   getMacOsManagedPreferencesPaths,
   LINUX_MANAGED_POLICY_PATH,
@@ -14,6 +14,10 @@ import {
 } from './managed-policy-paths'
 
 const OS_TOOL_TIMEOUT_MS = 4_000
+
+function isPackagedBuild(): boolean {
+  return hasAppEnvironment() && getAppEnvironment().isPackaged()
+}
 
 async function readDevOverrideManagedPolicy(
   env: NodeJS.ProcessEnv,
@@ -122,9 +126,23 @@ async function readWindowsManagedPolicy(
       args: ['query', regKey],
       timeoutMs: OS_TOOL_TIMEOUT_MS
     })
-    if (result.code !== 0 || result.timedOut) {
-      // reg.exe exits 1 when the policy key is absent (normal for unmanaged machines).
-      return { status: 'none' }
+    if (result.timedOut) {
+      return {
+        status: 'invalid',
+        source: 'windows-registry',
+        error: 'Timed out reading Windows managed policy registry key.'
+      }
+    }
+    if (result.code !== 0) {
+      const stderr = result.stderr.toLowerCase()
+      if (stderr.includes('unable to find') || stderr.includes('not found')) {
+        return { status: 'none' }
+      }
+      return {
+        status: 'invalid',
+        source: 'windows-registry',
+        error: 'Could not read Windows managed policy registry key.'
+      }
     }
     const parsed = parseWindowsRegQueryOutput(result.stdout)
     if (Object.keys(parsed).length === 0) {
@@ -132,7 +150,11 @@ async function readWindowsManagedPolicy(
     }
     return parseRawManagedPolicy(parsed, 'windows-registry')
   } catch {
-    return { status: 'none' }
+    return {
+      status: 'invalid',
+      source: 'windows-registry',
+      error: 'Failed to invoke reg.exe while reading Windows managed policy.'
+    }
   }
 }
 
@@ -201,7 +223,7 @@ export async function loadManagedPolicy(options?: {
   packaged?: boolean
 }): Promise<OrcaManagedPolicyLoadState> {
   const env = options?.env ?? process.env
-  const packaged = options?.packaged ?? isPackagedOrcaBuild()
+  const packaged = options?.packaged ?? isPackagedBuild()
   const devOverride = await readDevOverrideManagedPolicy(env, packaged)
   if (devOverride) {
     return devOverride

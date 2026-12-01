@@ -95,22 +95,18 @@ export function ManagedSignInGate({
   const inlineError =
     isInvalidPolicy && gate.error ? gate.error : (authStatus.credentialError ?? undefined)
 
-  const handleRefresh = async (): Promise<void> => {
+  const handleRefresh = (): void => {
     setRefreshing(true)
-    try {
-      await refreshAuth()
-    } finally {
+    void refreshAuth().finally(() => {
       setRefreshing(false)
-    }
+    })
   }
 
-  const handleSignOut = async (): Promise<void> => {
+  const handleSignOut = (): void => {
     setSigningOut(true)
-    try {
-      await signOut()
-    } finally {
+    void signOut().finally(() => {
       setSigningOut(false)
-    }
+    })
   }
 
   return (
@@ -120,7 +116,7 @@ export function ManagedSignInGate({
         aria-modal="true"
         aria-labelledby="managed-signin-gate-title"
         data-testid="managed-signin-gate"
-        className={`${contained ? 'absolute' : 'fixed'} inset-0 z-50 flex flex-col bg-background text-foreground`}
+        className={`${contained ? 'absolute' : 'fixed'} inset-0 z-[120] flex flex-col bg-background text-foreground`}
       >
         {/* Keep the top titlebar draggable and clear of macOS traffic lights / window controls. */}
         <div className="h-[var(--app-header-height,36px)] w-full shrink-0 [-webkit-app-region:drag]" />
@@ -170,11 +166,7 @@ export function ManagedSignInGate({
                 <div className="flex flex-wrap items-center gap-2">
                   {isOfflineExpired ? (
                     <>
-                      <Button
-                        type="button"
-                        disabled={refreshing}
-                        onClick={() => void handleRefresh()}
-                      >
+                      <Button type="button" disabled={refreshing} onClick={handleRefresh}>
                         {refreshing ? (
                           <Loader2 className="size-4 animate-spin" />
                         ) : (
@@ -199,7 +191,7 @@ export function ManagedSignInGate({
                           type="button"
                           variant="ghost"
                           disabled={signingOut}
-                          onClick={() => void handleSignOut()}
+                          onClick={handleSignOut}
                         >
                           {t('auto.components.ManagedSignInGate.signOut', 'Sign out')}
                         </Button>

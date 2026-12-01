@@ -42,40 +42,43 @@ describe('managed-policy-paths', () => {
 })
 
 describe('readLinuxManagedPolicyFromPath', () => {
-  it('returns none when file is absent and fails closed on symlinks or group-writable files', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-mdm-test-'))
-    tempDirs.push(dir)
+  it.skipIf(process.platform === 'win32')(
+    'returns none when file is absent and fails closed on symlinks or group-writable files',
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'orca-mdm-test-'))
+      tempDirs.push(dir)
 
-    expect(await readLinuxManagedPolicyFromPath(join(dir, 'missing.json'))).toEqual({
-      status: 'none'
-    })
+      expect(await readLinuxManagedPolicyFromPath(join(dir, 'missing.json'))).toEqual({
+        status: 'none'
+      })
 
-    const target = join(dir, 'real.json')
-    await writeFile(target, JSON.stringify({ requireSignIn: true, allowedOrgIds: ['org_acme'] }))
-    await chmod(target, 0o644)
+      const target = join(dir, 'real.json')
+      await writeFile(target, JSON.stringify({ requireSignIn: true, allowedOrgIds: ['org_acme'] }))
+      await chmod(target, 0o644)
 
-    const link = join(dir, 'link.json')
-    await symlink(target, link)
-    expect((await readLinuxManagedPolicyFromPath(link, { requireRootOwner: false })).status).toBe(
-      'invalid'
-    )
+      const link = join(dir, 'link.json')
+      await symlink(target, link)
+      expect((await readLinuxManagedPolicyFromPath(link, { requireRootOwner: false })).status).toBe(
+        'invalid'
+      )
 
-    await chmod(target, 0o664)
-    expect((await readLinuxManagedPolicyFromPath(target, { requireRootOwner: false })).status).toBe(
-      'invalid'
-    )
+      await chmod(target, 0o664)
+      expect(
+        (await readLinuxManagedPolicyFromPath(target, { requireRootOwner: false })).status
+      ).toBe('invalid')
 
-    await chmod(target, 0o644)
-    expect(await readLinuxManagedPolicyFromPath(target, { requireRootOwner: false })).toEqual({
-      status: 'active',
-      policy: {
-        requireSignIn: true,
-        allowedOrgIds: ['org_acme'],
-        offlineGraceHours: 72,
-        source: 'linux-etc'
-      }
-    })
-  })
+      await chmod(target, 0o644)
+      expect(await readLinuxManagedPolicyFromPath(target, { requireRootOwner: false })).toEqual({
+        status: 'active',
+        policy: {
+          requireSignIn: true,
+          allowedOrgIds: ['org_acme'],
+          offlineGraceHours: 72,
+          source: 'linux-etc'
+        }
+      })
+    }
+  )
 })
 
 describe('loadManagedPolicy dev override security boundary', () => {

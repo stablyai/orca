@@ -160,7 +160,10 @@ export class OrcaAccountService {
     const result = await refreshCurrentOrcaProfileAuth(this.userDataPath())
     const statusChanged =
       result.status === 'refreshed' ||
-      (result.status === 'reconnect-required' && previous?.state !== result.auth.state)
+      (result.status === 'reconnect-required' && previous?.state !== result.auth.state) ||
+      (result.status === 'failed' &&
+        previous !== undefined &&
+        previous.managedGate?.blocked !== result.auth.managedGate?.blocked)
     if (statusChanged && (!previous || authPolicyChanged(previous, result.auth))) {
       this.hooks.onAuthMutation?.()
     }
