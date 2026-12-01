@@ -237,7 +237,7 @@ export function DictationController() {
     const kept = createDictationKeptRecording(insertionTarget, deliver, context)
     keptRef.current = kept
     // From the start: words buffered while the engine loads count down too, so typing then keeps a draft.
-    watchRecordingForTakeover(settings.voice.autoSendAfterDictation === true ? kept : null)
+    watchRecordingForTakeover(kept, settings.voice.autoSendAfterDictation === true)
     setRecordingKey((key) => key + 1)
     setCaptureLive(false)
     setPillAnchor(dictationPillAnchorFor(insertionTarget))

@@ -75,11 +75,17 @@ function watchComposerTakeover(
 let stopWatchingRecording: (() => void) | null = null
 
 /** Watches a recording from its start until its session ends (null stops it): typing or leaving meanwhile keeps its words a draft. */
-export function watchRecordingForTakeover(kept: DictationKeptRecording | null): void {
+export function watchRecordingForTakeover(
+  kept: DictationKeptRecording | null,
+  autoSendOn: boolean
+): void {
   stopWatchingRecording?.()
   stopWatchingRecording = null
   const target = kept?.target
-  if (kept && target?.kind === 'composer') {
+  if (kept && !autoSendOn) {
+    // Unwatched until now, so turning the setting on before Stop must not send it.
+    keepRecordingAsDraft(kept)
+  } else if (kept && target?.kind === 'composer') {
     // The pill's and the mic's presses stop the recording; any other press takes it over.
     stopWatchingRecording = watchComposerTakeover(
       target.root,

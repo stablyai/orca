@@ -184,7 +184,7 @@ export function useDictationQueuedSend(
   useEffect(
     () => () => {
       queuedRef.current = null
-      watchRecordingForTakeover(null)
+      watchRecordingForTakeover(null, false)
       takeOverAutoSend()
       autoSendRef.current = null
     },
@@ -208,7 +208,7 @@ export function useDictationQueuedSend(
   )
 
   const clear = useCallback(() => {
-    watchRecordingForTakeover(null)
+    watchRecordingForTakeover(null, false)
     queuedRef.current = null
     setQueuedKind(null)
     if (!autoSendRef.current?.handedOff) {

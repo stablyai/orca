@@ -100,7 +100,7 @@ function Chat(props: {
 }
 
 /** A recording into the chat that sends to `autoSendTo`, still starting; `stop` ends it and starts its countdown. */
-async function dictateInto(autoSendTo: string | null = 'session-a') {
+async function dictateInto(autoSendTo: string | null = 'session-a', autoSendAtStart = true) {
   vi.useFakeTimers()
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   useAppStore.setState({
@@ -140,7 +140,7 @@ async function dictateInto(autoSendTo: string | null = 'session-a') {
   root.querySelector('textarea')!.focus()
   const owner = () => ownerRef.current!
   // As the controller does once the recording exists, before its engine is up.
-  watchRecordingForTakeover(keptRef.current)
+  watchRecordingForTakeover(keptRef.current, autoSendAtStart)
   return {
     onSend: props.onSend,
     owner,
@@ -226,4 +226,12 @@ it("still counts down after a press on the dictation's own Stop while it was sta
   expect(chat.owner().autoSend).not.toBeNull()
   await chat.waitPastDeadline()
   expect(chat.onSend).toHaveBeenCalledTimes(1)
+})
+
+it('keeps the draft when the setting was turned on after the dictation started', async () => {
+  const chat = await dictateInto('session-a', false)
+  await chat.stop()
+  expect(chat.owner().autoSend).toBeNull()
+  await chat.waitPastDeadline()
+  expect(chat.onSend).not.toHaveBeenCalled()
 })
