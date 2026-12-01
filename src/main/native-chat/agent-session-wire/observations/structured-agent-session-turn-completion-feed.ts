@@ -71,7 +71,7 @@ type SessionBaseline = CompletionFeedCursor & {
   prompts: ReadonlySet<string>
 }
 
-// Why 1 s: Claude withdraws a request the user's own PermissionRequest hook allowed 15-350 ms after asking.
+// Why 1 s: Claude withdraws a request the user's own PermissionRequest hook allowed 2-350 ms after asking.
 const PROMPT_ATTENTION_HOLD_MS = 1_000
 
 const sameMark = (a: RequestMark | null, b: RequestMark) => a?.kind === b.kind && a.id === b.id
