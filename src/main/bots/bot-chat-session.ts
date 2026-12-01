@@ -14,9 +14,9 @@ import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requ
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { nameNewHome, type BotHomeHost } from './bot-home-chat-name'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
-import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { requireStructuredHost } from './bot-structured-host'
+export { requireStructuredHost } from './bot-structured-host'
 import {
   sendAgentTurn,
   type StructuredAgentTurnHost,
@@ -252,18 +252,6 @@ export function botChatSessions(deps: BotChatDependencies) {
 /** The selector native chat resolves a bot's home folder workspace by. */
 export function botWorkspaceSelector(bot: Pick<Bot, 'folderWorkspaceId'>): string {
   return `id:${folderWorkspaceKey(bot.folderWorkspaceId)}`
-}
-
-/** Installs the native-chat host on first use. */
-export async function requireStructuredHost(
-  runtime: OrcaRuntimeService
-): Promise<StructuredAgentSessionHost> {
-  await runtime.ensureStructuredAgentSessionHost()
-  const installed = getStructuredAgentSessionHost()
-  if (!installed) {
-    throw new Error('structured_sessions_unavailable')
-  }
-  return installed
 }
 
 /** A new native chat in the bot's home, through native chat's own create, on the bot's agent (and its
