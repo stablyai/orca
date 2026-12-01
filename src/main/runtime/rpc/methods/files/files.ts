@@ -28,7 +28,8 @@ import {
   FileTreePath,
   FileUnwatch,
   ResolveTerminalPath,
-  ServerDirectoryBrowse
+  ServerDirectoryBrowse,
+  ServerDirectoryCreate
 } from '../../../../../shared/rpc-contract/filesystem/files-params'
 import { FILE_SEARCH_METHODS } from './files-search-methods'
 
@@ -201,6 +202,12 @@ export const FILE_METHODS = [
       assertDirListingWithinRemoteBudget(page.entries, budget)
       return page
     }
+  }),
+  defineMethod({
+    name: 'files.createServerDirectory',
+    permission: 'workspace',
+    params: ServerDirectoryCreate,
+    handler: (params, { runtime }) => runtime.createServerDirectory(params.parent, params.name)
   }),
   defineMethod({
     name: 'files.browseServerDir',

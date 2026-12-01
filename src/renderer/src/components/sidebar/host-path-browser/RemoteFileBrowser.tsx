@@ -6,6 +6,8 @@ import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type React from 'react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { LoaderCircle, Search } from 'lucide-react'
+import { RemoteBrowserNewFolder } from './RemoteBrowserNewFolder'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { filterEntries, type DirEntry } from './remote-file-browser-entry-actions'
@@ -42,10 +44,15 @@ export function RemoteFileBrowser({
 }: RemoteFileBrowserProps): React.JSX.Element {
   const t = useTranslate()
   const [resolvedPath, setResolvedPath] = useState('')
-  const [entries, setEntries] = useState<DirEntry[]>([])
+  const [allEntries, setEntries] = useState<DirEntry[]>([])
   const [pathFlavor, setPathFlavor] = useState<FilesystemPathFlavor>('posix')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [showHidden, setShowHidden] = useState(false)
+  const entries = useMemo(
+    () => (showHidden ? allEntries : allEntries.filter((entry) => !entry.name.startsWith('.'))),
+    [allEntries, showHidden]
+  )
   const [filter, setFilter] = useState('')
   const [fileHint, setFileHint] = useState(false)
   // Tied to the list, preview and text it was moved on, so any new listing, preview or keystroke starts
@@ -62,7 +69,10 @@ export function RemoteFileBrowser({
   const fileHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const { fetchListing, homePathRef } = useRemoteFileBrowserListing(targetId, runtimeEnvironmentId)
+  const { fetchListing, homePathRef, clearCache } = useRemoteFileBrowserListing(
+    targetId,
+    runtimeEnvironmentId
+  )
 
   const clearFileHint = useCallback(() => {
     if (fileHintTimerRef.current) {
@@ -73,7 +83,7 @@ export function RemoteFileBrowser({
   }, [])
 
   const {
-    preview,
+    preview: rawPreview,
     handleInputChange,
     handleInputPaste,
     discardPreview,
@@ -89,6 +99,17 @@ export function RemoteFileBrowser({
     clearFileHint,
     setFilter
   })
+
+  const preview = useMemo(
+    () =>
+      rawPreview && !showHidden
+        ? {
+            ...rawPreview,
+            entries: rawPreview.entries.filter((entry) => !entry.name.startsWith('.'))
+          }
+        : rawPreview,
+    [rawPreview, showHidden]
+  )
 
   const invalidateBrowseRequests = useCallback(() => {
     genRef.current++
@@ -332,6 +353,11 @@ export function RemoteFileBrowser({
         </p>
       )}
 
+      <label className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Checkbox checked={showHidden} onCheckedChange={(value) => setShowHidden(value === true)} />
+        {t('auto.components.sidebar.RemoteFileBrowser.showHidden', 'Show hidden files and folders')}
+      </label>
+
       <RemoteFileBrowserEntryList
         loading={loading}
         error={error}
@@ -347,6 +373,23 @@ export function RemoteFileBrowser({
         handleRowDoubleClick={handleRowDoubleClick}
       />
 
+      {runtimeEnvironmentId &&
+        !targetId &&
+        !loading &&
+        !error &&
+        !isPreviewActive &&
+        resolvedPath &&
+        !(pathFlavor === 'win32' && resolvedPath === '/') && (
+          <RemoteBrowserNewFolder
+            key={resolvedPath}
+            parent={resolvedPath}
+            environmentId={runtimeEnvironmentId}
+            onCreated={(path) => {
+              clearCache()
+              navigate(path)
+            }}
+          />
+        )}
       <p
         className="block text-[10px] text-muted-foreground truncate w-full"
         title={fileHint ? undefined : resolvedPath}

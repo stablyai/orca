@@ -13,6 +13,7 @@ export type BrowseResult = {
 export type FetchListing = (dirPath: string) => Promise<BrowseResult>
 
 export type RemoteFileBrowserListing = {
+  clearCache: () => void
   fetchListing: FetchListing
   homePathRef: RefObject<string | null>
 }
@@ -52,7 +53,7 @@ export function useRemoteFileBrowserListing(
     [runtimeEnvironmentId, targetId]
   )
 
-  return { fetchListing, homePathRef }
+  return { fetchListing, homePathRef, clearCache: () => listingCacheRef.current.clear() }
 }
 
 function requireRuntimeEnvironmentId(runtimeEnvironmentId: string | undefined): string {
