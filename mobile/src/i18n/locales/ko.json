@@ -8004,6 +8004,7 @@
       "outfitSecurity": "보안 요원",
       "tooBig": "이미지가 10MB를 넘습니다.",
       "tooSmall": "너무 작습니다. 128px 이상인 이미지를 사용하세요.",
+      "tooBusy": "그 사진은 너무 복잡해서 보낼 수 없습니다. 더 단순한 사진을 사용해 보세요.",
       "color": "색상",
       "colorLavender": "라벤더",
       "colorPeach": "피치",

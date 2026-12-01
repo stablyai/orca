@@ -7089,6 +7089,7 @@
       "outfitSecurity": "Wachdienst",
       "tooBig": "Dieses Bild ist größer als 10 MB.",
       "tooSmall": "Zu klein. Verwende ein Bild mit mindestens 128 px.",
+      "tooBusy": "Dieses Bild ist zu detailreich zum Senden. Versuche es mit einem einfacheren.",
       "color": "Farbe",
       "colorLavender": "Lavendel",
       "colorPeach": "Pfirsich",

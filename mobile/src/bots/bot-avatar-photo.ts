@@ -3,6 +3,7 @@ import { MAX_BOT_AVATAR_SOURCE_BYTES } from '../../../src/shared/bot-avatar'
 import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { base64DecodedByteLength } from '../../../src/shared/agent-session/agent-session-attachments'
 import {
+  BOT_AVATAR_TOO_BUSY,
   BOT_AVATAR_TOO_SMALL,
   drawSquareBotAvatar,
   fitBotAvatarPng
@@ -36,10 +37,21 @@ export async function botAvatarPngFromPhoto(photo: PickedMobileImage): Promise<s
     // still gets 512 px.
     return await fitBotAvatarPng(square, pngBase64, PHOTO_MAX_BASE64_CHARS)
   } catch (error) {
-    throw new BotAvatarPhotoError(
-      error instanceof Error && error.message === BOT_AVATAR_TOO_SMALL
-        ? translate('bots.picture.tooSmall', 'Too small. Use an image at least 128 px.')
-        : translate('bots.picture.unreadable', "Orca can't read that image. Try PNG or JPEG.")
+    throw new BotAvatarPhotoError(botAvatarPhotoErrorText(error))
+  }
+}
+
+function botAvatarPhotoErrorText(error: unknown): string {
+  const code = error instanceof Error ? error.message : undefined
+  if (code === BOT_AVATAR_TOO_SMALL) {
+    return translate('bots.picture.tooSmall', 'Too small. Use an image at least 128 px.')
+  }
+  // Read fine but too big for one request even softened: a different format won't help.
+  if (code === BOT_AVATAR_TOO_BUSY) {
+    return translate(
+      'bots.picture.tooBusy',
+      'That image has too much detail to send. Try a simpler one.'
     )
   }
+  return translate('bots.picture.unreadable', "Orca can't read that image. Try PNG or JPEG.")
 }

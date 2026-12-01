@@ -7184,6 +7184,7 @@
       "slackToo": "Changes your bot’s picture in Slack too.",
       "tooBig": "That image is over 10 MB.",
       "tooSmall": "Too small. Use an image at least 128 px.",
+      "tooBusy": "That image has too much detail to send. Try a simpler one.",
       "color": "Color"
     },
     "agentSwitch": {

@@ -7515,6 +7515,7 @@
       "outfitSecurity": "保安",
       "tooBig": "该图片超过 10 MB",
       "tooSmall": "图片太小。请使用至少 128 px 的图片",
+      "tooBusy": "该图片细节过多，无法发送。请换一张更简单的图片",
       "color": "颜色",
       "title": "名称和头像",
       "mascot": "吉祥物",

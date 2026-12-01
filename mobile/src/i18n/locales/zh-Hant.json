@@ -7099,6 +7099,7 @@
       "outfitSecurity": "保全",
       "tooBig": "該圖片超過 10 MB。",
       "tooSmall": "太小了。請使用至少 128 px 的圖片。",
+      "tooBusy": "該圖片細節過多，無法傳送。請改用較簡單的圖片。",
       "color": "顏色",
       "colorLavender": "薰衣草紫",
       "colorPeach": "蜜桃色",

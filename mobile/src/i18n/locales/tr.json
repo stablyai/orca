@@ -7891,6 +7891,7 @@
       "outfitSecurity": "Güvenlik",
       "tooBig": "Bu görsel 10 MB'den büyük.",
       "tooSmall": "Çok küçük. En az 128 piksel olan bir görsel kullanın.",
+      "tooBusy": "Bu görsel gönderilemeyecek kadar ayrıntılı. Daha sade bir görsel deneyin.",
       "color": "Renk",
       "colorLavender": "Lavanta",
       "colorPeach": "Şeftali",

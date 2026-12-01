@@ -7263,6 +7263,7 @@
       "outfitSecurity": "Sécurité",
       "tooBig": "Cette image dépasse 10 Mo.",
       "tooSmall": "Trop petite. Utilisez une image d’au moins 128 px.",
+      "tooBusy": "Cette image est trop détaillée pour être envoyée. Essayez-en une plus simple.",
       "color": "Couleur",
       "colorLavender": "Lavande",
       "colorPeach": "Pêche",

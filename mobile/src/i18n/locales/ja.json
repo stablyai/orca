@@ -7062,6 +7062,7 @@
       "outfitSecurity": "セキュリティ",
       "tooBig": "この画像は 10 MB を超えています。",
       "tooSmall": "小さすぎます。128 px 以上の画像を使ってください。",
+      "tooBusy": "その画像は細部が多すぎるため送信できません。よりシンプルな画像をお試しください。",
       "color": "色",
       "colorLavender": "ラベンダー",
       "colorPeach": "ピーチ",
