@@ -1,7 +1,6 @@
-// What a waiting chat's session asks now, read for its Needs you row without opening the chat: the write
-// fence from one history read and the prompt from the host's current requests. No hold, no transcript,
-// no timer; the row reads again only when the chat's status in the status feed changes.
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+// What a waiting chat asks now, read for its Needs you row without opening the chat: the write fence
+// from one history read and the prompt from the host's current requests.
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { AgentSessionHistoryResult } from '../../../../src/shared/agent-session/agent-session-wire'
 import type { AgentJournalRenderItem } from '../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../../../src/shared/agent-session/requests/agent-session-current-requests-capability'
@@ -24,11 +23,10 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 
 export type WaitingChatRequest = {
   fence: number
-  /** The first prompt it waits on; null when it waits on none. */
   prompt: StructuredApprovalItem | StructuredQuestionItem | null
 }
 
-/** One read of the session's fence and prompt; `cancel` stops it, and it fails after the send timeout. */
+/** `cancel` stops it; it fails after the send timeout. */
 export function readWaitingChatRequest(
   client: RpcClient,
   sessionId: string
@@ -93,23 +91,19 @@ export function readWaitingChatRequest(
 
 const noSubscription = (): (() => void) => () => {}
 
-/** The chat's prompt as last read; null until read, or when the read failed. Reads again when the
- *  status feed's line for the session changes. */
+/** The chat's prompt as last read; null until read, or when the read failed. Reads again only when the
+ *  status feed's summary for the session changes. */
 export function useWaitingChatRequest(
   client: RpcClient | null,
   sessionId: string
 ): WaitingChatRequest | null {
   const capabilities = useOptionalHostProtocolGates()?.hostCapabilities
-  const statusFeed = useMemo(
-    () => structuredAgentSessionHostSupport(capabilities ?? []).statusFeed,
-    [capabilities]
-  )
+  const statusFeed = structuredAgentSessionHostSupport(capabilities ?? []).statusFeed
   const feed = client && statusFeed ? mobileStructuredSessionStatusFeed(client) : null
   const subscribe = useCallback(
     (listener: () => void) => (feed ? feed.subscribe(listener) : noSubscription()),
     [feed]
   )
-  // The session's own summary, which a feed update replaces only when this session changed.
   const readStatus = useCallback(() => feed?.getSnapshot().get(sessionId), [feed, sessionId])
   const status = useSyncExternalStore(subscribe, readStatus, readStatus)
   const [read, setRead] = useState<{
@@ -130,7 +124,6 @@ export function useWaitingChatRequest(
       current = false
       cancel()
     }
-    // Read again when what it waits on changes.
   }, [
     client,
     sessionId,

@@ -26,7 +26,7 @@ import {
 import type { RouteBot } from '../use-route-bot'
 import type { PhoneBotItems } from './use-phone-bot-items'
 import { chatSessionId, useChatPrompts, type PhoneChatPrompt } from './use-phone-chat-prompts'
-import { useNeedsYouAnswered } from './needs-you-held-answers'
+import { afterNeedsYouAnswers, useNeedsYouUnanswered } from './needs-you-held-answers'
 
 export type PhoneAsk = {
   key: string
@@ -178,7 +178,12 @@ export type PhoneAskOpeners = {
   connector?: (page: ConnectorPage) => void
 }
 
+/** Opens what the ask asked once the answers held here have gone, so it never asks one again. */
 export function openPhoneAsk(ask: PhoneAsk, openers: PhoneAskOpeners): void {
+  afterNeedsYouAnswers(() => openAsk(ask, openers))
+}
+
+function openAsk(ask: PhoneAsk, openers: PhoneAskOpeners): void {
   if (!ask.open) {
     return
   }
@@ -198,21 +203,15 @@ export function openPhoneAsk(ask: PhoneAsk, openers: PhoneAskOpeners): void {
   }
 }
 
-/** The ask a row shows, as an answer given here names it: a later ask of the same chat, worker or item
- *  starts at another time or question, so it shows again. */
-export function needsYouAskIdentity(ask: PhoneAsk): string {
-  return String(ask.at ?? '')
-}
+/** The ask an answer given here names: a later ask of the same chat, worker or item starts at another
+ *  time or question, so it shows again. */
+export const needsYouAskKey = (ask: PhoneAsk): string => `${ask.key}@${ask.at ?? ''}`
 
-export function needsYouItemKey(item: Pick<BotItem, 'uid'>): string {
-  return `item:${item.uid}`
-}
-
-export function needsYouItemIdentity(item: Pick<BotItem, 'question'>): string {
-  return item.question?.eventId ?? ''
-}
+export const needsYouItemKey = (item: BotItem): string =>
+  `item:${item.uid}@${item.question?.eventId ?? ''}`
 
 const NO_CONNECTORS: readonly PhoneConnectorNeed[] = []
+const NO_ITEMS: readonly BotItem[] = []
 const NO_PAIRED_ASKS: readonly PairedServerAskCard[] = []
 // The panel lists the cards; they are answered in the Home chat.
 const ignoreAnswerError = (): void => {}
@@ -260,13 +259,8 @@ export function usePhoneNeedsYouAsks({
       pairedAsks
     )
   }, [chats, workers, items, chatPrompt, connectors, accessRequests, pairedAsks])
-  // Answered here: gone from the list and its count while its answer waits and until the reads catch up.
-  const answered = useNeedsYouAnswered()
-  const asks = useMemo(() => {
-    const shown = all.filter((ask) => !answered(ask.key, needsYouAskIdentity(ask)))
-    // Another bot's answer leaves this list as it was.
-    return shown.length === all.length ? all : shown
-  }, [all, answered])
+  // Answered here: gone from the list and its count until the reads move on.
+  const asks = useNeedsYouUnanswered(all, needsYouAskKey)
   return { asks, count: botNeedsYouCount(asks.length, itemCount) }
 }
 
@@ -296,19 +290,13 @@ export function usePhonePanelNeedsYouAsks({
   now: number
 }): { asks: readonly PhoneAsk[]; count: number } {
   const { routeBot, hostName } = panel
-  const answered = useNeedsYouAnswered()
-  const listed = items.read?.items
-  const read = useMemo(() => {
-    const shown = listed?.filter(
-      (item) => !answered(needsYouItemKey(item), needsYouItemIdentity(item))
-    )
-    return shown?.length === listed?.length ? listed : shown
-  }, [listed, answered])
+  const read = items.read?.items
+  const unanswered = useNeedsYouUnanswered(read ?? NO_ITEMS, needsYouItemKey)
   return usePhoneNeedsYouAsks({
     client,
     chats,
     workers: routeBot.activity?.workers,
-    items: listed,
+    items: read,
     access: panel.accessRequests,
     connectors: usePhoneConnectorNeeds({ client, hostName, ...routeBot }),
     pairedAsks: useMobilePairedServerAsks({
@@ -320,7 +308,7 @@ export function usePhonePanelNeedsYouAsks({
     // A first read that failed counts no items, as nothing was read; the bot list's count stands
     // in until one lands.
     itemCount: read
-      ? botItemsNeedingOwner(read, staleDays, now)
+      ? botItemsNeedingOwner(unanswered, staleDays, now)
       : items.error !== null
         ? 0
         : panel.listNeedsYou

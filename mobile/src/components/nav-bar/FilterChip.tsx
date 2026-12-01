@@ -17,8 +17,7 @@ type FilterChipProps = {
   menu?: boolean
   disabled?: boolean
   accessibilityLabel?: string
-  /** 'answer': one of a row's answers, at its own width in primary text; 'quiet': its last, quieter
-   *  one (Other…, Deny), text alone. */
+  /** 'answer': a row's answer at its own width; 'quiet': its quieter one, text alone. */
   variant?: 'filter' | 'answer' | 'quiet'
 }
 
@@ -102,11 +101,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   active: {
     borderColor: colors.textSecondary
   },
-  // On a grouped row, where bgRaised matches the group in dark.
+  // bgRaised would match a grouped row in dark.
   answer: {
     backgroundColor: colors.translucentFill
   },
-  // Text alone, lined up with the row's title when it leads.
   quiet: {
     backgroundColor: 'transparent',
     paddingHorizontal: 0

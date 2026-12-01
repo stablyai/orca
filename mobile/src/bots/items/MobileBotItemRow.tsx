@@ -52,8 +52,8 @@ export function MobileBotItemRow({
   onLongPress: (anchor: RefObject<HostInstance | null>) => void
   /** In a group's list: the bot the item is from, named under its title. */
   owner?: { name: string; avatar: MobileBotAvatarSource }
-  /** Under a Needs you row: its question's answers. */
-  answers?: ReactNode
+  /** Under a Needs you row: its question's answers, given what opens the item. */
+  answers?: (open: () => void) => ReactNode
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -121,7 +121,7 @@ export function MobileBotItemRow({
         onPress={onPress}
         onLongPress={() => onLongPress(anchor)}
       />
-      {answers}
+      {answers?.(onPress)}
     </View>
   )
 }

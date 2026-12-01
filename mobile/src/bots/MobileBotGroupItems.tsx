@@ -34,7 +34,7 @@ import { MobileBotItemRow } from './items/MobileBotItemRow'
 import { MobileBotItemSheets, type BotItemSheet } from './items/MobileBotItemSheets'
 import { ItemGroup, ReadFailed } from './items/MobileBotItemsTab'
 import { MobileBotNeedsYouGroup } from './items/MobileBotNeedsYouGroup'
-import { afterNeedsYouAnswers, useNeedsYouAnswersOwner } from './items/needs-you-held-answers'
+import { useNeedsYouAnswersOwner } from './items/needs-you-held-answers'
 import { openPhoneAsk } from './items/phone-needs-you-asks'
 import { useBotItemMoves } from './items/use-bot-item-moves'
 import { usePhoneBotItemWalk } from './items/use-phone-bot-item-walk'
@@ -186,10 +186,6 @@ export function MobileBotGroupItems({
     )
   } else {
     const row = (item: BotItem, id: BotItemGroupId, answers?: (open: () => void) => ReactNode) => {
-      const open = () =>
-        afterNeedsYouAnswers(() =>
-          walk.open(item, botItemWalkOf(groups, groups.closed.length, item.uid))
-        )
       const owner = ownerOf.get(item.uid)
       return (
         <MobileBotItemRow
@@ -202,9 +198,9 @@ export function MobileBotGroupItems({
           now={now}
           disabled={failed}
           owner={owner ? { name: owner.name, avatar: mobileBotAvatarSource(owner) } : undefined}
-          onPress={open}
+          onPress={() => walk.open(item, botItemWalkOf(groups, groups.closed.length, item.uid))}
           onLongPress={(anchor) => setSheet({ kind: 'row', item, anchor })}
-          answers={answers?.(open)}
+          answers={answers}
         />
       )
     }

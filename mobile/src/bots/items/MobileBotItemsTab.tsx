@@ -45,7 +45,7 @@ import { openPhoneAsk, type PhoneAsk, type PhoneAskOpeners } from './phone-needs
 import type { BotItemSheet } from './MobileBotItemSheets'
 import type { PhoneBotItems } from './use-phone-bot-items'
 import type { ToastContent } from '../../components/feedback/toast-content'
-import { afterNeedsYouAnswers, useNeedsYouAnswersOwner } from './needs-you-held-answers'
+import { useNeedsYouAnswersOwner } from './needs-you-held-answers'
 import { shownRowCount } from '../../../../src/shared/list-overflow'
 
 export function MobileBotItemsTab({
@@ -185,28 +185,25 @@ export function MobileBotItemsTab({
     )
   } else {
     const disabled = failed || !online
-    const row = (item: BotItem, id: BotItemGroupId, answers?: (open: () => void) => ReactNode) => {
-      // An answer held on a row goes before the item opens, so its page never asks it again.
-      const open = () =>
-        afterNeedsYouAnswers(() => onOpen(item, botItemWalkOf(groups, closedTotal, item.uid)))
-      return (
-        <MobileBotItemRow
-          key={item.uid}
-          item={item}
-          stale={id === 'stale'}
-          snoozed={id === 'snoozed'}
-          unseen={isBotItemUnseen(item, seenEventId)}
-          checked={selecting ? selected.has(item.uid) : null}
-          now={now}
-          disabled={disabled}
-          onPress={() => (selecting ? toggle(item) : open())}
-          onLongPress={(anchor) =>
-            selecting ? toggle(item) : setSheet({ kind: 'row', item, anchor })
-          }
-          answers={selecting ? undefined : answers?.(open)}
-        />
-      )
-    }
+    const row = (item: BotItem, id: BotItemGroupId, answers?: (open: () => void) => ReactNode) => (
+      <MobileBotItemRow
+        key={item.uid}
+        item={item}
+        stale={id === 'stale'}
+        snoozed={id === 'snoozed'}
+        unseen={isBotItemUnseen(item, seenEventId)}
+        checked={selecting ? selected.has(item.uid) : null}
+        now={now}
+        disabled={disabled}
+        onPress={() =>
+          selecting ? toggle(item) : onOpen(item, botItemWalkOf(groups, closedTotal, item.uid))
+        }
+        onLongPress={(anchor) =>
+          selecting ? toggle(item) : setSheet({ kind: 'row', item, anchor })
+        }
+        answers={selecting ? undefined : answers}
+      />
+    )
     // Paused and offline say so elsewhere, as on the desktop.
     const allClear =
       !filtered &&

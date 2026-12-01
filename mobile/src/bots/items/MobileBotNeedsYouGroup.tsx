@@ -8,6 +8,7 @@ import { CircleHelp, KeyRound, Shield, UserPlus } from 'lucide-react-native'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
 import { accessRequestPerson } from '../../../../src/shared/bots/bot-access-request'
 import { needsYouFold } from '../../../../src/shared/bots/needs-you-fold'
+import { botNeedsYouCount } from '../../../../src/shared/bots/bot-now'
 import { formatBotItemNumber, type BotItem } from '../../../../src/shared/bots/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
 import {
@@ -19,16 +20,16 @@ import {
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { needsYouItemKey, type PhoneAsk } from './phone-needs-you-asks'
+import { needsYouAskKey, needsYouItemKey, type PhoneAsk } from './phone-needs-you-asks'
 import type { ToastContent } from '../../components/feedback/toast-content'
-import { afterNeedsYouAnswers } from './needs-you-held-answers'
+import { useNeedsYouUnanswered, type NeedsYouAnswer } from './needs-you-held-answers'
 import {
   AccessAnswers,
   askAnswers,
   ItemAskAnswers,
-  useNeedsYouAnswerRows,
-  type NeedsYouAnswer
+  useNeedsYouAnswer
 } from './MobileBotNeedsYouAnswers'
+import { WorkerApprovalStreams } from './MobileBotWorkerApprovalAnswers'
 import { chatSessionId } from './use-phone-chat-prompts'
 import type { PhoneConnectorNeed } from '../connectors/phone-connector-needs'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
@@ -326,7 +327,6 @@ export function MobileBotNeedsYouGroup({
   onDeclineAccess?: (request: ConnectorAccessRequest) => Promise<boolean>
   /** The host's client, which the rows' answers and a chat's Skip go through. */
   client: RpcClient | null
-  /** The host, for a failed answer's toast. */
   hostName: string
   showToast: (toast: string | ToastContent) => void
 }) {
@@ -336,15 +336,15 @@ export function MobileBotNeedsYouGroup({
   const last = (ask: PhoneAsk) =>
     ask.open !== null && ('access' in ask.open || 'connectors' in ask.open)
   const askRow = (ask: PhoneAsk): Row => ({ key: ask.key, approval: ask.approval, ask })
+  // Answered asks already left `asks`.
+  const unanswered = useNeedsYouUnanswered(items, needsYouItemKey)
+  const answer = useNeedsYouAnswer(showToast)
   // Items are questions too: after the chats' asks, before access and sign-ins.
-  const listed: Row[] = [
+  const rows: Row[] = [
     ...asks.filter((ask) => !last(ask)).map(askRow),
-    ...items.map((item) => ({ key: needsYouItemKey(item), approval: false, item })),
+    ...unanswered.map((item) => ({ key: `item:${item.uid}`, approval: false, item })),
     ...asks.filter(last).map(askRow)
   ]
-  const { rows, answerFor, streams } = useNeedsYouAnswerRows(listed, showToast, client, disabled)
-  const host = { client, hostName, disabled }
-  const openAsk = (ask: PhoneAsk) => afterNeedsYouAnswers(() => onOpenAsk(ask))
   if (rows.length === 0) {
     return null
   }
@@ -354,12 +354,12 @@ export function MobileBotNeedsYouGroup({
     <>
       <SectionHeader
         title={botItemStatusName('needs_you', t)}
-        count={rows.length}
-        accessibilityLabel={`${botItemStatusName('needs_you', t)} ${rows.length}`}
+        count={botNeedsYouCount(asks.length, unanswered.length)}
+        accessibilityLabel={`${botItemStatusName('needs_you', t)} ${botNeedsYouCount(asks.length, unanswered.length)}`}
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
       />
-      {folded ? null : streams}
+      {folded ? null : <WorkerApprovalStreams asks={asks} client={client} disabled={disabled} />}
       {folded ? null : (
         <ListGroup separatorInset={LIST_LEADING_INSET}>
           {[
@@ -371,7 +371,7 @@ export function MobileBotNeedsYouGroup({
                     key={row.key}
                     needs={row.ask.open.connectors}
                     disabled={disabled}
-                    onOpen={() => openAsk(row.ask!)}
+                    onOpen={() => onOpenAsk(row.ask!)}
                   />
                 ) : row.ask?.open && 'pairedAsk' in row.ask.open ? (
                   <PairedAskRow
@@ -381,7 +381,7 @@ export function MobileBotNeedsYouGroup({
                     botName={botName}
                     now={now}
                     disabled={disabled}
-                    onOpen={row.ask.open.pairedAsk.home ? () => openAsk(row.ask!) : null}
+                    onOpen={row.ask.open.pairedAsk.home ? () => onOpenAsk(row.ask!) : null}
                   />
                 ) : row.ask?.open && 'access' in row.ask.open ? (
                   <AccessAskRow
@@ -389,8 +389,8 @@ export function MobileBotNeedsYouGroup({
                     request={row.ask.open.access}
                     now={now}
                     disabled={disabled}
-                    onOpen={() => openAsk(row.ask!)}
-                    answer={answerFor(row)}
+                    onOpen={() => onOpenAsk(row.ask!)}
+                    answer={answer(needsYouAskKey(row.ask))}
                     decline={onDeclineAccess}
                   />
                 ) : row.ask ? (
@@ -401,16 +401,16 @@ export function MobileBotNeedsYouGroup({
                     now={now}
                     client={client}
                     disabled={disabled}
-                    onOpen={() => openAsk(row.ask!)}
+                    onOpen={() => onOpenAsk(row.ask!)}
                     onSkipFailed={showToast}
-                    answer={answerFor(row)}
+                    answer={answer(needsYouAskKey(row.ask))}
                   />
                 ) : (
                   renderItem(row.item!, (onOpen) => (
                     <ItemAskAnswers
                       item={row.item!}
-                      answer={answerFor(row)}
-                      {...{ onOpen, ...host }}
+                      answer={answer(needsYouItemKey(row.item!))}
+                      {...{ onOpen, client, hostName, disabled }}
                     />
                   ))
                 )
