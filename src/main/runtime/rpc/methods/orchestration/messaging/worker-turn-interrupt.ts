@@ -121,16 +121,34 @@ export function interruptRunningChatWorkerTurnAndNudge(
     .interruptTurn(sessionId, host.currentWork, publishedTurnId, acknowledged.get(sessionId))
     .then(
       (outcome) => {
-        if (outcome.cancelled && outcome.turnId) {
+        const currentTurnId = host.publishedWork(sessionId)?.activeTurn?.turnId ?? undefined
+        if (
+          outcome.cancelled &&
+          outcome.turnId &&
+          (currentTurnId === undefined || currentTurnId === outcome.turnId)
+        ) {
           recordAcknowledgedTurn(acknowledged, sessionId, outcome.turnId)
         }
-        if (!outcome.cancelled || !chatStatusInTurn(host.readStatusSummary(sessionId)?.status)) {
-          acknowledged.delete(sessionId)
+        const stillInTurn = chatStatusInTurn(host.readStatusSummary(sessionId)?.status)
+        if (!outcome.cancelled || !stillInTurn) {
+          const ownedTurnId = outcome.turnId ?? publishedTurnId
+          if (
+            !stillInTurn ||
+            (ownedTurnId !== undefined && acknowledged.get(sessionId) === ownedTurnId)
+          ) {
+            acknowledged.delete(sessionId)
+          }
           nudge()
         }
       },
       () => {
-        acknowledged.delete(sessionId)
+        const stillInTurn = chatStatusInTurn(host.readStatusSummary(sessionId)?.status)
+        if (
+          !stillInTurn ||
+          (publishedTurnId !== undefined && acknowledged.get(sessionId) === publishedTurnId)
+        ) {
+          acknowledged.delete(sessionId)
+        }
         nudge()
       }
     )

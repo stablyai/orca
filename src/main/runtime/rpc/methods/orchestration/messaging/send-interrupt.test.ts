@@ -245,6 +245,11 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     )
     expect(receipt).toMatchObject({ message: { id: expect.any(String) } })
     await eventually(() => expect(rig!.interruptTurn).toHaveBeenCalledTimes(1))
+    await eventually(async () => {
+      const drafts = await rig!.drafts()
+      expect(drafts).toHaveLength(1)
+      expect(drafts[0]).toMatchObject({ state: 'waiting' })
+    })
 
     await providerTurn(rig, working, 'completed')
 
@@ -554,7 +559,22 @@ describe('orchestration.send --interrupt (chat workers)', () => {
       expect(rig!.interruptTurn).toHaveBeenCalledWith(expect.objectContaining({ turnId: 'turn-B' }))
     )
     expect(rig.interruptTurn).toHaveBeenCalledTimes(2)
+    // Late Turn A resolution must not overwrite Turn B's acknowledgement.
     firstInterrupt.resolve({ cancelled: true, turnId: 'turn-A' })
+    await Promise.resolve()
+    await Promise.resolve()
+    await harness.call(
+      'orchestration.send',
+      {
+        from: 'term_coord',
+        to: `dispatch:${dispatch.id}`,
+        subject: 'Interrupt B duplicate',
+        body: 'Should stay deduplicated',
+        interrupt: true
+      },
+      ctx
+    )
+    expect(rig.interruptTurn).toHaveBeenCalledTimes(2)
   })
 
   it('rejects --interrupt when --to is omitted or targets a run or bot', () => {
