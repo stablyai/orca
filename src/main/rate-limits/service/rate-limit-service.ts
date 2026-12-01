@@ -26,11 +26,27 @@ import {
   normalizeClaudeAccountSelectionTarget
 } from '../../claude-accounts/selection/runtime-selection'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
-import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitState
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 
 export class RateLimitService extends RateLimitServiceTargetUsageRead {
   private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
+  private zcodeResetRecoveryResolver:
+    | (() => Promise<ProviderRateLimits['zcodeResetRecovery']>)
+    | null = null
+
+  setZcodeResetRecoveryResolver(
+    resolver: () => Promise<ProviderRateLimits['zcodeResetRecovery']>
+  ): void {
+    this.zcodeResetRecoveryResolver = resolver
+  }
+
+  publishZcodeResetRecovery(): void {
+    this.pushToRenderer()
+  }
 
   refreshOnOwnerReturn(): Promise<void> {
     const now = Date.now()
@@ -216,10 +232,14 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   async getState(): Promise<RateLimitState> {
     const [minimaxCookieConfigured, minimaxApiKeyConfigured, zcodePlanApiKeyConfigured] =
       await Promise.all([hasMiniMaxSessionCookie(), hasMiniMaxApiKey(), hasZcodePlanApiKey()])
+    const zcodeResetRecovery = !zcodePlanApiKeyConfigured
+      ? await this.zcodeResetRecoveryResolver?.().catch(() => undefined)
+      : undefined
     this.pruneInactiveClaudeState()
     this.pruneInactiveCodexState()
     return {
       ...this.state,
+      zcode: this.state.zcode ? { ...this.state.zcode, zcodeResetRecovery } : null,
       // Filesystem-stored cookie presence keeps MiniMax visible across renderer reloads.
       minimaxCookieConfigured,
       minimaxApiKeyConfigured,

@@ -18,6 +18,7 @@ import type { WorkspaceKey } from '../workspace/identity/workspace-scope'
 import type { GlobalSettings } from '../settings/global-settings-types'
 import type { IssueInfo, PRInfo } from '../github/pull-requests/pull-request-types'
 import type { OnboardingState } from '../onboarding/onboarding-state-types'
+import type { ZcodeResetCreditAttempts } from '../zcode-reset-credit-attempts'
 import type { PersistedUIState } from './persisted-ui-state-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
 import type { RemoteLayoutSnapshot } from '../remote-runtime/session-graph/remote-layout-snapshot'
@@ -140,6 +141,8 @@ export type PersistedState = {
   featureInteractionTelemetryBuckets?: FeatureInteractionTelemetryBucketState
   /** Main-owned reset mutation journal. Never expose this through renderer settings APIs. */
   codexResetCreditAttemptLedger?: CodexResetCreditAttemptLedger
+  /** Main-owned zcode reset-credit redemption keys. Never expose this through renderer settings APIs. */
+  zcodeResetCreditAttempts?: ZcodeResetCreditAttempts
   /** Main-owned, decided once on the first load of the upgrade; never derived from live settings. */
   chatUiLaunchTipAudience?: ChatUiLaunchTipAudience
 }

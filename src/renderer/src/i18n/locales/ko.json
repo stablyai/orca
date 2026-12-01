@@ -5363,6 +5363,18 @@
             "staleCodexSessions_other": "Codex 세션 {{count}}개가 아직 이전 계정을 사용하고 있습니다.",
             "windowWeeks": "{{value0}}주",
             "museUsageMenu": "Muse 사용량",
+            "zcode": {
+              "oneFiveHourCard": "5시간 속도 제한 재설정 1회 사용 가능",
+              "fiveHourCards": "5시간 속도 제한 재설정 {{value0}}회 사용 가능",
+              "oneWeekCard": "주간 속도 제한 재설정 1회 사용 가능",
+              "weekCards": "주간 속도 제한 재설정 {{value0}}회 사용 가능",
+              "weekCardTitle": "주간 속도 제한 재설정을 사용하시겠습니까?",
+              "weekCardBody": "이 계정의 GLM Coding Plan 주간 속도 제한 재설정 1회를 사용하고 주간 사용량 기간을 즉시 재설정합니다.",
+              "resetCreditTitle": "속도 제한 재설정을 사용하시겠습니까?",
+              "resetCreditBody": "이 계정의 GLM Coding Plan 속도 제한 재설정 1회를 사용하고 5시간 사용량 기간을 즉시 재설정합니다.",
+              "resetUnconfirmed": "재설정이 확인되지 않았습니다. 응답이 유실된 경우 재시도는 저장된 시도를 재사용합니다.",
+              "useWeekCard": "주간 재설정 사용"
+            },
             "antigravityUsageMenu": "Antigravity 사용량"
           },
           "StatusBarUsageEmptyCta": {

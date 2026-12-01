@@ -51,6 +51,7 @@ import { registerLazyClipboardHandlers } from '../../window/clipboard/lazy-clipb
 import { setTrustedClipboardRendererWebContentsId } from '../../window/clipboard/clipboard-ipc-sender-trust'
 import { isDashboardPopoutRenderer } from '../../window/dashboard-popout-window'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import type { ZcodeResetCreditCoordinator } from '../../zcode/zcode-reset-credit-coordinator'
 import type { CodexAccountService } from '../../codex-accounts/service'
 import type { ClaudeAccountService } from '../../claude-accounts/service'
 import type { AutomationService } from '../../automations/automation-service'
@@ -75,6 +76,7 @@ export async function registerCoreHandlers(
   runtime: OrcaRuntimeService,
   stats: StatsCollector,
   codexAccounts: CodexAccountService,
+  zcodeResetCredits: ZcodeResetCreditCoordinator,
   claudeAccounts: ClaudeAccountService,
   rateLimits: RateLimitService,
   mainWindowWebContentsId: number | null = null,
@@ -112,7 +114,12 @@ export async function registerCoreHandlers(
       runtime.moveRunningClaudePanes(change, held)
     )
     registerLazyAccountAndDiagnosticIpcHandlers(rateLimits)
-    registerLazyRateLimitHandlers(rateLimits, codexAccounts, () => store.getSettings())
+    registerLazyRateLimitHandlers(
+      rateLimits,
+      codexAccounts,
+      () => store.getSettings(),
+      zcodeResetCredits
+    )
     registerGitHubHandlers(store, stats, runtime)
     registerLazyGitLabHandlers(store)
     registerLazySecondaryIpcHandlers(store, stats, runtime, keybindings)

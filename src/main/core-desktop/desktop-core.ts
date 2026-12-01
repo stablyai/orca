@@ -1,3 +1,4 @@
+import type { ZcodeResetCreditCoordinator } from '../zcode/zcode-reset-credit-coordinator'
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
 import type { StatsCollector } from '../stats/collector'
 import type { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
@@ -43,6 +44,7 @@ export class DesktopCore {
   orcaAccount: OrcaAccountService | null = null
   stopTeamPolicyRefresh: (() => void) | null = null
   runtime: OrcaRuntimeService | null = null
+  zcodeResetCredits: ZcodeResetCreditCoordinator | null = null
   rateLimits: RateLimitService | null = null
   runtimeRpc: OrcaRuntimeRpcServer | null = null
   readonly serveReadinessPublisher = new ServeReadinessPublisher()

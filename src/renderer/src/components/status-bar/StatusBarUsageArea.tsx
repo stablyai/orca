@@ -1,3 +1,4 @@
+import { ZcodeResetCreditAction } from './zcode-reset-credit-action'
 import React, { useId } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -232,13 +233,22 @@ export function StatusBarUsageArea({
                     return (
                       <ProviderDetailsMenu
                         provider={p}
+                        hidePanelResetCredits={p.provider === 'zcode'}
                         asSubmenu
                         triggerContent={rowNode}
                         ariaLabel={t(
                           'auto.components.status.bar.UsageRosterPanel.openDetails',
                           'Open usage details'
                         )}
-                      />
+                      >
+                        {p.provider === 'zcode' ? (
+                          <ZcodeResetCreditAction
+                            zcode={p}
+                            remoteOwner={remoteOwner}
+                            remoteUnreachable={ownerUsage.remoteUnreachable}
+                          />
+                        ) : null}
+                      </ProviderDetailsMenu>
                     )
                   }}
                 />

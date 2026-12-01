@@ -17,6 +17,7 @@ import { normalizeClaudeRuntimeSelection } from '../../claude-accounts/selection
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { ZcodeResetCreditCoordinator } from '../../zcode/zcode-reset-credit-coordinator'
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
 
 export type ProviderAccountServices = {
@@ -25,6 +26,7 @@ export type ProviderAccountServices = {
   codexAccounts: CodexAccountService
   claudeRuntimeAuth: ClaudeRuntimeAuthService
   claudeAccounts: ClaudeAccountService
+  zcodeResetCredits: ZcodeResetCreditCoordinator
 }
 
 export function createProviderAccountServices(
@@ -231,7 +233,20 @@ export function createProviderAccountServices(
       codexRuntimeHome.resolveCodexManagedAccountHomeForInactiveFetch(account)
     )
   )
+  const zcodeResetCredits = new ZcodeResetCreditCoordinator({
+    store,
+    rateLimits,
+    onAttemptsChanged: () => rateLimits.publishZcodeResetRecovery()
+  })
+  rateLimits.setZcodeResetRecoveryResolver(() => zcodeResetCredits.getRecovery())
   // Every host runs the poll timer; ticks fetch only while a window or remote reader watches.
   rateLimits.start({ fetchImmediately: false })
-  return { rateLimits, codexRuntimeHome, codexAccounts, claudeRuntimeAuth, claudeAccounts }
+  return {
+    rateLimits,
+    codexRuntimeHome,
+    codexAccounts,
+    claudeRuntimeAuth,
+    claudeAccounts,
+    zcodeResetCredits
+  }
 }

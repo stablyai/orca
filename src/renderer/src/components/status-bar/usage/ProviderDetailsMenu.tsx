@@ -30,6 +30,7 @@ export function ProviderDetailsMenu({
   trigger,
   accountLabel,
   panelFooter,
+  hidePanelResetCredits = false,
   usageSignInHint,
   accountStatus,
   variant = 'default'
@@ -46,6 +47,7 @@ export function ProviderDetailsMenu({
   triggerContent?: React.ReactNode
   trigger?: React.ReactElement
   accountLabel?: string
+  hidePanelResetCredits?: boolean
   accountStatus?: React.ReactNode
   panelFooter?: React.ReactNode
   usageSignInHint?: string
@@ -83,6 +85,7 @@ export function ProviderDetailsMenu({
           ) : (
             <ProviderPanel
               p={provider}
+              showResetCredits={!hidePanelResetCredits}
               usagePercentageDisplay={usagePercentageDisplay}
               headerAction={<UsageDisplayToggle asMenuItem />}
             />

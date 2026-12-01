@@ -41,6 +41,7 @@ export async function initializeMainProcessAccountServices(
     codexAccountLifecycle: { onHostSystemDefaultSelected: core.codexSessionMigration.requestRun },
     setClaudeStatusLineListener: (listener) => agentHookServer.setClaudeStatusLineListener(listener)
   })
+  core.zcodeResetCredits = services.zcodeResetCredits
   core.rateLimits = services.rateLimits
   core.codexRuntimeHome = services.codexRuntimeHome
   // Saving the field rewrites it even unchanged; only a new host folder or sharing switch counts.

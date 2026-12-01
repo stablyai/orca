@@ -44,6 +44,7 @@ async function installMainWindowCoreServices(
   const nativeSettings = state.nativeSettings
   const runtime = state.core.runtime
   const stats = state.core.stats
+  const zcodeResetCredits = state.core.zcodeResetCredits
   const codexAccounts = state.core.codexAccounts
   const claudeAccounts = state.core.claudeAccounts
   const rateLimits = state.core.rateLimits
@@ -58,6 +59,7 @@ async function installMainWindowCoreServices(
     !runtime ||
     !stats ||
     !codexAccounts ||
+    !zcodeResetCredits ||
     !claudeAccounts ||
     !rateLimits ||
     !automations ||
@@ -73,6 +75,7 @@ async function installMainWindowCoreServices(
     runtime,
     stats,
     codexAccounts,
+    zcodeResetCredits,
     claudeAccounts,
     rateLimits,
     window.webContents.id,

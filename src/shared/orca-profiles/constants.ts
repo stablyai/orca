@@ -30,6 +30,7 @@ import { buildDefaultSettings } from '../settings/default-global-settings'
 import { DEFAULT_BROWSER_PAGE_ZOOM_LEVEL } from '../browser/site-settings/browser-page-zoom'
 import { getDefaultNotificationSettings } from '../notifications/notification-settings-defaults'
 import { getDefaultOnboardingState } from '../onboarding/onboarding-defaults'
+import { EMPTY_ZCODE_RESET_CREDIT_ATTEMPTS } from '../zcode-reset-credit-attempts'
 import {
   defaultTerminalFontFamily,
   defaultTerminalFontWeight,
@@ -114,7 +115,8 @@ export function getDefaultPersistedState(homedir: string): PersistedState {
     automationRuns: [],
     onboarding: getDefaultOnboardingState(),
     featureInteractionTelemetryBuckets: {},
-    codexResetCreditAttemptLedger: structuredClone(EMPTY_CODEX_RESET_CREDIT_ATTEMPT_LEDGER)
+    codexResetCreditAttemptLedger: structuredClone(EMPTY_CODEX_RESET_CREDIT_ATTEMPT_LEDGER),
+    zcodeResetCreditAttempts: structuredClone(EMPTY_ZCODE_RESET_CREDIT_ATTEMPTS)
   }
 }
 
