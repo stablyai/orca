@@ -27046,7 +27046,8 @@
   },
   "browserTab": {
     "agentDriving": "Un agente está usando esta página",
-    "controlledByHost": "Controlada por {{host}}"
+    "controlledByHost": "Controlada por {{host}}",
+    "pendingPrompt": "La página espera una respuesta"
   },
   "quitAndStopAllSessions": {
     "title": "Salir por completo",
