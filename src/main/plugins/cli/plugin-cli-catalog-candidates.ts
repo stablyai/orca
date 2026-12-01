@@ -1,5 +1,6 @@
 import {
   PLUGIN_BLOCKED_CODE,
+  PLUGIN_INSTALL_FAILED_CODE,
   PLUGIN_NOT_FOUND_CODE,
   PluginCliError
 } from '../../../shared/plugins/approval/plugin-cli-approval'
@@ -16,7 +17,11 @@ import type {
   PluginMarketplaceInstallPreview
 } from '../catalog/plugin-marketplace-installer'
 import { marketplaceInstallOf } from '../catalog/plugin-marketplace-install-origin'
-import { installedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
+import {
+  installedCatalogSource,
+  isSameCatalogSource
+} from '../../../shared/plugins/catalog/plugin-installed-catalog'
+import { installedCatalogMissingError } from '../installation/plugin-catalog-install-guard'
 import type { PluginMarketplaceService } from '../catalog/plugin-marketplace-service'
 import type {
   PluginMarketplaceListing,
@@ -24,6 +29,7 @@ import type {
 } from '../catalog/plugin-marketplace-projection'
 import {
   assertInstallAllowed,
+  catalogPreviewFailure,
   gitFailure,
   installFailed,
   type PluginCliCandidateHost,
@@ -203,14 +209,17 @@ export async function catalogInstallCandidate(
   const preview = await catalogs.installer
     .preview(listing.marketplaceSourceId, pluginKey)
     .catch((error: unknown) => {
-      throw gitFailure(host, listing.source.url, error)
+      throw catalogPreviewFailure(host, pluginKey, 'installed', listing.source.url, error)
     })
   return candidateFromPreview(host, catalogs, preview, state, {})
 }
 
+const PLUGIN_CATALOG_REGISTERED_TWICE = 'plugin_catalog_registered_twice'
+
 /** The release the plugin's own catalog offers now, after refreshing that catalog. Once that
  *  catalog is removed or stops listing the plugin, it stays installed but no longer updates:
- *  `settleDropped` reports that as pinned so `--all` does not fail on it every run. */
+ *  `settleDropped` reports that as pinned so `--all` does not fail on it every run. A catalog
+ *  still on this host under several spellings is not removed, so it fails even with `--all`. */
 export async function catalogUpdateCandidate(
   host: PluginCliCandidateHost,
   catalogs: PluginCliCatalogs,
@@ -218,9 +227,26 @@ export async function catalogUpdateCandidate(
   settleDropped: boolean
 ): Promise<PluginCliInstallCandidate | PluginCliSettledCandidate> {
   const installed = marketplaceInstallOf(entry)
-  const state = installed
-    ? installedCatalogSource(installed.marketplace, await catalogs.marketplace.listSources())
-    : undefined
+  const sources = installed ? await catalogs.marketplace.listSources() : []
+  const state = installed ? installedCatalogSource(installed.marketplace, sources) : undefined
+  if (
+    installed &&
+    !state &&
+    sources.some(({ source }) => isSameCatalogSource(source, installed.marketplace))
+  ) {
+    throw new PluginCliError(
+      PLUGIN_INSTALL_FAILED_CODE,
+      `${installedCatalogMissingError(entry.pluginKey, installed.marketplace, sources)}.`,
+      {
+        pluginKey: entry.pluginKey,
+        catalog: installed.marketplace.url,
+        reason: PLUGIN_CATALOG_REGISTERED_TWICE,
+        nextSteps: [
+          '`orca plugin catalog list` shows each catalog id; remove the extra spellings with `orca plugin catalog rm <id>`, then run the command again.'
+        ]
+      }
+    )
+  }
   if (!installed || !state) {
     if (settleDropped) {
       return {
@@ -245,7 +271,7 @@ export async function catalogUpdateCandidate(
   const preview = await catalogs.installer
     .previewInstalledUpdate(entry.pluginKey)
     .catch((error: unknown) => {
-      throw gitFailure(host, installed.plugin.url, error)
+      throw catalogPreviewFailure(host, entry.pluginKey, 'updated', installed.plugin.url, error)
     })
   return candidateFromPreview(host, catalogs, preview, state, { requireInstalled: true })
 }
