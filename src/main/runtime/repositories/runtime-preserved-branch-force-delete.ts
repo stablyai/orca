@@ -43,7 +43,7 @@ export async function forceDeletePreservedBranch(
       )
     : undefined
   const legacyMatches =
-    !exactTarget && removalTarget && !hostId
+    removalTarget && !hostId
       ? [...targets.values()].filter(
           (target) =>
             target.worktreeId === removalTarget.id &&

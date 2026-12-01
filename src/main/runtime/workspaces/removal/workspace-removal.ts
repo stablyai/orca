@@ -260,15 +260,6 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           closeWatchers: (path) => this.closeFileWatchersForRemoval(path),
           preserveBranchHead: (result, fallbackHead) =>
             this.preservedBranchCleanup.preserveHead(result, fallbackHead),
-          rememberPreservedBranch: (result, fallbackHead) => {
-            this.preservedBranchCleanup.remember(
-              removalTarget.id,
-              cleanupHostId,
-              result,
-              fallbackHead,
-              undefined
-            )
-          },
           finishRemoval: async (result, rememberBranch, fallbackHead) => {
             if (rememberBranch) {
               this.preservedBranchCleanup.remember(

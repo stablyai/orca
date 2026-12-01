@@ -1,10 +1,7 @@
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
-import {
-  preservedBranchCleanupScopeKey,
-  setBoundedPreservedBranchCleanupTarget
-} from '../../../../shared/git/branches/preserved-branch-cleanup'
+import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
 
 export type PreservedBranchCleanupTarget = {
   worktreeId: string
@@ -30,17 +27,13 @@ export function rememberPreservedBranchCleanupTarget(
         `Cannot safely offer force-delete for preserved branch "${result.preservedBranch.branchName}" without its saved commit.`
       )
     }
-    setBoundedPreservedBranchCleanupTarget(
-      preservedBranchCleanupByScope,
-      preservedBranchCleanupScopeKey({ worktreeId, hostId }),
-      {
-        worktreeId,
-        hostId,
-        branchName: result.preservedBranch.branchName,
-        head,
-        ...(pushTarget ? { pushTarget } : {})
-      }
-    )
+    preservedBranchCleanupByScope.set(preservedBranchCleanupScopeKey({ worktreeId, hostId }), {
+      worktreeId,
+      hostId,
+      branchName: result.preservedBranch.branchName,
+      head,
+      ...(pushTarget ? { pushTarget } : {})
+    })
     return
   }
   preservedBranchCleanupByScope.delete(preservedBranchCleanupScopeKey({ worktreeId, hostId }))
@@ -71,15 +64,14 @@ export function getPreservedBranchCleanupTarget(
   const exactTarget = hostId
     ? preservedBranchCleanupByScope.get(preservedBranchCleanupScopeKey({ worktreeId, hostId }))
     : undefined
-  const legacyMatches =
-    !exactTarget && !hostId
-      ? [...preservedBranchCleanupByScope.values()].filter(
-          (target) =>
-            target.worktreeId === worktreeId &&
-            target.branchName === branchName &&
-            target.head === expectedHead
-        )
-      : []
+  const legacyMatches = hostId
+    ? []
+    : [...preservedBranchCleanupByScope.values()].filter(
+        (target) =>
+          target.worktreeId === worktreeId &&
+          target.branchName === branchName &&
+          target.head === expectedHead
+      )
   const target = exactTarget ?? (legacyMatches.length === 1 ? legacyMatches[0] : undefined)
   if (!target || target.branchName !== branchName || target.head !== expectedHead) {
     throw new Error(`No preserved branch cleanup is pending for "${branchName}".`)

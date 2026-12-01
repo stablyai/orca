@@ -38,7 +38,6 @@ import {
 } from '../../../workspaces/removal/worktree-trash'
 import { interruptedLocalWorktreeRemovalJob } from './runtime-interrupted-local-worktree-removal'
 import { finishRuntimeLocalWorktreeRemoval } from './runtime-registered-local-worktree-removal'
-import { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
@@ -131,7 +130,6 @@ it('keeps another repo checkout recreated at the path instead of recovering into
         deleteBranch: false,
         closeWatchers: async () => {},
         preserveBranchHead: (value) => value ?? {},
-        rememberPreservedBranch: () => {},
         finishRemoval: async () => {}
       },
       accepted,
@@ -511,7 +509,6 @@ it('does not purge metadata or emit removed when a replacement checkout is regis
         deleteBranch: false,
         closeWatchers: async () => {},
         preserveBranchHead: (value) => value ?? {},
-        rememberPreservedBranch: () => {},
         finishRemoval: async () => {
           purged = true
         }
@@ -533,7 +530,7 @@ it('does not purge metadata or emit removed when a replacement checkout is regis
   }
 })
 
-it('remembers a preserved branch for force-delete when a replacement checkout appears during recovery', async () => {
+it('omits preservedBranch while keeping the branch in Git when a replacement checkout appears during recovery', async () => {
   const repoPath = join(scratchDir, 'repo')
   const worktreePath = join(scratchDir, 'checkout')
   await initRepo(repoPath)
@@ -553,8 +550,6 @@ it('remembers a preserved branch for force-delete when a replacement checkout ap
   await writeFile(join(worktreePath, 'old.txt'), 'old\n')
   const gitdir = await readCheckoutMarkerIdentity(worktreePath)
 
-  const store = testRuntimeStore(repoPath)
-  const preservedBranchCleanup = new RuntimePreservedBranchCleanup(() => store)
   let purged = false
   removeWorktreeFailure = new Error('Directory not empty')
   onTrashRecorded = async () => {
@@ -562,7 +557,6 @@ it('remembers a preserved branch for force-delete when a replacement checkout ap
     await writeFile(join(worktreePath, 'replacement.txt'), 'keep me\n')
   }
   try {
-    const worktreeId = 'repo::checkout'
     const accepted: GitWorktreeInfo = {
       path: worktreePath,
       branch: 'refs/heads/feature',
@@ -573,18 +567,14 @@ it('remembers a preserved branch for force-delete when a replacement checkout ap
     const outcome = await finishRuntimeLocalWorktreeRemoval(
       {
         repo: { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 },
-        target: { id: worktreeId },
+        target: { id: 'repo::checkout' },
         removedPushTarget: undefined,
-        store,
+        store: testRuntimeStore(repoPath),
         localOptions: {},
         force: true,
         deleteBranch: true,
         closeWatchers: async () => {},
-        preserveBranchHead: (value, fallbackHead) =>
-          preservedBranchCleanup.preserveHead(value, fallbackHead),
-        rememberPreservedBranch: (result, fallbackHead) => {
-          preservedBranchCleanup.remember(worktreeId, undefined, result, fallbackHead, undefined)
-        },
+        preserveBranchHead: (value) => value ?? {},
         finishRemoval: async () => {
           purged = true
         }
@@ -598,24 +588,12 @@ it('remembers a preserved branch for force-delete when a replacement checkout ap
 
     expect(purged).toBe(false)
     expect(outcome.notifyRemoved).toBe(false)
-    expect(outcome.result.preservedBranch).toEqual({
-      branchName: 'feature',
-      head: featureHead
-    })
-
-    const deleted = await preservedBranchCleanup.forceDelete(
-      `id:${worktreeId}`,
-      'feature',
-      featureHead
-    )
-    expect(deleted).toEqual({ deleted: true })
-    await expect(
-      execFileAsync('git', ['rev-parse', '--verify', 'refs/heads/feature'], { cwd: repoPath })
-    ).rejects.toThrow()
+    expect(outcome.result.preservedBranch).toBeUndefined()
+    const retainedHead = (
+      await execFileAsync('git', ['rev-parse', '--verify', 'refs/heads/feature'], { cwd: repoPath })
+    ).stdout.trim()
+    expect(retainedHead).toBe(featureHead)
     expect(existsSync(join(worktreePath, 'replacement.txt'))).toBe(true)
-    await expect(
-      execFileAsync('git', ['rev-parse', '--verify', 'refs/heads/replacement'], { cwd: repoPath })
-    ).resolves.toBeTruthy()
   } finally {
     removeWorktreeFailure = undefined
     onTrashRecorded = undefined
