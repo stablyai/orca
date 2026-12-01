@@ -157,6 +157,7 @@ export const ISSUE_QUERY = `
       }
       attachments(first: 50) @include(if: $includeDrawerFields) {
         nodes { id title url subtitle }
+        pageInfo { hasNextPage endCursor }
       }
     }
   }
