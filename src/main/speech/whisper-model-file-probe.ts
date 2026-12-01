@@ -17,19 +17,17 @@ type ProbeArgs = {
   spawnWorker: SpawnSttWorkerProcess
   speechModulesDir: string
   path: string
-  /** The engine language dictation would ask for; undefined = auto-detect, which any Whisper does. */
-  language: string | undefined
 }
 
 /**
  * Loads the file in a speech process of its own, the way dictation would, so a file is only saved once
  * the engine has really read it. The process exits after, so the loaded model in use is left alone.
+ * Any Whisper passes: a dictation language the file lacks falls back to auto-detect, as for other models.
  */
 export async function probeWhisperModelFile({
   spawnWorker,
   speechModulesDir,
-  path,
-  language
+  path
 }: ProbeArgs): Promise<WhisperModelFileProbe> {
   let header: Uint8Array
   try {
@@ -56,7 +54,7 @@ export async function probeWhisperModelFile({
       modelDir: dirname(path),
       files: [basename(path)],
       sampleRate: 16000,
-      language
+      language: undefined
     })
     await ready
   } catch (error) {
@@ -65,23 +63,14 @@ export async function probeWhisperModelFile({
     worker.off('message', onMessage)
     void worker.terminate()
   }
-  return (
-    whisperModelFileMismatch(loaded.model, language) ?? { languages: loaded.model?.languages ?? [] }
-  )
+  return whisperModelFileMismatch(loaded.model) ?? { languages: loaded.model?.languages ?? [] }
 }
 
-/** null when the loaded model is a Whisper that transcribes the language. */
+/** null when the loaded model is a Whisper. */
 export function whisperModelFileMismatch(
-  model: SttRecognizerModelInfo | null,
-  language: string | undefined
+  model: SttRecognizerModelInfo | null
 ): WhisperModelFileFailure | null {
-  if (model?.arch !== 'whisper') {
-    return { reason: 'not-whisper' }
-  }
-  if (language && !model.languages.includes(language)) {
-    return { reason: 'language', language }
-  }
-  return null
+  return model?.arch === 'whisper' ? null : { reason: 'not-whisper' }
 }
 
 async function readFileStart(path: string, bytes: number): Promise<Uint8Array> {

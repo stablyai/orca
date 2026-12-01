@@ -19,8 +19,6 @@ export type WhisperModelFileFailure =
   | { reason: 'not-whisper' }
   /** The speech engine could not load it. */
   | { reason: 'load-failed'; error: string }
-  /** Loads, but does not transcribe the dictation language (an English-only model for Korean). */
-  | { reason: 'language'; language: string }
 
 /** A load check that passed reports the file's Whisper languages. */
 export type WhisperModelFileProbe = { languages: readonly string[] } | WhisperModelFileFailure

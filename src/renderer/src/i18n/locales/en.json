@@ -24080,7 +24080,6 @@
           "fileUnreadable": "That file is not a Whisper model. Choose a ggml .bin or .gguf Whisper file.",
           "fileNotWhisper": "That file is a speech model, but not a Whisper one.",
           "fileLoadFailed": "The speech engine could not load that file: {{error}}",
-          "fileLanguage": "That model does not transcribe {{language}}. Choose another file or change the dictation language.",
           "fileKeptModel": "Dictation keeps the model it had.",
           "fileChooseFailed": "Could not check that file.",
           "about": {

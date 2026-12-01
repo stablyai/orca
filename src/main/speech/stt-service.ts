@@ -128,11 +128,8 @@ export class SttService {
     return prepareSttModelForDeletion(this.state, modelId)
   }
 
-  /** Loads a Whisper file in a throwaway speech process; its languages when dictation could use it for this language. */
-  async probeWhisperModelFile(
-    path: string,
-    language: string | undefined
-  ): Promise<WhisperModelFileProbe> {
+  /** Loads a Whisper file in a throwaway speech process; its languages when dictation could use it. */
+  async probeWhisperModelFile(path: string): Promise<WhisperModelFileProbe> {
     const speechModulesDir = await findSpeechEngineModulesDir()
     if (!speechModulesDir) {
       return { reason: 'load-failed', error: LOCAL_SPEECH_UNAVAILABLE_ERROR }
@@ -140,8 +137,7 @@ export class SttService {
     return probeWhisperModelFile({
       spawnWorker: this.state.spawnWorker,
       speechModulesDir,
-      path,
-      language
+      path
     })
   }
 

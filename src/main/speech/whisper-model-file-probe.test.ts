@@ -56,25 +56,19 @@ describe('probeWhisperModelFile', () => {
   })
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-  const probe = (path: string, worker: FakeSpeechProcess, language?: string) =>
-    probeWhisperModelFile({
-      spawnWorker: () => worker,
-      speechModulesDir: '/speech',
-      path,
-      language
-    })
+  const probe = (path: string, worker: FakeSpeechProcess) =>
+    probeWhisperModelFile({ spawnWorker: () => worker, speechModulesDir: '/speech', path })
 
-  it('loads the file where it is and passes the dictation language to the engine', async () => {
+  it('loads the file where it is and reports its languages', async () => {
     const path = join(dir, 'ggml-large-v3-turbo-q8_0.bin')
     writeFileSync(path, whisperFileBytes())
     const worker = new FakeSpeechProcess({ model: multilingual })
-    await expect(probe(path, worker, 'ko')).resolves.toEqual({ languages: ['en', 'ko', 'ja'] })
+    await expect(probe(path, worker)).resolves.toEqual({ languages: ['en', 'ko', 'ja'] })
     expect(worker.posted).toContainEqual(
       expect.objectContaining({
         type: 'init',
         modelDir: dir,
-        files: ['ggml-large-v3-turbo-q8_0.bin'],
-        language: 'ko'
+        files: ['ggml-large-v3-turbo-q8_0.bin']
       })
     )
     expect(worker.terminated).toBe(true)
@@ -82,7 +76,7 @@ describe('probeWhisperModelFile', () => {
 
   it('rejects a missing or non-model file without starting the engine', async () => {
     const spawn = vi.fn()
-    const args = { spawnWorker: spawn, speechModulesDir: '/speech', language: 'ko' }
+    const args = { spawnWorker: spawn, speechModulesDir: '/speech' }
     await expect(probeWhisperModelFile({ ...args, path: join(dir, 'gone.bin') })).resolves.toEqual({
       reason: 'unreadable'
     })
@@ -98,31 +92,31 @@ describe('probeWhisperModelFile', () => {
     const path = join(dir, 'truncated.bin')
     writeFileSync(path, whisperFileBytes())
     const worker = new FakeSpeechProcess({ error: 'ModelLoadError: gguf load error (status 4)' })
-    await expect(probe(path, worker, 'ko')).resolves.toEqual({
+    await expect(probe(path, worker)).resolves.toEqual({
       reason: 'load-failed',
       error: 'ModelLoadError: gguf load error (status 4)'
     })
     expect(worker.terminated).toBe(true)
   })
 
-  it('rejects a model that loads but does not hear the dictation language', async () => {
+  it('accepts an English-only Whisper and reports just its language', async () => {
     const path = join(dir, 'ggml-small.en.bin')
     writeFileSync(path, whisperFileBytes())
     const worker = new FakeSpeechProcess({ model: { arch: 'whisper', languages: ['en'] } })
-    await expect(probe(path, worker, 'ko')).resolves.toEqual({ reason: 'language', language: 'ko' })
+    await expect(probe(path, worker)).resolves.toEqual({ languages: ['en'] })
   })
 })
 
 describe('whisperModelFileMismatch', () => {
-  it('accepts a Whisper for the language, or for auto-detect', () => {
-    expect(whisperModelFileMismatch(multilingual, 'ko')).toBeNull()
-    expect(whisperModelFileMismatch({ arch: 'whisper', languages: ['en'] }, undefined)).toBeNull()
+  it('accepts any Whisper, whatever its languages', () => {
+    expect(whisperModelFileMismatch(multilingual)).toBeNull()
+    expect(whisperModelFileMismatch({ arch: 'whisper', languages: ['en'] })).toBeNull()
   })
 
   it('rejects other architectures and models that never said what they are', () => {
-    expect(whisperModelFileMismatch({ arch: 'parakeet', languages: ['en'] }, 'en')).toEqual({
+    expect(whisperModelFileMismatch({ arch: 'parakeet', languages: ['en'] })).toEqual({
       reason: 'not-whisper'
     })
-    expect(whisperModelFileMismatch(null, 'en')).toEqual({ reason: 'not-whisper' })
+    expect(whisperModelFileMismatch(null)).toEqual({ reason: 'not-whisper' })
   })
 })

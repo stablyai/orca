@@ -5,7 +5,7 @@ import type {
   SpeechModelState,
   VoiceSettings
 } from '../../../../../shared/speech/speech-types'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { SETTINGS_GROUP_BLEED_CLASS, SettingsGroup } from '../section-layout/SettingsGroup'
@@ -56,7 +56,6 @@ export function VoiceSpeechModelSection({
   cloudSettings
 }: VoiceSpeechModelSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   const catalogModel = catalog.find((m) => m.id === voiceSettings.sttModel)
   // The language row then says when the chosen Whisper file lacks the dictation language.
   const selectedModel =
@@ -107,7 +106,7 @@ export function VoiceSpeechModelSection({
       .chooseWhisperModelFile()
       .then((choice) => {
         if (choice.status === 'error') {
-          toast.error(whisperModelFileFailureMessage(choice, t, intlLocale), {
+          toast.error(whisperModelFileFailureMessage(choice, t), {
             description: t(
               'components.settings.voice.models.fileKeptModel',
               'Dictation keeps the model it had.'
