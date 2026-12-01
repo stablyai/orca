@@ -13,20 +13,23 @@ import { TerminalAgentPhonePush } from './terminal-agent-phone-push'
 const WORKTREE = 'repo-1::/work/feature'
 const workspace = { worktreeId: WORKTREE, sshHostId: null }
 
-function windowlessHost(settings: { agentTaskComplete?: boolean } = {}) {
+function windowlessHost(
+  settings: { agentTaskComplete?: boolean } = {},
+  host: { hasWindow?: () => boolean; worktreeLabel?: () => string } = {}
+) {
   let clock = 1_000_000
   let timers: { at: number; run: () => void; live: boolean }[] = []
   const hookRows = new Map<string, AgentStatusIpcPayload>()
   const sent: MobileNotificationDispatchEvent[] = []
   const clientListeners: ((event: RuntimeClientEvent) => void)[] = []
   const push = new TerminalAgentPhonePush({
-    hasWindow: () => false,
+    hasWindow: host.hasWindow ?? (() => false),
     readNotificationSettings: () => ({
       ...getDefaultNotificationSettings(),
       terminalBell: true,
       ...settings
     }),
-    readWorkspaceLabels: () => ({ worktreeLabel: 'feature' }),
+    readWorkspaceLabels: () => ({ worktreeLabel: host.worktreeLabel?.() ?? 'feature' }),
     isWorkspaceMuted: () => false,
     readOrchestration: () => undefined,
     readTerminalTitle: () => null,
@@ -239,5 +242,27 @@ describe('TerminalAgentPhonePush on a windowless host', () => {
     host.moved(pane, 'done', 'turn-finished')
     host.advance(5_000)
     expect(host.sent.map((event) => event.source)).toEqual(['agent-task-complete'])
+  })
+
+  it('pushes a finish decided under a window that closes inside its quiet window, labelled as decided', () => {
+    let windowOpen = true
+    let label = 'feature'
+    const host = windowlessHost({}, { hasWindow: () => windowOpen, worktreeLabel: () => label })
+    const pane = 'tab-1:leaf-1'
+    const turn = { paneKey: pane, agentType: 'claude', connectionId: null, prompt: 'go' } as const
+    host.hookRows.set(pane, { ...turn, state: 'working', receivedAt: 1, stateStartedAt: 1 })
+    host.push.observe({ kind: 'observed', paneKey: pane, workspace, phase: 'working', at: 1 })
+    host.hookRows.set(pane, { ...turn, state: 'done', receivedAt: 2, stateStartedAt: 2 })
+    host.moved(pane, 'done', 'turn-finished')
+    host.advance(500)
+    windowOpen = false
+    label = 'renamed later'
+    host.advance(1_000)
+    expect(host.sent.map((event) => [event.source, event.paneKey])).toEqual([
+      ['agent-task-complete', pane]
+    ])
+    const text = `${host.sent[0]?.title} ${host.sent[0]?.body}`
+    expect(text).toContain('feature')
+    expect(text).not.toContain('renamed later')
   })
 })
