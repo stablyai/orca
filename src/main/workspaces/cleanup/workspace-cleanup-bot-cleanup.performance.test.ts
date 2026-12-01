@@ -451,18 +451,22 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
     ).toBe('unverified')
     expect(abortedReadSpy).not.toHaveBeenCalled()
 
-    // 5. Event-invalidated open-chat indexing stays O(chats), not O(workspaces * chats), across N=750/100 and 10N=7,500/1,000.
-    const measureOpenChatLookups = async (workspacesCount: number, chatsCount: number) => {
+    // 5. Incremental open-chat indexing stays O(chats) both when unchanged and when retiring chats across N=750/100 and 10N=7,500/1,000.
+    const measureOpenChatLookups = async (
+      workspacesCount: number,
+      chatsCount: number,
+      retireEachCheck: boolean
+    ) => {
       const listeners = new Set<(sessionIds: readonly string[], tabsChanged: boolean) => void>()
-      const chatIds = Array.from({ length: chatsCount }, (_, i) => `unrelated-${i}`)
+      const openChats = new Set(Array.from({ length: chatsCount }, (_, i) => `unrelated-${i}`))
       let getRecordCalls = 0
       const recordHost: BotUsageLimitHoldHost = {
         deps: {
           store: {
             listWorkspaceSessions: () => ({ sessionIds: [], hasUnreadable: false }),
-            listVisibleSessionIds: () => chatIds,
+            listVisibleSessionIds: () => [...openChats],
             listBackgroundSessionIds: () => [],
-            isSessionTabVisible: () => true,
+            isSessionTabVisible: (id) => openChats.has(id),
             isSessionInBackground: () => false,
             onRecordsChanged: (listener) => {
               listeners.add(listener)
@@ -493,6 +497,13 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
               repo
             })
           ).toBe('none')
+          if (retireEachCheck && i < chatsCount) {
+            const retired = `unrelated-${i}`
+            openChats.delete(retired)
+            for (const listener of listeners) {
+              listener([retired], true)
+            }
+          }
         }
       } finally {
         indexChecker.dispose()
@@ -500,8 +511,10 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
       expect(listeners.size).toBe(0)
       return getRecordCalls
     }
-    expect(await measureOpenChatLookups(750, 100)).toBe(100)
-    expect(await measureOpenChatLookups(7_500, 1_000)).toBe(1_000)
+    expect(await measureOpenChatLookups(750, 100, false)).toBe(100)
+    expect(await measureOpenChatLookups(7_500, 1_000, false)).toBe(1_000)
+    expect(await measureOpenChatLookups(750, 100, true)).toBe(100)
+    expect(await measureOpenChatLookups(7_500, 1_000, true)).toBe(1_000)
   })
 
   it('Perf #5/#6/#7/#8: excludes human workers from bot-only gate, bounds unread provenance & open-item triggers, and caps cold journal history scans', async () => {
