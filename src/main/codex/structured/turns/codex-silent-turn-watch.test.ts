@@ -541,4 +541,144 @@ describe('codex silent-turn keepalive recovery', () => {
     expect(vi.getTimerCount()).toBe(0)
     watch.dispose()
   })
+
+  it('waits the remaining confirmMs budget when thread/status/changed idle arrives before turn/completed', async () => {
+    const fake = createFakeSession()
+    const watch = createCodexSilentTurnWatch({
+      sessionId: 'sess-1',
+      session: () => fake.session,
+      isCurrent: () => !fake.session.ended,
+      budgetMs: 10_000,
+      interruptTimeoutMs: 5_000,
+      confirmMs: 10_000
+    })
+
+    // Case 1: idle arrives 1ms after interrupt ack, turn/completed arrives 500ms later -> zero force-close.
+    fake.session.activeTurnIds?.add('turn-1')
+    watch.observeNotification('thread-1', 'turn/started', { turn: { id: 'turn-1' } })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(fake.requests).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(1)
+    fake.session.turnOpenWaits.observe('thread-1', 'thread/status/changed', {
+      threadId: 'thread-1',
+      status: { type: 'idle' }
+    })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(fake.forceCloseUnexpected).not.toHaveBeenCalled()
+
+    fake.session.activeTurnIds?.delete('turn-1')
+    watch.observeNotification('thread-1', 'turn/completed', {
+      threadId: 'thread-1',
+      turn: { id: 'turn-1', status: 'interrupted' }
+    })
+    fake.session.turnOpenWaits.observe('thread-1', 'turn/completed', {
+      threadId: 'thread-1',
+      turn: { id: 'turn-1', status: 'interrupted' }
+    })
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(fake.forceCloseUnexpected).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+
+    // Case 2: idle arrives 1ms after interrupt ack, turn/completed never arrives -> force-close only after full confirmMs.
+    fake.session.activeTurnIds?.add('turn-2')
+    watch.observeNotification('thread-1', 'turn/started', { turn: { id: 'turn-2' } })
+    await vi.advanceTimersByTimeAsync(10_000)
+    await vi.advanceTimersByTimeAsync(1)
+    fake.session.turnOpenWaits.observe('thread-1', 'thread/status/changed', {
+      threadId: 'thread-1',
+      status: { type: 'idle' }
+    })
+    await vi.advanceTimersByTimeAsync(9_998)
+    expect(fake.forceCloseUnexpected).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(fake.forceCloseUnexpected).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(0)
+    watch.dispose()
+  })
+
+  it('protects running webSearch and contextCompaction items without status on reattach and skips completed ones', async () => {
+    const fake = createFakeSession()
+    const sessions = new Map<string, CodexSession>([['sess-1', fake.session]])
+    fake.session.activeTurnIds?.add('turn-reattach')
+
+    // Running webSearch (no status, no action) and running contextCompaction (no status, no completedAtMs) hold silence.
+    attachCodexSilentTurnWatch({
+      sessionId: 'sess-1',
+      session: fake.session,
+      sessions,
+      deps: { silentTurnBudgetMs: 10_000, silentTurnConfirmMs: 5_000 },
+      keptTurns: [
+        {
+          threadId: 'thread-1',
+          turnId: 'turn-reattach',
+          status: 'inProgress',
+          items: [
+            { id: 'ws-1', type: 'webSearch', query: 'orca' },
+            { id: 'cc-1', type: 'contextCompaction' }
+          ],
+          startedAt: null,
+          completedAt: null
+        }
+      ]
+    })
+    const watch = fake.session.silentTurnWatch!
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(fake.requests).toHaveLength(0)
+
+    watch.observeNotification('thread-1', 'item/completed', {
+      item: { id: 'ws-1', type: 'webSearch', query: 'orca', action: { type: 'search' } }
+    })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(fake.requests).toHaveLength(0)
+
+    watch.observeNotification('thread-1', 'item/completed', {
+      item: { id: 'cc-1', type: 'contextCompaction' }
+    })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(fake.requests).toEqual([
+      { method: 'turn/interrupt', params: { threadId: 'thread-1', turnId: 'turn-reattach' } }
+    ])
+    fake.session.activeTurnIds?.delete('turn-reattach')
+    watch.observeNotification('thread-1', 'turn/completed', {
+      threadId: 'thread-1',
+      turn: { id: 'turn-reattach', status: 'interrupted' }
+    })
+    watch.dispose()
+
+    // Completed webSearch (action present) and completed contextCompaction (completedAtMs set) must NOT hold silence.
+    const fakeDone = createFakeSession()
+    const doneSessions = new Map<string, CodexSession>([['sess-2', fakeDone.session]])
+    fakeDone.session.activeTurnIds?.add('turn-done-items')
+    attachCodexSilentTurnWatch({
+      sessionId: 'sess-2',
+      session: fakeDone.session,
+      sessions: doneSessions,
+      deps: { silentTurnBudgetMs: 10_000, silentTurnConfirmMs: 5_000 },
+      keptTurns: [
+        {
+          threadId: 'thread-1',
+          turnId: 'turn-done-items',
+          status: 'inProgress',
+          items: [
+            { id: 'ws-2', type: 'webSearch', query: 'orca', action: { type: 'search' } },
+            { id: 'cc-2', type: 'contextCompaction', completedAtMs: 12345 }
+          ],
+          startedAt: null,
+          completedAt: null
+        }
+      ]
+    })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(fakeDone.requests).toEqual([
+      { method: 'turn/interrupt', params: { threadId: 'thread-1', turnId: 'turn-done-items' } }
+    ])
+    fakeDone.session.activeTurnIds?.delete('turn-done-items')
+    fakeDone.session.silentTurnWatch?.observeNotification('thread-1', 'turn/completed', {
+      threadId: 'thread-1',
+      turn: { id: 'turn-done-items', status: 'interrupted' }
+    })
+    expect(vi.getTimerCount()).toBe(0)
+    fakeDone.session.silentTurnWatch?.dispose()
+  })
 })

@@ -1,8 +1,11 @@
 import { expect, it } from 'vitest'
 import { AGENT_SESSION_STALLED_TURN_SEND_REASON } from '../../../../../../shared/agent-session/delivery/agent-session-stalled-turn-send'
+import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { stripNoiseMessages } from '../../../../../../shared/native-chat/transcript/messages/native-chat-noise'
 import { structuredAgentSessionDeliveryNotices } from '../../session/structured/delivery/structured-agent-session-delivery-notices'
+import { sameNoticesKept } from '../../session/structured/delivery/use-structured-agent-session-delivery-notices'
 import { transcriptTailRow } from './native-chat-transcript-tail-row'
 
 it('hides opening activity only for a shown pending send before a turn runs', () => {
@@ -31,36 +34,74 @@ it('hides opening activity only for a shown pending send before a turn runs', ()
   expect(transcriptTailRow(true, null, { ...opening, shownRows })).toBe('activity')
 })
 
-it('skips scanning shownRows when deliveryNotices only contain historical stalled-turn notices', () => {
-  const deliveryNotices = structuredAgentSessionDeliveryNotices({
+it('skips scanning shownRows through notice stabilization when only historical stalled-turn notices exist', () => {
+  const stalledSubmission: AgentJournalSubmission = {
+    clientMessageId: 'stalled-1',
+    fence: 1,
+    payloadFingerprint: 'fp-stalled-1',
+    dispatchState: 'unknown',
+    providerItemId: null,
+    reason: AGENT_SESSION_STALLED_TURN_SEND_REASON,
+    submittedAt: 1,
+    resolvedAt: 1
+  }
+  const emptyNotices = structuredAgentSessionDeliveryNotices({
     pending: [],
-    submissions: [
-      {
-        clientMessageId: 'stalled-1',
-        dispatchState: 'unknown',
-        reason: AGENT_SESSION_STALLED_TURN_SEND_REASON,
-        fence: 1,
-        origin: 'client',
-        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hi' }] },
-        createdAt: 1,
-        updatedAt: 1,
-        answeredInTurn: null,
-        providerIdentity: null
-      }
-    ],
+    submissions: [],
     agentName: 'Codex',
     startFailures: []
   })
-  expect(deliveryNotices.size).toBe(1)
-  expect(deliveryNotices.hasSending).toBe(false)
+  const rawHistorical = structuredAgentSessionDeliveryNotices({
+    pending: [],
+    submissions: [stalledSubmission],
+    agentName: 'Codex',
+    startFailures: []
+  })
+  const stabilizedHistorical = sameNoticesKept(emptyNotices, rawHistorical)
+  expect(stabilizedHistorical.size).toBe(1)
+  expect(stabilizedHistorical.hasSending).toBe(false)
 
+  // Transition to a pending send must flip hasSending back to true and hide opening activity.
+  const pendingSubmission: AgentJournalSubmission = {
+    clientMessageId: 'pending-1',
+    fence: 1,
+    payloadFingerprint: 'fp-pending-1',
+    dispatchState: 'pending',
+    providerItemId: null,
+    reason: null,
+    submittedAt: 2,
+    resolvedAt: null
+  }
+  const stabilizedPending = sameNoticesKept(
+    stabilizedHistorical,
+    structuredAgentSessionDeliveryNotices({
+      pending: [],
+      submissions: [stalledSubmission, pendingSubmission],
+      agentName: 'Codex',
+      startFailures: []
+    })
+  )
+  expect(stabilizedPending.hasSending).toBe(true)
+  expect(
+    transcriptTailRow(true, null, {
+      liveTurnKey: undefined,
+      runningTurnId: null,
+      shownRows: [{ id: agentJournalSubmissionKey('pending-1') }],
+      deliveryNotices: stabilizedPending,
+      stopping: false
+    })
+  ).toBeNull()
+
+  // Settling back to historical notices only must restore hasSending: false with zero row scans.
+  const settledHistorical = sameNoticesKept(stabilizedPending, rawHistorical)
+  expect(settledHistorical.hasSending).toBe(false)
   for (const n of [1_000, 10_000]) {
     let lookups = 0
-    const trackedNotices = Object.assign(new Map(deliveryNotices), {
-      hasSending: deliveryNotices.hasSending,
+    const trackedNotices = Object.assign(new Map(settledHistorical), {
+      hasSending: settledHistorical.hasSending,
       get(key: string) {
         lookups += 1
-        return deliveryNotices.get(key)
+        return settledHistorical.get(key)
       }
     })
     const shownRows = Array.from({ length: n }, (_, i) => ({ id: `row-${i}` }))

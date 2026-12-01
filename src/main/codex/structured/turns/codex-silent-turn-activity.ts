@@ -119,6 +119,19 @@ export function applyCodexSilentTurnEffect(
   return effect.kind === 'genuine-activity'
 }
 
+function hasCodexItemCompletedTimestamp(item: CodexThreadItem): boolean {
+  for (const key of ['completedAtMs', 'completedAt'] as const) {
+    const value = item[key]
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+      return true
+    }
+    if (typeof value === 'string' && value.trim().length > 0) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Whether a tool item in a kept in-progress turn snapshot is still running and holds silence. */
 export function isCodexSilentTurnSnapshotToolRunning(item: CodexThreadItem): boolean {
   if (!CODEX_SILENT_TURN_TOOL_ITEM_TYPES.has(item.type)) {
@@ -132,14 +145,23 @@ export function isCodexSilentTurnSnapshotToolRunning(item: CodexThreadItem): boo
     ) {
       return false
     }
-    if (
-      typeof item.completedAtMs === 'number' &&
-      Number.isFinite(item.completedAtMs) &&
-      item.completedAtMs > 0
-    ) {
-      return false
-    }
-    return typeof item.status !== 'string' || item.status === 'inProgress'
+    return (
+      !hasCodexItemCompletedTimestamp(item) &&
+      (typeof item.status !== 'string' || item.status === 'inProgress')
+    )
+  }
+  if (item.type === 'webSearch') {
+    return (
+      item.action == null &&
+      !hasCodexItemCompletedTimestamp(item) &&
+      (typeof item.status !== 'string' || item.status === 'inProgress')
+    )
+  }
+  if (item.type === 'contextCompaction') {
+    return (
+      !hasCodexItemCompletedTimestamp(item) &&
+      (typeof item.status !== 'string' || item.status === 'inProgress')
+    )
   }
   if (item.type === 'imageGeneration') {
     const status = readString(item, 'status')

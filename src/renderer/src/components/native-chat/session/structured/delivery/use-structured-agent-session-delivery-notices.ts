@@ -5,7 +5,10 @@ import type {
 } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { dispatchWasWithdrawn } from '../../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { structuredAgentSessionCommandItemIds } from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
-import { structuredAgentSessionDeliveryNotices } from './structured-agent-session-delivery-notices'
+import {
+  structuredAgentSessionDeliveryNotices,
+  type NativeChatDeliveryNoticeMap
+} from './structured-agent-session-delivery-notices'
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
 import { useStructuredAgentSessionStartFailureFacts } from '../../../messages/notices/use-structured-agent-session-start-failure-facts'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
@@ -19,7 +22,7 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   journalItems: readonly AgentJournalRenderItem[]
   agentName: string
   startFailures?: readonly AgentSessionFailureFact[]
-}): ReadonlyMap<string, NativeChatDeliveryNotice> {
+}): NativeChatDeliveryNoticeMap {
   const { agentName, pending, submissions } = args
   // Only rejection wording needs journal items; pending delivery comes from submissions alone.
   const hasRejected = submissions.some(
@@ -81,20 +84,22 @@ function sameIds(previous: ReadonlySet<string>, ids: ReadonlySet<string>): boole
 }
 
 /** Reuse equivalent prior notices and the whole prior map when every entry matches. */
-function sameNoticesKept(
-  previous: ReadonlyMap<string, NativeChatDeliveryNotice>,
-  next: ReadonlyMap<string, NativeChatDeliveryNotice>
-): ReadonlyMap<string, NativeChatDeliveryNotice> {
+export function sameNoticesKept(
+  previous: NativeChatDeliveryNoticeMap,
+  next: NativeChatDeliveryNoticeMap
+): NativeChatDeliveryNoticeMap {
   if (previous === next) {
     return next
   }
-  let allKept = previous.size === next.size
+  let allKept = previous.size === next.size && previous.hasSending === next.hasSending
   const kept = new Map<string, NativeChatDeliveryNotice>()
   for (const [id, notice] of next) {
     const before = previous.get(id)
     const same =
       before !== undefined &&
+      before.sending === notice.sending &&
       before.text === notice.text &&
+      before.detail === notice.detail &&
       before.failureKind === notice.failureKind &&
       before.signIn?.agentName === notice.signIn?.agentName &&
       before.signIn?.account === notice.signIn?.account &&
@@ -102,5 +107,5 @@ function sameNoticesKept(
     allKept &&= same
     kept.set(id, same ? before : notice)
   }
-  return allKept ? previous : kept
+  return allKept ? previous : Object.assign(kept, { hasSending: next.hasSending })
 }
