@@ -18,7 +18,7 @@ import {
   botItemRideAlongText
 } from './bot-item-answer-lines'
 import { botItemCommentFiles } from './bot-item-comment-files'
-import type { BotItemCommentSkill } from './bot-items'
+import { BOT_ITEM_LIMITS, type BotItemCommentSkill } from './bot-items'
 import type { BotItemPendingIntent } from './bot-item-pending-comments'
 
 /** One line's answer as the comment box sent it: `words` name its own `images` [Image #1]…, and a
@@ -189,18 +189,25 @@ export function botItemHeldAnswersComment(
 }
 
 /** A limit of one comment that held answers would pass together, though each line alone fits. */
-export type BotItemHeldAnswersLimit = { kind: 'images' | 'skills'; max: number }
+export type BotItemHeldAnswersLimit = { kind: 'images' | 'skills' | 'text'; max: number }
 
+/** Checked on the comment they post as, its "Question →" lines too, against what the host takes. */
 export function botItemHeldAnswersOverLimit(
-  answers: readonly (BotItemHeldAnswer | null | undefined)[]
+  shape: BotItemQuestionShape,
+  held: BotItemHeldAnswers,
+  rideAlong?: BotItemHeldAnswer
 ): BotItemHeldAnswersLimit | null {
-  const held = answers.filter((answer): answer is BotItemHeldAnswer => Boolean(answer))
-  const images = held.reduce((count, answer) => count + answer.images.length, 0)
-  if (images > AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT) {
+  const { text, paths, skills } = botItemHeldAnswersComment(shape, held, rideAlong)
+  if (paths.length > AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT) {
     return { kind: 'images', max: AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT }
   }
-  const skills = new Set(held.flatMap((answer) => answer.skills.map(({ path }) => path)))
-  return skills.size > MAX_SKILL_REFS ? { kind: 'skills', max: MAX_SKILL_REFS } : null
+  if (skills.length > MAX_SKILL_REFS) {
+    return { kind: 'skills', max: MAX_SKILL_REFS }
+  }
+  // With nothing held, the box's words go out as they are, not quoted as this comment's text.
+  return held.some(Boolean) && text.length > BOT_ITEM_LIMITS.text
+    ? { kind: 'text', max: BOT_ITEM_LIMITS.text }
+    : null
 }
 
 /** A held answer as its folded line reads: the words without its image marks or file pills, which

@@ -52,8 +52,8 @@ export type BotItemQuestionSteps = {
   /** The lines to step through: those no comment answered yet, or only by order while held here. */
   lines: readonly number[]
   go: (index: number) => void
-  /** A quick reply: held until the last line is answered. */
-  answer: (index: number, words: string) => void
+  /** A quick reply: held until the last line is answered; refused past one comment's limit. */
+  answer: (index: number, words: string) => BotItemHeldAnswersLimit | null
   /** How many open lines hold an answer here, not sent yet. */
   heldCount: number
   /** "send anyway": the held answers post as one comment; the other lines close as skipped. */
@@ -231,7 +231,7 @@ export function createBotItemQuestionStepsHooks(
     // one; what one comment can't carry with the rest is refused.
     const settle = (index: number, answer: BotItemHeldAnswer): BotItemHeldAnswersLimit | null => {
       const next = kept.map((held_, at) => (at === index ? answer : held_))
-      const over = botItemHeldAnswersOverLimit(next)
+      const over = botItemHeldAnswersOverLimit(shape, next)
       if (over) {
         return over
       }
@@ -243,9 +243,9 @@ export function createBotItemQuestionStepsHooks(
       }
       return null
     }
-    const answer = useLatest((index: number, words: string) => {
+    const answer = useLatest((index: number, words: string) =>
       settle(index, botItemHeldAnswer(words))
-    })
+    )
     const fromBox = useLatest(
       (
         text: string,
@@ -270,7 +270,7 @@ export function createBotItemQuestionStepsHooks(
           return over
         } else if (kept.some(Boolean)) {
           // Held answers name their lines; the comment rides along answering none.
-          const over = botItemHeldAnswersOverLimit([...kept, answer])
+          const over = botItemHeldAnswersOverLimit(shape, kept, answer)
           if (over) {
             return over
           }

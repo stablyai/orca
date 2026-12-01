@@ -1,6 +1,9 @@
 import type Database from '../../../sqlite/sync-database'
 import type { StoredProfileStateDomainParts } from '../document-parts/profile-state-document-parts-storage'
+import type { PartsTreeLeafDelta } from '../document-parts/profile-state-parts-tree'
+import type { PartsHashCheckpoint } from '../document-parts/profile-state-parts-tree-hash'
 import {
+  maxStoredRowOrdinal,
   partsTreeFromWrittenParts,
   writeCommittedPartsTree,
   type CommittedPartsTree
@@ -17,6 +20,8 @@ export type PreparedPartsPatch = {
   previous: CommittedPartsTree
   /** sha256 of the patched document; equals previous.contentHash when nothing changed. */
   contentHash: string
+  leafDelta?: PartsTreeLeafDelta
+  hashCheckpoints?: PartsHashCheckpoint[]
 }
 
 /** The writer's patch support; only the writer worker sends patches. */
@@ -49,13 +54,21 @@ export function writePartsPatch(
   patch: PreparedPartsPatch,
   revision: number
 ): CommittedPartsTree {
-  return writeCommittedPartsTree(db, patch.domain, patch.previous, patch.previous.root, {
-    domainVersion: patch.domainVersion,
-    revision,
-    updatedAt: Date.now(),
-    contentHash: patch.contentHash,
-    legacyRevision: patch.previous.legacyRevision
-  })
+  return writeCommittedPartsTree(
+    db,
+    patch.domain,
+    patch.previous,
+    patch.previous.root,
+    {
+      domainVersion: patch.domainVersion,
+      revision,
+      updatedAt: Date.now(),
+      contentHash: patch.contentHash,
+      legacyRevision: patch.previous.legacyRevision
+    },
+    patch.leafDelta,
+    patch.hashCheckpoints
+  )
 }
 
 export function keepWrittenPatchedParts(
@@ -70,5 +83,10 @@ export function keepWrittenPatchedParts(
   const [first] = written.parts
   return first?.key === '[]' && first.payload !== '{}'
     ? undefined
-    : { root: partsTreeFromWrittenParts(domain, written), rows: written.rows, ...stored }
+    : {
+        root: partsTreeFromWrittenParts(domain, written),
+        rows: written.rows,
+        maxOrdinal: maxStoredRowOrdinal(written.rows),
+        ...stored
+      }
 }

@@ -111,6 +111,8 @@ overrides:
   dompurify@<3.4.17: 3.4.17
   # Upstream markdown/math packages still require the vulnerable 0.16 line.
   katex@>=0.11.0 <0.18.2: 0.18.10
+  # cmdk@1.1.1 pins an older react-dialog, duplicating 16 @radix-ui/* packages in the eager renderer boot graph.
+  '@radix-ui/react-dialog': 1.1.23
 
 patchedDependencies:
   '@radix-ui/react-collapsible@1.1.20': config/patches/@radix-ui__react-collapsible@1.1.20.patch

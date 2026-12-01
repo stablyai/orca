@@ -49,7 +49,9 @@ export class RuntimeBrowserGrab {
       RuntimeBrowserCommandTargets,
       'resolveBrowserCommandTarget' | 'resolveBrowserPageWebContents'
     >,
-    private readonly catalog: Pick<RuntimeBrowserTabCatalog, 'resolveClientHostedBrowserPage'>
+    private readonly catalog: Pick<RuntimeBrowserTabCatalog, 'resolveClientHostedBrowserPage'>,
+    /** Streams viewers a frame captured after a teardown and returns the mark its frames carry. */
+    private readonly emitCleanFrame?: (browserPageId: string) => number | undefined
   ) {}
 
   /** Passive lookups never wake, mount or wait on a page; a dormant page resolves no guest. */
@@ -154,6 +156,10 @@ export class RuntimeBrowserGrab {
       cancelBrowserGrabMode(browserPageId, resolveGuest, params.requestId, 'runtime')
       return supersededGrabMode()
     }
+    if (!params.enabled && result.ok && result.clean === true) {
+      const cleanFrameMark = this.emitCleanFrame?.(browserPageId)
+      return cleanFrameMark === undefined ? result : { ...result, cleanFrameMark }
+    }
     return result
   }
 
@@ -178,11 +184,16 @@ export class RuntimeBrowserGrab {
     if (!isCurrentBrowserGrabRequest(browserPageId, guest, params.requestId, 'runtime')) {
       return { opId: params.opId, kind: 'cancelled', reason: 'navigation' }
     }
-    signal?.addEventListener('abort', abandon, { once: true })
+    // With no request ID a page-wide cancel could end a newer request's picker, so cancel only this op.
+    const abandonInFlight =
+      params.requestId === undefined
+        ? (): void => browserManager.cancelGrabOp(browserPageId, 'user', params.opId)
+        : abandon
+    signal?.addEventListener('abort', abandonInFlight, { once: true })
     try {
       return await browserManager.awaitGrabSelection(browserPageId, params.opId, guest)
     } finally {
-      signal?.removeEventListener('abort', abandon)
+      signal?.removeEventListener('abort', abandonInFlight)
     }
   }
 
@@ -196,11 +207,23 @@ export class RuntimeBrowserGrab {
       pending.cancelled = true
       // Stop its wait for the page; the page's own load continues for anyone else.
       pending.admission.abort()
-      return { cancelled: true }
     }
-    const { browserPageId, resolveGuest } = await this.resolveGrabGuest(params, true)
-    return {
-      cancelled: cancelBrowserGrabMode(browserPageId, resolveGuest, params.requestId, 'runtime')
+    // A same-ID retry's pending entry can hide an earlier enable the sequencer already owns.
+    try {
+      const { browserPageId, resolveGuest } = await this.resolveGrabGuest(params, true)
+      const cancelled = cancelBrowserGrabMode(
+        browserPageId,
+        resolveGuest,
+        params.requestId,
+        'runtime'
+      )
+      return { cancelled: pending !== undefined || cancelled }
+    } catch (error) {
+      if (!pending) {
+        throw error
+      }
+      // The page is not resolvable passively; the pending enable is already cancelled.
+      return { cancelled: true }
     }
   }
 

@@ -27,6 +27,8 @@ import {
   throwNoActiveSenderTerminal
 } from '../identity/terminal-identity'
 import { resolveCallerFilePath } from '../../arguments/caller-file-path'
+import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
+import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/background-wake-sender'
 
 const WORKER_DONE_RETRY_MS = 120_000
 
@@ -68,6 +70,7 @@ type OrchestrationSendResult = { next?: string } & (
       lifecycle?: LifecycleSendResult
       warnings?: SendRecipientWarning[]
     }
+  | { recorded: { item: number; bot: string }; warnings?: SendRecipientWarning[] }
 )
 
 function getLifecycleGroupRecipientError(type: 'worker_done' | 'heartbeat'): string {
@@ -91,7 +94,13 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     }
     await refuseAgentServerRoute('send', ctx)
     await requirePeerMailCarrier(ctx)
-    const to = getOptionalStringFlag(flags, 'to')
+    const toFlag = getOptionalStringFlag(flags, 'to')
+    // With --on the recipient lives on that server, so this Orca's tabs cannot name it.
+    const to = toFlag
+      ? await resolveRecipientReference(client, toFlag, {
+          remote: Boolean(getOptionalStringFlag(flags, 'on'))
+        })
+      : toFlag
     if (to) {
       rejectLifecycleGroupRecipient(type, to)
     }
@@ -113,7 +122,11 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     }
 
     // Preserve the env handle across remints for older runtimes' lifecycle ownership checks.
-    const from = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+    // A background job's wake keeps its sender name; the host still binds the session it runs as.
+    const declared = getOptionalStringFlag(flags, 'from')
+    const from = isBackgroundWakeSender(declared)
+      ? declared
+      : await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
     const sendParams = {
       from,
       to,
@@ -194,6 +207,11 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
           )}`
         )
       }
+      if ('recorded' in value) {
+        return withWarnings(
+          `Status recorded on item ${value.recorded.item} of ${value.recorded.bot}`
+        )
+      }
       if ('relay' in value) {
         if (value.relay.destination === 'worker') {
           return withWarnings(
@@ -213,6 +231,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
 
 type SendFields = {
   messageId?: string
+  recordedOnItem?: number
   messageIds?: string[]
   recipients?: number
   dispatchId?: string
@@ -234,6 +253,9 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
   }
   if ('message' in value) {
     return { messageId: value.message.id, ...common }
+  }
+  if ('recorded' in value) {
+    return { recordedOnItem: value.recorded.item, ...common }
   }
   if ('relay' in value) {
     return {

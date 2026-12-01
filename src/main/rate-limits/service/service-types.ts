@@ -66,8 +66,16 @@ export type ZcodePlanResolvedConfig = {
   error: string | null
 }
 
+export type AntigravityUsageEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
+export type GatedUsageProvider = Exclude<ProviderRateLimits['provider'], 'kimi' | 'antigravity'>
+export type ProviderUsagePolicy = 'enabled' | 'configured-only' | 'disabled'
+export type ProviderUsagePolicyContext = { hasPairedViewer: boolean }
+export type ProviderUsagePolicyResolver = (
+  provider: GatedUsageProvider,
+  context: ProviderUsagePolicyContext
+) => ProviderUsagePolicy
 export type ActiveRateLimitProvider = ProviderRateLimits['provider']
 export type ActiveProviderState = {
   provider: ActiveRateLimitProvider
@@ -91,7 +99,8 @@ export const MAX_ACTIVE_FAILURE_STREAK = 8
 export const INDIVIDUALLY_REFRESHABLE_PROVIDERS: ReadonlySet<ActiveRateLimitProvider> = new Set([
   'claude',
   'codex',
-  'grok'
+  'grok',
+  'antigravity'
 ])
 export const STALE_THRESHOLD_MS = 30 * 60 * 1000
 // 429 Retry-After and an idle Claude login's lapsed token outlast generic expiry; keep informational quota visible.
@@ -111,6 +120,7 @@ export type InternalRateLimitState = {
   kimi: ProviderRateLimits | null
   minimax: ProviderRateLimits | null
   grok: ProviderRateLimits | null
+  antigravity: ProviderRateLimits | null
   cursor: ProviderRateLimits | null
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
