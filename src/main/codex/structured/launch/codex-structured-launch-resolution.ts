@@ -7,6 +7,7 @@ import { pathEnvRelativeTo } from '../../../../shared/shell/command-resolution/n
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import {
   assertStructuredAgentResolutionCurrent,
+  resolutionSignal,
   resolveAgainAfterRefreshOnMissingProgram,
   type StructuredAgentCommand,
   type StructuredAgentResolutionOperation
@@ -59,6 +60,7 @@ export type CodexStructuredLaunchPartDeps = {
   resolveCommand?: (options?: {
     pathEnv?: string | null
     homePath?: string
+    signal?: AbortSignal
   }) => Promise<StructuredAgentCommand> | StructuredAgentCommand
   /** Threads share pooled app-servers, which the terminal daemon doesn't run. */
   sharedServers?: () => boolean
@@ -93,7 +95,7 @@ export function resolveCodexStructuredInvocation(
     {
       env: ({ environment }) => environment,
       cwd: deps.resolveWorkingDirectory,
-      signal: deps.signal
+      signal: resolutionSignal(deps.signal, deps.operation)
     },
     deps.operation
   )
@@ -102,26 +104,28 @@ export function resolveCodexStructuredInvocation(
 async function readCodexStructuredInvocation(
   deps: CodexStructuredInvocationDeps
 ): Promise<CodexStructuredInvocation> {
+  const signal = resolutionSignal(deps.signal, deps.operation)
   assertStructuredAgentResolutionCurrent(deps.operation)
   const environment = await waitForPromiseWithSignal(
     Promise.resolve(deps.resolveEnvironment?.()),
-    deps.signal
+    signal
   )
   assertStructuredAgentResolutionCurrent(deps.operation)
   const cwd = await waitForPromiseWithSignal(
     Promise.resolve(deps.resolveWorkingDirectory?.()),
-    deps.signal
+    signal
   )
   assertStructuredAgentResolutionCurrent(deps.operation)
-  deps.signal?.throwIfAborted()
+  signal?.throwIfAborted()
   const pathEnv = pathEnvRelativeTo(environment?.PATH ?? environment?.Path, cwd ?? process.cwd())
   const homePath = environment?.HOME ?? environment?.USERPROFILE
   const options = {
     pathEnv,
-    ...(homePath ? { homePath } : {})
+    ...(homePath ? { homePath } : {}),
+    ...(signal ? { signal } : {})
   }
   const invocation = deps.resolveCommand
-    ? await deps.resolveCommand(options)
+    ? await waitForPromiseWithSignal(Promise.resolve(deps.resolveCommand(options)), signal)
     : { command: await resolveCodexCommandAsync(options), prefixArgs: [] }
   return { ...invocation, environment }
 }

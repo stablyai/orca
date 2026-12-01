@@ -2,6 +2,7 @@ import { withOrcaClaudeChatEntrypoint } from '../../../../shared/agent-launch/st
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import {
   assertStructuredAgentResolutionCurrent,
+  resolutionSignal,
   resolveAgainAfterRefreshOnMissingProgram,
   type StructuredAgentCommand,
   type StructuredAgentResolutionOperation
@@ -33,6 +34,7 @@ export type ClaudeEnvDeps = {
   resolveCommand?: (options?: {
     pathEnv?: string | null
     homePath?: string
+    signal?: AbortSignal
   }) => Promise<StructuredAgentCommand> | StructuredAgentCommand
   /** Refresh once after command lookup misses; absent disables retry. */
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
@@ -59,34 +61,33 @@ export function resolveClaudeChildEnvSources(deps: ClaudeEnvDeps): Promise<Claud
       env: ({ inheritedEnv, overlay }) =>
         overlayEnvironmentVariables(inheritedEnv, overlay, process.platform),
       cwd: deps.resolveWorkingDirectory,
-      signal: deps.signal
+      signal: resolutionSignal(deps.signal, deps.operation)
     },
     deps.operation
   )
 }
 
 async function readClaudeChildEnvSources(deps: ClaudeEnvDeps): Promise<ClaudeChildEnvSources> {
+  const signal = resolutionSignal(deps.signal, deps.operation)
   assertStructuredAgentResolutionCurrent(deps.operation)
-  const configured = await waitForPromiseWithSignal(
-    Promise.resolve(deps.resolveEnv?.()),
-    deps.signal
-  )
+  const configured = await waitForPromiseWithSignal(Promise.resolve(deps.resolveEnv?.()), signal)
   const overlay = configured
     ? overlayEnvironmentVariables({}, cloneDefinedEnv(configured), process.platform)
     : undefined
   assertStructuredAgentResolutionCurrent(deps.operation)
   const inheritedEnv = deps.resolveInheritedEnv
-    ? await waitForPromiseWithSignal(deps.resolveInheritedEnv(), deps.signal)
+    ? await waitForPromiseWithSignal(deps.resolveInheritedEnv(), signal)
     : cloneDefinedEnv(process.env)
   assertStructuredAgentResolutionCurrent(deps.operation)
-  deps.signal?.throwIfAborted()
+  signal?.throwIfAborted()
   const effectiveEnv = overlayEnvironmentVariables(inheritedEnv, overlay, process.platform)
   const options = {
     pathEnv: effectiveEnv.PATH ?? effectiveEnv.Path ?? null,
-    homePath: effectiveEnv.HOME ?? effectiveEnv.USERPROFILE
+    homePath: effectiveEnv.HOME ?? effectiveEnv.USERPROFILE,
+    ...(signal ? { signal } : {})
   }
   const invocation = deps.resolveCommand
-    ? await deps.resolveCommand(options)
+    ? await waitForPromiseWithSignal(Promise.resolve(deps.resolveCommand(options)), signal)
     : { command: await resolveClaudeCommandAsync(options), prefixArgs: [] }
   return { ...invocation, overlay: overlay ? cloneDefinedEnv(overlay) : undefined, inheritedEnv }
 }
@@ -110,13 +111,16 @@ export function claudeChildEnv(
 export async function claudeChildEnvAsync(
   sources: ClaudeChildEnvSources,
   decorateEnv: (env: Record<string, string>) => Record<string, string> = (env) => env,
-  { runtimeOnPath = true }: { runtimeOnPath?: boolean } = {}
+  { runtimeOnPath = true, signal }: { runtimeOnPath?: boolean; signal?: AbortSignal } = {}
 ): Promise<Record<string, string>> {
   const inherited = withoutInheritedClaudeConfigDir(sources.inheritedEnv, process.platform)
   stripInheritedAgentSessionEnv(inherited)
   const env = decorateEnv(overlayEnvironmentVariables(inherited, sources.overlay, process.platform))
   return runtimeOnPath
-    ? withCliRuntimeOnPathAsync(sources.command, env, { platform: process.platform })
+    ? withCliRuntimeOnPathAsync(sources.command, env, {
+        platform: process.platform,
+        ...(signal ? { signal } : {})
+      })
     : env
 }
 

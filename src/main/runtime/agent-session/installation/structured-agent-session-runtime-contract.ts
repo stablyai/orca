@@ -36,10 +36,12 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   resolveCodexCommand?: (options?: {
     pathEnv?: string | null
     homePath?: string
+    signal?: AbortSignal
   }) => Promise<StructuredAgentCommand> | StructuredAgentCommand
   resolveClaudeCommand?: (options?: {
     pathEnv?: string | null
     homePath?: string
+    signal?: AbortSignal
   }) => Promise<StructuredAgentCommand> | StructuredAgentCommand
   /** Which version-gated flags a Claude CLI takes; absent never passes one. */
   claudeCliFlags?: ClaudeCliFlagSupport

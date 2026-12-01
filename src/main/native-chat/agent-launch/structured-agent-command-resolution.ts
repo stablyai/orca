@@ -40,6 +40,16 @@ export type StructuredAgentResolutionOperation = {
   signal?: AbortSignal
 }
 
+export function resolutionSignal(
+  signal?: AbortSignal,
+  operation?: StructuredAgentResolutionOperation
+): AbortSignal | undefined {
+  if (signal && operation?.signal && signal !== operation.signal) {
+    return AbortSignal.any([signal, operation.signal])
+  }
+  return signal ?? operation?.signal
+}
+
 export function assertStructuredAgentResolutionCurrent(
   operation?: StructuredAgentResolutionOperation
 ): void {
@@ -104,7 +114,9 @@ async function resolveOverrideAsync(
     return null
   }
   const overlay = settings?.agentDefaultEnv?.[agent]
+  options.signal?.throwIfAborted()
   const mounts = await readGuestWindowsDriveMountsAsync()
+  options.signal?.throwIfAborted()
   const rawPath = options.pathEnv ?? overlay?.PATH ?? overlay?.Path
   const effectivePath = mounts.length === 0 ? rawPath : (rawPath ?? process.env.PATH ?? null)
   const command = await resolveExecutableCommandAsync(plan.program, {
@@ -196,7 +208,10 @@ export async function resolveStructuredAgentCommandAsync(
 ): Promise<StructuredAgentCommand> {
   if (!hasExplicitTuiLaunchCommand(settings, agent)) {
     const command = stock.command ?? agent
-    const resolved = await resolveGuestNativeProgramAsync(command, options)
+    const resolved = await resolveGuestNativeProgramAsync(command, {
+      ...options,
+      cacheNotFound: options.cacheNotFound ?? true
+    })
     return finalizeStockCommand(agent, command, resolved)
   }
   return finalizeOverride(
@@ -230,16 +245,17 @@ async function foundNothing<T extends { command: string }>(
   if (relative.length === 0) {
     return true
   }
+  const signal = resolutionSignal(search.signal, operation)
   const from =
-    (await waitForPromiseWithSignal(Promise.resolve(search.cwd?.()), search.signal)) ??
-    process.cwd()
+    (await waitForPromiseWithSignal(Promise.resolve(search.cwd?.()), signal)) ?? process.cwd()
   assertStructuredAgentResolutionCurrent(operation)
   const found = await waitForPromiseWithSignal(
     resolveCliCommandAsync(resolved.command, {
       pathEnv: relative.map((entry) => resolvePath(from, entry)).join(delimiter),
-      homePath: env?.HOME ?? env?.USERPROFILE
+      homePath: env?.HOME ?? env?.USERPROFILE,
+      ...(signal ? { signal } : {})
     }),
-    search.signal
+    signal
   )
   return !isAbsolute(found)
 }

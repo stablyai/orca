@@ -45,8 +45,11 @@ export async function resolveGuestNativeAgentCommandAsync(
   mounts?: readonly string[]
 ): Promise<string> {
   return (
-    (await resolveGuestNativeProgramAsync(name, options, mounts)) ??
-    `${WINDOWS_ONLY_AGENT_CLI_DIR}/${name}`
+    (await resolveGuestNativeProgramAsync(
+      name,
+      { ...options, cacheNotFound: options.cacheNotFound ?? true },
+      mounts
+    )) ?? `${WINDOWS_ONLY_AGENT_CLI_DIR}/${name}`
   )
 }
 
@@ -77,8 +80,8 @@ export async function resolveCodexCommandForDelete(): Promise<string> {
   const mounts = await readGuestWindowsDriveMountsAsync()
   const resolved =
     mounts.length > 0
-      ? await resolveGuestNativeProgramAsync('codex', {}, mounts)
-      : await resolveCliCommandAsync('codex')
+      ? await resolveGuestNativeProgramAsync('codex', { cacheNotFound: false }, mounts)
+      : await resolveCliCommandAsync('codex', { cacheNotFound: false })
   return orUseManagedCopy('codex', resolved ?? `${WINDOWS_ONLY_AGENT_CLI_DIR}/codex`)
 }
 
@@ -87,8 +90,8 @@ export async function resolveOpenCodeCommandForDelete(): Promise<string> {
   const mounts = await readGuestWindowsDriveMountsAsync()
   const lookup = (name: string) =>
     mounts.length > 0
-      ? resolveGuestNativeProgramAsync(name, {}, mounts)
-      : resolveCliCommandAsync(name)
+      ? resolveGuestNativeProgramAsync(name, { cacheNotFound: false }, mounts)
+      : resolveCliCommandAsync(name, { cacheNotFound: false })
   const opencode2 = await lookup('opencode2')
   if (opencode2 && isAbsolute(opencode2)) {
     return opencode2
