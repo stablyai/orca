@@ -1711,7 +1711,7 @@
         "gitBlameKeywordAuthor": "autor",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Mostrar o autor e a idade da linha do cursor. Clique para abrir o commit.",
-        "antigravityToggleDescription": "Desativado por padrão. Não tem suporte oficial do Antigravity; ative a seu critério."
+        "antigravityToggleDescription": "Mostra o uso da assinatura do Antigravity para o espaço de trabalho ativo."
       },
       "menuBarIcon": {
         "description": "Mantém um atalho do Orca e um indicador de atividade na barra de menus do macOS.",
@@ -2718,12 +2718,20 @@
         "everyNightLine": "Todas as noites após as 3h, ou assim que este computador estiver ativo",
         "everyWeekLine": "Uma vez por semana após as 3h, ou assim que este computador estiver ativo",
         "everyDescriptionAwake": "Se este computador estiver em repouso nesse horário, a organização roda assim que ele estiver ativo. Só depois de noites com novos chats. Cada organização usa seu plano do {{agent}}, como um chat curto.",
-        "readChats": "leu {{count}} chats",
+        "readChats_one": "leu {{count}} chat",
+        "readChats_many": "leu {{count}} chats",
+        "readChats_other": "leu {{count}} chats",
         "took": "levou {{value}} min",
-        "merged": "Mesclou {{count}} linhas repetidas",
+        "merged_one": "Mesclou {{count}} linha repetida",
+        "merged_many": "Mesclou {{count}} linhas repetidas",
+        "merged_other": "Mesclou {{count}} linhas repetidas",
         "replaced": "Marcou substituído: {{fact}}",
-        "filed": "Arquivou {{count}} linhas em memory/{{topic}}.md",
-        "moved": "Moveu {{count}} linhas antigas para memory/archive.md",
+        "filed_one": "Arquivou {{count}} linha em memory/{{topic}}.md",
+        "filed_many": "Arquivou {{count}} linhas em memory/{{topic}}.md",
+        "filed_other": "Arquivou {{count}} linhas em memory/{{topic}}.md",
+        "moved_one": "Moveu {{count}} linha antiga para memory/archive.md",
+        "moved_many": "Moveu {{count}} linhas antigas para memory/archive.md",
+        "moved_other": "Moveu {{count}} linhas antigas para memory/archive.md",
         "reviewTitleNight": "Arrumação da noite passada",
         "reviewTitle": "Última arrumação",
         "learned": "Aprendeu dos chats",
@@ -2746,7 +2754,9 @@
         "onDescription": "Mescla repetições, marca fatos que mudaram, arquiva detalhes em arquivos de tópico e move linhas antigas para memory/archive.md. Altera apenas arquivos de memória; não pode postar nem tocar em projetos.",
         "every": "Com que frequência",
         "lastTidied": "Última arrumação",
-        "changes": "{{count}} mudanças",
+        "changes_one": "{{count}} mudança",
+        "changes_many": "{{count}} mudanças",
+        "changes_other": "{{count}} mudanças",
         "review": "Revisar",
         "never": "Ainda não. A primeira vem após uma noite com novos chats.",
         "whileRunning": "O Orca precisa estar em execução neste computador.",
@@ -5358,10 +5368,6 @@
           "UsageDisplayToggle": {
             "showRemaining": "Mostrar uso restante",
             "showUsed": "Mostrar uso consumido"
-          },
-          "AntigravityUsageNoticeRow": {
-            "aboutAria": "Sobre o uso do Antigravity",
-            "whyOptIn": "A verificação de uso fica desativada por padrão. O Antigravity continua funcionando normalmente no Orca com isso desativado."
           }
         }
       },
@@ -6133,7 +6139,7 @@
               "placeholder": "marcador"
             },
             "ba1f9d39a6": "Uso do Antigravity",
-            "antigravityUsageDescription": "Mostrar uso do Antigravity na barra de status (desativado por padrão, opcional).",
+            "antigravityUsageDescription": "Mostra o uso da assinatura do Antigravity na barra de status.",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google"
           }
@@ -10867,7 +10873,9 @@
           "cancel": "Cancelar",
           "confirm": "Reiniciar",
           "terminalsUnknown": "O Orca não conseguiu confirmar se há terminais em execução neste host, então não reiniciou o servidor Orca.",
-          "terminalsRunning": "Ainda há {{count}} terminais em execução neste host. Feche-os e reinicie o servidor Orca."
+          "terminalsRunning_one": "Ainda há {{count}} terminal em execução neste host. Feche-o e reinicie o servidor Orca.",
+          "terminalsRunning_many": "Ainda há {{count}} terminais em execução neste host. Feche-os e reinicie o servidor Orca.",
+          "terminalsRunning_other": "Ainda há {{count}} terminais em execução neste host. Feche-os e reinicie o servidor Orca."
         },
         "RuntimeRepairDialog": {
           "title": "Parear {{name}} novamente",
@@ -24210,9 +24218,6 @@
         "elsewhereSpoken_one": "{{count}} worker em execução em outros chats",
         "elsewhereSpoken_other": "{{count}} workers em execução em outros chats",
         "elsewhereSpoken_many": "{{count}} workers em execução em outros chats",
-        "moreChats_one": "+{{count}} chat",
-        "moreChats_other": "+{{count}} chats",
-        "moreChats_many": "+{{count}} chats",
         "otherChats": "Outros chats",
         "untitledChat": "Chat sem título"
       },
@@ -26191,10 +26196,6 @@
         "freshRestarts_many": "{{count}} sessões iniciam novas conversas, porque o Orca não sabe em quais elas estavam.",
         "bodyFreshCount_many": "{{count}} delas iniciam novas conversas, porque o Orca não sabe em quais elas estavam.",
         "body_many": "{{count}} sessões do Antigravity ainda estão em execução em {{previous}}. Ao reiniciar, cada conversa continua em {{next}}. As sessões ocupadas interrompem o que estão fazendo e reiniciam agora."
-      },
-      "usageMeter": {
-        "title": "Mostrar uso do Antigravity",
-        "description": "Não tem suporte oficial do Antigravity. Ative a seu critério."
       }
     },
     "claude": {
@@ -32038,25 +32039,5 @@
     "itemNeedsYou": "Precisa de você",
     "accessContextExpires": "Solicitação de acesso · {{source}} · Expira em {{left}}",
     "toDo": "A fazer"
-  },
-  "antigravity": {
-    "usage": {
-      "toast": {
-        "enabledTitle": "Uso do Antigravity ativado",
-        "enabledDescription": "Desative quando quiser no menu de uso.",
-        "disabledTitle": "Uso do Antigravity desativado",
-        "disabledDescription": "O Antigravity continua funcionando normalmente no Orca."
-      },
-      "disclaimer": {
-        "title": "Mostrar uso do Antigravity neste dispositivo?",
-        "body": "Consultar o uso do Antigravity por aplicativos externos não tem suporte oficial, por isso fica desativado por padrão. Ativá-lo salva essa escolha neste dispositivo e verifica a conta agy conectada aqui; hosts remotos mantêm a própria configuração.",
-        "reassure": "O Antigravity continua funcionando normalmente no Orca com isso desativado.",
-        "cancel": "Cancelar",
-        "confirm": "Ativar"
-      },
-      "submenuNote": "Sem suporte oficial. Ativado a seu critério.",
-      "turnOff": "Desativar uso",
-      "turnOnAction": "Ativar…"
-    }
   }
 }

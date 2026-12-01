@@ -54,6 +54,7 @@ export async function tryLiveHandoverToRustDaemon(
   }
 
   let exportedCount = 0
+  let exportDispatched = false
   let rebound = false
   const incumbent = new DaemonClient({
     socketPath: params.socketPath,
@@ -62,20 +63,47 @@ export async function tryLiveHandoverToRustDaemon(
   try {
     const stagingToken = (await readFile(stagingTokenPath, 'utf8')).trim()
     await incumbent.ensureConnectedWithin(3_000)
-    const exportRes = await incumbent.request<{ exported: number; sessionIds: string[] }>(
-      'exportSessions',
-      {
-        targetSocketPath: stagingSocket,
-        targetToken: stagingToken,
-        senderBinPath: binPath
-      }
-    )
+    // `retire: true` asks the incumbent to refuse up front while relays, other clients, or
+    // in-flight spawns are live, and to retire atomically once every session is exported.
+    // Older incumbents ignore the flag and omit `retiring`; they take the stepwise path below.
+    const exportOnce = async (
+      retire: boolean
+    ): Promise<{ exported: number; retiring?: boolean } | null> => {
+      exportDispatched = true
+      return incumbent.request<{ exported: number; sessionIds: string[]; retiring?: boolean }>(
+        'exportSessions',
+        {
+          targetSocketPath: stagingSocket,
+          targetToken: stagingToken,
+          senderBinPath: binPath,
+          ...(retire ? { retire: true } : {})
+        }
+      )
+    }
+    const exportRes = await exportOnce(true)
     exportedCount = exportRes?.exported ?? 0
-    const retireRes = await incumbent.request<{ retiring?: boolean }>('shutdownIfIdle', undefined)
-    if (retireRes?.retiring !== true) {
+    let retiring = exportRes?.retiring === true
+    for (let attempt = 0; !retiring && attempt < 3; attempt++) {
+      retiring =
+        (await incumbent.request<{ retiring?: boolean }>('shutdownIfIdle', undefined))?.retiring ===
+        true
+      if (retiring) {
+        break
+      }
+      // Drain sessions admitted since the last export before asking again. Once sessions moved,
+      // a retry must never fail the retire pre-census, or they would strand on the staged daemon.
+      const more = await exportOnce(false)
+      exportedCount += more?.exported ?? 0
+    }
+    if (!retiring) {
       if (exportedCount > 0) {
-        // Sessions already moved to staged; force-retire the now-empty incumbent without killing
-        // sessions so rebindEndpoint never strands transferred PTYs on the staging socket.
+        // Sessions already moved to staged and repeated re-export+retire attempts were refused.
+        // Force-retire the incumbent without killing sessions so rebindEndpoint never strands
+        // transferred PTYs on the staging socket; anything admitted in the final race window is
+        // lost, which the pre-export admission fence makes vanishingly rare.
+        console.warn(
+          '[daemon] incumbent refused to retire after session export; forcing retirement'
+        )
         await incumbent.request('shutdown', { killSessions: false })
       } else {
         incumbent.disconnect()
@@ -84,8 +112,10 @@ export async function tryLiveHandoverToRustDaemon(
     }
     incumbent.disconnect()
 
-    // Wait briefly for the retiring incumbent to close its listener before rebinding canonical path.
-    const rebindDeadline = Date.now() + 5_000
+    // Wait for the retiring incumbent to close its listener before rebinding the canonical path;
+    // be more patient once sessions are aboard, since giving up would strand them on the
+    // staging socket.
+    const rebindDeadline = Date.now() + (exportedCount > 0 ? 15_000 : 5_000)
     while (Date.now() < rebindDeadline) {
       try {
         await staged.client.request('rebindEndpoint', {
@@ -127,8 +157,19 @@ export async function tryLiveHandoverToRustDaemon(
       reason: 'handover_failed'
     })
     incumbent.disconnect()
+    // A failed or lost exportSessions reply proves nothing about what the staged daemon adopted.
+    // Let the staged daemon decide atomically: shutdownIfIdle retires it only when it owns no
+    // sessions. A mid-transfer retirement is safe — the sender only drops its sessions after the
+    // staged daemon acknowledges the complete batch.
+    let stagedIdle = !exportDispatched
+    if (!stagedIdle && exportedCount === 0) {
+      const probe = await staged.client
+        .request<{ retiring?: boolean }>('shutdownIfIdle', undefined, 3_000)
+        .catch(() => null)
+      stagedIdle = probe?.retiring === true
+    }
     staged.client.disconnect()
-    if (exportedCount === 0) {
+    if (exportedCount === 0 && stagedIdle) {
       console.warn(
         '[daemon] live PTY handover to orca-terminal-host failed; preserving incumbent:',
         error
@@ -136,7 +177,7 @@ export async function tryLiveHandoverToRustDaemon(
       await terminateLaunchedDaemonChild(staged.child)
       await cleanupStagingFiles()
     } else {
-      // Once sessions were transferred, staged.child is their sole PTY owner — never kill it.
+      // The staged daemon owns (or may own) transferred PTYs — never kill it.
       console.error(
         '[daemon] live PTY handover failed after transferring sessions; keeping staged Rust daemon alive:',
         error

@@ -10,8 +10,11 @@ import type {
 } from './structured-agent-registry'
 
 import {
+  acknowledgeSessionRouteRelease,
   acquireSessionRoute,
   releaseSessionRoute,
+  routeInterruptTurn,
+  routeSupportsTurnInterrupt,
   stopSessionRoute,
   type SessionRoute
 } from './structured-agent-session-acquisition-route'
@@ -132,15 +135,18 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   }
 
   cancelTurn: Adapter['cancelTurn'] = (input) => this.owner(input.sessionId).cancelTurn(input)
+  supportsTurnInterrupt: NonNullable<Adapter['supportsTurnInterrupt']> = (id, agent) =>
+    routeSupportsTurnInterrupt(this.capabilityOwner(id, agent)?.adapter, id, agent)
+  interruptTurn: NonNullable<Adapter['interruptTurn']> = (input) =>
+    routeInterruptTurn(this.liveOwnerOrNull(input.sessionId), input)
 
   changeThreadGoal: NonNullable<Adapter['changeThreadGoal']> = (input) =>
     this.owner(input.sessionId).changeThreadGoal?.(input) ??
     Promise.resolve({ ok: false, rejected: 'Goals are unavailable for this provider.' })
 
-  stopBackgroundTasks: NonNullable<Adapter['stopBackgroundTasks']> = (input) => {
-    const stop = this.owner(input.sessionId).stopBackgroundTasks
-    return stop ? stop(input) : Promise.resolve({ cancelled: false })
-  }
+  stopBackgroundTasks: NonNullable<Adapter['stopBackgroundTasks']> = (input) =>
+    this.owner(input.sessionId).stopBackgroundTasks?.(input) ??
+    Promise.resolve({ cancelled: false })
 
   backgroundTaskStops: NonNullable<Adapter['backgroundTaskStops']> = (sessionId) =>
     this.liveOwnerOrNull(sessionId)?.backgroundTaskStops?.(sessionId)
@@ -329,14 +335,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   acknowledgeSessionRelease = (
     sessionId: string,
     acquisition?: StructuredAgentSessionAcquisitionReceipt
-  ): void => {
-    if (!acquisition || this.stoppedAcquisition(sessionId) === acquisition) {
-      this.routes
-        .get(sessionId)
-        ?.registration.adapter.acknowledgeSessionRelease?.(sessionId, acquisition)
-      this.routes.delete(sessionId)
-    }
-  }
+  ): void =>
+    acknowledgeSessionRouteRelease(this.routes, this.stoppedAcquisition, sessionId, acquisition)
 
   private owner(sessionId: string): Adapter {
     const adapter = this.liveOwnerOrNull(sessionId)
