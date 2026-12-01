@@ -96,6 +96,7 @@ it('shows a read error instead of the signed-out guidance and does not show the 
     />
   )
   expect(container.textContent).toContain('Unable to read Copilot sign-in')
+  expect(container.textContent).not.toContain(COPILOT_UNCONFIRMED_TEXT)
   expect(container.textContent).not.toContain('No Copilot CLI sign-in found')
   expect(container.textContent).not.toContain('copilot login')
   expect(container.textContent).not.toContain('88%')

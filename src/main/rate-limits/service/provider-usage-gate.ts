@@ -1,4 +1,5 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { COPILOT_AIC_BUCKET_NAME } from '../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type {
   ActiveRateLimitProvider,
@@ -52,7 +53,18 @@ function markCopilotUnconfirmed(reading: ProviderRateLimits): ProviderRateLimits
   }
 }
 
-/** A reset that has arrived is not a current Copilot window. A missing reset stays current. */
+/** A reset that has arrived is not a current window. A missing reset stays current. */
+function currentWindow(
+  window: ProviderRateLimits['session'],
+  now: number
+): ProviderRateLimits['session'] {
+  return window && (typeof window.resetsAt !== 'number' || window.resetsAt > now) ? window : null
+}
+
+/**
+ * The restored chip is unconfirmed, so the AIC bucket and its session numbers do not come back.
+ * A separate Chat or completions window stays when its own reset is still ahead.
+ */
 function restoredCopilotReading(
   saved: ProviderRateLimits | null,
   now: number
@@ -60,14 +72,13 @@ function restoredCopilotReading(
   if (!saved) {
     return null
   }
-  const keep = (window: ProviderRateLimits['session']): ProviderRateLimits['session'] =>
-    window && (typeof window.resetsAt !== 'number' || window.resetsAt > now) ? window : null
   const buckets = saved.buckets?.filter(
-    (bucket) => typeof bucket.resetsAt !== 'number' || bucket.resetsAt > now
+    (bucket) =>
+      bucket.name !== COPILOT_AIC_BUCKET_NAME &&
+      (typeof bucket.resetsAt !== 'number' || bucket.resetsAt > now)
   )
-  const session = keep(saved.session)
-  const weekly = keep(saved.weekly)
-  if (!session && !weekly && !buckets?.length) {
+  const weekly = currentWindow(saved.weekly, now)
+  if (!weekly && !buckets?.length) {
     return markCopilotUnconfirmed({
       ...saved,
       session: null,
@@ -79,9 +90,9 @@ function restoredCopilotReading(
   }
   return markCopilotUnconfirmed({
     ...saved,
-    session,
+    session: null,
     weekly,
-    ...(saved.buckets ? { buckets } : {})
+    ...(buckets?.length ? { buckets } : { buckets: undefined })
   })
 }
 

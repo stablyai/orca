@@ -1,24 +1,9 @@
-import type {
-  ProviderRateLimits,
-  UsageRateLimitFailureKind
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
-import type { ResolveCommandOptions } from '../../../ipc/command-path/command-path-resolver'
+import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { copilotUnconfirmedUsage } from '../../../../shared/agent-usage/rate-limits/copilot-unconfirmed'
-import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
-import { readCopilotCliUser, type CopilotCliUserRead } from './copilot-cli-user-cache'
 
 export type FetchCopilotRateLimitsOptions = {
   signal?: AbortSignal
-  /** Accepted so existing callers compile. This fetch does not launch gh. */
-  runCommand?: (spec: ProcessSpec, outputCapture?: 'head' | 'tail') => Promise<ProcessResult>
-  /** Accepted so existing callers compile. This fetch does not resolve gh. */
-  resolveCommand?: (command: string, options?: ResolveCommandOptions) => Promise<string | null>
-  resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
-  resolveCwd?: () => string
-  platform?: NodeJS.Platform
   now?: () => number
-  readUser?: () => Promise<CopilotCliUserRead | null>
 }
 
 function cancelled(updatedAt: number): ProviderRateLimits {
@@ -38,42 +23,16 @@ function cancelled(updatedAt: number): ProviderRateLimits {
   }
 }
 
-function failedRead(updatedAt: number, failureKind: UsageRateLimitFailureKind): ProviderRateLimits {
-  return {
-    ...copilotUnconfirmedUsage(updatedAt),
-    status: 'error',
-    error: 'Copilot usage request failed',
-    usageMetadata: {
-      source: 'cli',
-      attemptedSources: ['cli'],
-      failureKind,
-      copilotUnconfirmed: true
-    }
-  }
-}
-
 /**
- * The Copilot account is unconfirmed, so this fetch does not open config.json and does not
- * publish a cache or gh allowance. Cancellation still wins over a reader that returns an AIC hit.
+ * The account is unconfirmed, so this fetch does not open config.json and does not publish an
+ * allowance. A refresh that is already cancelled stays a cancellation, not an unconfirmed reading.
  */
-export async function fetchCopilotRateLimits(
+export function fetchCopilotRateLimits(
   options: FetchCopilotRateLimitsOptions = {}
 ): Promise<ProviderRateLimits> {
   const now = options.now ?? Date.now
-  try {
-    if (options.signal?.aborted) {
-      return cancelled(now())
-    }
-    // The read can outlast the caller. Its payload is not this account's remaining credits.
-    await (options.readUser ?? readCopilotCliUser)()
-    if (options.signal?.aborted) {
-      return cancelled(now())
-    }
-    return copilotUnconfirmedUsage(now())
-  } catch (error) {
-    if (options.signal?.aborted) {
-      return cancelled(now())
-    }
-    return failedRead(now(), classifyThrownUsageRequestError(error))
+  if (options.signal?.aborted) {
+    return Promise.resolve(cancelled(now()))
   }
+  return Promise.resolve(copilotUnconfirmedUsage(now()))
 }

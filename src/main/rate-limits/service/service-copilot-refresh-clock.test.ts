@@ -1,6 +1,4 @@
-import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { CopilotCliUserRead } from '../providers/copilot/copilot-cli-user-cache'
 import {
   fetchCopilotRateLimits,
   type FetchCopilotRateLimitsOptions
@@ -13,7 +11,7 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 import { RateLimitService } from './rate-limit-service'
 import { MIN_REFETCH_MS } from './service-types'
 
-const { unavailable, copilotDoubles } = vi.hoisted(() => ({
+const { unavailable } = vi.hoisted(() => ({
   unavailable:
     (provider: ProviderRateLimits['provider']) => async (): Promise<ProviderRateLimits> => ({
       provider,
@@ -22,17 +20,7 @@ const { unavailable, copilotDoubles } = vi.hoisted(() => ({
       updatedAt: Date.now(),
       error: null,
       status: 'unavailable'
-    }),
-  copilotDoubles: {
-    readUser: vi.fn(async (): Promise<CopilotCliUserRead | null> => null),
-    runCommand: vi.fn(async (_spec: ProcessSpec): Promise<ProcessResult> => ({
-      code: 1,
-      signal: null,
-      stdout: '',
-      stderr: '',
-      timedOut: false
-    }))
-  }
+    })
 }))
 
 vi.mock('../providers/claude/claude-active-usage-fetch', () => ({
@@ -72,14 +60,7 @@ vi.mock('../providers/copilot/copilot-usage-fetcher', async (importOriginal) => 
   }>()
   return {
     fetchCopilotRateLimits: vi.fn((options?: FetchCopilotRateLimitsOptions) =>
-      actual.fetchCopilotRateLimits({
-        readUser: () => copilotDoubles.readUser(),
-        runCommand: (spec) => copilotDoubles.runCommand(spec),
-        resolveCommand: async () => 'gh',
-        resolveEnvironment: async () => ({ PATH: '/usr/bin' }),
-        resolveCwd: () => 'C:/tmp',
-        ...options
-      })
+      actual.fetchCopilotRateLimits(options)
     )
   }
 })
@@ -105,14 +86,6 @@ beforeEach(() => {
   if (throughCopilotFetcher) {
     copilot.mockImplementation(throughCopilotFetcher)
   }
-  copilotDoubles.readUser.mockReset().mockResolvedValue(null)
-  copilotDoubles.runCommand.mockReset().mockResolvedValue({
-    code: 1,
-    signal: null,
-    stdout: '',
-    stderr: '',
-    timedOut: false
-  })
 })
 
 afterEach(() => {
@@ -202,54 +175,16 @@ it('still refetches another provider from its own updatedAt one second after a m
 })
 
 it('does not publish a cached AIC or a gh allowance on the first lookup', async () => {
-  const retrievedAt = start - 60 * 60 * 1000
-  copilotDoubles.readUser.mockResolvedValue({
-    payload: {
-      login: 'cli-user',
-      quota_reset_date: '2026-12-01',
-      quota_snapshots: {
-        premium_interactions: {
-          entitlement: 6500,
-          remaining: 440,
-          percent_remaining: 6.7,
-          unlimited: false
-        }
-      }
-    },
-    configLogin: 'cli-user',
-    retrievedAt,
-    configRead: 'ok'
-  })
-  copilotDoubles.runCommand.mockResolvedValue({
-    code: 0,
-    signal: null,
-    stdout: JSON.stringify({
-      login: 'cli-user',
-      copilot_plan: 'individual',
-      quota_reset_date: '2026-12-01',
-      quota_snapshots: {
-        premium_interactions: {
-          entitlement: 200,
-          remaining: 80,
-          percent_remaining: 40,
-          unlimited: false
-        }
-      }
-    }),
-    stderr: '',
-    timedOut: false
-  })
   const service = new RateLimitService()
   try {
     const state = await service.refresh()
-    expect(copilotDoubles.readUser).toHaveBeenCalledTimes(1)
-    expect(copilotDoubles.runCommand).not.toHaveBeenCalled()
     expect(state.copilot?.usageMetadata?.copilotUnconfirmed).toBe(true)
     expect(state.copilot?.usageMetadata?.copilotLogin).toBeUndefined()
     expect(state.copilot?.session).toBeNull()
     expect(state.copilot?.buckets).toBeUndefined()
+    expect(state.copilot?.error).toBeNull()
     expect(state.copilot?.updatedAt).toBe(start)
-    expect(state.copilot?.updatedAt).not.toBe(retrievedAt)
+    expect(JSON.stringify(state.copilot)).not.toContain('AIC')
   } finally {
     service.stop()
   }
@@ -263,7 +198,6 @@ it('replaces a previous Copilot allowance when usage is refreshed', async () => 
     const first = await service.refresh()
     expect(first.copilot?.session?.usedPercent).toBe(93.3)
     const second = await service.refresh()
-    expect(copilotDoubles.runCommand).not.toHaveBeenCalled()
     expect(second.copilot?.usageMetadata?.copilotUnconfirmed).toBe(true)
     expect(second.copilot?.usageMetadata?.copilotLogin).toBeUndefined()
     expect(second.copilot?.session).toBeNull()
