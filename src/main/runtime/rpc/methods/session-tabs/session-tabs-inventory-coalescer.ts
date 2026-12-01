@@ -8,13 +8,15 @@ type PendingEntry = {
   snapshot: SessionTabsInventoryChange
   changeSequence: number
   delivery?: 'reconciliation'
+  contentRevision?: number
 }
 
 export type SessionTabsInventoryCoalescer = {
   enqueue: (
     snapshot: SessionTabsInventoryChange,
     changeSequence: number,
-    delivery?: 'reconciliation'
+    delivery?: 'reconciliation',
+    contentRevision?: number
   ) => void
   flushAll: () => void
   dispose: () => void
@@ -27,7 +29,8 @@ export function createSessionTabsInventoryCoalescer(options: {
   publish: (
     snapshot: SessionTabsInventoryChange,
     changeSequence: number,
-    delivery?: 'reconciliation'
+    delivery?: 'reconciliation',
+    contentRevision?: number
   ) => boolean
 }): SessionTabsInventoryCoalescer {
   const intervalMs = options.intervalMs ?? SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS
@@ -74,7 +77,9 @@ export function createSessionTabsInventoryCoalescer(options: {
       if (options.isClosed()) {
         break
       }
-      if (options.publish(item.snapshot, item.changeSequence, item.delivery)) {
+      if (
+        options.publish(item.snapshot, item.changeSequence, item.delivery, item.contentRevision)
+      ) {
         anyEmitted = true
       }
     }
@@ -82,7 +87,7 @@ export function createSessionTabsInventoryCoalescer(options: {
   }
 
   return {
-    enqueue(snapshot, changeSequence, delivery): void {
+    enqueue(snapshot, changeSequence, delivery, contentRevision): void {
       if (options.isClosed()) {
         return
       }
@@ -101,30 +106,45 @@ export function createSessionTabsInventoryCoalescer(options: {
             snapshot.removed !== true &&
             existing.snapshot.publicationEpoch !== snapshot.publicationEpoch
           ) {
-            options.publish(existing.snapshot, existing.changeSequence, existing.delivery)
+            options.publish(
+              existing.snapshot,
+              existing.changeSequence,
+              existing.delivery,
+              existing.contentRevision
+            )
             if (options.isClosed()) {
               return
             }
           }
         }
-        options.publish(snapshot, changeSequence, delivery)
+        options.publish(snapshot, changeSequence, delivery, contentRevision)
         return
       }
       if (existing && existing.snapshot.publicationEpoch !== snapshot.publicationEpoch) {
         pendingByWorktree.delete(snapshot.worktree)
-        options.publish(existing.snapshot, existing.changeSequence, existing.delivery)
+        options.publish(
+          existing.snapshot,
+          existing.changeSequence,
+          existing.delivery,
+          existing.contentRevision
+        )
         if (options.isClosed()) {
           return
         }
       }
       if (timer === null) {
-        const emitted = options.publish(snapshot, changeSequence, delivery)
+        const emitted = options.publish(snapshot, changeSequence, delivery, contentRevision)
         if (emitted && !options.isClosed()) {
           armCooldown()
         }
         return
       }
-      pendingByWorktree.set(snapshot.worktree, { snapshot, changeSequence, delivery })
+      pendingByWorktree.set(snapshot.worktree, {
+        snapshot,
+        changeSequence,
+        delivery,
+        contentRevision
+      })
     },
     flushAll(): void {
       clearTimer()

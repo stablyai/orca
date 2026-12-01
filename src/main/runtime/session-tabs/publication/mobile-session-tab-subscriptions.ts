@@ -155,8 +155,15 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
 
   getMobileSessionTabsContentRevision(
     worktreeId: string,
+    publicationEpoch: string,
+    snapshotVersion: number,
     scope?: MobileSessionTabSubscription['scope']
-  ): number {
-    return this.mobileSessionTabsByWorktree.contentRevision(worktreeId, scope)
+  ): number | undefined {
+    return this.mobileSessionTabsByWorktree.contentRevisionForSnapshot(
+      worktreeId,
+      publicationEpoch,
+      snapshotVersion,
+      scope
+    )
   }
 }

@@ -1,6 +1,6 @@
 import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { projectAgentSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/agent-session-tabs-projection'
+import { projectAgentSessionTabsFields } from '../../../../shared/remote-runtime/session-graph/agent-session-tabs-projection'
 import {
   mobileSnapshotValueEqual,
   mobileSnapshotVisibleContentUnchanged
@@ -22,11 +22,8 @@ function agentSessionContentUnchanged(
   if (!hasAgentSessionTab(previous.tabs) && !hasAgentSessionTab(next.tabs)) {
     return true
   }
-  const prevProjected = projectAgentSessionTabsSnapshot(previous)
-  const nextProjected = projectAgentSessionTabsSnapshot({
-    ...next,
-    snapshotVersion: previous.snapshotVersion
-  })
+  const prevProjected = projectAgentSessionTabsFields(previous)
+  const nextProjected = projectAgentSessionTabsFields(next)
   return (
     prevProjected.activeGroupId === nextProjected.activeGroupId &&
     prevProjected.activeTabId === nextProjected.activeTabId &&
@@ -84,6 +81,24 @@ export class MobileSessionSnapshotsByWorktree extends ReverseIndexedMap<
         ? this.agentSessionRevisions.get(worktreeId)
         : this.contentRevisions.get(worktreeId)) ?? 0
     )
+  }
+
+  /** Returns the revision only when the stored snapshot still matches the exact (epoch, version) identity. */
+  contentRevisionForSnapshot(
+    worktreeId: string,
+    publicationEpoch: string,
+    snapshotVersion: number,
+    scope?: 'agent-sessions'
+  ): number | undefined {
+    const current = this.get(worktreeId)
+    if (
+      !current ||
+      current.publicationEpoch !== publicationEpoch ||
+      current.snapshotVersion !== snapshotVersion
+    ) {
+      return undefined
+    }
+    return this.contentRevision(worktreeId, scope)
   }
 
   oweVersion(worktreeId: string): void {

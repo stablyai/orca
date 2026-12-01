@@ -3,7 +3,11 @@ import type { SessionTabsInventoryChange } from './session-tabs-inventory-coales
 const MAX_BUFFERED_CENSUS_CHANGES = 256
 
 export type SessionTabsCensusBuffer = {
-  add: (snapshot: SessionTabsInventoryChange, changeSequence: number) => void
+  add: (
+    snapshot: SessionTabsInventoryChange,
+    changeSequence: number,
+    contentRevision?: number
+  ) => void
   takeSortedAfter: (changeSequence: number) => SessionTabsInventoryChangeWithSequence[]
   isInvalidated: () => boolean
   resetInvalidation: () => void
@@ -13,6 +17,7 @@ export type SessionTabsCensusBuffer = {
 export type SessionTabsInventoryChangeWithSequence = {
   snapshot: SessionTabsInventoryChange
   changeSequence: number
+  contentRevision?: number
 }
 
 function membershipKey(snapshot: SessionTabsInventoryChange): string {
@@ -53,18 +58,18 @@ export function createSessionTabsCensusBuffer(): SessionTabsCensusBuffer {
   }
 
   return {
-    add(snapshot, changeSequence): void {
+    add(snapshot, changeSequence, contentRevision): void {
       if (snapshot.navigationIntent !== undefined) {
         const previous = bufferedNavigationIntentByWorktree.get(snapshot.worktree)
         if (previous) {
           if (changeSequence > previous.changeSequence) {
-            bufferedChanges[previous.index] = { snapshot, changeSequence }
+            bufferedChanges[previous.index] = { snapshot, changeSequence, contentRevision }
             previous.changeSequence = changeSequence
           }
           return
         }
         reserve()
-        const index = bufferedChanges.push({ snapshot, changeSequence }) - 1
+        const index = bufferedChanges.push({ snapshot, changeSequence, contentRevision }) - 1
         bufferedNavigationIntentByWorktree.set(snapshot.worktree, { index, changeSequence })
         return
       }
@@ -72,13 +77,13 @@ export function createSessionTabsCensusBuffer(): SessionTabsCensusBuffer {
       const previous = bufferedOrdinaryChangeByWorktree.get(snapshot.worktree)
       if (previous?.membershipKey === nextMembershipKey) {
         if (changeSequence > previous.changeSequence) {
-          bufferedChanges[previous.index] = { snapshot, changeSequence }
+          bufferedChanges[previous.index] = { snapshot, changeSequence, contentRevision }
           previous.changeSequence = changeSequence
         }
         return
       }
       reserve()
-      const index = bufferedChanges.push({ snapshot, changeSequence }) - 1
+      const index = bufferedChanges.push({ snapshot, changeSequence, contentRevision }) - 1
       bufferedOrdinaryChangeByWorktree.set(snapshot.worktree, {
         index,
         membershipKey: nextMembershipKey,

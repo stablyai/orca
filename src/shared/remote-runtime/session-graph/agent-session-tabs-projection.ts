@@ -1,9 +1,23 @@
-import type { RuntimeMobileSessionTabsResult } from './runtime-session-contracts'
+import type {
+  RuntimeMobileSessionTabsResult,
+  RuntimeMobileSessionTabsSnapshot
+} from './runtime-session-contracts'
 
-/** Narrow a host inventory snapshot to its structured agent-session tabs and pruned group order. */
-export function projectAgentSessionTabsSnapshot(
-  snapshot: RuntimeMobileSessionTabsResult
-): RuntimeMobileSessionTabsResult {
+type AgentSessionTabsProjectionFields<TTab extends { type: string; id: string }> = {
+  activeGroupId: string | null
+  activeTabId: string | null
+  activeTabType: RuntimeMobileSessionTabsResult['activeTabType']
+  tabGroups?: RuntimeMobileSessionTabsResult['tabGroups']
+  tabs: TTab[]
+}
+
+/** Narrow tab and group fields to structured agent-session tabs without copying envelope fields. */
+export function projectAgentSessionTabsFields<TTab extends { type: string; id: string }>(
+  snapshot: Pick<
+    RuntimeMobileSessionTabsResult | RuntimeMobileSessionTabsSnapshot,
+    'activeGroupId' | 'activeTabId' | 'activeTabType' | 'tabGroups'
+  > & { tabs: readonly TTab[] }
+): AgentSessionTabsProjectionFields<TTab> {
   const tabs = snapshot.tabs.filter((tab) => tab.type === 'agent-session')
   const visibleIds = new Set(tabs.map((tab) => tab.id))
   const projectedTabGroups = snapshot.tabGroups
@@ -15,9 +29,7 @@ export function projectAgentSessionTabsSnapshot(
       recentTabIds: group.recentTabIds?.filter((id) => visibleIds.has(id))
     }))
     .filter((group) => group.tabOrder.length > 0)
-  const { tabGroupLayout: _layout, tabGroups: _tabGroups, ...rest } = snapshot
   return {
-    ...rest,
     activeTabId: visibleIds.has(snapshot.activeTabId ?? '') ? snapshot.activeTabId : null,
     activeTabType:
       snapshot.activeTabId && visibleIds.has(snapshot.activeTabId) ? snapshot.activeTabType : null,
@@ -28,5 +40,16 @@ export function projectAgentSessionTabsSnapshot(
         : (projectedTabGroups?.[0]?.id ?? null),
     tabs,
     ...(projectedTabGroups !== undefined ? { tabGroups: projectedTabGroups } : {})
+  }
+}
+
+/** Narrow a host inventory snapshot to its structured agent-session tabs and pruned group order. */
+export function projectAgentSessionTabsSnapshot(
+  snapshot: RuntimeMobileSessionTabsResult
+): RuntimeMobileSessionTabsResult {
+  const { tabGroupLayout: _layout, tabGroups: _tabGroups, ...rest } = snapshot
+  return {
+    ...rest,
+    ...projectAgentSessionTabsFields(snapshot)
   }
 }

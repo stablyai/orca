@@ -18,11 +18,12 @@ import {
 } from './session-tabs-inventory-coalescer'
 import { createSessionTabsCensusBuffer } from './session-tabs-inventory-census-buffer'
 import {
-  buildPublishedWorktreeMeta,
-  matchesPublishedChatScopeMeta,
+  canSkipChatScopeProjection,
+  projectionDedupeState,
+  recordPublishedWorktreeMeta,
   withoutNavigationIntent,
-  withoutSnapshotVersion,
-  type PublishedWorktreeMeta
+  type PublishedWorktreeMeta,
+  type SessionTabsDedupeState
 } from './session-tabs-inventory-dedupe'
 
 const MAX_CENSUS_COLLECTION_ATTEMPTS = 3
@@ -46,13 +47,20 @@ export async function subscribeSessionTabsInventory(
   let initialized = false
   let closed = false
   const censusBuffer = createSessionTabsCensusBuffer()
-  const publishedContentByWorktree = new Map<string, Omit<SessionTabsChange, 'snapshotVersion'>>()
+  const publishedContentByWorktree = new Map<string, SessionTabsDedupeState>()
   const publishedMetaByWorktree = new Map<string, PublishedWorktreeMeta>()
   const deliveredChangeSequenceByWorktree = new Map<string, number>()
   let censusChangeSequence: number | undefined
   const withProofDelta = createSessionTabsStreamDelta(context.clientCapabilities)
   const tabDelta = createSessionTabsTabDeltaEncoder(context.clientCapabilities)
   const canonicalSnapshotsByWorktree = new Map<string, SessionTabsChange>()
+  const captureContentRevision = (snapshot: SessionTabsChange): number | undefined =>
+    runtime.getMobileSessionTabsContentRevision?.(
+      snapshot.worktree,
+      snapshot.publicationEpoch,
+      snapshot.snapshotVersion,
+      scope
+    )
   const projectChange = (snapshot: SessionTabsChange): SessionTabsChange =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: projection rewrites only tabs and groups; the change fields it was handed pass through.
     projectSessionTabsForInventoryStream(
@@ -80,7 +88,8 @@ export async function subscribeSessionTabsInventory(
   const publishChange = (
     snapshot: SessionTabsChange,
     changeSequence: number,
-    delivery?: 'reconciliation'
+    delivery?: 'reconciliation',
+    contentRevision?: number
   ): boolean => {
     const { navigationIntent: _intent, ...canonical } = snapshot
     if (snapshot.removed) {
@@ -88,30 +97,29 @@ export async function subscribeSessionTabsInventory(
     } else {
       canonicalSnapshotsByWorktree.set(snapshot.worktree, canonical)
     }
-    const rev = runtime.getMobileSessionTabsContentRevision?.(snapshot.worktree, scope)
     const publishedMeta = publishedMetaByWorktree.get(snapshot.worktree)
     if (
-      scope === 'agent-sessions' &&
-      context.clientKind !== 'mobile' &&
-      delivery !== 'reconciliation' &&
-      snapshot.navigationIntent === undefined &&
-      snapshot.removed !== true &&
-      matchesPublishedChatScopeMeta(publishedMeta, snapshot, rev)
+      canSkipChatScopeProjection(
+        scope,
+        context.clientKind,
+        delivery,
+        publishedMeta,
+        snapshot,
+        contentRevision
+      )
     ) {
       deliveredChangeSequenceByWorktree.set(snapshot.worktree, changeSequence)
       return false
     }
     const projected = projectChange(snapshot)
-    const state = withoutNavigationIntent(projected)
-    const content = withoutSnapshotVersion(state)
-    const published = publishedContentByWorktree.get(snapshot.worktree)
+    const content = projectionDedupeState(projected, scope)
     const contentRevisionChanged =
-      rev !== undefined && publishedMeta !== undefined && publishedMeta.contentRevision !== rev
+      contentRevision !== undefined && publishedMeta?.contentRevision !== contentRevision
     if (
       !contentRevisionChanged &&
       delivery !== 'reconciliation' &&
       projected.navigationIntent === undefined &&
-      isDeepStrictEqual(published, content)
+      isDeepStrictEqual(publishedContentByWorktree.get(snapshot.worktree), content)
     ) {
       deliveredChangeSequenceByWorktree.set(snapshot.worktree, changeSequence)
       return false
@@ -126,9 +134,7 @@ export async function subscribeSessionTabsInventory(
       deliveredChangeSequenceByWorktree.delete(snapshot.worktree)
     } else {
       publishedContentByWorktree.set(snapshot.worktree, content)
-      if (rev !== undefined) {
-        publishedMetaByWorktree.set(snapshot.worktree, buildPublishedWorktreeMeta(snapshot, rev))
-      }
+      recordPublishedWorktreeMeta(publishedMetaByWorktree, snapshot, contentRevision)
       deliveredChangeSequenceByWorktree.set(snapshot.worktree, changeSequence)
     }
     return true
@@ -143,8 +149,9 @@ export async function subscribeSessionTabsInventory(
         return
       }
       const snapshot = runtimeSnapshot as SessionTabsChange
+      const contentRevision = captureContentRevision(snapshot)
       if (!initialized) {
-        censusBuffer.add(snapshot, changeSequence)
+        censusBuffer.add(snapshot, changeSequence, contentRevision)
         return
       }
       if (
@@ -153,7 +160,7 @@ export async function subscribeSessionTabsInventory(
       ) {
         return
       }
-      coalescer.enqueue(snapshot, changeSequence, delivery)
+      coalescer.enqueue(snapshot, changeSequence, delivery, contentRevision)
     },
     pairedDeviceId,
     context.clientKind,
@@ -174,7 +181,7 @@ export async function subscribeSessionTabsInventory(
         return
       }
       const projected = projectChange(snapshot)
-      const content = withoutSnapshotVersion(projected)
+      const content = projectionDedupeState(projected, scope)
       if (isDeepStrictEqual(publishedContentByWorktree.get(snapshot.worktree), content)) {
         continue
       }
@@ -248,6 +255,7 @@ export async function subscribeSessionTabsInventory(
   }
   const { inventory, changeSequence } = collected
   censusChangeSequence = changeSequence
+  const censusContentRevisions = inventory.snapshots.map(captureContentRevision)
   const projectedSnapshots = inventory.snapshots.map(projectChange)
   emit({
     type: 'snapshots',
@@ -265,22 +273,15 @@ export async function subscribeSessionTabsInventory(
   for (let index = 0; index < inventory.snapshots.length; index += 1) {
     const snapshot = inventory.snapshots[index]
     const projected = projectedSnapshots[index]
-    const canonical = withoutNavigationIntent(snapshot)
-    canonicalSnapshotsByWorktree.set(snapshot.worktree, canonical)
-    publishedContentByWorktree.set(
-      snapshot.worktree,
-      withoutSnapshotVersion(withoutNavigationIntent(projected))
-    )
-    const rev = runtime.getMobileSessionTabsContentRevision?.(snapshot.worktree, scope)
-    if (rev !== undefined) {
-      publishedMetaByWorktree.set(snapshot.worktree, buildPublishedWorktreeMeta(snapshot, rev))
-    }
+    canonicalSnapshotsByWorktree.set(snapshot.worktree, withoutNavigationIntent(snapshot))
+    publishedContentByWorktree.set(snapshot.worktree, projectionDedupeState(projected, scope))
+    recordPublishedWorktreeMeta(publishedMetaByWorktree, snapshot, censusContentRevisions[index])
   }
   for (const buffered of censusBuffer.takeSortedAfter(changeSequence)) {
     if (closed) {
       break
     }
-    publishChange(buffered.snapshot, buffered.changeSequence)
+    publishChange(buffered.snapshot, buffered.changeSequence, undefined, buffered.contentRevision)
   }
   if (closed) {
     return

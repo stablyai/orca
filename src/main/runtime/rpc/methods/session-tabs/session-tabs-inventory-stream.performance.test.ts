@@ -11,7 +11,7 @@ import type {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { PtyControllerInventory } from '../../../terminal/lifecycle/runtime-pty-controller-contract'
 import { OrcaRuntimeService } from '../../../orca-runtime'
-import { subscribeSessionTabsInventory } from './session-tabs-inventory'
+import { listSessionTabsInventory, subscribeSessionTabsInventory } from './session-tabs-inventory'
 import { SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS } from './session-tabs-inventory-coalescer'
 import * as agentSessionProjection from '../../../../../shared/remote-runtime/session-graph/agent-session-tabs-projection'
 import {
@@ -23,6 +23,8 @@ import {
 type StreamEventRecord = {
   type?: unknown
   worktree?: unknown
+  activeTabId?: unknown
+  snapshotVersion?: unknown
   snapshots?: unknown
   tabs?: unknown
 }
@@ -34,12 +36,14 @@ function asEventRecord(value: unknown): StreamEventRecord {
   return value
 }
 
-function readTabs(value: unknown): { type?: unknown; title?: unknown; chatStatus?: unknown }[] {
+function readTabs(
+  value: unknown
+): { id?: unknown; type?: unknown; title?: unknown; chatStatus?: unknown }[] {
   if (!Array.isArray(value)) {
     return []
   }
   return value.filter(
-    (entry): entry is { type?: unknown; title?: unknown; chatStatus?: unknown } =>
+    (entry): entry is { id?: unknown; type?: unknown; title?: unknown; chatStatus?: unknown } =>
       typeof entry === 'object' && entry !== null
   )
 }
@@ -53,20 +57,28 @@ function readSnapshots(value: unknown): StreamEventRecord[] {
 
 class StreamingChatTabsRuntime extends OrcaRuntimeService {
   chatStatusStamp = 1_000
+  ptyTitleOverrideByTabId = new Map<string, string>()
 
   protected override toMobileSessionTabsResult(snapshot: RuntimeMobileSessionTabsSnapshot) {
     const frame = super.toMobileSessionTabsResult(snapshot)
     this.chatStatusStamp += 1
     return {
       ...frame,
-      tabs: frame.tabs.map((tab) =>
-        tab.type === 'agent-session'
-          ? {
-              ...tab,
-              chatStatus: { state: 'working' as const, updatedAt: this.chatStatusStamp }
-            }
-          : tab
-      )
+      tabs: frame.tabs.map((tab) => {
+        if (tab.type === 'agent-session') {
+          return {
+            ...tab,
+            chatStatus: { state: 'working' as const, updatedAt: this.chatStatusStamp }
+          }
+        }
+        if (tab.type === 'terminal') {
+          const liveTitle = this.ptyTitleOverrideByTabId.get(tab.id)
+          if (liveTitle !== undefined) {
+            return { ...tab, title: liveTitle }
+          }
+        }
+        return tab
+      })
     }
   }
 
@@ -77,6 +89,50 @@ class StreamingChatTabsRuntime extends OrcaRuntimeService {
       terminalIdentityByPtyId: new Map(),
       queriedHostIds: new Set([LOCAL_EXECUTION_HOST_ID])
     }
+  }
+
+  addChatTab(worktreeId: string, tabId: string, sessionId: string, title: string): void {
+    const existing = this.mobileSessionTabsByWorktree.get(worktreeId)
+    if (!existing) {
+      return
+    }
+    this.storeMobileSessionSnapshot(worktreeId, {
+      ...existing,
+      snapshotVersion: existing.snapshotVersion + 1,
+      tabs: [
+        ...existing.tabs,
+        {
+          type: 'agent-session',
+          id: tabId,
+          title,
+          sessionId,
+          agent: 'claude',
+          isActive: false
+        }
+      ],
+      tabGroups: existing.tabGroups?.map((group, index) =>
+        index === 0 ? { ...group, tabOrder: [...group.tabOrder, tabId] } : group
+      )
+    })
+    this.scheduleMobileSessionTabsChanged(worktreeId)
+  }
+
+  selectChatTab(worktreeId: string, tabId: string): void {
+    const existing = this.mobileSessionTabsByWorktree.get(worktreeId)
+    if (!existing) {
+      return
+    }
+    this.storeMobileSessionSnapshot(worktreeId, {
+      ...existing,
+      snapshotVersion: existing.snapshotVersion + 1,
+      activeTabId: tabId,
+      activeTabType: 'agent-session',
+      tabs: existing.tabs.map((tab) => ({ ...tab, isActive: tab.id === tabId })),
+      tabGroups: existing.tabGroups?.map((group, index) =>
+        index === 0 ? { ...group, activeTabId: tabId } : group
+      )
+    })
+    this.scheduleMobileSessionTabsChanged(worktreeId)
   }
 
   updateChatTitle(worktreeId: string, sessionId: string, title: string): void {
@@ -482,6 +538,165 @@ describe('session.tabs.subscribeAll stream coalescing and delta scoping', () => 
       coalescer.push(frame(`wt-cycle-${String(i)}`, 1))
       coalescer.cancel()
     }
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('captures contentRevision at snapshot arrival so census and coalescer races never suppress newer chat updates', async () => {
+    vi.useFakeTimers()
+    const { runtime } = await seedFleetRuntime(1, 1)
+    const desktopEvents: StreamEventRecord[] = []
+    const abort = new AbortController()
+
+    // Part 1: census captures v1 while v2 (second chat) arrives before census completes.
+    let releaseCensus: (() => void) | undefined
+    const censusCaptured = new Promise<void>((resolve) => {
+      const original = runtime.listAllMobileSessionTabsInventoryWithChangeSequence.bind(runtime)
+      vi.spyOn(
+        runtime,
+        'listAllMobileSessionTabsInventoryWithChangeSequence'
+      ).mockImplementationOnce(async (pairedDeviceId, signal) => {
+        const captured = await original(pairedDeviceId, signal)
+        resolve()
+        await new Promise<void>((done) => {
+          releaseCensus = done
+        })
+        return captured
+      })
+    })
+
+    const subscribePromise = subscribeSessionTabsInventory(
+      {
+        runtime,
+        connectionId: 'conn-rev-race',
+        requestId: 'req-rev-race',
+        signal: abort.signal,
+        clientCapabilities: [SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY]
+      },
+      (event) => desktopEvents.push(asEventRecord(event)),
+      'agent-sessions'
+    )
+    await censusCaptured
+
+    runtime.addChatTab('repo::/wt-0', 'chat-0-extra', 'session-0-extra', 'Second Chat')
+    runtime.flushCoalescer()
+    await runtime.drainDeliveries()
+    releaseCensus?.()
+    await subscribePromise
+
+    expect(desktopEvents.map((event) => event.type)).toEqual(['snapshots', 'updated'])
+    expect(
+      readTabs(readSnapshots(desktopEvents[0]?.snapshots)[0]?.tabs).map((tab) => tab.id)
+    ).toEqual(['chat-0-0'])
+    expect(readTabs(desktopEvents[1]?.tabs).map((tab) => tab.id)).toEqual([
+      'chat-0-0',
+      'chat-0-extra'
+    ])
+    desktopEvents.length = 0
+
+    // Part 2: A queues in stream cooldown, B is stored before A drains, then B arrives after A flushes.
+    runtime.selectChatTab('repo::/wt-0', 'chat-0-0')
+    runtime.flushCoalescer()
+    await runtime.drainDeliveries()
+    expect(desktopEvents).toHaveLength(1)
+    expect(desktopEvents[0]?.activeTabId).toBe('chat-0-0')
+    desktopEvents.length = 0
+
+    runtime.selectChatTab('repo::/wt-0', 'chat-0-extra')
+    runtime.flushCoalescer()
+    await runtime.drainDeliveries()
+    expect(desktopEvents).toHaveLength(0)
+
+    runtime.addChatTab('repo::/wt-0', 'chat-0-third', 'session-0-third', 'Third Chat')
+    runtime.selectChatTab('repo::/wt-0', 'chat-0-third')
+    await vi.advanceTimersByTimeAsync(SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS)
+    expect(desktopEvents).toHaveLength(1)
+    expect(desktopEvents[0]?.activeTabId).toBe('chat-0-extra')
+    expect(readTabs(desktopEvents[0]?.tabs).map((tab) => tab.id)).toEqual([
+      'chat-0-0',
+      'chat-0-extra'
+    ])
+
+    runtime.flushCoalescer()
+    await runtime.drainDeliveries()
+    await vi.advanceTimersByTimeAsync(SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS)
+    expect(desktopEvents).toHaveLength(2)
+    expect(desktopEvents[1]?.activeTabId).toBe('chat-0-third')
+    expect(readTabs(desktopEvents[1]?.tabs).map((tab) => tab.id)).toEqual([
+      'chat-0-0',
+      'chat-0-extra',
+      'chat-0-third'
+    ])
+
+    abort.abort()
+    await vi.advanceTimersByTimeAsync(SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS * 2)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('preserves snapshotVersion on full-scope paired streams so concurrent listAll + PTY title A->B->A recovers while desktop stays silent', async () => {
+    vi.useFakeTimers()
+    const { runtime } = await seedFleetRuntime(1, 1)
+    runtime.ptyTitleOverrideByTabId.set('term-0-0', 'Project A')
+    const desktopEvents: StreamEventRecord[] = []
+    const pairedEvents: StreamEventRecord[] = []
+    const desktopAbort = new AbortController()
+    const pairedAbort = new AbortController()
+    const pairedContext = {
+      runtime,
+      connectionId: 'conn-paired-pty',
+      requestId: 'req-paired-pty',
+      clientKind: 'runtime' as const,
+      signal: pairedAbort.signal,
+      clientCapabilities: [SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY]
+    }
+
+    await subscribeSessionTabsInventory(
+      {
+        runtime,
+        connectionId: 'conn-desktop-pty',
+        requestId: 'req-desktop-pty',
+        signal: desktopAbort.signal,
+        clientCapabilities: [SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY]
+      },
+      (event) => desktopEvents.push(asEventRecord(event)),
+      'agent-sessions'
+    )
+    await subscribeSessionTabsInventory(pairedContext, (event) =>
+      pairedEvents.push(asEventRecord(event))
+    )
+    expect(
+      readTabs(readSnapshots(pairedEvents[0]?.snapshots)[0]?.tabs).find(
+        (tab) => tab.id === 'term-0-0'
+      )?.title
+    ).toBe('Project A')
+    desktopEvents.length = 0
+    pairedEvents.length = 0
+
+    // PTY title becomes B; concurrent listAll pays owed version and returns B v2 before stream flush.
+    runtime.ptyTitleOverrideByTabId.set('term-0-0', 'Project B')
+    runtime.touchMobileSessionTabsForWorktree('repo::/wt-0', { terminalOnly: true })
+    const refreshed = await listSessionTabsInventory(pairedContext)
+    expect(refreshed.snapshots[0]?.snapshotVersion).toBe(2)
+    expect(refreshed.snapshots[0]?.tabs.find((tab) => tab.id === 'term-0-0')?.title).toBe(
+      'Project B'
+    )
+
+    // PTY title reverts to A before notification flush: full-scope stream emits A v3 so paired client recovers.
+    runtime.ptyTitleOverrideByTabId.set('term-0-0', 'Project A')
+    runtime.touchMobileSessionTabsForWorktree('repo::/wt-0', { terminalOnly: true })
+    runtime.flushCoalescer()
+    await runtime.drainDeliveries()
+    await vi.advanceTimersByTimeAsync(SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS)
+
+    expect(pairedEvents).toHaveLength(1)
+    expect(pairedEvents[0]?.snapshotVersion).toBe(3)
+    expect(readTabs(pairedEvents[0]?.tabs).find((tab) => tab.id === 'term-0-0')?.title).toBe(
+      'Project A'
+    )
+    expect(desktopEvents).toHaveLength(0)
+
+    desktopAbort.abort()
+    pairedAbort.abort()
+    await vi.advanceTimersByTimeAsync(SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS * 2)
     expect(vi.getTimerCount()).toBe(0)
   })
 })
