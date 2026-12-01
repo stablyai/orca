@@ -175,11 +175,10 @@ export async function alignToStream(
     .filter(
       (line) => line.trim() && !/no such file|not on client|up-to-date|no file\(s\) to/i.test(line)
     )
-  if (unexpected.length > 0) {
-    throw new WorkspaceCopyError(
-      'perforce',
-      `p4 diff -sd in the copy failed: ${unexpected.join(' ')}`
-    )
+  // Why null: p4 stopped by a signal has no exit code and no stderr, and its list is partial.
+  if (unexpected.length > 0 || missing.code === null) {
+    const detail = unexpected.join(' ') || 'p4 stopped before it finished'
+    throw new WorkspaceCopyError('perforce', `p4 diff -sd in the copy failed: ${detail}`)
   }
   for (const line of missing.stdout.split(/\r?\n/)) {
     const path = line.trim()
