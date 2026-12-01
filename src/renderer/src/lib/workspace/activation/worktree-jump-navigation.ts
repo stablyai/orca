@@ -54,13 +54,6 @@ export function jumpToWorktreeFromSidebar(
   worktreeId: string,
   options?: { executionHostId?: ExecutionHostId }
 ): boolean {
-  // Jumping to a default branch the saved hide removes is asking to see it.
-  const jumpState = useAppStore.getState()
-  const target = jumpState.getKnownWorktreeById?.(worktreeId, options?.executionHostId)
-  const showsHiddenDefaultBranch =
-    jumpState.hideDefaultBranchWorkspace && target
-      ? isWorktreeListingDecidedByDefaultBranchHide(target)
-      : false
   // Folder workspaces aren't in the worktree filter pipeline; only git worktrees can be filter-hidden.
   const hiddenBeforeActivation =
     parseWorkspaceKey(worktreeId)?.type !== 'folder' &&
@@ -76,7 +69,15 @@ export function jumpToWorktreeFromSidebar(
   if (activated === false) {
     return false
   }
-  if (showsHiddenDefaultBranch) {
+  // Jumping to a default branch the saved hide removes is asking to see it. Checked after
+  // activation: waking a Hide-sleeping target can leave the saved hide as its only exclusion.
+  const activatedState = useAppStore.getState()
+  const target = activatedState.getKnownWorktreeById?.(worktreeId, options?.executionHostId)
+  if (
+    activatedState.hideDefaultBranchWorkspace &&
+    target &&
+    isWorktreeListingDecidedByDefaultBranchHide(target)
+  ) {
     showDefaultBranchForReveal()
   }
 
