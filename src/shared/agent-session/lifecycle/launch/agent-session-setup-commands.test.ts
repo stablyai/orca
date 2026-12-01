@@ -1,0 +1,67 @@
+import { execFileSync } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { agentSessionSignInCommand } from './agent-session-setup-commands'
+
+const signIn = (
+  agent: string,
+  commandOverride: string | undefined,
+  shell: 'posix' | 'powershell' | 'cmd' | null,
+  account?: 'system'
+) => agentSessionSignInCommand(agent, { remote: false, shell, commandOverride, account })
+
+describe('sign-in honors the Command setting', () => {
+  it('keeps the stock bare line without a usable override', () => {
+    expect(signIn('codex', undefined, 'posix')).toBe('codex login')
+    expect(signIn('codex', '  ', 'powershell')).toBe('codex login')
+    // Chat refuses a Command with shell expansion, so sign-in falls back like it.
+    expect(signIn('codex', '$HOME/bin/codex', 'posix')).toBe('codex login')
+  })
+
+  it('quotes the configured program per shell', () => {
+    expect(signIn('codex', '/opt/bin/codex', 'posix')).toBe('/opt/bin/codex login')
+    expect(signIn('codex', "'/opt/my tools/codex'", 'posix')).toBe("'/opt/my tools/codex' login")
+    expect(signIn('codex', '~/my\\ bin/codex', 'posix')).toBe("~/'my bin/codex' login")
+    expect(signIn('codex', '"C:\\My Tools\\codex.exe"', 'powershell')).toBe(
+      "& 'C:\\My Tools\\codex.exe' login"
+    )
+    expect(signIn('codex', '"C:\\O\'Neil\\codex.exe"', 'powershell')).toBe(
+      "& 'C:\\O''Neil\\codex.exe' login"
+    )
+    expect(signIn('codex', '"C:\\My Tools\\codex.exe"', 'cmd')).toBe(
+      '"C:\\My Tools\\codex.exe" login'
+    )
+    expect(signIn('codex', 'C:\\tools\\codex.exe', 'cmd')).toBe('C:\\tools\\codex.exe login')
+    expect(signIn('codex', '"C:\\My Tools\\codex.exe"', null)).toBeNull()
+  })
+
+  it('runs the configured Claude for a system sign-in in every shell', () => {
+    const override = '"C:\\My Tools\\claude.exe"'
+    expect(signIn('claude', override, 'powershell', 'system')).toContain(
+      "& 'C:\\My Tools\\claude.exe' auth login }"
+    )
+    expect(signIn('claude', override, 'cmd', 'system')).toMatch(
+      /& "C:\\My Tools\\claude\.exe" auth login$/
+    )
+    // A bare `claude` keeps PowerShell's lookup past the selected-profile function.
+    expect(signIn('claude', 'claude', 'powershell', 'system')).toContain('Get-Command claude')
+  })
+
+  it.skipIf(process.platform === 'win32')('POSIX sh runs the quoted program and args', () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-sign-in-'))
+    try {
+      const dir = join(root, `a b "q`)
+      mkdirSync(dir)
+      const program = join(dir, 'claude')
+      writeFileSync(program, `#!/bin/sh\nprintf '%s\\n' "$@" > "${root}/argv"\n`)
+      chmodSync(program, 0o755)
+      const line = signIn('claude', `'${program}' --x 'y z'`, 'posix', 'system')
+      execFileSync('/bin/sh', ['-c', line ?? 'false'])
+      expect(readFileSync(join(root, 'argv'), 'utf8')).toBe('--x\ny z\nauth\nlogin\n')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
