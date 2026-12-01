@@ -85,6 +85,28 @@ function hostNamed(type: unknown, name: string): boolean {
   return typeof type === 'string' && type === name
 }
 
+function flatStyle(style: unknown): Record<string, unknown> {
+  const entries = [style].flat().filter((entry) => entry != null && typeof entry === 'object')
+  return Object.assign({}, ...entries)
+}
+
+// The nav button draws the circle from the pressable's child. The mock pressable does not call it.
+function drawnCircle(button: { props: { children?: unknown } }): {
+  props: { style?: unknown; children?: unknown }
+} {
+  const renderChild = button.props.children
+  if (typeof renderChild !== 'function') {
+    throw new Error('rail back circle is drawn by the pressable child')
+  }
+  return renderChild({ pressed: false })
+}
+
+function chevronsIn(circle: { props: { children?: unknown } }): { props: { size?: number } }[] {
+  return [circle.props.children].flat().filter((child): child is { type: unknown; props: { size?: number } } => {
+    return child != null && typeof child === 'object' && 'type' in child && hostNamed(child.type, 'ChevronLeft')
+  })
+}
+
 function backs(root: ReactTestRenderer) {
   return root.root.findAll(
     (node) =>
@@ -127,15 +149,13 @@ describe('the Duo rail back button', () => {
       width: DUO_RAIL_CONTROL_SIZE,
       height: DUO_RAIL_CONTROL_SIZE
     })
-    expect(button[0]?.props.hitSlop).toBe(0)
-    const drawn = [button[0]?.props.style({ pressed: false })].flat()
-    expect(Object.assign({}, ...drawn)).toMatchObject({
+    expect(flatStyle(button[0]?.props.style)).toMatchObject({ padding: 0, margin: 0 })
+    const circle = drawnCircle(button[0]!)
+    expect(flatStyle(circle.props.style)).toMatchObject({
       width: DUO_RAIL_CONTROL_SIZE,
       height: DUO_RAIL_CONTROL_SIZE
     })
-    expect(
-      collapsed.root.findAll((node) => hostNamed(node.type, 'ChevronLeft'))[0]?.props.size
-    ).toBe(DUO_RAIL_CONTROL_SIZE / 2)
+    expect(chevronsIn(circle)[0]?.props.size).toBe(DUO_RAIL_CONTROL_SIZE / 2)
     act(() => {
       button[0]?.props.onPress()
     })
@@ -163,7 +183,7 @@ describe('the Duo rail back button', () => {
       width: DUO_RAIL_CONTROL_SIZE,
       top: occlusion.y - spacing.sm - DUO_RAIL_CONTROL_SIZE
     })
-    expect(left.root.findAll((node) => hostNamed(node.type, 'ChevronLeft'))).toHaveLength(1)
+    expect(chevronsIn(drawnCircle(backs(left)[0]!))).toHaveLength(1)
   })
 
   it('sits below the cover status occlusion instead of under the camera', () => {
