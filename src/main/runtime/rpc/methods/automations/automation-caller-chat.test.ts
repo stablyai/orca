@@ -66,6 +66,7 @@ it('saves a caller-bound wait by the stable chat ID using only keyed record read
     })
     const store = await openTestAgentSessionRecordStore(directory)
     const listed = vi.spyOn(store, 'listConversations')
+    const listedCleared = vi.spyOn(store, 'listClearedFrom')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The host exposes the real record store and skips writing the saved card.
     const host = {
       deps: { store },
@@ -129,6 +130,7 @@ it('saves a caller-bound wait by the stable chat ID using only keyed record read
     )
     expect(await send({})).toMatchObject(at(target))
     expect(listed).toHaveBeenCalledTimes(0)
+    expect(listedCleared).toHaveBeenCalledTimes(0)
 
     // Fire-time delivery resolves the live /clear successor, and falls back to Home dropping thread routing when closed.
     const sendToSession = vi.fn(async (_botId: string, sessionId: string) => ({
@@ -185,6 +187,7 @@ it('saves a caller-bound wait by the stable chat ID using only keyed record read
       }
     })
     expect(listed).toHaveBeenCalledTimes(0)
+    expect(listedCleared).toHaveBeenCalledTimes(0)
   } finally {
     setStructuredAgentSessionHost(null)
     db.close()

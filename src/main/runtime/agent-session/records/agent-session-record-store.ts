@@ -149,6 +149,9 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   connectorReplies = () => new JournalSqlConnectorReplies(this.journalDatabase)
   /** Sessions a committed /clear continued into this one. */
   listClearedFrom = (sessionId: string): string[] => this.transactions.clearIndex.list(sessionId)
+  /** The latest committed /clear predecessor of this session, without copying the bucket. */
+  latestClearedFrom = (sessionId: string): string | null =>
+    this.transactions.clearIndex.latest(sessionId)
   lineageRevision = (): object => this.transactions.lineageRevision()
   providerAliasOwner = (nativeId: string): string | null =>
     this.transactions.keyIndexes.providerAliasOwner(this.state, nativeId)

@@ -19,10 +19,26 @@ export function agentSessionRecordPredecessorIds(
 
 /** Reverse /clear edges, loaded once and kept by committed record changes. */
 export class AgentSessionClearIndex {
-  constructor(private readonly predecessors: Map<string, Set<string>>) {}
+  private readonly latestPredecessor = new Map<string, string>()
+
+  constructor(private readonly predecessors: Map<string, Set<string>>) {
+    for (const [successor, ids] of predecessors) {
+      let last: string | undefined
+      for (const id of ids) {
+        last = id
+      }
+      if (last !== undefined) {
+        this.latestPredecessor.set(successor, last)
+      }
+    }
+  }
 
   list(sessionId: string): string[] {
     return [...(this.predecessors.get(sessionId) ?? [])]
+  }
+
+  latest(sessionId: string): string | null {
+    return this.latestPredecessor.get(sessionId) ?? null
   }
 
   applyCommitted(
@@ -43,11 +59,23 @@ export class AgentSessionClearIndex {
       if (oldSuccessor !== null) {
         const ids = this.predecessors.get(oldSuccessor)
         ids?.delete(sessionId)
-        if (ids?.size === 0) {
+        if (!ids || ids.size === 0) {
           this.predecessors.delete(oldSuccessor)
+          this.latestPredecessor.delete(oldSuccessor)
+        } else if (this.latestPredecessor.get(oldSuccessor) === sessionId) {
+          let last: string | undefined
+          for (const id of ids) {
+            last = id
+          }
+          if (last !== undefined) {
+            this.latestPredecessor.set(oldSuccessor, last)
+          }
         }
       }
-      addClearPredecessor(this.predecessors, sessionId, newSuccessor)
+      if (newSuccessor !== null) {
+        addClearPredecessor(this.predecessors, sessionId, newSuccessor)
+        this.latestPredecessor.set(newSuccessor, sessionId)
+      }
     }
   }
 }

@@ -10,7 +10,7 @@ import {
 
 type ClearLineageReader = Pick<
   AgentSessionRecordReader,
-  'listRecords' | 'lineageRevision' | 'listClearedFrom'
+  'listRecords' | 'lineageRevision' | 'listClearedFrom' | 'latestClearedFrom'
 >
 
 /** Address by the /clear root to preserve Runs and mail; without records, retain the supplied id. */
@@ -38,10 +38,16 @@ export function createCanonicalOrcaSessionResolver(
   if (!store) {
     return (id) => id
   }
-  const indexedPredecessors = store.listClearedFrom
-  if (indexedPredecessors) {
+  if (store.latestClearedFrom) {
     return (id) =>
-      canonicalOrcaSessionFromPredecessor(id, (session) => indexedPredecessors(session).at(-1))
+      canonicalOrcaSessionFromPredecessor(
+        id,
+        (session) => store.latestClearedFrom!(session) ?? undefined
+      )
+  }
+  if (store.listClearedFrom) {
+    return (id) =>
+      canonicalOrcaSessionFromPredecessor(id, (session) => store.listClearedFrom!(session).at(-1))
   }
   const revision = store.lineageRevision?.()
   let clearedFrom = revision ? clearEdgesByRevision.get(revision) : undefined
