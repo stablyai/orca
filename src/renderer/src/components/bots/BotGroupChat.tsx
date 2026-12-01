@@ -92,11 +92,12 @@ export function BotGroupChat({
     []
   )
   const { data, apply, loadEarlier, readError, earlierError } = useBotGroupTranscript(
+    roomId,
     place?.group,
     threadId,
     isVisible
   )
-  const transcriptLoading = !data && readError === null
+  const transcriptLoading = Boolean(place) && !data && readError === null
   const group = data?.group ?? found
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
   const roomContext = (group && fileContexts.get(group.id)) ?? null
@@ -295,7 +296,7 @@ export function BotGroupChat({
               isVisible={isVisible}
             >
               <NativeChatTranscriptColumn ref={follow.contentRef} className="space-y-6 py-6">
-                {data?.hasEarlier ? (
+                {place && data?.hasEarlier ? (
                   <Button variant="ghost" size="sm" onClick={loadEarlier}>
                     {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}
                   </Button>

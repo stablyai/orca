@@ -23,21 +23,33 @@ const EMPTY_TRANSCRIPT: TranscriptContents = {
   earlierError: null
 }
 
-type TranscriptState = TranscriptContents & { scope: string }
+type TranscriptState = TranscriptContents & { roomId: string; scope: string | null }
 
 type TranscriptAction =
   | Exclude<BotGroupTranscriptAction, { kind: 'earlier' }>
   | (Extract<BotGroupTranscriptAction, { kind: 'earlier' }> & { generation: number })
-  | { kind: 'scope'; scope: string }
+  | { kind: 'scope'; roomId: string; scope: string | null }
   | { kind: 'readError'; error: string | null }
   | { kind: 'earlierError'; generation: number; error: string | null }
 
 function reduceTranscript(state: TranscriptState, action: TranscriptAction): TranscriptState {
   switch (action.kind) {
     case 'scope':
-      return state.scope === action.scope
-        ? state
-        : { ...EMPTY_TRANSCRIPT, scope: action.scope, generation: state.generation + 1 }
+      if (
+        state.roomId !== action.roomId ||
+        (action.scope !== null && state.scope !== action.scope)
+      ) {
+        return {
+          ...EMPTY_TRANSCRIPT,
+          roomId: action.roomId,
+          scope: action.scope,
+          generation: state.generation + 1
+        }
+      }
+      // A missing catalog entry cannot answer reads, but the same open room can keep its history.
+      return action.scope === null && (state.readError !== null || state.earlierError !== null)
+        ? { ...state, readError: null, earlierError: null }
+        : state
     case 'readError':
       return state.readError === action.error ? state : { ...state, readError: action.error }
     case 'earlierError':
@@ -79,19 +91,20 @@ function readPage(
  *  names none), older pages on request.
  *  A thread's room is read when `threadId` is set. */
 export function useBotGroupTranscript(
+  roomId: string,
   group: BotRef | undefined,
   threadId: string | undefined,
   isVisible: boolean
 ) {
   const groupId = group?.id
   const hostId = group?.hostId
-  const scope = JSON.stringify([hostId, groupId, threadId])
-  const [state, apply] = useReducer(reduceTranscript, { ...EMPTY_TRANSCRIPT, scope })
+  const scope = hostId && groupId ? JSON.stringify([hostId, groupId, threadId]) : null
+  const [state, apply] = useReducer(reduceTranscript, { ...EMPTY_TRANSCRIPT, roomId, scope })
   const { data, generation, readError, earlierError } =
-    state.scope === scope ? state : EMPTY_TRANSCRIPT
+    state.roomId === roomId && (scope === null || state.scope === scope) ? state : EMPTY_TRANSCRIPT
   const pagination = useRef({ request: 0 })
   useEffect(() => {
-    apply({ kind: 'scope', scope })
+    apply({ kind: 'scope', roomId, scope })
     if (!groupId || !hostId || !isVisible) {
       return
     }
@@ -130,9 +143,9 @@ export function useBotGroupTranscript(
       earlierReads.request++
       stopListening()
     }
-  }, [apply, groupId, hostId, threadId, isVisible, scope])
+  }, [apply, groupId, hostId, threadId, isVisible, roomId, scope])
   const loadEarlier = () => {
-    if (data?.hasEarlier) {
+    if (scope !== null && data?.hasEarlier) {
       const earlierReads = pagination.current
       const current = ++earlierReads.request
       apply({ kind: 'earlierError', generation, error: null })
