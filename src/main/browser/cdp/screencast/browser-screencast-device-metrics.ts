@@ -112,6 +112,7 @@ export function createBrowserScreencastDeviceMetrics(
       return
     }
     const localGeneration = metricsGeneration
+    const epochBefore = readGuestDeviceMetricsEpoch(webContents)
     // Navigation can drop emulation; restore client viewport metrics before fallback captures.
     // Pipeline both Emulation commands on the same CDP session (Chromium executes them in arrival order).
     const setMetrics = sendViewportCommand('Emulation.setDeviceMetricsOverride', {
@@ -124,15 +125,13 @@ export function createBrowserScreencastDeviceMetrics(
       width: viewportWidth,
       height: viewportHeight
     }).catch(() => {})
-    const epochAfterDispatch = readGuestDeviceMetricsEpoch(webContents)
     await Promise.all([setMetrics, setVisibleSize])
     mobileEmulated = mobile
     deviceMetricsOverridden = true
-    if (
-      localGeneration === metricsGeneration &&
-      readGuestDeviceMetricsEpoch(webContents) === epochAfterDispatch
-    ) {
-      appliedEpoch = epochAfterDispatch
+    const epochAfter = readGuestDeviceMetricsEpoch(webContents)
+    // Each of the two viewport commands bumps the epoch once; any higher delta means another writer intervened.
+    if (localGeneration === metricsGeneration && epochAfter === epochBefore + 2) {
+      appliedEpoch = epochAfter
       appliedMetrics = {
         width: viewportWidth,
         height: viewportHeight,
