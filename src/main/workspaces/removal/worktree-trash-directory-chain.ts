@@ -191,13 +191,19 @@ export async function verifyDirectoryChain(
       return null
     }
     const identity = current.identity ?? ''
-    if (step.identity && identity !== step.identity) {
+    const rejectIdentity = (): null => {
+      if (pins && identity) {
+        pins.revokedIdentities.add(identity)
+      }
       return null
+    }
+    if (step.identity && identity !== step.identity) {
+      return rejectIdentity()
     }
     if (pins) {
       const exactPin = pins.exact.get(current.path)
       if (exactPin === null || (exactPin && identity !== exactPin)) {
-        return null
+        return rejectIdentity()
       }
       if (identity && pins.revokedIdentities.has(identity)) {
         return null
@@ -208,7 +214,7 @@ export async function verifyDirectoryChain(
         const exactCanonical = bucket?.get(normalizedCanonical)
         if (exactCanonical !== undefined) {
           if (exactCanonical === null || (exactCanonical && identity !== exactCanonical)) {
-            return null
+            return rejectIdentity()
           }
         } else {
           unpinnedCanonicalChecks.push({ normalizedCanonical, identity })
