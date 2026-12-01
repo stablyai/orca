@@ -40,6 +40,7 @@ export function runtimeLookAroundRunner(runtime: OrcaRuntimeService): BotLookAro
   }
   const runner = new BotLookAroundRunner({
     bots: () => (runtime.bots.enabled() ? runtime.bots.list() : []),
+    unsettled: runtime.unsettledBotSessions,
     store: runtime.lookAround,
     hadConversation: async (bot) =>
       (await runtime.listChatSessionTabs(folderWorkspaceKey(bot.folderWorkspaceId))).length > 0,
