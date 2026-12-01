@@ -230,6 +230,10 @@ export async function dispatchCodexTurn(
   input: CodexTurnInput & { sessionId: string },
   timeoutMs: number | undefined
 ): Promise<AgentSessionDispatchOutcome> {
+  // Codex would only add it to a stopped turn it never ended, where it cannot run: never sent.
+  if (session.silentTurnWatch?.refusesSends()) {
+    return { state: 'rejected', ...codexDispatchRejection(agentSessionFailureFact('notDelivered')) }
+  }
   let answer: { turnId: string | null; via: AgentJournalTurnJoin } | false
   // Capture wire order at reply receipt, before async continuations run.
   let answeredAt: number | undefined

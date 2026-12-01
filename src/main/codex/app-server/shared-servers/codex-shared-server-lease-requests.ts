@@ -17,7 +17,11 @@ const METADATA_READS = new Set(['thread/read', 'thread/turns/list', 'thread/load
 /** Codex sets this on every command a chat's threads run, so its leftovers are found by lease. */
 export const CODEX_SHARED_LEASE_ENV = 'ORCA_CODEX_SHARED_LEASE'
 
-type RequestOptions = { timeoutMs?: number | null; onReply?: (result?: unknown) => void }
+type RequestOptions = {
+  timeoutMs?: number | null
+  onReply?: (result?: unknown) => void
+  exemptFromHangWatch?: true
+}
 
 /** What a lease's requests need from the lease itself. */
 export type CodexLeaseRequestOwner = {
@@ -115,6 +119,7 @@ export async function sendCodexLeaseRequest(
         : options.timeoutMs === undefined
           ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS
           : options.timeoutMs,
+      ...(options.exemptFromHangWatch ? { exemptFromHangWatch: true } : {}),
       // Claimed before the reply's continuation, so frames Codex sent first reach this chat first.
       onReply: (result) => {
         const threadId = opensThread ? codexOpenedThreadId(result) : null

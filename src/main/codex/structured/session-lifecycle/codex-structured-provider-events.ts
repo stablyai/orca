@@ -20,9 +20,6 @@ export function translateCodexNotification(input: {
   emit: EmitCodexEvent
 }): CodexJournalTranslationAdmission {
   const { sessionId, session, method, params, observedAt, dispatchSequenceAtReceipt } = input
-  if (session.silentTurnWatch?.admitsFrame(params) === false) {
-    return { accepted: true }
-  }
   codexRewind.observeCodexRewindActivity(session, method, params)
   session.turnOpenWaits.observe(session.threadId, method, params)
   return deliverCodexNotification(

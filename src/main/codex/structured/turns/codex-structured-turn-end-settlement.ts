@@ -8,7 +8,7 @@ import {
   type AgentJournalDispatchRejection
 } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 
-import { CODEX_SILENT_TURN_UNCONFIRMED_STEER_REASON } from './codex-silent-turn-watch'
+import { AGENT_SESSION_STALLED_TURN_SEND_REASON } from '../../../../shared/agent-session/delivery/agent-session-stalled-turn-send'
 import type { CodexTurnEnd } from './codex-structured-dispatch-echo'
 import type {
   CodexSession,
@@ -155,7 +155,7 @@ export function settleCodexSendsInEndedTurn(
         sessionId: frame.sessionId,
         clientMessageId,
         state: 'unknown',
-        reason: CODEX_SILENT_TURN_UNCONFIRMED_STEER_REASON
+        reason: AGENT_SESSION_STALLED_TURN_SEND_REASON
       })
     }
   }

@@ -172,8 +172,6 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       session.backgroundTasks.publishChildWork()
       startCodexTerminalStopProbe(this.sessions, event.sessionId, session, this.deps)
       this.predictions.observe(session, event)
-    } else if (event.type === 'prompt') {
-      session.silentTurnWatch?.observePrompt(event.threadId, event.promptKey, event.params)
     }
     requestEndWait.settleCodexRequestEndWaiters(session)
     this.deps.onEvent?.(event)

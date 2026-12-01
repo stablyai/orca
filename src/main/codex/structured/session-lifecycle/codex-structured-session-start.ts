@@ -66,7 +66,6 @@ type CodexOpenContext = {
   subagentExecutions: CodexSubagentExecutions
   setPrimaryThreadId: (threadId: string) => void
   forceCloseUnexpected: CodexStructuredSessionTeardown['forceCloseUnexpected']
-  deliverLocalNotification: (method: string, params: unknown) => void
   unbindReadingControl?: () => void
 }
 
@@ -270,7 +269,7 @@ export async function openCodexStructuredSession(
     ...(start.unbindReadingControl ? { unbindReadingControl: start.unbindReadingControl } : {})
   }
   current()
-  attachCodexSilentTurnWatch({ ...start, sessionId, session, keptTurns })
+  attachCodexSilentTurnWatch({ sessionId, session, sessions, deps, keptTurns })
   sessions.set(sessionId, session)
   for (const event of attempt.window.drain()) {
     event()

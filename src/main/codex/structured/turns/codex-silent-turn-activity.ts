@@ -1,7 +1,7 @@
 import { readRecord, readString } from '../../app-server/codex-item-field-readers'
 import { readCodexThreadItem } from '../items/codex-thread-item-identity'
 
-const CODEX_SILENT_TURN_TOOL_ITEM_TYPES: ReadonlySet<string> = new Set([
+export const CODEX_SILENT_TURN_TOOL_ITEM_TYPES: ReadonlySet<string> = new Set([
   'commandExecution',
   'fileChange',
   'mcpToolCall',
@@ -52,18 +52,19 @@ const CODEX_GENUINE_TURN_ACTIVITY_METHODS: ReadonlySet<string> = new Set([
 export type CodexSilentTurnNotificationEffect =
   | { kind: 'tool-started'; key: string }
   | { kind: 'tool-completed'; key: string; genuine: boolean }
-  | { kind: 'prompt-resolved'; key: string }
   | { kind: 'genuine-activity' }
   | { kind: 'ignore' }
 
+/** Codex names each hook run; concurrent hooks must not share one hold. */
 function readHookKey(params: unknown): string {
   const record = readRecord(params)
+  const run = readRecord(record.run)
   const hook = readRecord(record.hook)
   const id =
+    readString(run, 'id') ??
     readString(record, 'hookId') ??
     readString(record, 'id') ??
     readString(hook, 'id') ??
-    readString(hook, 'name') ??
     'active'
   return `hook:${id}`
 }
@@ -91,14 +92,6 @@ export function classifyCodexSilentTurnNotification(
   }
   if (method === 'hook/completed') {
     return { kind: 'tool-completed', key: readHookKey(params), genuine: true }
-  }
-  if (method === 'serverRequest/resolved') {
-    const record = readRecord(params)
-    const key =
-      readString(record, 'approvalId') ??
-      readString(record, 'promptKey') ??
-      readString(record, 'itemId')
-    return key ? { kind: 'prompt-resolved', key } : { kind: 'ignore' }
   }
   return CODEX_GENUINE_TURN_ACTIVITY_METHODS.has(method)
     ? { kind: 'genuine-activity' }

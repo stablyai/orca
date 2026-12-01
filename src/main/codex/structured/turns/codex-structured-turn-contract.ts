@@ -1,3 +1,4 @@
+import type { CodexSilentTurnWatch } from './codex-silent-turn-watch'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
@@ -25,6 +26,7 @@ export type CodexTurnHost = {
   /** Running turns whose interrupt Codex already answered: aborted, so never steered. */
   abortedTurnIds?: ReadonlySet<string>
   turnOpenWaits: Pick<CodexTurnOpenWaits, 'wait'>
+  silentTurnWatch?: Pick<CodexSilentTurnWatch, 'refusesSends'>
 }
 
 export type CodexTurnInput = {

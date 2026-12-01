@@ -31,6 +31,9 @@ export function retiringHungCodexServers(
     )
     const send = connection.request.bind(connection)
     connection.request = (method, params, options = {}) => {
+      if (options.exemptFromHangWatch) {
+        return send(method, params, options)
+      }
       const framesBefore = frames
       const timer = setTimeout(() => {
         if (frames === framesBefore && !connection.closed) {

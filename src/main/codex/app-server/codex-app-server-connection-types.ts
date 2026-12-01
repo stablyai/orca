@@ -24,8 +24,13 @@ export type CodexAppServerConnection = {
   request: (
     method: string,
     params?: Record<string, unknown>,
-    /** `timeoutMs` null: no deadline; the caller bounds the wait. */
-    options?: { timeoutMs?: number | null; onReply?: (result?: unknown) => void }
+    /** `timeoutMs` null: no deadline; the caller bounds the wait. `exemptFromHangWatch`: an
+     *  unanswered reply here never proves the shared server hung. */
+    options?: {
+      timeoutMs?: number | null
+      onReply?: (result?: unknown) => void
+      exemptFromHangWatch?: true
+    }
   ) => Promise<unknown>
   notify: (method: string, params?: Record<string, unknown>) => void
   respond: (id: number | string, result: unknown) => void

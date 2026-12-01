@@ -221,7 +221,7 @@ export async function answerCodexStructuredPrompt(input: {
     }
     session.translator?.resolvePrompt(request.itemId)
     answerCodexPrompt(session.prompts, session.connection, claim, prepared)
-    session.silentTurnWatch?.observePromptResolved(claim.prompt.promptKey)
+    session.silentTurnWatch?.observeAnswer()
   } catch (error) {
     session.prompts.releaseClaim(claim)
     throw error
