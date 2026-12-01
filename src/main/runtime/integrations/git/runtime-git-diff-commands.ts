@@ -39,7 +39,7 @@ export class RuntimeGitDiffCommands {
       await requireRuntimeGitProvider(target, {
         diffContent: { ...encoding, maxContentBytes }
       }).getDiff(
-        gitRepoRootFor(target.worktree.path, repoPath),
+        await gitRepoRootFor(target.worktree.path, repoPath),
         relativePath,
         staged,
         compareAgainstHead,
@@ -67,7 +67,7 @@ export class RuntimeGitDiffCommands {
   ): Promise<GitCommitCompareResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     return requireRuntimeGitProvider(target).getCommitCompare(
-      gitRepoRootFor(target.worktree.path, repoPath),
+      await gitRepoRootFor(target.worktree.path, repoPath),
       commitId
     )
   }
@@ -117,7 +117,7 @@ export class RuntimeGitDiffCommands {
     return assertGitDiffWithinTransportBudget(
       await requireRuntimeGitProvider(target, {
         diffContent: { ...encoding, maxContentBytes }
-      }).getCommitDiff(gitRepoRootFor(target.worktree.path, repoPath), {
+      }).getCommitDiff(await gitRepoRootFor(target.worktree.path, repoPath), {
         commitOid: args.commitOid,
         parentOid: args.parentOid,
         filePath: relativePath,
