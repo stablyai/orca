@@ -20,8 +20,11 @@ export function connectorBotListFacts(
 ): ConnectorBotListFacts {
   return {
     threadReplies: features?.has('triggers.inThread' satisfies ConnectorCloudFeature) === true,
+    // Whether it sends GitHub's newer events and label=, so trigger-options offers only those it does.
     githubEvents2: features?.has('triggers.github2' satisfies ConnectorCloudFeature) === true,
+    // Whether it sends github.workflow_finished, so trigger-options offers it only where it does.
     githubWorkflows: features?.has('triggers.workflows' satisfies ConnectorCloudFeature) === true,
+    // Whether it sends github.ci_finished, so trigger-options and watch-pr use it only where it does.
     githubCiFinished:
       features?.has('triggers.ci_finished' satisfies ConnectorCloudFeature) === true,
     connectorStatus,

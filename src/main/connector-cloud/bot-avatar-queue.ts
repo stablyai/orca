@@ -1,8 +1,14 @@
+// A bot's picture becomes its Slack app's icon, and the picture the cloud's own pages show (GitHub's
+// choose page): the cloud gets the picture of each bot with a Slack app or a GitHub link whenever it
+// differs from the one last sent, and sets the icon itself. A mascot goes as the PNG a window drew of
+// its look (today's art, with its tile color and outfit or neither). Until one is drawn it goes as the
+// mascot id, unless the cloud already took a drawing: that one stays, since the id shows older art.
 import { createHash } from 'node:crypto'
 import type { Bot } from '../../shared/bot-types'
 import { botSlackIconLegacyLook } from '../../shared/bots/bot-slack-icon'
 import type { BotSlackIcons } from '../bots/bot-slack-icon-store'
 import { lookOf } from './bot-avatar-sent'
+// Sends in flight at once, so a large roster never fans out into one request per bot.
 const MAX_CONCURRENT_SENDS = 4
 
 export type SyncedBot = Pick<
@@ -12,9 +18,13 @@ export type SyncedBot = Pick<
 
 /** Owns admission, outstanding image reads and bytes retained for retries. */
 export class BotAvatarQueue {
+  // One send per bot at a time, so an older picture never lands after a newer one; the picture in flight.
   readonly sending = new Map<string, string>()
+  // Bots waiting for a send slot, each as last seen.
   readonly queued = new Map<string, SyncedBot>()
+  // Per bot, drawn icons kept so far, so a send that read none before one was kept is sent again.
   readonly icons = new Map<string, number>()
+  // Per bot, its drawn icon while a send of it is out (or none, until one is kept), by look and icon count.
   readonly prepared = new Map<
     string,
     { look: string; icons: number; icon: { version: string; png: string } | null }
@@ -79,6 +89,7 @@ export class BotAvatarQueue {
     }
   }
 
+  // A bot deleted while it waited for a slot is not sent.
   prune(present: Set<string>, fromTimer: boolean): void {
     const maps = fromTimer ? [this.queued] : [this.queued, this.icons, this.prepared]
     for (const kept of maps) {
@@ -90,9 +101,12 @@ export class BotAvatarQueue {
     }
   }
 
+  // The drawn icon for the mascot's look now, named by its bytes as an upload is; null sends the mascot
+  // id. Kept per bot while its send is out; a missing one is kept until its look or icon changes.
   async mascotIcon(bot: SyncedBot): Promise<{ version: string; png: string } | null> {
     const look = lookOf(bot)
     if (!look) {
+      // Kept only for a retry: once taken, its bytes are let go.
       this.prepared.delete(bot.id)
       return null
     }
@@ -109,6 +123,7 @@ export class BotAvatarQueue {
             png: read.png.toString('base64')
           }
         : null
+    // A missing one is kept as missing too: an icon stored for it bumps the count, so it is read again then.
     this.prepared.set(bot.id, { look, icons, icon })
     return icon
   }
