@@ -23,6 +23,7 @@ const entries = new Map<string, Entry>()
 const listeners = new Set<() => void>()
 let version = 0
 const inFlight = new Set<Promise<void>>()
+let appState: { remove: () => void } | undefined
 
 function changed(): void {
   version += 1
@@ -67,6 +68,12 @@ export function holdNeedsYouAnswer(
 ): { undo: () => void } {
   // The toast that offered their Undo is replaced.
   void flushNeedsYouAnswers()
+  // Leaving the app sends what waits: the page may not come back to send it.
+  appState ??= AppState.addEventListener('change', (state) => {
+    if (state !== 'active') {
+      void flushNeedsYouAnswers()
+    }
+  })
   const entry: Entry = { identity, sent: false, send, onFailed }
   entry.timer = setTimeout(() => void commit(key), NEEDS_YOU_HOLD_MS)
   entries.set(key, entry)
@@ -95,12 +102,6 @@ export function settleNeedsYouAnswers(shown: ReadonlyMap<string, string>): void 
     changed()
   }
 }
-
-AppState.addEventListener('change', (state) => {
-  if (state !== 'active') {
-    void flushNeedsYouAnswers()
-  }
-})
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
