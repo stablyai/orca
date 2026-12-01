@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { Archive, ArrowLeft, MessageSquare, Plus, Users, X } from 'lucide-react-native'
+import { Archive, ArrowLeft, MessageSquare, Plus, RefreshCw, Users, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { feedback, spacing } from '../theme/mobile-theme'
@@ -30,7 +30,10 @@ export function MobileBotGroupRoomBar({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [listing, setListing] = useState<'open' | 'closed' | null>(null)
-  const { closedThreads, ready, setClosed } = useClosedBotGroupThreads(hostId, group.id)
+  const { closedThreads, ready, loadFailed, retry, setClosed } = useClosedBotGroupThreads(
+    hostId,
+    group.id
+  )
   const newThread = t('bots.groups.newThreadTab', 'New thread')
   const closeThread = t('bots.groups.closeThread', 'Close thread')
   const closedThreadsLabel = t('bots.groups.closedThreads', 'Closed threads')
@@ -103,7 +106,7 @@ export function MobileBotGroupRoomBar({
           listing === 'closed'
             ? [
                 {
-                  label: t('bots.groups.back', 'Back'),
+                  label: t('common.back', 'Back'),
                   icon: ArrowLeft,
                   group: 'navigation',
                   skipAutoClose: true,
@@ -136,6 +139,18 @@ export function MobileBotGroupRoomBar({
                           setClosed(threadId, true)
                           onOpenRoom(undefined)
                         }
+                      }
+                    ]
+                  : []),
+                ...(loadFailed
+                  ? [
+                      {
+                        label: t('common.retry', 'Retry'),
+                        hint: closedThreadsLabel,
+                        icon: RefreshCw,
+                        group: 'thread-actions',
+                        skipAutoClose: true,
+                        onPress: retry
                       }
                     ]
                   : []),

@@ -15,20 +15,18 @@ export function useClosedBotGroupThreads(hostId: string, groupId: string) {
     }
   }, [key])
   const save = useCallback(
-    (value: string[] | null) =>
+    (value: string[] | null | undefined) =>
       !value?.length
         ? AsyncStorage.removeItem(key)
         : AsyncStorage.setItem(key, JSON.stringify(value)),
     [key]
   )
-  const { value, setValue, persist, refresh } = useSerializedStoredState<string[] | null>(
-    null,
-    load,
-    save
-  )
+  const { value, setValue, persist, refresh } = useSerializedStoredState<
+    string[] | null | undefined
+  >(undefined, load, save)
   useEffect(() => refresh(), [refresh])
   const setClosed = (id: string, closed: boolean) => {
-    if (value === null) {
+    if (!value) {
       return
     }
     const alreadyClosed = value.includes(id)
@@ -39,5 +37,14 @@ export function useClosedBotGroupThreads(hostId: string, groupId: string) {
     setValue(next)
     persist(next)
   }
-  return { closedThreads: new Set(value), ready: value !== null, setClosed }
+  return {
+    closedThreads: new Set(value),
+    ready: Array.isArray(value),
+    loadFailed: value === null,
+    retry: () => {
+      setValue(undefined)
+      refresh()
+    },
+    setClosed
+  }
 }
