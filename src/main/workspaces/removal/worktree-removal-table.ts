@@ -94,12 +94,13 @@ export function setWorktreeRemovalRecordsDirectory(directory: string | null): vo
 
 export function closeWorktreeRemovalRecords(): Promise<void> {
   const directory = recordsDirectory
+  const hasPendingChanges = dirtyWorktreeIds.size > 0 || fullSnapshotRequested
   recordsDirectory = null
   dirtyWorktreeIds.clear()
   fullSnapshotRequested = false
   pendingPersist = null
   return directory
-    ? closeWorktreeRemovalJournal(directory, () => journalRecords())
+    ? closeWorktreeRemovalJournal(directory, journalRecords, hasPendingChanges)
     : Promise.resolve()
 }
 

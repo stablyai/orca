@@ -92,33 +92,42 @@ export function parseWorktreeRemovalRecord(value: unknown): WorktreeRemovalRecor
   }
 }
 
+export type ParsedWorktreeRemovalJournalEntry =
+  | { kind: 'op'; operation: WorktreeRemovalJournalOperation }
+  | { kind: 'stale' }
+  | { kind: 'corrupt' }
+
 export function parseWorktreeRemovalJournalEntry(
   line: string,
   expectedJournalId: string | undefined
-): WorktreeRemovalJournalOperation | null {
+): ParsedWorktreeRemovalJournalEntry {
   if (expectedJournalId === undefined) {
-    return null
+    return { kind: 'stale' }
   }
   let parsed: unknown
   try {
     parsed = JSON.parse(line)
   } catch {
-    return null
+    return { kind: 'corrupt' }
   }
   if (!isRecordValue(parsed) || parsed.version !== WORKTREE_REMOVAL_RECORDS_VERSION) {
-    return null
+    return { kind: 'corrupt' }
   }
-  if (parseJournalId(parsed.journalId) !== expectedJournalId) {
-    return null
+  const entryJournalId = parseJournalId(parsed.journalId)
+  if (entryJournalId === undefined) {
+    return { kind: 'corrupt' }
+  }
+  if (entryJournalId !== expectedJournalId) {
+    return { kind: 'stale' }
   }
   if (parsed.op === 'upsert') {
     const record = parseWorktreeRemovalRecord(parsed.record)
-    return record ? { op: 'upsert', record } : null
+    return record ? { kind: 'op', operation: { op: 'upsert', record } } : { kind: 'corrupt' }
   }
   if (parsed.op === 'delete' && typeof parsed.worktreeId === 'string') {
-    return { op: 'delete', worktreeId: parsed.worktreeId }
+    return { kind: 'op', operation: { op: 'delete', worktreeId: parsed.worktreeId } }
   }
-  return null
+  return { kind: 'corrupt' }
 }
 
 export function encodeWorktreeRemovalJournalOperations(
@@ -145,4 +154,37 @@ export function countCompleteJournalLines(bytes: Buffer, end: number): number {
     }
   }
   return count
+}
+
+export function replayWorktreeRemovalJournalBytes(
+  records: Map<string, WorktreeRemovalRecord>,
+  bytes: Buffer,
+  expectedJournalId: string
+): WorktreeRemovalRecord[] {
+  const lastNewline = bytes.lastIndexOf(0x0a)
+  if (lastNewline === -1) {
+    return [...records.values()]
+  }
+  let corrupt = false
+  const complete = bytes.subarray(0, lastNewline).toString('utf-8')
+  for (const line of complete.split('\n')) {
+    if (!line) {
+      continue
+    }
+    const entry = parseWorktreeRemovalJournalEntry(line, expectedJournalId)
+    if (entry.kind === 'corrupt') {
+      corrupt = true
+      continue
+    }
+    if (entry.kind === 'stale') {
+      continue
+    }
+    if (entry.operation.op === 'upsert') {
+      records.set(entry.operation.record.worktreeId, entry.operation.record)
+    } else {
+      records.delete(entry.operation.worktreeId)
+    }
+  }
+  const result = [...records.values()]
+  return corrupt ? result.filter((record) => record.failure !== undefined) : result
 }
