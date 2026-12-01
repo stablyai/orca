@@ -22,6 +22,11 @@ export type AcpStructuredChild = Pick<
   | 'failureClose'
   | 'journalClosed'
   | 'historyCatchUp'
+  | 'resumeCursor'
+  | 'persistedResumeCursor'
+  | 'resumeCursorWriteRevision'
+  | 'resumeCursorWrite'
+  | 'syncResumeCursor'
   | 'ended'
   | 'exitObservedAt'
 > & {

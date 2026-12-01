@@ -2,6 +2,10 @@ import {
   hasCanonicalNumericCsiParams,
   parseAnsiControlSequence
 } from '../terminal-ansi-normalization'
+import {
+  isHighSurrogate,
+  isLowSurrogate
+} from '../../../../../shared/text/surrogate-safe-text-slice'
 import { MAX_TAIL_CHARS, MAX_TAIL_LINES, MAX_TAIL_PARTIAL_CHARS } from './terminal-tail-limits'
 
 export function trimTerminalLineRight(line: string): string {
@@ -177,7 +181,9 @@ export function applyTerminalLineControls(line: string): {
     if (cursor >= chars.length) {
       chars.push(char)
     } else {
+      const replaced = codeAt(chars, cursor)
       chars[cursor] = char
+      blankStrandedHalf(chars, cursor, replaced, char.charCodeAt(0))
     }
     cursor += 1
   }
@@ -202,10 +208,14 @@ export function applyTerminalLineControls(line: string): {
       if (parsed.final === 'K') {
         const mode = parsed.firstParam ?? 0
         if (mode === 0) {
-          chars.length = cursor
+          chars.length = cursor > 0 && isLowSurrogate(codeAt(chars, cursor)) ? cursor - 1 : cursor
         } else if (mode === 1) {
           const deleteCount = Math.min(cursor + 1, chars.length)
-          chars.fill(' ', 0, deleteCount)
+          chars.fill(
+            ' ',
+            0,
+            isLowSurrogate(codeAt(chars, deleteCount)) ? deleteCount + 1 : deleteCount
+          )
         } else if (mode === 2) {
           chars.length = 0
         }
@@ -221,6 +231,32 @@ export function applyTerminalLineControls(line: string): {
     }
   }
   return { text: chars.join(''), cursorColumn: cursor, hadControl: true }
+}
+
+// ESC[K past the end grows `chars` with holes; read them as 0.
+function codeAt(chars: string[], index: number): number {
+  return chars[index]?.charCodeAt(0) ?? 0
+}
+
+// Why: cells are UTF-16 units, so writing or erasing one half of a surrogate pair would strand the
+// other half; clear both, as a terminal clears the whole wide cell.
+function blankStrandedHalf(
+  chars: string[],
+  index: number,
+  replaced: number,
+  written: number
+): void {
+  if (isHighSurrogate(replaced)) {
+    if (!isHighSurrogate(written) && isLowSurrogate(codeAt(chars, index + 1))) {
+      chars[index + 1] = ' '
+    }
+  } else if (
+    isLowSurrogate(replaced) &&
+    !isLowSurrogate(written) &&
+    isHighSurrogate(codeAt(chars, index - 1))
+  ) {
+    chars[index - 1] = ' '
+  }
 }
 
 export function clampTerminalPreviewCursor(nextCursor: number): number {

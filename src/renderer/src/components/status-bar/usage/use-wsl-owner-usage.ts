@@ -84,7 +84,10 @@ export function useWslOwnerUsage(
   distro: string | null,
   local: RateLimitState,
   ownerLabel: string
-): { state: OwnerUsageState | null; refresh: () => Promise<void> } {
+): {
+  state: OwnerUsageState | null
+  refresh: (displayedAccounts?: readonly RuntimeTargetUsageProvider[]) => Promise<void>
+} {
   const t = useTranslate()
   // Why: a switch changes these, so the distro re-reads without any switcher calling in.
   const claudeAccount = useAppStore((s) =>
@@ -174,17 +177,41 @@ export function useWslOwnerUsage(
   }, [distro, local, claudeLive, codexLive, claudeEntry, codexEntry, ownerLabel, t])
 
   const { claudeTarget, codexTarget } = local
-  const refresh = useCallback(async () => {
-    if (!distro) {
-      return
-    }
-    // Why: a live provider refreshes through the desktop's own poller; the rest re-read the distro.
-    await Promise.all([
-      requestWslOwnerUsage(distro, selection, true),
-      claudeLive ? window.api.rateLimits.refreshClaudeForTarget(claudeTarget) : null,
-      codexLive ? window.api.rateLimits.refreshCodexForTarget(codexTarget) : null
-    ])
-  }, [distro, selection, claudeLive, codexLive, claudeTarget, codexTarget])
+  const refresh = useCallback(
+    async (displayedAccounts: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex']) => {
+      if (!distro) {
+        return
+      }
+      // Why: a live provider refreshes through the desktop's own poller; the rest re-read the distro.
+      const showClaude = displayedAccounts.includes('claude')
+      const showCodex = displayedAccounts.includes('codex')
+      await Promise.all([
+        requestWslOwnerUsage(
+          distro,
+          {
+            ...(showClaude && claudeKey ? { claude: claudeAccount } : {}),
+            ...(showCodex && codexKey ? { codex: codexAccount } : {})
+          },
+          true
+        ),
+        claudeLive && showClaude
+          ? window.api.rateLimits.refreshClaudeForTarget(claudeTarget)
+          : null,
+        codexLive && showCodex ? window.api.rateLimits.refreshCodexForTarget(codexTarget) : null
+      ])
+    },
+    [
+      distro,
+      claudeKey,
+      codexKey,
+      claudeAccount,
+      codexAccount,
+      claudeLive,
+      codexLive,
+      claudeTarget,
+      codexTarget
+    ]
+  )
 
   return { state, refresh }
 }

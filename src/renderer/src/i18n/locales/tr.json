@@ -3438,6 +3438,7 @@
           "grokAuthUnreadable": "Grok kimlik doğrulama dosyası okunamadı",
           "grokBillingConfigMissing": "Grok faturalandırma yanıtında yapılandırma bilgisi yok",
           "grokBillingUsageMissing": "Grok faturalandırma yanıtında kredi kullanımı bilgisi yok",
+          "grokBuild2UsageUnsupported": "Grok Build 2.0 ile açılan oturumlarda Grok kullanım bilgisi henüz gösterilemiyor",
           "grokNotSignedIn": "Grok’ta oturum açılmamış. grok login komutunu çalıştırın.",
           "grokSignInExpired": "Grok oturumunun süresi doldu. Orca’nın çalıştığı bilgisayarda grok komutunu çalıştırın ve istenirse oturum açın. Sohbet mesajı göndermeniz gerekmez.",
           "grokUsageFailedHttp": "Grok kullanım isteği başarısız oldu (HTTP {{status}})",
@@ -5909,7 +5910,6 @@
             "omniboxPlaceholderWithHistory": "Açık sekmelerde, geçmişte, dosyalarda, URL'lerde, ajanlarda ara…"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "Komut",
             "20bbd75896": "Komut yok",
             "196593b6a9": "{{value0}} öğesini kaldır",
             "15529ede69": "{{value0}} öğesini düzenle",
@@ -5921,7 +5921,13 @@
             "53b17a4b1b": "Kopyalanamadı",
             "a9a564b7e7": "{{value0}} öğesini kopyala",
             "69a1441a21": "Kopyalanacak bir şey yok",
-            "192a4616a5": "Hızlı komut eylemleri"
+            "192a4616a5": "Hızlı komut eylemleri",
+            "b82e237a4b": "Daha fazla hızlı komut",
+            "85482c57bc": "Hızlı komutu çalıştır",
+            "b775303755": "Hızlı komutu çalıştır: {{value0}}",
+            "37e1bb90ce": "Çalıştır: {{value0}}",
+            "77ac113df0": "Başlat {{value0}}: {{value1}}",
+            "7b1c9d6ae1": "Çalıştır"
           },
           "shell": {
             "icons": {
@@ -27293,6 +27299,7 @@
       "botsOffByTeam": "Botlar ekibiniz tarafından kapatıldığı için Orca bu çalıştırmayı atladı.",
       "botMissing": "Bu otomasyonun adına çalıştığı bot artık yok.",
       "botFolderMissing": "Botun klasörü artık kullanılamıyor.",
+      "runCancelled": "Orca bitişini görmeden önce iptal edildi.",
       "botPaused": "{{bot}} duraklatıldığı için Orca bu çalıştırmayı atladı.",
       "agentInterrupted": "Ajan bu çalıştırmayı tamamlayamadan kesintiye uğradı.",
       "blocked": {

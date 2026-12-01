@@ -122,22 +122,22 @@ export function ClaudeSwitcherForOwner({
     roster,
     activeRuntimeEnvironmentId
   )
+  const nativeChatPreview = chatAction !== undefined
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean): void => {
       setOpen(nextOpen)
-      if (!nextOpen) {
-        return
+      if (nextOpen) {
+        if (!hasActiveRuntimeEnvironment) {
+          void fetchInactiveClaudeAccountUsage(nativeChatPreview)
+        }
+        // Why reload: the login each account folder holds changes without a settings change.
+        void loadAccounts().catch((error) => {
+          console.error('Failed to load Claude accounts for status bar:', error)
+        })
       }
-      if (!hasActiveRuntimeEnvironment) {
-        void fetchInactiveClaudeAccountUsage()
-      }
-      // Why reload: the login each account folder holds changes without a settings change.
-      void loadAccounts().catch((error) => {
-        console.error('Failed to load Claude accounts for status bar:', error)
-      })
     },
-    [fetchInactiveClaudeAccountUsage, hasActiveRuntimeEnvironment, loadAccounts]
+    [fetchInactiveClaudeAccountUsage, hasActiveRuntimeEnvironment, loadAccounts, nativeChatPreview]
   )
 
   const handleSelectAccount = async (

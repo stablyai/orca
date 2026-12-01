@@ -2712,6 +2712,7 @@
           "grokAuthUnreadable": "No se puede leer el archivo de autenticación de Grok",
           "grokBillingConfigMissing": "La respuesta de facturación de Grok no incluía la configuración",
           "grokBillingUsageMissing": "La respuesta de facturación de Grok no incluía el uso de créditos",
+          "grokBuild2UsageUnsupported": "El uso de Grok aún no está disponible para los inicios de sesión de Grok Build 2.0",
           "grokNotSignedIn": "No has iniciado sesión en Grok; ejecuta grok login",
           "grokSignInExpired": "El inicio de sesión de Grok caducó; ejecuta grok en el equipo donde se ejecuta Orca e inicia sesión si se te pide. No hace falta enviar ningún mensaje de chat.",
           "grokUsageFailedHttp": "Falló la solicitud de uso de Grok (HTTP {{status}})",
@@ -5203,7 +5204,6 @@
             "searchProvider": "Buscar con {{value0}}"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "Comando",
             "20bbd75896": "Sin comandos",
             "196593b6a9": "Quitar {{value0}}",
             "15529ede69": "Editar {{value0}}",
@@ -5215,7 +5215,13 @@
             "53b17a4b1b": "No se pudo copiar",
             "a9a564b7e7": "Copiar {{value0}}",
             "69a1441a21": "Nada que copiar",
-            "192a4616a5": "Acciones del comando rápido"
+            "192a4616a5": "Acciones del comando rápido",
+            "b82e237a4b": "Más comandos rápidos",
+            "85482c57bc": "Ejecutar comando rápido",
+            "b775303755": "Ejecutar comando rápido: {{value0}}",
+            "37e1bb90ce": "Ejecutar: {{value0}}",
+            "77ac113df0": "Iniciar {{value0}}: {{value1}}",
+            "7b1c9d6ae1": "Ejecutar"
           },
           "shell": {
             "icons": {
@@ -27838,7 +27844,8 @@
       "precheckDidNotExit": "La comprobación previa no terminó en {{seconds}} s.",
       "newWorkspaceDidNotStart": "El nuevo espacio de trabajo y su agente no se iniciaron en {{seconds}} s.",
       "chatDidNotTakeRun": "El chat del agente no aceptó esta ejecución en {{seconds}} s.",
-      "terminalDidNotStart": "La terminal del agente no se inició en {{seconds}} s."
+      "terminalDidNotStart": "La terminal del agente no se inició en {{seconds}} s.",
+      "runCancelled": "Cancelada antes de que Orca viera que terminaba."
     },
     "extraAgentArgs": {
       "errors": {
