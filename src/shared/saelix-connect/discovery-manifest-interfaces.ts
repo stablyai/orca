@@ -6,7 +6,9 @@ import {
 import {
   readBoolean,
   readObject,
+  readOptionalBoolean,
   readOptionalObject,
+  readOptionalString,
   readString,
   readTrue,
   rejectUnknownMembers
@@ -178,14 +180,14 @@ function readMcpInterface(
       'must be "streamable-http"'
     )
   }
-  const catalog = readBoolean(
+  const catalog = readOptionalBoolean(
     mcp,
     'catalog',
     '/interfaces/mcp',
     { invalid: 'interfaces_mcp_invalid' },
     context
   )
-  const oauth = readString(
+  const oauth = readOptionalString(
     mcp,
     'oauthResourceMetadataUrl',
     '/interfaces/mcp',

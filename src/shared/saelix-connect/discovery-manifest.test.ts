@@ -25,6 +25,8 @@ const FIXTURES: readonly FixtureExpectation[] = [
   { file: 'valid/discovery-manifest.json', expect: 'valid' },
   { file: 'valid/discovery-manifest-level1.json', expect: 'valid' },
   { file: 'valid/discovery-manifest-mcp.json', expect: 'valid' },
+  { file: 'valid/discovery-manifest-mcp-minimal.json', expect: 'valid' },
+  { file: 'valid/discovery-manifest-mcp-catalog.json', expect: 'valid' },
   { file: 'valid/discovery-manifest-without-mcp.json', expect: 'valid' },
   {
     file: 'invalid/discovery-manifest-missing-protocol-version.json',
@@ -208,6 +210,32 @@ describe('discovery manifest authentication', () => {
   })
 })
 
+describe('discovery manifest MCP interface', () => {
+  it('accepts the required MCP members without catalog or OAuth metadata', () => {
+    const result = parseFixture('valid/discovery-manifest-mcp-minimal.json')
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.manifest.interfaces.mcp).toMatchObject({
+        available: true,
+        transport: 'streamable-http'
+      })
+    }
+  })
+
+  it('accepts catalog without oauthResourceMetadataUrl', () => {
+    const result = parseFixture('valid/discovery-manifest-mcp-catalog.json')
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      const mcp = result.manifest.interfaces.mcp
+      expect(mcp?.available).toBe(true)
+      if (mcp?.available) {
+        expect(mcp.catalog).toBe(true)
+        expect(mcp.oauthResourceMetadataUrl).toBeUndefined()
+      }
+    }
+  })
+})
+
 describe('discovery manifest input limits', () => {
   it('rejects malformed JSON without throwing', () => {
     expect(firstFailure(parseDiscoveryManifestJson('{', ORIGIN_OPTIONS))).toMatchObject({
@@ -372,15 +400,34 @@ describe('discovery manifest closed objects and credentials', () => {
     })
   })
 
-  it('rejects a wildcard scope', () => {
+  it('rejects a wildcard scope with the scope-pattern message', () => {
     const manifest = validManifest()
     manifest.api.authentication = [
       { type: 'api-key', header: 'x-api-key', scopes: ['projects:read', '*'] }
     ]
-    expect(firstFailure(validate(manifest))).toMatchObject({
+    const result = validate(manifest)
+    expect(firstFailure(result)).toMatchObject({
       code: 'authentication_unsupported',
       path: '/api/authentication/0/scopes/1'
     })
+    if (!result.ok) {
+      expect(result.failures[0]?.message).toContain('scope pattern')
+    }
+  })
+
+  it('rejects a scope containing whitespace', () => {
+    const manifest = validManifest()
+    manifest.api.authentication = [
+      { type: 'api-key', header: 'x-api-key', scopes: ['projects read'] }
+    ]
+    const result = validate(manifest)
+    expect(firstFailure(result)).toMatchObject({
+      code: 'authentication_unsupported',
+      path: '/api/authentication/0/scopes/0'
+    })
+    if (!result.ok) {
+      expect(result.failures[0]?.message).toContain('scope pattern')
+    }
   })
 
   it('rejects a repeated scope', () => {

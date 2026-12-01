@@ -21,15 +21,20 @@ tests pass that origin as the manifest origin.
 Kairo-specific cases added by slice S0B (not present upstream):
 
 - `valid/discovery-manifest-mcp.json` — the same Planning Profile instance with
-  `interfaces.mcp` advertised on the API origin.
+  a full `interfaces.mcp` object on the API origin.
+- `valid/discovery-manifest-mcp-minimal.json` — the required MCP members only:
+  `available`, `url`, `transport`.
+- `valid/discovery-manifest-mcp-catalog.json` — the minimal object plus
+  `catalog`, with no `oauthResourceMetadataUrl`.
 - `valid/discovery-manifest-without-mcp.json` — the same instance with
   `interfaces` present and `interfaces.mcp` omitted.
 - `invalid/discovery-manifest-missing-interfaces.json` — the same instance with
   the whole `interfaces` block omitted; the schema and `02-discovery.md` make it
   required.
-- `invalid/discovery-manifest-wildcard-scope.json` — an `x-api-key` method that
-  declares the unbounded scope `*`; a scoped token cannot be validated from a
-  wildcard.
+- `invalid/discovery-manifest-wildcard-scope.json` — an `x-api-key` method whose
+  scope `*` violates the scope pattern (no whitespace and no `*`). Miotsu PR #25
+  will add the spec-owned fixture with that constraint; re-vendor it when the
+  commit lands.
 
 Expected failure codes and paths live in `discovery-manifest.test.ts` next to
 the case that asserts them.

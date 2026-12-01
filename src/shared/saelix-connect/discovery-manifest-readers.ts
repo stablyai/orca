@@ -170,6 +170,19 @@ export function readBoolean(
   return value
 }
 
+export function readOptionalBoolean(
+  parent: JsonObject,
+  member: string,
+  parentPath: string,
+  rule: MemberRule,
+  context: DiscoveryValidationContext
+): boolean | undefined {
+  if (!Object.hasOwn(parent, member)) {
+    return undefined
+  }
+  return readBoolean(parent, member, parentPath, rule, context)
+}
+
 export function readTrue(
   parent: JsonObject,
   member: string,

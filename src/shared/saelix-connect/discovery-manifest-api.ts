@@ -22,6 +22,7 @@ import { isJsonObject, type JsonObject } from './discovery-json-value'
 const API_MEMBERS = ['baseUrl', 'contractVersion', 'authentication'] as const
 const AUTH_METHOD_MEMBERS = ['type', 'header', 'scheme', 'scopes', 'description'] as const
 const AUTH_UNSUPPORTED: DiscoveryFailureCode = 'authentication_unsupported'
+const AUTH_SCOPE_FORBIDDEN = /[\s*]/
 
 export type ReadApiResult = {
   api: SaelixConnectApi
@@ -174,8 +175,13 @@ function readScope(
     addFailure(context, AUTH_UNSUPPORTED, path, 'must be a non-empty scope string')
     return undefined
   }
-  if (value.includes('*')) {
-    addFailure(context, AUTH_UNSUPPORTED, path, 'must be a bounded scope, not a wildcard')
+  if (AUTH_SCOPE_FORBIDDEN.test(value)) {
+    addFailure(
+      context,
+      AUTH_UNSUPPORTED,
+      path,
+      'must match the scope pattern: no whitespace and no "*"'
+    )
     return undefined
   }
   return value
