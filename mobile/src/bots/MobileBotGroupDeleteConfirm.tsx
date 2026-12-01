@@ -5,6 +5,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupDelete } from './bot-group-operations'
 import { botFailureMessage } from './bot-failure-message'
+import { isHostNotConnectedError } from '../query/host-query-errors'
 import { closeMobileNativeChatTabDraft } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { mobileBotGroupDraftKey } from './use-mobile-bot-group-draft'
 
@@ -16,7 +17,8 @@ export function MobileBotGroupDeleteConfirm({
   group,
   onClose,
   onDeleted,
-  onError
+  onError,
+  hostName
 }: {
   client: RpcClient
   hostId: string
@@ -25,6 +27,8 @@ export function MobileBotGroupDeleteConfirm({
   onClose: () => void
   onDeleted: () => void
   onError: (message: string) => void
+  /** The computer the group runs on, for "Studio Mac is offline." */
+  hostName: string
 }) {
   const t = useMobileTranslation()
   // The name stays while the drawer slides away.
@@ -54,7 +58,15 @@ export function MobileBotGroupDeleteConfirm({
             }
             onDeleted()
           })
-          .catch((error: unknown) => onError(botFailureMessage(error) ?? String(error)))
+          .catch((error: unknown) =>
+            onError(
+              botFailureMessage(error) ??
+                // Only a request that never left the phone; a timeout may still have deleted it.
+                (isHostNotConnectedError(error)
+                  ? t('bots.items.write.offline', '{{host}} is offline.', { host: hostName })
+                  : String(error))
+            )
+          )
       }}
     />
   )
