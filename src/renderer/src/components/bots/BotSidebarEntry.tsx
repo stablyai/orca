@@ -225,6 +225,11 @@ function BotSidebarList({
   } = useBotSidebarPaging(entryKey)
   // Once the host answers (or can't), the rows a reveal waits for are as listed as they will get.
   useBotsRevealSettle(entryKey, chatTree.state !== 'loading')
+  // A stable list lets the bot lines skip re-laying out their lineage when nothing in it changed.
+  const shown = useMemo(
+    () => (showAllWorkspaces ? workspaces : capBotWorkspaceLines(workspaces, activeLine)),
+    [showAllWorkspaces, workspaces, activeLine]
+  )
   if (chatTree.state === 'loading') {
     return null
   }
@@ -248,7 +253,6 @@ function BotSidebarList({
   if (workspaces.length === 0) {
     return null
   }
-  const shown = showAllWorkspaces ? workspaces : capBotWorkspaceLines(workspaces, activeLine)
   const hidden = workspaces.length - shown.length
   return (
     <>
