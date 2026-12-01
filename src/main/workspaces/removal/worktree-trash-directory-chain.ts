@@ -3,11 +3,13 @@ import { lstatBigInt } from '../../filesystem/asar-transparent-fs'
 import { toHostRemovalPath } from '../../filesystem/host-tree-removal'
 import { getPathOps } from './worktree-removal-home-guard'
 
+const RESERVED_TRASH_LEAF_PATTERN = /^(?:\.orca-worktree-trash|wt-\d+-[0-9a-f]{8})$/i
+
 export type VerifiedDirectoryStep = {
   path: string
   /** `dev:ino` observed when this directory was admitted. */
   identity?: string
-  /** Trash container/entry leaves are never admitted roots, so they need no root-alias scan. */
+  /** Trash container/entry leaves are never admitted roots, so they need no root-alias scan unless a root shares that name. */
   skipAliasScan?: boolean
 }
 
@@ -23,12 +25,12 @@ export type PinnedDirectoryIdentities = {
   exact: Map<string, string | null>
   /** Current inodes observed at pinned paths whose identity changed or conflicted; O(1) alias rejection. */
   revokedIdentities: Set<string>
-  /** Current inodes observed at pinned paths that still match their collected identity. */
-  activeIdentities: Set<string>
+  /** True only if an admitted root itself has a basename matching `.orca-worktree-trash` or `wt-*` (case-insensitively). */
+  hasReservedLeafPin: boolean
 }
 
 export function createPinnedDirectoryIdentities(): PinnedDirectoryIdentities {
-  return { exact: new Map(), revokedIdentities: new Set(), activeIdentities: new Set() }
+  return { exact: new Map(), revokedIdentities: new Set(), hasReservedLeafPin: false }
 }
 
 export function normalizeSweepPath(targetPath: string): string {
@@ -72,9 +74,12 @@ export function recordPinnedIdentity(
   const existing = pins.exact.get(key)
   const next = existing === undefined || existing === identity ? identity : null
   pins.exact.set(key, next)
+  if (RESERVED_TRASH_LEAF_PATTERN.test(getPathOps(key).basename(key))) {
+    pins.hasReservedLeafPin = true
+  }
 }
 
-/** Probe each pinned path once in O(R) to classify revoked vs active inodes for O(1) alias checks. */
+/** Probe each pinned path once in O(R) to record revoked inodes for O(1) alias checks during discovery. */
 export async function resolvePinnedDirectoryStates(
   pins: PinnedDirectoryIdentities,
   signal?: AbortSignal
@@ -89,8 +94,6 @@ export async function resolvePinnedDirectoryStates(
     }
     if (pinnedIdentity === null || current !== pinnedIdentity) {
       pins.revokedIdentities.add(current)
-    } else {
-      pins.activeIdentities.add(current)
     }
   }
 }
@@ -115,7 +118,7 @@ export function applyPinnedIdentities(
   return pinned
 }
 
-/** Re-verify every directory component from the admitted root down to the target right before touching it, returning a chain with matched alias inodes bound. */
+/** Re-verify every directory component from the admitted root down to the target right before touching it. */
 export async function verifyDirectoryChain(
   steps: readonly VerifiedDirectoryStep[],
   pins?: PinnedDirectoryIdentities,
@@ -135,7 +138,6 @@ export async function verifyDirectoryChain(
       return null
     }
     const normalized = normalizeSweepPath(step.path)
-    let nextIdentity = step.identity
     let hasExactPin = false
     if (pins) {
       const exactPin = pins.exact.get(normalized)
@@ -146,21 +148,19 @@ export async function verifyDirectoryChain(
       if (identity && pins.revokedIdentities.has(identity)) {
         return null
       }
-      if (!nextIdentity && identity && pins.activeIdentities.has(identity)) {
-        nextIdentity = identity
-      }
     }
-    if (!step.skipAliasScan && !nextIdentity && !hasExactPin) {
+    const canSkipAliasScan = Boolean(step.skipAliasScan && !pins?.hasReservedLeafPin)
+    if (!canSkipAliasScan && !step.identity && !hasExactPin) {
       unpinnedAliasCandidates.push({ normalized, identity })
     }
     bound.push({
       path: step.path,
-      ...(nextIdentity ? { identity: nextIdentity } : {}),
+      ...(step.identity ? { identity: step.identity } : {}),
       ...(step.skipAliasScan ? { skipAliasScan: true } : {})
     })
   }
   if (options?.checkAllAliases && pins && unpinnedAliasCandidates.length > 0) {
-    // Re-check live alias pins only when an unpinned ancestor (e.g. a case alias) is present, keeping normal pinned repos O(R).
+    // Re-check live alias pins when an unpinned ancestor (e.g. a case alias) or reserved-leaf root pin is present, keeping normal pinned repos O(R).
     for (const [pinnedPath, pinnedIdentity] of pins.exact) {
       let aliasCurrent: string | null | undefined
       for (const { normalized, identity } of unpinnedAliasCandidates) {
