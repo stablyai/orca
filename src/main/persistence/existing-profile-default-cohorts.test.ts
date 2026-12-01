@@ -393,6 +393,70 @@ describe('existing-profile default cohorts', () => {
   )
 
   it.each([
+    ['direct', updateAgentHookSettingsInProfileState],
+    ['maintenance', updateAgentHookSettingsFromProfileState]
+  ] as const)(
+    'changes only the hooks setting of a saved Classic profile through the %s entry despite a corrupt unrelated domain',
+    (_, update) => {
+      const saved = {
+        experimentalNewWorktreeCardStyle: false,
+        theme: 'dark',
+        agentStatusHooksEnabled: true,
+        agentCmdOverrides: { claude: 'my-claude' },
+        disabledTuiAgents: ['gemini']
+      }
+      writePersistedStateJson(
+        dataFile(),
+        JSON.stringify({
+          ...legacyProfile(saved),
+          ui: { worktreeCardsIntroNoticeSeen: true, worktreeCardsUpdateNoticeSeen: false }
+        })
+      )
+      const location = offlineLocation()
+      const storedRows = () => {
+        const { db } = openProfileStateDatabase(location.databaseFile, location.profileId)
+        try {
+          return db
+            .prepare('SELECT * FROM profile_state_documents ORDER BY domain')
+            .all()
+            .map((row) => ({ ...row }))
+        } finally {
+          db.close()
+        }
+      }
+      const { db } = openProfileStateDatabase(location.databaseFile, location.profileId)
+      try {
+        db.prepare('UPDATE profile_state_documents SET payload = ? WHERE domain = ?').run(
+          '{"pr":',
+          'githubCache'
+        )
+      } finally {
+        db.close()
+      }
+      // A whole-profile read rejects the row, so the update must not read it.
+      expect(() => readPersistedState()).toThrow(/githubCache/)
+      const before = storedRows()
+
+      expect(update(location, false)).toEqual({
+        settingsPath: location.databaseFile,
+        settings: {
+          agentCmdOverrides: { claude: 'my-claude' },
+          disabledTuiAgents: ['gemini'],
+          agentHookConsent: {}
+        }
+      })
+
+      const after = storedRows()
+      const otherRows = (rows: typeof before) => rows.filter((row) => row.domain !== 'settings')
+      expect(otherRows(after)).toEqual(otherRows(before))
+      const settingsRow = after.find((row) => row.domain === 'settings')
+      const settings = JSON.parse(String(settingsRow?.payload))
+      expect(settings).toMatchObject({ ...saved, agentStatusHooksEnabled: false })
+      expect(settings).not.toHaveProperty('telemetry')
+    }
+  )
+
+  it.each([
     [
       'eligible',
       { version: 1, membership: 'eligible', basis: 'chat-ui-off' },

@@ -6,10 +6,7 @@ import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '../../../../shared/feat
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import { normalizeDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import {
-  profileStateJsonMatchesAcceptance,
-  readProfileStateParsedSnapshot
-} from '../documents/profile-state-documents'
+import { profileStateJsonMatchesAcceptance } from '../documents/profile-state-documents'
 import { isRecord, parseProfileStateRoot } from '../documents/profile-state-document-validation'
 import {
   openProfileStateDatabase,
@@ -25,7 +22,6 @@ import { assertProfileStateCanInitialize } from '../recovery/profile-state-recov
 import { classifyProfileStateStorage } from '../database/profile-state-storage-classification'
 import { migrateProfileStateToSqlite } from '../startup/profile-state-migration'
 import { ensureProfileStateAuthorityMarker } from '../database/profile-state-authority-marker'
-import { withProfileStateReadSnapshot } from '../database/profile-state-read-snapshot'
 import {
   isTelemetryOnlyProfile,
   NEW_OFFLINE_PROFILE_NOTICES,
@@ -93,7 +89,7 @@ export function updateAgentHookSettingsFromProfileState(
   location: ProfileStateOfflineLocation,
   enabled: boolean
 ): AgentHookSettingsUpdate {
-  let classification = classifyProfileStateStorage(location.dataFile, location.databaseFile)
+  const classification = classifyProfileStateStorage(location.dataFile, location.databaseFile)
   if (classification === 'json-only' || classification === 'neither') {
     assertProfileStateCanInitialize(location)
     assertOfflineProfileStateMutationRuntime()
@@ -111,10 +107,8 @@ export function updateAgentHookSettingsFromProfileState(
           : seedTelemetryOnlyProfileJson(rawJson)
     })
     migrated.authority.close()
-    classification = existsSync(location.dataFile) ? 'both' : 'sqlite-only'
   }
-
-  return writeAgentHookSettingsToSqlite(location, enabled, classification)
+  return updateAgentHookSettingsInProfileState(location, enabled)
 }
 
 /** Update established SQLite state without initializing a missing profile. */
@@ -126,35 +120,27 @@ export function updateAgentHookSettingsInProfileState(
   if (classification === 'json-only' || classification === 'neither') {
     throw new Error('SQLite profile state is not established for this profile')
   }
-  return writeAgentHookSettingsToSqlite(location, enabled, classification)
-}
 
-function writeAgentHookSettingsToSqlite(
-  location: ProfileStateOfflineLocation,
-  enabled: boolean,
-  classification: 'sqlite-only' | 'both'
-): AgentHookSettingsUpdate {
   assertSqliteCapability()
   assertAcceptedLegacyJson(location, classification)
   const opened = openProfileStateDatabase(location.databaseFile, location.profileId)
   try {
     ensureProfileStateAuthorityMarker(location.databaseFile)
-    const { revision, persistedSettings, freshProfile } = withProfileStateReadSnapshot(
-      opened.db,
-      () => {
-        const domains = readProfileStateDomainsWithRevisionFromDatabase(opened.db, ['settings'])
-        if (domains.kind === 'unreadable') {
-          throw domains.error
-        }
-        const persistedSettings = domains.values.get('settings')
-        // Other saved domains distinguish an existing profile from a sparse import.
-        const freshProfile =
-          (domains.revision === 0 || isTelemetryOnlyProfile({ settings: persistedSettings })) &&
-          Object.keys(readProfileStateParsedSnapshot(opened.db).state).length ===
-            (domains.revision === 0 ? 0 : 1)
-        return { revision: domains.revision, persistedSettings, freshProfile }
-      }
-    )
+    // Only settings is parsed; other saved domains are counted by name, never read, so an
+    // established profile's update cannot depend on (or scale with) the rest of its history.
+    const domains = readProfileStateDomainsWithRevisionFromDatabase(opened.db, ['settings'], {
+      storedDomainLimit: 2
+    })
+    if (domains.kind === 'unreadable') {
+      throw domains.error
+    }
+    const { revision, storedDomains = [] } = domains
+    const persistedSettings = domains.values.get('settings')
+    // Any other saved domain distinguishes an existing profile from a sparse import.
+    const freshProfile =
+      revision === 0
+        ? storedDomains.length === 0
+        : storedDomains.length === 1 && isTelemetryOnlyProfile({ settings: persistedSettings })
     const {
       uiLanguagePortugueseMigrationApplied: _migrationApplied,
       nestedWorkerMaxDepthDefaultedToFour: _depthMigrated,
