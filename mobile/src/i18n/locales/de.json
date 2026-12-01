@@ -434,7 +434,8 @@
       "copyFailed": "Kopieren fehlgeschlagen",
       "copyMessage": "Nachricht kopieren",
       "selectText": "Text auswählen",
-      "rewind": "Bis hierher zurücksetzen"
+      "rewind": "Bis hierher zurücksetzen",
+      "title": "Nachricht"
     },
     "nativeChatImageViewer": {
       "closeImage": "Bild schließen",
@@ -1285,6 +1286,7 @@
       }
     },
     "messageTime": {
+      "today": "Heute {{time}}",
       "yesterday": "Gestern {{time}}"
     },
     "pairedServerAsk": {
@@ -1410,6 +1412,11 @@
     },
     "authFailedBannerActions": {
       "repair": "Erneut koppeln"
+    },
+    "desktopLinkPairing": {
+      "message": "Dieses Telefon wurde über einen Link für eine andere Orca-App gekoppelt, daher sind seine Chats ausgeblendet. Mit dem Code auf dem Computer unter Einstellungen → Mobil erneut koppeln oder orca pair --mobile auf dem Server ausführen.",
+      "repair": "Erneut koppeln",
+      "title": "Chats sind auf diesem Telefon ausgeblendet"
     },
     "codexResetCredit": {
       "alreadyAppliedTitle": "Zurücksetzung bereits erfolgt",
@@ -1541,7 +1548,6 @@
       "editFileNote": "Dateinotiz bearbeiten",
       "stale": "Veraltet",
       "untracked": "Nicht versioniert",
-      "notStaged": "Nicht vorgemerkt",
       "viewed": "Angesehen",
       "renamedFrom": "Umbenannt von {{oldPath}}",
       "threadsWhenInSync_one": "Der zugehörige GitHub-Kommentar erscheint hier, sobald dieser Branch dem Pull Request entspricht.",
@@ -1570,7 +1576,8 @@
       "deletedLine": "Gelöschte Zeile",
       "deletedLineNumber": "Gelöschte Zeile {{number}}",
       "editNoteOnLine": "Notiz zu Zeile {{number}} bearbeiten",
-      "selectLine": "Zeile {{number}} auswählen"
+      "selectLine": "Zeile {{number}} auswählen",
+      "fileLine": "Zeile {{number}}, {{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "Zum Neuordnen ziehen",
@@ -1597,9 +1604,7 @@
       "dismissNotice": "Hinweis verwerfen"
     },
     "htmlPreview": {
-      "preview": "Vorschau",
       "previewRenderedHtml": "Gerendertes HTML in der Vorschau anzeigen",
-      "source": "Quelltext",
       "title": "HTML-Vorschau",
       "viewHtmlSource": "HTML-Quelltext anzeigen"
     },
@@ -1880,7 +1885,6 @@
       "title": "Dateien",
       "search": "Zu Datei wechseln",
       "noMatches": "Keine passenden Dateien",
-      "current": "aktuell",
       "viewedFile": "{{path}} angesehen"
     },
     "native-chat": {
@@ -2347,8 +2351,6 @@
       "unconfirmed": "Der Upload konnte nicht bestätigt werden. Prüfe den Ordner."
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "Geladenen Markdown-Quelltext kopieren",
-      "copySource": "Markdown-Quelltext kopieren",
       "previewMode": "Vorschau",
       "sourceMode": "Quelltext",
       "viewPreview": "Gerenderte Markdown-Vorschau anzeigen",
@@ -2409,11 +2411,13 @@
       "notUtf8": "Diese Datei ist kein UTF-8-Text und kann daher hier nicht gespeichert werden",
       "cannotOverwrite": "Die Datei auf dem Datenträger kann hier nicht mehr bearbeitet werden",
       "tooLargeToSave": "Zu groß zum Speichern vom Smartphone aus",
-      "title": "Vorschau"
+      "title": "Vorschau",
+      "fileActions": "Weitere Dateiaktionen"
     },
     "filePreviewSourceText": {
-      "previewLabel": "Dateivorschau",
-      "truncatedNote": "Vorschau gekürzt. Dateigröße: {{size}}."
+      "truncatedNote": "Vorschau gekürzt. Dateigröße: {{size}}.",
+      "lineNotLoaded": "Zeile {{line}} ist nicht im geladenen Teil. Das Ende wird angezeigt.",
+      "linePastEnd": "Zeile {{line}} liegt hinter dem Dateiende. Das Ende wird angezeigt."
     },
     "markdownPreviewImage": {
       "expandFallback": "Bild vergrößern",
@@ -2434,6 +2438,10 @@
       "discard": "Verwerfen",
       "restore": "Wiederherstellen",
       "unsavedFrom": "Nicht gespeicherte Änderungen von {{time}}"
+    },
+    "filePreviewActions": {
+      "openInSession": "In Sitzung öffnen",
+      "saveFirst": "Speichere zuerst deine Änderungen"
     }
   },
   "home": {
@@ -3345,9 +3353,6 @@
       "branch": "Branch",
       "staged": "Vorgemerkt",
       "unstaged": "Nicht vorgemerkt",
-      "positionUncommitted": "{{position}} von {{count}} · nicht committet",
-      "positionInCommit": "{{position}} von {{count}} in diesem Commit",
-      "positionViewed": "{{position}} von {{count}} · {{viewedCount}} angesehen",
       "commitFiles_one": "{{count}} Datei",
       "commitFiles_other": "{{count}} Dateien",
       "uncommittedFiles_one": "{{count}} nicht committet",
@@ -5713,8 +5718,6 @@
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Das ursprüngliche Agentenfenster kann nicht mehr geöffnet werden. Gespeicherte Ausgaben bleiben hier.",
       "allRuns": "Alle Ausführungen",
       "scheduledFor": "Geplant für",
-      "capturedTruncated": "Erfasst {{date}} · Ausgabe vom Host gekürzt",
-      "capturedDate": "Erfasst {{date}}",
       "openAgent": "Agenten öffnen",
       "retryHistory": "Verlauf erneut laden",
       "fullOutputUnavailable": "Die vollständige Ausgabe konnte nicht geladen werden.",
@@ -6175,6 +6178,7 @@
     },
     "sections": {
       "needsYou": "Benötigt dich",
+      "failed": "Fehlgeschlagen",
       "working": "In Arbeit",
       "done": "Erledigt",
       "offline": "Offline",
@@ -6324,18 +6328,15 @@
       "looked": "Zuletzt umgesehen: {{time}}",
       "yesterdayAt": "gestern {{time}}",
       "looking": "Sieht sich um…",
-      "start": "Starten",
       "dismiss": "Ausblenden",
       "dismissTitle": "{{title}} ausblenden",
-      "showMore_one": "{{count}} weiteren anzeigen",
-      "showMore_other": "{{count}} weitere anzeigen",
+      "openSource": "{{source}} öffnen",
       "empty": "Keine Vorschläge vom letzten Umsehen.",
       "notYet": "{{name}} hat sich noch nicht umgesehen. Wähle in den Einstellungen „Jetzt umsehen“, sonst sieht sich der Bot ein paar Mal am Tag von selbst um.",
       "startFailed": "Dieser Vorschlag ist nicht mehr aufgeführt.",
       "lookNowRunning": "Sieht sich bereits um.",
       "lookNowPaused": "Schalte den Bot ein, damit er sich umsieht.",
       "lookNowFailed": "Das Umsehen konnte nicht gestartet werden. Versuche es erneut.",
-      "showMore": "{{count}} weitere anzeigen",
       "newInUpNext": "{{count}} neu unter „Vorschläge“"
     },
     "lookAround": {
@@ -7785,7 +7786,7 @@
     "new": {
       "failed": "Bot konnte nicht erstellt werden",
       "title": "Neuer Bot",
-      "runsOnHost": "Läuft auf {{host}}.",
+      "runsOnHost": "Läuft auf {{host}}",
       "shuffle": "Anderes Bild",
       "namePlaceholder": "Gib deinem Bot einen Namen",
       "purposeLabel": "Identität",
@@ -7943,6 +7944,7 @@
     },
     "composio": {
       "viaComposio": "über Composio",
+      "viaComposioLine": "Über Composio",
       "group": "Weitere Apps über Composio",
       "showMore": "Mehr anzeigen",
       "loading": "Apps von Composio werden gelesen…",
@@ -8006,6 +8008,7 @@
     "homeFile": {
       "offline": "{{file}} öffnet sich, sobald {{host}} wieder da ist.",
       "retry": "Erneut versuchen",
+      "readFailed": "{{name}} konnte nicht gelesen werden",
       "reading": "{{file}} wird gelesen…"
     },
     "soul": {

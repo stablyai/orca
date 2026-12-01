@@ -226,10 +226,12 @@ export function MountedBottomDrawer({
   // Use full-screen native Modal (own/shared) to escape nested ScrollView clipping; progress drives animationType:none so exit finishes before unmount.
   const handle = (
     <GestureDetector gesture={handlePanGesture}>
+      {/* Drag only: the backdrop is the one "Dismiss drawer" button a screen reader meets. */}
       <Animated.View
         style={styles.handleHitArea}
-        accessibilityRole="button"
-        accessibilityLabel={t('components.mountedBottomDrawer.dismissDrawer', 'Dismiss drawer')}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
       >
         <View style={styles.handle} />
       </Animated.View>
@@ -288,13 +290,25 @@ export function MountedBottomDrawer({
       style={[styles.overlay, { zIndex, elevation: zIndex }]}
       accessibilityViewIsModal={interactive}
       aria-modal={interactive}
+      onAccessibilityEscape={interactive ? dismiss : undefined}
     >
       <GestureHandlerRootView style={styles.root}>
         {/* A pinned-under sheet keeps its dim, so a sheet stacked over it deepens the dim instead of flashing it. */}
         <Animated.View
           style={[styles.backdrop, !dimsBackground && styles.backdropClear, backdropStyle]}
         >
-          {interactive ? <Pressable style={styles.backdropPressable} onPress={dismiss} /> : null}
+          {/* Sheets carry no close button, so the dimmed backdrop is the screen reader's way out. */}
+          {interactive ? (
+            <Pressable
+              style={styles.backdropPressable}
+              onPress={dismiss}
+              accessibilityRole="button"
+              accessibilityLabel={t(
+                'components.mountedBottomDrawer.dismissDrawer',
+                'Dismiss drawer'
+              )}
+            />
+          ) : null}
         </Animated.View>
 
         <View

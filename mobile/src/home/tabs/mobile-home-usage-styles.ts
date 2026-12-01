@@ -9,14 +9,14 @@ const METER_GAP = 10
 export const mobileHomeUsageStylesSheet = themedStyleSheet((colors) => ({
   screen: { flex: 1 },
   content: { paddingHorizontal: spacing.lg },
-  card: { paddingVertical: 14, paddingHorizontal: spacing.lg, backgroundColor: colors.bgPanel },
-  cardSeparated: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderSubtle },
+  card: { paddingVertical: 14, paddingHorizontal: spacing.lg, backgroundColor: colors.sheetGroup },
+  cardSeparated: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator },
   head: { flexDirection: 'row', alignItems: 'center', gap: METER_GAP, marginBottom: 4 },
   tile: {
     width: TILE_SIZE,
     height: TILE_SIZE,
     borderRadius: radii.tile,
-    backgroundColor: colors.bgRaised,
+    backgroundColor: colors.translucentFill,
     alignItems: 'center',
     justifyContent: 'center'
   },

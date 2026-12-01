@@ -441,7 +441,8 @@
       "copyFailed": "Échec de la copie",
       "copyMessage": "Copier le message",
       "selectText": "Sélectionner le texte",
-      "rewind": "Revenir ici"
+      "rewind": "Revenir ici",
+      "title": "Message"
     },
     "nativeChatImageViewer": {
       "closeImage": "Fermer l'image",
@@ -1296,6 +1297,7 @@
       }
     },
     "messageTime": {
+      "today": "Aujourd’hui {{time}}",
       "yesterday": "Hier {{time}}"
     },
     "pairedServerAsk": {
@@ -1454,6 +1456,11 @@
     "authFailedBannerActions": {
       "repair": "Appairer à nouveau"
     },
+    "desktopLinkPairing": {
+      "message": "Ce téléphone a été appairé avec un lien destiné à une autre app Orca, ses discussions sont donc masquées. Appairez-le à nouveau avec le code dans Paramètres → Mobile sur votre ordinateur, ou exécutez orca pair --mobile sur votre serveur.",
+      "repair": "Appairer à nouveau",
+      "title": "Les discussions sont masquées sur ce téléphone"
+    },
     "codexResetCredit": {
       "alreadyAppliedTitle": "Réinitialisation déjà appliquée",
       "available_many": "{{count}} réinitialisations disponibles",
@@ -1589,7 +1596,6 @@
       "editFileNote": "Modifier la note sur le fichier",
       "stale": "Obsolète",
       "untracked": "Non suivi",
-      "notStaged": "Non indexé",
       "viewed": "Consulté",
       "renamedFrom": "Renommé depuis {{oldPath}}",
       "threadsWhenInSync_many": "Ses {{count}} commentaires GitHub s'afficheront ici dès que cette branche correspondra à la pull request.",
@@ -1619,7 +1625,8 @@
       "deletedLine": "Ligne supprimée",
       "deletedLineNumber": "Ligne {{number}} supprimée",
       "editNoteOnLine": "Modifier la note à la ligne {{number}}",
-      "selectLine": "Sélectionner la ligne {{number}}"
+      "selectLine": "Sélectionner la ligne {{number}}",
+      "fileLine": "Ligne {{number}}, {{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "Faire glisser pour réordonner",
@@ -1647,9 +1654,7 @@
       "dismissNotice": "Masquer l'avis"
     },
     "htmlPreview": {
-      "preview": "Aperçu",
       "previewRenderedHtml": "Afficher un aperçu du rendu HTML",
-      "source": "Source",
       "title": "Aperçu HTML",
       "viewHtmlSource": "Afficher le code source HTML"
     },
@@ -1933,7 +1938,6 @@
       "title": "Fichiers",
       "search": "Aller au fichier",
       "noMatches": "Aucun fichier correspondant",
-      "current": "actuel",
       "viewedFile": "{{path}} consulté"
     },
     "native-chat": {
@@ -2410,8 +2414,6 @@
       "unconfirmed": "Impossible de confirmer l'importation. Vérifiez le dossier."
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "Copier le code source Markdown chargé",
-      "copySource": "Copier le code source Markdown",
       "previewMode": "Aperçu",
       "sourceMode": "Source",
       "viewPreview": "Afficher l'aperçu du rendu Markdown",
@@ -2472,11 +2474,13 @@
       "notUtf8": "Ce fichier n'est pas du texte UTF-8, il ne peut donc pas être enregistré ici",
       "cannotOverwrite": "Le fichier sur le disque ne peut plus être modifié ici",
       "tooLargeToSave": "Trop volumineux pour être enregistré depuis votre téléphone",
-      "title": "Aperçu"
+      "title": "Aperçu",
+      "fileActions": "Autres actions sur le fichier"
     },
     "filePreviewSourceText": {
-      "previewLabel": "Aperçu du fichier",
-      "truncatedNote": "Aperçu tronqué. Taille du fichier : {{size}}."
+      "truncatedNote": "Aperçu tronqué. Taille du fichier : {{size}}.",
+      "lineNotLoaded": "La ligne {{line}} ne fait pas partie de ce qui est chargé. Affichage de la fin.",
+      "linePastEnd": "La ligne {{line}} est au-delà de la fin du fichier. Affichage de la fin."
     },
     "markdownPreviewImage": {
       "expandFallback": "Développer l'image",
@@ -2497,6 +2501,10 @@
       "discard": "Abandonner",
       "restore": "Restaurer",
       "unsavedFrom": "Modifications non enregistrées de {{time}}"
+    },
+    "filePreviewActions": {
+      "openInSession": "Ouvrir dans une session",
+      "saveFirst": "Enregistrez d'abord vos modifications"
     }
   },
   "home": {
@@ -3457,9 +3465,6 @@
       "branch": "Branche",
       "staged": "Dans l’index",
       "unstaged": "Hors de l’index",
-      "positionUncommitted": "Non commité : {{position}} sur {{count}}",
-      "positionInCommit": "{{position}} sur {{count}} dans ce commit",
-      "positionViewed": "{{position}} sur {{count}} · consultés : {{viewedCount}}",
       "commitFiles_many": "{{count}} fichiers",
       "commitFiles_one": "{{count}} fichier",
       "commitFiles_other": "{{count}} fichiers",
@@ -5870,8 +5875,6 @@
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Le panneau d’origine de l’agent ne peut plus être ouvert. La sortie enregistrée reste ici.",
       "allRuns": "Toutes les exécutions",
       "scheduledFor": "Planifiée pour",
-      "capturedTruncated": "Capturé le {{date}} · Sortie tronquée par l’hôte",
-      "capturedDate": "Capturé le {{date}}",
       "openAgent": "Ouvrir l’agent",
       "retryHistory": "Réessayer l’historique",
       "fullOutputUnavailable": "Impossible de charger la sortie complète.",
@@ -6335,6 +6338,7 @@
     },
     "sections": {
       "needsYou": "Nécessitent votre attention",
+      "failed": "Échec",
       "working": "En cours",
       "done": "Terminés",
       "offline": "Hors ligne",
@@ -6486,19 +6490,15 @@
       "looked": "Dernier tour : {{time}}",
       "yesterdayAt": "hier à {{time}}",
       "looking": "Tour d’horizon en cours…",
-      "start": "Démarrer",
       "dismiss": "Ignorer",
       "dismissTitle": "Ignorer {{title}}",
-      "showMore_many": "Afficher {{count}} de plus",
-      "showMore_one": "Afficher {{count}} de plus",
-      "showMore_other": "Afficher {{count}} de plus",
+      "openSource": "Ouvrir {{source}}",
       "empty": "Aucune suggestion issue du dernier tour d’horizon.",
       "notYet": "{{name}} n’a pas encore fait de tour d’horizon. Lancez-en un maintenant dans Paramètres, sinon le bot en fait de lui-même plusieurs fois par jour.",
       "startFailed": "Cette suggestion n’est plus dans la liste.",
       "lookNowRunning": "Tour d’horizon déjà en cours.",
       "lookNowPaused": "Activez le bot pour faire un tour d’horizon.",
       "lookNowFailed": "Impossible de lancer un tour d’horizon. Réessayez.",
-      "showMore": "Afficher {{count}} de plus",
       "newInUpNext": "Nouveautés dans Suggestions : {{count}}"
     },
     "lookAround": {
@@ -7964,7 +7964,7 @@
     "new": {
       "failed": "Impossible de créer le bot",
       "title": "Nouveau bot",
-      "runsOnHost": "S’exécute sur {{host}}.",
+      "runsOnHost": "S’exécute sur {{host}}",
       "shuffle": "Autre image",
       "namePlaceholder": "Nommez votre bot",
       "purposeLabel": "Identité",
@@ -8122,6 +8122,7 @@
     },
     "composio": {
       "viaComposio": "via Composio",
+      "viaComposioLine": "Via Composio",
       "group": "Plus d’apps avec Composio",
       "showMore": "Afficher plus",
       "loading": "Lecture des apps de Composio…",
@@ -8186,6 +8187,7 @@
     "homeFile": {
       "offline": "{{file}} s’ouvrira dès que {{host}} sera de retour.",
       "retry": "Réessayer",
+      "readFailed": "Impossible de lire {{name}}",
       "reading": "Lecture de {{file}}…"
     },
     "soul": {

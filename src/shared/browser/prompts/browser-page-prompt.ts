@@ -35,9 +35,9 @@ export type BrowserPagePromptRequest<K extends BrowserPagePromptKind = BrowserPa
   [P in K]: { requestId: string; kind: P; details: BrowserPagePromptDetails<P> }
 }[K]
 
-/** A local window prompt carries its page id so hidden or unfocused tabs can hold it. */
+/** A local window prompt carries its page id when hidden or unfocused tabs should hold it. */
 export type BrowserLocalPagePrompt<K extends BrowserPagePromptKind = BrowserPagePromptKind> =
-  BrowserPagePromptRequest<K> & { browserPageId: string }
+  BrowserPagePromptRequest<K> & { browserPageId?: string }
 
 export type BrowserPagePromptResponse = {
   requestId: string

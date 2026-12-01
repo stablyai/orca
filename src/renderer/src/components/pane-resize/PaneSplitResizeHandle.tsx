@@ -53,7 +53,7 @@ function useTabRowGrabSegments(
   return segments
 }
 
-/** Shared hover/drag indicator (band, 2px line, grip pill) for thin split and panel dividers. */
+/** Shared hover/drag indicator (10px tinted band and 2px accent line) for thin split and panel dividers. */
 export function PanelDragHandleBand(): React.JSX.Element {
   return <span className="panel-drag-handle-band" aria-hidden="true" />
 }

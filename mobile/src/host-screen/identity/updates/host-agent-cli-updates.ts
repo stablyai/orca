@@ -227,15 +227,18 @@ function settleRun(
   return null
 }
 
-/** Runs one CLI's update on the computer, at most a few at a time; a second tap while queued does nothing. */
+/**
+ * Runs one CLI's update on the computer, at most a few at a time; a second tap while queued does nothing.
+ * Resolves true when the computer answered in time that the update failed.
+ */
 export async function runHostAgentCliUpdate(
   hostId: string,
   client: RpcClient,
   agent: AgentCliUpdateAgent
-): Promise<void> {
+): Promise<boolean> {
   const entry = entryFor(hostId)
   if (busy(entry.state.runs[agent])) {
-    return
+    return false
   }
   entry.client = client
   const target = entry.state.updates.find((u) => u.agent === agent)?.latestVersion ?? ''
@@ -263,6 +266,8 @@ export async function runHostAgentCliUpdate(
     // An answered run reads the rest again: another client may have updated a CLI meanwhile.
     void checkEntry(hostId, entry, entry.client ?? client, true)
   }
+  // A late or unanswered run isn't a failure yet; the row says so when it is.
+  return settled !== null && answered && !late
 }
 
 function settleAnswer(

@@ -542,7 +542,7 @@
       "resumeFailed": "Failed to resume session.",
       "title": "Agent history",
       "refreshSessions": "Refresh agent sessions",
-      "placeholder": "Search sessions, repo:, path:",
+      "placeholder": "Search",
       "skipped_one": "{{count}} transcript skipped",
       "skipped_other": "{{count}} transcripts skipped",
       "noSessions": "No agent sessions",
@@ -592,7 +592,8 @@
       "activeLabel": "Filter & sort, {{count}} active",
       "reset": "Reset",
       "done": "Done",
-      "sortBy": "Sort by"
+      "sortBy": "Sort by",
+      "scope": "Sessions from"
     },
     "actions": {
       "resume": "Resume"
@@ -1181,13 +1182,13 @@
     "onboardingPage": {
       "sessionViewTitle": "How should sessions open?",
       "notificationsTitle": "Don’t miss when an agent needs you",
-      "useChatUi": "Use Chat UI",
+      "useChatUi": "Use chat",
       "keepTerminal": "Keep terminal",
       "openInTerminal": "Open sessions in the terminal",
       "enableNotifications": "Enable notifications",
       "notNow": "Not now",
       "skipNotifications": "Skip notifications for now",
-      "sessionViewLine": "You can change this any time in Settings → Chat UI.",
+      "sessionViewLine": "You can change this any time in Settings → Chat.",
       "notificationsLine": "Orca’s push service tells this phone when an agent finishes or needs you while your computer is idle."
     },
     "notificationOnboardingPreview": {
@@ -1316,6 +1317,11 @@
     "authFailedBannerActions": {
       "repair": "Re-pair"
     },
+    "desktopLinkPairing": {
+      "message": "This phone was paired with a link for another Orca app, so its chats are hidden. Pair again with the code in Settings → Mobile on your computer, or run orca pair --mobile on your server.",
+      "repair": "Pair again",
+      "title": "Chats are hidden on this phone"
+    },
     "codexResetCreditAction": {
       "earnedReset": "Earned Codex rate-limit reset",
       "resettingLabel": "Resetting Codex rate limits",
@@ -1410,7 +1416,7 @@
       "terminal": "Terminal",
       "newAgentSession": "New Agent Session",
       "statusUnreadable": "Could not read this host's status. Retrying…",
-      "copyNotes": "Copy Notes",
+      "copyNotes": "Copy notes",
       "sendUnsentNotes": "Send Unsent Notes",
       "clearSentNotes": "Clear Sent Notes",
       "openInSession": "Open in Session",
@@ -1430,7 +1436,7 @@
       "unstageFile": "Unstage",
       "addFileNote": "Add File Note",
       "pullRequest": "Pull Request",
-      "discardChanges": "Discard Changes",
+      "discardChanges": "Discard changes",
       "rangeLine": "Line {{line}}",
       "rangeLines": "Lines {{startLine}}–{{line}}",
       "rangePlaceholder": "What should change here?",
@@ -1445,7 +1451,6 @@
       "editFileNote": "Edit file note",
       "stale": "Stale",
       "untracked": "Untracked",
-      "notStaged": "Not staged",
       "viewed": "Viewed",
       "renamedFrom": "Renamed from {{oldPath}}",
       "threadsWhenInSync_one": "Its GitHub comment shows here once this branch matches the pull request.",
@@ -1467,6 +1472,7 @@
       "jumpToFile": "{{fileName}}, jump to another file"
     },
     "diffReviewLine": {
+      "fileLine": "Line {{number}}, {{text}}",
       "addedLineNumber": "Added line {{number}}",
       "addedLine": "Added line",
       "deletedLineNumber": "Deleted line {{number}}",
@@ -1490,9 +1496,7 @@
     },
     "htmlPreview": {
       "previewRenderedHtml": "Preview rendered HTML",
-      "preview": "Preview",
       "viewHtmlSource": "View HTML source",
-      "source": "Source",
       "title": "HTML preview"
     },
     "prSidebar": {
@@ -1790,7 +1794,6 @@
       "title": "Files",
       "search": "Jump to file",
       "noMatches": "No files match",
-      "current": "current",
       "viewedFile": "{{path}} viewed"
     },
     "native-chat": {
@@ -2308,7 +2311,7 @@
       "certificateDateInvalid": "The certificate for {{value0}} isn't valid at the current date and time.",
       "certificateAuthorityInvalid": "Orca doesn't trust the authority that issued the certificate for {{value0}}.",
       "certificateVerificationFailed": "Orca couldn't verify the certificate for {{value0}}.",
-      "proceedUnsafe": "Proceed Anyway (Unsafe)",
+      "proceedUnsafe": "Proceed anyway (unsafe)",
       "connecting": "Connecting…",
       "certificateChallengeExpired": "This certificate approval expired. Retry the page to request a new one.",
       "certificateChallengeChanged": "The certificate request changed. Retry the page and review the new warning.",
@@ -2369,8 +2372,6 @@
     "fileMarkdownPreview": {
       "viewSource": "View Markdown source",
       "viewPreview": "View rendered Markdown preview",
-      "copyLoadedSource": "Copy loaded Markdown source",
-      "copySource": "Copy Markdown source",
       "previewMode": "Preview",
       "sourceMode": "Source"
     },
@@ -2387,7 +2388,12 @@
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} editor"
     },
+    "filePreviewActions": {
+      "openInSession": "Open in session",
+      "saveFirst": "Save your changes first"
+    },
     "filePreviewScreen": {
+      "fileActions": "More file actions",
       "loading": "Loading preview...",
       "loadFailed": "Unable to load preview",
       "title": "Preview",
@@ -2416,8 +2422,9 @@
       "tooLargeToSave": "Too large to save from your phone"
     },
     "filePreviewSourceText": {
-      "previewLabel": "File preview",
-      "truncatedNote": "Preview truncated. File size: {{size}}."
+      "truncatedNote": "Preview truncated. File size: {{size}}.",
+      "lineNotLoaded": "Line {{line}} isn't in the loaded part. Showing the end.",
+      "linePastEnd": "Line {{line}} is past the end of the file. Showing the end."
     },
     "markdownPreviewImage": {
       "loadFailed": "Unable to load image",
@@ -2445,10 +2452,10 @@
       "ignored": "Ignored by .gitignore"
     },
     "fileExplorerRowActions": {
-      "copyName": "Copy Name",
-      "copyRelativePath": "Copy Relative Path",
-      "newFile": "New File",
-      "newFolder": "New Folder",
+      "copyName": "Copy name",
+      "copyRelativePath": "Copy path",
+      "newFile": "New file",
+      "newFolder": "New folder",
       "rename": "Rename",
       "duplicate": "Duplicate",
       "create": "Create",
@@ -2468,8 +2475,8 @@
       "shareFailed": "Couldn't share {{name}}",
       "shareTooLarge": "Files larger than 256 MB can’t be shared from the phone",
       "shareHostOutdated": "Update Orca where this workspace runs to share files",
-      "uploadHere": "Upload Here",
-      "uploadFiles": "Upload Files",
+      "uploadHere": "Upload here",
+      "uploadFiles": "Upload files",
       "noFreeCopyName": "No free name for a copy of {{name}}"
     },
     "fileExplorerUpload": {
@@ -2521,7 +2528,7 @@
       "changedSince": "Changed on desktop since your edits from {{time}}",
       "discard": "Discard",
       "restore": "Restore",
-      "copyMyEdits": "Copy My Edits"
+      "copyMyEdits": "Copy my edits"
     }
   },
   "session": {
@@ -2641,7 +2648,7 @@
       "textSize": "Text size"
     },
     "headerMoreActionsSheet": {
-      "agentHistory": "Agent History",
+      "agentHistory": "Agent history",
       "agentHistoryHint": "Browse and resume agent sessions",
       "checks": "Checks"
     },
@@ -2653,9 +2660,9 @@
       "terminal": "Terminal",
       "browser": "Browser",
       "markdownNote": "Markdown note",
-      "sendReviewNotes": "Send Review Notes",
+      "sendReviewNotes": "Send review notes",
       "notesHint": "Choose an agent session for the current notes.",
-      "copyNotes": "Copy Notes",
+      "copyNotes": "Copy notes",
       "notesCopied": "Notes copied",
       "copyNotesFailed": "Couldn't copy notes",
       "markdown": "Markdown",
@@ -2669,7 +2676,7 @@
       "editsOnPhone": "Your edits are only on this phone.",
       "saveAll": "Save all",
       "dontSave": "Don’t save",
-      "discardChanges": "Discard Changes",
+      "discardChanges": "Discard changes",
       "discardMessage": "Replace the phone draft with the latest desktop file?",
       "discard": "Discard",
       "shortcut": "Shortcut",
@@ -2677,7 +2684,7 @@
       "renameTerminal": "Rename terminal",
       "renameTerminalFailed": "Couldn't rename the terminal. {{reason}}",
       "terminalName": "Terminal name",
-      "allowAutoClose": "Allow Auto-Close",
+      "allowAutoClose": "Allow auto-close",
       "agents": "Agents",
       "shellPowerShell": "PowerShell",
       "shellCmd": "CMD Prompt",
@@ -2859,9 +2866,6 @@
       "branch": "Branch",
       "staged": "Staged",
       "unstaged": "Unstaged",
-      "positionUncommitted": "{{position}} of {{count}} uncommitted",
-      "positionInCommit": "{{position}} of {{count}} in this commit",
-      "positionViewed": "{{position}} of {{count}} · {{viewedCount}} viewed",
       "commitFiles_one": "{{count}} file",
       "commitFiles_other": "{{count}} files",
       "uncommittedFiles_one": "{{count}} uncommitted",
@@ -3696,6 +3700,7 @@
       "moreActions": "More actions"
     },
     "messageActionsSheet": {
+      "title": "Message",
       "copyMessage": "Copy message",
       "copyFailed": "Copy failed",
       "clipboardRejected": "The clipboard rejected the text.",
@@ -4500,7 +4505,8 @@
       }
     },
     "messageTime": {
-      "yesterday": "Yesterday {{time}}"
+      "yesterday": "Yesterday {{time}}",
+      "today": "Today {{time}}"
     },
     "pairedServerAsk": {
       "title": "{{from}} wants to message {{to}} on this computer",
@@ -5861,18 +5867,15 @@
       "looked": "Looked {{time}}",
       "yesterdayAt": "yesterday {{time}}",
       "looking": "Looking around…",
-      "start": "Start",
       "dismiss": "Dismiss",
       "dismissTitle": "Dismiss {{title}}",
-      "showMore_one": "Show {{count}} more",
-      "showMore_other": "Show {{count}} more",
+      "openSource": "Open {{source}}",
       "empty": "No suggestions from the last look.",
       "notYet": "{{name}} hasn’t looked around yet. Look now in Settings, or it looks on its own a few times a day.",
       "startFailed": "That suggestion is no longer listed.",
       "lookNowRunning": "Already looking around.",
       "lookNowPaused": "Turn the bot on to look around.",
       "lookNowFailed": "Couldn’t start a look. Try again.",
-      "showMore": "Show {{count}} more",
       "newInUpNext": "{{count}} new in Suggestions"
     },
     "lookAround": {
@@ -5896,7 +5899,7 @@
     "new": {
       "failed": "Couldn’t create the bot",
       "title": "New bot",
-      "runsOnHost": "Runs on {{host}}.",
+      "runsOnHost": "Runs on {{host}}",
       "shuffle": "Another picture",
       "namePlaceholder": "Name your bot",
       "purposeLabel": "Identity",
@@ -7347,7 +7350,7 @@
     },
     "import": {
       "oldBot": "Old bot",
-      "importedAs": "imported before as {{bot}}",
+      "importedAs": "Imported before as {{bot}}",
       "defaultProfile": "default profile",
       "profile": "profile",
       "agent": "agent",
@@ -7430,7 +7433,7 @@
         "another": "Connect another workspace"
       },
       "connection": {
-        "installedBy": "installed by {{installer}}",
+        "installedBy": "Installed by {{installer}}",
         "waiting": "Waiting for the install in Slack.",
         "none": "Not in Slack yet.",
         "unfinished": "Slack setup did not finish.",
@@ -7590,6 +7593,7 @@
     },
     "composio": {
       "viaComposio": "via Composio",
+      "viaComposioLine": "Via Composio",
       "group": "More apps with Composio",
       "showMore": "Show more",
       "loading": "Reading Composio’s apps…",
@@ -7812,6 +7816,7 @@
     "homeFile": {
       "offline": "{{file}} opens once {{host}} is back.",
       "retry": "Retry",
+      "readFailed": "Couldn’t read {{name}}",
       "reading": "Reading {{file}}…"
     },
     "soul": {
@@ -7964,7 +7969,7 @@
         "signIn": "Sign in to GitHub",
         "pickSubtitle": "Choose the repositories it can work in"
       },
-      "allRepositoriesShort": "all repositories",
+      "allRepositoriesShort": "All repositories",
       "ghSignedOut": {
         "line": "gh is signed out on {{host}}. Run gh auth login there.",
         "copy": "Copy {{text}}"
@@ -8247,8 +8252,7 @@
       "trigger": "Trigger",
       "output": "Output",
       "noOutput": "No output content available.",
-      "capturedTruncated": "Captured {{date}} · Output truncated by host",
-      "capturedDate": "Captured {{date}}",
+      "outputTruncated": "Output truncated by host",
       "openAgent": "Open agent",
       "retryHistory": "Retry history",
       "fullOutputUnavailable": "Couldn't load the full output.",
@@ -8459,9 +8463,9 @@
               "086a5a9fe2": "Invalid schedule",
               "ba20c92073": "Custom schedule",
               "a95afb7483": "Hourly at :{{minute}}",
-              "280ccd2701": "Daily at {{time}}",
-              "3f1422adc1": "Weekdays at {{time}}",
-              "cc71e252ba": "{{day}}s at {{time}}"
+              "280ccd2701": "Daily {{time}}",
+              "3f1422adc1": "Weekdays {{time}}",
+              "cc71e252ba": "{{day}}s {{time}}"
             }
           }
         }
@@ -8726,6 +8730,7 @@
     },
     "sections": {
       "needsYou": "Needs you",
+      "failed": "Failed",
       "working": "Working",
       "done": "Done",
       "offline": "Offline",

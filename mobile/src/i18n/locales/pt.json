@@ -441,7 +441,8 @@
       "copyFailed": "Falha ao copiar",
       "copyMessage": "Copiar mensagem",
       "selectText": "Selecionar texto",
-      "rewind": "Voltar até aqui"
+      "rewind": "Voltar até aqui",
+      "title": "Mensagem"
     },
     "nativeChatImageViewer": {
       "closeImage": "Fechar imagem",
@@ -1326,6 +1327,7 @@
       }
     },
     "messageTime": {
+      "today": "Hoje {{time}}",
       "yesterday": "Ontem {{time}}"
     },
     "pairedServerAsk": {
@@ -1453,6 +1455,11 @@
     },
     "authFailedBannerActions": {
       "repair": "Parear novamente"
+    },
+    "desktopLinkPairing": {
+      "message": "Este telefone foi pareado com um link para outro app do Orca, por isso os chats estão ocultos. Pareie novamente com o código em Configurações → Mobile no seu computador ou execute orca pair --mobile no seu servidor.",
+      "repair": "Parear novamente",
+      "title": "Os chats estão ocultos neste telefone"
     },
     "codexResetCredit": {
       "alreadyAppliedTitle": "Redefinição já aplicada",
@@ -1589,7 +1596,6 @@
       "editFileNote": "Editar nota do arquivo",
       "stale": "Desatualizada",
       "untracked": "Não rastreado",
-      "notStaged": "Não preparado",
       "viewed": "Visualizado",
       "renamedFrom": "Renomeado de {{oldPath}}",
       "threadsWhenInSync_one": "O comentário no GitHub aparecerá aqui quando esta branch corresponder ao pull request.",
@@ -1619,7 +1625,8 @@
       "deletedLine": "Linha excluída",
       "deletedLineNumber": "Linha {{number}} excluída",
       "editNoteOnLine": "Editar nota na linha {{number}}",
-      "selectLine": "Selecionar linha {{number}}"
+      "selectLine": "Selecionar linha {{number}}",
+      "fileLine": "Linha {{number}}, {{text}}"
     },
     "dragReorderRow": {
       "dragToReorder": "Arraste para reordenar",
@@ -1647,9 +1654,7 @@
       "dismissNotice": "Descartar aviso"
     },
     "htmlPreview": {
-      "preview": "Pré-visualização",
       "previewRenderedHtml": "Pré-visualizar HTML renderizado",
-      "source": "Código-fonte",
       "title": "Pré-visualização de HTML",
       "viewHtmlSource": "Ver código-fonte HTML"
     },
@@ -2052,7 +2057,6 @@
       "title": "Arquivos",
       "search": "Ir para o arquivo",
       "noMatches": "Nenhum arquivo corresponde",
-      "current": "atual",
       "viewedFile": "{{path}} visualizado"
     }
   },
@@ -2410,8 +2414,6 @@
       "unconfirmed": "Não foi possível confirmar o envio. Verifique a pasta."
     },
     "fileMarkdownPreview": {
-      "copyLoadedSource": "Copiar código-fonte Markdown carregado",
-      "copySource": "Copiar código-fonte Markdown",
       "viewPreview": "Ver pré-visualização renderizada do Markdown",
       "viewSource": "Ver código-fonte Markdown",
       "previewMode": "Pré-visualizar",
@@ -2472,11 +2474,13 @@
       "notUtf8": "Este arquivo não é texto UTF-8, por isso não pode ser salvo aqui",
       "cannotOverwrite": "O arquivo no disco não pode mais ser editado aqui",
       "tooLargeToSave": "Grande demais para salvar pelo celular",
-      "title": "Pré-visualização"
+      "title": "Pré-visualização",
+      "fileActions": "Mais ações do arquivo"
     },
     "filePreviewSourceText": {
-      "previewLabel": "Pré-visualização do arquivo",
-      "truncatedNote": "Pré-visualização truncada. Tamanho do arquivo: {{size}}."
+      "truncatedNote": "Pré-visualização truncada. Tamanho do arquivo: {{size}}.",
+      "lineNotLoaded": "A linha {{line}} não está na parte carregada. Mostrando o final.",
+      "linePastEnd": "A linha {{line}} está depois do fim do arquivo. Mostrando o final."
     },
     "markdownPreviewImage": {
       "expandFallback": "Expandir imagem",
@@ -2497,6 +2501,10 @@
       "discard": "Descartar",
       "restore": "Restaurar",
       "unsavedFrom": "Edições não salvas de {{time}}"
+    },
+    "filePreviewActions": {
+      "openInSession": "Abrir na sessão",
+      "saveFirst": "Salve suas alterações primeiro"
     }
   },
   "home": {
@@ -3457,9 +3465,6 @@
       "branch": "Branch",
       "staged": "Preparado",
       "unstaged": "Não preparado",
-      "positionUncommitted": "{{position}} de {{count}} não confirmado",
-      "positionInCommit": "{{position}} de {{count}} neste commit",
-      "positionViewed": "{{position}} de {{count}} · {{viewedCount}} visualizados",
       "commitFiles_one": "{{count}} arquivo",
       "commitFiles_other": "{{count}} arquivos",
       "uncommittedFiles_one": "{{count}} não confirmado",
@@ -5870,8 +5875,6 @@
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "O painel original do agente não pode mais ser aberto. A saída salva permanece aqui.",
       "allRuns": "Todas as execuções",
       "scheduledFor": "Agendada para",
-      "capturedTruncated": "Capturado em {{date}} · Saída truncada pelo host",
-      "capturedDate": "Capturado em {{date}}",
       "openAgent": "Abrir agente",
       "retryHistory": "Tentar histórico novamente",
       "fullOutputUnavailable": "Não foi possível carregar a saída completa.",
@@ -6335,6 +6338,7 @@
     },
     "sections": {
       "needsYou": "Precisam de você",
+      "failed": "Falhou",
       "working": "Trabalhando",
       "done": "Concluídos",
       "offline": "Offline",
@@ -6486,19 +6490,15 @@
       "looked": "Última verificação: {{time}}",
       "yesterdayAt": "ontem {{time}}",
       "looking": "Dando uma olhada…",
-      "start": "Iniciar",
       "dismiss": "Dispensar",
       "dismissTitle": "Dispensar {{title}}",
-      "showMore_many": "Mostrar mais {{count}}",
-      "showMore_one": "Mostrar mais {{count}}",
-      "showMore_other": "Mostrar mais {{count}}",
+      "openSource": "Abrir {{source}}",
       "empty": "Nenhuma sugestão da última verificação.",
       "notYet": "{{name}} ainda não deu uma olhada. Use Dar uma olhada agora em Configurações ou deixe que o bot faça isso sozinho algumas vezes por dia.",
       "startFailed": "Esta sugestão não está mais listada.",
       "lookNowRunning": "Já está dando uma olhada.",
       "lookNowPaused": "Ative o bot para ele dar uma olhada.",
       "lookNowFailed": "Não foi possível iniciar a verificação. Tente novamente.",
-      "showMore": "Mostrar mais {{count}}",
       "newInUpNext": "Novas em Sugestões: {{count}}"
     },
     "lookAround": {
@@ -7964,7 +7964,7 @@
     "new": {
       "failed": "Não foi possível criar o bot",
       "title": "Novo bot",
-      "runsOnHost": "Executado em {{host}}.",
+      "runsOnHost": "Executado em {{host}}",
       "shuffle": "Outra imagem",
       "namePlaceholder": "Dê um nome ao seu bot",
       "purposeLabel": "Identidade",
@@ -8122,6 +8122,7 @@
     },
     "composio": {
       "viaComposio": "via Composio",
+      "viaComposioLine": "Via Composio",
       "group": "Mais apps com o Composio",
       "showMore": "Mostrar mais",
       "loading": "Lendo os apps do Composio…",
@@ -8186,6 +8187,7 @@
     "homeFile": {
       "offline": "{{file}} abre quando {{host}} voltar.",
       "retry": "Tentar novamente",
+      "readFailed": "Não foi possível ler {{name}}",
       "reading": "Lendo {{file}}…"
     },
     "soul": {

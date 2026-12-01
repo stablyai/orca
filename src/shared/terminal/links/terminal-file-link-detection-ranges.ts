@@ -58,6 +58,24 @@ export function trimTerminalPathBoundaryPunctuation(
   }
 }
 
+// Why: Korean, Japanese and Chinese glue a particle onto the path (`src/a.ts를`); cut where the ASCII name ends.
+export function trimGluedNonAsciiProse(
+  range: DetectedTerminalFileLinkRange
+): DetectedTerminalFileLinkRange | null {
+  let end = range.text.length
+  while (end > 0 && range.text.charCodeAt(end - 1) > 0x7f) {
+    end -= 1
+  }
+  if (end === range.text.length || !/[A-Za-z0-9]/.test(range.text[end - 1] ?? '')) {
+    return null
+  }
+  return {
+    text: range.text.slice(0, end),
+    startIndex: range.startIndex,
+    endIndex: range.startIndex + end
+  }
+}
+
 export function* detectTerminalFileLinkRanges(
   lineText: string,
   regex: RegExp
