@@ -1,3 +1,4 @@
+import type { Readable } from 'node:stream'
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import { windowsJobObjectApi } from '../../windows/windows-job-object'
 import { WindowsKillOnCloseJob } from '../../windows/windows-kill-on-close-job'
@@ -11,10 +12,15 @@ import {
   descendants
 } from '../../codex/app-server/shared-servers/codex-shared-host-process-reading'
 
-/** How long an exited agent's stdout may stay open before what holds it is ended. */
+/** How long an exited agent's unpaused, silent stdout may stay open before the relay stops reading it. */
 const EXITED_OUTPUT_GRACE_MS = 5000
 
-type HeldJob = { job: WindowsKillOnCloseJob; exited: Promise<void> }
+type HeldJob = {
+  job: WindowsKillOnCloseJob
+  exited: Promise<void>
+  /** Captured once registered so shutdown still knows a relay's state after `relays.clear()`. */
+  relay: RelayView | undefined
+}
 
 /** What these jobs read of the host's relays. */
 type RelayView = {
@@ -25,12 +31,14 @@ type RelayView = {
   close(grace?: 'brief'): Promise<unknown>
 }
 
-/** Each Windows agent's kill-on-close job, held until its relay goes; the daemon's death closes
+/** Each Windows agent's kill-on-close job, held while the agent runs; the daemon's death closes
  *  them all, so no running kept agent's tree outlives the daemon that owns it. */
 export class ProviderRelayWindowsJobs {
   private readonly held = new Map<string, HeldJob>()
   /** Asked again on each adopted agent's exit; each removes itself when it settles. */
   private readonly exitWaiters = new Set<(relayId: string) => void>()
+  /** Cancels post-exit stdout idle guards on retire or shutdown so timers/listeners never leak. */
+  private readonly stdoutWatchers = new Map<string, () => void>()
   /** A job refused a root once; this daemon's jobs can't be trusted to hold the next one. */
   private jobsRefused = false
   /** Jobs whose release failed: kept referenced, since dropping one would end its members. */
@@ -65,7 +73,7 @@ export class ProviderRelayWindowsJobs {
   }
 
   /**
-   * Holds a spawned agent's job until its relay is retired. A root the job couldn't take stays the
+   * Holds a spawned agent's job until it exits. A root the job couldn't take stays the
    * chat's one agent (ending it first could leave a survivor beside the app's own launch), but this
    * daemon relays no more Windows launches, which then start as today.
    */
@@ -86,27 +94,124 @@ export class ProviderRelayWindowsJobs {
       log('relay-unowned', { relayId, pid: managed.child.pid })
       return
     }
-    this.held.set(relayId, { job, exited: managed.exitPromise })
+    const held: HeldJob = {
+      job,
+      exited: managed.exitPromise,
+      relay: this.relays.get(relayId)
+    }
+    this.held.set(relayId, held)
+    // Host.spawn registers the relay right after adopt; capture it before any later clear().
+    if (!held.relay) {
+      queueMicrotask(() => {
+        held.relay ??= this.relays.get(relayId)
+      })
+    }
     // Read while libuv still holds the root's handle, so this is its own creation time.
     const rootPid = managed.child.pid
     const rootBorn = rootPid === undefined ? null : readWindowsProcessCreationTime(rootPid)
     if (rootPid !== undefined && rootBorn !== null) {
       void this.catchUp(relayId, job, rootPid, rootBorn, log)
     }
-    // Something the agent started may hold its stdout open past its exit, so the chat never
-    // hears the exit; ending the job releases it. An agent Orca stopped (an idle stop, the cap)
-    // has what it left ended then too, as its process group is on macOS, not at retirement.
-    void managed.exitPromise.then(() => {
-      setTimeout(() => {
-        const relay = this.relays.get(relayId)
-        if (
-          this.held.get(relayId)?.job === job &&
-          (relay?.stdoutEnded === false || relay?.closeRequested === true)
-        ) {
-          job.terminate()
+    void managed.exitPromise.then(() => this.settleExited(relayId, held, managed))
+  }
+
+  /**
+   * Runs once the agent root exits, whether or not an app has collected it: one Orca stopped
+   * (close, idle stop, cap) has its job end what it left; one that exited on its own releases its
+   * job at once so a later daemon crash or stop never ends what it launched (a browser, a dev
+   * server), while letting paused or streaming stdout drain before cutting off an inherited pipe.
+   */
+  private settleExited(relayId: string, held: HeldJob, managed: ManagedProviderProcess): void {
+    if (this.held.get(relayId) !== held) {
+      return
+    }
+    this.held.delete(relayId)
+    const relay = held.relay ?? this.relays.get(relayId)
+    if (relay?.closeRequested !== false) {
+      held.job.terminate()
+      return
+    }
+    if (!held.job.release()) {
+      this.unreleased.add(held.job)
+    }
+    this.watchInheritedStdout(relayId, managed.child.stdout)
+  }
+
+  /**
+   * A leftover process may keep the agent's stdout pipe open after the agent exits, which would
+   * otherwise stop the relay from announcing the exit. Only cut off after `EXITED_OUTPUT_GRACE_MS`
+   * of unpaused, silent reading so backpressure or a large tail never loses unread bytes.
+   */
+  private watchInheritedStdout(relayId: string, stdout: Readable | undefined): void {
+    if (!stdout || stdout.readableEnded || stdout.destroyed || typeof stdout.on !== 'function') {
+      return
+    }
+    this.stdoutWatchers.get(relayId)?.()
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let listeningData = false
+    const clearTimer = (): void => {
+      if (timer !== null) {
+        clearTimeout(timer)
+        timer = null
+      }
+    }
+    const cleanup = (): void => {
+      clearTimer()
+      if (this.stdoutWatchers.get(relayId) === cleanup) {
+        this.stdoutWatchers.delete(relayId)
+      }
+      stdout.off('end', cleanup)
+      stdout.off('close', cleanup)
+      stdout.off('pause', onPause)
+      stdout.off('resume', onResume)
+      if (listeningData) {
+        listeningData = false
+        stdout.off('data', onData)
+      }
+    }
+    const arm = (): void => {
+      clearTimer()
+      if (stdout.readableEnded || stdout.destroyed || stdout.readableFlowing !== true) {
+        return
+      }
+      timer = setTimeout(() => {
+        timer = null
+        if (stdout.readableEnded || stdout.destroyed || stdout.readableFlowing !== true) {
+          return
         }
-      }, EXITED_OUTPUT_GRACE_MS).unref?.()
-    })
+        if (stdout.readableLength > 0) {
+          arm()
+          return
+        }
+        cleanup()
+        stdout.once('end', () => stdout.destroy())
+        stdout.push(null)
+      }, EXITED_OUTPUT_GRACE_MS)
+      timer.unref?.()
+    }
+    const onPause = (): void => {
+      clearTimer()
+    }
+    const onData = (): void => {
+      arm()
+    }
+    const attachData = (): void => {
+      if (!listeningData && stdout.readableFlowing === true) {
+        listeningData = true
+        stdout.on('data', onData)
+      }
+    }
+    const onResume = (): void => {
+      attachData()
+      arm()
+    }
+    this.stdoutWatchers.set(relayId, cleanup)
+    stdout.once('end', cleanup)
+    stdout.once('close', cleanup)
+    stdout.on('pause', onPause)
+    stdout.on('resume', onResume)
+    attachData()
+    arm()
   }
 
   /**
@@ -161,6 +266,7 @@ export class ProviderRelayWindowsJobs {
     for (const [relayId, relay] of ending) {
       const held = this.held.get(relayId)
       if (held) {
+        this.held.delete(relayId)
         held.job.terminate()
       } else {
         void relay.close('brief').catch(() => {})
@@ -193,12 +299,13 @@ export class ProviderRelayWindowsJobs {
    * purpose (a browser, a dev server) keeps running, as on macOS and Linux.
    */
   retire(relayId: string): void {
+    this.stdoutWatchers.get(relayId)?.()
     const held = this.held.get(relayId)
     if (!held) {
       return
     }
     this.held.delete(relayId)
-    const relay = this.relays.get(relayId)
+    const relay = held.relay ?? this.relays.get(relayId)
     void held.exited.then(() => {
       if (relay?.closeRequested !== false) {
         held.job.terminate()
@@ -209,13 +316,30 @@ export class ProviderRelayWindowsJobs {
   }
 
   /** Each agent's own close runs first (`closing`); its job then ends what it left, or the agent
-   *  if it hangs past `waitMs`. */
+   *  if it hangs past `waitMs`. One that already exited on its own keeps what it launched. */
   async dispose(closing: Promise<unknown>, waitMs: number): Promise<void> {
-    const jobs = [...this.held.values()]
+    for (const stop of this.stdoutWatchers.values()) {
+      stop()
+    }
+    this.stdoutWatchers.clear()
+    const jobs = [...this.held.entries()].map(([relayId, held]) => {
+      const relay = held.relay ?? this.relays.get(relayId)
+      return {
+        held,
+        naturalExit: relay !== undefined && !relay.live && !relay.closeRequested
+      }
+    })
     this.held.clear()
-    await waitAtMost(Promise.all([closing, ...jobs.map(({ exited }) => exited)]), waitMs)
-    for (const job of [...jobs.map((held) => held.job), ...this.unreleased]) {
-      job.terminate()
+    await waitAtMost(Promise.all([closing, ...jobs.map(({ held }) => held.exited)]), waitMs)
+    for (const { held, naturalExit } of jobs) {
+      if (!naturalExit || !held.job.release()) {
+        held.job.terminate()
+      }
+    }
+    for (const job of this.unreleased) {
+      if (!job.release()) {
+        job.terminate()
+      }
     }
     this.unreleased.clear()
   }
