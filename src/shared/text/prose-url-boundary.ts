@@ -1,15 +1,7 @@
 // Why not all non-ascii punctuation: titles keep `・`, `–` and `·` unencoded in a url
 // (`/wiki/ジョン・スミス`), so only brackets, quotes, spaces and sentence marks end one.
 // Escaped CJK sentence marks 、。，．！？：；｡､…‥— keep this module's chunk one-byte in V8.
-const NON_ASCII_TERMINATOR_SOURCE = String.raw`(?![\0-\x7f])[\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Z}\u3001\u3002\uFF0C\uFF0E\uFF01\uFF1F\uFF1A\uFF1B\uFF61\uFF64\u2026\u2025\u2014]`
-
-// Why an ascii `)` only when non-ascii follows: GFM trims a balanced `)` at the end of an autolink
-// literal, but `(https://x)\uB300\uB85C` runs into the suffix, so the `)` is no longer at the end and stays
-// inside the url. Splitting there restores the balanced-paren trim. `]` is left out because it
-// legitimately ends a bracketed IPv6 host (`http://[::1]\u3002`); other ascii punctuation is rare here.
-const ASCII_CLOSE_THEN_NON_ASCII_SOURCE = String.raw`\x29(?=[^\0-\x7f])`
-
-const PROSE_URL_TERMINATOR_SOURCE = `(?:${NON_ASCII_TERMINATOR_SOURCE}|${ASCII_CLOSE_THEN_NON_ASCII_SOURCE})`
+const PROSE_URL_TERMINATOR_SOURCE = String.raw`(?![\0-\x7f])[\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Z}、。，．！？：；｡､…‥—]`
 
 const NOT_PROSE_URL_TERMINATOR = `(?!${PROSE_URL_TERMINATOR_SOURCE})`
 
@@ -25,19 +17,77 @@ const PROSE_HTTP_URL_BODY_SOURCE =
 export const PROSE_HTTP_URL_SOURCE = String.raw`https?:\/\/(?:${IPV6_HTTP_HOST_SOURCE}(?:${PROSE_HTTP_URL_BODY_SOURCE})?|${PROSE_HTTP_URL_BODY_SOURCE})`
 
 const PROSE_URL_TERMINATOR = new RegExp(PROSE_URL_TERMINATOR_SOURCE, 'u')
-const PROSE_URL_END = new RegExp(String.raw`\s|${PROSE_URL_TERMINATOR_SOURCE}`, 'u')
-const PROSE_URL_TERMINATOR_RUN = new RegExp(`((?:${PROSE_URL_TERMINATOR_SOURCE})+)`, 'u')
+const WHITESPACE = /\s/u
+const SCHEME = /https?:\/\//u
 
 export function isProseUrlTerminator(char: string): boolean {
   return PROSE_URL_TERMINATOR.test(char)
 }
 
+// Why: GFM trims a balanced `)` only when it ends the autolink literal, so `(https://x)대로` keeps the
+// `)` and the particle with it. An ascii `)` before non-ascii text ends prose there — before the `)`
+// when it closes nothing, after it when it closes a `(` the url opened (`/wiki/Foo_(bar)대로`).
+function closesUrlParen(text: string, index: number, segmentStart: number): boolean {
+  const segment = text.slice(segmentStart, index)
+  const scheme = segment.search(SCHEME)
+  let depth = 0
+  for (const char of scheme === -1 ? segment : segment.slice(scheme)) {
+    if (char === '(') {
+      depth += 1
+    } else if (char === ')' && depth > 0) {
+      depth -= 1
+    }
+  }
+  return depth > 0
+}
+
+function isNonAscii(char: string | undefined): boolean {
+  return char !== undefined && char.charCodeAt(0) > 0x7f
+}
+
+/** Whether this index is where the url written since `segmentStart` ends. */
+function endsProseUrl(text: string, index: number, segmentStart: number): boolean {
+  const char = text[index]
+  if (isProseUrlTerminator(char)) {
+    return true
+  }
+  if (!isNonAscii(text[index + 1])) {
+    return false
+  }
+  if (char === ')') {
+    return !closesUrlParen(text, index, segmentStart)
+  }
+  return index > segmentStart && text[index - 1] === ')' && closesUrlParen(text, index - 1, segmentStart)
+}
+
 /** Index of the first whitespace or terminator, where a url starting the text ends, or -1. */
 export function findProseUrlEnd(text: string): number {
-  return text.search(PROSE_URL_END)
+  for (let index = 0; index < text.length; index += 1) {
+    if (WHITESPACE.test(text[index]) || endsProseUrl(text, index, 0)) {
+      return index
+    }
+  }
+  return -1
 }
 
 /** The text cut around each run of terminators; odd entries are the runs. */
 export function splitAtProseUrlTerminators(text: string): string[] {
-  return text.split(PROSE_URL_TERMINATOR_RUN)
+  const pieces: string[] = []
+  let pieceStart = 0
+  let index = 0
+  while (index < text.length) {
+    if (!endsProseUrl(text, index, pieceStart)) {
+      index += 1
+      continue
+    }
+    let runEnd = index + 1
+    while (runEnd < text.length && endsProseUrl(text, runEnd, pieceStart)) {
+      runEnd += 1
+    }
+    pieces.push(text.slice(pieceStart, index), text.slice(index, runEnd))
+    pieceStart = runEnd
+    index = runEnd
+  }
+  pieces.push(text.slice(pieceStart))
+  return pieces
 }

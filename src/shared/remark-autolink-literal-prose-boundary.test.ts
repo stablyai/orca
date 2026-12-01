@@ -50,3 +50,13 @@ it('keeps a balanced paren inside a url and an ascii paren before ascii text', (
     'root(paragraph((link(https://example.com/path)) next))'
   )
 })
+
+it('keeps the closing paren of a parenthesized url when non-ascii follows it', () => {
+  // `・` stays inside a url on purpose (Wikipedia titles), so the paren guard is exercised with Hangul.
+  expect(inline('https://en.wikipedia.org/wiki/Foo_(bar)대로 구현')).toBe(
+    'root(paragraph(link(https://en.wikipedia.org/wiki/Foo_(bar))대로 구현))'
+  )
+  expect(inline('https://example.com/a_(b)이다')).toBe(
+    'root(paragraph(link(https://example.com/a_(b))이다))'
+  )
+})
