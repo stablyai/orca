@@ -115,6 +115,7 @@ orca worktree ps --json
 orca worktree current --json
 orca worktree show --worktree active --json
 orca worktree create --repo id:<repoId> --name fix-login --json
+orca worktree create --project-group <id|name|current> --name release-prep --json
 orca worktree create --name child-task --agent codex --prompt "Investigate the flaky login test" --json
 orca worktree set --worktree active --comment "reproduced failure; testing token refresh fix" --json
 orca worktree set --worktree active --workspace-status in-review --unread --json
@@ -122,6 +123,8 @@ orca worktree rm --worktree id:<worktreeId> --force --json
 ```
 
 When `worktree create` runs from inside an Orca-managed worktree, Orca records the new worktree as a child when it can infer the relationship. Pass `--parent-worktree active` to be explicit, or `--no-parent` when the new work is independent.
+
+Pass `--project-group <id|name|current>` to create a folder workspace in a folder-backed project group instead of a Git checkout. Pass the group's name or id, or `current` inside a folder workspace terminal on this machine (`ORCA_PROJECT_GROUP_ID`, refused on remote runtimes). When several groups share a name, the error lists each matching id (or pass `--host` when they live on different hosts). `--reference`, `--setup`, and `--agent`/`--prompt` work on supported hosts, while Git-only, parent, comment, and legacy link flags are refused.
 
 Pass `--branch DAT-111-fix-login` to name the Git branch yourself instead of applying the configured branch prefix. `--name` still sets the workspace name and `--base-branch` the starting ref. If that branch already exists and cannot be reused, or the workspace path is already taken, Orca appends a numeric suffix to both, as it does in the new-workspace composer, so `--name task --branch exact` can produce branch `exact-2` even when `exact` is free.
 

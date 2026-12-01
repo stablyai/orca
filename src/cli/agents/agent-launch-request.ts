@@ -25,6 +25,7 @@ import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import {
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty,
   rejectValuelessFlag
@@ -36,10 +37,11 @@ import { withCliAgentLaunchRecovery } from './agent-launch-recovery'
 
 type Flags = Map<string, string | boolean>
 
-/** The host strips agent fields from the worktree.create payload. */
+/** The host strips agent fields from the create payload. */
 export type CliAgentLaunchTarget =
   | { kind: 'existing'; worktree: string }
   | { kind: 'create-worktree'; create: Record<string, unknown> }
+  | { kind: 'create-folder-workspace'; create: Record<string, unknown> }
 
 export type CliAgentLaunch = {
   agent: TuiAgent
@@ -66,6 +68,20 @@ export function parseCliAgent(value: string): TuiAgent {
     throw new RuntimeClientError('invalid_argument', `Unknown TUI agent "${value}"`)
   }
   return value
+}
+
+export function getOptionalStartupAgent(flags: Flags): TuiAgent | undefined {
+  const agent = getPresentStringFlag(flags, 'agent')
+  if (agent === undefined) {
+    const needsAgent = ['prompt', 'model', 'effort', 'surface', 'retry-launch'].find((name) =>
+      flags.has(name)
+    )
+    if (needsAgent) {
+      throw new RuntimeClientError('invalid_argument', `--${needsAgent} requires --agent`)
+    }
+    return undefined
+  }
+  return parseCliAgent(agent)
 }
 
 export function readCliAgentLaunch(
