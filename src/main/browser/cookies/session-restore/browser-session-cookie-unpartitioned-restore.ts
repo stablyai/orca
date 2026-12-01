@@ -10,7 +10,11 @@ import {
   planBrowserPartitionCookieCopy
 } from '../browser-partition-cookie-copy'
 import { withCookieMutationLock } from '../mutation/cookie-mutation-lock'
-import { holdsCookie, liveCookieScopeKey } from './browser-session-cookie-scopes'
+import {
+  exactCookieIdentity,
+  exactCookieIdentitySet,
+  liveCookieScopeKey
+} from './browser-session-cookie-scopes'
 
 /**
  * Why Electron's cookies API: it needs no hidden renderer per profile, which made launch wait
@@ -82,7 +86,11 @@ export async function restoreLeftoverCookies(
     const store = openCookieClearStore(target)
     try {
       const live = await store.readAllCdpCookies()
-      return saved.filter((cookie) => !holdsCookie(live, cookie))
+      const present = exactCookieIdentitySet(live)
+      return saved.filter((cookie) => {
+        const id = exactCookieIdentity(cookie)
+        return id === null || !present.has(id)
+      })
     } finally {
       store.dispose()
     }

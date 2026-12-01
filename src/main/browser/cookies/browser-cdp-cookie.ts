@@ -1,3 +1,6 @@
+import { normalizeCookieDomain } from './policy/cookie-domain-normalization'
+import { readJsonCookiePartition } from './sources/browser-cookie-source-partition'
+
 /** A cookie as CDP's Network domain reports it: unlike `cookies.get()`, with its partition key. */
 export type CdpCookiePartitionKey = {
   topLevelSite?: string
@@ -27,29 +30,36 @@ export function cdpCookiesFromCommand(value: unknown): CdpCookie[] {
   return Array.isArray(cookies) ? cookies : []
 }
 
-function isOptional(value: unknown, type: 'string' | 'boolean' | 'number'): boolean {
+function isOptional(value: unknown, type: 'string' | 'boolean'): boolean {
   return value === undefined || typeof value === type
 }
 
-/** The fields a saved or copied cookie depends on: its identity, value and session class. */
-function isCdpCookie(value: unknown): value is CdpCookie {
-  if (typeof value !== 'object' || value === null) {
+/** The fields a saved or copied cookie depends on: usable scope, valid partition, value and session class. */
+export function isValidCdpCookie(value: unknown): value is CdpCookie {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return false
   }
   const cookie: Record<string, unknown> = { ...value }
-  const partitionKey = cookie.partitionKey
-  return (
-    typeof cookie.name === 'string' &&
-    typeof cookie.value === 'string' &&
-    typeof cookie.session === 'boolean' &&
-    isOptional(cookie.domain, 'string') &&
-    isOptional(cookie.path, 'string') &&
-    isOptional(cookie.secure, 'boolean') &&
-    isOptional(cookie.httpOnly, 'boolean') &&
-    isOptional(cookie.expires, 'number') &&
-    isOptional(cookie.partitionKeyOpaque, 'boolean') &&
-    (partitionKey === undefined || partitionKey === null || typeof partitionKey === 'object')
-  )
+  if (
+    typeof cookie.name !== 'string' ||
+    typeof cookie.value !== 'string' ||
+    typeof cookie.session !== 'boolean' ||
+    typeof cookie.domain !== 'string' ||
+    normalizeCookieDomain(cookie.domain) === null ||
+    !isOptional(cookie.path, 'string') ||
+    !isOptional(cookie.secure, 'boolean') ||
+    !isOptional(cookie.httpOnly, 'boolean') ||
+    !isOptional(cookie.sameSite, 'string') ||
+    !isOptional(cookie.partitionKeyOpaque, 'boolean') ||
+    (cookie.expires !== undefined &&
+      (typeof cookie.expires !== 'number' || !Number.isFinite(cookie.expires)))
+  ) {
+    return false
+  }
+  if (cookie.partitionKey === undefined) {
+    return true
+  }
+  return readJsonCookiePartition(cookie.partitionKey, false).status === 'partitioned'
 }
 
 /**
@@ -59,7 +69,7 @@ function isCdpCookie(value: unknown): value is CdpCookie {
 export function requireCdpCookies(value: unknown): CdpCookie[] {
   const cookies =
     typeof value === 'object' && value !== null && 'cookies' in value ? value.cookies : null
-  if (!Array.isArray(cookies) || !cookies.every(isCdpCookie)) {
+  if (!Array.isArray(cookies) || !cookies.every(isValidCdpCookie)) {
     throw new Error('cdp_cookies_reply_invalid')
   }
   return cookies

@@ -2,6 +2,7 @@
 import type { Cookie } from 'electron'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import { cdpCookieScopeKey, cdpSameSite, cookieScopeKey } from '../browser-cookie-clear-store'
+import { readJsonCookiePartition } from '../sources/browser-cookie-source-partition'
 
 /** 'value': only a session cookie was (re)set there, so Electron's list can tell its new value. */
 export type ScopeChange = 'value' | 'other'
@@ -54,36 +55,51 @@ export function noteScopeChange(
   }
 }
 
+export type SavedCookiesAfterChangesOptions = {
+  /**
+   * At quit (no CDP available): preserve prior saved rows when live session cookies remain in a
+   * scope whose partition membership cannot be proven, while still dropping proven sign-outs.
+   */
+  preserveUncertain?: boolean
+  unrestored?: ReadonlyMap<string, CdpCookie[]>
+}
+
 /**
- * The saved cookies with each changed scope's live value. Electron's list has no partition keys,
- * but when a scope's one saved cookie only saw inserts and overwrites and one live cookie is left,
- * no other key arrived, so that is the same cookie. Other changed scopes are dropped, and `certain`
- * says whether there were none.
+ * The saved cookies with each changed scope's live value. Electron's full list (`cookies.get({})`)
+ * has no partition keys, but when a scope's sole restored saved cookie only saw session inserts
+ * and overwrites and only one live cookie (a session cookie with matching protections) remains,
+ * no other partition arrived, so that row is proven to be the same cookie.
  */
 export function savedCookiesAfterChanges(
   saved: ReadonlyMap<string, CdpCookie[]>,
   changedScopes: ReadonlyMap<string, ScopeChange>,
-  live: readonly Cookie[]
+  liveAll: readonly Cookie[],
+  options: SavedCookiesAfterChangesOptions = {}
 ): { cookies: CdpCookie[]; certain: boolean } {
-  const liveByScope = groupByScope(live, liveCookieScopeKey)
+  const liveByScope = groupByScope(liveAll, liveCookieScopeKey)
   let certain = [...changedScopes.keys()].every((key) => saved.has(key))
   const cookies = [...saved].flatMap(([key, savedInScope]) => {
     const change = changedScopes.get(key)
     if (!change) {
       return savedInScope
     }
-    const [live, ...moreLive] = liveByScope.get(key) ?? []
+    const liveInScope = liveByScope.get(key) ?? []
+    const liveSession = liveInScope.filter((cookie) => cookie.session === true)
     const [cookie] = savedInScope
     if (
       change === 'value' &&
       savedInScope.length === 1 &&
-      live &&
-      moreLive.length === 0 &&
-      sameCookieAttributes(cookie, live)
+      !options.unrestored?.has(key) &&
+      liveInScope.length === 1 &&
+      liveSession.length === 1 &&
+      sameCookieAttributes(cookie, liveSession[0])
     ) {
-      return [{ ...cookie, value: live.value }]
+      return [{ ...cookie, value: liveSession[0].value }]
     }
     certain = false
+    if (options.preserveUncertain) {
+      return liveSession.length === 0 ? [] : savedInScope
+    }
     return []
   })
   return { cookies, certain }
@@ -99,57 +115,119 @@ export function sameSavedCookies(
   )
 }
 
-function partitionIdentity(cookie: CdpCookie): string {
-  const key = cookie.partitionKey
-  return JSON.stringify([key?.topLevelSite, key?.hasCrossSiteAncestor, cookie.partitionKeyOpaque])
+/** Exact identity (scope + normalized partition). Null for opaque or malformed partitions. */
+export function exactCookieIdentity(cookie: CdpCookie): string | null {
+  const scope = cdpCookieScopeKey(cookie)
+  if (!scope || cookie.partitionKeyOpaque === true) {
+    return null
+  }
+  const partition = readJsonCookiePartition(cookie.partitionKey, false)
+  if (partition.status === 'unreadable') {
+    return null
+  }
+  const key =
+    partition.status === 'partitioned'
+      ? JSON.stringify([
+          partition.partitionKey.topLevelSite,
+          partition.partitionKey.hasCrossSiteAncestor
+        ])
+      : 'unpartitioned'
+  return `${scope}\0${key}`
 }
 
-/** Whether `cookies` holds this exact cookie identity: its scope and its partition. */
+export function exactCookieIdentitySet(cookies: readonly CdpCookie[]): ReadonlySet<string> {
+  const identities = new Set<string>()
+  for (const cookie of cookies) {
+    const id = exactCookieIdentity(cookie)
+    if (id) {
+      identities.add(id)
+    }
+  }
+  return identities
+}
+
+/** Whether `cookies` holds this exact cookie identity: its scope and its non-opaque partition. */
 export function holdsCookie(cookies: readonly CdpCookie[], cookie: CdpCookie): boolean {
-  const key = cdpCookieScopeKey(cookie)
-  const identity = partitionIdentity(cookie)
-  return cookies.some(
-    (other) => cdpCookieScopeKey(other) === key && partitionIdentity(other) === identity
-  )
+  const id = exactCookieIdentity(cookie)
+  return id !== null && cookies.some((other) => exactCookieIdentity(other) === id)
+}
+
+export type QuitUnrestoredContext = {
+  liveAll: readonly Cookie[]
+  saved: ReadonlyMap<string, CdpCookie[]>
 }
 
 /**
  * `cookies` with each cookie launch couldn't restore added back as saved, unless that exact one is
- * there. At quit (`live` from Electron, without partitions) an unpartitioned one whose scope holds
- * exactly one live cookie with its protections takes that newer value.
+ * already present. At quit (no partition keys), never substitutes an unverified live value; settles
+ * a sole unpartitioned unrestored cookie when a persistent cookie replaced it in that scope.
  */
 export function withUnrestoredCookies(
   cookies: CdpCookie[],
   unrestored: ReadonlyMap<string, CdpCookie[]>,
-  live?: readonly Cookie[]
+  quitContext?: QuitUnrestoredContext
 ): CdpCookie[] {
-  const liveByScope = live ? groupByScope(live, liveCookieScopeKey) : null
-  const missing = [...unrestored].flatMap(([key, members]) =>
-    members
-      .filter((member) => !holdsCookie(cookies, member))
-      .map((member) => {
-        const [only, ...more] = liveByScope?.get(key) ?? []
-        const newer =
-          only && more.length === 0 && !member.partitionKey && !member.partitionKeyOpaque
-        return newer && sameCookieAttributes(member, only)
-          ? { ...member, value: only.value }
-          : member
-      })
-  )
+  if (unrestored.size === 0) {
+    return cookies
+  }
+  const present = exactCookieIdentitySet(cookies)
+  const presentRefs = new Set<CdpCookie>(cookies)
+  const liveByScope = quitContext ? groupByScope(quitContext.liveAll, liveCookieScopeKey) : null
+  const missing: CdpCookie[] = []
+  for (const [key, members] of unrestored) {
+    const liveInScope = liveByScope?.get(key) ?? []
+    const settledByPersistentAtQuit =
+      quitContext !== undefined &&
+      (quitContext.saved.get(key)?.length ?? 0) <= 1 &&
+      liveInScope.some((cookie) => cookie.session !== true) &&
+      !liveInScope.some((cookie) => cookie.session === true)
+    for (const member of members) {
+      if (presentRefs.has(member)) {
+        continue
+      }
+      const id = exactCookieIdentity(member)
+      if (id !== null && present.has(id)) {
+        continue
+      }
+      if (settledByPersistentAtQuit && !member.partitionKey && !member.partitionKeyOpaque) {
+        continue
+      }
+      missing.push(member)
+    }
+  }
   return missing.length === 0 ? cookies : [...cookies, ...missing]
 }
 
-/** After a CDP read of the live jar: a cookie it shows is live again, so live decides it from now on. */
+/** Pure: returns unrestored cookies not observed by exact identity in `live`. */
+export function withoutObservedUnrestored(
+  unrestored: ReadonlyMap<string, CdpCookie[]>,
+  live: readonly CdpCookie[]
+): Map<string, CdpCookie[]> {
+  if (unrestored.size === 0) {
+    return new Map()
+  }
+  const observed = exactCookieIdentitySet(live)
+  const remaining = new Map<string, CdpCookie[]>()
+  for (const [key, members] of unrestored) {
+    const unseen = members.filter((member) => {
+      const id = exactCookieIdentity(member)
+      return id === null || !observed.has(id)
+    })
+    if (unseen.length > 0) {
+      remaining.set(key, unseen)
+    }
+  }
+  return remaining
+}
+
+/** After an authorized CDP read of the live jar: observed exact identities are settled by live. */
 export function forgetObservedUnrestored(
   unrestored: Map<string, CdpCookie[]>,
   live: readonly CdpCookie[]
 ): void {
-  for (const [key, members] of unrestored) {
-    const unseen = members.filter((member) => !holdsCookie(live, member))
-    if (unseen.length === 0) {
-      unrestored.delete(key)
-    } else {
-      unrestored.set(key, unseen)
-    }
+  const remaining = withoutObservedUnrestored(unrestored, live)
+  unrestored.clear()
+  for (const [key, members] of remaining) {
+    unrestored.set(key, members)
   }
 }
