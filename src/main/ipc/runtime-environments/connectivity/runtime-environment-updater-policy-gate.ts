@@ -2,17 +2,11 @@ import type {
   RemoteServerUpdaterSnapshot,
   RemoteServerUpdateSupport
 } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
-import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { UpdaterCheckParams } from '../../../../shared/rpc-contract/updater/updater-params'
-import { isReleaseChannel } from '../../../../shared/updater/release-channel'
-import { normalizeUpdateDelayDays } from '../../../../shared/updater/update-delay'
 import type { UpdateCheckOptions } from '../../../../shared/updater/update-status-types'
-import { getActiveTeamCapabilities } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
-import type { Store } from '../../../persistence/loading-store/store'
 import { getCompiledSchema } from '../../../schema-validation/zod-schema-compilation'
-import { ensureAutoUpdaterConfigured } from '../../../updater/lifecycle/main-window-updater'
 import {
   canInstallRemoteServerUpdate,
   desktopRemoteServerUpdateApprovals,
@@ -21,12 +15,6 @@ import {
   type RemoteServerUpdateApprovalStore,
   type RemoteServerUpdatePolicyContext
 } from '../../../updater/releases/remote-server-release-policy'
-import { getEmergencyUpdateFloor } from '../../../updater/releases/updater-emergency-policy'
-import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
-import { getRuntimeEnvironmentTransportGeneration } from '../connections/runtime-environment-transport-generation'
-import { runtimeEnvironmentCallFailure } from '../requests/runtime-environment-call-failure'
-import { callRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
-import { isRuntimeEnvironmentManuallyDisconnected } from './runtime-environment-manual-disconnect'
 
 export const REMOTE_UPDATE_POLICY_BLOCKED_CODE = 'remote_update_policy_blocked' as const
 
@@ -45,19 +33,6 @@ const DEFAULT_AUTOMATIC_SUPPORT: RemoteServerUpdateSupport = {
   reason: 'available'
 }
 
-export async function readDesktopRemoteServerUpdatePolicyContext(
-  store: Store
-): Promise<RemoteServerUpdatePolicyContext> {
-  await ensureAutoUpdaterConfigured()
-  const override = store.getUI().releaseChannelOverride
-  return {
-    teamPolicy: getActiveTeamCapabilities()?.teamPolicy,
-    emergencyFloor: getEmergencyUpdateFloor(),
-    memberChannel: isReleaseChannel(override) ? override : null,
-    getUpdateDelayDays: () => normalizeUpdateDelayDays(store.getSettings().updateDelayDays)
-  }
-}
-
 function policyBlockedResponse(
   method: string,
   runtimeId: string | null | undefined
@@ -65,10 +40,7 @@ function policyBlockedResponse(
   return {
     id: method,
     ok: false,
-    error: {
-      code: REMOTE_UPDATE_POLICY_BLOCKED_CODE,
-      message: REMOTE_UPDATE_POLICY_BLOCKED_CODE
-    },
+    error: { code: REMOTE_UPDATE_POLICY_BLOCKED_CODE, message: REMOTE_UPDATE_POLICY_BLOCKED_CODE },
     ...(runtimeId ? { _meta: { runtimeId } } : {})
   }
 }
@@ -87,6 +59,19 @@ function extractRequestedCheckOptions(params: unknown): UpdateCheckOptions | nul
     ...(includePerfPrerelease !== undefined ? { includePerfPrerelease } : {}),
     ...(ignoreUpdateDelay !== undefined ? { ignoreUpdateDelay } : {})
   }
+}
+
+async function resolveCachedOrLiveStatus(
+  environmentId: string,
+  getCachedStatus: (environmentId: string) => RuntimeStatus | null,
+  readRuntimeStatus?: () => Promise<RuntimeRpcResponse<RuntimeStatus>>
+): Promise<RuntimeStatus | null> {
+  const cached = getCachedStatus(environmentId)
+  if (cached || !readRuntimeStatus) {
+    return cached
+  }
+  const response = await readRuntimeStatus()
+  return response.ok ? response.result : null
 }
 
 export async function enforceRemoteServerUpdaterPolicy({
@@ -126,19 +111,51 @@ export async function enforceRemoteServerUpdaterPolicy({
       return { kind: 'forward', params }
     }
     const policyContext = await getPolicyContext()
-    const check = canInstallRemoteServerUpdate(
+    let approval = approvals.get(environment.id)
+    let check = canInstallRemoteServerUpdate(
       snapshot.appVersion,
       snapshot.status.version,
       policyContext,
-      approvals.get(environment.id)
+      approval
     )
-    if (!check.allowed) {
-      return {
-        kind: 'respond',
-        response: policyBlockedResponse(method, snapshot.runtimeId || environment.runtimeId)
+    // A phone resuming a background download or a restarted desktop has no in-memory check approval;
+    // revalidate once against desktop's current policy before refusing.
+    if (!check.allowed && (!approval || approval.serverCurrentVersion !== snapshot.appVersion)) {
+      const cachedStatus = await resolveCachedOrLiveStatus(
+        environment.id,
+        getCachedStatus,
+        readRuntimeStatus
+      )
+      const resolution = await resolveRemoteServerReleaseTarget(
+        {
+          currentVersion: snapshot.appVersion,
+          hostPlatform: cachedStatus?.hostPlatform,
+          installMode: snapshot.support.installMode
+        },
+        undefined,
+        policyContext,
+        deps
+      )
+      if (resolution.kind === 'target') {
+        approval = {
+          serverCurrentVersion: snapshot.appVersion,
+          policy: resolution.policy,
+          tags: resolution.approvedTags
+        }
+        check = canInstallRemoteServerUpdate(
+          snapshot.appVersion,
+          snapshot.status.version,
+          policyContext,
+          approval
+        )
       }
     }
-    return { kind: 'forward', params }
+    return check.allowed
+      ? { kind: 'forward', params }
+      : {
+          kind: 'respond',
+          response: policyBlockedResponse(method, snapshot.runtimeId || environment.runtimeId)
+        }
   }
 
   const checkOptions = extractRequestedCheckOptions(params)
@@ -148,13 +165,11 @@ export async function enforceRemoteServerUpdaterPolicy({
 
   const approvalToken = approvals.begin(environment.id)
   try {
-    let status = getCachedStatus(environment.id)
-    if (!status && readRuntimeStatus) {
-      const statusResponse = await readRuntimeStatus()
-      if (statusResponse.ok) {
-        status = statusResponse.result
-      }
-    }
+    const status = await resolveCachedOrLiveStatus(
+      environment.id,
+      getCachedStatus,
+      readRuntimeStatus
+    )
     let serverCurrentVersion = status?.appVersion?.trim() ?? ''
     let serverRuntimeId = status?.runtimeId ?? environment.runtimeId ?? ''
     let serverSupport = status?.remoteUpdateSupport
@@ -241,64 +256,4 @@ export async function enforceRemoteServerUpdaterPolicy({
   } finally {
     approvals.finish(environment.id, approvalToken)
   }
-}
-
-export async function applyRemoteServerUpdaterPolicyGate({
-  userDataPath,
-  environment,
-  args,
-  params,
-  getPolicyContext
-}: {
-  userDataPath: string
-  environment: Pick<KnownRuntimeEnvironment, 'id' | 'runtimeId'>
-  args: {
-    method: string
-    timeoutMs?: number
-    expectedEnvironmentPairingRevision?: number
-    expectedEnvironmentRuntimeId?: string
-    background?: boolean
-    wake?: boolean
-  }
-  params: unknown
-  getPolicyContext: () => Promise<RemoteServerUpdatePolicyContext>
-}): Promise<RemoteServerUpdaterPolicyGateResult> {
-  const transportGeneration = getRuntimeEnvironmentTransportGeneration(environment.id)
-  const callHost = async <TResult>(method: 'status.get' | 'updater.getStatus') => {
-    try {
-      return (await callRuntimeEnvironment(
-        userDataPath,
-        environment.id,
-        method,
-        undefined,
-        args.timeoutMs,
-        args.expectedEnvironmentPairingRevision,
-        undefined,
-        {
-          expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
-          background: args.background === true,
-          wake: args.wake === true
-        }
-      )) as RuntimeRpcResponse<TResult>
-    } catch (error) {
-      const failure = runtimeEnvironmentCallFailure(environment, method, error)
-      if (failure) {
-        return failure
-      }
-      throw error
-    }
-  }
-  return enforceRemoteServerUpdaterPolicy({
-    environment,
-    method: args.method,
-    params,
-    getPolicyContext,
-    getCachedStatus: (environmentId) =>
-      getRuntimeEnvironmentStatusSnapshot(environmentId)?.status ?? null,
-    readRuntimeStatus: () => callHost<RuntimeStatus>('status.get'),
-    readUpdaterSnapshot: () => callHost<RemoteServerUpdaterSnapshot>('updater.getStatus'),
-    isRetired: () =>
-      getRuntimeEnvironmentTransportGeneration(environment.id) !== transportGeneration ||
-      isRuntimeEnvironmentManuallyDisconnected(environment.id)
-  })
 }

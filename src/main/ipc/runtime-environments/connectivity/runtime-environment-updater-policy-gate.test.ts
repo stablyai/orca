@@ -564,4 +564,68 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
       error: { code: REMOTE_UPDATE_POLICY_BLOCKED_CODE }
     })
   })
+
+  it('revalidates missing approval on resumed updater.install without prior updater.check', async () => {
+    const policyContext: RemoteServerUpdatePolicyContext = {
+      teamPolicy: { orgIds: ['org_a'], updateDelayDays: 7 },
+      emergencyFloor: null,
+      memberChannel: null,
+      getUpdateDelayDays: () => 0
+    }
+    const deps = {
+      now: NOW,
+      fetchFeedTags: async () => [datedTag('2.2.0', 1), datedTag('2.1.0', 10)],
+      fetchOlderTags: async () => [],
+      probeTagReadiness: READY
+    }
+
+    // Resumed policy-allowed downloaded version (2.1.0, 10 days old) succeeds without prior check.
+    const allowedGate = await enforceRemoteServerUpdaterPolicy({
+      environment: { id: 'env_resumed', runtimeId: 'rt_1' },
+      method: 'updater.install',
+      params: undefined,
+      getPolicyContext: () => policyContext,
+      getCachedStatus: () => runtimeStatus('2.0.0'),
+      readUpdaterSnapshot: async () => ({
+        id: 'updater.getStatus',
+        ok: true,
+        result: {
+          appVersion: '2.0.0',
+          runtimeId: 'rt_1',
+          support: HEADLESS_SUPPORT,
+          status: { state: 'downloaded', version: '2.1.0' }
+        },
+        _meta: { runtimeId: 'rt_1' }
+      }),
+      approvals: createRemoteServerUpdateApprovalStore(),
+      deps
+    })
+    expect(allowedGate).toEqual({ kind: 'forward', params: undefined })
+
+    // Resumed disallowed downloaded version (2.2.0, 1 day old) is still refused.
+    const blockedGate = await enforceRemoteServerUpdaterPolicy({
+      environment: { id: 'env_resumed', runtimeId: 'rt_1' },
+      method: 'updater.install',
+      params: undefined,
+      getPolicyContext: () => policyContext,
+      getCachedStatus: () => runtimeStatus('2.0.0'),
+      readUpdaterSnapshot: async () => ({
+        id: 'updater.getStatus',
+        ok: true,
+        result: {
+          appVersion: '2.0.0',
+          runtimeId: 'rt_1',
+          support: HEADLESS_SUPPORT,
+          status: { state: 'downloaded', version: '2.2.0' }
+        },
+        _meta: { runtimeId: 'rt_1' }
+      }),
+      approvals: createRemoteServerUpdateApprovalStore(),
+      deps
+    })
+    expect(blockedGate).toMatchObject({
+      kind: 'respond',
+      response: { ok: false, error: { code: REMOTE_UPDATE_POLICY_BLOCKED_CODE } }
+    })
+  })
 })

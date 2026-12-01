@@ -188,7 +188,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         return { kind: 'forward', params }
       }
       const { applyRemoteServerUpdaterPolicyGate, readDesktopRemoteServerUpdatePolicyContext } =
-        await import('../connectivity/runtime-environment-updater-policy-gate')
+        await import('../connectivity/runtime-environment-updater-policy-dispatch')
       return applyRemoteServerUpdaterPolicyGate({
         userDataPath,
         environment: { id: host.environmentId, runtimeId: null },

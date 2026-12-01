@@ -187,7 +187,7 @@ export async function registerRuntimeEnvironmentHandlers(
       recordHostRepoCatalogAnswer(store, environment, method, response),
     async () =>
       (
-        await import('./connectivity/runtime-environment-updater-policy-gate')
+        await import('./connectivity/runtime-environment-updater-policy-dispatch')
       ).readDesktopRemoteServerUpdatePolicyContext(store)
   )
   setManagedOrcadPairingRepairedListener(invalidateRuntimeEnvironmentTransport)

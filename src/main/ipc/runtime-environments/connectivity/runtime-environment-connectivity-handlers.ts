@@ -245,7 +245,7 @@ function registerPassiveCallHandler(
         (args.method === 'updater.check' || args.method === 'updater.install')
       ) {
         const { applyRemoteServerUpdaterPolicyGate } =
-          await import('./runtime-environment-updater-policy-gate')
+          await import('./runtime-environment-updater-policy-dispatch')
         const gate = await applyRemoteServerUpdaterPolicyGate({
           userDataPath: getUserDataPath(),
           environment,

@@ -100,6 +100,45 @@ describe('remote-server release policy performance contracts', () => {
     }
   })
 
+  it('re-coalesces mixed-version concurrent older-release waiters at N=10 and 10N=100', async () => {
+    for (const olderWaiters of [10, 100]) {
+      resetReleaseDiscoveryCachesForTests()
+      let loaderCalls = 0
+      const shallow = [datedTag('2.1.0', 10)]
+      const deep = [datedTag('2.1.0', 10), datedTag('1.5.0', 30)]
+
+      const results = await Promise.all([
+        // First caller settles on shallow history (version 2.1.0).
+        loadSharedOlderReleases(
+          'remote:mixed',
+          (tags) => tags.some((t) => t.version === '2.1.0'),
+          NOW,
+          async () => {
+            loaderCalls += 1
+            await Promise.resolve()
+            return shallow
+          }
+        ),
+        // Remaining N / 10N callers need deeper history (version 1.5.0) and must coalesce onto one second loader.
+        ...Array.from({ length: olderWaiters }, () =>
+          loadSharedOlderReleases(
+            'remote:mixed',
+            (tags) => tags.some((t) => t.version === '1.5.0'),
+            NOW,
+            async () => {
+              loaderCalls += 1
+              await Promise.resolve()
+              return deep
+            }
+          )
+        )
+      ])
+
+      expect(loaderCalls).toBe(2)
+      expect(results.slice(1).every((tags) => tags?.some((t) => t.version === '1.5.0'))).toBe(true)
+    }
+  })
+
   it('retains zero obsolete approvals across N=20 and 10N=200 retired hosts while preserving live-host approvals', async () => {
     for (const retiredCount of [20, 200]) {
       const approvals = createRemoteServerUpdateApprovalStore()

@@ -399,5 +399,50 @@ describe('resolveElectronPinnedRemoteTarget', () => {
 
     // Remote win32 lookup without desktop arch checks standard latest.yml (not arm64-only).
     expect(hasInstallableArtifactForPlatform('win32', ['latest.yml'], undefined)).toBe(true)
+
+    // Unmanaged Electron host with personal delayDays: 7 still enforces release age on pinned targetTag.
+    await expect(
+      resolveElectronPinnedRemoteTarget({
+        currentVersion: '2.0.0',
+        targetTag: 'v2.2.0',
+        team: undefined,
+        includePrerelease: false,
+        delayDays: 7,
+        now: NOW,
+        probeManifest: READY,
+        fetchTeamCandidates: async () => ({
+          tags: ['v2.1.0'],
+          state: 'ready',
+          releaseDelay: {
+            heldRelease: tag('2.2.0', 1),
+            isTagOldEnough: (candidate) => candidate === 'v2.1.0'
+          }
+        })
+      })
+    ).resolves.toEqual({ state: 'not-available' })
+    await expect(
+      resolveElectronPinnedRemoteTarget({
+        currentVersion: '2.0.0',
+        targetTag: 'v2.1.0',
+        team: undefined,
+        includePrerelease: false,
+        delayDays: 7,
+        now: NOW,
+        probeManifest: READY,
+        fetchTeamCandidates: async () => ({
+          tags: ['v2.1.0'],
+          state: 'ready',
+          releaseDelay: {
+            heldRelease: tag('2.2.0', 1),
+            isTagOldEnough: (candidate) => candidate === 'v2.1.0'
+          }
+        })
+      })
+    ).resolves.toEqual({
+      state: 'ready',
+      tag: 'v2.1.0',
+      url: 'https://github.com/stablyai/orca/releases/download/v2.1.0',
+      allowPrerelease: false
+    })
   })
 })

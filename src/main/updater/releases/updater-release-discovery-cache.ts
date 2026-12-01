@@ -143,12 +143,15 @@ export async function loadSharedOlderReleases(
       ? cached.tags
       : null
   }
-  const initial = readSettled()
-  if (initial) {
-    return initial
-  }
-  const existing = inFlightOlderReleases.get(cacheKey)
-  if (existing) {
+  while (true) {
+    const settled = readSettled()
+    if (settled) {
+      return settled
+    }
+    const existing = inFlightOlderReleases.get(cacheKey)
+    if (!existing) {
+      break
+    }
     const awaited = await existing
     const afterWait = readSettled()
     if (afterWait) {
