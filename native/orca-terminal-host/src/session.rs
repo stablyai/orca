@@ -394,11 +394,14 @@ impl PtySession {
                     .unwrap_or(0);
                 session_ref.is_alive.store(false, Ordering::Release);
                 on_exit(&session_id, &incarnation_id);
+                // Drop the last Arc<PtySession> (freeing the VT grid) before returning pages to the OS.
+                drop(session_ref);
                 sink(StreamEvent::Exit {
                     session_id,
                     code: exit_code,
                     incarnation_id,
                 });
+                release_allocator_memory();
             });
 
         if let Err(err) = spawn_res {
@@ -783,6 +786,20 @@ impl PtySession {
         Value::Object(obj)
     }
 }
+
+#[cfg(target_os = "macos")]
+fn release_allocator_memory() {
+    extern "C" {
+        fn malloc_zone_pressure_relief(zone: *mut libc::c_void, goal: libc::size_t) -> libc::size_t;
+    }
+    // SAFETY: Passing NULL relieves pressure across all default macOS malloc zones.
+    unsafe {
+        let _ = malloc_zone_pressure_relief(std::ptr::null_mut(), 0);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn release_allocator_memory() {}
 
 fn decode_utf8_stream(carry: &mut Vec<u8>, chunk: &[u8]) -> String {
     let input: &[u8] = if carry.is_empty() {

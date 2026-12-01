@@ -40,7 +40,7 @@ import { ensureDaemonSocketDir } from '../endpoint/publication/daemon-socket-end
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { noteSeveredDaemon } from '../providers/lifecycle/daemon-host-image-state'
 import { readDaemonPidRecord } from '../endpoint/identity/daemon-endpoint-incarnation'
-import { tryLaunchRustDaemon } from './rust-daemon-launch'
+import { resolveRustDaemonBinary, tryLaunchRustDaemon } from './rust-daemon-launch'
 
 // Carry the adapter's cause into launch reporting even if the outgoing daemon self-retires first.
 let attributedReplaceReason: DaemonReplaceReason | null = null
@@ -145,12 +145,15 @@ export function createOutOfProcessLauncher(
         resolveAppImageGenerationDaemonLaunch({ entryPath, appVersion: environment.getVersion() })
       let generation = resolveGeneration()
       const extractedGeneration = generation && 'launch' in generation ? generation.launch : null
+      const rustBinPath = await resolveRustDaemonBinary()
       const preservedHandle = await prepareDaemonReplacement({
         runtimeDir,
         socketPath,
         tokenPath,
-        // Match the identity recorded by surviving AppImage daemons.
+        // Match the identity recorded by surviving AppImage daemons, or the Rust host binary when
+        // opted in so an idle Node daemon automatically migrates to orca-terminal-host.
         entryPath:
+          rustBinPath ??
           extractedGeneration?.identityPath ??
           (appImage ? appImageDaemonIdentityPath(appImage) : entryPath),
         recoveryDeadlineMs,
@@ -174,16 +177,21 @@ export function createOutOfProcessLauncher(
       }
       const launchGeneration = generation && 'launch' in generation ? generation.launch : null
       const userDataPath = environment.getPath('userData')
-      const rustLaunched = await tryLaunchRustDaemon({
-        entryPath,
-        userDataPath,
-        socketPath,
-        tokenPath,
-        pidPath,
-        launchNonce,
-        macosLoginSessionWatch,
-        ...(spawnAdmission ? { spawnAdmission } : {})
-      })
+      const rustLaunched = rustBinPath
+        ? await tryLaunchRustDaemon(
+            {
+              entryPath: rustBinPath,
+              userDataPath,
+              socketPath,
+              tokenPath,
+              pidPath,
+              launchNonce,
+              macosLoginSessionWatch,
+              ...(spawnAdmission ? { spawnAdmission } : {})
+            },
+            rustBinPath
+          )
+        : null
       if (rustLaunched) {
         releaseAdoptionClient()
         adoptionClient = rustLaunched.client
