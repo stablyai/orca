@@ -48,7 +48,7 @@ diff --git a/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.js b
              keyboardSupport: this._defaultTreeKeyboardSupport,
              accessibilityProvider: new AccessibilityProvider(),
              keyboardNavigationLabelProvider: this._instantiationService.createInstance(StringRepresentationProvider),
-@@ -326,10 +338,16 @@
+@@ -326,10 +338,29 @@
                  }
              }, true));
          }
@@ -63,10 +63,23 @@ diff --git a/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.js b
 +                this._tree.rerender();
 +            }
 +        }));
++        // Re-expansion reuses tree children, so explicitly retry missing snippets.
++        this._disposables.add(this._tree.onDidChangeCollapseState(({ node }) => {
++            const group = node.element?.element;
++            if (!node.collapsed && !node.element.stale && group instanceof FileReferences && group.previewRetry) {
++                void group.resolve(this._textModelResolverService).then(() => {
++                    if (!this._isClosing && this._model === group.parent) {
++                        for (const child of group.children) {
++                            this._tree.rerender(child);
++                        }
++                    }
++                });
++            }
++        }));
          // split stuff
          this._splitView.addView({
              onDidChange: Event.None,
-@@ -487,6 +505,8 @@
+@@ -487,6 +518,8 @@
          if (this._revealedReference === reference) {
              return;
          }
@@ -75,7 +88,7 @@ diff --git a/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.js b
          this._revealedReference = reference;
          // Update widget header
          if (reference.uri.scheme !== Schemas.inMemory) {
-@@ -509,12 +529,13 @@
+@@ -509,12 +542,13 @@
              this._tree.reveal(reference);
          }
          const ref = await promise;
@@ -91,7 +104,7 @@ diff --git a/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.js b
          // show in editor
          const model = ref.object;
          if (model) {
-@@ -526,6 +547,7 @@
+@@ -526,6 +560,7 @@
              this._preview.revealRangeInCenter(sel, scrollType);
          }
          else {
@@ -130,12 +143,58 @@ diff --git a/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.css 
 diff --git a/esm/vs/editor/contrib/gotoSymbol/browser/referencesModel.js b/esm/vs/editor/contrib/gotoSymbol/browser/referencesModel.js
 --- a/esm/vs/editor/contrib/gotoSymbol/browser/referencesModel.js
 +++ b/esm/vs/editor/contrib/gotoSymbol/browser/referencesModel.js
-@@ -48,7 +48,7 @@ class FilePreview {
-         this._modelReference.dispose();
+@@ -2,7 +2,7 @@
+ import { Emitter } from '../../../../base/common/event.js';
+ import { defaultGenerator } from '../../../../base/common/idGenerator.js';
+ import { dispose } from '../../../../base/common/lifecycle.js';
+-import { ResourceMap } from '../../../../base/common/map.js';
++import { ResourceMap, ResourceSet } from '../../../../base/common/map.js';
+ import { extUri, basename } from '../../../../base/common/resources.js';
+ import { commonPrefixLength } from '../../../../base/common/strings.js';
+ import { Range } from '../../../common/core/range.js';
+@@ -71,8 +71,11 @@
+         this.uri = uri;
+         this.children = [];
+         this._previews = new ResourceMap();
++        this._disposed = false;
++        this.previewRetry = false;
      }
-     preview(range, n = 8) {
--        const model = this._modelReference.object.textEditorModel;
-+        const model = this._modelReference.object?.textEditorModel;
-         if (!model) {
-             return undefined;
+     dispose() {
++        this._disposed = true;
+         dispose(this._previews.values());
+         this._previews.clear();
+     }
+@@ -89,18 +92,29 @@
+         }
+     }
+     async resolve(textModelResolverService) {
+-        if (this._previews.size !== 0) {
+-            return this;
+-        }
++        this.previewRetry = false;
++        const attempted = new ResourceSet();
+         for (const child of this.children) {
+-            if (this._previews.has(child.uri)) {
++            if (this._disposed) {
++                break;
++            }
++            if (this._previews.has(child.uri) || attempted.has(child.uri)) {
+                 continue;
+             }
++            attempted.add(child.uri);
+             try {
+                 const ref = await textModelResolverService.createModelReference(child.uri);
++                if (this._disposed || !ref.object || this._previews.has(child.uri)) {
++                    ref.dispose();
++                    if (!this._disposed && !this._previews.has(child.uri)) {
++                        this.previewRetry = true;
++                    }
++                    continue;
++                }
+                 this._previews.set(child.uri, new FilePreview(ref));
+             }
+             catch (err) {
++                this.previewRetry = !this._disposed;
+                 onUnexpectedError(err);
+             }
          }

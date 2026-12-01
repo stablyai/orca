@@ -184,8 +184,11 @@ export function installMonacoLanguageNavigation(monaco: typeof Monaco): () => vo
       } catch {
         return
       }
-      if (result.kind === 'ok' && (kind !== 'definition' || result.locations.length > 0)) {
-        return locations.toLocations(scope, model, result.locations, documents)
+      if (result.kind === 'ok') {
+        const currentLocations = locations.toLocations(scope, model, result.locations, documents)
+        if (kind !== 'definition' || currentLocations.length > 0) {
+          return currentLocations
+        }
       }
     }
     try {

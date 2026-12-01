@@ -2,7 +2,10 @@ import type * as Monaco from 'monaco-editor'
 import { ReferenceWidget as MonacoReferenceWidget } from 'monaco-editor/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.js'
 import { isTemporaryLanguageNavigationPreview } from './monaco-language-navigation-preview'
 
-type PeekPreviewEditor = Pick<Monaco.editor.ICodeEditor, 'getModel' | 'updateOptions'>
+type PeekPreviewEditor = Pick<
+  Monaco.editor.ICodeEditor,
+  'getModel' | 'getRawOptions' | 'onDidChangeModel' | 'onDidDispose' | 'updateOptions'
+>
 
 const PEEK_REFERENCES_PREVIEW_OPTIONS: Monaco.editor.IEditorOptions = {
   smoothScrolling: false,
@@ -11,10 +14,9 @@ const PEEK_REFERENCES_PREVIEW_OPTIONS: Monaco.editor.IEditorOptions = {
 }
 
 type ReferenceWidgetInstance = {
-  editor?: Pick<Monaco.editor.ICodeEditor, 'getRawOptions'>
+  editor?: Pick<Monaco.editor.ICodeEditor, 'getRawOptions' | 'onDidChangeConfiguration'>
   _preview?: PeekPreviewEditor
   _fillBody?: (containerElement: HTMLElement) => void
-  _revealReference?: (...args: unknown[]) => Promise<unknown>
 }
 
 type ReferenceWidgetConstructor = {
@@ -23,29 +25,12 @@ type ReferenceWidgetConstructor = {
   }
 }
 
-function applyPeekReferencesPreviewOptions({ editor, _preview }: ReferenceWidgetInstance): void {
-  const model = _preview?.getModel()
-  // Embedded editors inherit full-editor options; transient Peek readers need no wrap/scroll widgets.
-  _preview?.updateOptions({
-    ...PEEK_REFERENCES_PREVIEW_OPTIONS,
-    readOnly:
-      (model && isTemporaryLanguageNavigationPreview(model)) ||
-      editor?.getRawOptions().readOnly === true
-  })
-}
-
 export function installMonacoPeekReferencesPreviewOptions(
   referenceWidget: ReferenceWidgetConstructor = MonacoReferenceWidget as unknown as ReferenceWidgetConstructor
 ): void {
   const prototype = referenceWidget.prototype
-  if (prototype.__orcaPeekPreviewOptionsInstalled) {
-    return
-  }
-
   const originalFillBody = prototype._fillBody
-  const originalRevealReference = prototype._revealReference
-  // Private Monaco members can disappear on upgrade; keep defaults if patching is unsupported.
-  if (typeof originalFillBody !== 'function' || typeof originalRevealReference !== 'function') {
+  if (prototype.__orcaPeekPreviewOptionsInstalled || typeof originalFillBody !== 'function') {
     return
   }
 
@@ -54,19 +39,28 @@ export function installMonacoPeekReferencesPreviewOptions(
     containerElement: HTMLElement
   ): void {
     originalFillBody.call(this, containerElement)
-    applyPeekReferencesPreviewOptions(this)
-  }
-
-  prototype._revealReference = async function revealReferenceWithPeekPreviewOptions(
-    this: ReferenceWidgetInstance,
-    ...args: unknown[]
-  ): Promise<unknown> {
-    applyPeekReferencesPreviewOptions(this)
-    try {
-      return await originalRevealReference.apply(this, args)
-    } finally {
-      applyPeekReferencesPreviewOptions(this)
+    const { editor, _preview: preview } = this
+    if (!editor || !preview) {
+      return
     }
+    // Embedded editors inherit full-editor options; the Peek preview needs a stable layout.
+    preview.updateOptions(PEEK_REFERENCES_PREVIEW_OPTIONS)
+    const syncReadOnly = (): void => {
+      const model = preview.getModel()
+      const readOnly =
+        editor.getRawOptions().readOnly === true ||
+        (model !== null && isTemporaryLanguageNavigationPreview(model))
+      if (preview.getRawOptions().readOnly !== readOnly) {
+        preview.updateOptions({ readOnly })
+      }
+    }
+    const parentChanged = editor.onDidChangeConfiguration(syncReadOnly)
+    const modelChanged = preview.onDidChangeModel(syncReadOnly)
+    preview.onDidDispose(() => {
+      parentChanged.dispose()
+      modelChanged.dispose()
+    })
+    syncReadOnly()
   }
 
   prototype.__orcaPeekPreviewOptionsInstalled = true

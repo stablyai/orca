@@ -146,12 +146,19 @@ export function installMonacoLanguageNavigationLocations(monaco: typeof Monaco):
               shown.fileId,
               {
                 viewStateId: shown.viewStateId,
-                canApply: () =>
-                  cancelPendingOpen === cancel &&
-                  hasCurrentRange(resource, target) &&
-                  (useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []).some(
-                    (tab) => tab.id === shown.viewStateId && tab.entityId === shown.fileId
-                  ),
+                canApply: () => {
+                  if (cancelPendingOpen !== cancel) {
+                    return false
+                  }
+                  const hasTab = (
+                    useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []
+                  ).some((tab) => tab.id === shown.viewStateId && tab.entityId === shown.fileId)
+                  if (!hasTab || !hasCurrentRange(resource, target)) {
+                    cancel()
+                    return false
+                  }
+                  return true
+                },
                 onApplied: () => {
                   const editor = findMonacoLanguageNavigationEditor(shown.viewStateId, shown.fileId)
                   if (
