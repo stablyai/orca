@@ -413,6 +413,22 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     expect(awaiting(waiting.message.id)).toBeNull()
   })
 
+  it('lets a host added again under the same environment id answer and switch at once', async () => {
+    await listening()
+    await settlePairedServerAsksOnRemoval(rig.computer.runtime, 'env_s')
+
+    // Added again under its id with a new pairing, as a WSL host is.
+    state.pairing = 'fingerprint_b'
+    await listening()
+    const sent = await ask()
+    await vi.waitFor(async () => expect(await cards()).toHaveLength(1))
+    expect(
+      await call('pairedServerAsks.decide', { messageId: sent.message.id, decision: 'allow' })
+    ).toEqual({ decided: true })
+    await setAccess(false)
+    expect(access()).toBe('dismissed')
+  })
+
   it("holds a teammate's turn on the server to the teammate on this computer", async () => {
     journals[RANGER_THREAD] = runningTurnItems(DANA_OPENER)
     try {

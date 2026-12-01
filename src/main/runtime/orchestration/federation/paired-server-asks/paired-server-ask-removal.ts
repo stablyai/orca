@@ -7,6 +7,7 @@ import {
 } from '../../db/federation/paired-server-asks-store'
 import { declineHeldPairedServerAsk } from './paired-server-ask-import'
 import { retirePairedServerAccess } from './paired-server-ask-decisions'
+import { peerMailPairing } from '../peer-mail/peer-mail-delivery'
 import { activePairedServerAsks, leavePairedServer } from './paired-server-asks-loop'
 import { flushPairedServerReturns } from './paired-server-ask-returns'
 import { pairedServerAsksFor } from './paired-server-asks-pull'
@@ -64,6 +65,11 @@ export async function settlePairedServerAsksOnRemoval(
   runtime: OrcaRuntimeService,
   environmentId: string
 ): Promise<void> {
+  // The pairing being removed, read while its credential still exists: retired with the route.
+  const pairing = await runtime
+    .resolveOrchestrationWorkerServer(environmentId)
+    .then(peerMailPairing)
+    .catch(() => undefined)
   const db = runtime.getOrchestrationDb()
   for (const state of ['card', 'admit'] as const) {
     for (const row of listPairedServerAsks(db, { state, environmentId })) {
@@ -79,14 +85,18 @@ export async function settlePairedServerAsksOnRemoval(
     await flushPairedServerReturns(runtime, asks)
     await leavePairedServer(runtime, asks)
   }
-  retirePairedServerRoute(runtime, environmentId)
+  retirePairedServerRoute(runtime, environmentId, pairing)
 }
 
 /** The removed pairing's rows go, never to another pairing; also when a loop finds the server
  *  removed by a path that ran no settle step. */
-export function retirePairedServerRoute(runtime: OrcaRuntimeService, environmentId: string): void {
+export function retirePairedServerRoute(
+  runtime: OrcaRuntimeService,
+  environmentId: string,
+  pairing?: string
+): void {
   const db = runtime.getOrchestrationDb()
-  retirePairedServerAccess(runtime, environmentId)
+  retirePairedServerAccess(runtime, environmentId, pairing)
   forgetServerRoute(db, environmentId)
   notifyPairedServerCardsChanged(runtime)
   // Replies to a server this computer no longer reaches can never go out.
