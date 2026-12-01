@@ -57,6 +57,18 @@ describe('listRemoteUrls', () => {
     await expect(listRemoteUrls(repoPath)).resolves.toEqual([])
   })
 
+  it('TC-007-2 keeps a newline inside a URL from becoming a second remote', async () => {
+    const repoPath = await createRepo()
+    // A value with an embedded newline must not turn its tail into a `remote.phantom.url` key.
+    git(repoPath, ['config', 'remote.alpha.url', 'https://example.com/a\nremote.phantom.url=x'])
+    git(repoPath, ['config', 'remote.beta.url', 'https://example.com/b'])
+
+    await expect(listRemoteUrls(repoPath)).resolves.toEqual([
+      { name: 'alpha', url: 'https://example.com/a\nremote.phantom.url=x' },
+      { name: 'beta', url: 'https://example.com/b' }
+    ])
+  })
+
   it('TC-007-2 keeps a non-alphabetical config order', async () => {
     const repoPath = await createRepo()
     // Zeta is defined first; `git remote` would sort it after alpha and hide the difference.

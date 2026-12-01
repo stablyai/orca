@@ -14,9 +14,10 @@ async function makeRoot(): Promise<string> {
   return root
 }
 
-/** A directory that is the top level of its own repository, by the `.git` entry alone. */
+/** A directory that is the top level of its own repository: a gitdir holding HEAD. */
 async function makeRepoDir(dir: string): Promise<void> {
   await mkdir(join(dir, '.git'), { recursive: true })
+  await writeFile(join(dir, '.git', 'HEAD'), 'ref: refs/heads/main\n')
 }
 
 afterEach(async () => {
@@ -55,22 +56,38 @@ describe('gitRepoRootFor', () => {
     await expect(gitRepoRootFor(root, '../app-2')).rejects.toThrow('invalid_repo_path')
   })
 
-  it('TC-009-5 异常：区内符号链接指向区外时拒绝（真实落点判定）', async () => {
-    const root = await makeRoot()
-    const outside = await makeRoot()
-    await symlink(outside, join(root, 'vendor-link'))
+  // Windows CI may lack the privilege to create symlinks, which fails the fixture before the check.
+  it.skipIf(process.platform === 'win32')(
+    'TC-009-5 异常：区内符号链接指向区外时拒绝（真实落点判定）',
+    async () => {
+      const root = await makeRoot()
+      const outside = await makeRoot()
+      await symlink(outside, join(root, 'vendor-link'))
 
-    await expect(gitRepoRootFor(root, 'vendor-link')).rejects.toThrow('invalid_repo_path')
+      await expect(gitRepoRootFor(root, 'vendor-link')).rejects.toThrow('invalid_repo_path')
+    }
+  )
+
+  it('TC-009-10 异常：空 .git 目录不是仓库根，拒绝而不是回落外层仓库', async () => {
+    const root = await makeRoot()
+    const hollow = join(root, 'hollow')
+    // A `.git` directory without HEAD: Git treats it as no repository and walks up.
+    await mkdir(join(hollow, '.git'), { recursive: true })
+
+    await expect(gitRepoRootFor(root, 'hollow')).rejects.toThrow('invalid_repo_path')
   })
 
-  it('TC-009-6 正常：区内符号链接指向区内时通过，并返回真实目录', async () => {
-    const root = await makeRoot()
-    const target = join(root, 'packages', 'app')
-    await makeRepoDir(target)
-    await symlink(target, join(root, 'app-link'))
+  it.skipIf(process.platform === 'win32')(
+    'TC-009-6 正常：区内符号链接指向区内时通过，并返回真实目录',
+    async () => {
+      const root = await makeRoot()
+      const target = join(root, 'packages', 'app')
+      await makeRepoDir(target)
+      await symlink(target, join(root, 'app-link'))
 
-    await expect(gitRepoRootFor(root, 'app-link')).resolves.toBe(await realpath(target))
-  })
+      await expect(gitRepoRootFor(root, 'app-link')).resolves.toBe(await realpath(target))
+    }
+  )
 
   it('TC-009-7 异常：不存在的仓库路径拒绝，不静默放行', async () => {
     const root = await makeRoot()
@@ -90,6 +107,8 @@ describe('gitRepoRootFor', () => {
     const root = await makeRoot()
     const linked = join(root, 'linked')
     await mkdir(linked, { recursive: true })
+    await mkdir(join(root, '.git-real'), { recursive: true })
+    await writeFile(join(root, '.git-real', 'HEAD'), 'ref: refs/heads/main\n')
     await writeFile(join(linked, '.git'), `gitdir: ${join(root, '.git-real')}\n`)
 
     await expect(gitRepoRootFor(root, 'linked')).resolves.toBe(await realpath(linked))
