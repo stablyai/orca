@@ -49,9 +49,13 @@ function sameConversationPlace(
     return true
   }
   const bound = conversationPlace(from) ?? null
+  // Null means the chat is not bound to an external conversation, so per-member routing cannot differ.
+  if (!bound) {
+    return true
+  }
   return messages.every((message) => {
     const own = conversationPlace(structuredMailSource({ ...input, batch: [message] })) ?? null
-    return own?.place === bound?.place && own?.answersThere === bound?.answersThere
+    return own?.place === bound.place && own?.answersThere === bound.answersThere
   })
 }
 
