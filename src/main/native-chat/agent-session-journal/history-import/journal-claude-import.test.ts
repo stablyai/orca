@@ -326,6 +326,70 @@ it.each([
   30_000
 )
 
+it('retains on-branch Stop-hook feedback once between assistant and retry', async () => {
+  const feedback = row('feedback', 'a', 'user', {
+    isMeta: true,
+    message: {
+      role: 'user',
+      content: [{ type: 'text', text: 'Stop hook feedback:\nFix failing tests before stopping.' }]
+    }
+  })
+  const retry = row('retry', 'feedback', 'assistant')
+  const prepared = await prepare([u, a, feedback, retry])
+  const items = decodedItems(prepared)
+  expect(ids(prepared)).toEqual(['u', 'a', 'feedback', 'retry'])
+  expect(items[2]?.body).toEqual({
+    kind: 'message',
+    role: 'system',
+    blocks: [
+      {
+        type: 'text',
+        text: 'Stop hook feedback: Fix failing tests before stopping.',
+        presentation: 'hook-sent-back',
+        tone: 'warning'
+      }
+    ]
+  })
+})
+
+it('excludes off-branch Stop-hook feedback and unrelated isMeta user rows', async () => {
+  const offBranchAssistant = row('off-a', 'u', 'assistant')
+  const offBranchFeedback = row('off-feedback', 'off-a', 'user', {
+    isMeta: true,
+    message: {
+      role: 'user',
+      content: [{ type: 'text', text: 'Stop hook feedback:\nAbandoned branch warning.' }]
+    }
+  })
+  const offBranchRetry = row('off-retry', 'off-feedback', 'assistant')
+  const deadEndFeedback = row('dead-end-feedback', 'a', 'user', {
+    isMeta: true,
+    message: {
+      role: 'user',
+      content: [{ type: 'text', text: 'Stop hook feedback:\nDead-end branch warning.' }]
+    }
+  })
+  const unrelatedMeta = row('meta-note', 'a', 'user', {
+    isMeta: true,
+    message: {
+      role: 'user',
+      content: [{ type: 'text', text: 'Unrelated meta caveat.' }]
+    }
+  })
+  const retry = row('retry', 'meta-note', 'assistant')
+  const prepared = await prepare([
+    u,
+    offBranchAssistant,
+    offBranchFeedback,
+    offBranchRetry,
+    a,
+    deadEndFeedback,
+    unrelatedMeta,
+    retry
+  ])
+  expect(ids(prepared)).toEqual(['u', 'a', 'retry'])
+})
+
 it('keeps the normalized voice turn at the end of an unterminated transcript', async () => {
   const voice = row('voice', 'a', 'system', {
     subtype: 'voice_call_talk',

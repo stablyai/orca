@@ -234,6 +234,13 @@ function queuedPromptImageAsDataUrl(item: unknown): unknown {
   return { ...record, source: { url: `data:${mediaType};base64,${data}` } }
 }
 
+export function isClaudeStopHookFeedbackRecord(record: Record<string, unknown>): boolean {
+  return (
+    isClaudeInjectedUserMessage(record) &&
+    claudeStopHookFeedbackMessage(claudeContentBlocks(asRecord(record.message)?.content)) !== null
+  )
+}
+
 function claudeStopHookFeedbackMessage(
   blocks: NativeChatBlock[]
 ): Pick<NativeChatMessage, 'role' | 'blocks'> | null {

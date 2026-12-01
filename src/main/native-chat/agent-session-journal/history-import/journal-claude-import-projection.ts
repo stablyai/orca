@@ -1,7 +1,10 @@
 import { open } from 'node:fs/promises'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
-import { decodeClaudeTranscriptRecord } from '../../transcript-decoding/transcript-line-decoders-claude'
+import {
+  decodeClaudeTranscriptRecord,
+  isClaudeStopHookFeedbackRecord
+} from '../../transcript-decoding/transcript-line-decoders-claude'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import {
   adoptedTranscriptSourceObserver,
@@ -42,6 +45,8 @@ export function observeClaudeImport(
     })
   const positions = new Map<string, ClaudeRecordLocation>()
   const queuedPositions = new Map<string, ClaudeRecordLocation>()
+  const parentByUuid = new Map<string, string>()
+  const stopHookUuids = new Set<string>()
   const toolIds = new Set<string>()
   let hostTransforms = false
   let lineIndex = 0
@@ -79,6 +84,14 @@ export function observeClaudeImport(
     }
     if (typeof row.type === 'string' && GRAPH_TYPES.has(row.type)) {
       positions.set(row.uuid, location)
+      if (typeof row.parentUuid === 'string') {
+        parentByUuid.set(row.uuid, row.parentUuid)
+      } else {
+        parentByUuid.delete(row.uuid)
+      }
+      if (row.type === 'user' && isClaudeStopHookFeedbackRecord(row)) {
+        stopHookUuids.add(row.uuid)
+      }
     }
     const attachment = asRecord(row.attachment)
     const queued =
@@ -160,7 +173,7 @@ export function observeClaudeImport(
       }
     },
     hostTools: () => (hostTransforms ? [...toolIds] : []),
-    locationMaps: () => ({ positions, queuedPositions })
+    locationMaps: () => ({ positions, queuedPositions, parentByUuid, stopHookUuids })
   }
 }
 

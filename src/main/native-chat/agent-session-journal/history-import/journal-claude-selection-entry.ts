@@ -11,6 +11,8 @@ export type ClaudeSelectionWorkerData = {
   hostTools: readonly string[]
   positions: Map<string, ClaudeRecordLocation>
   queuedPositions: Map<string, ClaudeRecordLocation>
+  parentByUuid: Map<string, string>
+  stopHookUuids: Set<string>
 }
 
 export type ClaudeSelectedMessage = {
@@ -44,7 +46,9 @@ async function selectAndProject({
   snapshotPath,
   hostTools,
   positions,
-  queuedPositions
+  queuedPositions,
+  parentByUuid,
+  stopHookUuids
 }: ClaudeSelectionWorkerData): Promise<Uint8Array> {
   const { getSessionMessages } = await import('@anthropic-ai/claude-agent-sdk')
   // With CLAUDE_CODE_DISABLE_PRECOMPACT_SKIP=1, Node reports ERR_FS_FILE_TOO_LARGE at 2 GiB or more.
@@ -55,6 +59,11 @@ async function selectAndProject({
   const tools = new Set(hostTools)
   const selected: ClaudeSelectedMessage[] = []
   const locations: ClaudeRecordLocation[] = []
+  const sdkMessages: ((typeof messages)[number] | undefined)[] = []
+  const hasStopHooks = stopHookUuids.size > 0
+  const allSelectedUuids = hasStopHooks ? new Set(messages.map((row) => row.uuid)) : undefined
+  const seenSelected = hasStopHooks ? new Set<string>() : undefined
+  const emittedStopHooks = hasStopHooks ? new Set<string>() : undefined
   for (const row of messages) {
     const queued = asRecord(row)?.isQueuedCommand === true
     const entry: ClaudeSelectedMessage = queued
@@ -65,8 +74,32 @@ async function selectAndProject({
     if (!location) {
       throw new Error('The saved conversation has an unreadable selected message.')
     }
+    if (seenSelected && emittedStopHooks && allSelectedUuids) {
+      const chain: string[] = []
+      const visited = new Set<string>([row.uuid])
+      let cur = parentByUuid.get(row.uuid)
+      while (cur !== undefined && !seenSelected.has(cur) && !visited.has(cur)) {
+        visited.add(cur)
+        if (stopHookUuids.has(cur) && !emittedStopHooks.has(cur) && !allSelectedUuids.has(cur)) {
+          chain.push(cur)
+        }
+        cur = parentByUuid.get(cur)
+      }
+      for (let index = chain.length - 1; index >= 0; index--) {
+        const uuid = chain[index]!
+        const stopHookLocation = positions.get(uuid)
+        if (stopHookLocation) {
+          emittedStopHooks.add(uuid)
+          selected.push({ uuid })
+          locations.push(stopHookLocation)
+          sdkMessages.push(undefined)
+        }
+      }
+      seenSelected.add(row.uuid)
+    }
     selected.push(entry)
     locations.push(location)
+    sdkMessages.push(row)
   }
   // Apply the 16 MiB window inside the worker so discarded normalized bodies never cross IPC.
   const items = await projectClaudeImportTailFirst(
@@ -75,7 +108,10 @@ async function selectAndProject({
     selected,
     locations,
     (rank) => {
-      const row = messages[rank]!
+      const row = sdkMessages[rank]
+      if (!row) {
+        return undefined
+      }
       const flags = asRecord(row)
       const voice = asRecord(flags?.origin)?.kind === 'voice-call'
       if (tools.has(row.uuid) || voice || selected[rank]?.queued) {
