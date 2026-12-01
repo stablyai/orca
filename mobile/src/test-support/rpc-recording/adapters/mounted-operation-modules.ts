@@ -1,3 +1,4 @@
+import { zcodeResetCreditMountAdapters } from './zcode-reset-credit-mount-adapters'
 import { aiVaultResumeMountAdapters } from './agents/ai-vault-resume-mount-adapters'
 import {
   agentHistoryMountAdapters,
@@ -96,6 +97,7 @@ export const MOUNTED_OPERATION_MODULES: readonly MountedOperationModule[] = [
     exposes: agentHistoryScreenMountExposures
   },
   { source: 'agents/ai-vault-resume-mount-adapters.ts', mounts: aiVaultResumeMountAdapters },
+  { source: 'zcode-reset-credit-mount-adapters.ts', mounts: zcodeResetCreditMountAdapters },
   { source: 'device-capabilities/browser-mount-adapters.ts', mounts: browserMountAdapters },
   {
     source: 'connectivity/client-event-stream-mount-adapters.ts',

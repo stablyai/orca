@@ -65,11 +65,9 @@ export function MobileAccountsScreen() {
   const insets = useSafeAreaInsets()
   const { hostId } = useLocalSearchParams<{ hostId: string }>()
 
-  // Why: shared client per host. See docs/mobile-shared-client-per-host.md.
   const { client, state: connState } = useHostClient(hostId)
   const forceReconnect = useForceReconnect()
   const connectionInputs = useHostConnectionInputs(hostId)
-  // Seed from the last host read so the subtitle is there on the first frame.
   const [hostName, setHostName] = useState(
     () => peekHosts()?.find((host) => host.id === hostId)?.name ?? ''
   )
@@ -114,7 +112,6 @@ export function MobileAccountsScreen() {
     live,
     onSignedIn: () => void refresh()
   })
-  // Stored accounts wait on the stream's first answer for their usage.
   const showRefreshLine = useRefreshHint(showsAccounts && !live && offlineBanner === null)
   const {
     supported: codexResetSupported,
@@ -140,7 +137,6 @@ export function MobileAccountsScreen() {
       return () => setClockEnabled(false)
     }, [])
   )
-  // Why: snapshot pushes only arrive when the desktop's rate-limit poll completes.
   const now = useNow(60_000, clockEnabled)
 
   useEffect(() => {
@@ -215,7 +211,6 @@ export function MobileAccountsScreen() {
     const resetCredit =
       provider === 'codex' ? getCodexResetCreditSummary(activeUsage, now, t) : null
     const Icon = provider === 'claude' ? ClaudeIcon : OpenAIIcon
-    // Stored rows may name a selection or Codex target the desktop has since changed.
     const switchBlocked = busyAccountId !== null || resettingCodex || !live
     const spinner = <ActivityIndicator size="small" color={colors.textSecondary} />
     return (
@@ -383,6 +378,7 @@ export function MobileAccountsScreen() {
               switchBlocked={busyAccountId !== null || resettingCodex || !live}
               onBusyAccountId={setBusyAccountId}
               onSwitched={refresh}
+              onSnapshot={acceptSnapshot}
               onNotice={setNotice}
               onToast={showToast}
             />

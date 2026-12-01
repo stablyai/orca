@@ -157,6 +157,9 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
       outcome: 'noCredit',
       state: await readRateLimits(false)
     }),
+    consumeZcodeResetCredit: async () => {
+      throw new Error('ZCode rate-limit resets require a supported host.')
+    },
     refreshClaudeForTarget: refresh,
     fetchInactiveClaudeAccounts: refreshInactive,
     fetchInactiveCodexAccounts: refreshInactive,

@@ -1,5 +1,11 @@
 import { RateLimitServiceFullCycleApplication } from './service-full-cycle-application'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { randomUUID } from 'node:crypto'
+import { readZcodeResetAccountId, redeemZcodeResetCredit } from '../../zcode/zcode-reset-credits'
+import {
+  readZcodeUsageCredentials,
+  zcodeCredentialStorePath
+} from '../providers/zcode/zcode-usage-credentials'
 
 export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFullCycleApplication {
   protected async runFetchCodexOnlyCycle(signal: AbortSignal): Promise<void> {
@@ -198,6 +204,35 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       ...this.state,
       grok: this.applyStalePolicy(grok, previousState.grok)
     })
+  }
+
+  /** Spends one five-hour-window rate-limit reset; the next full cycle reads the refreshed quota. */
+  protected async consumeZcodeResetOnCycles(
+    resetType: 'FIVE_HOUR' | 'WEEK',
+    idempotencyKey: string = randomUUID(),
+    accountId?: string
+  ): Promise<string> {
+    const planConfig = await this.resolveZcodePlanConfig()
+    if (
+      planConfig.error ||
+      planConfig.config.apiKey ||
+      (await readZcodeUsageCredentials()).status !== 'ok'
+    ) {
+      throw new Error('zcode rate-limit resets require the active ZCode CLI account')
+    }
+    const credentialStorePath = zcodeCredentialStorePath()
+    const resetAccountId = accountId ?? (await readZcodeResetAccountId(credentialStorePath))
+    if (!resetAccountId) {
+      throw new Error('zcode reset-credit account identity is unavailable')
+    }
+    await redeemZcodeResetCredit({
+      credentialStorePath,
+      resetType,
+      idempotencyKey,
+      accountId: resetAccountId
+    })
+    this.zcodeOpportunityPoll.nextCheckAt = 0
+    return resetAccountId
   }
 
   protected async runFetchAntigravityOnlyCycle(

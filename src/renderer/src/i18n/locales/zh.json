@@ -5328,6 +5328,18 @@
             "signedOutAccounts": "已退出登录",
             "addAnotherAccount": "添加其他账户…",
             "museUsageMenu": "Muse 使用情况",
+            "zcode": {
+              "oneFiveHourCard": "1 个五小时速率限制重置可用",
+              "fiveHourCards": "{{value0}} 个五小时速率限制重置可用",
+              "oneWeekCard": "1 个每周速率限制重置可用",
+              "weekCards": "{{value0}} 个每周速率限制重置可用",
+              "weekCardTitle": "使用每周速率限制重置？",
+              "weekCardBody": "这将消耗此账户的一个 GLM Coding Plan 每周速率限制重置，并立即重置其每周用量窗口。",
+              "resetCreditTitle": "使用速率限制重置？",
+              "resetCreditBody": "这将消耗此账户的一个 GLM Coding Plan 速率限制重置，并立即重置其五小时用量窗口。",
+              "resetUnconfirmed": "重置结果尚未确认。如果响应丢失，重试会复用已保存的操作。",
+              "useWeekCard": "使用每周重置"
+            },
             "antigravityUsageMenu": "Antigravity 用量"
           },
           "StatusBarUsageEmptyCta": {

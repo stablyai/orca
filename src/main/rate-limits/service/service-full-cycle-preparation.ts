@@ -1,5 +1,5 @@
-import { ZCODE_PLAN_SITE_BASE_URLS } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { createHash } from 'node:crypto'
+import { pollZcodeResetOpportunity } from './zcode-reset-opportunity-poll'
 import { RateLimitServiceFetchPolicy } from './service-fetch-policy'
 import { prepareAntigravityUsageFetch } from './service-antigravity-usage-fetch'
 import type { FetchAllCyclePrepared } from './full-cycle-prepared'
@@ -49,7 +49,10 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const miniMaxEndpoint = miniMaxConfigResult.config.endpoint
     const miniMaxApiKey = miniMaxConfigResult.config.apiKey
     const zcodePlanConfigResult = await this.resolveZcodePlanConfig()
-    const { readGrokAuthSession } = await import('../providers/grok/grok-auth')
+    const [{ readGrokAuthSession }, zcodeUsage] = await Promise.all([
+      import('../providers/grok/grok-auth'),
+      import('../providers/zcode/zcode-usage-fetcher')
+    ])
     if (signal.aborted) {
       return null
     }
@@ -105,10 +108,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     }
     const zcodeGeneration = this.zcodeFetchGeneration
     const zcodePlanCredential = zcodePlanApiKey
-      ? {
-          apiKey: zcodePlanApiKey,
-          baseUrl: ZCODE_PLAN_SITE_BASE_URLS[zcodePlanConfigResult.config.site]
-        }
+      ? zcodeUsage.zcodePlanCredentialOf(zcodePlanConfigResult.config)
       : null
     const antigravityEnabled = this.isAntigravityUsageEnabled()
     const antigravityGeneration = this.antigravityFetchGeneration
@@ -167,8 +167,12 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const zcodeResultPromise = (
       zcodePlanConfigResult.error
         ? Promise.resolve(this.getZcodePlanCredentialError(zcodePlanConfigResult.error))
-        : import('../providers/zcode/zcode-usage-fetcher').then(({ fetchZcodeRateLimits }) =>
-            fetchZcodeRateLimits({ signal, planCredential: zcodePlanCredential })
+        : import('./zcode-full-cycle-fetch').then(({ fetchZcodeFullCycle }) =>
+            fetchZcodeFullCycle({
+              signal,
+              planCredential: zcodePlanCredential,
+              requestResetOpportunity: () => this.maybeRequestZcodeResetOpportunity(signal)
+            })
           )
     ).then(
       (value) => ({ status: 'fulfilled', value }) as const,
@@ -304,5 +308,9 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       zcodeResultPromise,
       antigravityResultPromise
     }
+  }
+
+  protected maybeRequestZcodeResetOpportunity(signal?: AbortSignal): Promise<boolean> {
+    return pollZcodeResetOpportunity(this.zcodeOpportunityPoll, signal)
   }
 }

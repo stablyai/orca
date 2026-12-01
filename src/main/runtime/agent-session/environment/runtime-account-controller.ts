@@ -1,3 +1,5 @@
+import type { ZcodeResetCreditCoordinator } from '../../../zcode/zcode-reset-credit-coordinator'
+import type { ZcodeResetType } from '../../../zcode/zcode-reset-credits'
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import type { ClaudeAccountService } from '../../../claude-accounts/service'
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
@@ -46,6 +48,7 @@ export type RuntimeAccountServices = {
   claudeAccounts: ClaudeAccountService
   codexAccounts: CodexAccountService
   rateLimits: RateLimitService
+  zcodeResetCredits: ZcodeResetCreditCoordinator
 }
 
 export type AccountsSnapshot = {
@@ -270,6 +273,11 @@ export class RuntimeAccountController {
       }
     }
     return { outcome: result.outcome, scope: result.scope, snapshot }
+  }
+
+  async consumeZcodeResetCredit(resetType: ZcodeResetType, expectedScope: string) {
+    await this.requireServices().zcodeResetCredits.consumeCurrent(resetType, expectedScope)
+    return { snapshot: await this.getSnapshot() }
   }
 
   removeClaude(accountId: string): Promise<ClaudeRateLimitAccountsState> {

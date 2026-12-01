@@ -1,4 +1,5 @@
 import { View } from 'react-native'
+import { ZcodeUsageSection } from './zcode-usage-section'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
@@ -36,6 +37,7 @@ export function ProviderAccountSections({
   switchBlocked,
   onBusyAccountId,
   onSwitched,
+  onSnapshot,
   onNotice,
   onToast
 }: {
@@ -48,6 +50,7 @@ export function ProviderAccountSections({
   switchBlocked: boolean
   onBusyAccountId: (id: string | null) => void
   onSwitched: () => Promise<void>
+  onSnapshot: (snapshot: AccountsSnapshot) => void
   onNotice: (notice: { title: string; message: string }) => void
   onToast: (message: string) => void
 }) {
@@ -93,9 +96,18 @@ export function ProviderAccountSections({
       antigravitySwitchFailedTitle(t)
     )
 
-  const others = getOtherUsageProviders(snapshot)
+  const others = getOtherUsageProviders(snapshot).filter((limits) => limits.provider !== 'zcode')
   return (
     <>
+      <ZcodeUsageSection
+        client={client}
+        connected={live}
+        snapshot={snapshot}
+        busyAccountId={busyAccountId}
+        now={now}
+        onSnapshot={onSnapshot}
+        onNotice={onNotice}
+      />
       {accountSwitch.supported
         ? (['opencode', 'devin'] as const).map((provider) => (
             <ManagedDataAccountSection

@@ -5802,6 +5802,18 @@
             "windowWeeks": "{{value0}} sem.",
             "museUsageMenu": "Utilisation de Muse",
             "staleCodexSessions_many": "{{count}} sessions Codex utilisent encore l’ancien compte.",
+            "zcode": {
+              "oneFiveHourCard": "1 réinitialisation de la limite de cinq heures disponible",
+              "fiveHourCards": "{{value0}} réinitialisations de la limite de cinq heures disponibles",
+              "oneWeekCard": "1 réinitialisation hebdomadaire de la limite disponible",
+              "weekCards": "{{value0}} réinitialisations hebdomadaires de la limite disponibles",
+              "weekCardTitle": "Utiliser une réinitialisation hebdomadaire de la limite ?",
+              "weekCardBody": "Cela utilise une réinitialisation hebdomadaire de la limite GLM Coding Plan pour ce compte et réinitialise immédiatement sa fenêtre d’utilisation hebdomadaire.",
+              "resetCreditTitle": "Utiliser une réinitialisation de la limite ?",
+              "resetCreditBody": "Cela utilise une réinitialisation de la limite GLM Coding Plan pour ce compte et réinitialise immédiatement sa fenêtre d’utilisation de cinq heures.",
+              "resetUnconfirmed": "La réinitialisation n’a pas été confirmée. Si la réponse a été perdue, la nouvelle tentative réutilise la tentative enregistrée.",
+              "useWeekCard": "Utiliser la réinitialisation hebdomadaire"
+            },
             "antigravityUsageMenu": "Utilisation d’Antigravity"
           },
           "StatusBarUsageEmptyCta": {

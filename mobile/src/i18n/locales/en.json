@@ -497,6 +497,18 @@
     "usage": {
       "percentLeft": "{{value}}% left"
     },
+    "zcode": {
+      "title": "GLM Coding Plan",
+      "resetSubtitle": "GLM Coding Plan rate-limit reset",
+      "useReset": "Use GLM rate-limit reset",
+      "resetting": "Resetting GLM rate-limit reset",
+      "resetHint": "Spends one rate-limit reset on this account's five-hour window",
+      "weeklyResetSubtitle": "GLM Coding Plan weekly rate-limit reset",
+      "useWeeklyReset": "Use GLM weekly rate-limit reset",
+      "resettingWeekly": "Resetting GLM weekly rate-limit reset",
+      "weeklyResetHint": "Spends one weekly rate-limit reset on this account's weekly window",
+      "confirmReset": "Use reset"
+    },
     "hostSignIn": {
       "errors": {
         "ownerSilent": "The device that started this sign-in stopped answering.",
@@ -1680,7 +1692,8 @@
       "unsavedName": "Unsaved name: {{name}}"
     },
     "accountsSnapshot": {
-      "invalidSnapshot": "Invalid accounts snapshot from host"
+      "invalidSnapshot": "Invalid accounts snapshot from host",
+      "zcodeProviderMismatch": "GLM Coding Plan limits use the wrong provider identity"
     },
     "codexResetCredit": {
       "available_one": "{{count}} reset available",
@@ -1899,6 +1912,17 @@
     },
     "diffReviewScreen": {
       "backToDiff": "Back to diff"
+    },
+    "zcodeResetCredit": {
+      "recoveryMessage": "The previous reset was not confirmed. Retry uses the saved attempt, so a lost reply cannot spend a second reset.",
+      "failed": "Could not use the rate-limit reset",
+      "confirmWeekly": "Use a weekly rate-limit reset?",
+      "confirmWeeklyMessage": "This spends one GLM Coding Plan weekly rate-limit reset on this account and resets its weekly usage window immediately.",
+      "confirm": "Use a rate-limit reset?",
+      "confirmMessage": "This spends one GLM Coding Plan rate-limit reset on this account and resets its five-hour usage window immediately.",
+      "success": "Rate limits reset",
+      "weeklySuccess": "The weekly usage window has been reset.",
+      "fiveHourSuccess": "The five-hour usage window has been reset."
     }
   },
   "pullRequest": {

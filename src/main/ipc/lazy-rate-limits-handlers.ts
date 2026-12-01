@@ -1,3 +1,4 @@
+import type { ZcodeResetCreditCoordinator } from '../zcode/zcode-reset-credit-coordinator'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type { CodexAccountService } from '../codex-accounts/service'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
@@ -9,6 +10,7 @@ const RATE_LIMIT_IPC_CHANNELS = [
   'rateLimits:refreshOnOwnerReturn',
   'rateLimits:refreshCodexForTarget',
   'rateLimits:consumeCodexResetCredit',
+  'rateLimits:consumeZcodeResetCredit',
   'rateLimits:refreshClaudeForTarget',
   'rateLimits:fetchInactiveClaudeAccounts',
   'rateLimits:fetchInactiveCodexAccounts',
@@ -19,10 +21,11 @@ const RATE_LIMIT_IPC_CHANNELS = [
 export function registerLazyRateLimitHandlers(
   rateLimits: RateLimitService,
   codexAccounts: CodexAccountService,
-  getSettings: () => GlobalSettings
+  getSettings: () => GlobalSettings,
+  zcodeResetCredits: ZcodeResetCreditCoordinator
 ): void {
   registerLazyIpcHandleGroup(RATE_LIMIT_IPC_CHANNELS, async (ipc) => {
     const { registerRateLimitHandlers } = await import('./rate-limits')
-    registerRateLimitHandlers(rateLimits, codexAccounts, getSettings, ipc)
+    registerRateLimitHandlers(rateLimits, codexAccounts, zcodeResetCredits, getSettings, ipc)
   })
 }

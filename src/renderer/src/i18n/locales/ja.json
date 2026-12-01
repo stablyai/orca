@@ -5326,6 +5326,18 @@
             "staleCodexSessions_other": "{{count}} 件の Codex セッションがまだ以前のアカウントを使用しています。",
             "windowWeeks": "{{value0}}週",
             "museUsageMenu": "Muse 使用量",
+            "zcode": {
+              "oneFiveHourCard": "5時間のレート制限リセットが1回利用可能",
+              "fiveHourCards": "5時間のレート制限リセットが{{value0}}回利用可能",
+              "oneWeekCard": "週間レート制限リセットが1回利用可能",
+              "weekCards": "週間レート制限リセットが{{value0}}回利用可能",
+              "weekCardTitle": "週間レート制限リセットを使用しますか？",
+              "weekCardBody": "このアカウントの GLM Coding Plan 週間レート制限リセットを1回使用し、週間使用量ウィンドウをすぐにリセットします。",
+              "resetCreditTitle": "レート制限リセットを使用しますか？",
+              "resetCreditBody": "このアカウントの GLM Coding Plan レート制限リセットを1回使用し、5時間の使用量ウィンドウをすぐにリセットします。",
+              "resetUnconfirmed": "リセットを確認できませんでした。応答が失われた場合、再試行では保存済みの試行を再利用します。",
+              "useWeekCard": "週間リセットを使用"
+            },
             "antigravityUsageMenu": "Antigravity 使用量"
           },
           "StatusBarUsageEmptyCta": {

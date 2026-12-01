@@ -26,6 +26,7 @@ import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-a
 import type { ClaudeRejectedToken } from '../providers/claude/claude-usage-fetch-options'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
+import type { ZcodeResetOpportunityPollState } from './zcode-reset-opportunity-poll'
 
 export abstract class RateLimitServiceState {
   protected state: InternalRateLimitState = {
@@ -115,6 +116,14 @@ export abstract class RateLimitServiceState {
   protected lastOpencodeConfigHash = ''
   protected lastMiniMaxConfigHash = ''
   protected lastZcodeConfigHash = ''
+  // The /opportunity eligibility check has server-side cooldowns (3301 next_try_at, 429): honor
+  // them or every refresh cycle re-throttles and the account never gets cards granted.
+  protected readonly zcodeOpportunityPoll: ZcodeResetOpportunityPollState = {
+    accountId: null,
+    nextCheckAt: 0,
+    retryIdempotencyKey: null,
+    inFlight: null
+  }
   protected codexHomePathResolver: CodexHomePathResolver | null = null
   protected codexFetchTarget: NormalizedCodexAccountSelectionTarget = {
     runtime: 'host',

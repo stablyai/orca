@@ -4,6 +4,10 @@ import {
   type CodexResetCreditAttemptLedger
 } from '../../../../shared/agent-accounts/codex/codex-reset-credit-attempt-ledger'
 import {
+  parseZcodeResetCreditAttempts,
+  type ZcodeResetCreditAttempts
+} from '../../../../shared/zcode-reset-credit-attempts'
+import {
   stopAfterFailedPrimaryStateMutation,
   type PrimaryStateWriteOperationsRuntime
 } from './primary-state-write-runtime'
@@ -142,17 +146,38 @@ export class PrimaryStateWriteOperations {
   replaceCodexResetCreditAttemptLedgerAndFlush(
     ledger: CodexResetCreditAttemptLedger
   ): Promise<void> {
+    return this.replaceResetCreditState(
+      'codexResetCreditAttemptLedger',
+      parseCodexResetCreditAttemptLedger(ledger)
+    )
+  }
+
+  getZcodeResetCreditAttempts(): ZcodeResetCreditAttempts {
+    return parseZcodeResetCreditAttempts(
+      this[primaryStateWriteOperationsContext].runtime.state.zcodeResetCreditAttempts
+    )
+  }
+
+  replaceZcodeResetCreditAttemptsAndFlush(attempts: ZcodeResetCreditAttempts): Promise<void> {
+    return this.replaceResetCreditState(
+      'zcodeResetCreditAttempts',
+      parseZcodeResetCreditAttempts(attempts)
+    )
+  }
+
+  private replaceResetCreditState<
+    Key extends 'codexResetCreditAttemptLedger' | 'zcodeResetCreditAttempts'
+  >(key: Key, next: PrimaryStateWriteOperationsRuntime['state'][Key]): Promise<void> {
     const { runtime } = this[primaryStateWriteOperationsContext]
-    const next = parseCodexResetCreditAttemptLedger(ledger)
     return this.runDurableMutation(() => {
-      const previous = runtime.state.codexResetCreditAttemptLedger
-      runtime.state.codexResetCreditAttemptLedger = next
-      runtime.dirtyProfileStateDomains?.add('codexResetCreditAttemptLedger')
+      const previous = runtime.state[key]
+      runtime.state[key] = next
+      runtime.dirtyProfileStateDomains?.add(key)
       return {
         value: undefined,
         rollback: () => {
-          if (runtime.state.codexResetCreditAttemptLedger === next) {
-            runtime.state.codexResetCreditAttemptLedger = previous
+          if (runtime.state[key] === next) {
+            runtime.state[key] = previous
           }
         }
       }

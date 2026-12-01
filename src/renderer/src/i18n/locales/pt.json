@@ -4844,6 +4844,18 @@
             "staleCodexSessions_many": "{{count}} sessões do Codex ainda estão na conta antiga.",
             "signedOutAccounts": "Desconectado",
             "addAnotherAccount": "Adicionar outra conta…",
+            "zcode": {
+              "oneFiveHourCard": "1 redefinição do limite de cinco horas disponível",
+              "fiveHourCards": "{{value0}} redefinições do limite de cinco horas disponíveis",
+              "oneWeekCard": "1 redefinição semanal do limite disponível",
+              "weekCards": "{{value0}} redefinições semanais do limite disponíveis",
+              "weekCardTitle": "Usar uma redefinição semanal do limite?",
+              "weekCardBody": "Isso usa uma redefinição semanal do limite do GLM Coding Plan nesta conta e redefine imediatamente sua janela de uso semanal.",
+              "resetCreditTitle": "Usar uma redefinição do limite?",
+              "resetCreditBody": "Isso usa uma redefinição do limite do GLM Coding Plan nesta conta e redefine imediatamente sua janela de uso de cinco horas.",
+              "resetUnconfirmed": "A redefinição não foi confirmada. Se a resposta foi perdida, a nova tentativa reutiliza a tentativa salva.",
+              "useWeekCard": "Usar redefinição semanal"
+            },
             "antigravityUsageMenu": "Uso do Antigravity"
           },
           "StatusBarUsageEmptyCta": {

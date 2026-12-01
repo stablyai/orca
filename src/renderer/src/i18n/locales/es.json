@@ -5430,6 +5430,18 @@
             "windowWeeks": "{{value0}} sem",
             "museUsageMenu": "Uso de Muse",
             "staleCodexSessions_many": "{{count}} sesiones de Codex siguen en la cuenta anterior.",
+            "zcode": {
+              "oneFiveHourCard": "1 restablecimiento del límite de uso de cinco horas disponible",
+              "fiveHourCards": "{{value0}} restablecimientos del límite de uso de cinco horas disponibles",
+              "oneWeekCard": "1 restablecimiento semanal del límite de uso disponible",
+              "weekCards": "{{value0}} restablecimientos semanales del límite de uso disponibles",
+              "weekCardTitle": "¿Usar un restablecimiento semanal del límite de uso?",
+              "weekCardBody": "Esto consume un restablecimiento semanal del límite de uso de GLM Coding Plan para esta cuenta y restablece de inmediato su ventana de uso semanal.",
+              "resetCreditTitle": "¿Usar un restablecimiento del límite de uso?",
+              "resetCreditBody": "Esto consume un restablecimiento del límite de uso de GLM Coding Plan para esta cuenta y restablece de inmediato su ventana de uso de cinco horas.",
+              "resetUnconfirmed": "No se confirmó el restablecimiento. Si se perdió la respuesta, el reintento usa el intento guardado.",
+              "useWeekCard": "Usar restablecimiento semanal"
+            },
             "antigravityUsageMenu": "Uso de Antigravity"
           },
           "StatusBarUsageEmptyCta": {

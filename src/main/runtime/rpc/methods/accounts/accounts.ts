@@ -15,6 +15,7 @@ import {
   AddClaudeFromConfigDirParams,
   AddCodexFromHomeParams,
   ConsumeCodexResetCreditParams,
+  ConsumeZcodeResetCreditParams,
   ListAccountsParams,
   RemoveAccountParams,
   SelectAccountParams,
@@ -177,6 +178,13 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     params: ConsumeCodexResetCreditParams,
     handler: async (params, { runtime }) =>
       runtime.consumeCodexRateLimitResetCredit(params.idempotencyKey, params.expectedScope)
+  }),
+  defineMethod({
+    name: 'accounts.consumeZcodeResetCredit',
+    permission: 'accounts-admin',
+    params: ConsumeZcodeResetCreditParams,
+    handler: async (params, { runtime }) =>
+      runtime.consumeZcodeResetCredit(params.resetType, params.expectedScope)
   }),
   defineMethod({
     name: 'accounts.removeClaude',

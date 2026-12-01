@@ -5,6 +5,7 @@ import type {
   RuntimeTargetUsageProvider
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { CodexAccountService } from '../codex-accounts/service'
+import type { ZcodeResetCreditCoordinator } from '../zcode/zcode-reset-credit-coordinator'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { getSelectedClaudeAccountIdForTarget } from '../claude-accounts/selection/runtime-selection'
 import { getSelectedCodexAccountIdForTarget } from '../codex-accounts/account-management/runtime-selection'
@@ -13,6 +14,7 @@ import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 export function registerRateLimitHandlers(
   rateLimits: RateLimitService,
   codexAccounts: CodexAccountService,
+  zcodeResetCredits: ZcodeResetCreditCoordinator,
   getSettings: () => GlobalSettings,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
@@ -25,6 +27,18 @@ export function registerRateLimitHandlers(
   // Why: managed desktop resets must share the mobile mutation queue and durable ledger.
   ipc.handle('rateLimits:consumeCodexResetCredit', () =>
     codexAccounts.consumeCurrentRateLimitResetCredit()
+  )
+  ipc.handle(
+    'rateLimits:consumeZcodeResetCredit',
+    (_event, resetType: string, expectedScope: unknown) => {
+      if (resetType !== 'FIVE_HOUR' && resetType !== 'WEEK') {
+        throw new Error('Unknown ZCode reset type')
+      }
+      if (typeof expectedScope !== 'string') {
+        throw new Error('Refresh ZCode usage before confirming a reset.')
+      }
+      return zcodeResetCredits.consumeCurrent(resetType, expectedScope)
+    }
   )
   ipc.handle('rateLimits:refreshClaudeForTarget', (_event, target: RateLimitRuntimeTarget) =>
     rateLimits.refreshClaudeForTarget(target)

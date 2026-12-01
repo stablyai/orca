@@ -6229,6 +6229,18 @@
             "addAnotherAccount": "Add another account…",
             "staleCodexSessions_one": "{{count}} Codex session is still on the old account.",
             "staleCodexSessions_other": "{{count}} Codex sessions are still on the old account.",
+            "zcode": {
+              "oneFiveHourCard": "1 five-hour rate-limit reset available",
+              "fiveHourCards": "{{value0}} five-hour rate-limit resets available",
+              "oneWeekCard": "1 weekly rate-limit reset available",
+              "weekCards": "{{value0}} weekly rate-limit resets available",
+              "weekCardTitle": "Use a weekly rate-limit reset?",
+              "weekCardBody": "This spends one GLM Coding Plan weekly rate-limit reset on this account and resets its weekly usage window immediately.",
+              "resetCreditTitle": "Use a rate-limit reset?",
+              "resetCreditBody": "This spends one GLM Coding Plan rate-limit reset on this account and resets its five-hour usage window immediately.",
+              "resetUnconfirmed": "The reset was not confirmed. If the reply was lost, retry uses the saved attempt.",
+              "useWeekCard": "Use weekly reset"
+            },
             "windowWeeks": "{{value0}}wk",
             "museUsageMenu": "Muse Usage",
             "antigravityUsageMenu": "Antigravity Usage"

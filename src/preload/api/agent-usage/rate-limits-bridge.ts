@@ -3,6 +3,7 @@ import type {
   CodexRateLimitResetResult,
   RateLimitRuntimeTarget,
   RateLimitState,
+  ZcodeRateLimitResetResult,
   RuntimeTargetUsageProvider,
   RuntimeTargetUsageRead
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -16,6 +17,11 @@ export const rateLimitsApi = {
     ipcRenderer.invoke('rateLimits:refreshCodexForTarget', target),
   consumeCodexResetCredit: (): Promise<CodexRateLimitResetResult> =>
     ipcRenderer.invoke('rateLimits:consumeCodexResetCredit'),
+  consumeZcodeResetCredit: (
+    resetType: 'FIVE_HOUR' | 'WEEK',
+    expectedScope: string
+  ): Promise<ZcodeRateLimitResetResult> =>
+    ipcRenderer.invoke('rateLimits:consumeZcodeResetCredit', resetType, expectedScope),
   refreshClaudeForTarget: (target: RateLimitRuntimeTarget): Promise<RateLimitState> =>
     ipcRenderer.invoke('rateLimits:refreshClaudeForTarget', target),
   fetchInactiveClaudeAccounts: (): Promise<void> =>

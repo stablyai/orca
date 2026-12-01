@@ -92,6 +92,21 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     return this.getState()
   }
 
+  /** Spends one five-hour-window rate-limit reset (重置卡) and reads the refreshed quota. */
+  async consumeZcodeResetCredit(
+    resetType: 'FIVE_HOUR' | 'WEEK',
+    idempotencyKey?: string,
+    accountId?: string
+  ): Promise<RateLimitState> {
+    const stateBeforeReset = await this.getState()
+    const resetAccountId = await this.consumeZcodeResetOnCycles(
+      resetType,
+      idempotencyKey,
+      accountId
+    )
+    return this.fetchZcodeResetResultState(stateBeforeReset, resetType, resetAccountId)
+  }
+
   async refreshAntigravity(): Promise<RateLimitState> {
     await this.fetchAntigravityOnly({ force: true })
     return this.getState()
