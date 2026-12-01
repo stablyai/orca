@@ -2,7 +2,10 @@ import {
   IN_PROCESS_OPTIONS_READER,
   type StructuredAgentSessionOptionsReader
 } from './structured-agent-session-resting-options'
-import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import {
+  refuse,
+  type AgentSessionWireRefusal
+} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionOptionResult } from '../../../../shared/agent-session/agent-session-wire'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { agentChatPermissionModes } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
@@ -52,6 +55,13 @@ export function structuredAgentSessionOptionOverridesRefusal(
       )
 }
 
+export type StructuredAgentSessionOptionPick = {
+  key: string
+  value: string
+  /** In-process only: refuses the pick in its session lane, which an admitted pick holds through its commit. */
+  admit?: () => AgentSessionWireRefusal | null
+}
+
 /** Records literal picks for registered keys; the native control owns value acceptance. */
 export async function recordStructuredAgentSessionOptionIntent(
   deps: {
@@ -60,9 +70,14 @@ export async function recordStructuredAgentSessionOptionIntent(
     adapter?: Pick<StructuredAgentSessionAdapter, 'projectOptions'>
   } & Parameters<typeof savedAgentSessionCatalogModels>[0],
   ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'fence' | 'publish' | 'now'>,
-  input: { key: string; value: string },
+  pick: StructuredAgentSessionOptionPick,
   reader: StructuredAgentSessionOptionsReader = IN_PROCESS_OPTIONS_READER
 ): Promise<TurnOutcome<AgentSessionOptionResult>> {
+  const { admit, ...input } = pick
+  const refusal = admit?.()
+  if (refusal) {
+    return { ok: false, refusal }
+  }
   const { sessionId, fence } = ctx
   const record = deps.store.getRecord(sessionId)
   if (!record || !acceptsOptionPick(deps.agents, record.provider, input.key, input.value)) {

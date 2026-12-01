@@ -24,6 +24,8 @@ import {
 } from '../chat-assignee-admission'
 import { sendChatTask } from '../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../orchestration/coordinator/dispatch/dispatch-task-source'
+import { writeInDispatchAssigneeLane } from '../../../../orchestration/addressing/session-lineage/dispatch-assignee-lane'
+import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../../../../shared/orchestration/orchestration-timing-budgets'
 
 export const ORCHESTRATION_DISPATCH_METHODS = [
   defineOrchestrationMethod({
@@ -134,19 +136,25 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         )
       }
 
-      revalidateLegacyCoordinator?.()
-      const ctx = db.createDispatchContext({
-        taskId: params.task,
-        assigneeHandle: to,
-        assigneePaneKey,
-        launchTokenHash: dispatchAuthority?.launchTokenHash ?? undefined,
-        processIncarnation,
-        hostScope: dispatchAuthority?.hostScope
-          ? JSON.stringify(dispatchAuthority.hostScope)
-          : null,
-        creator: resolveDispatchCreator(runtime, params.from, orchestrationCaller),
-        maxDepth: runtime.getNestedWorkerMaxDepth()
-      })
+      const ctx = await writeInDispatchAssigneeLane(
+        { handle: to, processIncarnation },
+        Date.now() + ORCHESTRATION_READINESS_TIMEOUT_MS,
+        () => {
+          revalidateLegacyCoordinator?.()
+          return db.createDispatchContext({
+            taskId: params.task,
+            assigneeHandle: to,
+            assigneePaneKey,
+            launchTokenHash: dispatchAuthority?.launchTokenHash ?? undefined,
+            processIncarnation,
+            hostScope: dispatchAuthority?.hostScope
+              ? JSON.stringify(dispatchAuthority.hostScope)
+              : null,
+            creator: resolveDispatchCreator(runtime, params.from, orchestrationCaller),
+            maxDepth: runtime.getNestedWorkerMaxDepth()
+          })
+        }
+      )
 
       // Build after ctx so worker_done carries this Dispatch's real id.
       const preamble = buildDispatchPreamble({

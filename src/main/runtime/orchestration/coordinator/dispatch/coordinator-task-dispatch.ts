@@ -9,6 +9,8 @@ import {
 } from './coordinator-stale-base-flag'
 import { isAgentPromptStalledError } from '../../../terminal/input/agent-prompt-submission-verification'
 import { takesNewWork } from '../../db/worker-terminal/worker-terminal-transfer'
+import { writeInDispatchAssigneeLane } from '../../addressing/session-lineage/dispatch-assignee-lane'
+import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../../../shared/orchestration/orchestration-timing-budgets'
 
 /** `dispatched-unobserved`: the preamble landed but the worker's turn start was never observed. */
 export type TaskDispatchResult = 'dispatched' | 'dispatched-unobserved' | 'stale-base-refused'
@@ -85,14 +87,20 @@ export async function dispatchTaskToWorker(params: {
     return 'stale-base-refused'
   }
 
-  const dispatch = db.createDispatchContext({
-    taskId: task.id,
-    assigneeHandle: targetHandle,
-    ...assigneeAuthority(runtime, targetHandle),
-    // This authenticated host-local loop is a system root, independent of CLI callers.
-    creator: { kind: 'system' },
-    maxDepth: params.nestedWorkerMaxDepth
-  })
+  const authority = assigneeAuthority(runtime, targetHandle)
+  const dispatch = await writeInDispatchAssigneeLane(
+    { handle: targetHandle, processIncarnation: authority.processIncarnation },
+    Date.now() + ORCHESTRATION_READINESS_TIMEOUT_MS,
+    () =>
+      db.createDispatchContext({
+        taskId: task.id,
+        assigneeHandle: targetHandle,
+        ...authority,
+        // This authenticated host-local loop is a system root, independent of CLI callers.
+        creator: { kind: 'system' },
+        maxDepth: params.nestedWorkerMaxDepth
+      })
+  )
 
   // Dev workers need orca-dev to reach the dev socket.
   const preamble = buildDispatchPreamble({
