@@ -180,7 +180,8 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
   const t = useTranslate()
   const title = t('components.native-chat.mcp.title', 'MCP servers')
   const closeLabel = t('components.native-chat.mcp.close', 'Close')
-  const [failureOpen, setFailureOpen] = useState(false)
+  const [openFailure, setOpenFailure] = useState<AgentSessionMcpPanelState['result']>(null)
+  const failureOpen = openFailure !== null && openFailure === props.state.result
   const failureId = useId()
   const failureMessage = props.state.result?.status === 'failed' ? props.state.result.message : null
   const hasDetails = Boolean(failureMessage?.trim())
@@ -201,65 +202,67 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
       >
         <div
           className={cn(
-            'flex min-h-8 gap-2 pr-1 pl-3',
+            'flex min-h-8 flex-wrap gap-2 pr-1 pl-3',
             props.state.result?.status === 'failed' ? 'items-start py-1' : 'items-center'
           )}
         >
           <div
             className={cn(
-              'min-w-0 flex-1',
-              props.state.result?.status === 'failed' ? 'pt-0.5' : 'truncate'
+              'flex-1 break-words',
+              props.state.result?.status === 'failed' ? 'min-w-32 pt-0.5' : 'min-w-0 truncate'
             )}
           >
-            <span className="whitespace-nowrap font-medium text-foreground">{title}</span>
+            <span className="font-medium text-foreground">{title}</span>
             {props.state.result?.status === 'failed' ? (
               <span className="text-muted-foreground">{SEPARATOR}</span>
             ) : null}
-            <div className="inline" aria-live="polite">
+            <div className="inline">
               {props.state.result?.status === 'failed' ? (
                 <McpTrayFailureStatus
                   hasDetails={hasDetails}
                   open={failureOpen}
                   detailsId={failureId}
-                  onToggle={() => setFailureOpen((open) => !open)}
+                  onToggle={() => setOpenFailure(failureOpen ? null : props.state.result)}
                 />
               ) : (
                 <McpTrayStatus {...props} />
               )}
             </div>
           </div>
-          {props.state.result?.status === 'failed' ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              disabled={props.retrying}
-              onClick={() => {
-                setFailureOpen(false)
-                props.retry()
-              }}
-            >
-              <PendingLabel pending={props.retrying}>
-                {t('components.native-chat.mcp.retry', 'Retry')}
-              </PendingLabel>
-            </Button>
-          ) : null}
-          <Tooltip>
-            <TooltipTrigger asChild>
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {props.state.result?.status === 'failed' ? (
               <Button
                 type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label={closeLabel}
-                onClick={props.onClose}
+                variant="outline"
+                size="xs"
+                disabled={props.retrying}
+                onClick={() => {
+                  setOpenFailure(null)
+                  props.retry()
+                }}
               >
-                <X className="size-3.5" />
+                <PendingLabel pending={props.retrying}>
+                  {t('components.native-chat.mcp.retry', 'Retry')}
+                </PendingLabel>
               </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {closeLabel}
-            </TooltipContent>
-          </Tooltip>
+            ) : null}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={closeLabel}
+                  onClick={props.onClose}
+                >
+                  <X className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {closeLabel}
+              </TooltipContent>
+            </Tooltip>
+          </div>
         </div>
         {props.state.result?.status === 'failed' && hasDetails ? (
           <div id={failureId} hidden={!failureOpen}>

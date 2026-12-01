@@ -13,23 +13,28 @@ export function McpTrayFailureStatus({
   onToggle: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const label = (
+    <>
+      <span className="mr-1 inline-block size-1.5 rounded-full bg-chat-warning" aria-hidden />
+      {t('components.native-chat.mcp.readFailed', 'Couldn’t load')}
+    </>
+  )
+  if (!hasDetails) {
+    return <span className="text-muted-foreground">{label}</span>
+  }
   return (
     <button
       type="button"
-      className="inline rounded-sm text-left text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      aria-expanded={hasDetails ? open : undefined}
-      aria-controls={hasDetails ? detailsId : undefined}
-      disabled={!hasDetails}
+      className="inline rounded-sm break-words text-left text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      aria-expanded={open}
+      aria-controls={detailsId}
       onClick={onToggle}
     >
-      <span className="mr-1 inline-block size-1.5 rounded-full bg-chat-warning" aria-hidden />
-      {t('components.native-chat.mcp.readFailed', 'Couldn’t load')}
-      {hasDetails ? (
-        <span aria-hidden>
-          {'\u00a0'}
-          {open ? '▴' : '▾'}
-        </span>
-      ) : null}
+      {label}
+      <span aria-hidden>
+        {'\u00a0'}
+        {open ? '▴' : '▾'}
+      </span>
     </button>
   )
 }

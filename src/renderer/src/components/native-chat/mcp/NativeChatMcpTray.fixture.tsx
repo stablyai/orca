@@ -5,6 +5,7 @@ import { NativeChatThreadGoalBanner } from '../session/goals/NativeChatThreadGoa
 import { NativeChatMcpTrayView } from './NativeChatMcpTray'
 import { i18n, loadRendererUiLanguage } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { nativeChatAppearanceStyle } from '../appearance/native-chat-appearance-style'
 
 function server(
   name: string,
@@ -71,6 +72,7 @@ function fixture(
     language?: 'en' | 'de' | 'ru'
     focusFailure?: boolean
     expandFailure?: boolean
+    fontSize?: number
   } = {}
 ) {
   return defineFixture({
@@ -97,6 +99,9 @@ function fixture(
     },
     render: () => (
       <div
+        style={nativeChatAppearanceStyle(
+          options.fontSize ? { nativeChatAppearance: { fontSize: options.fontSize } } : {}
+        )}
         className={
           options.shortViewport
             ? 'native-chat-appearance flex h-105 flex-col justify-end bg-background py-3'
@@ -231,6 +236,10 @@ export const failedLongGerman360 = fixture(
     result: { status: 'failed', message: 'Die Verbindung zum Host ist fehlgeschlagen. '.repeat(8) }
   },
   { width: 360, shortViewport: true, manageable: true, language: 'de' }
+)
+export const failedLargeGerman360 = fixture(
+  { result: { status: 'failed', message: 'Die Verbindung zum Host ist fehlgeschlagen.' } },
+  { width: 360, shortViewport: true, manageable: true, language: 'de', fontSize: 20 }
 )
 export const failedLongRussian360 = fixture(
   { result: { status: 'failed', message: 'Не удалось подключиться к серверу. '.repeat(8) } },
