@@ -1,19 +1,26 @@
 import {
-  COMBINING_MARK,
   mapNormalizedRange,
   mergeMatchRanges,
   normalizePaletteText,
-  type MatchRange
+  type MatchRange,
+  type NormalizedText
 } from '../../../../../../shared/palette-match/normalized-text'
 import {
   createPaletteFallbackRank,
   type PaletteDocumentRank
 } from '../../../../../../shared/palette-match/palette-document'
 import type { PaletteQueryToken } from '../../../../../../shared/palette-match/palette-query'
+import { NON_ASCII } from '../../../../../../shared/quick-open/quick-open-path-search'
 import type { AgentMetadata } from './workspace-tab-agent-metadata'
 
 /** Keep agent-text fallback last and outside token coverage; it preserves snippet search until structured evidence/performance contracts exist. */
 const AGENT_SNIPPET_RANK: PaletteDocumentRank = createPaletteFallbackRank()
+// Latin-1 text is always NFC-stable, so one-byte agent text skips the NFC check.
+const ABOVE_LATIN1 = /[\u0300-\uffff]/
+
+function isDecomposed(text: string): boolean {
+  return ABOVE_LATIN1.test(text) && text.normalize('NFC') !== text
+}
 
 export type WorkspaceTabAgentSnippetMatch = {
   text: string
@@ -21,13 +28,11 @@ export type WorkspaceTabAgentSnippetMatch = {
   rank: PaletteDocumentRank
 }
 
-function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): MatchRange[] | null {
-  // Use cheap matching before full folding on long agent text rejected by structured matching.
-  // Joining marks force folding too: the query is composed, so decomposed text must be as well.
-  const lowered = text.toLowerCase()
-  const folded =
-    lowered.length !== text.length || COMBINING_MARK.test(text) ? normalizePaletteText(text) : null
-  const haystack = folded ? folded.normalized : lowered
+function coverTokens(
+  haystack: string,
+  tokens: readonly PaletteQueryToken[],
+  folded: NormalizedText | null
+): MatchRange[] | null {
   const ranges: MatchRange[] = []
   for (const token of tokens) {
     if (token.isPunctuationOnly) {
@@ -41,6 +46,28 @@ function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): Mat
     ranges.push(folded ? mapNormalizedRange(folded, index, end) : { start: index, end })
   }
   return mergeMatchRanges(ranges)
+}
+
+function coverFoldedTokens(
+  text: string,
+  tokens: readonly PaletteQueryToken[]
+): MatchRange[] | null {
+  const folded = normalizePaletteText(text)
+  return coverTokens(folded.normalized, tokens, folded)
+}
+
+function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): MatchRange[] | null {
+  // Use cheap matching before full folding on long agent text rejected by structured matching.
+  const lowered = text.toLowerCase()
+  if (lowered.length !== text.length) {
+    return coverFoldedTokens(text, tokens)
+  }
+  // Non-ASCII query tokens are composed, so decomposed (NFD) text gets a folded retry after the plain match.
+  const plain = coverTokens(lowered, tokens, null)
+  if (plain || !tokens.some((token) => NON_ASCII.test(token.text)) || !isDecomposed(text)) {
+    return plain
+  }
+  return coverFoldedTokens(text, tokens)
 }
 
 export function matchWorkspaceTabAgentSnippet(
