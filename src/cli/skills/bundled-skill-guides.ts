@@ -3838,7 +3838,7 @@ const ORCA_PLUGIN_AUTHORING_HOST_API_REFERENCE_MARKDOWN = [
   "- `git.history` (capability `workspace:read`; worker; since 1.11): Reads one page of a repository commit history on the host that owns the workspace.",
   "  `(params: { workspaceId: string; repo: string; limit: number; baseRef?: string; refs?: \"head\" | \"all\" | string[]; skip?: number; includeStatistics?: boolean }) => { commits: { sha: string; parents: string[]; author: string | null; timestamp: number | null; subject: string; refs: string[]; statistics: { files: number; insertions: number; deletions: number } | null }[]; hasMore: boolean }`",
   "- `git.refs` (capability `workspace:read`; worker; since 1.11): Reads the branches, remote branches and tags of a repository on its owner host.",
-  "  `(params: { workspaceId: string; repo: string }) => { refs: { id: string; name: string; revision: string | null; category: string | null; worktreePath: string | null }[] }`",
+  "  `(params: { workspaceId: string; repo: string }) => { refs: { id: string; name: string; revision: string | null; category: string | null; worktree: boolean }[] }`",
   "- `git.remotes` (capability `workspace:read`; worker; since 1.14): Lists the configured remotes of a repository on its owner host, with credentials removed from each URL.",
   "  `(params: { workspaceId: string; repo: string }) => { remotes: { name: string; url: string }[] }`",
   "- `git.status` (capability `workspace:read`; worker; since 1.11): Reads a repository working-tree status on the host that owns the workspace.",

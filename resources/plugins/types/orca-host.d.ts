@@ -229,7 +229,7 @@ declare module 'orca/host' {
     /** Reads the branches, remote branches and tags of a repository on its owner host. Since host API 1.11. */
     "git.refs": {
       params: { workspaceId: string; repo: string }
-      result: { refs: { id: string; name: string; revision: string | null; category: string | null; worktreePath: string | null }[] }
+      result: { refs: { id: string; name: string; revision: string | null; category: string | null; worktree: boolean }[] }
       surfaces: "worker"
     }
     /** Lists the configured remotes of a repository on its owner host, with credentials removed from each URL. Since host API 1.14. */
