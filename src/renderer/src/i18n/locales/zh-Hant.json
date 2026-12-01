@@ -26304,7 +26304,8 @@
   },
   "browserTab": {
     "agentDriving": "代理程式正在使用此網頁",
-    "controlledByHost": "由 {{host}} 控制"
+    "controlledByHost": "由 {{host}} 控制",
+    "pendingPrompt": "頁面正在等待回應"
   },
   "nativeChat": {
     "linkedMessageMissing": "找不到該訊息。",

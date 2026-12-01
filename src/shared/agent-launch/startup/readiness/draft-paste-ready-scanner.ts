@@ -7,15 +7,6 @@ import {
 import type { DraftPasteReadySignal, TuiAgentConfig } from '../../catalog/tui-agent-config-types'
 import { createOpenCodeAgentRowScanner } from './opencode-agent-row-scanner'
 import { createCodexComposerReadyScanner } from './codex-composer-ready-scanner'
-import {
-  advanceAnchorStreamTail,
-  DEC_PRIVATE_CSI_PREFIX,
-  hasPrivateCsiInChunkOrSeam,
-  scanAnchorVariant,
-  trailingPrivateCsiPrefix,
-  type AnchorScanState,
-  type MarkerAnchorVariant
-} from './draft-paste-anchor-prefilter'
 
 // Paste mode precedes composer readiness; per-agent markers avoid guessing from output silence.
 const DECSET_BRACKETED_PASTE = '\x1b[?2004h'
@@ -46,6 +37,19 @@ const ANTIGRAVITY_COMPOSER_READY = new RegExp(
 const COPILOT_COMPOSER_READY = new RegExp(`─{8}${SGR_RUN}\\r*\\n${SGR_RUN}❯`)
 const DECSET_ALT_SCREEN = '\x1b[?1049h'
 const DECRST_ALT_SCREEN = '\x1b[?1049l'
+
+/** A takeover that arms `marker` from `enter` until `exit`; re-entry re-arms. */
+type MarkerAnchorVariant = { enter: string; exit: string }
+
+/** Per-variant memory: whether its takeover holds, the marker window it owns, and its split-anchor carry. */
+type AnchorScanState = MarkerAnchorVariant & {
+  marker: string | RegExp
+  /** Longest anchor minus one: rejoins a split anchor; a shorter exit fits only while disarmed, where it is ignored. */
+  carryChars: number
+  sawMarkerAnchor: boolean
+  postAnchorRecent: string
+  anchorCarry: string
+}
 
 type DraftPasteReadySignalSpec = {
   /** Takeovers that each arm `marker` independently; null when there is no marker. */
@@ -175,32 +179,11 @@ function isSingleSignal(signal: DraftPasteReadySignal): signal is SingleSignal {
   return !(signal in STRUCTURAL_SCANNERS)
 }
 
-/** Create per-variant anchor states for a single-signal spec, or null for structural scanners. */
-export function createSingleSignalMarkerAnchors(
-  signal: DraftPasteReadySignal
-): AnchorScanState[] | null {
-  if (!isSingleSignal(signal)) {
-    return null
-  }
-  const { markerAnchors, marker: signalMarker } = DRAFT_PASTE_READY_SIGNALS[signal]
-  return signalMarker === null
-    ? []
-    : (markerAnchors ?? []).map((variant) => ({
-        ...variant,
-        marker: signalMarker,
-        carryChars: Math.max(variant.enter.length, variant.exit.length) - 1,
-        sawMarkerAnchor: false,
-        postAnchorRecent: ''
-      }))
-}
-
 function createSingleSignalScanner(readySignal: SingleSignal): {
   observe: (data: string) => DraftPasteReadyScanResult
 } {
+  let quietCarry = ''
   let sawQuietAnchor = false
-  let streamTail = ''
-  let tailHasPrivateCsi = false
-  let armedAnchorCount = 0
 
   const {
     markerAnchors,
@@ -216,50 +199,63 @@ function createSingleSignalScanner(readySignal: SingleSignal): {
           marker: signalMarker,
           carryChars: Math.max(variant.enter.length, variant.exit.length) - 1,
           sawMarkerAnchor: false,
-          postAnchorRecent: ''
+          postAnchorRecent: '',
+          anchorCarry: ''
         }))
 
-  let maxCarryChars = quietAnchor !== null ? quietAnchor.length - 1 : 0
-  for (const state of anchorStates) {
-    if (state.carryChars > maxCarryChars) {
-      maxCarryChars = state.carryChars
+  /** Track one variant's anchor in stream order so markers count only while it holds; exit revokes and re-entry re-arms. */
+  const scanAnchorVariant = (state: AnchorScanState, data: string): boolean => {
+    // Carry only split-anchor bytes so prior output cannot create a second enter/leave transition.
+    const carriedLength = state.anchorCarry.length
+    const window = state.anchorCarry + data
+    state.anchorCarry = window.slice(-state.carryChars)
+    let cursor = 0
+    // A hit still reads the chunk's later exits, so a vetoed ready cannot outlive its takeover.
+    let fired = false
+    while (cursor < window.length) {
+      if (!state.sawMarkerAnchor) {
+        const enterIndex = window.indexOf(state.enter, cursor)
+        if (enterIndex === -1) {
+          return fired
+        }
+        state.sawMarkerAnchor = true
+        state.postAnchorRecent = ''
+        cursor = enterIndex + state.enter.length
+        continue
+      }
+      const leaveIndex = window.indexOf(state.exit, cursor)
+      // Carry rejoins anchors only; replaying it into postAnchorRecent could fabricate a marker at the duplicated seam.
+      const segmentStart = Math.max(cursor, carriedLength)
+      const segment =
+        leaveIndex === -1 ? window.slice(segmentStart) : window.slice(segmentStart, leaveIndex)
+      const hit = containsMarker(state.postAnchorRecent + segment, state.marker)
+      fired ||= hit
+      if (leaveIndex === -1) {
+        // A hit is not kept, so a vetoed ready waits for a new marker.
+        if (!hit) {
+          state.postAnchorRecent = (state.postAnchorRecent + segment).slice(-512)
+        }
+        return fired
+      }
+      state.sawMarkerAnchor = false
+      state.postAnchorRecent = ''
+      cursor = leaveIndex + state.exit.length
     }
+    return fired
   }
-  const canPrefilterPrivateCsi =
-    (quietAnchor === null || quietAnchor.startsWith(DEC_PRIVATE_CSI_PREFIX)) &&
-    anchorStates.every((state) => state.enter.startsWith(DEC_PRIVATE_CSI_PREFIX))
 
   return {
     observe(data: string): DraftPasteReadyScanResult {
-      if (
-        canPrefilterPrivateCsi &&
-        armedAnchorCount === 0 &&
-        !hasPrivateCsiInChunkOrSeam(streamTail, tailHasPrivateCsi, data)
-      ) {
-        streamTail = trailingPrivateCsiPrefix(streamTail, data)
-        tailHasPrivateCsi = false
-        return { ready: false, armQuietTimer: sawQuietAnchor }
-      }
       if (!sawQuietAnchor && quietAnchor !== null) {
-        const quietCarryChars = quietAnchor.length - 1
-        const quietCarry =
-          streamTail.length <= quietCarryChars ? streamTail : streamTail.slice(-quietCarryChars)
-        const window = quietCarry.length === 0 ? data : `${quietCarry}${data}`
+        const window = quietCarry + data
         sawQuietAnchor = window.includes(quietAnchor)
+        quietCarry = window.slice(-(quietAnchor.length - 1))
       }
       // Every variant sees every chunk, so one firing cannot leave another's exit unread.
       let ready = false
       for (const state of anchorStates) {
-        const wasArmed = state.sawMarkerAnchor
-        if (scanAnchorVariant(state, streamTail, data)) {
-          ready = true
-        }
-        if (state.sawMarkerAnchor !== wasArmed) {
-          armedAnchorCount += state.sawMarkerAnchor ? 1 : -1
-        }
+        ready = scanAnchorVariant(state, data) || ready
       }
-      streamTail = advanceAnchorStreamTail(streamTail, data, maxCarryChars)
-      tailHasPrivateCsi = canPrefilterPrivateCsi && streamTail.includes(DEC_PRIVATE_CSI_PREFIX)
       if (ready) {
         return { ready: true, armQuietTimer: false }
       }
@@ -267,4 +263,8 @@ function createSingleSignalScanner(readySignal: SingleSignal): {
       return { ready: false, armQuietTimer: sawQuietAnchor }
     }
   }
+}
+
+function containsMarker(text: string, marker: string | RegExp): boolean {
+  return typeof marker === 'string' ? text.includes(marker) : marker.test(text)
 }

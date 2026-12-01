@@ -4,6 +4,10 @@ import {
 } from '../../guest-lifecycle/browser-page-memory'
 import type { BrowserRouteWebContentsRegistryDependencies } from './browser-route-webcontents-registry-dependencies'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
+import {
+  isSameExtensionNavigation,
+  parseChromeExtensionUrl
+} from '../../../../shared/browser/extensions/browser-extension-url'
 import '../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import type { WebContents } from 'electron'
@@ -80,13 +84,32 @@ export function installBrowserRouteGuestQuarantine(
   state.guest.on('destroyed', state.onDestroyed)
 }
 
+type RouteGuestNavigationState = {
+  guest: Pick<WebContents, 'getURL'> & {
+    session?: { extensions?: { getExtension(extensionId: string): unknown } }
+  }
+  navigationGranted: boolean
+  registration: BrowserRoutePageGuestIdentity | null
+}
+
 export function isBrowserRouteGuestNavigationAllowed(
-  state: BrowserRouteGuestState,
+  state: RouteGuestNavigationState,
   rawUrl: string,
   isCurrent: () => boolean,
   allowUnregisteredBlank = true
 ): boolean {
   try {
+    const extensionUrl = parseChromeExtensionUrl(rawUrl)
+    if (extensionUrl) {
+      // Same-extension page moves stay inside the route guest's own loaded extension; web pages never cross in.
+      return Boolean(
+        state.navigationGranted &&
+        state.registration &&
+        isCurrent() &&
+        isSameExtensionNavigation(state.guest.getURL(), rawUrl) &&
+        state.guest.session?.extensions?.getExtension(extensionUrl.extensionId)
+      )
+    }
     const normalized = normalizeBrowserNavigationUrl(rawUrl)
     return (
       (allowUnregisteredBlank && normalized === ORCA_BROWSER_BLANK_URL) ||

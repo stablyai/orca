@@ -8,7 +8,7 @@ import {
   buildPtyTerminalWaitBlockedResult,
   buildPtyTerminalWaitResult
 } from './terminal-wait-results'
-import { readTerminalWaitText } from './terminal-wait-tail-state'
+import { buildTerminalWaitText } from './terminal-wait-tail-state'
 import { settlesForMidTurnInput } from './terminal-delivery-refusal'
 import { evaluateTuiIdle, type QuietForegroundLane, type TuiIdleVerdict } from './tui-idle-evidence'
 import {
@@ -146,7 +146,8 @@ export class RuntimeTerminalIdlePolls {
     const { handle, acceptsMidTurnInput, launchReadiness } = entry.waiter
     // PTY records mutate in place, so this captured reference remains live.
     const { pty } = entry
-    const readWaitText = () => readTerminalWaitText(pty)
+    const readWaitText = () =>
+      buildTerminalWaitText(pty.tailBuffer, pty.tailPartialLine, pty.preview)
     const evidence = ptyTuiIdleEvidence(this.evidenceSource, pty, readWaitText, acceptsMidTurnInput)
     const verdict = evaluateTuiIdle({ ...evidence, launchReadiness })
     return {

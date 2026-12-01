@@ -75,13 +75,7 @@ export function acceptPtyDataForRenderer(
   // Advance before any early return: bytes accepted without a renderer still move the stream's parser.
   // Zero-sequence payloads are query copies salvaged from a provider gap, not stream bytes.
   const isQueryCopy = payload.sequenceChars === 0
-  const startEscapeBoundary = isQueryCopy
-    ? ''
-    : advancePtyEscapeBoundary(
-        payload.id,
-        payload.data,
-        session.runtime?.consumeLastPtyEscapeBoundary?.(payload.id, payload.data)
-      )
+  const startEscapeBoundary = isQueryCopy ? '' : advancePtyEscapeBoundary(payload.id, payload.data)
   if (!session.mainWindow || session.mainWindow.isDestroyed()) {
     if (session.flushTimer) {
       clearTimeout(session.flushTimer)
