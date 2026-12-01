@@ -16,22 +16,22 @@ import type { AssignBody, DeviceRow, VerifyBody, VerifyResult } from './admin'
 import { verifiesHere, verifyCredential } from './verify'
 import { ADMIN_JTI_KEY, admitJti, type AdminReplayGuard, type ReplayRefusal, type SeenJtis } from './admin-jti'
 import type { AssignResult, StoredAssignment } from './object-store'
-
-export type DirectorOwned = { outcome: 'director_owned' }
 import type { EdgeClaims } from './env'
 import { KEEPALIVE_PROBE_MS, SWEEP_AT_KEY, type Session } from './host-relay-base'
 import { HostRelayDirector } from './host-relay-director'
 import { directorConfig } from './director-config'
 
+export type DirectorOwned = { outcome: 'director_owned' }
 export type { AuthorizeResult, ConfirmResult } from './host-relay-base'
 
 export class HostRelay extends HostRelayDirector {
   // ---------------- director admin (phase 2; the Worker verified the signed request) ----------------
 
   // DIRECTOR_TAKE_BACK on: this object is the host's only director, so the legacy director's
-  // placement writes (an assign, an export before a move away) are refused before they touch
-  // anything. Its evacuation and fence workers can then never overwrite or undo a take-back.
-  private directorOwned(op: 'assign' | 'export'): boolean {
+  // placement writes (an assign, an export before a move away) and its drains are refused before
+  // they touch anything. Its evacuation and fence workers can then never overwrite or undo a
+  // take-back, nor keep sending the host's desktop back to a director that would only re-place it here.
+  private directorOwned(op: 'assign' | 'export' | 'drain'): boolean {
     if (!directorConfig(this.env)?.takeBack) { return false }
     metric(this.env, 'director', 1, `legacy_${op}:refused`)
     return true
@@ -92,7 +92,8 @@ export class HostRelay extends HostRelayDirector {
   // The director takes the host off the edge: every control gets the lease-expiry drain (the
   // desktop re-asks the director), and goes through the same path as that expiry. The assignment,
   // devices and splices are left as they are.
-  async adminDrain(replay?: AdminReplayGuard | null): Promise<ReplayRefusal | { outcome: 'idle' } | { outcome: 'drained'; controls: number }> {
+  async adminDrain(replay?: AdminReplayGuard | null): Promise<ReplayRefusal | DirectorOwned | { outcome: 'idle' } | { outcome: 'drained'; controls: number }> {
+    if (this.directorOwned('drain')) { return { outcome: 'director_owned' } }
     await this.closeSilentControls()
     const controls = this.liveControls()
     // An idle drain of a host nobody pushed changes nothing and must not give the object storage,

@@ -118,6 +118,7 @@ describe('HostRelay as the director', () => {
     expect(await relay.directorAssign(ask())).toEqual({ outcome: 'assigned', cellUrl: EDGE_URL, assignmentEpoch: 4 })
     // A legacy evacuation or fence worker still running: its export and its push away are refused.
     expect(await relay.adminExport(null)).toEqual({ outcome: 'director_owned' })
+    expect(await relay.adminDrain(null)).toEqual({ outcome: 'director_owned' })
     expect(await relay.adminAssign({ userId: USER, relayHostId: HOST, cellId: 'us-c2', assignmentEpoch: 9 }, null)).toEqual({ outcome: 'director_owned' })
     expect(relay['store'].frozen()).toBe(false)
     expect(await relay['store'].verifyAssignment(USER, HOST, 4)).toBe(true)
