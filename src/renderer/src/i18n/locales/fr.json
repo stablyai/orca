@@ -6297,7 +6297,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "À propos de l'utilisation d'Antigravity",
-            "whyOptIn": "Désactivé par défaut. Antigravity continue de fonctionner normalement dans Orca même sans cela."
+            "whyOptIn": "La vérification de l’utilisation est désactivée par défaut. Antigravity continue de fonctionner normalement dans Orca même sans cela."
           }
         }
       },

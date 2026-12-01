@@ -6803,7 +6803,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "Об использовании Antigravity",
-            "whyOptIn": "Отключено по умолчанию. Antigravity в Orca продолжает работать как обычно и без этого."
+            "whyOptIn": "Проверка использования отключена по умолчанию. Antigravity в Orca продолжает работать как обычно и без этого."
           }
         }
       },

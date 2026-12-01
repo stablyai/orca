@@ -5782,7 +5782,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "Antigravityの使用状況について",
-            "whyOptIn": "デフォルトでオフです。オフのままでも、Orca上でAntigravityは通常通り動作します。"
+            "whyOptIn": "使用状況の確認はデフォルトでオフです。オフのままでも、Orca上でAntigravityは通常通り動作します。"
           }
         }
       },

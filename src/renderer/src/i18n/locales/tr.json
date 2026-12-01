@@ -6603,7 +6603,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "Antigravity kullanımı hakkında",
-            "whyOptIn": "Varsayılan olarak kapalıdır. Bu kapalıyken de Antigravity, Orca içinde normal şekilde çalışır."
+            "whyOptIn": "Kullanım denetimi varsayılan olarak kapalıdır. Bu kapalıyken de Antigravity, Orca içinde normal şekilde çalışır."
           }
         }
       },

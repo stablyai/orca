@@ -5838,7 +5838,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "Antigravity 사용량 정보",
-            "whyOptIn": "기본적으로 꺼져 있습니다. 꺼 두어도 Orca에서 Antigravity는 정상적으로 작동합니다."
+            "whyOptIn": "사용량 확인은 기본적으로 꺼져 있습니다. 꺼 두어도 Orca에서 Antigravity는 정상적으로 작동합니다."
           }
         }
       },

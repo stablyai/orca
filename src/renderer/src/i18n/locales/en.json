@@ -6770,7 +6770,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "About Antigravity usage",
-            "whyOptIn": "Off by default. Antigravity still works normally in Orca with this off."
+            "whyOptIn": "Usage checking is off by default. Antigravity still works normally in Orca with this off."
           }
         }
       },

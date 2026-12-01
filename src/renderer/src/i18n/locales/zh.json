@@ -5784,7 +5784,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "关于 Antigravity 用量",
-            "whyOptIn": "默认关闭。关闭时，Antigravity 在 Orca 中仍可正常使用。"
+            "whyOptIn": "用量检查默认关闭。关闭时，Antigravity 在 Orca 中仍可正常使用。"
           }
         }
       },
