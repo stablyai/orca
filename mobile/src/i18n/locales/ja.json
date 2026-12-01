@@ -6156,6 +6156,7 @@
     },
     "sections": {
       "needsYou": "確認が必要",
+      "failed": "失敗",
       "working": "作業中",
       "done": "完了",
       "offline": "オフライン",

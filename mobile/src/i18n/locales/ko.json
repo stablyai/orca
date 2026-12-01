@@ -6189,6 +6189,7 @@
     },
     "sections": {
       "needsYou": "확인 필요",
+      "failed": "실패",
       "working": "작업 중",
       "done": "완료",
       "offline": "오프라인",

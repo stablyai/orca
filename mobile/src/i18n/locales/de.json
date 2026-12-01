@@ -6173,6 +6173,7 @@
     },
     "sections": {
       "needsYou": "Benötigt dich",
+      "failed": "Fehlgeschlagen",
       "working": "In Arbeit",
       "done": "Erledigt",
       "offline": "Offline",
