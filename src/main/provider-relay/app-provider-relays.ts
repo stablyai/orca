@@ -86,7 +86,8 @@ import { ProviderRelayCarriedWork } from './provider-relay-carried-work'
 import { relayedManagedProcess } from './relayed-managed-process'
 import {
   endUnattachedProviderRelaySpawn,
-  settleUnattachedProviderRelaySpawn
+  settleUnattachedProviderRelaySpawn,
+  settleUnclaimedProviderRelaySpawns
 } from './provider-relay-unattached-spawns'
 import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import {
@@ -316,6 +317,7 @@ async function launchRelayed(
     return null
   }
   const channel = providerRelayChannel(client)
+  await settleUnclaimedProviderRelaySpawns(relay.chatKey, relay.markers.agent, channel)
   let spawned: Awaited<ReturnType<ProviderRelayChannel['spawn']>>
   try {
     const { chatKey, markers, keep } = relay

@@ -8,7 +8,8 @@ import { ProviderRelayChannel } from './provider-relay-channel'
 import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
 import {
   endUnattachedProviderRelaySpawn,
-  settleUnattachedProviderRelaySpawn
+  settleUnattachedProviderRelaySpawn,
+  settleUnclaimedProviderRelaySpawns
 } from './provider-relay-unattached-spawns'
 
 // An agent the daemon spawned whose first attach failed holds its chat until proven gone, so the
@@ -119,4 +120,33 @@ it('after its daemon start is replaced, holds the chat until its agent is proven
   child.kill('SIGKILL')
   await once(child, 'exit')
   await settleUnattachedProviderRelaySpawn(CHAT)
+})
+
+it('before a fresh spawn, ends the chat’s own unclaimed agent an app restart forgot, or refuses', async () => {
+  const other = { ...relay(null), relayId: 'relay-other', chatKey: 'another-chat' }
+  let listed = [relay(null), other]
+  const state = { instance: 'start-a', pid: process.pid, listed: () => listed, closeFails: true }
+  const { channel, requests } = daemon(state)
+
+  await expect(
+    settleUnclaimedProviderRelaySpawns(CHAT, 'codex-test', channel)
+  ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
+  expect(requests).toEqual(['relayList', 'relayClose', 'relayList'])
+  // The hold outlives the refusal: the next launch must prove it gone first.
+  await expect(settleUnattachedProviderRelaySpawn(CHAT)).rejects.toBeInstanceOf(
+    KeptProviderRelayUnreachableError
+  )
+
+  listed = [other]
+  await settleUnattachedProviderRelaySpawn(CHAT)
+  await settleUnclaimedProviderRelaySpawns(CHAT, 'codex-test', channel)
+
+  // Another app holds it: never ended from here.
+  listed = [{ ...relay(null), attached: true }]
+  requests.length = 0
+  await expect(
+    settleUnclaimedProviderRelaySpawns(CHAT, 'codex-test', channel)
+  ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
+  expect(requests).toEqual(['relayList'])
+  await settleUnclaimedProviderRelaySpawns(CHAT, 'claude-test', channel)
 })

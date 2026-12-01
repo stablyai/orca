@@ -4,6 +4,8 @@ import type { ProviderRelayChannel } from './provider-relay-channel'
 import { connectedRelayClient } from './provider-relay-connected-client'
 import { provenGone } from './provider-relay-exit-probes'
 import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
+import { providerRelayAgentShared } from './provider-relay-shared-agents'
+import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 
 type UnattachedSpawn = {
   channel: ProviderRelayChannel
@@ -42,6 +44,37 @@ export async function endUnattachedProviderRelaySpawn(
   }
   unattached.set(chatKey, spawn)
   await settle(chatKey, spawn)
+}
+
+/**
+ * Before a fresh spawn: a running agent of the same kind the daemon holds for this chat is one no
+ * placement claimed (a hold an app restart forgot). It gets the same hold, or the spawn is refused.
+ */
+export async function settleUnclaimedProviderRelaySpawns(
+  chatKey: string,
+  agent: string,
+  channel: ProviderRelayChannel
+): Promise<void> {
+  // A shared agent serves many chats: the chat that started it never makes it a second writer.
+  if (providerRelayAgentShared(agent)) {
+    return
+  }
+  const daemon = channel.client.getDaemonIdentity()
+  const listed = await channel.list().catch(() => null)
+  if (!listed) {
+    throw new KeptProviderRelayUnreachableError(chatKey)
+  }
+  for (const info of listed.relays) {
+    if (info.chatKey !== chatKey || info.agent !== agent || info.exit !== null) {
+      continue
+    }
+    // Another app's or a newer Orca's agent is not this launch's to end.
+    if (info.attached || info.pid === null || isNewerDaemonRelayClient(channel.client)) {
+      throw new KeptProviderRelayUnreachableError(chatKey)
+    }
+    const spawned = { relayId: info.relayId, pid: info.pid, daemonInstance: listed.daemonInstance }
+    await endUnattachedProviderRelaySpawn(chatKey, channel, spawned, daemon)
+  }
 }
 
 /** A deleted chat never launches again: its held spawn goes with it. */
