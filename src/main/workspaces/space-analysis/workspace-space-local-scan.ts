@@ -1,6 +1,6 @@
 import { lstat } from 'node:fs/promises'
 import { platform } from 'node:process'
-import type { Dirent, Stats } from 'node:fs'
+import type { BigIntStats, Dirent, Stats } from 'node:fs'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import type { WorkspaceSpaceWorktree } from '../../../shared/workspace-disk-space/workspace-space-types'
@@ -30,9 +30,9 @@ import { openDirectory } from '../../../shared/open-directory'
 
 const LOCAL_FS_CONCURRENCY = 48
 
-function localSizeBytes(stats: Stats): number {
+function localSizeBytes(stats: Stats | BigIntStats): number {
   // POSIX stat reports allocated blocks in 512-byte units; Windows keeps its logical-size fallback.
-  return platform === 'win32' ? stats.size : stats.blocks * 512
+  return platform === 'win32' ? Number(stats.size) : Number(stats.blocks) * 512
 }
 
 function normalizeDuPath(pathValue: string): string {
@@ -58,6 +58,7 @@ async function scanLocalEntry(
   name: string,
   signal?: AbortSignal
 ): Promise<WorkspaceSpaceEntryScan> {
+  const seenHardLinks = new Set<string>()
   return scanWorkspaceSpaceEntryTree<Dirent>({
     rootPath: entryPath,
     rootName: name,
@@ -66,9 +67,16 @@ async function scanLocalEntry(
     entryName: (entry) => entry.name,
     joinPath: joinWorkspaceFilesystemPath,
     classifyEntry: async (path) => {
-      const stats = await lstat(path)
+      const stats = platform === 'win32' ? await lstat(path) : await lstat(path, { bigint: true })
       throwIfWorkspaceSpaceScanAborted(signal)
       const kind = stats.isSymbolicLink() ? 'symlink' : stats.isDirectory() ? 'directory' : 'file'
+      if (platform !== 'win32' && kind !== 'directory' && stats.nlink > 1 && stats.ino !== 0n) {
+        const identity = `${stats.dev}:${stats.ino}`
+        if (seenHardLinks.has(identity)) {
+          return { kind, sizeBytes: 0 }
+        }
+        seenHardLinks.add(identity)
+      }
       return { kind, sizeBytes: localSizeBytes(stats) }
     },
     readDirectory: (path) => openDirectory(path),
@@ -88,8 +96,8 @@ async function scanLocalTopLevelEntry(
   const stats = await lstat(entryPath)
   throwIfWorkspaceSpaceScanAborted(signal)
   const kind = stats.isSymbolicLink() ? 'symlink' : stats.isDirectory() ? 'directory' : 'file'
-  // Line-delimited du output cannot identify a directory with a line break in its name.
-  if (kind === 'directory' && /[\r\n]/.test(name)) {
+  // du cannot identify these directory names or tell us which subtree got a top-level hard link's blocks.
+  if (kind === 'directory' ? /[\r\n]/.test(name) : stats.nlink > 1) {
     return null
   }
   const sizeBytes =
