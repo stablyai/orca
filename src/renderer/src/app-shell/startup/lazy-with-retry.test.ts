@@ -125,3 +125,59 @@ it('still reloads when a requester remains after restart preparation finishes', 
   expect(recoveryWindow.reload).toHaveBeenCalledTimes(1)
   expect(recoveryWindow.aborted).toHaveBeenCalledTimes(1)
 })
+
+it.each([
+  ['an ownership-aware chunk that is still waiting', { canRecover: () => true }],
+  ['a plain lazy chunk', {}]
+])(
+  'keeps the reload for %s contained while the first request was preparing',
+  async (_name, secondOptions) => {
+    const { load, ChunkError } = await freshLoader()
+    const recoveryWindow = createRecoveryWindow()
+    let firstNeeded = true
+
+    const first = load(chunkFailure, { retries: 0, canRecover: () => firstNeeded })
+    await vi.waitFor(() => expect(recoveryWindow.checkpointStarted).toHaveBeenCalledTimes(1))
+    // An independent chunk fails meanwhile and is contained on the promise of that reload.
+    await expect(load(chunkFailure, { retries: 0, ...secondOptions })).rejects.toBeInstanceOf(
+      ChunkError
+    )
+    firstNeeded = false
+    recoveryWindow.finishCheckpoint()
+    await expect(first).rejects.toBeInstanceOf(ChunkError)
+
+    expect(recoveryWindow.reload).toHaveBeenCalledTimes(1)
+    expect(recoveryWindow.checkpointStarted).toHaveBeenCalledTimes(1)
+  }
+)
+
+it('withdraws once every contained requester has left, and forgets them afterwards', async () => {
+  const { load, ChunkError } = await freshLoader()
+  const recoveryWindow = createRecoveryWindow()
+  let firstNeeded = true
+  let secondNeeded = true
+
+  const first = load(chunkFailure, { retries: 0, canRecover: () => firstNeeded })
+  await vi.waitFor(() => expect(recoveryWindow.checkpointStarted).toHaveBeenCalledTimes(1))
+  await expect(
+    load(chunkFailure, { retries: 0, canRecover: () => secondNeeded })
+  ).rejects.toBeInstanceOf(ChunkError)
+  firstNeeded = false
+  secondNeeded = false
+  recoveryWindow.finishCheckpoint()
+  await expect(first).rejects.toBeInstanceOf(ChunkError)
+
+  expect(recoveryWindow.reload).not.toHaveBeenCalled()
+  expect(recoveryWindow.aborted).toHaveBeenCalledTimes(1)
+  expect(recoveryWindow.storage.size).toBe(0)
+
+  // A dependent of the settled request does not hold up a later, unrelated withdrawal.
+  secondNeeded = true
+  let laterNeeded = true
+  const later = load(chunkFailure, { retries: 0, canRecover: () => laterNeeded })
+  await vi.waitFor(() => expect(recoveryWindow.checkpointStarted).toHaveBeenCalledTimes(2))
+  laterNeeded = false
+  recoveryWindow.finishCheckpoint()
+  await expect(later).rejects.toBeInstanceOf(ChunkError)
+  expect(recoveryWindow.reload).not.toHaveBeenCalled()
+})
