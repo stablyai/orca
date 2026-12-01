@@ -1,7 +1,6 @@
 import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
-import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { requestScrollToCurrentWorkspaceRevealAndRename } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { toast } from 'sonner'
 import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
@@ -20,6 +19,7 @@ import { useAppStore } from '../../store/index'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { createSidebarHostCycleHandler } from './sidebar-host-cycle-shortcut-handler'
+import { isSidebarListShortcutBlocked } from './sidebar-list-shortcut-guard'
 import type { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { openPluginsFromShortcut } from '@/components/app-rail/open-plugins-shortcut'
@@ -175,15 +175,10 @@ export function createAppCommandHandlers(
     [
       'sidebar.childWorkspaces.toggle',
       () => {
-        const store = useAppStore.getState()
-        // Locally controlled dialogs do not set activeModal.
-        if (
-          store.activeModal !== 'none' ||
-          floatingWorkspaceFocused ||
-          hasVisibleOverlay({ ignoreMatches: '[role="listbox"], [role="menu"]' })
-        ) {
+        if (isSidebarListShortcutBlocked(floatingWorkspaceFocused)) {
           return false
         }
+        const store = useAppStore.getState()
         const groupKey = resolveChildWorkspacesToggleGroupKey(
           store,
           getRenderedLineageChipKeys(store, readRuntimeStatuses())
