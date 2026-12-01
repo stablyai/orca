@@ -1,4 +1,7 @@
-import { PLUGIN_HOOK_SPECS } from '../../../../shared/plugins/events/plugin-hook-payloads'
+import {
+  LAUNCH_ARGV_MAX_ENTRIES,
+  PLUGIN_HOOK_SPECS
+} from '../../../../shared/plugins/events/plugin-hook-payloads'
 import { isRestoreSpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { workspaceKindForWorktreeId } from '../../../../shared/agent-launch/contracts/workspace-launch-kind'
@@ -18,6 +21,11 @@ type AgentSpawnArgs = {
   spawnIntent?: unknown
   resumeOrigin?: unknown
   resumeProviderSession?: unknown
+}
+
+// Why refuse: Windows PowerShell 5.1 can re-split a native argument holding a double quote.
+function isUnsafePowerShellArgv(shell: AgentStartupShell | 'unknown', argv: string[]): boolean {
+  return shell === 'powershell' && argv.some((arg) => arg.includes('"'))
 }
 
 /**
@@ -43,7 +51,9 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
   }
   const kind = args.worktreeId ? workspaceKindForWorktreeId(args.worktreeId) : null
   const shell = resolveShell()
-  const argv = shell === 'unknown' ? null : launchCommandArgv(command)
+  const plainArgv = shell === 'unknown' ? null : launchCommandArgv(command)
+  // Why drop it: an argv over the schema limit would make the chain discard every plugin change.
+  const argv = plainArgv && plainArgv.length <= LAUNCH_ARGV_MAX_ENTRIES ? plainArgv : null
   const decided = await runPluginHook(
     'agent.launch.before',
     PLUGIN_HOOK_SPECS['agent.launch.before'].payload,
@@ -62,7 +72,12 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
   const argvChanged =
     decided.argv !== undefined && JSON.stringify(decided.argv) !== JSON.stringify(argv)
   const finalCommand =
-    decided.command === command && argv && argvChanged && decided.argv && shell !== 'unknown'
+    decided.command === command &&
+    argv &&
+    argvChanged &&
+    decided.argv &&
+    shell !== 'unknown' &&
+    !isUnsafePowerShellArgv(shell, decided.argv)
       ? buildShellCommandFromArgv(decided.argv, shell)
       : decided.command
   if (finalCommand !== command) {
