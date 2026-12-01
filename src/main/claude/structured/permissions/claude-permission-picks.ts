@@ -1,7 +1,10 @@
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import type { ClaudeSession } from '../claude-structured-session-state'
 
-type PickSession = Pick<ClaudeSession, 'launchIntent' | 'permissionPick' | 'liveFullAccess'>
+type PickSession = Pick<
+  ClaudeSession,
+  'launchIntent' | 'permissionPick' | 'liveFullAccess' | 'autoRefusedForNow'
+>
 
 /**
  * The one owner of a chat's live permission picks. Each pick gets the next number and becomes the
@@ -12,6 +15,8 @@ type PickSession = Pick<ClaudeSession, 'launchIntent' | 'permissionPick' | 'live
 export function pickClaudePermissionMode(session: PickSession, mode: PermissionMode): number {
   session.launchIntent = { ...session.launchIntent, permissionMode: mode }
   session.permissionPick = (session.permissionPick ?? 0) + 1
+  // A fresh explicit pick supersedes an earlier temporary Auto refusal, never policy-disabled evidence.
+  session.autoRefusedForNow = undefined
   session.liveFullAccess?.picked(mode === 'bypassPermissions')
   return session.permissionPick
 }

@@ -41,6 +41,8 @@ import { catchUpClaudeGoneRun } from '../transcripts/claude-gone-run-catch-up'
 import { ClaudeConversationNaming } from '../conversation-naming/claude-conversation-naming'
 import { syncClaudePromptSuggestionPause } from './claude-prompt-suggestion-pause'
 import * as keptPermission from '../relay/claude-kept-permission'
+import { revokeClaudePermissionDispatch } from './permissions/claude-permission-dispatch-authority'
+import { ClaudePermissionNoticeDedupe } from './permissions/claude-full-access-refusal-notice'
 
 export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly sessions = new Map<string, ClaudeSession>()
@@ -48,6 +50,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   private readonly exits = new Map<string, ClaudeSessionExit>()
   private readonly settledExitErrors = new Map<string, Error>()
   private readonly endings = new AgentSessionStartEndings()
+  private readonly announcedPermissionNotices = new ClaudePermissionNoticeDedupe()
   private readonly exitLifecycle: claudeExit.ClaudeExitLifecycle
   private readonly naming: ClaudeConversationNaming | undefined
   /** Sessions a reader shows prompt suggestions for; a process for any other is paused. */
@@ -83,6 +86,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       sessions: this.sessions,
       acquisitions: this.acquisitions,
       exits: this.exits,
+      permissionNoticeDedupe: this.announcedPermissionNotices,
       ...(naming ? { naming } : {}),
       callbacks: {
         publish: start.publish,
@@ -119,11 +123,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   }
 
   promptSuggestionInterestChanged(sessionId: string, wanted: boolean): void {
-    if (wanted) {
-      this.suggestionReaders.add(sessionId)
-    } else {
-      this.suggestionReaders.delete(sessionId)
-    }
+    this.suggestionReaders[wanted ? 'add' : 'delete'](sessionId)
     const session = this.sessions.get(sessionId)
     if (session) {
       syncClaudePromptSuggestionPause(session, wanted)
@@ -153,10 +153,13 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   bindPromptItemId = (sessionId: string, journalItemId: string, promptKey: string): void =>
     this.sessions.get(sessionId)?.prompts.bindJournalItemId(journalItemId, promptKey)
 
-  dispatch: StructuredAgentSessionAdapter['dispatch'] = (input) => {
-    const { requestTimeoutMs, logger } = this.deps
-    return dispatchClaudeMessage(this.session(input.sessionId), input, requestTimeoutMs, logger)
-  }
+  dispatch: StructuredAgentSessionAdapter['dispatch'] = (input) =>
+    dispatchClaudeMessage(
+      this.session(input.sessionId),
+      input,
+      this.deps.requestTimeoutMs,
+      this.deps.logger
+    )
 
   forkForRewind = claudeForkForRewind
   copyConversation = copyClaudeConversation
@@ -251,6 +254,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     void this.settledExitErrors.delete(sessionId)
   startupEnding = (sessionId: string, generation: string) => this.endings.get(sessionId, generation)
   retireStartup = (id: string, generation: string) => this.endings.retire(id, generation)
+  setPermissionDispatchRevoked = revokeClaudePermissionDispatch(this.sessions)
   hasOwnedAcquisition = (sessionId: string): boolean =>
     this.acquisitions.get(sessionId) !== undefined ||
     this.sessions.has(sessionId) ||
@@ -272,9 +276,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     }
   }
 
-  private releaseProviderSession = (
-    request: acquisitionRelease.ClaudeReleaseRequest
-  ): Promise<boolean> =>
+  private releaseProviderSession = (request: acquisitionRelease.ClaudeReleaseRequest) =>
     acquisitionRelease.releaseClaudeAcquisition({
       ...request,
       sessions: this.sessions,
@@ -286,19 +288,16 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       ...this.deps
     })
 
-  closeSession: NonNullable<StructuredAgentSessionAdapter['closeSession']> = (
-    sessionId,
-    _,
-    options
-  ) =>
-    this.releaseAcquisition({ sessionId, closeOptions: options }).finally(() => {
-      if (!isKillDeliveredExitReceipt(this.settledExitErrors.get(sessionId))) {
-        this.settledExitErrors.delete(sessionId)
+  closeSession: NonNullable<StructuredAgentSessionAdapter['closeSession']> = (id, _, opts) =>
+    this.releaseAcquisition({ sessionId: id, closeOptions: opts }).finally(() => {
+      if (!isKillDeliveredExitReceipt(this.settledExitErrors.get(id))) {
+        this.settledExitErrors.delete(id)
       }
     })
 
   closeAll = (): Promise<void> => {
     this.endings.clear()
+    this.announcedPermissionNotices.clear()
     this.childWork.closeAll()
     return closeAllClaudeSessions({
       sessions: this.sessions,

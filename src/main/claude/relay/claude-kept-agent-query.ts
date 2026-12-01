@@ -7,6 +7,22 @@ import {
 
 type ControlAnswer = { subtype?: unknown; response?: unknown; error?: unknown }
 
+type PendingControlWaiter = {
+  resolve: (answer: ControlAnswer) => void
+  reject: (error: Error) => void
+  cleanup: () => void
+}
+
+export const MAX_KEPT_PENDING_CONTROL_REQUESTS = 64
+
+function controlAbortError(signal: AbortSignal): Error {
+  const reason: unknown = signal.reason
+  if (reason instanceof Error) {
+    return reason
+  }
+  return new Error(typeof reason === 'string' && reason.length > 0 ? reason : 'request aborted')
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -23,10 +39,8 @@ type Initialization = Awaited<ReturnType<Query['initializationResult']>>
  * SDK). Answers arrive as `control_response` lines through `observe`.
  */
 export class ClaudeKeptAgentQuery implements ClaudeControlQuery {
-  private readonly pending = new Map<
-    string,
-    { resolve: (answer: ControlAnswer) => void; reject: (error: Error) => void }
-  >()
+  private readonly pending = new Map<string, PendingControlWaiter>()
+  private activeSignal: AbortSignal | undefined = undefined
   private closed: Error | null = null
   private readonly initialization: Promise<Initialization>
 
@@ -37,6 +51,21 @@ export class ClaudeKeptAgentQuery implements ClaudeControlQuery {
   ) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CLI's own initialize answer, which the SDK returns as is.
     this.initialization = Promise.resolve(initialization as Initialization)
+  }
+
+  get pendingRequestCount(): number {
+    return this.pending.size
+  }
+
+  /** Binds the control surface's deadline/abort signal to synchronous `request()` calls inside `run`. */
+  withControlSignal<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> {
+    const previous = this.activeSignal
+    this.activeSignal = signal
+    try {
+      return run()
+    } finally {
+      this.activeSignal = previous
+    }
   }
 
   /** True for the answer to a request this query is waiting on (cheap test first). */
@@ -66,6 +95,7 @@ export class ClaudeKeptAgentQuery implements ClaudeControlQuery {
       return true
     }
     this.pending.delete(id)
+    waiter.cleanup()
     if (answer.subtype === 'success') {
       waiter.resolve(answer)
     } else {
@@ -78,24 +108,58 @@ export class ClaudeKeptAgentQuery implements ClaudeControlQuery {
   close(): void {
     this.closed ??= new Error(QUERY_CLOSED_MESSAGE)
     for (const waiter of this.pending.values()) {
+      waiter.cleanup()
       waiter.reject(this.closed)
     }
     this.pending.clear()
   }
 
-  request(request: Record<string, unknown>): Promise<ControlAnswer> {
+  request(
+    request: Record<string, unknown>,
+    signal: AbortSignal | undefined = this.activeSignal
+  ): Promise<ControlAnswer> {
     if (this.closed) {
       return Promise.reject(this.closed)
     }
+    if (signal?.aborted) {
+      return Promise.reject(controlAbortError(signal))
+    }
+    while (this.pending.size >= MAX_KEPT_PENDING_CONTROL_REQUESTS) {
+      const oldestId = this.pending.keys().next().value
+      if (oldestId === undefined) {
+        break
+      }
+      const evicted = this.pending.get(oldestId)
+      this.pending.delete(oldestId)
+      evicted?.cleanup()
+      evicted?.reject(new Error('kept control request queue full'))
+    }
     const id = randomBytes(8).toString('hex')
     const answered = new Promise<ControlAnswer>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject })
+      const onAbort = (): void => {
+        const waiter = this.pending.get(id)
+        if (!waiter) {
+          return
+        }
+        this.pending.delete(id)
+        waiter.cleanup()
+        reject(signal ? controlAbortError(signal) : new Error('request aborted'))
+      }
+      const cleanup = (): void => {
+        signal?.removeEventListener('abort', onAbort)
+      }
+      this.pending.set(id, { resolve, reject, cleanup })
+      signal?.addEventListener('abort', onAbort, { once: true })
     })
     const line = JSON.stringify({ request_id: id, type: 'control_request', request })
     this.write(`${line}\n`).catch((error: unknown) => {
       const waiter = this.pending.get(id)
+      if (!waiter) {
+        return
+      }
       this.pending.delete(id)
-      waiter?.reject(error instanceof Error ? error : new Error(String(error)))
+      waiter.cleanup()
+      waiter.reject(error instanceof Error ? error : new Error(String(error)))
     })
     return answered
   }
