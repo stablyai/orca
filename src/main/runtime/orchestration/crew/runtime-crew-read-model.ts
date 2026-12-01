@@ -40,7 +40,7 @@ function buildApprovalEntries(
   const records = store ? conversationRecordReader(store) : null
   const runningSession = createLineageRunningSessionResolver(records)
   const hostKey = getPublishedHostDescriptor(host.runtimeId)?.installationId ?? host.runtimeId
-  const name = host.orchestrationSenderNames.captureCrewInputs()
+  const name = host.orchestrationSenderNames.captureCrewInputs(host.openTerminalIdentityRead())
   const workersByDispatchId = new Map<string, Omit<OrchestrationCrewRow, 'approvals'>>()
 
   const workerFor = (dispatchId: string): Omit<OrchestrationCrewRow, 'approvals'> => {

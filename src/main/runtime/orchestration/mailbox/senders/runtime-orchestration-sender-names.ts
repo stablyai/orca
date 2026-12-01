@@ -33,6 +33,11 @@ import {
 import { terminalHostConnectionMatches } from '../../workers/transcripts/worker-provider-session'
 import type { RuntimeWorktreeAgentSource } from '../../../workspaces/process-listing/runtime-worktree-agent-source'
 type CrewNamingAssignment = { dispatchId: string; taskTitle?: string }
+export type CrewTerminalIdentityReader = {
+  getTerminalPaneKey: (handle: string) => string | null
+  getProcessIncarnation?: (handle: string) => string | null
+  getHostScope?: (handle: string) => string | null
+}
 import { savedChatTabFinder } from '../../../session-tabs/chat/structured-conversation-tab-namer'
 
 type SavedChatTab = NonNullable<MirroredTabs['unifiedTabs']>[string][number]
@@ -169,16 +174,20 @@ export class RuntimeOrchestrationSenderNames {
   }
 
   /** Names each worker approval row as its sender card would, reading only that worker's pane status. */
-  captureCrewInputs() {
+  captureCrewInputs(terminalIdentity?: CrewTerminalIdentityReader) {
     const generatedTitlesEnabled = readGeneratedTitlesEnabled(this.deps.getStore())
     const db = this.deps.getDb()
     const tabs = captureMirroredTabs((id) => this.deps.getWorkspaceSession(id))
     const terminals = new Map<string, TerminalSenderNaming | null>()
+    const defaultReadPane = terminalIdentity?.getTerminalPaneKey ?? this.deps.getTerminalPaneKey
+    const readHostScope = terminalIdentity?.getHostScope ?? this.deps.getHostScope
+    const readProcessIncarnation =
+      terminalIdentity?.getProcessIncarnation ?? this.deps.getProcessIncarnation
     return (
       party: AgentMessageSender['party'],
       assignment: CrewNamingAssignment | undefined,
       records: AgentSessionRecordReader | null,
-      readPane = this.deps.getTerminalPaneKey
+      readPane = defaultReadPane
     ) => {
       const sources: SenderNamingSources = {
         db,
@@ -194,7 +203,9 @@ export class RuntimeOrchestrationSenderNames {
               tabs.terminalTab,
               this.statusRowsForPane,
               readPane,
-              tabs.layout
+              tabs.layout,
+              readHostScope,
+              readProcessIncarnation
             )
             terminals.set(handle, naming ? structuredClone(naming) : null)
           }
@@ -245,7 +256,9 @@ export class RuntimeOrchestrationSenderNames {
     ) => (Pick<TerminalTab, 'id'> & Partial<ConversationNameTab>) | undefined,
     readStatuses = this.statusRowsForPane,
     readPane = this.deps.getTerminalPaneKey,
-    readLayout?: (worktreeId: string, tabId: string) => SenderNamingLayout | undefined
+    readLayout?: (worktreeId: string, tabId: string) => SenderNamingLayout | undefined,
+    readHostScope = this.deps.getHostScope,
+    readProcessIncarnation = this.deps.getProcessIncarnation
   ): TerminalSenderNaming | null {
     const record = this.deps.getHandleRecord(handle)
     if (!record) {
@@ -281,8 +294,8 @@ export class RuntimeOrchestrationSenderNames {
       agent: status?.agentType ?? pty?.launchAgent ?? pty?.foregroundAgent ?? null,
       providerSessionId: status?.providerSession?.id,
       paneKey,
-      hostScope: this.deps.getHostScope?.(handle),
-      processIncarnation: this.deps.getProcessIncarnation?.(handle)
+      hostScope: readHostScope?.(handle),
+      processIncarnation: readProcessIncarnation?.(handle)
     }
   }
 

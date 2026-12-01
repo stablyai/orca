@@ -1,6 +1,9 @@
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { CrewChanges } from '../../orchestration/crew/crew-changes'
-import type { RuntimeOrchestrationSenderNames } from '../../orchestration/mailbox/senders/runtime-orchestration-sender-names'
+import type {
+  CrewTerminalIdentityReader,
+  RuntimeOrchestrationSenderNames
+} from '../../orchestration/mailbox/senders/runtime-orchestration-sender-names'
 import { OrcaRuntimeWithWebhookOperations } from './webhook-operations'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { watchWorkerDockBackfillHost } from '../../orchestration/dock/worker-dock-delegation-wake'
@@ -11,6 +14,7 @@ export type RuntimeCrewReadModelHost = {
   runtimeId: string
   orchestrationDbChanges: Pick<CrewChanges, 'subscribe'>
   orchestrationSenderNames: Pick<RuntimeOrchestrationSenderNames, 'captureCrewInputs'>
+  openTerminalIdentityRead: () => CrewTerminalIdentityReader
 }
 
 export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebhookOperations {
@@ -106,7 +110,18 @@ export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebho
       getOrchestrationDb: () => this._orchestrationDb,
       runtimeId: this.runtimeId,
       orchestrationDbChanges: this.orchestrationDbChanges,
-      orchestrationSenderNames: this.orchestrationSenderNames
+      orchestrationSenderNames: this.orchestrationSenderNames,
+      openTerminalIdentityRead: () => {
+        const context = this.createTerminalIdentityReadContext()
+        return {
+          getTerminalPaneKey: (handle) => this.getTerminalPaneKey(handle, context),
+          getProcessIncarnation: (handle) => this.getTerminalProcessIncarnation(handle, context),
+          getHostScope: (handle) =>
+            JSON.stringify(
+              this.getOrchestrationDispatchAuthority(handle, context)?.hostScope || undefined
+            ) ?? null
+        }
+      }
     }
   }
 }

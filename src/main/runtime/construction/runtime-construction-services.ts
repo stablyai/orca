@@ -183,7 +183,8 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     context?: IdentityRead
   ): string | null
   abstract getOrchestrationDispatchAuthority(
-    terminalHandle: string
+    terminalHandle: string,
+    context?: IdentityRead
   ): OrchestrationCompatibilityTerminalAuthority | null
   abstract getOrchestrationFleetAgentStatusSnapshot(
     context?: IdentityRead,
