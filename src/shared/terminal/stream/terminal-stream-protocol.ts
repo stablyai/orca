@@ -124,8 +124,11 @@ export function writeTerminalStreamFrameId(bytes: Uint8Array, streamId: number):
   new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setUint32(4, streamId, true)
 }
 
+const TEXT_ENCODER = new TextEncoder()
+const TEXT_DECODER = new TextDecoder()
+
 export function encodeTerminalStreamJson(value: unknown): Uint8Array {
-  return new TextEncoder().encode(JSON.stringify(value))
+  return TEXT_ENCODER.encode(JSON.stringify(value))
 }
 
 export function decodeTerminalStreamJson<T>(payload: Uint8Array): T | null {
@@ -133,7 +136,7 @@ export function decodeTerminalStreamJson<T>(payload: Uint8Array): T | null {
     return null
   }
   try {
-    const content = new TextDecoder().decode(payload)
+    const content = TEXT_DECODER.decode(payload)
     assertJsonTextStructureWithinLimits(content, TERMINAL_STREAM_JSON_STRUCTURE_LIMITS)
     return JSON.parse(content) as T
   } catch {
@@ -142,11 +145,11 @@ export function decodeTerminalStreamJson<T>(payload: Uint8Array): T | null {
 }
 
 export function encodeTerminalStreamText(value: string): Uint8Array {
-  return new TextEncoder().encode(value)
+  return TEXT_ENCODER.encode(value)
 }
 
 export function decodeTerminalStreamText(payload: Uint8Array): string {
-  return new TextDecoder().decode(payload)
+  return TEXT_DECODER.decode(payload)
 }
 
 function isTerminalStreamOpcode(value: number): value is TerminalStreamOpcode {

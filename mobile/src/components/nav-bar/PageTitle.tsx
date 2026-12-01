@@ -90,13 +90,18 @@ export function useCollapsingTitle(
     () =>
       Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
         useNativeDriver: Platform.OS !== 'web',
-        listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-          offsetRef.current = event.nativeEvent.contentOffset.y
-          onOffset?.(offsetRef.current)
-          scheduleSettle()
-        }
+        // Omit JS listener when native snap handles settling and no onOffset observer is attached.
+        ...(nativeSnap && !onOffset
+          ? {}
+          : {
+              listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+                offsetRef.current = event.nativeEvent.contentOffset.y
+                onOffset?.(offsetRef.current)
+                scheduleSettle()
+              }
+            })
       }),
-    [onOffset, scheduleSettle, scrollY]
+    [nativeSnap, onOffset, scheduleSettle, scrollY]
   )
 
   // Touch events reach the list on native and in the page's WebView alike; drag callbacks don't on web.
