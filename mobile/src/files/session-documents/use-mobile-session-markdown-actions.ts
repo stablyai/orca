@@ -101,22 +101,6 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
     [clipboard, showToast]
   )
 
-  const copyMarkdownPath = useCallback(
-    async (tab: Extract<MobileSessionTab, { type: 'markdown' }>) => {
-      try {
-        await clipboard.writeText(tab.filePath || tab.relativePath)
-        showToast(translate('session.useMarkdownActions.pathCopied', 'Path copied'))
-      } catch {
-        triggerError()
-        showToast(
-          translate('session.useMarkdownActions.copyPathFailed', "Couldn't copy path"),
-          1500
-        )
-      }
-    },
-    [clipboard, showToast]
-  )
-
   const getDirtyMarkdownDrafts = useCallback(() => {
     const drafts: DirtyMarkdownDraft[] = []
     for (const [tabId, doc] of markdownDocs) {
@@ -302,7 +286,6 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
   return {
     updateMarkdownLocalContent,
     copyMarkdownText,
-    copyMarkdownPath,
     getDirtyMarkdownDrafts,
     leaveSession,
     leaveSessionDroppingDrafts,
