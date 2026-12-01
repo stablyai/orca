@@ -33,7 +33,7 @@ export async function createWorktreeOnRuntimeHost(
   let request = hostRequest
   if (request.options?.perforceCopy) {
     // Why: a host without Perforce copies would ignore the request and share the project folder.
-    await assertPerforceRuntime({ kind: 'environment', environmentId })
+    await assertPerforceRuntime({ kind: 'environment', environmentId }, { wake: true })
     request = { ...request, perforceSettings: remotePerforceSettings(settings) }
   }
   const clientCreateSettings = pickClientWorktreeCreateSettings(settings)

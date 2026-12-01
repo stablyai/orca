@@ -30,6 +30,7 @@ import {
 } from './source-control/git/runtime-git-client-context'
 import { callRuntimeRpc } from './rpc/calls/runtime-rpc-call'
 import { assertRuntimeEnvironmentCapability } from './rpc/compatibility/runtime-capability-proof'
+import { ensureRuntimeEnvironmentCompatible } from './rpc/compatibility/runtime-compatibility-probe'
 import { toRuntimeWorktreeSelector } from './rpc/targets/runtime-worktree-selector'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -58,9 +59,18 @@ export function remotePerforceSettings(
   return perforceSettingsForRemoteHost(normalizePerforceSettings(settings?.perforce))
 }
 
-/** Refuses before calling a host whose Orca build has no perforce.* methods. */
-export async function assertPerforceRuntime(target: RuntimeClientTarget): Promise<void> {
+/**
+ * Refuses before calling a host whose Orca build has no perforce.* methods. `wake` is for the user's
+ * own act, which may wake an idle-stopped WSL host before its capabilities are read.
+ */
+export async function assertPerforceRuntime(
+  target: RuntimeClientTarget,
+  options: { wake?: boolean } = {}
+): Promise<void> {
   if (target.kind === 'environment') {
+    if (options.wake) {
+      await ensureRuntimeEnvironmentCompatible(target.environmentId, { wake: true })
+    }
     await assertRuntimeEnvironmentCapability(
       target.environmentId,
       PERFORCE_RUNTIME_CAPABILITY,
