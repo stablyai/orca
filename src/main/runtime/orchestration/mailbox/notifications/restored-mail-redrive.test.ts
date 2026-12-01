@@ -117,7 +117,8 @@ it('contains synchronous target-probe and host-store throws across ticks without
 it('contains throwing stopped/now callbacks, ignores re-entrant stop requeue, and arms no stale timer after sync delivery', () => {
   vi.useFakeTimers()
 
-  // 1. Throwing stopped() inside a tick fails closed and clears pending work without throwing.
+  // 1. Throwing stopped() inside a tick fails closed and clears pending work without throwing,
+  //    even if the fault is transient on the post-probe stop check.
   let throwStopped = false
   const deliveredOnStopThrow: string[] = []
   const stopping = new RestoredMailRedrive({
@@ -138,6 +139,31 @@ it('contains throwing stopped/now callbacks, ignores re-entrant stop requeue, an
   vi.advanceTimersToNextTimer()
   expect(deliveredOnStopThrow).toEqual([])
   expect(stopping.pending).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+
+  let throwStoppedOnceAfterProbe = false
+  const transientStopDelivered: string[] = []
+  const transientStop = new RestoredMailRedrive({
+    agent: () => {
+      throwStoppedOnceAfterProbe = true
+      return 'running'
+    },
+    deliver: (handle) => {
+      transientStopDelivered.push(handle)
+    },
+    stopped: () => {
+      if (throwStoppedOnceAfterProbe) {
+        throwStoppedOnceAfterProbe = false
+        throw new Error('transient stop-check fault')
+      }
+      return false
+    },
+    now: () => Date.now()
+  })
+  transientStop.start(['dispatch:transient-stop'])
+  vi.advanceTimersToNextTimer()
+  expect(transientStopDelivered).toEqual([])
+  expect(transientStop.pending).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
 
   // 2. Throwing now() inside a tick falls back to Date.now() and still delivers.

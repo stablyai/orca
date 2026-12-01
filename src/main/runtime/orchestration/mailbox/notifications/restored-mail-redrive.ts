@@ -238,10 +238,11 @@ export class RestoredMailRedrive {
         this.stages[stage].shift()
         const gen = this.generation
         const agent = this.probe(entry.handle, gen)
-        if (this.generation !== gen || this.isStopped()) {
-          if (this.isStopped()) {
-            this.clearPending()
-          }
+        if (this.isStopped()) {
+          this.clearPending()
+          return
+        }
+        if (this.generation !== gen) {
           return
         }
         if (agent === 'error') {
