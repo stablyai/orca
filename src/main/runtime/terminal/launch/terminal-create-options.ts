@@ -1,3 +1,4 @@
+import type { PtyProgramLaunch } from '../../../../shared/terminal/pty/launch/pty-program-launch'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type {
   AgentProviderSessionMetadata,
@@ -17,6 +18,8 @@ import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spaw
 
 export type TerminalCreateOptions = {
   command?: string
+  /** Runs this program as the pane's process with `env` as its whole prepared environment. */
+  program?: PtyProgramLaunch
   /** Spawn Windows shell as the PTY process; selecting it through command creates only a child and later returns to the unwanted default shell. */
   shellOverride?: string
   claudeAgentTeamsSourceCommand?: string

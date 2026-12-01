@@ -1,3 +1,4 @@
+import { sendCompletedTerminalSnapshot } from './terminal-subscribe-completed'
 import { sendMobileResizeRestream } from './terminal-snapshot-publication'
 import { updateViewportForClient } from './terminal-viewport-update'
 import {
@@ -123,8 +124,26 @@ export function activateMultiplexStream(
       condition: 'exit',
       signal: stream.exitWaiterAbort.signal
     })
-    .then((wait) => {
+    .then(async (wait) => {
+      const completed = runtime.programPaneHasExited(ptyId)
+        ? await runtime.settledCompletedProgramOutput(ptyId)
+        : null
       if (streams.get(request.streamId) === stream) {
+        if (completed) {
+          // Detach first so its buffered live output cannot follow the frozen screen.
+          state.detachStream(request.streamId, null)
+          sendCompletedTerminalSnapshot(
+            (opcode, bytes) => state.sendFrame(request.streamId, opcode, bytes),
+            completed
+          )
+          state.emit({
+            type: 'end',
+            streamId: request.streamId,
+            verdict: 'exited',
+            programExitCode: completed.exitCode
+          })
+          return
+        }
         state.detachStream(
           request.streamId,
           wait.satisfied && wait.condition === 'exit' && wait.status === 'exited'

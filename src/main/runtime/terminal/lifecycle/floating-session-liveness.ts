@@ -102,7 +102,10 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
 
   protected pruneDisconnectedPtyRecords(): void {
     let retained = [...this.ptysById.values()].filter(
-      (pty) => !pty.connected && !this.leafExistsForPty(pty.ptyId)
+      (pty) =>
+        !pty.connected &&
+        !this.leafExistsForPty(pty.ptyId) &&
+        !this.isCompletedProgramPane(pty.ptyId)
     )
     if (retained.length > DISCONNECTED_PTY_RECORD_MAX) {
       // An open slept pane's handle still names its stopped process; that archive goes with the pane.

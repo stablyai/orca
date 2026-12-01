@@ -150,6 +150,9 @@ function finalizePtyExitForRenderer(
   session.mainWindow.webContents.send('pty:exit', {
     ...payload,
     hostId: resolvePtyExecutionHost(payload.id),
+    ...(session.runtime?.programPaneHasExited?.(payload.id, payload.incarnationId)
+      ? { programPane: true }
+      : {}),
     ...(intentionalStops.includes('reversible') ? { preserveRendererBinding: true } : {}),
     ...(intentionalStops.includes('replaced') ? { replacedByRestart: true } : {})
   })

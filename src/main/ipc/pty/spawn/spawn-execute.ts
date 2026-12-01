@@ -1,5 +1,6 @@
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { noteTerminalRuntimeReleaseUser } from '../../../node-runtime/managed-runtime-release-users'
+import { ptyProgramLaunchedPaths } from '../../../../shared/terminal/pty/launch/pty-program-launch'
 import { ptyIncarnationById } from '../provider/ownership-state'
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
 import {
@@ -192,6 +193,13 @@ export async function executePtySpawn(
       ctx.result = facts.attachOnlyView
         ? await attachViewWithoutOwner(ctx.provider, ctx.spawnOptions)
         : await ctx.provider.spawn(ctx.spawnOptions)
+      if (
+        ctx.spawnOptions.program &&
+        (ctx.result.exitedBeforeSpawnReply ||
+          ctx.deps.runtime?.programPaneHasExited?.(ctx.result.id, ctx.result.incarnationId))
+      ) {
+        ctx.result.programCompleted = true
+      }
       facts.reportPtySpawnCommitted?.()
       ctx.stablePaneOwner = null
       ctx.rejectedRegistrationCandidate = ctx.result
@@ -202,10 +210,14 @@ export async function executePtySpawn(
       Object.assign(ctx.result, ctx.deps.runtime?.getTerminalLaunchResult?.(ctx.result.id))
     }
     // Hosts that record their own shells say so; a daemon kept from an older build doesn't.
-    if (!ctx.result.isReattach && !ctx.result.releaseUsersRecorded) {
+    // A program's shim or ComSpec script is known only here, so it is recorded even then.
+    const program = ctx.spawnOptions.program
+    if (!ctx.result.isReattach && (!ctx.result.releaseUsersRecorded || program?.launchedPaths)) {
       noteTerminalRuntimeReleaseUser(
         ctx.spawnOptions.env,
-        [ctx.spawnOptions.shellOverride, ...(ctx.spawnOptions.terminalShellArgs ?? [])],
+        program
+          ? ptyProgramLaunchedPaths(program)
+          : [ctx.spawnOptions.shellOverride, ...(ctx.spawnOptions.terminalShellArgs ?? [])],
         ctx.result.pid
       )
     }

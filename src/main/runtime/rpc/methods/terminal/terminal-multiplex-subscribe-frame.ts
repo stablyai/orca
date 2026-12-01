@@ -6,6 +6,7 @@ import { initializeMultiplexStream } from './terminal-multiplex-stream-initializ
 import { publishMultiplexInitialSnapshot } from './terminal-multiplex-initial-snapshot'
 import { activateMultiplexStream } from './terminal-multiplex-live-stream'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
+import { sendCompletedTerminalSnapshot } from './terminal-subscribe-completed'
 
 export function installMultiplexSubscribeFrame(state: TerminalMultiplexConnection): void {
   state.handleSubscribeFrame = async (payload) => {
@@ -19,6 +20,29 @@ export function installMultiplexSubscribeFrame(state: TerminalMultiplexConnectio
     const ptyId =
       typeof resolution === 'string' || resolution === null ? resolution : await resolution
     if (!ptyId) {
+      return
+    }
+    // A finished program pane: its kept last screen is the stream's one snapshot, then `end`.
+    const completed = await state.runtime.settledCompletedProgramOutput(ptyId)
+    if (completed) {
+      state.emit({
+        type: 'subscribed',
+        streamId: request.streamId,
+        terminal: request.terminal,
+        cols: completed.cols,
+        rows: completed.rows,
+        programExitCode: completed.exitCode
+      })
+      sendCompletedTerminalSnapshot(
+        (opcode, bytes) => state.sendFrame(request.streamId, opcode, bytes),
+        completed
+      )
+      state.emit({
+        type: 'end',
+        streamId: request.streamId,
+        verdict: 'exited',
+        programExitCode: completed.exitCode
+      })
       return
     }
     const incarnationId = state.runtime.getPtyExecutionHostMetadata(ptyId).incarnationId

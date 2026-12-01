@@ -10,6 +10,7 @@ import {
 import type { TerminalSubscriptionArgs } from './terminal-subscribe-types'
 import { registerTerminalSubscription } from './terminal-subscription-registration'
 import { recordMobileViewOpened } from '../../../../telemetry/mobile-client-telemetry'
+import { publishCompletedTerminal } from './terminal-subscribe-completed'
 
 export const TERMINAL_SUBSCRIBE_METHODS = [
   defineStreamingMethod({
@@ -86,8 +87,15 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
         }
 
         const ptyId = leaf.ptyId
-        registration.releaseOnPtyExit(ptyId)
-        if (registration.released) {
+        // A finished program pane has no stream; its kept last screen answers before any live wait.
+        const completed = await runtime.settledCompletedProgramOutput(ptyId)
+        if (completed) {
+          publishCompletedTerminal({
+            completed,
+            registration,
+            emit,
+            sendBinary: useBinaryStream ? sendBinary : undefined
+          })
           return
         }
         const missingHeadlessStateBeforeMobileFit =
@@ -126,10 +134,12 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
             : 0
         }
         if (isMobile && params.capabilities?.mobileInputLeaseOnly === 1 && Boolean(clientId)) {
+          registration.releaseOnPtyExit(ptyId)
           await runTerminalLeaseSubscription(args)
           return
         }
         if (!useBinaryStream) {
+          registration.releaseOnPtyExit(ptyId)
           await runTerminalJsonSubscription(args)
           return
         }

@@ -98,6 +98,9 @@ export function projectRuntimeMobileSessionTabs(
           allowWorktreeOnlyMatch: !snapshot.publicationEpoch.startsWith('headless')
         })
     const livePty = pty?.connected && isPtyLive(pty.ptyId) ? pty : null
+    const completedPtyId = host.getCompletedProgramPty?.(tab.parentTabId, tab.leafId)
+    const completedPty = completedPtyId ? host.ptysById.get(completedPtyId) : undefined
+    const completedProgram: true | undefined = completedPty ? true : undefined
     // Drop later tabs sharing an already-claimed PTY so handles stay unique.
     const resolvedLivePtyId = liveLeafPtyId ?? livePty?.ptyId ?? null
     if (resolvedLivePtyId !== null) {
@@ -253,7 +256,7 @@ export function projectRuntimeMobileSessionTabs(
           paneKey,
           connected: true
         })
-      : livePty
+      : (livePty ?? completedPty ?? null)
     const terminalHandle = terminalPty ? host.issuePtyHandle(terminalPty) : null
     const projectedAgentStatus =
       agentStatus ??
@@ -290,7 +293,11 @@ export function projectRuntimeMobileSessionTabs(
       ...(tab.customTitle !== undefined ? { customTitle: tab.customTitle } : {}),
       // A paired desktop re-ranks the title with its own generated name; the session name must reach it.
       ...projectRuntimeMobileSessionTitle(snapshot, tab, host),
-      ...(tab.ptyId ? { ptyId: tab.ptyId } : {}),
+      ...(completedPty
+        ? { completedProgram, ptyId: completedPty.ptyId }
+        : tab.ptyId
+          ? { ptyId: tab.ptyId }
+          : {}),
       // Bind identity to the handle's live owner, never a stale persisted surface.
       ...(terminalPty?.incarnationId ? { incarnationId: terminalPty.incarnationId } : {}),
       ...(terminalTheme ? { terminalTheme } : {}),

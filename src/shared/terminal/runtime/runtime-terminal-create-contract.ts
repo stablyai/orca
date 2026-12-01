@@ -24,4 +24,6 @@ export type RuntimeTerminalCreate = TerminalLaunchResult & {
   startupCwdFallback?: StartupCwdFallback
   /** Host-internal saved-folder decision; excluded by RPC result projection. */
   savedStartupCwd?: string
+  /** Host-internal: the pane's one program had already ended; its pane shows what it printed. */
+  completedProgram?: { exitCode: number }
 }

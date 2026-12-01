@@ -12,6 +12,7 @@ import { assemblePtySpawnLaunchOptions, seedPtySpawnSize } from '../spawn/spawn-
 import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
 import { isRuntimeWslBackgroundStart, type RuntimePtySpawnState } from './spawn-state'
 import { prepareAntigravityAccountForLaunch } from '../../../antigravity/native-account-launch'
+import type { PtyProgramLaunch } from '../../../../shared/terminal/pty/launch/pty-program-launch'
 
 export async function buildRuntimePtySpawnOptions(
   ctx: RuntimePtySpawnState
@@ -29,6 +30,10 @@ export async function buildRuntimePtySpawnOptions(
     }
     ptySpawnCommitReported = true
     args.onPtySpawnCommitted?.()
+  }
+  if (args.program) {
+    await buildRuntimeProgramSpawnOptions(ctx, args.program, historyIsolationEnabled)
+    return null
   }
   const deletions = assemblePtySpawnEnvDeletions({
     env: ctx.env,
@@ -94,6 +99,55 @@ export async function buildRuntimePtySpawnOptions(
   }
   ctx.launchCommand = launch.launchCommand
   ctx.terminalMcp = launch.terminalMcp
+  await finishRuntimePtySpawnOptions(ctx)
+  return null
+}
+
+/** One program, its prepared env and deletions as given: no MCP, trust, shell or startup plumbing. */
+async function buildRuntimeProgramSpawnOptions(
+  ctx: RuntimePtySpawnState,
+  program: PtyProgramLaunch,
+  historyIsolationEnabled: boolean
+): Promise<void> {
+  const args = ctx.args
+  ctx.spawnIdentityPaneKey =
+    typeof args.tabId === 'string' &&
+    isValidTerminalTabId(args.tabId) &&
+    typeof args.leafId === 'string' &&
+    isTerminalLeafId(args.leafId)
+      ? makePaneKey(args.tabId, args.leafId)
+      : null
+  ctx.metadataLeafId =
+    typeof args.leafId === 'string' && isTerminalLeafId(args.leafId) ? args.leafId : null
+  ctx.metadataPaneKey = ctx.spawnIdentityPaneKey
+  ctx.materializedPaneKey = ctx.hostSessionBinding ? ctx.spawnIdentityPaneKey : null
+  ctx.spawnOptions = {
+    cols: args.cols,
+    rows: args.rows,
+    cwd: ctx.cwd,
+    ...(ctx.prevalidatedCwd && !ctx.isDaemonHostSpawn
+      ? { prevalidatedCwd: ctx.prevalidatedCwd }
+      : {}),
+    env: ctx.env ?? {},
+    envToDelete: [...(args.envToDelete ?? [])],
+    program,
+    historyIsolationEnabled,
+    ...(ctx.ownsNewIncarnation ? { isNewSession: true } : {}),
+    ...(args.worktreeId !== undefined ? { worktreeId: args.worktreeId } : {}),
+    ...(ctx.spawnIdentityPaneKey ? { paneKey: ctx.spawnIdentityPaneKey } : {}),
+    ...(typeof args.tabId === 'string' && args.tabId.length > 0 && args.tabId.length <= 512
+      ? { tabId: args.tabId }
+      : {}),
+    ...(ctx.sessionId !== undefined ? { sessionId: ctx.sessionId } : {}),
+    ...(args.spawnIntent ? { spawnIntent: args.spawnIntent } : {})
+  }
+  ctx.launchCommand = undefined
+  ctx.terminalMcp = null
+  await finishRuntimePtySpawnOptions(ctx)
+}
+
+async function finishRuntimePtySpawnOptions(ctx: RuntimePtySpawnState): Promise<void> {
+  const args = ctx.args
   ctx.provisionalPtySize = seedPtySpawnSize({
     sessionId: ctx.sessionId,
     sessionAppId: ctx.effectiveSessionAppId,
@@ -160,6 +214,4 @@ export async function buildRuntimePtySpawnOptions(
   ctx.pendingRegistrationPtyId = null
   ctx.provedSnapshotSeq = undefined
   ctx.preparedProvisionalExecutionContext = false
-
-  return null
 }

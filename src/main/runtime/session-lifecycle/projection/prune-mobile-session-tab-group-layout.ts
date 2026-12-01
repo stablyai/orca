@@ -141,6 +141,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
       getStatusRows: (paneKey, terminalHandle) =>
         this.publicPaneStatusFn?.(paneKey, terminalHandle) ?? [],
       getLeafKey: (tabId, leafId) => this.getLeafKey(tabId, leafId),
+      getCompletedProgramPty: (tabId, leafId) => this.completedProgramPtyForPane(tabId, leafId),
       findPty: (worktreeId, tab, options) =>
         this.findPtyForMobileTerminalTab(worktreeId, tab, options),
       getRetainedStatus: (paneKey, pty, tab, getRows) =>

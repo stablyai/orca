@@ -19,6 +19,7 @@ import { exitedSplitPaneFacts } from './exited-split-pane-rule'
 
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { forgetAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
+import type { TerminalCompletedOutput } from '../../../../shared/terminal/pty/launch/terminal-completed-output'
 
 export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerModelWait {
   protected abstract pruneDisconnectedPtyRecords(): void
@@ -51,6 +52,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       hostLost?: boolean
       /** Its pane is starting again in place because the host no longer had its process (a daemon crash). */
       paneRespawning?: boolean
+      completedOutput?: TerminalCompletedOutput
     } = {}
   ): Promise<void> {
     const pty = this.ptysById.get(ptyId)
@@ -60,6 +62,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       return
     }
     pending?.exitedIncarnations.add(exitIncarnationId ?? candidateIncarnation ?? null)
+    this.notifyProgramPaneExit(ptyId, exitCode, exitIncarnationId, options.completedOutput)
     // A stop's cleanup can report the exit again, after its stop request is spent.
     const priorExit = this.getPtyLivenessVerdict(ptyId)
     this.invalidatePtyControllerInventoryForLifecycle(ptyId, pty?.connectionId)
@@ -261,7 +264,8 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       if (
         preservesIntentionallyStoppedSurface ||
         preservesAbnormalSshSurface ||
-        options.hostLost === true
+        options.hostLost === true ||
+        this.keepsPaneAfterExit(ptyId)
       ) {
         // Why: relay loss is recoverable; keep the HUB-owned pane addressable through the bounded reconnect grace.
         this.touchMobileSessionSnapshotsForPty(ptyId, { immediate: true })

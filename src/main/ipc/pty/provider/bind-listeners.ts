@@ -116,6 +116,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
             providerExitObserved: true,
             ...(viewShown ? { viewShown } : {}),
             ...(payload.cause ? { cause: payload.cause } : {}),
+            ...(payload.completedOutput ? { completedOutput: payload.completedOutput } : {}),
             ...(payload.hostLost ? { hostLost: true } : {})
           })
         }

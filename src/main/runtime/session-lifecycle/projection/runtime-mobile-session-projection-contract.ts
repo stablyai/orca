@@ -21,6 +21,7 @@ import type {
 import type { TitleDisplayClear } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 
 export type RuntimeMobileSessionProjectionHost = {
+  getCompletedProgramPty?(tabId: string, leafId: string): string | undefined
   getRendererStatus?(paneKey: string): { row: AgentStatusEntry | undefined } | undefined
   tabs: ReadonlyMap<string, RuntimeSyncedTab>
   leaves: ReadonlyMap<string, RuntimeLeafRecord>

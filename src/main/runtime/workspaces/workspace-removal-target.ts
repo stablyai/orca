@@ -23,7 +23,8 @@ import type {
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
-  type ExecutionHostId
+  type ExecutionHostId,
+  type ExecutionHostScope
 } from '../../../shared/execution-host/execution-host'
 import { invalidateAuthorizedRootsCacheForRepo } from '../../ipc/worktrees/removal/registered-worktree-roots-scoped-invalidation'
 import { dropOrcaCreatedAgentTrustForRemovedWorktree } from './removal/worktree-removal-agent-trust-cleanup'
@@ -196,6 +197,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     }
     // Retire only this host's panes even when a same-id owner survives.
     this.dropAgentStatusForRemovedWorktreeFn?.(worktreeId, hostId ?? persistedHostId)
+    this.retireProgramPanesForRemovedWorktree(worktreeId, hostId ?? persistedHostId)
     // Why: path-derived ids are reused; a stale pretrust entry would pre-trust the next occupant.
     // Trust is keyed by this path in local files, so another host's repo copy doesn't keep it.
     const pretrustDrop =
@@ -233,6 +235,13 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     if (snapshotDirectory) {
       pruneRemovedWorktreeSnapshots(snapshotDirectory, worktreeId, hostId)
     }
+  }
+
+  // Overridden by OrcaRuntimeWithProgramPanes to retire local program panes for a removed workspace.
+  retireProgramPanesForRemovedWorktree(_worktreeId: string, _hostId?: ExecutionHostScope): void {}
+
+  protected listProgramPaneWorktreeIds(): readonly string[] {
+    return []
   }
 
   // All removal paths stop PTYs/chats first; release headless windows that would outlive the workspace.

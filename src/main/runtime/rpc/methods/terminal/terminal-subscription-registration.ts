@@ -21,7 +21,7 @@ export type TerminalSubscriptionRegistration = {
   readonly signal: AbortSignal
   /** Runs the stream's teardown on release, or now if the registration was already released. */
   setTeardown(teardown: TerminalSubscriptionTeardown): void
-  releaseOnPtyExit(ptyId: string): void
+  releaseOnPtyExit(ptyId: string, beforeRelease?: () => Promise<void> | undefined): void
   /** Runs `publish` with a PTY exit's release held until it settles, so the first screen goes out before `end`. */
   publishFirstScreen(publish: () => Promise<void>): Promise<void>
   addMobilePresence(
@@ -58,6 +58,8 @@ export function registerTerminalSubscription({
   let ptyExited = false
   let exitPtyId: string | null = null
   let publishingFirstScreen = false
+  let publishingExit = false
+  let beforeExitRelease: (() => Promise<void> | undefined) | undefined
   let stopWatchingExit = (): void => {}
   let presence: { ptyId: string; clientId: string } | null = null
 
@@ -107,6 +109,18 @@ export function registerTerminalSubscription({
   // Registry release removes the entry and contains teardown errors.
   const release = (): void => registryEntry?.releaseIfCurrent()
   const onRequestAbort = (): void => release()
+  const finishPtyExit = (): void => {
+    if (released || publishingFirstScreen || publishingExit) {
+      return
+    }
+    const output = beforeExitRelease?.()
+    if (output) {
+      publishingExit = true
+      void output.then(release, release)
+    } else {
+      release()
+    }
+  }
 
   const registration: TerminalSubscriptionRegistration = {
     get released() {
@@ -123,13 +137,15 @@ export function registerTerminalSubscription({
       }
       teardown = nextTeardown
     },
-    releaseOnPtyExit(ptyId) {
+    releaseOnPtyExit(ptyId, beforeRelease) {
       exitPtyId = ptyId
+      beforeExitRelease = beforeRelease
       const unsubscribe = runtime.subscribeToPtyExit(ptyId, () => {
-        ptyExited = true
-        if (!publishingFirstScreen) {
-          release()
+        if (ptyExited) {
+          return
         }
+        ptyExited = true
+        finishPtyExit()
       })
       if (released) {
         // An already-exited PTY releases synchronously before unsubscribe is available.
@@ -150,7 +166,7 @@ export function registerTerminalSubscription({
         publishingFirstScreen = false
         releaseModel?.()
         if (ptyExited) {
-          release()
+          finishPtyExit()
         }
       }
     },

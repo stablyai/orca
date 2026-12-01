@@ -26,6 +26,7 @@ export type RuntimeMobileSessionTerminalTab = {
   ptyId?: string | null
   /** Host-owned PTY incarnation used to fence remote identity observations. */
   incarnationId?: string | null
+  completedProgram?: true
   terminalTheme?: RuntimeMobileTerminalTheme
   /** Same-build renderer graph input; main never returns this in client frames. */
   statusSuppressionTitle?: string

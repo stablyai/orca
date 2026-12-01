@@ -1,0 +1,93 @@
+import { expect, it } from 'vitest'
+import type { TerminalCompletedOutput } from '../../../../shared/terminal/pty/launch/terminal-completed-output'
+import { CompletedProgramPanes } from './completed-program-panes'
+
+type ExitListener = (
+  code: number,
+  incarnationId: string | null,
+  output?: TerminalCompletedOutput
+) => void
+
+function harness() {
+  const listeners = new Map<string, ExitListener>()
+  const heldModels = new Set<string>()
+  const open = new Set<string>()
+  const panes = new CompletedProgramPanes({
+    holdModelThroughExit: (ptyId) => {
+      heldModels.add(ptyId)
+      return () => heldModels.delete(ptyId)
+    },
+    observeExit: (ptyId, onExit) => {
+      listeners.set(ptyId, onExit)
+      return () => listeners.delete(ptyId)
+    },
+    readModel: async () => ({ data: 'model screen', cols: 80, rows: 24 }),
+    paneExists: (pane) => open.has(pane.tabId)
+  })
+  const pane = { worktreeId: 'repo::/wt', tabId: 'tab-1', leafId: 'leaf-1', ptyId: 'pty-1' }
+  open.add(pane.tabId)
+  const exit = (code: number, incarnationId: string | null, output?: TerminalCompletedOutput) =>
+    listeners.get(pane.ptyId)?.(code, incarnationId, output)
+  return { panes, pane, listeners, heldModels, open, exit }
+}
+
+const ownerOutput = { data: 'device code ABCD', cols: 100, rows: 30, truncated: false }
+
+it('keeps an exit that lands before the create reply, then fences other incarnations', async () => {
+  const { panes, pane, listeners, heldModels, exit } = harness()
+  panes.track(pane)
+  exit(3, 'inc-1', ownerOutput)
+  panes.commit(pane.ptyId, { tabId: pane.tabId, incarnationId: 'inc-1' })
+
+  expect(await panes.settledCompletedOutput(pane.ptyId)).toEqual({ ...ownerOutput, exitCode: 3 })
+  expect(panes.hasExited(pane.ptyId, 'inc-1')).toBe(true)
+  expect(panes.hasExited(pane.ptyId, 'inc-2')).toBe(false)
+  expect(listeners.size).toBe(0)
+  expect(heldModels.size).toBe(0)
+})
+
+it('drops a reply-time exit of another incarnation and keeps waiting for its own', async () => {
+  const { panes, pane, exit } = harness()
+  panes.track(pane)
+  exit(0, 'stale', ownerOutput)
+  panes.commit(pane.ptyId, { tabId: pane.tabId, incarnationId: 'inc-1' })
+  expect(panes.hasExited(pane.ptyId)).toBe(false)
+  expect(await panes.settledCompletedOutput(pane.ptyId)).toBeNull()
+})
+
+it('reads the held model when the owner sent no screen after attach', async () => {
+  const { panes, pane, exit } = harness()
+  panes.track(pane)
+  panes.commit(pane.ptyId, { tabId: pane.tabId, incarnationId: 'inc-1' })
+  exit(1, 'inc-1')
+  expect(await panes.settledCompletedOutput(pane.ptyId)).toEqual({
+    data: 'model screen',
+    cols: 80,
+    rows: 24,
+    truncated: false,
+    exitCode: 1
+  })
+})
+
+it('releases the record, listener and model on close, replacement and removal', async () => {
+  for (const retire of ['close', 'replace', 'remove', 'tab-gone'] as const) {
+    const { panes, pane, listeners, heldModels, open } = harness()
+    panes.track(pane)
+    panes.commit(pane.ptyId, { tabId: pane.tabId, incarnationId: 'inc-1' })
+    if (retire === 'close') {
+      panes.retirePane(pane.tabId, pane.leafId)
+    } else if (retire === 'replace') {
+      panes.retirePane(pane.tabId, pane.leafId, 'pty-2')
+    } else if (retire === 'remove') {
+      expect(panes.retireWorktree(pane.worktreeId)).toEqual([pane.ptyId])
+    } else {
+      open.delete(pane.tabId)
+      expect(await panes.settledCompletedOutput(pane.ptyId)).toBeNull()
+    }
+    expect(panes.ownsPane(pane.ptyId)).toBe(false)
+    expect(panes.ptyForPane(pane.tabId, pane.leafId)).toBeUndefined()
+    expect(panes.worktreeIds()).toEqual([])
+    expect(listeners.size).toBe(0)
+    expect(heldModels.size).toBe(0)
+  }
+})

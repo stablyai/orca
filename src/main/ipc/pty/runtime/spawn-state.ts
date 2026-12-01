@@ -1,4 +1,5 @@
 import type { TerminalViewAttributes } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
+import type { PtyProgramLaunch } from '../../../../shared/terminal/pty/launch/pty-program-launch'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import type { PtySpawnSizeSeed } from '../spawn/spawn-options-assembly'
 import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
@@ -117,6 +118,8 @@ export type RuntimePtySpawnArgs = {
   rows: number
   cwd?: string
   command?: string
+  /** The PTY runs this program with `env` as its whole prepared environment; no shell or host env. */
+  program?: PtyProgramLaunch
   launchAgent?: TuiAgent
   trustWorktreeId?: string
   launchConfig?: SleepingAgentLaunchConfig

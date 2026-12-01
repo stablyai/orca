@@ -1,10 +1,7 @@
 import {
   TerminalStreamOpcode,
-  encodeTerminalStreamFrame,
   encodeTerminalStreamJson
 } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
-import type { TerminalOutputMeta } from '../../terminal/terminal-output-frame-chunks'
-import { iterateStreamOutputFrames } from './terminal-stream-resume-ledger'
 import {
   EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
   scanTerminalReplyQuerySequences,
@@ -31,6 +28,8 @@ import {
   type TerminalOutputCredit
 } from './terminal-output-credit'
 import { registerTerminalStreamToken } from './terminal-stream-tokens'
+import { finishBinarySubscriptionOnExit } from './terminal-subscribe-completed'
+import { terminalBinaryFrameDelivery } from './terminal-subscribe-binary-frame-delivery'
 export async function runTerminalBinarySubscription(args: TerminalSubscriptionArgs): Promise<void> {
   const { runtime, registration, sendBinary, ptyId, clientId, viewer, isMobile } = args
   if (!sendBinary) {
@@ -39,7 +38,6 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
   let registeredRemoteDesktopDriver = false
   const streamId = allocateTerminalSubscriptionStreamId()
   const remoteDesktopSubscriptionKey = `stream:${streamId}`
-  let cursor = 0
   let closed = false
   let buffering = true
   let pendingRemoteDesktopViewport: { cols: number; rows: number } | null = null
@@ -84,27 +82,18 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
     }
     resolveStream()
   })
+  const { sendFrame, sendOutputFrames } = terminalBinaryFrameDelivery(
+    streamId,
+    sendBinary,
+    () => closed,
+    () => streamToken
+  )
+  finishBinarySubscriptionOnExit(args, sendFrame, () => {
+    outputCredit?.close({ ptyExited: true })
+    outputBatcher?.flush()
+  })
   if (registration.released) {
     return
-  }
-  const sendFrame = (
-    opcode: TerminalStreamOpcode,
-    payload: Uint8Array<ArrayBufferLike> = new Uint8Array(),
-    frameSeq = cursor++
-  ): void => {
-    if (closed || !sendBinary) {
-      return
-    }
-    streamToken?.ledger?.noteSentFrame(opcode)
-    sendBinary(encodeTerminalStreamFrame({ opcode, streamId, seq: frameSeq, payload }), {
-      compressible: true
-    })
-  }
-  const sendOutputFrames = (data: string, meta?: TerminalOutputMeta): void => {
-    // Why text: phones before this release can't decode OutputSpan, so a span here is output they drop.
-    for (const chunk of iterateStreamOutputFrames(streamToken?.ledger, data, meta)) {
-      sendFrame(chunk.opcode ?? TerminalStreamOpcode.Output, chunk.bytes, chunk.seq)
-    }
   }
   // Only clients that ask get credit; others, and hosts before it, stream uncredited.
   if (args.params.capabilities?.outputAck === 1) {

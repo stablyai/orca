@@ -74,7 +74,8 @@ export function removeWorktreeMetadataAndTransientState(
     entryPoint = 'worktree-removal'
   }: {
     store: Store
-    runtime: Pick<OrcaRuntimeService, 'releaseRemovedWorktreeHostSessions'>
+    runtime: Pick<OrcaRuntimeService, 'releaseRemovedWorktreeHostSessions'> &
+      Partial<Pick<OrcaRuntimeService, 'retireProgramPanesForRemovedWorktree'>>
     entryPoint?: 'worktree-removal' | 'folder-removal'
   },
   worktreeId: string,
@@ -93,6 +94,7 @@ export function removeWorktreeMetadataAndTransientState(
   removeWorktreeMetaRow(store, worktreeId, hostId)
   // Status retirement is host/pane-scoped, even when another owner keeps the same workspace ID.
   agentHookServer.dropStatusEntriesForRemovedWorktree(worktreeId, hostId ?? persistedHostId)
+  runtime.retireProgramPanesForRemovedWorktree?.(worktreeId, hostId ?? persistedHostId)
   // Why: trust is keyed by this path in local files; another host's repo copy doesn't use it.
   const pretrustDrop =
     options.dropAgentTrust && !worktreeOwnedByOtherHost

@@ -142,6 +142,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       }
       const publicTerminal = { ...terminal }
       delete publicTerminal.savedStartupCwd
+      delete publicTerminal.completedProgram
       return { terminal: publicTerminal }
     }
   }),

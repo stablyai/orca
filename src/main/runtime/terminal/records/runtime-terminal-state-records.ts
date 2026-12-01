@@ -24,6 +24,31 @@ import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycl
 import type { AgentSessionOwnerBinding } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { HostTerminalUsage } from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
 
+import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
+
+export type PtyRegistrationBinding = {
+  tabId: string
+  leafId: string
+  incarnationId?: PtyIncarnationId
+  /** Handle allocated for the replacement incarnation, when one is known. */
+  terminalHandle?: string
+  agentLaunchAuthority?: {
+    launchToken: string
+    launchAgent: TuiAgent
+    launchConfig?: SleepingAgentLaunchConfig
+  }
+  /** The agent a fresh spawn's launch command starts, whose submits wait for its composer. */
+  launchedAgent?: TuiAgent
+  providerReattachLaunchIdentity?: {
+    incarnationId: PtyIncarnationId
+    launchAgent: TuiAgent
+  }
+  /** A newly started process, which runs no launch but an admitted one. */
+  freshSpawn?: true
+  /** A reattach, with its host's launch note; none when the host keeps no notes (an older daemon, SSH). */
+  reattach?: { launchNote?: DaemonLaunchNote | null }
+}
+
 type RuntimeTerminalTailState = {
   tailBuffer: TerminalLineRing
   tailTranscriptBuffer: TerminalLineRing

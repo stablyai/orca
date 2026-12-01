@@ -48,6 +48,8 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
   protected abstract markPaneLiveTitlesDirty(ref: string): void
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
 
+  protected retireProgramPaneForRestart(_tabId: string, _leafId: string): void {}
+
   /** Switch point: main's starts into panes it already holds, published until each binds. */
   protected readonly paneStartStatuses = ORCA_LAYOUT_OWNER_IS_MAIN
     ? new PaneStartStatuses((paneKey) => this.markPaneLiveTitlesDirty(paneKey))
@@ -71,7 +73,8 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
       live: {
         // Why unverifiable counts as live: lost contact is never evidence the terminal ended.
         isBindingLive: (paneKey: string, ptyId: string) =>
-          (this.ptysById.get(ptyId)?.connected === true ||
+          (this.isCompletedProgramPane(ptyId) ||
+            this.ptysById.get(ptyId)?.connected === true ||
             this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'unverifiable') &&
           !this.paneStartStatuses?.peek(paneKey),
         // Why local only: a remote or SSH terminal may hold output this host never saw.
@@ -94,12 +97,15 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
       stopBeforeWrite: (ptyIds) =>
         stopReplacedTerminals(ptyIds, (ptyId) => {
           this.forgetRestoredPaneStart(ptyId)
-          return this.ptyController?.kill(ptyId) ?? false
+          return this.isCompletedProgramPane(ptyId) || (this.ptyController?.kill(ptyId) ?? false)
         }),
       onEffects: (effects) =>
-        runLayoutPaneStarts({ type: command.type, workspace }, effects, (pane) =>
-          this.ensureRestoredPaneStarted(pane)
-        )
+        runLayoutPaneStarts({ type: command.type, workspace }, effects, (pane) => {
+          if (command.type === 'restartPane') {
+            this.retireProgramPaneForRestart(pane.tabId, pane.leafId)
+          }
+          return this.ensureRestoredPaneStarted(pane)
+        })
     }
   }
 

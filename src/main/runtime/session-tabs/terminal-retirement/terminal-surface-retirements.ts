@@ -23,6 +23,14 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
     ...args: Parameters<BindPtyIncarnationHandleMethods['findHandleForPtyRecord']>
   ): ReturnType<BindPtyIncarnationHandleMethods['findHandleForPtyRecord']>
 
+  protected completedProgramPtyForPane(_tabId: string, _leafId: string): string | undefined {
+    return undefined
+  }
+
+  protected isCompletedProgramPane(_ptyId: string, _incarnationId?: string): boolean {
+    return false
+  }
+
   /** Retire in the owning host partition; local writes strand SSH ghosts and alter foreign epochs. accepted=held surface, unpersisted=absent/refused partition, kept=main-retained exited pane. Remove closedPane in the same write. */
   protected stageTerminalSurfaceRetirements(
     retiredSurfaces: readonly RetiredTerminalSurface[],

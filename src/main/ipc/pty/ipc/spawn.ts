@@ -17,6 +17,12 @@ export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
       if (startupPromise) {
         await startupPromise
       }
+      if (!args.connectionId && !args.replacesPtyId) {
+        const completed = await deps.runtime?.completedProgramPaneForAttach?.(args)
+        if (completed) {
+          return completed
+        }
+      }
       if (attachOnlyViewOf(args) && args.sessionId && args.initiallyHidden !== true) {
         return await attachViewAfterHiddenStart(
           args.sessionId,

@@ -5,9 +5,7 @@ import {
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { recordFreshLaunch, retireLaunch } from '../launch/launch-evidence'
-import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
 import { OrcaRuntimeWithDaemonLaunchNote } from './daemon-launch-note'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -15,6 +13,7 @@ import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-co
 import { spawnSurfaceClaimSequence } from '../surface/pty-recorded-surface-topology'
 import type {
   PtyRegistrationClaim,
+  PtyRegistrationBinding,
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 import type { OrchestrationCompatibilityTerminalAuthority } from '../../orchestration/terminal-authority/orchestration-compatibility-authority'
@@ -40,36 +39,19 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
     ptyId: string,
     worktreeId: string,
     connectionId: string | null = null,
-    binding?: {
-      tabId: string
-      leafId: string
-      incarnationId?: PtyIncarnationId
-      /** Handle allocated for the replacement incarnation, when one is known. */
-      terminalHandle?: string
-      agentLaunchAuthority?: {
-        launchToken: string
-        launchAgent: TuiAgent
-        launchConfig?: SleepingAgentLaunchConfig
-      }
-      /** The agent a fresh spawn's launch command starts, whose submits wait for its composer. */
-      launchedAgent?: TuiAgent
-      providerReattachLaunchIdentity?: {
-        incarnationId: PtyIncarnationId
-        launchAgent: TuiAgent
-      }
-      /** A newly started process, which runs no launch but an admitted one. */
-      freshSpawn?: true
-      /** A reattach, with its host's launch note; none when the host keeps no notes (an older daemon, SSH). */
-      reattach?: { launchNote?: DaemonLaunchNote | null }
-    },
+    binding?: PtyRegistrationBinding,
     isWsl?: boolean
   ): void {
-    this.assertPtyDidNotExitBeforeRegistration(ptyId, binding?.incarnationId)
+    const programEnded = this.isCompletedProgramPane(ptyId, binding?.incarnationId)
+    if (!programEnded) {
+      this.assertPtyDidNotExitBeforeRegistration(ptyId, binding?.incarnationId)
+    }
     const existingPty = this.ptysById.get(ptyId)
     // Why: a relay reattach can finish registering after a stop recorded that incarnation's exit.
     if (
       binding?.incarnationId !== undefined &&
       existingPty?.incarnationId === binding.incarnationId &&
+      !programEnded &&
       !existingPty.connected &&
       this.getPtyLivenessVerdict(ptyId)?.status === 'exited'
     ) {
@@ -109,15 +91,17 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
         )
       }
     }
-    this.ptyLivenessVerdictByPtyId.delete(ptyId)
-    this.mainDaemonAttachments.markSpawnPublished(ptyId)
+    if (!programEnded) {
+      this.ptyLivenessVerdictByPtyId.delete(ptyId)
+      this.mainDaemonAttachments.markSpawnPublished(ptyId)
+    }
     // Record spawn-time pane identity so stalled graph sync cannot hide the live PTY backing a pending mobile create.
     const paneKey =
       binding && isValidTerminalTabId(binding.tabId) && isTerminalLeafId(binding.leafId)
         ? makePaneKey(binding.tabId, binding.leafId)
         : null
     const pty = this.recordPtyWorktree(ptyId, worktreeId, {
-      connected: true,
+      connected: !programEnded,
       connectionId,
       ...(binding && this.pendingMobileTerminalCreatesByKey.has(`${worktreeId}::${binding.tabId}`)
         ? { runtimeSessionOwned: true }

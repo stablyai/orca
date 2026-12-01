@@ -3,6 +3,7 @@ import {
   getConnectionExecutionHostId,
   getRepoExecutionHostId,
   getRepoSshConnectionId,
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
@@ -144,12 +145,14 @@ export abstract class OrcaRuntimeWithStopTerminalsForProject extends OrcaRuntime
         .listPages()
         .map((page) => page.workspaceId),
       ...listFailedAgentLaunchWorktreeIds(),
+      ...this.listProgramPaneWorktreeIds(),
       ...(this.agentBrowserBridge?.tabWorktreeIds?.() ?? []).map((id) => id ?? '')
     ]
     const worktreeIds = new Set(
       [...knownWorktreeIds, ...pageOwners].filter((id) => getRepoIdFromWorktreeId(id) === repoId)
     )
     for (const worktreeId of worktreeIds) {
+      this.retireProgramPanesForRemovedWorktree(worktreeId, LOCAL_EXECUTION_HOST_ID)
       this.releaseRemovedWorktreeHostSessions(worktreeId, 'project-removal')
     }
     deleteRemovedOwnerBrowserProfile({ kind: 'repo', id: repoId })

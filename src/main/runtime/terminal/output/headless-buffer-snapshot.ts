@@ -1,3 +1,4 @@
+import type { TerminalCompletedOutput } from '../../../../shared/terminal/pty/launch/terminal-completed-output'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import { OrcaRuntimeWithRestoredAgentDialogScreen } from './restored-agent-dialog-screen'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
@@ -10,6 +11,25 @@ import { randomUUID } from 'node:crypto'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 
 export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends OrcaRuntimeWithRestoredAgentDialogScreen {
+  /** Told each program exit before its model is released, even when exit beats registration. */
+  protected readonly programPaneExitObservers = new Map<
+    string,
+    (exitCode: number, incarnationId: string | null, output?: TerminalCompletedOutput) => void
+  >()
+
+  protected notifyProgramPaneExit(
+    ptyId: string,
+    exitCode: number,
+    incarnationId: string | undefined,
+    output: TerminalCompletedOutput | undefined
+  ): void {
+    this.programPaneExitObservers.get(ptyId)?.(exitCode, incarnationId ?? null, output)
+  }
+
+  protected keepsPaneAfterExit(_ptyId: string): boolean {
+    return false
+  }
+
   /** Keyed by the attachment that carries each one, so releasing it forgets the terminal. */
   protected readonly orchestrationCompatibilitySshTerminals = new Map<
     string,
@@ -22,7 +42,7 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
 
   protected async serializeHeadlessTerminalBuffer(
     ptyId: string,
-    opts: { scrollbackRows?: number; includeEmpty?: boolean } = {}
+    opts: { scrollbackRows?: number; includeEmpty?: boolean; heldForExit?: boolean } = {}
   ): Promise<{
     data: string
     cols: number
@@ -34,17 +54,20 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
     oscLinks?: TerminalOscLinkRange[]
     alternateScreen?: boolean
     scrollbackAnsi?: string
+    truncated?: boolean
     kittyKeyboardFlags?: number
     terminalOwner?: 'shell'
     // Restore dangling escapes last, after resets, so the next live chunk completes them (#7329).
     pendingEscapeTailAnsi?: string
   } | null> {
     // An exited PTY's held model answers only while no live PTY has taken its id.
-    const state =
-      this.headlessTerminals.get(ptyId) ??
-      (this.ptysById.get(ptyId)?.connected === true
-        ? undefined
-        : this.headlessExitHolds.get(ptyId)?.exited)
+    const held = () => this.headlessExitHolds.get(ptyId)?.exited
+    const live = () => this.headlessTerminals.get(ptyId)
+    const currentState = () =>
+      opts.heldForExit
+        ? (held() ?? live())
+        : (live() ?? (this.ptysById.get(ptyId)?.connected === true ? undefined : held()))
+    const state = currentState()
     if (!state) {
       return null
     }
@@ -52,12 +75,7 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
     await state.ownership.settle()
     // Capture image and applied progress in the same ordered operation as parsing.
     const completion = state.writeChain.then(() => {
-      const current =
-        this.headlessTerminals.get(ptyId) ??
-        (this.ptysById.get(ptyId)?.connected === true
-          ? undefined
-          : this.headlessExitHolds.get(ptyId)?.exited)
-      if (current !== state) {
+      if (currentState() !== state) {
         return null
       }
       // Why: normal history is separated from an active alternate frame, so the
@@ -82,6 +100,9 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
             source: 'headless' as const,
             oscLinks: snapshot.oscLinks,
             scrollbackAnsi: snapshot.scrollbackAnsi,
+            ...(opts.heldForExit && snapshot.scrollbackLines > scrollbackRows
+              ? { truncated: true }
+              : {}),
             // Capture flags at the image's stream position to prevent duplicate/out-of-order replay pushes and pops.
             ...(parseTerminalKittyKeyboardFlags(snapshot.modes?.kittyKeyboardFlags) !== undefined
               ? { kittyKeyboardFlags: snapshot.modes.kittyKeyboardFlags }

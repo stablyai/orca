@@ -19,6 +19,7 @@ export type SnapshotFrameOptions = {
   seq?: number
   cwd?: string | null
   truncated?: boolean
+  programExitCode?: number
   truncatedByByteBudget?: boolean
   /** History rows this image carries above its screen; 0 tells the client to keep its own. */
   scrollbackRows?: number
