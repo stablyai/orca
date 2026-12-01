@@ -5,7 +5,7 @@ import {
 } from './connectors/connector-cloud-contract'
 import { CONNECTOR_SOURCES, type ConnectorSource } from './connectors/external-conversation-link'
 
-/** `orca://bot/<botId>?conversation=<source>:<externalId>`, the "Open in Orca" link on bot thread posts; bare `orca://bot/<botId>` opens the bot's Home. */
+/** `orca://bot/<botId>?conversation=<source>:<externalId>`, the "Open in Orca" link on bot thread posts; `orca://bot/<botId>?session=<sessionId>` opens a specific native bot chat; bare `orca://bot/<botId>` opens the bot's Home. */
 export type BotDeepLink = {
   botId: string
   conversation?: { source: ConnectorSource; externalId: string }
@@ -51,6 +51,8 @@ export type BotDeepLinkOutcome =
   | { kind: 'chat'; workspaceId: string; sessionId: string; itemId?: string }
   // `conversation`: this computer has no chat for the link's thread, so it may be another computer's bot.
   | { kind: 'home'; botId: string; conversation?: BotDeepLink['conversation'] }
+  // A native bot chat deep link: resolved on the bot's owning host (local or paired) before opening.
+  | { kind: 'bot-session'; botId: string; sessionId: string }
   | { kind: 'missing' }
   | ({ kind: 'connector-link' } & ConnectorLinkDeepLink)
   | ({ kind: 'access-request' } & BotAccessRequestDeepLink)
@@ -80,9 +82,23 @@ export function parseBotDeepLink(value: string): BotDeepLink | null {
   if (!botId || !BOT_ID_PATTERN.test(botId) || botId === ACCESS_REQUEST_PATH) {
     return null
   }
-  const conversation = url.searchParams.get('conversation')
+  const conversations = url.searchParams.getAll('conversation')
+  const sessions = url.searchParams.getAll('session')
+  const items = url.searchParams.getAll('item')
+  if (conversations.length > 1 || sessions.length > 1 || items.length > 1) {
+    return null
+  }
+  const conversation = conversations[0] ?? null
+  const sessionId = sessions[0] ?? null
+  const itemId = items[0] ?? null
+  if (sessionId !== null && !BOT_ID_PATTERN.test(sessionId)) {
+    return null
+  }
   if (conversation === null) {
-    return { botId }
+    if (itemId !== null) {
+      return null
+    }
+    return sessionId ? { botId, sessionId } : { botId }
   }
   const separator = conversation.indexOf(':')
   const source = conversation.slice(0, separator)
@@ -90,12 +106,7 @@ export function parseBotDeepLink(value: string): BotDeepLink | null {
   if (separator === -1 || !isConnectorSource(source) || !EXTERNAL_ID_PATTERN.test(externalId)) {
     return null
   }
-  const sessionId = url.searchParams.get('session')
-  const itemId = url.searchParams.get('item')
-  if (
-    (sessionId !== null && !BOT_ID_PATTERN.test(sessionId)) ||
-    (itemId !== null && (!sessionId || !EXTERNAL_ID_PATTERN.test(itemId) || itemId.length > 128))
-  ) {
+  if (itemId !== null && (!sessionId || !EXTERNAL_ID_PATTERN.test(itemId) || itemId.length > 128)) {
     return null
   }
   return {
@@ -110,11 +121,11 @@ export function formatBotDeepLink({ botId, conversation, sessionId, itemId }: Bo
   const url = new URL(`orca://bot/${botId}`)
   if (conversation) {
     url.searchParams.set('conversation', `${conversation.source}:${conversation.externalId}`)
-    if (sessionId) {
-      url.searchParams.set('session', sessionId)
-      if (itemId) {
-        url.searchParams.set('item', itemId)
-      }
+  }
+  if (sessionId) {
+    url.searchParams.set('session', sessionId)
+    if (conversation && itemId) {
+      url.searchParams.set('item', itemId)
     }
   }
   return url.toString()

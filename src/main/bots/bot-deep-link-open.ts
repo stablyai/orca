@@ -5,8 +5,9 @@ import {
 } from '../external-conversations/external-conversation-links'
 
 /**
- * A bare link opens the bot's Home and a conversation its chat's tab, both in the renderer. A
- * thread this computer doesn't have goes to the renderer too: the bot may be a paired server's.
+ * A bare link opens the bot's Home, a native `?session=` link opens that chat on the bot's host,
+ * and a conversation link opens its chat's tab, all in the renderer. A thread this computer
+ * doesn't have goes to the renderer too: the bot may be a paired server's.
  */
 export async function openBotDeepLink(
   store: ExternalConversationLinkStore,
@@ -16,7 +17,9 @@ export async function openBotDeepLink(
   ) => Promise<readonly { host: string; chatSessionId: string | null; worktreeId: string | null }[]>
 ): Promise<BotDeepLinkOutcome> {
   if (!link.conversation) {
-    return { kind: 'home', botId: link.botId }
+    return link.sessionId
+      ? { kind: 'bot-session', botId: link.botId, sessionId: link.sessionId }
+      : { kind: 'home', botId: link.botId }
   }
   const linked = findLink(store, link.conversation)
   if (
