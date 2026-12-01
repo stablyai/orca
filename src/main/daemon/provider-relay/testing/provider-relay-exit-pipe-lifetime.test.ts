@@ -786,4 +786,129 @@ describe('provider relay exit and inherited pipe lifetime', () => {
       vi.useRealTimers()
     }
   })
+
+  // Audit/perf-scan regression: close-drain cap uses the spool's accounted size (including the
+  // 64-byte per-record overhead), so blank-line bursts and repeated closes cannot bypass the cap.
+  it('bounds spool memory across a blank-line burst and repeated closes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const stdout = new PassThrough()
+      const stderr = new PassThrough()
+      const { managed, child } = spawnFakeManaged(stdout, stderr)
+      const host = new ProviderRelayHost({
+        runtimeDir: dir,
+        appVersion: '1.0.0',
+        entryPath: null,
+        platform: 'darwin',
+        acceptsWork: () => true,
+        onLiveCountChanged: () => {},
+        log: () => {}
+      })
+      cleanups.push(() => host.dispose())
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test injects deterministic spawn/reaper for blank-line close-drain cap check.
+      ;(host as unknown as { ready: Promise<unknown> }).ready = Promise.resolve({
+        directory: join(dir, 'chat-relay'),
+        spawn: () => managed,
+        reaper: () => ({
+          capture: async () => {},
+          reap: async () => 'exited',
+          treeVerdict: 'exited'
+        })
+      })
+      const spawned = await host.spawn(
+        {
+          command: process.execPath,
+          args: [],
+          cwd: dir,
+          env: {},
+          ownerExecutable: join(dir, 'orca-provider-exec')
+        },
+        'chat-blank-lines-bound'
+      )
+      if (!('relayId' in spawned)) {
+        throw new Error('expected spawned relay')
+      }
+      const { relayId } = spawned
+
+      const slowSocket = new PassThrough()
+      let needDrain = true
+      Object.defineProperty(slowSocket, 'writableNeedDrain', { get: () => needDrain })
+      let rawFrames = ''
+      slowSocket.on('data', (chunk: Buffer) => {
+        rawFrames += chunk.toString('utf8')
+      })
+      stdout.write('seed-line\n')
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      const attaching = host.attach('app-1', { socket: slowSocket }, relayId, 0)
+      await vi.waitFor(() => expect(rawFrames).toContain('seed-line'))
+
+      // Saturate the 1 MiB spool memory cap (~1.25 MiB held) so stdout pauses.
+      const chunk64k = `${'b'.repeat(64 * 1024 - 1)}\n`
+      for (let i = 0; i < 20; i++) {
+        stdout.write(chunk64k)
+      }
+      await vi.waitFor(() => expect(stdout.isPaused()).toBe(true))
+
+      child.exitCode = 0
+      child.emit('exit', 0, null)
+
+      // First close: write 512 KiB of blank lines (524,288 records = 32 MiB overhead if uncapped).
+      const blankChunk1k = Buffer.alloc(1024, 0x0a)
+      const firstClose = host.close(relayId, undefined)
+      for (let i = 0; i < 512; i++) {
+        stdout.write(blankChunk1k)
+      }
+      await vi.advanceTimersByTimeAsync(5_500)
+      await firstClose
+      expect(host.liveCount).toBe(1)
+      expect(stdout.isPaused()).toBe(true)
+
+      const seqAfterFirstClose = host.list([relayId]).relays[0]?.nextSeq ?? 0
+      // Starting at ~1.25 MiB, cap + 2 MiB headroom (3 MiB) allows ~28,672 blank records + 1 chunk.
+      expect(seqAfterFirstClose).toBeLessThanOrEqual(34_000)
+
+      // Overlapping concurrent closes and a third sequential close with another 512 KiB blank burst
+      // must stay paused and admit zero additional lines.
+      const concurrentCloses = Promise.all([
+        host.close(relayId, undefined),
+        host.close(relayId, undefined)
+      ])
+      for (let i = 0; i < 256; i++) {
+        stdout.write(blankChunk1k)
+      }
+      await vi.advanceTimersByTimeAsync(5_500)
+      await concurrentCloses
+
+      const thirdClose = host.close(relayId, undefined)
+      for (let i = 0; i < 256; i++) {
+        stdout.write(blankChunk1k)
+      }
+      await vi.advanceTimersByTimeAsync(5_500)
+      await thirdClose
+
+      expect(stdout.isPaused()).toBe(true)
+      const seqAfterRepeatedCloses = host.list([relayId]).relays[0]?.nextSeq ?? 0
+      expect(seqAfterRepeatedCloses).toBe(seqAfterFirstClose)
+
+      // Recovery control: unblocking replay and acking delivers relayExit and removes the relay.
+      needDrain = false
+      slowSocket.emit('drain')
+      await attaching
+      stdout.end()
+      let guard = 0
+      while (host.liveCount > 0 && guard < 250) {
+        guard += 1
+        const info = host.list([relayId]).relays[0]
+        if (!info) {
+          break
+        }
+        host.ack('app-1', relayId, info.nextSeq - 1)
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      }
+      expect(rawFrames).toContain('"relayExit"')
+      expect(host.liveCount).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

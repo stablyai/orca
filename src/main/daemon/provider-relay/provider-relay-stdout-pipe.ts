@@ -18,6 +18,7 @@ type StdoutPipeOptions = {
   flushMs?: number
   isLive: () => boolean
   isPendingFull: () => boolean
+  isCloseDrainFull: () => boolean
   onLine: (line: string, bytes: number) => void
   onLargeLine: (bytes: number) => void
   onFailed: (reason: ProviderRelayFailure) => void
@@ -27,7 +28,13 @@ type StdoutPipeOptions = {
 
 type RelayPipeCallbacks = Pick<
   StdoutPipeOptions,
-  'isLive' | 'isPendingFull' | 'onLine' | 'onFailed' | 'onEnded' | 'onBusyChanged'
+  | 'isLive'
+  | 'isPendingFull'
+  | 'isCloseDrainFull'
+  | 'onLine'
+  | 'onFailed'
+  | 'onEnded'
+  | 'onBusyChanged'
 >
 
 /**
@@ -54,7 +61,6 @@ export class ProviderRelayStdoutPipe {
   private busy = false
   private spoolPaused = false
   private closeDrainWaiters = 0
-  private closeDrainBytes = 0
   private detached = false
   private readingPaused = false
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -66,12 +72,7 @@ export class ProviderRelayStdoutPipe {
     this.flushMs = options.flushMs ?? RELAY_POST_EXIT_FLUSH_MS
     this.lines = new ProviderRelayLineReader({
       spillPath: options.spillPath,
-      onLine: (line, bytes) => {
-        if (this.closeDrainWaiters > 0 && this.spoolPaused && !options.isLive()) {
-          this.closeDrainBytes += bytes
-        }
-        options.onLine(line, bytes)
-      },
+      onLine: options.onLine,
       onBusy: (busy) => {
         this.busy = busy
         options.onBusyChanged()
@@ -86,12 +87,9 @@ export class ProviderRelayStdoutPipe {
     stdout.on('error', this.onError)
   }
 
-  /** Tracks spool memory/file pressure and clears close-drain accounting once pressure lifts. */
+  /** Tracks spool memory/file pressure and syncs stdout pause/flush state. */
   setSpoolPaused(paused: boolean): void {
     this.spoolPaused = paused
-    if (!paused) {
-      this.closeDrainBytes = 0
-    }
     this.syncReading()
   }
 
@@ -188,8 +186,7 @@ export class ProviderRelayStdoutPipe {
 
   private isPaused(): boolean {
     const spoolBackpressured =
-      this.spoolPaused &&
-      (this.closeDrainWaiters === 0 || this.closeDrainBytes >= RELAY_CLOSE_DRAIN_MAX_BYTES)
+      this.spoolPaused && (this.closeDrainWaiters === 0 || this.options.isCloseDrainFull())
     return this.busy || spoolBackpressured || this.options.isPendingFull()
   }
 

@@ -15,7 +15,11 @@ import { ProviderRelayAttachment, type ProviderRelayStream } from './provider-re
 import { ProviderRelayInput } from './provider-relay-input'
 import { ignoreProviderTransportError } from '../../provider-process/provider-child'
 import { ProviderRelayIdleStop } from './provider-relay-idle-stop'
-import { ProviderRelayStdoutPipe, RELAY_CLOSE_DRAIN_WAIT_MS } from './provider-relay-stdout-pipe'
+import {
+  ProviderRelayStdoutPipe,
+  RELAY_CLOSE_DRAIN_MAX_BYTES,
+  RELAY_CLOSE_DRAIN_WAIT_MS
+} from './provider-relay-stdout-pipe'
 
 const RELAY_TAKEN_OVER = 'Relay attach superseded by a detach or another attach'
 
@@ -73,6 +77,7 @@ export class ProviderRelay {
     this.stdoutPipe = ProviderRelayStdoutPipe.forRelay(options, {
       isLive: () => this.live,
       isPendingFull: () => this.live && this.pending.full,
+      isCloseDrainFull: () => this.spool.exceedsCapBy(RELAY_CLOSE_DRAIN_MAX_BYTES),
       onLine: (line, bytes) => void (this.idleStop.quiet(line) || this.appendLine(line, bytes)),
       onFailed: (reason) => this.fail(reason),
       onEnded: () => this.stdoutDone(),
@@ -224,6 +229,7 @@ export class ProviderRelay {
   ack(seq: number, keepFrom?: number, options: ProviderRelayAckOptions = {}) {
     this.cut.record(seq, keepFrom, options)
     const ackedThrough = this.spool.ack(seq, keepFrom, options.held === true)
+    this.stdoutPipe.syncReading()
     return { ackedThrough, truncatedThrough: this.spool.truncatedThrough }
   }
 
@@ -307,8 +313,8 @@ export class ProviderRelay {
       this.pending.observeAgentLine({ seq, line })
       this.idleStop.observeAgentLine(line)
     }
-    this.stdoutPipe.syncReading()
     this.spool.append(line, bytes)
+    this.stdoutPipe.syncReading()
   }
 
   private release(): void {
