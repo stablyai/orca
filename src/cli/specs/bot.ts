@@ -62,6 +62,39 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'model', 'get'],
+    summary: "Show a bot's model and effort for new chats, and each of its chats' own",
+    usage: 'orca bot model get --bot <name> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot'],
+    notes: [
+      'Chats a model change leaves alone say why: a Dispatch worker working in the bot’s home, a chat on another agent, or one that takes no mail.'
+    ]
+  },
+  {
+    path: ['bot', 'model', 'set'],
+    summary: "Move a bot's model and effort, for its new chats and optionally its existing ones",
+    usage:
+      'orca bot model set --bot <name> --model <id> [--effort <level>] [--scope defaults|home|all-chats] [--dry-run] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort', 'scope', 'dry-run'],
+    booleanFlags: ['dry-run'],
+    notes: [
+      '--scope defaults (the default) moves what the bot’s new chats and background runs start on; home also moves its Home Chat; all-chats every conversation of its own agent in its home, closed and earlier Home Chats included. Workers, chats on another agent, other bots and your global defaults never change.',
+      'A chat whose agent is running takes the new model on its next turn, and a turn already running finishes on its own; a chat at rest, open or closed, saves it for its next start, without starting its agent.',
+      'Leaving --effort out keeps an effort only where it was picked for the same model. Run from a bot’s chat it changes only that bot, and it is never changed over a pairing.',
+      'It prints a receipt id first; `orca bot model restore --receipt <id>` puts back each value it changed, as it was; if the set was cut off, each change it had confirmed. --dry-run changes nothing and lists what would change.'
+    ]
+  },
+  {
+    path: ['bot', 'model', 'restore'],
+    summary: 'Put back the model and effort a `bot model set` changed',
+    usage: 'orca bot model restore --receipt <id> [--dry-run] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'receipt', 'dry-run'],
+    booleanFlags: ['dry-run'],
+    notes: [
+      'Each chat gets back exactly what it had, a value it had none of included. A chat or default changed again since is left as it is, and so is one no longer the bot’s or on another agent. A chat whose agent is running waits until it rests: run it again then. This computer keeps a receipt for at most 30 days, fewer when it makes many changes.'
+    ]
+  },
+  {
     path: ['bot', 'new-chat'],
     hidden: true,
     summary:

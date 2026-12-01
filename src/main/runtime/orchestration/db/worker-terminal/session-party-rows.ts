@@ -51,8 +51,31 @@ export function readSessionPartyRows(
   }))
 }
 
-export type SessionPartyRowsMethods = { readSessionPartyRows: typeof readSessionPartyRows }
+const DISPATCHED_SESSIONS_SQL = `
+  SELECT DISTINCT assignee_orca_session_id AS session_id FROM dispatch_contexts
+  WHERE assignee_orca_session_id IN (SELECT value FROM json_each(?1))`
+
+/** Which of these sessions any Dispatch ever named its assignee, whatever its process row says:
+ *  older rows carry no process incarnation, and a chat given a Dispatch is a worker too. */
+export function readDispatchedSessionIds(
+  this: OrchestrationDbConnection,
+  sessionIds: readonly string[]
+): Set<string> {
+  if (sessionIds.length === 0) {
+    return new Set()
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects one text column.
+  const rows = this.db
+    .prepare(DISPATCHED_SESSIONS_SQL)
+    .all(JSON.stringify([...new Set(sessionIds)])) as { session_id: string }[]
+  return new Set(rows.map((row) => row.session_id))
+}
+
+export type SessionPartyRowsMethods = {
+  readSessionPartyRows: typeof readSessionPartyRows
+  readDispatchedSessionIds: typeof readDispatchedSessionIds
+}
 
 export function attachSessionPartyRows(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, { readSessionPartyRows })
+  Object.assign(ctor.prototype, { readSessionPartyRows, readDispatchedSessionIds })
 }
