@@ -206,14 +206,14 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
       >
         <div
           className={cn(
-            'flex min-h-8 flex-wrap gap-2 pr-1 pl-3',
+            'flex min-h-8 gap-2 pr-1 pl-3',
             props.state.result?.status === 'failed' ? 'items-start py-1' : 'items-center'
           )}
         >
           <div
             className={cn(
-              'flex-1 break-words',
-              props.state.result?.status === 'failed' ? 'min-w-32 pt-0.5' : 'min-w-0 truncate'
+              'min-w-0 flex-1 break-words',
+              props.state.result?.status !== 'failed' && 'truncate'
             )}
           >
             <span className="font-medium text-foreground">{title}</span>
@@ -235,13 +235,12 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
                 onToggle={() => setOpenFailure(failureOpen ? null : props.state.result)}
               />
             ) : null}
-          </div>
-          <div className="ml-auto flex shrink-0 items-center gap-2">
             {props.state.result?.status === 'failed' ? (
               <Button
                 type="button"
                 variant="outline"
                 size="xs"
+                className="align-middle"
                 disabled={props.retrying}
                 onClick={() => {
                   setOpenFailure(null)
@@ -253,23 +252,24 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
                 </PendingLabel>
               </Button>
             ) : null}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={closeLabel}
-                  onClick={props.onClose}
-                >
-                  <X className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4}>
-                {closeLabel}
-              </TooltipContent>
-            </Tooltip>
           </div>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="shrink-0"
+                aria-label={closeLabel}
+                onClick={props.onClose}
+              >
+                <X className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {closeLabel}
+            </TooltipContent>
+          </Tooltip>
         </div>
         {props.state.result?.status === 'failed' && hasDetails ? (
           <div id={failureId} hidden={!failureOpen}>
