@@ -8717,11 +8717,6 @@
         "RepoScanUnavailableIndicator": {
           "title": "Worktree-Suche für {{value0}} fehlgeschlagen",
           "retry": "Suche wiederholen",
-          "retained": "Vorhandene Worktrees bleiben erhalten, bis eine Suche erfolgreich ist. Zum Wiederholen auf das Warnsymbol klicken.",
-          "xcodeLicense": "Die Apple-Entwicklerwerkzeuge erfordern die Annahme der Lizenz, bevor Git ausgeführt werden kann.",
-          "developerTools": "Die Apple-Entwicklerwerkzeuge für die Befehlszeile fehlen oder sind nicht verfügbar.",
-          "architectureMismatch": "Eine zu Git gehörende ausführbare Datei konnte nicht ausgeführt werden, da ihre CPU-Architektur mit diesem Ausführungshost inkompatibel ist. Git und zugehörige Werkzeuge für die Architektur des Hosts installieren.",
-          "copyDiagnostics": "Diagnosedaten kopieren",
           "wslStoppedTitle": "WSL-Distribution {{value0}} ist gestoppt",
           "wslUnverifiableTitle": "Konnte nicht bestätigen, dass die WSL-Distribution {{value0}} läuft",
           "wslRetained": "Angezeigt werden die Worktrees, die Orca bereits kannte. Sie werden aktualisiert, sobald Orca die Distribution laufen sieht.",

@@ -8712,11 +8712,6 @@
         "RepoScanUnavailableIndicator": {
           "title": "{{value0}} için worktree taraması başarısız oldu",
           "retry": "Taramayı yeniden dene",
-          "retained": "Tarama başarılı olana kadar mevcut worktree'ler korunur. Tekrar denemek için uyarı simgesine tıklayın.",
-          "xcodeLicense": "Git'in çalışabilmesi için önce Apple geliştirici araçlarının lisansını kabul etmeniz gerekir.",
-          "developerTools": "Apple komut satırı geliştirici araçları eksik veya kullanılamıyor.",
-          "architectureMismatch": "Bir Git ile ilgili çalıştırılabilir dosya, CPU mimarisi bu çalıştırma host'uyla uyumsuz olduğu için çalıştırılamadı. Git ve ilgili araçları host mimarisi için yükleyin.",
-          "copyDiagnostics": "Tanılamayı kopyala",
           "wslStoppedTitle": "WSL dağıtımı {{value0}} durduruldu",
           "wslUnverifiableTitle": "WSL dağıtımı {{value0}} öğesinin çalıştığı doğrulanamadı",
           "wslRetained": "Orca'nın zaten bildiği worktree'ler gösteriliyor. Orca dağıtımın çalıştığını gördüğünde yenilenirler.",
