@@ -9,7 +9,10 @@ import {
   buildDaemonShellReadyWrapperFiles,
   getShellWrapperContractPath
 } from './daemon-shell-ready-wrapper-fileset'
-import { validateAppShellWrapperRoot } from './app-shell-wrapper-tree'
+import {
+  mayUseAppShellWrapperTree,
+  validateAppShellWrapperRoot
+} from './app-shell-wrapper-tree'
 import { getShellLaunchConfig } from './shell-ready'
 
 // Guards #52880: the daemon checks the app's wrapper tree in createOrAttach for every terminal.
@@ -113,6 +116,56 @@ it.skipIf(process.platform === 'win32')(
         shellArgs: ['--no-config']
       })
     }
+    expect(calls.syncFs).toBe(0)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'concurrent cold validations for one root coalesce to one contract read',
+  async () => {
+    const root = writeTree('concurrent-cold')
+    const results = await Promise.all(
+      Array.from({ length: 100 }, () => validateAppShellWrapperRoot(root))
+    )
+    expect(results.every((value) => value !== null)).toBe(true)
+    expect(calls.contractReads).toBe(1)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'ineligible launches skip wrapper tree eligibility without wrapper fs work',
+  async () => {
+    const envToDelete = [
+      'ORCA_HISTFILE',
+      'ORCA_DATA_ACCOUNT_DATA_HOME',
+      'ORCA_OPENCODE_CONFIG_DIR',
+      'ORCA_MIMOCODE_CONFIG_DIR',
+      'ORCA_OMP_STATUS_EXTENSION',
+      'ORCA_CODEX_HOME',
+      'ORCA_AGENT_TEAMS_SHIM_DIR',
+      'ORCA_REMOTE_CLI_BIN_DIR',
+      'ORCA_REMOTE_VIEWER_CLIPBOARD'
+    ]
+    expect(
+      await mayUseAppShellWrapperTree({
+        shellOverride: '/usr/bin/fish',
+        terminalShellArgs: ['--no-config'],
+        envToDelete
+      })
+    ).toBe(false)
+    expect(
+      await mayUseAppShellWrapperTree({
+        shellOverride: '/bin/zsh',
+        envToDelete
+      })
+    ).toBe(false)
+    expect(
+      await mayUseAppShellWrapperTree({
+        shellOverride: '/bin/sh',
+        envToDelete
+      })
+    ).toBe(false)
+    expect(calls.contractReads).toBe(0)
     expect(calls.syncFs).toBe(0)
   }
 )

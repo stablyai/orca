@@ -122,6 +122,31 @@ export function shellPathSupportsPtyStartupBarrier(shellPath: string): boolean {
   return shellName === 'zsh' || shellName === 'bash' || shellName === 'fish'
 }
 
+export function shellLaunchUsesWrapperTree(
+  shellPath: string,
+  features: readonly ShellStartupFeature[],
+  options?: {
+    hasStartupCommand?: boolean
+    shellArgs?: readonly string[]
+  }
+): boolean {
+  if (process.platform === 'win32') {
+    return false
+  }
+  const shellName = pathWin32.basename(basename(shellPath)).toLowerCase()
+  if (shellName === 'zsh' || shellName === 'bash') {
+    return features.length > 0
+  }
+  if (shellName === 'fish') {
+    return (
+      features.includes('ready') ||
+      Boolean(options?.hasStartupCommand) ||
+      !fishArgsSkipConfig(options?.shellArgs ?? [])
+    )
+  }
+  return false
+}
+
 export type ShellLaunchConfig = {
   args: string[] | null
   env: Record<string, string>

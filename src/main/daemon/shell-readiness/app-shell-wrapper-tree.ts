@@ -1,5 +1,7 @@
-import { lstat, readFile, realpath } from 'node:fs/promises'
+import { constants as fsConstants } from 'node:fs'
+import { access, lstat, readFile, realpath } from 'node:fs/promises'
 import { isAbsolute, relative } from 'node:path'
+import { selectShellStartupFeatures } from '../../pty/shell-startup/shell-startup-features'
 import { writeShellWrapperFilesAsync } from '../../pty/shell-startup/shell-wrapper-file-writer'
 import {
   buildDaemonShellReadyWrapperFiles,
@@ -7,7 +9,13 @@ import {
   getShellWrapperContractPath,
   SHELL_WRAPPER_CONTRACT
 } from './daemon-shell-ready-wrapper-fileset'
-import { getShellReadyWrapperBaseDir, getShellReadyWrapperRoot } from './shell-ready'
+import {
+  getShellReadyWrapperBaseDir,
+  getShellReadyWrapperRoot,
+  resolvePtyShellPath,
+  shellLaunchUsesWrapperTree,
+  shellPathSupportsPtyStartupBarrier
+} from './shell-ready'
 
 // Why: a daemon outlives app updates, so the app writes its own wrappers and names them per spawn.
 // Both sides use node:fs/promises here, so the spawn path itself does no filesystem work.
@@ -40,15 +48,104 @@ async function writeAppTree(root: string): Promise<string | null> {
 
 const VALIDATED_TREES_MAX = 8
 const validatedTrees = new Map<string, { identity: string; root: string | null }>()
+const inFlightValidations = new Map<string, Promise<string | null>>()
+
+export type AppShellWrapperEligibilityInput = {
+  shellOverride?: string
+  env?: Record<string, string>
+  envToDelete?: readonly string[]
+  command?: string
+  launchAgent?: unknown
+  terminalShellArgs?: readonly string[]
+}
+
+function mergeWrapperEligibilityEnv(
+  env: Record<string, string> | undefined,
+  envToDelete: readonly string[] | undefined
+): Record<string, string> {
+  const deleted = envToDelete?.length ? new Set(envToDelete) : null
+  return new Proxy({} as Record<string, string>, {
+    get(_target, prop) {
+      if (typeof prop !== 'string' || deleted?.has(prop)) {
+        return undefined
+      }
+      return env?.[prop] ?? process.env[prop]
+    }
+  })
+}
+
+/** True only when this Unix launch can actually consume a shell wrapper tree. */
+export async function mayUseAppShellWrapperTree(
+  input: AppShellWrapperEligibilityInput
+): Promise<boolean> {
+  if (process.platform === 'win32') {
+    return false
+  }
+  const effectiveEnv = mergeWrapperEligibilityEnv(input.env, input.envToDelete)
+  const preferredShellPath = input.shellOverride || resolvePtyShellPath(effectiveEnv)
+  const hasStartupCommand = Boolean(input.command)
+  const userShellArgs = !input.command && !input.launchAgent ? input.terminalShellArgs : undefined
+  if (shellPathSupportsPtyStartupBarrier(preferredShellPath)) {
+    const features = selectShellStartupFeatures({
+      shellPath: preferredShellPath,
+      env: effectiveEnv,
+      hasStartupCommand,
+      waitsForShellReady: hasStartupCommand,
+      emitsStartupIdentity: hasStartupCommand
+    })
+    return shellLaunchUsesWrapperTree(preferredShellPath, features, {
+      hasStartupCommand,
+      shellArgs: userShellArgs
+    })
+  }
+  // An unsupported shell only consumes wrappers if it is a missing absolute path that falls back to zsh/bash.
+  if (!isAbsolute(preferredShellPath)) {
+    return false
+  }
+  const fallbackFeatures = selectShellStartupFeatures({
+    shellPath: '/bin/zsh',
+    env: effectiveEnv,
+    hasStartupCommand,
+    waitsForShellReady: hasStartupCommand,
+    emitsStartupIdentity: hasStartupCommand
+  })
+  if (fallbackFeatures.length === 0) {
+    return false
+  }
+  try {
+    await access(preferredShellPath, fsConstants.X_OK)
+    return false
+  } catch {
+    return true
+  }
+}
 
 /**
  * Daemon side, in createOrAttach admission: the app's tree as the real path a shell may source, or
- * null for the daemon's own. Cached by the identity of the tree's files.
+ * null for the daemon's own. Coalesces in-flight work per root and caches by file + path identity.
  */
 export async function validateAppShellWrapperRoot(root: unknown): Promise<string | null> {
   if (process.platform === 'win32' || typeof root !== 'string' || !isAbsolute(root)) {
     return null
   }
+  const existing = inFlightValidations.get(root)
+  if (existing) {
+    return existing
+  }
+  // Bound concurrent distinct-root validations so canceled waves cannot pile up unbounded I/O.
+  if (inFlightValidations.size >= VALIDATED_TREES_MAX) {
+    return null
+  }
+  const validation = validateRoot(root).finally(() => {
+    if (inFlightValidations.get(root) === validation) {
+      inFlightValidations.delete(root)
+    }
+  })
+  inFlightValidations.set(root, validation)
+  return validation
+}
+
+async function validateRoot(root: string): Promise<string | null> {
   try {
     const identity = await treeIdentity(root)
     const cached = validatedTrees.get(root)

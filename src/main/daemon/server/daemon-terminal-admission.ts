@@ -17,7 +17,10 @@ import type {
   CreateOrAttachResult
 } from '../terminal-host/terminal-host-create-contract'
 import type { TerminalHost } from '../terminal-host/terminal-host'
-import { validateAppShellWrapperRoot } from '../shell-readiness/app-shell-wrapper-tree'
+import {
+  mayUseAppShellWrapperTree,
+  validateAppShellWrapperRoot
+} from '../shell-readiness/app-shell-wrapper-tree'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { isSpawnIntent } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
 import '../../../shared/terminal/pty/ingress/pty-startup-ingress'
@@ -104,13 +107,24 @@ export class DaemonTerminalAdmission {
         payload.cancelAfterMs
       )
       // Race with cancellation so a stalled wrapper check never traps an in-flight admission.
-      const shellWrapperRoot = attachOnly
-        ? null
-        : await this.options.preparations.awaitUnlessCanceled(
-            payload.sessionId,
-            spawnPreparation,
-            validateAppShellWrapperRoot(payload.shellWrapperRoot)
-          )
+      const shellWrapperRoot =
+        attachOnly || !payload.shellWrapperRoot
+          ? null
+          : await this.options.preparations.awaitUnlessCanceled(
+              payload.sessionId,
+              spawnPreparation,
+              (async () =>
+                (await mayUseAppShellWrapperTree({
+                  shellOverride: payload.shellOverride,
+                  env: payload.env,
+                  envToDelete: payload.envToDelete,
+                  command: payload.command,
+                  launchAgent: payload.launchAgent,
+                  terminalShellArgs: payload.terminalShellArgs
+                }))
+                  ? validateAppShellWrapperRoot(payload.shellWrapperRoot)
+                  : null)()
+            )
       if (!attachOnly) {
         await this.options.preparations.prepareUnlessCanceled(payload.sessionId, spawnPreparation)
       }
