@@ -5,9 +5,10 @@ import { readClaudeBackgroundAgentTasks } from '../background-tasks/claude-backg
 import { trackClaudeTaskNotificationDelivery } from '../background-tasks/claude-task-notification-delivery'
 import { readClaudeTaskNotification } from '../background-tasks/claude-task-notification-text'
 import { readString } from '../../../tool-input-preview'
+import { heldTurnCountsAsFinished } from '../../../../agent-status/lifecycle/agent-lead-status-fold'
 import { buildClaudeCachedLeadStatusPayload } from './claude-lifecycle-events'
 import { releaseClaudeUnclassifiedTurnEnd } from './claude-held-turn-end'
-import { claudePaneHasRunningChildWork } from './claude-pane-hold-evidence'
+import { claudePaneHasRunningChildWork, resolveClaudePaneStatus } from './claude-pane-hold-evidence'
 import { CLAUDE_LATE_PROMPT_SUBMIT_EVENT, isCurrentClaudeTurn } from './claude-prompt-turn-order'
 
 /** Settles the late prompt's task notification and, for the pane's current turn, its label, wakeup flag and held completion. */
@@ -42,24 +43,28 @@ export function settleLateClaudePromptSubmit(
     own.turnOrigin = fromTask && own.turnOrigin !== 'person' ? 'task-wakeup' : 'person'
     lead.turnOrigin = own.turnOrigin
   }
-  // A wakeup the person joins while running work keeps its end from showing: they hear that end now.
+  // A wakeup the person joins while running work keeps its end from showing: follow the same held-turn policy as Stop.
   if (
     joinedWakeup &&
     own?.state === 'done' &&
     own.outcome !== 'cancellation' &&
-    (lead.turnCompletedAt ?? -Infinity) < own.stateStartedAt &&
-    claudePaneHasRunningChildWork(state, paneKey)
+    (lead.turnCompletedAt ?? -Infinity) < own.stateStartedAt
   ) {
-    lead.turnCompletedAt = own.stateStartedAt
-    // A child's wait shows no stamp; the record its answer restores carries it.
-    own.turnCompletedAt = own.stateStartedAt
+    const resolved = resolveClaudePaneStatus(state, paneKey, own)
+    if (
+      heldTurnCountsAsFinished(resolved, own.outcome, false) &&
+      claudePaneHasRunningChildWork(state, paneKey)
+    ) {
+      lead.turnCompletedAt = own.stateStartedAt
+      // A child's wait shows no stamp; the record its answer restores carries it.
+      own.turnCompletedAt = own.stateStartedAt
+    } else if (resolved.stateName === 'working') {
+      lead.untoldEnd = true
+    }
   }
-  // A wakeup's own end is no one's news.
+  // A wakeup's own end is no one's news; a person's turn that Stop already ended earns the completion it held.
   if (own?.turnOrigin === 'task-wakeup') {
     lead.untoldEnd = undefined
-  }
-  // A person's turn that Stop already ended earns the completion it held; a wakeup's never does.
-  if (own?.turnOrigin === 'task-wakeup') {
     lead.unclassifiedTurnCompletedAt = undefined
     // Including the end a child's wait set aside, which the wait's answer would restore.
     own.unclassifiedTurnCompletedAt = undefined

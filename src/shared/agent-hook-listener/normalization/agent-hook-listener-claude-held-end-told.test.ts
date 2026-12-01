@@ -257,4 +257,90 @@ describe.each([
     })
     expect(repeatedAfterContinuation?.turnCompletedAt).toBe(continuation?.turnCompletedAt)
   })
+
+  it('clears untold completion debt once a Stop-hook continuation stamps completion', () => {
+    told({ hook_event_name: 'UserPromptSubmit', prompt_id: FIRST, prompt: 'monitor' })
+    told({
+      hook_event_name: 'PostToolUse',
+      prompt_id: FIRST,
+      tool_name: 'Bash',
+      tool_input: { command: SHELL.command, run_in_background: true },
+      tool_response: { backgroundTaskId: SHELL.id }
+    })
+    expect(
+      told({
+        hook_event_name: 'Stop',
+        prompt_id: FIRST,
+        background_tasks: [{ id: AGENT, type: 'subagent', status: 'running' }, SHELL]
+      })?.turnCompletedAt
+    ).toBeUndefined()
+    expect(
+      typeof told({
+        hook_event_name: 'Stop',
+        prompt_id: FIRST,
+        stop_hook_active: true,
+        background_tasks: [SHELL]
+      })?.turnCompletedAt
+    ).toBe('number')
+    expect(wakeup(SECOND, SHELL.id)?.mainAgent).toMatchObject({ state: 'done', taskWakeup: true })
+  })
+
+  it('keeps StopFailure deduplication across an interleaved repeated Stop', () => {
+    told({ hook_event_name: 'UserPromptSubmit', prompt_id: FIRST, prompt: 'watch' })
+    told({
+      hook_event_name: 'PostToolUse',
+      prompt_id: FIRST,
+      tool_name: 'Bash',
+      tool_input: { command: SHELL.command, run_in_background: true },
+      tool_response: { backgroundTaskId: SHELL.id }
+    })
+    told({ hook_event_name: 'Stop', prompt_id: FIRST, background_tasks: [SHELL] })
+    const failed = told({
+      hook_event_name: 'StopFailure',
+      prompt_id: FIRST,
+      error: 'rate_limit',
+      background_tasks: [SHELL]
+    })
+    expect(typeof failed?.turnCompletedAt).toBe('number')
+    told({ hook_event_name: 'Stop', prompt_id: FIRST, background_tasks: [SHELL] })
+    const repeatedFailure = told({
+      hook_event_name: 'StopFailure',
+      prompt_id: FIRST,
+      error: 'rate_limit',
+      background_tasks: [SHELL]
+    })
+    expect(repeatedFailure?.turnCompletedAt).toBe(failed?.turnCompletedAt)
+  })
+
+  it('does not stamp completion when a late human prompt joins a wakeup with a running subagent', () => {
+    told({ hook_event_name: 'UserPromptSubmit', prompt_id: EARLIER, prompt: 'start' })
+    told({
+      hook_event_name: 'PostToolUse',
+      prompt_id: EARLIER,
+      tool_name: 'Bash',
+      tool_input: { command: SHELL.command, run_in_background: true },
+      tool_response: { backgroundTaskId: SHELL.id }
+    })
+    told({ hook_event_name: 'Stop', prompt_id: EARLIER, background_tasks: [SHELL] })
+    told({ hook_event_name: 'UserPromptSubmit', prompt_id: FIRST, prompt: notified(SHELL.id) })
+    told({
+      hook_event_name: 'PostToolUse',
+      prompt_id: FIRST,
+      tool_name: 'Agent',
+      tool_response: { isAsync: true, status: 'async_launched', agentId: AGENT }
+    })
+    told({ hook_event_name: 'SubagentStart', agent_id: AGENT })
+    told({
+      hook_event_name: 'Stop',
+      prompt_id: FIRST,
+      background_tasks: [{ id: AGENT, type: 'subagent', status: 'running' }]
+    })
+    const joined = told({
+      hook_event_name: 'UserPromptSubmit',
+      prompt_id: FIRST,
+      prompt: 'follow up'
+    })
+    expect(joined?.state).toBe('working')
+    expect(joined?.turnCompletedAt).toBeUndefined()
+  })
 })

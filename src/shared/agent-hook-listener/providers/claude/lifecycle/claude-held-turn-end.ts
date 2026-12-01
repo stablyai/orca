@@ -56,8 +56,8 @@ export function claudeHeldTurnEnd(
     return end.endingTurn?.turnOrigin !== 'task-wakeup' ? { untoldEnd: true } : {}
   }
   return unclassified
-    ? { unclassifiedTurnCompletedAt: Date.now() }
-    : { turnCompletedAt: Date.now() }
+    ? { unclassifiedTurnCompletedAt: Date.now(), untoldEnd: undefined }
+    : { turnCompletedAt: Date.now(), untoldEnd: undefined }
 }
 
 // Why: outlasts the prompt hook's 1.5s post budget under load; a post that fails by then is spooled, not delivered live.
@@ -113,7 +113,7 @@ export function claudeLeadTurnStart(
     committedStatusByPaneKey?: ReadonlyMap<string, AgentHookEventPayload>
   },
   previousLead: ClaudeLeadTurnState | undefined
-): Pick<ClaudeLeadTurnState, 'turnOrigin' | 'turnCompletedAt'> & { stateStartedAt?: number } {
+): Pick<ClaudeLeadTurnState, 'turnOrigin'> & { stateStartedAt?: number } {
   if (event.eventAgentId !== undefined) {
     return {}
   }
@@ -192,8 +192,8 @@ export function claudeLeadTurnFields(
     leadEnd &&
     !event.opensTurn &&
     promptId === undefined &&
-    previousLead?.state === 'done' &&
-    previousLead.turnOrigin === 'task-wakeup'
+    endingTurn?.state === 'done' &&
+    endingTurn.turnOrigin === 'task-wakeup'
   const startFields = unidentifiedStopAfterWakeup
     ? { turnOrigin: undefined }
     : claudeLeadTurnStart(state, paneKey, event, previousLead)
@@ -230,7 +230,8 @@ export function claudeLeadTurnFields(
               : endingTurn
         })
   const endedTurnEvent =
-    event.eventName === 'Stop' || event.eventName === 'StopFailure' ? event.eventName : undefined
+    repeated?.endedTurnEvent ??
+    (event.eventName === 'Stop' || event.eventName === 'StopFailure' ? event.eventName : undefined)
   return {
     ...startFields,
     ...heldEnd,

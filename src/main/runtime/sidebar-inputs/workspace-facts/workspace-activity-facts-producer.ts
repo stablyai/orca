@@ -78,14 +78,19 @@ export class WorkspaceActivityFactsProducer {
   attachAgentStatusStore(store: AgentStatusStoreView): () => void {
     this.agentStore = store
     this.resyncAgentPanes()
-    const unsubscribeMutations = store.subscribeStatusRowMutations(({ before, after }) => {
-      if (before) {
-        this.refreshAgentPane(before.paneKey)
+    const unsubscribeMutations = store.subscribeStatusRowMutations(
+      ({ before, after, turnCompletionOnly }) => {
+        if (turnCompletionOnly) {
+          return
+        }
+        if (before) {
+          this.refreshAgentPane(before.paneKey)
+        }
+        if (after && after.paneKey !== before?.paneKey) {
+          this.refreshAgentPane(after.paneKey)
+        }
       }
-      if (after && after.paneKey !== before?.paneKey) {
-        this.refreshAgentPane(after.paneKey)
-      }
-    })
+    )
     // Duplicate evidence renews a row's lease without a semantic mutation.
     const unsubscribeFreshness = store.subscribeStatusFreshness(({ paneKey }) =>
       this.refreshAgentPane(paneKey)

@@ -108,8 +108,12 @@ export abstract class RuntimeMobileSessionTabSubscriptions extends RuntimeWorksp
       : this.hasTerminalStatusListeners()
   }
 
-  protected hasTerminalStatusListeners(): boolean {
-    for (const { scope } of this.mobileSessionTabListeners) {
+  protected hasTerminalStatusListeners(worktreeId?: string): boolean {
+    const candidates =
+      worktreeId !== undefined
+        ? this.selectMobileSessionTabsListeners(worktreeId)
+        : this.mobileSessionTabListeners
+    for (const { scope } of candidates) {
       if (scope !== 'agent-sessions') {
         return true
       }

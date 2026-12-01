@@ -1,3 +1,4 @@
+import { findUnboundPtyForTab, indexPtysByTabAndPane } from './mobile-session-pty-index'
 import { rendererStatusReplica } from '../../session-graph/renderer-status-replica'
 import { selectFreshAgentRowForMobileTab } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { OrcaRuntimeWithSavedConversationTitlePublication } from '../../session-tabs/chat/saved-conversation-title-publication'
@@ -24,7 +25,6 @@ import type {
 } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { buildRuntimeMobileAgentStatus } from './runtime-mobile-agent-status-builder'
-import { FIRST_PANE_ID } from '../../../../shared/workspace-layout/pane-key'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredWorkerHandleAgentStatus } from '../../orchestration/addressing/groups/structured-worker-group-addressing'
@@ -125,6 +125,9 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
   }
 
   protected getMobileSessionProjectionHost(): RuntimeMobileSessionProjectionHost {
+    let ptyByTabAndPane: Map<string, RuntimePtyWorktreeRecord> | null = null
+    const getPtyByTabAndPane = (): Map<string, RuntimePtyWorktreeRecord> =>
+      (ptyByTabAndPane ??= indexPtysByTabAndPane(this.ptysById, (pty) => this.paneOfPty(pty)))
     return {
       getRendererStatus: (paneKey) =>
         this.authoritativeWindowId !== 0 ? rendererStatusReplica(this).get(paneKey) : undefined,
@@ -142,7 +145,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
         this.publicPaneStatusFn?.(paneKey, terminalHandle) ?? [],
       getLeafKey: (tabId, leafId) => this.getLeafKey(tabId, leafId),
       findPty: (worktreeId, tab, options) =>
-        this.findPtyForMobileTerminalTab(worktreeId, tab, options),
+        this.findPtyForMobileTerminalTab(worktreeId, tab, { ...options, getPtyByTabAndPane }),
       getRetainedStatus: (paneKey, pty, tab, getRows) =>
         this.getFreshRetainedAgentStatusForMobileTab(paneKey, pty, tab, getRows),
       getTrackedTitle: (ptyId) => this.getUnpersistedTrackedTitleForPty(ptyId),
@@ -219,7 +222,10 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
   protected findPtyForMobileTerminalTab(
     worktreeId: string,
     tab: RuntimeMobileSessionTerminalTab,
-    options: { allowWorktreeOnlyMatch?: boolean } = {}
+    options: {
+      allowWorktreeOnlyMatch?: boolean
+      getPtyByTabAndPane?: () => Map<string, RuntimePtyWorktreeRecord>
+    } = {}
   ): RuntimePtyWorktreeRecord | null {
     const snapshotPtyId = tab.ptyId ?? tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] ?? null
     const paneKey = this.getMobileTerminalPaneKey(tab)
@@ -240,21 +246,13 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
       }
       return null
     }
-    const paneKeys = new Set([`${tab.parentTabId}:${tab.leafId}`])
-    if (tab.leafId === `pane:${FIRST_PANE_ID}`) {
-      paneKeys.add(`${tab.parentTabId}:${FIRST_PANE_ID}`)
-    }
-    for (const pty of this.ptysById.values()) {
-      const recorded = this.paneOfPty(pty)
-      if (
-        recorded.tabId === tab.parentTabId &&
-        recorded.paneKey &&
-        paneKeys.has(recorded.paneKey)
-      ) {
-        return pty
-      }
-    }
-    return null
+    return findUnboundPtyForTab(
+      tab.parentTabId,
+      tab.leafId,
+      this.ptysById,
+      (pty) => this.paneOfPty(pty),
+      options.getPtyByTabAndPane
+    )
   }
 
   protected getMobileTerminalLeafPtyIds(tab: RuntimeMobileSessionTerminalTab): string[] {

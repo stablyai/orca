@@ -1,8 +1,9 @@
-// Perf contract for #45032: a completion-stamp-only release builds no session-tabs frame for a workspace no client
-// watches, while a client watching it still gets one frame.
+// Perf contract: a completion-stamp-only release builds no session-tabs frame for a workspace no client
+// watches, bounds PTY fallback indexing to O(T + P) when watched, and skips workspace activity rescans.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { MobileSessionTabSubscription } from '../../runtime/construction/mobile-session-tab-subscription'
+import { WorkspaceActivityFactsProducer } from '../../runtime/sidebar-inputs/workspace-facts/workspace-activity-facts-producer'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionTerminalTab } from '../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { StatusRowMutationListener } from '../server/server-types'
@@ -88,6 +89,7 @@ function harness(tabCount: number, watched: string) {
   const identity = { paneKey: 'tab-0:leaf', worktreeId: RELEASED }
   const setupReads = tabReads
   return {
+    runtime,
     release: () => mutate({ before: identity, after: identity, turnCompletionOnly: true }),
     tabReads: () => tabReads - setupReads,
     frames,
@@ -109,12 +111,55 @@ describe('session tabs work for a stamp-only release', () => {
   )
 
   it.each([300, 3_000])(
-    'delivers one frame of %i tabs to a client watching the workspace',
-    async (tabCount) => {
-      const { release, frames } = harness(tabCount, RELEASED)
+    'delivers one frame of %i tabs to a client watching the workspace without quadratic PTY scans',
+    async (size) => {
+      const { runtime, release, frames } = harness(size, RELEASED)
+      let ptyVisits = 0
+      const ptysById =
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture seeding tracked PTYs to bound fallback scans
+        (runtime as unknown as { ptysById: Map<string, Record<string, unknown>> }).ptysById
+      for (let i = 0; i < size; i++) {
+        const record: Record<string, unknown> = {
+          ptyId: `pty-other-${i}`,
+          worktreeId: 'wt-other',
+          connected: true
+        }
+        Object.defineProperty(record, 'tabId', {
+          enumerable: true,
+          get: () => {
+            ptyVisits++
+            return `other-tab-${i}`
+          }
+        })
+        ptysById.set(`pty-other-${i}`, record)
+      }
       release()
       await vi.runAllTimersAsync()
       expect(frames).toHaveBeenCalledTimes(1)
+      // Indexing ptysById once per projection visits each PTY at most twice (index build), never O(T * P).
+      expect(ptyVisits).toBeLessThanOrEqual(size * 2)
     }
   )
+
+  it('skips workspace activity pane refreshes on stamp-only mutations', () => {
+    let mutate: StatusRowMutationListener = () => {}
+    const getStatusSnapshotForPane = vi.fn(() => [])
+    const producer = new WorkspaceActivityFactsProducer({
+      readSurfaces: () => ({ terminal: false, browser: false, structuredChat: false }),
+      resolveTabWorktreeId: () => RELEASED,
+      clock: { schedule: vi.fn(), clear: vi.fn() }
+    })
+    producer.attachAgentStatusStore({
+      getStatusSnapshot: () => [],
+      getStatusSnapshotForPane,
+      subscribeStatusRowMutations: (listener) => {
+        mutate = listener
+        return () => {}
+      },
+      subscribeStatusFreshness: () => () => {}
+    })
+    const identity = { paneKey: 'tab-0:leaf', worktreeId: RELEASED }
+    mutate({ before: identity, after: identity, turnCompletionOnly: true })
+    expect(getStatusSnapshotForPane).not.toHaveBeenCalled()
+  })
 })
