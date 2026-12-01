@@ -15,7 +15,6 @@ import { readJournalSqlProjection } from './journal-sql-read-transaction'
 import { measureJournalReaderReply } from './journal-sql-reader-reply-limit'
 import { JournalSqlBatch } from './journal-sql-batch'
 import { settleJournalLazyOutputs } from './journal-stored-output'
-import { ITEMS_BY_KIND_PREVIEW_SQL } from './journal-items-by-kind-page'
 
 const decodes = vi.hoisted(() => ({ count: 0 }))
 vi.mock('node:zlib', async (load) => {
@@ -172,7 +171,6 @@ it('restores a write batch result in its own command, before a later write chang
 })
 
 it('omits item_owner_json from preview items-by-kind queries while preserving it on full reads', () => {
-  expect(ITEMS_BY_KIND_PREVIEW_SQL).not.toContain('item_owner_json')
   const db = chat()
   const owner = { botId: 'bot-1', name: 'Triage Bot' }
   const mailItem: AgentJournalRenderItem = {
@@ -183,7 +181,7 @@ it('omits item_owner_json from preview items-by-kind queries while preserving it
     body: {
       kind: 'message',
       role: 'user',
-      blocks: [{ kind: 'text', text: 'item update' }],
+      blocks: [{ type: 'text', text: 'item update' }],
       itemOwner: owner
     }
   }

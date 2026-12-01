@@ -87,7 +87,7 @@ export const ITEMS_BY_KIND_PAYLOAD_SQL = `SELECT ${PAYLOAD_JSON},ordinal,output_
   WHERE session_id=? AND epoch=? AND item_id=?`
 
 // A preview page never reads a blob or optional owner metadata: compressed outputs stay as their previews.
-export const ITEMS_BY_KIND_PREVIEW_SQL = `SELECT ${PAYLOAD_JSON},ordinal FROM journal_items
+const ITEMS_BY_KIND_PREVIEW_SQL = `SELECT ${PAYLOAD_JSON},ordinal FROM journal_items
   WHERE session_id=? AND epoch=? AND item_id=?`
 
 /** Each chosen item's row, in order, read only as the page budget asks for it. */
