@@ -1,5 +1,6 @@
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import * as keyedRecordTransitions from '@/store/record-transitions/keyed-record-transitions'
 import {
   decodeAgentSubagentsField,
   normalizeAgentSubagentsField,
@@ -96,6 +97,47 @@ it('caps normalized, decoded, and projected legacy subagent arrays across N and 
   expect(dec10N?.length).toBe(64)
   expect(projN?.length).toBe(64)
   expect(proj10N?.length).toBe(64)
+
+  const withLateWaiting = [
+    ...makeWireSubagents(80),
+    { id: 'sub-waiting-80', state: 'waiting' as const, startedAt: FIXED_TIME + 80 }
+  ]
+  const normWaiting = normalizeAgentSubagentsField(withLateWaiting)
+  const decWaiting = decodeAgentSubagentsField(withLateWaiting)
+  expect(normWaiting?.length).toBe(64)
+  expect(normWaiting?.some((child) => child.id === 'sub-waiting-80')).toBe(true)
+  expect(decWaiting?.length).toBe(64)
+  expect(decWaiting?.some((child) => child.id === 'sub-waiting-80')).toBe(true)
+})
+
+// Guards #53209: batched transactAgentStatuses updates must read previousEntry before mutating
+// the pending map so retiresLaunch still clears agentLaunchConfigByPaneKey.
+it('retires registered launch config during batched transactAgentStatuses updates', () => {
+  const paneKey = 'tab-batched-retire:leaf-0'
+  const launchConfig = { agentArgs: '', agentEnv: {} }
+  useAppStore.getState().registerAgentLaunchConfig(paneKey, launchConfig, { agentType: 'claude' })
+  useAppStore
+    .getState()
+    .setAgentStatus(
+      paneKey,
+      { state: 'working', prompt: 'start', agentType: 'claude' },
+      undefined,
+      { updatedAt: FIXED_TIME },
+      undefined,
+      { launchConfig }
+    )
+  expect(paneKey in useAppStore.getState().agentLaunchConfigByPaneKey).toBe(true)
+
+  useAppStore.getState().transactAgentStatuses((tx) =>
+    tx.apply({
+      paneKey,
+      payload: { state: 'working', prompt: 'retired', agentType: 'claude' },
+      timing: { updatedAt: FIXED_TIME + 1 },
+      metadata: { launchConfig: null }
+    })
+  )
+
+  expect(paneKey in useAppStore.getState().agentLaunchConfigByPaneKey).toBe(false)
 })
 
 // Guards #53209 perf-scan: evicting a sleeping orphan during a resumable status update
@@ -148,35 +190,55 @@ it('materializes sleepingAgentSessionsByPaneKey once per eviction frame across R
     entryReads = 0
 
     const incomingKey = 'tab-incoming:leaf-0'
-    useAppStore.getState().setAgentStatus(
-      incomingKey,
-      {
-        state: 'working',
-        prompt: 'working',
-        agentType: 'claude'
-      },
-      undefined,
-      { updatedAt: FIXED_TIME + 10_000 },
-      { worktreeId: 'wt-incoming' },
-      {
-        providerSession: {
-          key: 'session_id',
-          id: '11111111-1111-4111-8111-111111111111'
+    const originalReplaceRecordEntries = keyedRecordTransitions.replaceRecordEntries
+    const sleepingLineage = new Set<object>([trackedRecovery])
+    let replaceCalls = 0
+    const replaceSpy = vi
+      .spyOn(keyedRecordTransitions, 'replaceRecordEntries')
+      .mockImplementation((record, entries) => {
+        const result = originalReplaceRecordEntries(record, entries)
+        if (sleepingLineage.has(record)) {
+          replaceCalls += 1
+          sleepingLineage.add(result)
         }
+        return result
+      })
+    try {
+      useAppStore.getState().setAgentStatus(
+        incomingKey,
+        {
+          state: 'working',
+          prompt: 'working',
+          agentType: 'claude'
+        },
+        undefined,
+        { updatedAt: FIXED_TIME + 10_000 },
+        { worktreeId: 'wt-incoming' },
+        {
+          providerSession: {
+            key: 'session_id',
+            id: '11111111-1111-4111-8111-111111111111'
+          }
+        }
+      )
+      const after = useAppStore.getState().sleepingAgentSessionsByPaneKey
+      return {
+        replaceCalls,
+        enumerations,
+        entryReads,
+        victimRemoved: !('tab-sleep-0:leaf-0' in after),
+        incomingKept: incomingKey in after
       }
-    )
-    const after = useAppStore.getState().sleepingAgentSessionsByPaneKey
-    return {
-      enumerations,
-      entryReads,
-      victimRemoved: !('tab-sleep-0:leaf-0' in after),
-      incomingKept: incomingKey in after
+    } finally {
+      replaceSpy.mockRestore()
     }
   }
 
   const atR = measureMaterializations(750)
   const at10R = measureMaterializations(7_500)
 
+  expect(atR.replaceCalls).toBe(1)
+  expect(at10R.replaceCalls).toBe(1)
   expect(atR.enumerations).toBe(1)
   expect(at10R.enumerations).toBe(1)
   expect(atR.entryReads).toBeLessThanOrEqual(760)

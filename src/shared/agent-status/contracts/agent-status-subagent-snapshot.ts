@@ -73,6 +73,12 @@ export function decodeAgentSubagentsField(value: unknown): AgentSubagentSnapshot
   return readAgentSubagents(value, true, AGENT_SUBAGENTS_MAX)
 }
 
+function isWaitingSubagentInput(value: unknown): boolean {
+  return (
+    typeof value === 'object' && value !== null && 'state' in value && value.state === 'waiting'
+  )
+}
+
 function readAgentSubagents(
   value: unknown,
   allowFutureState: boolean,
@@ -82,12 +88,34 @@ function readAgentSubagents(
     return undefined
   }
   const normalized: AgentSubagentSnapshot[] = []
-  const limit = Math.min(value.length, maxCount)
-  for (let i = 0; i < limit; i++) {
-    const snapshot = normalizeSubagentSnapshot(value[i], allowFutureState)
-    if (snapshot) {
-      normalized.push(snapshot)
+  let waitingCount = 0
+  for (let i = 0; i < value.length; i++) {
+    const item = value[i]
+    if (normalized.length >= maxCount && !isWaitingSubagentInput(item)) {
+      continue
     }
+    const snapshot = normalizeSubagentSnapshot(item, allowFutureState)
+    if (!snapshot) {
+      continue
+    }
+    if (normalized.length < maxCount) {
+      normalized.push(snapshot)
+      if (snapshot.state === 'waiting') {
+        waitingCount += 1
+      }
+      continue
+    }
+    // Preserve children waiting on the user beyond the cap, replacing the last non-waiting slot when possible.
+    if (waitingCount < maxCount) {
+      for (let j = normalized.length - 1; j >= 0; j--) {
+        if (normalized[j].state !== 'waiting') {
+          normalized.splice(j, 1)
+          break
+        }
+      }
+    }
+    normalized.push(snapshot)
+    waitingCount += 1
   }
   return normalized.length > 0 ? normalized : undefined
 }

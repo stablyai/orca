@@ -36,6 +36,7 @@ export function reduceAgentStatusLiveUpdate(
   } = build
   const paneKey = entry.paneKey
   const previousLive = state.agentStatusByPaneKey
+  const previousEntry = previousLive.get(paneKey)
   const nextLive = previousLive.replace([[paneKey, entry]])
   const evictedPaneKeys = nextLive.projection.evictionKeys(
     nextLive,
@@ -71,7 +72,7 @@ export function reduceAgentStatusLiveUpdate(
   if (
     (providerSessionChanged ||
       (entry.state === 'done' && entry.sessionBoundary !== true) ||
-      retiresLaunch(state.agentStatusByPaneKey.get(paneKey), entry)) &&
+      retiresLaunch(previousEntry, entry)) &&
     paneKey in state.agentLaunchConfigByPaneKey
   ) {
     launchConfigIncoming = null
