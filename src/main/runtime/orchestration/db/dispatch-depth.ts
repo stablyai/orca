@@ -2,7 +2,11 @@ import { createDispatchCreatorEvaluation } from './dispatch-creator-evaluation'
 import { requireOrchestrationAdmission } from '../addressing/orchestration-admission'
 
 import type { OrchestrationDb } from './orchestration-db'
-import type { OrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import {
+  isOrcaSessionId,
+  type OrcaSessionId
+} from '../../../../shared/agent-session/identity/orca-session-address'
+import { sameParty } from '../addressing/orchestration-party'
 import type { DispatchContextRow, RemoteDispatchAttachmentRow } from './orchestration-records'
 import { potentiallyLiveRemoteAttachmentSql } from './federation/remote-attachment-liveness'
 import {
@@ -58,6 +62,40 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
     creatorOrcaSessionId: creator.orcaSessionId ?? null,
     creatorTurnSource
   }
+}
+
+/** A continuation keeps its creator's earlier report destination when this turn supplies none. */
+export function continuedCreatorIdentity(
+  creator: DispatchCreator,
+  predecessors: readonly (
+    | {
+        creator_handle: string | null
+        creator_orca_session_id: string | null
+        creator_turn_source: DispatchCreatorTurnSource | null
+      }
+    | undefined
+  )[]
+): ReturnType<typeof recordedCreatorIdentity> {
+  const identity = recordedCreatorIdentity(creator)
+  if (
+    identity.creatorTurnSource === null &&
+    predecessors.some(
+      (prior) =>
+        prior?.creator_turn_source === 'connector' &&
+        (prior.creator_orca_session_id === null ||
+          isOrcaSessionId(prior.creator_orca_session_id)) &&
+        sameParty(
+          { terminalHandle: identity.creatorHandle, orcaSessionId: identity.creatorOrcaSessionId },
+          {
+            terminalHandle: prior.creator_handle,
+            orcaSessionId: prior.creator_orca_session_id
+          }
+        )
+    )
+  ) {
+    identity.creatorTurnSource = 'connector'
+  }
+  return identity
 }
 
 /** The live Dispatch this creator is itself working on, found the way its identity is recorded. */

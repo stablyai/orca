@@ -1,6 +1,7 @@
 import { AgentSessionConversationKeyIndexes } from './agent-session-conversation-key-index'
 import { AgentSessionRecordsChanged } from './agent-session-records-changed'
 import { AgentSessionLeaseHolderIndex } from './agent-session-lease-holder-index'
+import { AgentSessionClearIndex } from './agent-session-record-lineage'
 import {
   applyAgentSessionStoreCommand,
   type AgentSessionStoreCommand,
@@ -60,6 +61,7 @@ export class AgentSessionStoreTransactions {
   private lineage: object = {}
   readonly keyIndexes = new AgentSessionConversationKeyIndexes()
   readonly leaseHolders: AgentSessionLeaseHolderIndex
+  readonly clearIndex: AgentSessionClearIndex
   private readonly receiptCommits = new WeakMap<
     JournalReceiptStage,
     { remaining: number; results: (readonly JournalWriterEffectResult[])[]; failed: boolean }
@@ -77,6 +79,7 @@ export class AgentSessionStoreTransactions {
       runtimeEnds: readAgentSessionRuntimeEnds(journalDatabase.stateDirectory)
     }
     this.leaseHolders = new AgentSessionLeaseHolderIndex(this.published)
+    this.clearIndex = new AgentSessionClearIndex(this.published)
     this.replacedRuntimes = agentSessionReplacedRuntimes(this.published, {
       hostId,
       incarnation: agentSessionRuntimeIncarnation()
@@ -287,6 +290,7 @@ export class AgentSessionStoreTransactions {
       }
       if (changes.lineage) {
         this.lineage = {}
+        this.clearIndex.applyCommitted(published, draft, writes.records)
       }
       if (adopt) {
         adopt()

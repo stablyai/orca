@@ -104,6 +104,30 @@ export async function botChatTakingMail(
   return botChatTakingMailNow(runtime, bot, id)
 }
 
+/** Bind a wait to the stable chat address even when its caller is a /clear successor. */
+export async function callerBotChatId(
+  runtime: Pick<
+    OrcaRuntimeService,
+    'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
+  >,
+  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId'>,
+  caller: string
+): Promise<string | null> {
+  if (!isOrcaSessionId(caller)) {
+    return null
+  }
+  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  const root = createCanonicalOrcaSessionResolver(readAgentSessionRecordStore())
+  const id = root(caller)
+  if (
+    (bot.chatSessionId && isOrcaSessionId(bot.chatSessionId) && root(bot.chatSessionId) === id) ||
+    !botChatTakingMailNow(runtime, bot, id)
+  ) {
+    return null
+  }
+  return id
+}
+
 /** Recheck the named chat after an awaited attachment claim, before committing its mail. */
 export function botChatTakingMailNow(
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'lookAround'>,

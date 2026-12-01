@@ -6,6 +6,7 @@ import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-s
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { dispatchReportMailbox } from '../../../orchestration/workers/reports/dispatch-report-mailbox'
+import { structuredMailSource } from '../../../orchestration/mailbox/structured-mail/structured-mail-source'
 import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import { observeWorkerWorking } from '../../../orchestration/workers/turn-stops/worker-working-observation'
 import { OrcaRuntimeService } from '../../../orca-runtime'
@@ -312,8 +313,11 @@ describe('follow-up custody for retained worker chats', () => {
     })
   })
 
-  it('continues an existing native chat without taking ownership or creating a new chat', async () => {
+  it('continues a connector-started native chat and sends its completion back to the thread', async () => {
     const { dispatchId, taskId } = await settledNativeChat()
+    h.db.db
+      .prepare("UPDATE dispatch_contexts SET creator_turn_source = 'connector' WHERE id = ?")
+      .run(dispatchId)
     const continued = resultOf(
       await h.dispatch(
         orchestrationRequest(
@@ -336,7 +340,8 @@ describe('follow-up custody for retained worker chats', () => {
       status: 'dispatched',
       assignee_handle: NATIVE_ADDRESS,
       assignee_orca_session_id: NATIVE_SESSION,
-      follow_up_of_dispatch_id: dispatchId
+      follow_up_of_dispatch_id: dispatchId,
+      creator_turn_source: 'connector'
     })
     expect(h.db.getTask(String(continued.taskId))).toMatchObject({ status: 'dispatched' })
     expect(h.db.getWorkerDispatch(successor)).toMatchObject({
@@ -363,6 +368,18 @@ describe('follow-up custody for retained worker chats', () => {
     )
     expect(h.db.getDispatchContextById(successor)).toMatchObject({ status: 'completed' })
     expect(h.db.getTask(String(continued.taskId))).toMatchObject({ status: 'completed' })
+    const reports = h.db
+      .getAllMessages(`run:${runId}`)
+      .filter((mail) => mail.subject === 'Follow-up finished')
+    expect(
+      structuredMailSource({
+        db: h.db,
+        mailboxHandle: `run:${runId}`,
+        dispatchId: null,
+        batch: reports,
+        senderSnapshot: () => ({ name: 'Worker', agent: null })
+      }).senders
+    ).toMatchObject([{ toConversation: true }])
     const nativeResources = h.db.db
       .prepare(
         `SELECT owner_dispatch_id, ownership_state, auto_release_at

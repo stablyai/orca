@@ -6,6 +6,8 @@ import '../../db/dispatch-row-writer'
 import { structuredMailSource } from './structured-mail-source'
 import { isConversationReport } from '../../../../external-conversations/external-conversation-turn-opener'
 import type { DispatchStatus } from '../../db/orchestration-records'
+import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 
 describe('structured mail conversation routing', () => {
   let db: OrchestrationDb
@@ -67,6 +69,66 @@ describe('structured mail conversation routing', () => {
   it('keeps mail from an Orca-started Dispatch in Orca', () => {
     expect(deliveredAfter('failed')).toBe(false)
   })
+
+  it.each([
+    { continuation: 'retry', sameCreator: true, connector: true, reportsThere: true },
+    { continuation: 'follow-up', sameCreator: false, connector: true, reportsThere: false },
+    { continuation: 'follow-up', sameCreator: true, connector: false, reportsThere: false }
+  ])(
+    'routes $continuation reports to the thread ($sameCreator, $connector) only with inherited provenance',
+    ({ continuation, sameCreator, connector, reportsThere }) => {
+      db = new OrchestrationDb(':memory:')
+      const creator = testOrcaSessionId('11111111-1111-4111-8111-111111111111')
+      const other = testOrcaSessionId('22222222-2222-4222-8222-222222222222')
+      const caller = sameCreator ? creator : other
+      const run = db.createRun({
+        objective: 'thread work',
+        coordinatorHandle: 'term_creator',
+        coordinatorPaneKey: null
+      })
+      const start = { maxDepth: 3, startOptions: {}, taskRunId: run.id }
+      const first = db.createStartingWorkerDispatch({
+        ...start,
+        taskSpec: 'First try',
+        creator: {
+          kind: 'terminal',
+          handle: 'term_creator',
+          orcaSessionId: creator,
+          ...(connector ? { turnSource: 'connector' } : {})
+        }
+      })
+      db.failWorkerStart(first.dispatch.id, 'dispatch_input', 'Earlier attempt ended')
+      const { dispatch } = db.createStartingWorkerDispatch({
+        ...start,
+        ...(continuation === 'retry'
+          ? { taskId: first.task.id, retryOf: first.dispatch.id }
+          : { taskSpec: 'Follow up', followUpOf: first.dispatch.id }),
+        creator: { kind: 'terminal', handle: 'term_creator', orcaSessionId: caller }
+      })
+      expect(dispatch.creator_turn_source).toBe(reportsThere ? 'connector' : null)
+      const mailboxHandle = formatOrcaSessionAddress(caller)
+      const message = db.insertMessage({
+        from: `dispatch:${dispatch.id}`,
+        to: mailboxHandle,
+        runId: run.id,
+        subject: 'Worker finished',
+        type: 'worker_done',
+        payload: JSON.stringify({
+          taskId: dispatch.task_id,
+          dispatchId: dispatch.id,
+          outcome: 'succeeded'
+        })
+      })
+      const source = structuredMailSource({
+        db,
+        mailboxHandle,
+        dispatchId: null,
+        batch: [message],
+        senderSnapshot: () => ({ name: 'Worker', agent: null })
+      })
+      expect(source.senders[0]?.toConversation).toBe(reportsThere ? true : undefined)
+    }
+  )
 })
 
 it("sends the owner's answer to an item question a thread asked back to that thread, and only Orca's item mail", () => {
