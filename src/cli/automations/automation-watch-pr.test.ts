@@ -71,6 +71,33 @@ describe('automations watch-pr', () => {
     expect(params.prompt).toMatch(/deadline woke you, read it fresh with gh/)
     expect(params.prompt).not.toMatch(/deadline came first/)
     expect(params.bot).toMatchObject({ botId: 'bot-1', resultsTo: 'chat' })
+    expect(params.runsInDefault).toBe(true)
+  })
+
+  it('keeps caller-chat binding when --runs-in chat is explicit, but not for new or chat:<id>', async () => {
+    const explicitChat = await watchPr([
+      PR,
+      '--bot',
+      'ranger',
+      '--runs-in',
+      'chat',
+      '--results-to',
+      'chat'
+    ])
+    expect(explicitChat.runsInDefault).toBe(true)
+    expect(explicitChat.bot).toMatchObject({ botId: 'bot-1', runsIn: 'chat', resultsTo: 'chat' })
+
+    const explicitNew = await watchPr([PR, '--bot', 'ranger', '--runs-in', 'new'])
+    expect(explicitNew.runsInDefault).toBeUndefined()
+    expect(explicitNew.bot).toMatchObject({ botId: 'bot-1', runsIn: 'new' })
+
+    const explicitId = await watchPr([PR, '--bot', 'ranger', '--runs-in', 'chat:sess-1'])
+    expect(explicitId.runsInDefault).toBeUndefined()
+    expect(explicitId.bot).toMatchObject({
+      botId: 'bot-1',
+      runsIn: 'chat',
+      chat: { sessionId: 'sess-1' }
+    })
   })
 
   it('waits on ci_passed and ci_failed where the Orca Cloud does not send ci_finished', async () => {

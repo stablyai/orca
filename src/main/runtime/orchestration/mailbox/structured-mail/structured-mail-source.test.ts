@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
@@ -66,6 +67,89 @@ describe('structured mail conversation routing', () => {
 
   it('keeps mail from an Orca-started Dispatch in Orca', () => {
     expect(deliveredAfter('failed')).toBe(false)
+  })
+
+  it('keeps connector routing on follow-up and retry Dispatches from the same creator', () => {
+    db = new OrchestrationDb(':memory:')
+    const coordinator = testOrcaSessionId('11111111-1111-4111-8111-111111111111')
+    const otherCoordinator = testOrcaSessionId('22222222-2222-4222-8222-222222222222')
+    const run = db.createRun({
+      objective: 'thread work',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: coordinator
+    })
+    const startAndSettle = (
+      creator: ReturnType<typeof testOrcaSessionId>,
+      opts: { turnSource?: 'connector'; followUpOf?: string; retryOf?: string; taskId?: string } = {}
+    ) => {
+      const started = db.createStartingWorkerDispatch({
+        ...(opts.taskId ? { taskId: opts.taskId } : { taskSpec: 'work', taskRunId: run.id }),
+        startOptions: {},
+        creator: {
+          kind: 'session',
+          orcaSessionId: creator,
+          ...(opts.turnSource ? { turnSource: opts.turnSource } : {})
+        },
+        maxDepth: Number.MAX_SAFE_INTEGER,
+        followUpOf: opts.followUpOf,
+        retryOf: opts.retryOf
+      })
+      db.db
+        .prepare('UPDATE dispatch_contexts SET status = ?, assignee_handle = ? WHERE id = ?')
+        .run('completed', `term_${started.dispatch.id}`, started.dispatch.id)
+      return started
+    }
+    const reportsThere = (dispatchId: string) => {
+      const message = db.insertMessage({
+        runId: run.id,
+        from: `term_${dispatchId}`,
+        to: `run:${run.id}`,
+        subject: 'Done',
+        type: 'worker_done',
+        payload: JSON.stringify({ dispatchId }),
+        senderDispatchId: dispatchId
+      })
+      const from = structuredMailSource({
+        db,
+        mailboxHandle: `run:${run.id}`,
+        dispatchId: null,
+        batch: [message],
+        senderSnapshot: () => ({ name: 'worker', agent: null })
+      })
+      return isConversationReport({ kind: 'message', role: 'user', blocks: [], from })
+    }
+
+    const first = startAndSettle(coordinator, { turnSource: 'connector' })
+    const followUp = startAndSettle(coordinator, { followUpOf: first.dispatch.id })
+    expect(followUp.dispatch.creator_turn_source).toBe('connector')
+    expect(reportsThere(followUp.dispatch.id)).toBe(true)
+
+    // Multi-hop follow-up by the same creator keeps inheriting connector origin.
+    const secondFollowUp = startAndSettle(coordinator, { followUpOf: followUp.dispatch.id })
+    expect(secondFollowUp.dispatch.creator_turn_source).toBe('connector')
+    expect(reportsThere(secondFollowUp.dispatch.id)).toBe(true)
+
+    // Retry of a failed connector dispatch by the same creator keeps connector origin.
+    const failed = startAndSettle(coordinator, { turnSource: 'connector' })
+    db.db.prepare("UPDATE tasks SET status = 'failed' WHERE id = ?").run(failed.task.id)
+    const retry = startAndSettle(coordinator, {
+      taskId: failed.task.id,
+      retryOf: failed.dispatch.id
+    })
+    expect(retry.dispatch.creator_turn_source).toBe('connector')
+    expect(reportsThere(retry.dispatch.id)).toBe(true)
+
+    // A different creator resuming the worker does not inherit the original creator's turn source.
+    const otherFollowUp = startAndSettle(otherCoordinator, { followUpOf: secondFollowUp.dispatch.id })
+    expect(otherFollowUp.dispatch.creator_turn_source).toBeNull()
+    expect(reportsThere(otherFollowUp.dispatch.id)).toBe(false)
+
+    // A follow-up of an Orca-started worker stays in Orca.
+    const localFirst = startAndSettle(coordinator)
+    const localFollowUp = startAndSettle(coordinator, { followUpOf: localFirst.dispatch.id })
+    expect(localFollowUp.dispatch.creator_turn_source).toBeNull()
+    expect(reportsThere(localFollowUp.dispatch.id)).toBe(false)
   })
 })
 

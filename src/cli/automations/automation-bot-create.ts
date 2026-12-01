@@ -328,7 +328,9 @@ export async function createBotAutomation(
     ...(on?.length ? { on } : {}),
     ...(once ? { once } : {}),
     ...callerChat(),
-    ...(flags.has('runs-in') ? {} : { runsInDefault: true })
+    ...(!flags.has('runs-in') || (once && target.runsIn === 'chat' && !target.chat)
+      ? { runsInDefault: true }
+      : {})
   })
   if (item !== undefined) {
     await linkAutomationToItem(client, item, saved.result.automation.id)
