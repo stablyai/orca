@@ -20,20 +20,16 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
       cwd
     })
   const git = (...args: string[]) => fixtureGit(seededRepoPath, ...args)
-  const reviewForBranch = (branch: string, currentHeadOid?: string) =>
-    page.evaluate(
-      ({ branch, currentHeadOid }) => {
-        const repo = window.__store!.getState().repos[0]!
-        return window.api.hostedReview.forBranch({
-          repoId: repo.id,
-          repoPath: repo.path,
-          branch,
-          currentHeadOid,
-          userRefresh: true
-        })
-      },
-      { branch, currentHeadOid }
-    )
+  const reviewForBranch = (branch: string) =>
+    page.evaluate((branch) => {
+      const repo = window.__store!.getState().repos[0]!
+      return window.api.hostedReview.forBranch({
+        repoId: repo.id,
+        repoPath: repo.path,
+        branch,
+        userRefresh: true
+      })
+    }, branch)
   const alternateWorktree = `${seededRepoPath}-cnb-alternate`
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -65,8 +61,9 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
     expect(secure).toBe(true)
   }
   const replacementToken = crypto.randomUUID()
+  const mergedHead = git('rev-parse', 'HEAD').toString().trim()
   await electronApp.evaluate(
-    ({ shell, safeStorage }, { secure, replacementToken }) => {
+    ({ shell, safeStorage }, { secure, replacementToken, mergedHead }) => {
       const encrypt = safeStorage.encryptString.bind(safeStorage)
       let failFirstSave = true
       safeStorage.encryptString = (value) => {
@@ -123,7 +120,7 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
           number: '23',
           title: 'Merged CNB review',
           state: 'merged',
-          head: { ...pull.head, ref: 'refs/heads/fix/merged' }
+          head: { ref: 'refs/heads/fix/merged', sha: mergedHead }
         }
         const createdPull = {
           ...pull,
@@ -243,7 +240,7 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
         }
       }
     },
-    { secure, replacementToken }
+    { secure, replacementToken, mergedHead }
   )
   git('config', 'remote.origin.url', 'git@cnb.cool:fixture/reviews.git')
   git('config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*')
@@ -300,11 +297,6 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
     'cnbFixtureAssociationPages' in globalThis ? globalThis.cnbFixtureAssociationPages : null
   )
   expect(associationPages).toEqual(expect.arrayContaining([11]))
-  expect(await reviewForBranch('fix/merged', 'a'.repeat(40))).toMatchObject({
-    number: 23,
-    state: 'merged'
-  })
-  expect(await reviewForBranch('fix/merged', 'b'.repeat(40))).toBeNull()
   await page.getByRole('button', { name: 'Back to app' }).click()
   await activateGoldenWorktree(page, seededRepoPath, seededRepoPath)
   await page.evaluate(() => {
@@ -366,6 +358,27 @@ test('CNB reviews use the Git remote and protected authorization @golden', async
   } finally {
     await activateGoldenWorktree(page, seededRepoPath, seededRepoPath)
     git('worktree', 'remove', alternateWorktree, '--force')
+  }
+  const mergedWorktree = `${seededRepoPath}-cnb-merged`
+  git('worktree', 'add', '-b', 'fix/merged', mergedWorktree)
+  try {
+    await activateGoldenWorktree(page, seededRepoPath, mergedWorktree)
+    const sourceControl = page.getByRole('button', { name: /Source Control/ })
+    await sourceControl.click()
+    await openReview(23)
+    const mergedTitle = page.getByText('Merged CNB review', { exact: true })
+    await expect(mergedTitle).toBeVisible()
+    await expect(page.getByText('merged', { exact: true })).toBeVisible()
+
+    fixtureGit(mergedWorktree, 'commit', '--allow-empty', '-m', 'Move past the merged head')
+    await activateGoldenWorktree(page, seededRepoPath, mergedWorktree)
+    await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+    await expect(mergedTitle).toHaveCount(0)
+    await sourceControl.click()
+    await expect(page.getByRole('button', { name: 'PR #23', exact: true })).toHaveCount(0)
+  } finally {
+    await activateGoldenWorktree(page, seededRepoPath, seededRepoPath)
+    git('worktree', 'remove', mergedWorktree, '--force')
   }
   const otherRepo = mkdtempSync(path.join(tmpdir(), 'orca-cnb-other-repo-'))
   try {
