@@ -9,6 +9,7 @@ import { keybindingMatchesAction } from '../../../../../../shared/keybindings/ma
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
 import type { LastActiveCycleWorkspace } from './worktree-keyboard-cycle'
+import { cancelBotsKeyboardCycleReveal } from './bots-keyboard-cycle-entries'
 import { stepSidebarWorkspace, type SidebarStepTarget } from './sidebar-shortcut-step'
 import {
   isSidebarCycleOriginCurrent,
@@ -91,6 +92,7 @@ export function useWorktreeListKeyboardNavigation(args: {
     }
   }, [])
   const dropPreview = useCallback(() => {
+    cancelBotsKeyboardCycleReveal()
     clearPreviewCommitTimer()
     lastRepeatAtRef.current = null
     if (previewRef.current !== null) {
@@ -114,6 +116,7 @@ export function useWorktreeListKeyboardNavigation(args: {
 
   const navigateWorktree = useCallback(
     (direction: 'up' | 'down', isRepeat: boolean, selectInList = false) => {
+      cancelBotsKeyboardCycleReveal()
       const { worktreeNavHistory, worktreeNavHistoryIndex } = useAppStore.getState()
       const from = { worktreeId: activeWorktreeId, executionHostId: activeWorkspaceExecutionHostId }
       const previewState = previewRef.current
@@ -200,6 +203,7 @@ export function useWorktreeListKeyboardNavigation(args: {
         !textFieldClaimsActionKey(e, 'sidebar.focusWorktreeList') &&
         !hasVisibleOverlay()
       ) {
+        dropPreview()
         focusProjects(() => scrollRef.current)
         e.preventDefault()
         return
@@ -227,7 +231,7 @@ export function useWorktreeListKeyboardNavigation(args: {
       }
     }
     // Why every press: a click on a row or agent row hands keys back to the workspace; modifier selection reclaims them on click.
-    const handlePointerDown = () => {
+    const cancelNavigation = () => {
       endListNavigation()
       resetDeleteGesture()
       dropPreview()
@@ -238,22 +242,19 @@ export function useWorktreeListKeyboardNavigation(args: {
         resetDeleteGesture()
       }
     }
-    const handleBlur = () => {
-      endListNavigation()
-      resetDeleteGesture()
-    }
-
     addAppKeyListener('keydown', handleKeyDown)
     window.addEventListener('keyup', handleKeyUp, { capture: true })
-    window.addEventListener('pointerdown', handlePointerDown, { capture: true })
+    window.addEventListener('pointerdown', cancelNavigation, { capture: true })
+    window.addEventListener('pointercancel', cancelNavigation, { capture: true })
     window.addEventListener('focusout', handleFocusOut, { capture: true })
-    window.addEventListener('blur', handleBlur)
+    window.addEventListener('blur', cancelNavigation)
     return () => {
       removeAppKeyListener('keydown', handleKeyDown)
       window.removeEventListener('keyup', handleKeyUp, { capture: true })
-      window.removeEventListener('pointerdown', handlePointerDown, { capture: true })
+      window.removeEventListener('pointerdown', cancelNavigation, { capture: true })
+      window.removeEventListener('pointercancel', cancelNavigation, { capture: true })
       window.removeEventListener('focusout', handleFocusOut, { capture: true })
-      window.removeEventListener('blur', handleBlur)
+      window.removeEventListener('blur', cancelNavigation)
       resetDeleteGesture()
     }
   }, [

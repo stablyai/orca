@@ -136,6 +136,14 @@ describe('resolveCycledSidebarStop', () => {
       'down'
     )
     expect(landed && at(landed)).toEqual({ id: 'folder:b', host: LOCAL })
+
+    const project = step(
+      { bots: [], projects, botsFirst: true, skip: new Set([`${LOCAL}|folder:a`]) },
+      { id: 'p1', host: LOCAL },
+      'down'
+    )
+    expect(project && at(project)).toEqual({ id: 'p2', host: LOCAL })
+
     const everyRow = new Set(
       ['folder:a', 'folder:c', 'folder:b', 'p1', 'p2'].map((id) => `${LOCAL}|${id}`)
     )
