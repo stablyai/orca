@@ -48,7 +48,7 @@ export const KEPT_ENDED_GENERATION = 'kept-ended'
 export const QUEUED_RIG_STOP_GRACE_MS = 2_000
 
 export function createQueuedRigProvider(
-  store: Pick<AgentSessionRecordStore, 'getRecord'>,
+  getStore: () => Pick<AgentSessionRecordStore, 'getRecord'>,
   options: QueuedRigProviderOptions,
   host: () => StructuredAgentSessionHost
 ) {
@@ -101,7 +101,7 @@ export function createQueuedRigProvider(
         throw failure
       }
       events = sink
-      const record = store.getRecord(identity.sessionId)
+      const record = getStore().getRecord(identity.sessionId)
       const context = record ? activeProviderContext(record) : null
       const resumes = options.restartable === true && context?.head != null
       const thread = context?.pendingClear
@@ -165,7 +165,7 @@ export function createQueuedRigProvider(
           rewind: options.rewind,
           rewindSupport: () => ({ supported: true as const }),
           prepareRewind: async ({ sessionId, beforeTurnId }) => {
-            const record = store.getRecord(sessionId)!
+            const record = getStore().getRecord(sessionId)!
             const threadId = activeProviderContext(record).head!.handle.nativeId
             const turns = (
               await readTestJournalSnapshot(

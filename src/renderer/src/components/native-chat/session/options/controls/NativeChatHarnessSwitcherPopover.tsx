@@ -14,11 +14,10 @@ import {
 import { useRetiredAgentPickerDrafts } from '../../../../agent/AgentLaunchPickerMenu'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
-import {
-  agentPickerDraft,
-  type AgentPickerDraft,
-  type AgentPickerDraftOwner,
-  type AgentPickerEntry
+import type {
+  AgentPickerDraft,
+  AgentPickerDraftOwner,
+  AgentPickerEntry
 } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentPickerEffectiveChoices } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-effective-choices'
 import type {
@@ -67,6 +66,7 @@ function OtherAgentSetupPane({
   onCommit: (agent: TuiAgent, options: Record<string, string> | undefined) => void
   onClose: () => void
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const seed = useMemo(() => pendingDraftForEntry(entry, pendingSwitch), [entry, pendingSwitch])
   const setup = useAgentPickerSetup({
     entry,
@@ -115,7 +115,27 @@ function OtherAgentSetupPane({
         commitDraft(next, true)
         return true
       }}
-    />
+    >
+      {entry.surfaces.includes('chat') ? (
+        <div className="flex items-center justify-end border-t border-border px-2.5 py-2">
+          <Button
+            type="button"
+            size="xs"
+            disabled={disabled}
+            onClick={() => {
+              const current = setup.getDraft()
+              if (current) {
+                commitDraft(current, true)
+              }
+            }}
+          >
+            {t('components.native-chat.harnessSwitch.switchTo', 'Switch to {{agent}}', {
+              agent: entry.label
+            })}
+          </Button>
+        </div>
+      ) : null}
+    </AgentLaunchSetupPanel>
   )
 }
 
@@ -159,8 +179,7 @@ function HarnessSwitcherBody({
   const paneEntry = currentPaneAgent
     ? (chatEntries.find((entry) => entry.agent === currentPaneAgent) ?? null)
     : null
-  const showingLiveActive =
-    currentPaneAgent === harnessSwitch.activeAgent && !harnessSwitch.pendingSwitch
+  const showingLiveActive = currentPaneAgent === harnessSwitch.activeAgent
   const inlineOptions = options.filter(isInlineHarnessOptionRow)
   const extraOptions = options.filter((row) => !isInlineHarnessOptionRow(row))
   const orderedInlineOptions = [
@@ -169,25 +188,10 @@ function HarnessSwitcherBody({
   ]
   const activeAgentLabel = structuredAgentLabel(harnessSwitch.activeAgent)
 
+  // Clicking a tab browses that agent's models without committing until the user picks a model,
+  // effort, Enter, or Switch — matching the launch picker.
   const handleSelectTab = (next: TuiAgent): void => {
     onSelectPane(next)
-    if (next === harnessSwitch.selectedAgent) {
-      return
-    }
-    const targetEntry = chatEntries.find((entry) => entry.agent === next)
-    if (next === harnessSwitch.activeAgent && harnessSwitch.pendingSwitch) {
-      onNotePick()
-      void harnessSwitch.switchTo(next)
-      return
-    }
-    if (targetEntry?.surfaces.includes('chat')) {
-      onNotePick()
-      const initialChoices = agentPickerEffectiveChoices(
-        targetEntry,
-        agentPickerDraft(targetEntry, 'chat')
-      )
-      void harnessSwitch.switchTo(next, switchOptionsFromChoices(initialChoices))
-    }
   }
 
   return (
@@ -298,13 +302,27 @@ function HarnessSwitcherBody({
       {harnessSwitch.pendingSwitch ? (
         <div
           role="status"
-          className="border-t border-border px-2.5 py-1.5 text-xs text-muted-foreground"
+          className="flex items-center justify-between gap-2 border-t border-border px-2.5 py-1.5 text-xs text-muted-foreground"
         >
-          {t(
-            'components.native-chat.harnessSwitch.pendingNextTurn',
-            'Switches to {{agent}} for your next message',
-            { agent: structuredAgentLabel(harnessSwitch.pendingSwitch.agent) }
-          )}
+          <span>
+            {t(
+              'components.native-chat.harnessSwitch.pendingNextTurn',
+              'Switches to {{agent}} for your next message',
+              { agent: structuredAgentLabel(harnessSwitch.pendingSwitch.agent) }
+            )}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={harnessSwitch.switching}
+            onClick={() => {
+              onNotePick()
+              void harnessSwitch.switchTo(harnessSwitch.activeAgent)
+            }}
+          >
+            {t('common.cancel', 'Cancel')}
+          </Button>
         </div>
       ) : null}
     </div>

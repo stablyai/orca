@@ -67,14 +67,11 @@ export async function admitStructuredAgentSessionSend(
   queueOnly = false
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
   const pendingSwitch = context.deps.store.getRecord(ctx.sessionId)?.pendingProviderSwitch
-  const optionCtx = pendingSwitch
-    ? {
-        ...ctx,
-        agent: pendingSwitch.provider,
-        persistedOptions: pendingSwitch.options
-      }
-    : ctx
-  const captured = captureStructuredExecutionOptions(optionCtx, params.options, params.selection)
+  // Never bake the outgoing harness's model/effort onto a message queued for a pending switch;
+  // omit options so the committed target harness (or original harness if cancelled) uses its own.
+  const captured = pendingSwitch
+    ? { options: undefined }
+    : captureStructuredExecutionOptions(ctx, params.options, params.selection)
   if ('refusal' in captured) {
     return { ok: false as const, refusal: captured.refusal }
   }

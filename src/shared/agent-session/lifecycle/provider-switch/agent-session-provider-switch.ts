@@ -1,7 +1,15 @@
 import type { AgentSessionAccountHome } from '../accounts/agent-session-account-home'
 import { isAgentSessionAccountHome } from '../accounts/agent-session-account-home'
-import type { StructuredAgentId } from '../provider-handles/agent-session-provider-handle'
+import {
+  decodePersistedAgentSessionProviderHandleChain,
+  type PersistedAgentSessionProviderHandleLink,
+  type StructuredAgentId
+} from '../provider-handles/agent-session-provider-handle'
 import { isStructuredAgentId } from '../provider-handles/agent-session-provider-handle-encoding'
+import {
+  isAgentSessionProviderContextBoundary,
+  type AgentSessionProviderContextBoundary
+} from '../../conversation-context/agent-session-provider-context'
 
 export const AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION = 'harness-switched' as const
 
@@ -29,6 +37,10 @@ export type AgentSessionProviderHandoff = {
   /** Deterministic clientMessageId of the inline divider written for this switch, reused if the
    *  user switches again before sending so no duplicate dividers pile up. */
   dividerItemId?: string
+  /** Original provider's handle chain held until the target accepts a turn, so switching back
+   *  before sending restores the native session without losing context or colliding. */
+  previousHandleChain?: PersistedAgentSessionProviderHandleLink[]
+  previousContextBoundary?: AgentSessionProviderContextBoundary
   contextRequired: true
 }
 
@@ -115,7 +127,11 @@ export function isAgentSessionProviderHandoff(
     (handoff.dividerItemId === undefined ||
       (typeof handoff.dividerItemId === 'string' &&
         handoff.dividerItemId.length > 0 &&
-        handoff.dividerItemId.length <= MAX_DIVIDER_ID_LENGTH))
+        handoff.dividerItemId.length <= MAX_DIVIDER_ID_LENGTH)) &&
+    (handoff.previousHandleChain === undefined ||
+      decodePersistedAgentSessionProviderHandleChain(handoff.previousHandleChain) !== null) &&
+    (handoff.previousContextBoundary === undefined ||
+      isAgentSessionProviderContextBoundary(handoff.previousContextBoundary))
   )
 }
 

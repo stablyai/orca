@@ -18,14 +18,18 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import {
+  mutateStructuredAgentSession,
+  type StructuredAgentSessionMutationContext
+} from './structured-agent-session-mutation-context'
+import { openForWrite } from './structured-agent-session-send-preparation'
+import {
   filterSupportedSwitchOptions,
   resolveCompatiblePermissionMode
 } from './structured-agent-session-provider-handoff'
 import {
   commitProviderSwitchOnRecord,
   hostSupportsTargetAgent,
-  sessionOwesWorkForProviderSwitch,
-  type ProviderSwitchHostContext
+  sessionOwesWorkForProviderSwitch
 } from './structured-agent-session-provider-switch-commit'
 
 export {
@@ -37,154 +41,214 @@ export {
 export type SwitchStructuredAgentSessionProviderParams = {
   envelope: AgentSessionMutationEnvelope
   agent: StructuredAgentId
-  accountHome: AgentSessionAccountHome
+  accountHome: AgentSessionAccountHome | (() => Promise<AgentSessionAccountHome>)
   options?: Readonly<Record<string, string>>
   permissionMode?: string
 }
 
-const recordMissingRefusal = () => ({
-  ok: false as const,
-  refusal: refuse(
-    'agent_session_identity_required',
-    { reason: 'recordMissing' },
-    'No structured session exists by that id.'
-  )
-})
+function readReplayedSwitchResult(
+  value: unknown,
+  fallbackAgent: StructuredAgentId
+): AgentSessionSwitchProviderResult {
+  if (typeof value === 'object' && value !== null) {
+    const candidate = value as Partial<AgentSessionSwitchProviderResult>
+    if (
+      typeof candidate.agent === 'string' &&
+      (candidate.applied === 'immediate' ||
+        candidate.applied === 'pending' ||
+        candidate.applied === 'unchanged') &&
+      typeof candidate.options === 'object' &&
+      candidate.options !== null
+    ) {
+      return candidate as AgentSessionSwitchProviderResult
+    }
+  }
+  return { agent: fallbackAgent, applied: 'unchanged', options: {} }
+}
+
+function switchProviderFields(params: SwitchStructuredAgentSessionProviderParams) {
+  return {
+    agent: params.agent,
+    ...(params.options && Object.keys(params.options).length > 0
+      ? { options: params.options }
+      : {}),
+    ...(params.permissionMode ? { permissionMode: params.permissionMode } : {})
+  }
+}
 
 export async function switchStructuredAgentSessionProvider(
-  context: ProviderSwitchHostContext,
-  _caller: StructuredAgentSessionCaller,
+  context: StructuredAgentSessionMutationContext,
+  caller: StructuredAgentSessionCaller,
   params: SwitchStructuredAgentSessionProviderParams
 ): Promise<AgentSessionMutationResult<AgentSessionSwitchProviderResult>> {
   const { sessionId } = params.envelope
-  return context.serialize(sessionId, async () => {
-    let record: AgentSessionRecord
-    try {
-      const writable = context.deps.store.requireWritableRecord(sessionId)
-      if (!writable) {
-        return recordMissingRefusal()
-      }
-      record = writable
-    } catch (error) {
-      if (isAgentSessionRefusalError(error)) {
-        return { ok: false, refusal: error.refusal }
-      }
-      throw error
-    }
-    if (!hostSupportsTargetAgent(context.deps, record, params.agent)) {
-      return {
-        ok: false,
-        refusal: refuse(
-          'structured_agent_session_unsupported',
-          { reason: 'hostUnsupported' },
-          `This execution host cannot run ${params.agent} in native chat.`
+  return mutateStructuredAgentSession<AgentSessionSwitchProviderResult>(
+    context,
+    caller,
+    params.envelope,
+    {
+      method: 'agentSession.switchProvider',
+      fields: switchProviderFields(params),
+      conversationWrite: true,
+      settledOutcome: (value) => ({
+        status: 'succeeded',
+        sessionId,
+        optionResult: value
+      }),
+      replay: (_ctx, outcome) =>
+        outcome.status === 'succeeded'
+          ? readReplayedSwitchResult(outcome.optionResult, params.agent)
+          : null,
+      run: async () => {
+        const record = context.deps.store.getRecord(sessionId)
+        if (!record) {
+          return {
+            ok: false,
+            refusal: refuse(
+              'agent_session_identity_required',
+              { reason: 'recordMissing' },
+              'No structured session exists by that id.'
+            )
+          }
+        }
+        if (!hostSupportsTargetAgent(context.deps, record, params.agent)) {
+          return {
+            ok: false,
+            refusal: refuse(
+              'structured_agent_session_unsupported',
+              { reason: 'hostUnsupported' },
+              `This execution host cannot run ${params.agent} in native chat.`
+            )
+          }
+        }
+        const session = context.sessions.get(sessionId)
+        if (!session) {
+          return {
+            ok: false,
+            refusal: refuse(
+              'agent_session_identity_required',
+              { reason: 'recordMissing' },
+              'No structured session exists by that id.'
+            )
+          }
+        }
+        const cleanOptions = filterSupportedSwitchOptions(
+          context.deps.agents,
+          params.agent,
+          params.options
         )
-      }
-    }
-    const session = await context.openConversation(sessionId)
-    if (!session) {
-      return recordMissingRefusal()
-    }
-    const cleanOptions = filterSupportedSwitchOptions(
-      context.deps.agents,
-      params.agent,
-      params.options
-    )
-    const permissionMode = resolveCompatiblePermissionMode(
-      params.agent,
-      params.permissionMode,
-      record.permissionMode
-    )
-    const now = context.now()
-    if (params.agent === record.provider) {
-      const hadPending = Boolean(record.pendingProviderSwitch)
-      let current = hadPending
-        ? await context.deps.store.updateRecord(sessionId, {
-            kind: 'clear-pending-provider-switch',
+        const permissionMode = resolveCompatiblePermissionMode(
+          params.agent,
+          params.permissionMode,
+          record.permissionMode
+        )
+        const now = context.now()
+        if (params.agent === record.provider) {
+          const hadPending = Boolean(record.pendingProviderSwitch)
+          let current = hadPending
+            ? await context.deps.store.updateRecord(sessionId, {
+                kind: 'clear-pending-provider-switch',
+                now
+              })
+            : record
+          for (const [key, value] of Object.entries(cleanOptions ?? {})) {
+            current = await context.deps.store.updateRecord(sessionId, {
+              kind: 'pick-option',
+              args: {
+                sessionId,
+                fence: current.lease.runtimeFence,
+                key,
+                value,
+                models: undefined,
+                now
+              }
+            })
+          }
+          if (hadPending || cleanOptions) {
+            context.publishWorkChanged(sessionId)
+          }
+          return {
+            ok: true,
+            value: {
+              agent: current.provider,
+              applied: hadPending ? 'immediate' : 'unchanged',
+              options: current.options ?? {}
+            }
+          }
+        }
+        let accountHome: AgentSessionAccountHome
+        try {
+          accountHome =
+            typeof params.accountHome === 'function'
+              ? await params.accountHome()
+              : params.accountHome
+        } catch (error) {
+          if (isAgentSessionRefusalError(error)) {
+            return { ok: false, refusal: error.refusal }
+          }
+          throw error
+        }
+        const stagePending = async (latest: AgentSessionRecord) => {
+          const pending: AgentSessionPendingProviderSwitch = {
+            provider: params.agent,
+            accountHome,
+            ...(cleanOptions ? { options: cleanOptions } : {}),
+            ...(permissionMode ? { permissionMode } : {}),
+            fromProvider: latest.provider,
+            requestedAt: now
+          }
+          await context.deps.store.updateRecord(sessionId, {
+            kind: 'stage-provider-switch',
+            pending,
             now
           })
-        : record
-      for (const [key, value] of Object.entries(cleanOptions ?? {})) {
-        current = await context.deps.store.updateRecord(sessionId, {
-          kind: 'pick-option',
-          args: {
-            sessionId,
-            fence: current.lease.runtimeFence,
-            key,
-            value,
-            models: undefined,
-            now
+          context.publishWorkChanged(sessionId)
+          return {
+            ok: true as const,
+            value: { agent: params.agent, applied: 'pending' as const, options: cleanOptions ?? {} }
           }
+        }
+        if (await sessionOwesWorkForProviderSwitch(context, sessionId, session)) {
+          return stagePending(record)
+        }
+        if (session.child) {
+          await context.stopAgent(sessionId, { cause: 'evict', resting: true })
+        }
+        const latest = context.deps.store.getRecord(sessionId)
+        if (!latest) {
+          return {
+            ok: false,
+            refusal: refuse(
+              'agent_session_identity_required',
+              { reason: 'recordMissing' },
+              'No structured session exists by that id.'
+            )
+          }
+        }
+        if (
+          session.child !== null ||
+          latest.lease.ownerProcess !== null ||
+          latest.lease.claimStatus !== 'released' ||
+          (await sessionOwesWorkForProviderSwitch(context, sessionId, session))
+        ) {
+          return stagePending(latest)
+        }
+        const committed = await commitProviderSwitchOnRecord(context, sessionId, session, latest, {
+          provider: params.agent,
+          accountHome,
+          options: cleanOptions,
+          permissionMode
         })
-      }
-      if (hadPending || cleanOptions) {
-        context.publishWorkChanged(sessionId)
-      }
-      return {
-        ok: true,
-        replayed: false,
-        fence: current.lease.runtimeFence,
-        cursor: session.journal.cursor(),
-        value: {
-          agent: current.provider,
-          applied: hadPending ? 'immediate' : 'unchanged',
-          options: current.options ?? {}
+        return {
+          ok: true,
+          value: {
+            agent: committed.provider,
+            applied: 'immediate',
+            options: committed.options ?? {}
+          }
         }
       }
-    }
-    const stagePending = async (latest: AgentSessionRecord) => {
-      const pending: AgentSessionPendingProviderSwitch = {
-        provider: params.agent,
-        accountHome: params.accountHome,
-        ...(cleanOptions ? { options: cleanOptions } : {}),
-        ...(permissionMode ? { permissionMode } : {}),
-        fromProvider: latest.provider,
-        requestedAt: now
-      }
-      const staged = await context.deps.store.updateRecord(sessionId, {
-        kind: 'stage-provider-switch',
-        pending,
-        now
-      })
-      context.publishWorkChanged(sessionId)
-      return {
-        ok: true as const,
-        replayed: false,
-        fence: staged.lease.runtimeFence,
-        cursor: session.journal.cursor(),
-        value: { agent: params.agent, applied: 'pending' as const, options: cleanOptions ?? {} }
-      }
-    }
-    if (await sessionOwesWorkForProviderSwitch(context, sessionId, session)) {
-      return stagePending(record)
-    }
-    if (session.child) {
-      await context.stopAgent(sessionId, { cause: 'evict', resting: true })
-    }
-    const latest = context.deps.store.getRecord(sessionId)
-    if (!latest) {
-      return recordMissingRefusal()
-    }
-    if (
-      session.child !== null ||
-      latest.lease.ownerProcess !== null ||
-      latest.lease.claimStatus !== 'released' ||
-      (await sessionOwesWorkForProviderSwitch(context, sessionId, session))
-    ) {
-      return stagePending(latest)
-    }
-    const committed = await commitProviderSwitchOnRecord(context, sessionId, session, latest, {
-      provider: params.agent,
-      accountHome: params.accountHome,
-      options: cleanOptions,
-      permissionMode
-    })
-    return {
-      ok: true,
-      replayed: false,
-      fence: committed.lease.runtimeFence,
-      cursor: session.journal.cursor(),
-      value: { agent: committed.provider, applied: 'immediate', options: committed.options ?? {} }
-    }
-  })
+    },
+    openForWrite(context, params.envelope)
+  )
 }

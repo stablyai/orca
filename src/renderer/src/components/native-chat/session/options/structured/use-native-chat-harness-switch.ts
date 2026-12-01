@@ -4,6 +4,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { useTranslate } from '@/i18n/use-translate'
 import { structuredSessionOperationId } from '../../structured/writes/structured-agent-session-operation-id'
+import { structuredAgentSessionPayloadFingerprint } from '../../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type {
   AgentSessionMutationResult,
@@ -32,6 +33,49 @@ export type NativeChatHarnessSwitchControl = {
   switchTo: (agent: string, options?: Readonly<Record<string, string>>) => Promise<boolean>
 }
 
+async function requestHarnessSwitch(args: {
+  sessionId: string
+  target: RuntimeClientTarget
+  fence: number | null
+  agent: string
+  options?: Readonly<Record<string, string>>
+  fallbackError: string
+}): Promise<boolean> {
+  try {
+    const cleanOptions =
+      args.options && Object.keys(args.options).length > 0 ? args.options : undefined
+    const fields: Record<string, unknown> = {
+      agent: args.agent,
+      ...(cleanOptions ? { options: cleanOptions } : {})
+    }
+    const payloadFingerprint = structuredAgentSessionPayloadFingerprint({
+      method: 'agentSession.switchProvider',
+      sessionId: args.sessionId,
+      fields
+    })
+    const result = await callRuntimeRpc<
+      AgentSessionMutationResult<AgentSessionSwitchProviderResult>
+    >(args.target, 'agentSession.switchProvider', {
+      envelope: {
+        sessionId: args.sessionId,
+        clientOperationId: structuredSessionOperationId(),
+        expectedRuntimeFence: args.fence,
+        payloadFingerprint
+      },
+      agent: args.agent,
+      ...(cleanOptions ? { options: cleanOptions } : {})
+    })
+    if (!result.ok) {
+      toast.error(result.refusal.message || args.fallbackError)
+      return false
+    }
+    return true
+  } catch (error) {
+    toast.error(error instanceof Error && error.message ? error.message : args.fallbackError)
+    return false
+  }
+}
+
 export function useNativeChatHarnessSwitch(args: {
   sessionId: string
   target: RuntimeClientTarget
@@ -53,18 +97,16 @@ export function useNativeChatHarnessSwitch(args: {
     onSwitched
   } = args
   const t = useTranslate()
+  // Pass requireCurrentContact=true so closed remote chats read existing host status with 0 probes.
   const remoteSupported =
     useStructuredAgentSessionHostCapabilityState(
       target.kind === 'local' ? null : target,
-      AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY
+      AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,
+      true
     ) === 'supported'
   const supported = target.kind === 'local' || remoteSupported
   const [switching, setSwitching] = useState(false)
   const inFlightRef = useRef(0)
-  const fenceRef = useRef(fence)
-  fenceRef.current = fence
-  const onSwitchedRef = useRef(onSwitched)
-  onSwitchedRef.current = onSwitched
 
   const switchTo = useCallback(
     async (agent: string, options?: Readonly<Record<string, string>>): Promise<boolean> => {
@@ -73,41 +115,23 @@ export function useNativeChatHarnessSwitch(args: {
       }
       const token = ++inFlightRef.current
       setSwitching(true)
-      try {
-        const result = await callRuntimeRpc<
-          AgentSessionMutationResult<AgentSessionSwitchProviderResult>
-        >(target, 'agentSession.switchProvider', {
-          envelope: {
-            sessionId,
-            clientOperationId: structuredSessionOperationId(),
-            expectedRuntimeFence: fenceRef.current
-          },
-          agent,
-          ...(options && Object.keys(options).length > 0 ? { options } : {})
-        })
-        if (!result.ok) {
-          toast.error(
-            result.refusal.message ||
-              t('components.native-chat.harnessSwitch.failed', 'Could not switch agent')
-          )
-          return false
-        }
-        onSwitchedRef.current?.()
-        return true
-      } catch (error) {
-        const message =
-          error instanceof Error && error.message
-            ? error.message
-            : t('components.native-chat.harnessSwitch.failed', 'Could not switch agent')
-        toast.error(message)
-        return false
-      } finally {
-        if (inFlightRef.current === token) {
-          setSwitching(false)
-        }
+      const ok = await requestHarnessSwitch({
+        sessionId,
+        target,
+        fence,
+        agent,
+        options,
+        fallbackError: t('components.native-chat.harnessSwitch.failed', 'Could not switch agent')
+      })
+      if (inFlightRef.current === token) {
+        setSwitching(false)
       }
+      if (ok) {
+        onSwitched?.()
+      }
+      return ok
     },
-    [sessionId, target, transportEnabled, t]
+    [sessionId, target, fence, transportEnabled, onSwitched, t]
   )
 
   return useMemo(() => {

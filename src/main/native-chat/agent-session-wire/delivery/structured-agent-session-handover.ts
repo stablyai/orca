@@ -85,7 +85,11 @@ export async function beginSubmissionHandover(
       ctx.record?.()?.providerHandoff?.contextRequired === true && !isPromptCommand(body)
     providerHandoffPending = needsHandoff
     providerHandoffText = needsHandoff
-      ? await buildStructuredAgentSessionProviderHandoffText(ctx.journal, clientMessageId)
+      ? await buildStructuredAgentSessionProviderHandoffText(
+          ctx.journal,
+          clientMessageId,
+          ctx.fence
+        )
       : null
   }
   let ownsChild = stillCurrent
@@ -246,9 +250,10 @@ export async function beginSubmissionHandover(
               executed: outcome.ranOptions
             })
             await rideAlong.taken(ctx.fence)
-            if (providerHandoffPending) {
-              await ctx.clearProviderHandoff?.()
-            }
+          }
+          // Clear providerHandoff only once accepted (late rejections with neverReachedAgent retry with context).
+          if (outcome?.state === 'accepted' && providerHandoffPending) {
+            await ctx.clearProviderHandoff?.()
           }
         })
       } finally {

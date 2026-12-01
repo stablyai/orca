@@ -54,6 +54,8 @@ type TabBarItemRowProps = {
   hasTabsToRight: boolean
   isActive: boolean
   isExpanded: boolean
+  /** Live agent from the status projection so mid-chat harness switches update the tab icon without mutating layout. */
+  liveAgent?: string
   dropIndicator: DropIndicator
   includeTopTabBorder: boolean
   canToggleViewMode: boolean
@@ -77,6 +79,7 @@ function TabBarItemRow({
   hasTabsToRight,
   isActive,
   isExpanded,
+  liveAgent,
   dropIndicator,
   includeTopTabBorder,
   canToggleViewMode,
@@ -198,9 +201,10 @@ function TabBarItemRow({
     )
   }
   if (effectiveItem.type === 'agent-session') {
+    const effectiveAgent = liveAgent ?? effectiveItem.data.agentSessionAgent
     const nativeChat = {
       sessionId: effectiveItem.data.entityId,
-      agent: effectiveItem.data.agentSessionAgent
+      agent: effectiveAgent
     }
     const chatTab = effectiveItem.data
     const forkSourceId = chatNaming.forkSourceId
@@ -219,7 +223,7 @@ function TabBarItemRow({
                 forkSourceId,
                 useAppStore.getState()
               ),
-              defaultAgentChatLabel(chatTab.agentSessionAgent)
+              defaultAgentChatLabel(effectiveAgent)
             )
         }
       : undefined

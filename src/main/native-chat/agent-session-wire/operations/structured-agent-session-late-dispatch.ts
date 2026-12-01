@@ -66,6 +66,15 @@ export async function settleStructuredAgentSessionLateDispatch(
         // Earlier provider facts take their writer position before this receipt.
         context.sealEventSink(input.sessionId)
         await session.journal.settleLateDispatch(settlement)
+        if (
+          settlement.state === 'accepted' &&
+          context.deps.store.getRecord(input.sessionId)?.providerHandoff
+        ) {
+          await context.deps.store.updateRecord(input.sessionId, {
+            kind: 'clear-provider-handoff',
+            now: context.now()
+          })
+        }
       }
     )
   } catch (error) {

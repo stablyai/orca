@@ -6,10 +6,7 @@ import { subscribeStructuredAgentLaunchStatus } from '@/lib/agent-session/launch
 import { getStructuredAgentSessionLaunchFailedAt } from '@/lib/agent-session/launch/structured-agent-session-launch-failed-at'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import {
-  appendStructuredChatTabCompanionWrites,
-  type StructuredChatCompanionWrite
-} from '@/store/slices/agent-status/structured-sessions/structured-chat-companion-writes'
+import type { StructuredChatCompanionWrite } from '@/store/slices/agent-status/structured-sessions/structured-chat-companion-writes'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import {
   getStructuredAgentSessionStatusFeed,
@@ -112,16 +109,20 @@ function installStatusProjection(): () => void {
     if (!current(input)) {
       return
     }
-    const latestSummary = member.group?.feed.getSnapshot().get(tab.entityId)
-    appendStructuredChatTabCompanionWrites(writes, {
-      tabId: tab.id,
-      worktreeId: tab.worktreeId,
-      sessionId: tab.entityId,
-      tabAgent: tab.agentSessionAgent,
-      summaryAgent: latestSummary?.agent,
-      directory,
-      latestDirectory: latestSummary?.launchDirectory
-    })
+    const latestDirectory = member.group?.feed.getSnapshot().get(tab.entityId)?.launchDirectory
+    if (latestDirectory !== directory) {
+      return
+    }
+    writes.push(
+      directory
+        ? {
+            kind: 'launch-directory',
+            tabId: tab.id,
+            sessionId: tab.entityId,
+            launchDirectory: directory
+          }
+        : { kind: 'clear-launch-directory', tabId: tab.id, sessionId: tab.entityId }
+    )
   }
   const project = (inputs: ProjectionInput[]): void => {
     const removed = [...retired]

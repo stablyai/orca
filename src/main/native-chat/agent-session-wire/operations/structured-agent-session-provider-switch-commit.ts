@@ -7,8 +7,14 @@ import {
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { attachParamsForRecord } from '../host/structured-agent-session-conversation-open'
+import {
+  encodePersistedAgentSessionProviderHandleChain,
+  type StructuredAgentId
+} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import {
+  attachParamsForRecord,
+  resettleOpenStructuredAgentSessionConversation
+} from '../host/structured-agent-session-conversation-open'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
@@ -37,6 +43,7 @@ export type ProviderSwitchHostContext = Pick<
   | 'now'
 > & {
   startFlights?: StructuredAgentSessionMutationContext['startFlights']
+  reconcileLeases?: (sessionId?: string) => Promise<unknown>
 }
 
 export function hostSupportsTargetAgent(
@@ -100,22 +107,43 @@ export async function commitProviderSwitchOnRecord(
   }
 ): Promise<AgentSessionRecord> {
   const now = context.now()
-  const hasHistory = await hasConversationHistorySinceClear(session.journal)
-  const fromProvider = record.providerHandoff?.fromProvider ?? record.provider
-  const hadDividerId = record.providerHandoff?.dividerItemId
+  const hasHistory = await hasConversationHistorySinceClear(
+    session.journal,
+    record.lease.runtimeFence
+  )
+  const previousHandoff = record.providerHandoff
+  const fromProvider = previousHandoff?.fromProvider ?? record.provider
+  const restorePrevious =
+    previousHandoff?.fromProvider === target.provider &&
+    previousHandoff.previousHandleChain !== undefined
+  const hadDividerId = previousHandoff?.dividerItemId
   const dividerItemId =
     hasHistory && fromProvider !== target.provider
       ? (hadDividerId ?? `harness-switch:${session.journal.cursor().sequence}`)
       : undefined
-  const handoff: AgentSessionProviderHandoff | undefined = hasHistory
-    ? {
-        fromProvider,
-        toProvider: target.provider,
-        switchedAt: now,
-        ...(dividerItemId ? { dividerItemId } : {}),
-        contextRequired: true
-      }
-    : undefined
+  const preservedHandleChain =
+    previousHandoff?.previousHandleChain ??
+    (record.providerHandleChain.length > 0
+      ? encodePersistedAgentSessionProviderHandleChain(record.providerHandleChain)
+      : undefined)
+  const preservedContextBoundary =
+    previousHandoff?.previousHandleChain !== undefined
+      ? previousHandoff.previousContextBoundary
+      : record.providerContextBoundary
+  const handoff: AgentSessionProviderHandoff | undefined =
+    hasHistory && !restorePrevious
+      ? {
+          fromProvider,
+          toProvider: target.provider,
+          switchedAt: now,
+          ...(dividerItemId ? { dividerItemId } : {}),
+          ...(preservedHandleChain ? { previousHandleChain: preservedHandleChain } : {}),
+          ...(preservedContextBoundary
+            ? { previousContextBoundary: preservedContextBoundary }
+            : {}),
+          contextRequired: true
+        }
+      : undefined
   const updated = await context.deps.store.updateRecord(sessionId, {
     kind: 'commit-provider-switch',
     commit: {
@@ -124,6 +152,7 @@ export async function commitProviderSwitchOnRecord(
       options: target.options,
       permissionMode: target.permissionMode,
       handoff,
+      ...(restorePrevious ? { restorePrevious: true } : {}),
       now
     }
   })
@@ -164,15 +193,30 @@ export async function commitProviderSwitchOnRecord(
 /** Applies a staged pendingProviderSwitch once the previous harness's turn has finished. */
 export async function commitPendingStructuredAgentSessionProviderSwitch(
   context: ProviderSwitchHostContext,
-  sessionId: string
+  sessionId: string,
+  options?: { reconcile?: boolean }
 ): Promise<boolean> {
-  const record = context.deps.store.getRecord(sessionId)
+  let record = context.deps.store.getRecord(sessionId)
   const session = context.sessions.get(sessionId)
+  if (!record?.pendingProviderSwitch || !session) {
+    return false
+  }
+  // After a crash during a running turn, reconcile the dead live lease and resettle interrupted
+  // sends before checking whether work is still owed so the staged switch can commit cleanly.
   if (
-    !record?.pendingProviderSwitch ||
-    !session ||
-    (await sessionOwesWorkForProviderSwitch(context, sessionId, session))
+    options?.reconcile &&
+    !session.child &&
+    record.lease.unreconciled &&
+    context.reconcileLeases
   ) {
+    await context.reconcileLeases(sessionId)
+    await resettleOpenStructuredAgentSessionConversation(context.deps, sessionId, session)
+    record = context.deps.store.getRecord(sessionId)
+    if (!record?.pendingProviderSwitch) {
+      return false
+    }
+  }
+  if (await sessionOwesWorkForProviderSwitch(context, sessionId, session)) {
     return false
   }
   if (session.child) {
@@ -210,7 +254,7 @@ export async function commitPendingStructuredAgentSessionProviderSwitch(
 export function createHostProviderSwitchHooks(
   input: Pick<
     ProviderSwitchHostContext,
-    'deps' | 'sessions' | 'serialize' | 'stopAgent' | 'startFlights'
+    'deps' | 'sessions' | 'serialize' | 'stopAgent' | 'startFlights' | 'reconcileLeases'
   > & {
     openConversation: ProviderSwitchHostContext['openConversation']
     clientDelivery: {
@@ -234,12 +278,13 @@ export function createHostProviderSwitchHooks(
     readStopping: input.clientDelivery.readStopping,
     stopAgent: input.stopAgent,
     ...(input.startFlights ? { startFlights: input.startFlights } : {}),
+    ...(input.reconcileLeases ? { reconcileLeases: input.reconcileLeases } : {}),
     now: () => input.deps.now?.() ?? Date.now()
   })
   return {
-    commitPendingProviderSwitch: (sessionId: string) =>
+    commitPendingProviderSwitch: (sessionId: string, options?: { reconcile?: boolean }) =>
       input.deps.store.getRecord(sessionId)?.pendingProviderSwitch
-        ? commitPendingStructuredAgentSessionProviderSwitch(getContext(), sessionId)
+        ? commitPendingStructuredAgentSessionProviderSwitch(getContext(), sessionId, options)
         : Promise.resolve(false),
     clearProviderHandoff: async (sessionId: string): Promise<void> => {
       const ctx = getContext()

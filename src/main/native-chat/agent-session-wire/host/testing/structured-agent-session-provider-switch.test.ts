@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { SwitchProviderParams } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER,
@@ -29,19 +30,21 @@ function currentFence(current: QueuedMessageTestRig): number {
 async function switchHarness(
   current: QueuedMessageTestRig,
   agent: 'claude' | 'codex',
-  options?: Record<string, string>
+  options?: Record<string, string>,
+  clientOperationId = hostTestOperationId()
 ) {
-  const clientOperationId = hostTestOperationId()
   const fence = currentFence(current)
+  const fields = { agent, ...(options && Object.keys(options).length > 0 ? { options } : {}) }
+  const env = {
+    ...current.envelope(fields, 'agentSession.switchProvider', clientOperationId),
+    expectedRuntimeFence: fence
+  }
+  expect(
+    SwitchProviderParams.safeParse({ envelope: env, agent, ...(options ? { options } : {}) })
+      .success
+  ).toBe(true)
   return current.host.mutations.switchProvider(QUEUED_RIG_CALLER, {
-    envelope: {
-      ...current.envelope(
-        { agent, ...(options ? { options } : {}) },
-        'agentSession.switchProvider',
-        clientOperationId
-      ),
-      expectedRuntimeFence: fence
-    },
+    envelope: env,
     agent,
     accountHome: agent === 'claude' ? claudeHome : codexHome,
     ...(options ? { options } : {})
@@ -162,9 +165,10 @@ describe('in-chat harness switching', () => {
       ])
     }
 
-    // Handoff flag clears once accepted so subsequent Codex turns do not re-send handoff preamble.
-    expect(current.store.getRecord(SESSION)?.providerHandoff).toBeUndefined()
+    // Handoff flag clears once accepted (not merely admitted) so subsequent Codex turns run natively.
+    expect(current.store.getRecord(SESSION)?.providerHandoff?.contextRequired).toBe(true)
     await current.settleAccepted(second.id, 'two')
+    expect(current.store.getRecord(SESSION)?.providerHandoff).toBeUndefined()
     await waitForIdleLoop(current)
 
     const third = current.send('One more assertion please', undefined, {
@@ -190,7 +194,7 @@ describe('in-chat harness switching', () => {
     expect(await listHarnessSwitchDividers(current)).toEqual([])
   })
 
-  it('tombstones an unsent divider when switching back to the original harness before sending', async () => {
+  it('restores original native handle chain and tombstones divider when switching back before sending', async () => {
     const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
     rig = current
 
@@ -198,6 +202,7 @@ describe('in-chat harness switching', () => {
     await appendAssistantReply(current, 'claude', 'Original Claude answer.', 'turn-1')
     await current.settleAccepted(firstId, 'one')
     await waitForIdleLoop(current)
+    const originalChain = current.store.getRecord(SESSION)!.providerHandleChain
 
     expect(await switchHarness(current, 'codex')).toMatchObject({
       ok: true,
@@ -205,14 +210,40 @@ describe('in-chat harness switching', () => {
     })
     expect(await listHarnessSwitchDividers(current)).toHaveLength(1)
 
-    // Switching back to Claude before sending tombstones the stale divider while keeping handoff context.
+    // Switching back to Claude before sending restores its original handle chain and drops the divider.
     expect(await switchHarness(current, 'claude')).toMatchObject({
       ok: true,
       value: { agent: 'claude', applied: 'immediate' }
     })
     expect(await listHarnessSwitchDividers(current)).toEqual([])
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-    expect(current.store.getRecord(SESSION)?.providerHandoff?.contextRequired).toBe(true)
+    expect(current.store.getRecord(SESSION)?.providerHandleChain).toEqual(originalChain)
+    expect(current.store.getRecord(SESSION)?.providerHandoff).toBeUndefined()
+  })
+
+  it('mints a fresh providerContextBoundary on Claude -> Codex -> Claude after a Codex turn so launch never collides', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    const t1 = await current.workingSend()
+    await appendAssistantReply(current, 'claude', 'Claude turn 1.', 't1')
+    await current.settleAccepted(t1, 't1')
+    await waitForIdleLoop(current)
+
+    expect(await switchHarness(current, 'codex')).toMatchObject({ ok: true })
+    const t2 = current.send('Codex turn 2', undefined, { fence: currentFence(current) })
+    await t2.result
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(2))
+    await current.settleAccepted(t2.id, 't2')
+    await waitForIdleLoop(current)
+
+    // Now switch back to Claude: a fresh boundary prevents deterministic sessionId collision.
+    expect(await switchHarness(current, 'claude')).toMatchObject({ ok: true })
+    const afterBack = current.store.getRecord(SESSION)!
+    expect(afterBack.provider).toBe('claude')
+    expect(afterBack.providerHandleChain).toEqual([])
+    expect(afterBack.providerContextBoundary?.operationId).toContain('switch:')
+    expect(afterBack.providerHandoff?.contextRequired).toBe(true)
   })
 
   it('stages a switch during a running turn, queues follow-ups instead of steering, and commits with full context after settlement', async () => {
@@ -387,5 +418,116 @@ describe('in-chat harness switching', () => {
     const promptAfterReload = dispatchedText(current.dispatch.mock.calls[dispatchBefore]!)
     expect(promptAfterReload).toContain('Persisted Claude context before reload.')
     expect(promptAfterReload).toContain('Continue after app reload')
+  })
+
+  it('recovers and commits a staged switch after a crash during a running turn', async () => {
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      probeOwner: async () => ({ outcome: 'pid-absent' })
+    })
+    rig = current
+
+    await current.workingSend()
+    await appendAssistantReply(current, 'claude', 'Partial output before crash.', 'turn-crash')
+    expect(await switchHarness(current, 'codex', { model: 'gpt-6.2-sol' })).toMatchObject({
+      ok: true,
+      value: { agent: 'codex', applied: 'pending' }
+    })
+
+    await current.crashRestartHostFromDisk()
+    const dispatchBefore = current.dispatch.mock.calls.length
+    const sent = current.send('Resume on Codex after crash', undefined, {
+      fence: currentFence(current)
+    })
+    expect(await sent.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    expect(current.store.getRecord(SESSION)?.pendingProviderSwitch).toBeUndefined()
+    expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore]!)).toContain(
+      'Resume on Codex after crash'
+    )
+  })
+
+  it('does not leak outgoing harness options onto queued messages during a staged switch', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    const runningId = await current.workingSend()
+    expect(
+      await switchHarness(current, 'codex', { model: 'gpt-6.2-sol', effort: 'high' })
+    ).toMatchObject({
+      ok: true,
+      value: { agent: 'codex', applied: 'pending' }
+    })
+
+    // Outgoing composer carries Claude options; host must drop them rather than sending them to Codex.
+    const dispatchBefore = current.dispatch.mock.calls.length
+    const queued = current.send('Run on Codex', undefined, {
+      fence: currentFence(current),
+      carried: { model: 'claude-opus-4-8', effort: 'max' }
+    })
+    expect(await queued.result).toMatchObject({ ok: true })
+
+    await current.settleAccepted(runningId, 'running')
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+    expect(current.dispatch.mock.calls[dispatchBefore]![0].executionOptions?.model).not.toBe(
+      'claude-opus-4-8'
+    )
+  })
+
+  it('keeps providerHandoff intact if the first switched turn is rejected after admission', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    const firstId = await current.workingSend()
+    await appendAssistantReply(current, 'claude', 'Important context to preserve.', 'turn-1')
+    await current.settleAccepted(firstId, 'one')
+    await waitForIdleLoop(current)
+
+    expect(await switchHarness(current, 'codex')).toMatchObject({ ok: true })
+    const dispatchBefore = current.dispatch.mock.calls.length
+    const failed = current.send('First Codex attempt', undefined, { fence: currentFence(current) })
+    await failed.result
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 1))
+
+    // Late rejection must NOT lose providerHandoff.
+    await current.settleRejected(failed.id, 'Authentication required')
+    expect(current.store.getRecord(SESSION)?.providerHandoff?.contextRequired).toBe(true)
+    await waitForIdleLoop(current)
+
+    const retry = current.send('Retry Codex after sign-in', undefined, {
+      fence: currentFence(current)
+    })
+    await retry.result
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatchBefore + 2))
+    expect(dispatchedText(current.dispatch.mock.calls[dispatchBefore + 1]!)).toContain(
+      'Important context to preserve.'
+    )
+  })
+
+  it('replays a retried switchProvider operation without cancelling a newer pending switch', async () => {
+    const current = await createQueuedMessageTestRig({ agent: 'claude', restartable: true })
+    rig = current
+
+    await current.workingSend()
+    const opA = hostTestOperationId()
+    expect(await switchHarness(current, 'claude', undefined, opA)).toMatchObject({
+      ok: true,
+      replayed: false,
+      value: { agent: 'claude', applied: 'unchanged' }
+    })
+    expect(await switchHarness(current, 'codex')).toMatchObject({
+      ok: true,
+      replayed: false,
+      value: { agent: 'codex', applied: 'pending' }
+    })
+    // Replaying opA must NOT clear the newer pending Codex switch.
+    expect(await switchHarness(current, 'claude', undefined, opA)).toMatchObject({
+      ok: true,
+      replayed: true
+    })
+    expect(current.store.getRecord(SESSION)?.pendingProviderSwitch?.provider).toBe('codex')
   })
 })

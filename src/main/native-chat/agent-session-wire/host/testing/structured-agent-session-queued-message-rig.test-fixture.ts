@@ -63,15 +63,18 @@ export async function createQueuedMessageTestRig(
   const root = await mkdtemp(join(tmpdir(), 'orca-queued-messages-'))
   resetHostTestOperationIds()
   let store = await openTestAgentSessionRecordStore(root)
-  const provider = createQueuedRigProvider(store, options, () => host)
-  const { dispatch, compact, cancelTurn, closeSession, setOption } = provider
+  const { adapter, proveOpen, ...providerApi } = createQueuedRigProvider(
+    () => store,
+    options,
+    () => host
+  )
   const journalDatabase = await openTestAgentSessionDatabase(root)
   const makeHost = () =>
     new StructuredAgentSessionHost({
       agents: claudeAndCodexDeclared(),
       logger: createStructuredAgentSessionLogger(),
       store,
-      adapter: provider.adapter,
+      adapter,
       journalDatabase,
       claimKeyId: 'key-1',
       mintSpawnToken: () => 'spawn-1',
@@ -207,7 +210,7 @@ export async function createQueuedMessageTestRig(
     await result
     await eventually(async () => {
       if (host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
-        provider.proveOpen()
+        proveOpen()
       }
       expect((await submission(id))?.handedOverAt).toBeDefined()
     })
@@ -279,7 +282,7 @@ export async function createQueuedMessageTestRig(
     await eventually(() =>
       expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('starting')
     )
-    provider.proveOpen()
+    proveOpen()
     await Promise.resolve()
   }
 
@@ -297,17 +300,7 @@ export async function createQueuedMessageTestRig(
     get host() {
       return host
     },
-    dispatch,
-    setOption,
-    cancelTurn,
-    closeSession,
-    releaseAcquisition: provider.releaseAcquisition,
-    compact,
-    starts: provider.starts,
-    holdNextStart: provider.holdNextStart,
-    failNextStart: provider.failNextStart,
-    finishCompact: provider.finishCompact,
-    providerEvents: provider.providerEvents,
+    ...providerApi,
     envelope,
     send,
     stop,

@@ -190,6 +190,34 @@ export function useStructuredAgentSessionPendingSwitch(
   }, [key])
 }
 
+function hostExecutionKey(summary: AgentSessionStatusSummary | undefined): string {
+  if (!summary) {
+    return ''
+  }
+  return [
+    summary.hostExecutionPhase ?? '',
+    summary.stopping ? '1' : '0',
+    structuredAgentSessionOptionStamp(summary),
+    summary.agent ?? '',
+    pendingSwitchKey(summary.pendingProviderSwitch)
+  ].join('\u0001')
+}
+
+function parsePendingSwitch(key: string): AgentSessionPendingProviderSwitchSummary | null {
+  if (!key) {
+    return null
+  }
+  const [agent, model, effort, fastMode, serviceTier] = key.split('\u0000')
+  return {
+    agent,
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
+    ...(fastMode ? { fastMode } : {}),
+    ...(serviceTier ? { serviceTier } : {})
+  }
+}
+
+/** One feed subscription per chat covering startup phase, stopping, options, active agent and pending switch. */
 export function useStructuredAgentSessionHostExecution(
   sessionId: string,
   target: RuntimeClientTarget
@@ -200,13 +228,25 @@ export function useStructuredAgentSessionHostExecution(
   agent: string | null
   pendingSwitch: AgentSessionPendingProviderSwitchSummary | null
 } {
-  return {
-    phase: useStructuredAgentSessionHostExecutionPhase(sessionId, target),
-    stopping: useStructuredAgentSessionHostStopping(sessionId, target),
-    optionStamp: useStructuredAgentSessionOptionStamp(sessionId, target),
-    agent: useStructuredAgentSessionActiveAgent(sessionId, target),
-    pendingSwitch: useStructuredAgentSessionPendingSwitch(sessionId, target)
-  }
+  const { feed, subscribe } = useSessionFeed(sessionId, target)
+  const key = useSyncExternalStore(
+    subscribe,
+    () => hostExecutionKey(feed.getSnapshot().get(sessionId)),
+    () => ''
+  )
+  return useMemo(() => {
+    if (!key) {
+      return { phase: null, stopping: false, optionStamp: '', agent: null, pendingSwitch: null }
+    }
+    const [phaseRaw, stoppingRaw, optionStamp, agentRaw, pendingRaw] = key.split('\u0001')
+    return {
+      phase: phaseRaw === 'starting' || phaseRaw === 'ready' ? phaseRaw : null,
+      stopping: stoppingRaw === '1',
+      optionStamp: optionStamp ?? '',
+      agent: agentRaw || null,
+      pendingSwitch: parsePendingSwitch(pendingRaw ?? '')
+    }
+  }, [key])
 }
 
 /** Subscribe only to rewind recovery changes, avoiding unrelated status renders. */

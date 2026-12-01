@@ -115,9 +115,8 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
         reason: 'hostUnsupported'
       })
     }
-    if (purpose === 'launch') {
-      await this.accounts.prepareHostAgentLaunch(agent)
-    }
+    // Read and catalog lookups still await the initial host account push (null = no agent prep).
+    await this.accounts.prepareHostAgentLaunch(purpose === 'launch' ? agent : null)
     const launchEnv = this.structuredAgentLaunchEnv(agent, this.requireStore().getSettings())
     return resolveAccountHome({ launchEnv, location: scope?.location ?? null })
   }

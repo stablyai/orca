@@ -70,7 +70,12 @@ export type StructuredAgentSessionConversationDelivery = {
 
 export function createStructuredAgentSessionConversationDelivery(input: {
   deps: StructuredAgentSessionHostDeps
-  acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
+  runtimeState: {
+    acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
+    deliveryOrder: StructuredAgentSessionDeliveryOrder
+    startFlights?: StructuredAgentSessionDeliveryLoopDeps['startFlights']
+    reconcileLeases?: (sessionId?: string) => Promise<unknown>
+  }
   sessions: Map<string, StructuredAgentSessionHostSession>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   trackStart: <T>(start: Promise<T>) => Promise<T>
@@ -78,8 +83,6 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     sessionId: string,
     startedFor: string
   ) => Promise<StructuredAgentSessionStartClaim>
-  deliveryOrder: StructuredAgentSessionDeliveryOrder
-  startFlights?: StructuredAgentSessionDeliveryLoopDeps['startFlights']
   readiness: (
     sessionId: string,
     child: StructuredAgentSessionProviderChildIdentity
@@ -99,7 +102,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     | 'subscribers'
   >
 }): StructuredAgentSessionConversationDelivery {
-  const { deps, sessions } = input
+  const { deps, sessions, runtimeState } = input
+  const { acquireAborts, deliveryOrder, startFlights, reconcileLeases } = runtimeState
   const { launchTools } = deps
   const workHost = { store: deps.store, sessions }
   const workSources = {
@@ -127,6 +131,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   })
   const { commitPendingProviderSwitch, clearProviderHandoff } = createHostProviderSwitchHooks({
     ...input,
+    startFlights,
+    reconcileLeases,
     openConversation: (id) =>
       openStructuredAgentSessionConversation({ deps, sessions, adoptOpened }, id)
   })
@@ -140,7 +146,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     startProviderChild: input.startProviderChild,
     stopPermissionTransitionChild: (sessionId) => input.stopAgent(sessionId, { cause: 'evict' }),
     retireOutgrownChild,
-    commitPendingProviderSwitch,
+    commitPendingProviderSwitch: (sessionId) =>
+      commitPendingProviderSwitch(sessionId, { reconcile: true }),
     clearProviderHandoff,
     immediatePermission: (sessionId) => {
       const record = deps.store.getRecord(sessionId)
@@ -149,8 +156,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     retainedWork: owesWork,
     ...(toolsRefreshDue ? { launchToolsRefreshDue: toolsRefreshDue } : {}),
     readiness: input.readiness,
-    startFlights: input.startFlights,
-    deliveryOrder: input.deliveryOrder,
+    startFlights,
+    deliveryOrder,
     conversationFence: (id) => structuredAgentSessionConversationFence(deps.store, id),
     closeWhatTheUserClosed: (sessionId) => closeWhatTheUserClosed(deps, sessions, sessionId),
     turnContext: deps.turnContext,
@@ -199,7 +206,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     childWorkOpen: input.clientDelivery.childWorkOpen,
     stopping: input.clientDelivery.readStopping,
     now: () => deps.now?.() ?? Date.now(),
-    acquireAborts: input.acquireAborts,
+    acquireAborts,
     recordRanOptions: (sessionId, fence) =>
       createStructuredAgentSessionRanRecorder(
         { deps, sessions, now: () => deps.now?.() ?? Date.now() },
@@ -241,8 +248,9 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     deps,
     sessions,
     serialize: input.serialize,
-    deliveryOrder: input.deliveryOrder,
-    commitPendingProviderSwitch,
+    deliveryOrder,
+    commitPendingProviderSwitch: (sessionId) =>
+      commitPendingProviderSwitch(sessionId, { reconcile: true }),
     wakeLoop: (sessionId) => void loop.wake(sessionId)
   })
   // Queue death-proof revisions without awaiting: the writer may already hold session serialization.
