@@ -11,7 +11,10 @@ import { dispatchDictationControl } from './dictation-control-events'
 import { pressDictationTerminalEnter } from './dictation-insertion-target'
 import type { DictationKeptRecording } from './dictation-kept-recording'
 import {
+  followListeningRecording,
   isAppActive,
+  isRecordingKeptAsDraft,
+  keepRecordingAsDraft,
   watchForComposerTakeover,
   type AutoSendWatch
 } from './dictation-composer-takeover'
@@ -36,8 +39,6 @@ let composerSendQueue: ComposerSendQueue | null = null
 const composerAutoSends = new WeakMap<HTMLElement, (handoff: AutoSendHandoff) => void>()
 // The owner's hook for a composer that stops taking automatic sends, or now sends somewhere else.
 let composerAutoSendRevoked: ((root: HTMLElement) => void) | null = null
-// Recordings whose composer's destination changed after they started; only they lose auto-send.
-const revokedRecordings = new WeakSet<DictationKeptRecording>()
 
 /** `destination` is the conversation an automatic send was handed over for. */
 type PendingSend<Intent> = { intent?: Intent; handoff?: AutoSendHandoff; destination?: string }
@@ -168,7 +169,7 @@ export function useDictationQueuedSend(
     composerAutoSendRevoked = (root) => {
       const kept = keptRef.current
       if (kept?.target?.kind === 'composer' && kept.target.root === root) {
-        revokedRecordings.add(kept)
+        keepRecordingAsDraft(kept)
       }
       if (autoSendRef.current?.root === root) {
         takeOverAutoSend()
@@ -183,6 +184,7 @@ export function useDictationQueuedSend(
   useEffect(
     () => () => {
       queuedRef.current = null
+      followListeningRecording(null)
       takeOverAutoSend()
       autoSendRef.current = null
     },
@@ -221,7 +223,7 @@ export function useDictationQueuedSend(
       const kept = keptRef.current
       const target = kept?.target
       if (
-        (kept !== null && (kept.cutOff || revokedRecordings.has(kept))) ||
+        (kept !== null && (kept.cutOff || isRecordingKeptAsDraft(kept))) ||
         !voice?.enabled ||
         !voice.autoSendAfterDictation ||
         target?.kind !== 'composer' ||
@@ -236,9 +238,10 @@ export function useDictationQueuedSend(
     [keptRef, takeOverAutoSend]
   )
 
-  /** Drops the send once the session is gone, and watches for a takeover from Stop on. */
+  /** Drops the send once the session is gone, and watches for a takeover from listening on. */
   const follow = useCallback(
     (session: DictationSession): void => {
+      followListeningRecording(session.phase === 'listening' && autoSendOn ? keptRef.current : null)
       if (session.phase === 'idle' || session.phase === 'error') {
         clear()
       } else if (session.phase === 'stopping') {
@@ -246,7 +249,7 @@ export function useDictationQueuedSend(
         autoSendRef.current = session.sessionId === null ? null : watchForAutoSend(session.run)
       }
     },
-    [clear, takeOverAutoSend, watchForAutoSend]
+    [keptRef, autoSendOn, clear, takeOverAutoSend, watchForAutoSend]
   )
 
   const countDownToAutoSend = useCallback((watch: AutoSendWatch): Promise<void> => {

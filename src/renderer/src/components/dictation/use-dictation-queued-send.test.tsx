@@ -138,9 +138,11 @@ async function dictateInto(autoSendTo: string | null = 'session-a') {
   }
   root.querySelector('textarea')!.focus()
   const owner = () => ownerRef.current!
+  owner().follow(sessionRef.current)
   return {
     onSend: props.onSend,
     owner,
+    root,
     switchTo: (autoSendTo: string) => view.rerender(<Chat autoSendTo={autoSendTo} {...props} />),
     stop: async () => {
       sessionRef.current = { ...sessionRef.current, phase: 'stopping' }
@@ -195,4 +197,31 @@ it("keeps a group room's dictation as a draft: a composer with nowhere to auto-s
   expect(chat.owner().autoSend).toBeNull()
   await chat.waitPastDeadline()
   expect(chat.onSend).not.toHaveBeenCalled()
+})
+
+/** Dispatches the event as the user's own: happy-dom's events are never trusted. */
+function userEvent<T extends Event>(target: EventTarget, event: T): void {
+  Object.defineProperty(event, 'isTrusted', { value: true })
+  target.dispatchEvent(event)
+}
+
+it('keeps the draft when the user typed into the composer while it was still listening', async () => {
+  const chat = await dictateInto()
+  userEvent(chat.root.querySelector('textarea')!, new KeyboardEvent('keydown', { key: 'a' }))
+  await chat.stop()
+  expect(chat.owner().autoSend).toBeNull()
+  await chat.waitPastDeadline()
+  expect(chat.onSend).not.toHaveBeenCalled()
+})
+
+it("still counts down after a press on the dictation's own Stop while it was listening", async () => {
+  const chat = await dictateInto()
+  const stop = document.createElement('button')
+  stop.setAttribute('data-dictation-control', '')
+  chat.root.append(stop)
+  userEvent(stop, new PointerEvent('pointerdown', { bubbles: true }))
+  await chat.stop()
+  expect(chat.owner().autoSend).not.toBeNull()
+  await chat.waitPastDeadline()
+  expect(chat.onSend).toHaveBeenCalledTimes(1)
 })
