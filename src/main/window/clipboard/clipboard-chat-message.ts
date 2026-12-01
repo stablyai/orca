@@ -5,23 +5,25 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { CHAT_CLIPBOARD_HTML_ATTRIBUTE } from '../../../shared/clipboard/clipboard-paste-content'
 import { assertClipboardTextWriteWithinLimitWithYield } from '../../../shared/clipboard/clipboard-text'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
   NATIVE_FILE_DROP_MAX_PATHS,
   validateNativeFileDropPaths
 } from '../../../shared/file-import/native-file-drop'
 import { parseAgentSessionAttachmentStorePath } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
+import { CLIPBOARD_FILE_RESOLUTION_TIMEOUT_MS } from './clipboard-file-copy'
 import { nativeClipboardFormat, type ClipboardFormatReader } from './clipboard-formats'
 import { publishClipboardOperation } from './clipboard-text-publisher'
 
 const format = 'org.orca.chat-message-copy'
-let lastCopy: { token: string; paths: string[] } | undefined
+let lastCopy: { token: string; paths: string[]; text: string } | undefined
 
-/** Only reattach the file list that this app published with this clipboard item. */
-export async function isCopiedChatMessage(
+/** Pair the verified file list with the caption published under the same token. */
+export async function readCopiedChatMessageText(
   reader: ClipboardFormatReader,
   paths: string[]
-): Promise<boolean> {
+): Promise<string | undefined> {
   const copy = lastCopy
   if (
     !copy ||
@@ -29,15 +31,43 @@ export async function isCopiedChatMessage(
     paths.length !== copy.paths.length ||
     !paths.every((path, i) => path === copy.paths[i])
   ) {
-    return false
+    return undefined
   }
-  return (await reader.readBuffer(format)).toString() === copy.token
+  return (await reader.readBuffer(format)).toString() === copy.token ? copy.text : undefined
+}
+
+type GetAttachmentStore = () => Promise<AgentSessionAttachmentStore | null>
+
+async function resolveChatClipboardFiles(paths: string[], getStore?: GetAttachmentStore) {
+  const store = await getStore?.()
+  if (!store) {
+    throw new Error('Attachment store unavailable')
+  }
+  const root = await realpath(store.rootDir)
+  return Promise.all(
+    paths.map(async (path) => {
+      const entry = parseAgentSessionAttachmentStorePath(store.rootDir, path)
+      if (!entry) {
+        throw new Error('Invalid chat attachment')
+      }
+      await store.whenWritten(path)
+      const canonical = await realpath(path)
+      if (
+        store.isUploadInFlight(entry.uploadId) ||
+        canonical !== join(root, entry.uploadId, entry.name) ||
+        !(await lstat(canonical)).isFile()
+      ) {
+        throw new Error('Chat attachment unavailable')
+      }
+      return canonical
+    })
+  )
 }
 
 export async function writeChatMessageToClipboard(
   text: string,
   paths: unknown,
-  getStore: (() => Promise<AgentSessionAttachmentStore | null>) | undefined
+  getStore: GetAttachmentStore | undefined
 ): Promise<void> {
   if (
     typeof text !== 'string' ||
@@ -54,28 +84,9 @@ export async function writeChatMessageToClipboard(
   }
   await publishClipboardOperation(text.length * 2 + admission.byteLength, async () => {
     await assertClipboardTextWriteWithinLimitWithYield(text)
-    const store = await getStore?.()
-    if (!store) {
-      throw new Error('Attachment store unavailable')
-    }
-    const root = await realpath(store.rootDir)
-    const files = await Promise.all(
-      paths.map(async (path) => {
-        const entry = parseAgentSessionAttachmentStorePath(store.rootDir, path)
-        if (!entry) {
-          throw new Error('Invalid chat attachment')
-        }
-        await store.whenWritten(path)
-        const canonical = await realpath(path)
-        if (
-          store.isUploadInFlight(entry.uploadId) ||
-          canonical !== join(root, entry.uploadId, entry.name) ||
-          !(await lstat(canonical)).isFile()
-        ) {
-          throw new Error('Chat attachment unavailable')
-        }
-        return canonical
-      })
+    const files = await waitForPromiseWithSignal(
+      resolveChatClipboardFiles(paths, getStore),
+      AbortSignal.timeout(CLIPBOARD_FILE_RESOLUTION_TIMEOUT_MS)
     )
     const token = randomUUID()
     const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -87,6 +98,6 @@ export async function writeChatMessageToClipboard(
         [nativeClipboardFormat(format)]: token
       })
     ])
-    lastCopy = { token, paths: files }
+    lastCopy = { token, paths: files, text }
   })
 }

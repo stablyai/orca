@@ -1,5 +1,5 @@
-import { isCopiedChatMessage } from './clipboard-chat-message'
 import { clipboard } from 'electron'
+import { readCopiedChatMessageText } from './clipboard-chat-message'
 import { clipboardFormatSnapshot } from './clipboard-formats'
 import { readClipboardPlainText } from './clipboard-plain-text-read'
 import { readClipboardCopiedFilePaths } from './clipboard-copied-file-paths'
@@ -19,15 +19,20 @@ export async function readClipboardPasteContent(
   textOnly = false
 ): Promise<ClipboardPasteContent> {
   const reader = clipboardFormatSnapshot()
+  const filePaths =
+    textOnly || options.skipFilePaths ? [] : await readClipboardCopiedFilePaths(reader)
+  const chatText =
+    !textOnly && options.chatMessage
+      ? await readCopiedChatMessageText(reader, filePaths)
+      : undefined
   const text = await assertClipboardTextWithinLimitWithYield(
-    await readClipboardPlainText({ ...reader, readText: () => clipboard.readText() }),
+    chatText ?? (await readClipboardPlainText({ ...reader, readText: () => clipboard.readText() })),
     options
   )
   if (textOnly) {
     return { text, filePaths: [], linkHtml: '', hasImage: null }
   }
-  const filePaths = options.skipFilePaths ? [] : await readClipboardCopiedFilePaths(reader)
-  if (options.chatMessage && (await isCopiedChatMessage(reader, filePaths))) {
+  if (chatText !== undefined) {
     return { text, filePaths, chatMessage: true, linkHtml: '', hasImage: null }
   }
   const linkHtml = options.linkHtml

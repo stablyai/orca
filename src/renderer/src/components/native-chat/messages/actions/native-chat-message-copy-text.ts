@@ -20,8 +20,17 @@ import { agentSessionFailureDetailText } from '../../../../../../shared/agent-se
 /** The copy payload of the transcript row drawing `messageId`, or null when no row draws it. */
 export function nativeChatSlotCopyText(
   slots: readonly NativeChatTranscriptSlot[],
+  messageId: string
+): string | null
+export function nativeChatSlotCopyText(
+  slots: readonly NativeChatTranscriptSlot[],
   messageId: string,
   context: RuntimeFileOperationArgs | null | undefined
+): string | ClipboardChatMessage | null
+export function nativeChatSlotCopyText(
+  slots: readonly NativeChatTranscriptSlot[],
+  messageId: string,
+  context?: RuntimeFileOperationArgs | null
 ): string | ClipboardChatMessage | null {
   const slot = slots.find((entry) => entry.kind === 'message' && entry.message.id === messageId)
   if (slot?.kind !== 'message' || !slot.drawsMessage) {
