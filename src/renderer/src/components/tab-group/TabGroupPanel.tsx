@@ -31,6 +31,9 @@ import { SplitPaneLanding } from './landing/SplitPaneLanding'
 import { isSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
 import { holdTabStripPointerGestureUntilRelease } from '../tab-bar/strip/tab-strip-pointer-gesture'
 import { TabGroupEditorSlot } from './TabGroupEditorSlot'
+import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
+import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_CLIENT_HOSTED_ROWS: readonly ClientHostedBrowserRow[] = []
@@ -77,6 +80,11 @@ export default function TabGroupPanel({
   const model = useTabGroupWorkspaceModel({ groupId, worktreeId })
   // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
   const bot = useBotForWorkspace(reserveClosedExplorerToggleSpace ? worktreeId : null)
+  const repoCandidate =
+    worktreeId === FLOATING_TERMINAL_WORKTREE_ID ? null : getRepoIdFromWorktreeId(worktreeId)
+  const hasQuickCommandsTarget = useAppStore((state) =>
+    repoCandidate ? getIndexedReposById(state.repos, repoCandidate).length > 0 : false
+  )
   const quickCommandsSlotRef = useRef<HTMLDivElement>(null)
   const {
     activeTab,
@@ -319,11 +327,12 @@ export default function TabGroupPanel({
                     isFocused={isFocused}
                   />
                 </div>
-                {hasSplitGroups ? (
+                {hasSplitGroups || hasQuickCommandsTarget ? (
                   <div className="contents @max-[114px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[154px]/tab-strip:hidden">
                     <TabGroupPaneActionsMenu
                       isFocused={isFocused}
-                      onCloseGroup={commands.closeGroup}
+                      onCloseGroup={hasSplitGroups ? commands.closeGroup : undefined}
+                      hasQuickCommandsTarget={hasQuickCommandsTarget}
                       worktreeId={worktreeId}
                       groupId={groupId}
                       quickCommandsSlotRef={quickCommandsSlotRef}

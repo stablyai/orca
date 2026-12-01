@@ -1,11 +1,9 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import React, { useMemo, useState } from 'react'
-import { Play } from 'lucide-react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useAppStore } from '@/store/index'
 import { getTerminalQuickCommandHostPromptMaxLength } from '@/lib/terminal/quick-commands/terminal-quick-command-host-prompt-limit'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { createTerminalQuickCommandDraft } from '@/components/terminal-quick-commands/terminal-quick-command-dialog-draft'
 
 const LazyTerminalQuickCommandDialog = lazyWithRetry(
@@ -118,9 +116,6 @@ export function TabBarQuickCommandsButton({
 
   const totalVisible = repoCommands.length + globalCommands.length
   const hasAnyCommands = totalVisible > 0
-  const defaultHostId = hosts.some((host) => host.hostId === executionHostId)
-    ? executionHostId
-    : hosts[0].hostId
 
   const addRepoCommand = (hostId: ExecutionHostId): void => {
     setEditor({
@@ -168,73 +163,31 @@ export function TabBarQuickCommandsButton({
     ? repos.filter((repo) => getRepoExecutionHostId(repo) === editor.hostId)
     : repos
 
-  // Hide without a repo run target, including folder workspaces and floating terminals.
-  if (!repoId) {
+  // Hide without a repo run target, including folder workspaces and floating terminals, or when no commands exist.
+  if (!repoId || (!hasAnyCommands && !hasOpenedEditor)) {
     return null
-  }
-
-  if (!hasAnyCommands && hosts.length === 1 && !remoteHostPending) {
-    return (
-      <>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              onClick={() => addRepoCommand(defaultHostId)}
-              className="my-auto flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              aria-label={t(
-                'auto.components.tab.bar.TabBarQuickCommandsButton.8f1e971966',
-                'Add quick command'
-              )}
-            >
-              <Play className="size-3.5" />
-              <span className="text-[12px] font-medium @max-[480px]/tab-strip:hidden">
-                {t('auto.components.tab.bar.TabBarQuickCommandsButton.a2c7a33831', 'Command')}
-              </span>
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={6}>
-            {t(
-              'auto.components.tab.bar.TabBarQuickCommandsButton.1d411fb6a5',
-              'Save a quick command for this repo'
-            )}
-          </TooltipContent>
-        </Tooltip>
-        {hasOpenedEditor ? (
-          <React.Suspense fallback={null}>
-            <LazyTerminalQuickCommandDialog
-              open={editor !== null}
-              mode={editor?.mode ?? 'add'}
-              command={editor?.command ?? createTerminalQuickCommandDraft({ type: 'repo', repoId })}
-              repos={editorRepos}
-              agentPromptMaxLength={editorPromptMaxLength}
-              onOpenChange={(open) => !open && setEditor(null)}
-              onSave={handleSaveCommand}
-            />
-          </React.Suspense>
-        ) : null}
-      </>
-    )
   }
 
   return (
     <>
-      <TabBarQuickCommandsMenu
-        isFocused={isFocused}
-        repoCommands={repoCommands}
-        globalCommands={globalCommands}
-        mostRecent={mostRecent}
-        addHosts={hosts}
-        hostLoadFailed={remoteHostLoadFailed}
-        hostOwnershipPending={remoteHostPending}
-        onMenuOpen={refreshRemoteHost}
-        onAddCommand={addRepoCommand}
-        onEditCommand={(entry) =>
-          setEditor({ mode: 'edit', command: entry.command, hostId: entry.hostId })
-        }
-        onDeleteCommand={(entry) => void handleDeleteCommand(entry)}
-        onRunCommand={handleRun}
-      />
+      {hasAnyCommands ? (
+        <TabBarQuickCommandsMenu
+          isFocused={isFocused}
+          repoCommands={repoCommands}
+          globalCommands={globalCommands}
+          mostRecent={mostRecent}
+          addHosts={hosts}
+          hostLoadFailed={remoteHostLoadFailed}
+          hostOwnershipPending={remoteHostPending}
+          onMenuOpen={refreshRemoteHost}
+          onAddCommand={addRepoCommand}
+          onEditCommand={(entry) =>
+            setEditor({ mode: 'edit', command: entry.command, hostId: entry.hostId })
+          }
+          onDeleteCommand={(entry) => void handleDeleteCommand(entry)}
+          onRunCommand={handleRun}
+        />
+      ) : null}
       {hasOpenedEditor ? (
         <React.Suspense fallback={null}>
           <LazyTerminalQuickCommandDialog

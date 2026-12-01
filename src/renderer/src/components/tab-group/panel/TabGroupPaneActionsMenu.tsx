@@ -15,7 +15,8 @@ import { isGroupFocusedInStore } from './is-group-focused-in-store'
 
 type TabGroupPaneActionsMenuProps = {
   isFocused: boolean
-  onCloseGroup: () => void
+  onCloseGroup?: () => void
+  hasQuickCommandsTarget?: boolean
   worktreeId: string
   groupId: string
   /** The strip's quick-command slot; when a narrow strip hides it, this menu offers quick commands instead. */
@@ -31,16 +32,17 @@ function isSlotHidden(slot: HTMLElement | null): boolean {
 export function TabGroupPaneActionsMenu({
   isFocused,
   onCloseGroup,
+  hasQuickCommandsTarget = true,
   worktreeId,
   groupId,
   quickCommandsSlotRef
 }: TabGroupPaneActionsMenuProps): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const [offerQuickCommands, setOfferQuickCommands] = useState(false)
+  const [offerQuickCommandsSubmenu, setOfferQuickCommandsSubmenu] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const quickCommands = useNativeChatQuickCommandsMenu(
-    offerQuickCommands ? { worktreeId, groupId } : undefined,
+    hasQuickCommandsTarget ? { worktreeId, groupId } : undefined,
     () => setOpen(false),
     (event) => {
       // The menu row that opened the editor is gone, so Radix would drop focus on body.
@@ -51,12 +53,13 @@ export function TabGroupPaneActionsMenu({
           stillOwned: () => isGroupFocusedInStore(worktreeId, groupId)
         })
       )
-    }
+    },
+    offerQuickCommandsSubmenu ? 'submenu' : 'add-only'
   )
   const handleOpenChange = (next: boolean): void => {
     // Why: the menu renders in a portal, so check the strip's container-query result when it opens.
     if (next) {
-      setOfferQuickCommands(isSlotHidden(quickCommandsSlotRef.current))
+      setOfferQuickCommandsSubmenu(isSlotHidden(quickCommandsSlotRef.current))
     }
     setOpen(next)
   }
@@ -79,7 +82,7 @@ export function TabGroupPaneActionsMenu({
                 onClick={(event) => {
                   event.stopPropagation()
                 }}
-                className="my-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="my-auto flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <Ellipsis className="size-4" />
               </button>
@@ -95,16 +98,18 @@ export function TabGroupPaneActionsMenu({
               }
             }}
           >
-            {quickCommands.menu ? (
+            {open && quickCommands.menu ? (
               <>
                 {quickCommands.menu}
-                <DropdownMenuSeparator />
+                {onCloseGroup ? <DropdownMenuSeparator /> : null}
               </>
             ) : null}
-            <DropdownMenuItem variant="destructive" onSelect={() => onCloseGroup()}>
-              <X className="size-4" />
-              {t('auto.components.tab.group.TabGroupPanel.closePaneColumn', 'Close split pane')}
-            </DropdownMenuItem>
+            {onCloseGroup ? (
+              <DropdownMenuItem variant="destructive" onSelect={() => onCloseGroup()}>
+                <X className="size-4" />
+                {t('auto.components.tab.group.TabGroupPanel.closePaneColumn', 'Close split pane')}
+              </DropdownMenuItem>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
         <TooltipContent side="bottom" sideOffset={6}>
