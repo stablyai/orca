@@ -153,6 +153,13 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       label: translate('auto.lib.agent.catalog.jcode_label', 'Jcode'),
       cmd: 'jcode',
       homepageUrl: 'https://github.com/1jehuang/jcode'
+    },
+    {
+      id: 'step',
+      label: translate('auto.lib.agent.catalog.step_label', 'Step Code'),
+      cmd: 'step',
+      searchAliases: ['stepfun', 'stepcode'],
+      homepageUrl: 'https://github.com/stepfun-ai/Step-Code'
     }
   ]
 }
