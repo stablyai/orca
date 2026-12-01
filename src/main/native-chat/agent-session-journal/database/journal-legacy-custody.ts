@@ -151,7 +151,6 @@ function claimsSource(source: Database.Database): string | null {
     throw new Error('unexpected legacy journal claims columns')
   }
 
-  let leadingIndex: string | undefined
   for (const { name, partial } of source.prepare(`PRAGMA main.index_list(${CLAIMS})`).all()) {
     if (typeof name !== 'string' || partial !== 0) {
       continue
@@ -159,25 +158,31 @@ function claimsSource(source: Database.Database): string | null {
     const index = source
       .prepare("SELECT name FROM pragma_index_info(?, 'main') ORDER BY seqno")
       .all(name)
-    if (index[0]?.name !== 'upload_id') {
+    if (index[0]?.name !== 'upload_id' || index[1]?.name !== 'session_id') {
       continue
     }
     const from = `FROM main.${CLAIMS} INDEXED BY "${name.replaceAll('"', '""')}"`
-    const plan = source
-      .prepare(`EXPLAIN QUERY PLAN SELECT 1 ${from} WHERE upload_id IN (?1, lower(?1)) LIMIT 1`)
-      .get('')
-    if (!String(plan?.detail).startsWith('SEARCH ')) {
-      continue
-    }
-    if (index[1]?.name === 'session_id') {
+    const uploadPlan = String(
+      source
+        .prepare(`EXPLAIN QUERY PLAN SELECT 1 ${from} WHERE upload_id IN (?1, lower(?1)) LIMIT 1`)
+        .get('')?.detail
+    )
+    const pairPlan = String(
+      source
+        .prepare(
+          `EXPLAIN QUERY PLAN SELECT 1 ${from} WHERE upload_id IN (?1, lower(?1)) AND session_id = ?2 LIMIT 1`
+        )
+        .get('', '')?.detail
+    )
+    if (
+      uploadPlan.startsWith('SEARCH ') &&
+      pairPlan.startsWith('SEARCH ') &&
+      pairPlan.includes('upload_id=? AND session_id=?')
+    ) {
       return from
     }
-    leadingIndex ??= from
   }
-  if (leadingIndex === undefined) {
-    throw new Error('missing legacy journal claims index')
-  }
-  return leadingIndex
+  throw new Error('missing legacy journal claims index')
 }
 
 function provenV3(source: Database.Database): boolean {

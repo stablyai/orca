@@ -22,6 +22,10 @@ import {
   journalDatabasePath,
   journalDomainDatabasePath
 } from '../../../native-chat/agent-session-journal/database/journal-host-database'
+import {
+  JournalLegacyCustody,
+  observeJournalLegacyCustody
+} from '../../../native-chat/agent-session-journal/database/journal-legacy-custody'
 import { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import { publishJournalSessionEpoch } from '../../../native-chat/agent-session-journal/durable-rows/journal-row-table'
 import { v1_4_219Journal } from '../../../native-chat/agent-session-journal/journal-legacy-v1-4-219.test-fixture'
@@ -375,6 +379,32 @@ it('holds a physical claims table without an upload-leading index', async () => 
   upload(root, ORPHAN)
   await launch(root)
   expect(stored(root, ORPHAN)).toBe(true)
+})
+
+it('returns unknown for an upload-only source index and preserves protected claims', async () => {
+  const root = profile()
+  original(root, (db) => {
+    db.exec(`DROP TABLE agent_session_attachment_claims;
+      CREATE TABLE agent_session_attachment_claims (
+        upload_id TEXT NOT NULL, session_id TEXT NOT NULL, claimed_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_upload_only ON agent_session_attachment_claims(upload_id);`)
+    claim(db, OWNED, 'session-a')
+    claim(db, OWNED, 'session-b')
+  })
+  const sourcePath = journalDatabasePath(root)
+  const custody = new JournalLegacyCustody(sourcePath, observeJournalLegacyCustody(sourcePath))
+  expect(custody.startPass()).toBe(false)
+  expect(custody.lookup(OWNED)).toBe('unknown')
+  expect(custody.lookup(OWNED, 'session-a')).toBe('unknown')
+  custody.endPass()
+
+  upload(root, ORPHAN)
+  await launch(root, 0)
+  expect(claims(root)).toEqual([OWNED, OWNED])
+  await launch(root)
+  expect(stored(root, ORPHAN)).toBe(true)
+  expect(claims(root)).toEqual([OWNED, OWNED])
 })
 
 it('keeps the mark and skips prune after a lookup hits SQLITE_BUSY, even after unlock', async () => {

@@ -258,12 +258,12 @@ function absorbChat(
   pass: Pass,
   attempt: { claimsOnly: boolean; adopting: boolean }
 ): void {
-  const claims = pass.claims?.missing.get(id) ?? []
+  const claims = pass.claims?.unretained.get(id) ?? []
   const failure = readJournalLegacyFailure(db, id)
-  let fingerprint: string | undefined
+  let fp: string | undefined
   const sameRefusal = () =>
     failure?.claims !== undefined &&
-    failure.claims === (fingerprint ??= journalLegacyClaimsFingerprint(claims))
+    failure.claims === (fp ??= journalLegacyClaimsFingerprint(pass.claims?.missing.get(id) ?? []))
   const write = (keep: () => void) =>
     runJournalTransaction(db, () => {
       insertJournalLegacyClaims(db, id, claims)

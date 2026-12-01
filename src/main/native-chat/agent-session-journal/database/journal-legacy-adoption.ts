@@ -33,15 +33,15 @@ export function missingBaselines(
 /**
  * Keeps a pass's claims before any chat is adopted, so a later tab, catalog or chat failure can't
  * drop them. A set this file already refused as it stands is left to its chat's own retry. Returns
- * each chat's claims missing beforehand; `retained` is false when any stayed out.
+ * each chat's claims missing beforehand, those still unretained, and whether all were retained.
  */
 export function retainReadClaims(
   db: Database.Database,
   claims: ReadonlyMap<string, readonly Claim[]>
-): { missing: Map<string, Claim[]>; retained: boolean } {
+): { missing: Map<string, Claim[]>; unretained: Map<string, Claim[]>; retained: boolean } {
   const missing = new Map<string, Claim[]>()
   const retainable = new Map<string, Claim[]>()
-  let refused = false
+  const refused = new Map<string, Claim[]>()
   for (const [id, list] of claims) {
     const absent = missingJournalLegacyClaims(db, id, list)
     missing.set(id, absent)
@@ -50,24 +50,33 @@ export function retainReadClaims(
     }
     const refusal = readJournalLegacyFailure(db, id)?.claims
     if (refusal !== undefined && refusal === journalLegacyClaimsFingerprint(absent)) {
-      refused = true
+      refused.set(id, absent)
     } else {
       retainable.set(id, absent)
     }
   }
-  const retained = retainable.size === 0 || retainEnumeratedClaims(db, retainable)
-  return { missing, retained: retained && !refused }
+  const bulkRetained = retainable.size === 0 || retainEnumeratedClaims(db, retainable, false)
+  return {
+    missing,
+    unretained: bulkRetained ? refused : missing,
+    retained: bulkRetained && refused.size === 0
+  }
 }
 
 /** Keeps every claim a pass read, before and after any chat; false reports that retention failed. */
 export function retainEnumeratedClaims(
   db: Database.Database,
-  claims: ReadonlyMap<string, readonly Claim[]>
+  claims: ReadonlyMap<string, readonly Claim[]>,
+  checkMissing = true
 ): boolean {
   try {
     runJournalTransaction(db, () => {
       for (const [id, list] of claims) {
-        insertJournalLegacyClaims(db, id, missingJournalLegacyClaims(db, id, list))
+        insertJournalLegacyClaims(
+          db,
+          id,
+          checkMissing ? missingJournalLegacyClaims(db, id, list) : list
+        )
       }
     })
     return true

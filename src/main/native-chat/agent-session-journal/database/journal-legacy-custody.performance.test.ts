@@ -21,7 +21,10 @@ import { structuredAgentSessionAttachmentSweepFacts } from '../../../runtime/age
 import { openJournalDatabase, runJournalTransaction } from './journal-database'
 import { openJournalDomainDatabase } from './journal-domain-database'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
-import { JOURNAL_LEGACY_REVISIONS_KEPT } from './journal-legacy-reconcile'
+import {
+  JOURNAL_LEGACY_REVISIONS_KEPT,
+  reconcileJournalLegacySource
+} from './journal-legacy-reconcile'
 import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './journal-legacy-source-receipt'
 import { captureJournalLegacySourceReceipt } from './journal-legacy-source-capture'
 import {
@@ -286,3 +289,248 @@ it.each([10, 100])(
   },
   20_000
 )
+
+function countDestinationClaimSql(db: ReturnType<typeof openJournalDomainDatabase>['db']) {
+  let claimSelects = 0
+  let claimInserts = 0
+  let transactions = 0
+  const wrapped = new WeakSet<object>()
+  const origPrepare = db.prepare.bind(db)
+  const origExec = db.exec.bind(db)
+  db.exec = (sql: string) => {
+    if (/^\s*BEGIN\b/i.test(sql)) {
+      transactions++
+    }
+    return origExec(sql)
+  }
+  db.prepare = (sql: string) => {
+    const stmt = origPrepare(sql)
+    if (!wrapped.has(stmt) && /\bagent_session_attachment_claims\b/i.test(sql)) {
+      wrapped.add(stmt)
+      if (/^\s*SELECT\b/i.test(sql)) {
+        const origGet = stmt.get.bind(stmt)
+        stmt.get = (...args) => {
+          claimSelects++
+          return origGet(...args)
+        }
+      } else if (/^\s*INSERT\b/i.test(sql)) {
+        const origRun = stmt.run.bind(stmt)
+        stmt.run = (...args) => {
+          claimInserts++
+          return origRun(...args)
+        }
+      }
+    }
+    return stmt
+  }
+  return {
+    counts: () => ({ claimSelects, claimInserts, transactions }),
+    reset: () => {
+      claimSelects = 0
+      claimInserts = 0
+      transactions = 0
+    }
+  }
+}
+
+// Guards PR #51545: changed-source reconciliation checks and inserts each missing claim once without duplicate inserts or per-chat claim-only transactions.
+it.each([100, 1_000])(
+  'retains %i changed-source claims once without duplicate inserts or claim-only transactions',
+  (count) => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-reconcile-claims-perf-'))
+    roots.push(root)
+    const source = journalDatabasePath(root)
+    const legacy = openJournalDatabase(source).db
+    const current = openJournalDomainDatabase(journalDomainDatabasePath(root)).db
+    try {
+      legacy
+        .prepare('INSERT INTO agent_session_records VALUES(?,?)')
+        .run(
+          'existing',
+          JSON.stringify({ sessionId: 'existing', lease: { sessionId: 'existing' } })
+        )
+      legacy.pragma('wal_checkpoint(TRUNCATE)')
+      expect(reconcileJournalLegacySource(root, current)).toBeDefined()
+
+      runJournalTransaction(legacy, () => {
+        legacy
+          .prepare('INSERT INTO agent_session_records VALUES(?,?)')
+          .run(
+            'new-chat',
+            JSON.stringify({ sessionId: 'new-chat', lease: { sessionId: 'new-chat' } })
+          )
+        const insert = legacy.prepare('INSERT INTO agent_session_attachment_claims VALUES(?,?,?)')
+        for (let i = 0; i < count - 10; i++) {
+          insert.run(`upload-existing-${i}`, 'existing', 100)
+        }
+        for (let i = 0; i < 5; i++) {
+          insert.run(`upload-new-${i}`, 'new-chat', 100)
+          insert.run(`upload-claim-only-${i}`, `claim-only-${i}`, 100)
+        }
+      })
+      legacy.pragma('wal_checkpoint(TRUNCATE)')
+
+      const counter = countDestinationClaimSql(current)
+      expect(reconcileJournalLegacySource(root, current)).toBeDefined()
+      expect(counter.counts()).toEqual({
+        claimSelects: count,
+        claimInserts: count,
+        transactions: 3
+      })
+      expect(
+        current.prepare('SELECT COUNT(*) AS count FROM agent_session_attachment_claims').get()
+      ).toEqual({ count })
+    } finally {
+      legacy.close()
+      current.close()
+    }
+  }
+)
+
+// Guards PR #51545: failed bulk retention still retries per chat and previously refused claims stay isolated without duplicating newly retained claims.
+it('retries unretained claims on bulk refusal and skips duplicate inserts for mixed refused passes', () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-reconcile-claims-control-'))
+  roots.push(root)
+  const source = journalDatabasePath(root)
+  const legacy = openJournalDatabase(source).db
+  const current = openJournalDomainDatabase(journalDomainDatabasePath(root)).db
+  try {
+    legacy
+      .prepare('INSERT INTO agent_session_records VALUES(?,?)')
+      .run('existing', JSON.stringify({ sessionId: 'existing', lease: { sessionId: 'existing' } }))
+    legacy.pragma('wal_checkpoint(TRUNCATE)')
+    expect(reconcileJournalLegacySource(root, current)).toBeDefined()
+
+    current.exec(`CREATE TRIGGER refuse_claim BEFORE INSERT ON agent_session_attachment_claims
+      WHEN NEW.upload_id='upload-refused' BEGIN SELECT RAISE(ABORT,'upload unavailable'); END`)
+    runJournalTransaction(legacy, () => {
+      for (const id of ['chat-ok', 'chat-refused']) {
+        legacy
+          .prepare('INSERT INTO agent_session_records VALUES(?,?)')
+          .run(id, JSON.stringify({ sessionId: id, lease: { sessionId: id } }))
+      }
+      const insert = legacy.prepare('INSERT INTO agent_session_attachment_claims VALUES(?,?,?)')
+      insert.run('upload-ok', 'chat-ok', 100)
+      insert.run('upload-refused', 'chat-refused', 100)
+      insert.run('upload-salvaged', 'chat-refused', 100)
+      insert.run('upload-claim-only', 'claim-only-ok', 100)
+    })
+    legacy.pragma('wal_checkpoint(TRUNCATE)')
+
+    expect(reconcileJournalLegacySource(root, current)).toBeUndefined()
+    expect(
+      current
+        .prepare('SELECT upload_id FROM agent_session_attachment_claims ORDER BY upload_id')
+        .all()
+        .map((row) => String(row.upload_id))
+    ).toEqual(['upload-claim-only', 'upload-ok', 'upload-salvaged'])
+
+    runJournalTransaction(legacy, () => {
+      legacy
+        .prepare('INSERT INTO agent_session_records VALUES(?,?)')
+        .run(
+          'chat-after',
+          JSON.stringify({ sessionId: 'chat-after', lease: { sessionId: 'chat-after' } })
+        )
+      const insert = legacy.prepare('INSERT INTO agent_session_attachment_claims VALUES(?,?,?)')
+      insert.run('upload-after', 'chat-after', 200)
+      insert.run('upload-claim-only-after', 'claim-only-after', 200)
+    })
+    legacy.pragma('wal_checkpoint(TRUNCATE)')
+
+    const counter = countDestinationClaimSql(current)
+    expect(reconcileJournalLegacySource(root, current)).toBeUndefined()
+    expect(counter.counts()).toEqual({
+      claimSelects: 6,
+      claimInserts: 2,
+      transactions: 3
+    })
+    expect(
+      current
+        .prepare('SELECT upload_id FROM agent_session_attachment_claims ORDER BY upload_id')
+        .all()
+        .map((row) => String(row.upload_id))
+    ).toEqual([
+      'upload-after',
+      'upload-claim-only',
+      'upload-claim-only-after',
+      'upload-ok',
+      'upload-salvaged'
+    ])
+  } finally {
+    legacy.close()
+    current.close()
+  }
+})
+
+// Guards PR #51545: noncanonical upload-only source index returns unknown without scanning source pairs or pruning protected claims.
+it('rejects a noncanonical upload-only source index without scanning pairs or pruning claims', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-upload-only-custody-perf-'))
+  roots.push(root)
+  const source = journalDatabasePath(root)
+  const legacy = openJournalDatabase(source).db
+  try {
+    legacy.exec(`DROP TABLE agent_session_attachment_claims;
+      CREATE TABLE agent_session_attachment_claims (
+        upload_id TEXT NOT NULL, session_id TEXT NOT NULL, claimed_at INTEGER NOT NULL
+      );
+      CREATE INDEX idx_upload_only ON agent_session_attachment_claims(upload_id);`)
+    const insert = legacy.prepare('INSERT INTO agent_session_attachment_claims VALUES(?,?,?)')
+    runJournalTransaction(legacy, () => {
+      for (let i = 0; i < 10; i++) {
+        insert.run(OWNED, `shared-session-${i}`, 1)
+      }
+    })
+  } finally {
+    legacy.close()
+  }
+  const current = openJournalDomainDatabase(journalDomainDatabasePath(root)).db
+  try {
+    const meta = current.prepare('INSERT INTO agent_session_store_meta VALUES (?, ?)')
+    meta.run(JOURNAL_LEGACY_REVISIONS_KEPT, '1')
+    meta.run(
+      JOURNAL_LEGACY_SOURCE_RECEIPT,
+      JSON.stringify(captureJournalLegacySourceReceipt(source))
+    )
+    const insert = current.prepare('INSERT INTO agent_session_attachment_claims VALUES (?, ?, ?)')
+    runJournalTransaction(current, () => {
+      for (let i = 0; i < 10; i++) {
+        insert.run(OWNED, `shared-session-${i}`, 1)
+      }
+    })
+  } finally {
+    current.close()
+  }
+  const store = new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(root), {
+    hasSession: () => true
+  })
+  const orphanDir = join(store.rootDir, ORPHAN)
+  mkdirSync(orphanDir, { recursive: true })
+  writeFileSync(join(orphanDir, 'shot.png'), 'bytes')
+  utimesSync(orphanDir, new Date(0), new Date(0))
+
+  const trace = join(root, 'operations.log')
+  const writerPath = custodyTestWorker(root, { source, trace })
+  const database = await JournalSqlDatabase.open(root, {
+    writerPath,
+    readerPath: journalSqlReaderPath(),
+    onMaintenanceError: () => {}
+  })
+  try {
+    writeFileSync(trace, '')
+    const sweep = structuredAgentSessionAttachmentSweepFacts(database)
+    await sweepAgentSessionAttachments(store, sweep)
+    expect(readFileSync(trace, 'utf8').trim().split('\n')).toEqual(['open', 'close'])
+    expect(existsSync(join(orphanDir, 'shot.png'))).toBe(true)
+  } finally {
+    await database.close()
+  }
+  const after = openJournalDomainDatabase(journalDomainDatabasePath(root)).db
+  try {
+    expect(
+      after.prepare('SELECT COUNT(*) AS count FROM agent_session_attachment_claims').get()
+    ).toEqual({ count: 10 })
+  } finally {
+    after.close()
+  }
+})
