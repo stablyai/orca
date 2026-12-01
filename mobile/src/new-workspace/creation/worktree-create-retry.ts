@@ -146,6 +146,11 @@ export async function createWorktreeWithNameRetry(
     }
     lastError = response.error.message
     lastReplayed = replayed
+    // The host's capacity text is English-only; replayed still marks an earlier send as uncertain.
+    if (response.error.code === 'mutation_ledger_full') {
+      lastError = hostCreateCapacityMessage()
+      break
+    }
     // A replayed refusal may follow a create whose reply was lost; another name could be a second worktree.
     if (
       replayed ||
@@ -153,10 +158,6 @@ export async function createWorktreeWithNameRetry(
       launch?.replay ||
       !isRetryableWorktreeCreateConflict(lastError ?? '')
     ) {
-      // The host's capacity refusal is English-only; localize it. Replayed still marks the earlier send as uncertain.
-      if (response.error.code === 'mutation_ledger_full') {
-        lastError = hostCreateCapacityMessage()
-      }
       break
     }
   }

@@ -21,7 +21,7 @@ export function folderCreateBusyMessage(): string {
   )
 }
 
-/** The host's create ledger is full; nothing was created, so the same create can be retried shortly. */
+/** Localized message when the host rejects a workspace create because its creation ledger is full. */
 export function hostCreateCapacityMessage(): string {
   return translate('tasks.worktreeCreateRetry.hostBusy', 'This host is busy — try again shortly.')
 }
