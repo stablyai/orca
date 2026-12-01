@@ -1,20 +1,31 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useAppStore } from '../../../store/index'
+import { acceptMemorySnapshot } from './accept-memory-snapshot'
 import { isResourceViewInactive } from '../../../../../shared/diagnostics/resource-view-admission'
+import {
+  acquireResourceViewLease,
+  callResourceViewLease,
+  nextResourceViewLeaseSequence
+} from './resource-view-lease-acquisition'
 
 export function useResourceMemorySnapshot(active: boolean): () => Promise<void> {
   const lifetime = useRef<{
     active: boolean
     epoch: number
+    /** The epoch whose lease main confirmed; no fresh sample starts for any other. */
+    confirmedEpoch: number
     inFlight: { epoch: number; promise: Promise<void> } | null
   }>({
     active: false,
     epoch: 0,
+    confirmedEpoch: -1,
     inFlight: null
   })
   const refresh = useCallback(async (): Promise<void> => {
     const current = lifetime.current
-    if (!current.active) {
+    // Covers the first sample, every timer tick and manual refresh: pending, rejected or lost
+    // acquisition keeps showing the stored snapshot (or none) and starts nothing.
+    if (!current.active || current.confirmedEpoch !== current.epoch) {
       return
     }
     const epoch = current.epoch
@@ -34,7 +45,7 @@ export function useResourceMemorySnapshot(active: boolean): () => Promise<void> 
       .getSnapshot({ resourceManagerView: true })
       .then((snapshot) => {
         if (current.active && current.epoch === epoch) {
-          useAppStore.setState({ memorySnapshot: snapshot, memorySnapshotError: null })
+          acceptMemorySnapshot(snapshot, { memorySnapshotError: null })
         }
       })
       .catch((error: unknown) => {
@@ -55,14 +66,23 @@ export function useResourceMemorySnapshot(active: boolean): () => Promise<void> 
     if (!active) {
       return
     }
-    void refresh()
+    // The panel samples only once main confirms this opening's lease.
+    const epoch = current.epoch
+    const cancelAcquisition = acquireResourceViewLease(() => {
+      if (current.active && current.epoch === epoch) {
+        current.confirmedEpoch = epoch
+        void refresh()
+      }
+    }, nextResourceViewLeaseSequence)
     const timer = window.setInterval(() => {
       void refresh()
     }, 2_000)
     return () => {
       current.active = false
       current.epoch++
+      cancelAcquisition()
       window.clearInterval(timer)
+      void callResourceViewLease(false, nextResourceViewLeaseSequence()).catch(() => {})
     }
   }, [active, refresh])
   return refresh

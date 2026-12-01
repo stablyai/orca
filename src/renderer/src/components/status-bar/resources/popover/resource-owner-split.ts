@@ -16,6 +16,24 @@ export type ResourceOwnerSplit = {
   yourProcesses: ResourceOwnerUsage
 }
 
+/** The panel's "Orca" figure; the status bar shows this same value. */
+export function orcaOwnerMemory(snapshot: Pick<MemorySnapshot, 'app'>): number {
+  return snapshot.app.memory
+}
+
+/** The Orca figure with its provenance: unknown completeness counts as incomplete. */
+export function orcaMemorySampleOf(snapshot: Pick<MemorySnapshot, 'app' | 'collectedAt'>): {
+  bytes: number
+  sampledAt: number
+  complete: boolean
+} {
+  return {
+    bytes: orcaOwnerMemory(snapshot),
+    sampledAt: snapshot.app.sampledAt ?? snapshot.collectedAt,
+    complete: snapshot.app.complete === true
+  }
+}
+
 type DaemonSessionFacts = Pick<PtyListedSession, 'id' | 'paneKey' | 'agentOwnership'>
 
 /** The snapshot is this machine only, so SSH and paired-server sessions never enter the split. */
@@ -41,7 +59,7 @@ export function splitSnapshotByOwner(
   }
   const browserMemory = snapshot.browserProcesses?.memory ?? 0
   return {
-    orca: { memory: snapshot.app.memory },
+    orca: { memory: orcaOwnerMemory(snapshot) },
     ...(browserMemory > 0 ? { browsers: { memory: browserMemory } } : {}),
     agents,
     yourProcesses

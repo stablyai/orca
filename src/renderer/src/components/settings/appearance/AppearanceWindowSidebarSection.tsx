@@ -25,6 +25,7 @@ import {
 
 import { LeftSidebarAppearanceSetting } from './LeftSidebarAppearanceSetting'
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
+import { getStatusBarMemoryEntry } from './appearance-status-bar-memory-search'
 import { StatusBarUsageFormatSetting } from './StatusBarUsageFormatSetting'
 import { AppearanceStatusBarToggles } from './AppearanceStatusBarToggles'
 
@@ -84,6 +85,8 @@ export function AppearanceWindowSidebarSection({
   const statusBarControlMatches =
     matchesSettingsSearch(searchQuery, usagePercentageDisplayEntry) ||
     matchesSettingsSearch(searchQuery, statusBarUsageFormatEntry) ||
+    (statusBarItems.includes('resource-usage') &&
+      matchesSettingsSearch(searchQuery, getStatusBarMemoryEntry())) ||
     visibleStatusBarToggles.some((toggle) =>
       matchesSettingsSearch(searchQuery, {
         title: toggle.title,
@@ -186,6 +189,7 @@ export function AppearanceWindowSidebarSection({
               statusBarItems={statusBarItems}
               toggleStatusBarItem={toggleStatusBarItem}
               recordFeatureInteraction={recordFeatureInteraction}
+              updateSettings={updateSettings}
             />
           </SettingsGroupNestedRows>
         ) : null}

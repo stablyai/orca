@@ -51,3 +51,26 @@ describe('workspace memory series', () => {
     expect(readMemoryHistory(chatInclusiveHistoryKey(ID))).toEqual([])
   })
 })
+
+describe('a status bar refresh sample (record = false)', () => {
+  it('adds no history point and reports the series a recorded sample would', () => {
+    const id = 'repo::/status-bar'
+    const bucket: WorktreeMemoryBucket = {
+      worktreeId: id,
+      worktreeName: 'status-bar',
+      repoId: 'repo',
+      repoName: 'repo',
+      cpu: 0,
+      memory: 900,
+      privateMemory: 0,
+      sessions: [{ ...terminal, memory: 300 }],
+      chats: [chat]
+    }
+    const usage = new Map([[id, { cpu: 0, memory: 300, privateMemory: 0 }]])
+    recordWorkspaceMemorySeries([bucket], usage, 1_000, true)
+    const before = [readMemoryHistory(id), readMemoryHistory(chatInclusiveHistoryKey(id))]
+    const series = recordWorkspaceMemorySeries([bucket], usage, 2_000, true, false)
+    expect([readMemoryHistory(id), readMemoryHistory(chatInclusiveHistoryKey(id))]).toEqual(before)
+    expect(series.map((entry) => entry.worktreeId)).toEqual([id])
+  })
+})

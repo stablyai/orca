@@ -27,8 +27,12 @@ export function recordWorkspaceMemorySeries(
   buckets: readonly WorktreeMemoryBucket[],
   terminalUsage: ReadonlyMap<string, Usage>,
   now: number,
-  hasChats: boolean
+  hasChats: boolean,
+  record = true
 ): { worktreeId: string; usage: Usage }[] {
+  if (!record) {
+    return currentTerminalSeries(buckets, terminalUsage, hasChats)
+  }
   const terminalSeries: { worktreeId: string; usage: Usage }[] = []
   if (!hasChats && chatSeries.size === 0) {
     // No chats now or still drawn: every bucket has terminals alone, as it always did.
@@ -77,6 +81,27 @@ export function recordWorkspaceMemorySeries(
   }
   sweepStaleMemoryHistory(now)
   return terminalSeries
+}
+
+/** What recording would report, with no sample written and no series state changed. */
+function currentTerminalSeries(
+  buckets: readonly WorktreeMemoryBucket[],
+  terminalUsage: ReadonlyMap<string, Usage>,
+  hasChats: boolean
+): { worktreeId: string; usage: Usage }[] {
+  if (!hasChats && chatSeries.size === 0) {
+    return []
+  }
+  return buckets.flatMap((bucket) =>
+    bucket.sessions.length > 0 && (bucket.chats || chatSeries.has(bucket.worktreeId))
+      ? [
+          {
+            worktreeId: bucket.worktreeId,
+            usage: (bucket.chats && terminalUsage.get(bucket.worktreeId)) || bucket
+          }
+        ]
+      : []
+  )
 }
 
 /** Whether any workspace still draws a chat-inclusive series. */

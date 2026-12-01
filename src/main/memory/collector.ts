@@ -2,13 +2,14 @@ import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import type {
   MemorySnapshot,
   SessionMemory,
-  UsageValues,
   WorktreeMemory
 } from '../../shared/diagnostics/process-stats-types'
 import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id'
 import { listRegisteredPtys } from './pty-registry'
 import { collectHostMemory } from './host-memory'
 import { readElectronAppMetrics } from './electron-app-metrics'
+import { getKnownLocalDaemonPid, getLocalDaemonPid } from './local-daemon-pid'
+import { orcaMemoryProvenance } from './orca-memory-completeness'
 import { enumerateHostProcesses } from './host-process-index'
 import { claimProcessTree, claimPtyProcessTrees } from './pty-process-trees'
 import {
@@ -17,7 +18,7 @@ import {
   listAgentProcessRoots,
   readAgentProcessChat
 } from './agent-process-registry'
-import type { ProcRow } from './process-index'
+import { addUsage, sumRows, usageOf, type RowTotals } from './memory-row-totals'
 import { recordPairedReplyParts } from './memory-snapshot-paired-reply'
 import {
   hasChatSeries,
@@ -44,53 +45,76 @@ import {
 export type { MemorySnapshotStore } from './memory-snapshot-buckets'
 export { collectSubtree, parsePsOutput } from './process-index'
 
-let inflight: Promise<MemorySnapshot> | null = null
+type HistoryIntent = { record: boolean; decided: boolean }
+let inflight: { promise: Promise<MemorySnapshot>; history: HistoryIntent } | null = null
+/** `at` is monotonic (performance.now), for elapsed-time decisions; the snapshot keeps wall times for display. */
+let lastAccepted: { snapshot: MemorySnapshot; at: number } | null = null
 
-export async function collectMemorySnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
+/** The newest snapshot a sweep produced, whoever asked for it. */
+export function lastAcceptedMemorySnapshot(): { snapshot: MemorySnapshot; at: number } | null {
+  return lastAccepted
+}
+
+export function isMemorySnapshotInFlight(): boolean {
+  return inflight !== null
+}
+
+/**
+ * recordHistory false (status bar refreshes) adds no history point. A recording caller (the panel,
+ * paired or diagnostics) that joins such a sweep before it records turns recording back on.
+ */
+export function collectSharedSnapshot(
+  store: MemorySnapshotStore,
+  recordHistory = true
+): Promise<MemorySnapshot> {
   // Runtime callers share one process-wide store, so coalesced sweeps use the same data source.
   if (inflight) {
-    return inflight
+    const { history } = inflight
+    if (recordHistory && history.decided && !history.record) {
+      // Too late to record in that sweep: let it settle, then take its own sample, so one real point is added.
+      return inflight.promise.then(
+        () => collectSharedSnapshot(store, true),
+        () => collectSharedSnapshot(store, true)
+      )
+    }
+    history.record ||= recordHistory
+    return inflight.promise
   }
-  inflight = runSnapshot(store)
-    .catch((err) => {
-      console.warn('[memory] snapshot failed; returning empty', err)
-      return emptyMemorySnapshot()
+  const history: HistoryIntent = { record: recordHistory, decided: false }
+  const promise = runSnapshot(store, history)
+    .then((snapshot) => {
+      lastAccepted = { snapshot, at: performance.now() }
+      return snapshot
+    })
+    .catch((err: unknown) => {
+      console.warn('[memory] snapshot failed', err)
+      throw err
     })
     .finally(() => {
       inflight = null
     })
-  return inflight
+  inflight = { promise, history }
+  return promise
 }
 
-type RowTotals = { cpu: number; memory: number; privateMemory: number }
-
-function sumRows(rows: readonly ProcRow[]): RowTotals {
-  const totals = { cpu: 0, memory: 0, privateMemory: 0 }
-  for (const row of rows) {
-    totals.cpu += row.cpu
-    totals.memory += row.memory
-    totals.privateMemory += clampMemoryMetric(row.privateMemory)
-  }
-  return totals
+/** Paired and diagnostics callers keep receiving an empty snapshot when a sweep fails. */
+export async function collectMemorySnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
+  return collectSharedSnapshot(store).catch(() => emptyMemorySnapshot())
 }
 
-function usageOf(totals: RowTotals, hasPrivateMemory: boolean): UsageValues {
-  return {
-    cpu: clampMemoryMetric(totals.cpu),
-    memory: clampMemoryMetric(totals.memory),
-    ...optionalCommitField(hasPrivateMemory, totals.privateMemory)
-  }
+/** The local Resources panel: a failed sweep rejects, so the panel and status bar keep their last sample instead of 0 MB. */
+export function collectAcceptedMemorySnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
+  return collectSharedSnapshot(store)
 }
 
-function addUsage(target: RowTotals, usage: UsageValues): void {
-  target.cpu += usage.cpu
-  target.memory += usage.memory
-  target.privateMemory += clampMemoryMetric(usage.privateMemory)
-}
-
-async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
+async function runSnapshot(
+  store: MemorySnapshotStore,
+  history: HistoryIntent
+): Promise<MemorySnapshot> {
   const projectGroupName = createProjectGroupNameLookup(store)
   const agentMark = agentRegistrationMark()
+  const daemonPid = getLocalDaemonPid()
+  const knownDaemonPidAtStart = getKnownLocalDaemonPid()
   const [processIndex, host] = await Promise.all([
     enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations() }),
     collectHostMemory()
@@ -99,8 +123,9 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   const {
     app: appBuckets,
     browser: browserProcesses,
-    hasBrowserProcesses
-  } = readElectronAppMetrics(getAppEnvironment(), processIndex)
+    hasBrowserProcesses,
+    appComplete
+  } = readElectronAppMetrics(getAppEnvironment(), processIndex, daemonPid)
   const claimed = new Set<number>()
   const ptyTrees = claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed)
   const agentTrees = listAgentProcessRoots(agentMark).map((root) => ({
@@ -213,8 +238,19 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
 
   // Write before reading history to include this sample and refresh active-worktree retention.
   const now = Date.now()
-  pushAppMemoryHistory(appBuckets.memory, now)
-  const terminalSeries = recordWorkspaceMemorySeries(bucketList, terminalUsage, now, hasChats)
+  // Read after every await, so a recording caller that joined the sweep counts.
+  const recordHistory = history.record
+  history.decided = true
+  if (recordHistory) {
+    pushAppMemoryHistory(appBuckets.memory, now)
+  }
+  const terminalSeries = recordWorkspaceMemorySeries(
+    bucketList,
+    terminalUsage,
+    now,
+    hasChats,
+    recordHistory
+  )
 
   // Without chats or a chat series still drawn, every row draws its terminal history, as it always did.
   const historyOf = hasChats || hasChatSeries() ? readWorkspaceHistory : readMemoryHistory
@@ -235,7 +271,16 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   const agentProcesses = usageOf(agents, hasPrivateMemory)
 
   const snapshot: MemorySnapshot = {
-    app: { ...appBuckets, history: readAppMemoryHistory() },
+    app: {
+      ...appBuckets,
+      ...orcaMemoryProvenance(
+        appComplete,
+        processIndex,
+        { pid: daemonPid, knownAtStart: knownDaemonPidAtStart },
+        now
+      ),
+      history: readAppMemoryHistory()
+    },
     worktrees,
     ...(asPaired ? {} : { agentProcesses }),
     ...(hasBrowserProcesses ? { browserProcesses } : {}),

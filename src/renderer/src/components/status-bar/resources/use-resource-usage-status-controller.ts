@@ -27,6 +27,7 @@ import { useResourceViewVisible } from './use-resource-view-visible'
 import { useResourcePtyActions } from './pty/use-resource-pty-actions'
 import { createPtyTabBindingSelector, withPtyTabBindings } from './pty/resource-pty-tab-bindings'
 import { useResourceMemorySnapshot } from './use-resource-memory-snapshot'
+import { useControllerOrcaMemory } from './use-controller-orca-memory'
 import { trackResourceManagerOpen } from './resource-manager-open-request'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -63,6 +64,7 @@ export function useResourceUsageStatusController() {
   const ptyViewActive = windowVisible && open && selectedTab === 'ptys'
   const viewActive = resourceViewActive || ptyViewActive
   const fetchSnapshot = useResourceMemorySnapshot(resourceViewActive)
+  const orcaMemory = useControllerOrcaMemory(snapshot)
   const localPtyInventory = useResourceSessionInventory(workspaceSessionReady, ptyViewActive, true)
   const ptyActions = useResourcePtyActions(localPtyInventory)
   const [sortOption, setSortOption] = useState<SortOption>('memory')
@@ -249,7 +251,9 @@ export function useResourceUsageStatusController() {
     sessionsRereading,
     memorySnapshotError,
     snapshot,
-    spaceScanReady
+    spaceScanReady,
+    orcaMemoryLabel: orcaMemory.label,
+    orcaMemoryShown: orcaMemory.shown
   })
   const actions = useResourceUsageActions({
     setCollapsedRepos,
@@ -311,6 +315,8 @@ export function useResourceUsageStatusController() {
     runtimeHostNotices,
     spaceScanReady,
     recordFeatureInteraction,
+    orcaMemoryLabel: orcaMemory.label,
+    onTriggerLookedAt: orcaMemory.onLookedAt,
     ...derived,
     ...actions
   }

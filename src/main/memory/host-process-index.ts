@@ -21,7 +21,7 @@ export async function enumerateHostProcesses(
 ): Promise<ProcIndex> {
   const platform = os.platform()
   const withNames = options.withNames ?? false
-  const [rows, footprints] = await Promise.all([
+  const [rows, footprintSample] = await Promise.all([
     platform === 'win32'
       ? enumerateWindowsProcessResources({
           trackCpu: options.trackCpu ?? true,
@@ -31,7 +31,15 @@ export async function enumerateHostProcesses(
       : enumerateUnix(withNames ? PS_NAME_COLUMN[platform] : undefined),
     platform === 'darwin' ? readDarwinProcessFootprints() : Promise.resolve(null)
   ])
-  return buildProcessIndex(rows, footprints, getProcessMemoryMetric(platform))
+  const index = buildProcessIndex(
+    rows,
+    footprintSample?.footprints ?? null,
+    getProcessMemoryMetric(platform)
+  )
+  if (footprintSample) {
+    index.footprintsSampledAt = footprintSample.sampledAt
+  }
+  return index
 }
 
 // comm= is retitlable (macOS argv[0], Linux PR_SET_NAME) and can hold secrets. macOS ucomm= is

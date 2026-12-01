@@ -1,5 +1,8 @@
 import type { BrowserExtensionsBannerAssignmentReply } from '../../../shared/browser/extensions/browser-extensions-banner'
-import type { ResourceViewAdmission } from '../../../shared/diagnostics/resource-view-admission'
+import type {
+  ResourceViewAdmission,
+  StatusBarMemoryRefresh
+} from '../../../shared/diagnostics/resource-view-admission'
 import type { PerfNoticeSignals } from '../../../shared/diagnostics/perf-notice-signals'
 import type { TelemetryConsentState } from '../../../shared/telemetry/telemetry-consent-types'
 import type { FrameMainWindowState } from '../../../shared/diagnostics/frame-window-state'
@@ -35,7 +38,13 @@ export type DiagnosticsUploadPayload =
     }
 
 export type MemoryApi = {
-  getSnapshot: (admission?: ResourceViewAdmission) => Promise<MemorySnapshot>
+  /** Status bar refreshes may be served from a recent snapshot and add no history point. */
+  getSnapshot: (
+    admission?: ResourceViewAdmission | StatusBarMemoryRefresh
+  ) => Promise<MemorySnapshot>
+  /** The Resources view is showing (or not) in this window; `sequence` increases per call so a late close can't end a newer open. */
+  /** Resolves true only when main applied an open lease. */
+  setResourceViewActive: (active: boolean, sequence: number) => Promise<boolean>
   readPerfNoticeSignals: () => Promise<PerfNoticeSignals | null>
   countHiddenBrowserPages: (hiddenForMs: number) => Promise<number>
   resourceWindowVisible: () => Promise<boolean>

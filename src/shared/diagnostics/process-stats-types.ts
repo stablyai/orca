@@ -25,6 +25,10 @@ export type HostAvailableMemorySource = 'memory-pressure' | 'proc-meminfo' | 'fr
 
 /** The top-level cpu/memory are the sum of main + renderer + other. */
 export type AppMemory = UsageValues & {
+  /** Local sweeps only: every Orca process had a host reading in the snapshot's metric. Absent: unknown. */
+  complete?: boolean
+  /** Local sweeps only: when the oldest reading behind `memory` was taken (a reused footprint sample is older). */
+  sampledAt?: number
   main: UsageValues
   renderer: UsageValues
   other: UsageValues
