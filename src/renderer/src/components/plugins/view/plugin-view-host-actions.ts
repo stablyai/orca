@@ -2,7 +2,6 @@ import type {
   PluginViewReply,
   PluginViewRequest
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
-import type { GitBranchChangeStatus } from '../../../../../shared/git/status/git-status-types'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { dispatchAppCommand } from '@/lib/app-commands/app-command-dispatch'
 import { useAppStore } from '@/store'
@@ -103,8 +102,7 @@ export function openWorkspaceDiff(
     workspace.root,
     {
       path,
-      // The entry crossed JSON, where the status word lost its literal type; the host produced it.
-      status: source.entry.status as GitBranchChangeStatus,
+      status: source.entry.status,
       oldPath: source.entry.oldPath
     },
     source.compare,
