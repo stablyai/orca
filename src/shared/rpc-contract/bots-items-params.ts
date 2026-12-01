@@ -42,6 +42,9 @@ export const BotItemsAdd = lazyZodSchema(() =>
     doneMeans: OptionalString,
     status: z.enum(['planned', 'working']).optional(),
     links: z.array(z.string()).optional(),
+    /** `--request <msg_id>`: the bot request whose job the item is; a handoff's place is then where
+     *  the item's result goes. Present means named: an empty one is refused, never read as none. */
+    request: z.string().min(1, 'Missing value for --request').max(256).optional(),
     /** `--for bot:<name>`: the item is made for that bot, through its request mail. */
     forBot: OptionalString,
     /** With `--for`, that bot's chat; alone, another chat of the caller's bot. */

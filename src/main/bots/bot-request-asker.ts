@@ -69,7 +69,8 @@ export type BotActingTurn = {
    *  waking request carries. A request the turn sends carries it on, its text marked as content. */
   origin?: AutomationTriggeredBy
   /** The thread, issue or pull request this turn's work started in: where it was woken, or the one
-   *  its waking request carries. Its requests carry it on and `bot item add` links it. */
+   *  its waking handoff carries (a question or status leaves it with the sender). Its requests carry
+   *  it on and `bot item add` links it. */
   originPlace?: BotWakingPlace
 }
 
@@ -95,7 +96,8 @@ export type BotRequestActsFor = {
   origin?: AutomationTriggeredBy
   /** A handoff's place only. */
   originPlace?: BotWakingPlace
-  /** Status mail: no job, so it never makes a turn's place ambiguous. */
+  /** Status mail: no job, so it never decides whom a turn the owner also typed in acts for. It still
+   *  leaves a handoff beside it no single place: only the handoff's item, named by --request, owes it. */
   wantsNothing?: true
 }
 
@@ -265,7 +267,7 @@ export function readBotActingTurnWithin(
       const records = requestIds.map((messageId) => lookups.botRequestActsFor(messageId))
       const origin = records.find((record) => record?.origin)?.origin
       const originPlace = requestsOriginPlace(
-        records.filter((record) => !record?.wantsNothing).map((record) => record?.originPlace),
+        records.map((record) => record?.originPlace),
         index > 0 ||
           readings.some(
             (entry) => entry.reading.kind === 'asker' || entry.reading.kind === 'conversation'

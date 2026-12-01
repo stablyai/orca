@@ -5,19 +5,15 @@
 import { randomUUID } from 'node:crypto'
 import type { BotItemsAddParams } from '../../../../shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../bots/bot-item-error'
-import { BOT_ITEM_LIMITS } from '../../../../shared/bots/bot-items'
 import { botItemRequestMail } from '../../../bots/bot-items-mail-text'
-import {
-  assertBotItemAddable,
-  uniqueBotItemLinks,
-  type BotItemLinkInput
-} from '../../../bots/bot-items-input'
+import { assertBotItemAddable } from '../../../bots/bot-items-input'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
 import type { RpcContext } from '../core'
 import type { BotItemWriter } from './bots-items-caller'
 import { readBotTurnStart } from './orchestration/messaging/bot-turn-origin'
 import { keptAskers } from './bots-items-close-acts-for'
+import { itemLinksWithOrigin, itemStartedIn } from './bots-items-started-in'
 import { botChatAddress } from './orchestration/messaging/bot-chat-address'
 import { sendToBot } from './orchestration/messaging/bot-request-send'
 import {
@@ -36,11 +32,18 @@ export async function addItem(
   const writer = writerOf(params, context)
   const store = runtime.botItems.store()
   const typed = (params.links ?? []).map(parseItemLink)
-  const { startedIn, actsFor } = await turnStart(context, writer)
-  const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
+  const { startedIn: turnPlace, actsFor } = await turnStart(context, writer)
   const target = params.forBot
     ? botNamed(params.forBot, writer.bot, runtime.bots.list())
     : writer.bot
+  // A named request alone says whose job the item is; without one, the turn's single agreed place.
+  const startedIn = itemStartedIn(
+    runtime.getOrchestrationDb(),
+    target.id,
+    params.request,
+    turnPlace ? { url: turnPlace } : null
+  )
+  const links = itemLinksWithOrigin(typed, startedIn)
   const fields = {
     title: params.title,
     ...(params.description !== undefined ? { description: params.description } : {}),
@@ -114,17 +117,6 @@ async function turnStart(
     }
     return { startedIn: null, actsFor: null }
   }
-}
-
-/** The typed links plus the origin's, unless one names the same page (a Slack link may add
- *  `?thread_ts=`). */
-function withOrigin(typed: BotItemLinkInput[], url: string): BotItemLinkInput[] {
-  const origin = parseItemLink(url)
-  const key = (link: BotItemLinkInput) =>
-    `${link.kind}:${link.kind === 'url' ? link.ref.split(/[?#]/)[0] : link.ref}`
-  // An add already at the link limit keeps its own links: the origin is guidance, never a refusal.
-  const full = typed.length >= BOT_ITEM_LIMITS.links
-  return full || typed.some((link) => key(link) === key(origin)) ? typed : [...typed, origin]
 }
 
 /** Sends as the verified calling chat, through the path `orchestration send --to bot:` takes, so the
