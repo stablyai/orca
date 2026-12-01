@@ -6,12 +6,41 @@ import type {
 } from '../browser-slice-contract'
 import { findWorkspace } from '../pages/browser-page-records'
 import { restoreRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
-import { isLocalBrowserPageOwner } from '../hosts/browser-host-state'
+import { isDesktopActiveTrackedBrowserPage } from '../hosts/browser-host-state'
 import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   afterPendingEntityTabs,
   hasPendingEntityTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+
+/** The CDP bridge tracks the active guest by page ID. */
+export function notifyActiveBrowserTab(
+  state: ReturnType<BrowserSliceGet>,
+  workspace: BrowserWorkspace | null | undefined,
+  worktreeId: string,
+  scopeWorktreeId?: string
+): void {
+  const browserPageId = workspace?.activePageId
+  if (!browserPageId) {
+    return
+  }
+  const activePage = state.browserPagesByWorkspace[workspace.id]?.find(
+    (page) => page.id === browserPageId
+  )
+  if (
+    isDesktopActiveTrackedBrowserPage(
+      state,
+      worktreeId,
+      browserPageId,
+      activePage?.browserRuntimeEnvironmentId,
+      { scopeWorktreeId }
+    ) &&
+    typeof window !== 'undefined' &&
+    window.api?.browser
+  ) {
+    window.api.browser.notifyActiveTabChanged({ browserPageId }).catch(() => {})
+  }
+}
 
 /** Focus the browser’s visible placement while retaining its source-owned page records. */
 export function createBrowserTabFocusActions(
@@ -136,26 +165,10 @@ export function createBrowserTabFocusActions(
         }
       })
 
-      // Why: notify the CDP bridge of the active guest; it keys on page IDs not workspace IDs, so resolve the workspace's active page.
-      const workspace = findWorkspace(get().browserTabsByWorktree, tabId)
-      const activePage = workspace?.activePageId
-        ? (get().browserPagesByWorkspace[workspace.id] ?? []).find(
-            (page) => page.id === workspace.activePageId
-          )
-        : undefined
-      if (
-        workspace?.activePageId &&
-        isLocalBrowserPageOwner(
-          get(),
-          workspace.worktreeId,
-          activePage?.browserRuntimeEnvironmentId
-        ) &&
-        typeof window !== 'undefined' &&
-        window.api?.browser
-      ) {
-        window.api.browser
-          .notifyActiveTabChanged({ browserPageId: workspace.activePageId })
-          .catch(() => {})
+      const state = get()
+      const workspace = findWorkspace(state.browserTabsByWorktree, tabId)
+      if (workspace) {
+        notifyActiveBrowserTab(state, workspace, workspace.worktreeId, targetWorktreeId)
       }
 
       const item = Object.values(get().unifiedTabsByWorktree)

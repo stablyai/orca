@@ -18,6 +18,7 @@ import {
   Link
 } from 'lucide-react-native'
 import { STATUS_LABELS } from '../../../../src/shared/git/status/git-status-labels'
+import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
 import type { GitFileStatus } from '../../../../src/shared/git/status/git-status-types'
 import { statusColor } from '../../source-control/changes/mobile-git-status'
 import type { DecorateFileRow } from './use-mobile-file-explorer-decorations'
@@ -37,14 +38,23 @@ import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { fileExplorerStylesSheet } from './mobile-file-explorer-styles'
 import { canPreviewMobileFileRow } from '../preview/mobile-file-preview-navigation'
 import { TailClippedText } from '../../components/list/TailClippedText'
+import { MobileFileExplorerUploadRow } from './mobile-file-explorer-upload-row'
 import { useThemedStyles } from '../../theme/themed-styles'
+import {
+  MobileFileExplorerContentHitRow,
+  MobileFileExplorerContentSection
+} from './mobile-file-explorer-content-hit-row'
 
 type Props = {
   item: FileExplorerRow
   maximumIndentation: number
   expanded: ReadonlySet<string>
   decorate: DecorateFileRow
-  onPreviewFile: (relativePath: string, displayName: string) => void
+  onPreviewFile: (
+    relativePath: string,
+    displayName: string,
+    at?: { line: number; column: number }
+  ) => void
   onRetryDirectory: (relativePath: string) => void
   onToggleDirectory: (relativePath: string) => void
   onOpenActions: (node: TreeNode) => void
@@ -106,6 +116,10 @@ export function MobileFileExplorerRow(props: Props) {
     )
   }
 
+  if (item.kind === 'upload') {
+    return <MobileFileExplorerUploadRow item={item} paddingLeft={paddingLeft} />
+  }
+
   if (item.kind === 'more') {
     return (
       <FolderPagingRow
@@ -115,6 +129,14 @@ export function MobileFileExplorerRow(props: Props) {
         onShowMore={onShowMore}
       />
     )
+  }
+
+  if (item.kind === 'section') {
+    return <MobileFileExplorerContentSection />
+  }
+
+  if (item.kind === 'contentHit') {
+    return <MobileFileExplorerContentHitRow item={item} onOpen={onPreviewFile} />
   }
 
   if (isTreeNode(item)) {
@@ -336,13 +358,14 @@ function FileName({ name, style }: { name: string; style: StyleProp<TextStyle> }
       </Text>
     )
   }
+  const split = sliceAtCodeUnitLimit(name, name.length - keep).length
   return (
     <View style={styles.name}>
       <Text style={[style, styles.nameStart]} numberOfLines={1}>
-        {name.slice(0, -keep)}
+        {name.slice(0, split)}
       </Text>
       <Text style={[style, styles.nameEnd]} numberOfLines={1}>
-        {name.slice(-keep)}
+        {name.slice(split)}
       </Text>
     </View>
   )

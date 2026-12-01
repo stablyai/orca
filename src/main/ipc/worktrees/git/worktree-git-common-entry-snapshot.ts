@@ -1,10 +1,28 @@
 import { stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
+import {
+  BACKGROUND_WORKTREE_FS_PRIORITY,
+  withBackgroundWorktreeFsSlot
+} from '../../../lib/worktree-background-fs-semaphore'
 
-const STRUCTURAL_METADATA_FILES = ['HEAD', 'gitdir', 'locked', 'config.worktree']
+const HEAD_FILE = 'HEAD'
+const GITDIR_FILE = 'gitdir'
+const LOCKED_FILE = 'locked'
+const CONFIG_WORKTREE_FILE = 'config.worktree'
 const INDEX_FILE = 'index'
 const HEAD_LOG_FILE = join('logs', 'HEAD')
-const GITDIR_FILE = 'gitdir'
+
+function joinLeaf(dir: string, leaf: string): string {
+  const len = dir.length
+  if (len === 0) {
+    return leaf
+  }
+  const last = dir.charCodeAt(len - 1)
+  if (last === 0x2f || (sep === '\\' && last === 0x5c)) {
+    return `${dir}${leaf}`
+  }
+  return `${dir}${sep}${leaf}`
+}
 
 function statSignature(value: { mtimeMs: number; ctimeMs: number; ino: number }): string {
   return `${value.mtimeMs}:${value.ctimeMs}:${value.ino}`
@@ -48,19 +66,26 @@ export type GitCommonEntrySnapshot = {
   headLogSignature: string | null
 }
 
-// In-place gitdir/reflog writes do not alter entry signatures; slow-cadence callers must stat these leaves.
-async function inPlaceLeavesChanged(
+// In-place gitdir/reflog writes do not alter entry signatures; slow-cadence callers probe these sequentially
+// and return the freshly read signatures so a rescan does not stat the same leaves twice.
+async function probeInPlaceLeaves(
   entryPath: string,
   previous: GitCommonEntrySnapshot
-): Promise<boolean> {
-  const [gitdirSignature, headLogSignature] = await Promise.all([
-    gitCommonFileSignature(join(entryPath, GITDIR_FILE)),
-    gitCommonFileSignature(join(entryPath, HEAD_LOG_FILE))
-  ])
-  return (
-    gitdirSignature !== (previous.structuralSignatures.get(GITDIR_FILE) ?? null) ||
-    headLogSignature !== previous.headLogSignature
-  )
+): Promise<{
+  changed: boolean
+  gitdirSignature: string | null
+  headLogSignature?: string | null
+}> {
+  const gitdirSignature = await gitCommonFileSignature(joinLeaf(entryPath, GITDIR_FILE))
+  if (gitdirSignature !== (previous.structuralSignatures.get(GITDIR_FILE) ?? null)) {
+    return { changed: true, gitdirSignature }
+  }
+  const headLogSignature = await gitCommonFileSignature(joinLeaf(entryPath, HEAD_LOG_FILE))
+  return {
+    changed: headLogSignature !== previous.headLogSignature,
+    gitdirSignature,
+    headLogSignature
+  }
 }
 
 // Null can be a transient miss; creation/removal already changes the directory signature.
@@ -88,20 +113,40 @@ function gatedLeafRewritten(
   return false
 }
 
-export async function snapshotGitCommonEntry(
+export function snapshotGitCommonEntry(
   entryPath: string,
   previous: GitCommonEntrySnapshot | undefined,
   forceFullScan: boolean,
   statInPlaceLeaves = false,
   onDirGateMiss?: () => void
 ): Promise<GitCommonEntrySnapshot> {
-  // Lock-and-rename writes change entry signatures; in-place gitdir/reflog writes need direct probes or ungated backstops.
-  const [nextDirSignature, inPlaceChanged] = await Promise.all([
-    gitCommonDirectorySignature(entryPath),
-    statInPlaceLeaves && previous && !forceFullScan
-      ? inPlaceLeavesChanged(entryPath, previous)
-      : false
-  ])
+  return withBackgroundWorktreeFsSlot(
+    () =>
+      snapshotGitCommonEntryInSlot(
+        entryPath,
+        previous,
+        forceFullScan,
+        statInPlaceLeaves,
+        onDirGateMiss
+      ),
+    // entryPath is `<commonDir>/worktrees/<entryName>`; scope to `<commonDir>` to match all other producers.
+    {
+      priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
+      scopeKey: dirname(dirname(entryPath))
+    }
+  )
+}
+
+async function snapshotGitCommonEntryInSlot(
+  entryPath: string,
+  previous: GitCommonEntrySnapshot | undefined,
+  forceFullScan: boolean,
+  statInPlaceLeaves = false,
+  onDirGateMiss?: () => void
+): Promise<GitCommonEntrySnapshot> {
+  // Run stats sequentially inside the caller's semaphore slot so each slot consumes at most 1 libuv thread
+  // and missing/changed entries avoid redundant leaf probes.
+  const nextDirSignature = await gitCommonDirectorySignature(entryPath)
   if (nextDirSignature === 'missing') {
     return (
       previous ?? {
@@ -112,24 +157,47 @@ export async function snapshotGitCommonEntry(
       }
     )
   }
-  const shouldRescan =
-    forceFullScan || inPlaceChanged || !previous || previous.dirSignature !== nextDirSignature
-  if (!shouldRescan) {
-    return previous
+  const dirChanged = !previous || forceFullScan || previous.dirSignature !== nextDirSignature
+  let probedGitdir: string | null | undefined
+  let probedHeadLog: string | null | undefined
+  if (!dirChanged) {
+    if (!statInPlaceLeaves) {
+      return previous
+    }
+    const probe = await probeInPlaceLeaves(entryPath, previous)
+    if (!probe.changed) {
+      return previous
+    }
+    probedGitdir = probe.gitdirSignature
+    probedHeadLog = probe.headLogSignature
   }
+  const headLogSignature =
+    probedHeadLog !== undefined
+      ? probedHeadLog
+      : await gitCommonFileSignature(joinLeaf(entryPath, HEAD_LOG_FILE))
+  const indexSignature = await gitCommonFileSignature(joinLeaf(entryPath, INDEX_FILE))
+  const headSignature = await gitCommonFileSignature(joinLeaf(entryPath, HEAD_FILE))
+  const gitdirSignature =
+    probedGitdir !== undefined
+      ? probedGitdir
+      : await gitCommonFileSignature(joinLeaf(entryPath, GITDIR_FILE))
+  const lockedSignature = await gitCommonFileSignature(joinLeaf(entryPath, LOCKED_FILE))
+  const configWorktreeSignature = await gitCommonFileSignature(
+    joinLeaf(entryPath, CONFIG_WORKTREE_FILE)
+  )
   const structuralSignatures = new Map<string, string>()
-  const [headLogSignature, indexSignature] = await Promise.all([
-    gitCommonFileSignature(join(entryPath, HEAD_LOG_FILE)),
-    gitCommonFileSignature(join(entryPath, INDEX_FILE)),
-    Promise.all(
-      STRUCTURAL_METADATA_FILES.map(async (name) => {
-        const signature = await gitCommonFileSignature(join(entryPath, name))
-        if (signature !== null) {
-          structuralSignatures.set(name, signature)
-        }
-      })
-    )
-  ])
+  if (headSignature !== null) {
+    structuralSignatures.set(HEAD_FILE, headSignature)
+  }
+  if (gitdirSignature !== null) {
+    structuralSignatures.set(GITDIR_FILE, gitdirSignature)
+  }
+  if (lockedSignature !== null) {
+    structuralSignatures.set(LOCKED_FILE, lockedSignature)
+  }
+  if (configWorktreeSignature !== null) {
+    structuralSignatures.set(CONFIG_WORKTREE_FILE, configWorktreeSignature)
+  }
   const next = {
     dirSignature: nextDirSignature,
     structuralSignatures,

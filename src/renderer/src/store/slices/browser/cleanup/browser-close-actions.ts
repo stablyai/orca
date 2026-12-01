@@ -12,7 +12,8 @@ import { findWorkspace } from '../pages/browser-page-records'
 import { pickNeighbor } from '../../tabs/tab-selection-history'
 import { getRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
-import { getFallbackTabTypeForWorktree, isLocalBrowserPageOwner } from '../hosts/browser-host-state'
+import { getFallbackTabTypeForWorktree } from '../hosts/browser-host-state'
+import { notifyActiveBrowserTab } from '../tabs/browser-tab-focus-actions'
 import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remote-close'
 import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
 import { destroyWorkspaceWebviews } from './browser-webview-cleanup'
@@ -20,6 +21,10 @@ import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
 import { landOnEmptiedWorktree } from '../../tabs/tabs-empty-workspace'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { forgetDesktopCreatedServerTab } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
+import {
+  forgetBrowserAgentPage,
+  forgetBrowserAgentWorktree
+} from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
 import {
   closeBrowserTabThroughLayoutOwner,
   withDrawnBrowserPages,
@@ -243,25 +248,7 @@ export function createBrowserCloseActions(
           const activeWorkspace = activeWorkspaceId
             ? findWorkspace(state.browserTabsByWorktree, activeWorkspaceId)
             : null
-          const activePage = activeWorkspace?.activePageId
-            ? (state.browserPagesByWorkspace[activeWorkspace.id] ?? []).find(
-                (page) => page.id === activeWorkspace.activePageId
-              )
-            : undefined
-          if (
-            activeWorkspace?.activePageId &&
-            isLocalBrowserPageOwner(
-              state,
-              activeBrowserWorktreeIdToNotify,
-              activePage?.browserRuntimeEnvironmentId
-            ) &&
-            typeof window !== 'undefined' &&
-            window.api?.browser
-          ) {
-            window.api.browser
-              .notifyActiveTabChanged({ browserPageId: activeWorkspace.activePageId })
-              .catch(() => {})
-          }
+          notifyActiveBrowserTab(state, activeWorkspace, activeBrowserWorktreeIdToNotify)
         }
       }
       // Switch point: main closes the tab first; today's close then runs over the tab as drawn.
@@ -295,9 +282,13 @@ export function createBrowserCloseActions(
       const hadBrowserTabs = workspaces.length > 0
       for (const workspace of workspaces) {
         const browserPagesByWorkspace = get().browserPagesByWorkspace
+        for (const page of browserPagesByWorkspace[workspace.id] ?? []) {
+          forgetBrowserAgentPage(page.id)
+        }
         get().closeBrowserTab(workspace.id, options)
         destroyWorkspaceWebviews(browserPagesByWorkspace, workspace.id)
       }
+      forgetBrowserAgentWorktree(worktreeId)
       set((s) => {
         const removedWorktreeIds = [worktreeId]
         const nextBrowserTabsByWorktree = omitRecordKeys(

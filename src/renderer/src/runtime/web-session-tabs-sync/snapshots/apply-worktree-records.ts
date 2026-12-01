@@ -89,7 +89,7 @@ export function applyWorktreeRecordUpdates(context: WorktreeRecordContext) {
     unifiedTabsDraft,
     batchContext
   )
-  const nextGroupsByWorktree = withWorktreeEntry(
+  const nextGroupsByWorktree = withWorktreeTabEntry(
     state,
     'groupsByWorktree',
     worktreeId,
