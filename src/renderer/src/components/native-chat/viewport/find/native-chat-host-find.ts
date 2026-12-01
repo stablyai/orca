@@ -16,7 +16,7 @@ export type NativeChatHostFind = {
   /** The live tail, whose settling messages refresh the count. */
   liveItems: readonly AgentJournalRenderItem[]
   /** Shows the page ending at this row in place of the live tail; false when it could not load. */
-  openAt: (sequence: number) => Promise<boolean>
+  openAt: (sequence: number, signal?: AbortSignal) => Promise<boolean>
   /** Drops an older window, for a hit in the live tail. */
   returnToLive: () => void
 }
@@ -89,19 +89,34 @@ export function mergeNativeChatFindMatches(
   const covered = new Map(result.covered.map((entry) => [entry.itemId, entry]))
   const merge: NativeChatFindMerge = { total: 0, positions: [], extrasAt: [] }
   const nth = new Map<string, number>()
+  // Settledness scans message blocks, so compute it once per matched row.
+  const settledOf = new Map<string, boolean>()
   let hostBefore = result.before
   for (const match of matches) {
     const itemId = nativeChatFindEntryOf(match)
     const entry = itemId === null ? undefined : covered.get(itemId)
     const item = itemId === null ? undefined : itemOf.get(itemId)
-    const settled = item !== undefined && nativeChatFindIsSettled(item)
+    let settled = false
+    if (item !== undefined && itemId !== null) {
+      const cached = settledOf.get(itemId)
+      if (cached !== undefined) {
+        settled = cached
+      } else {
+        settled = nativeChatFindIsSettled(item)
+        settledOf.set(itemId, settled)
+      }
+    }
     if (entry && (item === undefined || settled)) {
       const occurrence = nth.get(entry.itemId) ?? 0
       nth.set(entry.itemId, occurrence + 1)
       hostBefore = entry.startIndex + entry.count
       // Place is fixed below, once every drawn-only match before it is known.
       merge.positions.push(occurrence < entry.count ? -2 - (entry.startIndex + occurrence) : -1)
-    } else if (settled && (!range || item.sequence < range.from || item.sequence > range.to)) {
+    } else if (
+      item !== undefined &&
+      settled &&
+      (!range || item.sequence < range.from || item.sequence > range.to)
+    ) {
       // A stored row the last answer didn't list: counting it here too would count it twice.
       merge.positions.push(-1)
     } else {

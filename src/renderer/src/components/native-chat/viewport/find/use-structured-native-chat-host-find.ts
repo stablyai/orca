@@ -37,7 +37,10 @@ export function useStructuredNativeChatHostFind(
   chat: {
     journalItems: readonly AgentJournalRenderItem[]
     liveJournalItems: readonly AgentJournalRenderItem[]
-    historyWindow: { open: (sequence: number) => Promise<boolean>; returnToLive: () => void }
+    historyWindow: {
+      open: (sequence: number, signal?: AbortSignal) => Promise<boolean>
+      returnToLive: () => void
+    }
   }
 ): NativeChatHostFind {
   const search = useCallback(

@@ -17,10 +17,16 @@ type RevisionReads = {
 
 type QueryCounts = {
   byRow: BoundedMap<string, number>
-  complete?: { key: string; counts: Uint32Array }
+  complete?: {
+    epoch: string
+    key: string
+    rows: readonly JournalFindRow[]
+    counts: Uint32Array
+  }
 }
 
 type FindCache = {
+  epoch?: string
   texts: BoundedMap<string, string>
   counts: BoundedMap<string, QueryCounts>
   snapshot?: { key: string; rows: JournalFindRow[] }
@@ -125,6 +131,12 @@ export async function openFindRows(
     const { revision } = await reads.findRows(undefined, signal)
     signal?.throwIfAborted()
     const { epoch, sequence } = revision
+    if (cache.epoch !== undefined && cache.epoch !== epoch) {
+      cache.texts.clear()
+      cache.counts.clear()
+      cache.snapshot = undefined
+    }
+    cache.epoch = epoch
     const key = `${epoch}:${sequence}`
     const reading = cache.reading.get(key) ?? {
       controller: new AbortController(),

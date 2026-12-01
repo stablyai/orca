@@ -20,7 +20,6 @@ import {
   markdownNodeDirection
 } from '@/components/comment-markdown/markdown-text-direction'
 import { cn } from '@/lib/class-names'
-import { guardMarkdownHtmlComments } from '../../../../../shared/markdown/markdown-html-comment-guard'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
 import { useNativeChatVisualMarkdownExtension } from '../media/visuals/native-chat-visual-markdown-extension'
@@ -315,16 +314,6 @@ export function NativeChatMarkdown({
     () => ({ rowKey, growing: contentGrowing }),
     [rowKey, contentGrowing]
   )
-  const guarded = useMemo(
-    () =>
-      guardMarkdownHtmlComments(
-        visualExtension && streaming
-          ? withoutPendingNativeChatVisualDirectiveTail(content)
-          : content,
-        fadeFrom
-      ),
-    [content, fadeFrom, streaming, visualExtension]
-  )
   return (
     <NativeChatMarkdownCodeBlockContext.Provider value={codeBlockContext}>
       <CommentMarkdownCarouselImageContext.Provider
@@ -340,11 +329,15 @@ export function NativeChatMarkdown({
           githubRepo={variant === 'document' ? githubRepo?.referenceRepo : undefined}
           onLinkClick={onLinkClick}
           allowFileUriLinks={onLinkClick !== undefined}
-          content={guarded.markdown}
+          content={
+            visualExtension && streaming
+              ? withoutPendingNativeChatVisualDirectiveTail(content)
+              : content
+          }
           math
           extension={extension}
           fileLinkExists={fileLinkExists}
-          fadeFrom={guarded.offset}
+          fadeFrom={fadeFrom}
           renderMermaid={!streaming}
           keepMermaidSourceWhilePending
           unknownHtmlAsText

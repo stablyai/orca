@@ -24,6 +24,10 @@ import {
 const YIELD_CHARS = 2 ** 20
 const MAX_COMPLETE_COUNT_ROWS = 2 ** 18
 
+function compareRowPosition(a: JournalFindRow, b: JournalFindRow): number {
+  return a.sequence - b.sequence || a.sequenceIndex - b.sequenceIndex || a.ordinal - b.ordinal
+}
+
 async function countRows(
   cache: ReturnType<typeof holdFindCache>['cache'],
   opened: Awaited<ReturnType<typeof openFindRows>>,
@@ -43,11 +47,32 @@ async function countRows(
   if (completeKey !== undefined && counts.complete?.key === completeKey) {
     return counts.complete.counts
   }
+  // Reuse the prior complete count vector across revisions in the same epoch so long chats never thrash byRow.
+  const prev = counts.complete?.epoch === opened.epoch ? counts.complete : undefined
+  let prevAt = 0
+  let lastRow: JournalFindRow | undefined
   const found: number[] = []
   let scanned = 0
   for (let at = 0; at < rows.length; at += JOURNAL_FIND_TEXTS_PAGE) {
     signal?.throwIfAborted()
     const chunk = rows.slice(at, at + JOURNAL_FIND_TEXTS_PAGE).map((row) => {
+      let cached: number | undefined
+      if (prev) {
+        if (lastRow && compareRowPosition(row, lastRow) < 0) {
+          prevAt = 0
+        }
+        while (prevAt < prev.rows.length && compareRowPosition(prev.rows[prevAt], row) < 0) {
+          prevAt++
+        }
+        const prior = prev.rows[prevAt]
+        if (prior && prior.itemId === row.itemId && prior.revision === row.revision) {
+          cached = prev.counts[prevAt]
+        }
+        lastRow = row
+      }
+      if (cached !== undefined) {
+        return { row, key: '', cached }
+      }
       const key = findRowKey(opened.epoch, row)
       return { row, key, cached: counts.byRow.get(key) }
     })
@@ -82,7 +107,12 @@ async function countRows(
     }
   }
   if (completeKey !== undefined) {
-    counts.complete = { key: completeKey, counts: Uint32Array.from(found) }
+    counts.complete = {
+      epoch: opened.epoch,
+      key: completeKey,
+      rows,
+      counts: Uint32Array.from(found)
+    }
   }
   return found
 }

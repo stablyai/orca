@@ -57,6 +57,7 @@ const isUnsupported = (error: unknown): boolean =>
 type Landing = NativeChatFindHit & {
   query: string
   step: 'start' | 'opening' | 'revealing' | 'unfolding'
+  open?: AbortController
 }
 type DrawnRange = { from: number; to: number }
 
@@ -96,6 +97,11 @@ export function useNativeChatHostFind({
   const liveItems = host?.liveItems
   const settled = useMemo(() => (liveItems ? settledKey(liveItems) : ''), [liveItems])
 
+  const dropLanding = (): void => {
+    landingRef.current?.open?.abort()
+    landingRef.current = null
+  }
+
   // A hit is selected once its row draws: loaded rows scroll in, others replace the window first.
   const settleLanding = (matches: readonly Range[], allMatches: readonly Range[]): void => {
     const landing = landingRef.current
@@ -107,7 +113,7 @@ export function useNativeChatHostFind({
     ]
     const index = match ? matches.indexOf(match) : -1
     if (index !== -1) {
-      landingRef.current = null
+      dropLanding()
       setHostActive(null)
       drawn.select(index)
       return
@@ -132,7 +138,9 @@ export function useNativeChatHostFind({
       host.returnToLive()
     } else if (landing.step === 'start') {
       landing.step = 'opening'
-      void host.openAt(landing.sequence).then((opened) => {
+      const controller = new AbortController()
+      landing.open = controller
+      void host.openAt(landing.sequence, controller.signal).then((opened) => {
         if (!opened && landingRef.current === landing) {
           landingRef.current = null
           setHostActive(null)
@@ -159,6 +167,7 @@ export function useNativeChatHostFind({
   useLayoutEffect(() => {
     landRef.current = (hit, forQuery) => {
       if (forQuery === query) {
+        dropLanding()
         landingRef.current = { ...hit, query, step: 'start' }
         settleLanding(drawnMatchesRef.current, allMatchesRef.current)
       }
@@ -170,7 +179,7 @@ export function useNativeChatHostFind({
     // A new query, or Find stopping, drops a step or landing still on its way.
     return () => {
       stepRef.current?.abort()
-      landingRef.current = null
+      dropLanding()
     }
   }, [active, query])
   useEffect(() => {
@@ -237,7 +246,7 @@ export function useNativeChatHostFind({
           : (activePlace + direction + total) % total
       const index = positions.indexOf(next)
       stepRef.current?.abort()
-      landingRef.current = null
+      dropLanding()
       if (index !== -1) {
         setHostActive(null)
         drawn.select(index)

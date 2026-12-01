@@ -35,26 +35,31 @@ export function useStructuredAgentSessionHistoryWindow(
   useEffect(() => returnToLive, [returnToLive, sessionId, epoch])
 
   const read = useCallback(
-    (cursor: { epoch: string; sequence: number }) =>
-      callStructuredAgentSession<AgentSessionHistoryResult>(target, 'agentSession.history', {
-        sessionId,
-        direction: 'before',
-        cursor,
-        limit: AGENT_SESSION_HISTORY_MAX_LIMIT
-      }),
+    (cursor: { epoch: string; sequence: number }, signal?: AbortSignal) =>
+      callStructuredAgentSession<AgentSessionHistoryResult>(
+        target,
+        'agentSession.history',
+        {
+          sessionId,
+          direction: 'before',
+          cursor,
+          limit: AGENT_SESSION_HISTORY_MAX_LIMIT
+        },
+        signal ? { signal } : undefined
+      ),
     [sessionId, target]
   )
 
   /** One page ending at this row, however far back it is; nothing between it and the tail loads. */
   const open = useCallback(
-    async (sequence: number): Promise<boolean> => {
-      if (!epoch) {
+    async (sequence: number, signal?: AbortSignal): Promise<boolean> => {
+      if (!epoch || signal?.aborted) {
         return false
       }
       const at = ++generation.current
       setPending(null)
-      const result = await read({ epoch, sequence: sequence + 1 }).catch(() => null)
-      if (at !== generation.current || !result?.ok) {
+      const result = await read({ epoch, sequence: sequence + 1 }, signal).catch(() => null)
+      if (signal?.aborted || at !== generation.current || !result?.ok) {
         return false
       }
       setShown({
