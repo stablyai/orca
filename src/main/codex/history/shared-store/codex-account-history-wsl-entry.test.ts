@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { spawnProcess } from '@orca/process-host'
 import { build } from 'esbuild'
 import { expect, it } from 'vitest'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 
 async function bundleGuest(home: string): Promise<string> {
   const bundled = join(home, 'history.cjs')
@@ -76,9 +77,9 @@ it.skipIf(process.platform === 'win32')(
   15_000
 )
 
-it.skipIf(process.platform === 'win32')(
-  'holds the publication lock through an indexer write during disconnect cleanup',
-  async () => {
+it.skipIf(process.platform === 'win32').each([false, true])(
+  'holds publication through the last indexer write and retires after disconnect (stalled cleanup: %s)',
+  async (stalls) => {
     const home = await mkdtemp(join(tmpdir(), 'orca-history-heal-'))
     try {
       const bundled = await bundleGuest(home)
@@ -92,6 +93,8 @@ it.skipIf(process.platform === 'win32')(
         'publication.sqlite'
       )
       const retired = join(home, 'indexer-retired')
+      const clearing = join(home, 'marker-removal-started')
+      const preload = join(home, 'stalled-marker-removal.cjs')
       const shell = join(home, 'sh')
       await mkdir(storeHome)
       await writeFile(shell, '#!/bin/sh\nexec /bin/sh -c "$2"\n', { mode: 0o700 })
@@ -130,9 +133,23 @@ process.once('SIGTERM', () => {
 `,
         { mode: 0o700 }
       )
+      if (stalls) {
+        await writeFile(
+          preload,
+          `const fs = require('node:fs/promises')
+const rm = fs.rm
+fs.rm = (path, options) => {
+  if (!path.endsWith('/rollout-stalled')) return rm(path, options)
+  require('node:fs').writeFileSync(${JSON.stringify(clearing)}, 'started')
+  setInterval(() => {}, 60_000)
+  return new Promise(() => {})
+}
+`
+        )
+      }
       const child = spawnProcess({
         program: process.execPath,
-        args: [bundled],
+        args: stalls ? ['--require', preload, bundled] : [bundled],
         env: { ...process.env, HOME: home, PATH: `${home}:${process.env.PATH ?? ''}` }
       })
       const closed = once(child, 'close')
@@ -144,14 +161,20 @@ process.once('SIGTERM', () => {
           `${JSON.stringify({ id: 1, op: 'heal-open', storeHome, timeoutMs: 8000 })}\n`
         )
         expect((await entries.next()).value).toBe('{"id":1,"event":"ready"}')
+        if (stalls) {
+          child.stdin.write('{"id":2,"op":"heal-clear","batchId":1,"names":["rollout-stalled"]}\n')
+          await expect
+            .poll(() => readFile(clearing, 'utf8').catch(() => ''), { timeout: 3_000 })
+            .toBe('started')
+        }
         child.stdin.end()
-        const result = await closed
+        const result = await waitForPromiseWithSignal(closed, AbortSignal.timeout(6_000))
         // A prematurely killed owner can close its pipes before the fixture indexer retires.
         await expect
           .poll(() => readFile(retired, 'utf8').catch(() => ''), { timeout: 3_000 })
           .toMatch(/^(true|false)$/)
         expect(await readFile(retired, 'utf8')).toBe('true')
-        expect(result).toEqual([0, null])
+        expect(result).toEqual(stalls ? [null, 'SIGKILL'] : [0, null])
         const next = new DatabaseSync(storeDb)
         try {
           next.exec('BEGIN IMMEDIATE; ROLLBACK')
@@ -161,6 +184,7 @@ process.once('SIGTERM', () => {
       } finally {
         child.stdin.end()
         lines.close()
+        child.kill('SIGKILL')
         await closed.catch(() => {})
       }
     } finally {

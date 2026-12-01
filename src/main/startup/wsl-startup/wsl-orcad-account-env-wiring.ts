@@ -5,6 +5,7 @@ import { getSelectedCodexAccountIdForTarget } from '../../codex-accounts/account
 import type { Store } from '../../persistence/loading-store/store'
 import { installWslOrcadAccountEnvDependencies } from '../../wsl/orcad/wsl-orcad-account-env'
 import { isWslUserActFor } from '../../wsl/discovery/wsl-user-act-scope'
+import { isCodexHistorySharedAcrossAccounts } from '../../codex-accounts/runtime-home/routing/codex-history-sharing'
 import { assertPrivateWslCodexHistoryForRestore } from '../../codex/history/shared-store/wsl-private-codex-history'
 import {
   WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL,
@@ -43,6 +44,13 @@ export function installWslOrcadAccountShim(store: Pick<Store, 'getSettings'>): v
   installWslOrcadAccountEnvDependencies({
     assertPassiveCodexHistory: (target) =>
       assertPrivateWslCodexHistoryForRestore(store.getSettings(), target),
+    privateCodexHistorySelected: (target) => {
+      const settings = store.getSettings()
+      return (
+        !isCodexHistorySharedAcrossAccounts(settings) &&
+        Boolean(getSelectedCodexAccountIdForTarget(settings, target))
+      )
+    },
     prepareClaudeLaunch: (target) => {
       const auth = state.core.claudeRuntimeAuth
       if (!auth) {

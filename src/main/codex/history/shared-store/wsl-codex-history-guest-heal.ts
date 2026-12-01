@@ -44,7 +44,8 @@ export async function serveHealBatch(
   timeoutMs: number,
   batches: Map<number, GuestHealBatch>,
   request: AbortSignal,
-  send: (response: WslHistoryResponse) => void
+  send: (response: WslHistoryResponse) => void,
+  indexerRetired: () => void
 ): Promise<WslHistoryResult> {
   const foreground = new CodexHistoryGuestLock(FOREGROUND_DB)
   const preempted = new AbortController()
@@ -84,6 +85,7 @@ export async function serveHealBatch(
       )
       return { result: 'healed' }
     } finally {
+      indexerRetired()
       await batches.get(id)?.clearing?.catch(() => {})
       batches.get(id)?.finish()
       batches.delete(id)

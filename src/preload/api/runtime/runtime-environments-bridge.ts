@@ -128,6 +128,7 @@ export const runtimeEnvironmentsApi = {
     background?: boolean
     wake?: boolean
     wslPassiveRestore?: boolean
+    nestedSshTargetId?: string
     orchestrationRequestId?: string
   }): Promise<RuntimeRpcResponse<unknown>> => ipcRenderer.invoke('runtimeEnvironments:call', args),
   cancelSubscription: (args: { subscriptionId: string }): Promise<void> =>

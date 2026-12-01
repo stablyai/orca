@@ -179,6 +179,7 @@ export type RuntimeApi = {
       wake?: boolean
       /** Local restore provenance, even if the paired host predates spawnIntent. */
       wslPassiveRestore?: boolean
+      nestedSshTargetId?: string
       /** An orchestration write's retry key: the host keeps its receipt and replays it. */
       orchestrationRequestId?: string
     }) => Promise<RuntimeRpcResponse<unknown>>

@@ -33,7 +33,8 @@ async function runRequest(
   command: Request,
   signal: AbortSignal,
   batches: Map<number, GuestHealBatch>,
-  send: (response: WslHistoryResponse) => void
+  send: (response: WslHistoryResponse) => void,
+  indexerRetired: () => void
 ): Promise<WslHistoryResult> {
   if ('storeHome' in command && !command.storeHome.startsWith('/')) {
     throw new Error('Codex account history needs absolute Linux homes')
@@ -97,7 +98,15 @@ async function runRequest(
         )
       case 'heal-open':
         result = await publication.run(() =>
-          serveHealBatch(command.id, command.storeHome, command.timeoutMs, batches, signal, send)
+          serveHealBatch(
+            command.id,
+            command.storeHome,
+            command.timeoutMs,
+            batches,
+            signal,
+            send,
+            indexerRetired
+          )
         )
         break
       case 'heal-clear':
@@ -121,14 +130,11 @@ async function main(): Promise<void> {
   const batches = new Map<number, GuestHealBatch>()
   const active = new Map<
     number,
-    { controller: AbortController; task: Promise<void>; healing: boolean }
+    { controller: AbortController; task: Promise<void>; indexerRetired?: Promise<void> }
   >()
   const owner = watchWslHistoryOwner(async () => {
-    await Promise.allSettled(
-      Array.from(active.values())
-        .filter(({ healing }) => healing)
-        .map(({ task }) => task)
-    )
+    // Marker removal can still hold publication after the writer has retired.
+    await Promise.allSettled(Array.from(active.values(), ({ indexerRetired }) => indexerRetired))
   })
   const send = (response: WslHistoryResponse): void => {
     if (!owner.signal.aborted) {
@@ -154,7 +160,9 @@ async function main(): Promise<void> {
     const { id } = command
     const controller = new AbortController()
     const signal = AbortSignal.any([owner.signal, controller.signal])
-    const task = runRequest(command, signal, batches, send)
+    const indexer = command.op === 'heal-open' ? Promise.withResolvers<void>() : undefined
+    const indexerRetired = (): void => indexer?.resolve()
+    const task = runRequest(command, signal, batches, send, indexerRetired)
       .then((result) => send({ id, ...result }))
       .catch((error: unknown) => {
         if (signal.aborted) {
@@ -168,8 +176,11 @@ async function main(): Promise<void> {
           })
         }
       })
-      .finally(() => active.delete(id))
-    active.set(id, { controller, task, healing: command.op === 'heal-open' })
+      .finally(() => {
+        indexerRetired()
+        active.delete(id)
+      })
+    active.set(id, { controller, task, indexerRetired: indexer?.promise })
   }
   const parser = createNdjsonParser(receive, () => process.stdin.destroy(), {
     maxLineBytes: WSL_HISTORY_FRAME_BYTES

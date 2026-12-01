@@ -206,6 +206,7 @@ function registerPassiveCallHandler(
         background?: boolean
         wake?: boolean
         wslPassiveRestore?: boolean
+        nestedSshTargetId?: string
         /** An orchestration write's retry key, as local IPC's `orchestration.requestId`. */
         orchestrationRequestId?: string
       }
@@ -229,6 +230,7 @@ function registerPassiveCallHandler(
         params: args.params,
         background: args.background,
         wslPassiveRestore: args.wslPassiveRestore,
+        nestedSshTargetId: args.nestedSshTargetId,
         hostSupports: (capability) =>
           wslOrcadHostSupports(environment.id, capability, () =>
             callRuntimeEnvironment(

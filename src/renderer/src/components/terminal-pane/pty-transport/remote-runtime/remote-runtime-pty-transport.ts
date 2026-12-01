@@ -1398,6 +1398,7 @@ export function createRemoteRuntimePtyTransport(
       params,
       timeoutMs,
       ...(wslPassiveRestore ? { wslPassiveRestore: true } : {}),
+      ...(opts.connectionId ? { nestedSshTargetId: opts.connectionId } : {}),
       expectedEnvironmentPairingRevision: currentPaneRevision()
     })
     try {

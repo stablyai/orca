@@ -20,6 +20,7 @@ export type WslAccountTarget = { runtime: 'wsl'; wslDistro: string }
 
 export type WslOrcadAccountEnvDependencies = {
   assertPassiveCodexHistory?: (target: WslAccountTarget) => Promise<void> | undefined
+  privateCodexHistorySelected?: (target: WslAccountTarget) => boolean
   /** `ClaudeRuntimeAuthService.prepareForClaudeLaunch`: waits for a first account setup. */
   prepareClaudeLaunch(target: WslAccountTarget): Promise<ClaudeRuntimeAuthPreparation>
   /** The pointer-only env a non-Claude pane gets, so a typed `claude` still follows the account. */
@@ -84,7 +85,7 @@ export async function prepareWslOrcadAccountEnv(
   distro: string,
   agent: TuiAgent | null,
   dependencies: WslOrcadAccountEnvDependencies,
-  explicitCodexLaunch = false
+  explicitHistoryLaunch = false
 ): Promise<Record<string, string>> {
   const target = distroTarget(distro)
   const env: Record<string, string> = {}
@@ -98,7 +99,7 @@ export async function prepareWslOrcadAccountEnv(
     Object.assign(env, accountKeysOf(dependencies.claudeTerminalEnv(target)))
   }
   const codexHome = await runAsWslLaunchUserAct(
-    { isWsl: explicitCodexLaunch, passiveRestore: false, distro },
+    { isWsl: explicitHistoryLaunch, passiveRestore: false, distro },
     () => dependencies.prepareCodexHome(target)
   )
   const guestHome = codexHome ? guestCodexHomePath(codexHome, distro) : null
@@ -136,6 +137,7 @@ function tuiAgentOf(value: unknown): TuiAgent | null {
 type EnvPatchPlan = {
   field: 'env' | 'accountEnv'
   agent: TuiAgent | null
+  plainShell?: boolean
   /** Set when the host refuses an unknown field, so only an advertising host gets it. */
   capability?: typeof AGENT_SESSION_ACCOUNT_ENV_RUNTIME_CAPABILITY
 }
@@ -163,7 +165,17 @@ function envPatchPlan(method: string, params: Record<string, unknown>): EnvPatch
   const callerBuiltLaunch =
     params.env !== undefined || params.launchConfig !== undefined || launchAgent !== null
   const plainShell = params.command === undefined && params.agent === undefined
-  return callerBuiltLaunch || plainShell ? { field: 'env', agent: launchAgent } : null
+  return callerBuiltLaunch || plainShell
+    ? {
+        field: 'env',
+        agent: launchAgent,
+        plainShell:
+          plainShell &&
+          launchAgent === null &&
+          params.launchConfig === undefined &&
+          params.resumeProviderSession === undefined
+      }
+    : null
 }
 
 export type WslOrcadAccountEnvResult =
@@ -176,6 +188,7 @@ export type WslOrcadAccountEnvCall = {
   params: unknown
   background?: boolean
   wslPassiveRestore?: boolean
+  nestedSshTargetId?: string
   /** Whether the host behind `environmentId` advertises `capability`. */
   hostSupports: (capability: string) => Promise<WslOrcadHostCapabilityVerdict>
 }
@@ -192,12 +205,15 @@ export async function withWslOrcadAccountEnv(
   if (!plan || !distro || !dependencies || !isRecord(params)) {
     return { ok: true, params }
   }
+  const nestedSsh = Boolean(call.nestedSshTargetId?.trim())
+  const target = distroTarget(distro)
   if (
+    !nestedSsh &&
     plan.agent === 'codex' &&
     (call.wslPassiveRestore || params.spawnIntent === 'automatic-restore')
   ) {
     try {
-      const hold = dependencies.assertPassiveCodexHistory?.(distroTarget(distro))
+      const hold = dependencies.assertPassiveCodexHistory?.(target)
       if (hold) {
         await hold
       }
@@ -209,7 +225,7 @@ export async function withWslOrcadAccountEnv(
     const verdict = await call.hostSupports(plan.capability)
     if (verdict !== 'supported') {
       // Older hosts historically use their default account; warn rather than refuse.
-      if (verdict === 'unsupported' && dependencies.managedAccountSelected(distroTarget(distro))) {
+      if (verdict === 'unsupported' && dependencies.managedAccountSelected(target)) {
         dependencies.accountNotApplied(distro)
       }
       return { ok: true, params }
@@ -217,13 +233,14 @@ export async function withWslOrcadAccountEnv(
   }
   let env: Record<string, string>
   try {
-    const explicitCodexLaunch =
-      plan.agent === 'codex' &&
+    const explicitHistoryLaunch =
       !call.background &&
       !call.wslPassiveRestore &&
       params.spawnIntent !== 'automatic-restore' &&
-      params.spawnIntent !== 'automation'
-    env = await prepareWslOrcadAccountEnv(distro, plan.agent, dependencies, explicitCodexLaunch)
+      params.spawnIntent !== 'automation' &&
+      (plan.agent === 'codex' ||
+        (!nestedSsh && plan.plainShell && dependencies.privateCodexHistorySelected?.(target)))
+    env = await prepareWslOrcadAccountEnv(distro, plan.agent, dependencies, explicitHistoryLaunch)
   } catch (error) {
     // Preparation failure must refuse launch or it would silently use another account.
     return { ok: false, message: errorMessage(error) }
