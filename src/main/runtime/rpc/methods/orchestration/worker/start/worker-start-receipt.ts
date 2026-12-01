@@ -25,6 +25,8 @@ import { replaceDispatchCapabilities } from '../../../../../orchestration/termin
 import { redactString } from '../../../../../../../shared/observability/redactor'
 import { stripAnsiEscapeSequences } from '../../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { toSafeDisplayLine } from '../../../../../../../shared/text/display-text-safety'
+import { PLUGIN_HOOK_DENIED_CODE } from '../../../../../../../shared/plugins/contributions/plugin-hook-contribution'
+import { PluginHookDeniedError } from '../../../../../../plugins/hooks/plugin-hook-dispatch'
 
 type WorkerStartFailureArgs = {
   runtime: OrcaRuntimeService
@@ -91,8 +93,16 @@ export async function failWorkerStartWithReceipt(args: WorkerStartFailureArgs): 
   }
 }
 
+/** A refusing plugin is final, so the receipt names it instead of leaving it inside lastError. */
+function readPluginHookDenial(error: unknown): PluginHookDeniedError['data'] | null {
+  return error instanceof PluginHookDeniedError && error.code === PLUGIN_HOOK_DENIED_CODE
+    ? error.data
+    : null
+}
+
 function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
   const hostCap = readTerminalHostCapRefusal(args.error)
+  const denial = readPluginHookDenial(args.error)
   // A launch's printed output can echo its injected capability or other secrets; the receipt must never carry them.
   const reason = redactString(
     replaceDispatchCapabilities(
@@ -155,6 +165,7 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
     lastError: reason,
     ...(circuitBroken ? { circuitBroken: true } : {}),
     ...(hostCap ? { blockedReason: hostCap.code } : {}),
+    ...(denial ? { blockedReason: PLUGIN_HOOK_DENIED_CODE, blockedBy: denial } : {}),
     setup: args.setup,
     launch: args.launch,
     mode: args.mode,
