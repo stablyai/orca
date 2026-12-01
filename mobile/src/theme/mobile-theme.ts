@@ -1,3 +1,4 @@
+import type { TextStyle } from 'react-native'
 import { codeFontFamily } from './mobile-code-font'
 
 // Desktop's main.css tokens per scheme; keep mobile on these instead of introducing inline colors.
@@ -10,6 +11,8 @@ const darkColors = {
   bgPanel: '#171717',
   bgRaised: '#262626',
   borderSubtle: 'rgba(255, 255, 255, 0.07)',
+  // Hairlines between rows; borderSubtle stays for card edges.
+  separator: 'rgba(255, 255, 255, 0.07)',
   editorSurface: '#1e1e1e',
   // Sheets sit a step above the screen, their groups a step above the sheet (the desktop's sidebar and secondary).
   sheetSurface: '#171717',
@@ -45,7 +48,8 @@ const darkColors = {
   // --foreground, --muted-foreground, --chat-foreground-faint
   textPrimary: '#fafafa',
   textSecondary: '#acacac',
-  textMuted: '#898989',
+  // 4.5:1 on sheetGroup, bgRaised and chatPanel.
+  textMuted: '#8f8f8f',
 
   // --primary: the filled primary-action surface.
   surfaceBright: '#e5e5e5',
@@ -60,11 +64,18 @@ const darkColors = {
   // --status-success, --status-warning, --destructive
   statusGreen: '#86efac',
   statusAmber: '#eab308',
+  // Amber as words: the fill colour is under 4.5:1 on white.
+  statusAmberText: '#eab308',
+  // Desktop's --agent-working and its emerald done dot; light steps each down to 3:1 or better on white.
+  agentWorking: '#eab308',
+  agentDone: '#10b981',
   // Desktop's --agent-question: something waits on the owner (an item that needs you).
   agentQuestion: '#f97316',
   // Desktop's --agent-question-text and bg-agent-question/12: the Needs you tag's words and fill.
   agentQuestionText: '#fdba74',
   agentQuestionTint: 'rgba(249, 115, 22, 0.12)',
+  // Text on an agentQuestion fill (a count badge): 4.5:1 in both schemes, which white is not.
+  onAgentQuestion: '#0a0a0a',
   statusRed: '#ff6568',
   // Desktop's --destructive-foreground: dark ink on the light-red dark fill.
   onStatusRed: '#450a0a',
@@ -114,6 +125,7 @@ const lightColors: MobilePalette = {
   bgPanel: '#fafafa',
   bgRaised: '#f5f5f5',
   borderSubtle: '#e5e5e5',
+  separator: '#d4d4d4',
   editorSurface: '#ffffff',
   // Light inverts it: a grey sheet under white groups, as iOS does.
   sheetSurface: '#f5f5f5',
@@ -139,7 +151,7 @@ const lightColors: MobilePalette = {
   chatPanel: '#fafafa',
 
   textPrimary: '#0a0a0a',
-  textSecondary: '#696969',
+  textSecondary: '#525252',
   textMuted: '#696969',
 
   surfaceBright: '#171717',
@@ -151,9 +163,13 @@ const lightColors: MobilePalette = {
 
   statusGreen: '#147638',
   statusAmber: '#ca8a04',
+  statusAmberText: '#a16207',
+  agentWorking: '#a16207',
+  agentDone: '#147638',
   agentQuestion: '#ea580c',
   agentQuestionText: '#c2410c',
   agentQuestionTint: 'rgba(234, 88, 12, 0.12)',
+  onAgentQuestion: '#0a0a0a',
   statusRed: '#e40014',
   onStatusRed: '#ffffff',
   mergeGreen: '#16a34a',
@@ -230,8 +246,17 @@ export const spacing = {
   xs: 4,
   sm: 8,
   md: 12,
+  xsm: 6,
   lg: 16,
-  xl: 24
+  lgx: 20,
+  xl: 24,
+  xxl: 32
+} as const
+
+// Pages and grouped lists share one left edge: text in a group sits at groupInset + the row's padding.
+export const layout = {
+  screenInset: spacing.lg,
+  groupInset: spacing.lg
 } as const
 
 // Three shape types: one radius for what you tap, one for what holds content, and concentric nesting.
@@ -255,6 +280,36 @@ export function concentricRadius(parentRadius: number, inset: number): number {
   return Math.max(radii.mark, parentRadius - inset)
 }
 
+// One size, leading and weight per text role; colour stays at the call site. rowTitle's weight comes from the row.
+export const type = {
+  pageTitle: { fontSize: 24, lineHeight: 30, fontWeight: '700', letterSpacing: -0.3 },
+  detailTitle: { fontSize: 18, lineHeight: 24, fontWeight: '600', letterSpacing: -0.2 },
+  navTitle: { fontSize: 16, lineHeight: 20, fontWeight: '600' },
+  navSubtitle: { fontSize: 12, lineHeight: 16, fontWeight: '400' },
+  /** Done takes fontWeight 600. */
+  navAction: { fontSize: 16, lineHeight: 20, fontWeight: '400' },
+  sectionHeader: { fontSize: 13, lineHeight: 18, fontWeight: '500' },
+  rowTitle: { fontSize: 15, lineHeight: 20 },
+  rowSubtitle: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
+  rowValue: { fontSize: 15, lineHeight: 20, fontWeight: '400' },
+  meta: { fontSize: 12, lineHeight: 16, fontWeight: '400', fontVariant: ['tabular-nums'] },
+  body: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
+  chatBody: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
+  chatMeta: { fontSize: 12, lineHeight: 16, fontWeight: '400' },
+  footnote: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
+  badge: { fontSize: 11, lineHeight: 13, fontWeight: '600', letterSpacing: 0.1 },
+  tabLabel: { fontSize: 11, lineHeight: 13, fontWeight: '500' },
+  button: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  buttonCompact: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  /** Placeholders take the same role. */
+  field: { fontSize: 16, lineHeight: 22, fontWeight: '400' },
+  code: { fontSize: 14, lineHeight: 20, fontFamily: codeFontFamily },
+  codeDense: { fontSize: 12, lineHeight: 18, fontFamily: codeFontFamily },
+  emptyTitle: { fontSize: 17, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2 },
+  emptyBody: { fontSize: 15, lineHeight: 20, fontWeight: '400' }
+} as const satisfies Record<string, TextStyle>
+
+/** @deprecated use type.* */
 export const typography = {
   titleSize: 18,
   bodySize: 14,

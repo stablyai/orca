@@ -81,6 +81,7 @@ export async function readStructuredMailAdmitFacts(
     fenced: (host.deps.store.getConversation(sessionId)?.currentFence ?? null) !== null,
     refusal: block ? block.refusal.message : null,
     behindPrompt: work?.hasActionablePrompt() === true,
+    ...(work ? { turnRunning: work.activeTurnId() !== null } : {}),
     ...(failedTurn ? { failedTurn } : {})
   }
 }
@@ -233,6 +234,19 @@ export function createStructuredMailboxPointerHost(
       return host ? subscribeForRedrive(host, sessionId, onActivity, relevant) : () => {}
     },
 
+    async idle(sessionId) {
+      // A send would start a turn now: nothing running, and nothing that would hold the card queued.
+      const admit = await readStructuredMailAdmitFacts(sessionId)
+      return (
+        admit?.attached === true &&
+        admit.turnRunning === false &&
+        admit.fenced &&
+        admit.refusal === null &&
+        !admit.behindPrompt &&
+        admit.failedTurn === undefined
+      )
+    },
+
     currentFence(sessionId) {
       return (
         getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.currentFence ?? null
@@ -264,7 +278,8 @@ export function createStructuredMailboxPointerHost(
                 throw new StructuredMailObsoleteError()
               }
               owner?.beforeSend(input)
-            }
+            },
+            ...(input.admitted ? { admitted: input.admitted } : {})
           }
         })
       } catch (error) {

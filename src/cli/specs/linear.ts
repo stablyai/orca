@@ -37,6 +37,7 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
       'workspace',
       'id'
     ],
+    booleanFlags: ['activity'],
     positionalArgs: ['id'],
     examples: [
       'orca linear issue ENG-123',

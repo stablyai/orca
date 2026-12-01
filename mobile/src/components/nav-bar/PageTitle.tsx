@@ -8,7 +8,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent
 } from 'react-native'
-import { spacing } from '../../theme/mobile-theme'
+import { layout, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 // Title plus one subtitle line before the first layout reports the real height.
 const FALLBACK_TITLE_HEIGHT = 62
@@ -145,18 +145,15 @@ export function useCollapsingTitle(scrollTo: (offset: number) => void) {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   block: {
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: layout.screenInset,
     paddingTop: spacing.xs,
     paddingBottom: spacing.md,
     gap: 3
   },
   // Home's "Welcome back" size: room for the name, well short of iOS's 34 pt large title.
   title: {
-    color: colors.textPrimary,
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: '700',
-    letterSpacing: -0.3
+    ...type.pageTitle,
+    color: colors.textPrimary
   },
   subtitleRow: {
     flexDirection: 'row',
