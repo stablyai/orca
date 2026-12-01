@@ -13,6 +13,9 @@ import { inflateMobileCompressedFrame } from './compressed-frame-inflate'
 type ChannelState = 'awaiting-ready' | 'awaiting-authenticated' | 'ready'
 type OutboundItem = { kind: 'text'; plaintext: string } | { kind: 'binary'; plaintext: Uint8Array }
 
+// Match desktop E2EEChannel: tolerate isolated noise, fail fast on counter desync instead of waiting for liveness timeout.
+const MAX_CONSECUTIVE_DECRYPT_FAILURES = 5
+
 export class MobileE2EEAuthenticationError extends Error {
   constructor() {
     super('E2EE device authentication rejected')
@@ -29,6 +32,7 @@ export type MobileE2EEV2Socket = {
 export class MobileE2EEV2PhysicalChannel {
   private state: ChannelState = 'awaiting-ready'
   private generation = 0
+  private consecutiveDecryptFailures = 0
   private readonly inbound: WsInboundMessageQueue
   private readonly outboundQueue: WsOutboundBackpressureQueue<OutboundItem>
 
@@ -87,6 +91,7 @@ export class MobileE2EEV2PhysicalChannel {
 
   dispose(): void {
     this.generation++
+    this.consecutiveDecryptFailures = 0
     this.inbound.dispose()
     this.outboundQueue.dispose()
   }
@@ -104,9 +109,19 @@ export class MobileE2EEV2PhysicalChannel {
       typeof raw === 'string'
         ? this.args.session.openText(raw)
         : await this.openBinary(raw, generation)
-    if (generation !== this.generation || plaintext === null) {
+    if (generation !== this.generation) {
       return
     }
+    if (plaintext === null) {
+      if (this.state === 'awaiting-authenticated') {
+        throw new Error('E2EE v2 authentication decryption failed')
+      }
+      if (++this.consecutiveDecryptFailures >= MAX_CONSECUTIVE_DECRYPT_FAILURES) {
+        throw new Error('Too many E2EE v2 decryption failures')
+      }
+      return
+    }
+    this.consecutiveDecryptFailures = 0
     if (this.state === 'awaiting-authenticated') {
       if (typeof plaintext === 'string' && isAuthenticationRejection(plaintext)) {
         throw new MobileE2EEAuthenticationError()

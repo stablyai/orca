@@ -89,6 +89,9 @@ export type AcpStructuredLaunch = StructuredAgentCommand & {
   launchModel?: string
   /** Set by the account's preparation (`prepareAcpLaunch`). */
   preparedAccount?: AcpPreparedAccount
+  /** A reattached kept agent's saved account, from its spawn's note (null: a login no saved account
+   *  names): this launch's preparation says nothing of the login that agent runs on. */
+  keptAccount?: string | null
   /** The launched program's version, when its check or managed release names it. */
   version?: string
   /** The home this launch moved the chat to, which the chat keeps from now on. */
