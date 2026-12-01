@@ -17,9 +17,13 @@ export function searchMatchLineParts(
     const rawBefore = content.slice(0, col).trimStart()
     const before =
       rawBefore.length > BEFORE_MAX
-        ? `…${rawBefore.slice(rawBefore.length - BEFORE_MAX)}`
+        ? `…${trimCutStart(rawBefore.slice(rawBefore.length - BEFORE_MAX))}`
         : rawBefore
     return { before, match: content.slice(col, col + len), after: content.slice(col + len) }
   }
   return { before: content, match: '', after: '' }
+}
+
+function trimCutStart(tail: string): string {
+  return tail.replace(/^[\udc00-\udfff]/, '').replace(/^\p{M}+/u, '')
 }
