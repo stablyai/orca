@@ -20702,7 +20702,6 @@
         "moreControls": "その他のチャット操作",
         "exitPlanMode": "プランモードを終了",
         "permissionAppliesNextMessage": "{{saved}} は次のメッセージから適用されます。現在は {{active}} を使用しています",
-        "modelAndEffortValue": "{{model}} · {{effort}}",
         "modelAndEffort": "モデルと推論レベル",
         "modelsLoading": "モデルを読み込み中…",
         "signInForModels": "使用できるモデルを表示するにはサインインしてください。",
@@ -21792,7 +21791,6 @@
         "elsewhereRow_other": "{{chat}}、ワーカー {{count}} 件が実行中、チャットを開く",
         "elsewhereRowStatic_other": "{{chat}}、ワーカー {{count}} 件が実行中",
         "elsewhereSpoken_other": "他のチャットで {{count}} 件のワーカーが実行中",
-        "moreChats_other": "他 {{count}} 件のチャット",
         "otherChats": "他のチャット",
         "untitledChat": "無題のチャット"
       },

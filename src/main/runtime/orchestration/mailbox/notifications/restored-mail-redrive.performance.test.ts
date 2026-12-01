@@ -11,6 +11,7 @@ import {
 } from './restored-mail-redrive'
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.useRealTimers()
   vi.doUnmock('../../../../native-chat/agent-session-wire/host/structured-agent-session-registry')
   vi.resetModules()
@@ -216,4 +217,74 @@ it('stops production recovery on host shutdown with zero target resolutions or r
     expect(redrive.pending).toBe(0)
     expect(vi.getTimerCount()).toBe(0)
   }
+})
+
+// Perf contract (#54340): catching probe exceptions without yielding or tripping a circuit breaker
+// let a persistent database outage block eight consecutive probes per tick and traverse the whole backlog.
+it('bounds failed probes per tick and across a persistent outage at 1,000 and 10,000 mailboxes', () => {
+  vi.useFakeTimers()
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  for (const mailboxes of [1_000, 10_000]) {
+    let totalFailedProbes = 0
+    let tickFailedProbes = 0
+    let maxFailedProbesPerTick = 0
+    const redrive = new RestoredMailRedrive({
+      agent: () => {
+        totalFailedProbes++
+        tickFailedProbes++
+        maxFailedProbesPerTick = Math.max(maxFailedProbesPerTick, tickFailedProbes)
+        throw new Error('SQLITE_BUSY: database is locked')
+      },
+      deliver: () => undefined,
+      stopped: () => false,
+      now: () => Date.now()
+    })
+    redrive.start(Array.from({ length: mailboxes }, (_, index) => `dispatch:${index}`))
+    let timerFirings = 0
+    for (let step = 0; step < 10_000 && vi.getTimerCount() > 0; step++) {
+      timerFirings++
+      tickFailedProbes = 0
+      vi.advanceTimersToNextTimer()
+    }
+    expect(maxFailedProbesPerTick).toBe(1)
+    expect(totalFailedProbes).toBe(3)
+    expect(timerFirings).toBe(3)
+    expect(redrive.pending).toBe(0)
+    expect(redrive.active).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
+  }
+
+  // Control: fewer than three consecutive faults yield and still drain every remaining healthy mailbox.
+  const delivered: string[] = []
+  let tickFaults = 0
+  let maxTickFaults = 0
+  const healthyCount = 20
+  const control = new RestoredMailRedrive({
+    agent: (handle) => {
+      if (handle === 'dispatch:bad-0' || handle === 'dispatch:bad-1') {
+        tickFaults++
+        maxTickFaults = Math.max(maxTickFaults, tickFaults)
+        throw new Error('isolated probe fault')
+      }
+      return 'running'
+    },
+    deliver: (handle) => {
+      delivered.push(handle)
+    },
+    stopped: () => false,
+    now: () => Date.now()
+  })
+  control.start([
+    'dispatch:bad-0',
+    'dispatch:bad-1',
+    ...Array.from({ length: healthyCount }, (_, index) => `dispatch:ok-${index}`)
+  ])
+  for (let step = 0; step < 100 && vi.getTimerCount() > 0; step++) {
+    tickFaults = 0
+    vi.advanceTimersToNextTimer()
+  }
+  expect(maxTickFaults).toBe(1)
+  expect(delivered).toHaveLength(healthyCount)
+  expect(control.pending).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
 })

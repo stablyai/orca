@@ -86,6 +86,10 @@ export type AgentSessionSwitchProviderResult = {
   options: Record<string, string>
 }
 
+function isProviderSwitchObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
 export function isAgentSessionOptions(value: unknown): value is Record<string, string> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return false
@@ -106,12 +110,11 @@ export function isAgentSessionOptions(value: unknown): value is Record<string, s
 }
 
 export function isAgentSessionPendingProviderSwitch(
-  value: unknown
-): value is AgentSessionPendingProviderSwitch {
-  if (typeof value !== 'object' || value === null) {
+  pending: unknown
+): pending is AgentSessionPendingProviderSwitch {
+  if (!isProviderSwitchObject(pending)) {
     return false
   }
-  const pending = value as Partial<AgentSessionPendingProviderSwitch>
   return (
     isStructuredAgentId(pending.provider) &&
     isAgentSessionAccountHome(pending.accountHome) &&
@@ -126,12 +129,11 @@ export function isAgentSessionPendingProviderSwitch(
 }
 
 export function isAgentSessionJournalPosition(
-  value: unknown
-): value is AgentSessionJournalPosition {
-  if (typeof value !== 'object' || value === null) {
+  position: unknown
+): position is AgentSessionJournalPosition {
+  if (!isProviderSwitchObject(position)) {
     return false
   }
-  const position = value as Partial<AgentSessionJournalPosition>
   return (
     typeof position.epoch === 'string' &&
     position.epoch.length > 0 &&
@@ -159,12 +161,11 @@ export function queuedCardOptionsSupersededByProviderSwitch(
 }
 
 export function isAgentSessionProviderHandoff(
-  value: unknown
-): value is AgentSessionProviderHandoff {
-  if (typeof value !== 'object' || value === null) {
+  handoff: unknown
+): handoff is AgentSessionProviderHandoff {
+  if (!isProviderSwitchObject(handoff)) {
     return false
   }
-  const handoff = value as Partial<AgentSessionProviderHandoff>
   return (
     isStructuredAgentId(handoff.fromProvider) &&
     isStructuredAgentId(handoff.toProvider) &&
@@ -241,13 +242,10 @@ export function hasValidOptionalProviderSwitchFields(record: {
   )
 }
 
-export function isAgentSessionHarnessSwitchRow(
-  value: unknown
-): value is AgentSessionHarnessSwitchRow {
-  if (typeof value !== 'object' || value === null) {
+export function isAgentSessionHarnessSwitchRow(row: unknown): row is AgentSessionHarnessSwitchRow {
+  if (!isProviderSwitchObject(row)) {
     return false
   }
-  const row = value as Partial<AgentSessionHarnessSwitchRow>
   return (
     isStructuredAgentId(row.fromAgent) &&
     isStructuredAgentId(row.toAgent) &&

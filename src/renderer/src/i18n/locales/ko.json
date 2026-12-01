@@ -20916,7 +20916,6 @@
         "moreControls": "더 많은 채팅 제어",
         "exitPlanMode": "계획 모드 종료",
         "permissionAppliesNextMessage": "{{saved}}은(는) 다음 메시지부터 적용됩니다. 현재 {{active}} 사용 중",
-        "modelAndEffortValue": "{{model}} · {{effort}}",
         "modelAndEffort": "모델 및 추론 수준",
         "modelsLoading": "모델 로드 중…",
         "signInForModels": "사용할 수 있는 모델을 보려면 로그인하세요.",
@@ -22338,7 +22337,6 @@
         "elsewhereRow_other": "{{chat}}, 워커 {{count}}개 실행 중, 채팅 열기",
         "elsewhereRowStatic_other": "{{chat}}, 워커 {{count}}개 실행 중",
         "elsewhereSpoken_other": "다른 채팅에서 워커 {{count}}개 실행 중",
-        "moreChats_other": "채팅 {{count}}개 더",
         "otherChats": "다른 채팅",
         "untitledChat": "제목 없는 채팅"
       },

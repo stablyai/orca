@@ -224,13 +224,13 @@ export function useStructuredAgentSessionHostExecution(
     if (!key) {
       return { phase: null, stopping: false, optionStamp: '', agent: null, pendingSwitch: null }
     }
-    const [phaseRaw, stoppingRaw, optionStamp, agentRaw, pendingSwitch] = JSON.parse(key) as [
+    const [phaseRaw, stoppingRaw, optionStamp, agentRaw, pendingSwitch]: [
       string | null,
       number,
       string,
       string | null,
       AgentSessionPendingProviderSwitchSummary | null
-    ]
+    ] = JSON.parse(key)
     return {
       phase: phaseRaw === 'starting' || phaseRaw === 'ready' ? phaseRaw : null,
       stopping: stoppingRaw === 1,

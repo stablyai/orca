@@ -107,6 +107,20 @@
       "keptTitle": "New cards are on",
       "keptBody": "Change it here, under Card style."
     },
+    "defaultBranchHiddenNotice": {
+      "defaultHidden": "Default branch hidden",
+      "show": "show",
+      "dismissAriaLabel": "Got it, keep the default branch hidden",
+      "dismissTooltip": "Got it",
+      "shownTitle": "Showing default branch",
+      "shownBody": "Hide it again here, under Filters.",
+      "hideMenuItem": "Hide Default Branch",
+      "hiddenToast": "Default branch hidden",
+      "hiddenToastDescription": "Show it again from Workspace options, under Filters.",
+      "revealedToast": "Showing default branch",
+      "revealedToastDescription": "Hide it again from Workspace options, under Filters.",
+      "undo": "Undo"
+    },
     "revealFiltered": {
       "title": "Reveal hidden workspace?",
       "description": "The active workspace is hidden in the sidebar. Revealing it will adjust only the filters hiding it.",
@@ -21844,7 +21858,8 @@
         "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
         "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version.",
         "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
-        "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress."
+        "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress.",
+        "harnessSwitched": "Switched from {{from}} to {{to}}"
       },
       "composer": {
         "send": "Send",
@@ -21998,7 +22013,6 @@
         "noOtherChats": "No other chats",
         "retryChats": "Retry",
         "permissionAppliesNextMessage": "{{saved}} applies to your next message; currently using {{active}}",
-        "modelAndEffortValue": "{{model}} · {{effort}}",
         "modelAndEffort": "Model and effort",
         "modelsLoading": "Loading models…",
         "signInForModels": "Sign in to see the models you can use."
@@ -23467,8 +23481,6 @@
         "elsewhereRowStatic_other": "{{chat}}, {{count}} workers running",
         "elsewhereSpoken_one": "{{count}} worker running in other chats",
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
-        "moreChats_one": "+{{count}} more chat",
-        "moreChats_other": "+{{count}} more chats",
         "otherChats": "Other chats",
         "untitledChat": "Untitled chat"
       },
@@ -23482,6 +23494,11 @@
         "sampleCall": "Sample call",
         "sampleNote": "Starts a real run",
         "send": "Send"
+      },
+      "harnessSwitch": {
+        "switchTo": "Switch to {{agent}}",
+        "pendingNextTurn": "Switches to {{agent}} for your next message",
+        "failed": "Could not switch agent"
       }
     },
     "tab": {

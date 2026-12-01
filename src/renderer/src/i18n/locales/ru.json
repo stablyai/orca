@@ -22381,7 +22381,6 @@
         "exitPlanMode": "Выйти из режима планирования",
         "moreControls": "Другие элементы управления чатом",
         "permissionAppliesNextMessage": "{{saved}} применяется со следующего сообщения; сейчас используется: {{active}}",
-        "modelAndEffortValue": "{{model}} · {{effort}}",
         "modelAndEffort": "Модель и усилие",
         "modelsLoading": "Загрузка моделей…",
         "signInForModels": "Войдите, чтобы увидеть доступные вам модели.",
@@ -23798,10 +23797,6 @@
         "elsewhereSpoken_few": "В других чатах выполняется {{count}} исполнителя",
         "elsewhereSpoken_many": "В других чатах выполняется {{count}} исполнителей",
         "elsewhereSpoken_other": "В других чатах выполняется {{count}} исполнителя",
-        "moreChats_one": "Ещё {{count}} чат",
-        "moreChats_few": "Ещё {{count}} чата",
-        "moreChats_many": "Ещё {{count}} чатов",
-        "moreChats_other": "Ещё {{count}} чата",
         "otherChats": "Другие чаты",
         "untitledChat": "Чат без названия"
       },

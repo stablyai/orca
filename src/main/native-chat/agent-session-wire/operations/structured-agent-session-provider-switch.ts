@@ -46,24 +46,29 @@ export type SwitchStructuredAgentSessionProviderParams = {
   permissionMode?: string
 }
 
+function isReplayedSwitchResult(value: unknown): value is AgentSessionSwitchProviderResult {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'agent' in value &&
+    typeof value.agent === 'string' &&
+    'applied' in value &&
+    (value.applied === 'immediate' ||
+      value.applied === 'pending' ||
+      value.applied === 'unchanged') &&
+    'options' in value &&
+    typeof value.options === 'object' &&
+    value.options !== null
+  )
+}
+
 function readReplayedSwitchResult(
   value: unknown,
   fallbackAgent: StructuredAgentId
 ): AgentSessionSwitchProviderResult {
-  if (typeof value === 'object' && value !== null) {
-    const candidate = value as Partial<AgentSessionSwitchProviderResult>
-    if (
-      typeof candidate.agent === 'string' &&
-      (candidate.applied === 'immediate' ||
-        candidate.applied === 'pending' ||
-        candidate.applied === 'unchanged') &&
-      typeof candidate.options === 'object' &&
-      candidate.options !== null
-    ) {
-      return candidate as AgentSessionSwitchProviderResult
-    }
-  }
-  return { agent: fallbackAgent, applied: 'unchanged', options: {} }
+  return isReplayedSwitchResult(value)
+    ? value
+    : { agent: fallbackAgent, applied: 'unchanged', options: {} }
 }
 
 function switchProviderFields(params: SwitchStructuredAgentSessionProviderParams) {

@@ -107,12 +107,8 @@ export function hasAcceptedOrdinarySubmissionAfter(
       continue
     }
     try {
-      const body = JSON.parse(rawBody) as Partial<AgentJournalMessageItem>
-      if (
-        body.kind === 'message' &&
-        !body.command &&
-        !isPromptCommand(body as AgentJournalMessageItem)
-      ) {
+      const body: AgentJournalMessageItem = JSON.parse(rawBody)
+      if (body.kind === 'message' && !body.command && !isPromptCommand(body)) {
         return true
       }
     } catch {
