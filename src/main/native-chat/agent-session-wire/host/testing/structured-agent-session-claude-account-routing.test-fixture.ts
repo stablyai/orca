@@ -60,7 +60,11 @@ export function createClaudeAccountRouting() {
       dataRoot: root,
       userHome: join(root, 'personal'),
       env: {},
-      runSetup: async ({ profile }) => {
+      runSetup: async (job) => {
+        if (job.kind !== 'setup') {
+          return { outcome: 'prepared', warnings: [], surfaces: {} }
+        }
+        const { profile } = job
         mkdirSync(profile.home, { recursive: true })
         writeFileSync(claudeProfileMarkerPath(profile), '{}')
         return { outcome: 'prepared', warnings: [], surfaces: {} }

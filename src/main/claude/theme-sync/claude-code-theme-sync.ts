@@ -7,6 +7,10 @@ import { writeHooksJson } from '../../agent-hooks/installation/configuration/hoo
 import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
 import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
 import {
+  isClaudeProfileHome,
+  withClaudeProfileSettingsLock
+} from '../../claude-accounts/profiles/setup/claude-profile-settings-writers'
+import {
   getClaudeObservedConfigDirs,
   getClaudeProfileRouter
 } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -63,6 +67,17 @@ function isReplaceableTheme(theme: unknown): boolean {
   return theme === undefined || (typeof theme === 'string' && REPLACEABLE_THEMES.has(theme))
 }
 
+/** Account folders' settings.json is also rewritten by the account setup worker. */
+function withSettingsWriteLock<T>(
+  configDir: string,
+  userDataPath: string,
+  edit: () => Promise<T>
+): Promise<T> {
+  return isClaudeProfileHome(userDataPath, configDir)
+    ? withClaudeProfileSettingsLock(configDir, edit)
+    : edit()
+}
+
 async function applyToConfigDir(
   configDir: string,
   theme: ClaudeCodeTheme,
@@ -114,19 +129,21 @@ async function applyToConfigDir(
       owner,
       previousTheme: typeof settings.theme === 'string' ? settings.theme : null
     })
-    // Reread after the last await: Claude Code or the hook installer may have saved meanwhile.
-    const current = readHooksJson(settingsPath)
-    if (!current || current.theme !== settings.theme) {
-      await save(undefined)
-      return
-    }
-    try {
-      writeHooksJson(settingsPath, { ...current, theme: THEME_SETTING })
-    } catch (error) {
-      // Without this, the next pass would read the unchanged theme as the user's own pick.
-      await save(undefined)
-      throw error
-    }
+    await withSettingsWriteLock(configDir, owner, async () => {
+      // Reread after the last await: Claude Code or the hook installer may have saved meanwhile.
+      const current = readHooksJson(settingsPath)
+      if (!current || current.theme !== settings.theme) {
+        await save(undefined)
+        return
+      }
+      try {
+        writeHooksJson(settingsPath, { ...current, theme: THEME_SETTING })
+      } catch (error) {
+        // Without this, the next pass would read the unchanged theme as the user's own pick.
+        await save(undefined)
+        throw error
+      }
+    })
   }).catch((error: unknown) => {
     console.warn(`[claude-theme] Could not select the Orca theme in ${settingsPath}:`, error)
   })
@@ -185,7 +202,9 @@ async function restoreConfigDir(
     if (!entry || entry.owner !== recorded.owner) {
       return { restored: true, replaced: [] }
     }
-    const reverted = revertSettings(settingsPath, entry, dirState)
+    const reverted = await withSettingsWriteLock(configDir, recorded.owner, async () =>
+      revertSettings(settingsPath, entry, dirState)
+    )
     if (!reverted.restored) {
       return { restored: false, replaced: [] }
     }

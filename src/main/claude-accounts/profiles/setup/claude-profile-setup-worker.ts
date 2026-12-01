@@ -5,17 +5,8 @@ import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
 } from '../../../worker-threads/worker-thread-entry-path'
-import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from './claude-profile-setup'
-
-export type ClaudeProfileSetupJob = {
-  dataRoot: string
-  profile: ClaudeProfileDescriptor
-  userHome: string
-  userConfigDir: string | undefined
-  hooks: boolean
-  claudeVersion: string | undefined
-}
+import type { ClaudeProfileWorkerJob } from './claude-profile-setup-job'
 
 const WORKER_FILENAME = 'claude-profile-setup-worker-entry.js'
 
@@ -27,7 +18,7 @@ function workerPath(): string {
 
 /** Keep large history merges and synchronous filesystem calls off main. */
 export function runClaudeProfileSetupInWorker(
-  job: ClaudeProfileSetupJob,
+  job: ClaudeProfileWorkerJob,
   path = workerPath(),
   timeoutMs = 60_000
 ): Promise<ClaudeProfileSetupReport> {

@@ -1,5 +1,4 @@
 import { existsSync } from 'node:fs'
-import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { shareClaudeProfileHistory } from './claude-profile-history'
 import {
   claudeProfileMarkerPath,
@@ -8,8 +7,14 @@ import {
 } from '../claude-profile-paths'
 import { provisionClaudeProfile } from './claude-profile-provisioning'
 import {
+  installClaudeProfileHooks,
+  withClaudeProfileSettingsLock,
+  type ClaudeProfileHookInstaller
+} from './claude-profile-settings-writers'
+import {
   ClaudeProfileSurfaceError,
   createClaudeProfileReport,
+  mergeClaudeProfileReport,
   runClaudeProfileSurface,
   warnClaudeProfile,
   type ClaudeProfileReport
@@ -26,7 +31,7 @@ export async function provisionClaudeAccountProfile(args: {
   /** The user's own CLAUDE_CONFIG_DIR; defaults to `~/.claude`. */
   userConfigDir?: string
   /** Runs after settings are copied so hook entries survive; null disables installation. */
-  installHooks: ((target: { configDir: string }) => AgentHookInstallStatus) | null
+  installHooks: ClaudeProfileHookInstaller | null
   platform?: NodeJS.Platform
 }): Promise<ClaudeProfileSetupReport> {
   const platform = args.platform ?? process.platform
@@ -55,24 +60,16 @@ export async function provisionClaudeAccountProfile(args: {
     () => provisionClaudeProfile({ ...shared, platform, firstSetup })
   ]) {
     try {
-      const part = await step()
-      Object.assign(report.surfaces, part.surfaces)
-      report.warnings.push(...part.warnings)
+      mergeClaudeProfileReport(report, await step())
     } catch (error) {
       warnClaudeProfile(report, 'profile', error)
     }
   }
-  const installHooks = args.installHooks
-  await runClaudeProfileSurface(report, 'hooks', () => {
-    if (!installHooks) {
-      return 'absent'
-    }
-    const status = installHooks({ configDir: home })
-    if (status.state !== 'installed') {
-      throw new Error(status.detail ?? `Claude hooks ${status.state}`)
-    }
-    return 'merged'
-  })
+  await runClaudeProfileSurface(report, 'hooks', () =>
+    withClaudeProfileSettingsLock(home, async () =>
+      installClaudeProfileHooks(home, args.installHooks)
+    )
+  )
   // Mark last so interrupted setup is retried before the next launch.
   markSetUp()
   return { outcome: 'prepared', ...report }

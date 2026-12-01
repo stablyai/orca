@@ -60,6 +60,14 @@ export function warnClaudeProfile(
   })
 }
 
+export function mergeClaudeProfileReport(
+  report: ClaudeProfileReport,
+  part: ClaudeProfileReport
+): void {
+  Object.assign(report.surfaces, part.surfaces)
+  report.warnings.push(...part.warnings)
+}
+
 export async function runClaudeProfileSurface(
   report: ClaudeProfileReport,
   surface: ClaudeProfileSurface,

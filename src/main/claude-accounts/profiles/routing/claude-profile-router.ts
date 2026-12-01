@@ -1,11 +1,11 @@
 import { claudeAccountUsagePreparation } from './claude-account-usage-preparation'
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
 import { prepareClaudeProfileForLaunch } from './claude-profile-launch-preparation'
+import { resolveClaudeCommand } from '../../../codex-cli/command'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV,
@@ -15,9 +15,8 @@ import {
 import { claudeProfileMissing } from './claude-profile-launch-errors'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
-import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
-import { resolveClaudeCommand } from '../../../codex-cli/command'
+import { ClaudeProfileSettingsPropagation } from './claude-profile-settings-propagation'
 import {
   describeClaudeProfile,
   type ClaudeProfileDescriptor,
@@ -65,6 +64,8 @@ export class ClaudeProfileRouter {
   private env: NodeJS.ProcessEnv
   private readonly envReady: Promise<unknown>
   private envResolved: boolean
+  /** Keeps every account folder's settings.json in step with the System default's. */
+  readonly settings: ClaudeProfileSettingsPropagation
   constructor(
     private readonly args: {
       getSettings: () => ClaudeProfileRouterSettings
@@ -91,6 +92,11 @@ export class ClaudeProfileRouter {
             console.warn('[claude-profile] Could not update the Claude account pointer:', error)
           }
         })
+    this.settings = new ClaudeProfileSettingsPropagation(this, this.envReady, {
+      ...args,
+      runSetup: args.runSetup ?? runClaudeProfileSetupInWorker,
+      claudeCommand: resolveClaudeCommand
+    })
   }
 
   get userHome(): string {
@@ -193,6 +199,8 @@ export class ClaudeProfileRouter {
       (value) => this.setUp(value),
       this.args.refreshWaitMs
     )
+    // Settings are cheap and must be current, so they are not left to the bounded refresh.
+    await this.settings.current()
     return this.preparation()
   }
 
@@ -243,16 +251,10 @@ export class ClaudeProfileRouter {
   }
 
   private async runSetup(profile: ClaudeProfileDescriptor): Promise<ClaudeProfileSetupReport> {
-    await this.envReady
-    const hooks = isAgentStatusHooksEnabledForAgent(this.args.getSettings(), 'claude')
-    const claudeVersion = hooks ? await probeRecentClaudeCliVersion(resolveClaudeCommand()) : null
-    const report = await (this.args.runSetup ?? runClaudeProfileSetupInWorker)({
+    const report = await this.settings.runJob({
+      kind: 'setup',
       dataRoot: this.args.dataRoot,
-      profile,
-      userHome: this.userHome,
-      userConfigDir: this.userConfigDir(),
-      hooks,
-      claudeVersion: claudeVersion ?? undefined
+      profile
     })
     if (report.outcome === 'prepared') {
       await getClaudeAgentViewService(this.args.dataRoot).prepareProfile(profile.home)

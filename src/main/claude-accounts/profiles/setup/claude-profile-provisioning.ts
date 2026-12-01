@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { readFile, readdir, rm } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import {
   resolveClaudeGlobalConfigFile,
@@ -19,6 +20,10 @@ import {
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
 import { syncClaudeProfileSettings } from './claude-profile-settings'
+import {
+  claudeProfileSettingsPaths,
+  withClaudeProfileSettingsLock
+} from './claude-profile-settings-writers'
 import { mergeClaudeProfileState, selectSharedClaudeProfileState } from './claude-profile-state'
 import { copyClaudeProfileFile, linkClaudeProfileDirectory } from './claude-profile-sharing'
 
@@ -99,14 +104,47 @@ const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
   ...CLAUDE_PROFILE_HISTORY_DIRS
 ])
 
-function isSharedEntry(name: string): boolean {
+/** Saved copies of settings or logins, like `settings.json.bak`, carry old provider keys. */
+export function isClaudeSettingsBackup(name: string): boolean {
+  const lower = name.toLowerCase()
+  return (
+    lower.includes('.json') &&
+    lower !== 'settings.json' &&
+    lower !== 'settings.local.json' &&
+    (lower.startsWith('settings') ||
+      lower.includes('credential') ||
+      /(^|[.\-_ ])(bak|backup|orig|old|corrupt|copy)([.\-_ \d]|$)/.test(lower))
+  )
+}
+
+export function isSharedEntry(name: string): boolean {
   // Match Claude seeding exclusions for hidden state, daemon files, and per-folder memory.
   return (
     !UNSHARED_ENTRIES.has(name) &&
+    !isClaudeSettingsBackup(name) &&
     !name.startsWith('.') &&
     !name.startsWith('daemon') &&
     !name.startsWith('agent-memory')
   )
+}
+
+/** Remove backups earlier setups copied in; only exact copies, so nothing Claude wrote is lost. */
+async function removeCopiedBackups(defaultHome: string, profileHome: string): Promise<void> {
+  for (const entry of await readdir(profileHome, { withFileTypes: true })) {
+    if (!entry.isFile() || !isClaudeSettingsBackup(entry.name)) {
+      continue
+    }
+    const target = join(profileHome, entry.name)
+    try {
+      if ((await readFile(target)).equals(await readFile(join(defaultHome, entry.name)))) {
+        await rm(target, { force: true })
+      }
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        throw error
+      }
+    }
+  }
 }
 
 async function copyState(source: string, target: string): Promise<ClaudeProfileSurfaceOutcome> {
@@ -196,12 +234,12 @@ export async function provisionClaudeProfile(args: {
         : copyClaudeProfileFile(source, target)
     })
   }
+  await removeCopiedBackups(defaultHome, args.profileHome).catch((error: unknown) => {
+    warnClaudeProfile(report, 'profile', error)
+  })
   await runClaudeProfileSurface(report, 'settings.json', () =>
-    syncClaudeProfileSettings(
-      join(defaultHome, 'settings.json'),
-      join(args.profileHome, 'settings.json'),
-      // Beside the setup marker, outside the folder Claude reads.
-      join(dirname(args.profileHome), 'settings-sync.json')
+    withClaudeProfileSettingsLock(args.profileHome, async () =>
+      syncClaudeProfileSettings(...claudeProfileSettingsPaths(args.profileHome, defaultHome))
     )
   )
   const statePath = (configDir: string | undefined): string =>
