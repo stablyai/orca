@@ -179,10 +179,18 @@ export function codexLaunchToolsKey(
   return mcpServerSetKey(identities)
 }
 
+/** Keeps older daemons (whose keep-spec parser requires a named entry) from dropping a note-only spec. */
+const LAUNCH_NOTE_KEEP_ANCHOR = 'orca/launchNote'
+
 /** The keep spec noting the MCP server set this Codex app-server launched with. */
 export function codexRelayKeepFor(toolsKey?: string): ProviderRelayKeepSpec | undefined {
   return toolsKey
-    ? { answers: [], lines: [], outstanding: [], note: TOOLS_NOTE + toolsKey }
+    ? {
+        answers: [LAUNCH_NOTE_KEEP_ANCHOR],
+        lines: [],
+        outstanding: [],
+        note: TOOLS_NOTE + toolsKey
+      }
     : undefined
 }
 
