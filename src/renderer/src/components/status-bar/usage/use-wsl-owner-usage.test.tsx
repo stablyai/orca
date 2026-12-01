@@ -149,26 +149,6 @@ describe('WSL host owner usage', () => {
     expect(result.current.rateLimits.claude?.session?.usedPercent).toBe(61)
   })
 
-  it('retains a manual reading when the next automatic read is skipped by policy', async () => {
-    vi.useFakeTimers()
-    mocks.distro = 'Ubuntu'
-    const skipped = { claude: { accountId: null, reading: null, skippedByPolicy: true } }
-    mocks.readUsageForRuntimeTarget
-      .mockResolvedValueOnce(skipped)
-      .mockResolvedValueOnce({ claude: { accountId: null, reading: provider('claude', 61) } })
-      .mockResolvedValue(skipped)
-    const { result } = renderHook(() => useOwnerUsageRateLimits(local))
-    await act(async () => {
-      await result.current.refreshRemote?.(['claude'])
-    })
-    expect(result.current.rateLimits.claude?.session?.usedPercent).toBe(61)
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(91_000)
-      window.dispatchEvent(new Event('focus'))
-    })
-    expect(result.current.rateLimits.claude?.session?.usedPercent).toBe(61)
-  })
-
   it('re-reads a provider whose reading main could not attribute', async () => {
     vi.useFakeTimers()
     mocks.distro = 'Void'

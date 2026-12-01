@@ -94,8 +94,8 @@ it('reads System default in WSL on an explicit request while automatic reads rem
   const selection = () => ({ claude: null, codex: null })
 
   expect(await service.readUsageForRuntimeTarget(ubuntu, both, selection)).toEqual({
-    claude: { accountId: null, reading: null, skippedByPolicy: true },
-    codex: { accountId: null, reading: null, skippedByPolicy: true }
+    claude: { accountId: null, reading: null },
+    codex: { accountId: null, reading: null }
   })
   expect(claudeFetch).not.toHaveBeenCalled()
   expect(codexFetch).not.toHaveBeenCalled()

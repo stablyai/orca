@@ -220,7 +220,6 @@ export type RuntimeTargetUsageProvider = 'claude' | 'codex'
 export type AttributedProviderUsage = {
   accountId: string | null
   reading: ProviderRateLimits | null
-  skippedByPolicy?: true
 }
 
 /** One runtime target's selected-account usage; a provider is absent when its account is unknown. */

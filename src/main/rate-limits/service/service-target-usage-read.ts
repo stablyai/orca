@@ -20,11 +20,7 @@ const TARGET_USAGE_READ_TIMEOUT_MS = 30_000
 
 const PROVIDERS: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex']
 
-type ProviderRead = {
-  reading: ProviderRateLimits | null
-  readingAccountId?: string | null
-  skippedByPolicy?: true
-}
+type ProviderRead = { reading: ProviderRateLimits | null; readingAccountId?: string | null }
 
 export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAccountRefresh {
   /** A WSL distro's selected-account readings; never switches this desktop's fetch target or publishes state (#42644). */
@@ -49,7 +45,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     const after = readSelection()
     const result: RuntimeTargetUsageRead = {}
     wanted.forEach((provider, index) => {
-      const { reading, readingAccountId, skippedByPolicy } = reads[index]
+      const { reading, readingAccountId } = reads[index]
       // Why: the resolver's own account wins; otherwise only an unchanged selection proves whose reading it is.
       const accountId =
         readingAccountId !== undefined
@@ -58,11 +54,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
             ? after[provider]
             : undefined
       if (accountId !== undefined) {
-        result[provider] = {
-          accountId,
-          reading,
-          ...(target.runtime === 'wsl' && skippedByPolicy ? { skippedByPolicy } : {})
-        }
+        result[provider] = { accountId, reading }
       }
     })
     return result
@@ -78,17 +70,13 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     if (target.runtime === 'wsl' && process.platform !== 'win32') {
       throw new Error('WSL is not available on this device.')
     }
-    const oauthConsent = (): boolean => provider !== 'claude' || this.isClaudeOAuthUsageEnabled()
-    if (!oauthConsent()) {
-      return { reading: null }
-    }
     const providerSignal = this.providerUsageAbortSignal(provider)
-    if (!explicit && !this.isProviderUsageEnabled(provider)) {
-      return { reading: null, skippedByPolicy: true }
-    }
     const isBlocked = (): boolean =>
       providerSignal.aborted || (!explicit && !this.isProviderUsageEnabled(provider))
-    const reading = await (provider === 'claude'
+    if (isBlocked()) {
+      return { reading: null }
+    }
+    return provider === 'claude'
       ? this.readClaudeUsageForTarget(
           normalizeClaudeAccountSelectionTarget(target),
           signal,
@@ -98,10 +86,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
           normalizeCodexAccountSelectionTarget(target),
           signal,
           isBlocked
-        ))
-    return !explicit && isBlocked() && oauthConsent()
-      ? { reading: null, skippedByPolicy: true }
-      : reading
+        )
   }
 
   private async readClaudeUsageForTarget(

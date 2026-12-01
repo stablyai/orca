@@ -184,12 +184,7 @@ function readWslUsageBatch(
             store(requested, { kind: 'failed', reason: 'unsupported-owner' }, touched)
           } else if (attributed) {
             const key = wslProviderUsageKey(distro, provider, attributed.accountId)
-            const previous = entries.get(key)?.usage
-            const usage =
-              attributed.skippedByPolicy && previous?.kind === 'read'
-                ? previous
-                : { kind: 'read' as const, reading: attributed.reading }
-            const retryAt = store(key, usage, touched)
+            const retryAt = store(key, { kind: 'read', reading: attributed.reading }, touched)
             if (key !== requested) {
               // Why carry retryAt: a 429 for that account still applies to the next read.
               markUnattributed(requested, touched, retryAt)
