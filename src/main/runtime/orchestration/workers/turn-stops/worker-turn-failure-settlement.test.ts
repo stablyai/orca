@@ -77,7 +77,7 @@ describe('settleFailedWorkerTurn', () => {
   it('settles the exact attempt as failed and wakes its coordinator once, with one timestamp', () => {
     const { database, task, dispatchId, deps, woken, current, target } = startWorker()
 
-    expect(settleFailedWorkerTurn(database, target(), failure(), deps)).toBe(true)
+    expect(settleFailedWorkerTurn(database, target(), failure(), deps)).toBe('settled')
 
     expect(current().status).toBe('failed')
     expect(database.getWorkerDispatch(dispatchId)?.state).toBe('failed')
@@ -98,7 +98,7 @@ describe('settleFailedWorkerTurn', () => {
     const settle = vi.spyOn(database, 'settleWorkerReportInTransaction')
     const first = target()
     for (let i = 0; i < 100; i++) {
-      expect(settleFailedWorkerTurn(database, first, failure(), deps)).toBe(true)
+      expect(settleFailedWorkerTurn(database, first, failure(), deps)).toBe('settled')
     }
     expect(settle).toHaveBeenCalledTimes(1)
     expect(woken).toHaveLength(1)
@@ -138,13 +138,15 @@ describe('settleFailedWorkerTurn', () => {
       .run(stopped.dispatchId)
     expect(
       settleFailedWorkerTurn(stopped.database, stopped.target(), failure(), stopped.deps)
-    ).toBe(false)
+    ).toBe('refused')
     expect(stopped.current().status).not.toBe('failed')
     stopped.database.close()
 
     const lead = startWorker()
     vi.spyOn(lead.database, 'hasOpenHelperDispatch').mockReturnValue(true)
-    expect(settleFailedWorkerTurn(lead.database, lead.target(), failure(), lead.deps)).toBe(false)
+    expect(settleFailedWorkerTurn(lead.database, lead.target(), failure(), lead.deps)).toBe(
+      'refused'
+    )
     expect(lead.current().status).not.toBe('failed')
   })
 
@@ -154,7 +156,7 @@ describe('settleFailedWorkerTurn', () => {
       throw new Error('disk full')
     })
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    expect(settleFailedWorkerTurn(database, target(), failure(), deps)).toBe(false)
+    expect(settleFailedWorkerTurn(database, target(), failure(), deps)).toBe('refused')
     expect(current().status).not.toBe('failed')
     expect(database.getWorkerDispatch(dispatchId)?.state).toBe('ready')
   })
@@ -185,7 +187,7 @@ describe('settleFailedWorkerTurn', () => {
     for (let i = 0; i < 10; i++) {
       expect(
         settleFailedWorkerTurn(database, { kind: 'remote', attachment }, failure(), deps)
-      ).toBe(true)
+      ).toBe('settled')
     }
     const items = database.listFederationRelay({
       dispatchId: 'dsp_remote',
@@ -228,7 +230,7 @@ describe('settleFailedWorkerTurn', () => {
       settleFailedWorkerTurn(database, { kind: 'remote', attachment }, failure(), {
         notify: () => {}
       })
-    ).toBe(false)
+    ).toBe('refused')
     expect(
       database.listFederationRelay({
         dispatchId: 'dsp_remote',

@@ -1,5 +1,6 @@
 // A worker turn that ended on a provider failure its own retries could not recover: the attempt is over.
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { OrchestrationError } from '../../orchestration-error'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
@@ -40,15 +41,19 @@ export function turnFailureReportId(dispatchId: string, turnKey: string): string
 
 class NotSettled extends Error {}
 
+/** `settled`: by this failure, now or before. `refused`: Orca must not settle it here, and the caller's
+ *  rest report tells it instead. `failed`: the write itself failed (a locked database), so a fallback
+ *  write would only wait on the same lock again. */
+export type TurnFailureSettlement = 'settled' | 'refused' | 'failed'
+
 /** Settles the exact attempt as failed and mails its coordinator, through the path a worker's own failed
- *  worker_done takes, in one write. Independent of worker presence, so no later rest can drop it.
- *  True when this failure settled it, now or before; false leaves the caller's rest report to tell it. */
+ *  worker_done takes, in one write. Independent of worker presence, so no later rest can drop it. */
 export function settleFailedWorkerTurn(
   db: OrchestrationDb,
   target: WorkerTurnStopDispatch,
   failure: WorkerTurnFailure,
   deps: Pick<WorkerTurnStopReportDeps, 'notify' | 'isChatMailbox' | 'coordinatorApprovals'>
-): boolean {
+): TurnFailureSettlement {
   const dispatchId = workerTurnStopDispatchId(target)
   const id = turnFailureReportId(dispatchId, failure.turnKey)
   const stop: WorkerTurnStop = {
@@ -59,14 +64,18 @@ export function settleFailedWorkerTurn(
     settled: 'failed'
   }
   try {
-    return target.kind === 'local'
-      ? settleLocalAttempt(db, target.dispatch.id, stop, id, deps)
-      : relayRemoteAttempt(db, dispatchId, stop, id)
+    const settled =
+      target.kind === 'local'
+        ? settleLocalAttempt(db, target.dispatch.id, stop, id, deps)
+        : relayRemoteAttempt(db, dispatchId, stop, id)
+    return settled ? 'settled' : 'refused'
   } catch (error) {
-    if (!(error instanceof NotSettled)) {
-      console.warn('[orchestration] settling a failed worker turn failed', dispatchId, error)
+    if (error instanceof NotSettled) {
+      return 'refused'
     }
-    return false
+    console.warn('[orchestration] settling a failed worker turn failed', dispatchId, error)
+    // A full relay queue is a refusal; anything else is the database failing the write.
+    return error instanceof OrchestrationError ? 'refused' : 'failed'
   }
 }
 

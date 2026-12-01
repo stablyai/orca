@@ -14,15 +14,19 @@ import {
 
 export const REQUEST_FENCE = 'request:'
 
-export /** Its worker began another turn, or rested after one, since the failure: other failed requests'
+/** Its worker began another turn, or rested after one, since the failure: other failed requests'
  *  reports aside, that is the newer news. */
-function movedOnSince(db: OrchestrationDb, dispatchId: string, seen: number | undefined): boolean {
+export function movedOnSince(
+  db: OrchestrationDb,
+  dispatchId: string,
+  seen: number | undefined
+): boolean {
   const now = readWorkerPresence(db, dispatchId)
   return now !== null && now.generation !== seen && !now.fence?.startsWith(REQUEST_FENCE)
 }
 
-export /** A paired server's structured worker: its Dispatch lives at the Run home, held here as an attachment. */
-function chatWorkerRemoteAttachment(
+/** A paired server's structured worker: its Dispatch lives at the Run home, held here as an attachment. */
+export function chatWorkerRemoteAttachment(
   sessionId: string,
   db: OrchestrationDb
 ): { target: WorkerTurnStopDispatch; worker: string } | null {
@@ -33,9 +37,9 @@ function chatWorkerRemoteAttachment(
     : null
 }
 
-export /** A paired server's chat: its failed attempt settles at the Run home, else it rests on its error as
+/** A paired server's chat: its failed attempt settles at the Run home, else it rests on its error as
  *  a local chat's would, which mail and later reconsideration still report. */
-function reportRemoteChatWorkerError(
+export function reportRemoteChatWorkerError(
   db: OrchestrationDb,
   request: StructuredAgentSessionRequestFailure,
   remote: { target: WorkerTurnStopDispatch; worker: string },
@@ -57,20 +61,17 @@ function reportRemoteChatWorkerError(
   ) {
     return
   }
-  if (
-    facts.turnFailure &&
-    facts.idle &&
-    settleFailedWorkerTurn(
-      db,
-      current.target,
-      { ...facts.turnFailure, from: current.worker },
-      facts.deps
-    )
-  ) {
+  // Other failures of a paired chat were never reported here, and a busy agent's failure is stale.
+  if (!facts.turnFailure || !facts.idle) {
     return
   }
-  if (!facts.turnFailure) {
-    // Other failures of a paired chat were never reported here; that stays as it was.
+  const settled = settleFailedWorkerTurn(
+    db,
+    current.target,
+    { ...facts.turnFailure, from: current.worker },
+    facts.deps
+  )
+  if (settled !== 'refused') {
     return
   }
   observeWorker(

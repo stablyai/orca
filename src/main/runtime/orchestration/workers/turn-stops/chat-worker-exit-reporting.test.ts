@@ -320,6 +320,25 @@ it('settles the attempt as failed and tells its coordinator when a turn ends on 
   expect(worker.database.getTask(worker.task.id)?.status).toBe('failed')
 })
 
+it('waits on a locked orchestration database once per provider failure, with no fallback write', async () => {
+  const worker = await startWorker()
+  const exec = worker.database.db.exec.bind(worker.database.db)
+  let writes = 0
+  vi.spyOn(worker.database.db, 'exec').mockImplementation((sql: string) => {
+    if (sql === 'BEGIN IMMEDIATE') {
+      writes += 1
+      throw new Error('database is locked')
+    }
+    return exec(sql)
+  })
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  await worker.finishOnFailure(agentSessionFailureFact('providerResponseFailed'))
+  await worker.readReports()
+
+  expect(writes).toBe(1)
+  expect(worker.database.getDispatchContextById(worker.dispatch.id)?.status).toBe('dispatched')
+})
+
 it('reports the same interrupted request once and offers in-place resume after the adapter settles it first', async () => {
   const worker = await startWorker()
   const linkedThread = activeProviderContext(worker.record()).head?.handle.nativeId

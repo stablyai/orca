@@ -266,7 +266,7 @@ export async function escalateChatWorkerError(
           { kind: 'local', dispatch: current },
           { ...turnFailure, from },
           deps
-        )
+        ) !== 'refused'
       ) {
         continue
       }
