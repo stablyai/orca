@@ -146,7 +146,7 @@ async function reconcilePostBatchLateSettlement(
   )
   if (settledCandidate) {
     state.provisionallyBlocked.delete(settledCandidate)
-    if (lateResult.failures.length === 0) {
+    if (lateResult.failures.length === 0 && lateResult.removedIds.length > 0) {
       removeArrayEntry(state.failedCandidates, settledCandidate)
     }
   }
@@ -251,7 +251,7 @@ async function reconcilePostBatchLateSettlement(
           }
     removedIds.push(...result.removedIds)
     removedIdentities.push(...(result.removedIdentities ?? []))
-    if (result.failures.length > 0) {
+    if (result.failures.length > 0 || result.removedIds.length === 0) {
       state.failedCandidates.push(ancestor)
       lateFailures.push(...result.failures)
     }
