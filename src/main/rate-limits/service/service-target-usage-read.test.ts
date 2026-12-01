@@ -94,8 +94,8 @@ it('reads System default in WSL on an explicit request while automatic reads rem
   const selection = () => ({ claude: null, codex: null })
 
   expect(await service.readUsageForRuntimeTarget(ubuntu, both, selection)).toEqual({
-    claude: { accountId: null, reading: null },
-    codex: { accountId: null, reading: null }
+    claude: { accountId: null, reading: null, skippedByPolicy: true },
+    codex: { accountId: null, reading: null, skippedByPolicy: true }
   })
   expect(claudeFetch).not.toHaveBeenCalled()
   expect(codexFetch).not.toHaveBeenCalled()
@@ -110,6 +110,11 @@ it('reads System default in WSL on an explicit request while automatic reads rem
   await service.refreshCodexForTarget(ubuntu)
   expect(claudeFetch).toHaveBeenCalledTimes(2)
   expect(codexFetch).toHaveBeenCalledTimes(2)
+
+  service.setClaudeOAuthUsageEnabledResolver(() => false)
+  expect(await service.readUsageForRuntimeTarget(ubuntu, ['claude'], selection)).toEqual({
+    claude: { accountId: null, reading: null }
+  })
 })
 
 it('labels a reading taken across a switch with the account actually read, or drops it', async () => {

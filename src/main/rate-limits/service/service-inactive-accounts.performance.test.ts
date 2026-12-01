@@ -17,6 +17,7 @@ vi.mock('../../minimax/minimax-cookie-store', () => ({
 vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async () => false }))
 vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
 
+// Guard the cancelled-roster scan from #53525.
 it.each([100, 1000])(
   'stops cancelled inactive previews without rescanning a roster of %i',
   async (size) => {
@@ -58,7 +59,7 @@ it.each([100, 1000])(
       provider: 'claude',
       session: null,
       weekly: null,
-      updatedAt: Date.now(),
+      updatedAt: 1,
       error: null,
       status: 'unavailable'
     })

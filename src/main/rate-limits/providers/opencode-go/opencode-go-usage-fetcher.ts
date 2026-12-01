@@ -326,8 +326,6 @@ async function fetchOpenCodeGoRateLimitsWithSession(
   if (signal?.aborted) {
     return makeOpenCodeUnavailable('OpenCode Go usage request cancelled')
   }
-  if (balanceOnlyResult) {
-    return balanceOnlyResult
-  }
-  return lastFailure ?? makeOpenCodeError('Could not parse usage data from any available workspace')
+  const settled = balanceOnlyResult ?? lastFailure
+  return settled ?? makeOpenCodeError('Could not parse usage data from any available workspace')
 }

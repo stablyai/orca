@@ -124,6 +124,51 @@ describe('WSL host owner usage', () => {
     )
   })
 
+  it('queues a scoped refresh behind the same account in an automatic batch', async () => {
+    mocks.distro = 'Debian'
+    const automatic = Promise.withResolvers<unknown>()
+    mocks.readUsageForRuntimeTarget.mockReturnValueOnce(automatic.promise).mockResolvedValue({
+      claude: { accountId: null, reading: provider('claude', 61) }
+    })
+    const { result } = renderHook(() => useOwnerUsageRateLimits(local))
+    let pending: Promise<void> | undefined
+    await act(async () => {
+      pending = result.current.refreshRemote?.(['claude'])
+    })
+    expect(mocks.readUsageForRuntimeTarget).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      automatic.resolve({ claude: { accountId: null, reading: provider('claude', 24) } })
+      await pending
+    })
+    expect(mocks.readUsageForRuntimeTarget).toHaveBeenLastCalledWith(
+      { runtime: 'wsl', wslDistro: 'Debian' },
+      ['claude'],
+      true
+    )
+    expect(result.current.rateLimits.claude?.session?.usedPercent).toBe(61)
+  })
+
+  it('retains a manual reading when the next automatic read is skipped by policy', async () => {
+    vi.useFakeTimers()
+    mocks.distro = 'Ubuntu'
+    const skipped = { claude: { accountId: null, reading: null, skippedByPolicy: true } }
+    mocks.readUsageForRuntimeTarget
+      .mockResolvedValueOnce(skipped)
+      .mockResolvedValueOnce({ claude: { accountId: null, reading: provider('claude', 61) } })
+      .mockResolvedValue(skipped)
+    const { result } = renderHook(() => useOwnerUsageRateLimits(local))
+    await act(async () => {
+      await result.current.refreshRemote?.(['claude'])
+    })
+    expect(result.current.rateLimits.claude?.session?.usedPercent).toBe(61)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(91_000)
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(result.current.rateLimits.claude?.session?.usedPercent).toBe(61)
+  })
+
   it('re-reads a provider whose reading main could not attribute', async () => {
     vi.useFakeTimers()
     mocks.distro = 'Void'

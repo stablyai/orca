@@ -247,7 +247,7 @@ describe('fetchOpenCodeGoUsage with an OpenCode 2 Console sign-in', () => {
     const controller = new AbortController()
     cookieFetchSpy.mockImplementationOnce(async () => {
       controller.abort()
-      return { provider: 'opencode-go', status: 'unavailable', error: 'cancelled' }
+      return { provider: 'opencode-go', status: 'unavailable', error: null }
     })
     expect(
       await fetchOpenCodeGoUsage({
