@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { selectStructuredAgentContextUsage } from '../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -448,8 +448,9 @@ describe('mid-turn contextUsage throttling', () => {
     }
     expect(lane.retention(1_000, new Set()).pending).toBe(2)
     releaseBlocked()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(emitted).toHaveLength(1)
+    await vi.waitFor(() => {
+      expect(emitted).toHaveLength(1)
+    })
     expect(emitted[0]?.used?.kind === 'report' && emitted[0].used.usedTokens).toBe(29_900)
 
     // Delivery opened() restates null when no live reading is active.
@@ -619,8 +620,47 @@ describe('mid-turn contextUsage throttling', () => {
     expect(retainedReport).toBe(64)
     expect(tracker.forTurn(sessionId, 'rep-0')).toBeUndefined()
     expect(tracker.forTurn(sessionId, 'rep-99')?.used?.kind).toBe('report')
+
+    // Mixed-branch eviction: active turn with throttled report evicted from latestByTurn by 64 unknown-window turns
+    // still resolves its held report via forTurn() so settlement never drops it.
+    currentTurnId = 'active-held'
+    tracker.record({
+      activeTurns,
+      attributionFor,
+      threadId,
+      params: {
+        turnId: 'active-held',
+        tokenUsage: { last: { totalTokens: 20_000 }, modelContextWindow: 200_000 }
+      },
+      capturedAt: 3_000
+    })
+    tracker.record({
+      activeTurns,
+      attributionFor,
+      threadId,
+      params: {
+        turnId: 'active-held',
+        tokenUsage: { last: { totalTokens: 21_000 }, modelContextWindow: 200_000 }
+      },
+      capturedAt: 4_000
+    })
+    for (let i = 0; i < 64; i += 1) {
+      const turnId = `evict-${i}`
+      currentTurnId = turnId
+      tracker.record({
+        activeTurns,
+        attributionFor,
+        threadId,
+        params: { turnId, tokenUsage: { last: { totalTokens: 10_000 + i } } },
+        capturedAt: 5_000 + i
+      })
+    }
+    const recovered = tracker.forTurn(sessionId, 'active-held')
+    expect(recovered?.used?.kind === 'report' && recovered.used.usedTokens).toBe(21_000)
+
     tracker.dispose()
     expect(tracker.forTurn(sessionId, 'rep-99')).toBeUndefined()
+    expect(tracker.forTurn(sessionId, 'active-held')).toBeUndefined()
   })
 
   it('delivers context-only updates and clears across subscribers with zero queue/work reads', async () => {
@@ -651,7 +691,16 @@ describe('mid-turn contextUsage throttling', () => {
         emit: (event) => bucket.push(event)
       })
     )
-    await new Promise((resolve) => setTimeout(resolve, 25))
+    const contextEventsOf = (bucket: AgentSessionSubscribeEvent[]) =>
+      bucket
+        .filter((ev) => ev.type === 'batch' && ev.contextUsage !== undefined)
+        .map((ev) => (ev.type === 'batch' ? ev.contextUsage : undefined))
+
+    await vi.waitFor(() => {
+      for (const bucket of received) {
+        expect(contextEventsOf(bucket)).toEqual([null])
+      }
+    })
     const queueReadsAfterOpen = queueReads
 
     const reading: AgentSessionContextUsage = {
@@ -666,18 +715,20 @@ describe('mid-turn contextUsage throttling', () => {
       }
     }
     subscribers.contextUsage.publish(SESSION, reading)
-    await new Promise((resolve) => setTimeout(resolve, 25))
+    await vi.waitFor(() => {
+      for (const bucket of received) {
+        expect(contextEventsOf(bucket).at(-1)).toEqual(reading)
+      }
+    })
     subscribers.contextUsage.publish(SESSION, null)
-    await new Promise((resolve) => setTimeout(resolve, 25))
+    await vi.waitFor(() => {
+      for (const bucket of received) {
+        expect(contextEventsOf(bucket)).toHaveLength(3)
+        expect(contextEventsOf(bucket).at(-1)).toBeNull()
+      }
+    })
 
     expect(queueReads - queueReadsAfterOpen).toBe(0)
-    for (const bucket of received) {
-      const ctxValues = bucket
-        .filter((ev) => ev.type === 'batch' && ev.contextUsage !== undefined)
-        .map((ev) => (ev.type === 'batch' ? ev.contextUsage : undefined))
-      expect(ctxValues).toContainEqual(reading)
-      expect(ctxValues.at(-1)).toBeNull()
-    }
     for (const close of closers) {
       close()
     }

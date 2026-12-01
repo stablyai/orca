@@ -156,7 +156,7 @@ export class CodexContextUsageTracker {
 
   forTurn(sessionId: string, turnId: string): AgentSessionContextUsage | undefined {
     const key = agentJournalItemKey(codexTurnLifecycleIdentity(sessionId, turnId))
-    return this.latestByTurn.get(key)
+    return this.latestByTurn.get(key) ?? this.throttle.peekPending(key)?.contextUsage
   }
 
   withTurnUsage(
