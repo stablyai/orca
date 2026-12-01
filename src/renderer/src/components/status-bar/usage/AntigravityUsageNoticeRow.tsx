@@ -44,7 +44,7 @@ export function AntigravityUsageNoticeRow({
       >
         {t(
           'auto.components.status.bar.AntigravityUsageNoticeRow.whyOptIn',
-          'Off by default. Antigravity still works normally in Orca with this off.'
+          'Usage checking is off by default. Antigravity still works normally in Orca with this off.'
         )}
       </TooltipContent>
     </Tooltip>

@@ -210,6 +210,7 @@ export function WorkerDockRoster(props: {
   const hover = useWorkerDockHoverIntent({
     root,
     shown,
+    placement,
     expanded: props.expanded,
     onOpen: () => {
       // A delayed open that outlived the dock's content has nothing to open.

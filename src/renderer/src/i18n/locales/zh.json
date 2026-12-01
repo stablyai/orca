@@ -412,14 +412,14 @@
         "edit": "编辑",
         "copy": "复制密码",
         "delete": "删除…",
-        "neverHeading": "{{count}} 个永不保存密码的网站",
+        "neverHeading_other": "{{count}} 个永不保存密码的网站",
         "removeNever": "移除",
         "importFailed": "无法导入密码",
         "importDuplicates": "{{count}} 个已存在",
         "importConflicts": "{{count}} 个与已保存的密码不同，已保留原密码",
-        "importInvalid": "{{count}} 行无法读取",
+        "importInvalid_other": "{{count}} 行无法读取",
         "importUndecryptable": "{{count}} 个受浏览器保护，请改为从该浏览器导出 CSV",
-        "imported": "已导入 {{count}} 个密码",
+        "imported_other": "已导入 {{count}} 个密码",
         "deleteAllConfirmDescription": "{{profile}} 配置文件中所有已保存的密码、备注和永不保存密码的网站都将被永久删除。此操作无法撤销",
         "deletedAll": "密码数据已删除",
         "form": {
@@ -948,7 +948,8 @@
           "custom": "自定义",
           "indentation": "缩进",
           "long_lines": "长行",
-          "about": "关于"
+          "about": "关于",
+          "aboutTitle": "关于"
         }
       },
       "cli": {
@@ -995,7 +996,7 @@
         "title": "标签页"
       },
       "about": {
-        "title": "关于",
+        "title": "Orca 更新",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "行内 Git blame",
@@ -5784,7 +5785,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "关于 Antigravity 用量",
-            "whyOptIn": "默认关闭。关闭时，Antigravity 在 Orca 中仍可正常使用。"
+            "whyOptIn": "用量检查默认关闭。关闭时，Antigravity 在 Orca 中仍可正常使用。"
           }
         }
       },
@@ -13764,7 +13765,7 @@
           "clear": "清除",
           "removeSelected": "移除 {{count}} 个",
           "restoreRemovedCount": "恢复已移除的主机（{{count}}）…",
-          "hostCount": "{{count}} 个主机",
+          "hostCount_other": "{{count}} 个主机",
           "selectMatching": "全选 {{count}} 个匹配项",
           "testSelected": "测试",
           "clearFilter": "清除筛选",

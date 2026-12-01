@@ -1156,14 +1156,17 @@
         "edit": "Düzenle",
         "copy": "Parolayı kopyala",
         "delete": "Sil…",
-        "neverHeading": "Parolası hiç kaydedilmeyen {{count}} site",
+        "neverHeading_one": "Parolası hiç kaydedilmeyen {{count}} site",
+        "neverHeading_other": "Parolası hiç kaydedilmeyen {{count}} site",
         "removeNever": "Kaldır",
         "importFailed": "Parolalar içe aktarılamadı",
         "importDuplicates": "{{count}} parola zaten kayıtlı",
         "importConflicts": "Farklı bir parola kayıtlı olduğu için {{count}} kayıt değiştirilmedi",
-        "importInvalid": "{{count}} satır okunamadı",
+        "importInvalid_one": "{{count}} satır okunamadı",
+        "importInvalid_other": "{{count}} satır okunamadı",
         "importUndecryptable": "{{count}} kayıt tarayıcı tarafından korunuyor. Bu kayıtları tarayıcıdan CSV olarak dışa aktarın.",
-        "imported": "{{count}} parola içe aktarıldı",
+        "imported_one": "{{count}} parola içe aktarıldı",
+        "imported_other": "{{count}} parola içe aktarıldı",
         "deleteAllConfirmDescription": "{{profile}} profilindeki tüm kayıtlı parolalar, notlar ve parolası hiç kaydedilmeyecek siteler kalıcı olarak silinecek. Bu işlem geri alınamaz.",
         "deletedAll": "Parola verileri silindi",
         "form": {
@@ -1664,6 +1667,7 @@
           "tab_characters": "sekme karakterleri",
           "command_line": "komut satırı",
           "about": "hakkında",
+          "aboutTitle": "Hakkında",
           "update": "güncelleme",
           "version": "sürüm",
           "star": "yıldız",
@@ -1750,7 +1754,7 @@
         "skillTitle": "Ajanlar için Orca becerisi"
       },
       "about": {
-        "title": "Hakkında",
+        "title": "Orca Güncellemeleri",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Satır içinde Git blame",
@@ -6603,7 +6607,7 @@
           },
           "AntigravityUsageNoticeRow": {
             "aboutAria": "Antigravity kullanımı hakkında",
-            "whyOptIn": "Varsayılan olarak kapalıdır. Bu kapalıyken de Antigravity, Orca içinde normal şekilde çalışır."
+            "whyOptIn": "Kullanım denetimi varsayılan olarak kapalıdır. Bu kapalıyken de Antigravity, Orca içinde normal şekilde çalışır."
           }
         }
       },
@@ -14578,7 +14582,8 @@
           "clear": "Temizle",
           "removeSelected": "{{count}} öğeyi kaldır",
           "restoreRemovedCount": "Kaldırılan ana makineleri geri getir ({{count}})…",
-          "hostCount": "{{count}} ana makine",
+          "hostCount_one": "{{count}} ana makine",
+          "hostCount_other": "{{count}} ana makine",
           "selectMatching": "Eşleşen {{count}} öğenin tümünü seç",
           "testSelected": "Test et",
           "clearFilter": "Filtreyi temizle",
