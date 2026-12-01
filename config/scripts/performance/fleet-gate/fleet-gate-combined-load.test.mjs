@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  COMBINED_CHATS,
+  COMBINED_TERMINALS,
   mergeMainSnapshots,
   mergeRendererSnapshots,
   percentile,
-  summarizeEchoLatencies
+  summarizeEchoLatencies,
+  validateCombinedLoadRun
 } from './fleet-gate-combined-load.mjs'
 import { compareRuns, formatTable, METRICS, windowMetrics } from './fleet-gate-report.mjs'
 import { parseArgs } from './fleet-gate-args.mjs'
@@ -177,5 +180,70 @@ describe('fleet gate combined-load', () => {
     expect(failReport.text).toContain('combined-load typing echo p99 ms')
     expect(failReport.text).toContain('combined-load renderer busy %')
     expect(failReport.text).toContain('combined-load frames >50ms')
+  })
+
+  it('rejects missing echoes, failed chat launches, dropped streams, and failed cleanup', () => {
+    const healthySegment = (name) => ({
+      name,
+      elapsedMs: 15_000,
+      main: {
+        outByChannel: {
+          'pty:sideEffect': { n: 1_500 },
+          'runtime:subscription:desktop-1': { n: 2_000 }
+        }
+      }
+    })
+    const healthyInput = {
+      startedTerminals: COMBINED_TERMINALS,
+      activeTitleStreams: 24,
+      chatBurst: {
+        requested: COMBINED_CHATS,
+        sessionIds: Array.from({ length: COMBINED_CHATS }, (_, index) => `s-${String(index)}`),
+        refused: []
+      },
+      launchedChats: COMBINED_CHATS,
+      terminalResult: { samples: [10, 12], sent: 2, echoed: 2, stalled: 0, error: null },
+      composerResult: { samples: [14, 16], sent: 2, echoed: 2, stalled: 0, error: null },
+      segments: [healthySegment('terminal'), healthySegment('composer')],
+      renderer: { taskDurationSec: 5, frameCount: 300 },
+      cleanupSummary: { failedSleeps: 0, stoppedSessions: COMBINED_CHATS }
+    }
+    expect(validateCombinedLoadRun(healthyInput)).toEqual([])
+
+    expect(
+      validateCombinedLoadRun({
+        ...healthyInput,
+        terminalResult: { samples: [10_000, 7_000], sent: 2, echoed: 0, stalled: 2, error: null }
+      })
+    ).toEqual([expect.stringContaining('timed out without echoing')])
+
+    expect(
+      validateCombinedLoadRun({
+        ...healthyInput,
+        chatBurst: { requested: COMBINED_CHATS, sessionIds: [], refused: ['refused'] },
+        launchedChats: COMBINED_CHATS
+      })
+    ).toEqual([expect.stringContaining('streaming chat launch incomplete')])
+
+    expect(
+      validateCombinedLoadRun({
+        ...healthyInput,
+        segments: [
+          healthySegment('terminal'),
+          {
+            name: 'composer',
+            elapsedMs: 15_000,
+            main: { outByChannel: { 'pty:sideEffect': { n: 1_500 } } }
+          }
+        ]
+      })
+    ).toEqual([expect.stringContaining('streaming chat updates dropped')])
+
+    expect(
+      validateCombinedLoadRun({
+        ...healthyInput,
+        cleanupSummary: { failedSleeps: 3, stoppedSessions: 22 }
+      })
+    ).toEqual([expect.stringContaining('failed to stop 3 streaming chat workspace(s)')])
   })
 })

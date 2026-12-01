@@ -91,7 +91,19 @@ function runPromptCommands(text) {
   }
 }
 
+function clearActiveTurnTimers() {
+  if (turnTimer) {
+    clearTimeout(turnTimer)
+    turnTimer = null
+  }
+  if (streamLoadTimer) {
+    clearInterval(streamLoadTimer)
+    streamLoadTimer = null
+  }
+}
+
 function startStreamLoadTurn() {
+  clearActiveTurnTimers()
   const startedAt = Date.now()
   let step = 0
   let messageId = null
@@ -144,10 +156,12 @@ function startStreamLoadTurn() {
     messageId = null
   }
   openMessage()
-  streamLoadTimer = setInterval(() => {
+  const interval = setInterval(() => {
     if (Date.now() - startedAt >= STREAM_LOAD_MAX_MS) {
-      clearInterval(streamLoadTimer)
-      streamLoadTimer = null
+      clearInterval(interval)
+      if (streamLoadTimer === interval) {
+        streamLoadTimer = null
+      }
       closeMessage()
       write({
         type: 'result',
@@ -206,9 +220,11 @@ function startStreamLoadTurn() {
       delta: { type: 'text_delta', text: delta }
     })
   }, STREAM_LOAD_INTERVAL_MS)
+  streamLoadTimer = interval
 }
 
 function startTurn(frame) {
+  clearActiveTurnTimers()
   // What the agent was sent, beside the launch log, so a spec can read its exact input.
   fs.appendFileSync(
     launchLog.replace(/\.jsonl$/, '-inputs.jsonl'),
@@ -287,14 +303,7 @@ function interruptTurn() {
   if (!turnTimer && !streamLoadTimer) {
     return
   }
-  if (turnTimer) {
-    clearTimeout(turnTimer)
-    turnTimer = null
-  }
-  if (streamLoadTimer) {
-    clearInterval(streamLoadTimer)
-    streamLoadTimer = null
-  }
+  clearActiveTurnTimers()
   write({
     type: 'result',
     subtype: 'error_during_execution',

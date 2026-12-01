@@ -166,26 +166,27 @@ export async function showCleanTerminal(page, worktreeId) {
       await page.evaluate(() => {
         const textarea = [...document.querySelectorAll('.xterm-helper-textarea')].find(
           (element) => {
-          const xterm = element.closest('.xterm')
-          if (!xterm) {
-            return false
-          }
-          const rect = xterm.getBoundingClientRect()
-          if (rect.width <= 0 || rect.height <= 0) {
-            return false
-          }
-          for (let node = xterm; node; node = node.parentElement) {
-            const style = getComputedStyle(node)
-            if (
-              style.display === 'none' ||
-              style.visibility === 'hidden' ||
-              style.opacity === '0'
-            ) {
+            const xterm = element.closest('.xterm')
+            if (!xterm) {
               return false
             }
+            const rect = xterm.getBoundingClientRect()
+            if (rect.width <= 0 || rect.height <= 0) {
+              return false
+            }
+            for (let node = xterm; node; node = node.parentElement) {
+              const style = getComputedStyle(node)
+              if (
+                style.display === 'none' ||
+                style.visibility === 'hidden' ||
+                style.opacity === '0'
+              ) {
+                return false
+              }
+            }
+            return true
           }
-          return true
-        })
+        )
         textarea?.focus()
       })
       await sleep(SURFACE_SETTLE_MS)
