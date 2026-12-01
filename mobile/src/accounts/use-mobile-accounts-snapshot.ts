@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query'
+import { normalizeProviderAccountOrder } from '../../../src/shared/agent-accounts/provider-account-order'
 import { AccountsSnapshotError, decodeAccountsSnapshot } from './accounts-snapshot'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { holdsRestoredHostQueryData } from '../query/host-query-persistence'
+import { useHostQuery } from '../query/host-query'
+import { useHostSettingsChangeSignal } from '../query/settings-change-signal'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
@@ -12,6 +15,11 @@ import {
   subscribeAccountsSnapshots,
   withoutAccountUsage
 } from './accounts-snapshot-stream'
+import {
+  ACCOUNTS_HOST_TARGET,
+  accountOrderQuery,
+  NO_ACCOUNT_ORDER_INPUT
+} from './mobile-provider-account-order'
 
 /**
  * One host's accounts: the last stored snapshot at once, then the desktop's stream, or `accounts.list` when the
@@ -31,6 +39,14 @@ export function useMobileAccountsSnapshot({
   const t = useMobileTranslation()
   const queryClient = useQueryClient()
   const { data, dataUpdatedAt } = useQuery(accountsSnapshotOptions(hostId))
+  const orderSignalled = useHostSettingsChangeSignal(hostId, client)
+  const { data: order, refetch: refreshOrder } = useHostQuery(
+    accountOrderQuery,
+    { hostId, client },
+    ACCOUNTS_HOST_TARGET,
+    NO_ACCOUNT_ORDER_INPUT,
+    { enabled: connState === 'connected', staleTime: orderSignalled ? Infinity : undefined }
+  )
   // Dated by when its read was sent, so a failure from an earlier connection doesn't outlive it.
   const [failure, setFailure] = useState<{ message: string; at: number } | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -88,6 +104,10 @@ export function useMobileAccountsSnapshot({
     }
   }, [acceptSnapshot, client, rejectInvalidSnapshot])
 
+  const refreshAll = useCallback(async () => {
+    await Promise.all([refresh(), refreshOrder()])
+  }, [refresh, refreshOrder])
+
   // Stream desktop poll/account-switch updates, falling back to one-shot accounts.list on subscription error.
   useEffect(() => {
     if (!client || connState !== 'connected') {
@@ -112,17 +132,27 @@ export function useMobileAccountsSnapshot({
     () => (live ? (data ?? null) : withoutAccountUsage(data ?? null)),
     [live, data]
   )
+  const claude = snapshot?.claude.accounts
+  const codex = snapshot?.codex.accounts
+  const orderedAccounts = useMemo(
+    () => ({
+      claude: normalizeProviderAccountOrder(claude ?? [], order?.claude),
+      codex: normalizeProviderAccountOrder(codex ?? [], order?.codex)
+    }),
+    [claude, codex, order]
+  )
 
   const error =
     failure && (lastConnectedAt === null || failure.at >= lastConnectedAt) ? failure.message : null
 
   return {
     snapshot,
+    orderedAccounts,
     live,
     readAt: data != null ? dataUpdatedAt : null,
     error,
     refreshing,
-    refresh,
+    refresh: refreshAll,
     acceptSnapshot
   }
 }

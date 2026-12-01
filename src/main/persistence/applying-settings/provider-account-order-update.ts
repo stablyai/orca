@@ -4,48 +4,56 @@ import {
   ORDERED_ACCOUNT_PROVIDERS
 } from '../../../shared/agent-accounts/provider-account-order'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { ProviderAccountOrderSchema } from '../../../shared/settings/provider-account-order-schema'
+import { ProviderAccountOrderUpdateSchema } from '../../../shared/settings/provider-account-order-schema'
 
 const ROSTER_KEYS = {
   claude: 'claudeManagedAccounts',
   codex: 'codexManagedAccounts'
 } as const
 
+function matchesOrder(current: readonly string[] | undefined, next: readonly string[]): boolean {
+  return current?.length === next.length && next.every((id, index) => id === current[index])
+}
+
 export function applyProviderAccountOrderUpdate(
   current: GlobalSettings,
   updates: Partial<GlobalSettings>
 ): void {
   if (
-    updates.providerAccountOrder === undefined &&
+    !('providerAccountOrder' in updates) &&
     updates.claudeManagedAccounts === undefined &&
     updates.codexManagedAccounts === undefined
   ) {
     return
   }
-  const requested = ProviderAccountOrderSchema.parse(updates.providerAccountOrder ?? {})
+  const requested = ProviderAccountOrderUpdateSchema.parse(updates.providerAccountOrder ?? {})
   const stored = current.providerAccountOrder
   const order = { ...stored }
   let changed = false
   for (const provider of ORDERED_ACCOUNT_PROVIDERS) {
     const rosterKey = ROSTER_KEYS[provider]
-    const accounts = current[rosterKey]
+    const accounts: readonly { id: string; updatedAt: number }[] = current[rosterKey]
     const ids = requested[provider]
     if (ids) {
       if (!isCompleteProviderAccountOrder(accounts, ids)) {
         throw new Error('Accounts changed. Refresh the account list and try again.')
       }
-      order[provider] = ids
-      changed = true
+      if (!matchesOrder(order[provider], ids)) {
+        order[provider] = ids
+        changed = true
+      }
     }
     const nextAccounts = updates[rosterKey]
     if (nextAccounts) {
-      // Registration may move a reauthenticated ID within the roster. Keep its previous rank.
-      const previous = normalizeProviderAccountOrder(accounts, order[provider]).map(({ id }) => id)
-      const next = normalizeProviderAccountOrder(nextAccounts, previous).map(({ id }) => id)
-      if (
-        next.length !== order[provider]?.length ||
-        next.some((id, i) => id !== order[provider]?.[i])
-      ) {
+      // Preserve the visible newest-first order on existing profiles until the user makes a move.
+      const previous = order[provider]
+        ? normalizeProviderAccountOrder(accounts, order[provider])
+        : accounts.toSorted((a, b) => b.updatedAt - a.updatedAt)
+      const next = normalizeProviderAccountOrder<{ id: string }>(
+        nextAccounts,
+        previous.map(({ id }) => id)
+      ).map(({ id }) => id)
+      if (!matchesOrder(order[provider], next)) {
         order[provider] = next
         changed = true
       }

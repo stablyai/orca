@@ -1,7 +1,14 @@
 import * as z from 'zod'
-import { ORDERED_ACCOUNT_PROVIDERS } from '../agent-accounts/provider-account-order'
+import type { OrderedAccountProvider } from '../agent-accounts/provider-account-order'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
-export const ProviderAccountOrderSchema = z.partialRecord(
-  z.enum(ORDERED_ACCOUNT_PROVIDERS),
-  z.array(z.string())
+export const ProviderAccountOrderSchema = lazyZodSchema(() =>
+  z.object({
+    claude: z.array(z.string()).optional(),
+    codex: z.array(z.string()).optional()
+  } satisfies Record<OrderedAccountProvider, z.ZodType>)
+)
+
+export const ProviderAccountOrderUpdateSchema = lazyZodSchema(() =>
+  ProviderAccountOrderSchema.strict()
 )

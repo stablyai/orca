@@ -274,7 +274,7 @@ function SavedAccountListBody<T extends { id: string }>({
         <p className="text-xs text-muted-foreground">
           {t(
             'accounts.order.hint',
-            'When an account runs out, Orca continues on the next one in this order.'
+            'Set the order for continuing on another account when one runs out.'
           )}
         </p>
       ) : null}

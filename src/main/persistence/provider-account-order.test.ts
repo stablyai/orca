@@ -92,6 +92,16 @@ describe('provider account order', () => {
     }
 
     store.updateSettings({ claudeManagedAccounts: [personal, side, work] })
+    const beforeRepeat = store.getSettings()
+    const noOp = { providerAccountOrder: { claude: ['work', 'personal', 'side'] } }
+    expect(store.updateSettings(noOp, { notifyListeners: true })).toBe(beforeRepeat)
+    const combined = store.updateSettings({ ...noOp, theme: 'light' }, { notifyListeners: true })
+    expect(combined.theme).toBe('light')
+    expect(combined.providerAccountOrder).toBe(beforeRepeat.providerAccountOrder)
+    expect(store.updateSettings({ providerAccountOrder: undefined })).toBe(combined)
+    expect(
+      store.updateSettings({ providerAccountOrder: undefined, theme: 'dark' }).providerAccountOrder
+    ).toBe(beforeRepeat.providerAccountOrder)
     await store.flushAsync()
     await closeTestStores()
 
@@ -101,6 +111,25 @@ describe('provider account order', () => {
       codex: ['second', 'first']
     })
     expect(reopened.activeClaudeManagedAccountId).toBe('personal')
+    expect(
+      projectHostOwnedSettings({
+        ...reopened,
+        providerAccountOrder: { ...reopened.providerAccountOrder, future: ['other'] }
+      }).providerAccountOrder
+    ).toEqual(reopened.providerAccountOrder)
+    expect(SettingsUpdate.safeParse({ providerAccountOrder: { future: ['other'] } }).success).toBe(
+      false
+    )
+  })
+
+  it('preserves an older profile’s visible order when its roster first changes', () => {
+    const personal = claude('personal')
+    const work = { ...claude('work'), updatedAt: 2 }
+    const side = { ...claude('side'), updatedAt: 3 }
+    writeDataFile({ schemaVersion: 1, settings: { claudeManagedAccounts: [personal, work] } })
+    const store = createStore()
+    store.updateSettings({ claudeManagedAccounts: [personal, work, side] })
+    expect(store.getSettings().providerAccountOrder?.claude).toEqual(['work', 'personal', 'side'])
   })
 
   it('returns exactly the current accounts and appends missing IDs in roster order', () => {

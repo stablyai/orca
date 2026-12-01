@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import type { ProviderAccountOrder } from '../../../src/shared/agent-accounts/provider-account-order'
 import { ProviderAccountOrderSchema } from '../../../src/shared/settings/provider-account-order-schema'
 import { defineHostQuery } from '../query/host-query'
 import { hostQueryKey } from '../query/host-query-key'
@@ -30,7 +31,12 @@ export const accountOrderQuery = defineHostQuery({
   refetchOnWindowFocus: true,
   signal: settingsSignal(['providerAccountOrder']),
   persist: { version: 1, dataSchema: ProviderAccountOrderSchema },
-  fetch: async (client, _target, _input: typeof NO_ACCOUNT_ORDER_INPUT, previous) => {
+  fetch: async (
+    client,
+    _target,
+    _input: typeof NO_ACCOUNT_ORDER_INPUT,
+    previous: ProviderAccountOrder | undefined
+  ) => {
     const reply = readOrder.interpret(await readOrder.request(client))
     return reply.accepted ? (reply.value.settings.providerAccountOrder ?? {}) : (previous ?? {})
   }

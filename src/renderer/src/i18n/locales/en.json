@@ -26143,9 +26143,11 @@
     "lastSignedInTooltip": "Last signed in: {{value0}}",
     "order": {
       "handle": "Reorder {{account}}",
-      "hint": "When an account runs out, Orca continues on the next one in this order.",
+      "hint": "Set the order for continuing on another account when one runs out.",
+      "loadFailed": "Could not load account order",
       "moveDown": "Move down",
       "moveUp": "Move up",
+      "retry": "Retry",
       "saveFailed": "Could not save account order"
     },
     "search": {
