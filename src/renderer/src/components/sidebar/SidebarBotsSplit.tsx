@@ -13,8 +13,6 @@ import {
 // The hook's numeric size; 0 renders the class's default 40% cap.
 const DEFAULT_CAP = 0
 const PROJECTS_LIST_SELECTOR = ':scope > [data-sidebar-projects-list]'
-// Classic scrollbars would widen a list's rows whenever the split lets it stop overflowing.
-const SPLIT_SCROLL_GUTTER = '[&_.worktree-sidebar-scrollbar]:[scrollbar-gutter:stable]'
 
 /** Tallest the Bots section may be dragged right now, from the Projects list's live height. */
 export function measureSidebarBotsMaxHeight(section: HTMLElement): number {
@@ -70,11 +68,7 @@ export function SidebarProjectsListSlot({
   return (
     <div
       data-sidebar-projects-list=""
-      className={cn(
-        'flex min-h-0 flex-1 flex-col',
-        botsShown && SPLIT_SCROLL_GUTTER,
-        collapsed && 'hidden'
-      )}
+      className={cn('flex min-h-0 flex-1 flex-col', collapsed && 'hidden')}
       style={botsShown ? { minHeight: SIDEBAR_PROJECTS_MIN_LIST_HEIGHT } : undefined}
     >
       {children}
