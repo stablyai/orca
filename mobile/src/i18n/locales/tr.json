@@ -6401,6 +6401,7 @@
     },
     "composio": {
       "viaComposio": "Composio üzerinden",
+      "viaComposioLine": "Composio üzerinden",
       "group": "Composio ile daha fazla uygulama",
       "showMore": "Daha fazla göster",
       "loading": "Composio uygulamaları okunuyor…",
@@ -6464,6 +6465,7 @@
     "homeFile": {
       "offline": "{{host}} yeniden bağlandığında {{file}} açılır.",
       "retry": "Yeniden dene",
+      "readFailed": "{{name}} okunamadı",
       "reading": "{{file}} okunuyor…"
     },
     "soul": {
@@ -8569,24 +8571,21 @@
       "looked": "Son inceleme: {{time}}",
       "yesterdayAt": "dün, {{time}}",
       "looking": "İnceleniyor…",
-      "start": "Başlat",
       "dismiss": "Kapat",
       "dismissTitle": "{{title}} öğesini kapat",
-      "showMore_one": "{{count}} tane daha göster",
-      "showMore_other": "{{count}} tane daha göster",
+      "openSource": "{{source}} bağlantısını aç",
       "empty": "Son taramada öneri bulunmadı.",
       "notYet": "{{name}} henüz tarama yapmadı. Taramayı şimdi Ayarlar’dan başlatabilirsiniz. Bot ayrıca günde birkaç kez kendiliğinden tarama yapar.",
       "startFailed": "Bu öneri artık listede yok.",
       "lookNowRunning": "Tarama zaten sürüyor.",
       "lookNowPaused": "Taramayı başlatmak için botu etkinleştirin.",
       "lookNowFailed": "Tarama başlatılamadı. Yeniden deneyin.",
-      "showMore": "{{count}} tane daha göster",
       "newInUpNext": "Öneriler bölümünde {{count}} yeni öneri"
     },
     "new": {
       "failed": "Bot oluşturulamadı",
       "title": "Yeni bot",
-      "runsOnHost": "{{host}} üzerinde çalışır.",
+      "runsOnHost": "{{host}} üzerinde çalışır",
       "shuffle": "Başka bir görsel",
       "namePlaceholder": "Botunuza ad verin",
       "purposeLabel": "Kimlik",
