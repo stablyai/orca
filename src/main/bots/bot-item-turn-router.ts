@@ -21,7 +21,7 @@ import {
   mayRouteItemTurnMessage,
   type ItemTurnMailReason
 } from './bot-item-turn-eligibility'
-import type { BotItemRecord } from './bot-items-schema'
+import type { BotItemTurnRouterDeps } from './bot-item-turn-runtime'
 
 const ITEM_READ_DEADLINE_MS = 2_000
 const SESSION_START_DEADLINE_MS = 5_000
@@ -47,40 +47,6 @@ type ActiveItemSession = {
   sessionId: string
   oweOwnerReply: boolean
   inFlight: Map<string, TrackedDelivery>
-}
-
-export type ItemTurnReadResult = {
-  reply: string
-  error?: string
-  messageIds: string[]
-}
-
-export type BotItemTurnRouterDeps<TBot extends Pick<Bot, 'id' | 'paused'> = Bot> = {
-  resolveHomeBot: (sessionId: string) => { bot: TBot; homeSessionId: string } | null
-  isGroupMember: (sessionId: string) => boolean
-  isConnectorBound: (sessionId: string) => boolean
-  readItem: (
-    itemUid: string
-  ) => Promise<Pick<BotItemRecord, 'uid' | 'ownerBotId' | 'number' | 'title'> | null>
-  readSnapshot: (itemUid: string, oweOwnerReply: boolean) => Promise<string | null>
-  startItemSession: (
-    bot: TBot,
-    item: Pick<BotItemRecord, 'uid' | 'number' | 'title'>
-  ) => Promise<string>
-  isSessionAlive: (sessionId: string) => boolean
-  claimAttachments?: (sessionId: string, message: MessageRow) => Promise<boolean>
-  closeUnusedSession: (sessionId: string) => Promise<void>
-  releaseSession: (sessionId: string) => Promise<void>
-  hasPendingWork: (sessionId: string) => Promise<boolean>
-  readTurn: (sessionId: string, turnId: string) => Promise<ItemTurnReadResult | null>
-  publishHomeNote: (
-    botId: string,
-    homeSessionId: string,
-    note: BotItemTurnReplyNote
-  ) => Promise<void>
-  itemReadDeadlineMs?: number
-  sessionStartDeadlineMs?: number
-  noteRetryDelaysMs?: readonly number[]
 }
 
 export class BotItemTurnRouter<TBot extends Pick<Bot, 'id' | 'paused'> = Bot> {

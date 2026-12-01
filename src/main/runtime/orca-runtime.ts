@@ -66,8 +66,6 @@ import type { PeerServerAnswerStatus } from './orchestration/federation/peer-mai
 import { LazyPeerMailRelay } from './orchestration/federation/peer-mail/lazy-peer-mail-relay'
 import { structuredAgentSessionHostTabId } from '../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { runtimeBotChatTreeIndex } from '../bots/bot-chat-tree-host'
-import { runtimeBotItemTurnRouter } from '../bots/bot-item-turn-runtime'
-import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
 class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
@@ -81,16 +79,6 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
   }
 
   protected override structuredMailReplyFollowUp = chatReplyFollowUp(this)
-
-  readonly botItemTurns = runtimeBotItemTurnRouter(
-    this,
-    (sessionId) => !!this.store && sessionRepliesInSlack(this.store, sessionId)
-  )
-
-  protected override structuredMailRouteTarget = this.botItemTurns.routeTarget
-  protected override structuredMailMayRouteTarget = this.botItemTurns.mayRoute.bind(
-    this.botItemTurns
-  )
 
   protected override chatConversationPlace(sessionId: string, from: AgentMessageSource) {
     return this.store ? chatMailPlace(this.store, sessionId, from) : null
@@ -218,6 +206,8 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
     publishSettingsChanges(this.store, (event) => this.emitClientEvent(event))
     announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))
     this.botSessions = botSessionHooks(this)
+    this.structuredMailRouteTarget = this.botSessions.routeItemTurn
+    this.structuredMailMayRouteTarget = this.botSessions.mayRouteItemTurn
     this.botChatTreeIndex = runtimeBotChatTreeIndex(this)
     this.automation.botChat = botGroups.withGroupRoomChats(this, this.automation.botChat)
     syncPRAutoRefreshCadence(this.store)

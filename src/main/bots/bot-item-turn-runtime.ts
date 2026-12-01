@@ -1,13 +1,15 @@
 // Runtime wiring for item-scoped work turns: resolves Home bots, creates/releases background
 // item sessions, reads settled turns, and publishes passive Home notes.
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
+import type { Bot } from '../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { orchestrationMailNotice } from '../../shared/agent-session/journal/agent-session-message-source'
 import { structuredAgentSessionTurnAssistantMessage } from '../../shared/agent-session/requests/structured-agent-session-latest-request'
 import { structuredAgentSessionTurnFailureLine } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import {
   itemTurnHomeNoteBody,
-  itemTurnHomeNoteClientMessageId
+  itemTurnHomeNoteClientMessageId,
+  type BotItemTurnReplyNote
 } from '../../shared/bots/bot-item-turn-note'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -15,6 +17,8 @@ import {
   getAgentSessionAttachmentClaimer,
   getAgentSessionAttachmentStore
 } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
+import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import { botItemMailImageBlocks } from '../runtime/orchestration/mailbox/structured-mail/bot-item-mail-images'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
@@ -25,11 +29,43 @@ import {
 } from './bot-chat-session'
 import { BotItemTurnRouter } from './bot-item-turn-router'
 import { readBotItemTurnSnapshot } from './bot-item-turn-snapshot'
+import type { BotItemRecord } from './bot-items-schema'
 
-export function runtimeBotItemTurnRouter(
-  runtime: OrcaRuntimeService,
+export type ItemTurnReadResult = {
+  reply: string
+  error?: string
+  messageIds: string[]
+}
+
+export type BotItemTurnRouterDeps<TBot extends Pick<Bot, 'id' | 'paused'> = Bot> = {
+  resolveHomeBot: (sessionId: string) => { bot: TBot; homeSessionId: string } | null
+  isGroupMember: (sessionId: string) => boolean
   isConnectorBound: (sessionId: string) => boolean
-): BotItemTurnRouter {
+  readItem: (
+    itemUid: string
+  ) => Promise<Pick<BotItemRecord, 'uid' | 'ownerBotId' | 'number' | 'title'> | null>
+  readSnapshot: (itemUid: string, oweOwnerReply: boolean) => Promise<string | null>
+  startItemSession: (
+    bot: TBot,
+    item: Pick<BotItemRecord, 'uid' | 'number' | 'title'>
+  ) => Promise<string>
+  isSessionAlive: (sessionId: string) => boolean
+  claimAttachments?: (sessionId: string, message: MessageRow) => Promise<boolean>
+  closeUnusedSession: (sessionId: string) => Promise<void>
+  releaseSession: (sessionId: string) => Promise<void>
+  hasPendingWork: (sessionId: string) => Promise<boolean>
+  readTurn: (sessionId: string, turnId: string) => Promise<ItemTurnReadResult | null>
+  publishHomeNote: (
+    botId: string,
+    homeSessionId: string,
+    note: BotItemTurnReplyNote
+  ) => Promise<void>
+  itemReadDeadlineMs?: number
+  sessionStartDeadlineMs?: number
+  noteRetryDelaysMs?: readonly number[]
+}
+
+export function runtimeBotItemTurnRouter(runtime: OrcaRuntimeService): BotItemTurnRouter {
   const chats = runtimeBotChats(runtime)
   return new BotItemTurnRouter({
     resolveHomeBot: (sessionId) => {
@@ -43,7 +79,13 @@ export function runtimeBotItemTurnRouter(
       return bot && bot.chatSessionId ? { bot, homeSessionId: bot.chatSessionId } : null
     },
     isGroupMember: (sessionId) => isBotGroupMemberSession(sessionId),
-    isConnectorBound,
+    isConnectorBound: (sessionId) => {
+      try {
+        return sessionRepliesInSlack(runtime.requireStore(), sessionId)
+      } catch {
+        return false
+      }
+    },
     readItem: (itemUid) => runtime.botItems.store().get(itemUid),
     readSnapshot: (itemUid, oweOwnerReply) =>
       readBotItemTurnSnapshot(runtime.botItems, itemUid, oweOwnerReply),
