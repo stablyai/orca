@@ -5,7 +5,12 @@ export const HOST_SIDEBAR_ICON_NAMES = ['server', 'laptop', 'monitor', 'cloud'] 
 export type HostSidebarIconName = (typeof HOST_SIDEBAR_ICON_NAMES)[number]
 const HOST_SIDEBAR_ICON_NAME_SET: ReadonlySet<string> = new Set(HOST_SIDEBAR_ICON_NAMES)
 
-export const HOST_SIDEBAR_DISPLAY_MODES = ['default', 'icon-label', 'icon-only'] as const
+export const HOST_SIDEBAR_DISPLAY_MODES = [
+  'default',
+  'icon-label',
+  'name-only',
+  'icon-only'
+] as const
 export type HostSidebarDisplayMode = (typeof HOST_SIDEBAR_DISPLAY_MODES)[number]
 const HOST_SIDEBAR_DISPLAY_MODE_SET: ReadonlySet<string> = new Set(HOST_SIDEBAR_DISPLAY_MODES)
 

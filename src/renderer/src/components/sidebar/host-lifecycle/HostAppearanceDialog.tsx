@@ -39,6 +39,7 @@ const ICON_LABELS: Record<HostSidebarIconName, string> = {
 const MODE_LABELS: Record<HostSidebarDisplayMode, string> = {
   default: 'Default',
   'icon-label': 'Icon and name',
+  'name-only': 'Name only',
   'icon-only': 'Icon only'
 }
 
@@ -136,7 +137,7 @@ export function HostAppearanceDialog({
           </div>
           <div className="space-y-2">
             <Label>{t('auto.components.sidebar.HostAppearanceDialog.display', 'Display')}</Label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {HOST_SIDEBAR_DISPLAY_MODES.map((displayMode) => (
                 <Button
                   key={displayMode}

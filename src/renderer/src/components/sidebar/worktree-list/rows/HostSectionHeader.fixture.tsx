@@ -28,6 +28,12 @@ const rows: HostHeaderRow[] = [
     label: 'Studio Mac',
     sidebarAppearance: { icon: 'laptop', displayMode: 'icon-only' }
   },
+  {
+    ...base,
+    key: 'name-only',
+    label: 'Release runner',
+    sidebarAppearance: { icon: 'monitor', displayMode: 'name-only' }
+  },
   { ...base, key: 'p', health: 'provisioning', vmState: 'provisioning' },
   { ...base, key: 's', health: 'suspended', vmState: 'suspended' },
   { ...base, key: 'w', health: 'waking', vmState: 'waking' },

@@ -107,6 +107,7 @@ export function HostSectionHeader({
   const detail = getHostHeaderDetail(row, t)
   const appearance = row.sidebarAppearance
   const iconOnly = appearance?.displayMode === 'icon-only'
+  const nameOnly = appearance?.displayMode === 'name-only'
   const useSelectedIcon = appearance?.displayMode === 'icon-label' || iconOnly
   const displayLabel = translateHostDisplayLabel(row)
   return (
@@ -137,7 +138,7 @@ export function HostSectionHeader({
           }
         }}
       >
-        {useSelectedIcon && appearance ? (
+        {nameOnly ? null : useSelectedIcon && appearance ? (
           <Tooltip>
             <TooltipTrigger asChild>
               <span className="inline-flex size-3.5 shrink-0 items-center justify-center">
