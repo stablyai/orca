@@ -10,7 +10,10 @@ import {
 import { NODE_PAIRED_E2EE_PRIMITIVES } from './e2ee/node/paired-e2ee-node-primitives'
 import { remoteRuntimeE2EEV2HostLatchStore } from './e2ee/node/remote-runtime-e2ee-v2-host-latch'
 import { RemoteRuntimeClientError } from './remote-runtime-client-error'
-import { E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY } from './pairing/device-key-capability'
+import {
+  E2EE_V2_AES256GCM_RUNTIME_CAPABILITY,
+  E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY
+} from './pairing/device-key-capability'
 import type { RuntimeRpcResponse } from './rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from './session-graph/runtime-session-contracts'
 import { serializeRemoteRuntimePayload } from './remote-runtime-memory-limits'
@@ -24,6 +27,41 @@ const policies = new Map<
   string,
   { policy: PairedE2EEFramingPolicy; store: PairedE2EEV2LatchStore; createdAt: number }
 >()
+
+// Hosts whose `status.get` advertised hardware-accelerated AES-256-GCM E2EE v2 frames.
+const aes256GcmHosts = new Set<string>()
+
+export function observeRemoteRuntimeHostStatusResponse(
+  method: string,
+  hostPublicKeyB64: string,
+  response: { ok: boolean; result?: unknown }
+): void {
+  if (method === 'status.get' && response.ok) {
+    observeRemoteRuntimeHostStatusCapabilities(hostPublicKeyB64, response.result)
+  }
+}
+
+export function observeRemoteRuntimeHostStatusCapabilities(
+  hostPublicKeyB64: string,
+  statusResult: unknown
+): void {
+  if (
+    !hostPublicKeyB64 ||
+    !statusResult ||
+    typeof statusResult !== 'object' ||
+    !('runtimeId' in statusResult) ||
+    typeof statusResult.runtimeId !== 'string' ||
+    !('capabilities' in statusResult) ||
+    !Array.isArray(statusResult.capabilities)
+  ) {
+    return
+  }
+  if (statusResult.capabilities.includes(E2EE_V2_AES256GCM_RUNTIME_CAPABILITY)) {
+    aes256GcmHosts.add(hostPublicKeyB64)
+  } else {
+    aes256GcmHosts.delete(hostPublicKeyB64)
+  }
+}
 
 function framingPolicyFor(
   hostPublicKeyB64: string,
@@ -78,6 +116,9 @@ export function createRemoteRuntimeClientHandshake(
     hostPublicKeyB64,
     framing,
     transport: 'direct',
+    ...(framing === 'v2' && aes256GcmHosts.has(hostPublicKeyB64)
+      ? { ciphers: ['aes-256-gcm', 'xsalsa20-poly1305'] as const }
+      : {}),
     ...(options.latchedHostCheck ? {} : { legacyGate: policy }),
     v2TokenCapabilities: true,
     parseJson: parseRemoteRuntimeJsonText,
@@ -87,6 +128,8 @@ export function createRemoteRuntimeClientHandshake(
   let authShapeRefused = false
   return {
     ...handshake,
+    observeStatusResult: (result) =>
+      observeRemoteRuntimeHostStatusCapabilities(hostPublicKeyB64, result),
     acceptReadyText: (frame) => {
       const verdict = handshake.acceptReadyText(frame)
       readyAccepted ||= verdict === 'accepted'

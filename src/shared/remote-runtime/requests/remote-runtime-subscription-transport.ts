@@ -155,7 +155,11 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
       ) {
         return false
       }
-      return outbound.enqueueBinary(ws, Buffer.from(handshake.channel.sealBinary(bytes)))
+      const sealed = handshake.channel.sealBinary(bytes)
+      return outbound.enqueueBinary(
+        ws,
+        Buffer.from(sealed.buffer, sealed.byteOffset, sealed.byteLength)
+      )
     }
 
     const succeed = (): void => {
@@ -200,10 +204,11 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
       onAbort()
       return
     }
+    const disableDeflate = options?.perMessageDeflate === false || method === 'browser.screencast'
     const connectOptions = remoteRuntimeConnectOptions(
       {
         maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES,
-        ...(options?.perMessageDeflate === false ? { perMessageDeflate: false } : {})
+        ...(disableDeflate ? { perMessageDeflate: false } : {})
       },
       options?.connectTimeoutMs
     )
@@ -216,6 +221,17 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
     }
 
     function onOpen(): void {
+      if (ws && '_socket' in ws) {
+        const socket: unknown = ws._socket
+        if (
+          socket &&
+          typeof socket === 'object' &&
+          'setNoDelay' in socket &&
+          typeof socket.setNoDelay === 'function'
+        ) {
+          socket.setNoDelay(true)
+        }
+      }
       ws?.send(handshake.helloText())
     }
 

@@ -31,6 +31,7 @@ export function attachNodeWebSocketLifecycle(args: {
   getConnectionCloseHandler: () => WebSocketConnectionCloseHandler | null
 }): void {
   const { ws } = args
+  disableSocketNagle(ws)
   let finalized = false
   const onPong = (): void => args.heartbeat.notePong(ws)
   const onMessage = (data: WebSocket.RawData, isBinary: boolean): void => {
@@ -97,8 +98,31 @@ export function attachNodeWebSocketLifecycle(args: {
   }
 }
 
+function disableSocketNagle(ws: WebSocket): void {
+  if (!('_socket' in ws)) {
+    return
+  }
+  const socket: unknown = ws._socket
+  if (
+    socket &&
+    typeof socket === 'object' &&
+    'setNoDelay' in socket &&
+    typeof socket.setNoDelay === 'function'
+  ) {
+    socket.setNoDelay(true)
+  }
+}
+
 function toBinaryPayload(data: Exclude<WebSocket.RawData, string>): Uint8Array {
-  return Array.isArray(data) ? Buffer.concat(data) : new Uint8Array(data)
+  if (Buffer.isBuffer(data)) {
+    // Zero-copy view avoids cloning every inbound encrypted binary frame.
+    return new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+  }
+  if (Array.isArray(data)) {
+    const combined = Buffer.concat(data)
+    return new Uint8Array(combined.buffer, combined.byteOffset, combined.byteLength)
+  }
+  return new Uint8Array(data)
 }
 
 export function clearNodeWebSocketPreAuthTimer(
