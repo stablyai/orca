@@ -30549,17 +30549,6 @@
       "expandAll": "Expandir todos os bots",
       "collapseAll": "Recolher todos os bots"
     },
-    "sectionMenu": {
-      "hideCard": "Ocultar este cartão",
-      "turnOff": "Desativar bots",
-      "settings": "Configurações de bots…",
-      "cardActions": "Opções de bots",
-      "confirmTitle": "Desativar bots?",
-      "confirmDescription": "Seus bots ficarão ocultos na barra lateral, e os bots deste computador deixarão de receber mensagens e de executar automações. As pastas, a memória e os chats deles continuam onde estão.",
-      "turnedOff": "Bots desativados",
-      "turnedOffDescription": "Reative em Configurações › Bots.",
-      "undo": "Desfazer"
-    },
     "settingsView": {
       "backToItems": "Voltar para Início",
       "itemsStale": {

@@ -29462,17 +29462,6 @@
       "expandAll": "Tüm botları genişlet",
       "collapseAll": "Tüm botları daralt"
     },
-    "sectionMenu": {
-      "hideCard": "Bu kartı gizle",
-      "turnOff": "Botları kapat",
-      "settings": "Bot ayarları…",
-      "cardActions": "Bot seçenekleri",
-      "confirmTitle": "Botlar kapatılsın mı?",
-      "confirmDescription": "Botlarınız kenar çubuğundan gizlenecek ve bu bilgisayardaki botlar mesaj almayı ve otomasyon çalıştırmayı bırakacak. Klasörleri, hafızaları ve sohbetleri oldukları yerde kalır.",
-      "turnedOff": "Botlar kapatıldı",
-      "turnedOffDescription": "Ayarlar › Botlar bölümünden yeniden açabilirsiniz.",
-      "undo": "Geri al"
-    },
     "settingsView": {
       "backToItems": "Ana sayfaya dön",
       "itemsStale": {

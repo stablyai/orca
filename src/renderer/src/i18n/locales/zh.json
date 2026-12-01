@@ -30251,17 +30251,6 @@
       "expandAll": "展开所有 bots",
       "collapseAll": "折叠所有 bots"
     },
-    "sectionMenu": {
-      "hideCard": "隐藏此卡片",
-      "turnOff": "关闭 bots",
-      "settings": "Bot 设置…",
-      "cardActions": "Bots 选项",
-      "confirmTitle": "要关闭 bots 吗？",
-      "confirmDescription": "你的 bots 将从侧边栏隐藏，此电脑上的 bots 将停止接收消息和运行自动化。它们的文件夹、记忆和聊天都会保留在原处。",
-      "turnedOff": "Bots 已关闭",
-      "turnedOffDescription": "可在设置 › Bots 中重新开启。",
-      "undo": "撤销"
-    },
     "agentSwitch": {
       "title": "将 {{name}} 切换到 {{agent}}？",
       "description": "{{name}} 的主聊天将在 {{agent}} 上重新开始。当前对话会保留在历史记录中",

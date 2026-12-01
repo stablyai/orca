@@ -7,20 +7,16 @@ import {
   BOTS_SETTINGS_SECTION_ID,
   botSettingsSectionId
 } from '@/components/settings/bots/bot-settings-section-ids'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 
-/** Bots live on this computer; a web client has none of its own, so it has no Bots page. */
-export function hasBotsSettingsPage(isWebClient: boolean = isWebClientLocation()): boolean {
-  return !isWebClient
-}
+// Bots live on this computer; a web client has none of its own.
 
 /** The Bots page, under Set Up. */
 export function buildBotsPageSettingsSections({
   isWebClient
 }: SettingsNavigationBuildOptions): SettingsNavSection[] {
   // Shown with bots off too: it holds the switch that turns them back on.
-  if (!hasBotsSettingsPage(isWebClient)) {
+  if (isWebClient) {
     return []
   }
   return [
@@ -49,7 +45,7 @@ export function buildBotSettingsSections({
   botsEnabled,
   bots
 }: SettingsNavigationBuildOptions): SettingsNavSection[] {
-  if (!hasBotsSettingsPage(isWebClient) || !botsEnabled) {
+  if (isWebClient || !botsEnabled) {
     return []
   }
   return bots.map((bot) => ({

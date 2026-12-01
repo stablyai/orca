@@ -46,7 +46,6 @@ import { BotsCollapseAllButton } from './BotsCollapseAllButton'
 import { useBotsSidebarReveal } from './bots-sidebar-reveal'
 import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
-import { BotsSectionContextMenu } from './BotsSectionMenu'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 
@@ -115,7 +114,6 @@ export function SidebarBotsSection({
   )
   const hasEntries = savedEntries.length > 0
   const cardHidden = useAppStore((s) => s.settings?.botsOnboardingCardHidden === true)
-  const cardShown = !hasEntries && !cardHidden
   // Folds even while empty, so the onboarding card can be put away. A fold landing mid-search
   // (another writer) still leaves the results showing until the search ends.
   const collapsed = savedCollapsed && !searchOpen
@@ -206,67 +204,63 @@ export function SidebarBotsSection({
     // While searching it fills the held split, so the search area can center an empty result.
     <div className={cn('flex min-h-0 flex-col', searchOpen && 'grow')}>
       {/* Each folded face is a button of its own above the shared fold button. */}
-      <BotsSectionContextMenu showHideCard={cardShown && !collapsed}>
-        <div className="shrink-0">
-          <SidebarSectionHeader
-            title={t('bots.section.title', 'Bots')}
-            sectionId="bots"
-            reorderable={reorderable}
-            fold={{
-              collapsed,
-              label: t(
-                'bots.section.summary',
-                '{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
-                {
-                  action: collapseLabel,
-                  total: preview.total,
-                  attention: preview.attention,
-                  unread: preview.unread,
-                  working: preview.working
-                }
-              ),
-              tooltip: collapseLabel,
-              onToggle: toggleBots
-            }}
-            titleAccessory={
-              !collapsed && collapseAll && !searchOpen ? (
-                <BotsCollapseAllButton collapseAll={collapseAll} />
-              ) : null
+      <SidebarSectionHeader
+        title={t('bots.section.title', 'Bots')}
+        sectionId="bots"
+        reorderable={reorderable}
+        fold={{
+          collapsed,
+          label: t(
+            'bots.section.summary',
+            '{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
+            {
+              action: collapseLabel,
+              total: preview.total,
+              attention: preview.attention,
+              unread: preview.unread,
+              working: preview.working
             }
-            summary={
-              collapsed ? (
-                <BotCollapsedPreview
-                  facts={facts}
-                  onOpenBot={onOpenBot}
-                  onRenameBot={handleRenameFromPreview}
+          ),
+          tooltip: collapseLabel,
+          onToggle: toggleBots
+        }}
+        titleAccessory={
+          !collapsed && collapseAll && !searchOpen ? (
+            <BotsCollapseAllButton collapseAll={collapseAll} />
+          ) : null
+        }
+        summary={
+          collapsed ? (
+            <BotCollapsedPreview
+              facts={facts}
+              onOpenBot={onOpenBot}
+              onRenameBot={handleRenameFromPreview}
+            />
+          ) : null
+        }
+        actions={
+          collapsed ? null : (
+            <>
+              {hasEntries ? (
+                <BotSidebarSearchButton
+                  open={searchOpen}
+                  buttonRef={search.buttonRef}
+                  onToggle={search.toggleOpen}
                 />
-              ) : null
-            }
-            actions={
-              collapsed ? null : (
-                <>
-                  {hasEntries ? (
-                    <BotSidebarSearchButton
-                      open={searchOpen}
-                      buttonRef={search.buttonRef}
-                      onToggle={search.toggleOpen}
-                    />
-                  ) : null}
-                  {hasEntries ? <BotSidebarOptionsMenu /> : null}
-                  <BotSidebarNewMenu
-                    open={newMenuOpen}
-                    onOpenChange={setNewMenuOpen}
-                    canCreateGroup={bots.length >= 2}
-                    onNewBot={openNewBot}
-                    onImport={() => setImportOpen(true)}
-                    onNewGroup={() => setEditingGroup('new')}
-                  />
-                </>
-              )
-            }
-          />
-        </div>
-      </BotsSectionContextMenu>
+              ) : null}
+              {hasEntries ? <BotSidebarOptionsMenu /> : null}
+              <BotSidebarNewMenu
+                open={newMenuOpen}
+                onOpenChange={setNewMenuOpen}
+                canCreateGroup={bots.length >= 2}
+                onNewBot={openNewBot}
+                onImport={() => setImportOpen(true)}
+                onNewGroup={() => setEditingGroup('new')}
+              />
+            </>
+          )
+        }
+      />
       <BotSidebarSearchHost
         open={searchOpen}
         regionRef={search.regionRef}
@@ -297,7 +291,7 @@ export function SidebarBotsSection({
                 </div>
               )
             ) : entries.length === 0 ? (
-              collapsed || !cardShown ? null : (
+              collapsed || cardHidden ? null : (
                 <SidebarBotsEmptyState onNewBot={openNewBot} />
               )
             ) : collapsed ? null : (

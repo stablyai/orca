@@ -29807,17 +29807,6 @@
       "expandAll": "Expandir todos los bots",
       "collapseAll": "Contraer todos los bots"
     },
-    "sectionMenu": {
-      "hideCard": "Ocultar esta tarjeta",
-      "turnOff": "Desactivar bots",
-      "settings": "Ajustes de bots…",
-      "cardActions": "Opciones de bots",
-      "confirmTitle": "¿Desactivar bots?",
-      "confirmDescription": "Tus bots se ocultarán de la barra lateral, y los bots de este equipo dejarán de recibir mensajes y de ejecutar automatizaciones. Sus carpetas, memoria y chats se quedan donde están.",
-      "turnedOff": "Bots desactivados",
-      "turnedOffDescription": "Vuelve a activarlos en Ajustes › Bots.",
-      "undo": "Deshacer"
-    },
     "errors": {
       "nameTaken": "Otro bot ya tiene ese nombre.",
       "unsavedDrafts": "Su carpeta tiene cambios sin guardar en el editor. Guarda los cambios o cierra los archivos y vuelve a intentar eliminarlo.",

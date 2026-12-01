@@ -28261,17 +28261,6 @@
       "expandAll": "Expand all bots",
       "collapseAll": "Collapse all bots"
     },
-    "sectionMenu": {
-      "hideCard": "Hide this card",
-      "turnOff": "Turn off bots",
-      "settings": "Bot settings…",
-      "cardActions": "Bots options",
-      "confirmTitle": "Turn off bots?",
-      "confirmDescription": "Your bots will be hidden from the sidebar, and bots on this computer will stop taking messages and running automations. Their folders, memory and chats stay where they are.",
-      "turnedOff": "Bots turned off",
-      "turnedOffDescription": "Turn back on in Settings › Bots.",
-      "undo": "Undo"
-    },
     "errors": {
       "nameTaken": "Another bot already has that name.",
       "purposeTooLongForHost": "Orca on {{host}} takes up to 200 characters for what it's for. Shorten it, or update Orca on {{host}}.",
