@@ -4,7 +4,10 @@ import {
   type StructuredAgentSessionAction
 } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { StructuredAgentSessionReadSnapshot } from './structured-agent-session-read-owner-contract'
-import type { NativeChatOlderPageResult } from '../../../viewport/history/native-chat-pagination'
+import type {
+  LoadNativeChatOlderHistory,
+  NativeChatOlderPageResult
+} from '../../../viewport/history/native-chat-pagination'
 import { readStructuredAgentSessionOlderPage } from './structured-agent-session-older-page-read'
 
 export function createStructuredAgentSessionOlderPageLoader({
@@ -21,22 +24,29 @@ export function createStructuredAgentSessionOlderPageLoader({
   setSnapshot: (next: StructuredAgentSessionReadSnapshot) => void
   apply: (action: StructuredAgentSessionAction) => void
   captureHistoryReadGuard: () => () => boolean
-}): () => Promise<NativeChatOlderPageResult> {
+}): LoadNativeChatOlderHistory {
   let olderPage: { shouldStop: () => boolean; promise: Promise<NativeChatOlderPageResult> } | null =
     null
-  return () => {
+  return function load(find) {
     if (!target) {
       return Promise.resolve('superseded')
     }
     // Share concurrent page requests so another caller’s refusal cannot look like exhaustion.
     if (olderPage && !olderPage.shouldStop()) {
-      return olderPage.promise
+      return find
+        ? olderPage.promise.then(() => (find.signal.aborted ? 'superseded' : load(find)))
+        : olderPage.promise
     }
     const shouldStop = captureHistoryReadGuard()
     if (shouldStop()) {
       return Promise.resolve('superseded')
     }
-    if (!oldestStructuredAgentSessionCursor(getSnapshot().state) || !getSnapshot().state.hasOlder) {
+    const currentState = getSnapshot().state
+    if (
+      find
+        ? !currentState.epoch || (!currentState.hasOlder && !currentState.hasNewer)
+        : !oldestStructuredAgentSessionCursor(currentState) || !currentState.hasOlder
+    ) {
       return Promise.resolve('exhausted')
     }
     setSnapshot({ ...getSnapshot(), loadingOlder: true })
@@ -45,7 +55,8 @@ export function createStructuredAgentSessionOlderPageLoader({
       sessionId,
       getState: () => getSnapshot().state,
       apply,
-      shouldStop
+      shouldStop,
+      find
     })
     const page = { shouldStop, promise }
     olderPage = page

@@ -12,11 +12,15 @@ import type { StructuredAgentSessionReadSnapshot } from './structured-agent-sess
 export function createStructuredAgentSessionReadSnapshotStore({
   emit,
   observeActivity,
-  canTrim
+  canTrim,
+  onHistoryWindow,
+  onSnapshotChanged
 }: {
   emit: () => void
   observeActivity: (state: StructuredAgentSessionState) => void
   canTrim: () => boolean
+  onHistoryWindow?: () => void
+  onSnapshotChanged?: (previous: StructuredAgentSessionReadSnapshot) => void
 }) {
   let snapshot: StructuredAgentSessionReadSnapshot = {
     state: EMPTY_STRUCTURED_AGENT_SESSION,
@@ -29,7 +33,9 @@ export function createStructuredAgentSessionReadSnapshotStore({
     if (next === snapshot) {
       return
     }
+    const previous = snapshot
     snapshot = next
+    onSnapshotChanged?.(previous)
     emit()
   }
   const apply = (action: StructuredAgentSessionAction): void => {
@@ -40,12 +46,27 @@ export function createStructuredAgentSessionReadSnapshotStore({
     ) {
       observeActivity(state)
     }
+    if (action.type === 'history-window') {
+      onHistoryWindow?.()
+    }
     // Published even when the frame changed nothing: a caught-up resume is an empty batch.
     const current =
       snapshot.current ||
       (action.type === 'event' &&
         action.event.type !== 'end' &&
         !(action.event.type === 'batch' && action.event.hasNewer))
+    const replacesWindow = action.type === 'history-window' || action.type === 'return-to-live'
+    if (replacesWindow && (state !== snapshot.state || snapshot.loadingOlder)) {
+      // Clear loadingOlder alongside the generation bump so stale in-flight loads never latch paging.
+      setSnapshot({
+        ...snapshot,
+        state,
+        current,
+        loadingOlder: false,
+        olderHistoryGeneration: snapshot.olderHistoryGeneration + 1
+      })
+      return
+    }
     if (state !== snapshot.state || current !== snapshot.current) {
       setSnapshot({ ...snapshot, state, current })
     }

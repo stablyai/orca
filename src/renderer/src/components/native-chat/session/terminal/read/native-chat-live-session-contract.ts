@@ -4,7 +4,7 @@ import type {
   NativeChatSession,
   NativeChatTurnLifecycle
 } from '../../../../../../../shared/native-chat/native-chat-types'
-import type { NativeChatOlderPageResult } from '../../../viewport/history/native-chat-pagination'
+import type { LoadNativeChatOlderHistory } from '../../../viewport/history/native-chat-pagination'
 
 export type ReadState =
   | { phase: 'loading' }
@@ -27,6 +27,8 @@ export type NativeChatLiveSession = NativeChatSession & {
   hookWorking?: boolean
   /** True when an older page may still exist (the last read filled the window). */
   hasMore: boolean
+  /** True while parked in a historical window behind the live tail; Jump to latest stays visible. */
+  hasNewer?: boolean
   loadingEarlier: boolean
   /** Reset paging failures when source/snapshot replacement starts a new generation. */
   olderHistoryGeneration: number
@@ -35,7 +37,7 @@ export type NativeChatLiveSession = NativeChatSession & {
   /** Names the conversation a rewind or /clear replaced, so its kept view state never carries over. */
   conversationKey?: string
   /** Resolve after page publication; concurrent calls share the in-flight read. */
-  loadEarlier: () => Promise<NativeChatOlderPageResult>
+  loadEarlier: LoadNativeChatOlderHistory
   /** A parked view keeps shared history until it returns or unmounts. */
   /** Shared source initial autofill ends after a deliberate return; browsing stays per view. */
   initialHistoryAutoLoad?: boolean

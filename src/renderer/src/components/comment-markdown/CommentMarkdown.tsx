@@ -15,7 +15,7 @@ import {
   commentMarkdownRemarkPlugins as remarkPlugins,
   doubleTildeStrikethrough
 } from './comment-markdown-remark-plugins'
-import { remarkChatMath } from './chat-markdown-math'
+import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
 import { copyChatMathSelection } from './chat-markdown-math-selection'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { type Options as SanitizeSchema } from 'rehype-sanitize'
@@ -32,7 +32,10 @@ import {
 } from '../../../../shared/native-chat/file-access/native-chat-file-link-tree'
 import { CommentMarkdownBlockLineContext } from './comment-markdown-code-renderers'
 import { MARKDOWN_CLOSING_FENCE, remarkMarkdownClosingFence } from './comment-markdown-code-fence'
-import { htmlRendersAsText, remarkUnknownHtmlAsText } from './comment-markdown-unknown-html-as-text'
+import {
+  htmlRendersAsText,
+  remarkUnknownHtmlAsText
+} from '../../../../shared/comment-markdown-unknown-html-as-text'
 import { CommentMarkdownWords } from './CommentMarkdownWords'
 import {
   MemoizedMarkdown,

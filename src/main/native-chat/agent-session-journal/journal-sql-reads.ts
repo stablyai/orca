@@ -11,6 +11,8 @@ import type { JournalRewindTarget } from './journal-domain-rewind-target'
 import type { JournalObserverRead, JournalObserverResult } from './journal-observer-read'
 import type { JournalSqlWorkRead, JournalSqlWorkResult } from './journal-work-read'
 import type { AgentSessionJournalReads } from './journal-reads'
+import type { JournalSqlFindReads } from './journal-domain-find'
+import { visitItemsByKindPages } from './journal-items-by-kind-page'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type {
@@ -112,7 +114,7 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     operation: JournalSqlQueueRead,
     options?: { signal?: AbortSignal }
   ): Promise<JournalSqlQueueReadResult>
-}
+} & JournalSqlFindReads
 
 const VISIT_PAGE = 256
 
@@ -140,7 +142,8 @@ export function journalSqlReads(
     }
     return result
   }
-  const metadata = () => read({ kind: 'metadata' })
+  const metadata = (signal?: AbortSignal) =>
+    read({ kind: 'metadata' }, signal ? { signal } : undefined)
   const input: JournalInputReader = async <K extends JournalInputRead['kind']>(
     operation: Extract<JournalInputRead, { kind: K }>
   ) => {
@@ -155,6 +158,9 @@ export function journalSqlReads(
   const provenance = async (itemId: string) =>
     (await read({ kind: 'item-provenance', itemId })).provenance
   return {
+    findCursor: async (signal) => (await metadata(signal)).cursor,
+    findPage: (find, signal) =>
+      read({ kind: 'find-page', ...find }, signal ? { signal } : undefined),
     mailObservation: async (attempt) =>
       (await read({ kind: 'mail-observation', attempt })).observation,
     forkBoundary: async (itemId, inheritedAnchor, compareSubmissions) =>
@@ -291,11 +297,9 @@ export function journalSqlReads(
     threadGoalSource: async () => (await read({ kind: 'thread-goal-source' })).source,
     claudeSnapshot: async () => (await read({ kind: 'claude-snapshot' })).snapshot,
     contextUsage: async () => (await read({ kind: 'context-usage' })).usage,
-    visitItems: async (filter, visit) => {
-      let afterOrdinal = -1
-      for (;;) {
-        filter.signal?.throwIfAborted()
-        const page = await read({
+    visitItems: (filter, visit) =>
+      visitItemsByKindPages(filter, visit, (afterOrdinal) =>
+        read({
           kind: 'items-by-kind',
           kinds: filter.kinds,
           ...(filter.running ? { running: true } : {}),
@@ -304,14 +308,6 @@ export function journalSqlReads(
           limit: VISIT_PAGE,
           ...(filter.outputs ? { outputs: filter.outputs } : {})
         })
-        for (const entry of page.items) {
-          visit(entry.itemId, entry.sequence, entry.body, entry, entry)
-        }
-        if (page.nextOrdinal === null) {
-          return
-        }
-        afterOrdinal = page.nextOrdinal
-      }
-    }
+      )
   }
 }

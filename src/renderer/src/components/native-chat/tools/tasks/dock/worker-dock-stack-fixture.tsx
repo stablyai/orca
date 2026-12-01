@@ -127,7 +127,9 @@ export function FindBar({
         rootRef,
         barRef,
         inputRef,
-        revealMatch: () => {}
+        revealMatch: () => {},
+        revealEntry: () => null,
+        search: undefined
       }}
     />
   )

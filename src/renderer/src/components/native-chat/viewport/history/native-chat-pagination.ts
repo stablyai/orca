@@ -13,6 +13,17 @@ export type NativeChatOlderPageResult =
   | 'failed'
   | 'superseded'
 
+export type NativeChatFindHistoryRequest = {
+  entryId: string
+  sequence?: number
+  /** Restores the live tail first if the view is parked in a historical Find window. */
+  returnToLive?: true
+  signal: AbortSignal
+}
+export type LoadNativeChatOlderHistory = (
+  find?: NativeChatFindHistoryRequest
+) => Promise<NativeChatOlderPageResult>
+
 export function nextNativeChatLimit(currentLimit: number): number {
   return currentLimit + NATIVE_CHAT_PAGE
 }

@@ -74,6 +74,6 @@ export function NativeChatSurfaceFindBar({
   isVisible: boolean
 }): React.JSX.Element | null {
   return surface.find.isOpen ? (
-    <NativeChatFindBar find={surface.find} isVisible={isVisible} />
+    <NativeChatFindBar key={surface.tabId} find={surface.find} isVisible={isVisible} />
   ) : null
 }

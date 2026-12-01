@@ -104,7 +104,7 @@ export function* itemsByKindPayloads(
 }
 
 /** One budgeted page of the chosen items, stored outputs restored and counted at full size, or as previews. */
-function readItemsByKindPage(
+export function readItemsByKindPage(
   db: Database.Database,
   prefix: readonly [sessionId: string, epoch: string],
   chosen: readonly SqliteRow[],
@@ -153,4 +153,37 @@ export function readItemsByKind(
   const chosen = headers.slice(0, page.limit)
   const next = headers.length > page.limit ? Number(chosen.at(-1)!.ordinal) : null
   return readItemsByKindPage(db, prefix, chosen, next, page.outputs === 'preview')
+}
+
+export async function visitItemsByKindPages(
+  filter: {
+    kinds: readonly AgentJournalRenderItem['body']['kind'][]
+    running?: boolean
+    agentId?: string
+    outputs?: 'preview'
+    signal?: AbortSignal
+  },
+  visit: (
+    itemId: string,
+    sequence: number,
+    body: AgentJournalRenderItem['body'],
+    entry: AgentJournalRenderItem,
+    raw: AgentJournalRenderItem
+  ) => void,
+  readPage: (
+    afterOrdinal: number
+  ) => Promise<{ items: AgentJournalRenderItem[]; nextOrdinal: number | null }>
+): Promise<void> {
+  let afterOrdinal = -1
+  for (;;) {
+    filter.signal?.throwIfAborted()
+    const page = await readPage(afterOrdinal)
+    for (const entry of page.items) {
+      visit(entry.itemId, entry.sequence, entry.body, entry, entry)
+    }
+    if (page.nextOrdinal === null) {
+      return
+    }
+    afterOrdinal = page.nextOrdinal
+  }
 }

@@ -1,6 +1,6 @@
 import { createReadOwnerTransport } from './structured-agent-session-read-owner-transport'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { withDocumentSavesOnly } from './document-viewer-visibility'
+import { createStructuredReplyTextInterest } from './document-viewer-visibility'
 import { createStructuredAgentSessionPRLinkObserver } from './structured-agent-session-pr-link-observer'
 import { createReadOwnerCommandCredit } from './structured-agent-session-read-owner-command-credit'
 
@@ -35,10 +35,17 @@ export function createReadOwner(
       listener()
     }
   }
+  const anyActivationShowsReplyText = (): boolean =>
+    [...activations.values()].some((effects) => effects.showsReplyText === true)
+  let transport: ReturnType<typeof createReadOwnerTransport> | null = null
   const store = createStructuredAgentSessionReadSnapshotStore({
     emit,
     observeActivity: (state) => activity.observe(state),
-    canTrim: () => !disposed && historyReaders.size === 0
+    canTrim: () => !disposed && historyReaders.size === 0,
+    onHistoryWindow: () => transport?.cancelReturnToLive(),
+    onSnapshotChanged: (previous) => {
+      noteReaders(!previous.state.hasNewer && anyActivationShowsReplyText())
+    }
   })
   const {
     getSnapshot,
@@ -49,6 +56,10 @@ export function createReadOwner(
     invalidateOlderPages,
     trimUnusedHistory
   } = store
+  // Tool-step, prompt, and historically parked readers draw no live reply text, so they take none.
+  const replyTextShown = (): boolean =>
+    !getSnapshot().state.hasNewer && anyActivationShowsReplyText()
+  const { replyText, noteReaders } = createStructuredReplyTextInterest(sessionId, replyTextShown)
   const activity = createStructuredAgentSessionReadActivity(
     () => !disposed,
     () => getSnapshot().state,
@@ -59,6 +70,15 @@ export function createReadOwner(
     : () => {}
 
   const commandCredit = createReadOwnerCommandCredit(markStale)
+  const captureGenerationGuard = (): (() => boolean) => {
+    const stopped = transport?.captureHistoryReadGuard() ?? (() => true)
+    const generation = getSnapshot().olderHistoryGeneration
+    return () => stopped() || generation !== getSnapshot().olderHistoryGeneration
+  }
+  const captureReturnToLiveGuard = (): (() => boolean) => {
+    const stopped = captureGenerationGuard()
+    return () => stopped() || disposed || historyReaders.size > 0
+  }
   const trimHistory = (): void => {
     if (disposed) {
       return
@@ -67,9 +87,13 @@ export function createReadOwner(
     if (current.initialHistoryAutoLoad) {
       setSnapshot({ ...current, initialHistoryAutoLoad: false })
     }
+    if (historyReaders.size === 0 && getSnapshot().state.hasNewer) {
+      transport?.returnToLive(captureReturnToLiveGuard())
+      return
+    }
     trimUnusedHistory()
   }
-  const transport = createReadOwnerTransport(target, sessionId, {
+  transport = createReadOwnerTransport(target, sessionId, {
     getSnapshot,
     getReplyText: () => replyText,
     apply,
@@ -77,24 +101,13 @@ export function createReadOwner(
     commandListeners,
     observePRLinks,
     commandCredit,
-    invalidateOlderPages
-  })
-  // Tool-step and prompt readers share the read but draw no reply text, so they take no live text.
-  const replyTextListeners = new Set<() => void>()
-  const replyTextShown = (): boolean =>
-    [...activations.values()].some((effects) => effects.showsReplyText === true)
-  const replyText = withDocumentSavesOnly(sessionId, {
-    shown: replyTextShown,
-    subscribe: (changed: () => void) => {
-      replyTextListeners.add(changed)
-      return () => replyTextListeners.delete(changed)
+    invalidateOlderPages,
+    onLiveEventApplied: (opensSubscription) => {
+      if (!disposed && historyReaders.size === 0) {
+        transport?.recoverLiveTail(captureReturnToLiveGuard(), opensSubscription)
+      }
     }
   })
-  const noteReaders = (before: boolean): void => {
-    if (replyTextShown() !== before) {
-      replyTextListeners.forEach((changed) => changed())
-    }
-  }
 
   let owner: StructuredAgentSessionReadOwner
   let retained = 0
@@ -104,7 +117,11 @@ export function createReadOwner(
     !activity.retained()
   const deleteIfUnused = (): void => {
     if (isUnused()) {
-      const keepWarm = !disposed && shownAsTranscript && getSnapshot().state.epoch !== null
+      const keepWarm =
+        !disposed &&
+        shownAsTranscript &&
+        getSnapshot().state.epoch !== null &&
+        !getSnapshot().state.hasNewer
       if (keepWarm) {
         // Kept without a reader: only the initial window, so each kept chat stays small.
         trimUnusedHistory(NATIVE_CHAT_INITIAL_LIMIT)
@@ -196,13 +213,18 @@ export function createReadOwner(
     retainHistory: () => {
       const reader = Symbol('history-reader')
       historyReaders.add(reader)
+      transport.cancelReturnToLive()
       return () => {
         if (!historyReaders.delete(reader)) {
           return
         }
         if (isUnused()) {
-          // The view went before its last history reader: trim this kept chat to its first page now.
-          trimUnusedHistory(NATIVE_CHAT_INITIAL_LIMIT)
+          if (!getSnapshot().state.hasNewer) {
+            // The view went before its last history reader: trim this kept chat to its first page now.
+            trimUnusedHistory(NATIVE_CHAT_INITIAL_LIMIT)
+          }
+        } else if (historyReaders.size === 0 && getSnapshot().state.hasNewer) {
+          transport.returnToLive(captureReturnToLiveGuard())
         } else if (!getSnapshot().initialHistoryAutoLoad) {
           trimUnusedHistory()
         }
@@ -216,11 +238,7 @@ export function createReadOwner(
       getSnapshot,
       setSnapshot,
       apply,
-      captureHistoryReadGuard: () => {
-        const stopped = transport.captureHistoryReadGuard()
-        const generation = getSnapshot().olderHistoryGeneration
-        return () => stopped() || generation !== getSnapshot().olderHistoryGeneration
-      }
+      captureHistoryReadGuard: captureGenerationGuard
     }),
     subscribe: (listener) => subscribeTo(listeners, listener)
   }

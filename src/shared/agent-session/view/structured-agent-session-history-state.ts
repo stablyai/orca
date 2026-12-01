@@ -3,12 +3,14 @@ import type { AgentSessionHistoryPage, AgentSessionTurnActivity } from '../agent
 import type { AgentSessionBackgroundTaskState } from '../background-tasks/agent-session-background-task-wire'
 import type {
   StructuredAgentHostClock,
+  StructuredAgentSessionAction,
   StructuredAgentSessionState
 } from './live-read/structured-agent-session-reducer'
 import { compareAgentJournalItems } from '../journal/agent-session-journal-position'
 import {
   MAX_RETAINED_ITEMS,
   MAX_RETAINED_OWN_ITEMS,
+  mergeSubmissions,
   ownItemCount
 } from './structured-agent-session-item-retention'
 import { foldStructuredAgentSubagentRosterPage } from './structured-agent-session-subagent-roster'
@@ -47,6 +49,7 @@ export function replacePage(
     retainedOwnItemLimit: Math.max(MAX_RETAINED_OWN_ITEMS, ownItemCount(page.items)),
     retainedItemCap: Math.max(MAX_RETAINED_ITEMS, page.items.length),
     hasOlder: agentSessionHasOlderTranscript(page.items, page.hasOlder),
+    hasNewer: false,
     status: 'ready',
     subagentRoster: foldStructuredAgentSubagentRosterPage(undefined, page),
     activity: activity ?? null,
@@ -198,10 +201,16 @@ export function liveItemsWithinWindow(
   incoming: readonly AgentJournalRenderItem[]
 ): readonly AgentJournalRenderItem[] {
   const head = state.items[0]
-  if (!head || !state.hasOlder) {
+  if (!head) {
+    return state.hasNewer ? [] : incoming
+  }
+  const minSeq = state.hasOlder ? head.sequence : -Infinity
+  const tail = state.hasNewer ? state.items.at(-1) : undefined
+  const maxSeq = tail ? tail.sequence : Infinity
+  if (minSeq === -Infinity && maxSeq === Infinity) {
     return incoming
   }
-  return incoming.filter((item) => item.sequence >= head.sequence)
+  return incoming.filter((item) => item.sequence >= minSeq && item.sequence <= maxSeq)
 }
 
 /** Whether older history stays offered after a merge. A trim leaves older rows behind the cursor,
@@ -215,4 +224,93 @@ export function hasOlderAfterMerge(
   return !trimmed && rowsBesideStreamedText(items) === rowsBesideStreamedText(previous)
     ? hadOlder
     : agentSessionHasOlderTranscript(items, trimmed || hadOlder)
+}
+
+export function applyStructuredOlderPage(
+  state: StructuredAgentSessionState,
+  action: Extract<StructuredAgentSessionAction, { type: 'older-page' }>,
+  receivedAt: number
+): StructuredAgentSessionState {
+  const requested = action.requestedCursor
+  if (state.epoch !== requested.epoch || action.page.epoch !== requested.epoch) {
+    return state
+  }
+  const head = state.items[0]
+  // Head trim overtook the requested anchor; merging would leave a hole. Caller must retry from the new head.
+  if (head && head.sequence > requested.sequence) {
+    return state
+  }
+  const items = mergeItems(state.items, action.page.items, action.page.removedItemIds)
+  return {
+    ...state,
+    items,
+    retainedOwnItemLimit: Math.max(state.retainedOwnItemLimit, ownItemCount(items)),
+    retainedItemCap: Math.max(state.retainedItemCap, items.length),
+    subagentRoster: foldStructuredAgentSubagentRosterPage(state.subagentRoster, action.page),
+    submissions: mergeSubmissions(state.submissions, action.page.submissions, items),
+    hasOlder: agentSessionHasOlderTranscript(items, action.page.hasOlder),
+    ...hostClockField(action.page.hostNow, receivedAt, state.hostClock)
+  }
+}
+
+/** Materializes a bounded historical window around a Find result without growing retention or rewinding the live cursor. */
+export function applyStructuredHistoryWindow(
+  state: StructuredAgentSessionState,
+  page: AgentSessionHistoryPage,
+  receivedAt: number
+): StructuredAgentSessionState {
+  if (state.epoch !== page.epoch) {
+    return state
+  }
+  const items = [...page.items].sort(compareAgentJournalItems)
+  return {
+    ...state,
+    items,
+    retainedOwnItemLimit: MAX_RETAINED_OWN_ITEMS,
+    retainedItemCap: MAX_RETAINED_ITEMS,
+    subagentRoster: foldStructuredAgentSubagentRosterPage(state.subagentRoster, page),
+    submissions: mergeSubmissions([], page.submissions, items),
+    hasOlder: agentSessionHasOlderTranscript(items, page.hasOlder),
+    hasNewer: page.hasNewer,
+    status: 'ready',
+    error: undefined,
+    readRefusal: undefined,
+    ...hostClockField(page.hostNow, receivedAt, state.hostClock)
+  }
+}
+
+/** Restores the bounded live tail only when the page is complete and at or ahead of the live cursor. */
+export function applyStructuredReturnToLive(
+  state: StructuredAgentSessionState,
+  page: AgentSessionHistoryPage,
+  receivedAt: number
+): StructuredAgentSessionState {
+  if (state.epoch !== page.epoch || page.hasNewer) {
+    return state
+  }
+  const pageCursor = page.liveCursor ?? page.window.newest ?? page.window.nextCursor
+  if (state.cursor !== null && pageCursor.sequence < state.cursor.sequence) {
+    return state
+  }
+  const items = [...page.items].sort(compareAgentJournalItems)
+  return {
+    ...state,
+    cursor: pageCursor,
+    items,
+    retainedOwnItemLimit: MAX_RETAINED_OWN_ITEMS,
+    retainedItemCap: MAX_RETAINED_ITEMS,
+    subagentRoster: foldStructuredAgentSubagentRosterPage(state.subagentRoster, page),
+    submissions: mergeSubmissions([], page.submissions, items),
+    hasOlder: agentSessionHasOlderTranscript(items, page.hasOlder),
+    hasNewer: false,
+    status: 'ready',
+    error: undefined,
+    readRefusal: undefined,
+    ...(page.latestTurn !== undefined ? { latestTurn: page.latestTurn } : {}),
+    ...(page.actionablePromptIds !== undefined
+      ? { actionablePromptIds: page.actionablePromptIds }
+      : {}),
+    ...(page.working !== undefined ? { working: page.working } : {}),
+    ...hostClockField(page.hostNow, receivedAt, state.hostClock)
+  }
 }

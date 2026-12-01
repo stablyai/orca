@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import type { NativeChatRailItem } from '../rail/native-chat-message-rail-items'
-import type { NativeChatOlderPageResult } from '../history/native-chat-pagination'
+import type { LoadNativeChatOlderHistory } from '../history/native-chat-pagination'
 
 /** Bound runaway paging beyond any expected session size. */
 export const NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES = 1000
@@ -12,6 +12,8 @@ export type NativeChatHistoryJumpTarget =
   | { kind: 'rail'; id: string }
   /** `budget` counts down the older pages it may read, shared by every try; spent, it is `missing`. */
   | { kind: 'item'; id: string; offset?: number; budget?: { pages: number } }
+  /** A find match's message: materializes a bounded window around its sequence when off-screen. */
+  | { kind: 'find'; id: string; sequence?: number }
   | { kind: 'subagent'; agentId: string }
 
 /** What the committed transcript can do for a target now; `failed` means a page could not load, so a retry may reach it. */
@@ -19,7 +21,7 @@ export type HistoryJumpResult = 'landed' | 'missing' | 'failed' | 'aborted' | 's
 
 export type NativeChatHistoryJumpStep = (
   target: NativeChatHistoryJumpTarget
-) => 'landed' | 'page' | 'stop'
+) => 'landed' | 'page' | 'render' | 'stop'
 
 /** A rail pick lands once its message has a slot; an omitted one stops. */
 export function nativeChatRailJumpStep(
@@ -49,13 +51,13 @@ export function useNativeChatHistoryJump({
   sessionKey: string
   /** Hiding the pane abandons the jump too: a hidden lane stops reading, so a page never lands. */
   isVisible: boolean
-  loadEarlier: () => Promise<NativeChatOlderPageResult>
+  loadEarlier: LoadNativeChatOlderHistory
 }): {
   pending: NativeChatHistoryJumpTarget | null
   start: (
     target: NativeChatHistoryJumpTarget,
     settled?: (result: HistoryJumpResult) => void
-  ) => void
+  ) => () => void
   abort: () => void
 } {
   const [pending, setPending] = useState<NativeChatHistoryJumpTarget | null>(null)
@@ -93,6 +95,35 @@ export function useNativeChatHistoryJump({
       target: NativeChatHistoryJumpTarget,
       signal: AbortSignal
     ): Promise<HistoryJumpResult> => {
+      if (target.kind === 'find') {
+        let next = committedRef.current.step(target)
+        if (next === 'page') {
+          const result = await committedRef.current.loadEarlier({
+            entryId: target.id,
+            ...(target.sequence !== undefined ? { sequence: target.sequence } : {}),
+            signal
+          })
+          if (signal.aborted) {
+            return 'aborted'
+          }
+          if (result !== 'applied') {
+            return result === 'superseded' || result === 'failed' ? result : 'missing'
+          }
+          await nextCommit(signal)
+          if (signal.aborted) {
+            return 'aborted'
+          }
+          next = committedRef.current.step(target)
+        }
+        if (next === 'render') {
+          await nextCommit(signal)
+          if (signal.aborted) {
+            return 'aborted'
+          }
+          next = committedRef.current.step(target)
+        }
+        return next === 'landed' ? 'landed' : 'missing'
+      }
       const budget = target.kind === 'item' ? target.budget : undefined
       for (let pages = 0; ; pages += 1) {
         if (signal.aborted) {
@@ -112,7 +143,11 @@ export function useNativeChatHistoryJump({
         if (budget) {
           budget.pages -= 1
         }
-        const result = await committedRef.current.loadEarlier()
+        const result = await committedRef.current.loadEarlier(
+          (target.kind === 'item' || target.kind === 'rail') && pages === 0
+            ? { entryId: target.id, returnToLive: true, signal }
+            : undefined
+        )
         if (signal.aborted) {
           return 'aborted'
         }
@@ -161,8 +196,13 @@ export function useNativeChatHistoryJump({
             setPending(null)
           }
         })
+      return () => {
+        if (controllerRef.current === controller) {
+          abort()
+        }
+      }
     },
-    [run]
+    [abort, run]
   )
 
   useEffect(() => abort, [abort, sessionKey, isVisible])

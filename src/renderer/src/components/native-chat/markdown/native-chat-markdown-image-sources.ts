@@ -10,11 +10,11 @@ import {
   commentMarkdownAllowedTagNames,
   commentMarkdownUrlTransform
 } from '../../comment-markdown/comment-markdown-sanitize'
-import { remarkUnknownHtmlAsText } from '../../comment-markdown/comment-markdown-unknown-html-as-text'
+import { remarkUnknownHtmlAsText } from '../../../../../shared/comment-markdown-unknown-html-as-text'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { deriveNativeChatRowContent } from '../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { commentMarkdownRemarkPlugins } from '../../comment-markdown/comment-markdown-remark-plugins'
-import { remarkChatMath } from '../../comment-markdown/chat-markdown-math'
+import { remarkChatMath } from '../../../../../shared/markdown/chat-markdown-math'
 import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
 
 function sourceReader(visuals: boolean) {

@@ -23,7 +23,8 @@ export function createReadOwnerTransport(
     commandListeners,
     observePRLinks,
     commandCredit,
-    invalidateOlderPages
+    invalidateOlderPages,
+    onLiveEventApplied
   }: {
     getSnapshot: () => StructuredAgentSessionReadSnapshot
     getReplyText: () => StructuredAgentSessionReplyTextInterest
@@ -33,6 +34,7 @@ export function createReadOwnerTransport(
     observePRLinks: ReturnType<typeof createStructuredAgentSessionPRLinkObserver>
     commandCredit: ReturnType<typeof createReadOwnerCommandCredit>
     invalidateOlderPages: () => void
+    onLiveEventApplied?: (opensSubscription: boolean) => void
   }
 ) {
   let stopActiveRun: (() => void) | null = null
@@ -69,6 +71,9 @@ export function createReadOwnerTransport(
           commandListeners.forEach((listener) => listener())
         }
         observePRLinks(event, effects.getState)
+        if (event.type !== 'end') {
+          onLiveEventApplied?.(options?.opensSubscription === true)
+        }
       },
       applyError: (message, refusal) => {
         // After loading, transport failures retain history while retrying; host refusals are explicit answers to show.
@@ -86,6 +91,7 @@ export function createReadOwnerTransport(
     })
     captureActiveHistoryReadGuard = transport.captureHistoryReadGuard
     stopActiveRun = () => {
+      hydrate.cancelReturnToLive()
       captureActiveHistoryReadGuard = () => retiredHistoryRead
       transport.dispose()
       stopActiveRun = null
@@ -96,6 +102,9 @@ export function createReadOwnerTransport(
   return {
     start,
     stop: () => stopActiveRun?.(),
-    captureHistoryReadGuard: () => captureActiveHistoryReadGuard()
+    captureHistoryReadGuard: () => captureActiveHistoryReadGuard(),
+    returnToLive: hydrate.returnToLive,
+    recoverLiveTail: hydrate.recoverLiveTail,
+    cancelReturnToLive: hydrate.cancelReturnToLive
   }
 }

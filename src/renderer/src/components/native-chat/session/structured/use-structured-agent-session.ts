@@ -231,6 +231,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   })
   return {
     epoch: state.epoch,
+    cursor: state.cursor,
     /** Whether a live `/clear` is fading the old transcript out, and how many this view drew. */
     contextClear,
     /** The transcript has caught up with the host since this pane last started reading. */
@@ -270,6 +271,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     /** The refusal the failed read met, while `status` is `error`. */
     readRefusal: transportEnabled ? state.readRefusal : undefined,
     hasOlder: transportEnabled && state.hasOlder,
+    hasNewer: transportEnabled && state.hasNewer,
     railOutline: transportEnabled ? railOutline : null,
     loadingOlder: transportEnabled && loadingOlder,
     olderHistoryGeneration,

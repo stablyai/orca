@@ -22,3 +22,18 @@ export function useNativeChatExpandedTurns(
   )
   return [expanded, toggle]
 }
+
+export function expandNativeChatTurnForEntry(
+  rows: readonly { id: string }[],
+  turnKeys: readonly (string | undefined)[],
+  expandedTurnIds: ReadonlySet<string>,
+  toggleExpandedTurn: (turnKey: string) => void,
+  entryId: string
+): boolean {
+  const turnKey = turnKeys[rows.findIndex((row) => row.id === entryId)]
+  if (turnKey === undefined || expandedTurnIds.has(turnKey)) {
+    return false
+  }
+  toggleExpandedTurn(turnKey)
+  return true
+}

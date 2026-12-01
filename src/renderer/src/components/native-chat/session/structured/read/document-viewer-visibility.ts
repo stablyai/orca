@@ -164,3 +164,24 @@ export function withDocumentSavesOnly(
     }
   }
 }
+
+export function createStructuredReplyTextInterest(
+  sessionId: string,
+  shown: () => boolean
+): { replyText: StructuredAgentSessionReplyTextInterest; noteReaders: (before: boolean) => void } {
+  const listeners = new Set<() => void>()
+  return {
+    replyText: withDocumentSavesOnly(sessionId, {
+      shown,
+      subscribe: (changed: () => void) => {
+        listeners.add(changed)
+        return () => listeners.delete(changed)
+      }
+    }),
+    noteReaders: (before: boolean) => {
+      if (shown() !== before) {
+        listeners.forEach((changed) => changed())
+      }
+    }
+  }
+}

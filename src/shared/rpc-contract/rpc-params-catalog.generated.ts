@@ -698,7 +698,11 @@ import {
   McpServerUpdate,
   McpServersList
 } from './mcp-servers-params'
-import { NativeChatSession, NativeChatUnsubscribe } from './native-chat/native-chat-params'
+import {
+  NativeChatSession,
+  NativeChatUnsubscribe,
+  StructuredNativeChatFind
+} from './native-chat/native-chat-params'
 import {
   NotificationGetMissedSinceParams,
   NotificationPushCoverageParams,
@@ -1246,6 +1250,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.currentRequests': CurrentRequestsParams,
   'agentSession.delete': OptionsParams,
   'agentSession.ensure': AttachParams,
+  'agentSession.find': StructuredNativeChatFind,
   'agentSession.handoffStatus': HandoffStatusParams,
   'agentSession.history': HistoryParams,
   'agentSession.hold': HoldParams,
