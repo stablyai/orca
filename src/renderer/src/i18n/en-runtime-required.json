@@ -2952,6 +2952,7 @@
       "notices": {
         "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
         "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
+        "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
         "compaction": "Context compacted",
         "contextCleared": "Context cleared",
         "continuedOutside": "Continued outside this chat.",
@@ -3707,13 +3708,67 @@
       "serverCount_other": "{{count}} servers"
     },
     "mcpServers": {
+      "agents": {
+        "someOff": "{{count}} agents off",
+        "someOff_one": "{{count}} agent off",
+        "someOff_other": "{{count}} agents off"
+      },
+      "custom": {
+        "addMany": "Add {{count}} servers",
+        "addMany_one": "Add {{count}} server",
+        "addMany_other": "Add {{count}} servers",
+        "found": "Found {{count}} servers",
+        "found_one": "Found {{count}} server",
+        "found_other": "Found {{count}} servers"
+      },
+      "empty": {
+        "copied": "Copied {{count}} servers from {{host}}",
+        "copied_one": "Copied {{count}} server from {{host}}",
+        "copied_other": "Copied {{count}} servers from {{host}}"
+      },
+      "found": {
+        "movedMany_one": "Moved {{count}} server to Orca",
+        "movedMany_other": "Moved {{count}} servers to Orca",
+        "summary": "Found {{count}} servers in {{agents}}",
+        "summary_one": "Found {{count}} server in {{agents}}",
+        "summary_other": "Found {{count}} servers in {{agents}}"
+      },
+      "move": {
+        "allTitle": "Move {{count}} servers to Orca?",
+        "allTitle_one": "Move {{count}} server to Orca?",
+        "allTitle_other": "Move {{count}} servers to Orca?"
+      },
+      "signedInToast": "Signed in to {{name}}",
       "toast": {
+        "addedMany": "{{count}} servers added",
+        "addedMany_one": "{{count}} server added",
+        "addedMany_other": "{{count}} servers added",
+        "newSessionsAllBusy_one": "Applies to new sessions. {{count}} running session is still working.",
+        "newSessionsAllBusy_other": "Applies to new sessions. {{count}} running sessions are still working.",
+        "newSessionsSomeBusy_one": "Applies to new sessions. {{count}} is still working.",
+        "newSessionsSomeBusy_other": "Applies to new sessions. {{count}} are still working.",
+        "restartIdle_one": "Restart {{count}} idle session",
+        "restartIdle_other": "Restart {{count}} idle sessions",
         "restart_one": "Restart {{count}} session",
         "restart_other": "Restart {{count}} sessions",
+        "restartedSkippedDetail_one": "{{count}} session was skipped because it is still working or can’t be resumed.",
+        "restartedSkippedDetail_other": "{{count}} sessions were skipped because they are still working or can’t be resumed.",
+        "restarted_one": "Restarted {{count}} session",
+        "restarted_other": "Restarted {{count}} sessions",
+        "someOff_one": "{{name}} turned off for {{count}} agent",
+        "someOff_other": "{{name}} turned off for {{count}} agents",
+        "someOn_one": "{{name}} turned on for {{count}} agent",
+        "someOn_other": "{{name}} turned on for {{count}} agents",
+        "staleTerminalsAllBusy_one": "{{count}} running session is still working. Restart it when idle to reconnect Orca’s MCP servers.",
+        "staleTerminalsAllBusy_other": "{{count}} running sessions are still working. Restart them when idle to reconnect Orca’s MCP servers.",
         "staleTerminalsOnHost_one": "{{count}} agent terminal on {{host}} uses an older MCP setup",
         "staleTerminalsOnHost_other": "{{count}} agent terminals on {{host}} use an older MCP setup",
+        "staleTerminalsRestartIdleBusy_one": "{{restartable}} idle can be resumed here. {{count}} is still working.",
+        "staleTerminalsRestartIdleBusy_other": "{{restartable}} idle can be resumed here. {{count}} are still working.",
         "staleTerminalsRestartManual_one": "Restart it yourself to reconnect Orca’s MCP servers.",
         "staleTerminalsRestartManual_other": "Restart them yourself to reconnect Orca’s MCP servers.",
+        "staleTerminalsRestartSomeAndBusy_one": "{{restartable}} idle can be resumed here, {{busy}} still working, and 1 to restart yourself.",
+        "staleTerminalsRestartSomeAndBusy_other": "{{restartable}} idle can be resumed here, {{busy}} still working, and {{count}} to restart yourself.",
         "staleTerminalsRestartSome_one": "{{restartable}} can be resumed here. Restart the other one yourself.",
         "staleTerminalsRestartSome_other": "{{restartable}} can be resumed here. Restart the other {{count}} yourself.",
         "staleTerminalsRestart_one": "Restart it to reconnect Orca’s MCP servers.",

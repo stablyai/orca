@@ -2282,8 +2282,7 @@
         "add": "Server für dieses Repo hinzufügen",
         "files": "Aus den Dateien dieses Repos",
         "open": "{{file}} öffnen"
-      },
-      "unreadable": "Gespeicherte Anmeldung oder Schlüssel lässt sich auf diesem Computer nicht öffnen"
+      }
     }
   },
   "menu": {
@@ -7631,6 +7630,8 @@
           "vmRecipeChangedBody": "<code>orca.yaml</code> wurde seit der letzten Genehmigung geändert. Vor der Ausführung vor der VM-Bereitstellung erneut prüfen.",
           "setupRunBody": "Die <code>orca.yaml</code> dieses Repositorys wird beim Erstellen dieses Arbeitsbereichs auf deinem Rechner ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
           "archiveRunBody": "Die <code>orca.yaml</code> dieses Repositorys wird beim Entfernen dieses Arbeitsbereichs auf deinem Rechner ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
+          "archiveSharedFolderRunBody": "Alle Arbeitsbereiche dieses Projekts teilen sich den Ordner <folder/>. Das Archiv-Skript aus der <code>orca.yaml</code> dieses Projekts wird dort ausgeführt, wenn dieser Arbeitsbereich entfernt wird. Nur ausführen, wenn du <repo/> vertraust.",
+          "archiveSharedFolderChangedBody": "<code>orca.yaml</code> wurde seit der letzten Genehmigung geändert. Alle Arbeitsbereiche dieses Projekts teilen sich den Ordner <folder/>, und das Archiv-Skript wird dort ausgeführt, wenn dieser Arbeitsbereich entfernt wird.",
           "issueCommandRunBody": "Die <code>orca.yaml</code> dieses Repositorys wird beim Start dieses Arbeitsbereichs mit einem verknüpften Issue auf deinem Rechner ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
           "vmRecipeRunBody": "Die <code>orca.yaml</code> dieses Repositorys wird vor der VM-Bereitstellung auf deinem Rechner ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
           "newSetupScript": "Neues Einrichtungsskript",
@@ -18217,6 +18218,11 @@
           "docLinkAmbiguous": "Dokumentlink ist mehrdeutig",
           "docLinkNotFound": "Dokument nicht gefunden"
         },
+        "MarkdownImageCarousel": {
+          "label": "Bildkarussell",
+          "roledescription": "Karussell",
+          "unavailable": "Bild nicht verfügbar"
+        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "Keine Überschriften",
           "bbe8369097": "Inhaltsverzeichnis schließen",
@@ -21568,6 +21574,8 @@
         "historyItemTooLarge": "Dieser Teil des Chats war zu groß für die Anzeige.",
         "continuedOutside": "Außerhalb dieses Chats fortgesetzt.",
         "continuedOutsideRewound": "Außerhalb dieses Chats fortgesetzt. Die obigen früheren Antworten sind nicht mehr im Verlauf dieser Unterhaltung enthalten.",
+        "antigravityOutdated": "Ihre Antigravity CLI ist älter als 1.5.15. Ein Hintergrund-Subagent kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach Ihrer nächsten Nachricht angezeigt. Führen Sie \"agy update\" aus und starten Sie dann einen neuen Chat.",
+        "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starten Sie einen neuen Chat, um die neue Version zu verwenden.",
         "stoppedBeforeStart": "Manuell gestoppt",
         "dismiss": "Ausblenden",
         "copyError": "Fehler kopieren",
@@ -23134,22 +23142,12 @@
         "statusCanContinueAtAuto": "Du kannst um {{time}} fortfahren. Orca setzt diesen Chat um {{autoTime}} fort.",
         "statusCanContinueAtNoAuto": "Du kannst um {{time}} fortfahren. Orca setzt diesen Chat nicht automatisch fort.",
         "statusCanContinueAt": "Du kannst um {{time}} fortfahren.",
-        "resetUnknown": "Zeitpunkt des Zurücksetzens unbekannt",
-        "continuesAt": "Weiter um {{time}}",
-        "autoContinuesAt": "Automatisch weiter um {{time}}",
         "srSummary": "{{sentence}} {{status}}",
         "accountOutOfQuota": "{{account}} hat bis {{time}} kein Kontingent",
         "statusAccountOutOfQuota": "{{account}} hat bis {{time}} kein Kontingent.",
         "unnamedAccountOutOfQuota": "Dieses Konto hat bis {{time}} kein Kontingent",
         "statusUnnamedAccountOutOfQuota": "Dieses Konto hat bis {{time}} kein Kontingent.",
-        "canContinueAt": "Weiter möglich um {{time}}",
-        "titleWeeklyReached": "Wöchentliches Limit von {{agent}} erreicht",
-        "titleExtraUsageReached": "Limit für zusätzliche Nutzung von {{agent}} erreicht",
-        "titleUsageReached": "Nutzungslimit von {{agent}} erreicht",
-        "statusHasUsageAuto": "{{agent}} hat wieder Kontingent. Orca setzt diesen Chat um {{time}} fort.",
         "statusHasUsage": "{{agent}} hat wieder Kontingent.",
-        "titleHasUsage": "{{agent}} hat wieder Kontingent",
-        "statusCanContinueNowAuto": "{{agent}} kann jetzt fortfahren. Orca setzt diesen Chat um {{time}} fort.",
         "statusCanContinueNow": "{{agent}} kann jetzt fortfahren.",
         "titleCanContinueNow": "{{agent}} kann jetzt fortfahren",
         "turnOnAutoContinue": "Beim Zurücksetzen automatisch fortsetzen"
@@ -23199,7 +23197,6 @@
         "close": "Schließen",
         "loading": "Wird geladen…",
         "notRunning": "Verbindung beim Senden der nächsten Nachricht",
-        "unsupported": "Orca auf dem Host dieses Chats aktualisieren, um sie hier zu verwalten",
         "readFailed": "Laden fehlgeschlagen",
         "retry": "Erneut versuchen",
         "empty": "Für diesen Chat nicht eingerichtet",
@@ -24285,6 +24282,11 @@
       "TerminalRendering": {
         "boldBrightTitle": "Fetter Text in hellen Farben",
         "boldBrightDescription": "Fetten Text in der hellen Variante der acht ANSI-Grundfarben darstellen. Deaktiviere dies, um die normalen Farben beizubehalten."
+      },
+      "terminalThemes": {
+        "serverDescription": "Terminal-Designs, die {{host}} für Smartphones und Headless-Terminals verwendet.",
+        "serverLoadFailed": "Terminal-Designs konnten nicht von {{host}} geladen werden.",
+        "retry": "Erneut versuchen"
       }
     },
     "agentChildRow": {
@@ -28239,7 +28241,9 @@
       "updateHost": "Aktualisiere Orca auf {{host}}, um dich bei Apps anzumelden",
       "updateServer": "Aktualisiere Orca auf dem Server, um dich bei Apps anzumelden",
       "updateHostShort": "Orca auf {{host}} aktualisieren",
-      "updateServerShort": "Orca auf dem Server aktualisieren"
+      "updateServerShort": "Orca auf dem Server aktualisieren",
+      "keyMissing": "Gespeicherter Schlüssel fehlt",
+      "enterKey": "Schlüssel eingeben"
     },
     "handToBot": {
       "cantMove": "{{name}} kann von hier aus nicht unter {{bot}} verschoben werden.",
@@ -29166,6 +29170,7 @@
         "rateLimited": "Zu viele Versuche. Warte eine Minute und versuche es dann erneut.",
         "slackUnavailable": "Slack hat nicht geantwortet. Versuche es erneut.",
         "slackRefused": "Slack hat die Einrichtung der App abgelehnt.",
+        "slackRefusedReason": "Slack hat die Einrichtung der App abgelehnt: {{reason}}",
         "unknownBot": "Orca Cloud kennt diesen Bot noch nicht. Versuche es in einer Minute erneut.",
         "wrongWorkspace": "Die Slack-App dieses Bots befindet sich in einem anderen Workspace. Entferne sie zuerst aus Slack.",
         "notInstalled": "Füge diesen Bot zuerst zu Slack hinzu.",

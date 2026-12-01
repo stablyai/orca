@@ -1,5 +1,7 @@
 import { antigravitySessionOrigin } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { sessionFileExecutionNamespace } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import {
   codexSessionAliasKey,
   codexSessionAliasBeats
@@ -7,12 +9,19 @@ import {
 import { sessionSortTime } from './session-scanner-accumulator'
 
 function sessionAliasKey(session: AiVaultSession): string | null {
+  if (isOrcaJournalSessionPath(session.filePath)) {
+    return null
+  }
   if (session.agent === 'antigravity') {
     const root = session.filePath
       .split(/[\\/]+/)
       .slice(0, -4)
       .join('/')
     return `antigravity\0${session.executionHostId}\0${antigravitySessionOrigin(session.filePath) ?? 'cli'}\0${root}\0${session.sessionId}`
+  }
+  if (session.agent === 'kiro') {
+    // Collapse duplicate copies of one session across KIRO_HOME and ~/.kiro on the same host/distro.
+    return `kiro\0${session.executionHostId}\0${sessionFileExecutionNamespace(session.filePath)}\0${session.sessionId}`
   }
   if (session.agent !== 'devin') {
     const codexKey = codexSessionAliasKey(session)
@@ -33,6 +42,17 @@ function sessionAliasBeats(candidate: AiVaultSession, best: AiVaultSession): boo
       return full(candidate.filePath)
     }
     return sessionSortTime(candidate) > sessionSortTime(best)
+  }
+  if (candidate.agent === 'kiro') {
+    const candidateTime = sessionSortTime(candidate)
+    const bestTime = sessionSortTime(best)
+    if (candidateTime !== bestTime) {
+      return candidateTime > bestTime
+    }
+    if (candidate.messageCount !== best.messageCount) {
+      return candidate.messageCount > best.messageCount
+    }
+    return candidate.filePath < best.filePath
   }
   if (candidate.agent !== 'devin') {
     return codexSessionAliasBeats(candidate, best)
