@@ -49,7 +49,8 @@ export function syncDocLinkMenu(
   root: HTMLDivElement | null,
   setDocLinkMenu: React.Dispatch<React.SetStateAction<DocLinkMenuState | null>>
 ): void {
-  if (!root || editor.view.composing || !editor.isEditable) {
+  // Stays open while an IME composes; the composing text is already in the doc.
+  if (!root || !editor.isEditable) {
     setDocLinkMenu(null)
     return
   }

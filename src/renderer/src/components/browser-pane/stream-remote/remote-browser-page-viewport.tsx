@@ -34,6 +34,10 @@ import { ReopenBrowserPageOnServerButton } from '../navigate/reopen-on-server/Re
 import { resolveActiveBrowserLoadFailure } from '../navigate/browser-load-failure-for-url'
 import { BrowserNewTabPage } from '../new-tab/BrowserNewTabPage'
 import {
+  shouldShowRemoteBrowserNewTabPage,
+  useRemoteBrowserPendingInitialOpen
+} from './remote-browser-initial-open'
+import {
   canReconnectRemoteBrowserStream,
   type RemoteBrowserStreamStatus
 } from './remote-browser-stream-status'
@@ -54,6 +58,7 @@ export function RemoteBrowserPageViewport({
   attachFileDrop,
   imageRef,
   keyboardProxyRef,
+  attachKeyboardProxy,
   feedbackBadgeRef,
   find,
   frameUrl,
@@ -89,6 +94,8 @@ export function RemoteBrowserPageViewport({
   imageRef: React.RefObject<HTMLImageElement | null>
   /** Holds the page's keyboard focus, so host input methods compose. */
   keyboardProxyRef: React.RefObject<HTMLTextAreaElement | null>
+  /** Sets keyboardProxyRef and attaches the native beforeinput listener when the proxy mounts. */
+  attachKeyboardProxy: (node: HTMLTextAreaElement | null) => void
   feedbackBadgeRef: React.RefObject<BrowserPageFeedbackBadgeHandle | null>
   find: RemoteBrowserPageFind
   frameUrl: string | null
@@ -165,6 +172,10 @@ export function RemoteBrowserPageViewport({
   const remoteFailureExternalUrl = resolveRemoteFailureExternalUrl(remoteFailureUrl)
   const showRemoteFailureOverlay = Boolean(loadError) && !isBlankBrowserUrl(remoteFailureUrl)
   const phoneDriven = pageDriver?.driver.kind === 'mobile'
+  const showNewTabPage = shouldShowRemoteBrowserNewTabPage(
+    isBlankBrowserUrl(browserTab.url),
+    useRemoteBrowserPendingInitialOpen(browserTab.id)
+  )
 
   return (
     <div
@@ -215,6 +226,7 @@ export function RemoteBrowserPageViewport({
             onPointerDown={handleRemotePointerDown}
             onPointerMove={handleRemotePointerMove}
             onPointerLeave={handleRemotePointerMove}
+            onPointerCancel={handleRemotePointerMove}
             onPointerUp={handleRemotePointerUp}
             onContextMenu={handleRemoteContextMenu}
             // Keyboard focus belongs to the proxy, so a Tab or a focus call on the frame lands there.
@@ -222,7 +234,7 @@ export function RemoteBrowserPageViewport({
             draggable={false}
           />
           <ComposingKeyboardProxy
-            ref={keyboardProxyRef}
+            ref={attachKeyboardProxy}
             data-browser-keyboard-proxy=""
             inert={phoneDriven}
             aria-label={t('auto.components.browser.pane.BrowserPane.572046436a', 'Remote browser')}
@@ -233,6 +245,8 @@ export function RemoteBrowserPageViewport({
               }
               keyboardProxyHandlers.onKeyDown(event)
             }}
+            onKeyUp={keyboardProxyHandlers.onKeyUp}
+            onBlur={keyboardProxyHandlers.onBlur}
             onPaste={keyboardProxyHandlers.onPaste}
             onCompositionEnd={keyboardProxyHandlers.onText}
             onInput={keyboardProxyHandlers.onText}
@@ -260,7 +274,7 @@ export function RemoteBrowserPageViewport({
           </div>
         </div>
       )}
-      {isBlankBrowserUrl(browserTab.url) ? (
+      {showNewTabPage ? (
         <BrowserNewTabPage worktreeId={worktreeId} onOpenUrl={onNavigateToUrl} />
       ) : null}
       {annotateOverlays}

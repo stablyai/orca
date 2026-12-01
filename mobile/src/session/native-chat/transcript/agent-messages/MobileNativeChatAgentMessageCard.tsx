@@ -1,7 +1,7 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { Fragment, memo, useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ArrowUpRight, Bot } from 'lucide-react-native'
+import { ArrowUpRight, Bot, SquareTerminal } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   agentMessageSendersShown,
@@ -12,8 +12,8 @@ import {
   agentMessagePrimarySender,
   agentMessageCanCopy,
   agentMessageSenderCanOpen,
-  agentMessageWaitingQueuedId,
   agentMessageHeadingNamesRecipient,
+  agentMessageSenderIsSelfNamed,
   type AgentMessageHeading
 } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
 import { agentMessagePreviewLine } from '../../../../../../src/shared/agent-session/view/messages/agent-message-preview-line'
@@ -31,7 +31,6 @@ import {
   useMobileAgentMessageName,
   useMobileAgentMessageView
 } from './mobile-agent-message-context'
-import { MobileWaitingAgentMailActions } from './MobileWaitingAgentMailActions'
 import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
@@ -160,7 +159,6 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
     several ||
     merged.length > 0 ||
     message.blocks.some((block) => block.type === 'image-ref')
-  const waitingId = agentMessageWaitingQueuedId(message)
   const openSender =
     sender && !several ? <OpenSender from={from} sender={sender} unnamed={unnamed} /> : null
   const row = (
@@ -168,7 +166,7 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
       testID={waiting ? 'agent-message-card-waiting' : 'agent-message-card'}
       // The first line wraps once beside the open button, chevron and time.
       wordsLines={2}
-      icon={<SenderMark agentType={view.agentType} />}
+      icon={<SenderMark agentType={view.agentType} sender={sender} />}
       // The live state never marks a row failed: a restarted worker would un-fail it. Waiting mail shows no status.
       badge={!waiting && view.dot === 'working' ? 'running' : null}
       label={`${words} ${senderName}${from.senders.length > 1 ? ` +${from.senders.length - 1}` : ''}${
@@ -178,16 +176,7 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
       }${waiting ? `, ${t('chat.agentMessage.row.notSentYet', 'not sent yet')}` : ''}${
         preview ? `: ${preview}` : ''
       }`}
-      action={
-        waitingId ? (
-          <View style={styles.waitingActions}>
-            {openSender}
-            <MobileWaitingAgentMailActions queuedMessageId={waitingId} />
-          </View>
-        ) : (
-          openSender
-        )
-      }
+      action={openSender}
       timestamp={waiting ? null : message.timestamp}
       disclosureKey={`agent-message:${message.queuedMessageId ?? message.id}`}
       fontScale={fontScale}
@@ -346,15 +335,19 @@ function OpenSender({
   )
 }
 
-/** The sender's own agent mark. */
+/** The sender's own agent mark; a script that named itself gets a command mark. */
 function SenderMark({
-  agentType
+  agentType,
+  sender
 }: {
   agentType: ReturnType<typeof useMobileAgentMessageView>['agentType']
+  sender: Sender | undefined
 }) {
   const colors = useMobileColors()
   return agentType ? (
     <MobileAgentIcon agentId={agentType} size={14} />
+  ) : agentMessageSenderIsSelfNamed(sender) ? (
+    <SquareTerminal size={14} color={colors.textMuted} strokeWidth={2} />
   ) : (
     <Bot size={14} color={colors.textMuted} strokeWidth={2} />
   )
@@ -363,7 +356,6 @@ function SenderMark({
 const stylesSheet = themedStyleSheet((colors) => ({
   copy: { alignSelf: 'flex-start' },
   waiting: { opacity: 0.7 },
-  waitingActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   mergedEntry: { gap: spacing.xs },
   mergedMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   mergedWords: { color: colors.textMuted, fontSize: typography.metaSize, flexShrink: 1 },
