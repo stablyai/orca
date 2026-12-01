@@ -183,6 +183,13 @@ class OrchestrationDbCore {
         ON messages(run_id) WHERE id LIKE 'msg\\_stop\\_%' ESCAPE '\\';
       CREATE INDEX IF NOT EXISTS idx_messages_stop_reports_type_seq
         ON messages(type, sequence DESC) WHERE id LIKE 'msg\\_stop\\_%' ESCAPE '\\';
+      CREATE INDEX IF NOT EXISTS idx_messages_unread_worker_reports
+        ON messages(from_handle, run_id, sequence)
+        WHERE read = 0
+          AND delivery_contract <> 'audit_only'
+          AND type IN ('worker_done', 'escalation', 'merge_ready', 'handoff', 'decision_gate', 'question');
+      CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_worktree
+        ON worker_terminal_resources(worktree_id) WHERE worktree_id IS NOT NULL;
       DROP INDEX IF EXISTS idx_worker_terminal_resources_handle;
       CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_handle_updated
         ON worker_terminal_resources(terminal_handle, updated_at DESC);

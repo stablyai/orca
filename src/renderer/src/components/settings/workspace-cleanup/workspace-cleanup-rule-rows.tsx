@@ -189,6 +189,7 @@ export function WorkspaceCleanupRuleRows({
 
   return (
     <>
+      {ruleRow('botWorkspaces', search.botWorkspaces.description)}
       {ruleRow(
         'merged',
         search.merged.description,

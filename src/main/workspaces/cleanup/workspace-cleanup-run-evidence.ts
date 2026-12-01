@@ -1,6 +1,6 @@
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { splitWorktreeId, worktreeIdentityKey } from '../../../shared/worktree/id'
+import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import {
   buildFolderMembership,
   folderGroupByKey,
@@ -31,16 +31,21 @@ import {
   type WorkspaceCleanupBlocker,
   type WorkspaceCleanupCandidate
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
-import {
-  hasEnabledWorkspaceCleanupRule,
-  resolveWorkspaceCleanupPolicy,
-  type ResolvedWorkspaceCleanupPolicy,
-  type WorkspaceCleanupRules
+import type {
+  ResolvedWorkspaceCleanupPolicy,
+  WorkspaceCleanupRules
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { WorkspaceCleanupWorkspaceRef } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { shortWorkspaceCleanupBranchName } from '../../../shared/workspace-cleanup/workspace-cleanup-candidate-fields'
 import type { WorkspaceCleanupPaneAgentStates } from './workspace-cleanup-terminal-activity'
+import {
+  applyBotWorkspaceEvidence,
+  collectBotCleanupPostGitContext,
+  collectBotCleanupPreGitContext,
+  findBotBackfillTargetIds,
+  resolveWorkspaceCleanupPolicyScope
+} from './workspace-cleanup-bot-evidence-collection'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const WORKTREE_PS_LIMIT = 100_000
@@ -93,7 +98,8 @@ function summaryActivityAt(summary: RuntimeWorktreePsSummary): number {
 function needsGitEvidence(
   summary: RuntimeWorktreePsSummary,
   rules: WorkspaceCleanupRules,
-  now: number
+  now: number,
+  potentialBot: boolean
 ): boolean {
   if (summary.isMainWorktree || summary.isPinned) {
     return false
@@ -103,7 +109,8 @@ function needsGitEvidence(
     rules.merged.enabled ||
     rules.unchanged.enabled ||
     rules.automationRuns.enabled ||
-    rules.orchestrationWorkers.enabled
+    rules.orchestrationWorkers.enabled ||
+    (rules.botWorkspaces.enabled && potentialBot)
   ) {
     return true
   }
@@ -209,44 +216,70 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
   const { store, runtime, globalRules, now, worktreeId, folderKey, signal } = args
   const repos = listWorkspaceCleanupOwnedRepos(store)
   // A targeted re-check projects only its worktree; a folder re-check projects once for the group.
-  const policies = new Map<string, ResolvedWorkspaceCleanupPolicy>()
-  for (const repo of repos.values()) {
-    policies.set(
-      repo.id,
-      resolveWorkspaceCleanupPolicy({ workspaceCleanupPolicy: globalRules }, repo)
-    )
-  }
   const needsFullListing = Boolean(args.withFolderSiblings || folderKey)
   const scopedWorktreeId = needsFullListing ? undefined : worktreeId
-  const scopedRepoId = scopedWorktreeId ? splitWorktreeId(scopedWorktreeId)?.repoId : undefined
-  const activePolicies = scopedRepoId
-    ? [policies.get(scopedRepoId)].filter(Boolean)
-    : [...policies.values()]
-  // Backfill before getWorktreePs so active-workspace and live-agent blockers reflect post-backfill state.
-  if (activePolicies.some((policy) => policy && hasEnabledWorkspaceCleanupRule(policy.rules))) {
+  const { policies, anyRuleEnabled, anyGeneralRuleEnabled } = resolveWorkspaceCleanupPolicyScope({
+    repos,
+    globalRules,
+    scopedWorktreeId
+  })
+  // When general rules are on, backfill before getWorktreePs so active/live blockers reflect post-backfill state.
+  if (anyGeneralRuleEnabled) {
     await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeId: scopedWorktreeId, signal })
-  }
-  const ps = await runtime.getWorktreePs(WORKTREE_PS_LIMIT, true, false, scopedWorktreeId)
-  if (ps.truncated) {
-    throw new Error('Could not list every workspace on this host.')
   }
   const readPairedFolderChildren =
     args.readPairedFolderChildren ?? pairedFolderChildrenOnce(runtime)
-  const membership = buildFolderMembership(store, ps.worktrees)
-  const owned = ps.worktrees.filter((summary) => isOwnedSummary(summary, repos))
-  const summaries =
-    folderKey !== undefined
-      ? folderGroupByKey(owned, folderKey, membership.localFolderKeyOf)
-      : args.withFolderSiblings && worktreeId !== undefined
-        ? folderGroupOf(owned, worktreeId, membership.siblingsOf)
-        : owned
-  const gitTargets = summaries
-    .filter((summary) => {
-      const rules = policies.get(summary.repoId)!.rules
-      return needsGitEvidence(summary, rules, now)
+  const loadSummaries = async () => {
+    const ps = await runtime.getWorktreePs(WORKTREE_PS_LIMIT, true, false, scopedWorktreeId)
+    if (ps.truncated) {
+      throw new Error('Could not list every workspace on this host.')
+    }
+    const membership = buildFolderMembership(store, ps.worktrees)
+    const owned = ps.worktrees.filter((summary) => isOwnedSummary(summary, repos))
+    const summaries =
+      folderKey !== undefined
+        ? folderGroupByKey(owned, folderKey, membership.localFolderKeyOf)
+        : args.withFolderSiblings && worktreeId !== undefined
+          ? folderGroupOf(owned, worktreeId, membership.siblingsOf)
+          : owned
+    return { membership, summaries }
+  }
+  let { membership, summaries } = await loadSummaries()
+  const preGit = collectBotCleanupPreGitContext({ store, runtime, summaries, anyRuleEnabled })
+
+  // Bot-only fast path: backfill PR cache ONLY for candidate bot worktrees, leaving human-only hosts untouched.
+  if (!anyGeneralRuleEnabled && anyRuleEnabled && preGit.potentialBotIds.size > 0) {
+    const backfillIds = findBotBackfillTargetIds({
+      summaries,
+      policies,
+      potentialBotIds: preGit.potentialBotIds
     })
+    if (backfillIds.length > 0) {
+      await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: backfillIds, signal })
+      ;({ membership, summaries } = await loadSummaries())
+    }
+  }
+
+  const gitTargets = summaries
+    .filter((summary) =>
+      needsGitEvidence(
+        summary,
+        policies.get(summary.repoId)!.rules,
+        now,
+        preGit.potentialBotIds.has(summary.worktreeId)
+      )
+    )
     .map((summary) => summary.worktreeId)
   const candidates = await scanTargets(store, runtime, gitTargets, signal)
+  const botCtx = await collectBotCleanupPostGitContext({
+    store,
+    runtime,
+    repos,
+    summaries,
+    anyGeneralRuleEnabled,
+    preGit
+  })
+
   const dirtyEditors = dirtyEditorWorktreeIds(store, runtime)
   const scanned = new Set(gitTargets)
   return summaries.map((summary) => {
@@ -260,6 +293,22 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       : scanned.has(summary.worktreeId)
         ? { ...inputWithoutGit(summary), blockers: ['git-status-error'] }
         : inputWithoutGit(summary)
+    const hostInput = withHostBlockers(
+      baseInput,
+      summary,
+      agentLive,
+      dirtyEditors.has(worktreeIdentityKey(summary.worktreeId))
+    )
+    const folderSiblings = membership.siblingsOf(summary)
+    const localFolderKey = membership.localFolderKeyOf(summary)
+    const input = applyBotWorkspaceEvidence({
+      summary,
+      repo,
+      store,
+      hostInput,
+      botCtx,
+      isSharedFolderMember: localFolderKey !== null || folderSiblings.length > 0
+    })
     return {
       ref: {
         worktreeId: summary.worktreeId,
@@ -272,17 +321,12 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       },
       repo,
       policy: policies.get(summary.repoId)!,
-      input: withHostBlockers(
-        baseInput,
-        summary,
-        agentLive,
-        dirtyEditors.has(worktreeIdentityKey(summary.worktreeId))
-      ),
+      input,
       paneAgentStates,
       removing: summary.removing === true,
       identity: summaryIdentity(summary),
-      folderSiblings: membership.siblingsOf(summary),
-      localFolderKey: membership.localFolderKeyOf(summary),
+      folderSiblings,
+      localFolderKey,
       findPairedHeldFolders: membership.findPairedHeldFolders,
       readPairedFolderChildren
     }

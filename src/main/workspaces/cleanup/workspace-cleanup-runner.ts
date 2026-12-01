@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import { readWorkspaceSpaceAnalysisSnapshot } from '../space-analysis/workspace-space-analysis-snapshot'
 import {
   getDefaultWorkspaceCleanupRules,
+  mergeWorkspaceCleanupRulesInput,
   type WorkspaceCleanupRules
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type {
@@ -37,7 +37,11 @@ import {
   appendWorkspaceCleanupRun,
   readWorkspaceCleanupRunHistory
 } from './workspace-cleanup-run-history'
-import { listEnabledWorkspaceCleanupRules } from './workspace-cleanup-enabled-rules'
+import {
+  listEnabledWorkspaceCleanupRules,
+  readWorkspaceCleanupSizes,
+  shouldRecordWorkspaceCleanupRun
+} from './workspace-cleanup-enabled-rules'
 import { ChatHistorySweepSchedule } from './chat-history/chat-history-sweep-schedule'
 
 // Let the window restore its terminals and session drafts before the first evidence read.
@@ -127,8 +131,11 @@ export class WorkspaceCleanupRunner {
   }
 
   /** What a run would do now, removing nothing; `rules` previews other global rules. */
-  preview(rules?: WorkspaceCleanupRules): Promise<WorkspaceCleanupPreview> {
-    const effective = rules ?? this.globalRules()
+  preview(rules?: unknown): Promise<WorkspaceCleanupPreview> {
+    const effective =
+      rules !== undefined
+        ? mergeWorkspaceCleanupRulesInput(this.globalRules(), rules)
+        : this.globalRules()
     const key = JSON.stringify(effective)
     const shared = this.previews.get(key)
     if (shared) {
@@ -250,9 +257,12 @@ export class WorkspaceCleanupRunner {
         now,
         signal: this.abort.signal
       }),
-      this.readSizes()
+      readWorkspaceCleanupSizes(this.deps.historyDirectory)
     ])
-    const evaluations = await decideWorkspaceCleanups(this.deps.runtime, workspaces, now)
+    const evaluations = await decideWorkspaceCleanups(this.deps.runtime, workspaces, now, {
+      store: this.deps.store,
+      signal: this.abort.signal
+    })
     return workspaces.map((workspace, index) => {
       const sizeBytes = sizes.get(workspace.ref.worktreeId)
       return {
@@ -265,17 +275,6 @@ export class WorkspaceCleanupRunner {
         evaluation: evaluations[index]
       }
     })
-  }
-
-  private async readSizes(): Promise<Map<string, number>> {
-    const analysis = await readWorkspaceSpaceAnalysisSnapshot(this.deps.historyDirectory)
-    const sizes = new Map<string, number>()
-    for (const row of analysis?.worktrees ?? []) {
-      if (row.status === 'ok') {
-        sizes.set(row.worktreeId, row.sizeBytes)
-      }
-    }
-    return sizes
   }
 
   private async execute(trigger: WorkspaceCleanupRunTrigger): Promise<WorkspaceCleanupRun> {
@@ -321,7 +320,9 @@ export class WorkspaceCleanupRunner {
       ...(chatHistory ? { chatHistory } : {}),
       ...(error ? { error } : {})
     })
-    await this.record(run)
+    if (shouldRecordWorkspaceCleanupRun(this.deps.store, run)) {
+      await this.record(run)
+    }
     return run
   }
 

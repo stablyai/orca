@@ -40,3 +40,111 @@ export async function readSavedUsageLimitCut(
   const epoch = await database.ensureSessionEpoch(id)
   return epoch === null ? null : journalSqlReads(database.readers, id).usageLimitCut()
 }
+
+export type MigratedUsageLimitCutRead =
+  | { kind: 'read'; cut: HostUsageLimitCut | null }
+  | { kind: 'unmigrated' }
+
+/** Read-only, signal-cancellable saved cut lookup that never promotes legacy journal conversion. */
+export async function readMigratedSavedUsageLimitCut(
+  database: Pick<JournalSqlDatabase, 'sessionEpoch' | 'readers'>,
+  id: string,
+  options?: { signal?: AbortSignal }
+): Promise<MigratedUsageLimitCutRead> {
+  const epoch = await database.sessionEpoch(id, options)
+  if (epoch === null) {
+    return { kind: 'unmigrated' }
+  }
+  return {
+    kind: 'read',
+    cut: await journalSqlReads(database.readers, id).usageLimitCut(options)
+  }
+}
+
+import { cancelsCut } from './structured-agent-session-usage-limit-disposition'
+import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
+import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
+import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import { publishedUsageLimitContinue } from './structured-agent-session-usage-limit-published'
+
+export function resolvePublishedUsageLimitState(args: {
+  cut: HostUsageLimitCut & { resetsAt: number }
+  hold: ReturnType<UsageLimitAccountHolds['verdict']>
+  cancel: Parameters<typeof cancelsCut>[0]
+  attempt: { identity: string; count: number; unconfirmed?: boolean } | undefined
+  eligible: boolean
+}): AgentSessionStatusSummary['usageLimitContinue'] {
+  const { cut, hold, cancel, attempt, eligible } = args
+  const state = cancelsCut(cancel, cut)
+    ? 'cancelled'
+    : cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
+        (attempt?.identity === switchFreeIdentity(cut) &&
+          (attempt.count >= 5 || attempt.unconfirmed))
+      ? 'failed'
+      : eligible
+        ? 'scheduled'
+        : 'off'
+  if (hold.awaitingRoom || (hold.unknownReset && state === 'scheduled')) {
+    return undefined
+  }
+  return publishedUsageLimitContinue(cut, hold, state)
+}
+
+export async function readCleanupUsageLimitWaitForController(
+  id: string,
+  options: { signal?: AbortSignal } | undefined,
+  deps: UsageLimitContinueDeps,
+  cold: UsageLimitColdCuts,
+  holds: UsageLimitAccountHolds,
+  readState: (
+    id: string,
+    cut: HostUsageLimitCut | null
+  ) => AgentSessionStatusSummary['usageLimitContinue'],
+  eligible: (id: string, cut: HostUsageLimitCut) => boolean
+): Promise<'waiting' | 'none' | 'unavailable'> {
+  return evaluateCleanupUsageLimitWait({
+    id,
+    options,
+    isCachedOrLoaded: deps.sessions.has(id) || cold.has(id),
+    readCachedOrLoaded: () => cold.read(id, false),
+    readMigrated: deps.readMigratedSavedCut,
+    withSwitchReset: (cut) => holds.withSwitchReset(id, cut),
+    isCancelled: (cut) => cancelsCut(deps.host.store.getRecord(id)?.usageLimitContinueCancel, cut),
+    isScheduledOrEligible: (cut) => readState(id, cut)?.state === 'scheduled' || eligible(id, cut)
+  })
+}
+
+export async function evaluateCleanupUsageLimitWait(args: {
+  id: string
+  options?: { signal?: AbortSignal }
+  isCachedOrLoaded: boolean
+  readCachedOrLoaded: () => Promise<HostUsageLimitCut | null>
+  readMigrated?: (
+    id: string,
+    options?: { signal?: AbortSignal }
+  ) => Promise<MigratedUsageLimitCutRead>
+  withSwitchReset: (cut: HostUsageLimitCut) => HostUsageLimitCut
+  isCancelled: (cut: HostUsageLimitCut) => boolean
+  isScheduledOrEligible: (cut: HostUsageLimitCut) => boolean
+}): Promise<'waiting' | 'none' | 'unavailable'> {
+  if (args.options?.signal?.aborted) {
+    return 'unavailable'
+  }
+  let cut: HostUsageLimitCut | null
+  if (args.isCachedOrLoaded) {
+    cut = await args.readCachedOrLoaded()
+  } else if (args.readMigrated) {
+    const migrated = await args.readMigrated(args.id, args.options)
+    if (migrated.kind === 'unmigrated') {
+      return 'unavailable'
+    }
+    cut = migrated.cut && args.withSwitchReset(migrated.cut)
+  } else {
+    return 'unavailable'
+  }
+  if (!cut || args.isCancelled(cut)) {
+    return 'none'
+  }
+  return args.isScheduledOrEligible(cut) ? 'waiting' : 'none'
+}

@@ -338,6 +338,7 @@ export function WorkspaceCleanupSettingsPane({
 
   const showManual = matchesSettingsSearch(query, [search.review])
   const showRuleRows = matchesSettingsSearch(query, [
+    search.botWorkspaces,
     search.merged,
     search.unchanged,
     search.inactive,

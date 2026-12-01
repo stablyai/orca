@@ -274,7 +274,8 @@ export class RepoUpdatePersistenceOperations {
       delete sanitizedUpdates.workspaceCleanupPolicy
     } else if ('workspaceCleanupPolicy' in sanitizedUpdates) {
       const workspaceCleanupPolicy = normalizeRepoWorkspaceCleanupPolicy(
-        sanitizedUpdates.workspaceCleanupPolicy
+        sanitizedUpdates.workspaceCleanupPolicy,
+        repo.workspaceCleanupPolicy
       )
       if (workspaceCleanupPolicy === undefined) {
         delete sanitizedUpdates.workspaceCleanupPolicy

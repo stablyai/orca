@@ -24,6 +24,10 @@ import {
 } from './workspace-cleanup-paired-folder-children'
 import { readWorkspaceCleanupTerminalActivity } from './workspace-cleanup-terminal-activity'
 import { keptRunOutcome } from './workspace-cleanup-run-summary'
+import {
+  createBotUsageLimitHoldChecker,
+  type BotUsageLimitHoldChecker
+} from './workspace-cleanup-bot-usage-limit'
 
 function selectorFor(workspace: WorkspaceCleanupWorkspace): string {
   return `id:${workspace.ref.worktreeId}`
@@ -33,7 +37,8 @@ function selectorFor(workspace: WorkspaceCleanupWorkspace): string {
 async function decideWorkspaceCleanup(
   runtime: OrcaRuntimeService,
   workspace: WorkspaceCleanupWorkspace,
-  now: number
+  now: number,
+  usageLimitChecker: BotUsageLimitHoldChecker | null
 ): Promise<WorkspaceCleanupEvaluation> {
   if (workspace.removing) {
     return { action: 'keep', cause: 'removing' }
@@ -56,16 +61,32 @@ async function decideWorkspaceCleanup(
     workspace.ref.worktreeId,
     workspace.paneAgentStates
   )
-  if (terminals === 'idle') {
-    return evaluation
+  if (terminals !== 'idle') {
+    // Probed only for a would-remove verdict; the evaluator still owns the cause and its priority.
+    const blocker = terminals === 'running' ? 'running-terminal' : 'terminal-liveness-unknown'
+    return evaluateWorkspaceCleanup(
+      { ...workspace.input, blockers: [...workspace.input.blockers, blocker] },
+      workspace.policy,
+      now
+    )
   }
-  // Probed only for a would-remove verdict; the evaluator still owns the cause and its priority.
-  const blocker = terminals === 'running' ? 'running-terminal' : 'terminal-liveness-unknown'
-  return evaluateWorkspaceCleanup(
-    { ...workspace.input, blockers: [...workspace.input.blockers, blocker] },
-    workspace.policy,
-    now
-  )
+  // Cold usage-limit reads run ONLY after every cheaper blocker and live terminal check passed.
+  if (usageLimitChecker) {
+    const waitOutcome = await usageLimitChecker.checkWorkspace({
+      worktreeId: workspace.ref.worktreeId,
+      path: workspace.ref.path,
+      repo: workspace.repo
+    })
+    if (waitOutcome !== 'none') {
+      const blocker = waitOutcome === 'waiting' ? 'bot-work-active' : 'bot-storage-unverified'
+      return evaluateWorkspaceCleanup(
+        { ...workspace.input, blockers: [...workspace.input.blockers, blocker] },
+        workspace.policy,
+        now
+      )
+    }
+  }
+  return evaluation
 }
 
 /** Every workspace's verdict, in order; a folder workspace's worktrees go together or not at all. */
@@ -73,14 +94,26 @@ export async function decideWorkspaceCleanups(
   runtime: OrcaRuntimeService,
   workspaces: readonly WorkspaceCleanupWorkspace[],
   now: number,
-  options?: { readPairedFolderChildren?: () => Promise<PairedFolderChildren> }
+  options?: {
+    readPairedFolderChildren?: () => Promise<PairedFolderChildren>
+    store?: RuntimeStore
+    signal?: AbortSignal
+    usageLimitChecker?: BotUsageLimitHoldChecker | null
+  }
 ): Promise<WorkspaceCleanupEvaluation[]> {
+  const store = options?.store ?? null
+  const usageLimitChecker =
+    options?.usageLimitChecker !== undefined
+      ? options.usageLimitChecker
+      : store
+        ? createBotUsageLimitHoldChecker({ store, signal: options?.signal })
+        : null
   const verdicts: WorkspaceCleanupFolderVerdict[] = []
   for (const workspace of workspaces) {
     verdicts.push({
       identity: workspace.identity,
       folderSiblings: workspace.folderSiblings,
-      evaluation: await decideWorkspaceCleanup(runtime, workspace, now)
+      evaluation: await decideWorkspaceCleanup(runtime, workspace, now, usageLimitChecker)
     })
   }
   const evaluations = keepFolderWorkspaceSiblings(verdicts)
@@ -212,7 +245,10 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
           readPairedFolderChildren: () => readPairedFolderChildren(runtime),
           signal
         })
-        const evaluations = await decideWorkspaceCleanups(runtime, fresh, args.now())
+        const evaluations = await decideWorkspaceCleanups(runtime, fresh, args.now(), {
+          store,
+          signal
+        })
         const byId = new Map<string, WorkspaceCleanupEvaluation>()
         for (let i = 0; i < fresh.length; i++) {
           byId.set(fresh[i].ref.worktreeId, evaluations[i])
