@@ -22341,6 +22341,10 @@
         "senderNotRunning": "{{name}} is no longer running. Start a new agent from the sidebar to continue its work.",
         "unnamedSenderSubject": "An agent",
         "open": "Open {{name}}",
+        "foldedCount": "{{count}} messages",
+        "foldedCount_one": "{{count}} messages",
+        "foldedCount_other": "{{count}} messages",
+        "foldedSinglePreview": "{{subject}}, and {{more}} more",
         "row": {
           "started": "Started",
           "forItems": "for",
