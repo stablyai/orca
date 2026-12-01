@@ -10,7 +10,7 @@ import {
 import { resolveGuestNativeProgramAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { LocalGenerationTarget } from '../source-control-text-generation-types'
 
-/** Orca's copy of the agent when the user has no `binary` of their own; null keeps the planned command. */
+/** The user's own resolved executable, else Orca's installed copy; null keeps the planned command. */
 export async function managedGenerationBinary(
   agentId: string,
   plan: { binary: string; env?: Record<string, string> },
@@ -28,6 +28,6 @@ export async function managedGenerationBinary(
     pathEnv: pathEnvRelativeTo(env.PATH ?? env.Path, target.cwd),
     homePath: process.platform === 'win32' ? (env.USERPROFILE ?? env.HOME) : env.HOME
   })
-  // The user's own install keeps its bare name, so the spawn resolves it as before.
-  return own !== null && isAbsolute(own) ? null : managedAgentCommand(agentId)
+  // Keep the resolved executable so launch cannot look it up in a different home.
+  return own !== null && isAbsolute(own) ? own : managedAgentCommand(agentId)
 }
