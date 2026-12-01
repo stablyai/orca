@@ -303,15 +303,27 @@ export function MountedBottomDrawer({
     if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement)) {
       return
     }
-    // Block Tab into an obscured/closing sibling inside a shared ModalFocusTrap, and hand focus to the active sheet.
+    // Block Tab into an obscured/closing sibling inside a shared ModalFocusTrap synchronously before paint.
     node.inert = !active
-    if (active) {
-      node.tabIndex = -1
+  }, [active])
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !active) {
+      return
+    }
+    // Defer focus past parent ModalFocusTrap's mount effect so it captures the real opener before focus moves in.
+    const frame = requestAnimationFrame(() => {
+      const node: unknown = webScopeRef.current
+      if (typeof HTMLElement === 'undefined' || !(node instanceof HTMLElement) || node.inert) {
+        return
+      }
       const activeElement = node.ownerDocument.activeElement
       if (!activeElement || !node.contains(activeElement)) {
+        node.tabIndex = -1
         node.focus({ preventScroll: true })
       }
-    }
+    })
+    return () => cancelAnimationFrame(frame)
   }, [active])
 
   const overlay = (
