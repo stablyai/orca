@@ -1,141 +1,153 @@
-# Design D3: Treat Proven-Absent Workspaces as Deleted in Workspace Cleanup
+# Design D4: Treat Proven-Absent Workspaces as Deleted in Workspace Cleanup
 
-Revision D3 addresses every blocking (1-6), P2 (7-10), and P3 (11) item from D2 (`b54833f1`).
+Revision D4 shrinks the surface area per the D3 review recommendation and closes every item (E1-E10) from D3 (`a2b4c0e2`).
 
-**Core shape**: a validated per-request absence observation, an owner-qualified staleness-fenced prune of the cleanup row, and attempt-owned queue settlement. Broader catalog/tab/terminal/draft reconciliation stays with the existing catalog refresh; no second removal lifecycle is built in the renderer.
+**Core shape**:
+
+1. A host-authoritative absence result produced by the scan owner (and used by that scan owner to reconcile its own cache — no new renderer-authorized IPC).
+2. Attempt-fenced queue settlement with per-row admission.
+3. Publication-ordered cleanup-row pruning.
+4. Existing owner-scoped catalog refresh for sidebar reconciliation (no second renderer removal lifecycle).
 
 ## Problem and Root Cause
 
-In `WorkspaceCleanupDialog`, when a selected workspace is removed from its repo's git worktree list between the browse scan and delete preflight:
+In `WorkspaceCleanupDialog`, when a selected workspace disappears between the browse scan and delete preflight:
 
-1. `useWorkspaceCleanupRemoval` (or `useWorkspaceCleanupUnverifiedRemoval`) marks targeted rows `phase: 'queued'` in `deleteStateByWorktreeId`, starts a run in `useWorkspaceCleanupRunStore`, and invokes `startWorkspaceCleanupBackgroundRemoval` -> `removeWorkspaceCleanupCandidates`.
-2. `preflightWorkspaceCleanupCandidates` (`workspace-cleanup-removal-targets.ts`) rescans targeted `worktreeIds` via `scanWorkspaceCleanupHosts`.
+1. `useWorkspaceCleanupRemoval` / `useWorkspaceCleanupUnverifiedRemoval` marks rows `phase: 'queued'` in `deleteStateByWorktreeId`, starts a run in `useWorkspaceCleanupRunStore`, and calls `startWorkspaceCleanupBackgroundRemoval` -> `removeWorkspaceCleanupCandidates`.
+2. `preflightWorkspaceCleanupCandidates` rescans targeted `worktreeIds` via `scanWorkspaceCleanupHosts`.
 3. `evaluateWorkspaceCleanupPreflight` (`workspace-cleanup-removal-targets.ts:253-255`) hits `if (!candidate)` and returns `{ ok: false, failure: getWorkspaceCleanupMissingFailure(target) }` (`"Workspace no longer exists."`).
-4. `removeWorkspaceCleanupCandidates` records a failure instead of a removal, leaving the stale row in `workspaceCleanupScan.candidates`, showing red `"Couldn't delete"` / `"Workspace no longer exists."` in `WorkspaceCleanupRunStep`, showing an error toast, and marking the row failed for ancestor-skip checks.
+4. `removeWorkspaceCleanupCandidates` records a failure, leaving the stale row in `workspaceCleanupScan.candidates`, showing red `"Couldn't delete"` / `"Workspace no longer exists."` in `WorkspaceCleanupRunStep`, firing an error toast, and blocking parent deletion via ancestor skips.
 
 ## Approved Behavior (Variant B + Fail-Closed UX Rule)
 
-- **Only when absence is proven** by the fail-closed checks below:
+- **Only when absence is proven** by the fail-closed host checks below:
   - The row stays in `WorkspaceCleanupRunStep` with `status: 'deleted'` (green check, `"Deleted"`, no failure second line), so batch counts add up.
-  - The row is pruned from `workspaceCleanupScan.candidates` (host-qualified, staleness-fenced), so it leaves the browse list.
+  - The row is pruned from `workspaceCleanupScan.candidates` (owner-qualified, publication-ordered), so it leaves the browse list.
   - No error toast is shown for it, and no new success toast is added.
   - No pre-delete state is added to `CandidateRow`.
-- **When absence is NOT proven** (any git error, unavailable repo root, hidden/unlisted repo, disconnected/unreachable/old/paused/aborted host, folder repo, malformed ID, ambiguous path, hostless target, omitted coverage, or contradictory wire claim):
-  - Keep the current row, current error copy, and browse entry; never show `Deleted` for a workspace that might still exist.
+- **When absence is NOT proven**: keep the current row, current error copy, and browse entry; never show `Deleted` for a workspace that might still exist.
 - **Real delete failures** (workspace exists and `removeWorktree` fails, risk escalation, live agent, git-status-error, prunable git-registered worktrees) keep their exact current behavior and copy.
-- **Header copy** (variant B): when finished with `failed === 0 && deleted === total`, `"Deleted {{count}} workspaces"` (singular `"Deleted {{count}} workspace"`); when finished with `failed > 0`, `"Deleted {{deleted}} of {{total}} workspaces"` (singular for 1). Red banner renders only when `counts.failed > 0`.
+- **Header copy (variant B)**: when finished with `failed === 0 && deleted === total`, `"Deleted {{count}} workspaces"` (singular `"Deleted {{count}} workspace"`); when finished with `failed > 0`, `"Deleted {{deleted}} of {{total}} workspaces"` (singular for 1). Red banner renders only when `counts.failed > 0`.
 
-## Design Addressing Items 1-11
+## Design Addressing E1-E10
 
-### 1. Strict Git Authority & No `ENOENT` Absence Proof (Items 1, 2, 10)
+### E1 & E8: Single Routed Strict Read, Repo Continuity, Path Aliases, and Host-Namespace `lstat`
 
-- **Remove `ENOENT` on `repo.path` as proof of absence (Item 1)**: an unavailable repo locator (moved root, unmounted volume, network path, WSL/desktop namespace mismatch, `ENOENT`, `EACCES`, corrupt `.git`, timeout, abort) counts as **uncovered** and flows through `handleRepoWorktreeListError` -> `scan.errors`, emitting zero `absentTargets`.
-- **Route through established `repo-worktrees` APIs with the unfiltered strict graph (Items 2, 10)**:
-  - Add `listRepoWorktreeGraphStrict(repo, options)` in `src/main/workspaces/catalog/repo-worktrees.ts` using `listRoutedRepoWorktrees(repo, options, listWorktreeGraphSharedStrict)` (`worktree-scan-cache.ts:188`). This preserves `assertLocalGitRoute`, local/WSL git options, and `preserveFolderUpgradeWorktreePath(repo, worktrees)`, while using the **raw unfiltered** git worktree graph (so create-preparation registrations and prunable git-registered worktrees are never hidden from the presence set).
-  - For targeted scans (`targetWorktreeIds !== undefined`), `listCleanupGitWorktrees` calls `listRepoWorktreeGraphStrict` inside `withWorkspaceCleanupTimeout` for the authoritative presence set (alongside visible candidate listing).
-  - **Fail-closed presence checks**:
-    - Reject malformed IDs: require `splitWorktreeIdForFilesystem(worktreeId)` to produce non-empty `repoId` AND non-empty `worktreePath` (rejecting `"repoId::"`).
-    - Verify the repo root identity: require the main worktree in the strict graph to match `canonicalWorktreePath(repo.path)`; if the root now holds a different checkout or cannot be matched, emit zero `absentTargets`.
-    - Build the presence set using both raw `worktreeId` and `canonicalWorktreePath` (covering Windows/WSL path aliases and `preserveFolderUpgradeWorktreePath` alternate paths). If a target matches any entry in raw or canonical form, or cannot be canonicalized, treat it as **present** (never absent).
-    - Folder repos (`isFolderRepo(repo)`), disconnected SSH repos (`route.kind === 'ssh'`), and repos excluded by `visibleRepos` never emit `absentTargets`.
-    - Prunable git-registered worktrees remain in the strict graph -> stay candidates on the existing `git-status-error` / `Delete anyway` path.
+- **Single routed strict read (E8)**: Add `listRepoWorktreeGraphStrict(repo, options)` in `src/main/workspaces/catalog/repo-worktrees.ts` via `listRoutedRepoWorktrees(repo, options, listWorktreeGraphSharedStrict)` (`worktree-scan-cache.ts:188`). For targeted scans (`targetWorktreeIds !== undefined`), `listCleanupGitWorktrees` performs this **one** routed strict read inside `withWorkspaceCleanupTimeout` and derives both:
+  1. The authoritative unfiltered presence set (retaining create-preparation registrations and prunable git-registered worktrees).
+  2. The visible targeted worktrees (applying `filterVisibleWorktrees` and `annotateSparseCheckoutStatus` only to the matched targeted worktrees — no second lenient read).
+- **Repo-continuity verification (E1)**: Before emitting any `absentTargets` for `repo`:
+  - Require `repo.path` to be absolute and match the main worktree entry in the strict graph (comparing canonical paths).
+  - Verify affirmative repo identity via `git rev-parse --git-common-dir` matching `repo.path`'s own git common dir (rejecting a replacement checkout or symlinked unrelated repo). If unavailable or mismatched, emit zero `absentTargets`.
+- **Raw + rewritten path matching and non-absolute rejection (E1)**:
+  - Reject any target `worktreeId` whose `splitWorktreeIdForFilesystem(worktreeId)` yields an empty `repoId`, empty `worktreePath`, or non-absolute `worktreePath` (never resolve relative paths against process `cwd`).
+  - Keep **both** raw and `preserveFolderUpgradeWorktreePath`-rewritten paths (and their `canonicalWorktreePath` forms) in the presence set. Any match in raw, rewritten, or canonical form counts as **present**. Ambiguous or non-canonicalizable paths fail closed as present.
+- **Definitive target-path absence check in the same host namespace (E1)**:
+  - An unregistered directory on disk may still hold files. For a target absent from the unfiltered strict graph, check `lstat(targetWorktreePath)` in the same host filesystem namespace (if the repo uses a WSL/non-direct namespace where host `lstat` cannot inspect the target namespace reliably, fail closed and emit no absence proof):
+    - Emit the target in `absentTargets` **only** when `lstat` rejects with `ENOENT`.
+    - If the path exists on disk or `lstat` fails with any error other than `ENOENT` (`EACCES`, `EIO`, `ENOTDIR`, etc.), fail closed and do NOT emit absent.
+- **Uncovered cases (emit zero `absentTargets`)**: `ENOENT` on `repo.path`, any git error/timeout/abort, folder repos (`isFolderRepo`), disconnected SSH repos (`route.kind === 'ssh'`), repos filtered out of `visibleRepos`, and prunable git-registered worktrees (which remain in the strict graph and stay on `git-status-error` / `Delete anyway`).
 
-### 2. Wire Validation, Transport-Captured Owner & Per-Chunk Isolation (Items 3, 10)
+### E2: Publication-Ordered Staleness Fence (No `scannedAt` or `fingerprint` Fences)
 
-- Extend `WorkspaceCleanupScanResult` with `absentTargets?: readonly WorkspaceCleanupAbsentTarget[]` (`{ worktreeId: string; executionHostId?: ExecutionHostId }`).
-- Validate `absentTargets` as **untrusted wire data** via one shared validator `validateWorkspaceCleanupAbsentTargets(raw, { requestedIds, ownerHostId, candidates, errors })` at every final-result boundary:
-  1. **Desktop IPC leg** (`scanWorkspaceCleanupHosts` in `workspace-cleanup-host-scan.ts`): bound to the chunk's `requestedIds`, owner taken from the dispatch-captured local host (`LOCAL_EXECUTION_HOST_ID`, or `toRuntimeExecutionHostId(pairedEnvId)` on paired web).
-  2. **Runtime RPC leg** (`scanRemoteHost` in `workspace-cleanup-host-scan.ts`): bound strictly to `worktreeIds` sent on that leg and chunk; owner taken exclusively from `host.hostId` captured at dispatch (never trusted from the wire payload).
-  3. **Paired web client** (`src/renderer/src/web/preload-api/workspaces/web-workspace-cleanup-api.ts`): validate on **both** the stream final `result` frame (`readScanStreamFrame`) AND the unary RPC fallback (`workspaceCleanup.scan`), binding owner to the dispatch-captured `toRuntimeExecutionHostId(environmentId)` and bounding to the exact `worktreeIds` sent in `buildScanRpcParams`.
-- **Validator rules (fail closed)**:
-  - Must be an array with `length <= requestedIds.size` and `length <= WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT`; otherwise discard all `absentTargets` from that leg.
-  - Each item must have a valid `worktreeId` (`repoId.length > 0 && worktreePath.length > 0`) present in `requestedIds`; reject malformed or out-of-request items.
-  - **Contradiction check**: reject any `worktreeId` that also appears in `candidates` for `ownerHostId`, or whose `repoId` appears in `errors` for `ownerHostId`.
-  - Always stamp the single canonical `normalizeExecutionHostId(ownerHostId)` captured at dispatch; reject if unparseable.
-- **Per-chunk isolation**: `preflightWorkspaceCleanupCandidates` chunks `targets` into `chunkTargets` (bounded by `WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT`) and evaluates each chunk immediately against ONLY that chunk's validated `provenAbsentIdentities` (never unioned across chunks).
-- **Fail-closed defaults**:
-  - Hostless targets (`normalizeExecutionHostId(target.executionHostId) === null`) are **never** `alreadyGone`.
-  - `provenAbsentIdentities` defaults to an empty `ReadonlySet<string>`; omitting it in direct calls never produces `alreadyGone: true`.
-  - STA-4343 host-identity mismatch guard (`workspace-cleanup-removal-targets.ts:273-278`) stays `{ ok: false, failure }`.
+- Do **not** fence on wall-clock `scannedAt` or `fingerprint`, and do **not** call `invalidateWorkspaceCleanupScanProgress()` for `alreadyGone`-only settlements (which would cancel newer in-flight broad scans).
+- Instead, use monotonic **scan-publication ordering** inside `workspace-cleanup-scan-progress.ts`:
+  - Every broad scan already receives a monotonic `scanToken` from `beginWorkspaceCleanupScan()`. Track `latestPublishedScanToken` (updated on `finalizeWorkspaceCleanupScan`) and an in-memory `prunedBeforeScanTokenByIdentity: Map<string, number>` (keyed by canonical host-qualified identity).
+  - Capture `observedScanToken = getCurrentWorkspaceCleanupScanToken()` at preflight **dispatch** (before awaiting host scans).
+  - When an `alreadyGone` preflight settles:
+    - If `latestPublishedScanToken > observedScanToken` (a newer broad scan has already published after this preflight started), **do not** prune `state.workspaceCleanupScan.candidates` (the fresher positive scan supersedes the older observation).
+    - Otherwise, record `prunedBeforeScanTokenByIdentity.set(identity, Math.max(prev, observedScanToken))` and prune only that canonical host-qualified identity from `state.workspaceCleanupScan.candidates`.
+  - In `enqueueWorkspaceCleanupProgress` and `finalizeWorkspaceCleanupScan`:
+    - For any scan with `scanToken <= prunedBeforeScanTokenByIdentity.get(identity)` (an older in-flight scan started before the absence observation), filter `identity` out of progress frames and final candidates so it cannot resurrect the pruned row.
+    - For any **newer** scan (`scanToken > observedScanToken`) that positively reports `identity`, clear `prunedBeforeScanTokenByIdentity.delete(identity)` and publish the recreated row normally.
+  - Apply the same publication check to shared-mark pruning: if a newer scan already published (`latestPublishedScanToken > observedScanToken`), do not prune shared marks for that worktree ID.
 
-### 3. Minimal Owner-Qualified Cleanup Row Prune & Staleness Fence (Items 4, 5, 6)
+### E3 & E7: Owner-Qualified Survivor Evidence & Precise `hasUncoveredHosts`
 
-- **No second renderer removal lifecycle (Item 4)**: for `alreadyGone` targets, do **NOT** call `tearDownRemovedWorktreeRendererState`, `dropConfirmedHostRow`, `removeWorktree`, `forgetLocal`, `cleanupEphemeralVmRuntimesForDeleted`, `purgeOrphanedRuntimeSshProjects`, `retireRemovedWorktreeCommitDrafts`, or `rememberAuthoritativelyRemovedWorktrees`. Preserve live or uncertain tabs, terminals, browser profiles, and drafts; leave broader catalog reconciliation to the existing catalog refresh.
-- **Staleness fence (Item 6)**:
-  - Capture `observedScanAt` (`preflightScan.scannedAt`) and `approvedCandidate?.fingerprint` for the request.
-  - When pruning `state.workspaceCleanupScan.candidates` for an `alreadyGone` identity:
-    - Require `state.workspaceCleanupScan.scannedAt <= observedScanAt` (if a newer scan already ran and observed a recreated workspace at that host+path, do NOT prune it).
-    - If `approvedCandidate` was provided, require the matching row's `fingerprint === approvedCandidate.fingerprint` (if a recreated workspace replaced it, do NOT prune it).
-  - No durable tombstone is written, so a recreated workspace at the same host+path can never be suppressed.
-- **Mixed same-ID batch coordination (Item 5)**:
-  - `startWorkspaceCleanupBackgroundRemoval` executes one row at a time in path-depth order (`workspace-cleanup-background-removal.ts:195-217`), and direct store callers may pass multiple targets in one call.
-  - Because `alreadyGone` only prunes its own host-qualified identity from `workspaceCleanupScan.candidates` (never touching catalog/active host/shared surfaces), and a pending or failed live twin is always treated as a survivor until confirmed removed:
-    - If a gone twin settles before its live twin, its cleanup-scan entry is already pruned so it is not treated as a scan survivor.
-    - If a live twin runs while its twin is still pending or failed, `removeWorktree` conservatively treats the other host as surviving (no shared-surface loss).
-    - For direct multi-target `removeWorkspaceCleanupCandidates` calls, prune `alreadyGone` identities from `workspaceCleanupScan.candidates` before iterating `targetsToRemove`, and only set `ignoreWorkspaceCleanupScanSurvivors` when the other host is confirmed removed/absent (never when pending or failed).
+- **Precise `hasUncoveredHosts` (E7)**: `scanWorkspaceCleanupHosts` computes `hasUncoveredHosts: boolean` as `true` **only** when:
+  - Any dispatched remote leg fails, times out, aborts, returns `method_not_found`, or is unreachable/paused; OR
+  - Any known remote environment/host that could own a requested `worktreeId` was omitted before dispatch (e.g. disconnected/removed environment); OR
+  - Any `scan.errors` entry was returned on any leg.
+  - A connected remote host whose `ownsWorktree` filter yields `worktreeIds.length === 0` (normal early return) does **not** set `hasUncoveredHosts = true`.
+- **Carry owner-qualified survivor & uncertainty evidence across one-row calls and late settlement (E3)**:
+  - Replace boolean `ignoreWorkspaceCleanupScanSurvivors` with an owner-qualified `confirmedRemovedHostIds?: ReadonlySet<ExecutionHostId>` (containing **only** hosts proven removed or proven absent in this batch — never pending/failed twins and never masking a 3rd host).
+  - `WorkspaceCleanupRemoveResult` carries optional per-row `survivingHostIdsByWorktreeId?: ReadonlyMap<string, ReadonlySet<ExecutionHostId>>` (from preflight's `identitiesByWorktreeId` excluding removed identities) and `hasUncoveredHosts?: boolean`.
+  - `startWorkspaceCleanupBackgroundRemoval` (and `createPostBatchLateSettlementReporter`) accumulates per-`worktreeId` `{ confirmedGoneHosts, knownSurvivingHosts, uncertain }` across its sequential single-row calls and passes `confirmedRemovedHostIds` into each subsequent `removeCandidates` call.
+  - Both `resolveSameIdSurvivingHostId` (catalog/surface preservation) and dismissal/viewed pruning exclude a host **only** when it is in `confirmedRemovedHostIds`, and retain shared surfaces and shared marks whenever any surviving host exists OR `uncertain || hasUncoveredHosts` is true.
 
-### 4. Conditional Persistence Invalidation (Item 7)
+### E4 & E8: Scan-Owner Self-Reconciliation of Cached Snapshots (No New IPC, No Unnecessary Rewrites)
 
-- On desktop local main, add an awaited conditional invalidation IPC `workspaceCleanup:pruneAbsentSnapshotEntries` (`{ entries: { worktreeId, executionHostId, observedScannedAt }[] }`) backed by `workspace-cleanup-scan-snapshot.ts`:
-  - Reads `orca-workspace-cleanup-scan.json`; if `snapshot.scannedAt > entry.observedScannedAt`, skips that entry (staleness-fenced against a newer scan that saw a replacement).
-  - Otherwise removes only the matching host-qualified `(executionHostId, worktreeId)` row and awaits the atomic snapshot write, returning completion/failure explicitly (unlike fire-and-forget `recordRemovalSnapshotPrune` on unknown/expired batches).
-- On paired web clients (where `pruneAbsentSnapshotEntries` is unavailable because the server owns the scan cache), skip local snapshot writes without error; the server's next scan naturally reconciles the cache.
+- **Drop the renderer-authorized snapshot-invalidation IPC completely (E4)**.
+- Instead, the **scan owner** (desktop main in `workspace-cleanup.ts`, and remote/paired-web server in `workspace-cleanup-scan-method.ts`) reconciles its **own** cached scan snapshot immediately after a targeted `scanWorkspaceCleanup` produces non-empty `result.absentTargets`:
+  - Runs on the same serialized snapshot queue as `persistWorkspaceCleanupScanResult` in `workspace-cleanup-scan-snapshot.ts` (so it cannot race a concurrent broad-scan persist or erase a fresher row).
+  - Checks whether the cached snapshot actually contains any of `result.absentTargets` and whether `snapshot.scannedAt <= result.scannedAt` (same host clock, same process).
+  - If none of the absent entries exist in the cached snapshot (or the snapshot is newer), **skips disk I/O completely** (avoiding a full-file sidecar rewrite per gone row, solving E8).
+  - Otherwise, removes only the matching entries and awaits the single atomic write before returning the scan result.
+  - Works uniformly for desktop local, remote runtime servers, and paired web (both stream and unary RPC) with zero new IPCs and zero untrusted renderer inputs.
 
-### 5. Attempt-Owned Queue Settlement & Bidirectional Key-Drift Safety (Item 8)
+### E5: Wire Validator — Pre-Restamp Contradictions, Producer Ownership, One Finalizer
+
+- Implement one shared pure finalizer `finalizeWorkspaceCleanupScanResult(raw, { requestedIds, ownerHostId, expectedProducerHostId })` used by desktop IPC, runtime RPC, paired web `scanStream` (`kind === 'result'`), and paired web unary `workspaceCleanup.scan`:
+  1. Progress frames (`kind === 'progress'`) and cached snapshot reads (`getCachedScan`) strip `absentTargets` and never authorize absence.
+  2. Validate `raw.absentTargets` **before** owner re-stamping:
+     - Must be an array with `length <= requestedIds.size` and `length <= WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT`, with zero duplicate `worktreeId`s; any oversized, non-array, malformed, or duplicate claim fails closed (discards all `absentTargets` from that leg).
+     - Each entry must have a valid `worktreeId` (non-empty `repoId`, non-empty absolute `worktreePath`, present in `requestedIds` for that exact leg and chunk) and producer `executionHostId` matching `expectedProducerHostId` (preserving separation between serving-local rows and nested SSH rows).
+     - Run contradiction checks against the **raw pre-restamped** `candidates` and `errors` for that producer host: reject if `worktreeId` is in `candidates` or `repoId` is in `errors`.
+  3. After validation, re-stamp `candidates`, `errors`, and validated `absentTargets` with the single dispatch-captured canonical `ownerHostId`.
+- Per-chunk isolation in `preflightWorkspaceCleanupCandidates`: chunk `targets` into `chunkTargets` (`<= WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT`) and evaluate each chunk against only that chunk's validated `provenAbsentIdentities` (never unioned across chunks).
+- Fail-closed defaults: hostless target (`normalizeExecutionHostId(target.executionHostId) === null`) and omitted `provenAbsentIdentities` are never `alreadyGone`; STA-4343 host-identity mismatch guard stays `{ ok: false, failure }`.
+
+### E6: Attempt-Fenced Queue Ownership with Per-Row Admission
 
 - Add `queueOwnerId?: string` to `WorktreeDeleteState` (`worktree-delete-state-types.ts`).
-- `markWorktreesQueuedForDeletion(worktrees, ownerId?)` stamps `queueOwnerId` when writing `phase: 'queued'` and returns the map of written keys (`ReadonlyMap<string, string>` or stored by caller).
-- Add `clearQueuedWorktreeDeleteState(worktreeId, executionHostId, ownerId, writtenKey?)` in `worktree-delete-state.ts`:
-  - Checks up to three literal keys independently: `writtenKey` (if provided), `composeWorktreeHostIdentity(executionHostId, worktreeId)` (if `executionHostId` present), and bare `worktreeId`. This closes key drift in **both** directions (bare -> qualified and qualified -> bare).
-  - Deletes a key **only** when `entry.isDeleting && entry.error === null && entry.phase === 'queued' && entry.queueOwnerId === ownerId`. Never clobbers `phase: 'deleting'`, error states, or a newer retry / sidebar queue.
-- Pass `queueOwnerId` and `writtenKey` across **all** paths in `useWorkspaceCleanupRemoval`, `useWorkspaceCleanupUnverifiedRemoval`, `startWorkspaceCleanupBackgroundRemoval`, `createPostBatchLateSettlementReporter` (including deferred/late-ancestor retries), `removeWorkspaceCleanupCandidates`, and early refusal / error / cancel handlers:
-  - Promotion to `'deleting'` in `markWorktreesDeleting` overwrites `phase: 'deleting'` without `queueOwnerId`, so a stale queued clear cannot touch an active removal.
-  - **Dialog unmount**: `clearQueuedWorktreeDeleteState` runs unconditionally in `onRowFailed`, `onResult`, `onLateResult`, and `onError` (never skipped when `mountedRef.current === false`; only React `setState` stays mounted-guarded).
+- `markWorktreesQueuedForDeletion(worktrees, ownerId?)` returns a per-row admission result `ReadonlyMap<string, { admitted: boolean; writtenKey: string }>`:
+  - Admits a row only if no active `'deleting'` state or other owner's `'queued'` state exists at either the computed key or its bare/qualified counterpart; otherwise returns `admitted: false` without mutating state.
+- Add `clearQueuedWorktreeDeleteState(worktreeId, executionHostId, ownerId, writtenKey?)`:
+  - Inspects literal `writtenKey`, literal host-qualified key, and literal bare key separately (closing bidirectional bare <-> qualified key drift).
+  - Deletes a key **only** when `entry.isDeleting && entry.error === null && entry.phase === 'queued' && entry.queueOwnerId === ownerId`.
+- Pass `queueOwnerId` and per-row admission (`admitted`, `writtenKey`) through:
+  - Acquisition (`useWorkspaceCleanupRemoval`, `useWorkspaceCleanupUnverifiedRemoval`), dispatch (`removeWorkspaceCleanupCandidates`), promotion (`markWorktreesDeleting` clears `queueOwnerId`), provisional ancestor skip & redispatch (`createPostBatchLateSettlementReporter` preserves or reacquires admission before retrying), early refusal (`beginHostQualifiedRemoval` uses owner-checked clear when `queueOwnerId` is supplied), `onError` / cancel, and dialog unmount (store clear runs unconditionally regardless of `mountedRef.current`).
+  - Obsolete attempts (`!browseAttempt.owns(identity)` or `!admitted`) never clear newer state.
 
-### 6. Owner Coverage Signal for Twin-Safe Dismissal & Viewed Pruning (Item 9)
+### E9: Existing Owner-Scoped Catalog Refresh
 
-- `scanWorkspaceCleanupHosts` returns `hasUncoveredHosts: boolean` (true whenever any remote host leg is skipped, aborted, timed out, paused/unreachable, or returns `method_not_found`, or any scan error occurs).
-- `removeWorkspaceCleanupCandidates` computes `survivingWorktreeIds` from:
-  1. `remainingCandidates` in `state.workspaceCleanupScan?.candidates`
-  2. Preflight's `identitiesByWorktreeId` (excluding `removedIdentities`)
-  3. `getWorktreeOperationOwnerHostIds(state, worktreeId)` (excluding `removedIdentities`)
-  4. **Real uncertainty signal**: if `hasUncoveredHosts` is true OR any preflight failure / scan error occurred for `worktreeId`, retain shared dismissals and viewed marks for `worktreeId` (preventing a twin absent from both browse scan and catalog from losing its shared marks).
+- When `removeWorkspaceCleanupCandidates` settles one or more `alreadyGone` targets, trigger a best-effort, non-blocking `get().fetchWorktrees(repoId)` for each affected `repoId` (deduplicated by the existing worktree listing slice) so any stale sidebar catalog row reconciles through Orca's normal authoritative catalog pipeline.
 
-### 7. Variant B Header Copy Across All 3 Consumers (Item 11)
+### E10: Variant B Header Copy Across All 3 Consumers
 
-- `getWorkspaceCleanupRunFinishedTitle(t, counts)` (`workspace-cleanup-run-view.ts`) serves `WorkspaceCleanupRunStep`, `WorkspaceCleanupRunCardContent`, and `WorkspaceCleanupStatusChip` (accessible label + tooltip).
-- Keep the `phase === 'finished'` check at the presentation boundary (a running run can have `failed === 0`).
-- When `failed === 0 && deleted === total`, use distinct localized success keys:
-  - `components.workspace.cleanup.done.allDeletedTitle`: `'Deleted {{count}} workspaces'` (`defaultValue_one: 'Deleted {{count}} workspace'`).
-- When `failed > 0` (or `deleted < total`), keep existing keys `components.workspace.cleanup.done.singleTitle` / `title` (`'Deleted {{deleted}} of {{total}} workspace(s)'`).
-- Update `workspace-cleanup-run.test.tsx` assertions for all-deleted runs (`'Deleted 3 workspaces'`) while retaining `'Deleted 2 of 3 workspaces'` for partial failures.
+- Add localized success keys `components.workspace.cleanup.done.allDeletedTitle` (`"Deleted {{count}} workspaces"`, `allDeletedTitle_one` / `defaultValue_one: "Deleted {{count}} workspace"`) in `src/renderer/src/i18n/locales/en.json` (and locale catalog fallback).
+- Keep the `phase === 'finished'` check at the presentation boundary (`WorkspaceCleanupRunStep`, `WorkspaceCleanupRunCardContent`, `WorkspaceCleanupStatusChip` accessible label + tooltip).
+- In `getWorkspaceCleanupRunFinishedTitle(t, { deleted, total, failed })`: use `allDeletedTitle` when `failed === 0 && deleted === total`, and existing `singleTitle` / `title` (`Deleted X of Y workspace(s)`) when `failed > 0`.
+- Update existing `workspace-cleanup-run.test.tsx` assertions from `'Deleted 3 of 3 workspaces'` to `'Deleted 3 workspaces'` while retaining `'Deleted 2 of 3 workspaces'` for partial failures.
 
 ## Performance
 
-- **I/O & IPC**: Targeted preflight shares the coalesced `readSharedRawWorktreeGraph` flight (`worktree-scan-cache.ts`) with zero extra git subprocesses. Skipping `removeWorktree` for `alreadyGone` targets avoids teardown IPC. Conditional desktop snapshot prune runs once per batch of `alreadyGone` entries (bounded by batch size) and awaits a single atomic write.
-- **CPU & memory**: `absentTargets` validation is O(N) bounded by `WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT = 500` per chunk; `Set` lookups are O(1).
-- **Subscriptions & UI**: Zero new store subscriptions, timers, or event listeners.
+- **I/O & IPC**: One routed strict git read per targeted repo (shared via `readSharedRawWorktreeGraph`), plus one `lstat` only for targets absent from the git graph. Zero new IPC channels. Scan-owner snapshot reconciliation skips disk writes when the cached snapshot does not contain the absent row or is newer.
+- **CPU & memory**: Wire validation and publication-token checks are O(N) per chunk (`<= 500`), O(1) per lookup.
+- **Subscriptions & UI**: Zero new store subscriptions, timers, or listeners.
 
-## Required D3 Test Matrix (Fail-First)
+## Required D4 Test Matrix (Fail-First)
 
 1. **Git authority**:
-   - Strict listing failure (non-zero git exit, corrupt `.git`, `EACCES`, timeout, abort) -> NOT `alreadyGone`.
-   - `ENOENT` on `repo.path` -> uncovered, NOT `alreadyGone`.
-   - Unfiltered strict graph retains create-preparation registrations and prunable git-registered worktrees (both stay present, NOT `alreadyGone`).
-   - Repo root holding a different checkout, folder-upgrade alternate paths, Windows/WSL path aliases, folder repo child, disconnected SSH with no metadata, malformed `"repoId::"` ID -> fail closed.
-2. **Wire & host isolation (including old/new peers & chunk boundaries)**:
-   - Desktop IPC, runtime RPC, and paired web stream + unary fallback validate `absentTargets`, enforce transport-captured canonical host ID, reject oversized / malformed / out-of-request / contradictory claims.
-   - Old host omitting `absentTargets`, `method_not_found`, paused/unreachable host, hidden repo / missing from `host.reposById` -> NOT `alreadyGone`.
-   - Multi-chunk scan where chunk 1 succeeds and chunk 2 fails on the same host -> chunk 2 targets NOT `alreadyGone`.
-   - Hostless target, direct call omitting `provenAbsentIdentities`, paired web host ID canonicalization, STA-4343 host-identity mismatch guard -> fail closed.
-3. **Races**:
-   - Workspace recreated at same host+path with newer scan (`scannedAt > observedScanAt`) or different fingerprint -> staleness fence blocks prune.
-   - Late settlement after timeout or newer attempt -> does not clobber newer retry or sidebar state.
-   - Same-ID twins: A gone + B alive; both in one batch (either order); pending/failed live twin stays survivor; B absent from both browse scan and catalog with uncovered host -> B's dismissals/viewed marks preserved.
-4. **Persistence & queue lifecycle**:
-   - Desktop conditional snapshot prune awaits completion, prunes stale entry, skips when snapshot is newer; paired web skips cleanly without error.
-   - Queue ownership: written key + literal qualified & bare keys in both drift directions (bare -> qualified and qualified -> bare); `queueOwnerId` prevents clobbering sidebar `'deleting'`, error states, or `Delete anyway` retries; late-ancestor retry passes `queueOwnerId`; dialog unmount does not drop queued-state cleanup.
+   - Strict listing failure (non-zero exit, corrupt `.git`, `EACCES`, timeout, abort) and `ENOENT` on `repo.path` -> NOT `alreadyGone`.
+   - Unfiltered strict graph retains create-preparation registrations and prunable git-registered worktrees -> stay present, NOT `alreadyGone`.
+   - Unregistered directory still present on disk (`lstat` succeeds) or `lstat` returns `EACCES` -> NOT `alreadyGone`; `lstat` returning `ENOENT` with verified repo continuity -> `alreadyGone`.
+   - Replacement repo at `repo.path`, folder-upgrade rewritten path, Windows/WSL alias, relative/malformed `"repoId::"` ID, folder repo child, disconnected SSH with no metadata -> fail closed.
+   - Single routed read used (no strict + lenient double read).
+2. **Wire & host isolation**:
+   - Shared finalizer across desktop IPC, runtime RPC, paired web stream + unary fallback: pre-restamp contradiction checks, serving-local vs nested-SSH producer separation, duplicate/oversized/malformed/out-of-request rejection, transport-captured canonical host ID.
+   - Progress frames and cached snapshots never authorize absence.
+   - Old peer omitting `absentTargets`, `method_not_found`, paused/unreachable host, hidden repo, multi-chunk where chunk 2 fails -> NOT `alreadyGone`.
+   - Hostless target, omitted coverage, STA-4343 mismatch guard -> fail closed.
+3. **Races & publication ordering**:
+   - Older in-flight broad scan & its progress frames cannot resurrect a pruned row; newer broad scan (`scanToken > observedScanToken`) is not cancelled and publishes a recreated workspace.
+   - Late `alreadyGone` settlement after a newer scan already published does not prune the recreated row or shared marks.
+   - Same-ID twins: A gone + B alive; both in one batch; pending/failed live twin stays survivor; 3rd host not masked; uncovered host (`hasUncoveredHosts: true`) preserves shared marks and surfaces; normal `worktreeIds.length === 0` remote leg does NOT set `hasUncoveredHosts`.
+4. **Persistence, queue lifecycle & catalog refresh**:
+   - Scan-owner cache reconciliation removes matching stale entry, skips rewrite when absent from snapshot or snapshot is newer, works on desktop & remote/paired-web without new IPC.
+   - Queue admission (`admitted: true/false`), bidirectional bare <-> qualified key drift, `queueOwnerId` isolation against sidebar `'deleting'`, error states, `Delete anyway` retries, early refusal, provisional ancestor skip & late redispatch, and dialog unmount.
+   - `fetchWorktrees(repoId)` triggered for affected repo after `alreadyGone` settlement.
 5. **Run outcome & UX**:
-   - Mixed-batch counts, variant B header across `WorkspaceCleanupRunStep`, `WorkspaceCleanupRunCardContent`, and `WorkspaceCleanupStatusChip` (`Deleted 1 workspace`, `Deleted 4 workspaces`, `Deleted 3 of 4 workspaces`), red banner only when `failed > 0`, no error toast for gone rows, no new success toast.
+   - Variant B header copy (`Deleted 1 workspace`, `Deleted 4 workspaces`, `Deleted 3 of 4 workspaces`) across `WorkspaceCleanupRunStep`, `WorkspaceCleanupRunCardContent`, and `WorkspaceCleanupStatusChip` (accessible label + tooltip), red banner only when `failed > 0`, no error toast, no new success toast.
    - Gone child with live parent (parent proceeds); failed child with gone parent (ancestor skip holds).
-   - Built fixture renders in light, dark, and 360px narrow widths across empty, 1, 4, and 20+ (scrolling) rows, verifying mouse/keyboard reachability and 16px inner edges.
+   - Built fixtures in light, dark, and 360px narrow across empty, 1, 4, and 20+ (scrolling) rows, verifying mouse/keyboard reachability and 16px inner edges.
