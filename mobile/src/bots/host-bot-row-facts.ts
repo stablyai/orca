@@ -62,6 +62,32 @@ export type MobileBotGroupRowFacts = {
   group: BotGroup
   members: readonly { id: string; name: string; avatar: MobileBotAvatarSource }[]
   dot: ReturnType<typeof botGroupStatusOf>
+  /** The paired host whose device-local room fold this row toggles. */
+  hostKey?: string
+  /** The host-qualified room key, prefixed for its fold store. */
+  foldKey?: string
+  /** Present when the room has nested rooms or bots; undefined leaves no chevron. */
+  expanded?: boolean
+}
+
+/** A named Bot folder's row, drawn over its first visible descendant's row. */
+export type MobileBotFolderRowFacts = {
+  folderId: string
+  name: string
+  /** The paired host whose device-local folder fold this row toggles. */
+  hostKey: string
+  /** The folder key, prefixed for its fold store. */
+  foldKey: string
+  expanded: boolean
+  hasChildren: boolean
+}
+
+/** A second room membership for a bot whose full row lives elsewhere in the tree. */
+export type MobileBotMemberRowFacts = {
+  botId: string
+  name: string
+  avatar: MobileBotAvatarSource
+  chatSessionId: string | null
 }
 
 /** What a bot's chat row draws: the shared tree's chat, and where its fold is kept. */

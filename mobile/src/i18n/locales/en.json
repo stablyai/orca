@@ -5940,6 +5940,14 @@
       "show": "Show {{name}}’s workspaces",
       "hide": "Hide {{name}}’s workspaces"
     },
+    "folders": {
+      "expand": "Expand {{name}}",
+      "collapse": "Collapse {{name}}"
+    },
+    "members": {
+      "openHomeChat": "Open {{name}}’s Home Chat",
+      "openHome": "Open {{name}}"
+    },
     "section": {
       "title": "Bots",
       "summary": "{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
@@ -5948,6 +5956,8 @@
       "reorder": "Reorder…"
     },
     "groups": {
+      "expand": "Expand {{name}}",
+      "collapse": "Collapse {{name}}",
       "manageMembers": "Manage members",
       "newGroup": "New group",
       "cancel": "Cancel",

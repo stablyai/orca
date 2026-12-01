@@ -42,6 +42,7 @@ import { hostBotFoldKey } from './host-bot-fold-key'
 import { botListsUnderRow } from '../../../src/shared/bots/bot-sidebar-tree'
 import { hostBotsKey } from './host-bots-read'
 import { hostBotTreeKey, type HostBotChatTrees } from './bot-chat-tree-reads'
+import type { MobileBotSidebarFold } from './bot-sidebar-fold-store'
 
 export type HostBotSectionInputs = {
   /** Every live row on the host page, unfiltered, so a bot's lines show whatever the filters hide. */
@@ -64,14 +65,18 @@ export type HostBotSectionInputs = {
   /** This phone's chat folds and worker paging steps, by `botChatFoldKey`. */
   chatFolds: Readonly<Record<string, BotChatFold>>
   chatSteps: Readonly<Record<string, number>>
+  /** This phone's Bot folder and room folds, kept on the device. */
+  botSidebarFolds?: Readonly<Record<string, MobileBotSidebarFold>>
   t: Translate
 }
 
 /** One bot or group of one host, drawn, before the one list arranges them. */
 export type DrawnBotEntry = {
+  /** The host-qualified bot or room key. */
+  hostKey: string
   entry:
-    | { kind: 'bot'; bot: { name: string; paused: boolean } }
-    | { kind: 'group'; group: { name: string } }
+    | { kind: 'bot'; id: string; bot: { name: string; paused: boolean } }
+    | { kind: 'group'; id: string; group: { name: string } }
   items: WorkspaceListItem[]
   preview?: NonNullable<Section['botPreview']>[number]
   activity: BotSidebarEntryActivity
@@ -183,6 +188,7 @@ export function drawHostBotEntries(
       if (!query || matchBotSearchText(entry.group.name, inputs.search)) {
         const dot = groupRow.view.botGroupFacts?.dot
         drawn.push({
+          hostKey: `${hostId}/${entry.id}`,
           entry,
           items: [groupRow],
           // A group's dot comes from its members' sessions, which its home row's status misses.
@@ -312,6 +318,7 @@ export function drawHostBotEntries(
       continue
     }
     drawn.push({
+      hostKey: `${hostId}/${entry.id}`,
       entry,
       items: [botRow, ...(listsUnder ? shownLines : [])],
       // Every listed workspace counts, nested ones too: Hide bot workspaces lists them under this bot alone.

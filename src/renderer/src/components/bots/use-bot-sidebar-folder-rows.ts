@@ -14,7 +14,7 @@ import {
   botSidebarFolderRowId,
   buildBotSidebarFolderRows,
   getBotSidebarMemberships
-} from './bot-sidebar-folder-rows'
+} from '../../../../shared/bots/bot-sidebar-folder-rows'
 
 type SortableEntry = { id: string } & (
   | { kind: 'bot'; bot: { sidebarOrder?: number } }

@@ -26,6 +26,8 @@ import {
 import { lazyHostBotLineage } from './host-bot-worker-lines'
 import type { Translate } from '../i18n/mobile-i18n'
 import { capHostBotEntries, type HostBotsCap } from './host-bots-cap'
+import { buildMobileBotEntryRows } from './host-bot-folder-rows'
+import { EMPTY_BOT_SIDEBAR_FOLDER_STATE } from '../../../src/shared/bots/bot-sidebar-folders'
 
 export type { HostBotListing } from './host-bot-listing'
 export type { HostBotSectionInputs } from './host-bot-entries'
@@ -192,15 +194,17 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
       ]
   const entryRows = inputs.collapsedGroups.has(BOTS_GROUP_KEY)
     ? []
-    : arranged.map((entry, index) => ({
-        entry,
-        // Each bot or group after the first draws the divider above it.
-        items: entry.items.map((item, at) =>
-          index > 0 && at === 0
-            ? { row: item.row, view: { ...item.view, botDivider: true as const } }
-            : item
-        )
-      }))
+    : buildMobileBotEntryRows({
+        arranged,
+        listings,
+        pairedHostId: inputs.pairedHostId,
+        folderState:
+          local?.kind === 'listed'
+            ? (local.botSidebarFolders ?? EMPTY_BOT_SIDEBAR_FOLDER_STATE)
+            : EMPTY_BOT_SIDEBAR_FOLDER_STATE,
+        folderFolds: inputs.botSidebarFolds ?? {},
+        hierarchy: !searching
+      })
   // A search shows every match.
   const capped = searching ? null : capHostBotEntries(entryRows, Date.now())
   return {

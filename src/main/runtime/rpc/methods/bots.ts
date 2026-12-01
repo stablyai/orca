@@ -44,6 +44,7 @@ import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-vie
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 import { refuseUnsavedFolderDrafts } from '../../repositories/folder-workspace-deletion'
+import { readRuntimeBotSidebarFolders } from './bots-sidebar-folders'
 
 async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (params.updates.slackMirror !== undefined) {
@@ -87,6 +88,14 @@ async function updateBot(params: BotUpdateParams, context: RpcContext) {
   return { bot }
 }
 
+function readRuntimeBotSidebarView(runtime: RpcContext['runtime']) {
+  try {
+    return normalizeBotSidebarView(runtime.getUIState().botSidebarView)
+  } catch {
+    return normalizeBotSidebarView(undefined)
+  }
+}
+
 /** New Home Chat: from Orca, a script, or the bot's own Home Chat, whatever started its turn. */
 async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
   const { runtime } = context
@@ -124,8 +133,9 @@ export const BOT_METHODS = [
       const signInServer = orcaSignInServer(runtime)
       return {
         ...listing,
-        // The host's Bot options, so a phone lists its bots as this sidebar does.
-        botSidebarView: normalizeBotSidebarView(runtime.getUIState().botSidebarView),
+        // The host's Bot options and folder organization, so a phone lists its bots as this sidebar does.
+        botSidebarView: readRuntimeBotSidebarView(runtime),
+        botSidebarFolders: readRuntimeBotSidebarFolders(runtime),
         ...(listing.bots.length > 0 ? await listedBotsFacts(runtime) : {}),
         ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
         ...(runtime.getConnectorCloud()?.botListFacts() ?? {

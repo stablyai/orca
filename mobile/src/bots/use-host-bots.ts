@@ -9,7 +9,8 @@ import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-fe
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
-import { newBotRefusal, shownHostBotListings, type HostBotListing } from './host-bot-listing'
+import { hostBotSidebarFolderFacts, newBotRefusal, shownHostBotListings } from './host-bot-listing'
+import type { HostBotListing } from './host-bot-listing'
 import {
   botHomeLinksRead,
   botOwnChatsRead,
@@ -93,6 +94,7 @@ export async function readHostBotListing(
     bots: bots.bots,
     hideBotCreated: bots.hideBotCreated,
     view: bots.view,
+    ...hostBotSidebarFolderFacts(target.hostId, bots.botSidebarFolders),
     workspaceLineage: links.workspaceLineage,
     worktreeLineage: links.lineage,
     ...(createRefusal ? { createRefusal } : {}),

@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/bots/bot-group'
 import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
 import { defineMethod, type RpcContext } from '../core'
+import { removeDeletedBotGroupFromSidebar } from './bots-sidebar-folders'
 
 /** Rooms are run by their human owner, on the desktop or a paired device. */
 export function assertBotGroupOwner(context: Pick<RpcContext, 'caller'>): void {
@@ -146,6 +147,7 @@ export const BOT_GROUP_METHODS = [
     handler: async (params, context) => {
       assertBotGroupOwner(context)
       await runtimeBotGroups(context.runtime).delete(params.groupId)
+      removeDeletedBotGroupFromSidebar(context.runtime, params.groupId)
       return { deleted: true }
     }
   })

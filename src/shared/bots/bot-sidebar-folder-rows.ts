@@ -2,12 +2,13 @@ import type {
   BotSidebarFolder,
   BotSidebarFolderPlacements,
   BotSidebarFolders
-} from '../../../../shared/bots/bot-sidebar-folders'
+} from './bot-sidebar-folders'
 import {
   getBotSidebarFolderPlacement,
   groupBotSidebarFolders,
   indexBotSidebarFolders
-} from '../../../../shared/bots/bot-sidebar-folders'
+} from './bot-sidebar-folders'
+import type { BotSidebarGroupParents } from './bot-sidebar-group-parents'
 
 type TreeEntry = { kind: 'bot' | 'group'; id: string }
 
@@ -33,7 +34,13 @@ export type BotSidebarEntryRow<Entry extends TreeEntry> = {
 export type BotSidebarTreeRow<Entry extends TreeEntry> =
   | BotSidebarFolderRow
   | BotSidebarEntryRow<Entry>
-  | { kind: 'member'; id: string; entry: Entry; depth: number }
+  | {
+      kind: 'member'
+      id: string
+      entry: Entry
+      depth: number
+      parentId: string
+    }
 
 type Child<Entry extends TreeEntry> =
   | { kind: 'folder'; folder: BotSidebarFolder }
@@ -92,7 +99,7 @@ export function buildBotSidebarFolderRows<Entry extends TreeEntry>({
   entries: readonly Entry[]
   folders: BotSidebarFolders
   folderPlacements: BotSidebarFolderPlacements
-  groupParents?: Readonly<Record<string, string>>
+  groupParents?: BotSidebarGroupParents
   groupsByMember?: ReadonlyMap<string, readonly string[]>
   isExpanded: (folderId: string) => boolean
   isGroupExpanded?: (groupId: string) => boolean
@@ -154,7 +161,12 @@ export function buildBotSidebarFolderRows<Entry extends TreeEntry>({
     }
     const { entry } = child
     if (child.kind === 'member') {
-      rows.push({ ...child, id: JSON.stringify([parentId, entry.id]), depth })
+      rows.push({
+        ...child,
+        id: JSON.stringify([parentId, entry.id]),
+        depth,
+        parentId: parentId!
+      })
       continue
     }
     const expanded =

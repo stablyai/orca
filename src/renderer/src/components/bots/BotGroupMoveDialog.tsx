@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { BotFolderMoveDialog } from './BotFolderMoveDialog'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
-import { buildBotSidebarFolderRows } from './bot-sidebar-folder-rows'
+import { buildBotSidebarFolderRows } from '../../../../shared/bots/bot-sidebar-folder-rows'
 import { moveBotGroupInSidebar } from './unfold-bot-sidebar-folders'
 
 export function BotGroupMoveDialog({

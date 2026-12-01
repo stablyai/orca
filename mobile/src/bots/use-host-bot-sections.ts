@@ -17,6 +17,7 @@ import { drawBotRow } from './host-bot-row-draw'
 import { useBotPurposes } from './use-bot-purposes'
 import { useHostBotChatListInputs } from './use-host-bot-chat-trees'
 import { usePublishedBotStatuses } from './use-published-bot-statuses'
+import { useMobileBotSidebarFolds } from './bot-sidebar-fold-store'
 
 /** The host list's Bots section, drawn from every host's bots, their chats and the list's search. */
 export function useHostBotSections(args: {
@@ -44,6 +45,7 @@ export function useHostBotSections(args: {
     collapsedGroups
   })
   const t = useMobileTranslation()
+  const botSidebarFolds = useMobileBotSidebarFolds()
   // Read again each time a search over this computer's bots starts, as the desktop's does, so an edited purpose matches.
   const searchesOwnBots =
     search.trim() !== '' &&
@@ -66,6 +68,7 @@ export function useHostBotSections(args: {
         purposes,
         drawRow: drawBotRow(lastVisited),
         lineageStores: args.lineageStores,
+        botSidebarFolds,
         ...chatInputs,
         t
       }),
@@ -80,6 +83,7 @@ export function useHostBotSections(args: {
       lastVisited,
       args.lineageStores,
       chatInputs,
+      botSidebarFolds,
       t
     ]
   )

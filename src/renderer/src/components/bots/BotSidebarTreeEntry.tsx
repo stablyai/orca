@@ -11,7 +11,7 @@ import { BotGroupRow } from './BotGroupRow'
 import { openBotFromSidebar } from './BotRow'
 import { BotSidebarDragFrame, BotSidebarEntry, type BotSidebarEntryDrag } from './BotSidebarEntry'
 import { BotSidebarFolderRow } from './BotSidebarFolderRow'
-import type { BotSidebarTreeRow } from './bot-sidebar-folder-rows'
+import type { BotSidebarTreeRow } from '../../../../shared/bots/bot-sidebar-folder-rows'
 import type { BotSidebarFolderSummary } from './bot-sidebar-folder-summary'
 
 type TreeRow = BotSidebarTreeRow<Entry<Bot, BotGroup, FolderWorkspace>>

@@ -6,13 +6,13 @@ import {
   removeBotSidebarFolder,
   withBotSidebarFolderPlacement,
   type BotSidebarFolder
-} from '../../../../shared/bots/bot-sidebar-folders'
+} from './bot-sidebar-folders'
 import {
   getBotSidebarGroupPath,
   moveBotSidebarGroup,
   removeBotSidebarGroup,
   type BotSidebarGroupParents
-} from '../../../../shared/bots/bot-sidebar-group-parents'
+} from './bot-sidebar-group-parents'
 import { buildBotSidebarFolderRows, getBotSidebarMemberships } from './bot-sidebar-folder-rows'
 
 it('preserves folders and bot placements when reading, collapsing and editing a deep saved tree', () => {
@@ -52,7 +52,7 @@ it('preserves folders and bot placements when reading, collapsing and editing a 
   ).toEqual(['bot-folder-row:0', 'local/room'])
 })
 
-it('persists an explicit root separately from a grouped bot’s default placement', () => {
+it("persists an explicit root separately from a grouped bot's default placement", () => {
   const bot = 'local/qa'
   const group = 'local/android'
   const folder = { id: 'personal', name: 'Personal', parentId: null }
@@ -147,4 +147,47 @@ it('keeps nested rooms and direct memberships distinct through save, fold and pr
   ])
   const promoted = removeBotSidebarGroup(saved.groupParents, middle)
   expect(getBotSidebarGroupPath(promoted, child)).toEqual([child, parent])
+})
+
+it('normalizes malformed folder state without losing the reachable tree or explicit roots', () => {
+  const saved = normalizeBotSidebarFolderState(
+    JSON.parse(
+      JSON.stringify({
+        folders: [
+          { id: 'a', name: ' A ', parentId: 'missing' },
+          { id: 'a', name: 'duplicate', parentId: null },
+          { id: 'b', name: 'B', parentId: 'c' },
+          { id: 'c', name: 'C', parentId: 'b' },
+          { id: '', name: 'empty id', parentId: null },
+          { id: 'blank', name: '   ', parentId: null }
+        ],
+        placements: {
+          'local/ok': 'a',
+          'local/root': null,
+          'local/bad-number': 4,
+          __proto__: 'a'
+        },
+        groupParents: {
+          'local/g1': 'local/g2',
+          'local/g2': 'local/g1',
+          bad: 'local/g1',
+          'local/g3': 5
+        }
+      })
+    )
+  )
+  expect(saved.folders).toEqual([
+    { id: 'a', name: 'A', parentId: null },
+    { id: 'b', name: 'B', parentId: 'c' },
+    { id: 'c', name: 'C', parentId: null }
+  ])
+  expect(saved.placements).toEqual({ 'local/ok': 'a', 'local/root': null })
+  expect(saved.groupParents).toEqual({ 'local/g1': 'local/g2' })
+  expect(
+    listBotSidebarFolders(saved.folders).map(({ folder, depth }) => [folder.id, depth])
+  ).toEqual([
+    ['a', 0],
+    ['c', 0],
+    ['b', 1]
+  ])
 })
