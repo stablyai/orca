@@ -65,7 +65,8 @@ export function GoogleAccountRow({
   nextDefault: string | null
   /** False on a host too old to keep a default. */
   canSetDefault: boolean
-  signIn: (services: readonly GoogleServiceChoice[], account: string) => void
+  /** Null when no sign-in can finish from here, so nothing that needs one is offered. */
+  signIn: ((services: readonly GoogleServiceChoice[], account: string) => void) | null
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -80,9 +81,10 @@ export function GoogleAccountRow({
     target,
     account,
     ...app,
-    onAllowAgain: (services) => signIn(services, account.email)
+    onAllowAgain: (services) => signIn?.(services, account.email)
   })
   const face = problem ? googleReadinessFace(problem.readiness) : null
+  const fixLabel = face?.fix && (signIn || face.fix !== 'allow-again') ? face.fix : null
   // Drive stands for Docs and Sheets too, as the service picker groups them.
   const ready = new Set(
     account.services.filter((entry) => entry.state === 'ready').map((entry) => entry.service)
@@ -160,12 +162,14 @@ export function GoogleAccountRow({
         ) : null}
       </div>
       {!connected ? (
-        <Button size="sm" onClick={() => signIn(googleSignInChoices(account), account.email)}>
-          {t('bots.google.reconnect', 'Reconnect')}
-        </Button>
-      ) : problem && face?.fix ? (
+        signIn ? (
+          <Button size="sm" onClick={() => signIn(googleSignInChoices(account), account.email)}>
+            {t('bots.google.reconnect', 'Reconnect')}
+          </Button>
+        ) : null
+      ) : problem && fixLabel ? (
         <Button size="sm" variant="outline" onClick={() => fix(problem.readiness)}>
-          {googleFixLabel(face.fix)}
+          {googleFixLabel(fixLabel)}
         </Button>
       ) : null}
       {canSetDefault && !isDefault ? (
@@ -186,7 +190,7 @@ export function GoogleAccountRow({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {connected ? (
+          {connected && signIn ? (
             <>
               <DropdownMenuItem onSelect={() => setAdding(true)}>
                 <Plus />
@@ -213,7 +217,7 @@ export function GoogleAccountRow({
         account={account.email}
         onSignIn={(picked) => {
           setAdding(false)
-          signIn(picked, account.email)
+          signIn?.(picked, account.email)
         }}
       />
     </div>

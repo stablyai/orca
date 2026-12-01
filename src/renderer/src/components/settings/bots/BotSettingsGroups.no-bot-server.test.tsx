@@ -17,7 +17,7 @@ import { BotAccountGroup, BotComputerGroup } from './BotSettingsGroups'
 const SERVER: ExecutionHostId = 'runtime:g16'
 const LOCAL: ExecutionHostId = 'local'
 const SERVER_BOTS: Bot[] = []
-const unknownMethods = new Set<string>()
+const GOOGLE_ACCOUNTS: unknown[] = []
 
 // The paired server and this computer, as their runtimes answer.
 const answers: Record<string, (target: unknown) => unknown> = {
@@ -57,7 +57,7 @@ const answers: Record<string, (target: unknown) => unknown> = {
   }),
   'google.status': () => ({
     client: { projectId: 'acme-google', clientId: 'id.apps.googleusercontent.com' },
-    accounts: [],
+    accounts: GOOGLE_ACCOUNTS,
     bots: [],
     defaultAccount: null
   })
@@ -82,11 +82,8 @@ vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', async (importOri
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: vi.fn(async (target: unknown, method: string) => {
     const answer = answers[method]
-    if (!answer) {
-      unknownMethods.add(method)
-      return new Promise(() => {})
-    }
-    return answer(target)
+    // Reads this test doesn't answer stay pending, as a slow host's would.
+    return answer ? answer(target) : new Promise(() => {})
   })
 }))
 
@@ -134,10 +131,25 @@ afterEach(() => {
   act(() => root.unmount())
   container.remove()
   SERVER_BOTS.length = 0
+  GOOGLE_ACCOUNTS.length = 0
   useAppStore.setState(useAppStore.getInitialState(), true)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
+
+const settle = (): Promise<void> =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+
+/** The server's bots change as its host's list read says, with Settings open. */
+async function serverBotsBecome(bots: Bot[]): Promise<void> {
+  SERVER_BOTS.splice(0, SERVER_BOTS.length, ...bots)
+  await act(async () => {
+    publishBots(SERVER_BOTS, { threadReplies: true, webhooks: undefined }, SERVER)
+  })
+  await settle()
+}
 
 async function showServer(): Promise<void> {
   publishBots(SERVER_BOTS, { threadReplies: true, webhooks: undefined }, SERVER)
@@ -168,9 +180,7 @@ async function showServer(): Promise<void> {
     )
   })
   // Each connector's state lands a tick after its read.
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0))
-  })
+  await settle()
 }
 
 const LINE = 'Create a bot on g16 to connect this.'
@@ -192,15 +202,40 @@ describe('Settings › Bots for a paired server', () => {
     expect(labels).toContain('Forget')
   })
 
-  it('with a bot, offers the sign-ins and no line', async () => {
-    SERVER_BOTS.push(botOn(SERVER, 'server-bot'))
+  it('follows the server’s bots live: buttons once it has one, the line again once it has none', async () => {
     await showServer()
+    expect(container.textContent).toContain(LINE)
+
+    await serverBotsBecome([botOn(SERVER, 'server-bot')])
     expect(container.textContent).not.toContain(LINE)
-    const labels = buttonLabels()
+    let labels = buttonLabels()
     expect(labels).toContain('Connect Google')
     expect(labels).toContain('Finish setup')
     // Slack, Linear, and both GitHub users.
     expect(count('Reconnect', labels)).toBe(4)
+
+    await serverBotsBecome([])
+    expect(container.textContent?.split(LINE).length).toBe(2)
+    labels = buttonLabels()
+    expect(labels).not.toContain('Connect Google')
+    expect(labels).not.toContain('Finish setup')
+    expect(labels).not.toContain('Reconnect')
+  })
+
+  it('with no bot, a Google account Google signed out offers no Reconnect', async () => {
+    GOOGLE_ACCOUNTS.push({
+      email: 'alex@acme.dev',
+      status: 'reconnect',
+      services: [],
+      connectedAt: 1
+    })
+    await showServer()
+    expect(container.textContent).toContain('alex@acme.dev')
+    expect(buttonLabels()).not.toContain('Reconnect')
+
+    await serverBotsBecome([botOn(SERVER, 'server-bot')])
+    // Slack, Linear, both GitHub users, and the Google account.
+    expect(count('Reconnect', buttonLabels())).toBe(5)
   })
 
   it('with a bot whose workspace can’t be reached, still says to reconnect the server', async () => {
