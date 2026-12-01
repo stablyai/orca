@@ -250,7 +250,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
         void this.modelWaitElapsed(key)
       })
     const limit = wait.tools.size > 0 ? WORKER_QUIET_TOOL_WAIT_MS : TERMINAL_MODEL_WAIT_MS
-    const remaining = wait.since + limit - Date.now()
+    const remaining = wait.since + TERMINAL_MODEL_WAIT_MS - Date.now()
     if (remaining > 0) {
       rearm(remaining)
       return
@@ -294,7 +294,7 @@ export abstract class AgentHookServerModelWait extends AgentHookServerIngestNorm
     }
     // No worker on the pane: nothing to tell anyone until its next hook.
     if (keep) {
-      rearm(limit)
+      rearm(Math.max(0, wait.since + limit - Date.now()))
     } else {
       this.endModelWait(paneKey)
     }

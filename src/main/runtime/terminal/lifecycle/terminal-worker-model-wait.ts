@@ -62,6 +62,9 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
       return true
     }
     const toolQuiet = wait.toolMaybeOpen && claudeToolRunsOnScreen(after)
+    if (toolQuiet && Date.now() - wait.since < WORKER_QUIET_TOOL_WAIT_MS) {
+      return true
+    }
     const currentTarget = this.modelWaitTarget(handle, paneKey)
     if (!currentTarget) {
       return true
