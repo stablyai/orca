@@ -1,5 +1,4 @@
 import type { BotSessionHooks } from '../bots/bot-turn-ended'
-import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
 import type { OrcaRuntimeService } from './orca-runtime'
 import { UNSET_BOT_SESSION_HOOKS } from '../bots/bot-session-hooks-unset'
 import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
@@ -32,8 +31,8 @@ import { BotsDbWorkerClient } from '../bots/db-worker/bots-db-worker-client'
 import { profileAccountUserId } from '../orca-profiles/profile-account-user-id'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { OrcaRuntimeWithLinearCommands } from './integrations/linear/linear-commands'
-import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structured-session-wiring'
-import { botChatJournal } from '../bots/bot-chat-reads'
+import type { WiredBot } from '../bots/bot-structured-session-wiring'
+import { buildBotStructuredSessionHostDeps } from './orca-runtime-bot-session-deps'
 import type { RuntimeStore } from './construction/runtime-store-contract'
 import { watchBotSettingsChangeSources } from '../bots/bot-settings-change-sources'
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
@@ -54,7 +53,6 @@ import { backfillInstalledBotBackgroundChats } from '../bots/bot-background-chat
 import { runtimeBotItems } from '../bots/runtime-bot-items'
 import { botItemOfReport } from '../bots/bot-item-report-fact'
 import { botItemOwnerOfMail } from '../bots/bot-item-owner-admission'
-import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
 import { UnsettledBotSessions } from '../bots/bot-unsettled-sessions'
 
 export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands {
@@ -249,40 +247,21 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
     return this.store?.getBots?.() ?? []
   }
 
+  private asRuntimeService(): OrcaRuntimeService {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService, its sole concrete subclass.
+    return this as unknown as OrcaRuntimeService
+  }
+
   /** The structured host's bot side: their sessions' tools and memory, Look around, and the queued-message gate. */
   protected botStructuredSessionHostDeps(store: () => RuntimeStore) {
-    return {
-      owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
-        this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
-      ...botStructuredSessionWiring({
-        store,
-        botsAtInstall: this.store?.getBots?.() ?? [],
-        bots: this.bots,
-        chats: botChatJournal(),
-        work: this.botWork,
-        lookAround: this.lookAround,
-        requestTurnEnded: (sessionId, turnId, ended) =>
-          this.botSessions.turnEnded(sessionId, turnId, ended),
-        turnReplied: (sessionId, turnId) => this.botSessions.turnReplied(sessionId, turnId),
-        recentChats: (botId, sessionId) => this.botSessions.recentChats(botId, sessionId),
-        unansweredQuestionNote: (sessionId, botId, clientMessageId) =>
-          this.botSessions.unansweredQuestionNote(sessionId, botId, clientMessageId),
-        botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),
-        pairedBotRosters: this.pairedBotRosters.read,
-        clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
-        scrubToolSecrets: (bot) => this.scrubBotToolSecrets(bot)
-      }),
-      assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
-        this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
-      onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
-      // The read gate's group membership, so published command availability follows it.
-      sessionMembershipCurrent: (sessionId: string) =>
-        botGroupSessionMembershipCurrent(
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService, its sole concrete subclass.
-          this as unknown as OrcaRuntimeService,
-          sessionId
-        )
-    }
+    return buildBotStructuredSessionHostDeps({
+      runtime: this.asRuntimeService(),
+      store,
+      botsAtInstall: this.store?.getBots?.() ?? [],
+      scrubToolSecrets: (bot) => this.scrubBotToolSecrets(bot),
+      assertQueuedMessageAllowed: (sessionId, messageId) =>
+        this.assertStructuredQueuedMessageAllowed(sessionId, messageId)
+    })
   }
 
   abstract onChatMessageAdmitted(message: AdmittedMessage): void
@@ -294,8 +273,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
     executionHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
   ): BotWorkspacePlace {
     return readHostBotWorkspacePlace(this.store, workspaceId, executionHostId, () =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService.
-      loadedBotGroupHomeFolderIds(this as unknown as OrcaRuntimeService)
+      loadedBotGroupHomeFolderIds(this.asRuntimeService())
     )
   }
 
