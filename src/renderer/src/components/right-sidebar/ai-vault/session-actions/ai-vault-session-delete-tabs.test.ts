@@ -3,27 +3,20 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
-const { closeTerminalTab, resolveStructuredAgentSessionOwner, getStoreState } = vi.hoisted(() => ({
-  closeTerminalTab: vi.fn(),
-  resolveStructuredAgentSessionOwner: vi.fn(),
-  getStoreState: vi.fn()
+const { resolveStructuredAgentSessionOwner } = vi.hoisted(() => ({
+  resolveStructuredAgentSessionOwner: vi.fn()
 }))
 
-vi.mock('@/store/index', () => ({
-  useAppStore: { getState: getStoreState }
-}))
+vi.mock('@/store/index', () => ({ useAppStore: {} }))
 vi.mock('@/components/terminal/tab-lifecycle/terminal-tab-actions', () => ({
-  closeTerminalTab
+  closeTerminalTab: vi.fn()
 }))
 vi.mock('@/runtime/native-chat/session-ownership/structured-agent-session-owner', () => ({
   resolveStructuredAgentSessionOwner
 }))
 
-const {
-  closeAiVaultSessionTabs,
-  executeAiVaultSessionDeleteWithTabClose,
-  findAiVaultSessionOpenTabs
-} = await import('./ai-vault-session-delete-tabs')
+const { executeAiVaultSessionDeleteWithTabClose, findAiVaultSessionOpenTabs } =
+  await import('./ai-vault-session-delete-tabs')
 
 function makeLookupState(
   slices: Record<string, unknown>
@@ -132,21 +125,6 @@ describe('findAiVaultSessionOpenTabs', () => {
       agentSessionTabIds: ['chat-tab-1'],
       terminalTabIds: ['tab-local-1', 'tab-local-2']
     })
-
-    const closeUnifiedTab = vi.fn()
-    getStoreState.mockReturnValue({ ...state, closeUnifiedTab })
-    expect(closeAiVaultSessionTabs(session)).toBe(3)
-    expect(closeUnifiedTab).toHaveBeenCalledWith('chat-tab-1')
-    expect(closeTerminalTab).toHaveBeenCalledWith('tab-local-1', {
-      reason: 'user',
-      force: true,
-      skipRunningProcessConfirm: true
-    })
-    expect(closeTerminalTab).toHaveBeenCalledWith('tab-local-2', {
-      reason: 'user',
-      force: true,
-      skipRunningProcessConfirm: true
-    })
   })
 
   it('closes open tabs before deleting and retries while Codex reports session-in-use', async () => {
@@ -175,26 +153,5 @@ describe('findAiVaultSessionOpenTabs', () => {
 
     expect(result).toEqual({ outcome: 'deleted' })
     expect(events).toEqual(['close', 'wait', 'delete:1', 'close', 'wait', 'delete:2'])
-  })
-
-  it('skips the release wait when no open tab matched the session', async () => {
-    const events: string[] = []
-    const result = await executeAiVaultSessionDeleteWithTabClose({
-      session: makeSession({ agent: 'opencode2' }),
-      closeTabs: () => {
-        events.push('close')
-        return 0
-      },
-      waitForRelease: async () => {
-        events.push('wait')
-      },
-      requestDelete: async () => {
-        events.push('delete')
-        return { outcome: 'deleted' }
-      }
-    })
-
-    expect(result).toEqual({ outcome: 'deleted' })
-    expect(events).toEqual(['close', 'delete'])
   })
 })

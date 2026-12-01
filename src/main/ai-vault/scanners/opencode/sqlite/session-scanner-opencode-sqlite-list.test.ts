@@ -21,9 +21,13 @@ test('zcode list keeps sessions copied into session_v2 and ignores opencode migr
     ])
     copyOpenCodeSessionsToV2(dbPath, ['ses_migrated'])
     const db = new SyncDatabase(dbPath)
-    db.exec('CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT)')
-    db.prepare("INSERT INTO kv (key, value) VALUES ('migration.v1-v2', ?)").run(
-      JSON.stringify({ phase: 'completed' })
+    db.exec(
+      'CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT, time_created INTEGER, time_updated INTEGER)'
+    )
+    db.prepare("INSERT INTO kv VALUES ('migration.v1-v2', ?, ?, ?)").run(
+      JSON.stringify({ phase: 'completed' }),
+      Number.MAX_SAFE_INTEGER,
+      Number.MAX_SAFE_INTEGER
     )
     db.close()
 
@@ -42,27 +46,32 @@ test('zcode list keeps sessions copied into session_v2 and ignores opencode migr
   }
 })
 
-test('opencode list hides legacy v1 rows once kv migration.v1-v2 is completed', async () => {
+// A deleted v2 row must not resurrect from its imported v1 copy, but sessions OpenCode 1.x writes
+// after the import live only in the v1 table and must stay listed.
+test('opencode list hides only the v1 rows that predate a completed v2 import', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'oc-v1-migrated-'))
+  const listedIds = async (): Promise<string[]> =>
+    (await listOpenCodeSqliteSessions({ dbPaths: [dbPath], limit: 10, issues: [] })).map(
+      (candidate) => splitOpenCodeSqliteCandidate(candidate.file.path)?.sessionId ?? ''
+    )
+  const dbPath = join(dir, 'opencode.db')
   try {
-    const dbPath = join(dir, 'opencode.db')
     writeOpenCodeSqliteDatabase(dbPath, [
-      { id: 'ses_legacy', turns: [{ role: 'user', parts: ['a'] }] }
+      { id: 'ses_imported', turns: [{ role: 'user', parts: ['a'] }] },
+      { id: 'ses_after_import', turns: [{ role: 'user', parts: ['b'] }] }
     ])
-
-    expect(
-      await listOpenCodeSqliteSessions({ dbPaths: [dbPath], limit: 10, issues: [] })
-    ).toHaveLength(1)
-
     const db = new SyncDatabase(dbPath)
-    db.exec('CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT)')
-    db.prepare("INSERT INTO kv (key, value) VALUES ('migration.v1-v2', ?)").run('not-json')
+    db.exec("UPDATE session SET time_created = 1000, time_updated = 1000 WHERE id = 'ses_imported'")
+    db.exec(
+      "UPDATE session SET time_created = 3000, time_updated = 3000 WHERE id = 'ses_after_import'"
+    )
+    db.exec(
+      'CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT, time_created INTEGER, time_updated INTEGER)'
+    )
+    db.exec("INSERT INTO kv VALUES ('migration.v1-v2', 'not-json', 2000, 2000)")
     db.close()
 
-    // Malformed kv rows must not break listing or hide unmigrated rows.
-    expect(
-      await listOpenCodeSqliteSessions({ dbPaths: [dbPath], limit: 10, issues: [] })
-    ).toHaveLength(1)
+    expect(await listedIds()).toEqual(['ses_after_import', 'ses_imported'])
 
     const db2 = new SyncDatabase(dbPath)
     db2
@@ -70,10 +79,7 @@ test('opencode list hides legacy v1 rows once kv migration.v1-v2 is completed', 
       .run(JSON.stringify({ phase: 'completed' }))
     db2.close()
 
-    // OpenCode 2.x reads session_v2; legacy v1 rows stay hidden even after v2 deletes.
-    expect(
-      await listOpenCodeSqliteSessions({ dbPaths: [dbPath], limit: 10, issues: [] })
-    ).toHaveLength(0)
+    expect(await listedIds()).toEqual(['ses_after_import'])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

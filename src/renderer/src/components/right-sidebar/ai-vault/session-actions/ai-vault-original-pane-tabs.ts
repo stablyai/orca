@@ -84,7 +84,7 @@ export function findAllOriginalAiVaultSessionPaneTabIds(
   return [...tabIds]
 }
 
-export function tabMatchesSessionHost(
+function tabMatchesSessionHost(
   state: OriginalPaneState,
   target: AiVaultOriginalPaneTarget,
   session: Pick<AiVaultSession, 'executionHostId'>

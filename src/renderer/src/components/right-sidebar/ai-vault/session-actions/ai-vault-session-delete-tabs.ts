@@ -3,11 +3,8 @@ import { useAppStore } from '@/store/index'
 import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import type { AiVaultDeleteSessionResult } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { findOriginalAiVaultSessionPane, type OriginalPaneState } from './ai-vault-original-pane'
-import {
-  findAllOriginalAiVaultSessionPaneTabIds,
-  tabMatchesSessionHost
-} from './ai-vault-original-pane-tabs'
+import type { OriginalPaneState } from './ai-vault-original-pane'
+import { findAllOriginalAiVaultSessionPaneTabIds } from './ai-vault-original-pane-tabs'
 
 type OpenTabLookupState = OriginalPaneState & Pick<AppState, 'unifiedTabsByWorktree'>
 
@@ -22,7 +19,6 @@ export function findAiVaultSessionOpenTabs(
   session: AiVaultSession
 ): AiVaultSessionOpenTabs {
   const agentSessionTabIds = new Set<string>()
-  const terminalTabIds = new Set<string>()
   const structured = session.structuredSession
   if (structured) {
     for (const tab of state.unifiedTabsByWorktree[structured.workspaceId] ?? []) {
@@ -42,20 +38,10 @@ export function findAiVaultSessionOpenTabs(
       }
     }
   }
-  const exactTabs = findAllOriginalAiVaultSessionPaneTabIds(state, session)
-  for (const tabId of exactTabs) {
-    terminalTabIds.add(tabId)
-  }
-  // Prompt matching is ambiguous; use it only when no pane proved the provider session.
-  if (exactTabs.length === 0) {
-    const originalPane = findOriginalAiVaultSessionPane(state, session)
-    if (originalPane && tabMatchesSessionHost(state, originalPane, session)) {
-      terminalTabIds.add(originalPane.tabId)
-    }
-  }
+  // Only a pane that reported this provider session is force-closed; a prompt match is a guess.
   return {
     agentSessionTabIds: [...agentSessionTabIds],
-    terminalTabIds: [...terminalTabIds]
+    terminalTabIds: findAllOriginalAiVaultSessionPaneTabIds(state, session)
   }
 }
 
