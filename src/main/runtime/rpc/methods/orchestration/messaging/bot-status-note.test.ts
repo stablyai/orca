@@ -108,7 +108,9 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
   it('refuses, naming the items, when the chat has several open items or none', async () => {
     await expect(
       mail.send(RANGER_THREAD, { to: 'bot:Docs', type: 'status', body: 'b' })
-    ).rejects.toThrow(/No open item.*--type question or --type handoff/)
+    ).rejects.toThrow(
+      /No open item.*--type question or --type handoff.*orchestration reply --id <msg>.*--item <n>.*orca bot item comment/
+    )
     const first = items.get(addItem('One').uid)!.number
     const second = items.get(addItem('Two').uid)!.number
     await expect(

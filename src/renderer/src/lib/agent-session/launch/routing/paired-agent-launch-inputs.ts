@@ -104,7 +104,8 @@ export async function pairedAgentLaunchInputs(args: {
       resolveHostAgentStartupShell({
         platform,
         isRemote: true,
-        hostTerminalWindowsShell: status?.terminalWindowsShell
+        hostTerminalWindowsShell: status?.terminalWindowsShell,
+        gitBashAvailable: status?.gitBashAvailable
       })
   )
   const legacyPermission = liftAgentPermissionArgs(agent, snapshot.agentDefaultArgs[agent])
