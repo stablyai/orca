@@ -527,7 +527,7 @@ it('preserves Look around same-bot turn ownership when stopUntilIdle times out',
   vi.useFakeTimers()
   try {
     const { bots, states, ends, deps } = rig(1)
-    bots[0].lookAround = { on: true, every: 'every-2h', focus: '' }
+    bots[0].lookAround = { on: true, every: 'every-2h', weekdaysOnly: false, focus: '' }
     let awake = 0
     const running = new Set<string>()
     const startedSessions: string[] = []
