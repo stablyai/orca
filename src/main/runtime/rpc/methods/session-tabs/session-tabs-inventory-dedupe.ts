@@ -6,9 +6,6 @@ export type PublishedWorktreeMeta = {
   publicationEpoch: string
   senderRevisionKey: string | null | undefined
   agentSessionsUnverifiable: boolean
-  clientHostedPagesUnreconciled: boolean
-  initialSurfaceLaunchKey: string | null
-  retiredTerminalSurfaces: SessionTabsInventoryChange['retiredTerminalSurfaces']
 }
 
 export type SessionTabsDedupeState =
@@ -50,11 +47,6 @@ function senderRevisionKey(snapshot: SessionTabsInventoryChange): string | null 
   return revision ? `${revision.epoch}\0${revision.revision}` : undefined
 }
 
-function initialSurfaceLaunchKey(snapshot: SessionTabsInventoryChange): string | null {
-  const launch = snapshot.initialSurfaceLaunch
-  return launch ? `${launch.launchId}\0${launch.agent}` : null
-}
-
 export function buildPublishedWorktreeMeta(
   snapshot: SessionTabsInventoryChange,
   contentRevision: number
@@ -63,10 +55,7 @@ export function buildPublishedWorktreeMeta(
     contentRevision,
     publicationEpoch: snapshot.publicationEpoch,
     senderRevisionKey: senderRevisionKey(snapshot),
-    agentSessionsUnverifiable: snapshot.agentSessionsUnverifiable === true,
-    clientHostedPagesUnreconciled: snapshot.clientHostedPagesUnreconciled === true,
-    initialSurfaceLaunchKey: initialSurfaceLaunchKey(snapshot),
-    retiredTerminalSurfaces: snapshot.retiredTerminalSurfaces
+    agentSessionsUnverifiable: snapshot.agentSessionsUnverifiable === true
   }
 }
 
@@ -84,10 +73,7 @@ export function matchesPublishedChatScopeMeta(
     published.contentRevision === contentRevision &&
     published.publicationEpoch === snapshot.publicationEpoch &&
     published.senderRevisionKey === senderKey &&
-    published.agentSessionsUnverifiable === (snapshot.agentSessionsUnverifiable === true) &&
-    published.clientHostedPagesUnreconciled === (snapshot.clientHostedPagesUnreconciled === true) &&
-    published.initialSurfaceLaunchKey === initialSurfaceLaunchKey(snapshot) &&
-    published.retiredTerminalSurfaces === snapshot.retiredTerminalSurfaces
+    published.agentSessionsUnverifiable === (snapshot.agentSessionsUnverifiable === true)
   )
 }
 

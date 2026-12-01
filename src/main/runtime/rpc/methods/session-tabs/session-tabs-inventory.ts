@@ -114,7 +114,9 @@ export async function subscribeSessionTabsInventory(
     const projected = projectChange(snapshot)
     const content = projectionDedupeState(projected, scope)
     const contentRevisionChanged =
-      contentRevision !== undefined && publishedMeta?.contentRevision !== contentRevision
+      contentRevision !== undefined &&
+      publishedMeta !== undefined &&
+      publishedMeta.contentRevision !== contentRevision
     if (
       !contentRevisionChanged &&
       delivery !== 'reconciliation' &&
