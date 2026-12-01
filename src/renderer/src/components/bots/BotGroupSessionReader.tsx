@@ -11,6 +11,7 @@ import { NATIVE_CHAT_INITIAL_LIMIT } from '../native-chat/viewport/history/nativ
 
 const BOT_GROUP_OLDER_PAGE_RETRIES = 3
 const BOT_GROUP_OLDER_PAGE_RETRY_BASE_MS = 500
+const BOT_GROUP_FALLBACK_MAX_VISITED_ROWS = 1200
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
   groupTurnItems: ReturnType<typeof indexBotGroupJournal>
 }
@@ -104,7 +105,12 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     const restoredCount = controller.journalItems.filter(
       (item) => item.body.kind !== 'status' || !item.body.providerFrame
     ).length
-    if (reason === null || (reason === 'fallback' && restoredCount >= NATIVE_CHAT_INITIAL_LIMIT)) {
+    if (
+      reason === null ||
+      (reason === 'fallback' &&
+        (restoredCount >= NATIVE_CHAT_INITIAL_LIMIT ||
+          controller.journalItems.length >= BOT_GROUP_FALLBACK_MAX_VISITED_ROWS))
+    ) {
       return
     }
     autoPagingRef.current.lastAttemptedSequence = oldestSequence
