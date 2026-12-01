@@ -32,6 +32,14 @@ describe('Perforce copy worktree ids', () => {
     ).toBe(false)
   })
 
+  it('matches only copies that mirror the project or its client root', () => {
+    const game = { id: 'repo-1', path: 'D:\\WS\\Game' }
+    expect(isPerforceCopyWorktreeIdForRepo(game, 'repo-1::D:\\ws.wt\\copy-1\\Game')).toBe(true)
+    expect(isPerforceCopyWorktreeIdForRepo(game, 'repo-1::D:\\ws.wt\\copy-1')).toBe(true)
+    expect(isPerforceCopyWorktreeIdForRepo(game, 'repo-1::D:\\elsewhere\\x.wt\\abc')).toBe(false)
+    expect(isPerforceCopyWorktreeIdForRepo(game, 'repo-1::D:\\ws.wt\\copy-1\\Other')).toBe(false)
+  })
+
   it('reads the copy name from the copy path', () => {
     expect(getPerforceCopyName('D:\\ws.wt\\copy-1\\Game', 'D:\\ws\\Game')).toBe('copy-1')
     expect(getPerforceCopyName('D:\\ws', 'D:\\ws')).toBeNull()

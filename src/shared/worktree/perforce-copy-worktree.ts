@@ -1,6 +1,9 @@
 import type { Repo } from '../repository/repo-types'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from './id'
-import { normalizeRuntimePathForComparison } from '../file-access/cross-platform-path'
+import {
+  isPathInsideOrEqual,
+  normalizeRuntimePathForComparison
+} from '../file-access/cross-platform-path'
 import { WORKTREE_ID_SEPARATOR } from '../terminal/pty/lifecycle/pty-session-id-format'
 
 // A Perforce workspace copy lives in its own folder, `<workspace>.wt\<name>` beside the source, and is
@@ -33,7 +36,12 @@ export function isPerforceCopyWorktreeIdForRepo(
   ) {
     return false
   }
-  return isPerforceCopyPath(path)
+  // Why: only the project's own client root (or the project) may mirror into it; case folds because
+  // copy creation compares roots case-insensitively on Windows and macOS.
+  const project = repo.path.toLowerCase()
+  return getPerforceCopySourcePaths(path).some((source) =>
+    isPathInsideOrEqual(source.toLowerCase(), project)
+  )
 }
 
 export function getPerforceCopyWorktreeId(
