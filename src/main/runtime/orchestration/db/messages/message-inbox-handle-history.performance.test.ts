@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
 
 describe('getAllMessagesForHandle performance contract', () => {
   const dbs: OrchestrationDb[] = []
   afterEach(() => dbs.splice(0).forEach((db) => db.close()))
 
-  it('uses handle+sequence indexes without temp B-tree sorts for both global and run-scoped reads', () => {
+  it('executes handle+sequence indexed plans without temp B-tree sorts for global and run-scoped reads', () => {
     const db = new OrchestrationDb(':memory:')
     dbs.push(db)
 
@@ -31,31 +31,47 @@ describe('getAllMessagesForHandle performance contract', () => {
       })
     }
 
-    const globalPlan = db.db
-      .prepare(
-        'EXPLAIN QUERY PLAN SELECT * FROM messages WHERE to_handle = ? ORDER BY sequence DESC LIMIT ?'
-      )
-      .all('coord-target', 10)
-      .map((row) => String(row.detail ?? ''))
+    const capturePrepared = <T>(fn: () => T): { result: T; sql: string; args: unknown[] } => {
+      let capturedSql = ''
+      let capturedArgs: unknown[] = []
+      const realPrepare = db.db.prepare.bind(db.db)
+      const spy = vi.spyOn(db.db, 'prepare').mockImplementation((sql: string) => {
+        capturedSql = sql
+        const stmt = realPrepare(sql)
+        const realAll = stmt.all.bind(stmt)
+        vi.spyOn(stmt, 'all').mockImplementation((...args: unknown[]) => {
+          capturedArgs = args
+          return realAll(...args)
+        })
+        return stmt
+      })
+      try {
+        const result = fn()
+        return { result, sql: capturedSql, args: capturedArgs }
+      } finally {
+        spy.mockRestore()
+      }
+    }
 
+    const globalCall = capturePrepared(() => db.getAllMessagesForHandle('coord-target', 2))
+    expect(globalCall.result.map((m) => m.body)).toEqual(['msg-4', 'msg-3'])
+    const globalPlan = db.db
+      .prepare(`EXPLAIN QUERY PLAN ${globalCall.sql}`)
+      .all(...globalCall.args)
+      .map((row) => String(row.detail ?? ''))
     expect(globalPlan.some((line) => line.includes('idx_messages_to_handle_sequence'))).toBe(true)
     expect(globalPlan.some((line) => line.includes('USE TEMP B-TREE'))).toBe(false)
 
+    const runCall = capturePrepared(() =>
+      db.getAllMessagesForHandle('coord-target', 10, undefined, run1.id)
+    )
+    expect(runCall.result.map((m) => m.body)).toEqual(['msg-4', 'msg-2', 'msg-0'])
     const runPlan = db.db
-      .prepare(
-        'EXPLAIN QUERY PLAN SELECT * FROM messages WHERE run_id = ? AND to_handle = ? ORDER BY sequence DESC LIMIT ?'
-      )
-      .all(run1.id, 'coord-target', 10)
+      .prepare(`EXPLAIN QUERY PLAN ${runCall.sql}`)
+      .all(...runCall.args)
       .map((row) => String(row.detail ?? ''))
-
     expect(runPlan.some((line) => line.includes('idx_messages_run_to_handle_sequence'))).toBe(true)
     expect(runPlan.some((line) => line.includes('USE TEMP B-TREE'))).toBe(false)
-
-    const latestTwo = db.getAllMessagesForHandle('coord-target', 2)
-    expect(latestTwo.map((m) => m.body)).toEqual(['msg-4', 'msg-3'])
-
-    const run1Only = db.getAllMessagesForHandle('coord-target', 10, undefined, run1.id)
-    expect(run1Only.map((m) => m.body)).toEqual(['msg-4', 'msg-2', 'msg-0'])
 
     const run1Questions = db.getAllMessagesForHandle('coord-target', 10, ['question'], run1.id)
     expect(run1Questions.map((m) => m.body)).toEqual(['msg-4'])
