@@ -15,7 +15,8 @@ import type { installHostCloudDelegation } from '../cloud-bots/delegation/cloud-
 
 /**
  * The daemon's relay host and its Orca account, which signs the relay in and out, and delegation to
- * Orca Cloud as that account (DESIGN 4.4.7) for headless serve and orcad alike.
+ * Orca Cloud as that account (DESIGN 4.4.7). orcad only: the desktop and headless serve (Electron main)
+ * install it in initializeMainProcessRuntime.
  */
 export async function installOrcadRelayAndAccount(
   runtime: Parameters<typeof installOrcadOrcaAccount>[0] &
