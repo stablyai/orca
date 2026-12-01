@@ -29450,7 +29450,6 @@
       "search": "Rechercher des chats et des workers",
       "empty": "Les chats annexes, les fils Slack et Linear et les exécutions d’automatisation apparaissent ici, chacun avec les workers qu’il lance.",
       "searchRetry": "Réessayer",
-      "showEightMoreWorkers": "Afficher 8 workers de plus",
       "showMoreWorkers_one": "Afficher {{count}} worker de plus",
       "showMoreWorkers_other": "Afficher {{count}} workers de plus",
       "showMoreWorkers_many": "Afficher {{count}} workers de plus",

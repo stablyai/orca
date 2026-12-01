@@ -7535,7 +7535,6 @@
       "kindAutomation": "Execução de automação",
       "kindSide": "Chat paralelo",
       "replyingState": "Respondendo",
-      "showEightMoreWorkers": "Mostrar mais 8 workers",
       "showMoreWorkers_many": "Mostrar mais {{count}} workers",
       "showMoreWorkers_one": "Mostrar mais {{count}} worker",
       "showMoreWorkers_other": "Mostrar mais {{count}} workers",

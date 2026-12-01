@@ -29703,7 +29703,6 @@
       "search": "Buscar chats y trabajadores",
       "empty": "Aquí aparecen los chats laterales, los hilos de Slack y Linear y las ejecuciones de automatizaciones, cada uno con los trabajadores que inicia.",
       "searchRetry": "Probar de nuevo",
-      "showEightMoreWorkers": "Mostrar 8 trabajadores más",
       "showMoreWorkers_one": "Mostrar {{count}} trabajador más",
       "showMoreWorkers_other": "Mostrar {{count}} trabajadores más",
       "showMoreWorkers_many": "Mostrar {{count}} trabajadores más",

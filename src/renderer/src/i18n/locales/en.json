@@ -30852,7 +30852,6 @@
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
       "searchFailed": "Couldn't search this bot's chats.",
       "searchRetry": "Try again",
-      "showEightMoreWorkers": "Show 8 more workers",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers",
       "runningCount": "{{count}} running",

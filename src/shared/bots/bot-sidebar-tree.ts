@@ -2,7 +2,6 @@
 // and the phone's host list both draw, so order, folds, paging and trailing text never diverge.
 import { visibleWithOverflow } from '../list-overflow'
 import {
-  CHAT_TREE_CAPS,
   chatFoldCounts,
   type BotChatFold,
   type BotChatTranslate,
@@ -22,19 +21,17 @@ export type BotSidebarChatTrailing =
   | { kind: 'summary'; counts: ChatFoldCounts }
   | { kind: 'time'; at: number }
 
-/** A chat's "Show more" for its workers: a full step reads "Show 8 more", a last partial one names its count. */
-export type BotSidebarWorkerPaging = { remaining: number; label: 'step' | 'count' }
+/** A chat's "Show more" for its workers: how many lines its next step adds. */
+export type BotSidebarWorkerPaging = { count: number }
 
 export function botSidebarWorkerPagingLabel(
   t: BotChatTranslate,
   paging: BotSidebarWorkerPaging
 ): string {
-  return paging.label === 'step'
-    ? t('bots.chats.showEightMoreWorkers', 'Show 8 more workers')
-    : t('bots.chats.showMoreWorkers', 'Show {{count}} more workers', {
-        count: paging.remaining,
-        defaultValue_one: 'Show {{count}} more worker'
-      })
+  return t('bots.chats.showMoreWorkers', 'Show {{count}} more workers', {
+    count: paging.count,
+    defaultValue_one: 'Show {{count}} more worker'
+  })
 }
 
 export type BotSidebarChatView<T> = {
@@ -84,24 +81,21 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
     const foldable = workspaces.length > 0
     const open = foldable && input.foldOf(chat.chatId) === 'open'
     const steps = input.stepsOf(chat.chatId)
-    const page = visibleWithOverflow(
-      workspaces,
-      chatLinesLimit(workspaces, liveIds, steps),
-      (line) => line.id === input.activeLineId
-    )
+    const keep = (line: T): boolean => line.id === input.activeLineId
+    const page = visibleWithOverflow(workspaces, chatLinesLimit(workspaces, liveIds, steps), keep)
+    // Counted from the next step's page: the open line kept past the cap already shows, and a step
+    // that would leave one line hidden shows it too.
+    const next =
+      page.hiddenCount === 0
+        ? page
+        : visibleWithOverflow(workspaces, chatLinesLimit(workspaces, liveIds, steps + 1), keep)
     return {
       chat,
       foldable,
       open,
       trailing: chatTrailing(chat, foldable && !open),
       lines: page.visible,
-      paging:
-        page.hiddenCount === 0
-          ? null
-          : {
-              remaining: page.hiddenCount,
-              label: page.hiddenCount > CHAT_TREE_CAPS.step ? 'step' : 'count'
-            },
+      paging: page.hiddenCount === 0 ? null : { count: next.visible.length - page.visible.length },
       steps
     }
   })
