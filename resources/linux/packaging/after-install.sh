@@ -20,6 +20,10 @@ is_owned_link() {
 }
 
 for dir in /opt/Orca /opt/orca-ide /opt/orca; do
+  if [ -d "$dir" ]; then
+    # Strip group/world write bits on upgrades where dpkg preserves existing directory modes.
+    chmod go-w "$dir" || true
+  fi
   sandbox="$dir/chrome-sandbox"
   if [ -f "$sandbox" ]; then
     # Why: packaged Linux installs must leave Chromium's sandbox helper usable

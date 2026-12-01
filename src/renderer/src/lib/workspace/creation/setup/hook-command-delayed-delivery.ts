@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import {
   selectDetectedWorktreesByRepo,
@@ -9,7 +10,12 @@ type AppStoreSnapshot = ReturnType<typeof useAppStore.getState>
 
 type PendingWorktreeHookCommandDelivery = {
   worktreeId: string
+  executionHostId?: ExecutionHostId
   deliver: (state: AppStoreSnapshot, firstTerminalTabId: string) => void
+}
+
+function deliveryKey(worktreeId: string, executionHostId?: ExecutionHostId): string {
+  return executionHostId ? `${executionHostId}\0${worktreeId}` : worktreeId
 }
 
 // Hold deliveries until the first asynchronously mirrored terminal; queue multiple entries per workspace so hook commands and agent seeds coexist. Subscribe only while pending.
@@ -19,11 +25,12 @@ let unsubscribePendingHookCommandDeliveries: (() => void) | null = null
 export function queueHookCommandsForFirstWorktreeTab(
   delivery: PendingWorktreeHookCommandDelivery
 ): void {
-  const queued = pendingHookCommandDeliveries.get(delivery.worktreeId)
+  const key = deliveryKey(delivery.worktreeId, delivery.executionHostId)
+  const queued = pendingHookCommandDeliveries.get(key)
   if (queued) {
     queued.push(delivery)
   } else {
-    pendingHookCommandDeliveries.set(delivery.worktreeId, [delivery])
+    pendingHookCommandDeliveries.set(key, [delivery])
   }
   ensurePendingHookCommandSubscription()
   flushPendingHookCommandDeliveries()
@@ -46,6 +53,8 @@ function ensurePendingHookCommandSubscription(): void {
   let previousDetectedWorktreesByRepo = selectDetectedWorktreesByRepo(initial)
   let previousFolderWorkspaces = selectFolderWorkspaces(initial)
   let previousWorktreeLookup = initial.getKnownWorktreeById
+  let previousActiveWorktreeId = initial.activeWorktreeId
+  let previousActiveExecutionHostId = initial.activeWorkspaceExecutionHostId
   unsubscribePendingHookCommandDeliveries = useAppStore.subscribe((state) => {
     // Only these slices/adapter lookup can change workspace existence or first-tab availability.
     if (
@@ -53,7 +62,9 @@ function ensurePendingHookCommandSubscription(): void {
       selectWorktreesByRepo(state) === previousWorktreesByRepo &&
       selectDetectedWorktreesByRepo(state) === previousDetectedWorktreesByRepo &&
       selectFolderWorkspaces(state) === previousFolderWorkspaces &&
-      state.getKnownWorktreeById === previousWorktreeLookup
+      state.getKnownWorktreeById === previousWorktreeLookup &&
+      state.activeWorktreeId === previousActiveWorktreeId &&
+      state.activeWorkspaceExecutionHostId === previousActiveExecutionHostId
     ) {
       return
     }
@@ -62,6 +73,8 @@ function ensurePendingHookCommandSubscription(): void {
     previousDetectedWorktreesByRepo = selectDetectedWorktreesByRepo(state)
     previousFolderWorkspaces = selectFolderWorkspaces(state)
     previousWorktreeLookup = state.getKnownWorktreeById
+    previousActiveWorktreeId = state.activeWorktreeId
+    previousActiveExecutionHostId = state.activeWorkspaceExecutionHostId
     flushPendingHookCommandDeliveries()
   })
 }
@@ -76,17 +89,35 @@ function stopPendingHookCommandSubscriptionIfIdle(): void {
 
 function flushPendingHookCommandDeliveries(): void {
   const state = useAppStore.getState()
-  for (const [worktreeId, deliveries] of pendingHookCommandDeliveries) {
+  for (const [key, deliveries] of pendingHookCommandDeliveries) {
+    const first = deliveries[0]
+    if (!first) {
+      pendingHookCommandDeliveries.delete(key)
+      continue
+    }
+    const { worktreeId, executionHostId } = first
+    const knownWorktree = executionHostId
+      ? state.getKnownWorktreeById(worktreeId, executionHostId)
+      : state.getKnownWorktreeById(worktreeId)
+    if (!knownWorktree) {
+      pendingHookCommandDeliveries.delete(key)
+      continue
+    }
+    // Never deliver a paired/remote host's queued setup command into a local or different-host terminal.
+    if (
+      executionHostId &&
+      executionHostId !== 'local' &&
+      (state.activeWorktreeId !== worktreeId ||
+        state.activeWorkspaceExecutionHostId !== executionHostId)
+    ) {
+      continue
+    }
     const firstTerminalTabId = state.tabsByWorktree[worktreeId]?.[0]?.id
     if (!firstTerminalTabId) {
-      // Drop removed workspaces so pending entries cannot hold the subscription forever.
-      if (!state.getKnownWorktreeById(worktreeId)) {
-        pendingHookCommandDeliveries.delete(worktreeId)
-      }
       continue
     }
     // Remove before calling deliver: synchronous store writes can re-enter this subscription.
-    pendingHookCommandDeliveries.delete(worktreeId)
+    pendingHookCommandDeliveries.delete(key)
     for (const delivery of deliveries) {
       delivery.deliver(state, firstTerminalTabId)
     }

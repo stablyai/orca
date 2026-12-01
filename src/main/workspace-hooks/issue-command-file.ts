@@ -1,6 +1,7 @@
 // .orca/issue-command is local; orca.yaml supplies the tracked project default.
 import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { lstat, realpath } from 'node:fs/promises'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { loadHooks } from './hooks'
 import type { GitRuntimeOptions } from '../git/command-runner/git-runtime-options'
 import { checkIgnoredPaths } from '../git/source-control/ignores/check-ignored-paths'
@@ -32,6 +33,31 @@ export type ResolvedIssueCommand = {
   source: 'local' | 'shared' | 'none'
   /** Set only once Git confirms the local file is not committed; a committed file came from the repo. */
   localUntracked?: true
+}
+
+async function isContainedWithinRepo(repoPath: string, targetPath: string): Promise<boolean> {
+  try {
+    const [canonicalRepo, canonicalTarget] = await Promise.all([
+      realpath(repoPath),
+      realpath(targetPath)
+    ])
+    const rel = relative(canonicalRepo, canonicalTarget)
+    return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
+  } catch {
+    return false
+  }
+}
+
+async function hasIssueCommandSymlink(repoPath: string): Promise<boolean> {
+  try {
+    const [dirStat, fileStat] = await Promise.all([
+      lstat(join(repoPath, ORCA_DIR)),
+      lstat(getIssueCommandFilePath(repoPath))
+    ])
+    return dirStat.isSymbolicLink() || fileStat.isSymbolicLink()
+  } catch {
+    return true
+  }
 }
 
 export function readIssueCommand(repoPath: string): ResolvedIssueCommand {
@@ -162,6 +188,13 @@ async function isIssueCommandUntracked(
   repoPath: string,
   options: IssueCommandGitOptions = {}
 ): Promise<boolean> {
+  // Never auto-trust a symlinked .orca dir or issue-command file: a tracked symlink fools git ls-files.
+  if (
+    (await hasIssueCommandSymlink(repoPath)) ||
+    !(await isContainedWithinRepo(repoPath, getIssueCommandFilePath(repoPath)))
+  ) {
+    return false
+  }
   try {
     const tracked = await listTrackedPathSpecs(
       repoPath,

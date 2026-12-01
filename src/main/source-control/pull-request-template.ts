@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readFile, realpath } from 'node:fs/promises'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import type { HostedReviewProvider } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 
 const PULL_REQUEST_TEMPLATE_CANDIDATES = [
@@ -44,9 +44,20 @@ export async function readHostedReviewTemplate(
   if (connectionId) {
     return ''
   }
+  let canonicalRepo: string
+  try {
+    canonicalRepo = await realpath(repoPath)
+  } catch {
+    return ''
+  }
   for (const relativeCandidate of getTemplateCandidates(provider)) {
     try {
-      return await readFile(join(repoPath, relativeCandidate), 'utf8')
+      const canonicalCandidate = await realpath(join(repoPath, relativeCandidate))
+      const rel = relative(canonicalRepo, canonicalCandidate)
+      if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+        continue
+      }
+      return await readFile(canonicalCandidate, 'utf8')
     } catch {
       // Try the next conventional hosted-review template path.
     }

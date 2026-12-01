@@ -80,6 +80,11 @@
       "types": "./dist/windows-system-binary.d.ts",
       "default": "./dist/windows-system-binary.js"
     },
+    "./windows-path-executable": {
+      "orca-source": "./src/windows-path-executable.ts",
+      "types": "./dist/windows-path-executable.d.ts",
+      "default": "./dist/windows-path-executable.js"
+    },
     "./windows-cmd-shim-resolution": {
       "orca-source": "./src/windows-cmd-shim-resolution.ts",
       "types": "./dist/windows-cmd-shim-resolution.d.ts",
