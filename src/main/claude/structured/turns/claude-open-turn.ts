@@ -54,6 +54,8 @@ export type ClaudeOpenTurnDeps = {
   /** Ends what the ending turn left open, at the instant it ended; no later frame will. */
   endOpenWork: (sessionId: string | null, completedAt: number, settles?: boolean) => void
   onOpen?: () => void
+  /** Runs right after `current` is set and published, before any turn content rows are appended. */
+  onOpened?: () => void
 }
 
 export class ClaudeOpenTurn {
@@ -171,6 +173,7 @@ export class ClaudeOpenTurn {
     this.current = turn
     this.cycleTurn = turn
     this.publish(turn)
+    this.deps.onOpened?.()
     this.deps.sink.setActivity?.(null)
     // Every open clears, since a relaunch can leave the host holding the last process's guess.
     this.deps.sink.setPromptSuggestion?.(null)

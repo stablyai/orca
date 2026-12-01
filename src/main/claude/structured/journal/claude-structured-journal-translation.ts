@@ -63,7 +63,8 @@ export function createClaudeJournalTranslator(
     // Keep existing stamps when superseding a turn ends pending attribution corrections.
     turnSuperseded: () => corrections.abandon(),
     endOpenWork: (...e) => endClaudeStreams(streamedThinking, streamedText, streamedBlocks, ...e),
-    onOpen: () => context.markActivity()
+    onOpen: () => context.markActivity(),
+    onOpened: () => journalClaudeFullAccessRefusal(deps, turnScope)
   })
   const context = new ClaudeContextFacts(turn, deps.sink)
   const fallbackId = deps.fallbackIdPrefix ?? 'acquisition'
@@ -184,7 +185,6 @@ export function createClaudeJournalTranslator(
             event.message.is_api_error_message !== true ||
             event.startedSend != null
         }
-        // Checked on every root frame: an approved plan settles the fallback without a new init.
         journalClaudeFullAccessRefusal(deps, turnScope)
       }
     }
