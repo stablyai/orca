@@ -23,6 +23,8 @@ type Place = {
   color?: string
   badge?: number
   current: boolean
+  /** Docked, a panel opens beside the column instead of a page. */
+  opensPage: boolean
   onPress: () => void
 }
 
@@ -68,6 +70,7 @@ export function MobileSessionSidebarPlaces({
     label,
     icon,
     current: sidebar.docked && activePanel === key,
+    opensPage: !sidebar.docked,
     onPress: go(() => handlePanelTap(key))
   })
   // A bot's home isn't a repository: its Items take Source control's place, and its Files are a tab there.
@@ -81,6 +84,7 @@ export function MobileSessionSidebarPlaces({
             icon: ListChecks,
             badge: routeBot.needsYou,
             current: botPanel !== null,
+            opensPage: true,
             onPress: go(() => openBotPanel({ tab: 'items' }))
           }
         ]
@@ -117,7 +121,7 @@ export function MobileSessionSidebarPlaces({
               : item.label
           }
           current={item.current}
-          opensPage
+          opensPage={item.opensPage}
           onPress={item.onPress}
         >
           <View style={styles.icon}>
