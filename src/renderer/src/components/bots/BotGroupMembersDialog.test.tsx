@@ -102,13 +102,9 @@ describe('BotGroupMembersDialog search', () => {
     const localFern = screen.getByRole('option', { name: /^Fern This computer$/ })
     expect(search.getAttribute('aria-controls')).toBe(screen.getByRole('listbox').id)
     expect(search.getAttribute('aria-activedescendant')).toBe(localFern.id)
-    // Both host groups remain organized while filtering across computers.
-    expect(screen.getByRole('group', { name: 'This computer' }).contains(localFern)).toBe(true)
-    expect(
-      screen
-        .getByRole('group', { name: 'Workstation' })
-        .contains(screen.getByRole('option', { name: /^Fern South/ }))
-    ).toBe(true)
+    // A query is one list across computers; each row still names its own.
+    expect(screen.queryByRole('group', { name: 'Workstation' })).toBeNull()
+    expect(screen.getByRole('option', { name: /^Fern South.*Workstation$/ })).toBeTruthy()
 
     mocks.rpc.mockClear()
 
@@ -204,5 +200,24 @@ describe('BotGroupMembersDialog search', () => {
     fireEvent.change(input, { target: { value: 'fe' } })
     fireEvent.change(input, { target: { value: 'fer' } })
     expect(renders).toBe(3)
+  })
+
+  // Last: the purpose it loads stays cached for the rest of the file.
+  it('ranks a remote name hit above a local purpose hit, in the list and by arrow keys', async () => {
+    mocks.rpc.mockImplementationOnce(async () => ({
+      bots: [{ id: 'b', specialty: 'Tends the fern shelf' }]
+    }))
+    render(<BotGroupMembersDialog onClose={() => {}} />)
+    await screen.findByText('Tends the fern shelf')
+    const search = screen.getByRole<HTMLInputElement>('combobox', { name: 'Search bots' })
+    fireEvent.change(search, { target: { value: 'fern' } })
+    const names = () => screen.getAllByRole('option').map((option) => option.textContent)
+    expect(names()).toEqual([
+      'FFernThis computer',
+      'FFern SouthWorkstation',
+      'MMossTends the fern shelfThis computer'
+    ])
+    fireEvent.keyDown(search, { key: 'ArrowDown' })
+    expect(search.getAttribute('aria-activedescendant')).toBe(screen.getAllByRole('option')[1]?.id)
   })
 })

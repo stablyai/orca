@@ -48,7 +48,7 @@ export function useBotPickSearch<T>({
   scope?: string
   enabled?: boolean
   multiple?: boolean
-  /** Keeps keyboard navigation aligned with grouped sections. */
+  /** Sections shown while idle, keeping keyboard order aligned. A query ranks across all of them. */
   groupKey?: (item: T) => string
   isPicked: (item: T) => boolean
   isDisabled?: (item: T) => boolean
@@ -79,7 +79,7 @@ export function useBotPickSearch<T>({
   const indexed = useMemo(() => (searching ? indexBotPicks(rows) : []), [rows, searching])
   const results = useMemo(() => {
     const matched = query ? matchBotPicks(indexed, query) : rows
-    return groupKey
+    return groupKey && !query
       ? [...Map.groupBy(matched, (row) => groupKey(row.item)).values()].flat()
       : matched
   }, [groupKey, indexed, query, rows])
