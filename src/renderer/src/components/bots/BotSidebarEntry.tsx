@@ -59,16 +59,20 @@ export function BotSidebarEntry({
   isActive,
   onOpen,
   drag,
+  indented = false,
   beginRename = false,
-  onBeginRenameConsumed
+  onBeginRenameConsumed,
+  onCreateSquadWithBot
 }: {
   bot: Bot
   home: FolderWorkspace
   isActive: boolean
   onOpen: () => void
   drag?: BotSidebarEntryDrag
+  indented?: boolean
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
+  onCreateSquadWithBot?: (botKey: string) => void
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
   const offline = useBotHostOffline(bot.hostId)
@@ -136,7 +140,7 @@ export function BotSidebarEntry({
     }
   }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup])
   return (
-    <BotSidebarDragFrame id={botSidebarEntryKey(bot)} drag={frameDrag}>
+    <BotSidebarDragFrame id={botSidebarEntryKey(bot)} drag={frameDrag} indented={indented}>
       <BotRow
         bot={bot}
         home={home}
@@ -145,6 +149,7 @@ export function BotSidebarEntry({
         dragHandle={drag !== undefined && !offline}
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
+        onCreateSquadWithBot={onCreateSquadWithBot}
         // A down host's bot is its row alone, so it has nothing to fold.
         fold={
           offline
@@ -323,16 +328,19 @@ function lineHoldsActive(
 export function BotSidebarDragFrame({
   id,
   drag,
+  indented = false,
   children
 }: {
   id: string
   drag: BotSidebarEntryDrag | undefined
+  indented?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   return (
     <div
       className={cn(
         'flex flex-col',
+        indented && 'ml-2.5 border-l border-sidebar-border/60 pl-1.5',
         // The floating copy is the affordance, as for a dragged workspace row.
         drag?.dragging && 'pointer-events-none opacity-0'
       )}

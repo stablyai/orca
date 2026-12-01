@@ -1,6 +1,7 @@
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
 import type { BotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
+import type { BotSquad } from '../../../src/shared/bots/bot-squads'
 import type { BotListWaits } from '../../../src/shared/bots/bot-list-waits'
 import type { BotRowLineChat, BotRowLineLink } from '../../../src/shared/bots/bot-row-line'
 import {
@@ -46,6 +47,8 @@ export type ListedHostBots = {
   hideBotCreated: boolean
   /** The host's Bot options, so the phone lists its bots as its sidebar does. */
   view: BotSidebarView
+  /** Named Squads organizing bots on this host; absent on older hosts. */
+  squads?: readonly BotSquad[]
   workspaceLineage: Readonly<Record<string, WorkspaceLineage>>
   worktreeLineage: Readonly<Record<string, WorktreeLineage>>
   unseen?: Readonly<Record<string, number>>

@@ -1,5 +1,6 @@
 import type { GitHistoryRefs } from '../git/history/git-history-types'
 import type { BotChatFold } from '../bots/bot-chat-tree'
+import type { BotSquad, BotSquadFold } from '../bots/bot-squads'
 import type { JiraQuickFilterState } from '../jira/jira-quick-filters'
 import type { BrowserDevToolsDockLayout } from '../browser/devtools/browser-devtools-dock'
 import type { JiraSavedFilterState } from '../jira/jira-saved-filters'
@@ -115,6 +116,10 @@ export type PersistedUIState = {
   botSidebarView?: BotSidebarView
   /** A bot chat's manual fold in Activity and the sidebar, by `botChatFoldKey`. Absent means none. */
   botChatFolds?: Record<string, BotChatFold>
+  /** Named, collapsible Squads organizing bots into teams in the Bots sidebar. */
+  botSquads?: BotSquad[]
+  /** Per-device collapse state for Squads, keyed by squad id. */
+  botSquadFolds?: Record<string, BotSquadFold>
   /** Agents-view: include child (orchestration-dispatched) agent threads. Absent means off. */
   agentsShowChildAgents?: boolean
   /** Agents-view compact thread rows. Absent means on. */

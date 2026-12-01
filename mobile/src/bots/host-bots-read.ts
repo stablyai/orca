@@ -21,6 +21,7 @@ import { botsListRead, type PhoneBot } from './host-bots-operations'
 import { mobileAgentSessionRefusalText } from '../session/native-chat/agent-session/mobile-agent-session-refusal-text'
 import { readAgentSessionErrorRefusal } from '../../../src/shared/agent-session/failures/agent-session-write-failure'
 import type { BotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
+import type { BotSquad } from '../../../src/shared/bots/bot-squads'
 import type { BotListWaits } from '../../../src/shared/bots/bot-list-waits'
 import { translate } from '../i18n/mobile-i18n'
 
@@ -39,6 +40,7 @@ export type HostBotsRead =
       bots: PhoneBot[]
       hideBotCreated: boolean
       view: BotSidebarView
+      squads?: BotSquad[]
       /** The host's Bots switch: off, it lists none and takes no new bot. */
       enabled: boolean
       /** The host is new enough to take bots.create from a phone. */

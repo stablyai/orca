@@ -251,6 +251,12 @@ import {
   BotShareStop
 } from './bots-share-params'
 import {
+  BotSquadAssignParams,
+  BotSquadCreateParams,
+  BotSquadDeleteParams,
+  BotSquadRenameParams
+} from './bots-squads-params'
+import {
   BotToolAdd,
   BotToolFinishSignIn,
   BotToolProblems,
@@ -1428,6 +1434,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.slack.setPostAs': BotSlackPostAs,
   'bots.slack.setUpApp': BotSlackSetUp,
   'bots.slack.state': BotSlackBot,
+  'bots.squads.assign': BotSquadAssignParams,
+  'bots.squads.create': BotSquadCreateParams,
+  'bots.squads.delete': BotSquadDeleteParams,
+  'bots.squads.list': null,
+  'bots.squads.rename': BotSquadRenameParams,
   'bots.suggest': BotSuggest,
   'bots.suggestions.dismiss': BotSuggestionAct,
   'bots.suggestions.start': BotSuggestionAct,

@@ -28289,7 +28289,7 @@
       "expand": "Expand Bots",
       "collapse": "Collapse Bots",
       "summary": "{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
-      "new": "New bot or group",
+      "new": "New bot, squad, or group chat",
       "expandAll": "Expand all bots",
       "collapseAll": "Collapse all bots"
     },
@@ -29371,7 +29371,8 @@
       "deliveryUnconfirmed": "Delivery unconfirmed",
       "starting": "Starting…",
       "notStarted": "Not started",
-      "renameThreadNeedsHostUpdate": "Update Orca on {{host}} to rename threads."
+      "renameThreadNeedsHostUpdate": "Update Orca on {{host}} to rename threads.",
+      "newGroupChat": "New group chat"
     },
     "google": {
       "turnOn": {
@@ -31396,7 +31397,36 @@
         "couldNotSignIn": "Couldn’t sign in. Try again."
       }
     },
-    "offline": "Offline"
+    "offline": "Offline",
+    "squads": {
+      "moveToSquad": "Move to Squad",
+      "topLevel": "Top level (no squad)",
+      "newSquadMenu": "New squad…",
+      "newSquad": "New squad",
+      "editTitle": "Edit squad",
+      "createTitle": "New squad",
+      "dialogDescription": "Group related bots into a collapsible team in the sidebar. Bots keep their own chats and move back to top level if the squad is deleted.",
+      "nameLabel": "Squad name",
+      "namePlaceholder": "e.g. VideoStudio Squad",
+      "membersLabel": "Members ({{count}})",
+      "currentlyIn": "in {{squad}}",
+      "chatLabel": "Linked Squad Chat (optional)",
+      "noLinkedChat": "None (keep group chats at top level)",
+      "save": "Save",
+      "create": "Create squad",
+      "openChat": "Open Squad Chat",
+      "startChat": "Start Squad Chat",
+      "expand": "Expand {{name}}",
+      "collapse": "Collapse {{name}}",
+      "needsYouCount": "{{count}} needs you",
+      "workingCount": "{{count}} working",
+      "unreadCount": "{{count}} unread",
+      "manageMembers": "Manage members…",
+      "rename": "Rename squad…",
+      "delete": "Delete squad",
+      "chatNeedsTwoBots": "Add at least two bots to this squad before starting a Squad Chat.",
+      "deletedToast": "Deleted “{{name}}”. Member bots moved to top level."
+    }
   },
   "plugins": {
     "blockedByTeam": "Blocked by your team.",

@@ -8164,6 +8164,10 @@
     },
     "memoryHistory": {
       "tidyUp": "Tidy-up"
+    },
+    "squads": {
+      "expand": "Expand {{name}}",
+      "collapse": "Collapse {{name}}"
     }
   },
   "mobileWebShell": {

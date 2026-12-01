@@ -27,3 +27,27 @@ it("keeps a paired browser's UI zoom in the browser", async () => {
   await ui.get()
   expect(ui.getZoomLevel()).toBe(2)
 })
+
+it('keeps bot squads and squad folds isolated on a paired client', async () => {
+  const localSquads = [
+    { id: 'sq-1', name: 'VideoStudio Squad', memberKeys: ['local/a'], createdAt: 100 }
+  ]
+  callRuntimeResult.mockResolvedValue({
+    ui: {
+      botSquads: [{ id: 'sq-host', name: 'Host Squad', memberKeys: [], createdAt: 1 }],
+      botSquadFolds: { 'sq-1': 'open' }
+    }
+  })
+  const ui = createWebUiApi()
+
+  await ui.set({
+    botSquads: localSquads,
+    botSquadFolds: { 'sq-1': 'folded' },
+    editorFontZoomLevel: 1
+  })
+  expect(callRuntimeResult).toHaveBeenCalledWith('ui.set', { editorFontZoomLevel: 1 }, 15_000)
+
+  const merged = await ui.get()
+  expect(merged.botSquads).toEqual(localSquads)
+  expect(merged.botSquadFolds).toEqual({ 'sq-1': 'folded' })
+})

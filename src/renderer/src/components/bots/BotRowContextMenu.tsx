@@ -1,13 +1,17 @@
 import React from 'react'
 import {
+  ArrowUpToLine,
   Bell,
   BellMinus,
   BellOff,
   BellRing,
+  Check,
   Copy,
+  Layers,
   Pause,
   Pencil,
   Play,
+  Plus,
   Settings,
   Trash2
 } from 'lucide-react'
@@ -15,18 +19,23 @@ import { toast } from 'sonner'
 import {
   ContextMenuContent,
   ContextMenuItem,
-  ContextMenuSeparator
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
+import { assignBotToSquad, squadForBotKey } from '../../../../shared/bots/bot-squads'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { botErrorMessage } from './bot-presentation'
 import { openBotSettings } from './bot-settings-open'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { useDeleteBot } from './use-delete-bot'
 
 export function BotSidebarRowMenuContent({
@@ -69,11 +78,13 @@ export function BotSidebarRowMenuContent({
 export function BotRowMenuItems({
   bot,
   home,
-  offline
+  offline,
+  onCreateSquadWithBot
 }: {
   bot: Bot
   home: FolderWorkspace
   offline: boolean
+  onCreateSquadWithBot?: (botKey: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const run = (work: Promise<unknown>): void => {
@@ -92,12 +103,70 @@ export function BotRowMenuItems({
         {bot.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
         {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
       </ContextMenuItem>
+      <BotMoveToSquadSubmenu bot={bot} onCreateSquadWithBot={onCreateSquadWithBot} />
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => window.api.ui.writeClipboardText(home.folderPath)}>
         <Copy className="size-3.5" />
         {t('bots.row.copyPath', 'Copy Path')}
       </ContextMenuItem>
     </>
+  )
+}
+
+function BotMoveToSquadSubmenu({
+  bot,
+  onCreateSquadWithBot
+}: {
+  bot: Bot
+  onCreateSquadWithBot?: (botKey: string) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const squads = useAppStore((s) => s.botSquads)
+  const setBotSquads = useAppStore((s) => s.setBotSquads)
+  const botKey = botSidebarEntryKey(bot)
+  const currentSquad = squadForBotKey(squads, botKey)
+  return (
+    <ContextMenuSub>
+      <ContextMenuSubTrigger>
+        <Layers className="size-3.5" />
+        {t('bots.squads.moveToSquad', 'Move to Squad')}
+      </ContextMenuSubTrigger>
+      <ContextMenuSubContent className="w-48">
+        {currentSquad ? (
+          <>
+            <ContextMenuItem onSelect={() => setBotSquads(assignBotToSquad(squads, botKey, null))}>
+              <ArrowUpToLine className="size-3.5" />
+              {t('bots.squads.topLevel', 'Top level (no squad)')}
+            </ContextMenuItem>
+            {squads.length > 0 ? <ContextMenuSeparator /> : null}
+          </>
+        ) : null}
+        {squads.map((squad) => {
+          const isCurrent = currentSquad?.id === squad.id
+          return (
+            <ContextMenuItem
+              key={squad.id}
+              disabled={isCurrent}
+              onSelect={() => setBotSquads(assignBotToSquad(squads, botKey, squad.id))}
+            >
+              <span className="flex size-3.5 shrink-0 items-center justify-center">
+                {isCurrent ? <Check className="size-3.5" /> : null}
+              </span>
+              <span className="truncate">{squad.name}</span>
+            </ContextMenuItem>
+          )
+        })}
+        {onCreateSquadWithBot ? (
+          <>
+            {squads.length > 0 || currentSquad ? <ContextMenuSeparator /> : null}
+            <ContextMenuItem onSelect={() => onCreateSquadWithBot(botKey)}>
+              <Plus className="size-3.5" />
+              {t('bots.squads.newSquadMenu', 'New squad…')}
+            </ContextMenuItem>
+          </>
+        ) : null}
+      </ContextMenuSubContent>
+    </ContextMenuSub>
   )
 }
 

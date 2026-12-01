@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
+import { squadIdForEntryKey } from '../../../../shared/bots/bot-squads'
 import { readBotsEnabled } from '@/lib/bot-catalog'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 
@@ -64,6 +65,10 @@ export function revealBotSidebarRow({
   const store = useAppStore.getState()
   if (store.collapsedGroups.has(BOTS_GROUP_KEY)) {
     store.toggleCollapsedGroup(BOTS_GROUP_KEY)
+  }
+  const squadId = squadIdForEntryKey(store.botSquads, sidebarKey)
+  if (squadId && store.botSquadFolds[squadId] === 'folded') {
+    store.setBotSquadFold(squadId, 'open')
   }
   let retries = defer ? 1 : 0
   let seekDeadline: number | null = null

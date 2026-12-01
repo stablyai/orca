@@ -1,5 +1,5 @@
 import React from 'react'
-import { Bot as BotIcon, Download, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
+import { Bot as BotIcon, Download, Layers, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -25,6 +25,7 @@ export function BotSidebarNewMenu({
   canCreateGroup,
   onNewBot,
   onImport,
+  onNewSquad,
   onNewGroup
 }: {
   open: boolean
@@ -32,11 +33,12 @@ export function BotSidebarNewMenu({
   canCreateGroup: boolean
   onNewBot: () => void
   onImport: () => void
+  onNewSquad: () => void
   onNewGroup: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const newBotLabel = t('bots.section.newBot', 'New bot')
-  const newLabel = t('bots.section.new', 'New bot or group')
+  const newLabel = t('bots.section.new', 'New bot, squad, or group chat')
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <Tooltip>
@@ -105,11 +107,17 @@ export function BotSidebarNewMenu({
             </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
-        {/* A group needs two bots to talk to each other. */}
+        <DropdownMenuItem onSelect={onNewSquad}>
+          <span className={BOT_MENU_ROW}>
+            <Layers className="size-3.5" />
+            {t('bots.squads.newSquad', 'New squad')}
+          </span>
+        </DropdownMenuItem>
+        {/* A group chat needs two bots to talk to each other. */}
         <DropdownMenuItem disabled={!canCreateGroup} onSelect={onNewGroup}>
           <span className={BOT_MENU_ROW}>
             <Users className="size-3.5" />
-            {t('bots.groups.newGroup', 'New group')}
+            {t('bots.groups.newGroupChat', 'New group chat')}
           </span>
         </DropdownMenuItem>
       </DropdownMenuContent>

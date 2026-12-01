@@ -12,6 +12,8 @@ import {
 } from './MobileBotsSectionHeader'
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotHomeRow'
+import { MobileBotSquadRow } from './MobileBotSquadRow'
+import { toggleMobileBotSquadFold } from './bot-squad-fold-store'
 import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
 import { useMobileBotGroupEditor } from './use-mobile-bot-group-editor'
 
@@ -25,7 +27,8 @@ export function isBotsListRow(view: WorktreeRowView | undefined): boolean {
       view.botWorkspace ||
       view.botChat ||
       view.botChatPaging ||
-      view.botsShowMore)
+      view.botsShowMore ||
+      view.botSquad)
   )
 }
 
@@ -98,6 +101,16 @@ export function useMobileBotsListParts(controller: HostScreenController) {
     }
     if (view.botChatPaging) {
       return <MobileBotChatPaging facts={view.botChatPaging} dimmed={view.dimmed === true} />
+    }
+    if (view.botSquad) {
+      const squadFacts = view.botSquad
+      return (
+        <MobileBotSquadRow
+          facts={squadFacts}
+          divider={view.botDivider === true}
+          onToggle={() => toggleMobileBotSquadFold(squadFacts.hostKey, squadFacts.squadId)}
+        />
+      )
     }
     const groupFacts = view.botGroupFacts
     return groupFacts ? (

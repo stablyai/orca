@@ -1,0 +1,221 @@
+import { describe, expect, it } from 'vitest'
+import {
+  assignBotToSquad,
+  createBotSquad,
+  deleteBotSquad,
+  linkBotSquadGroup,
+  normalizeBotSquadFolds,
+  normalizeBotSquads,
+  pruneBotSquadFolds,
+  updateBotSquadMembers,
+  type BotSquad
+} from './bot-squads'
+import { buildBotSidebarSquadRows } from './bot-squad-layout'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from './bot-sidebar-view'
+
+type TestBot = {
+  id: string
+  name: string
+  paused: boolean
+  sidebarOrder?: number
+  createdAt: number
+}
+type TestGroup = { id: string; name: string; sidebarOrder?: number; createdAt: number }
+
+const botEntry = (id: string, name: string, opts: Partial<TestBot> = {}) => ({
+  kind: 'bot' as const,
+  id: `local/${id}`,
+  bot: { id, name, paused: false, createdAt: 100, ...opts },
+  home: { id: `fw-${id}` }
+})
+
+const groupEntry = (id: string, name: string, opts: Partial<TestGroup> = {}) => ({
+  kind: 'group' as const,
+  id: `local/${id}`,
+  group: { id, name, createdAt: 100, ...opts },
+  home: { id: `fw-${id}` }
+})
+
+describe('bot-squads normalization & invariants', () => {
+  it('drops malformed records and deduplicates squad ids, bots, and linked groups across squads', () => {
+    const normalized = normalizeBotSquads([
+      null,
+      { id: '', name: 'Bad' },
+      {
+        id: 'sq-1',
+        name: '  VideoStudio Squad  ',
+        memberKeys: ['local/a', 'local/b', 'local/a'],
+        groupKey: 'local/g1',
+        createdAt: 500
+      },
+      { id: 'sq-1', name: 'Duplicate id', memberKeys: ['local/c'] },
+      { id: 'sq-2', name: 'Bad\nName', memberKeys: ['local/c'] },
+      {
+        id: 'sq-3',
+        name: 'Moodio Squad',
+        memberKeys: ['local/b', 'local/c'],
+        groupKey: 'local/g1',
+        sidebarOrder: 2,
+        createdAt: 600
+      }
+    ])
+
+    expect(normalized).toEqual([
+      {
+        id: 'sq-1',
+        name: 'VideoStudio Squad',
+        memberKeys: ['local/a', 'local/b'],
+        groupKey: 'local/g1',
+        createdAt: 500
+      },
+      {
+        id: 'sq-3',
+        name: 'Moodio Squad',
+        memberKeys: ['local/c'],
+        sidebarOrder: 2,
+        createdAt: 600
+      }
+    ])
+  })
+
+  it('maintains exclusive membership on create, move, update, and preserves members on delete', () => {
+    let squads: BotSquad[] = []
+    squads = createBotSquad(squads, {
+      id: 'sq-video',
+      name: 'VideoStudio Squad',
+      memberKeys: ['local/leader', 'local/qa'],
+      groupKey: 'local/g-video',
+      now: 1000
+    })
+    squads = createBotSquad(squads, {
+      id: 'sq-moodio',
+      name: 'Moodio Squad',
+      memberKeys: ['local/qa', 'local/pm'],
+      now: 2000
+    })
+    expect(squads.find((s) => s.id === 'sq-video')?.memberKeys).toEqual(['local/leader'])
+    expect(squads.find((s) => s.id === 'sq-moodio')?.memberKeys).toEqual(['local/qa', 'local/pm'])
+
+    // Moving to an invalid squad id is a no-op (never silently orphans or drops membership).
+    expect(assignBotToSquad(squads, 'local/leader', 'does-not-exist')).toEqual(squads)
+
+    // Moving to null returns the bot to top level.
+    squads = assignBotToSquad(squads, 'local/qa', null)
+    expect(squads.find((s) => s.id === 'sq-moodio')?.memberKeys).toEqual(['local/pm'])
+
+    // Updating members steals bots cleanly from other squads.
+    squads = updateBotSquadMembers(squads, 'sq-video', ['local/leader', 'local/pm'])
+    expect(squads.find((s) => s.id === 'sq-moodio')?.memberKeys).toEqual([])
+    expect(squads.find((s) => s.id === 'sq-video')?.memberKeys).toEqual([
+      'local/leader',
+      'local/pm'
+    ])
+
+    // Linking a group chat moves exclusive ownership of that group key.
+    squads = linkBotSquadGroup(squads, 'sq-moodio', 'local/g-video')
+    expect(squads.find((s) => s.id === 'sq-video')?.groupKey).toBeUndefined()
+    expect(squads.find((s) => s.id === 'sq-moodio')?.groupKey).toBe('local/g-video')
+
+    // Deleting a squad leaves remaining squads intact and prunes dead folds.
+    const remaining = deleteBotSquad(squads, 'sq-video')
+    expect(remaining.map((s) => s.id)).toEqual(['sq-moodio'])
+    expect(
+      pruneBotSquadFolds(
+        normalizeBotSquadFolds({ 'sq-video': 'folded', 'sq-moodio': 'open', bad: 'maybe' }),
+        remaining
+      )
+    ).toEqual({ 'sq-moodio': 'open' })
+  })
+})
+
+describe('buildBotSidebarSquadRows layout & sorting', () => {
+  it('nests squad members and linked group without duplicating them at top level, and hides children when folded', () => {
+    const entries = [
+      botEntry('copilot', 'Peter Copilot', { sidebarOrder: 0 }),
+      botEntry('leader', 'VideoStudio Leader', { sidebarOrder: 1 }),
+      botEntry('qa', 'VideoStudio QA', { sidebarOrder: 2 }),
+      groupEntry('g-video', 'VideoStudio Team', { sidebarOrder: 3 }),
+      groupEntry('g-free', 'General Chat', { sidebarOrder: 4 })
+    ]
+    const squads: BotSquad[] = [
+      {
+        id: 'sq-video',
+        name: 'VideoStudio Squad',
+        memberKeys: ['local/leader', 'local/qa', 'local/deleted-orphan'],
+        groupKey: 'local/g-video',
+        sidebarOrder: 1,
+        createdAt: 100
+      }
+    ]
+
+    const expanded = buildBotSidebarSquadRows({
+      entries,
+      squads,
+      view: DEFAULT_BOT_SIDEBAR_VIEW,
+      activityOf: () => ({ needsYou: false, activityAt: 0 }),
+      factsOf: (entry) =>
+        entry.id === 'local/leader'
+          ? { status: 'working', unread: false, paused: false }
+          : { status: 'inactive', unread: true, paused: false },
+      isFolded: () => false
+    })
+
+    expect(expanded.map((row) => [row.kind, row.id, row.depth])).toEqual([
+      ['bot', 'local/copilot', 0],
+      ['squad', 'squad:sq-video', 0],
+      ['group', 'local/g-video', 1],
+      ['bot', 'local/leader', 1],
+      ['bot', 'local/qa', 1],
+      ['group', 'local/g-free', 0]
+    ])
+    const squadRow = expanded[1]!
+    expect(squadRow.kind === 'squad' && squadRow.summary).toEqual({
+      memberCount: 2,
+      workingCount: 1,
+      attentionCount: 0,
+      unreadCount: 1
+    })
+
+    const collapsed = buildBotSidebarSquadRows({
+      entries,
+      squads,
+      view: DEFAULT_BOT_SIDEBAR_VIEW,
+      activityOf: () => ({ needsYou: false, activityAt: 0 }),
+      isFolded: () => true
+    })
+    expect(collapsed.map((row) => [row.kind, row.id])).toEqual([
+      ['bot', 'local/copilot'],
+      ['squad', 'squad:sq-video'],
+      ['group', 'local/g-free']
+    ])
+  })
+
+  it('ranks squads by busiest member (including member creation-time fallback) in smart/recent sort', () => {
+    const entries = [
+      botEntry('solo', 'Solo', { createdAt: 500 }),
+      botEntry('fresh', 'Fresh Bot', { createdAt: 900 }),
+      botEntry('alert', 'Alert Bot', { createdAt: 100 })
+    ]
+    const squads: BotSquad[] = [
+      { id: 'sq-fresh', name: 'Fresh Squad', memberKeys: ['local/fresh'], createdAt: 200 },
+      { id: 'sq-alert', name: 'Alert Squad', memberKeys: ['local/alert'], createdAt: 150 }
+    ]
+
+    const smartRows = buildBotSidebarSquadRows({
+      entries,
+      squads,
+      view: { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'smart' },
+      activityOf: (entry) => ({
+        needsYou: entry.id === 'local/alert',
+        activityAt: 0
+      }),
+      isFolded: () => true
+    })
+    // Needs-you squad first, then squad with newest member creation time (900 > 500), then Solo.
+    expect(smartRows.map((row) => row.id)).toEqual([
+      'squad:sq-alert',
+      'squad:sq-fresh',
+      'local/solo'
+    ])
+  })
+})

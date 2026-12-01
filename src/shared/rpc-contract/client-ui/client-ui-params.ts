@@ -23,6 +23,7 @@ import type { ReleaseChannel } from '../../updater/release-channel'
 import { ClientUiWorkspaceFilterFields } from './client-ui-workspace-filter-fields-params'
 import { TaskResumeState } from './task-resume-state-params'
 import { WorkspaceCleanup } from '../workspace-cleanup/workspace-cleanup-ui-params'
+import { createClientUiBotSidebarFields } from '../bots-squads-params'
 import { omitUndefinedValues, tolerateUnknownValues } from './ui-update-value-tolerance-params'
 
 export const NullableString = lazyZodSchema(() => z.string().nullable())
@@ -157,7 +158,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
           hideSleepingWorkers: z.boolean()
         })
         .optional(),
-      botChatFolds: z.record(z.string(), z.enum(['open', 'folded'])).optional(),
+      ...createClientUiBotSidebarFields(),
       agentsShowChildAgents: z.boolean().optional(),
       agentsCompactMode: z.boolean().optional(),
       agentsShowSearch: z.boolean().optional(),
