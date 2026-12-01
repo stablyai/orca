@@ -62,7 +62,11 @@ async function openRealHostRig(root: string, scenario: FakeConnectionScenario) {
   const sendMode = setClaudePermissionMode({
     setPermissionMode: async () => {}
   })
+  let host!: StructuredAgentSessionHost
   const adapter = new ClaudeStructuredSessionAdapter({
+    onDispatchSettledLate: (settlement) => {
+      void host.settleLateDispatch(settlement)
+    },
     resolveLaunch: async () => ({
       pathToClaudeCodeExecutable: 'claude',
       options: { permissionMode: scenario.permissionMode },
@@ -140,7 +144,7 @@ async function openRealHostRig(root: string, scenario: FakeConnectionScenario) {
   })
 
   let spawnCount = 0
-  const host = new StructuredAgentSessionHost({
+  host = new StructuredAgentSessionHost({
     agents: claudeAndCodexDeclared(),
     logger: createStructuredAgentSessionLogger(),
     store,
