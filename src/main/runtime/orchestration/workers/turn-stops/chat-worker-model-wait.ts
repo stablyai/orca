@@ -271,15 +271,18 @@ export class ChatWorkerModelWait {
         this.arm(sessionId, watch, WORKER_QUIET_TOOL_WAIT_MS - waited)
         return
       }
-      this.report(sessionId, {
+      const reported = this.report(sessionId, {
         kind: 'tool-quiet',
         stretchKey: `${watch.turnKey}:tool:${quietTool.startedAt}:${quietTool.lastOutputAt}`,
         waitedMs: waited,
         ...(quietTool.name ? { toolName: quietTool.name } : {}),
-        onStallRecorded: (clear) => {
-          watch.clearStalls.add(clear)
-        }
+        ...(watch.clearStalls.size === 0
+          ? { onStallRecorded: (clear: () => void) => watch.clearStalls.add(clear) }
+          : {})
       })
+      if (!reported) {
+        this.clearWatchStalls(watch)
+      }
       this.arm(sessionId, watch, WORKER_QUIET_TOOL_WAIT_MS)
       return
     }

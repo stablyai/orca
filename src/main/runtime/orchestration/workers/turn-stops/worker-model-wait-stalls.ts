@@ -9,7 +9,7 @@ const stalls = new Map<string, FleetModelWait>()
 export function recordWorkerModelWaitStall(dispatchId: string, stall: FleetModelWait): () => void {
   const entry: FleetModelWait =
     stall.toolReturnedAt === undefined
-      ? { since: stall.since }
+      ? { since: stall.since, ...(stall.toolName ? { toolName: stall.toolName } : {}) }
       : {
           since: stall.since,
           toolReturnedAt: stall.toolReturnedAt,
@@ -38,7 +38,7 @@ export function readWorkerModelWaitStall(dispatchId: string): FleetModelWait | u
     return undefined
   }
   return entry.toolReturnedAt === undefined
-    ? { since: entry.since }
+    ? { since: entry.since, ...(entry.toolName ? { toolName: entry.toolName } : {}) }
     : {
         since: entry.since,
         toolReturnedAt: entry.toolReturnedAt,
