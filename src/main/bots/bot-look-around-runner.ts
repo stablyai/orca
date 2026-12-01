@@ -63,7 +63,7 @@ export type BotLookAroundRunnerDeps = {
   sessions: Pick<BotAutomationSessions, 'startConversation' | 'sendToChat' | 'release'>
   watchTurns: () => Promise<BotTurnWatch>
   /** Asks the session's host to stop its turn. */
-  stopTurn: (sessionId: string) => Promise<void>
+  stopTurn: (sessionId: string) => Promise<unknown>
   /** Whether the session's host still runs its turn or holds a question in it. */
   turnRunning: (sessionId: string) => boolean
   /** The usage limit that ended the session's last turn, or null when none did. */

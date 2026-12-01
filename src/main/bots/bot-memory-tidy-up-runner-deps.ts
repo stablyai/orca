@@ -30,7 +30,7 @@ export type BotTidyUpRunnerDeps = {
   homeFolder: (bot: Bot) => string
   sessions: Pick<BotAutomationSessions, 'startConversation' | 'release'>
   watchTurns: () => Promise<BotTurnWatch>
-  stopTurn: (sessionId: string) => Promise<void>
+  stopTurn: (sessionId: string) => Promise<unknown>
   turnRunning: (sessionId: string) => boolean
   /** A line in the bot's Home Chat: this tidy-up changed something. */
   noteTidied: (bot: Bot, note: BotTidyUpNote) => void

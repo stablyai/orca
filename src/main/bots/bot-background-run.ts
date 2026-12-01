@@ -13,6 +13,9 @@ import type { BotRunSend, BotTurnEnd, BotTurnWatch } from './bot-run-turn-watch'
 /** How long a stopped run's turn gets to end before its Stop is asked again. */
 export const BACKGROUND_RUN_STOP_GRACE_MS = 10 * 1000
 
+/** Total time Stop waits for a stubborn turn to become idle before releasing the caller. */
+export const BACKGROUND_RUN_STOP_LIMIT_MS = 3 * BACKGROUND_RUN_STOP_GRACE_MS
+
 /** Time the host lost during a run past this means it slept (or was stalled) in the run. */
 export const BACKGROUND_RUN_SLEPT_MS = 10 * 1000
 
@@ -162,7 +165,7 @@ export function startWithinLimit(
     setup: () => Promise<BotTurnWatch>
     start: () => Promise<BotRunSend>
     /** Stops the run's turn; called when a start returns only after the limit. */
-    stopTurn: () => Promise<void>
+    stopTurn: () => Promise<unknown>
   },
   ms: number
 ): RunStart {
@@ -308,29 +311,72 @@ export function turnFailed(ended: BotTurnEnd | 'timed_out'): boolean {
   return ended !== 'timed_out' && 'outcome' in ended && ended.outcome === 'failure'
 }
 
-/** Holds the run's slot until its host runs nothing for it, asking it to stop each grace period. */
+function stopOutcomeWarning(result: unknown): string | null {
+  if (typeof result !== 'object' || result === null || !('outcome' in result)) {
+    return null
+  }
+  const outcome = (result as { outcome?: unknown; reason?: unknown }).outcome
+  if (outcome === 'refused' || outcome === 'unknown') {
+    const reason = (result as { reason?: unknown }).reason
+    return typeof reason === 'string' ? `${outcome} (${reason})` : outcome
+  }
+  return null
+}
+
+/** Asks the host to stop the run's turn until it becomes idle or the stop bound expires. */
 export async function stopUntilIdle(
   host: {
-    stopTurn: (sessionId: string) => Promise<void>
+    stopTurn: (sessionId: string) => Promise<unknown>
     turnRunning: (sessionId: string) => boolean
   },
   sessionId: string,
-  turnEnd: Promise<unknown>
-): Promise<void> {
+  turnEnd: Promise<unknown>,
+  options: { limitMs?: number; graceMs?: number } = {}
+): Promise<'idle' | 'timed_out'> {
+  const graceMs = options.graceMs ?? BACKGROUND_RUN_STOP_GRACE_MS
+  const limitMs = options.limitMs ?? BACKGROUND_RUN_STOP_LIMIT_MS
+  const deadline = Date.now() + limitMs
+  let endedSettled = false
   const ended = turnEnd.then(
-    () => undefined,
-    () => undefined
+    () => {
+      endedSettled = true
+    },
+    () => {
+      endedSettled = true
+    }
   )
   let stopping: Promise<void> | undefined
+  let warnedOutcome = false
   while (host.turnRunning(sessionId)) {
-    stopping ??= host
-      .stopTurn(sessionId)
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) {
+      return 'timed_out'
+    }
+    stopping ??= Promise.resolve()
+      .then(() => host.stopTurn(sessionId))
+      .then((result) => {
+        const warning = stopOutcomeWarning(result)
+        if (warning && !warnedOutcome) {
+          warnedOutcome = true
+          console.warn(`[bots] stop for run ${sessionId} returned ${warning}`)
+        }
+      })
       .catch((error: unknown) => console.warn('[bots] could not stop a run at its limit', error))
       .finally(() => (stopping = undefined))
-    const woke = await withLimit(Promise.race([ended, stopping]), BACKGROUND_RUN_STOP_GRACE_MS)
-    // Woken early but still running: wait out the grace before asking again.
-    if (woke !== 'timed_out' && host.turnRunning(sessionId)) {
-      await withLimit(new Promise<never>(() => {}), BACKGROUND_RUN_STOP_GRACE_MS)
+    const stepMs = Math.min(remaining, graceMs)
+    const waiters = endedSettled ? [stopping] : [ended, stopping]
+    const woke = await withLimit(Promise.race(waiters), stepMs)
+    if (!host.turnRunning(sessionId)) {
+      return 'idle'
+    }
+    // Woken early (e.g. refused/unknown/fast return) while still running: wait bounded grace.
+    if (woke !== 'timed_out') {
+      const waitMs = Math.min(deadline - Date.now(), graceMs)
+      if (waitMs <= 0) {
+        return 'timed_out'
+      }
+      await withLimit(endedSettled ? new Promise<never>(() => {}) : ended, waitMs)
     }
   }
+  return 'idle'
 }

@@ -1,17 +1,15 @@
 // Starts each bot's nightly Tidy-up, after Look around's runner: a tool-free conversation in the
 // bot's home whose reply is a draft, which Orca checks and writes through the memory record, so the
 // run is one History row whose Undo puts MEMORY.md back. Files in memory/ are written first.
-import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import { randomUUID } from 'node:crypto'
 import { botMemoryDate } from '../../shared/bot-memory-lines'
 import { tidyUpSupported, type Bot } from '../../shared/bot-types'
-import { botTidyUp, tidyUpChangeCount, type TidyNowRefusal } from '../../shared/bots/bot-tidy-up'
+import { botTidyUp, type TidyNowRefusal } from '../../shared/bots/bot-tidy-up'
 import {
   type BackgroundRunWatch,
   stopIfKept,
   runGate,
   type RunStart,
-  startWithinLimit,
   watchBackgroundRun
 } from './bot-background-run'
 import { failedLooksInARow, LOOK_FAILURES_TO_TURN_OFF } from './bot-look-around-failures'
@@ -26,22 +24,27 @@ import {
   TIDY_UP_RUN_LIMIT_MS,
   tidyUpOfferedNow,
   tidyUpOwed,
-  tidyUpRunSummary,
   type TidyUpApplied,
   tidyNowRefusal,
   tidyUpState
 } from './bot-memory-tidy-up'
-import { tidyUpFailureIsQuiet, tidyUpRunsSinceOn } from './bot-memory-tidy-up-failures'
+import { tidyUpRunsSinceOn } from './bot-memory-tidy-up-failures'
 import { memoryFitsOps } from './bot-memory-ops-pilot'
 import { tidyUpFormat } from './bot-memory-tidy-up-format'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { salvageCandidateTest } from './bot-memory-salvage'
-import { BotTidyUpSlots, refuseWhileHostShutsDown, TidyUpReads } from './bot-tidy-up-slots'
+import { BotTidyUpSlots, TidyUpReads } from './bot-tidy-up-slots'
 import { readTidyUpHome } from './bot-memory-tidy-up-home-reads'
 import { abandonedTidyUps } from './bot-memory-tidy-up-abandoned'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 
-import { type TidyUpFailed as Failed, tidyUpReply } from './bot-memory-tidy-up-reply'
+import {
+  applyTidyUpReply,
+  recordTidyUpEnd,
+  startTidyUpTurn,
+  type TidyUpFailed as Failed,
+  tidyUpReply
+} from './bot-memory-tidy-up-reply'
 
 type Ended = Failed | { through: number }
 const TIDY_UP_ASLEEP: Failed = { error: TIDY_UP_FAILURES.asleep, alerted: false, asleep: true }
@@ -56,6 +59,17 @@ export class BotTidyUpRunner {
 
   constructor(private readonly deps: BotTidyUpRunnerDeps) {}
 
+  private botBusy(bot: Bot): boolean {
+    return (
+      this.deps.busy(bot) ||
+      this.slots.hasUnsettled(
+        bot.id,
+        this.deps.turnRunning,
+        (id) => void this.deps.sessions.release(id)
+      )
+    )
+  }
+
   /** `next` returns null to leave the state as it is. */
   private change(botId: string, next: (state: BotTidyUpState) => BotTidyUpState | null): void {
     this.deps.store.update(botId, (state) => {
@@ -66,7 +80,7 @@ export class BotTidyUpRunner {
 
   /** None of the bot's conversations is running a turn, and it may tidy at all. */
   private idle(bot: Bot): boolean {
-    return !bot.paused && tidyUpSupported(bot.agent) && !this.deps.busy(bot)
+    return !bot.paused && tidyUpSupported(bot.agent) && !this.botBusy(bot)
   }
 
   /** Settings' and the phone's Tidy now: a run now, on whatever chats are new, even none. */
@@ -75,7 +89,7 @@ export class BotTidyUpRunner {
     const waiting = bot !== undefined && this.slots.waiting(bot.id)
     const refusal = tidyNowRefusal(bot, {
       running: bot ? this.slots.holds(bot.id) && !waiting : false,
-      busy: bot ? this.deps.busy(bot) : false
+      busy: bot ? this.botBusy(bot) : false
     })
     if (!bot || refusal) {
       return { refused: refusal ?? 'not_found' }
@@ -98,6 +112,7 @@ export class BotTidyUpRunner {
     try {
       const now = this.deps.now()
       const bots = this.deps.bots()
+      this.slots.pruneUnsettled(this.deps.turnRunning, (id) => void this.deps.sessions.release(id))
       this.closeAbandoned(bots, now)
       bots
         .filter((bot) => tidyUpOfferedNow(bot, tidyUpState(this.deps.store.get(bot.id)), now))
@@ -171,6 +186,7 @@ export class BotTidyUpRunner {
     let chatCount = 0
     let releaseSlot: (() => void) | undefined
     let reads: TidyUpReads | undefined
+    let pendingApply: Promise<unknown> | null = null
     /** Ends a run that began but could not go on, saying why. */
     const stop = (error: string): void => {
       this.change(bot.id, (state) => beginTidyUp(state, sessionId, startedAt))
@@ -247,47 +263,21 @@ export class BotTidyUpRunner {
       watch = watchBackgroundRun(this.deps.power, sessionId)
       const exempt = pilot ? salvageCandidateTest(names) : undefined
       const format = tidyUpFormat({ memory, files, chats, today, pilot, exempt })
-      start = startWithinLimit(
-        watch,
-        {
-          setup: () => this.deps.watchTurns(),
-          start: async () => {
-            await gate.beforeFirstMessage()
-            // Setup awaited since the last check: a host shutting down now gets no session.
-            refuseWhileHostShutsDown()
-            const send = await this.deps.sessions.startConversation(current, {
-              sessionId,
-              text: format.prompt,
-              beforeFirstMessage: gate.beforeFirstMessage,
-              beforeDelivery: gate.beforeDelivery,
-              title: 'Tidy-up',
-              actsFor: { actsFor: [...OWNER_ACTS_FOR] }
-            })
-            gate.afterStart()
-            return send
-          },
-          stopTurn: () => this.deps.stopTurn(sessionId)
-        },
-        TIDY_UP_RUN_LIMIT_MS
-      )
+      start = startTidyUpTurn(watch, this.deps, gate, {
+        bot: current,
+        sessionId,
+        prompt: format.prompt
+      })
       gate.attach(start)
       const reply = await tidyUpReply(watch, this.deps, sessionId, start)
-      const outcome =
-        'error' in reply
-          ? reply
-          : await format.apply(this.deps, { botId: bot.id, folder, reply: reply.text })
-      if ('error' in outcome) {
-        ended = outcome
+      if ('error' in reply) {
+        ended = reply
       } else {
-        applied = outcome
-        // The status move applied but the ops failed: kept as a failure, its chats read again.
-        ended = outcome.opsFailed
-          ? { error: outcome.opsFailed, alerted: false }
-          : { through: readAt }
-        // Applied, so the run can start nothing more: its slot goes before the row read.
-        releaseSlot?.()
-        // Its own row, read now: a summary without it only loses its Undo link.
-        historyRows = await this.deps.memory.history(bot.id).catch(() => [])
+        ;({ ended, applied, historyRows, pendingApply } = await applyTidyUpReply(
+          this.deps,
+          format.apply,
+          { botId: bot.id, folder, reply: reply.text, readAt, releaseSlot }
+        ))
       }
     } catch (error) {
       // Reads cut off at the limit: a run that timed out, kept so the owner sees why.
@@ -312,26 +302,24 @@ export class BotTidyUpRunner {
         this.change(bot.id, (state) => withoutBackgroundRun(state, sessionId, before))
         void this.deps.sessions.release(sessionId)
       } else if (begun) {
-        const at = { startedAt, chats: chatCount, now: this.deps.now() }
-        const summary = applied && tidyUpRunSummary(historyRows, applied, at)
-        this.change(bot.id, (state) => {
-          const quiet =
-            'error' in ended &&
-            ended.alerted &&
-            tidyUpFailureIsQuiet(state, this.current(bot), sessionId)
-          const ending = quiet ? { ...ended, alerted: false } : ended
-          const closed = endTidyUp(state, sessionId, this.deps.now(), ending)
-          // Once a run applied, its watermark is where reading starts.
-          const { firstFrom: _firstFrom, ...onward } = closed
-          const next = 'through' in ending ? onward : closed
-          return summary ? { ...next, last: summary } : next
-        })
-        if (summary) {
-          this.deps.noteTidied(bot, { botId: bot.id, changes: tidyUpChangeCount(summary) })
+        const current = this.current(bot)
+        const now = this.deps.now()
+        recordTidyUpEnd(
+          { bot, current, sessionId, startedAt, chatCount, now, ended, applied, historyRows },
+          (botId, next) => this.change(botId, next),
+          this.deps.noteTidied
+        )
+        if (this.deps.turnRunning(sessionId)) {
+          this.slots.markUnsettled(bot.id, sessionId)
+        } else {
+          void this.deps.sessions.release(sessionId)
         }
-        void this.deps.sessions.release(sessionId)
       }
-      this.slots.drop(bot.id)
+      if (pendingApply) {
+        void pendingApply.finally(() => this.slots.drop(bot.id))
+      } else {
+        this.slots.drop(bot.id)
+      }
       this.ownSessions.delete(sessionId)
     }
     const runs = tidyUpRunsSinceOn(tidyUpState(this.deps.store.get(bot.id)), this.current(bot))

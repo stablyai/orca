@@ -1,9 +1,10 @@
 import { expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
+import { createBotMemoryRecord } from './bot-memory-record'
 import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
 import { TIDY_UP_CONCURRENCY } from './bot-tidy-up-slots'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
-import { tidyUpState } from './bot-memory-tidy-up'
+import { TIDY_UP_RUN_LIMIT_MS, tidyUpState } from './bot-memory-tidy-up'
 import type { BotTurnEnd } from './bot-run-turn-watch'
 import { EMPTY_BOT_LOOK, type BotLookState } from './bot-look-around-state'
 import type { TidyUpFiles } from './bot-memory-ops-pilot'
@@ -244,5 +245,278 @@ it('starts no queued run once a headless host begins shutting down (#52673)', as
     expect(runner.slots.holds('bot-2')).toBe(false)
   } finally {
     vi.resetModules()
+  }
+})
+
+const VALID_DRAFT_REPLY = 'BEGIN MEMORY.md\n- 2026-11-29 remember this\nEND MEMORY.md'
+
+it('bounds wedged stopUntilIdle runs on refused/unknown Stop so other bots progress while keeping same-bot ownership', async () => {
+  vi.useFakeTimers()
+  try {
+    const { states, ends, deps } = rig(3)
+    let awake = 0
+    deps.power = { ...deps.power, awakeNow: () => awake }
+    const running = new Set<string>()
+    const startedBots: string[] = []
+    const sessionByBot = new Map<string, string>()
+    const start = deps.sessions.startConversation
+    deps.sessions.startConversation = (bot, input) => {
+      startedBots.push(bot.id)
+      sessionByBot.set(bot.id, input.sessionId!)
+      if (bot.id === 'bot-0' || bot.id === 'bot-1') {
+        running.add(input.sessionId!)
+      }
+      return start(bot, input)
+    }
+    deps.turnRunning = (sessionId) => running.has(sessionId)
+    let stopCalls = 0
+    deps.stopTurn = async (sessionId) => {
+      stopCalls++
+      if (sessionId === sessionByBot.get('bot-0')) {
+        return { outcome: 'refused', reason: 'agent_not_reachable' }
+      }
+      if (sessionId === sessionByBot.get('bot-1')) {
+        return { outcome: 'unknown', reason: 'writer_failed' }
+      }
+      return { outcome: 'accepted' }
+    }
+    const runner = new BotTidyUpRunner(deps)
+    await runner.tick()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(startedBots).toEqual(['bot-0', 'bot-1'])
+
+    // Past the 10-minute awake turn limit and bounded stop grace window: bot-0 and bot-1 settle
+    // as timed out and release host permits so bot-2 runs.
+    awake = TIDY_UP_RUN_LIMIT_MS + 1
+    await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+    expect(stopCalls).toBeGreaterThanOrEqual(2)
+    expect(tidyUpState(states.get('bot-0') ?? {}).runs[0]?.endedAt).toBeDefined()
+    expect(tidyUpState(states.get('bot-1') ?? {}).runs[0]?.endedAt).toBeDefined()
+    expect(startedBots).toEqual(['bot-0', 'bot-1', 'bot-2'])
+
+    // Finish bot-2 cleanly.
+    const bot2Session = sessionByBot.get('bot-2')!
+    ends.get(bot2Session)?.({ outcome: 'failure', message: '' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(tidyUpState(states.get('bot-2') ?? {}).runs[0]?.endedAt).toBeDefined()
+
+    // Same-bot ownership: while bot-0's wedged session is still running, bot-0 cannot overlap.
+    expect(runner.tidyNow('bot-0')).toEqual({ refused: 'busy' })
+    // Once the wedged session finally goes idle, bot-0 can run again.
+    running.delete(sessionByBot.get('bot-0')!)
+    expect(runner.tidyNow('bot-0')).toEqual({ started: true })
+    await vi.advanceTimersByTimeAsync(0)
+    ends.get(sessionByBot.get('bot-0')!)?.({ outcome: 'failure', message: '' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('bounds stalled apply runs, fences late writers, preserves same-bot ownership, and lets other bots progress', async () => {
+  vi.useFakeTimers()
+  try {
+    const { states, ends, deps, peak } = rig(3)
+    let awake = 0
+    deps.power = { ...deps.power, awakeNow: () => awake }
+    const memoryText = new Map<string, string>()
+    const writes: string[] = []
+    const lateReads: (() => void)[] = []
+    let readPhase = true
+    const fs: TidyUpFiles = {
+      readText: async (path) => {
+        if (
+          !readPhase &&
+          (path === '/homes/bot-0/MEMORY.md' || path === '/homes/bot-1/MEMORY.md')
+        ) {
+          return new Promise<string | null>((resolve) => lateReads.push(() => resolve('')))
+        }
+        return memoryText.get(path) ?? ''
+      },
+      statFile: async () => null,
+      writeText: async (path, text) => {
+        writes.push(path)
+        memoryText.set(path, text)
+        return true
+      },
+      replaceText: async (path, _before, after) => {
+        writes.push(path)
+        memoryText.set(path, after)
+        return true
+      },
+      makeDirectory: async () => {}
+    }
+    deps.fs = fs
+    deps.memory = createBotMemoryRecord(fs)
+    const startedBots: string[] = []
+    const sessionByBot = new Map<string, string>()
+    const start = deps.sessions.startConversation
+    deps.sessions.startConversation = (bot, input) => {
+      startedBots.push(bot.id)
+      sessionByBot.set(bot.id, input.sessionId!)
+      return start(bot, input)
+    }
+    const runner = new BotTidyUpRunner(deps)
+    await runner.tick()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(startedBots).toEqual(['bot-0', 'bot-1'])
+
+    // Both bots finish their LLM turn and enter apply; their MEMORY.md reads inside apply hang.
+    readPhase = false
+    ends.get(sessionByBot.get('bot-0')!)?.({ outcome: 'success', message: VALID_DRAFT_REPLY })
+    ends.get(sessionByBot.get('bot-1')!)?.({ outcome: 'success', message: VALID_DRAFT_REPLY })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(lateReads).toHaveLength(2)
+
+    // Advance awake time past the apply bound: bot-0 and bot-1 time out and release host permits.
+    awake = 2 * 60 * 1000
+    await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+    expect(tidyUpState(states.get('bot-0') ?? {}).runs[0]?.endedAt).toBeDefined()
+    expect(tidyUpState(states.get('bot-1') ?? {}).runs[0]?.endedAt).toBeDefined()
+    expect(startedBots).toEqual(['bot-0', 'bot-1', 'bot-2'])
+
+    // Same-bot ownership: while bot-0's timed-out apply is still pending, bot-0 cannot start again.
+    expect(runner.tidyNow('bot-0')).toEqual({ refused: 'running' })
+
+    // Bot-2 completes and writes its own MEMORY.md cleanly.
+    ends.get(sessionByBot.get('bot-2')!)?.({ outcome: 'success', message: VALID_DRAFT_REPLY })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(writes).toEqual(['/homes/bot-2/MEMORY.md'])
+
+    // Late callbacks for bot-0 and bot-1 now resolve: fenced, so neither writes MEMORY.md,
+    // and once settled bot-0 is unblocked and peak concurrency never exceeded TIDY_UP_CONCURRENCY.
+    readPhase = true
+    lateReads.forEach((resolve) => resolve())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(writes).toEqual(['/homes/bot-2/MEMORY.md'])
+    expect(runner.slots.holds('bot-0')).toBe(false)
+    expect(runner.tidyNow('bot-0')).toEqual({ started: true })
+    await vi.advanceTimersByTimeAsync(0)
+    ends.get(sessionByBot.get('bot-0')!)?.({ outcome: 'failure', message: '' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(peak()).toBeLessThanOrEqual(TIDY_UP_CONCURRENCY)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('does not discard applied memory or starve slots when history or salvage stalls', async () => {
+  vi.useFakeTimers()
+  try {
+    const { states, ends, deps } = rig(3)
+    let awake = 0
+    deps.power = { ...deps.power, awakeNow: () => awake }
+    const memoryText = new Map<string, string>()
+    const fs: TidyUpFiles = {
+      readText: async (path) => memoryText.get(path) ?? '',
+      statFile: async () => null,
+      writeText: async (path, text) => (memoryText.set(path, text), true),
+      replaceText: async (path, _before, after) => (memoryText.set(path, after), true),
+      makeDirectory: async () => {}
+    }
+    deps.fs = fs
+    const record = createBotMemoryRecord(fs)
+    deps.memory = {
+      change: record.change,
+      history: (botId) => (botId === 'bot-0' ? new Promise(() => {}) : record.history(botId))
+    }
+    const sessionByBot = new Map<string, string>()
+    const start = deps.sessions.startConversation
+    deps.sessions.startConversation = (bot, input) => {
+      sessionByBot.set(bot.id, input.sessionId!)
+      return start(bot, input)
+    }
+    const runner = new BotTidyUpRunner(deps)
+    await runner.tick()
+    await vi.advanceTimersByTimeAsync(0)
+    ends.get(sessionByBot.get('bot-0')!)?.({ outcome: 'success', message: VALID_DRAFT_REPLY })
+    ends.get(sessionByBot.get('bot-1')!)?.({ outcome: 'success', message: VALID_DRAFT_REPLY })
+    await vi.advanceTimersByTimeAsync(0)
+
+    awake = 2 * 60 * 1000
+    await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+    // Bot-0's applied memory and watermark are kept despite hung history; bot-2 ran.
+    expect(tidyUpState(states.get('bot-0') ?? {}).through).toBeDefined()
+    expect(tidyUpState(states.get('bot-0') ?? {}).runs[0]?.endedAt).toBeDefined()
+    expect(sessionByBot.has('bot-2')).toBe(true)
+    ends.get(sessionByBot.get('bot-2')!)?.({ outcome: 'failure', message: '' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('keeps timers, turn-watch listeners, and concurrency bounded across N and 10N bots with wedged runs', async () => {
+  vi.useFakeTimers()
+  try {
+    const runScale = async (count: number) => {
+      const { states, ends, deps } = rig(count)
+      let awake = 0
+      deps.power = { ...deps.power, awakeNow: () => awake }
+      const wedged = new Set<string>()
+      let setups = 0
+      let disposes = 0
+      let activeNonWedged = 0
+      let admittedPeak = 0
+      const baseWatch = deps.watchTurns
+      deps.watchTurns = async () => {
+        setups++
+        const inner = await baseWatch()
+        return {
+          next: inner.next,
+          dispose: () => {
+            disposes++
+            inner.dispose()
+          }
+        }
+      }
+      const start = deps.sessions.startConversation
+      deps.sessions.startConversation = (bot, input) => {
+        if (bot.id === 'bot-0' || bot.id === 'bot-1') {
+          wedged.add(input.sessionId!)
+        } else {
+          activeNonWedged++
+          admittedPeak = Math.max(admittedPeak, activeNonWedged)
+        }
+        return start(bot, input)
+      }
+      deps.turnRunning = (sessionId) => wedged.has(sessionId)
+      const runner = new BotTidyUpRunner(deps)
+      await runner.tick()
+      await vi.advanceTimersByTimeAsync(0)
+
+      // Wedge bot-0 and bot-1 past turn limit + stop bound.
+      awake = TIDY_UP_RUN_LIMIT_MS + 1
+      await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+
+      // Drain all remaining bots.
+      for (let step = 0; step < count + 5; step++) {
+        await vi.advanceTimersByTimeAsync(0)
+        const pending = [...ends.entries()].filter(([id]) => !wedged.has(id))
+        if (pending.length === 0) {
+          break
+        }
+        for (const [sessionId, end] of pending) {
+          ends.delete(sessionId)
+          activeNonWedged--
+          end({ outcome: 'failure', message: '' })
+        }
+      }
+      await vi.advanceTimersByTimeAsync(0)
+
+      const finished = [...states.values()].filter((s) => tidyUpState(s).runs[0]?.endedAt).length
+      expect(finished).toBe(count)
+      expect(admittedPeak).toBeLessThanOrEqual(TIDY_UP_CONCURRENCY)
+      expect(disposes).toBe(setups)
+      expect(vi.getTimerCount()).toBe(0)
+    }
+
+    await runScale(4)
+    await runScale(40)
+  } finally {
+    vi.useRealTimers()
   }
 })

@@ -92,22 +92,33 @@ export function createBotMemoryRecord(
     folder: string,
     by: BotMemoryAuthor,
     make: (file: string, record: string | null) => BotMemoryChange | Promise<BotMemoryChange>,
-    beforeWrite?: (made: BotMemoryChange) => Promise<void>
+    beforeWrite?: (made: BotMemoryChange) => Promise<void>,
+    signal?: AbortSignal
   ): Promise<BotMemoryChange> => {
     const path = join(folder, 'MEMORY.md')
     let made = NO_CHANGE
+    const checkAborted = (): void => {
+      if (signal?.aborted) {
+        throw signal.reason instanceof Error ? signal.reason : new Error('memory change aborted')
+      }
+    }
+    checkAborted()
     await after(
       botId,
       async (text) => {
         let unreadable = false
         for (let attempt = 0; attempt < REWRITE_ATTEMPTS; attempt += 1) {
+          checkAborted()
           const current = await fs.readText(path)
+          checkAborted()
           const base = current ?? ''
           const asked = await make(base, text)
+          checkAborted()
           const next = applyBotMemoryChange(base, asked)
           const recorded = text === null ? next : applyBotMemoryChange(text, asked)
           unreadable = current === null
           await beforeWrite?.(botMemoryChange(base, next))
+          checkAborted()
           const wrote =
             current === null
               ? await fs.writeText(path, next, { exclusive: true })
