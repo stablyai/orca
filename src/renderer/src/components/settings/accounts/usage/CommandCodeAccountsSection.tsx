@@ -18,6 +18,7 @@ import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { matchesSettingsSearch } from '../../search/settings-search'
 import { getAccountsCommandCodeSearchEntries } from '../accounts-search'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import {
@@ -200,7 +201,15 @@ export function CommandCodeAccountsSection({
   const sessionPercent = usage?.session ? Math.round(usage.session.usedPercent) : null
   const weeklyPercent = usage?.weekly ? Math.round(usage.weekly.usedPercent) : null
   const balance = usage?.extraUsage?.unit === 'credits' ? usage.extraUsage.balance : null
-  const accessNotice = usageCredentialAccessNotice(host, access, t)
+  // The web client has no local key store, so only a remote host's key can be edited there.
+  const webLocal = isWebClientLocation() && host.owner.kind === 'local'
+  const editable = access === 'ready' && !webLocal
+  const accessNotice = webLocal
+    ? t(
+        'auto.components.settings.AccountsPane.commandCode.hostOnly',
+        'Change the Command Code API key in the desktop app on the computer running Orca.'
+      )
+    : usageCredentialAccessNotice(host, access, t)
 
   return (
     <SettingsGroup
@@ -242,7 +251,7 @@ export function CommandCodeAccountsSection({
             id="command-code-api-key"
             type="password"
             value={draft}
-            disabled={busy || access !== 'ready'}
+            disabled={busy || !editable}
             onChange={(event) => setDraft(event.target.value)}
             placeholder={t(
               'auto.components.settings.AccountsPane.commandCode.apiKey.placeholder',
@@ -258,7 +267,7 @@ export function CommandCodeAccountsSection({
           )}
           <Button
             size="xs"
-            disabled={busy || access !== 'ready' || !draft.trim()}
+            disabled={busy || !editable || !draft.trim()}
             onClick={() => void updateCredential(false)}
           >
             {configured
@@ -269,7 +278,7 @@ export function CommandCodeAccountsSection({
             <Button
               variant="ghost"
               size="xs"
-              disabled={busy || access !== 'ready'}
+              disabled={busy || !editable}
               onClick={() => void updateCredential(true)}
             >
               {t('auto.components.settings.AccountsPane.b398b834c9', 'Clear')}
