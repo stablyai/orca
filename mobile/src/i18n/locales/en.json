@@ -7386,6 +7386,8 @@
         "createShort": "Create",
         "settingUp": "Setting up your Slack app…",
         "readyTitle": "Your Slack app is ready",
+        "prepare": "Continue to set up this bot’s Slack app, then approve it in Slack.",
+        "continue": "Continue setup",
         "readyDetail": "Approve it in Slack to finish. If your workspace needs an admin to approve new apps, {{name}} joins once they do.",
         "approve": "Approve in Slack",
         "waiting": "Waiting for Slack…",
@@ -7436,7 +7438,7 @@
         "label": "Configuration refresh token",
         "paste": "Paste",
         "accessPasted": "That is the Access Token. Copy the Refresh Token, the one next to it.",
-        "kept": "Orca Cloud keeps this token encrypted, so your next bots in this workspace need one click.",
+        "kept": "Orca Cloud keeps this token encrypted so your next bots in this workspace can reuse it.",
         "step2Title": "Pick the workspace",
         "step3Title": "Paste the Refresh Token"
       },
