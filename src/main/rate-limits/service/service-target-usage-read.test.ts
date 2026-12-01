@@ -109,16 +109,12 @@ it('labels a reading taken across a switch with the account actually read, or dr
     ...preparation,
     readingAccount: { accountId: null, ...ubuntu }
   }))
-  const switchToSaved = [
+  const next = [
     { claude: null, codex: null },
     { claude: 'a', codex: null }
   ]
-  const systemDefaultRead = await service.readUsageForRuntimeTarget(
-    ubuntu,
-    ['claude'],
-    () => switchToSaved.shift()!
-  )
-  expect(systemDefaultRead.claude?.accountId).toBeNull()
+  const res = await service.readUsageForRuntimeTarget(ubuntu, ['claude'], () => next.shift()!)
+  expect(res.claude?.accountId).toBeNull()
 })
 
 it('fails a WSL read closed off Windows but leaves a Windows distro-less target to the resolvers', async () => {

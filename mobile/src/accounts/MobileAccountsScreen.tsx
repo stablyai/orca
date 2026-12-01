@@ -213,12 +213,7 @@ export function MobileAccountsScreen() {
         : state.activeAccountId
     const activeUsage = getActiveProviderRateLimits(snapshot, provider)
     const readingFor = getAccountUsageReadings(snapshot, provider)
-    const systemDefaultUsage = getSystemDefaultProviderUsage(
-      snapshot,
-      provider,
-      activeAccountId,
-      readingFor
-    )
+    const sysUsage = getSystemDefaultProviderUsage(snapshot, provider, activeAccountId, readingFor)
     const resetCredit =
       provider === 'codex' ? getCodexResetCreditSummary(activeUsage, now, t) : null
     const Icon = provider === 'claude' ? ClaudeIcon : OpenAIIcon
@@ -239,11 +234,11 @@ export function MobileAccountsScreen() {
             title={t('accounts.screen.default', 'System default')}
             subtitle={t('accounts.screen.agentLogin', "Use the agent's own login")}
             detail={
-              hasActiveProviderUsage(systemDefaultUsage.limits) ? (
+              hasActiveProviderUsage(sysUsage.limits) ? (
                 <ProviderUsageWindows
-                  limits={systemDefaultUsage.limits}
+                  limits={sysUsage.limits}
                   now={now}
-                  isFetching={systemDefaultUsage.isFetching}
+                  isFetching={sysUsage.isFetching}
                   showEmptyWindows
                 />
               ) : undefined
