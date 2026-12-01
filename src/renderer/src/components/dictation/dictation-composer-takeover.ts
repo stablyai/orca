@@ -72,16 +72,16 @@ function watchComposerTakeover(
   return () => listening.abort()
 }
 
-let stopWatchingListening: (() => void) | null = null
+let stopWatchingRecording: (() => void) | null = null
 
-/** Watches the recording while it listens (null once it doesn't): typing or leaving meanwhile keeps its words a draft. */
-export function followListeningRecording(kept: DictationKeptRecording | null): void {
-  stopWatchingListening?.()
-  stopWatchingListening = null
+/** Watches a recording from its start until its session ends (null stops it): typing or leaving meanwhile keeps its words a draft. */
+export function watchRecordingForTakeover(kept: DictationKeptRecording | null): void {
+  stopWatchingRecording?.()
+  stopWatchingRecording = null
   const target = kept?.target
   if (kept && target?.kind === 'composer') {
     // The pill's and the mic's presses stop the recording; any other press takes it over.
-    stopWatchingListening = watchComposerTakeover(
+    stopWatchingRecording = watchComposerTakeover(
       target.root,
       () => keepRecordingAsDraft(kept),
       (event) =>

@@ -15,6 +15,7 @@ import {
 } from './dictation-kept-recording'
 import { createDictationTranscriptDelivery } from './dictation-transcript-delivery'
 import { useDictationQueuedSend, useSendAfterDictation } from './use-dictation-queued-send'
+import { watchRecordingForTakeover } from './dictation-composer-takeover'
 
 afterEach(() => {
   cleanup()
@@ -98,7 +99,7 @@ function Chat(props: {
   )
 }
 
-/** A recording into the chat that sends to `autoSendTo`, still listening; `stop` ends it and starts its countdown. */
+/** A recording into the chat that sends to `autoSendTo`, still starting; `stop` ends it and starts its countdown. */
 async function dictateInto(autoSendTo: string | null = 'session-a') {
   vi.useFakeTimers()
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
@@ -114,7 +115,7 @@ async function dictateInto(autoSendTo: string | null = 'session-a') {
     }
   })
   const sessionRef: RefObject<DictationSession> = {
-    current: { phase: 'listening', run: 1, sessionId: '1', heardFinalText: true }
+    current: { phase: 'starting', run: 1, sessionId: '1', heardFinalText: true }
   }
   const keptRef: RefObject<DictationKeptRecording | null> = { current: null }
   const ownerRef: { current: ReturnType<typeof useDictationQueuedSend> | null } = { current: null }
@@ -138,7 +139,8 @@ async function dictateInto(autoSendTo: string | null = 'session-a') {
   }
   root.querySelector('textarea')!.focus()
   const owner = () => ownerRef.current!
-  owner().follow(sessionRef.current)
+  // As the controller does once the recording exists, before its engine is up.
+  watchRecordingForTakeover(keptRef.current)
   return {
     onSend: props.onSend,
     owner,
@@ -205,7 +207,7 @@ function userEvent<T extends Event>(target: EventTarget, event: T): void {
   target.dispatchEvent(event)
 }
 
-it('keeps the draft when the user typed into the composer while it was still listening', async () => {
+it('keeps the draft when the user typed into the composer while the dictation was still starting', async () => {
   const chat = await dictateInto()
   userEvent(chat.root.querySelector('textarea')!, new KeyboardEvent('keydown', { key: 'a' }))
   await chat.stop()
@@ -214,7 +216,7 @@ it('keeps the draft when the user typed into the composer while it was still lis
   expect(chat.onSend).not.toHaveBeenCalled()
 })
 
-it("still counts down after a press on the dictation's own Stop while it was listening", async () => {
+it("still counts down after a press on the dictation's own Stop while it was starting", async () => {
   const chat = await dictateInto()
   const stop = document.createElement('button')
   stop.setAttribute('data-dictation-control', '')

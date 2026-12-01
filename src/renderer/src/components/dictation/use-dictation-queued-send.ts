@@ -11,11 +11,11 @@ import { dispatchDictationControl } from './dictation-control-events'
 import { pressDictationTerminalEnter } from './dictation-insertion-target'
 import type { DictationKeptRecording } from './dictation-kept-recording'
 import {
-  followListeningRecording,
   isAppActive,
   isRecordingKeptAsDraft,
   keepRecordingAsDraft,
   watchForComposerTakeover,
+  watchRecordingForTakeover,
   type AutoSendWatch
 } from './dictation-composer-takeover'
 
@@ -184,7 +184,7 @@ export function useDictationQueuedSend(
   useEffect(
     () => () => {
       queuedRef.current = null
-      followListeningRecording(null)
+      watchRecordingForTakeover(null)
       takeOverAutoSend()
       autoSendRef.current = null
     },
@@ -208,6 +208,7 @@ export function useDictationQueuedSend(
   )
 
   const clear = useCallback(() => {
+    watchRecordingForTakeover(null)
     queuedRef.current = null
     setQueuedKind(null)
     if (!autoSendRef.current?.handedOff) {
@@ -238,10 +239,9 @@ export function useDictationQueuedSend(
     [keptRef, takeOverAutoSend]
   )
 
-  /** Drops the send once the session is gone, and watches for a takeover from listening on. */
+  /** Drops the send once the session is gone, and watches for a takeover from Stop on. */
   const follow = useCallback(
     (session: DictationSession): void => {
-      followListeningRecording(session.phase === 'listening' && autoSendOn ? keptRef.current : null)
       if (session.phase === 'idle' || session.phase === 'error') {
         clear()
       } else if (session.phase === 'stopping') {
@@ -249,7 +249,7 @@ export function useDictationQueuedSend(
         autoSendRef.current = session.sessionId === null ? null : watchForAutoSend(session.run)
       }
     },
-    [keptRef, autoSendOn, clear, takeOverAutoSend, watchForAutoSend]
+    [clear, takeOverAutoSend, watchForAutoSend]
   )
 
   const countDownToAutoSend = useCallback((watch: AutoSendWatch): Promise<void> => {
