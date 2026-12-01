@@ -342,7 +342,7 @@ export default function ProjectCombobox({
             >
               {matches.length === 0 ? (
                 // Match row height so empty results stay visually neutral.
-                <p className="flex h-9 items-center justify-center px-2.5 text-[13px] leading-4 text-muted-foreground">
+                <p className="flex h-8 items-center justify-center px-2.5 text-[13px] leading-4 text-muted-foreground">
                   {options.length === 0
                     ? t(
                         'auto.components.new.workspace.ProjectCombobox.noProjects',

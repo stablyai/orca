@@ -149,6 +149,7 @@ export function ProjectComboboxAddProjectOption({
             }}
             className={cn(
               COMBOBOX_MENU_ROW,
+              'min-h-8 py-2',
               (armed || cascadeOpen) && 'bg-accent text-accent-foreground'
             )}
           >
@@ -168,7 +169,11 @@ export function ProjectComboboxAddProjectOption({
           onMouseDown={(event) => event.preventDefault()}
           onMouseMove={onArm}
           onClick={onCommitPlain}
-          className={cn(COMBOBOX_MENU_ROW, armed && 'bg-accent text-accent-foreground')}
+          className={cn(
+            COMBOBOX_MENU_ROW,
+            'min-h-8 py-2',
+            armed && 'bg-accent text-accent-foreground'
+          )}
         >
           <span className="flex h-4 w-4 shrink-0 items-center justify-center">
             <Plus className="size-3.5 text-muted-foreground" />
@@ -185,7 +190,11 @@ export function ProjectComboboxAddProjectOption({
           onMouseDown={(event) => event.preventDefault()}
           onMouseMove={onArmManage}
           onClick={onCommitManage}
-          className={cn(COMBOBOX_MENU_ROW, manageArmed && 'bg-accent text-accent-foreground')}
+          className={cn(
+            COMBOBOX_MENU_ROW,
+            'min-h-8 py-2',
+            manageArmed && 'bg-accent text-accent-foreground'
+          )}
         >
           <span className="flex h-4 w-4 shrink-0 items-center justify-center">
             <Settings className="size-3.5 text-muted-foreground" />

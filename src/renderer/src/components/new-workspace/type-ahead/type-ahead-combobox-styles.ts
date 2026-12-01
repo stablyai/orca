@@ -10,4 +10,4 @@ export const COMBOBOX_POPOVER_SURFACE =
 
 /** Matches the agent model picker's 36px row height (10 + 16 + 10). */
 export const COMBOBOX_MENU_ROW =
-  'flex min-h-9 cursor-default items-center gap-2 rounded-md px-2.5 py-2.5 text-[13px] leading-4 font-normal select-none'
+  'flex cursor-default items-center gap-2 rounded-md px-2.5 py-2.5 text-[13px] leading-4 font-normal select-none'

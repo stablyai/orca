@@ -138,7 +138,7 @@ export function AddProjectMenuOpenContent({
       <div
         className={cn(
           'flex items-center justify-between gap-2',
-          isComboboxRows ? 'h-9 px-2.5' : 'min-h-[26px] py-0.5 pr-1 pl-2.5'
+          isComboboxRows ? 'h-8 px-2.5' : 'min-h-[26px] py-0.5 pr-1 pl-2.5'
         )}
       >
         <span className="shrink-0 text-2xs font-semibold text-muted-foreground select-none">
