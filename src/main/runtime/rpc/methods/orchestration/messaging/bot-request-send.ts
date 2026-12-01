@@ -199,7 +199,7 @@ async function admitBotRequestMail(
     rootKey: chain.rootKey ?? `send:${randomUUID()}`,
     // Only this same send again is a duplicate; a new request to a bot the chain reached is delivered.
     ...(sendTurn
-      ? { sendKey: botRequestSendKey(sendTurn, target.id, purpose, params, record.answersRequest) }
+      ? { sendKey: botRequestSendKey(sendTurn, target.id, purpose, params, params.threadId) }
       : {}),
     toBotId: target.id,
     purpose

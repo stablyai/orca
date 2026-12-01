@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
@@ -12,6 +12,8 @@ import {
   hasOpenBotRequestDelegation,
   linkBotRequestDelegation
 } from '../../db/bot-requests/bot-request-delegations'
+import { deliverTrackedPeerBotRequest, retryPeerBotDeliveries } from './peer-bot-request-delivery'
+import { OrchestrationError } from '../../orchestration-error'
 
 const REMOVED = "Build Box was removed from this Orca's paired servers."
 
@@ -113,8 +115,7 @@ describe('questions asked of an agent on a paired computer', () => {
     expect(open()).toEqual(['msg_q'])
   })
 
-  it('releases a delegated bot request from its paired conversation and exact child id', () => {
-    const route = db.getPeerMailConversation(conversationId())!
+  function parentRequest(): string {
     const admission = db.admitBotRequest({
       rootKey: 'root',
       fromBotId: 'asker',
@@ -132,7 +133,12 @@ describe('questions asked of an agent on a paired computer', () => {
     if (admission.kind !== 'sent') {
       throw new Error('Expected new parent request')
     }
-    const parent = admission.message.id
+    return admission.message.id
+  }
+
+  it('releases a delegated bot request from its paired conversation and exact child id', () => {
+    const route = db.getPeerMailConversation(conversationId())!
+    const parent = parentRequest()
     linkBotRequestDelegation(
       db,
       'msg_child',
@@ -157,6 +163,53 @@ describe('questions asked of an agent on a paired computer', () => {
     expect(
       db.db.prepare('SELECT awaiting FROM bot_requests WHERE message_id = ?').get(parent)
     ).toEqual({ awaiting: 1 })
+
+    db.recordBotAnswer(parent)
+    storePeerReply(runtime, db, route, 'msg_late', { ...reply, replyTo: 'msg_child' })
+    expect(botRequestOfMail(db, 'msg_return')).toBe(parent)
+    expect(botRequestOfMail(db, 'msg_late')).toBe(parent)
+  })
+
+  it('keeps the parent held when delivery loses its acknowledgment and retries the same child', async () => {
+    const route = db.getPeerMailConversation(conversationId())!
+    const parent = parentRequest()
+    const message = {
+      id: 'msg_child',
+      to: 'bot:Helper',
+      senderLabel: 'Asker',
+      subject: 'Handoff',
+      type: 'handoff' as const,
+      sender: { name: 'Asker', computer: 'Home' }
+    }
+    linkBotRequestDelegation(
+      db,
+      message.id,
+      { id: parent, taker: 'terminal:term_asker' },
+      {
+        conversationId: route.conversation_id,
+        delivery: JSON.stringify(message),
+        retryAt: 0
+      }
+    )
+    const call = vi
+      .fn()
+      .mockRejectedValueOnce(new OrchestrationError('runtime_timeout', 'Acknowledgment lost'))
+      .mockResolvedValueOnce({ botRequest: true })
+    const sender = { callOrchestrationWorkerServer: call }
+    const server = { environmentId: 'env_box', peerFingerprint: 'fp-1', name: 'Build Box' }
+
+    await expect(deliverTrackedPeerBotRequest(sender, db, server, route, message)).rejects.toThrow(
+      'Acknowledgment lost'
+    )
+    expect(hasOpenBotRequestDelegation(db, parent)).toBe(true)
+    await retryPeerBotDeliveries(sender, db, server)
+    expect(call.mock.calls[1]).toEqual(call.mock.calls[0])
+    expect(
+      db.db
+        .prepare('SELECT delivery FROM bot_request_delegations WHERE child_id = ?')
+        .get(message.id)
+    ).toEqual({ delivery: null })
+    expect(hasOpenBotRequestDelegation(db, parent)).toBe(true)
   })
 
   it("settles the oldest open question of its thread for an older Orca's reply, once per reply", () => {

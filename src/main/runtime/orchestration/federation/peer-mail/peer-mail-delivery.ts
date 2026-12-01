@@ -153,7 +153,7 @@ export function peerMailPairing(server: OrchestrationWorkerServer): string {
 /** Hands one message to the paired server; it stores it once and delivers it with its own mail code.
  *  Returns the server's delivery hold for the receipt, as a local send reports its own. */
 export async function deliverPeerMail(
-  runtime: PeerMailRuntime,
+  runtime: Pick<PeerMailRuntime, 'callOrchestrationWorkerServer'>,
   server: OrchestrationWorkerServer,
   conversation: PeerMailConversationRow,
   message: {

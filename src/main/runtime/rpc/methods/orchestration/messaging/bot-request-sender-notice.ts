@@ -62,9 +62,14 @@ export function tellSender(
     settled()
     return true
   }
-  const upstreamWaiting = why === 'ended' && isBotRequestDelegatedChild(db, request.id)
+  const route = db.getPeerMailMessage(request.id)
+  const conversation = route ? db.getPeerMailConversation(route.conversation_id) : undefined
+  const peer = conversation?.role === 'peer' ? conversation : undefined
+  const upstreamWaiting =
+    why === 'ended' && (peer !== undefined || isBotRequestDelegatedChild(db, request.id))
   const body = botRequestUnansweredText(record, why, reason, upstreamWaiting)
-  if (tellPeerSender(runtime, db, request, outcome, body, settled)) {
+  if (peer) {
+    tellPeerSender(runtime, db, request, peer.conversation_id, outcome, body, settled)
     return true
   }
   // A local handoff the recipient read and ended its turn on is still its job; record the outcome
@@ -107,15 +112,11 @@ function tellPeerSender(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   request: MessageRow,
+  conversationId: string,
   outcome: BotRequestOutcome,
   body: string,
   settled: () => void
-): boolean {
-  const route = db.getPeerMailMessage(request.id)
-  const conversation = route ? db.getPeerMailConversation(route.conversation_id) : undefined
-  if (conversation?.role !== 'peer') {
-    return false
-  }
+): void {
   const senderLabel = peerMailSenderLabel(runtime, request.to_handle)
   const sender = peerMailSender(runtime, request.to_handle)
   // The outcome and its queued notice commit together.
@@ -124,7 +125,7 @@ function tellPeerSender(
     if (!db.recordBotRequestOutcome(request.id, outcome)) {
       return false
     }
-    queuePeerMailReply(db, conversation.conversation_id, generateId('msg'), {
+    queuePeerMailReply(db, conversationId, generateId('msg'), {
       senderLabel,
       fromAddress: request.to_handle,
       subject: replySubject(request.subject),
@@ -139,7 +140,6 @@ function tellPeerSender(
   if (queued) {
     queueMicrotask(() => notifyPeerMailQueued(db.db))
   }
-  return true
 }
 
 // 'gone': the sender is proven closed, unknown or on another host, so nothing would read a notice.

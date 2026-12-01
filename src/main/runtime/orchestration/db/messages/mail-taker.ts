@@ -64,7 +64,8 @@ const QUESTION_TAKE_TABLES = [
   [
     'bot_requests',
     `(purpose = 'question' OR (purpose = 'handoff' AND (
-       EXISTS (SELECT 1 FROM bot_request_delegations d WHERE d.child_id = bot_requests.message_id)
+       EXISTS (SELECT 1 FROM bot_request_delegations d
+         WHERE d.child_id = bot_requests.message_id AND d.completed = 0)
        OR EXISTS (SELECT 1 FROM peer_mail_messages p JOIN peer_mail_conversations c
          ON c.conversation_id = p.conversation_id
          WHERE p.message_id = bot_requests.message_id AND c.role = 'peer')

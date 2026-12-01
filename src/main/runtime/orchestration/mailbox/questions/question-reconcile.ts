@@ -86,13 +86,16 @@ function linkedWorking(db: OrchestrationDb, facts: QuestionPartyFacts, messageId
 export function awaitingQuestions(
   db: OrchestrationDb,
   taker: string
-): { messageId: string; kind: QuestionKind }[] {
+): { messageId: string; kind: QuestionKind; handoff: boolean }[] {
   return QUESTION_KINDS.flatMap((kind) =>
     db.db
-      .prepare(`SELECT message_id FROM ${QUESTION_TABLE[kind]} WHERE awaiting = 1 AND taken_by = ?`)
+      .prepare(`SELECT message_id, ${kind === 'bot' ? 'purpose' : 'NULL AS purpose'}
+                FROM ${QUESTION_TABLE[kind]} WHERE awaiting = 1 AND taken_by = ?`)
       .all(taker)
-      .flatMap(({ message_id }) =>
-        typeof message_id === 'string' ? [{ messageId: message_id, kind }] : []
+      .flatMap(({ message_id, purpose }) =>
+        typeof message_id === 'string'
+          ? [{ messageId: message_id, kind, handoff: purpose === 'handoff' }]
+          : []
       )
   )
 }
@@ -155,9 +158,8 @@ export function reconcileQuestions(
     return []
   }
   const told: QuestionNotice[] = []
-  for (const { messageId, kind } of candidates) {
+  for (const { messageId, kind, handoff } of candidates) {
     const table = QUESTION_TABLE[kind]
-    const handoff = kind === 'bot' && db.getBotRequest(messageId)?.purpose === 'handoff'
     const notice = runLifecycleWriteTransaction(db.db, 'agent_question_notice', () => {
       // Decided again inside the write, so a commit that raced the reads above is seen; a worker
       // ask told just before can have woken the worker started for this one.

@@ -6,21 +6,23 @@ export function linkBotRequestDelegation(
   db: OrchestrationDb,
   childId: string,
   parent: { id: string; taker: string },
-  peer?: { conversationId: string; confirming?: true }
+  peer?: { conversationId: string; delivery?: string; retryAt?: number }
 ): void {
   db.db
     .prepare(
       `INSERT OR IGNORE INTO bot_request_delegations
-         (child_id, parent_id, parent_taker, conversation_id, confirming)
-       SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM bot_request_outcomes WHERE message_id = ?)`
+         (child_id, parent_id, parent_taker, conversation_id, delivery, retry_at, peer_environment_id, peer_fingerprint)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, c.environment_id, c.peer_fingerprint
+       FROM (SELECT 1) LEFT JOIN peer_mail_conversations c ON c.conversation_id = ?4
+       WHERE NOT EXISTS (SELECT 1 FROM bot_request_outcomes WHERE message_id = ?2)`
     )
     .run(
       childId,
       parent.id,
       parent.taker,
       peer?.conversationId ?? null,
-      peer?.confirming ? 1 : null,
-      parent.id
+      peer?.delivery ?? null,
+      peer?.retryAt ?? null
     )
 }
 
@@ -41,7 +43,11 @@ export function hasBotRequestDelegation(db: OrchestrationDb, parentId: string): 
 }
 
 export function isBotRequestDelegatedChild(db: OrchestrationDb, childId: string): boolean {
-  return parentBotRequestOf(db, childId) !== null
+  return Boolean(
+    db.db
+      .prepare('SELECT 1 FROM bot_request_delegations WHERE child_id = ? AND completed = 0')
+      .get(childId)
+  )
 }
 
 export function parentBotRequestOf(db: OrchestrationDb, childId: string): string | null {
@@ -59,7 +65,7 @@ export function completeBotRequestDelegation(
 ): void {
   const parent = db.db
     .prepare(
-      `UPDATE bot_request_delegations SET completed = 1, confirming = NULL
+      `UPDATE bot_request_delegations SET completed = 1, delivery = NULL, retry_at = NULL
        WHERE child_id = ? AND completed = 0 AND conversation_id IS ?
        RETURNING parent_id, parent_taker`
     )
@@ -79,7 +85,9 @@ export function completeBotRequestDelegation(
 
 export function confirmPeerBotRequestDelegation(db: OrchestrationDb, childId: string): void {
   db.db
-    .prepare('UPDATE bot_request_delegations SET confirming = NULL WHERE child_id = ?')
+    .prepare(
+      'UPDATE bot_request_delegations SET delivery = NULL, retry_at = NULL WHERE child_id = ?'
+    )
     .run(childId)
 }
 
@@ -97,15 +105,22 @@ export function completePeerBotRequestDelegation(
   })
 }
 
-export function recoverUnconfirmedBotRequestDelegations(db: OrchestrationDb): void {
-  const pending = db.db
-    .prepare('SELECT child_id, conversation_id FROM bot_request_delegations WHERE confirming = 1')
-    .all()
-  for (const { child_id, conversation_id } of pending) {
-    if (typeof child_id === 'string' && typeof conversation_id === 'string') {
-      completePeerBotRequestDelegation(db, child_id, conversation_id)
+/** An older build can write a local child's outcome without knowing about its parent. */
+export function recoverLocalBotRequestDelegations(db: OrchestrationDb): void {
+  runLifecycleWriteTransaction(db.db, 'recover_local_bot_delegations', () => {
+    const settled = db.db
+      .prepare(
+        `SELECT d.child_id FROM bot_request_delegations d
+       JOIN bot_request_outcomes o ON o.message_id = d.child_id
+       WHERE d.conversation_id IS NULL AND d.completed = 0`
+      )
+      .all()
+    for (const { child_id } of settled) {
+      if (typeof child_id === 'string') {
+        completeBotRequestDelegation(db, child_id)
+      }
     }
-  }
+  })
 }
 
 export function completeUnpairedBotRequestDelegations(
@@ -113,14 +128,15 @@ export function completeUnpairedBotRequestDelegations(
   environmentId: string,
   pairing: string | null
 ): void {
-  const pending = db.db
-    .prepare(
-      `SELECT child_id, d.conversation_id FROM peer_mail_conversations c
-       JOIN bot_request_delegations d ON d.conversation_id = c.conversation_id
-       WHERE c.role = 'home' AND c.environment_id = ?1
-         AND (?2 IS NULL OR c.peer_fingerprint <> ?2) AND d.completed = 0`
-    )
-    .all(environmentId, pairing)
+  const open = `SELECT child_id, conversation_id FROM bot_request_delegations
+    WHERE peer_environment_id = ?1 AND completed = 0`
+  // Equality seeks past unrelated history. Disjoint ranges also skip the current pairing on every pull.
+  const pending =
+    pairing === null
+      ? db.db.prepare(open).all(environmentId)
+      : db.db
+          .prepare(`${open} AND peer_fingerprint < ?2 UNION ALL ${open} AND peer_fingerprint > ?2`)
+          .all(environmentId, pairing)
   for (const { child_id, conversation_id } of pending) {
     if (typeof child_id === 'string' && typeof conversation_id === 'string') {
       completePeerBotRequestDelegation(db, child_id, conversation_id)
@@ -137,8 +153,8 @@ export function recordBotRequestDelegationWake(
 ): void {
   db.db
     .prepare(
-      `UPDATE bot_request_delegations SET wake_message_id = ?
-       WHERE child_id = ? AND conversation_id IS ? AND completed = 1 AND wake_message_id IS NULL`
+      `INSERT OR IGNORE INTO bot_request_delegation_wakes (message_id, parent_id)
+       SELECT ?, parent_id FROM bot_request_delegations WHERE child_id = ? AND conversation_id IS ?`
     )
     .run(messageId, childId, conversationId ?? null)
 }
@@ -148,15 +164,21 @@ export function botRequestOfMail(db: OrchestrationDb, messageId: string): string
     .prepare(
       `SELECT COALESCE(
          (SELECT message_id FROM bot_requests WHERE message_id = ?1),
-         (SELECT parent_id FROM bot_request_delegations WHERE wake_message_id = ?1)
+         (SELECT parent_id FROM bot_request_delegation_wakes WHERE message_id = ?1)
        ) AS request_id`
     )
     .get(messageId)
   return typeof row?.request_id === 'string' ? row.request_id : null
 }
 
-export function clearBotRequestDelegations(db: OrchestrationDb, parentId: string): void {
-  db.db.prepare('DELETE FROM bot_request_delegations WHERE parent_id = ?').run(parentId)
+/** Replies can keep coming while the parent is settled; keep the link for their attribution. */
+export function closeBotRequestDelegations(db: OrchestrationDb, parentId: string): void {
+  db.db
+    .prepare(
+      `UPDATE bot_request_delegations SET completed = 1, delivery = NULL, retry_at = NULL
+     WHERE parent_id = ? AND completed = 0`
+    )
+    .run(parentId)
 }
 
 // A withdrawn handoff has no notice of its own. Its waiting parent still needs a decision.

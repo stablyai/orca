@@ -5,7 +5,7 @@ import type { MessageRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { BotRequestRow } from './bot-request-store'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
-import { clearBotRequestDelegations, completeBotRequestDelegation } from './bot-request-delegations'
+import { closeBotRequestDelegations, completeBotRequestDelegation } from './bot-request-delegations'
 
 export const BOT_REQUEST_OUTCOMES = ['answered', 'posted', 'unanswered', 'dropped'] as const
 export type BotRequestOutcome = (typeof BOT_REQUEST_OUTCOMES)[number]
@@ -40,7 +40,7 @@ function settleBotRequest(db: OrchestrationDb, messageId: string): void {
     .prepare('UPDATE bot_requests SET awaiting = NULL WHERE message_id = ? AND awaiting = 1')
     .run(messageId)
   completeBotRequestDelegation(db, messageId)
-  clearBotRequestDelegations(db, messageId)
+  closeBotRequestDelegations(db, messageId)
 }
 
 /** Records a bot's answer by mail: the first, or the one after its post in the thread (`posted`);
@@ -53,6 +53,7 @@ export function recordBotAnswer(
   return runLifecycleWriteTransaction(this.db, 'record_bot_answer', () => {
     const before = this.getBotRequestOutcome(messageId)
     if (before === 'answered') {
+      settleBotRequest(this, messageId)
       return null
     }
     this.db

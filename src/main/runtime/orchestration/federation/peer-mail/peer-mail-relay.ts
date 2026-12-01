@@ -26,6 +26,7 @@ import { deletedCoordinatorChat } from '../../../rpc/methods/orchestration/messa
 import { settleRemovedPairedServer, settleRepairedServer } from './paired-server-changes'
 import * as asksLoop from '../paired-server-asks/paired-server-asks-loop'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { retryPeerBotDeliveriesSoon } from './peer-bot-request-delivery'
 
 // Under the relay edge's idle cutoff, so an idle pull ends by itself instead of being dropped.
 const PULL_WAIT_MS = 20_000
@@ -45,6 +46,7 @@ export type PeerServerAnswerStatus = {
 type Loop = asksLoop.PairedServerAsksHolder & {
   stopped: boolean
   resending: boolean
+  retryingBotMail?: boolean
   held: HeldPeerConversations
 }
 
@@ -176,6 +178,7 @@ export class PeerMailRelay {
     settleRepairedServer(this.runtime, loop.db, server)
     await asksLoop.refreshPairedServerAsks(this.runtime, loop, server, this.transport())
     this.resendOwed(environmentId, loop)
+    retryPeerBotDeliveriesSoon(this.runtime, loop, server)
     const { holdBack, waitMs } = loop.held.forPull(Date.now(), PULL_WAIT_MS)
     const response = await this.runtime
       .callOrchestrationWorkerServer(

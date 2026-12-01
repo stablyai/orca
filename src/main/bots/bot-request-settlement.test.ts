@@ -40,7 +40,8 @@ import { TerminalHostCapError } from '../../shared/terminal/pty/lifecycle/termin
 import { exposeUtcTimestamp } from '../runtime/orchestration/db/utc-timestamp'
 import {
   hasOpenBotRequestDelegation,
-  linkBotRequestDelegation
+  linkBotRequestDelegation,
+  recoverLocalBotRequestDelegations
 } from '../runtime/orchestration/db/bot-requests/bot-request-delegations'
 import { startRestingQuestionReconciler } from '../runtime/orchestration/mailbox/questions/question-reconciler.test-fixture'
 import { botQuestionNotices } from '../runtime/rpc/methods/orchestration/messaging/bot-question-notices'
@@ -364,6 +365,29 @@ it.each(['withdrawn', 'failed', 'ended'] as const)(
     }
   }
 )
+
+it('recovers a child outcome written by an older build', async () => {
+  const parent = request('original handoff')
+  const child = request('delegated handoff')
+  linkBotRequestDelegation(db, child, { id: parent, taker: `session:${CHAT_SESSION}` })
+  db.close()
+  db = new OrchestrationDb(join(directory, 'orchestration.db'))
+  // The v52 reply writer has no delegation bookkeeping.
+  db.db
+    .prepare('INSERT INTO bot_request_outcomes (message_id, outcome) VALUES (?, ?)')
+    .run(child, 'answered')
+  recoverLocalBotRequestDelegations(db)
+  expect(hasOpenBotRequestDelegation(db, parent)).toBe(false)
+  const { reconciler, stop } = startRestingQuestionReconciler(db, (taker, ids) =>
+    botQuestionNotices(runtime(), taker, ids)
+  )
+  try {
+    await reconciler.settled()
+    expect(db.getBotRequestOutcome(parent)).toBe('unanswered')
+  } finally {
+    stop()
+  }
+})
 
 it('tells the asker its request failed when the turn that answered it fails', async () => {
   const r1 = request('first')

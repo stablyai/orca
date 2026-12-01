@@ -257,9 +257,13 @@ export function readBotActingTurnWithin(
       carriedAskersOf(item.body, lookups.conversationWorkspaceId)
     )
     const typedByAnother = window.some(typedOnAnotherDevice)
-    const requestIds = readings.flatMap((entry) =>
-      entry.reading.kind === 'request' ? entry.reading.messageIds : []
-    )
+    const requestIds = [
+      ...new Set(
+        readings.flatMap((entry) =>
+          entry.reading.kind === 'request' ? entry.reading.messageIds : []
+        )
+      )
+    ]
     const first = readings.find((entry) => entry.reading.kind === 'request')
     if (first) {
       // The people each request was for, from Orca's records, never the sending bot's text; with the

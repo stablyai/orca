@@ -16,11 +16,12 @@ import { parseBotAddress } from '../../../../../../shared/bot-roster'
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
 import { peerMailLocalCaller } from './peer-mail-local-caller'
 import { peerMailSendingContext } from './peer-mail-sending-askers'
+import { linkBotRequestDelegation } from '../../../../orchestration/db/bot-requests/bot-request-delegations'
 import {
-  completePeerBotRequestDelegation,
-  confirmPeerBotRequestDelegation,
-  linkBotRequestDelegation
-} from '../../../../orchestration/db/bot-requests/bot-request-delegations'
+  deliverTrackedPeerBotRequest,
+  nextPeerBotDeliveryAttempt,
+  peerBotDeliveryRefused
+} from '../../../../orchestration/federation/peer-mail/peer-bot-request-delivery'
 import { sendClientAsk } from './client-ask-send'
 import type { SendParams } from './send-params'
 import type { SendRecipientWarning } from './recipient-routing'
@@ -115,39 +116,38 @@ export async function sendPeerMail(args: {
       threadId: params.threadId
     })
   }
+  const message = {
+    id,
+    to,
+    senderLabel: peerMailSenderLabel(runtime, caller.address),
+    subject: params.subject,
+    body: params.body,
+    type,
+    priority: params.priority,
+    threadId: params.threadId,
+    chat: params.chat,
+    item: params.item,
+    attachments,
+    sender: peerMailSender(runtime, caller.address),
+    ...(askers ? { askers } : {})
+  }
   if (parent) {
-    linkBotRequestDelegation(db, id, parent, { conversationId, confirming: true })
+    linkBotRequestDelegation(db, id, parent, {
+      conversationId,
+      delivery: JSON.stringify(message),
+      retryAt: nextPeerBotDeliveryAttempt()
+    })
   }
   try {
-    const delivered = await deliverPeerMail(runtime, server, conversation, {
-      id,
-      to,
-      senderLabel: peerMailSenderLabel(runtime, caller.address),
-      subject: params.subject,
-      body: params.body,
-      type,
-      priority: params.priority,
-      threadId: params.threadId,
-      chat: params.chat,
-      item: params.item,
-      attachments,
-      sender: peerMailSender(runtime, caller.address),
-      ...(askers ? { askers } : {})
-    })
+    const delivered = parent
+      ? await deliverTrackedPeerBotRequest(runtime, db, server, conversation, message)
+      : await deliverPeerMail(runtime, server, conversation, message)
     warnings.push(...delivered.warnings)
-    if (parent) {
-      if (delivered.botRequest) {
-        confirmPeerBotRequestDelegation(db, id)
-      } else {
-        completePeerBotRequestDelegation(db, id, conversationId)
-      }
-    }
   } catch (error) {
-    if (type === 'question') {
+    if (parent && !peerBotDeliveryRefused(error)) {
+      runtime.ensureOrchestrationPeerMailRelay(server.environmentId)
+    } else if (!parent && type === 'question') {
       forgetPeerQuestionOut(db, id)
-    }
-    if (parent) {
-      completePeerBotRequestDelegation(db, id, conversationId)
     }
     throw error
   }

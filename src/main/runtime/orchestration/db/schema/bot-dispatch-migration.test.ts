@@ -33,6 +33,8 @@ const TAKE_COLUMNS = [
 const BOT_TABLES = [
   'bot_requests',
   'bot_request_outcomes',
+  'bot_request_delegations',
+  'bot_request_delegation_wakes',
   'bot_conversation_acts_for',
   'bot_run_resends'
 ]
@@ -158,6 +160,7 @@ describe('v47-v48 bot dispatch migrations', () => {
     // Early bot builds: no 'status' purpose, no send key, one handoff per bot per request.
     raw.exec(`
       DROP TABLE bot_request_delegations;
+      DROP TABLE bot_request_delegation_wakes;
       DROP INDEX idx_bot_requests_send;
       DROP TABLE bot_requests;
       CREATE TABLE bot_requests (
