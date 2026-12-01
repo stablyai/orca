@@ -8,7 +8,11 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { unixSocketPathFits } from '../../../shared/network/unix-socket-path-limit'
 import { ensureOwnedPrivateDir } from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
-import { launchPreparationFailure } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import {
+  AgentSessionPreSpawnError,
+  launchPreparationFailure
+} from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import { KeptProviderRelayUnreachableError } from '../../provider-relay/provider-relay-kept-rebind'
 import type { AcpStructuredConnection, ConnectAcpAgent } from '../process/acp-structured-connection'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -202,18 +206,26 @@ export async function acpPrivateTempConnect<
     env: tempEnv(own?.path ?? chatFolderOf?.path ?? root),
     beforeHostSpawn: async () => {
       if (chatFolderOf !== null && sessionId !== undefined) {
-        hostSpawned = true
         if (!(await emptyChatFolder(chatFolderOf.path, sessionId))) {
           throw launchPreparationFailure(new Error('another chat holds this chat temp folder'))
         }
+        hostSpawned = true
       }
     },
     beforeDirectSpawn: async () => {
       if (chatFolderOf === null || sessionId === undefined) {
         return
       }
-      const emptied =
-        !hostSpawned && (await emptyChatFolder(chatFolderOf.path, sessionId).catch(() => false))
+      let emptied = false
+      if (!hostSpawned) {
+        try {
+          emptied = await emptyChatFolder(chatFolderOf.path, sessionId)
+        } catch (error) {
+          if (error instanceof KeptProviderRelayUnreachableError) {
+            throw new AgentSessionPreSpawnError(error)
+          }
+        }
+      }
       // A file still held open (Windows) keeps the folder; this spawn gets one of its own.
       direct = emptied ? chatFolderOf : await oneRunFolder(root, logger)
     },

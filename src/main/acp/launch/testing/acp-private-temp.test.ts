@@ -12,6 +12,10 @@ vi.mock('../../../provider-relay/provider-relay-running-chats', () => ({
 
 const { acpPrivateTempConnect } = await import('../acp-private-temp')
 const { installProviderRelayRoute } = await import('../../../provider-relay/provider-relay-route')
+const { KeptProviderRelayUnreachableError } =
+  await import('../../../provider-relay/provider-relay-kept-rebind')
+const { AgentSessionPreSpawnError } =
+  await import('../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors')
 // Chats here can be kept (macOS/Linux desktop), so each gets a chat folder.
 installProviderRelayRoute({
   current: async () => null,
@@ -61,6 +65,28 @@ describe('ACP private temp folders', () => {
     await writeFile(join(temp.env.TMPDIR, 'stale.sock'), '')
     await temp.beforeHostSpawn()
     expect(await readdir(temp.env.TMPDIR)).toEqual(['.orca-chat'])
+    await rm(data, { recursive: true, force: true })
+    await rm(temp.env.TMPDIR, { recursive: true, force: true })
+  })
+
+  it('refuses to empty a live chat folder or fall back to direct spawn after restart before placement', async () => {
+    const data = await mkdtemp(join(tmpdir(), 'acp-temp-live-'))
+    const connect = vi.fn(() => ({ onExit: vi.fn() }))
+    const temp = await acpPrivateTempConnect(
+      { spec: { agent: 'antigravity' }, dataDirectory: data, connect },
+      () => {},
+      'kept-chat'
+    )
+    await mkdir(temp.env.TMPDIR, { recursive: true })
+    await writeFile(join(temp.env.TMPDIR, '.orca-chat'), 'kept-chat')
+    await writeFile(join(temp.env.TMPDIR, 'agent.sock'), '')
+
+    // Neither host nor direct spawn may delete the still-live prior process's temp folder.
+    await expect(temp.beforeHostSpawn()).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
+    await expect(temp.beforeDirectSpawn()).rejects.toBeInstanceOf(AgentSessionPreSpawnError)
+    expect((await readdir(temp.env.TMPDIR)).sort()).toEqual(['.orca-chat', 'agent.sock'])
+
+    temp.discard()
     await rm(data, { recursive: true, force: true })
     await rm(temp.env.TMPDIR, { recursive: true, force: true })
   })

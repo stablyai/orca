@@ -164,10 +164,14 @@ export class ProviderRelayChannel {
     return this.acks.schedule(run)
   }
 
-  close(relayId: string, grace?: 'brief'): Promise<unknown> {
+  close(relayId: string, grace?: 'brief', unclaimed?: true): Promise<unknown> {
     return this.client.request(
       'relayClose',
-      grace ? { relayId, grace } : { relayId },
+      {
+        relayId,
+        ...(grace ? { grace } : {}),
+        ...(unclaimed ? { unclaimed } : {})
+      },
       RELAY_SPAWN_TIMEOUT_MS
     )
   }

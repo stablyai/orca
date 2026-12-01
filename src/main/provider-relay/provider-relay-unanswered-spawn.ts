@@ -9,34 +9,71 @@ type Spawned = Awaited<ReturnType<ProviderRelayChannel['spawn']>>
 
 /** Past the daemon's own end for a never-attached agent (60 s), with room for its close. */
 const UNANSWERED_SPAWN_ENDED_MS = 2 * 60_000
+/** Tolerance for wall-clock jitter between app and local daemon on the same host. */
+const SPAWN_CLOCK_SKEW_MS = 1_000
 
-/** Chats whose spawn went unanswered and may still have an agent no app took: until when, and
- *  whether a listing after the loss answered (until one does, each retry asks again). */
-const unresolved = new Map<string, { until: number; listed: boolean }>()
+type UnresolvedSpawn = {
+  until: number
+  listed: boolean
+  /** The daemon start that received this spawn; another start's relays are never closed for it. */
+  daemonInstance: string | null
+  startedAtMs: number
+  /** Known relay id when spawn answered but initial attach and close both failed. */
+  relayId?: string
+}
+
+/** Chats whose spawn went unanswered (or whose initial attach/close failed) and may still have an
+ *  agent no app took: until when, whether a listing on that daemon start answered, and which
+ *  daemon start / attempt it belongs to. */
+const unresolved = new Map<string, UnresolvedSpawn>()
 /** Orphans whose close is under way. */
 const closing = new Set<string>()
+
+function sameDaemonInstance(
+  expected: string | null,
+  observed: string | null | undefined
+): boolean {
+  return expected === null || observed === undefined || observed === null || observed === expected
+}
 
 /**
  * An unanswered spawn may still start the agent: the daemon can still be preparing it, or another
  * app may hold it. So nothing starts for the chat until the daemon's own end for an agent no app
- * took has passed, whatever its list shows now. An agent it lists for the chat that no app took is
- * ended meanwhile, never taken (it may run on settings this launch no longer has).
+ * took has passed, whatever its list shows now. Only an agent on the same daemon start from this
+ * attempt that no app ever took is ended meanwhile, never taken (it may run on settings this
+ * launch no longer has).
  * Why its own request: a shared listing can be one taken before the spawn.
  */
 async function settle(channel: ProviderRelayChannel | null, chatKey: string): Promise<never> {
-  const listed = channel ? await channel.listChats([chatKey]).catch(() => null) : null
-  const orphan = listed?.relays.find(
-    (info) => info.chatKey === chatKey && !info.attached && info.exit === null
-  )
   const entry = unresolved.get(chatKey)
+  const clientInstance = channel?.client.getDaemonIdentity()?.launchNonce ?? null
+  if (channel && entry && !sameDaemonInstance(entry.daemonInstance, clientInstance)) {
+    throw new KeptProviderRelayUnreachableError(chatKey)
+  }
+  const listed = channel ? await channel.listChats([chatKey]).catch(() => null) : null
+  if (listed && entry && !sameDaemonInstance(entry.daemonInstance, listed.daemonInstance)) {
+    throw new KeptProviderRelayUnreachableError(chatKey)
+  }
+  const orphan = listed?.relays.find((info) => {
+    if (entry?.relayId !== undefined) {
+      return info.relayId === entry.relayId && info.exit === null
+    }
+    return (
+      info.chatKey === chatKey &&
+      !info.attached &&
+      info.exit === null &&
+      info.spawnedAtMs >= (entry?.startedAtMs ?? 0) - SPAWN_CLOCK_SKEW_MS
+    )
+  })
   if (entry && listed) {
     entry.listed = true
   }
   // One close per orphan at a time: a retry while it's slow sends no second one.
   if (orphan && channel && !closing.has(orphan.relayId)) {
     closing.add(orphan.relayId)
+    const unclaimedOnly = entry?.relayId === undefined ? true : undefined
     void channel
-      .close(orphan.relayId)
+      .close(orphan.relayId, undefined, unclaimedOnly)
       .catch(() => {})
       .finally(() => closing.delete(orphan.relayId))
   }
@@ -83,12 +120,33 @@ function spawnMayHaveStarted(error: unknown): boolean {
   )
 }
 
+/** Records a spawned relay whose initial attach and close both failed, so retries refuse and close it. */
+export function noteUnsettledSpawn(
+  chatKey: string,
+  daemonInstance: string | null,
+  relayId: string
+): void {
+  const now = Date.now()
+  pruneExpired(now)
+  unresolved.delete(chatKey)
+  unresolved.set(chatKey, {
+    until: now + UNANSWERED_SPAWN_ENDED_MS,
+    listed: false,
+    daemonInstance,
+    startedAtMs: now,
+    relayId
+  })
+}
+
 /** A spawn whose reply is lost refuses the chat's starts until its window ends; see `settle`. */
 export async function spawnSettlingUnanswered(
   channel: ProviderRelayChannel,
   chatKey: string,
   spawn: () => Promise<Spawned>
 ): Promise<Spawned> {
+  // Capture daemon identity before spawn: a disconnect clears getDaemonIdentity() before throwing.
+  const daemonInstance = channel.client.getDaemonIdentity()?.launchNonce ?? null
+  const startedAtMs = Date.now()
   try {
     return await spawn()
   } catch (error) {
@@ -100,7 +158,12 @@ export async function spawnSettlingUnanswered(
     pruneExpired(now)
     // Moved to the back, keeping the map in deadline order.
     unresolved.delete(chatKey)
-    unresolved.set(chatKey, { until: now + UNANSWERED_SPAWN_ENDED_MS, listed: false })
+    unresolved.set(chatKey, {
+      until: now + UNANSWERED_SPAWN_ENDED_MS,
+      listed: false,
+      daemonInstance,
+      startedAtMs
+    })
     // Never a direct start in its place: the daemon may still start this one.
     return await settle(channel, chatKey)
   }

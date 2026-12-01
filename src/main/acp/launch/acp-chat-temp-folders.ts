@@ -9,6 +9,7 @@ import {
   providerRelayRunningRelays,
   type RunningChatAsk
 } from '../../provider-relay/provider-relay-running-chats'
+import { KeptProviderRelayUnreachableError } from '../../provider-relay/provider-relay-kept-rebind'
 import { emptyOrSetAside, removeFolder } from './acp-temp-folder-removal'
 
 export const CHAT_FOLDER = /^[0-9a-f]{16}$/
@@ -180,6 +181,14 @@ export async function emptyChatFolder(path: string, sessionId: string): Promise<
   const owner = await readOwner(path)
   if (owner !== null && owner.chatKey !== sessionId) {
     return false
+  }
+  // A leftover owner for this chat means its prior run never proved an exit (e.g. crash before
+  // placement): confirm no daemon still runs a live relay for it before emptying its folder.
+  if (owner !== null) {
+    const running = await providerRelayRunningRelays([{ chatKey: sessionId }])
+    if (running === null || running.has(sessionId)) {
+      throw new KeptProviderRelayUnreachableError(sessionId)
+    }
   }
   await emptyOrSetAside(path, RUN_PREFIX)
   await mkdir(path, { mode: 0o700 })

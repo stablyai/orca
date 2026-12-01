@@ -26,6 +26,7 @@ export class ProviderRelay {
   readonly pending = new ProviderRelayPendingRequests(() => this.spool.ackedSeq)
   private readonly spool: ProviderRelaySpool
   private attachment: ProviderRelayAttachment | null = null
+  private everAttached = false
   private readonly lines: ProviderRelayLineReader
   private readerBusy = false
   private exitStatus: ProviderRelayExit | null = null
@@ -128,6 +129,11 @@ export class ProviderRelay {
     return this.attachment?.clientId ?? null
   }
 
+  /** True only while no client has ever attached to this relay. */
+  get unclaimed(): boolean {
+    return !this.everAttached && this.attachment === null
+  }
+
   /**
    * Ended, its exit sent to a client and fully acked: nothing left that a client could still need.
    * A client mid-attach hasn't had the exit yet, so a release during its replay can't remove it.
@@ -164,6 +170,7 @@ export class ProviderRelay {
     this.spool.suspend()
     const gone = () => void this.detach(clientId)
     const attachment = new ProviderRelayAttachment(clientId, stream, this.relayId, gone)
+    this.everAttached = true
     this.attachment = attachment
     const { initializeResult } = this.pending
     const { records: kept, lines: keptLines } = this.pending.kept.snapshot()
