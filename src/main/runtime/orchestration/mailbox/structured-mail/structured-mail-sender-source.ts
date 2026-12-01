@@ -18,7 +18,7 @@ import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 import type { WorkerIdentity } from '../../workers/identity/worker-identity'
 import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
 import {
-  historicalAnswerSender,
+  createRunSenderCache,
   orcaStartOutcome,
   recordedWorker,
   reportFact,
@@ -52,6 +52,7 @@ export type StructuredMailSourceResult = AgentMessageSource & {
 export function structuredMailBatchSource(input: StructuredMailSourceInput): {
   from: StructuredMailSourceResult
   everyMemberSource: (predicate: (source: StructuredMailSourceResult) => boolean) => boolean
+  memberSources: () => Map<string, StructuredMailSourceResult>
 } {
   type GroupEntry = {
     message: MailSourceMessage
@@ -86,9 +87,12 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
     // Orca's record of the sending Dispatch proves lineage whatever that Dispatch's state at delivery.
     const recordedDispatchId = group[0]!.recorded?.dispatchId
     const oldestCreatedAt = group.map(({ message }) => message.created_at).toSorted()[0]
-    const guardedAnswer = accepted
-      ? undefined
-      : historicalAnswerSender(group[0]!.message, input.db, input.senderSnapshot)
+    const runCache = createRunSenderCache({
+      address,
+      db: input.db,
+      senderSnapshot: input.senderSnapshot
+    })
+    const guardedAnswer = accepted ? undefined : runCache.resolveHistoricalAnswer(group[0]!.message)
     const sender =
       accepted ??
       guardedAnswer ??
@@ -161,32 +165,15 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
         : {}),
       ...(workerReports || askAnswers ? { toConversation: true as const } : {})
     })
-    const isRunAddress = address.startsWith('run:')
     const oldestUtc = oldestCreatedAt ? exposeUtcTimestamp(oldestCreatedAt) : null
     // A resolved coordinator proves oldestUtc >= run.updated_at, so any later timestamp matches.
     const oldestBoundCoordinator =
-      isRunAddress &&
+      runCache.isRunAddress &&
       !accepted &&
       !guardedAnswer &&
       (sender.party.terminalHandle !== null || sender.party.orcaSessionId !== null)
-    let senderRunUpdatedAt: string | null | undefined
-    const runUpdatedAt = (): string | null => {
-      if (senderRunUpdatedAt === undefined) {
-        senderRunUpdatedAt = input.db?.getRun(address.slice(4))?.updated_at ?? null
-      }
-      return senderRunUpdatedAt
-    }
-    const afterRunBinding = (createdAt: string | undefined): boolean => {
-      const sent = createdAt ? exposeUtcTimestamp(createdAt) : null
-      if (!sent) {
-        return oldestBoundCoordinator || runUpdatedAt() !== null
-      }
-      if (oldestBoundCoordinator && oldestUtc && sent >= oldestUtc) {
-        return true
-      }
-      const updatedAt = runUpdatedAt()
-      return updatedAt !== null && sent >= updatedAt
-    }
+    const afterRunBinding = (createdAt: string | undefined): boolean =>
+      runCache.afterRunBinding(createdAt, oldestBoundCoordinator, oldestUtc)
     const memberSenders = new Map<string, AgentMessageSender>()
     const cachedMemberSender = (
       key: string,
@@ -214,13 +201,9 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
           recordedDispatchId !== undefined || itemReportedId === groupReportedId
         let memberBase = sender
         if (group.length > 1 && !accepted) {
-          if (isRunAddress) {
+          if (runCache.isRunAddress) {
             const memberGuarded =
-              index === 0
-                ? guardedAnswer
-                : entry.message.thread_id
-                  ? historicalAnswerSender(entry.message, input.db, input.senderSnapshot)
-                  : undefined
+              index === 0 ? guardedAnswer : runCache.resolveHistoricalAnswer(entry.message)
             if (memberGuarded) {
               memberBase = memberGuarded
             } else {
@@ -291,9 +274,21 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
       ...(input.itemOwner ? { itemOwner: input.itemOwner } : {})
     }
   }
+  const resolvedMembers: (StructuredMailSourceResult | undefined)[] = []
+  const memberSourceAt = (index: number): StructuredMailSourceResult => {
+    let resolved = resolvedMembers[index]
+    if (!resolved) {
+      resolved = memberResolvers[index]!()
+      resolvedMembers[index] = resolved
+    }
+    return resolved
+  }
   return {
     from,
-    everyMemberSource: (predicate) => memberResolvers.every((resolve) => predicate(resolve()))
+    everyMemberSource: (predicate) =>
+      input.batch.every((_message, index) => predicate(memberSourceAt(index))),
+    memberSources: () =>
+      new Map(input.batch.map((message, index) => [message.id, memberSourceAt(index)]))
   }
 }
 

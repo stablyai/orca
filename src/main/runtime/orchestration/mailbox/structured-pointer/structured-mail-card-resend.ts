@@ -4,7 +4,10 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
 import type * as mailCustody from '../structured-mail/structured-mail-custody'
-import type { StructuredMailProvenanceCache } from '../structured-mail/structured-mail-source'
+import type {
+  StructuredMailProvenanceCache,
+  StructuredMailSourceResult
+} from '../structured-mail/structured-mail-source'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 import { withItemReads } from './structured-mail-report-items'
 import {
@@ -12,6 +15,43 @@ import {
   type StructuredMailAdmitStep,
   type StructuredMailCardAdmission
 } from './structured-mail-card-admission'
+
+export type StructuredMailAdmissionCache = {
+  provenance: StructuredMailProvenanceCache
+  split?: {
+    sessionId: string
+    mailboxHandle: string
+    dispatchId: string | null
+    fence: number
+    sources: Map<string, StructuredMailSourceResult>
+  }
+}
+
+export function takeSplitSource(
+  cache: StructuredMailAdmissionCache,
+  sessionId: string,
+  mailboxHandle: string,
+  dispatchId: string | null,
+  fence: number,
+  messageId: string
+): StructuredMailSourceResult | undefined {
+  const split = cache.split
+  if (!split) {
+    return undefined
+  }
+  if (
+    split.sessionId !== sessionId ||
+    split.mailboxHandle !== mailboxHandle ||
+    split.dispatchId !== dispatchId ||
+    split.fence !== fence
+  ) {
+    cache.split = undefined
+    return undefined
+  }
+  const source = split.sources.get(messageId)
+  split.sources.delete(messageId)
+  return source
+}
 
 /** Earlier cards made again, each as one card, oldest first by their messages' sequence. */
 export async function resendStructuredMailCards<TWaiter extends OrchestrationMessageWaiter>(
@@ -23,7 +63,7 @@ export async function resendStructuredMailCards<TWaiter extends OrchestrationMes
   senderSnapshot: SenderSnapshotResolver
 ): Promise<StructuredMailAdmitStep> {
   const ctx = withItemReads(base)
-  const provenanceCache: StructuredMailProvenanceCache = new Map()
+  const admissionCache: StructuredMailAdmissionCache = { provenance: new Map() }
   const mine = resend.filter((again) => again.row.session_id === target.sessionId)
   // Only the sequences, to order the cards; each card reads its own messages when it is made.
   const sequences = new Map<string, number>()
@@ -52,7 +92,7 @@ export async function resendStructuredMailCards<TWaiter extends OrchestrationMes
         target,
         card.rows,
         senderSnapshot,
-        provenanceCache
+        admissionCache
       )) === 'park'
     ) {
       return 'park'

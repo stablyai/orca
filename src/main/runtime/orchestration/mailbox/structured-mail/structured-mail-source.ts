@@ -56,8 +56,9 @@ export function structuredMailMessage(input: {
   /** The reading chat's bound conversation and whether its answer to this mail lands there. */
   conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   provenanceCache?: StructuredMailProvenanceCache
+  precomputedFrom?: StructuredMailSourceResult
 }): { body: AgentJournalMessageItem; whole: boolean } {
-  const from = structuredMailSource({ ...input, batch: [input.message] })
+  const from = input.precomputedFrom ?? structuredMailSource({ ...input, batch: [input.message] })
   if (input.allowWhole !== false) {
     const formatting = {
       cliCommand: input.cliCommand,

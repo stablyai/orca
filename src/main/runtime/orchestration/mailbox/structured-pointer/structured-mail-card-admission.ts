@@ -17,7 +17,7 @@ import type {
   StructuredPointerDeliveryDependencies
 } from './structured-mailbox-pointer-host-contract'
 import { structuredMailCardBody } from '../structured-mail/structured-mail-batch'
-import type { StructuredMailProvenanceCache } from '../structured-mail/structured-mail-source'
+import { takeSplitSource, type StructuredMailAdmissionCache } from './structured-mail-card-resend'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
@@ -54,7 +54,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   target: StructuredPointerTarget,
   input: readonly MessageRow[] | readonly mailCustody.StructuredMailResend[],
   senderSnapshot: SenderSnapshotResolver,
-  provenanceCache?: StructuredMailProvenanceCache
+  admissionCache?: StructuredMailAdmissionCache
 ): Promise<StructuredMailAdmitStep> {
   const sessionId = target.sessionId
   const again = isResend(input) ? input : null
@@ -72,14 +72,19 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   if (fence === null) {
     return 'park'
   }
-  const provenance = provenanceCache ?? new Map()
+  const cache: StructuredMailAdmissionCache = admissionCache ?? { provenance: new Map() }
+  const precomputedFrom =
+    members.length === 1
+      ? takeSplitSource(cache, sessionId, mailboxHandle, target.dispatchId, fence, members[0]!.id)
+      : undefined
   const render = {
     db,
     mailboxHandle,
     ...target,
     cliCommand: ctx.deps.getCliCommand(),
     senderSnapshot,
-    provenanceCache: provenance,
+    provenanceCache: cache.provenance,
+    ...(precomputedFrom ? { precomputedFrom } : {}),
     conversationPlace: (from: AgentMessageSource) =>
       ctx.deps.conversationPlace?.(sessionId, from) ?? null
   }
@@ -92,7 +97,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       message.whole_offer_operation_id !==
         again?.find(({ row }) => row.message_id === message.id)?.row.operation_id
   )
-  const { body, whole } = structuredMailCardBody({
+  const { body, whole, splitSources } = structuredMailCardBody({
     ...render,
     members: current.map((message, index) => ({
       message,
@@ -103,27 +108,40 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     }))
   })
   if (!body) {
+    if (splitSources) {
+      cache.split = {
+        sessionId,
+        mailboxHandle,
+        dispatchId: target.dispatchId,
+        fence,
+        sources: splitSources
+      }
+    }
     if (!again) {
       return 'split'
     }
     // An earlier card that no longer fits one: each of its messages again, under its own new id.
     let step: StructuredMailAdmitStep = 'next'
     const order = new Map(members.map((message, at) => [message.id, at]))
-    for (const one of again.toSorted(
-      (a, b) => (order.get(a.row.message_id) ?? 0) - (order.get(b.row.message_id) ?? 0)
-    )) {
-      step = await admitStructuredMailCard(
-        ctx,
-        db,
-        mailboxHandle,
-        target,
-        [{ ...one, renew: true }],
-        senderSnapshot,
-        provenance
-      )
-      if (step === 'park') {
-        return step
+    try {
+      for (const one of again.toSorted(
+        (a, b) => (order.get(a.row.message_id) ?? 0) - (order.get(b.row.message_id) ?? 0)
+      )) {
+        step = await admitStructuredMailCard(
+          ctx,
+          db,
+          mailboxHandle,
+          target,
+          [{ ...one, renew: true }],
+          senderSnapshot,
+          cache
+        )
+        if (step === 'park') {
+          return step
+        }
       }
+    } finally {
+      cache.split = undefined
     }
     return step
   }
@@ -250,17 +268,9 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
   owned: () => boolean
 ): Promise<StructuredMailAdmitStep> {
   const { ctx, ready, settled, stop } = startItemReads(base, db, batch)
-  const provenanceCache: StructuredMailProvenanceCache = new Map()
+  const admissionCache: StructuredMailAdmissionCache = { provenance: new Map() }
   const admit = (members: MessageRow[]) =>
-    admitStructuredMailCard(
-      ctx,
-      db,
-      mailboxHandle,
-      target,
-      members,
-      senderSnapshot,
-      provenanceCache
-    )
+    admitStructuredMailCard(ctx, db, mailboxHandle, target, members, senderSnapshot, admissionCache)
   try {
     // One turn of the event loop: reads with nothing to fetch finish; a slow item store does not hold.
     await new Promise<void>((resolve) => setImmediate(resolve))
@@ -303,10 +313,19 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
       first = false
       at += card.length
       let step = await admit(card)
-      for (const message of step === 'split' ? card : []) {
-        step = await admit([message])
-        if (step === 'park') {
-          break
+      if (step === 'split') {
+        try {
+          for (const message of card) {
+            if (!owned()) {
+              return 'next'
+            }
+            step = await admit([message])
+            if (step === 'park') {
+              break
+            }
+          }
+        } finally {
+          admissionCache.split = undefined
         }
       }
       if (step === 'park') {

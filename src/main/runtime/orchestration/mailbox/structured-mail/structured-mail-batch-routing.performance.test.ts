@@ -12,7 +12,10 @@ import {
   structuredMailBatchMessage,
   structuredMailPointerBatchMessage
 } from './structured-mail-batch'
-import { admitStructuredMailBatch } from '../structured-pointer/structured-mail-card-admission'
+import {
+  admitStructuredMailBatch,
+  resendStructuredMailCards
+} from '../structured-pointer/structured-mail-card-admission'
 import { StructuredMailAuthority } from './structured-mail-custody'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 
@@ -230,6 +233,10 @@ describe('folded mail conversation-routing performance contract', () => {
         unresolvedCustody: () => 'elsewhere'
       })
       const prepare = vi.spyOn(db.db, 'prepare')
+      const getRun = vi.spyOn(db, 'getRun')
+      const getDispatch = vi.spyOn(db, 'getDispatchContextById')
+      const getOwners = vi.spyOn(db, 'getActiveDispatchMailboxOwners')
+      const senderSnapshot = vi.fn(() => ({ name: 'worker', agent: null }))
 
       const step = await admitStructuredMailBatch(
         {
@@ -238,7 +245,7 @@ describe('folded mail conversation-routing performance contract', () => {
             getMessageWaiters: () => undefined,
             resolveStructuredTarget: () => ({ sessionId: SESSION, dispatchId: null }),
             getCliCommand: () => 'orca',
-            senderSnapshot: () => ({ name: 'worker', agent: null }),
+            senderSnapshot,
             conversationPlace: (_sessionId, from) => boundPlace(from),
             host: {
               send: async (input) => {
@@ -267,7 +274,7 @@ describe('folded mail conversation-routing performance contract', () => {
         mailboxHandle,
         { sessionId: SESSION, dispatchId: null },
         offered,
-        () => ({ name: 'worker', agent: null }),
+        senderSnapshot,
         async () => true,
         () => true
       )
@@ -280,6 +287,150 @@ describe('folded mail conversation-routing performance contract', () => {
       expect(
         prepare.mock.calls.filter(([sql]) => String(sql).includes('message_dispatch_provenance'))
       ).toHaveLength(count)
+      expect(getRun).toHaveBeenCalledTimes(2)
+      expect(getDispatch).toHaveBeenCalledTimes(2)
+      expect(getOwners).toHaveBeenCalledTimes(2)
+      expect(senderSnapshot).toHaveBeenCalledTimes(2)
+    }
+  )
+
+  it.each([5, 50])(
+    'mixed-audience already-offered pointer resend split reuses batch metadata (%i)',
+    async (count) => {
+      const { db, mailboxHandle, messages } = seedRun(count, true)
+      const priorCardOp = 'op-folded-pointer-card'
+      const resendRows = messages.map((message, index) => {
+        db.db
+          .prepare('UPDATE messages SET whole_offer_operation_id = ? WHERE id = ?')
+          .run(`op-prior-whole-${index}`, message.id)
+        const row = {
+          mailbox_handle: mailboxHandle,
+          message_id: message.id,
+          session_id: SESSION,
+          operation_id: priorCardOp,
+          minted_at_ms: 1
+        }
+        db.reserveStructuredMailSend(row, undefined, false)
+        return { row, renew: true }
+      })
+      const sent: AgentJournalMessageItem[] = []
+      const authority = new StructuredMailAuthority({
+        getDb: () => db,
+        resolve: () => ({ sessionId: SESSION, dispatchId: null }),
+        mailboxEnded: () => false,
+        unresolvedCustody: () => 'elsewhere'
+      })
+      const prepare = vi.spyOn(db.db, 'prepare')
+      const getRun = vi.spyOn(db, 'getRun')
+      const getDispatch = vi.spyOn(db, 'getDispatchContextById')
+      const getOwners = vi.spyOn(db, 'getActiveDispatchMailboxOwners')
+      const senderSnapshot = vi.fn(() => ({ name: 'worker', agent: null }))
+
+      const step = await resendStructuredMailCards(
+        {
+          deps: {
+            getDb: () => db,
+            getMessageWaiters: () => undefined,
+            resolveStructuredTarget: () => ({ sessionId: SESSION, dispatchId: null }),
+            getCliCommand: () => 'orca',
+            senderSnapshot,
+            conversationPlace: (_sessionId, from) => boundPlace(from),
+            host: {
+              send: async (input) => {
+                sent.push(input.body)
+                input.admitted?.()
+                return { kind: 'sent', state: 'accepted' }
+              },
+              observe: async () => ({ kind: 'accepted' }),
+              observeMail: async () => ({
+                epoch: 'e1',
+                state: { kind: 'accepted' },
+                body: null,
+                withdrawal: 'unknown'
+              }),
+              wakeQueue: () => undefined,
+              withdraw: async () => ({ kind: 'withdrawn' }),
+              currentFence: () => 1,
+              watchJournal: () => () => undefined
+            }
+          },
+          authority,
+          replyFollowUp: () => undefined,
+          redeliver: () => undefined
+        },
+        db,
+        mailboxHandle,
+        { sessionId: SESSION, dispatchId: null },
+        resendRows,
+        senderSnapshot
+      )
+
+      expect(step).toBe('next')
+      expect(sent).toHaveLength(count)
+      expect(sent.map((body) => isConversationReport(body))).toEqual(
+        Array.from({ length: count }, (_, index) => index === 0)
+      )
+      expect(
+        prepare.mock.calls.filter(([sql]) => String(sql).includes('message_dispatch_provenance'))
+      ).toHaveLength(count)
+      expect(getRun).toHaveBeenCalledTimes(2)
+      expect(getDispatch).toHaveBeenCalledTimes(2)
+      expect(getOwners).toHaveBeenCalledTimes(2)
+      expect(senderSnapshot).toHaveBeenCalledTimes(2)
+    }
+  )
+
+  it.each([5, 50])(
+    'bound pointer batch of %i historical answers to distinct questions from one Run keeps Run and snapshot lookups constant',
+    (count) => {
+      const db = new OrchestrationDb(':memory:')
+      dbs.push(db)
+      const coordSession = '11111111-1111-4111-8111-111111111111'
+      const run = db.createRun({
+        objective: 'historical answers perf',
+        coordinatorHandle: `orca_session_id:${coordSession}`,
+        coordinatorPaneKey: null,
+        coordinatorOrcaSessionId: coordSession
+      })
+      const task = db.createTask({ runId: run.id, spec: 'work' })
+      const dispatch = db.createDispatchContext({
+        taskId: task.id,
+        assigneeHandle: 'term_worker',
+        creator: { kind: 'terminal', handle: `orca_session_id:${coordSession}` },
+        maxDepth: Number.MAX_SAFE_INTEGER
+      })
+      const mailboxHandle = `dispatch:${dispatch.id}`
+      const messages = Array.from({ length: count }, (_, index) => {
+        const { question } = db.createQuestion({
+          runId: run.id,
+          dispatchId: dispatch.id,
+          askerHandle: 'term_worker',
+          question: `q${index}`
+        })
+        const { message } = db.answerQuestion({
+          messageId: question.message_id,
+          runId: run.id,
+          body: `a${index}`,
+          consumerGeneration: run.consumer_generation
+        })
+        return db.getMessageById(message.id)!
+      })
+      const getRun = vi.spyOn(db, 'getRun')
+      const senderSnapshot = vi.fn(() => ({ name: 'coord', agent: null }))
+
+      const pointer = structuredMailPointerBatchMessage({
+        db,
+        mailboxHandle,
+        dispatchId: dispatch.id,
+        members: messages,
+        cliCommand: 'orca',
+        senderSnapshot,
+        sessionId: SESSION,
+        conversationPlace: boundPlace
+      })
+      expect(pointer).not.toBeNull()
+      expect(getRun).toHaveBeenCalledTimes(2)
+      expect(senderSnapshot).toHaveBeenCalledTimes(1)
     }
   )
 })
