@@ -105,6 +105,17 @@ export type NativeChatOffer = {
   answer: (tell: () => Promise<boolean>, chosen: readonly string[], again?: boolean) => void
 }
 
+async function withOfferAnswerCleanup(
+  work: () => Promise<void>,
+  cleanup: () => void
+): Promise<void> {
+  try {
+    await work()
+  } finally {
+    cleanup()
+  }
+}
+
 export function useNativeChatOffer(botId: string, cardId: string): NativeChatOffer {
   const t = useTranslate()
   const view = useContext(NativeChatBotKickoffContext)
@@ -133,80 +144,83 @@ export function useNativeChatOffer(botId: string, cardId: string): NativeChatOff
       pendingFieldsRef.current.add(field)
     }
     setPendingCount((count) => count + 1)
-    try {
-      if (asAtomicCardAnswer && atomicText !== undefined) {
-        const offerAnswer: BotOfferAnswerClaim =
-          again && update.sent ? { cardId, sent: update.sent } : { ...update, claim: true }
-        try {
-          const result = await callOfferAnswerRpc<AtomicOfferAnswerResult>(
-            ref,
-            'bots.offer.answer',
-            { botId, sessionId, text: atomicText, offerAnswer }
-          )
-          // Refresh the host list instead of publishing a reply snapshot that could lag behind concurrent edits.
-          await refreshBotHost(ref.hostId).catch(() => undefined)
-          if (!result.alreadyAnswered && !result.sent) {
+    await withOfferAnswerCleanup(
+      async () => {
+        if (asAtomicCardAnswer && atomicText !== undefined) {
+          const offerAnswer: BotOfferAnswerClaim =
+            again && update.sent ? { cardId, sent: update.sent } : { ...update, claim: true }
+          try {
+            const result = await callOfferAnswerRpc<AtomicOfferAnswerResult>(
+              ref,
+              'bots.offer.answer',
+              { botId, sessionId, text: atomicText, offerAnswer }
+            )
+            // Refresh the host list instead of publishing a reply snapshot that could lag behind concurrent edits.
+            await refreshBotHost(ref.hostId).catch(() => undefined)
+            if (!result.alreadyAnswered && !result.sent) {
+              toast.error(
+                view?.sendBlockedReason() ??
+                  t(
+                    'components.native-chat.offerCard.notSent',
+                    "Couldn't send that to the bot. Try again."
+                  )
+              )
+            }
+          } catch (error: unknown) {
             toast.error(
-              view?.sendBlockedReason() ??
-                t(
-                  'components.native-chat.offerCard.notSent',
-                  "Couldn't send that to the bot. Try again."
-                )
+              mayHaveReachedHost(error)
+                ? t(
+                    'components.native-chat.offerCard.maybeSent',
+                    "Couldn't confirm the bot got this, but it may already have it."
+                  )
+                : botErrorMessage(error)
             )
           }
-        } catch (error: unknown) {
+          return
+        }
+        // The card stays answered after a send that may have reached the bot, so it can't say try again.
+        let kept = false
+        const ops = {
+          update: (offerAnswer: BotOfferAnswerUpdate) => updateBot(ref, { offerAnswer }),
+          send: tell,
+          // Asked only when the send threw.
+          deliveryUnknown: (error: unknown) => {
+            kept = mayHaveReachedHost(error)
+            return kept
+          }
+        }
+        const outcome = await (
+          again && update.sent
+            ? answerBotOfferAgain({ cardId, sent: update.sent }, answer?.sent, ops)
+            : answerBotOffer(update, ops)
+        ).catch((error: unknown) => {
           toast.error(
-            mayHaveReachedHost(error)
+            kept
               ? t(
                   'components.native-chat.offerCard.maybeSent',
                   "Couldn't confirm the bot got this, but it may already have it."
                 )
               : botErrorMessage(error)
           )
-        }
-        return
-      }
-      // The card stays answered after a send that may have reached the bot, so it can't say try again.
-      let kept = false
-      const ops = {
-        update: (offerAnswer: BotOfferAnswerUpdate) => updateBot(ref, { offerAnswer }),
-        send: tell,
-        // Asked only when the send threw.
-        deliveryUnknown: (error: unknown) => {
-          kept = mayHaveReachedHost(error)
-          return kept
-        }
-      }
-      const outcome = await (
-        again && update.sent
-          ? answerBotOfferAgain({ cardId, sent: update.sent }, answer?.sent, ops)
-          : answerBotOffer(update, ops)
-      ).catch((error: unknown) => {
-        toast.error(
-          kept
-            ? t(
-                'components.native-chat.offerCard.maybeSent',
-                "Couldn't confirm the bot got this, but it may already have it."
+          return null
+        })
+        if (outcome === 'refused') {
+          toast.error(
+            view?.sendBlockedReason() ??
+              t(
+                'components.native-chat.offerCard.notSent',
+                "Couldn't send that to the bot. Try again."
               )
-            : botErrorMessage(error)
-        )
-        return null
-      })
-      if (outcome === 'refused') {
-        toast.error(
-          view?.sendBlockedReason() ??
-            t(
-              'components.native-chat.offerCard.notSent',
-              "Couldn't send that to the bot. Try again."
-            )
-        )
+          )
+        }
+      },
+      () => {
+        if (!again) {
+          pendingFieldsRef.current.delete(field)
+        }
+        setPendingCount((count) => count - 1)
       }
-    } finally {
-      if (!again) {
-        pendingFieldsRef.current.delete(field)
-      }
-      setPendingCount((count) => count - 1)
-    }
+    )
   }
   const typed = (text: string) => async (): Promise<boolean> => (await view?.send(text)) === true
   // Typed follows the follow-up setting and can steer a running turn; a card answer always waits for it.

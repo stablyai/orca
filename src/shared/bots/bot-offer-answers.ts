@@ -24,7 +24,7 @@ export const BotOfferAnswerClaimSchema = lazyZodSchema(() =>
     (value) =>
       (value.dismissed === true) !== (value.sent !== undefined) &&
       (value.claim === true || value.sent !== undefined),
-    { message: 'Offer answer must claim a dismiss or send, or replace an existing send.' }
+    'Offer answer must claim a dismiss or send, or replace an existing send.'
   )
 )
 
