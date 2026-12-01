@@ -29,6 +29,9 @@ import {
   resolveSupervisedOrcadSlot
 } from './serve-orcad-slot-selection'
 
+const FIXED_ISO = '2026-11-30T00:00:00.000Z'
+const FIXED_DATE = new Date(FIXED_ISO)
+
 const tempDirs: string[] = []
 
 async function makeTempDir(prefix: string): Promise<string> {
@@ -114,10 +117,14 @@ function makeFakeChild(
     }
   ) => void
 ): ChildProcess {
+  const exitState: { exitCode: number | null; signalCode: NodeJS.Signals | null } = {
+    exitCode: null,
+    signalCode: null
+  }
   const child = Object.assign(new EventEmitter(), {
     pid: 42424,
-    exitCode: null as number | null,
-    signalCode: null as NodeJS.Signals | null,
+    exitCode: exitState.exitCode,
+    signalCode: exitState.signalCode,
     kill() {
       if (child.exitCode === null && child.signalCode === null) {
         child.signalCode = 'SIGTERM'
@@ -127,6 +134,7 @@ function makeFakeChild(
     }
   })
   queueMicrotask(() => behavior(child))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: EventEmitter test double implements the ChildProcess events and exit/kill surface exercised by cutover tests.
   return child as unknown as ChildProcess
 }
 
@@ -188,7 +196,7 @@ describe('supervised headless orcad cutover and rollback', () => {
         candidateAppVersion: fixture.candidateAppVersion,
         buildHash: fixture.buildHash,
         fromVersion: '1.4.290',
-        requestedAt: new Date().toISOString(),
+        requestedAt: FIXED_ISO,
         incumbentPid: process.pid
       })
     )
@@ -257,7 +265,7 @@ describe('supervised headless orcad cutover and rollback', () => {
         candidateAppVersion: fixture.candidateAppVersion,
         buildHash: fixture.buildHash,
         fromVersion: '1.4.290',
-        requestedAt: new Date().toISOString(),
+        requestedAt: FIXED_ISO,
         incumbentPid: process.pid
       })
     )
@@ -354,7 +362,7 @@ describe('supervised headless orcad cutover and rollback', () => {
         candidateAppVersion: fixture.candidateAppVersion,
         buildHash: fixture.buildHash,
         fromVersion: '1.4.290',
-        requestedAt: new Date().toISOString(),
+        requestedAt: FIXED_ISO,
         incumbentPid: process.pid
       })
     )
@@ -401,7 +409,7 @@ describe('supervised headless orcad cutover and rollback', () => {
           candidateAppVersion: fixture.candidateAppVersion,
           buildHash: fixture.buildHash,
           fromVersion: '1.4.290',
-          requestedAt: new Date().toISOString(),
+          requestedAt: FIXED_ISO,
           incumbentPid
         })
       )
@@ -555,7 +563,7 @@ describe('supervised headless orcad cutover and rollback', () => {
         appVersion: fixture.candidateAppVersion,
         recordBefore: await readOrcadActivationRecord({ conn, host, remoteHome: userDataPath }),
         snapshotDirName: 'snap-none',
-        now: new Date()
+        now: FIXED_DATE
       })
     )
 

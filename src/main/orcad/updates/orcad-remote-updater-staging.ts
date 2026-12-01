@@ -7,7 +7,7 @@ import {
   ORCAD_REMOTE_DIRNAME,
   ORCAD_TARBALL_CORE_ARTIFACTS
 } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import { readDaemonPidRecord } from '../../daemon/providers/lifecycle/daemon-provider-state'
+import { daemonRuntimeDirFor } from '../../daemon/endpoint/publication/daemon-runtime-dir'
 import { readOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record-store'
 import {
   assessOrcadLiveDaemonCrossing,
@@ -121,6 +121,24 @@ async function readSlotRuntimePins(
   return [...pins]
 }
 
+async function readLiveDaemonEntryPath(userDataPath: string): Promise<string | null> {
+  try {
+    const raw = await readFile(join(daemonRuntimeDirFor(userDataPath), 'daemon.pid'), 'utf8')
+    const parsed: unknown = JSON.parse(raw)
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      'entryPath' in parsed &&
+      typeof parsed.entryPath === 'string'
+    ) {
+      return parsed.entryPath
+    }
+  } catch {
+    // Missing or unreadable daemon PID record contributes no pin.
+  }
+  return null
+}
+
 export async function gcStandaloneOrcadSlots(options: {
   userDataPath: string
   host: RemoteHostPlatform
@@ -134,7 +152,7 @@ export async function gcStandaloneOrcadSlots(options: {
     host: options.host,
     remoteHome: options.userDataPath
   })
-  const daemonEntryPath = readDaemonPidRecord()?.entryPath ?? null
+  const daemonEntryPath = await readLiveDaemonEntryPath(options.userDataPath)
   const liveDaemonVersion = daemonEntryPath
     ? slotVersionFromDir(dirname(daemonEntryPath), options.userDataPath)
     : null

@@ -24,7 +24,12 @@ function signalLocalProcessTree(
       process.kill(-child.pid, signal)
       return true
     } catch (error) {
-      if ((error as NodeJS.ErrnoException | null)?.code === 'ESRCH') {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 'ESRCH'
+      ) {
         return false
       }
     }

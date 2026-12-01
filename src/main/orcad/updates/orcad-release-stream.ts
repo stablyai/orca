@@ -99,9 +99,14 @@ export async function streamAndHashDownload(
       abortSignal?.addEventListener('abort', onAbort, { once: true })
     })
 
+  const reader = response.body.getReader()
   try {
     resetStallTimer()
-    for await (const rawChunk of response.body as AsyncIterable<Uint8Array>) {
+    for (;;) {
+      const { done, value: rawChunk } = await reader.read()
+      if (done) {
+        break
+      }
       resetStallTimer()
       throwIfFailed()
       const chunk = Buffer.from(rawChunk)
@@ -146,6 +151,7 @@ export async function streamAndHashDownload(
     fileStream.destroy()
     throw streamError ?? error
   } finally {
+    reader.releaseLock()
     if (stallTimer) {
       clearTimeout(stallTimer)
     }

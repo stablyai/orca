@@ -1,7 +1,7 @@
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readRemoteServerInstallFailure } from '../../../shared/remote-runtime/host-updates/remote-server-install-failure-probe'
 import { orcadUpdateNoticePath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { createOrcadRemoteUpdaterController } from './orcad-remote-updater'
@@ -334,13 +334,13 @@ describe('createOrcadRemoteUpdaterController capability gating', () => {
     })
 
     controller.adapter.check('rt-1')
-    while ((await controller.adapter.getSnapshot('rt-1')).status.state === 'checking') {
-      await new Promise((r) => setTimeout(r, 2))
-    }
+    await vi.waitFor(async () => {
+      expect((await controller.adapter.getSnapshot('rt-1')).status.state).toBe('available')
+    })
     controller.adapter.download('rt-1')
-    while ((await controller.adapter.getSnapshot('rt-1')).status.state === 'downloading') {
-      await new Promise((r) => setTimeout(r, 2))
-    }
+    await vi.waitFor(async () => {
+      expect((await controller.adapter.getSnapshot('rt-1')).status.state).toBe('downloaded')
+    })
 
     // An in-process terminal opens after download completes: install() must refuse and not shut down.
     inProcessSessions = 1
@@ -351,8 +351,9 @@ describe('createOrcadRemoteUpdaterController capability gating', () => {
     inProcessSessions = 0
     const accepted = await controller.adapter.install('rt-1')
     expect(accepted.accepted).toBe(true)
-    await new Promise((r) => setTimeout(r, 180))
-    expect(shutdownCalls).toBe(1)
+    await vi.waitFor(() => {
+      expect(shutdownCalls).toBe(1)
+    })
   })
 
   it('surfaces persisted rollback notice on startup and across new runtimeId in failure probe', async () => {
@@ -368,7 +369,7 @@ describe('createOrcadRemoteUpdaterController capability gating', () => {
         failurePhase: 'install',
         targetVersion: '1.4.300',
         message: 'Update to 1.4.300 failed health check and was rolled back.',
-        failedAt: new Date().toISOString()
+        failedAt: '2026-11-30T00:00:00.000Z'
       })
     )
 

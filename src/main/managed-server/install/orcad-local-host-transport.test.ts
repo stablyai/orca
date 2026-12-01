@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { isLocalOrcadHostTarget } from './orcad-host-transport'
@@ -167,10 +167,11 @@ describe('createLocalOrcadHostTransport', () => {
         return false
       }
     }
-    const deadline = Date.now() + 3_000
-    while (alive() && Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 25))
-    }
-    expect(alive()).toBe(false)
+    await vi.waitFor(
+      () => {
+        expect(alive()).toBe(false)
+      },
+      { timeout: 3_000 }
+    )
   })
 })

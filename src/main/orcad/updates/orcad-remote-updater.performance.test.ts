@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Writable } from 'node:stream'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { streamAndHashDownload } from './orcad-release-archive'
@@ -128,7 +128,7 @@ describe('orcad remote updater performance contracts', () => {
         schemaVersion: 1,
         active: activeVer,
         previous: prevVer,
-        activatedAt: new Date().toISOString()
+        activatedAt: '2026-11-30T00:00:00.000Z'
       })
     )
     await gcStandaloneOrcadSlots({
@@ -229,14 +229,21 @@ describe('orcad remote updater performance contracts', () => {
           }
         })
         controller.adapter.check(`rt-${i}`)
-        while ((await controller.adapter.getSnapshot(`rt-${i}`)).status.state === 'checking') {
-          await new Promise((r) => setTimeout(r, 2))
-        }
+        await vi.waitFor(
+          async () => {
+            expect((await controller.adapter.getSnapshot(`rt-${i}`)).status.state).toBe('available')
+          },
+          { interval: 2 }
+        )
         controller.adapter.download(`rt-${i}`)
-        while ((await controller.adapter.getSnapshot(`rt-${i}`)).status.state === 'downloading') {
-          await new Promise((r) => setTimeout(r, 2))
-        }
-        expect((await controller.adapter.getSnapshot(`rt-${i}`)).status.state).toBe('downloaded')
+        await vi.waitFor(
+          async () => {
+            expect((await controller.adapter.getSnapshot(`rt-${i}`)).status.state).toBe(
+              'downloaded'
+            )
+          },
+          { interval: 2 }
+        )
       }
 
       const slots = (await readdir(remoteRoot)).filter((name) => name.startsWith('orcad-'))
@@ -253,6 +260,10 @@ describe('orcad remote updater performance contracts', () => {
 
       let completenessProbes = 0
       let shutdownTriggers = 0
+      const probeGateControl: { release: (() => void) | null } = { release: null }
+      const probeGate = new Promise<void>((resolve) => {
+        probeGateControl.release = resolve
+      })
       const release = {
         tag: 'v1.4.300',
         version: '1.4.300',
@@ -292,26 +303,36 @@ describe('orcad remote updater performance contracts', () => {
         gcUnpinnedSlots: async () => undefined,
         isSlotComplete: async () => {
           completenessProbes += 1
-          await new Promise((r) => setTimeout(r, 15))
+          await probeGate
           return true
         }
       })
 
       controller.adapter.check('rt-1')
-      await new Promise((r) => setTimeout(r, 15))
+      await vi.waitFor(async () => {
+        expect((await controller.adapter.getSnapshot('rt-1')).status.state).toBe('available')
+      })
       controller.adapter.download('rt-1')
-      await new Promise((r) => setTimeout(r, 15))
+      await vi.waitFor(async () => {
+        expect((await controller.adapter.getSnapshot('rt-1')).status.state).toBe('downloaded')
+      })
 
-      const results = await Promise.allSettled(
+      const settledPromise = Promise.allSettled(
         Array.from({ length: concurrency }, () => controller.adapter.install('rt-1'))
       )
+      await vi.waitFor(() => {
+        expect(completenessProbes).toBe(1)
+      })
+      probeGateControl.release?.()
+      const results = await settledPromise
       const fulfilled = results.filter((entry) => entry.status === 'fulfilled')
       const rejected = results.filter((entry) => entry.status === 'rejected')
       expect(fulfilled).toHaveLength(1)
       expect(rejected).toHaveLength(concurrency - 1)
       expect(completenessProbes).toBe(1)
-      await new Promise((r) => setTimeout(r, 180))
-      expect(shutdownTriggers).toBe(1)
+      await vi.waitFor(() => {
+        expect(shutdownTriggers).toBe(1)
+      })
     }
   })
 

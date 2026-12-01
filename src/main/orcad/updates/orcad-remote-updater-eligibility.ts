@@ -49,7 +49,12 @@ export async function probeOrcadRemoteStoreWritable(userDataPath: string): Promi
       await access(candidate, constants.W_OK)
       return true
     } catch (error) {
-      if ((error as NodeJS.ErrnoException | null)?.code !== 'ENOENT') {
+      if (
+        typeof error !== 'object' ||
+        error === null ||
+        !('code' in error) ||
+        error.code !== 'ENOENT'
+      ) {
         return false
       }
       const parent = dirname(candidate)

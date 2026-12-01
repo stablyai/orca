@@ -40,7 +40,7 @@ function isProcessAlive(pid: number): boolean {
     process.kill(pid, 0)
     return true
   } catch (error) {
-    return (error as NodeJS.ErrnoException | null)?.code === 'EPERM'
+    return typeof error === 'object' && error !== null && 'code' in error && error.code === 'EPERM'
   }
 }
 
@@ -133,15 +133,13 @@ function parseCandidateReadyMessage(value: unknown): ServeReadiness | null {
   if (!value || typeof value !== 'object') {
     return null
   }
-  const msg = value as { type?: unknown; readiness?: unknown }
-  if (
-    msg.type !== ORCAD_SUPERVISOR_READY_MESSAGE_TYPE ||
-    !msg.readiness ||
-    typeof msg.readiness !== 'object'
-  ) {
+  const type = 'type' in value ? value.type : undefined
+  const readiness = 'readiness' in value ? value.readiness : undefined
+  if (type !== ORCAD_SUPERVISOR_READY_MESSAGE_TYPE || !readiness || typeof readiness !== 'object') {
     return null
   }
-  return msg.readiness as ServeReadiness
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: candidate IPC readiness fields are validated by evaluateOrcadActivation before activation.
+  return readiness as ServeReadiness
 }
 
 export function configuredOrcadReadinessTimeoutMs(): number {

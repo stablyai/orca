@@ -81,6 +81,10 @@ export function parseOrcadServerTarballVersionFile(
   return { appVersion, orcadVersion, nodeVersion, target }
 }
 
+function recordField(value: object, key: string): unknown {
+  return Object.hasOwn(value, key) ? Reflect.get(value, key) : undefined
+}
+
 export function parseOrcadPendingActivationIntent(
   raw: string
 ): OrcadPendingActivationIntent | null {
@@ -93,32 +97,39 @@ export function parseOrcadPendingActivationIntent(
   if (!parsed || typeof parsed !== 'object') {
     return null
   }
-  const value = parsed as Record<string, unknown>
+  const schemaVersion = recordField(parsed, 'schemaVersion')
+  const candidateVersion = recordField(parsed, 'candidateVersion')
+  const candidateAppVersion = recordField(parsed, 'candidateAppVersion')
+  const buildHash = recordField(parsed, 'buildHash')
+  const fromVersion = recordField(parsed, 'fromVersion')
+  const requestedAt = recordField(parsed, 'requestedAt')
+  const incumbentPid = recordField(parsed, 'incumbentPid')
   if (
-    value.schemaVersion !== 1 ||
-    typeof value.candidateVersion !== 'string' ||
-    !/^\d+\.\d+\.\d+\+[a-f0-9]{12}$/.test(value.candidateVersion) ||
-    typeof value.candidateAppVersion !== 'string' ||
-    value.candidateAppVersion.length === 0 ||
-    typeof value.buildHash !== 'string' ||
-    !/^[a-f0-9]{16}$/.test(value.buildHash) ||
-    typeof value.fromVersion !== 'string' ||
-    value.fromVersion.length === 0 ||
-    typeof value.requestedAt !== 'string' ||
-    value.requestedAt.length === 0 ||
-    !Number.isSafeInteger(value.incumbentPid) ||
-    (value.incumbentPid as number) <= 0
+    schemaVersion !== 1 ||
+    typeof candidateVersion !== 'string' ||
+    !/^\d+\.\d+\.\d+\+[a-f0-9]{12}$/.test(candidateVersion) ||
+    typeof candidateAppVersion !== 'string' ||
+    candidateAppVersion.length === 0 ||
+    typeof buildHash !== 'string' ||
+    !/^[a-f0-9]{16}$/.test(buildHash) ||
+    typeof fromVersion !== 'string' ||
+    fromVersion.length === 0 ||
+    typeof requestedAt !== 'string' ||
+    requestedAt.length === 0 ||
+    typeof incumbentPid !== 'number' ||
+    !Number.isSafeInteger(incumbentPid) ||
+    incumbentPid <= 0
   ) {
     return null
   }
   return {
     schemaVersion: 1,
-    candidateVersion: value.candidateVersion,
-    candidateAppVersion: value.candidateAppVersion,
-    buildHash: value.buildHash,
-    fromVersion: value.fromVersion,
-    requestedAt: value.requestedAt,
-    incumbentPid: value.incumbentPid as number
+    candidateVersion,
+    candidateAppVersion,
+    buildHash,
+    fromVersion,
+    requestedAt,
+    incumbentPid
   }
 }
 
@@ -132,24 +143,28 @@ export function parseOrcadUpdateFailureNotice(raw: string): OrcadUpdateFailureNo
   if (!parsed || typeof parsed !== 'object') {
     return null
   }
-  const value = parsed as Record<string, unknown>
+  const schemaVersion = recordField(parsed, 'schemaVersion')
+  const failurePhase = recordField(parsed, 'failurePhase')
+  const targetVersion = recordField(parsed, 'targetVersion')
+  const message = recordField(parsed, 'message')
+  const failedAt = recordField(parsed, 'failedAt')
   if (
-    value.schemaVersion !== 1 ||
-    value.failurePhase !== 'install' ||
-    typeof value.targetVersion !== 'string' ||
-    value.targetVersion.length === 0 ||
-    typeof value.message !== 'string' ||
-    value.message.length === 0 ||
-    typeof value.failedAt !== 'string' ||
-    value.failedAt.length === 0
+    schemaVersion !== 1 ||
+    failurePhase !== 'install' ||
+    typeof targetVersion !== 'string' ||
+    targetVersion.length === 0 ||
+    typeof message !== 'string' ||
+    message.length === 0 ||
+    typeof failedAt !== 'string' ||
+    failedAt.length === 0
   ) {
     return null
   }
   return {
     schemaVersion: 1,
     failurePhase: 'install',
-    targetVersion: value.targetVersion,
-    message: value.message,
-    failedAt: value.failedAt
+    targetVersion,
+    message,
+    failedAt
   }
 }
