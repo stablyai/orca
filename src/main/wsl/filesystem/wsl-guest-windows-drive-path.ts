@@ -174,7 +174,7 @@ export function guestNativeSpawnEnv(
   if (mounts.length === 0) {
     return env
   }
-  const pathEnv = guestNativePathEnv(env.PATH ?? null, mounts)
+  const pathEnv = stripWindowsDriveMountPath(env.PATH ?? null, mounts)
   return pathEnv === null || pathEnv === undefined ? env : { ...env, PATH: pathEnv }
 }
 
@@ -193,7 +193,7 @@ export function resolveGuestNativeProgram(
   }
   const native = resolve(command, {
     ...options,
-    pathEnv: guestNativePathEnv(options.pathEnv, mounts),
+    pathEnv: stripWindowsDriveMountPath(options.pathEnv, mounts),
     installDirAllowed: (dir) => !isUnderWindowsDriveMount(dir.replace(/\/+$/, ''), mounts)
   })
   if (isAbsolute(native) && !isUnderWindowsDriveMount(dirname(native), mounts)) {

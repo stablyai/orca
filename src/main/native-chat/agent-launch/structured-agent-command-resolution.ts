@@ -191,7 +191,12 @@ export async function resolveStructuredAgentCommandAsync(
 ): Promise<StructuredAgentCommand> {
   if (!hasExplicitTuiLaunchCommand(settings, agent)) {
     const command = stock.command ?? agent
-    const resolved = await resolveGuestNativeProgramAsync(command, options, stock.resolve)
+    const resolved = await resolveGuestNativeProgramAsync(
+      command,
+      options,
+      undefined,
+      stock.resolve
+    )
     return finalizeStockCommand(agent, command, resolved)
   }
   return finalizeOverride(
