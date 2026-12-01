@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentSessionStatusSummary } from '../agent-session/agent-session-wire'
+import type { AgentSessionSleepFields } from '../agent-session/view/agent-session-status-slept-at'
 import type { Tab } from '../workspace-layout/tab-groups/tab-types'
 import { getWorkspaceSessionTabActivityIds } from './workspace-session-tab-activity'
 
@@ -21,10 +21,7 @@ function chatTab(worktreeId: string, sessionId: string): Tab {
 
 describe('getWorkspaceSessionTabActivityIds', () => {
   it('drops a workspace whose only chats the host slept, like the desktop sidebar', () => {
-    const summaries = new Map<
-      string,
-      Pick<AgentSessionStatusSummary, 'sleptAt' | 'hostExecutionOwned'>
-    >([
+    const summaries = new Map<string, AgentSessionSleepFields>([
       ['slept', { sleptAt: 100 }],
       ['slept-then-resumed', { sleptAt: 100, hostExecutionOwned: true }],
       ['awake', {}]
