@@ -2214,26 +2214,50 @@ html.native-shell .app-layout {
 }
 
 /* Tall compact cards top-align the legacy 16px status button below the border, card padding and 2px lane padding.
-   Connectors stop 7px above and 8px left of the lane glyph's ink, the gaps the workspace list leaves at its branch icon. */
+   Connectors stop 7px below and 8px left of the lane glyph's ink, the gaps the workspace list leaves at its branch
+   icon; the extents are the glyph's ink distance from its center. */
 [data-worktree-card-lineage] {
   --worktree-lineage-title-center: 16px;
-  --worktree-lineage-glyph-radius: 4px;
-  --worktree-lineage-stem-clearance: calc(var(--worktree-lineage-glyph-radius) + 7px);
-  --worktree-lineage-tick-trim: calc(var(--worktree-lineage-glyph-radius) + 8px);
+  --worktree-lineage-glyph-left: 4px;
+  --worktree-lineage-glyph-bottom: 4px;
+  --worktree-lineage-stem-clearance: calc(var(--worktree-lineage-glyph-bottom) + 7px);
+  --worktree-lineage-tick-trim: calc(var(--worktree-lineage-glyph-left) + 8px);
 }
 
-[data-worktree-card-lineage]:has([data-worktree-card-status-slot] [data-status-glyph-ink='12']) {
-  --worktree-lineage-glyph-radius: 6px;
+[data-worktree-card-lineage]:has(
+  [data-worktree-card-status-slot] [data-status-glyph-ink='question']
+) {
+  --worktree-lineage-glyph-left: 6px;
+  --worktree-lineage-glyph-bottom: 6px;
 }
 
-[data-worktree-card-lineage]:has([data-worktree-card-status-slot] [data-status-glyph-ink='6']) {
-  --worktree-lineage-glyph-radius: 3px;
+[data-worktree-card-lineage]:has(
+  [data-worktree-card-status-slot] [data-status-glyph-ink='activity']
+) {
+  --worktree-lineage-glyph-left: 5.5px;
+  --worktree-lineage-glyph-bottom: 5.4px;
+}
+
+[data-worktree-card-lineage]:has([data-worktree-card-status-slot] [data-status-glyph-ink='bell']) {
+  --worktree-lineage-glyph-left: 4.4px;
+  --worktree-lineage-glyph-bottom: 4.9px;
+}
+
+[data-worktree-card-lineage]:has([data-worktree-card-status-slot] [data-status-glyph-ink='small']) {
+  --worktree-lineage-glyph-left: 3px;
+  --worktree-lineage-glyph-bottom: 3px;
+}
+
+/* The unread dot sits on the 16px button's bottom-right corner, below any status glyph. */
+[data-worktree-card-lineage]:has([data-worktree-card-status-slot] [data-worktree-unread-alert]) {
+  --worktree-lineage-glyph-bottom: 8px;
 }
 
 /* The passive affiliate indicator takes 12px in place of the 16px button. */
 [data-worktree-card-lineage='affiliate'] {
   --worktree-lineage-title-center: 14px;
-  --worktree-lineage-glyph-radius: 6px;
+  --worktree-lineage-glyph-left: 6px;
+  --worktree-lineage-glyph-bottom: 6px;
 }
 
 /* Single-line cards center the lane. Only its top padding moves the dot off center. */

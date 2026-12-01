@@ -29,13 +29,13 @@ const AGENT_STATUS_TOOLTIP_STATUSES = new Set<Status>([
   'done'
 ])
 
-// Glyphs whose ink isn't the default 8px; lineage connectors keep a fixed gap from the ink.
-const STATUS_GLYPH_INK: Partial<Record<Status, 6 | 12>> = {
-  monitoring: 12,
-  permission: 12,
-  unconfirmed: 12,
-  failed: 6,
-  interrupted: 6
+// Glyphs whose ink isn't the default 8px dot; lineage connectors keep a fixed gap from the ink.
+const STATUS_GLYPH_INK: Partial<Record<Status, 'question' | 'activity' | 'small'>> = {
+  monitoring: 'activity',
+  permission: 'question',
+  unconfirmed: 'question',
+  failed: 'small',
+  interrupted: 'small'
 }
 
 const StatusIndicator = React.memo(function StatusIndicator({
