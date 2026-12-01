@@ -167,12 +167,11 @@ export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
         park: openServeBundlePark({ executable }),
         appImageUpdate: supervisedAppImageUpdate(executable, userDataPath, args.force === true),
         orcadUpdate: await loadLinuxSupervisedOrcadUpdate({ appRoot, userDataPath, args }),
-        runOnce: (hooks) =>
+        runOnce: () =>
           serveOnce(
             executable,
             { ...args, force: args.force === true && attempt++ === 0 },
-            userDataPath,
-            hooks?.onStarted
+            userDataPath
           )
       })
     })
@@ -183,8 +182,7 @@ export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
 async function serveOnce(
   executable: string,
   args: ServeOrcaAppArgs,
-  userDataPath: string,
-  onStarted?: () => void
+  userDataPath: string
 ): Promise<number> {
   if (process.env[SERVE_RUNTIME_ENV] !== SERVE_RUNTIME_ELECTRON) {
     const appRoot = resolveAppRoot()
@@ -208,15 +206,13 @@ async function serveOnce(
         stripElectronRunAsNode(process.env),
         findBundledWebClientRoot(appRoot),
         findAppSpeechRecognizerDir(appRoot),
-        servedAppImageForBrowser(executable),
-        onStarted
+        servedAppImageForBrowser(executable)
       )
     }
     if (selection.reason) {
       process.stderr.write(`[serve] using Electron serve: ${selection.reason}\n`)
     }
   }
-  onStarted?.()
   return serveWithElectron(executable, args, userDataPath)
 }
 

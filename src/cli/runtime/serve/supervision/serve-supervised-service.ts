@@ -44,7 +44,7 @@ export type SupervisedServeOptions = {
   appRoot?: string
   force: boolean
   /** One full serve attempt: preflight, spawn, and the existing update-aware wait. */
-  runOnce: (hooks?: { onStarted?: () => void }) => Promise<number>
+  runOnce: () => Promise<number>
   readInstallEvidence?: (executable: string) => Promise<ServeInstallEvidence>
   buildIdentity?: (executable: string) => string
   readBrake?: (userDataPath: string) => ServeSupervisorBrake | null
@@ -267,9 +267,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
         return refuseGaveUp(record.gaveUp)
       }
 
-      const runCurrent =
-        nextRunOnce ??
-        (() => options.runOnce({ onStarted: () => orcadHooks?.onIncumbentStarted() }))
+      const runCurrent = nextRunOnce ?? options.runOnce
       nextRunOnce = null
       const attempt = parkWatch
         ? await parkWatch.during(runCurrent)
@@ -318,7 +316,6 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
     }
     return 0
   } finally {
-    orcadHooks?.cancelMaintenance()
     removeStopListener()
     resetSupervisedServeStop()
     parkWatch?.close()

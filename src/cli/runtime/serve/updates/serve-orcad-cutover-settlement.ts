@@ -16,7 +16,6 @@ import type { OrcadSlotOptions } from '../../../../main/managed-server/activatio
 import {
   captureOrcadStateSnapshotCommand,
   computeRemoteInstallDir,
-  createLocalOrcadHostTransport,
   execOrcadStateMutationOr,
   gcOldOrcadVersions,
   gcRemoteNodeRuntimeStore,
@@ -138,15 +137,11 @@ function createPostCutoverGc(options: {
   nodeRuntimePins: readonly string[]
   label: string
   log: (line: string) => void
-}): (signal?: AbortSignal) => Promise<void> {
-  return async (signal?: AbortSignal) => {
-    if (signal?.aborted) {
-      return
-    }
-    const conn = signal ? createLocalOrcadHostTransport({ signal }) : options.slotOpts.conn
+}): () => Promise<void> {
+  return async () => {
     try {
       await gcOldOrcadVersions({
-        conn,
+        conn: options.slotOpts.conn,
         host: options.slotOpts.host,
         remoteHome: options.userDataPath,
         currentDirAbsPath: options.currentDirAbsPath,
@@ -155,10 +150,13 @@ function createPostCutoverGc(options: {
         nodeRuntimePins: options.nodeRuntimePins,
         removeIncomplete: true
       })
-      if (!signal?.aborted && options.nodeRuntimePins.length === 0) {
-        await gcRemoteNodeRuntimeStore(conn, options.slotOpts.host, options.userDataPath, {
-          currentPins: []
-        })
+      if (options.nodeRuntimePins.length === 0) {
+        await gcRemoteNodeRuntimeStore(
+          options.slotOpts.conn,
+          options.slotOpts.host,
+          options.userDataPath,
+          { currentPins: [] }
+        )
       }
     } catch (error: unknown) {
       options.log(`[serve] ${options.label} skipped: ${errorMessage(error)}`)
@@ -176,7 +174,7 @@ export async function commitActivatedOrcadSlot(options: {
   transaction: OrcadActivateTransaction
   readiness: ServeReadiness
   log: (line: string) => void
-}): Promise<(signal?: AbortSignal) => Promise<void>> {
+}): Promise<() => Promise<void>> {
   const recordAfter = withActivatedVersion(
     options.recordBefore,
     options.intent.candidateVersion,
@@ -220,7 +218,7 @@ export async function rollbackRejectedOrcadCandidate(options: {
   reason: string
   lock: OrcadActivationLockControl
   log: (line: string) => void
-  onPostUnlockGc?: (run: (signal?: AbortSignal) => Promise<void>) => void
+  onPostUnlockGc?: (run: () => Promise<void>) => void
 }): Promise<{ kind: 'rolled-back' } | { kind: 'fenced'; reason: string }> {
   options.log(
     `[serve] Candidate orcad ${options.intent.candidateAppVersion} rejected: ${options.reason}`

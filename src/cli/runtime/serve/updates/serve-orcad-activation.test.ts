@@ -4,7 +4,7 @@ import type { ChildProcess } from 'node:child_process'
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   ORCAD_SUPERVISOR_READY_MESSAGE_TYPE,
   ORCAD_TARBALL_CORE_ARTIFACTS,
@@ -319,18 +319,13 @@ describe('supervised headless orcad cutover and rollback', () => {
               })
           })
       },
-      runOnce: async (hooks) => {
+      runOnce: async () => {
         runCount += 1
         if (runCount === 1) {
           // Planned incumbent exit for update.
           return 0
         }
-        // Second run is the rolled-back incumbent: slot must still exist until incumbent starts.
-        await expect(stat(fixture.slotDir)).resolves.toBeTruthy()
-        hooks?.onStarted?.()
-        await vi.waitFor(async () => {
-          await expect(stat(fixture.slotDir)).rejects.toThrow()
-        })
+        // Second run is the rolled-back incumbent; stop supervisor cleanly.
         triggerStop?.()
         return 0
       }
@@ -721,83 +716,6 @@ describe('supervised headless orcad cutover and rollback', () => {
       expect(cliMainEntriesSource).toContain(`'${entry}'`)
       expect(builderConfig).toContain(`'out/main/${entry}.js'`)
     }
-  })
-
-  it('restarts the rolled-back incumbent before running post-rollback GC and cancels in-flight GC on stop', async () => {
-    let triggerStop: (() => void) | null = null
-    const events: string[] = []
-    let gcAborted = false
-    let runCount = 0
-    const exitCode = await superviseServeService({
-      executable: process.execPath,
-      appRoot: '/tmp/app',
-      userDataPath: '/tmp/profile',
-      force: false,
-      readInstallEvidence: async () => ({ kind: 'clear' }),
-      buildIdentity: () => 'test-build',
-      readBrake: () => null,
-      writeBrake: () => undefined,
-      clearBrake: () => undefined,
-      setTimer: (cb) => {
-        queueMicrotask(cb)
-        return () => undefined
-      },
-      onStopSignal: (listener) => {
-        triggerStop = listener
-        return () => undefined
-      },
-      log: () => undefined,
-      orcadUpdate: {
-        prepareStart: async () => 'ready',
-        handlePendingActivation: async () => {
-          if (runCount === 1) {
-            events.push('rollback-returned')
-            return {
-              kind: 'rolled-back',
-              runPostRollbackGc: (signal) =>
-                new Promise<void>((resolve) => {
-                  events.push('gc-started')
-                  signal?.addEventListener(
-                    'abort',
-                    () => {
-                      gcAborted = true
-                      events.push('gc-aborted')
-                      resolve()
-                    },
-                    { once: true }
-                  )
-                })
-            }
-          }
-          return { kind: 'none' }
-        }
-      },
-      runOnce: async (hooks) => {
-        runCount += 1
-        if (runCount === 1) {
-          events.push('incumbent-1-exit')
-          return 0
-        }
-        // Incumbent restart must begin before post-rollback GC starts, even when GC never settles.
-        events.push('incumbent-2-starting')
-        expect(events).not.toContain('gc-started')
-        hooks?.onStarted?.()
-        await vi.waitFor(() => {
-          expect(events).toContain('gc-started')
-        })
-        triggerStop?.()
-        return 0
-      }
-    })
-    expect(exitCode).toBe(0)
-    expect(events).toEqual([
-      'incumbent-1-exit',
-      'rollback-returned',
-      'incumbent-2-starting',
-      'gc-started',
-      'gc-aborted'
-    ])
-    expect(gcAborted).toBe(true)
   })
 
   it('does not statically import supervisor update modules on normal CLI launch paths', async () => {
