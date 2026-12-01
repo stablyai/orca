@@ -122,8 +122,14 @@ it('uses the scoped destination’s quota while the host selection stays on the 
       continueAt: destinationReset
     })
   })
-  expect(await continued()).toEqual([])
   destinationReading = null
+  clock += 10_000
+  await host.usageLimitContinue.tick()
+  expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({
+    continueAt: destinationReset,
+    limitedAccount: 'b@example.test'
+  })
+  expect(await continued()).toEqual([])
   clock = destinationReset + 20_000
   await host.usageLimitContinue.tick()
   expect(destinationReading).toMatchObject({ status: 'error' })

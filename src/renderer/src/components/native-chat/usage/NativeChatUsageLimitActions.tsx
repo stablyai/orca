@@ -148,12 +148,9 @@ export function NativeChatUsageLimitActionsProvider({
       pane.isVisible &&
       pane.target.kind === 'local'
     ) {
-      if (!turnItemId) {
-        return <ProviderAccountChatButton provider="codex" target={pane.target} disabled />
-      }
       return (
         <CodexChatSwitcherMenu
-          key={`${pane.sessionId}:${turnItemId}`}
+          key={pane.sessionId}
           sessionId={pane.sessionId}
           turnItemId={turnItemId}
           disabled={!active}

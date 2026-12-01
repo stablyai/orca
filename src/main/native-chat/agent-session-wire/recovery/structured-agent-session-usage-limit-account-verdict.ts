@@ -61,8 +61,6 @@ export function accountHoldVerdict({
     typeof covering === 'number' ? covering : cut.resetsAt
   )
   const spentUntil = account && reading && rateLimitSpentUntil(reading)
-  const scopedDestinationSpent =
-    scope?.requireFreshReading && movedCut && typeof spentUntil === 'number' && spentUntil > now
   // A spent reading always holds a still-recoverable moved or relaunched cut, even when the reading
   // itself is older than its turn. It cannot make an expired task eligible again. Only non-live room
   // clears an unknown reset, so a live-session reading without one can't latch it.
@@ -127,6 +125,13 @@ export function accountHoldVerdict({
   const roomReleases = room !== undefined && !hold.unknownReset && (awaitingRoom || room < heldTo)
   const releasedByRoom = roomReleases && awaitingRoom
   const resetsAt = roomReleases ? room : heldTo
+  const scopedDestinationSpent =
+    scope?.requireFreshReading &&
+    movedCut &&
+    !roomReleases &&
+    hold.heldUntil !== undefined &&
+    hold.heldUntil >= resetsAt &&
+    resetsAt > now
   let waitFrom = resetsAt + GRACE_MS
   if (!account && scope?.bootstrap && now >= waitFrom) {
     if (hold.bootstrapSince?.reset !== resetsAt) {

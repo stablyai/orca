@@ -27,7 +27,7 @@ export function CodexChatSwitcherMenu({
   disabled
 }: {
   sessionId: string
-  turnItemId: string
+  turnItemId: string | null
   disabled: boolean
 }): React.JSX.Element {
   const [roster, setRoster] = useState<CodexChatAccounts>()
@@ -47,7 +47,11 @@ export function CodexChatSwitcherMenu({
         ...(checkSystemHistory ? { checkSystemHistory } : {})
       }).catch(() => undefined)
       if (result && generation === loadGeneration.current && !signal?.aborted) {
-        setRoster(result)
+        setRoster((current) =>
+          !checkSystemHistory && current?.systemHistoryBlocked
+            ? { ...result, systemHistoryBlocked: current.systemHistoryBlocked }
+            : result
+        )
       }
     },
     [sessionId]
@@ -81,6 +85,9 @@ export function CodexChatSwitcherMenu({
   }
 
   const select = (id: string | null) => {
+    if (!turnItemId) {
+      return
+    }
     setSwitching(true)
     setOpen(false)
     void callRuntimeRpc(LOCAL, 'accounts.selectForChat', {
@@ -112,10 +119,10 @@ export function CodexChatSwitcherMenu({
         setOpen(next)
         if (next) {
           focus.reset()
-          if (checkedHistoryKey.current !== rosterKey) {
-            checkedHistoryKey.current = rosterKey
-            void load(true)
-          }
+          const historyKey = `${turnItemId}:${rosterKey}`
+          const checkSystemHistory = checkedHistoryKey.current !== historyKey
+          checkedHistoryKey.current = historyKey
+          void load(checkSystemHistory)
           void refreshUsage(true)
         }
       }}
