@@ -33,7 +33,16 @@ jobs:
         run: |
           set -euo pipefail
           for script in pr-test-loc-table.mjs pr-test-loc-summary.mjs; do
-            gh api "repos/${GITHUB_REPOSITORY}/contents/.github/scripts/${script}?ref=${TRUSTED_REF}" \
-              --jq .content | base64 --decode > "$RUNNER_TEMP/${script}"
+            if ! content=$(gh api "repos/${GITHUB_REPOSITORY}/contents/.github/scripts/${script}?ref=${TRUSTED_REF}" \
+              --jq .content 2>"$RUNNER_TEMP/gh-api.err"); then
+              cat "$RUNNER_TEMP/gh-api.err" >&2
+              # Same soft-skip as the script: the shared GITHUB_TOKEN budget is exhausted, so a red X and rerun only add load.
+              if grep -qi 'rate limit' "$RUNNER_TEMP/gh-api.err"; then
+                echo "::warning title=PR test LoC skipped::GitHub API rate limit while loading ${script}."
+                exit 0
+              fi
+              exit 1
+            fi
+            printf '%s' "$content" | base64 --decode > "$RUNNER_TEMP/${script}"
           done
           node "$RUNNER_TEMP/pr-test-loc-summary.mjs" --update-pr "$PR_NUMBER"

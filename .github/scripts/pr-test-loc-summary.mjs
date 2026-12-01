@@ -28,17 +28,112 @@ function githubHeaders(token) {
   }
 }
 
-export async function listPullFiles({ owner, repo, pullNumber, token, fetchImpl = fetch }) {
+const RETRYABLE_SERVER_STATUSES = new Set([500, 502, 503, 504])
+const MAX_ATTEMPTS = 3
+// Job timeout is 2 minutes: three requests x two retries must fit, so longer limits soft-skip instead.
+const MAX_RATE_LIMIT_WAIT_MS = 15_000
+
+export class GitHubApiError extends Error {
+  constructor(message, { status, rateLimited }) {
+    super(message)
+    this.name = 'GitHubApiError'
+    this.status = status
+    this.rateLimited = rateLimited
+  }
+}
+
+function defaultSleep(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds))
+}
+
+async function readErrorMessage(response) {
+  const text = await response.text().catch(() => '')
+  try {
+    const message = JSON.parse(text)?.message
+    if (typeof message === 'string') {
+      return message
+    }
+  } catch {}
+  return text.slice(0, 300)
+}
+
+// https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api#rate-limit-errors
+async function describeFailure(response, nowMs) {
+  const header = (name) => response.headers.get(name)
+  const message = await readErrorMessage(response)
+  const remaining = header('x-ratelimit-remaining')
+  const reset = header('x-ratelimit-reset')
+  const retryAfter = header('retry-after')
+  const rateLimited =
+    (response.status === 403 || response.status === 429) &&
+    (remaining === '0' || retryAfter != null || /rate limit/i.test(message))
+
+  let waitMs = 60_000
+  if (retryAfter != null && Number.isFinite(Number(retryAfter))) {
+    waitMs = Number(retryAfter) * 1000
+  } else if (remaining === '0' && reset != null && Number.isFinite(Number(reset))) {
+    waitMs = Math.max(0, Number(reset) * 1000 - nowMs)
+  }
+
+  const resetIso =
+    reset != null && Number.isFinite(Number(reset))
+      ? new Date(Number(reset) * 1000).toISOString()
+      : 'n/a'
+  const detail = [
+    `${response.status} ${response.statusText}`.trim(),
+    message ? `message="${message}"` : undefined,
+    `ratelimit-resource=${header('x-ratelimit-resource') ?? 'n/a'}`,
+    `remaining=${remaining ?? 'n/a'}/${header('x-ratelimit-limit') ?? 'n/a'}`,
+    `reset=${resetIso}`,
+    retryAfter != null ? `retry-after=${retryAfter}s` : undefined,
+    `request-id=${header('x-github-request-id') ?? 'n/a'}`
+  ]
+    .filter(Boolean)
+    .join(' ')
+  return { rateLimited, waitMs, detail }
+}
+
+async function requestGitHub(url, init, { action, fetchImpl, sleepImpl, nowImpl = Date.now }) {
+  for (let attempt = 1; ; attempt += 1) {
+    const response = await fetchImpl(url, init)
+    if (response.ok) {
+      return response
+    }
+    const failure = await describeFailure(response, nowImpl())
+    const canRetry =
+      attempt < MAX_ATTEMPTS &&
+      (failure.rateLimited
+        ? failure.waitMs <= MAX_RATE_LIMIT_WAIT_MS
+        : RETRYABLE_SERVER_STATUSES.has(response.status))
+    if (!canRetry) {
+      throw new GitHubApiError(`${action}: ${failure.detail}`, {
+        status: response.status,
+        rateLimited: failure.rateLimited
+      })
+    }
+    const waitMs = failure.rateLimited ? failure.waitMs : 1000 * 2 ** (attempt - 1)
+    console.log(`${action}: ${failure.detail}; retrying in ${Math.ceil(waitMs / 1000)}s.`)
+    await sleepImpl(waitMs)
+  }
+}
+
+export async function listPullFiles({
+  owner,
+  repo,
+  pullNumber,
+  token,
+  fetchImpl = fetch,
+  sleepImpl = defaultSleep
+}) {
   const files = []
   let url = `https://api.github.com/repos/${owner}/${repo}/pulls/${pullNumber}/files?per_page=100`
 
   while (url != null) {
-    const response = await fetchImpl(url, { headers: githubHeaders(token) })
-    if (!response.ok) {
-      throw new Error(
-        `Failed to list PR #${pullNumber} files: ${response.status} ${response.statusText}`
-      )
-    }
+    const response = await requestGitHub(
+      url,
+      { headers: githubHeaders(token) },
+      { action: `Failed to list PR #${pullNumber} files`, fetchImpl, sleepImpl }
+    )
     const page = await response.json()
     if (!Array.isArray(page)) {
       throw new Error(`Unexpected PR files payload for #${pullNumber}`)
@@ -68,6 +163,10 @@ function writeGithubOutput(totals) {
   }
 }
 
+function isWriteDenied(error) {
+  return error instanceof GitHubApiError && error.status === 403 && !error.rateLimited
+}
+
 export async function updatePullRequest({
   owner,
   repo,
@@ -75,48 +174,42 @@ export async function updatePullRequest({
   token,
   totals,
   fetchImpl = fetch,
-  sleepImpl = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds))
+  sleepImpl = defaultSleep
 }) {
   const headers = githubHeaders(token)
   const url = `https://api.github.com/repos/${owner}/${repo}/pulls/${pullNumber}`
-  const response = await fetchImpl(url, { headers })
-  if (response.status === 403) {
-    console.log('Skipping PR body update: token cannot write (likely a fork PR).')
-    return 0
-  }
-  if (!response.ok) {
-    throw new Error(`Failed to read PR #${pullNumber}: ${response.status} ${response.statusText}`)
-  }
+  const options = { fetchImpl, sleepImpl }
 
-  const pull = await response.json()
-  const nextBody = mergeLocBlock(pull.body, totals)
-  if (nextBody === (pull.body ?? '')) {
-    console.log(`PR #${pullNumber} LoC header already current.`)
-    return 0
-  }
-
-  const updateRequest = {
-    method: 'PATCH',
-    headers: {
-      ...headers,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({ body: nextBody })
-  }
-  let update
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    update = await fetchImpl(url, updateRequest)
-    if (update.ok || ![500, 502, 503, 504].includes(update.status) || attempt === 2) {
-      break
+  try {
+    const response = await requestGitHub(
+      url,
+      { headers },
+      { ...options, action: `Failed to read PR #${pullNumber}` }
+    )
+    const pull = await response.json()
+    const nextBody = mergeLocBlock(pull.body, totals)
+    if (nextBody === (pull.body ?? '')) {
+      console.log(`PR #${pullNumber} LoC header already current.`)
+      return 0
     }
-    await sleepImpl(1000 * 2 ** attempt)
-  }
-  if (update.status === 403) {
-    console.log('Skipping PR body update: token cannot write (likely a fork PR).')
-    return 0
-  }
-  if (!update.ok) {
-    throw new Error(`Failed to update PR #${pullNumber}: ${update.status} ${update.statusText}`)
+
+    await requestGitHub(
+      url,
+      {
+        method: 'PATCH',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ body: nextBody })
+      },
+      { ...options, action: `Failed to update PR #${pullNumber}` }
+    )
+  } catch (error) {
+    if (isWriteDenied(error)) {
+      console.log(
+        `Skipping PR body update: token cannot write (likely a fork PR). ${error.message}`
+      )
+      return 0
+    }
+    throw error
   }
 
   console.log(`Updated LoC header on PR #${pullNumber}.`)
@@ -238,6 +331,11 @@ if (process.argv[1] != null && import.meta.url === pathToFileURL(process.argv[1]
       process.exitCode = code
     })
     .catch((error) => {
+      // The LoC table is informational and the next push recomputes it; failing (and rerunning) only burns more of the shared GITHUB_TOKEN budget.
+      if (error instanceof GitHubApiError && error.rateLimited) {
+        console.log(`::warning title=PR test LoC skipped::GitHub API rate limit. ${error.message}`)
+        return
+      }
       console.error(error instanceof Error ? error.message : error)
       process.exitCode = 1
     })
