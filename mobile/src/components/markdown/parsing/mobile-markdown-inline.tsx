@@ -168,7 +168,12 @@ function renderPhrasing(
         node.tag === 'kbd'
           ? [ctx.styles.inlineCode, ctx.styles.kbd, ctx.tone.inlineCode]
           : node.tag === 'sup' || node.tag === 'sub'
-            ? [ctx.styles[node.tag], ctx.textScale !== 1 ? { fontSize: 10 * ctx.textScale } : null]
+            ? [
+                ctx.styles[node.tag],
+                ctx.textScale !== 1
+                  ? { fontSize: ctx.styles[node.tag].fontSize * ctx.textScale }
+                  : null
+              ]
             : node.tag === 'ins'
               ? ctx.styles.ins
               : null
@@ -200,7 +205,7 @@ function renderPhrasing(
           style={[
             outer,
             ctx.styles.sup,
-            ctx.textScale !== 1 ? { fontSize: 10 * ctx.textScale } : null,
+            ctx.textScale !== 1 ? { fontSize: ctx.styles.sup.fontSize * ctx.textScale } : null,
             ctx.styles.footnoteReference,
             ctx.tone.link
           ]}

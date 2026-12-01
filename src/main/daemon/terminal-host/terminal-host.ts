@@ -2,6 +2,7 @@ import type { DaemonLaunchNoteChange } from '../protocol/daemon-launch-note-prot
 import { terminalSessionExitCode } from './terminal-host-returned-process'
 import { runTerminalCreation, type PendingTerminalCreation } from './terminal-creation-work'
 import type { Session } from '../sessions/session'
+import { exportTerminalHostSessions } from './terminal-host-session-handover'
 import type { SessionInfo } from '../protocol/daemon-session-info'
 import type { TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot, TerminalSnapshotReadOptions } from '../protocol/terminal-snapshot'
@@ -311,17 +312,13 @@ export class TerminalHost {
     return takeTerminalHostPendingOutput(this.sessions.get(sessionId), includeSnapshot, opts)
   }
 
-  isKilled(sessionId: string): boolean {
-    return this.killedTombstones.has(sessionId)
-  }
+  isKilled = (sessionId: string): boolean => this.killedTombstones.has(sessionId)
+  listSessions = (): SessionInfo[] =>
+    listLiveTerminalHostSessions(this.sessions, this.agentSessionOwners)
+  hasLiveSessions = (): boolean => hasLiveTerminalHostSessions(this.sessions)
 
-  listSessions(): SessionInfo[] {
-    return listLiveTerminalHostSessions(this.sessions, this.agentSessionOwners)
-  }
-
-  hasLiveSessions(): boolean {
-    return hasLiveTerminalHostSessions(this.sessions)
-  }
+  exportSessions = (target: string, token: string, bin?: string) =>
+    exportTerminalHostSessions(this.sessions, target, token, bin, this.agentSessionOwners)
 
   /** Last resort when shutdown overruns its deadline: an async group sweep may not have signalled yet. */
   killLiveSessionGroupsSync(): void {

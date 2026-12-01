@@ -8,6 +8,7 @@ import { HostRouteNoticeBanner } from '../components/host-connection/HostRouteNo
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { botLinkUpdateNeededLine } from '../bots/bot-link-copy'
+import { botLinkDisplayName } from '../bots/bot-link-notice'
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
 import { reportPageRouteRefusal } from './routing/page-route-refusal'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
@@ -299,15 +300,13 @@ export function MobileWebShellScreen({
       reportPageRouteRefusal(issue, {
         route: pageRoute,
         clear: openTarget.onRouteParamClear,
-        updateNeeded: () =>
+        updateNeeded: () => {
+          const hostName = botLinkDisplayName(snapshot?.host.name)
           Alert.alert(
             t('bots.link.openFailed', 'Couldn’t open this link'),
-            botLinkUpdateNeededLine(
-              t,
-              [snapshot?.host.name ?? t('bots.link.computer', 'your computer')],
-              getUiIntlLocale()
-            )
-          ),
+            botLinkUpdateNeededLine(t, hostName === undefined ? [] : [hostName], getUiIntlLocale())
+          )
+        },
         documentFailed: (detail) => reportShellFailure('document-load-failed', false, detail)
       })
     },

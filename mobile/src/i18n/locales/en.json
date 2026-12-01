@@ -869,7 +869,8 @@
       "scheduled": "Scheduled",
       "toggleFailed": "Couldn’t update {{name}}",
       "pairComputer": "Pair a computer to view and run automations.",
-      "needsNewerOrca": "Automations need a newer version."
+      "needsNewerOrca": "Automations need a newer version.",
+      "loading": "Loading automations…"
     },
     "tabs": {
       "automations": "Automations",
@@ -903,17 +904,24 @@
       "offManyTitle": "Bots are off on your computers",
       "offManyBody": "To turn them on, open Orca on each computer and go to Settings › Bots › Enable bots.",
       "waits": {
-        "questions_one": "question",
+        "questions_one": "{{count}} question",
         "questions_other": "{{count}} questions",
-        "access_one": "access request",
+        "access_one": "{{count}} access request",
         "access_other": "{{count}} access requests",
-        "workers_one": "worker",
+        "workers_one": "{{count}} worker",
         "workers_other": "{{count}} workers",
-        "items_one": "item",
+        "items_one": "{{count}} item",
         "items_other": "{{count}} items"
       },
       "pairComputer": "Pair a computer to see its bots here.",
-      "needsNewerOrca": "Bots need a newer version."
+      "needsNewerOrca": "Bots need a newer version.",
+      "search": "Search bots",
+      "filterNeedsYou": "Needs you only",
+      "filterPaused": "Paused",
+      "filterPausedLabel": "Show paused bots",
+      "clearSearchAndFilters": "Clear search and filters",
+      "newGroupOn": "New group on",
+      "new": "New bot or group"
     },
     "computers": {
       "pairComputer": "Pair a computer"
@@ -1059,11 +1067,10 @@
       "cardLayout": "Card layout",
       "showProperties": "Show properties",
       "cardDisplay": "Card display",
-      "hideSleeping": "Hide sleeping",
+      "showSleeping": "Sleeping",
       "exceptDefaultBranch": "Except default branch",
-      "hideDefaultBranch": "Hide default branch",
+      "showDefaultBranch": "Default branch",
       "show": "Show",
-      "filters": "Filters",
       "localMac": "Local Mac",
       "localWindows": "Local Windows",
       "localLinux": "Local Linux",
@@ -1073,10 +1080,10 @@
       "done": "Done",
       "reset": "Reset",
       "computers": "Computers",
-      "hideAutomationWorkspaces": "Hide automation workspaces",
-      "hideCliWorkspaces": "Hide CLI workspaces",
-      "hideOtherDevicesWorkspaces": "Hide other devices’ workspaces",
-      "hideNoBranch": "Hide workspaces with no branch",
+      "showAutomationWorkspaces": "Automations",
+      "showCliWorkspaces": "CLI",
+      "showOtherDevicesWorkspaces": "Other devices",
+      "showNoBranch": "No branch",
       "saving": "Saving…",
       "stillSaving": "Still saving…"
     },
@@ -1272,6 +1279,7 @@
       "clearFilters": "Clear filters",
       "noFilterMatches": "No workspaces match filters",
       "empty": "No workspaces",
+      "tapPlusToStart": "Tap + to start one",
       "reopen": "Reopen to update",
       "reopenDetail": "This host lists workspaces in a way this page does not know yet.",
       "loading": "Loading workspaces…"
@@ -1729,7 +1737,7 @@
       "dismissDrawer": "Dismiss drawer"
     },
     "newWorktreeAgentSelection": {
-      "blankTerminal": "Blank Terminal"
+      "blankTerminal": "Blank terminal"
     },
     "useCodexResetCreditAction": {
       "hostAccount": "{{identity}} on the host",
@@ -2084,7 +2092,8 @@
       "willMergeWhenReady": "Will merge when ready",
       "mergeWhenReady": "Merge when ready",
       "viewedOf": "{{viewed}} of {{total}} viewed",
-      "commentsOnFiles": "{{comments}} comments on {{files}} files",
+      "fileComments_one": "{{count}} comment",
+      "fileComments_other": "{{count}} comments",
       "filesChanged_one": "{{count}} file changed",
       "filesChanged_other": "{{count}} files changed",
       "editDescription": "Edit description",
@@ -2148,13 +2157,19 @@
       "namesAndMore": "{{names}} and {{count}} more",
       "running": "{{count}} running",
       "filterComments": "Filter comments",
+      "unresolved": "Unresolved",
+      "all": "All",
+      "resolved": "Resolved",
+      "commentsSubtitleUnresolved": "#{{number}} · {{count}} unresolved",
+      "commentsSubtitleAll": "#{{number}} · {{count}} in all",
+      "comment": "Comment",
+      "previewSuggestion": "Suggested change",
+      "previewNoText": "Code or images only",
+      "showAll": "Show all",
       "commentOnPr": "Comment on #{{number}}…",
-      "unresolvedCount": "Unresolved {{count}}",
       "allCount": "All {{count}}",
       "noUnresolved": "No unresolved threads.",
-      "resolvedCount": "Resolved {{count}}",
       "hideBots": "Hide bots",
-      "bot": "bot",
       "commentActions": "More for this comment",
       "replyAndMore": "{{body}} (+{{count}} more)",
       "severityCritical": "Critical",
@@ -2529,9 +2544,6 @@
       "discard": "Discard",
       "copyLoaded": "Copy loaded",
       "loading": "Loading document…"
-    },
-    "nativeChatCardHeaderAction": {
-      "collapse": "Collapse"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "Scroll to latest"
@@ -3549,7 +3561,11 @@
     },
     "promptCard": {
       "terminalExplanation": "Answer this OMP question in the terminal.",
-      "answerInTerminal": "Answer in terminal"
+      "answerInTerminal": "Answer in terminal",
+      "asks": "{{name}} asks",
+      "queue": "{{position}} of {{total}}",
+      "queueLabel": "{{position}} of {{total}} waiting",
+      "stop": "Stop"
     },
     "promptStrip": {
       "expand": "Expand"
@@ -3757,7 +3773,8 @@
       "awaiting": "Awaiting user input:",
       "awaitingUnnamed": "Awaiting user input",
       "asked": "Asked:",
-      "questionCount": "{{value0}} questions"
+      "questionCount": "{{value0}} questions",
+      "waitingForYou": "Waiting for your answer"
     },
     "hostStatus": {
       "historyRepaired": "Part of this chat's history couldn't be loaded.",
@@ -5515,7 +5532,7 @@
       "openShell": "Open a shell"
     },
     "workspaceAgentSelection": {
-      "blankTerminal": "Blank Terminal"
+      "blankTerminal": "Blank terminal"
     },
     "workspaceSshGate": {
       "connected": "Connected",
@@ -5677,14 +5694,21 @@
       "pairAction": "Pair a computer",
       "openFailed": "Couldn’t open this link",
       "ambiguous": "This bot is on {{names}}. Open the chat in Orca on the one you want.",
+      "ambiguousUnnamed": "This bot is on more than one computer. Open the chat in Orca on the one you want.",
       "computer": "your computer",
       "updateNeeded": "Update Orca on {{names}} to open this link.",
+      "updateNeededUnnamed": "Update Orca on your computer to open this link.",
       "unreachable": "Couldn’t reach {{names}}. Make sure Orca is running on one, then try again.",
+      "unreachableUnnamed": "Couldn’t reach your computer. Make sure Orca is running there, then try again.",
+      "unreachableUnnamedMany": "Couldn’t reach your computers. Make sure Orca is running on one, then try again.",
       "missing": "None of your paired computers has this bot.",
       "offline": "{{name}} is offline. Open the link again when it’s back online.",
+      "offlineUnnamed": "Your computer is offline. Open the link again when it’s back online.",
       "chatOpenFailed": "{{name}} couldn’t open this chat. Try the link again.",
+      "chatOpenFailedUnnamed": "Your computer couldn’t open this chat. Try the link again.",
       "unreachableSingle": "Couldn’t reach {{name}}. Make sure Orca is running there, then try again.",
-      "workspaceDeleted": "This chat’s workspace was deleted on {{name}}.",
+      "workspaceUnavailable": "This chat’s workspace is no longer available on {{name}}.",
+      "workspaceUnavailableUnnamed": "This chat’s workspace is no longer available on your computer.",
       "needsNewerOrca": "Opening this link needs a newer version."
     },
     "activity": {
@@ -5992,6 +6016,8 @@
       "memberCount_one": "{{count}} bot",
       "memberCount_other": "{{count}} bots",
       "memberCount": "{{count}} bots",
+      "memberAgents_one": "{{count}} agent",
+      "memberAgents_other": "{{count}} agents",
       "moreCount_one": "{{count}} more",
       "moreCount_other": "{{count}} more",
       "moreCount": "{{count}} more",
@@ -6511,7 +6537,6 @@
       "kindAutomation": "Automation run",
       "kindSide": "Side chat",
       "replyingState": "Replying",
-      "showEightMoreWorkers": "Show 8 more workers",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers",
       "moreMatches_one": "{{count}} more match. Search for more of a name to narrow it.",
@@ -6785,7 +6810,6 @@
         "replaced": "The agent asked a new question. Read it, then reply.",
         "replacedByNewer": "Replaced by a newer question",
         "skipped": "Skipped",
-        "notNow": "Not now",
         "heldImagesLimit": "Your answers go as one comment, which takes up to {{max}} photos. Remove some and try again.",
         "heldSkillsLimit": "Your answers go as one comment, which takes up to {{max}} skills. Remove some and try again.",
         "heldTextLimit": "Your answers go as one comment, which takes up to {{max}} characters. Shorten an answer and try again."
@@ -6799,7 +6823,6 @@
       "whereItRuns": "{{need}} · open it where it runs",
       "actionFor": "{{action}}: {{title}}",
       "open": "Open",
-      "chat": "Your chat with {{name}}",
       "access": "{{person}} asked for access",
       "fixConnector": "Open {{name}}",
       "pairedAsk": "{{from}} wants to message {{name}}",
@@ -8669,7 +8692,8 @@
       "showWorkers": "Show {{workers}}",
       "pairComputer": "Pair a computer to see its agents here.",
       "noComputerTitle": "No computer connected",
-      "noComputerBody": "Agents show up here once a computer connects."
+      "noComputerBody": "Agents show up here once a computer connects.",
+      "loading": "Loading agents…"
     },
     "actions": {
       "offlineHint": "Its desktop is offline.",

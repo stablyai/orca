@@ -512,7 +512,6 @@
       "defaultOpensAsChat": "チャット",
       "defaultOpensAsCli": "CLI",
       "save": "保存",
-      "clearDefault": "デフォルトの Agent をクリア",
       "customArgsBadge": "カスタム",
       "rowPermissions": "権限",
       "otherAgentsPermissionsLabel": "他の Agent の権限",
@@ -590,7 +589,6 @@
       "agentActions": "{{agent}} の操作",
       "showAgentDetails": "{{agent}} の詳細を表示",
       "hideAgentDetails": "{{agent}} の詳細を非表示",
-      "defaultAutoBadge": "デフォルト · 自動",
       "newAgentsTitle": "新しい Agent",
       "defaultSurfaceServerDescription": "{{host}} が自ら起動する Agent（CLI やオーケストレーションのワーカーからの起動など）のデフォルトです。このコンピュータから開く Agent は「このコンピュータ」の選択に従います。"
     },
@@ -3898,7 +3896,6 @@
         "f58b5c57a6": "新規：",
         "ec8fe71cfc": "更新",
         "44324ef542": "リリースノート",
-        "fdd4a364fa": "セッションは中断されません。",
         "05ad78a6d1": "Orca v{{value0}} の準備ができています。",
         "318d3b4bc7": "更新を閉じる",
         "9abc59f814": "利用可能なアップデート",
@@ -4932,7 +4929,9 @@
           "TabGroupPanel": {
             "814fb04c43": "エディターを読み込み中…",
             "9acaf92093": "ペインの操作",
-            "closePaneColumn": "分割ペインを閉じる"
+            "closePaneColumn": "分割ペインを閉じる",
+            "addCommand": "コマンドを追加…",
+            "addCommandOnHost": "{{value0}}にコマンドを追加…"
           },
           "AiVaultSessionDropLayer": {
             "dropOntoTerminalPane": "このセッションを再開するにはターミナルペインにドロップしてください。",
@@ -5057,17 +5056,9 @@
           "TabBarQuickCommandsButton": {
             "a2c7a33831": "コマンド",
             "20bbd75896": "コマンドはありません",
-            "b82e237a4b": "よりクイックなコマンド",
-            "85482c57bc": "クイックコマンドを実行する",
-            "b775303755": "クイックコマンドを実行します: {{value0}}",
             "196593b6a9": "{{value0}} を削除",
             "15529ede69": "{{value0}}を編集",
-            "1d411fb6a5": "このリポジトリのクイックコマンドを保存します",
-            "8f1e971966": "クイックコマンドを追加",
             "3220e2da27": "このクイックコマンドは保存されたリストから削除されます。",
-            "37e1bb90ce": "実行: {{value0}}",
-            "77ac113df0": "{{value0}} を開始: {{value1}}",
-            "7b1c9d6ae1": "実行",
             "be8f0ff166": "削除",
             "f3a8c2d1e7": "クイックコマンドを検索…",
             "b4e7f9a2c1": "一致するコマンドはありません",
@@ -5135,10 +5126,6 @@
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "未読の Agent 完了"
-          },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "コマンド",
-            "b856c833ae": "{{value0}} のコマンド"
           },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "ホストが利用不可",
@@ -7526,12 +7513,15 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "670864ab52": "ローカル {{value0}} を最新の状態に保つ",
                   "84c62e4d7f": "{{value0}} をオンにできませんでした",
                   "442552c656": "設定を開いてもう一度お試しください。",
-                  "34a03a6565": "{{value0}} を最新の状態に保つ",
-                  "4a18052018": "ローカル {{value0}} は {{value1}} より遅れています",
-                  "staleLocalBranch_other": "新規ワークツリーは最新ですが、ローカルの {{branch}} は {{count}} コミット遅れているため、AI の差分比較に古い履歴が使われる可能性があります。Orca にこのブランチの自動更新を任せられます。<settings>設定 › {{setting}}</settings>でいつでも変更できます"
+                  "dismiss": "閉じる",
+                  "confirmedTitle": "自動同期がオンになりました",
+                  "confirmedBody": "ワークスペース作成時に Orca が {{branch}} を更新します。<settings>設定</settings>",
+                  "promptTitle": "{{branch}} を最新に保ちますか？",
+                  "promptBody_other": "ローカルの {{branch}} は <count>{{count}} コミット遅れています</count>。Orca が同期して AI の差分比較を正確に保てます。",
+                  "notNow": "今はしない",
+                  "keepUpToDate": "最新に保つ"
                 }
               }
             }
@@ -7832,11 +7822,6 @@
         "RepoScanUnavailableIndicator": {
           "title": "{{value0}} のワークツリースキャンが失敗しました",
           "retry": "スキャンを再試行します",
-          "retained": "既存のワークツリーは、スキャンが成功するまで保持されます。警告アイコンをクリックして再試行してください。",
-          "xcodeLicense": "Apple 開発者ツールは、Git を実行する前にライセンスへの同意が必要です。",
-          "developerTools": "Apple コマンドライン開発者ツールが見つからないか、使用できません。",
-          "architectureMismatch": "Git 関連の実行可能ファイルは、CPU アーキテクチャがこの実行ホストと互換性がないため、実行できませんでした。ホストアーキテクチャ用の Git と関連ツールをインストールします。",
-          "copyDiagnostics": "コピー診断",
           "wslStoppedTitle": "WSL ディストリビューション {{value0}} は停止しています",
           "wslUnverifiableTitle": "WSL ディストリビューション {{value0}} が実行中か確認できませんでした",
           "wslRetained": "Orca が把握済みのワークツリーを表示しています。ディストリビューションの実行を Orca が確認すると更新されます。",
@@ -8280,8 +8265,6 @@
           "0d9e293a02": "更新",
           "c9b33eb5c0": "更新中…",
           "13647f9f80": "シェルの PATH を再読み取り、インストールされている Agent を再検出します",
-          "24e032fa34": "デフォルト",
-          "5f986a9b92": "デフォルトとして設定",
           "cfb3f35775": "引数",
           "6f99bf5dd0": "デフォルト引数なし",
           "8fbe1f37c1": "環境",
@@ -15476,8 +15459,8 @@
               },
               "content": {
                 "status": {
-                  "3f425c239c": "このブランチには変更はありません",
-                  "640f6fdb36": "このワークスペースはクリーンであり、このブランチには {{value0}} より前の変更はありません",
+                  "3f425c239c": "変更なし",
+                  "640f6fdb36": "{{value0}} より先の変更なし",
                   "8deb86bbec": "ベース",
                   "978eba351e": "検索テキストが大きすぎます",
                   "0bce43409f": "より短いファイルフィルターを使用してください。",
@@ -28879,7 +28862,6 @@
       "search": "チャットとワーカーを検索",
       "empty": "サイドチャット、Slack と Linear のスレッド、オートメーションの実行がここに表示されます。それぞれが開始したワーカーも一緒に表示されます。",
       "searchRetry": "再試行",
-      "showEightMoreWorkers": "さらに 8 件のワーカーを表示",
       "showMoreWorkers_other": "さらに {{count}} 件のワーカーを表示",
       "runningCount": "実行中 {{count}} 件",
       "showMoreCount": "さらに {{count}} 件を表示",
@@ -30740,8 +30722,8 @@
         "disabledDescription": "Orca上でAntigravityは引き続き通常通り動作します。"
       },
       "disclaimer": {
-        "title": "Antigravityの使用状況を表示しますか？",
-        "body": "外部アプリからAntigravityの使用状況を確認する機能は公式にサポートされていないため、デフォルトでオフになっています。差し支えない場合のみオンにしてください。",
+        "title": "このデバイスでAntigravityの使用状況を表示しますか？",
+        "body": "外部アプリからAntigravityの使用状況を確認する機能は公式にサポートされていないため、デフォルトでオフになっています。オンにするとこの設定がこのデバイスに保存され、ここでサインインしているagyアカウントが確認されます。リモートホストは独自の設定を保持します。",
         "reassure": "オフのままでも、Orca上でAntigravityは通常通り動作します。",
         "cancel": "キャンセル",
         "confirm": "オンにする"

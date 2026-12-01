@@ -1258,6 +1258,15 @@
         "title": "Warn when a Codex tab shares a server",
         "description": "Shows a notice on a Codex you started yourself when it shares a server with other tabs, because its agent status may be wrong."
       },
+      "cliUpdateCheck": {
+        "title": "Check for agent CLI updates",
+        "description": "Periodically check whether installed coding agent CLIs have newer releases available.",
+        "keywordCli": "cli",
+        "keywordUpdate": "update",
+        "keywordUpdates": "updates",
+        "keywordCheck": "check",
+        "keywordVersion": "version"
+      },
       "environmentName": "Environment variable name",
       "environmentValue": "Value for {{name}}",
       "savedEnvironment": "Saved value · enter to replace",
@@ -1272,7 +1281,6 @@
       "defaultOpensAsChat": "Chat",
       "defaultOpensAsCli": "CLI",
       "save": "Save",
-      "clearDefault": "Clear default agent",
       "autoUnsupported": "Approve for me needs a newer Orca on this host.",
       "permissionsDescription": "How much agents can do without asking you. Agents with custom launch arguments keep them.",
       "permissionsAutoDescription": "<agents>Supported agents</agents> approve safe actions on their own.",
@@ -1347,7 +1355,8 @@
       "agentActions": "{{agent}} actions",
       "showAgentDetails": "Show {{agent}} details",
       "hideAgentDetails": "Hide {{agent}} details",
-      "defaultAutoBadge": "Default · Auto",
+      "defaultAgentTitle": "Default agent",
+      "defaultAgentAuto": "Auto",
       "newAgentsTitle": "New agents",
       "defaultSurfaceServerDescription": "The default for agents {{host}} starts itself, such as from its CLI or orchestration workers. Agents you open from this computer follow This computer's choice."
     },
@@ -1585,7 +1594,7 @@
         "title": "Tabs"
       },
       "about": {
-        "title": "About",
+        "title": "Orca Updates",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Inline git blame",
@@ -1946,7 +1955,7 @@
     },
     "updateDelay": {
       "description": "Wait this many days after a release is published before Orca offers it.",
-      "none": "None",
+      "none": "No delay",
       "availableSoon": "Available to you {{relative}}",
       "availableOn": "Available to you {{date}} ({{relative}})",
       "clearedTitle": "Orca {{version}} is ready",
@@ -2136,9 +2145,21 @@
     },
     "automaticUpdates": {
       "saveFailed": "Could not save automatic updates.",
-      "title": "Automatic updates",
-      "description": "On supported desktop installs, Orca downloads eligible updates on its regular check schedule and restarts to install them automatically.",
-      "info": "About automatic updates"
+      "title": "Update behavior",
+      "description": "Choose whether Orca stays off, checks in the background, or installs eligible updates automatically.",
+      "info": "About automatic updates",
+      "modeOff": "Off",
+      "modeNotify": "Check",
+      "modeAuto": "Install",
+      "modeOffDescription": "No background checks. Check manually anytime.",
+      "modeNotifyDescription": "Checks in the background and notifies you when an update is ready.",
+      "modeAutoDescription": "Downloads eligible updates and restarts to install them automatically.",
+      "teamDisabled": "Disabled by your team",
+      "teamRequired": "Required by your team",
+      "teamRequiredDescription": "Your team requires eligible Orca updates to be installed.",
+      "idleOff": "Automatic update checks are off.",
+      "idleAuto": "Updates are checked and installed automatically.",
+      "idleTeamDisabled": "Updates are disabled by your team."
     },
     "cloudConsole": {
       "manageInBrowser": "Manage in browser",
@@ -4807,7 +4828,6 @@
         "f58b5c57a6": "New:",
         "ec8fe71cfc": "Update",
         "44324ef542": "Release notes",
-        "fdd4a364fa": "Sessions won't be interrupted.",
         "05ad78a6d1": "Orca v{{value0}} is ready.",
         "318d3b4bc7": "Dismiss update",
         "9abc59f814": "Update Available",
@@ -5852,6 +5872,8 @@
           "TabGroupPanel": {
             "814fb04c43": "Loading editor...",
             "9acaf92093": "Pane Actions",
+            "addCommand": "Add command…",
+            "addCommandOnHost": "Add command on {{value0}}…",
             "closePaneColumn": "Close split pane"
           },
           "AiVaultSessionDropLayer": {
@@ -5977,17 +5999,9 @@
           "TabBarQuickCommandsButton": {
             "a2c7a33831": "Command",
             "20bbd75896": "No commands",
-            "b82e237a4b": "More quick commands",
-            "85482c57bc": "Run quick command",
-            "b775303755": "Run quick command: {{value0}}",
             "196593b6a9": "Remove {{value0}}",
             "15529ede69": "Edit {{value0}}",
-            "1d411fb6a5": "Save a quick command for this repo",
-            "8f1e971966": "Add quick command",
             "3220e2da27": "This quick command will be removed from your saved list.",
-            "37e1bb90ce": "Run: {{value0}}",
-            "77ac113df0": "Start {{value0}}: {{value1}}",
-            "7b1c9d6ae1": "Run",
             "be8f0ff166": "Delete",
             "f3a8c2d1e7": "Search quick commands...",
             "b4e7f9a2c1": "No commands match",
@@ -6055,10 +6069,6 @@
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Unread agent completion"
-          },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "Command",
-            "b856c833ae": "Command on {{value0}}"
           },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "Host unavailable",
@@ -7515,13 +7525,16 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "670864ab52": "Keeping local {{value0}} up to date",
                   "84c62e4d7f": "Could not turn on {{value0}}",
                   "442552c656": "Open Settings and try again.",
-                  "34a03a6565": "Keep {{value0}} up to date",
-                  "4a18052018": "Local {{value0}} is behind {{value1}}",
-                  "staleLocalBranch_one": "Your new worktree is current, but local {{branch}} is {{count}} commit behind, so AI diffs may compare to stale history. Let Orca keep it up to date automatically. Change this anytime in <settings>Settings › {{setting}}</settings>",
-                  "staleLocalBranch_other": "Your new worktree is current, but local {{branch}} is {{count}} commits behind, so AI diffs may compare to stale history. Let Orca keep it up to date automatically. Change this anytime in <settings>Settings › {{setting}}</settings>"
+                  "dismiss": "Dismiss",
+                  "confirmedTitle": "Auto-sync is on",
+                  "confirmedBody": "Orca updates {{branch}} when you create a workspace. <settings>Settings</settings>",
+                  "promptTitle": "Keep {{branch}} up to date?",
+                  "promptBody_one": "Local {{branch}} is <count>{{count}} commit behind</count>. Orca can sync it so AI diffs stay accurate.",
+                  "promptBody_other": "Local {{branch}} is <count>{{count}} commits behind</count>. Orca can sync it so AI diffs stay accurate.",
+                  "notNow": "Not now",
+                  "keepUpToDate": "Keep up to date"
                 }
               }
             }
@@ -8843,16 +8856,18 @@
         "RepoScanUnavailableIndicator": {
           "title": "Worktree scan failed for {{value0}}",
           "retry": "Retry scan",
-          "retained": "Existing worktrees are kept until a scan succeeds. Click the warning icon to retry.",
-          "xcodeLicense": "Apple developer tools require license acceptance before Git can run.",
-          "developerTools": "Apple command-line developer tools are missing or unavailable.",
-          "architectureMismatch": "A Git-related executable could not run because its CPU architecture is incompatible with this execution host. Install Git and related tools for the host architecture.",
-          "copyDiagnostics": "Copy diagnostics",
           "wslStoppedTitle": "WSL distro {{value0}} is stopped",
           "wslUnverifiableTitle": "Couldn't confirm WSL distro {{value0}} is running",
           "wslRetained": "Showing the worktrees Orca already knew about. They refresh when Orca sees the distro running.",
           "wslStartAndScan": "Start distro and scan",
-          "wslStartAndScanHint": "Click the icon to start the distro and scan again."
+          "wslStartAndScanHint": "Click the icon to start the distro and scan again.",
+          "cardTitle": "Couldn't scan worktrees",
+          "xcodeLicenseCause": "Accept the Xcode license to run Git.",
+          "developerToolsCause": "Apple developer tools are missing.",
+          "architectureMismatchCause": "Git doesn't match this host's CPU.",
+          "details": "Details",
+          "retryButton": "Retry",
+          "copyDetails": "Copy details"
         },
         "LocalGitToolchainScanBanner": {
           "xcodeLicenseTitle": "Accept the Xcode license to use Git",
@@ -9313,8 +9328,6 @@
           "0d9e293a02": "Refresh",
           "c9b33eb5c0": "Refreshing…",
           "13647f9f80": "Re-read your shell PATH and re-detect installed agents",
-          "24e032fa34": "Default",
-          "5f986a9b92": "Set as default",
           "cfb3f35775": "Arguments",
           "6f99bf5dd0": "No default arguments",
           "8fbe1f37c1": "Environment",
@@ -14455,7 +14468,7 @@
           },
           "loadFailed": "Orca couldn’t load SSH hosts and unfinished moves. Reopen Settings to try again.",
           "outcome": {
-            "live": "Not done: terminals or chats on this server are still running. Close them and try again.",
+            "live": "Not done: terminals on this server are still running. Close them and try again.",
             "unverifiable": "Not done: Orca couldn’t confirm what is running on this server. Try again when the host is reachable.",
             "migration": "Not done: a move onto this server is unfinished. Resume it first.",
             "deferred": "Not done yet: the server isn’t ready for this. Try again later.",
@@ -16548,8 +16561,8 @@
               },
               "content": {
                 "status": {
-                  "3f425c239c": "No changes on this branch",
-                  "640f6fdb36": "This workspace is clean and this branch has no changes ahead of {{value0}}",
+                  "3f425c239c": "No changes",
+                  "640f6fdb36": "Nothing ahead of {{value0}}",
                   "8deb86bbec": "base",
                   "978eba351e": "Search text is too large",
                   "0bce43409f": "Use a shorter file filter.",
@@ -23728,6 +23741,8 @@
         "runCard": {
           "title": "Deleting workspaces",
           "progress": "{{done}}/{{total}}",
+          "minimize": "Minimize",
+          "restoreAria": "Deleting workspaces {{done}}/{{total}}",
           "dismiss": "Dismiss",
           "show": "Show"
         },
@@ -30837,7 +30852,6 @@
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
       "searchFailed": "Couldn't search this bot's chats.",
       "searchRetry": "Try again",
-      "showEightMoreWorkers": "Show 8 more workers",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers",
       "runningCount": "{{count}} running",
@@ -31159,7 +31173,6 @@
         "sendOther": "Send answer",
         "answered": "Answered",
         "answeredCount": "{{count}} of {{total}} answered",
-        "sentCount": "Sent {{count}} of {{total}}",
         "change": "Change",
         "replaced": "The agent asked a new question. Read it, then reply.",
         "replacedByNewer": "Replaced by a newer question",
@@ -31178,7 +31191,8 @@
         "placeholder": "Waiting on",
         "keep": "Cancel",
         "confirm": "Set Waiting"
-      }
+      },
+      "chatDeletedFallback": "Original chat was deleted. Opens Home Chat."
     },
     "search": {
       "open": "Search bots",
@@ -31899,8 +31913,8 @@
         "disabledDescription": "Antigravity still works normally in Orca."
       },
       "disclaimer": {
-        "title": "Show Antigravity usage?",
-        "body": "Checking Antigravity usage from outside apps isn't officially supported, so this is off by default. Turn it on only if you're comfortable with that.",
+        "title": "Show Antigravity usage on this device?",
+        "body": "Checking Antigravity usage from outside apps isn't officially supported, so this is off by default. Turning it on saves this choice on this device and checks the agy account signed in here; remote hosts keep their own setting.",
         "reassure": "Antigravity still works normally in Orca with this off.",
         "cancel": "Cancel",
         "confirm": "Turn on"

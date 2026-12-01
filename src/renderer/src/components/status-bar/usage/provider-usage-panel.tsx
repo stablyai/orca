@@ -1,9 +1,12 @@
 import type {
   ProviderRateLimits,
-  RateLimitBucket,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
+import {
+  createPoolGroupLabelIndex,
+  isGroupedUsagePool,
+  type PoolGroupLabelIndex
+} from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
@@ -144,22 +147,22 @@ export function getWindowSections(
   p: ProviderRateLimits,
   t?: Translate
 ): { label: string; window: RateLimitWindow | null }[] {
-  const buckets = p.buckets ?? []
+  const poolLabels = createPoolGroupLabelIndex(p.buckets ?? [])
   return getUsageWindowSections(p).map((section) => ({
-    label: getWindowSectionLabel(section, buckets, t),
+    label: getWindowSectionLabel(section, poolLabels, t),
     window: section.window
   }))
 }
 
 function getWindowSectionLabel(
   section: UsageWindowSection,
-  buckets: readonly RateLimitBucket[],
+  poolLabels: PoolGroupLabelIndex,
   t: Translate = translate
 ): string {
   switch (section.kind) {
     case 'bucket':
       return isGroupedUsagePool(section.window)
-        ? formatPoolCardLabel(section.window, buckets, t)
+        ? formatPoolCardLabel(section.window, poolLabels, t)
         : section.name
     case 'session':
       // Why: name the window by its length ("5h") when known, matching the roster and status bar.

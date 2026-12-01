@@ -29,6 +29,7 @@ import {
 } from '../components/controls/MobileSegmentedControl'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { triggerSelection } from '../platform/haptics/haptics'
 import { ImageLibraryPermissionError } from '../platform/media-picking/media-picker-contract'
 import { useMediaPicker } from '../platform/media-picking/media-picker'
 import { SettingsNote } from '../settings/settings-screen-frame'
@@ -319,7 +320,12 @@ function Tile(props: {
       accessibilityState={{ checked: props.checked, disabled: props.disabled }}
       accessibilityLabel={props.label}
       disabled={props.disabled}
-      onPress={props.onPress}
+      onPress={() => {
+        if (!props.checked) {
+          triggerSelection()
+        }
+        props.onPress()
+      }}
       style={[styles.tile, props.checked && styles.tileOn]}
     >
       <MobileBotAvatar avatar={props.avatar} size={props.size - 6} />
