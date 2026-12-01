@@ -11,6 +11,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type {
   WorkspaceCopyListEntry,
@@ -42,6 +43,7 @@ export function copyProblem(copy: WorkspaceCopyListEntry, serverChecked: boolean
 
 /** Lists every copy of a Perforce project, including leftovers, each with Delete. */
 export default function PerforceCopiesModal() {
+  const t = useTranslate()
   const modalData = useAppStore((s) => s.modalData)
   const closeModal = useAppStore((s) => s.closeModal)
   const repos = useAppStore((s) => s.repos)
@@ -96,15 +98,15 @@ export default function PerforceCopiesModal() {
     <Dialog open onOpenChange={(open) => !open && closeModal()}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{translate('perforce.copies.title', 'Perforce copies')}</DialogTitle>
+          <DialogTitle>{t('perforce.copies.title', 'Perforce copies')}</DialogTitle>
           <DialogDescription>
             {listing
-              ? translate(
+              ? t(
                   'perforce.copies.listDescription',
                   'Copies of {{client}} in {{folder}}, including any made outside Orca in the same layout.',
                   { client: listing.source.client, folder: listing.copiesDir }
                 )
-              : translate(
+              : t(
                   'perforce.copies.listDescriptionPending',
                   'Copies of this workspace, including any made outside Orca in the same layout.'
                 )}
@@ -115,7 +117,7 @@ export default function PerforceCopiesModal() {
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
         {listing && !listing.serverChecked ? (
           <p className="text-sm text-muted-foreground">
-            {translate(
+            {t(
               'perforce.copies.serverUnreachable',
               'The Perforce server could not be asked ({{error}}); showing what is on disk.',
               { error: listing.serverError }
@@ -125,15 +127,12 @@ export default function PerforceCopiesModal() {
         {!listing && loading ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin" />
-            {translate(
-              'perforce.copies.reading',
-              'Reading copies from disk and the Perforce server…'
-            )}
+            {t('perforce.copies.reading', 'Reading copies from disk and the Perforce server…')}
           </div>
         ) : null}
         {listing && listing.copies.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            {translate('perforce.copies.none', 'No copies yet.')}
+            {t('perforce.copies.none', 'No copies yet.')}
           </p>
         ) : null}
         {listing && listing.copies.length > 0 ? (
@@ -148,18 +147,18 @@ export default function PerforceCopiesModal() {
                       <Badge variant={problem ? 'destructive' : 'secondary'}>
                         {problem ??
                           (listing.serverChecked
-                            ? translate('perforce.copies.statusReady', 'Ready')
-                            : translate('perforce.copies.statusUnchecked', 'Not checked'))}
+                            ? t('perforce.copies.statusReady', 'Ready')
+                            : t('perforce.copies.statusUnchecked', 'Not checked'))}
                       </Badge>
                     </div>
                     <div className="truncate text-xs text-muted-foreground">
-                      {copy.stream ?? translate('perforce.copies.streamUnknown', 'stream unknown')}{' '}
-                      · {copy.client}
+                      {copy.stream ?? t('perforce.copies.streamUnknown', 'stream unknown')} ·{' '}
+                      {copy.client}
                     </div>
                   </div>
                   <Button variant="ghost" size="sm" onClick={() => remove(copy)}>
                     <Trash2 className="size-3.5" />
-                    {translate('perforce.copies.deleteEllipsis', 'Delete…')}
+                    {t('perforce.copies.deleteEllipsis', 'Delete…')}
                   </Button>
                 </li>
               )
@@ -170,10 +169,10 @@ export default function PerforceCopiesModal() {
         <DialogFooter>
           <Button variant="ghost" onClick={() => void load()} disabled={loading}>
             <RefreshCw className="size-3.5" />
-            {translate('perforce.copies.refresh', 'Refresh')}
+            {t('perforce.copies.refresh', 'Refresh')}
           </Button>
           <Button variant="secondary" onClick={closeModal}>
-            {translate('perforce.copies.close', 'Close')}
+            {t('perforce.copies.close', 'Close')}
           </Button>
         </DialogFooter>
       </DialogContent>
