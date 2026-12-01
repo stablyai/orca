@@ -32,7 +32,7 @@ async function handleInit(init: SttRecognizerInit): Promise<void> {
   try {
     const post: SttRecognizerPost = (event) => parentPort.post(event)
     recognizer = await createTranscribeCppRecognizer(init, post)
-    parentPort.post({ type: 'ready' })
+    parentPort.post({ type: 'ready', model: recognizer.model })
   } catch (err) {
     parentPort.post({ type: 'error', error: String(err) })
   }

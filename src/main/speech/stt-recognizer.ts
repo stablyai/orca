@@ -22,8 +22,16 @@ export type SttRecognizerEvent =
 
 export type SttRecognizerPost = (event: SttRecognizerEvent) => void
 
+/** What the loaded file turned out to be; the worker's 'ready' carries it so a model file can be checked. */
+export type SttRecognizerModelInfo = {
+  /** transcribe-cpp's model family, such as 'whisper' or 'parakeet'. */
+  arch: string
+  languages: readonly string[]
+}
+
 /** One loaded model in the speech host child, shared by every dictation stream; calls never overlap. */
 export type SttRecognizer = {
+  readonly model: SttRecognizerModelInfo
   /** Starts a stream that expects these spellings; a stream fed without one expects none. */
   open(streamId: string, vocabulary: readonly string[]): void
   feed(streamId: string, samples: Float32Array, sampleRate: number): Promise<void>

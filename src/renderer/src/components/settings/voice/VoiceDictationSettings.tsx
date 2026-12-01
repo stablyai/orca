@@ -17,6 +17,7 @@ import { Button } from '../../ui/button'
 import { Switch } from '../../ui/switch'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { WHISPER_MODEL_FILE_MISSING_ERROR } from '../../../../../shared/speech/models/whisper-model-file'
 import { isSpeechModelDownloading } from './voice-speech-model-rows'
 import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
 
@@ -52,6 +53,12 @@ function dictationStatus(
       'components.settings.voice.dictation.downloading',
       'Works once {{model}} finishes downloading.',
       { model }
+    )
+  }
+  if (selectedState?.error === WHISPER_MODEL_FILE_MISSING_ERROR) {
+    return t(
+      'components.settings.voice.dictation.fileMissing',
+      'The Whisper model file was moved or deleted. Choose it again below.'
     )
   }
   if (!selectedModel || selectedState?.status !== 'ready') {

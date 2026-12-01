@@ -58,9 +58,10 @@ export async function createTranscribeCppRecognizer(
 ): Promise<SttRecognizer> {
   const entry = join(init.speechModulesDir, 'transcribe-cpp', 'dist', 'index.js')
   const transcribe: typeof TranscribeCpp = await import(pathToFileURL(entry).href)
-  const gguf = init.files.find((file) => file.endsWith('.gguf'))
+  // A chosen Whisper file may be whisper.cpp's legacy .bin, which transcribe-cpp also loads.
+  const gguf = init.files.find((file) => file.endsWith('.gguf') || file.endsWith('.bin'))
   if (!gguf) {
-    throw new Error(`No .gguf model file in: ${init.files.join(', ')}`)
+    throw new Error(`No .gguf or .bin model file in: ${init.files.join(', ')}`)
   }
   // Device setup (Metal shader library, Vulkan drivers) and reading the weights each report done,
   // so a cold disk or a busy machine isn't taken for a GPU that hung.
@@ -298,6 +299,7 @@ export async function createTranscribeCppRecognizer(
     : transcribeChunk(new Float32Array(Math.round(modelRate / 2)), baseOptions))
 
   return {
+    model: { arch: model.arch, languages },
     open(streamId, vocabulary) {
       openStream(streamId, vocabulary)
     },

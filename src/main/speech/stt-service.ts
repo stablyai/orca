@@ -12,6 +12,9 @@ import type { ModelManager } from './model-manager'
 import { sileroVadLanded } from './speech-vad-model'
 import type { SpawnSttWorkerProcess } from './stt-worker-process'
 import { prewarmSttModel } from './stt-session-prewarm'
+import { findSpeechEngineModulesDir, LOCAL_SPEECH_UNAVAILABLE_ERROR } from './stt-worker-paths'
+import { probeWhisperModelFile } from './whisper-model-file-probe'
+import type { WhisperModelFileFailure } from '../../shared/speech/models/whisper-model-file'
 import { startSttDictation } from './stt-session-start'
 import { createSttSessionState, sttEngineUsers, type SttSessionState } from './stt-session-state'
 import {
@@ -123,6 +126,23 @@ export class SttService {
 
   prepareModelForDeletion(modelId: string): Promise<void> {
     return prepareSttModelForDeletion(this.state, modelId)
+  }
+
+  /** Loads a Whisper file in a throwaway speech process; null when dictation could use it for this language. */
+  async probeWhisperModelFile(
+    path: string,
+    language: string | undefined
+  ): Promise<WhisperModelFileFailure | null> {
+    const speechModulesDir = await findSpeechEngineModulesDir()
+    if (!speechModulesDir) {
+      return { reason: 'load-failed', error: LOCAL_SPEECH_UNAVAILABLE_ERROR }
+    }
+    return probeWhisperModelFile({
+      spawnWorker: this.state.spawnWorker,
+      speechModulesDir,
+      path,
+      language
+    })
   }
 
   /** The one warm-up entry point; an engine that needs a first inference to be fast does it behind this. */

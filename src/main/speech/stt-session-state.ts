@@ -1,4 +1,7 @@
 import { voiceModelUnloadDelayMs } from '../../shared/speech/models/voice-model-unload'
+import { engineDictationLanguage } from '../../shared/speech/models/dictation-language'
+import { WHISPER_FILE_MODEL_ID } from '../../shared/speech/models/whisper-model-file'
+import type { SpeechModelManifest } from '../../shared/speech/speech-types'
 import type { ModelManager } from './model-manager'
 import type { OpenAiTranscriptionSession } from './openai-transcription-client'
 import type { SttEventSink } from './stt-service'
@@ -10,6 +13,8 @@ export const MAX_STT_SESSIONS = 4
 export type SttRecognizerConfig = {
   modelId: string
   language: string | undefined
+  /** The 'whisper-file' model's file, so choosing another one reloads the recognizer. */
+  modelFile?: string
 }
 
 /** One loaded recognizer process, shared by every local session with the same config. */
@@ -75,7 +80,25 @@ export function createSttSessionState(
 }
 
 export function sameSttRecognizerConfig(a: SttRecognizerConfig, b: SttRecognizerConfig): boolean {
-  return a.modelId === b.modelId && a.language === b.language
+  return a.modelId === b.modelId && a.language === b.language && a.modelFile === b.modelFile
+}
+
+/** null for cloud models, which load no recognizer. */
+export function localSttRecognizerConfig(
+  state: Pick<SttSessionState, 'modelManager'>,
+  manifest: SpeechModelManifest,
+  language: string | undefined
+): SttRecognizerConfig | null {
+  if (manifest.provider !== 'local') {
+    return null
+  }
+  const modelFile =
+    manifest.id === WHISPER_FILE_MODEL_ID ? state.modelManager.whisperModelFile() : undefined
+  return {
+    modelId: manifest.id,
+    language: engineDictationLanguage(manifest, language),
+    ...(modelFile ? { modelFile } : {})
+  }
 }
 
 export function sttEngineUsers(state: SttSessionState, engine: SttEngine): SttSession[] {

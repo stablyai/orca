@@ -5,7 +5,7 @@ import type {
   SpeechModelState,
   VoiceSettings
 } from '../../../../../shared/speech/speech-types'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { SETTINGS_GROUP_BLEED_CLASS, SettingsGroup } from '../section-layout/SettingsGroup'
@@ -22,6 +22,7 @@ import {
 import { VoiceDictationLanguageSetting } from './VoiceDictationLanguageSetting'
 import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
 import { cancelSpeechModelDownload, startSpeechModelDownload } from './speech-model-download'
+import { whisperModelFileFailureMessage } from './whisper-model-file-messages'
 
 type VoiceSpeechModelSectionProps = {
   voiceSettings: VoiceSettings
@@ -54,6 +55,7 @@ export function VoiceSpeechModelSection({
   cloudSettings
 }: VoiceSpeechModelSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const selectedModel = catalog.find((m) => m.id === voiceSettings.sttModel)
   const [chosenTab, setTab] = useState<VoiceSpeechModelTab | null>(null)
   // While a model is recommended, open on the tab that shows it.
@@ -62,6 +64,7 @@ export function VoiceSpeechModelSection({
   const [pendingDeleteModelIds, setPendingDeleteModelIds] = useState<ReadonlySet<string>>(
     () => new Set()
   )
+  const [chooseFilePending, setChooseFilePending] = useState(false)
   const rows = voiceSpeechModelRows(catalog, modelStates, tab, ratingLanguage)
 
   const setDeletePending = (modelId: string, pending: boolean): void =>
@@ -87,6 +90,33 @@ export function VoiceSpeechModelSection({
         toast.error(t('auto.components.settings.VoicePane.68de13f72c', 'Failed to delete model.'))
       )
       .finally(() => setDeletePending(modelId, false))
+  }
+
+  // Main opens the picker and keeps the file only once the engine loaded it, selecting it then.
+  const chooseModelFile = (): void => {
+    if (chooseFilePending) {
+      return
+    }
+    setChooseFilePending(true)
+    void window.api.speech
+      .chooseWhisperModelFile()
+      .then((choice) => {
+        if (choice.status === 'error') {
+          toast.error(whisperModelFileFailureMessage(choice, t, intlLocale), {
+            description: t(
+              'components.settings.voice.models.fileKeptModel',
+              'Dictation keeps the model it had.'
+            )
+          })
+        }
+        onRefreshModelStates()
+      })
+      .catch(() =>
+        toast.error(
+          t('components.settings.voice.models.fileChooseFailed', 'Could not check that file.')
+        )
+      )
+      .finally(() => setChooseFilePending(false))
   }
 
   const title = t('auto.components.settings.VoicePane.c5ea32143e', 'Speech model')
@@ -134,6 +164,8 @@ export function VoiceSpeechModelSection({
               recommended={setUpModelId === row.manifest.id}
               setUpPending={setUpPending}
               deletePending={pendingDeleteModelIds.has(row.manifest.id)}
+              modelFile={voiceSettings.whisperModelFile}
+              chooseFilePending={chooseFilePending}
               onUse={(modelId) => onUpdateVoiceSettings({ sttModel: modelId })}
               onDownload={(modelId) => startSpeechModelDownload(modelId, onRefreshModelStates)}
               onCancelDownload={(modelId) =>
@@ -142,6 +174,7 @@ export function VoiceSpeechModelSection({
               onDelete={deleteModel}
               onSetUpCloud={onOpenCloudSetup}
               onSetUp={onSetUp}
+              onChooseFile={chooseModelFile}
             />
           ))}
         </div>

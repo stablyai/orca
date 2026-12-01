@@ -27,7 +27,10 @@ export function suggestSpeechModel(
   language: string,
   { selectedModelId, favorAccuracy }: SpeechModelSuggestionOptions
 ): SpeechModelManifest | undefined {
-  const offered = catalog.filter((m) => m.provider === 'local' && isOfferedSpeechModel(m))
+  // Setup downloads what it suggests, so a model read from the user's own file never qualifies.
+  const offered = catalog.filter(
+    (m) => m.provider === 'local' && isOfferedSpeechModel(m) && Boolean(m.downloadFiles?.length)
+  )
   const selected = offered.find((m) => m.id === selectedModelId)
   if (selected) {
     return selected

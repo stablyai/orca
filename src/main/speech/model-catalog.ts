@@ -6,6 +6,7 @@ import {
   SENSE_VOICE_DICTATION_LANGUAGES,
   WHISPER_LANGUAGES
 } from '../../shared/speech/models/dictation-language'
+import { WHISPER_FILE_MODEL_ID } from '../../shared/speech/models/whisper-model-file'
 import { getSpeechModelDownloadMetadata } from './model-download-catalog'
 import { getGgufSpeechModelDownload } from './speech-model-gguf-downloads'
 import { getSpeechModelErrorRates } from './speech-model-error-rates'
@@ -162,6 +163,18 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     languages: [...WHISPER_LANGUAGES, 'yue'],
     ...getSpeechModelErrorRates('whisper-large-v3-turbo'),
     licence: 'MIT',
+    sampleRate: 16000,
+    streaming: false
+  },
+  {
+    // A file the user already has, read where it is; Settings checks that it loads before saving it.
+    id: WHISPER_FILE_MODEL_ID,
+    label: 'Whisper model file',
+    type: 'whisper',
+    provider: 'local',
+    language: 'multilingual',
+    dictationLanguages: DICTATION_LANGUAGES,
+    languages: WHISPER_LANGUAGES,
     sampleRate: 16000,
     streaming: false
   },

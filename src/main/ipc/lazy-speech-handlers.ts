@@ -17,6 +17,7 @@ export const SPEECH_IPC_CHANNELS = [
   'speech:clearOpenAiCompatibleProvider',
   'speech:downloadModel',
   'speech:cancelDownload',
+  'speech:chooseWhisperModelFile',
   'speech:deleteModel',
   'speech:startDictation',
   'speech:feedAudio',
@@ -40,13 +41,15 @@ export function registerLazySpeechHandlers(
   })
 
   registerLazyIpcHandleGroup(SPEECH_IPC_CHANNELS, async (ipc) => {
-    const [, { registerSpeechHandlers }] = await Promise.all([
+    const [, { registerSpeechHandlers }, { registerWhisperModelFileHandler }] = await Promise.all([
       ensureSpeechServiceFactories(),
-      import('./speech')
+      import('./speech'),
+      import('./speech-whisper-model-file')
     ])
     audioPortHandler = registerSpeechHandlers(store, agentEnvResolvers, ipc, {
       attachAudioPortListener: false
     })
+    registerWhisperModelFileHandler(store, ipc)
     for (const queued of pendingAudioPortEvents.splice(0)) {
       audioPortHandler(queued.event, queued.sessionId)
     }
