@@ -94,7 +94,7 @@ export function codexTurnStarts(turns: readonly Record<string, unknown>[]): Map<
 export async function discoverCodexHistory(
   input: CodexHistoryRead,
   anchor: CodexHistoryJournalView,
-  /** Helper catch-up stops once it reaches inherited turns or a full settled page with all open tools seen. */
+  /** Helper catch-up stops once it reaches inherited parent turns (`anchor.covered`). */
   helper = false
 ) {
   if (anchor.unresolvedOrigin) {
@@ -108,7 +108,6 @@ export async function discoverCodexHistory(
   let cursor: string | null = null
   let count = 0
   let knownNewer = false
-  let openToolsSeen = 0
   do {
     if (cursors.has(cursor)) {
       throw new Error('invalid-cursor')
@@ -123,9 +122,6 @@ export async function discoverCodexHistory(
         throw new Error('repeated-turn')
       }
       seen.add(id)
-      if (anchor.openTools?.has(id)) {
-        openToolsSeen++
-      }
       if (typeof turn.startedAt === 'number') {
         starts.set(id, turn.startedAt)
       }
@@ -155,13 +151,7 @@ export async function discoverCodexHistory(
     if (selected.size) {
       pages.push({ cursor, ids: page.ids, selected, next: page.next })
     }
-    if (
-      hitCovered ||
-      (helper &&
-        selected.size === 0 &&
-        knownNewer &&
-        openToolsSeen >= (anchor.openTools?.size ?? 0))
-    ) {
+    if (hitCovered) {
       break
     }
     cursor = page.next
