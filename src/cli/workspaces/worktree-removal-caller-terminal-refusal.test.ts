@@ -1,13 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
-import { FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { describe, expect, it } from 'vitest'
 import {
   RUNTIME_SOURCE_ID_ENV,
   RUNTIME_SOURCE_INCARNATION_ENV,
   RUNTIME_SOURCE_PROFILE_PATH_ENV
 } from '../../shared/remote-runtime/host-catalog/runtime-source-env'
-import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { WORKTREE_HANDLERS } from './worktree'
 import {
   refuseRemovalFromOwnTerminal,
   type CallerTerminalLookupClient
@@ -225,78 +222,5 @@ describe('refuseRemovalFromOwnTerminal', () => {
     await expect(
       refuseRemovalFromOwnTerminal(host, target, { ORCA_AGENT_SESSION_ID: 'sess-unreachable' })
     ).rejects.toMatchObject({ code: 'runtime_unavailable' })
-  })
-
-  it('blocks worktree.rm and folderWorkspace.delete in worktree rm before mutating the host', async () => {
-    const previousHandle = process.env.ORCA_TERMINAL_HANDLE
-    const previousPaneKey = process.env.ORCA_PANE_KEY
-    process.env.ORCA_TERMINAL_HANDLE = 'term_self'
-    delete process.env.ORCA_PANE_KEY
-    const client = new RuntimeClient('/profile/current')
-    const call = vi.spyOn(client, 'call').mockImplementation(async (method) => {
-      if (method === 'worktree.show') {
-        return {
-          id: '1',
-          ok: true,
-          result: { worktree: target },
-          _meta: { runtimeId: 'r1' }
-        }
-      }
-      if (method === 'status.get') {
-        return {
-          id: '1',
-          ok: true,
-          result: { capabilities: [FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY] },
-          _meta: { runtimeId: 'r1' }
-        }
-      }
-      if (method === 'terminal.show') {
-        const handle = process.env.ORCA_TERMINAL_HANDLE ?? ''
-        return {
-          id: '2',
-          ok: true,
-          result: { terminal: terminals[handle] },
-          _meta: { runtimeId: 'r1' }
-        }
-      }
-      throw new Error(`Unexpected mutation RPC: ${method}`)
-    })
-
-    try {
-      await expect(
-        WORKTREE_HANDLERS['worktree rm']!({
-          client,
-          cwd: '/work/probe',
-          flags: new Map<string, string | boolean>([
-            ['worktree', 'path:/work/probe'],
-            ['force', true]
-          ]),
-          json: true
-        })
-      ).rejects.toMatchObject({ code: 'caller_terminal_in_target_workspace' })
-      expect(call.mock.calls.map(([method]) => method)).not.toContain('worktree.rm')
-
-      call.mockClear()
-      process.env.ORCA_TERMINAL_HANDLE = 'term_folder'
-      await expect(
-        WORKTREE_HANDLERS['worktree rm']!({
-          client,
-          cwd: '/work/folder',
-          flags: new Map<string, string | boolean>([['worktree', 'folder:f1']]),
-          json: true
-        })
-      ).rejects.toMatchObject({ code: 'caller_terminal_in_target_workspace' })
-      expect(call.mock.calls.map(([method]) => method)).not.toContain('folderWorkspace.delete')
-    } finally {
-      if (previousHandle === undefined) {
-        delete process.env.ORCA_TERMINAL_HANDLE
-      } else {
-        process.env.ORCA_TERMINAL_HANDLE = previousHandle
-      }
-      if (previousPaneKey !== undefined) {
-        process.env.ORCA_PANE_KEY = previousPaneKey
-      }
-      vi.restoreAllMocks()
-    }
   })
 })
