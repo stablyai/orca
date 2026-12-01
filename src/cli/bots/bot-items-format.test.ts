@@ -109,8 +109,6 @@ describe('formatBotItemList catch-up', () => {
       question: {
         eventId: 'e1',
         text: 'Choose CSV (recommended) or JSON.',
-        at: 2_000,
-        body: 'CSV works in Excel.',
         decisions: [
           {
             question: 'Which export format?',
@@ -148,7 +146,11 @@ describe('formatBotItemList catch-up', () => {
 
     expect(rendered).toContain('Catch-up cutoff:')
     expect(rendered).toContain('42  Needs you  Export format')
-    expect(rendered).not.toContain('42  Needs you  Export format  Home Chat  0m  (changed after cutoff)')
-    expect(rendered).toContain('53  Done  Restore export totals  Home Chat  0m  (changed after cutoff)')
+    expect(rendered).not.toContain(
+      '42  Needs you  Export format  Home Chat  0m  (changed after cutoff)'
+    )
+    expect(rendered).toContain(
+      '53  Done  Restore export totals  Home Chat  0m  (changed after cutoff)'
+    )
   })
 })

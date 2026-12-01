@@ -149,7 +149,8 @@ export function formatBotItemRow(
   const snoozed = until ? `\n    snoozed ${snoozedWords(until)}` : ''
   const question = item.question ? `\n    asks: ${item.question.text.split('\n')[0]}` : ''
   const wait = item.wait ? `\n    waits on: ${item.wait.text}` : ''
-  const changed = cutoffAt !== null && item.lastActivityAt > cutoffAt ? '  (changed after cutoff)' : ''
+  const changed =
+    cutoffAt !== null && item.lastActivityAt > cutoffAt ? '  (changed after cutoff)' : ''
   return `${item.number}  ${STATUS_WORDS[item.status]}  ${what}  ${chatWords(item)}  ${age(item.updatedAt, now)}${changed}${snoozed}${question}${wait}`
 }
 

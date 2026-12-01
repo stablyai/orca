@@ -71,58 +71,68 @@ describe('bots.items.list catchUp', () => {
       BOT,
       6_000
     )
-    store.done(doneItem.uid, 'Restored the missing totals on exports.', BOT, 7_000)
+    store.set(
+      doneItem.uid,
+      { status: 'done', note: 'Restored the missing totals on exports.' },
+      BOT,
+      7_000
+    )
 
     const listMethod = BOT_ITEMS_METHODS.find((method) => method.name === 'bots.items.list')!
-    const result = (await listMethod.handler(
-      { botId: BOT.botId, catchUp: true, limit: 2 },
-      {
-        runtime: {
-          bots: {
-            assertEnabled: () => undefined,
-            list: () => [{ id: BOT.botId, name: 'Helper', chatSessionId: null }]
-          },
-          botItems: {
-            store: () => store,
-            views: async (items: readonly BotItemRecord[]) =>
-              items.map((item) => ({
-                uid: item.uid,
-                number: item.number,
-                owner: { botId: item.ownerBotId, name: 'Helper' },
-                title: item.title,
-                description: item.description,
-                doneMeans: item.doneMeans,
-                status: item.status,
-                chat: { id: item.chatId, kind: 'home' as const, title: null },
-                madeBy: null,
-                question: null,
-                closeNote: item.closeNote,
-                wait: null,
-                links: [],
-                version: item.version,
-                lastEventId: `e${item.lastEventId}`,
-                othersLastEventId: `e${item.othersLastEventId}`,
-                snoozedUntil: item.snoozedUntil,
-                lastActivityAt: item.lastActivityAt,
-                createdAt: item.createdAt,
-                updatedAt: item.updatedAt,
-                closedAt: item.closedAt
-              }))
-          }
+    const rpcContext = {
+      runtime: {
+        bots: {
+          assertEnabled: () => undefined,
+          list: () => [{ id: BOT.botId, name: 'Helper', chatSessionId: null }]
+        },
+        botItems: {
+          store: () => store,
+          views: async (items: readonly BotItemRecord[]) =>
+            items.map((item) => ({
+              uid: item.uid,
+              number: item.number,
+              owner: { botId: item.ownerBotId, name: 'Helper' },
+              title: item.title,
+              description: item.description,
+              doneMeans: item.doneMeans,
+              status: item.status,
+              chat: { id: item.chatId, kind: 'home' as const, title: null },
+              madeBy: null,
+              question: null,
+              closeNote: item.closeNote,
+              wait: null,
+              links: [],
+              version: item.version,
+              lastEventId: `e${item.lastEventId}`,
+              othersLastEventId: `e${item.othersLastEvent}`,
+              snoozedUntil: item.snoozedUntil,
+              lastActivityAt: item.lastActivityAt,
+              createdAt: item.createdAt,
+              updatedAt: item.updatedAt,
+              closedAt: item.closedAt
+            }))
         }
-      } as never
-    )) as {
-      items: Array<{ uid: string; status: string }>
+      }
+    }
+    const raw = await listMethod.handler(
+      { botId: BOT.botId, catchUp: true, limit: 2 },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub provides only the runtime fields bots.items.list reads.
+      rpcContext as never
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
+    const result = raw as {
+      items: { uid: string; status: string }[]
       catchUp?: { cutoffAt: number | null; unavailable?: true }
       nextCursor?: string
     }
 
+    const workingRecord = store.get(newerWorking.uid)!
     expect(result.catchUp).toEqual({ cutoffAt: null })
     expect(result.items.map((item) => item.uid)).toEqual([
       doneItem.uid,
       newerWorking.uid,
       oldAsk.uid
     ])
-    expect(result.nextCursor).toBe(`${newerWorking.lastActivityAt}:${newerWorking.number}`)
+    expect(result.nextCursor).toBe(`${workingRecord.lastActivityAt}:${workingRecord.number}`)
   })
 })

@@ -68,7 +68,7 @@ function recordView(
   sessionId: string,
   clearedTo: string | null = null
 ): AgentSessionConversationView {
-  return {
+  const view = {
     sessionId,
     location: { kind: 'folder', folderWorkspaceId: 'bot-home' },
     providerHandleChain: [],
@@ -82,7 +82,9 @@ function recordView(
           }
         }
       : {})
-  } as unknown as AgentSessionConversationView
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only the fields botHomeLineage reads.
+  return view as unknown as AgentSessionConversationView
 }
 
 describe('readBotCatchUpCutoff', () => {
