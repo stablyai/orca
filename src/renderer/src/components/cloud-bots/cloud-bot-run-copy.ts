@@ -68,38 +68,6 @@ export function cloudBotPhaseTone(phase: RunSummary['phase']): CloudBotTone {
   }
 }
 
-/** Why a run waits (DESIGN 3.1), or null when the reason says nothing the phase doesn't. */
-export function cloudBotWaitCopy(reason: string | null | undefined, t: Translate): string | null {
-  if (!reason) {
-    return null
-  }
-  if (reason.startsWith('task:')) {
-    return t('cloudBots.wait.task', 'Waiting for task {{task}}', { task: reason.slice(5) })
-  }
-  switch (reason) {
-    case 'capacity':
-      return t('cloudBots.wait.capacity', 'Waiting for a free Orca Cloud machine')
-    case 'budget':
-      return t('cloudBots.wait.budget', 'Paused at the bot’s spend limit')
-    case 'agent_login_needed':
-      return t('cloudBots.wait.agentLogin', 'Waiting for a new agent login')
-    case 'question':
-      return t('cloudBots.wait.question', 'Waiting for an answer')
-    case 'review':
-      return t('cloudBots.wait.review', 'Waiting for approval')
-    case 'no_reviewer':
-      return t('cloudBots.wait.noReviewer', 'No one can approve this run')
-    case 'blocker':
-      return t('cloudBots.wait.blocker', 'Blocked')
-    case 'host':
-      return t('cloudBots.wait.host', 'Waiting for your computer')
-    case 'checks':
-      return t('cloudBots.wait.checks', 'Waiting for GitHub checks')
-    default:
-      return null
-  }
-}
-
 export function cloudBotTaskStateLabel(state: TaskView['state'], t: Translate): string {
   switch (state) {
     case 'planned':

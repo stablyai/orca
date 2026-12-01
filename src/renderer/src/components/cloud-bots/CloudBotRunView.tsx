@@ -9,7 +9,7 @@ import type { RunDetail } from '../../../../shared/cloud-bots/cloud-bots-run-wir
 import { CloudBotPhaseBadge } from './CloudBotPhaseBadge'
 import { CloudBotRunTasks } from './CloudBotRunTasks'
 import { CloudBotWorkspaceBanner } from './CloudBotWorkspaceBanner'
-import { cloudBotWaitCopy } from './cloud-bot-run-copy'
+import { cloudBotWaitCopy } from './cloud-bot-wait-copy'
 import { isTerminalPhase, runCapabilities, type CloudBotRunActions } from './cloud-bot-run-actions'
 
 function sourceLabel(source: RunDetail['source'], t: Translate): string {
