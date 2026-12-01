@@ -183,7 +183,11 @@ export async function deleteChangelistWithFiles(
   }
   // Why after the checks above: a refused delete must keep the shelf. It goes before the changelist,
   // which p4 refuses to delete while it has one; no shelf is not an error.
-  await runP4(['shelve', '-d', '-c', id], { cwd })
+  const unshelved = await runP4(['shelve', '-d', '-c', id], { cwd })
+  // Why: a shelf that survives would fail the final delete after the files were already reverted.
+  if (unshelved.code !== 0 && !/no shelved files/i.test(unshelved.stderr)) {
+    return toResult(unshelved)
+  }
   const reverted = await runP4(['revert', '-c', id, '//...'], { cwd })
   // Why: "no file(s) to revert" is a non-zero exit for an already-empty changelist.
   if (reverted.code !== 0 && !/not opened|no file/i.test(reverted.stderr)) {

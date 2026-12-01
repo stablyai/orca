@@ -30,4 +30,32 @@ describe('deleteChangelistWithFiles', () => {
     expect(result.success).toBe(false)
     expect(runP4.mock.calls.map(([args]) => args[0])).toEqual(['-ztag'])
   })
+
+  it('reverts nothing when the shelf cannot be deleted', async () => {
+    runP4
+      .mockResolvedValueOnce({ code: 0, stdout: '', stderr: '' })
+      .mockResolvedValueOnce({ code: 1, stdout: '', stderr: 'Access denied' })
+    const result = await deleteChangelistWithFiles('/ws', 7)
+    expect(result.success).toBe(false)
+    expect(runP4.mock.calls.map(([args]) => args[0])).toEqual(['-ztag', 'shelve'])
+  })
+
+  it('deletes a changelist that has no shelf', async () => {
+    runP4
+      .mockResolvedValueOnce({ code: 0, stdout: '', stderr: '' })
+      .mockResolvedValueOnce({
+        code: 1,
+        stdout: '',
+        stderr: 'No shelved files in changelist to delete.'
+      })
+      .mockResolvedValue({ code: 0, stdout: '', stderr: '' })
+    const result = await deleteChangelistWithFiles('/ws', 7)
+    expect(result.success).toBe(true)
+    expect(runP4.mock.calls.map(([args]) => args[0])).toEqual([
+      '-ztag',
+      'shelve',
+      'revert',
+      'change'
+    ])
+  })
 })
