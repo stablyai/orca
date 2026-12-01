@@ -204,6 +204,12 @@ export class DaemonRequestRouter {
       case 'ptySpawnHealth':
       case 'asyncIoHealth':
         return this.health.handle(request)
+      case 'exportSessions':
+        return this.options.host.exportSessions(
+          request.payload.targetSocketPath,
+          request.payload.targetToken,
+          request.payload.senderBinPath
+        )
       case 'shutdown':
         return answerShutdown(this.options, clientId, request.id, request.payload.killSessions)
     }

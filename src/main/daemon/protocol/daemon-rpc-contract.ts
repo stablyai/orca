@@ -193,6 +193,16 @@ export type SessionNoticeRequest = {
   }
 }
 
+export type ExportSessionsRequest = {
+  id: string
+  type: 'exportSessions'
+  payload: {
+    targetSocketPath: string
+    targetToken: string
+    senderBinPath?: string
+  }
+}
+
 export type ShutdownRequest = {
   id: string
   type: 'shutdown'
@@ -270,6 +280,7 @@ export type DaemonRequest =
   | ConfirmShellForegroundRequest
   | TerminalBufferActionRequest
   | SessionNoticeRequest
+  | ExportSessionsRequest
   | ShutdownRequest
   | PingRequest
   | SystemResolverHealthRequest

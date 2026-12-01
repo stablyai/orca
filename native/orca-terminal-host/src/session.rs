@@ -1,4 +1,6 @@
 use crate::emulator::HeadlessEmulator;
+#[cfg(unix)]
+use crate::handover::{AdoptedChildKiller, HandoverSessionMeta};
 use crate::process_inspect;
 use crate::protocol::{
     CreateOrAttachPayload, PendingOutputRecord, SessionInfo, TakePendingOutputResult,
@@ -110,6 +112,141 @@ impl SessionOutputState {
     }
 }
 
+enum PtyMasterHandle {
+    Portable(Box<dyn MasterPty + Send>),
+    #[cfg(unix)]
+    Adopted(std::os::fd::OwnedFd),
+}
+
+impl PtyMasterHandle {
+    fn resize(&self, size: PtySize) -> Result<(), String> {
+        match self {
+            Self::Portable(m) => m
+                .resize(size)
+                .map_err(|err| format!("PTY resize failed: {err}")),
+            #[cfg(unix)]
+            Self::Adopted(fd) => {
+                use std::os::fd::AsRawFd;
+                let ws = libc::winsize {
+                    ws_row: size.rows,
+                    ws_col: size.cols,
+                    ws_xpixel: size.pixel_width,
+                    ws_ypixel: size.pixel_height,
+                };
+                // SAFETY: fd is a live PTY master FD and ws is a valid winsize struct.
+                let rc = unsafe { libc::ioctl(fd.as_raw_fd(), libc::TIOCSWINSZ, &ws) };
+                if rc != 0 {
+                    return Err(format!("PTY resize failed: {}", std::io::Error::last_os_error()));
+                }
+                Ok(())
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    fn as_raw_fd(&self) -> Option<std::os::fd::RawFd> {
+        use std::os::fd::AsRawFd;
+        match self {
+            Self::Portable(m) => m.as_raw_fd(),
+            Self::Adopted(fd) => Some(fd.as_raw_fd()),
+        }
+    }
+}
+
+struct PauseState {
+    paused: bool,
+    parked: bool,
+}
+
+#[cfg(unix)]
+struct WakeupPipe {
+    read_fd: std::os::fd::OwnedFd,
+    write_fd: std::os::fd::OwnedFd,
+}
+
+#[cfg(unix)]
+impl WakeupPipe {
+    fn new() -> Option<Self> {
+        use std::os::fd::FromRawFd;
+        let mut fds = [-1i32; 2];
+        // SAFETY: fds is a valid 2-element array for pipe(2).
+        if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+            return None;
+        }
+        for &fd in &fds {
+            // SAFETY: fd is a freshly created pipe descriptor.
+            unsafe {
+                libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+                let flags = libc::fcntl(fd, libc::F_GETFL);
+                if flags >= 0 {
+                    libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
+                }
+            }
+        }
+        // SAFETY: fds[0] and fds[1] are valid owned descriptors from pipe(2).
+        Some(Self {
+            read_fd: unsafe { std::os::fd::OwnedFd::from_raw_fd(fds[0]) },
+            write_fd: unsafe { std::os::fd::OwnedFd::from_raw_fd(fds[1]) },
+        })
+    }
+
+    fn wake(&self) {
+        use std::os::fd::AsRawFd;
+        let b = [1u8; 1];
+        // SAFETY: write_fd is a valid non-blocking pipe write end.
+        unsafe {
+            let _ = libc::write(self.write_fd.as_raw_fd(), b.as_ptr().cast(), 1);
+        }
+    }
+
+    fn drain(&self) {
+        use std::os::fd::AsRawFd;
+        let mut buf = [0u8; 64];
+        loop {
+            // SAFETY: read_fd is a valid non-blocking pipe read end.
+            let n = unsafe { libc::read(self.read_fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
+            if n <= 0 {
+                break;
+            }
+        }
+    }
+
+    /// Blocks in poll(2) until either `master_fd` is readable/HUP (returns true) or wakeup fired (returns false).
+    fn wait_readable_or_wakeup(&self, master_fd: std::os::fd::RawFd) -> bool {
+        use std::os::fd::AsRawFd;
+        let mut pfds = [
+            libc::pollfd {
+                fd: master_fd,
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: self.read_fd.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+        ];
+        loop {
+            // SAFETY: pfds is a valid 2-element pollfd array.
+            let rc = unsafe { libc::poll(pfds.as_mut_ptr(), 2, -1) };
+            if rc < 0 {
+                let err = std::io::Error::last_os_error();
+                if err.kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return true;
+            }
+            if (pfds[1].revents & libc::POLLIN) != 0 {
+                self.drain();
+                return false;
+            }
+            if pfds[0].revents != 0 {
+                return true;
+            }
+        }
+    }
+}
+
 pub struct PtySession {
     pub session_id: String,
     pub incarnation_id: String,
@@ -122,11 +259,14 @@ pub struct PtySession {
     launch_note: Mutex<Option<Value>>,
     attached_clients: Mutex<HashSet<(String, u64)>>,
     is_alive: AtomicBool,
+    handed_over: AtomicBool,
     startup_query_authority: AtomicBool,
-    pause_gate: (Mutex<bool>, Condvar),
+    pause_gate: (Mutex<PauseState>, Condvar),
+    #[cfg(unix)]
+    wakeup: Option<WakeupPipe>,
     background_gate: Mutex<bool>,
     output: Mutex<SessionOutputState>,
-    master: Mutex<Option<Box<dyn MasterPty + Send>>>,
+    master: Mutex<Option<PtyMasterHandle>>,
     writer: Mutex<Box<dyn Write + Send>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
 }
@@ -194,6 +334,41 @@ impl PtySession {
                 return Err(format!("clone PTY reader failed: {err}"));
             }
         };
+        // On Unix, dup the master FD into a plain File instead of portable-pty's take_writer(),
+        // because portable-pty's UnixMasterWriter::drop writes "\n<VEOF>" (Ctrl-D) into the PTY,
+        // which would terminate a live shell during SCM_RIGHTS handover.
+        #[cfg(unix)]
+        let writer: Box<dyn Write + Send> = {
+            let dup_fd = pair
+                .master
+                .as_raw_fd()
+                .ok_or_else(|| "PTY master missing raw fd".to_string())
+                .and_then(|raw| {
+                    // SAFETY: raw is a live PTY master descriptor owned by pair.master.
+                    let fd = unsafe { libc::fcntl(raw, libc::F_DUPFD_CLOEXEC, 0) };
+                    if fd < 0 {
+                        Err(format!(
+                            "dup PTY writer fd failed: {}",
+                            std::io::Error::last_os_error()
+                        ))
+                    } else {
+                        Ok(fd)
+                    }
+                });
+            match dup_fd {
+                Ok(fd) => {
+                    use std::os::fd::FromRawFd;
+                    // SAFETY: fd is a freshly dup'd FD_CLOEXEC descriptor.
+                    Box::new(unsafe { std::fs::File::from_raw_fd(fd) })
+                }
+                Err(err) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(err);
+                }
+            }
+        };
+        #[cfg(not(unix))]
         let writer = match pair.master.take_writer() {
             Ok(w) => w,
             Err(err) => {
@@ -232,8 +407,17 @@ impl PtySession {
             launch_note: Mutex::new(None),
             attached_clients: Mutex::new(HashSet::new()),
             is_alive: AtomicBool::new(true),
+            handed_over: AtomicBool::new(false),
             startup_query_authority: AtomicBool::new(cfg!(windows)),
-            pause_gate: (Mutex::new(false), Condvar::new()),
+            pause_gate: (
+                Mutex::new(PauseState {
+                    paused: false,
+                    parked: false,
+                }),
+                Condvar::new(),
+            ),
+            #[cfg(unix)]
+            wakeup: WakeupPipe::new(),
             background_gate: Mutex::new(false),
             output: Mutex::new(SessionOutputState {
                 emulator,
@@ -243,7 +427,7 @@ impl PtySession {
                 pending_seq: 0,
                 pending_overflowed: false,
             }),
-            master: Mutex::new(Some(pair.master)),
+            master: Mutex::new(Some(PtyMasterHandle::Portable(pair.master))),
             writer: Mutex::new(writer),
             killer: Mutex::new(killer),
         });
@@ -281,31 +465,65 @@ impl PtySession {
                 let mut utf8_carry: Vec<u8> = Vec::new();
                 let mut query_carry: Vec<u8> = Vec::new();
                 loop {
+                    if session_ref.handed_over.load(Ordering::Acquire) {
+                        break;
+                    }
                     {
                         let (lock, cv) = &session_ref.pause_gate;
-                        if let Ok(mut paused) = lock.lock() {
-                            if *paused && session_ref.is_alive.load(Ordering::Acquire) {
+                        if let Ok(mut state) = lock.lock() {
+                            if state.paused && session_ref.is_alive.load(Ordering::Acquire) {
+                                state.parked = true;
+                                cv.notify_all();
                                 let deadline = Instant::now() + PAUSE_FAILSAFE;
-                                while *paused && session_ref.is_alive.load(Ordering::Acquire) {
+                                while state.paused
+                                    && session_ref.is_alive.load(Ordering::Acquire)
+                                    && !session_ref.handed_over.load(Ordering::Acquire)
+                                {
                                     let remaining = deadline.saturating_duration_since(Instant::now());
                                     if remaining.is_zero() {
-                                        *paused = false;
+                                        state.paused = false;
                                         break;
                                     }
                                     let (guard, timeout) = cv
-                                        .wait_timeout(paused, remaining)
+                                        .wait_timeout(state, remaining)
                                         .unwrap_or_else(|e| e.into_inner());
-                                    paused = guard;
+                                    state = guard;
                                     if timeout.timed_out() {
-                                        *paused = false;
+                                        state.paused = false;
                                         break;
                                     }
                                 }
+                                state.parked = false;
+                            }
+                        }
+                    }
+                    if session_ref.handed_over.load(Ordering::Acquire) {
+                        break;
+                    }
+                    #[cfg(unix)]
+                    if let Some(ref wakeup) = session_ref.wakeup {
+                        let master_fd = session_ref
+                            .master
+                            .lock()
+                            .ok()
+                            .and_then(|m| m.as_ref().and_then(PtyMasterHandle::as_raw_fd));
+                        if let Some(fd) = master_fd {
+                            if !wakeup.wait_readable_or_wakeup(fd) {
+                                continue;
                             }
                         }
                     }
                     match reader.read(&mut buf) {
-                        Ok(0) | Err(_) => break,
+                        Ok(0) => break,
+                        Err(ref err)
+                            if matches!(
+                                err.kind(),
+                                std::io::ErrorKind::Interrupted | std::io::ErrorKind::WouldBlock
+                            ) =>
+                        {
+                            continue;
+                        }
+                        Err(_) => break,
                         Ok(n) => {
                             let chunk = &buf[..n];
                             if session_ref.startup_query_authority.load(Ordering::Acquire) {
@@ -386,6 +604,11 @@ impl PtySession {
                         utf16_len,
                     });
                 }
+                if session_ref.handed_over.load(Ordering::Acquire) {
+                    drop(session_ref);
+                    release_allocator_memory();
+                    return;
+                }
                 #[cfg(unix)]
                 let exit_code = child
                     .wait()
@@ -415,6 +638,281 @@ impl PtySession {
         }
 
         Ok(session)
+    }
+
+    /// Adopts a live PTY master FD transferred via SCM_RIGHTS without interrupting the child process.
+    #[cfg(unix)]
+    pub fn adopt_from_fd(
+        fd: std::os::fd::OwnedFd,
+        meta: HandoverSessionMeta,
+        sink: StreamSink,
+        on_exit: ExitCallback,
+    ) -> Result<Arc<Self>, String> {
+        let cols = meta.cols.clamp(1, MAX_TERMINAL_COLS);
+        let rows = meta.rows.clamp(1, MAX_TERMINAL_ROWS);
+        // Ensure the adopted PTY master FD is in blocking mode so reader.read() never gets EAGAIN.
+        {
+            use std::os::fd::AsRawFd;
+            // SAFETY: fd is a valid owned PTY master descriptor.
+            unsafe {
+                let flags = libc::fcntl(fd.as_raw_fd(), libc::F_GETFL);
+                if flags >= 0 && (flags & libc::O_NONBLOCK) != 0 {
+                    libc::fcntl(fd.as_raw_fd(), libc::F_SETFL, flags & !libc::O_NONBLOCK);
+                }
+            }
+        }
+        let reader_fd = fd
+            .try_clone()
+            .map_err(|err| format!("clone adopted PTY reader failed: {err}"))?;
+        let writer_fd = fd
+            .try_clone()
+            .map_err(|err| format!("clone adopted PTY writer failed: {err}"))?;
+        let mut reader = std::fs::File::from(reader_fd);
+        let writer: Box<dyn Write + Send> = Box::new(std::fs::File::from(writer_fd));
+        let master = PtyMasterHandle::Adopted(fd);
+        let killer: Box<dyn ChildKiller + Send + Sync> = Box::new(AdoptedChildKiller(meta.pid));
+
+        let mut emulator = HeadlessEmulator::new(cols, rows, meta.cwd.clone());
+        if !meta.scrollback_ansi.is_empty() {
+            emulator.feed(meta.scrollback_ansi.as_bytes());
+        }
+        if !meta.snapshot_ansi.is_empty() {
+            emulator.feed(meta.snapshot_ansi.as_bytes());
+        }
+
+        let session_id = meta.session_id.clone();
+        let incarnation_id = meta.incarnation_id.clone();
+        let session = Arc::new(Self {
+            session_id: session_id.clone(),
+            incarnation_id: incarnation_id.clone(),
+            pid: meta.pid,
+            created_at: meta.created_at,
+            launch_agent: meta.launch_agent,
+            pane_key: meta.pane_key,
+            wsl_distro: None,
+            history_seeded: !meta.snapshot_ansi.is_empty(),
+            launch_note: Mutex::new(meta.launch_note),
+            attached_clients: Mutex::new(HashSet::new()),
+            is_alive: AtomicBool::new(true),
+            handed_over: AtomicBool::new(false),
+            startup_query_authority: AtomicBool::new(false),
+            pause_gate: (
+                Mutex::new(PauseState {
+                    paused: false,
+                    parked: false,
+                }),
+                Condvar::new(),
+            ),
+            #[cfg(unix)]
+            wakeup: WakeupPipe::new(),
+            background_gate: Mutex::new(false),
+            output: Mutex::new(SessionOutputState {
+                emulator,
+                output_seq: meta.output_sequence,
+                pending_records: Vec::new(),
+                pending_bytes: 0,
+                pending_seq: 0,
+                pending_overflowed: false,
+            }),
+            master: Mutex::new(Some(master)),
+            writer: Mutex::new(writer),
+            killer: Mutex::new(killer),
+        });
+
+        let session_ref = session.clone();
+        let spawn_res = thread::Builder::new()
+            .name(format!("orca-pty-{session_id}"))
+            .spawn(move || {
+                let mut buf = [0u8; 16 * 1024];
+                let mut utf8_carry: Vec<u8> = Vec::new();
+                loop {
+                    if session_ref.handed_over.load(Ordering::Acquire) {
+                        break;
+                    }
+                    {
+                        let (lock, cv) = &session_ref.pause_gate;
+                        if let Ok(mut state) = lock.lock() {
+                            if state.paused && session_ref.is_alive.load(Ordering::Acquire) {
+                                state.parked = true;
+                                cv.notify_all();
+                                let deadline = Instant::now() + PAUSE_FAILSAFE;
+                                while state.paused
+                                    && session_ref.is_alive.load(Ordering::Acquire)
+                                    && !session_ref.handed_over.load(Ordering::Acquire)
+                                {
+                                    let remaining =
+                                        deadline.saturating_duration_since(Instant::now());
+                                    if remaining.is_zero() {
+                                        state.paused = false;
+                                        break;
+                                    }
+                                    let (guard, timeout) = cv
+                                        .wait_timeout(state, remaining)
+                                        .unwrap_or_else(|e| e.into_inner());
+                                    state = guard;
+                                    if timeout.timed_out() {
+                                        state.paused = false;
+                                        break;
+                                    }
+                                }
+                                state.parked = false;
+                            }
+                        }
+                    }
+                    if session_ref.handed_over.load(Ordering::Acquire) {
+                        break;
+                    }
+                    if let Some(ref wakeup) = session_ref.wakeup {
+                        let master_fd = session_ref
+                            .master
+                            .lock()
+                            .ok()
+                            .and_then(|m| m.as_ref().and_then(PtyMasterHandle::as_raw_fd));
+                        if let Some(fd) = master_fd {
+                            if !wakeup.wait_readable_or_wakeup(fd) {
+                                continue;
+                            }
+                        }
+                    }
+                    match reader.read(&mut buf) {
+                        Ok(0) => break,
+                        Err(ref err)
+                            if matches!(
+                                err.kind(),
+                                std::io::ErrorKind::Interrupted | std::io::ErrorKind::WouldBlock
+                            ) =>
+                        {
+                            continue;
+                        }
+                        Err(_) => break,
+                        Ok(n) => {
+                            let chunk = &buf[..n];
+                            let text = decode_utf8_stream(&mut utf8_carry, chunk);
+                            let utf16_len = text.encode_utf16().count();
+                            let seq = if let Ok(mut out) = session_ref.output.lock() {
+                                out.emulator.feed(chunk);
+                                out.output_seq = out.output_seq.saturating_add(utf16_len as u64);
+                                out.push_output(&text);
+                                out.output_seq
+                            } else {
+                                0
+                            };
+                            if !text.is_empty() {
+                                sink(StreamEvent::Data {
+                                    session_id: session_id.clone(),
+                                    data: text,
+                                    seq,
+                                    utf16_len,
+                                });
+                            }
+                        }
+                    }
+                }
+                if session_ref.handed_over.load(Ordering::Acquire) {
+                    drop(session_ref);
+                    release_allocator_memory();
+                    return;
+                }
+                if !utf8_carry.is_empty() {
+                    let tail = String::from_utf8_lossy(&utf8_carry).into_owned();
+                    let utf16_len = tail.encode_utf16().count();
+                    let seq = if let Ok(mut out) = session_ref.output.lock() {
+                        out.output_seq = out.output_seq.saturating_add(utf16_len as u64);
+                        out.push_output(&tail);
+                        out.output_seq
+                    } else {
+                        0
+                    };
+                    sink(StreamEvent::Data {
+                        session_id: session_id.clone(),
+                        data: tail,
+                        seq,
+                        utf16_len,
+                    });
+                }
+                session_ref.is_alive.store(false, Ordering::Release);
+                on_exit(&session_id, &incarnation_id);
+                drop(session_ref);
+                sink(StreamEvent::Exit {
+                    session_id,
+                    code: 0,
+                    incarnation_id,
+                });
+                release_allocator_memory();
+            });
+
+        if let Err(err) = spawn_res {
+            session.is_alive.store(false, Ordering::Release);
+            return Err(format!("spawn adopted PTY reader thread failed: {err}"));
+        }
+        Ok(session)
+    }
+
+    #[cfg(unix)]
+    pub fn prepare_handover(&self) -> Option<(std::os::fd::RawFd, HandoverSessionMeta)> {
+        if !self.is_alive() {
+            return None;
+        }
+        // Pause the reader thread and wake it out of poll(2) so zero bytes can be read after snapshot.
+        let (lock, cv) = &self.pause_gate;
+        if let Ok(mut state) = lock.lock() {
+            state.paused = true;
+            if let Some(ref wakeup) = self.wakeup {
+                wakeup.wake();
+            }
+            let deadline = Instant::now() + Duration::from_millis(500);
+            while !state.parked && self.is_alive.load(Ordering::Acquire) {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    break;
+                }
+                let (guard, _) = cv
+                    .wait_timeout(state, remaining)
+                    .unwrap_or_else(|e| e.into_inner());
+                state = guard;
+            }
+        }
+        let fd = self
+            .master
+            .lock()
+            .ok()
+            .and_then(|m| m.as_ref().and_then(|inner| inner.as_raw_fd()))?;
+        let snap = self.get_snapshot(None);
+        let meta = HandoverSessionMeta {
+            session_id: self.session_id.clone(),
+            incarnation_id: self.incarnation_id.clone(),
+            pid: self.pid,
+            cols: snap.cols,
+            rows: snap.rows,
+            created_at: self.created_at,
+            cwd: snap.cwd,
+            launch_agent: self.launch_agent.clone(),
+            pane_key: self.pane_key.clone(),
+            launch_note: self.launch_note(),
+            snapshot_ansi: snap.snapshot_ansi,
+            scrollback_ansi: snap.scrollback_ansi,
+            output_sequence: snap.output_sequence.unwrap_or(0),
+        };
+        Some((fd, meta))
+    }
+
+    /// Completes live handover: releases our master FD without signaling the child process.
+    #[cfg(unix)]
+    pub fn finish_handover(&self) {
+        self.handed_over.store(true, Ordering::Release);
+        self.is_alive.store(false, Ordering::Release);
+        if let Ok(mut master) = self.master.lock() {
+            *master = None;
+        }
+        self.set_paused(false);
+        if let Some(ref wakeup) = self.wakeup {
+            wakeup.wake();
+        }
+    }
+
+    #[cfg(unix)]
+    pub fn abort_handover(&self) {
+        self.set_paused(false);
     }
 
     pub fn is_alive(&self) -> bool {
@@ -458,14 +956,12 @@ impl PtySession {
         let rows = rows.clamp(1, MAX_TERMINAL_ROWS);
         if let Ok(master_guard) = self.master.lock() {
             if let Some(master) = master_guard.as_ref() {
-                master
-                    .resize(PtySize {
-                        rows,
-                        cols,
-                        pixel_width: 0,
-                        pixel_height: 0,
-                    })
-                    .map_err(|err| format!("PTY resize failed: {err}"))?;
+                master.resize(PtySize {
+                    rows,
+                    cols,
+                    pixel_width: 0,
+                    pixel_height: 0,
+                })?;
             }
         }
         if let Ok(mut out) = self.output.lock() {
@@ -564,10 +1060,14 @@ impl PtySession {
     pub fn set_paused(&self, paused: bool) {
         let (lock, cv) = &self.pause_gate;
         if let Ok(mut guard) = lock.lock() {
-            *guard = paused;
+            guard.paused = paused;
             if !paused {
                 cv.notify_all();
             }
+        }
+        #[cfg(unix)]
+        if let Some(ref wakeup) = self.wakeup {
+            wakeup.wake();
         }
     }
 
