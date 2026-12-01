@@ -253,6 +253,83 @@ it('does not rerun taskkill or raw-kill the pid after worker loss when the root 
   rawKill.mockRestore()
 })
 
+// ESRCH at worker loss latches: a pid reused between that probe and the fallback's re-check must not be signaled.
+it('does not raw-kill a reused pid when the root was proven gone at worker loss', async () => {
+  const realRoot = await startRoot()
+  let workerAlive = true
+  const workerChild = new WorkerThreadChildProcess(14, () => workerAlive)
+  workerChild.pid = realRoot.pid
+  const walker = launchWorkerTaskkill()
+  walker.pid = 99_995
+
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  const stopped = killSpawnedCommandTree(workerChild)
+  walker.emit('spawn')
+  await vi.advanceTimersByTimeAsync(2_000)
+  await stopped
+
+  const rootExit = once(realRoot, 'exit')
+  realRoot.kill('SIGKILL')
+  await rootExit
+
+  vi.mocked(spawn).mockClear()
+  // The first liveness probe sees the gone root; the pid then reads occupied again, as a reused pid would.
+  let probed = false
+  const rawKill = vi
+    .spyOn(process, 'kill')
+    .mockImplementation((pid: number, signal?: string | number): true => {
+      if (pid === realRoot.pid && signal === 0 && !probed) {
+        probed = true
+        throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' })
+      }
+      return true
+    })
+  workerAlive = false
+  const abandonedPromise = killAbandonedWorkerChildTree(workerChild)
+  walker.emit('error', abandonedWorkerError())
+  await expect(abandonedPromise).resolves.toBe(false)
+
+  expect(vi.mocked(spawn)).not.toHaveBeenCalled()
+  expect(
+    rawKill.mock.calls.filter(([pid, signal]) => pid === realRoot.pid && signal !== 0)
+  ).toEqual([])
+  rawKill.mockRestore()
+})
+
+// A refusal at worker loss latches: metrics failing open in the fallback's fresh re-check must not re-admit the pid.
+it('does not raw-kill an own-Chromium root pid when metrics fail open after the refusal', async () => {
+  const realRoot = await startRoot()
+  let workerAlive = true
+  const workerChild = new WorkerThreadChildProcess(15, () => workerAlive)
+  workerChild.pid = realRoot.pid
+  const walker = launchWorkerTaskkill()
+  walker.pid = 99_994
+
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  const stopped = killSpawnedCommandTree(workerChild)
+  walker.emit('spawn')
+  await vi.advanceTimersByTimeAsync(2_000)
+  await stopped
+
+  // The rerun check reads own Chromium; the next read fails open empty, as unreadable metrics do.
+  vi.mocked(readOrcaChromiumProcessPids).mockReturnValueOnce(new Set([workerChild.pid ?? -1]))
+  vi.mocked(spawn).mockClear()
+  const rawKill = vi.spyOn(process, 'kill').mockImplementation((): true => true)
+  workerAlive = false
+  const abandonedPromise = killAbandonedWorkerChildTree(workerChild)
+  walker.emit('error', abandonedWorkerError())
+  await expect(abandonedPromise).resolves.toBe(false)
+
+  expect(vi.mocked(spawn)).not.toHaveBeenCalled()
+  expect(
+    rawKill.mock.calls.filter(([pid, signal]) => pid === realRoot.pid && signal !== 0)
+  ).toEqual([])
+  rawKill.mockRestore()
+  expect(realRoot.exitCode ?? realRoot.signalCode).toBeNull()
+})
+
 // A root pid reused by Orca's own Chromium must be refused: no main-thread rerun and no raw fallback kill.
 it('refuses the post-loss rerun and raw root kill when the root pid is own Chromium', async () => {
   const realRoot = await startRoot()

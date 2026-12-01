@@ -17,7 +17,7 @@ import {
 import { bindBotAutomations, botAutomationServiceOptions } from './bot-automation-service-wiring'
 import { runtimeBotRunsNotLaunched } from '../bots/bot-run-results'
 import { automationSystemSettled } from './dispatch/automation-wake-settle'
-import type { AutomationLauncher } from './launch/automation-launch'
+import type { AutomationLaunch, AutomationLauncher } from './launch/automation-launch'
 import type { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
 import type { launchAutomationTerminalAgent } from './launch/automation-terminal-launch'
 import type { automationRunSetupSkip } from './launch/automation-run-setup-skip'
@@ -75,29 +75,37 @@ export function createRuntimeAutomationService(input: {
     }
     return terminalLaunchDeps
   }
+  /** The agent started: the run keeps it even if the step limit ends during the setup lookup. */
+  const finishLaunch = async (
+    deps: Pick<ChatLaunchDeps, 'automationRunSetupSkip'>,
+    request: Parameters<AutomationLauncher>[0],
+    { terminalHandle, ...launched }: AutomationLaunch & { terminalHandle: string | null }
+  ): Promise<AutomationLaunch> => {
+    if (launched.terminalPaneKey && terminalHandle) {
+      launchedHandles.set(launched.terminalPaneKey, terminalHandle)
+      if (launchedHandles.size > MAX_REMEMBERED_LAUNCHES) {
+        launchedHandles.delete(launchedHandles.keys().next().value ?? '')
+      }
+    }
+    request.gate.accept(launched)
+    return {
+      ...launched,
+      ...(await deps.automationRunSetupSkip(
+        runtime,
+        request.automation,
+        request.target.repo,
+        launched.workspaceId
+      ))
+    }
+  }
   const chatDispatcher: AutomationLauncher = Object.assign(
     async (request: Parameters<AutomationLauncher>[0]) => {
       const deps = chatLaunchDeps ?? (await loadChatLaunchDeps())
-      const { terminalHandle, ...launched } = await deps.launchAutomationChatAgent(runtime, {
+      const opened = await deps.launchAutomationChatAgent(runtime, {
         ...request,
         runs: store.listAutomationRuns(request.automation.id)
       })
-      const launch = {
-        ...launched,
-        ...(await deps.automationRunSetupSkip(
-          runtime,
-          request.automation,
-          request.target.repo,
-          launched.workspaceId
-        ))
-      }
-      if (launch.terminalPaneKey && terminalHandle) {
-        launchedHandles.set(launch.terminalPaneKey, terminalHandle)
-        if (launchedHandles.size > MAX_REMEMBERED_LAUNCHES) {
-          launchedHandles.delete(launchedHandles.keys().next().value ?? '')
-        }
-      }
-      return launch
+      return finishLaunch(deps, request, opened)
     },
     {
       prepare: async () => {
@@ -108,27 +116,12 @@ export function createRuntimeAutomationService(input: {
   const launchTerminal: AutomationLauncher = Object.assign(
     async (request: Parameters<AutomationLauncher>[0]) => {
       const deps = terminalLaunchDeps ?? (await loadTerminalLaunchDeps())
-      const { terminalHandle, ...launched } = await deps.launchAutomationTerminalAgent(runtime, {
+      const opened = await deps.launchAutomationTerminalAgent(runtime, {
         ...request,
         runs: store.listAutomationRuns(request.automation.id)
       })
-      const launch = {
-        ...launched,
-        ...(await deps.automationRunSetupSkip(
-          runtime,
-          request.automation,
-          request.target.repo,
-          launched.workspaceId
-        ))
-      }
-      if (launch.terminalPaneKey) {
-        launchedHandles.set(launch.terminalPaneKey, terminalHandle)
-        if (launchedHandles.size > MAX_REMEMBERED_LAUNCHES) {
-          launchedHandles.delete(launchedHandles.keys().next().value ?? '')
-        }
-      }
       // Let the watcher retry wait timeouts until completion or its observation deadline.
-      return launch
+      return finishLaunch(deps, request, opened)
     },
     {
       prepare: async () => {

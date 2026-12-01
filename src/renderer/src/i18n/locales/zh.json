@@ -3902,13 +3902,11 @@
         "f58b5c57a6": "新的：",
         "ec8fe71cfc": "更新",
         "44324ef542": "发行说明",
-        "fdd4a364fa": "会话不会被中断",
         "05ad78a6d1": "Orca v{{value0}} 已准备就绪",
         "318d3b4bc7": "关闭更新",
         "9abc59f814": "可用更新",
         "aad383aecc": "发行说明",
         "b1d867f4fb": "更新期间你的终端会话不会中断",
-        "2d6c3703a9": "更新期间，你的终端会话和大多数聊天不会中断。",
         "09a55c39b5": "正在安装...",
         "ea2a41adbe": "你使用的是最新版本",
         "ba5ffc949c": "正在检查更新...",
@@ -3951,7 +3949,8 @@
           "statusDownloaded": "更新已准备就绪，可安装",
           "statusError": "更新错误"
         },
-        "b3b02a9d84": "重试"
+        "b3b02a9d84": "重试",
+        "2d6c3703a9": "更新期间，你的终端会话和大多数聊天不会中断。"
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "移动",
@@ -7526,12 +7525,15 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "670864ab52": "使本地 {{value0}} 保持最新",
                   "84c62e4d7f": "无法开启 {{value0}}",
                   "442552c656": "打开设置并重试",
-                  "34a03a6565": "保持 {{value0}} 最新",
-                  "4a18052018": "本地 {{value0}} 落后于 {{value1}}",
-                  "staleLocalBranch_other": "新工作树已是最新状态，但本地分支 {{branch}} 落后 {{count}} 个提交，因此 AI 差异比较可能会基于过时的历史记录。让 Orca 自动更新此分支。你可以随时在<settings>设置 › {{setting}}</settings>中更改此设置"
+                  "dismiss": "关闭",
+                  "confirmedTitle": "自动同步已开启",
+                  "confirmedBody": "创建工作区时，Orca 会更新 {{branch}}。<settings>设置</settings>",
+                  "promptTitle": "保持 {{branch}} 最新？",
+                  "promptBody_other": "本地 {{branch}} 落后 <count>{{count}} 个提交</count>。Orca 可以自动同步，让 AI 差异对比保持准确。",
+                  "notNow": "暂不",
+                  "keepUpToDate": "保持最新"
                 }
               }
             }
@@ -9509,9 +9511,6 @@
           "repair": "Re-pair…",
           "serverAccessRevoked": "Access revoked",
           "pairedTwice": "与 {{value0}} 是同一台服务器，被配对了两次，请移除其中一个，以便编辑其项目",
-          "removeDefaultServerDescription": "此服务器是新项目的默认主机，移除前请在“新项目打开位置”中选择其他主机，现有会话不受影响",
-          "connectedNewProjectsHint": "已连接到 {{value0}}，若要默认在此创建新项目，请在“新项目打开位置”中选择它",
-          "removeDefaultServerBlocked": "此服务器是新项目的默认主机，移除前请在“新项目打开位置”中选择其他主机",
           "serverReplaced": "{{value0}} 不是此计算机配对的 Orca 服务器：Orca 正以其他 SSH 用户连接主机，或者其服务器已重新安装。请在此处打开 ⋯ 菜单并选择“遗忘…”，然后连接 SSH 主机以配对当前服务器",
           "6f303a89a3": "切换服务器",
           "4ae8a4a381": "删除服务器"
@@ -12276,9 +12275,7 @@
         "providerAccountScope": {
           "remoteServer": "远程服务器：{{value0}}",
           "remoteServerRateLimit": "{{value0}} API 额度从这台远程服务器上的 CLI 获取，要查看其他主机的额度，请在“设置”顶部的主机菜单中选择",
-          "localRateLimit": "{{value0}} API 额度从这台桌面客户端上的 CLI 获取，要查看服务器的额度，请在“设置”顶部的主机菜单中选择",
-          "remoteServerCredentialsNewProjects": "此提供商的凭据和账户检查由此远程服务器负责，若要使用其他主机，请更改 设置 > 远程 Orca 服务器 > 新项目打开位置",
-          "localCredentialsNewProjects": "此提供商的凭据和账户检查由此桌面客户端负责，若要使用服务器，请更改 设置 > 远程 Orca 服务器 > 新项目打开位置"
+          "localRateLimit": "{{value0}} API 额度从这台桌面客户端上的 CLI 获取，要查看服务器的额度，请在“设置”顶部的主机菜单中选择"
         },
         "settingOwnership": {
           "clientDefault": "客户端默认",
@@ -12707,8 +12704,7 @@
           "headlessServeHelp": "远程更新已关闭：此服务器运行 orca serve 时没有更新监督程序，因此无法自行以新版本重启。请在服务器上更新 Orca，然后重启其服务。",
           "systemPackageHelp": "远程更新已关闭：此服务器上的 Orca 是通过系统软件包或其他安装程序安装的，必须由它来更新。请按安装时的方式更新，例如 .deb 或 .rpm 使用 apt 或 dnf。",
           "devBuildHelp": "远程更新已关闭：此服务器运行的是开发版本。请从其源码目录更新。",
-          "legacyHelp": "此服务器无法远程更新，请在服务器主机上更新 Orca",
-          "managedOverSshHelp": "此桌面通过 SSH 更新此服务器。请在远程 Orca 服务器中该服务器所在行使用“更新”"
+          "legacyHelp": "此服务器无法远程更新，请在服务器主机上更新 Orca"
         },
         "BrowserLinkRoutingSetting": {
           "description": "在 Orca 内置浏览器中打开 Orca 各处的 http(s) 链接。登录页面和 {{shortcut}} 始终使用系统浏览器",
@@ -13571,7 +13567,6 @@
             "stopIncomplete": "未完成：Orca 无法确认当前服务器已退出，因此未开始更新，请先查看主机上 ~/.orca-remote 中服务器安装文件夹内的 orcad.log 再重试",
             "rollbackStopIncomplete": "未完成：Orca 无法确认当前服务器已退出，因此未回滚，请先查看主机上 ~/.orca-remote 中服务器安装文件夹内的 orcad.log 再重试",
             "failed": "Orca 无法在服务器上完成此操作，请重试",
-            "defaultServer": "未执行：此服务器是新项目的默认主机，停止前请在“新项目打开位置”中选择其他主机",
             "wslMoveRunning": "未完成：有项目正在移到此服务器上。移动完成后，Orca 会更新它",
             "recoveryRequired": "未完成：中断的更新或停止操作正占用此主机，如果 Orca 提供“恢复”或“取消停止”，请使用后重试",
             "snapshotSpace": "未完成：此主机没有足够空间存放 Orca 在更新前创建的副本，请释放主机空间后重试",
@@ -13828,18 +13823,13 @@
           "sshTunnelChip": "SSH 隧道",
           "sshDialogTitle": "通过 SSH 连接 {{name}}",
           "sshDialogDescription": "当无法直接访问服务器时使用，Orca 会通过 SSH 主机打开隧道",
-          "defaultHostLabel": "新项目打开位置",
           "thisComputer": "此电脑",
-          "defaultHostHelp": "现有项目保持不变",
-          "defaultHostWebHelp": "此浏览器会在所选服务器上打开新项目",
           "updateAll": "全部更新",
-          "shareRowHint": "允许另一个 Orca 连接到这里",
           "manageShare": "管理",
           "share": "共享",
           "serversCaption": "服务器",
           "updatesCount_other": "有 {{count}} 个可用更新",
           "addServer": "添加服务器",
-          "moreWaysToAdd": "添加服务器的更多方式",
           "pasteAccessLink": "粘贴访问链接",
           "checkForUpdates": "检查更新",
           "movePaused": "迁移已暂停",
@@ -13852,9 +13842,7 @@
           "loopbackTip": "127.0.0.1 地址只能通过 SSH 隧道使用",
           "lastSeen": "上次在线 {{when}}",
           "retry": "重试",
-          "pasteAccessLinkHelp": "与已在另一台机器上运行的 Orca 配对",
           "cloudVm": "Cloud VM",
-          "cloudVmHelp": "根据环境配方为每个工作区创建",
           "addDescriptionShort": "粘贴另一台机器上“共享此电脑”生成的访问链接",
           "installHostPlaceholder": "选择未安装 Orca 的 SSH 主机",
           "oneActiveLink": "1 个有效链接",
@@ -13864,11 +13852,9 @@
           "editName": "编辑",
           "close": "关闭",
           "neverConnected": "从未连接",
-          "noSavedServers": "没有已保存的服务器",
           "hideError": "隐藏错误",
           "showError": "显示错误",
           "installNamePlaceholder": "与 SSH 主机相同",
-          "defaultHostEmptyLine": "在添加服务器之前，新项目会在此电脑上打开",
           "setUpDone": "已在 {{name}} 上设置好 Orca",
           "settingUpInBackground": "正在后台于 {{name}} 上设置 Orca，准备好后会显示在列表中",
           "setUpOnSshHost": "在 SSH 主机上设置 Orca",
@@ -15521,8 +15507,8 @@
               },
               "content": {
                 "status": {
-                  "3f425c239c": "此分支没有更改",
-                  "640f6fdb36": "此工作区是干净的，此分支相对于 {{value0}} 没有更改",
+                  "3f425c239c": "没有更改",
+                  "640f6fdb36": "没有领先于 {{value0}} 的更改",
                   "8deb86bbec": "基础",
                   "978eba351e": "搜索文本过大",
                   "0bce43409f": "使用较短的文件筛选器",
@@ -17311,11 +17297,6 @@
           "docLinkAmbiguous": "文档链接不明确",
           "docLinkNotFound": "未找到文档"
         },
-        "MarkdownImageCarousel": {
-          "label": "图集",
-          "roledescription": "轮播",
-          "unavailable": "无法加载图片"
-        },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "无标题",
           "bbe8369097": "关闭目录",
@@ -17923,6 +17904,11 @@
           "open": "用默认应用打开",
           "downloadOpen": "下载并打开",
           "openFailed": "这台计算机上没有能打开此文件的应用"
+        },
+        "MarkdownImageCarousel": {
+          "label": "图集",
+          "roledescription": "轮播",
+          "unavailable": "无法加载图片"
         }
       },
       "diff": {
@@ -20898,16 +20884,12 @@
         "historyItemTooLarge": "聊天的这一部分过大，无法显示",
         "continuedOutside": "已在此聊天之外继续",
         "continuedOutsideRewound": "已在此聊天之外继续。上方较早的回复已不在此对话的历史记录中",
-        "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子代理可能会被停止；已完成的后台命令可能要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
-        "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
         "stoppedBeforeStart": "已手动停止",
         "dismiss": "关闭",
         "copyError": "复制错误",
         "orcaStopUpdate": "此回复进行期间，{{machine}} 上的 Orca 为更新而重新启动",
         "orcaStopQuit": "此回复进行期间，{{machine}} 上的 Orca 已关闭",
         "orcaStopCrash": "此回复进行期间，{{machine}} 上的 Orca 意外停止",
-        "orcaStopReboot": "{{machine}} 在此回复进行期间重新启动了。",
-        "orcaStopRebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
         "orcaStopRemote": "此回复进行期间，{{machine}} 上的 Orca 已停止",
         "orcaStopCanContinue": "你可以在此对话中继续",
         "orcaStopUnnamedServer": "远程服务器",
@@ -20930,7 +20912,11 @@
         "accountNotMoved": "无法将此聊天切换到 {{to}}：{{reason}}",
         "forkedFrom": "分支来源",
         "forkedFromUnknown": "分支来源：另一个聊天",
-        "modelFallback": "Claude 已切换模型：{{from}} → {{to}}"
+        "modelFallback": "Claude 已切换模型：{{from}} → {{to}}",
+        "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子代理可能会被停止；已完成的后台命令可能要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
+        "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
+        "orcaStopReboot": "{{machine}} 在此回复进行期间重新启动了。",
+        "orcaStopRebootUnnamed": "远程服务器在此回复进行期间重新启动了。"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} 字节"
@@ -21642,11 +21628,9 @@
         "clearFailedWorkers": "清除失败的工作者",
         "mixedCount": "{{workers}} · {{commands}}",
         "mixedCountSpoken": "{{workers}}，{{commands}}",
-        "elsewhereChip_other": "其他聊天 {{count}} 个工作者",
+        "elsewhereRow_other": "{{chat}}，{{count}} 个工作者正在运行，打开聊天",
+        "elsewhereRowStatic_other": "{{chat}}，{{count}} 个工作者正在运行",
         "elsewhereSpoken_other": "其他聊天中有 {{count}} 个工作者正在运行",
-        "elsewhereMoreSpoken_other": "其他聊天中还有 {{count}} 个正在运行",
-        "elsewhereRow_other": "{{chat}}，{{count}} 个运行中，打开聊天",
-        "elsewhereRowStatic_other": "{{chat}}，{{count}} 个运行中",
         "moreChats_other": "还有 {{count}} 个聊天",
         "otherChats": "其他聊天",
         "untitledChat": "未命名聊天"
@@ -22616,6 +22600,8 @@
       },
       "agentSurface": {
         "chat": {
+          "shortLabel": "聊天",
+          "shortDescription": "格式化消息与差异",
           "label": "聊天界面",
           "description": "智能体在聊天中回复，消息和差异会渲染显示",
           "recommended": "推荐",
@@ -22623,6 +22609,7 @@
           "noneDetected": "已检测的智能体都不支持聊天界面"
         },
         "terminal": {
+          "shortDescription": "各智能体自己的 CLI",
           "label": "终端",
           "description": "使用各智能体原生的 CLI，与官方发布版本完全一致，支持所有 CLI 智能体"
         },
@@ -26173,21 +26160,14 @@
       "pid": "PID",
       "idCopied": "已复制 Orca 会话 ID",
       "copyFailed": "无法复制 Orca 会话 ID",
-      "detailsNamed": "{{terminal}} 的详情",
       "goToTerminal": "转到终端",
       "copyId": "复制 Orca 会话 ID",
       "refreshBeforeEnd": "刷新 PTY 前无法结束",
       "endUnsupported": "无法结束此终端。其主机不支持所需的安全检查。请从其标签页或所在主机关闭它",
       "checkingTabs": "正在检查标签页…",
-      "lastProcess": "最后看到的进程：{{process}}",
       "ending": "正在结束…",
       "unassigned": "未分配",
-      "thisComputer": "此计算机",
-      "localOwnedCount_one": "此计算机上的 {{count}} 个 Orca PTY",
-      "localOwnedCount_other": "此计算机上的 {{count}} 个 Orca PTY",
-      "withoutTab": "{{count}} 个没有标签页",
       "observedTime": "上次观察于 {{time}}",
-      "failed": "无法验证：无法刷新本地终端。正在显示上次观察到的终端",
       "retry": "重试",
       "loading": "正在加载终端…",
       "noLocalOrcaPtys": "没有本地 Orca PTY",
@@ -26197,11 +26177,7 @@
       "endHint": "结束此终端及其子进程",
       "claimed": "智能体现在拥有此终端。请刷新后重试",
       "attached": "客户端现在已连接到此终端。请刷新后重试",
-      "unverifiableEnd": "无法验证：主机无法确认结果。终端可能仍在运行",
-      "selectAll": "全选终端",
-      "selectAllShort": "全选",
-      "endSelected": "结束所选（{{count}}）",
-      "selectNamed": "选择 {{terminal}}"
+      "unverifiableEnd": "无法验证：主机无法确认结果。终端可能仍在运行"
     },
     "resources": "资源",
     "ptys": "PTY",
@@ -27151,8 +27127,6 @@
       "subject": "针对 {{subject}}",
       "contains": "包含“{{text}}”",
       "from": "来自 {{people}}",
-      "except": "{{people}} 除外",
-      "project": "在项目 {{projects}} 中",
       "you": "你",
       "onOwnerMessage": "针对你的消息",
       "slackThread": "在 {{channel}} 的话题中",
@@ -27168,8 +27142,6 @@
         "githubRepo_other": "{{count}} 个仓库",
         "linearTeam_one": "一个 Linear 团队",
         "linearTeam_other": "{{count}} 个 Linear 团队",
-        "linearProject_one": "一个 Linear 项目",
-        "linearProject_other": "{{count}} 个 Linear 项目",
         "githubSubject": "某个议题或 PR",
         "linearSubject": "某个 Linear 议题",
         "people_one": "{{count}} 人",
@@ -27177,12 +27149,16 @@
         "slackChannel": "{{count}} 个 Slack 频道",
         "githubRepo": "{{count}} 个仓库",
         "linearTeam": "{{count}} 个 Linear 团队",
-        "people": "{{count}} 人"
+        "people": "{{count}} 人",
+        "linearProject_one": "一个 Linear 项目",
+        "linearProject_other": "{{count}} 个 Linear 项目"
       },
       "newDraft": "设置一个自动化，在以下情况运行： ",
       "addDraft": "修改自动化“{{name}}”，让它在以下情况也运行： ",
       "editDraft": "修改自动化“{{name}}”： ",
-      "nextRun": "由事件触发运行"
+      "nextRun": "由事件触发运行",
+      "except": "{{people}} 除外",
+      "project": "在项目 {{projects}} 中"
     },
     "wontFire": "无法运行：需要 {{connectors}} 连接器",
     "eventsWontFire": "仅按计划运行：需要 {{connectors}} 连接器",
@@ -28687,14 +28663,6 @@
         "commentLabel": "{{name}}，{{time}}",
         "replyingTo": "回复：{{question}}。转到该问题",
         "linked": "关联了 {{links}}",
-        "setWait": "设置了等待 {{name}}",
-        "waitWokeOn": "等待 {{name}} 已唤醒：{{event}}",
-        "waitWoke": "等待 {{name}} 已唤醒",
-        "waitWokeAtDeadline": "等待 {{name}} 在截止时间唤醒",
-        "waitExpired": "等待 {{name}} 未唤醒即已过期",
-        "waitCancelled": "等待 {{name}} 已取消",
-        "openChat": "打开聊天",
-        "onPr": "PR #{{number}}",
         "made": "添加了此事项",
         "madeNeedsYou": "添加了此事项，并标记为“需要你”",
         "moved": "将此事项移至",
@@ -28712,7 +28680,15 @@
         "unsnoozed": "取消了此事项的暂缓",
         "snoozeEnded": "提前结束暂缓",
         "anotherAgent": "另一个智能体",
-        "waitingOn": "正在等待"
+        "waitingOn": "正在等待",
+        "setWait": "设置了等待 {{name}}",
+        "waitWokeOn": "等待 {{name}} 已唤醒：{{event}}",
+        "waitWoke": "等待 {{name}} 已唤醒",
+        "waitWokeAtDeadline": "等待 {{name}} 在截止时间唤醒",
+        "waitExpired": "等待 {{name}} 未唤醒即已过期",
+        "waitCancelled": "等待 {{name}} 已取消",
+        "openChat": "打开聊天",
+        "onPr": "PR #{{number}}"
       },
       "cancel": {
         "confirmMany": "取消 {{count}} 项",

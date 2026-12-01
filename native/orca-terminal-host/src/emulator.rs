@@ -442,7 +442,12 @@ fn find_alt_screen_enter(bytes: &[u8]) -> Option<usize> {
 }
 
 fn parse_osc7_file_uri(uri: &str) -> Option<String> {
-    if uri.len() < 7 || !uri[..7].eq_ignore_ascii_case("file://") {
+    // Check raw bytes first so a multibyte UTF-8 character straddling byte 7 can never panic.
+    if !uri
+        .as_bytes()
+        .get(..7)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"file://"))
+    {
         return None;
     }
     let without_scheme = &uri[7..];
@@ -714,7 +719,23 @@ fn serialize_grid_range(
                 uri,
             });
         }
-        if !is_wrapped {
+        // Only omit `\r\n` for a wrapped row when the following row actually emits at least one
+        // character to trigger the pending wrap; otherwise an empty next row's `\r\n` cancels the
+        // pending wrap and shifts the entire viewport up by one row.
+        let next_row_has_chars = line_idx + 1 < effective_end && {
+            let next_row = &grid[Line(line_idx + 1)];
+            let next_wrapped =
+                cols > 0 && next_row[Column(cols - 1)].flags.contains(CellFlags::WRAPLINE);
+            next_wrapped
+                || (0..cols).any(|c| {
+                    let cell = &next_row[Column(c)];
+                    cell.c != ' '
+                        || cell.bg != Color::Named(NamedColor::Background)
+                        || cell.flags.intersects(STYLE_FLAGS_MASK)
+                        || cell.hyperlink().is_some()
+                })
+        };
+        if !(is_wrapped && next_row_has_chars) {
             if cur_uri.is_some() {
                 out.push_str("\x1b]8;;\x1b\\");
                 cur_uri = None;
@@ -911,6 +932,9 @@ mod tests {
             Some("C:/Users/dev/my app")
         );
         assert_eq!(parse_osc7_file_uri("file://localhost/tmp/bad%00path"), None);
+        // Multibyte UTF-8 straddling byte 7 must return None without panicking.
+        assert_eq!(parse_osc7_file_uri("éééé/not-a-file-uri"), None);
+        assert_eq!(parse_osc7_file_uri("abc🐳def"), None);
     }
 
     #[test]
@@ -947,5 +971,80 @@ mod tests {
         let dst_proj = dst.get_visible_projection_snapshot(10);
         assert_eq!(dst_proj.visible_projection.lines, vec!["12345678🐳"]);
         assert!(dst.term.grid().cursor.input_needs_wrap);
+    }
+
+    #[test]
+    fn fuzz_osc7_parser_never_panics_or_emits_nul_across_5000_multibyte_inputs() {
+        let pieces = ["file://", "FILE://", "localhost", "/tmp/", "é", "中", "🐳", "%20", "%00", "%zz", "C:/", "a"];
+        let mut rng = 0xfeed_face_cafe_beefu64;
+        for _ in 0..5000 {
+            let count = {
+                rng ^= rng << 13;
+                rng ^= rng >> 7;
+                rng ^= rng << 17;
+                (rng % 8) as usize + 1
+            };
+            let mut s = String::new();
+            for _ in 0..count {
+                rng ^= rng << 13;
+                rng ^= rng >> 7;
+                rng ^= rng << 17;
+                s.push_str(pieces[(rng as usize) % pieces.len()]);
+            }
+            if let Some(decoded) = parse_osc7_file_uri(&s) {
+                assert!(!decoded.contains('\0'), "NUL leaked in {decoded:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn fuzz_vt_snapshot_roundtrip_preserves_visible_grid_and_cursor_across_300_programs() {
+        let ops: &[&[u8]] = &[
+            b"hello world\r\n",
+            b"\x1b[38;5;196mRED\x1b[0m ",
+            b"\x1b[38;2;10;200;100mRGB\x1b[0m\r\n",
+            "emoji 🐳 wide 漢\r\n".as_bytes(),
+            b"\x1b[H\x1b[2JPROMPT$ ",
+            b"\x1b[2;5HCURSOR_JUMP",
+            b"\x1b]8;;https://orca.dev\x1b\\LINK\x1b]8;;\x1b\\ ",
+            b"12345678901234567890",
+        ];
+        let mut rng = 0xdead_beef_1234_5678u64;
+        for case in 0..300 {
+            let mut src = HeadlessEmulator::new(20, 8, None);
+            let steps = {
+                rng ^= rng << 13;
+                rng ^= rng >> 7;
+                rng ^= rng << 17;
+                (rng % 20) as usize + 1
+            };
+            for _ in 0..steps {
+                rng ^= rng << 13;
+                rng ^= rng >> 7;
+                rng ^= rng << 17;
+                src.feed(ops[(rng as usize) % ops.len()]);
+            }
+            let snap = src.get_snapshot(case as u64, None);
+            let mut dst = HeadlessEmulator::new(20, 8, None);
+            dst.feed(snap.snapshot_ansi.as_bytes());
+
+            let src_proj = src.get_visible_projection_snapshot(case as u64);
+            let dst_proj = dst.get_visible_projection_snapshot(case as u64);
+            assert_eq!(
+                dst_proj.visible_projection.lines,
+                src_proj.visible_projection.lines,
+                "visible lines diverged on case {case}"
+            );
+            assert_eq!(
+                dst.term.grid().cursor.point,
+                src.term.grid().cursor.point,
+                "cursor point diverged on case {case}"
+            );
+            assert_eq!(
+                dst.term.grid().cursor.input_needs_wrap,
+                src.term.grid().cursor.input_needs_wrap,
+                "input_needs_wrap diverged on case {case}"
+            );
+        }
     }
 }
