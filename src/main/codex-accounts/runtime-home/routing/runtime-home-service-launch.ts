@@ -22,6 +22,12 @@ import { CodexRuntimeHomeRouting } from './runtime-home-service-home-routing'
 import { blockedWslDistroForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
 import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
 import type { CodexHomeLaunchOptions } from '../runtime-home-service-types'
+import type {
+  CodexHomeReadFacts,
+  CodexHomeReadJob
+} from '../../managed-homes/codex-home-read-worker'
+
+const MAX_READ_ONLY_OWNER_ATTEMPTS = 3
 
 export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   protected initializeLastSyncedState(): void {
@@ -113,6 +119,58 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     return this.isHostSystemDefaultRealHomeSelected(launchEnv)
       ? null
       : resolveOrcaManagedCodexHomePath()
+  }
+
+  /** The same decision as resolveHostCodexHomePathForLaunchReadOnly, with its disk checks
+   *  answered by `read` off this thread and fenced against a selected-owner change mid-read. */
+  async resolveHostCodexHomePathForLaunchReadOnlyAsync(
+    launchEnv: Record<string, string>,
+    read: (job: CodexHomeReadJob, signal?: AbortSignal) => Promise<CodexHomeReadFacts>,
+    options?: { signal?: AbortSignal }
+  ): Promise<string | null> {
+    const signal = options?.signal
+    for (let attempt = 0; attempt < MAX_READ_ONLY_OWNER_ATTEMPTS; attempt += 1) {
+      signal?.throwIfAborted()
+      const beforeSelection = normalizeCodexRuntimeSelection(this.store.getSettings()).host
+      const beforeAccount = this.getSelfContainedManagedHostAccount()
+      const facts = await read(
+        {
+          launchEnv,
+          ownership: beforeAccount
+            ? {
+                candidatePath: beforeAccount.managedHomePath,
+                managedAccountsRoot: this.getManagedAccountsRoot(),
+                systemCodexHomePath: getSystemCodexHomePath(),
+                expectedAccountId: beforeAccount.id
+              }
+            : null
+        },
+        signal
+      )
+      signal?.throwIfAborted()
+      const afterSelection = normalizeCodexRuntimeSelection(this.store.getSettings()).host
+      const afterAccount = this.getSelfContainedManagedHostAccount()
+      if (
+        afterSelection !== beforeSelection ||
+        afterAccount?.id !== beforeAccount?.id ||
+        afterAccount?.managedHomePath !== beforeAccount?.managedHomePath
+      ) {
+        continue
+      }
+      if (beforeAccount) {
+        if (facts.verdict?.kind === 'owned') {
+          // Persisted spelling, as resolveSelfContainedManagedHome returns it.
+          return beforeAccount.managedHomePath
+        }
+        if (facts.verdict?.kind === 'indeterminate') {
+          throw new ManagedCodexHomeTemporarilyUnavailableError()
+        }
+        return !facts.customOverride ? null : resolveOrcaManagedCodexHomePath()
+      }
+      const systemDefault = beforeSelection === null && !facts.customOverride
+      return systemDefault ? null : resolveOrcaManagedCodexHomePath()
+    }
+    throw new ManagedCodexHomeTemporarilyUnavailableError()
   }
 
   async prepareForCodexLaunchAsync(

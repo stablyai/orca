@@ -19,6 +19,7 @@ export const WORKER_THREAD_ENTRY_NAMES = [
   'codex-rollout-history-references-worker-entry',
   'codex-project-trust-worker-entry',
   'claude-profile-setup-worker-entry',
+  'codex-home-read-worker-entry',
   ...(['backup', 'writer'] as const).map((kind) => `profile-state-${kind}-worker-entry` as const),
   'plugin-source-transpile-worker-entry'
 ] as const

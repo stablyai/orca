@@ -280,6 +280,8 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   // Account worker threads keep CLI probes and Claude setup off the event loop.
   { filename: 'worker-thread-child-process-entry.js' },
   { filename: 'claude-profile-setup-worker-entry.js' },
+  // Background Codex launch-home reads run their disk checks here, off the event loop.
+  { filename: 'codex-home-read-worker-entry.js' },
   // Claude fork and rewind copy a transcript in a worker thread, off the event loop.
   { filename: 'claude-conversation-fork-worker-entry.js' },
   // Stats & Usage scans this host's agent transcripts in a worker thread, off the event loop.

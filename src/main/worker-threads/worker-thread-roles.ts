@@ -7,6 +7,7 @@ export type WorkerThreadRole =
   | 'orca-claude-rewind-transcript'
   | 'orca-codex-account-copies'
   | 'orca-codex-history-disk-usage'
+  | 'orca-codex-home-read'
   | 'orca-codex-project-trust'
   | 'orca-codex-rollout-references'
   | 'orca-command-path-directory'
