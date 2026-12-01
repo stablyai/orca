@@ -15,7 +15,6 @@ import { botHomeFolder } from '../../../bots/bot-home'
 import { forgetBotToolCredentialsAsync } from '../../../bots/bot-tool-credentials-async'
 import { revokeBotToolSignIns } from '../../../bots/tool-oauth/bot-tool-oauth-revoke'
 import { botOwnTool, readBotToolServers } from '../../../bots/bot-tools-file'
-import { isMcpServersFeatureEnabled } from '../../../mcp-servers/mcp-servers-feature'
 import {
   addSortedBotTool,
   BOT_TOOL_SIGN_IN_NEEDS_UPDATE,
@@ -61,15 +60,17 @@ const botToolSignInFolder = (botId: string): string =>
 
 /** The bot's tools on this host, with the agent CLI and account its next turn runs for Claude Code and Codex. */
 export async function botToolsHome(runtime: OrcaRuntimeService, bot: Bot): Promise<BotToolsHome> {
+  const bots = runtime.bots.list()
+  const current = bots.find((entry) => entry.id === bot.id)
   const agent = bot.agent
   return toolsHomeFor(runtime, agent, {
     botId: bot.id,
     folder: botHomeFolder(bot),
     signInFolder: botToolSignInFolder(bot.id),
-    hostMcpServers: bot.hostMcpServers === true,
+    // Sample live opt-in alongside hostRevocationGeneration so a stale Bot snapshot can't restore a revoked grant.
+    hostMcpServers: current?.hostMcpServers === true,
     hostRevocationGeneration: botToolRelay.hostRevocationGeneration(bot.id),
-    otherBotFolders: runtime.bots
-      .list()
+    otherBotFolders: bots
       .filter((other) => other.id !== bot.id && other.agent === agent)
       .map((other) => botHomeFolder(other))
   })
@@ -162,9 +163,7 @@ export const BOT_TOOLS_METHODS = [
     handler: async (params, context) => {
       const bot = targetBot(params, context)
       const tools = await listBotTools(await botToolsHome(context.runtime, bot))
-      return isMcpServersFeatureEnabled()
-        ? { ...tools, hostMcpServers: bot.hostMcpServers === true }
-        : tools
+      return { ...tools, hostMcpServers: bot.hostMcpServers === true }
     }
   }),
   defineMethod({

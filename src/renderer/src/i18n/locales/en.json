@@ -1429,6 +1429,7 @@
         "conflicts": "Conflicts"
       },
       "conflict": "{{binding}} conflicts with {{titles}}.",
+      "dashboardOff": "Dashboard is off",
       "groups": {
         "agents": "Agents",
         "browser": "Browser",
@@ -2093,6 +2094,15 @@
       "finishFailed": "Orca could not do that."
     },
     "notifications": {
+      "dockUnreadBadge": {
+        "label": "Unread count on Dock icon",
+        "description": "Show how many workspaces have unread activity on the Dock icon. Off by default.",
+        "search": {
+          "dock": "dock",
+          "badge": "badge",
+          "unread": "unread"
+        }
+      },
       "perfNotices": {
         "disk": {
           "label": "Disk almost full",
@@ -7735,6 +7745,8 @@
           "vmRecipeChangedBody": "<code>orca.yaml</code> changed since you last approved. Re-review before it runs before provisioning a VM.",
           "setupRunBody": "This repository's <code>orca.yaml</code> runs on your machine when this workspace is created. Only run if you trust <repo/>.",
           "archiveRunBody": "This repository's <code>orca.yaml</code> runs on your machine when this workspace is removed. Only run if you trust <repo/>.",
+          "archiveSharedFolderRunBody": "Every workspace in this project shares the folder <folder/>. This project's <code>orca.yaml</code> archive script runs there when this workspace is removed. Only run if you trust <repo/>.",
+          "archiveSharedFolderChangedBody": "<code>orca.yaml</code> changed since you last approved. Every workspace in this project shares the folder <folder/>, and the archive script runs there when this workspace is removed.",
           "issueCommandRunBody": "This repository's <code>orca.yaml</code> runs on your machine when this workspace launches with a linked issue. Only run if you trust <repo/>.",
           "vmRecipeRunBody": "This repository's <code>orca.yaml</code> runs on your machine before provisioning a VM. Only run if you trust <repo/>.",
           "newSetupScript": "New setup script",
@@ -22891,7 +22903,12 @@
         "deleted": "Created, then deleted",
         "does": "Does",
         "willPropose": "Will propose",
-        "details": "Details of {{name}}"
+        "details": "Details of {{name}}",
+        "runsOn": "Runs on {{agent}}",
+        "runsOnLike": "Runs on {{agent}}, like {{bot}}",
+        "asksFor": "Asks for {{agent}}",
+        "agentUnavailable": "Asks for {{agent}} · {{reason}}. Edit to pick an agent.",
+        "agentOff": "Off in Agent settings"
       },
       "usage": {
         "description": "Show usage for this chat’s Codex account",
@@ -27002,7 +27019,8 @@
   },
   "browserTab": {
     "agentDriving": "An agent is using this page",
-    "controlledByHost": "Controlled by {{host}}"
+    "controlledByHost": "Controlled by {{host}}",
+    "pendingPrompt": "Page is waiting for a response"
   },
   "nativeChat": {
     "linkedMessageMissing": "Couldn't find that message.",
@@ -28214,7 +28232,9 @@
       },
       "hostSleeping": "Sleeping · wakes when used",
       "wslWaking": "Waking {{distro}}…",
-      "hostWaking": "Waking…"
+      "hostWaking": "Waking…",
+      "agentAsked": "{{bot}} asked for {{agent}}.",
+      "agentAskedUnavailable": "{{bot}} asked for {{agent}}, which this computer can’t run."
     },
     "section": {
       "scrollLeft": "Scroll left · {{amount}} hidden",
@@ -30938,7 +30958,11 @@
           "linked": "{{chat}} linked {{link}} to {{items}}"
         },
         "anotherChat": "Another chat",
-        "anotherAgent": "Another agent"
+        "anotherAgent": "Another agent",
+        "forBotLead": "For",
+        "forBot": "For {{name}}",
+        "itemUpdate": "Item update",
+        "itemUpdateForBot": "Item update, for {{name}}"
       },
       "chatFallback": "Chat",
       "comment": {

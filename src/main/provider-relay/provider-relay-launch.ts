@@ -19,6 +19,8 @@ export type ProviderRelayLaunch = {
   uncertainSpawnFails?: true
   /** The agent's reader drops longer lines, so the app never joins one whole. */
   maxLineChars?: number
+  /** Right before the daemon spawns a fresh agent (none kept to reattach); a throw refuses it. */
+  beforeSpawn?: () => Promise<void>
   /** An agent serving several chats: acks wait on all of theirs, not on one chat's journal. */
   durable?: (force: boolean) => Promise<boolean>
   /** Its chats work in folders other than its own cwd, so a folder probe can't vouch for them. */

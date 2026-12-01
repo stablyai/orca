@@ -6833,6 +6833,8 @@
           "vmRecipeChangedBody": "마지막 승인 이후 <code>orca.yaml</code>이 변경되었습니다. VM 프로비저닝에 앞서 실행되기 전에 다시 검토하세요.",
           "setupRunBody": "이 저장소의 <code>orca.yaml</code>은 이 워크스페이스를 만들 때 사용자의 컴퓨터에서 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 실행하세요.",
           "archiveRunBody": "이 저장소의 <code>orca.yaml</code>은 이 워크스페이스를 제거할 때 사용자의 컴퓨터에서 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 실행하세요.",
+          "archiveSharedFolderRunBody": "이 프로젝트의 모든 워크스페이스는 폴더 <folder/>를 공유합니다. 이 프로젝트의 <code>orca.yaml</code> 아카이브 스크립트는 이 워크스페이스를 제거할 때 그 폴더에서 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 실행하세요.",
+          "archiveSharedFolderChangedBody": "마지막 승인 이후 <code>orca.yaml</code>이 변경되었습니다. 이 프로젝트의 모든 워크스페이스는 폴더 <folder/>를 공유하며, 이 워크스페이스를 제거할 때 아카이브 스크립트가 그 폴더에서 실행됩니다.",
           "issueCommandRunBody": "이 저장소의 <code>orca.yaml</code>은 연결된 이슈가 있는 이 워크스페이스를 시작할 때 사용자의 컴퓨터에서 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 실행하세요.",
           "vmRecipeRunBody": "이 저장소의 <code>orca.yaml</code>은 VM 프로비저닝 전에 사용자의 컴퓨터에서 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 실행하세요.",
           "newSetupScript": "새 설정 스크립트",
@@ -26581,7 +26583,8 @@
   },
   "browserTab": {
     "agentDriving": "에이전트가 이 페이지를 사용 중입니다",
-    "controlledByHost": "{{host}}에서 제어 중"
+    "controlledByHost": "{{host}}에서 제어 중",
+    "pendingPrompt": "페이지가 응답을 기다리고 있습니다"
   },
   "quitAndStopAllSessions": {
     "title": "완전히 종료",
@@ -29372,7 +29375,11 @@
           "linked": "{{chat}} · {{link}} 연결함: {{items}}"
         },
         "anotherChat": "다른 채팅",
-        "anotherAgent": "다른 에이전트"
+        "anotherAgent": "다른 에이전트",
+        "forBotLead": "대상:",
+        "forBot": "{{name}} 대상",
+        "itemUpdate": "항목 업데이트",
+        "itemUpdateForBot": "항목 업데이트, {{name}} 대상"
       },
       "chatFallback": "채팅",
       "comment": {

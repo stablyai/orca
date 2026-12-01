@@ -82,7 +82,9 @@ export function readProviderRelayKeepSpec(value: unknown): ProviderRelayKeepSpec
     return null
   }
   const named = [answers, lines, outstanding, requests, Object.keys(replies ?? {})]
-  return dialogs || named.some((names) => names.length > 0)
+  return dialogs ||
+    named.some((names) => names.length > 0) ||
+    (note !== undefined && note.length > 0)
     ? {
         answers,
         lines,

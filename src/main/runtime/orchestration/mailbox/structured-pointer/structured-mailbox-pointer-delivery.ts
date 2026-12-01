@@ -274,6 +274,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     }
     // Re-read after the await above: the message could have moved and been offered whole elsewhere.
     const current = db.getMessageById(message.id) ?? message
+    const itemOwner = this.deps.itemOwner?.(current) ?? null
     const { body, whole } = structuredMailMessage({
       db,
       mailboxHandle,
@@ -286,6 +287,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       senderSnapshot,
       followUp: this.replyFollowUp(db, current, sessionId),
       reportItem,
+      itemOwner,
       conversationPlace: (from) => this.deps.conversationPlace?.(sessionId, from) ?? null
     })
     const attempt: StructuredMailSendRow = {
@@ -293,8 +295,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       message_id: message.id,
       session_id: sessionId,
       operation_id:
-        again && !again.renew ? again.row.operation_id : mintAgentSessionOperationId(Date.now()),
-      minted_at_ms: again && !again.renew ? again.row.minted_at_ms : Date.now()
+        again?.renew === false ? again.row.operation_id : mintAgentSessionOperationId(Date.now()),
+      minted_at_ms: again?.renew === false ? again.row.minted_at_ms : Date.now()
     }
     // Reserved before the send, with its delivered stamp, so a crash after it lands finds the card
     // instead of sending twice. Only the pass whose reservation lands sends.
@@ -354,7 +356,6 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   }
 
   private redeliver(mailboxHandle: string): void {
-    const redeliver = this.deps.redeliver ?? ((handle: string) => this.deliverForHandle(handle))
-    redeliver(mailboxHandle)
+    ;(this.deps.redeliver ?? ((handle: string) => this.deliverForHandle(handle)))(mailboxHandle)
   }
 }

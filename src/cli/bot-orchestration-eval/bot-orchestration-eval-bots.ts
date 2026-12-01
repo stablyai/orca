@@ -142,14 +142,15 @@ export function sendToBot(
   }
   const messageId = `msg_bot_${sent.length + 1}`
   const value = record(state, target, purpose)
+  const from = `orca_session_id:${EVAL_BOT.id}`
   const message: StandInMessage = {
     id: messageId,
-    from_handle: `orca_session_id:${EVAL_BOT.id}`,
+    from_handle: from,
     to_handle: `orca_session_id:${target.id}`,
     type: purpose,
     subject: String(params.subject),
     body: String(params.body ?? ''),
-    payload: JSON.stringify({ botRequest: botRequestView(value, messageId) })
+    payload: JSON.stringify({ botRequest: botRequestView(value, messageId, from) })
   }
   sent.push({ toBotId: target.id, purpose, message })
   return {
@@ -172,14 +173,15 @@ export function botRequestMail(input: {
     fromBotId: input.from.id,
     fromBotName: input.from.name
   }
+  const from = `orca_session_id:${input.from.id}`
   return {
     id: input.id,
-    from_handle: `orca_session_id:${input.from.id}`,
+    from_handle: from,
     to_handle: `orca_session_id:${EVAL_BOT.id}`,
     type: input.purpose,
     subject: input.subject,
     body: input.body,
-    payload: JSON.stringify({ botRequest: botRequestView(value, input.id) })
+    payload: JSON.stringify({ botRequest: botRequestView(value, input.id, from) })
   }
 }
 
@@ -193,9 +195,10 @@ export function botAnswerMail(input: {
   subject: string
   body: string
 }): StandInMessage {
+  const from = `orca_session_id:${input.from.id}`
   return {
     id: input.id,
-    from_handle: `orca_session_id:${input.from.id}`,
+    from_handle: from,
     to_handle: `orca_session_id:${EVAL_BOT.id}`,
     type: 'status',
     subject: `Re: ${input.subject}`,
@@ -216,9 +219,10 @@ export function botUnansweredMail(input: {
   inReplyTo: string
   subject: string
 }): StandInMessage {
+  const from = `orca_session_id:${input.from.id}`
   return {
     id: input.id,
-    from_handle: `orca_session_id:${input.from.id}`,
+    from_handle: from,
     to_handle: `orca_session_id:${EVAL_BOT.id}`,
     type: 'status',
     subject: `Re: ${input.subject}`,
