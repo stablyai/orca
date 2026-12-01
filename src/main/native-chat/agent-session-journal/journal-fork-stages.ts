@@ -62,6 +62,9 @@ export class JournalForkStages {
   acknowledge(): void {
     this.committed = this.checkpoint()
   }
+  hasActiveLeases(): boolean {
+    return this.live.size > 0 || this.sources.size > 0
+  }
   holdsAttachments(sessionId: string): boolean {
     return this.holds(sessionId) || [...this.sources.values()].includes(sessionId)
   }

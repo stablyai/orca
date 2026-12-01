@@ -25,6 +25,7 @@ export function journalSqlTimingOp(command: JournalSqlRequest['command']): strin
       return `maintenance:${command.operation.kind}`
     case 'effects':
     case 'close':
+    case 'compact-vacuum':
     case 'promote':
     case 'stored-output-writes':
       return command.type

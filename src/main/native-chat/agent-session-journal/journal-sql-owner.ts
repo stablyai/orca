@@ -16,6 +16,7 @@ import type { JournalWriterCommand } from './journal-writer-command'
 import type { JournalWriterCommit } from './journal-writer-changes'
 import type { JournalWriterEffect, JournalWriterEffectResult } from './journal-writer-effects'
 import type { JournalSqlMaintenance, JournalSqlMaintenanceResult } from './journal-sql-maintenance'
+import type { JournalVacuumCompactionResult } from './database/journal-domain-vacuum-compaction'
 import type { JournalSqlStoredRecords } from './journal-sql-database-read'
 import {
   journalStoredOutputWritesForLaunch,
@@ -167,6 +168,21 @@ export class JournalSqlOwner {
     return response.result
   }
 
+  async compactVacuum(
+    options: { now?: number; allowTrailingNewRows?: boolean; minCursorRowId?: number } = {}
+  ): Promise<JournalVacuumCompactionResult> {
+    const response = await this.request({
+      type: 'compact-vacuum',
+      now: options.now ?? Date.now(),
+      ...(options.allowTrailingNewRows ? { allowTrailingNewRows: true } : {}),
+      ...(options.minCursorRowId !== undefined ? { minCursorRowId: options.minCursorRowId } : {})
+    })
+    if (response.type !== 'compact-vacuum') {
+      throw new Error('journal writer returned no compaction result')
+    }
+    return response.result
+  }
+
   /** Lift a chat's writes already queued as bulk once it starts sending. */
   promote(sessionId: string): void {
     if (!this.failure && !this.didExit && !this.closing) {
@@ -205,6 +221,7 @@ export class JournalSqlOwner {
         reject,
         write:
           command.type !== 'close' &&
+          command.type !== 'compact-vacuum' &&
           !(command.type === 'maintenance' && command.operation.kind === 'projection-state'),
         postedAt: performance.now()
       })

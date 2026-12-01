@@ -3,6 +3,7 @@ import type { JournalWriterCommit } from './journal-writer-changes'
 import type { JournalWriterEffect, JournalWriterEffectResult } from './journal-writer-effects'
 import type { JournalSqlFailure } from './journal-sql-failure'
 import type { JournalSqlMaintenance, JournalSqlMaintenanceResult } from './journal-sql-maintenance'
+import type { JournalVacuumCompactionResult } from './database/journal-domain-vacuum-compaction'
 
 export type JournalSqlRequest = {
   id: number
@@ -13,6 +14,12 @@ export type JournalSqlRequest = {
     | { type: 'write'; command: JournalWriterCommand }
     | { type: 'effects'; effects: readonly JournalWriterEffect[] }
     | { type: 'maintenance'; operation: JournalSqlMaintenance }
+    | {
+        type: 'compact-vacuum'
+        now: number
+        allowTrailingNewRows?: boolean
+        minCursorRowId?: number
+      }
     | { type: 'close' }
     /** Mark a chat's already queued writes urgent; no reply. */
     | { type: 'promote'; sessionId: string }
@@ -42,6 +49,7 @@ export type JournalSqlResponse =
       timing?: JournalSqlTiming
     }
   | { type: 'done'; id: number }
+  | { type: 'compact-vacuum'; id: number; result: JournalVacuumCompactionResult }
   | {
       type: 'maintenance'
       id: number

@@ -2,6 +2,7 @@ import { journalForkStageEpochs } from './journal-fork-stage-state'
 import { settleJournalRetirePending } from './database/journal-retire-pending'
 import type Database from '../../sqlite/sync-database'
 import type { JournalStoredOutputCompaction } from './journal-stored-output-compaction'
+import type { JournalVacuumCompactionEligibility } from './database/journal-domain-vacuum-compaction'
 
 export type JournalDomainMaintenance =
   | { kind: 'domain-retired-prune'; sessionId: string; epoch: string | null; generation: number }
@@ -9,11 +10,13 @@ export type JournalDomainMaintenance =
   | { kind: 'compaction-state' }
   | { kind: 'compaction-complete'; now: number }
   | { kind: 'stored-output-compaction' }
+  | { kind: 'vacuum-compaction-state' }
 
 export type JournalDomainMaintenanceResult =
   | { kind: 'domain-retired'; deleted: number; more: boolean }
   | { kind: 'page-reclaim'; more: boolean }
   | { kind: 'compaction-state'; completedAt: number | null }
+  | ({ kind: 'vacuum-compaction-state' } & JournalVacuumCompactionEligibility)
   | JournalStoredOutputCompaction
 
 const RETIRED_PAGE_BYTES = 1024 * 1024

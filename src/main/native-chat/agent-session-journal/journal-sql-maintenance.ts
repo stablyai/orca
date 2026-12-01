@@ -32,6 +32,7 @@ import {
   type JournalDomainMaintenanceResult
 } from './journal-domain-maintenance'
 import { compactJournalStoredOutputPage } from './journal-stored-output-compaction'
+import { readJournalVacuumCompactionEligibility } from './database/journal-domain-vacuum-compaction'
 import { pruneJournalSqlEventTail, type JournalSqlEventTailResult } from './journal-sql-event-tail'
 import {
   discardJournalDomainImportPage,
@@ -249,5 +250,7 @@ export function applyJournalSqlMaintenance(
       return null
     case 'stored-output-compaction':
       return compactJournalStoredOutputPage(db)
+    case 'vacuum-compaction-state':
+      return { kind: 'vacuum-compaction-state', ...readJournalVacuumCompactionEligibility(db) }
   }
 }

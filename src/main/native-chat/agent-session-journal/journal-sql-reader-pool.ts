@@ -35,6 +35,11 @@ import {
   retireJournalReaderSlot,
   shrinkIdleBurstReaders
 } from './journal-sql-reader-burst-shrink'
+import {
+  JournalSqlReaderSwapGate,
+  JournalSqlSourceLease,
+  sumJournalReaderRetention
+} from './journal-sql-reader-swap-gate'
 
 /** Four WAL readers isolate slow pages; each request executes entirely on its assigned connection. */
 export class JournalSqlReaderPool {
@@ -60,8 +65,8 @@ export class JournalSqlReaderPool {
   private closed = false
   private closing?: Promise<void>
   private conversionSlot?: ReaderSlot
-  private sourceLease?: AbortController
-  private sourceRelease?: PromiseWithResolvers<void>
+  private readonly sourceLease = new JournalSqlSourceLease()
+  private readonly swapGate = new JournalSqlReaderSwapGate()
   private forkSlot?: ReaderSlot
   private forkRelease?: PromiseWithResolvers<void>
   private readonly replyCredit = new JournalReaderReplyCredit()
@@ -82,39 +87,21 @@ export class JournalSqlReaderPool {
   }
 
   retention(): JournalReaderRetention {
-    const total: JournalReaderRetention = {
-      inFlight: 0,
-      unconsumed: 0,
-      waiting: 0,
-      oldestWaitMs: 0,
-      ...this.replaced,
-      outstandingBytes: this.replyCredit.outstandingBytes()
-    }
-    for (const slot of this.slots) {
-      const stats = slot.admissionStats()
-      total.inFlight += stats.inFlight
-      total.unconsumed += stats.unconsumed
-      total.waiting += stats.waiting
-      total.oldestWaitMs = Math.max(total.oldestWaitMs, stats.oldestWaitMs)
-      total.receivedBytes += stats.receivedBytes
-      total.consumedBytes += stats.consumedBytes
-      total.creditWaitsExpired += stats.creditWaitsExpired
-      total.outstandingBytes += stats.unreleasedBytes
-    }
-    return total
+    return sumJournalReaderRetention(this.slots, this.replaced, this.replyCredit)
   }
 
   async prepareFork(
     input: JournalForkPreparationInput,
     signal?: AbortSignal
   ): Promise<JournalSqlForkReader> {
-    while (this.forkRelease) {
+    while (this.forkRelease || this.swapGate.active) {
       if (this.closed) {
         throw new Error('journal reader pool is closed')
       }
       throwIfSignalAborted(signal)
-      const current = this.forkRelease.promise
-      await waitForPromiseWithSignal(current, signal)
+      await (this.swapGate.active
+        ? this.swapGate.wait(() => this.closed, signal)
+        : waitForPromiseWithSignal(this.forkRelease!.promise, signal))
     }
     throwIfSignalAborted(signal)
     const slot = this.slot(true)
@@ -146,6 +133,7 @@ export class JournalSqlReaderPool {
     work?: JournalDomainHistoryWork,
     signal?: AbortSignal
   ): Promise<JournalDomainHistoryFrame> {
+    await this.swapGate.wait(() => this.closed, signal)
     const response = await this.slot().request(
       {
         kind: 'domain-history',
@@ -172,7 +160,9 @@ export class JournalSqlReaderPool {
 
   /** Null when the original journal is gone. Opens the original, so it waits out a retirement. */
   async compareLegacyChat(sessionId: string): Promise<JournalLegacyChatComparison | null> {
-    await this.releaseSourceLease()
+    await this.swapGate.wait(() => this.closed)
+    await this.sourceLease.waitOut()
+    await this.swapGate.wait(() => this.closed)
     const response = await this.slot().request({ kind: 'legacy-compare', sessionId })
     if (response.type !== 'legacy-compare') {
       throw new Error('journal reader returned no legacy compare')
@@ -190,53 +180,62 @@ export class JournalSqlReaderPool {
 
   /** Conversions and the proof open the original, so they wait out a retirement's lease. */
   private async conversionReader(): Promise<ReaderSlot> {
-    await this.releaseSourceLease()
+    await this.swapGate.wait(() => this.closed)
+    await this.sourceLease.waitOut()
+    await this.swapGate.wait(() => this.closed)
     if (!this.conversionSlot || this.conversionSlot.failed) {
       this.conversionSlot = this.slot()
     }
     return this.conversionSlot
   }
 
-  async recycleSourceReaders(): Promise<AbortController | null> {
-    if (
-      this.closed ||
-      this.sourceLease ||
-      this.forkSlot ||
-      this.slots.some((slot) => slot.pendingCount !== 0)
-    ) {
-      return null
-    }
-    const lease = new AbortController()
-    this.sourceLease = lease
-    this.sourceRelease = Promise.withResolvers<void>()
+  private async drainIdleSlots(): Promise<void> {
     this.idleShrink.clear()
     const retired = this.slots.splice(0)
     this.conversionSlot = undefined
+    await Promise.all([...this.retiring, ...retired.map((slot) => slot.close())])
+  }
+
+  private canRecycleAll(): boolean {
+    const busy = this.closed || this.swapGate.active || this.sourceLease.active || this.forkSlot
+    return !busy && this.slots.every((slot) => slot.pendingCount === 0)
+  }
+
+  async recycleSourceReaders(): Promise<AbortController | null> {
+    if (!this.canRecycleAll()) {
+      return null
+    }
+    const lease = this.sourceLease.enter()
     try {
-      await Promise.all([...this.retiring, ...retired.map((slot) => slot.close())])
+      await this.drainIdleSlots()
       return lease
     } catch (error) {
-      this.releaseSourceReaders(lease)
+      this.sourceLease.release(lease)
+      throw error
+    }
+  }
+
+  /** Closes every open reader worker and pauses new reads until the returned releaser runs. */
+  async suspendForSwap(): Promise<(() => void) | null> {
+    if (!this.canRecycleAll()) {
+      return null
+    }
+    const release = this.swapGate.enter()
+    try {
+      await this.drainIdleSlots()
+      return release
+    } catch (error) {
+      release()
       throw error
     }
   }
 
   releaseSourceReaders(lease: AbortController): void {
-    if (this.sourceLease === lease) {
-      this.sourceLease = undefined
-      this.sourceRelease?.resolve()
-      this.sourceRelease = undefined
-    }
-  }
-
-  private async releaseSourceLease(): Promise<void> {
-    if (this.sourceLease) {
-      this.sourceLease.abort()
-      await this.sourceRelease?.promise
-    }
+    this.sourceLease.release(lease)
   }
 
   async importState(sessionId: string) {
+    await this.swapGate.wait(() => this.closed)
     const response = await this.slot().request({ kind: 'import-state', sessionId })
     if (response.type !== 'import-state') {
       throw new Error('journal reader returned no import state')
@@ -254,6 +253,7 @@ export class JournalSqlReaderPool {
   }
 
   async database(operation: JournalSqlDatabaseRead, options?: { signal?: AbortSignal }) {
+    await this.swapGate.wait(() => this.closed, options?.signal)
     const response = await this.slot(false, operation).request(
       { kind: 'database', operation },
       options
@@ -265,6 +265,7 @@ export class JournalSqlReaderPool {
   }
 
   async point(request: JournalSqlPointRead, options?: { signal?: AbortSignal }) {
+    await this.swapGate.wait(() => this.closed, options?.signal)
     const response = await this.slot().request({ kind: 'point', request }, options)
     if (response.type !== 'point') {
       throw new Error('journal reader returned no point result')
@@ -308,11 +309,12 @@ export class JournalSqlReaderPool {
 
   close(): Promise<void> {
     this.idleShrink.clear()
-    this.sourceLease?.abort()
+    this.sourceLease.abort()
     this.closed = true
     this.forkRelease?.resolve()
+    this.swapGate.close()
     return (this.closing ??= Promise.all([
-      this.sourceRelease?.promise,
+      this.sourceLease.promise,
       ...this.retiring,
       ...this.slots.map((slot) => slot.close())
     ]).then(() => {}))

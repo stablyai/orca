@@ -1,9 +1,11 @@
 import { JournalSqlBackgroundMaintenance } from './journal-sql-background-maintenance'
 import { JournalLegacyRetirement } from './journal-legacy-retirement'
+import { JournalVacuumCompactionPass } from './journal-vacuum-compaction-pass'
 import type { JournalSqlOwner } from './journal-sql-owner'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type { JournalBackgroundConversions } from './journal-sql-conversions'
 import type { JournalSqlActivity } from './journal-sql-activity'
+import type { JournalVacuumCompactionResult } from './database/journal-domain-vacuum-compaction'
 
 /**
  * One background owner per store. A writable store's owner also retires its original journal
@@ -17,6 +19,11 @@ export function createJournalSqlMaintenance(
   options: {
     onMaintenanceError: (error: unknown, sessionId?: string) => void
     onMaintenanceTick?: () => void
+    idleQuiesceMs?: number
+    runVacuumCompaction?: (options: {
+      allowTrailingNewRows: boolean
+      minCursorRowId?: number
+    }) => Promise<JournalVacuumCompactionResult>
   },
   legacySource: string | null
 ): JournalSqlBackgroundMaintenance {
@@ -31,6 +38,16 @@ export function createJournalSqlMaintenance(
   // Writes turned back on: the saved-output pass resumes from its cursor.
   writer.onStoredOutputWrites = (enabled) => enabled && maintenance.storedOutput.resume()
   if (legacySource !== null) {
+    if (options.runVacuumCompaction) {
+      maintenance.vacuumCompaction = new JournalVacuumCompactionPass(
+        writer,
+        activity,
+        options.runVacuumCompaction,
+        maintenance.stopped.signal,
+        (error) => options.onMaintenanceError(error),
+        options.idleQuiesceMs
+      )
+    }
     const retirement = new JournalLegacyRetirement(
       legacySource,
       writer,

@@ -28,11 +28,13 @@ import {
 } from './journal-legacy-reconcile'
 import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './journal-legacy-source-receipt'
 import { captureJournalLegacySourceReceipt } from './journal-legacy-source-capture'
+import { isProcessDead, recoverInterruptedVacuumCompaction } from './journal-domain-vacuum-files'
 
 /** Run once on the writer worker, before opening its steady-state writable connection. */
 export async function initializeJournalDomainDatabase(stateDirectory: string): Promise<string> {
   const destination = journalDomainDatabasePath(stateDirectory)
   mkdirSync(stateDirectory, { recursive: true })
+  recoverInterruptedVacuumCompaction(destination)
   try {
     removeAbandonedInitializers(stateDirectory)
   } catch (error) {
@@ -109,15 +111,8 @@ function removeAbandonedInitializers(directory: string): void {
       continue
     }
     const pid = Number(match[1])
-    if (!Number.isSafeInteger(pid) || pid > 2147483647) {
-      continue
-    }
-    try {
-      process.kill(pid, 0)
-    } catch (error) {
-      if (error instanceof Error && 'code' in error && error.code === 'ESRCH') {
-        rmSync(join(directory, entry.name), { recursive: true, force: true })
-      }
+    if (isProcessDead(pid)) {
+      rmSync(join(directory, entry.name), { recursive: true, force: true })
     }
   }
 }

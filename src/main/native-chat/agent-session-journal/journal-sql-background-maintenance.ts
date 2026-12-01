@@ -7,6 +7,7 @@ import type { JournalPagedMaintenanceKind, JournalSqlMaintenance } from './journ
 import { JournalSavedChatConversion } from './journal-saved-chat-conversion'
 import { DeletedChatsDiscardPass } from '../../telemetry/deleted-chats-telemetry'
 import { JournalStoredOutputPass } from './journal-stored-output-pass'
+import type { JournalVacuumCompactionPass } from './journal-vacuum-compaction-pass'
 
 const MINUTE = 60_000
 const COMPACTION_INTERVAL = 6 * 60 * MINUTE
@@ -47,6 +48,7 @@ export class JournalSqlBackgroundMaintenance {
   }
 
   legacy?: { run(): Promise<void> }
+  vacuumCompaction?: JournalVacuumCompactionPass
 
   start(): Promise<void> {
     if (this.stopped.signal.aborted) {
@@ -139,6 +141,7 @@ export class JournalSqlBackgroundMaintenance {
           this.report(error)
         }
       }
+      await this.vacuumCompaction?.runWhenIdle()
     }
   }
 
@@ -165,22 +168,15 @@ export class JournalSqlBackgroundMaintenance {
         }
         await this.pages({ kind: 'page-reclaim' }, this.reclaim)
         await this.storedOutput.tick((page, limit) => this.pages(page, limit))
+        await this.vacuumCompaction?.checkEligibility()
       } catch (error) {
         this.report(error)
       }
     }
     if (this.sweep && !this.stopped.signal.aborted) {
       this.sweep = false
-      try {
-        await this.retiredPages()
-      } catch (error) {
-        this.report(error)
-      }
-      try {
-        await this.forgottenChats()
-      } catch (error) {
-        this.report(error)
-      }
+      await this.retiredPages().catch((error) => this.report(error))
+      await this.forgottenChats().catch((error) => this.report(error))
     }
   }
 
