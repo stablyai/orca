@@ -1,89 +1,82 @@
 import { WorktreeRemovalReservations } from './worktree-removal-reservations'
 import { lstat } from 'node:fs/promises'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
-import {
-  areWorktreePathsEqual,
-  canonicalWorktreePath
-} from '../../git/worktrees/catalog/worktree-path-comparison'
+import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import type { WorktreeRemovalRecord } from './worktree-removal-records'
 import { WorktreeRemovalCommitQueue } from './worktree-removal-commit-queue'
 
-const ownedTrashPathRefCounts = new Map<string, number>()
-
-function adjustOwnedTrashPath(trashPath: string | undefined, delta: 1 | -1): void {
-  if (!trashPath) {
-    return
-  }
-  const canonical = canonicalWorktreePath(trashPath)
-  const next = (ownedTrashPathRefCounts.get(canonical) ?? 0) + delta
-  if (next > 0) {
-    ownedTrashPathRefCounts.set(canonical, next)
-  } else {
-    ownedTrashPathRefCounts.delete(canonical)
-  }
-}
-
-function trackRecordTrashOwnership(
-  previous: WorktreeRemovalRecord | undefined,
-  next: WorktreeRemovalRecord | undefined
-): void {
-  if (previous?.trashPath === next?.trashPath) {
-    return
-  }
-  adjustOwnedTrashPath(previous?.trashPath, -1)
-  adjustOwnedTrashPath(next?.trashPath, 1)
-}
-
-class IndexedFailedWorktreeRemovals extends Map<string, WorktreeRemovalRecord> {
+class TrackedPendingWorktreeRemovals extends WorktreeRemovalReservations {
   override set(id: string, record: WorktreeRemovalRecord): this {
     const previous = this.get(id)
+    if (previous === record) {
+      return this
+    }
     super.set(id, record)
-    trackRecordTrashOwnership(previous, record)
-    markTableDirty()
+    if (
+      (previous && recordedWorktreeRemovals.has(previous)) ||
+      recordedWorktreeRemovals.has(record)
+    ) {
+      markTableDirty()
+    }
     return this
   }
 
   override delete(id: string): boolean {
     const previous = this.get(id)
-    if (!previous) {
-      return false
-    }
     const deleted = super.delete(id)
-    if (deleted) {
-      trackRecordTrashOwnership(previous, undefined)
+    if (deleted && previous && recordedWorktreeRemovals.has(previous)) {
       markTableDirty()
     }
     return deleted
   }
 
   override clear(): void {
-    const existing = [...this.values()]
-    super.clear()
-    for (const record of existing) {
-      trackRecordTrashOwnership(record, undefined)
+    let hadRecorded = false
+    for (const record of this.values()) {
+      if (recordedWorktreeRemovals.has(record)) {
+        hadRecorded = true
+        break
+      }
     }
-    if (existing.length > 0) {
+    super.clear()
+    if (hadRecorded) {
+      markTableDirty()
+    }
+  }
+}
+
+class TrackedFailedWorktreeRemovals extends Map<string, WorktreeRemovalRecord> {
+  override set(id: string, record: WorktreeRemovalRecord): this {
+    super.set(id, record)
+    markTableDirty()
+    return this
+  }
+
+  override delete(id: string): boolean {
+    const deleted = super.delete(id)
+    if (deleted) {
+      markTableDirty()
+    }
+    return deleted
+  }
+
+  override clear(): void {
+    const hadEntries = this.size > 0
+    super.clear()
+    if (hadEntries) {
       markTableDirty()
     }
   }
 }
 
 export const recordedWorktreeRemovals = new WeakSet<WorktreeRemovalRecord>()
-export const pendingWorktreeRemovals = new WorktreeRemovalReservations((previous, next) => {
-  trackRecordTrashOwnership(previous, next)
-  if (
-    (previous && recordedWorktreeRemovals.has(previous)) ||
-    (next && recordedWorktreeRemovals.has(next))
-  ) {
-    markTableDirty()
-  }
-})
+export const pendingWorktreeRemovals: WorktreeRemovalReservations =
+  new TrackedPendingWorktreeRemovals()
 // Failed leftovers stay visible until gone/replaced or their repo is removed; never retry without a request.
 export const failedWorktreeRemovals: Map<string, WorktreeRemovalRecord> =
-  new IndexedFailedWorktreeRemovals()
+  new TrackedFailedWorktreeRemovals()
 // In-flight listings retain completed records only until their stale Git read is projected.
 export const finishedWorktreeRemovals = new WeakSet<WorktreeRemovalRecord>()
-const claimedTrashPaths = new Set<string>()
 
 const commitQueue = new WorktreeRemovalCommitQueue(
   (admissions) => journalRecords(admissions),
@@ -148,23 +141,6 @@ export function hasPendingWorktreeRemovals(): boolean {
   return pendingWorktreeRemovals.size > 0
 }
 
-/** Live O(1) check: true when any pending or failed removal owns this canonical trash path. */
-export function isOwnedWorktreeTrashPath(targetPath: string): boolean {
-  return ownedTrashPathRefCounts.has(canonicalWorktreePath(targetPath))
-}
-
-/** Claim an unowned trash path for startup sweep; returns null if a removal or sweep already owns it. */
-export function tryClaimWorktreeTrashPath(targetPath: string): (() => void) | null {
-  const canonical = canonicalWorktreePath(targetPath)
-  if (claimedTrashPaths.has(canonical) || ownedTrashPathRefCounts.has(canonical)) {
-    return null
-  }
-  claimedTrashPaths.add(canonical)
-  return () => {
-    claimedTrashPaths.delete(canonical)
-  }
-}
-
 /** Record the moved-aside trash path on the active removal before recursive deletion begins. */
 export async function recordWorktreeTrashPath(
   worktreeId: string,
@@ -175,9 +151,7 @@ export async function recordWorktreeTrashPath(
     return
   }
   if (pending.trashPath !== trashPath) {
-    adjustOwnedTrashPath(pending.trashPath, -1)
     pending.trashPath = trashPath
-    adjustOwnedTrashPath(trashPath, 1)
     markTableDirty()
   }
   await persistWorktreeRemovalRecords()

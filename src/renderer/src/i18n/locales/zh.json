@@ -16976,7 +16976,9 @@
                 "e7a0d1897e": "家",
                 "6bd8dff42a": "旋转",
                 "81b3571a07": "连接",
-                "868c0f2938": "处理中…"
+                "868c0f2938": "处理中…",
+                "statusConnected": "已连接",
+                "statusNotConnected": "未连接"
               }
             },
             "screen": {

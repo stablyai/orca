@@ -1131,9 +1131,11 @@ body[data-modal-overlay-open]
    the resize seam (matching the 8px left inset), and since it is always reserved, rows never change
    width when a list starts or stops overflowing. Custom bars draw no track or arrow buttons, so a
    list that fits shows only empty space. Chromium ignores ::-webkit-scrollbar while either standard
-   scrollbar property is set, so both stay auto (overriding .scrollbar-sleek) and hover only
-   recolors the thumb. */
-.worktree-sidebar-scrollbar {
+   scrollbar property is set, so both stay auto (overriding .scrollbar-sleek, hover included) and
+   hover only recolors the thumb. */
+.worktree-sidebar-scrollbar,
+.worktree-sidebar-scrollbar:hover,
+.scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar {
   scrollbar-gutter: stable;
   scrollbar-width: auto;
   scrollbar-color: auto;

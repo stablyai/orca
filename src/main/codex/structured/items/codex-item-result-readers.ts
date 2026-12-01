@@ -18,7 +18,7 @@ export function codexReasoningText(item: CodexThreadItem): string | null {
   )
 }
 
-export function mcpToolArguments(value: unknown): unknown {
+export function toolCallArguments(value: unknown): unknown {
   if (typeof value !== 'object' || value === null) {
     return value === null || value === undefined ? null : { arguments: value }
   }
@@ -30,4 +30,22 @@ export function mcpToolOutput(item: CodexThreadItem): string | null {
     readString(readRecord(item.error), 'message') ??
     readTextContent(readRecord(item.result), 'content')
   )
+}
+
+export function codexDynamicToolOutput(item: CodexThreadItem): string | null {
+  if (!Array.isArray(item.contentItems)) {
+    return null
+  }
+  const parts = item.contentItems.flatMap((value) => {
+    const part = readRecord(value)
+    if (part.type === 'inputImage') {
+      return ['[image]']
+    }
+    if (part.type === 'inputAudio') {
+      return ['[audio]']
+    }
+    const text = readString(part, 'text')
+    return text === null ? [] : [text]
+  })
+  return parts.length > 0 ? parts.join('\n') : null
 }

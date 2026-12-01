@@ -17716,7 +17716,9 @@
                 "e7a0d1897e": "Home",
                 "6bd8dff42a": "Pivoter",
                 "81b3571a07": "Se connecter",
-                "868c0f2938": "Traitement…"
+                "868c0f2938": "Traitement…",
+                "statusConnected": "Connecté",
+                "statusNotConnected": "Non connecté"
               }
             },
             "screen": {
