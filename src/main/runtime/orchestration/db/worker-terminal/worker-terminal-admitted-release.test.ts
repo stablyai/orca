@@ -68,6 +68,22 @@ describe('the keep-open revision a release was admitted at', () => {
     }
   )
 
+  it('refuses a nonzero expectation with no revision row, and another owner, and keeps an existing archive', () => {
+    const { dispatchId, resourceId, commit } = workerRow('requested')
+    db.storeWorkerTerminalArchive({
+      dispatchId,
+      resourceId,
+      kind: 'terminal_tail',
+      content: 'kept'
+    })
+    const archive = db.getWorkerTerminalArchive(dispatchId)
+    const before = db.getWorkerTerminalResource(resourceId)
+
+    expect(commit(1)).toEqual({ outcome: 'refused', resource: before })
+    expect(commit(0, 'another_dispatch')).toEqual({ outcome: 'refused', resource: before })
+    expect(db.getWorkerTerminalArchive(dispatchId)).toEqual(archive)
+  })
+
   it('tells a releasing retry at the admitted revision from a refusal', () => {
     const { resourceId, commit } = workerRow('releasing')
     bumpWorkerTerminalReleaseAttempt(db, resourceId)

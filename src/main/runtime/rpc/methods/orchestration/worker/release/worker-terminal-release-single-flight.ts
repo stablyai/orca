@@ -11,14 +11,8 @@ export type WorkerTerminalReleaseFlight = {
 }
 
 type ActiveRelease<T> = {
-  generation: number
-  servedGeneration: number
-  accepted: boolean
-  recoveryRequested: boolean
-  queued: boolean
-  markAccepted(): void
-  promise: Promise<T>
-}
+  -readonly [K in keyof WorkerTerminalReleaseFlight]: WorkerTerminalReleaseFlight[K]
+} & { generation: number; accepted: boolean; promise: Promise<T> }
 
 /** One release per resource and generation per runtime: a timer, recovery and an explicit release all join it. */
 export class WorkerTerminalReleaseSingleFlight<T> {
