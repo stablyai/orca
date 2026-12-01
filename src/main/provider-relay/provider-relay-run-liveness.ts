@@ -21,13 +21,21 @@ import {
   providerRelayAgentReattachable
 } from './provider-relay-launch-inventory'
 import {
+  providerRelayLaunchListing,
+  providerRelayLaunchListingSpent,
+  rememberLaunchListing
+} from './provider-relay-launch-listing'
+import {
   providerRelayAttachedByOther,
   sharedProviderRelayPartEnded
 } from './provider-relay-shared-agents'
 import { providerRelayRoute } from './provider-relay-route'
 import { watchProviderRelayClient } from './provider-relay-instance-signals'
 import { agentProvenGone, provenGone } from './provider-relay-exit-probes'
-import { noteKeptProviderRelayUnderNewerOrca } from './provider-relay-kept-rebind'
+import {
+  noteKeptProviderRelayUnderNewerOrca,
+  providerRelayRebinding
+} from './provider-relay-kept-rebind'
 import {
   isNewerDaemonRelayClient,
   newerDaemonRelayClientInstance
@@ -59,7 +67,8 @@ const CONNECT_WAIT_MS = 1_000
  */
 export async function providerRelayRunLiveness(
   record: ProviderRelayRunRecord,
-  options: { waitMs?: number; fresh?: boolean; observe?: boolean } = {}
+  /** `atLaunch`: the launch's own pass over held chats, which reads the launch's listing. */
+  options: { waitMs?: number; fresh?: boolean; observe?: boolean; atLaunch?: boolean } = {}
 ): Promise<ProviderRelayRunLiveness> {
   const waitMs = options.waitMs ?? DEFAULT_WAIT_MS
   const fresh = options.fresh === true
@@ -69,7 +78,7 @@ export async function providerRelayRunLiveness(
   const ask = beginProviderRelayRunAsk(record.sessionId)
   let verdict: ProviderRelayRunLiveness | null = null
   try {
-    verdict = await decide(record, waitMs, fresh, ask)
+    verdict = await decide(record, waitMs, fresh, ask, options.atLaunch === true)
     return verdict
   } finally {
     noteProviderRelayRunVerdict(record.sessionId, ask, verdict)
@@ -81,7 +90,8 @@ async function decide(
   waitMs: number,
   fresh: boolean,
   /** The ask's number; null observes only. */
-  ask: number | null
+  ask: number | null,
+  atLaunch = false
 ): Promise<ProviderRelayRunLiveness> {
   const forget = (): void => {
     if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
@@ -97,13 +107,36 @@ async function decide(
     return 'gone'
   }
   const client = await instanceClient(route.all, placement.daemon.instance, waitMs)
-  const listing = client
-    ? await withTimeout(
-        listProviderRelayInstance(client, placement.daemon.instance, fresh, ask === null),
-        waitMs,
-        null
-      )
-    : null
+  // A startup reattach reads its start's launch listing; its failed attach asks fresh after.
+  const rebinding = ask !== null && providerRelayRebinding(record.sessionId)
+  // So does the launch's pass over its held chats, however many it saved: one listing per start.
+  const launched =
+    rebinding || atLaunch
+      ? providerRelayLaunchListing(placement.daemon.instance, record.sessionId)
+      : null
+  // An aged-out launch listing is renewed by a full listing, so a slow startup still lists each
+  // start about once per window rather than once per chat. Every other ask names its relay (asks
+  // that overlap share one named listing), and a filtered answer never stands in for the start's
+  // whole inventory.
+  const renew = rebinding && !launched && !providerRelayLaunchListingSpent(record.sessionId)
+  const listing =
+    launched ??
+    (client
+      ? await withTimeout(
+          listProviderRelayInstance(
+            client,
+            placement.daemon.instance,
+            fresh,
+            ask === null,
+            renew ? undefined : placement.relayId
+          ),
+          waitMs,
+          null
+        )
+      : null)
+  if (renew) {
+    rememberLaunchListing(placement.daemon.instance, listing)
+  }
   if (client && listing) {
     const info = listing.get(placement.relayId)
     if (

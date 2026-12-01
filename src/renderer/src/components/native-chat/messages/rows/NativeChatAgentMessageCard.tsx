@@ -1,10 +1,13 @@
 import { useMemo } from 'react'
+import { ListTodo, SquareTerminal } from 'lucide-react'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { botItemMailOwner, isBotItemMailSource } from '../../../../../../shared/bots/bot-item-owner'
 import {
   agentMessageSendersShown,
   type AgentMessageSource
@@ -15,6 +18,7 @@ import {
   agentMessageCanCopy,
   agentMessageWaitingQueuedId,
   agentMessageHeadingNamesRecipient,
+  agentMessageSenderIsSelfNamed,
   type AgentMessageHeading
 } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
@@ -39,7 +43,10 @@ import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { NativeChatMessageTimestamp } from './NativeChatMessageTimestamp'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import type { NativeChatEventBadge } from '../events/NativeChatEventRow'
-import { NATIVE_CHAT_READABLE_MIN } from '../events/native-chat-inline-chip'
+import {
+  NATIVE_CHAT_READABLE_MIN,
+  NATIVE_CHAT_READABLE_SHARE
+} from '../events/native-chat-inline-chip'
 import { NativeChatAgentMessageRow } from './NativeChatAgentMessageRow'
 import { ItemChip } from '../../bot-items/NativeChatBotItemNoteRow'
 import {
@@ -116,6 +123,9 @@ export function NativeChatAgentMessageCard({
   const title = agentMessageHeadingNamesRecipient(heading)
     ? agentMessageRowRecipientName(label, t)
     : label
+  const isItemMail = isBotItemMailSource(from)
+  const itemOwnerName = useBotItemOwnerName(botItemMailOwner(from), target)
+  const itemUpdateLabel = t('bots.items.chat.itemUpdate', 'Item update')
   const view = useAgentMessageSenderView(sender, worktreeId, target, dispatchId)
   // Not taken by the agent yet: dimmed, with no time, until its delivered row replaces it in place.
   const waiting = message.queued === true
@@ -124,56 +134,89 @@ export function NativeChatAgentMessageCard({
     <NativeChatAgentMessageRow
       className={waiting ? 'w-full opacity-70' : 'w-full'}
       icon={
-        <AgentMessageAvatar
-          sender={sender}
-          dispatchId={dispatchId}
-          agentType={worker?.agent ?? view.agentType}
-          worktreeId={worktreeId}
-          target={target}
-        />
-      }
-      badge={agentMessageBadge(worker, view.dot)}
-      kind={kindWord(heading, t)}
-      lead={words}
-      spokenNames={`${label}${shown.length + more > 1 ? ` +${shown.length + more - 1}` : ''}${items.length > 0 ? ` ${forItems} ${items.map((item) => item.title).join(', ')}` : ''}`}
-      names={(spoken) => (
-        <>
-          <NativeChatAgentMessageSenderNames
-            from={from}
-            shown={shown}
-            more={more}
-            chatWorktreeId={worktreeId}
-            target={target}
+        isItemMail ? (
+          <ListTodo className="size-3.5 text-chat-foreground-faint" aria-hidden />
+        ) : (
+          <AgentMessageAvatar
+            sender={sender}
             dispatchId={dispatchId}
-            spoken={spoken}
-            name={senderName}
-            label={label}
-            title={title}
+            agentType={worker?.agent ?? view.agentType}
+            worktreeId={worktreeId}
+            target={target}
           />
-          {/* A start joined with its item link names the items it was for. */}
-          {items.length > 0 ? (
+        )
+      }
+      badge={isItemMail ? null : agentMessageBadge(worker, view.dot)}
+      kind={isItemMail ? null : kindWord(heading, t)}
+      lead={
+        isItemMail
+          ? itemOwnerName
+            ? t('bots.items.chat.itemUpdateForBot', 'Item update, for {{name}}', {
+                name: itemOwnerName
+              })
+            : itemUpdateLabel
+          : words
+      }
+      spokenNames={
+        isItemMail
+          ? ''
+          : `${label}${shown.length + more > 1 ? ` +${shown.length + more - 1}` : ''}${items.length > 0 ? ` ${forItems} ${items.map((item) => item.title).join(', ')}` : ''}`
+      }
+      names={(spoken) =>
+        isItemMail ? (
+          itemOwnerName ? (
             <>
-              <span aria-hidden={!spoken || undefined} className="shrink-0 font-normal">
-                {forItems}
+              <span aria-hidden="true" className="shrink-0 font-normal text-chat-foreground-faint">
+                {t('bots.items.chat.forBotLead', 'For')}
               </span>
-              {/* Overflow chips wrap out of view whole but scroll into view when focused. The items take
-                  free room before the name grows past its floor. */}
-              <span
-                data-agent-start-items
-                className={`${NATIVE_CHAT_READABLE_MIN} flex max-h-5 max-w-fit grow-[calc(infinity)] basis-0 flex-wrap gap-1 overflow-clip focus-within:overflow-hidden`}
-              >
-                {items.map((item) => (
-                  <ItemChip
-                    key={item.uid}
-                    item={item}
-                    className="max-w-fit flex-1 basis-0 focus-visible:ring-inset"
-                  />
-                ))}
+              <span aria-hidden="true" className={NATIVE_CHAT_READABLE_SHARE} title={itemOwnerName}>
+                {itemOwnerName}
               </span>
             </>
-          ) : null}
-        </>
-      )}
+          ) : (
+            <span aria-hidden="true" className={NATIVE_CHAT_READABLE_SHARE}>
+              {itemUpdateLabel}
+            </span>
+          )
+        ) : (
+          <>
+            <NativeChatAgentMessageSenderNames
+              from={from}
+              shown={shown}
+              more={more}
+              chatWorktreeId={worktreeId}
+              target={target}
+              dispatchId={dispatchId}
+              spoken={spoken}
+              name={senderName}
+              label={label}
+              title={title}
+            />
+            {/* A start joined with its item link names the items it was for. */}
+            {items.length > 0 ? (
+              <>
+                <span aria-hidden={!spoken || undefined} className="shrink-0 font-normal">
+                  {forItems}
+                </span>
+                {/* Overflow chips wrap out of view whole but scroll into view when focused. The items take
+                    free room before the name grows past its floor. */}
+                <span
+                  data-agent-start-items
+                  className={`${NATIVE_CHAT_READABLE_MIN} flex max-h-5 max-w-fit grow-[calc(infinity)] basis-0 flex-wrap gap-1 overflow-clip focus-within:overflow-hidden`}
+                >
+                  {items.map((item) => (
+                    <ItemChip
+                      key={item.uid}
+                      item={item}
+                      className="max-w-fit flex-1 basis-0 focus-visible:ring-inset"
+                    />
+                  ))}
+                </span>
+              </>
+            ) : null}
+          </>
+        )
+      }
       preview={preview.line}
       more={
         preview.more ||
@@ -296,6 +339,8 @@ function AgentMessageAvatar({
       avatar={sender.botAvatar ?? null}
       className={BOT_TILE}
     />
+  ) : !agentType && agentMessageSenderIsSelfNamed(sender) ? (
+    <SquareTerminal className="size-3.5 text-muted-foreground" aria-hidden />
   ) : (
     <AgentTypeIcon agentType={agentType} size={14} />
   )

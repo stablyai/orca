@@ -2,6 +2,7 @@
 import React, { useEffect, useId, useRef } from 'react'
 import { Label } from '@/components/ui/label'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
 import type { BotAgent } from '../../../../shared/bot-types'
 import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
@@ -45,7 +46,8 @@ export function BotRunsOnPicker({
   keptPermission,
   onAddHost,
   showSubmitFeedback = false,
-  chatDefault
+  chatDefault,
+  agentAsked
 }: {
   /** The computer it runs on (`useBotCreateHost`). */
   hostChoice: BotCreateHostChoice
@@ -62,6 +64,9 @@ export function BotRunsOnPicker({
   showSubmitFeedback?: boolean
   /** Chat default as the Agent menu's first choice (`useBotAgentSetup`). */
   chatDefault?: BotAgentChatDefault
+  /** The agent a bot's card asked for, until the owner picks one: kept, or swapped for this
+   *  computer's own as it can't run it (`useBotAgentSetup`'s `initial`). */
+  agentAsked?: { by: string; agent: BotAgent; on: 'kept' | 'swapped' }
 }): React.JSX.Element {
   const t = useTranslate()
   const computerErrorId = useId()
@@ -175,6 +180,25 @@ export function BotRunsOnPicker({
         {findingAgents ? (
           <p role="status" className="text-2xs text-muted-foreground">
             {t('bots.new.validation.findingAgents', 'Finding agents…')}
+          </p>
+        ) : null}
+        {agentAsked && !agentInvalid && !findingAgents ? (
+          <p
+            className={cn(
+              'text-2xs',
+              agentAsked.on === 'swapped' ? 'text-status-warning-text' : 'text-muted-foreground'
+            )}
+          >
+            {agentAsked.on === 'swapped'
+              ? t(
+                  'bots.new.agentAskedUnavailable',
+                  '{{bot}} asked for {{agent}}, which this computer can’t run.',
+                  { bot: agentAsked.by, agent: getAgentLabel(agentAsked.agent) }
+                )
+              : t('bots.new.agentAsked', '{{bot}} asked for {{agent}}.', {
+                  bot: agentAsked.by,
+                  agent: getAgentLabel(agentAsked.agent)
+                })}
           </p>
         ) : null}
       </div>

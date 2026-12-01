@@ -24,6 +24,7 @@ import { AcpConnectionClosedError } from '../../transport/acp-errors'
 import { withProviderSpawnAbsence } from '../../../provider-process/provider-executable-missing'
 import { withLostProviderOutcome } from '../../../provider-process/provider-process-exit-status'
 import { acpRefusedStart } from './acp-startup-outcome'
+import { acpLaunchAccountKey } from '../../launch/acp-structured-launch-preparation'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
 
@@ -43,21 +44,25 @@ export async function startAcpStructuredSession(
     // selection as the child spawns.
     await deps.spec.launchAccount?.atLaunch()
     let accountKey: string | undefined
+    let launchedAccountId: string | undefined
     const { acquisition, session } = await acquireAcpStructuredSession({
       acquire: input,
       deps: deps,
       generation,
       abandoned: () => attempt.signal.aborted,
-      track: (connection, launch) => {
+      track: (connection, launch, relayId) => {
         const { launchAccount: account } = launch.spec
         const prepared = launch.preparedAccount
+        // A kept agent's login is its own spawn's; this launch's preparation says nothing of it.
+        const login =
+          prepared && !('foreign' in prepared) && launch.keptAccount === undefined
+            ? prepared
+            : undefined
+        accountKey = acpLaunchAccountKey(launch)
         // A launch on another home or store, which no saved account names, records none.
-        const foreign = prepared !== undefined && 'foreign' in prepared
-        const login = prepared && !('foreign' in prepared) ? prepared : undefined
-        accountKey =
-          account?.usedBy?.(launch) === false || foreign
-            ? undefined
-            : (login?.key ?? account?.current() ?? undefined)
+        const foreign =
+          launch.keptAccount === undefined && prepared !== undefined && 'foreign' in prepared
+        launchedAccountId = foreign ? undefined : account?.launchedId?.(launch, accountKey)
         connection.onExit((_exit, requested, lost) => {
           if (!requested) {
             input.events?.observeRootExit?.()
@@ -69,7 +74,8 @@ export async function startAcpStructuredSession(
         account?.spawned?.(connection, {
           sessionId,
           ...(accountKey === undefined ? {} : { key: accountKey }),
-          ...(login ? { prepared: login } : {})
+          ...(login ? { prepared: login } : {}),
+          ...(relayId === undefined ? {} : { relayId })
         })
       },
       onExit: (session) => {
@@ -78,9 +84,11 @@ export async function startAcpStructuredSession(
         }
       },
       onConnectionLost: (session, error) => children.connectionLost(session, error),
+      poisoned: { has: children.isPoisonedSession, clear: children.clearPoisonedSession },
       onSettled: (settlement) => deps.onDispatchSettledLate?.({ sessionId, ...settlement }),
       forceClose: (id, reason) => children.stopAfterFailure(id, reason),
-      interrupt: (id, reason) => children.interrupt(id, reason)
+      interrupt: (id, reason) => children.interrupt(id, reason),
+      recycleAfterCancelTimeout: (id, reason) => children.recycleAfterCancelTimeout(id, reason)
     })
     if (attempt.signal.aborted) {
       session.dispose()
@@ -94,7 +102,11 @@ export async function startAcpStructuredSession(
     } else {
       children.endedBeforeAcquire.delete(sessionId)
     }
-    return accountKey === undefined ? acquisition : { ...acquisition, accountKey }
+    return {
+      ...acquisition,
+      ...(accountKey === undefined ? {} : { accountKey }),
+      ...(launchedAccountId === undefined ? {} : { launchedAccountId })
+    }
   } catch (error) {
     children.endings.retire(sessionId, generation)
     const { connection } = attempt

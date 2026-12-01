@@ -1,14 +1,19 @@
 import React, { useCallback, useMemo, useState } from 'react'
+import { Settings } from 'lucide-react'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWithinComboboxRoot, useTypeAheadCombobox } from '../type-ahead/use-type-ahead-combobox'
-import { COMBOBOX_POPOVER_SURFACE } from '../type-ahead/type-ahead-combobox-styles'
+import {
+  COMBOBOX_MENU_ROW,
+  COMBOBOX_POPOVER_SURFACE
+} from '../type-ahead/type-ahead-combobox-styles'
 import {
   buildRunTargetRows,
   getEphemeralVmLabel,
   getRecipeDetail,
   RUN_TARGET_ADD_HOST_KEY,
+  RUN_TARGET_MANAGE_HOSTS_KEY,
   type EphemeralVmRecipeOption,
   type RunTargetHostOption
 } from './run-target-options'
@@ -28,6 +33,7 @@ type RunTargetComboboxProps = {
   onAddSshHost?: () => void
   /** A distro picked under Add host › WSL distro. */
   onAddWslDistro?: (distro: WslHostDistro) => void
+  onManageHosts?: () => void
   onOpenChange?: (open: boolean) => void
   fieldName?: string
   errorId?: string
@@ -49,6 +55,7 @@ export default function RunTargetCombobox({
   onAddRemoteServer,
   onAddSshHost,
   onAddWslDistro,
+  onManageHosts,
   onOpenChange,
   fieldName,
   errorId,
@@ -60,18 +67,21 @@ export default function RunTargetCombobox({
   const addHostOpen = submenu === 'add-host' || submenu === 'add-host-keyboard'
 
   const hasAddHost = Boolean(onAddSshHost || onAddRemoteServer || onAddWslDistro)
+  const hasManageHosts = Boolean(onManageHosts)
   const deriveRowKeys = useCallback(
     (query: string): string[] =>
-      buildRunTargetRows({ hostOptions, recipes, query, hasAddHost }).rows.map((row) => row.key),
-    [hasAddHost, hostOptions, recipes]
+      buildRunTargetRows({ hostOptions, recipes, query, hasAddHost, hasManageHosts }).rows.map(
+        (row) => row.key
+      ),
+    [hasAddHost, hasManageHosts, hostOptions, recipes]
   )
   const combobox = useTypeAheadCombobox(deriveRowKeys)
   const { query, setQuery, open, setOpen, armedKey, arm, moveArm, inputRef, listId, setListNode } =
     combobox
 
   const { rows, matchedRecipes, hiddenHostCount } = useMemo(
-    () => buildRunTargetRows({ hostOptions, recipes, query, hasAddHost }),
-    [hasAddHost, hostOptions, query, recipes]
+    () => buildRunTargetRows({ hostOptions, recipes, query, hasAddHost, hasManageHosts }),
+    [hasAddHost, hasManageHosts, hostOptions, query, recipes]
   )
   const selectedHost = hostOptions.find((option) => option.id === selectedHostId) ?? null
   const selectedRecipe = recipes.find((recipe) => recipe.id === recipeValue) ?? null
@@ -128,9 +138,14 @@ export default function RunTargetCombobox({
         selectHost(row.option)
         return
       }
+      if (row.kind === 'manage-hosts') {
+        close()
+        onManageHosts?.()
+        return
+      }
       setSubmenu(row.kind === 'recipes' ? 'recipes' : 'add-host-keyboard')
     },
-    [rows, selectHost]
+    [close, onManageHosts, rows, selectHost]
   )
 
   const handleKeyDown = useCallback(
@@ -237,8 +252,9 @@ export default function RunTargetCombobox({
             role="presentation"
             className="max-h-72 min-h-0 flex-1 overflow-y-auto p-1 scrollbar-sleek"
           >
-            {rows.filter((row) => row.kind !== 'add-host').length === 0 ? (
-              <p className="flex h-8 items-center justify-center px-2 text-sm text-muted-foreground">
+            {rows.filter((row) => row.kind !== 'add-host' && row.kind !== 'manage-hosts').length ===
+            0 ? (
+              <p className="flex h-9 items-center justify-center px-2.5 text-[13px] leading-4 text-muted-foreground">
                 {emptyMessage ??
                   t(
                     'auto.components.NewWorkspaceComposerCard.noRunTargets',
@@ -267,45 +283,80 @@ export default function RunTargetCombobox({
             />
           </div>
           <HostListOverflowNote hiddenCount={hiddenHostCount} />
-          {hasAddHost ? (
-            <AddHostSubmenuRow
-              open={addHostOpen}
-              focusOnOpen={submenu === 'add-host-keyboard'}
-              onReturnFocus={() => inputRef.current?.focus()}
-              onOpenChange={(next) => setSubmenu(next ? 'add-host' : null)}
-              armed={armedRow?.key === RUN_TARGET_ADD_HOST_KEY}
-              optionId={armedRow?.key === RUN_TARGET_ADD_HOST_KEY ? `${listId}-armed` : undefined}
-              onArm={() => {
-                arm(RUN_TARGET_ADD_HOST_KEY)
-                if (!addHostOpen) {
-                  setSubmenu('add-host')
-                }
-              }}
-              {...(onAddSshHost
-                ? {
-                    onAddSshHost: () => {
-                      close()
-                      onAddSshHost()
-                    }
+          {hasAddHost || hasManageHosts ? (
+            <div className="shrink-0 border-t border-border p-1">
+              {hasAddHost ? (
+                <AddHostSubmenuRow
+                  open={addHostOpen}
+                  focusOnOpen={submenu === 'add-host-keyboard'}
+                  onReturnFocus={() => inputRef.current?.focus()}
+                  onOpenChange={(next) => setSubmenu(next ? 'add-host' : null)}
+                  armed={armedRow?.key === RUN_TARGET_ADD_HOST_KEY}
+                  optionId={
+                    armedRow?.key === RUN_TARGET_ADD_HOST_KEY ? `${listId}-armed` : undefined
                   }
-                : {})}
-              {...(onAddRemoteServer
-                ? {
-                    onAddRemoteServer: () => {
-                      close()
-                      onAddRemoteServer()
+                  onArm={() => {
+                    arm(RUN_TARGET_ADD_HOST_KEY)
+                    if (!addHostOpen) {
+                      setSubmenu('add-host')
                     }
-                  }
-                : {})}
-              {...(onAddWslDistro
-                ? {
-                    onAddWslDistro: (distro: WslHostDistro) => {
-                      close()
-                      onAddWslDistro(distro)
-                    }
-                  }
-                : {})}
-            />
+                  }}
+                  {...(onAddSshHost
+                    ? {
+                        onAddSshHost: () => {
+                          close()
+                          onAddSshHost()
+                        }
+                      }
+                    : {})}
+                  {...(onAddRemoteServer
+                    ? {
+                        onAddRemoteServer: () => {
+                          close()
+                          onAddRemoteServer()
+                        }
+                      }
+                    : {})}
+                  {...(onAddWslDistro
+                    ? {
+                        onAddWslDistro: (distro: WslHostDistro) => {
+                          close()
+                          onAddWslDistro(distro)
+                        }
+                      }
+                    : {})}
+                />
+              ) : null}
+              {hasManageHosts ? (
+                <div
+                  role="option"
+                  id={armedRow?.key === RUN_TARGET_MANAGE_HOSTS_KEY ? `${listId}-armed` : undefined}
+                  aria-selected={armedRow?.key === RUN_TARGET_MANAGE_HOSTS_KEY}
+                  data-armed={armedRow?.key === RUN_TARGET_MANAGE_HOSTS_KEY || undefined}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onMouseMove={() => {
+                    arm(RUN_TARGET_MANAGE_HOSTS_KEY)
+                    setSubmenu(null)
+                  }}
+                  onClick={() => {
+                    close()
+                    onManageHosts?.()
+                  }}
+                  className={cn(
+                    COMBOBOX_MENU_ROW,
+                    armedRow?.key === RUN_TARGET_MANAGE_HOSTS_KEY &&
+                      'bg-accent text-accent-foreground'
+                  )}
+                >
+                  <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+                    <Settings className="size-3.5 text-muted-foreground" />
+                  </span>
+                  <span className="truncate">
+                    {t('auto.components.NewWorkspaceComposerCard.manageHosts', 'Manage hosts')}
+                  </span>
+                </div>
+              ) : null}
+            </div>
           ) : null}
         </div>
       </PopoverContent>

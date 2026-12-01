@@ -5,19 +5,15 @@ import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultDeletableAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { resolveGrokSessionsDir } from '../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
-import { resolveKiroHomeDir } from '../../../shared/agent-launch/environment/kiro-home'
 import { uniqueCodexSessionsDirs } from '../scanners/codex/session-scanner-codex-paths'
-import {
-  clineMessagesPathForMetadata,
-  kiroTranscriptPathForMetadata
-} from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
+import { clineMessagesPathForMetadata } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { isClineSessionMetadataPath } from '../scanners/cline/session-scanner-cline-parser'
 import { cursorChatMetaPath } from '../scanners/cursor/session-scanner-cursor-chat-meta'
 import { devinSessionsDbDependencyPath } from '../scanners/devin/session-scanner-devin-db'
 import { droidSettingsPathForTranscript } from '../scanners/droid/session-scanner-droid-settings'
 import { resolveKimiSessionsDir } from '../scanners/kimi/session-scanner-kimi-paths'
 import { resolveMuseSessionsDir } from '../../../shared/agent-hook-listener/providers/muse/muse-session-log'
-import { isKiroSessionMetadataPath } from '../scanners/kiro/session-scanner-kiro-parser'
+import { KIRO_AGENT_SOURCE } from '../scanners/kiro/session-scanner-kiro-sources'
 
 import { OPENCLAW_AGENT_SOURCE } from '../scanners/openclaw/openclaw-session-layout'
 import { isOmpConversationDirectory } from '../scanners/omp/session-scanner-omp-subagent-transcripts'
@@ -31,6 +27,7 @@ import {
 import { isClaudeProjectBucketDirectory } from '../scanners/claude/claude-project-dir-encoding'
 import { SUBAGENT_DIR_NAME } from '../scanners/claude/session-scanner-subagent-transcripts'
 import type { AiVaultScanOptions } from '../session-scanner-types'
+import { ANTIGRAVITY_SESSION_SOURCE } from '../scanners/antigravity/session-scanner-antigravity-sources'
 import {
   normalizeAgentSessionsDir,
   primeAgentSessionsDirFromEnv
@@ -64,7 +61,6 @@ const DEVIN_TRANSCRIPTS_DIR = join(
   ),
   'transcripts'
 )
-const KIRO_SESSIONS_DIR = join(resolveKiroHomeDir(), 'sessions', 'cli')
 const DROID_SESSIONS_DIR = join(homedir(), '.factory', 'sessions')
 const DROID_PROJECTS_DIR = join(homedir(), '.factory', 'projects')
 const CLINE_SESSIONS_DIR =
@@ -86,7 +82,10 @@ export type AiVaultAgentSource = {
   dedupeRealRootDirs?: boolean
 }
 
-type AiVaultAgentSourceTable = Record<AiVaultDeletableAgent, AiVaultAgentSource> &
+type AiVaultAgentSourceTable = Record<
+  Exclude<AiVaultDeletableAgent, 'antigravity'>,
+  AiVaultAgentSource
+> &
   Partial<Record<AiVaultAgent, AiVaultAgentSource>>
 
 // OpenCode and Antigravity use dedicated discovery for their storage layouts.
@@ -194,20 +193,7 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     // Exclude live journals and consolidated backups.
     filePredicate: (filePath) => basename(filePath).startsWith('session_')
   },
-  kiro: {
-    rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(options.kiroSessionsDir ?? KIRO_SESSIONS_DIR, wslHomeDirs, [
-        '.kiro',
-        'sessions',
-        'cli'
-      ]),
-    extensions: ['.json'],
-    filePredicate: isKiroSessionMetadataPath,
-    // Transcript appends must invalidate the cached metadata row.
-    contentDependencyPath: kiroTranscriptPathForMetadata,
-    // Per-session subdirectories hold background task state, not sessions.
-    directoryPredicate: () => false
-  },
+  kiro: KIRO_AGENT_SOURCE,
   rovo: {
     rootDirs: (options, wslHomeDirs) =>
       sessionRootDirs(options.rovoSessionsDir ?? ROVO_SESSIONS_DIR, wslHomeDirs, [
@@ -297,13 +283,17 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
   }
 }
 
+export function sessionDeleteAgentSource(agent: AiVaultDeletableAgent): AiVaultAgentSource {
+  return agent === 'antigravity' ? ANTIGRAVITY_SESSION_SOURCE : AI_VAULT_AGENT_SOURCES[agent]
+}
+
 // The Pi walk labels the OMP transcripts it reads, so an OMP row can sit under Pi's roots too.
 export function sessionRowRootDirs(
   agent: AiVaultDeletableAgent,
   options: AiVaultScanOptions,
   wslHomeDirs: readonly string[]
 ): string[] {
-  const roots = AI_VAULT_AGENT_SOURCES[agent].rootDirs(options, wslHomeDirs)
+  const roots = sessionDeleteAgentSource(agent).rootDirs(options, wslHomeDirs)
   return agent === 'omp'
     ? [...roots, ...AI_VAULT_AGENT_SOURCES.pi.rootDirs(options, wslHomeDirs)]
     : roots

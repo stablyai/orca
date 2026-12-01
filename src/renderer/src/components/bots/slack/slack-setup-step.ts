@@ -38,5 +38,13 @@ export type BotSlackSetupStep =
   /** `setupState`: the install link this flow installed with, so its identity pick applies at once. */
   | { kind: 'installed'; teamId: string; setupState?: string }
   /** `code` is the desktop error code, so a signed-out failure can offer Sign in; `local`: this
-   *  computer's own account failed. `teamId`, `handOff`: the workspace and step a recovery resumes. */
-  | { kind: 'failed'; code: string; local?: true; teamId?: string; handOff?: boolean }
+   *  computer's own account failed. `teamId`, `handOff`: the workspace and step a recovery resumes.
+   *  `detail`: Slack's own reason for a refusal. */
+  | {
+      kind: 'failed'
+      code: string
+      local?: true
+      teamId?: string
+      handOff?: boolean
+      detail?: string
+    }

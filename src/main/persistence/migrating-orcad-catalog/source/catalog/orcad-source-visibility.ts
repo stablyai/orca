@@ -13,6 +13,7 @@ import type { SshTarget } from '../../../../../shared/remote-runtime/ssh/ssh-typ
 import type { Store } from '../../../loading-store/store'
 import {
   orcadSourceFolderWorkspaceIds,
+  orcadSourceTargetIdsForFolder,
   projectGroupBelongsToOrcadSource,
   repoBelongsToOrcadSource
 } from './orcad-source-ownership'
@@ -124,6 +125,37 @@ export function visibleFolderWorkspaces(
     hidden.flatMap((targetId) => [...orcadSourceFolderWorkspaceIds(state, targetId)])
   )
   return folderWorkspaces.filter((workspace) => !hiddenIds.has(workspace.id))
+}
+
+/** One listed folder by id: a keyed read that resolves only this row's host, never the whole catalog's. */
+export function visibleFolderWorkspace(
+  store: CatalogStore & Pick<Store, 'getFolderWorkspace' | 'getProjectGroup' | 'getSshTargets'>,
+  folderWorkspaceId: string,
+  getUserDataPath = appUserDataPath
+): FolderWorkspace | null {
+  const row = store.getFolderWorkspace(folderWorkspaceId)
+  if (!row || withoutWslMovedFolderWorkspaces([row]).length === 0) {
+    return null
+  }
+  const fenced = store.getSshTargets().filter((target) => target.orcadFence)
+  if (fenced.length === 0) {
+    return row
+  }
+  const group = store.getProjectGroup(row.projectGroupId)
+  // Why: only legacy rows without a stamped host infer it from the whole group tree and repos.
+  const legacy = !parseExecutionHostId(row.executionHostId)
+  const owners = orcadSourceTargetIdsForFolder(
+    {
+      repos: legacy ? store.getRepos() : [],
+      projectGroups: legacy ? store.getProjectGroups() : group ? [group] : [],
+      folderWorkspaces: [row]
+    },
+    row,
+    group?.connectionId
+  )
+  // Why only owners: other fenced targets' journals can't hide this row.
+  const candidates = fenced.filter((target) => owners.includes(target.id))
+  return hiddenRetainedSourceTargetIds(getUserDataPath, candidates).length > 0 ? null : row
 }
 
 /** Hide setups with their source repo rows so managed server listings do not duplicate same-id setups (#30859). */

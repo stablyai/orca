@@ -1,5 +1,7 @@
 import { connectedRelayClient } from './provider-relay-connected-client'
+import { settleUnansweredSpawn, spawnSettlingUnanswered } from './provider-relay-unanswered-spawn'
 export { dropListedProviderRelay } from './provider-relay-chat-drop'
+import { noteRuntimeReleaseUser } from '../node-runtime/managed-runtime-release-users'
 export {
   keptProviderRelaySpawnToken,
   keptRunningProviderRelayPid,
@@ -19,10 +21,12 @@ import {
   keptProviderRelay,
   listKeptProviderRelays,
   providerRelayMayKeep,
+  unsupportedProviderRelayEnded,
   type KeptProviderRelay
 } from './provider-relay-launch-inventory'
 export { type KeptProviderRelay, keptProviderRelay } from './provider-relay-launch-inventory'
 import { providerRelayRoute } from './provider-relay-route'
+import { spendProviderRelayLaunchListing } from './provider-relay-launch-listing'
 import { providerRelayRunGate } from './provider-relay-run-liveness'
 import {
   forgetProviderRelayRunPlacement,
@@ -230,6 +234,7 @@ async function reattachListed(launch: ProviderRelayLaunch): Promise<RelayedProvi
     newerRefused = !endedSince && isNewerDaemonRelayClient(channel.client)
   }
   // A failed attach asks the run's daemon start again; only its word (or proof) ends the run.
+  spendProviderRelayLaunchListing(launch.chatKey)
   const verdict =
     info.exit === null && !endedSince
       ? await providerRelayRunGate(launch.chatKey, 'unknown')
@@ -262,7 +267,8 @@ export async function launchRelayedProviderProcess(
   if (relay.attach) {
     return attachSharedRelay(relay.attach, relay)
   }
-  const front = launchProviderRelayFrontPin(relay.chatKey, relay.only)
+  // This attempt's own pin, by the spawn token its environment carries.
+  const front = launchProviderRelayFrontPin(relay, launch.env)
   // An agent given a front runs under its daemon start or not at all (the next send goes app-bound).
   return refuseUnrelayedFront(relay, front, await launchRelayed(launch, relay, front))
 }
@@ -276,6 +282,8 @@ async function launchRelayed(
   if (!installed) {
     return null
   }
+  // An old agent of this chat that this build can't reattach is still ending: never start beside it.
+  await unsupportedProviderRelayEnded(relay.chatKey)
   // Only the last run's own daemon start (or proof) says whether a second agent may start.
   const verdict = await providerRelayRunGate(relay.chatKey, 'gone')
   // Kept but not ours to attach (another app holds it) is as unreachable as an unanswered daemon.
@@ -300,6 +308,8 @@ async function launchRelayed(
     front,
     client?.getDaemonIdentity()?.launchNonce
   )
+  // An earlier spawn of this chat's that went unanswered is settled before anything starts for it.
+  await settleUnansweredSpawn(client && providerRelayChannel(client), relay.chatKey)
   const spec = client ? providerRelaySpawnSpec(launch, client, installed.appVersion, relay) : null
   if (
     !client ||
@@ -309,21 +319,21 @@ async function launchRelayed(
     return null
   }
   const channel = providerRelayChannel(client)
-  let spawned: Awaited<ReturnType<ProviderRelayChannel['spawn']>>
-  try {
-    const { chatKey, markers, keep } = relay
-    const policy = policyFor(markers)
-    spawned = await channel.spawn(spec, chatKey, policy, markers.agent, keep, front?.kept)
-  } catch {
-    // An unanswered spawn may still have started the agent; the daemon ends it once no one attaches.
-    return null
-  }
+  await relay.beforeSpawn?.()
+  const { chatKey, markers, keep } = relay
+  const spawned = await spawnSettlingUnanswered(channel, chatKey, () =>
+    channel.spawn(spec, chatKey, policyFor(markers), markers.agent, keep, front?.kept)
+  )
   if (!('relayId' in spawned)) {
     return null
   }
   await refuseMovedProviderRelayFront(relay.chatKey, front, spawned.daemonInstance, () =>
     channel.close(spawned.relayId)
   )
+  // A daemon kept from an older build doesn't record, so this one does.
+  if (!spawned.releaseUsersRecorded) {
+    void noteRuntimeReleaseUser([spec.command, ...spec.args], spawned.pid)
+  }
   const child = relayedChild(channel, spawned.relayId, spawned.pid, relay)
   try {
     await child.start(0)

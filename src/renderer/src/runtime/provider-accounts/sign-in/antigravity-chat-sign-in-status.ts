@@ -5,6 +5,7 @@ import type {
   AntigravityChatSignInStartResult,
   AntigravityChatSignInStatus
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { onRuntimeEnvironmentsRetired } from '../../rpc/environment-revisions/runtime-environment-revision'
 import {
@@ -137,6 +138,9 @@ function openStartedLinks(): void {
     if (local.opens && flow?.flowId === local.opens && flow.phase === 'waiting' && flow.url) {
       const { flowId } = flow
       local.opens = null
+      if (local.owner.kind === 'local' && !isWebClientLocation() && flow.hostOpenedBrowser) {
+        continue
+      }
       void window.api.shell.openUrl(flow.url).catch(() => {
         if (flowOf(local.owner)?.flowId === flowId) {
           note(local, { openFailed: true })
