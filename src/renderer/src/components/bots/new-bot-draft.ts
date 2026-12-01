@@ -111,6 +111,27 @@ export function canonicalDraft(
   }
 }
 
+/** Whether the dialog's fields differ from what it opened with, so leaving must confirm the discard. */
+export function hasUnsavedNewBotDraft(
+  current: { typedName: string | null; draft: NewBotDraft },
+  opened: {
+    proposal: BotProposal | undefined
+    fromShare: boolean
+    initialName: string | undefined
+    initialPurpose: string | undefined
+  }
+): boolean {
+  const initial = draftOf(opened.proposal, opened.initialPurpose)
+  return (
+    current.typedName !==
+      (opened.fromShare ? null : (opened.proposal?.name ?? opened.initialName ?? '')) ||
+    current.draft.purpose !== initial.purpose ||
+    current.draft.watches !== initial.watches ||
+    current.draft.does !== initial.does ||
+    current.draft.reports !== initial.reports
+  )
+}
+
 /** Whether the identity box still holds the template's text, as written or as shown. */
 export function identityUntouched(
   proposal: BotProposal | undefined,

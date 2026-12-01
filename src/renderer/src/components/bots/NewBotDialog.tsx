@@ -54,6 +54,7 @@ import {
   canonicalDraft,
   draftOf,
   editedProposal,
+  hasUnsavedNewBotDraft,
   identityTooLong,
   shownDraft,
   shownTemplateIdentity
@@ -163,13 +164,10 @@ export function NewBotDialog({
     () => new Set(template?.skills ?? [])
   )
 
-  const initialDraft = draftOf(proposal, initialPurpose)
-  const hasUnsavedDraft =
-    typedName !== (fromShare ? null : (proposal?.name ?? initialName ?? '')) ||
-    draft.purpose !== initialDraft.purpose ||
-    draft.watches !== initialDraft.watches ||
-    draft.does !== initialDraft.does ||
-    draft.reports !== initialDraft.reports
+  const hasUnsavedDraft = hasUnsavedNewBotDraft(
+    { typedName, draft },
+    { proposal, fromShare: fromShare !== undefined, initialName, initialPurpose }
+  )
 
   const close = (made?: Bot): void => {
     setSubmitted(false)
@@ -396,15 +394,9 @@ export function NewBotDialog({
                 packages={templatePackages}
                 hostLabel={submitted && blocked ? undefined : label}
                 kept={kept}
-                onKeptChange={(skill, on) => {
-                  const next = new Set(kept)
-                  if (on) {
-                    next.add(skill)
-                  } else {
-                    next.delete(skill)
-                  }
-                  setKept(next)
-                }}
+                onKeptChange={(skill, on) =>
+                  setKept(new Set(on ? [...kept, skill] : [...kept].filter((s) => s !== skill)))
+                }
               />
             ) : proposal ? (
               <div className="border-t border-border pt-4">
