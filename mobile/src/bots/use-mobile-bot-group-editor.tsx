@@ -9,6 +9,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { hostBotsKey, readHostBots } from './host-bots-read'
 import type { PhoneBot } from './host-bots-operations'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
+import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
 import { MobileBotsReorderSheet } from './MobileBotsReorderSheet'
@@ -110,22 +111,25 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
           onDelete: actions && client ? () => setDeleting(actions) : null
         })}
       />
-      {client && hostId ? (
-        <MobileBotGroupDeleteConfirm
-          client={client}
-          hostId={hostId}
-          group={deleting}
-          onClose={() => setDeleting(null)}
-          onDeleted={changed}
-          onError={setDeleteFailure}
+      {/* iOS cannot present over a closing sibling Modal; delete confirm and failure share one. */}
+      <BottomDrawerModalHost>
+        {client && hostId ? (
+          <MobileBotGroupDeleteConfirm
+            client={client}
+            hostId={hostId}
+            group={deleting}
+            onClose={() => setDeleting(null)}
+            onDeleted={changed}
+            onError={setDeleteFailure}
+          />
+        ) : null}
+        <ConfirmModal
+          visible={deleteFailure !== null}
+          title={deleteFailure ?? ''}
+          cancelLabel={null}
+          onCancel={() => setDeleteFailure(null)}
         />
-      ) : null}
-      <ConfirmModal
-        visible={deleteFailure !== null}
-        title={deleteFailure ?? ''}
-        cancelLabel={null}
-        onCancel={() => setDeleteFailure(null)}
-      />
+      </BottomDrawerModalHost>
       {editing && client ? (
         <MobileBotGroupMembers
           key={editing === 'new' ? 'new' : `${editing.id}:${editing.revision}`}
