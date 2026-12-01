@@ -1,7 +1,6 @@
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import {
   useLiveRuntimePaneTitles,
-  useLiveTabLabel,
   useLiveTerminalTabTitle
 } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 import { getAgentRowConversationName } from '../../../../../shared/agent-status/presentation/agent-row-conversation-name'
@@ -71,7 +70,6 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
     cannotOwnTabName ? null : agent.tab.id,
     baselinePaneTitles
   )
-  const liveStructuredTabLabel = useLiveTabLabel(structuredTab?.id, structuredTab?.label ?? '')
   const baseTab = liveTab ?? agent.tab
   const liveTerminalTitle = useLiveTerminalTabTitle(
     cannotOwnTabName ? null : agent.tab.id,
@@ -94,11 +92,7 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
   }
   const structuredName =
     structuredTab &&
-    structuredChatDisplayName(
-      structuredTab.customLabel,
-      conversationName,
-      liveStructuredTabLabel || structuredTab.label
-    )
+    structuredChatDisplayName(structuredTab.customLabel, conversationName, structuredTab.label)
   if (structuredName) {
     return { name: structuredName, forked: chatNaming.forkSourceId !== null }
   }

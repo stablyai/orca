@@ -206,9 +206,7 @@ export function buildWorktreeTabEntries(
       continue
     }
     if (tab.contentType === 'agent-session') {
-      const liveLabel = readLiveTabLabel(tab.id, tab.label)
-      const effectiveTab = liveLabel !== tab.label ? { ...tab, label: liveLabel } : tab
-      const title = projectedStructuredChatTabName(effectiveTab, chatNames)
+      const title = projectedStructuredChatTabName(tab, chatNames)
       seenTabIdentities.add(tabIdentity)
       entries.push({
         ...baseEntry,

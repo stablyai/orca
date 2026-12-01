@@ -211,55 +211,6 @@ describe('keyed store subscriptions N/10N scaling', () => {
   )
 
   it.each([20, 200])(
-    'notifies only the target chat tab subscriber on setTabLabel at N=%i with 0 global broadcasts',
-    (count) => {
-      const store = createKeyedTestStore()
-      seedFleet(store, count)
-      const titles = liveTabTitleStoreFor(store)
-
-      let globalStoreWakeups = 0
-      const unsubGlobal = store.subscribe(() => {
-        globalStoreWakeups += 1
-      })
-
-      let targetWakeups = 0
-      let otherWakeups = 0
-      const unsubs: (() => void)[] = []
-      for (let i = 0; i < count; i += 1) {
-        const chatId = `chat-${i}`
-        unsubs.push(
-          titles.tabLabels.subscribeKey(chatId, () => {
-            if (i === 0) {
-              targetWakeups += 1
-            } else {
-              otherWakeups += 1
-            }
-          })
-        )
-      }
-
-      const initialUnified = store.getState().unifiedTabsByWorktree
-      store.getState().setTabLabel('chat-0', 'Updated chat title')
-
-      expect(globalStoreWakeups).toBe(0)
-      expect(targetWakeups).toBe(1)
-      expect(otherWakeups).toBe(0)
-      expect(store.getState().unifiedTabsByWorktree).toBe(initialUnified)
-      expect(readLiveTabLabel('chat-0', 'fallback', store)).toBe('Updated chat title')
-
-      // No-op repeat notifies 0 listeners.
-      store.getState().setTabLabel('chat-0', 'Updated chat title')
-      expect(targetWakeups).toBe(1)
-
-      for (const unsub of unsubs) {
-        unsub()
-      }
-      unsubGlobal()
-      expect(titles.tabLabels.totalKeyListenerCount()).toBe(0)
-    }
-  )
-
-  it.each([20, 200])(
     'keeps recordTerminalInput keyed with 0 global broadcasts at N=%i',
     (count) => {
       const store = createKeyedTestStore()
@@ -356,7 +307,6 @@ describe('keyed store subscriptions N/10N scaling', () => {
     store
       .getState()
       .setRuntimePaneTitle('tab-0', 1, '⠙ Claude Code — editing foo.ts', { alsoTabTitle: true })
-    store.getState().setTabLabel('chat-0', 'Live Chat 0')
     store.getState().recordTerminalInput('tab-0:leaf-1', 9001)
 
     // Unannotated layout-frame clone changing only workspace 1 must keep workspace 0 live titles/labels.
@@ -373,7 +323,7 @@ describe('keyed store subscriptions N/10N scaling', () => {
     expect(readLiveTerminalTabTitle('tab-0', 'fallback', store)).toBe(
       '⠙ Claude Code — editing foo.ts'
     )
-    expect(readLiveTabLabel('chat-0', 'fallback', store)).toBe('Live Chat 0')
+    expect(readLiveTabLabel('ut-tab-0', 'fallback', store)).toBe('⠙ Claude Code — editing foo.ts')
 
     // Unannotated lastTerminalInputAtByPaneKey spread removing pane B must keep pane A input protection.
     store.setState((s) => {

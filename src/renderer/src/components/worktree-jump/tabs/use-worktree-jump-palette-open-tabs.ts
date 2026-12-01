@@ -114,7 +114,6 @@ export function useWorktreeJumpPaletteOpenTabs({
     [browserPageEntries, deferredQuery, paletteSearchContext]
   )
   const simulatorTabEntries = useMemo<SearchableSimulatorTab[]>(() => {
-    void liveTitleUpdates.simulatorTick
     if (!paletteStatusInputsActive) {
       return EMPTY_SIMULATOR_TAB_ENTRIES
     }
@@ -143,8 +142,7 @@ export function useWorktreeJumpPaletteOpenTabs({
     repoByHostIdentity,
     repoMap,
     unifiedTabsByWorktree,
-    worktreeOrder,
-    liveTitleUpdates.simulatorTick
+    worktreeOrder
   ])
   const simulatorMatches = useMemo(
     () =>
