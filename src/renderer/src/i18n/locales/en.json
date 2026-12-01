@@ -17230,6 +17230,11 @@
       },
       "new": {
         "workspace": {
+          "manageSettings": {
+            "discardTitle": "Discard unsaved changes?",
+            "discardForProjectsDescription": "Opening project settings will close this form and discard your unsaved changes.",
+            "discardForHostsDescription": "Opening host settings will close this form and discard your unsaved changes."
+          },
           "SetProjectLocationDialog": {
             "title": "Set project location",
             "description": "Choose where {{project}} lives on {{host}}.",
