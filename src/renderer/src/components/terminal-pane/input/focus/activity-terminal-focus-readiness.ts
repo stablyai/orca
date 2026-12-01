@@ -38,7 +38,11 @@ function queueDelivery(detail: FocusDetail, ready: FocusReceiver): void {
     }
     return
   }
-  const detach = (): void => signal?.removeEventListener('abort', cancel)
+  const releaseFocusFrame = reveal?.holdForFocusFrame()
+  const detach = (): void => {
+    signal?.removeEventListener('abort', cancel)
+    releaseFocusFrame?.()
+  }
   const finish = (): void => {
     detach()
     activitySurfaceRevealReady(reveal)

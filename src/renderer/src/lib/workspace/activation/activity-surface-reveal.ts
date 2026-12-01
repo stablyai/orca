@@ -11,13 +11,15 @@ type Reveal = {
   tabId: string
   signal: AbortSignal
   commit: () => void
-  retire: () => void
+  ready: () => void
+  holdForFocusFrame: () => () => void
   cancel: () => void
 }
+type ReadyTab = { worktreeId?: string; tabId: string; settle?: () => void }
 
 const reveals: Partial<Record<Surface, Reveal>> = {}
 const generation = { main: 0, floating: 0 }
-const readyTabs: Record<Surface, Set<{ worktreeId?: string; tabId: string }>> = {
+const readyTabs: Record<Surface, Set<ReadyTab>> = {
   main: new Set(),
   floating: new Set()
 }
@@ -53,9 +55,10 @@ export function getActivitySurfaceReveal(
 export function registerActivitySurfaceReadiness(
   surface: Surface,
   tabId: string,
-  worktreeId?: string
+  worktreeId?: string,
+  settle?: () => void
 ): () => void {
-  const ready = { tabId, worktreeId }
+  const ready = { tabId, worktreeId, settle }
   readyTabs[surface].add(ready)
   return () => {
     readyTabs[surface].delete(ready)
@@ -104,17 +107,32 @@ export function beginActivitySurfaceReveal(
   const surface = surfaceFor(worktreeId)
   reveals[surface]?.cancel()
   generation[surface] += 1
-  const readyAtStart = [...readyTabs[surface]].find(
-    (ready) => ready.tabId === tabId && (!ready.worktreeId || ready.worktreeId === worktreeId)
-  )
   const lifetime = new AbortController()
   let unsubscribe: (() => void) | undefined
+  let focusFrame: (() => void) | undefined
   const retire = (): void => {
     unsubscribe?.()
     unsubscribe = undefined
     if (reveals[surface] === reveal) {
       delete reveals[surface]
     }
+  }
+  const ready = (): void => {
+    // Keep ownership through the current effects and any deferred terminal delivery.
+    queueMicrotask(() => {
+      if (!focusFrame) {
+        retire()
+      }
+    })
+  }
+  const holdForFocusFrame = (): (() => void) => {
+    const release = (): void => {
+      if (focusFrame === release) {
+        focusFrame = undefined
+      }
+    }
+    focusFrame = release
+    return release
   }
   const cancel = (): void => {
     retire()
@@ -134,7 +152,10 @@ export function beginActivitySurfaceReveal(
     unsubscribe = useAppStore.subscribe((current, previous) => {
       if (
         current.activeGroupIdByWorktree[worktreeId] !== groupId ||
-        (surface === 'main' && current.activeWorkspaceExecutionHostId !== hostId)
+        previous.activeGroupIdByWorktree[worktreeId] !== groupId ||
+        (surface === 'main' &&
+          (current.activeWorkspaceExecutionHostId !== hostId ||
+            previous.activeWorkspaceExecutionHostId !== hostId))
       ) {
         cancel()
         return
@@ -156,20 +177,28 @@ export function beginActivitySurfaceReveal(
           current.floatingWorkspacePanelOpen !== previous.floatingWorkspacePanelOpen ||
           current.settings?.floatingTerminalEnabled !==
             previous.settings?.floatingTerminalEnabled) &&
-        !ownsSelection(current, worktreeId, tabId)
+        (!ownsSelection(current, worktreeId, tabId) || !ownsSelection(previous, worktreeId, tabId))
       ) {
         cancel()
       }
     })
-    if (readyAtStart && readyTabs[surface].has(readyAtStart)) {
-      activitySurfaceRevealReady(reveal)
+    let targetReady = false
+    for (const tab of readyTabs[surface]) {
+      if (tab.tabId === tabId && (!tab.worktreeId || tab.worktreeId === worktreeId)) {
+        tab.settle?.()
+        targetReady = true
+      }
+    }
+    if (targetReady) {
+      ready()
     }
   }
   const reveal = {
     worktreeId,
     tabId,
     signal: AbortSignal.any([attempt, lifetime.signal]),
-    retire,
+    ready,
+    holdForFocusFrame,
     cancel,
     commit
   }
@@ -178,8 +207,5 @@ export function beginActivitySurfaceReveal(
 }
 
 export function activitySurfaceRevealReady(reveal: Reveal | undefined): void {
-  if (reveal) {
-    // Other effects in this commit must see the same reveal ownership.
-    queueMicrotask(reveal.retire)
-  }
+  reveal?.ready()
 }

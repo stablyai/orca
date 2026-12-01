@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { subscribeAgentSubjectReads } from '@/attention/agent-subject-read-actions'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { registerActivityTerminalFocusReceiver } from '@/components/terminal-pane/input/focus/activity-terminal-focus-readiness'
+import { registerActivitySurfaceReadiness } from '@/lib/workspace/activation/activity-surface-reveal'
 import { useAppStore } from '@/store'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { makePersistedUI } from '@/store/slices/ui/ui-slice-test-harness'
@@ -130,7 +131,10 @@ it('keeps the reviewed row until input leaves the Activity column, then respects
   const reviewed = useAppStore.getState().acknowledgedAgentsByPaneKey
   expect(reviewed[firstPane]).toBeGreaterThan(0)
   expect(row('First task')?.getAttribute('aria-current')).toBe('true')
-  fireEvent.pointerDown(screen.getByRole('button', { name: 'Activity header' }))
+  const activityHeader = screen.getByRole('button', { name: 'Activity header' })
+  fireEvent.pointerDown(activityHeader)
+  expect(row('First task')).not.toBeNull()
+  fireEvent.keyDown(activityHeader, { key: 'Tab' })
   expect(row('First task')).not.toBeNull()
   fireEvent.pointerDown(screen.getByRole('button', { name: 'Workspace footer' }))
   expect(row('First task')).toBeNull()
@@ -179,31 +183,46 @@ it('gives a nested open from the read-acknowledgement boundary sole authority to
   }
 })
 
-it('does not dispatch terminal focus when an already queued frame runs after outside input', () => {
-  seed(agent(firstPane, 'done'))
-  renderInbox()
-  const queuedFrames: FrameRequestCallback[] = []
-  vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => queuedFrames.push(frame))
-  vi.stubGlobal('cancelAnimationFrame', () => {})
-  const destination = screen.getByRole('button', { name: 'Activity header' })
-  const nextControl = screen.getByRole('button', { name: 'Another surface' })
-  const unregister = registerActivityTerminalFocusReceiver(workspace.id, first.id, () =>
-    destination.focus()
-  )
-  try {
-    fireEvent.click(row('First task')!)
-    expect(useAppStore.getState().activeTabIdByWorktree[workspace.id]).toBe(first.id)
-    expect(queuedFrames.length).toBeGreaterThan(0)
-    fireEvent.pointerDown(nextControl)
-    nextControl.focus()
-    act(() => {
-      for (const frame of queuedFrames.splice(0)) {
-        frame(0)
+it.each(['stays selected', 'switches away and back', 'receives outside input'])(
+  'honors delayed terminal focus only when the ready target stays selected without interruption (%s)',
+  async (navigation) => {
+    seed(agent(firstPane, 'done'))
+    renderInbox()
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame))
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    const target = screen.getByRole('button', { name: 'Activity header' })
+    const otherControl = screen.getByRole('button', { name: 'Another surface' })
+    const removeReadiness = registerActivitySurfaceReadiness('main', first.id, workspace.id)
+    const removeReceiver = registerActivityTerminalFocusReceiver(workspace.id, first.id, () =>
+      target.focus()
+    )
+    try {
+      fireEvent.click(row('First task')!)
+      expect(frames.length).toBeGreaterThan(0)
+      await Promise.resolve()
+      if (navigation === 'switches away and back') {
+        act(() => {
+          const { setActiveTab } = useAppStore.getState()
+          setActiveTab(second.id)
+          expect(useAppStore.getState().activeTabIdByWorktree[workspace.id]).toBe(second.id)
+          setActiveTab(first.id)
+        })
+      } else if (navigation === 'receives outside input') {
+        fireEvent.pointerDown(otherControl)
+        expect(row('First task')).toBeNull()
       }
-    })
-    expect(document.activeElement).toBe(nextControl)
-    expect(row('First task')).toBeNull()
-  } finally {
-    unregister()
+      expect(useAppStore.getState().activeTabIdByWorktree[workspace.id]).toBe(first.id)
+      otherControl.focus()
+      act(() => {
+        for (const frame of frames.splice(0)) {
+          frame(0)
+        }
+      })
+      expect(document.activeElement).toBe(navigation === 'stays selected' ? target : otherControl)
+    } finally {
+      removeReceiver()
+      removeReadiness()
+    }
   }
-})
+)
