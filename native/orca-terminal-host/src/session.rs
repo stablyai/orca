@@ -529,39 +529,14 @@ impl PtySession {
                             if session_ref.startup_query_authority.load(Ordering::Acquire) {
                                 // Answer ConPTY startup CPR/DA1 queries before a renderer attaches so
                                 // Windows ConPTY does not stall waiting for cursor position reports.
-                                // Carry a 3-byte overlap tail so 3-4 byte queries straddling reads still match.
-                                let scan_buf: Vec<u8>;
-                                let scan: &[u8] = if query_carry.is_empty() {
-                                    chunk
-                                } else {
-                                    scan_buf = [&query_carry[..], chunk].concat();
-                                    &scan_buf
-                                };
-                                let cpr_end = scan
-                                    .windows(4)
-                                    .rposition(|w| w == b"\x1b[6n")
-                                    .map(|i| i + 4);
-                                let da1_end = scan
-                                    .windows(3)
-                                    .rposition(|w| w == b"\x1b[c")
-                                    .map(|i| i + 3)
-                                    .max(
-                                        scan.windows(4)
-                                            .rposition(|w| w == b"\x1b[0c")
-                                            .map(|i| i + 4),
-                                    );
-                                if cpr_end.is_some() {
+                                let (answer_cpr, answer_da1) =
+                                    scan_startup_queries(&mut query_carry, chunk);
+                                if answer_cpr {
                                     let _ = session_ref.write_raw(b"\x1b[1;1R");
                                 }
-                                if da1_end.is_some() {
+                                if answer_da1 {
                                     let _ = session_ref.write_raw(b"\x1b[?1;2c");
                                 }
-                                // Keep only the unmatched tail of scan (at most 3 bytes) so multi-byte
-                                // split queries match and completed queries are never answered twice.
-                                let consumed = cpr_end.unwrap_or(0).max(da1_end.unwrap_or(0));
-                                let tail_start = consumed.max(scan.len().saturating_sub(3));
-                                query_carry.clear();
-                                query_carry.extend_from_slice(&scan[tail_start..]);
                             } else if !query_carry.is_empty() {
                                 query_carry.clear();
                                 query_carry.shrink_to_fit();
@@ -1312,6 +1287,36 @@ fn release_allocator_memory() {
 #[cfg(not(target_os = "macos"))]
 fn release_allocator_memory() {}
 
+fn scan_startup_queries(query_carry: &mut Vec<u8>, chunk: &[u8]) -> (bool, bool) {
+    let scan_buf: Vec<u8>;
+    let scan: &[u8] = if query_carry.is_empty() {
+        chunk
+    } else {
+        scan_buf = [&query_carry[..], chunk].concat();
+        &scan_buf
+    };
+    let cpr_end = scan
+        .windows(4)
+        .rposition(|w| w == b"\x1b[6n")
+        .map(|i| i + 4);
+    let da1_end = scan
+        .windows(3)
+        .rposition(|w| w == b"\x1b[c")
+        .map(|i| i + 3)
+        .max(
+            scan.windows(4)
+                .rposition(|w| w == b"\x1b[0c")
+                .map(|i| i + 4),
+        );
+    // Keep only the unmatched tail of scan (at most 3 bytes) so multi-byte
+    // split queries match and completed queries are never answered twice.
+    let consumed = cpr_end.unwrap_or(0).max(da1_end.unwrap_or(0));
+    let tail_start = consumed.max(scan.len().saturating_sub(3));
+    query_carry.clear();
+    query_carry.extend_from_slice(&scan[tail_start..]);
+    (cpr_end.is_some(), da1_end.is_some())
+}
+
 fn decode_utf8_stream(carry: &mut Vec<u8>, chunk: &[u8]) -> String {
     let input: &[u8] = if carry.is_empty() {
         chunk
@@ -1505,7 +1510,14 @@ fn resolve_shell(req: &CreateOrAttachPayload, wsl_distro: Option<&str>) -> (Stri
 
 #[cfg(test)]
 mod tests {
-    use super::{decode_utf8_stream, resolve_windows_shell_command_args};
+    use super::{decode_utf8_stream, resolve_windows_shell_command_args, scan_startup_queries};
+
+    fn next_rand(state: &mut u64) -> u64 {
+        *state ^= *state << 13;
+        *state ^= *state >> 7;
+        *state ^= *state << 17;
+        *state
+    }
 
     #[test]
     fn decode_utf8_stream_preserves_multibyte_chars_across_chunks() {
@@ -1517,6 +1529,80 @@ mod tests {
         }
         assert!(carry.is_empty());
         assert_eq!(out, "hi 🐳 中文 ok");
+    }
+
+    #[test]
+    fn fuzz_decode_utf8_stream_matches_lossy_across_2000_random_chunkings() {
+        let palette: &[&[u8]] = &[
+            b"a",
+            b"Z",
+            "é".as_bytes(),
+            "中".as_bytes(),
+            "🐳".as_bytes(),
+            &[0xff],
+            &[0xc3],
+            &[0xe2, 0x82],
+            &[0xf0, 0x9f, 0x90],
+        ];
+        let mut rng = 0x9e37_79b9_7f4a_7c15u64;
+        for _ in 0..2000 {
+            let len = (next_rand(&mut rng) % 24) as usize + 1;
+            let mut full = Vec::new();
+            for _ in 0..len {
+                let piece = palette[(next_rand(&mut rng) as usize) % palette.len()];
+                full.extend_from_slice(piece);
+            }
+            let expected = String::from_utf8_lossy(&full).into_owned();
+            let mut carry = Vec::new();
+            let mut actual = String::new();
+            let mut pos = 0;
+            while pos < full.len() {
+                let step = ((next_rand(&mut rng) % 7) as usize + 1).min(full.len() - pos);
+                actual.push_str(&decode_utf8_stream(&mut carry, &full[pos..pos + step]));
+                pos += step;
+            }
+            if !carry.is_empty() {
+                actual.push_str(&String::from_utf8_lossy(&carry));
+            }
+            assert_eq!(actual, expected, "mismatch on bytes {full:?}");
+        }
+    }
+
+    #[test]
+    fn fuzz_startup_query_scanner_answers_every_split_query_exactly_once() {
+        let queries: &[(&[u8], bool, bool)] = &[
+            (b"\x1b[6n", true, false),
+            (b"\x1b[c", false, true),
+            (b"\x1b[0c", false, true),
+        ];
+        let mut rng = 0x1234_5678_9abc_def0u64;
+        for _ in 0..3000 {
+            let (q, exp_cpr, exp_da1) = queries[(next_rand(&mut rng) as usize) % queries.len()];
+            let mut stream = Vec::new();
+            let pre = (next_rand(&mut rng) % 5) as usize;
+            let post = (next_rand(&mut rng) % 5) as usize;
+            stream.extend(std::iter::repeat_n(b'x', pre));
+            stream.extend_from_slice(q);
+            stream.extend(std::iter::repeat_n(b'y', post));
+
+            let mut carry = Vec::new();
+            let mut cpr_hits = 0usize;
+            let mut da1_hits = 0usize;
+            let mut pos = 0;
+            while pos < stream.len() {
+                let step = ((next_rand(&mut rng) % 4) as usize + 1).min(stream.len() - pos);
+                let (cpr, da1) = scan_startup_queries(&mut carry, &stream[pos..pos + step]);
+                if cpr {
+                    cpr_hits += 1;
+                }
+                if da1 {
+                    da1_hits += 1;
+                }
+                pos += step;
+            }
+            assert_eq!(cpr_hits, usize::from(exp_cpr), "CPR count mismatch for {stream:?}");
+            assert_eq!(da1_hits, usize::from(exp_da1), "DA1 count mismatch for {stream:?}");
+        }
     }
 
     #[test]
