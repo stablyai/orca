@@ -59,10 +59,9 @@ export class BotTidyUpSlots {
 
   pruneUnsettled(
     turnRunning: (sessionId: string) => boolean,
-    onIdle: (sessionId: string) => void,
-    stopTurn?: (sessionId: string) => Promise<unknown>
+    onIdle: (sessionId: string) => void
   ): void {
-    this.unsettled.prune(turnRunning, onIdle, stopTurn)
+    this.unsettled.prune(turnRunning, onIdle)
   }
 
   /** One run of the bot's at a time: held from before anything is awaited until it ends. */

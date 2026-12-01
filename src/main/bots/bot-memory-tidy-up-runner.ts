@@ -113,8 +113,8 @@ export class BotTidyUpRunner {
     try {
       const now = this.deps.now()
       const bots = this.deps.bots()
-      const { turnRunning, sessions, stopTurn } = this.deps
-      this.slots.pruneUnsettled(turnRunning, (id) => void sessions.release(id), stopTurn)
+      const { turnRunning, sessions } = this.deps
+      this.slots.pruneUnsettled(turnRunning, (id) => void sessions.release(id))
       this.closeAbandoned(bots, now)
       bots
         .filter((bot) => tidyUpOfferedNow(bot, tidyUpState(this.deps.store.get(bot.id)), now))

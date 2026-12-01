@@ -638,56 +638,6 @@ it('reconciles watermark, summary, and note when an in-flight replaceText commit
   }
 })
 
-it('retries Stop on subsequent ticks so a bot recovers after a transient Stop failure', async () => {
-  vi.useFakeTimers()
-  try {
-    const { ends, deps } = rig(1)
-    let awake = 0
-    deps.power = { ...deps.power, awakeNow: () => awake }
-    const running = new Set<string>()
-    let stopRecovers = false
-    let stopCalls = 0
-    let sessionId = ''
-    const start = deps.sessions.startConversation
-    deps.sessions.startConversation = (bot, input) => {
-      sessionId = input.sessionId!
-      running.add(sessionId)
-      return start(bot, input)
-    }
-    deps.turnRunning = (id) => running.has(id)
-    deps.stopTurn = async (id) => {
-      stopCalls++
-      if (stopRecovers) {
-        running.delete(id)
-        return { outcome: 'accepted' }
-      }
-      return { outcome: 'refused', reason: 'agent_not_reachable' }
-    }
-    const runner = new BotTidyUpRunner(deps)
-    await runner.tick()
-    await vi.advanceTimersByTimeAsync(0)
-
-    awake = TIDY_UP_RUN_LIMIT_MS + 1
-    await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
-    expect(runner.tidyNow('bot-0')).toEqual({ refused: 'busy' })
-    const callsBeforeRecovery = stopCalls
-
-    // Cancellation recovers: next scheduler tick retries Stop and clears the unsettled session.
-    stopRecovers = true
-    await runner.tick()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(stopCalls).toBe(callsBeforeRecovery + 1)
-    expect(runner.tidyNow('bot-0')).toEqual({ started: true })
-    await vi.advanceTimersByTimeAsync(0)
-    ends.get(sessionId)?.({ outcome: 'failure', message: '' })
-    running.delete(sessionId)
-    await vi.advanceTimersByTimeAsync(0)
-    expect(vi.getTimerCount()).toBe(0)
-  } finally {
-    vi.useRealTimers()
-  }
-})
-
 it('defers turning off Tidy-up while a timed-out apply is still in flight and skips turnOff if it commits', async () => {
   vi.useFakeTimers()
   try {
