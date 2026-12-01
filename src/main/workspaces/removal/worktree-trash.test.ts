@@ -192,6 +192,75 @@ describe('worktree-trash legacy sweep roots', () => {
     }
   })
 
+  it('never follows a symlinked workspaceDir even with a trailing slash', async () => {
+    const repoPath = join(scratchDir, 'repos', 'app')
+    const externalTree = join(scratchDir, 'external-target')
+    const externalTrashEntry = join(
+      externalTree,
+      WORKTREE_TRASH_DIR_NAME,
+      'wt-1700000000000-deadbeef'
+    )
+    const externalFile = join(externalTrashEntry, 'keep.txt')
+    const linkedWorkspaceDir = join(scratchDir, 'workspaces-link')
+
+    await mkdir(repoPath, { recursive: true })
+    await mkdir(externalTrashEntry, { recursive: true })
+    await writeFile(externalFile, 'do not delete\n')
+
+    const symlinkType = process.platform === 'win32' ? 'junction' : 'dir'
+    await symlink(externalTree, linkedWorkspaceDir, symlinkType)
+
+    const roots = await collectWorktreeTrashSweepRoots([makeLocalRepo(repoPath)], {
+      workspaceDir: `${linkedWorkspaceDir}/`,
+      nestWorkspaces: true
+    })
+    expect(roots).toEqual([])
+
+    const directResult = await sweepStaleWorktreeTrash([`${linkedWorkspaceDir}/`])
+    expect(directResult.removed).toBe(0)
+    expect(existsSync(externalFile)).toBe(true)
+  })
+
+  it('rejects conflicting collected identities across filesystem case aliases', async () => {
+    const repoA = makeLocalRepo(join(scratchDir, 'repos', 'app-a'), { id: 'repo-a' })
+    const repoB = makeLocalRepo(join(scratchDir, 'repos', 'app-b'), { id: 'repo-b' })
+    const rootUpper = join(scratchDir, 'Workspaces')
+    const rootLower = join(scratchDir, 'workspaces')
+    await mkdir(rootUpper, { recursive: true })
+
+    const firstRoots = await collectWorktreeTrashSweepRoots([repoA], {
+      workspaceDir: rootUpper,
+      nestWorkspaces: false
+    })
+    const probeLower = await collectWorktreeTrashSweepRoots([repoB], {
+      workspaceDir: rootLower,
+      nestWorkspaces: false
+    })
+    if (probeLower.length === 0) {
+      // Case-sensitive filesystem: `Workspaces` and `workspaces` are distinct.
+      return
+    }
+
+    await rename(rootUpper, join(scratchDir, 'Workspaces-original'))
+    const replacementTrashEntry = join(
+      rootUpper,
+      WORKTREE_TRASH_DIR_NAME,
+      'wt-1700000000000-abcd1234'
+    )
+    const replacementFile = join(replacementTrashEntry, 'keep.txt')
+    await mkdir(replacementTrashEntry, { recursive: true })
+    await writeFile(replacementFile, 'replacement root content\n')
+
+    const secondRoots = await collectWorktreeTrashSweepRoots([repoB], {
+      workspaceDir: rootLower,
+      nestWorkspaces: false
+    })
+
+    const result = await sweepStaleWorktreeTrash([...firstRoots, ...secondRoots])
+    expect(result.removed).toBe(0)
+    expect(existsSync(replacementFile)).toBe(true)
+  })
+
   it('re-verifies the directory chain before retrying a transient Windows lock error', async () => {
     const repoPath = join(scratchDir, 'repos', 'app')
     const workspaceRoot = join(scratchDir, 'workspaces')

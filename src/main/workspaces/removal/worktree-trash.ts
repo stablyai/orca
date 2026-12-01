@@ -158,14 +158,8 @@ async function collectLegacyTrashRoots(
     if (input.verifiedChain.length === 0) {
       continue
     }
-    for (let i = 0; i < input.verifiedChain.length; i += 1) {
-      const step = input.verifiedChain[i]
-      recordPinnedIdentity(
-        pinnedIdentities,
-        step.path,
-        step.identity,
-        i > 0 ? input.verifiedChain[i - 1].identity : undefined
-      )
+    for (const step of input.verifiedChain) {
+      recordPinnedIdentity(pinnedIdentities, step.path, step.identity)
     }
     const resolved = normalizeSweepPath(input.path)
     if (seenRootKeys.has(resolved)) {
@@ -256,15 +250,15 @@ export async function collectWorktreeTrashSweepRoots(
       const workspaceKey = normalizeSweepPath(workspaceRoot)
       let workspaceIdentity = workspaceRootIdentities.get(workspaceKey)
       if (workspaceIdentity === undefined) {
-        workspaceIdentity = await readRealDirectoryIdentity(workspaceRoot)
+        workspaceIdentity = await readRealDirectoryIdentity(workspaceKey)
         workspaceRootIdentities.set(workspaceKey, workspaceIdentity)
       }
       if (workspaceIdentity === null) {
         continue
       }
-      const workspaceStep = makeVerifiedStep(workspaceRoot, workspaceIdentity)
+      const workspaceStep = makeVerifiedStep(workspaceKey, workspaceIdentity)
       if (!rootsByPath.has(workspaceKey)) {
-        rootsByPath.set(workspaceKey, { path: workspaceRoot, verifiedChain: [workspaceStep] })
+        rootsByPath.set(workspaceKey, { path: workspaceKey, verifiedChain: [workspaceStep] })
       }
       if (!pathSettings.nestWorkspaces) {
         continue

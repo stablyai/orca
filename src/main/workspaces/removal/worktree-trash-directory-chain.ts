@@ -18,12 +18,10 @@ export type WorktreeTrashSweepRootInput = string | WorktreeTrashSweepRoot
 
 export type PinnedDirectoryIdentities = {
   exact: Map<string, string | null>
-  /** Pinned entries grouped by parent directory identity (or normalized dirname) so OS-equivalent aliases match by inode. */
-  byParent: Map<string, Map<string, string | null>>
 }
 
 export function createPinnedDirectoryIdentities(): PinnedDirectoryIdentities {
-  return { exact: new Map(), byParent: new Map() }
+  return { exact: new Map() }
 }
 
 export function normalizeSweepPath(targetPath: string): string {
@@ -37,7 +35,8 @@ export function makeVerifiedStep(path: string, identity: string): VerifiedDirect
 /** Verify a path is a real non-symlink directory and return its `dev:ino` identity, or null on symlink/non-dir/error. */
 export async function readRealDirectoryIdentity(targetPath: string): Promise<string | null> {
   try {
-    const stats = await lstatBigInt(toHostRemovalPath(targetPath))
+    // Strip trailing slashes first: POSIX lstat("link/") follows the symlink instead of inspecting it.
+    const stats = await lstatBigInt(toHostRemovalPath(normalizeSweepPath(targetPath)))
     if (
       !stats.isDirectory() ||
       (typeof stats.isSymbolicLink === 'function' && stats.isSymbolicLink())
@@ -53,8 +52,7 @@ export async function readRealDirectoryIdentity(targetPath: string): Promise<str
 export function recordPinnedIdentity(
   pins: PinnedDirectoryIdentities,
   targetPath: string,
-  identity: string | undefined,
-  parentIdentity?: string
+  identity: string | undefined
 ): void {
   if (!identity) {
     return
@@ -63,14 +61,6 @@ export function recordPinnedIdentity(
   const existing = pins.exact.get(key)
   const next = existing === undefined || existing === identity ? identity : null
   pins.exact.set(key, next)
-
-  const parentKey = parentIdentity || getPathOps(key).dirname(key)
-  let siblings = pins.byParent.get(parentKey)
-  if (!siblings) {
-    siblings = new Map()
-    pins.byParent.set(parentKey, siblings)
-  }
-  siblings.set(key, next)
 }
 
 export function applyPinnedIdentities(
@@ -97,8 +87,7 @@ export async function verifyDirectoryChain(
   if (steps.length === 0) {
     return false
   }
-  const unpinnedSteps: { normalized: string; identity: string; parentKey: string }[] = []
-  let previousIdentity = ''
+  const verifiedSteps: { normalized: string; identity: string }[] = []
   for (const step of steps) {
     const identity = await readRealDirectoryIdentity(step.path)
     if (identity === null) {
@@ -107,33 +96,28 @@ export async function verifyDirectoryChain(
     if (step.identity && identity !== step.identity) {
       return false
     }
+    const normalized = normalizeSweepPath(step.path)
     if (pins) {
-      const normalized = normalizeSweepPath(step.path)
       const exactPin = pins.exact.get(normalized)
       if (exactPin === null || (exactPin && identity !== exactPin)) {
         return false
       }
-      if (!step.identity && exactPin === undefined) {
-        unpinnedSteps.push({
-          normalized,
-          identity,
-          parentKey: previousIdentity || getPathOps(normalized).dirname(normalized)
-        })
-      }
     }
-    previousIdentity = identity
+    verifiedSteps.push({ normalized, identity })
   }
-  if (!pins || unpinnedSteps.length === 0) {
+  if (!pins || pins.exact.size === 0) {
     return true
   }
-  for (const { identity, parentKey } of unpinnedSteps) {
-    const siblings = pins.byParent.get(parentKey)
-    if (!siblings) {
-      continue
-    }
-    for (const [pinnedPath, pinnedIdentity] of siblings) {
-      // Ask the filesystem whether a sibling pinned spelling aliases this exact directory (handles Unicode case, NFD/NFC, 8.3).
-      const aliasCurrent = await readRealDirectoryIdentity(pinnedPath)
+  // Check every pinned path against all verified steps so OS aliases (ASCII/Unicode case, NFD/NFC, overlapping roots, conflicting alias pins) match by inode.
+  for (const [pinnedPath, pinnedIdentity] of pins.exact) {
+    let aliasCurrent: string | null | undefined
+    for (const { normalized, identity } of verifiedSteps) {
+      if (pinnedPath === normalized) {
+        continue
+      }
+      if (aliasCurrent === undefined) {
+        aliasCurrent = await readRealDirectoryIdentity(pinnedPath)
+      }
       if (aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)) {
         return false
       }
