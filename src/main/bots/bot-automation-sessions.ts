@@ -120,12 +120,7 @@ export function botAutomationSessions(
   }
 }
 
-/** `refuseDuringShutdown`: its new conversations cancel instead of installing the chat host once
- *  the app or server is shutting down (Tidy-up's). */
-export function runtimeBotAutomationSessions(
-  runtime: OrcaRuntimeService,
-  options: { refuseDuringShutdown?: true } = {}
-): BotAutomationSessions {
+export function runtimeBotAutomationSessions(runtime: OrcaRuntimeService): BotAutomationSessions {
   const sessions = botAutomationSessions({
     chats: runtimeBotChats(runtime),
     chatTakingMail: (bot, chatId) => botChatTakingMail(runtime, bot, chatId),
@@ -135,8 +130,7 @@ export function runtimeBotAutomationSessions(
         background: true,
         actsFor,
         ...gates,
-        ...(sessionId ? { sessionId } : {}),
-        ...options
+        ...(sessionId ? { sessionId } : {})
       }),
     sendToGroupRoom: (bot, sessionId, text, run) =>
       sendBotGroupAutomationRun(runtimeBotGroups(runtime), bot, sessionId, text, run),

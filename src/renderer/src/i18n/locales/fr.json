@@ -890,7 +890,6 @@
       "defaultOpensAsChat": "Chat",
       "defaultOpensAsCli": "CLI",
       "save": "Enregistrer",
-      "clearDefault": "Effacer l'agent par défaut",
       "customArgsBadge": "Personnalisé",
       "rowPermissions": "Autorisations",
       "autoUnsupported": "« Approuver pour moi » nécessite une version plus récente d’Orca sur cet hôte.",
@@ -973,7 +972,6 @@
       "agentActions": "Actions de {{agent}}",
       "showAgentDetails": "Afficher les détails de {{agent}}",
       "hideAgentDetails": "Masquer les détails de {{agent}}",
-      "defaultAutoBadge": "Par défaut · Auto",
       "newAgentsTitle": "Nouveaux agents",
       "defaultSurfaceServerDescription": "Valeur par défaut pour les agents que {{host}} lance lui-même, par exemple depuis son CLI ou des workers d'orchestration. Les agents que vous ouvrez depuis cet ordinateur suivent le choix de « Cet ordinateur »."
     },
@@ -4350,7 +4348,6 @@
         "f58b5c57a6": "Nouveau :",
         "ec8fe71cfc": "Mettre à jour",
         "44324ef542": "Notes de version",
-        "fdd4a364fa": "Les sessions ne seront pas interrompues.",
         "05ad78a6d1": "Orca v{{value0}} est prête.",
         "318d3b4bc7": "Ignorer la mise à jour",
         "9abc59f814": "Mise à jour disponible",
@@ -5406,7 +5403,9 @@
           "TabGroupPanel": {
             "814fb04c43": "Chargement de l'éditeur...",
             "9acaf92093": "Actions du volet",
-            "closePaneColumn": "Fermer le volet scindé"
+            "closePaneColumn": "Fermer le volet scindé",
+            "addCommand": "Ajouter une commande…",
+            "addCommandOnHost": "Ajouter une commande sur {{value0}}…"
           },
           "AiVaultSessionDropLayer": {
             "dropOntoTerminalPane": "Déposez sur un volet de terminal pour reprendre cette session.",
@@ -5531,17 +5530,9 @@
           "TabBarQuickCommandsButton": {
             "a2c7a33831": "Commande",
             "20bbd75896": "Aucune commande",
-            "b82e237a4b": "Plus de commandes rapides",
-            "85482c57bc": "Exécuter la commande rapide",
-            "b775303755": "Exécuter la commande rapide : {{value0}}",
             "196593b6a9": "Supprimer {{value0}}",
             "15529ede69": "Modifier {{value0}}",
-            "1d411fb6a5": "Enregistrer une commande rapide pour ce dépôt",
-            "8f1e971966": "Ajouter une commande rapide",
             "3220e2da27": "Cette commande rapide sera retirée de votre liste enregistrée.",
-            "37e1bb90ce": "Exécuter : {{value0}}",
-            "77ac113df0": "Démarrer {{value0}} : {{value1}}",
-            "7b1c9d6ae1": "Exécution",
             "be8f0ff166": "Supprimer",
             "f3a8c2d1e7": "Rechercher des commandes rapides...",
             "b4e7f9a2c1": "Aucune commande ne correspond",
@@ -5609,10 +5600,6 @@
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Achèvement d'agent non lu"
-          },
-          "TabBarQuickCommandAddActions": {
-            "45a2f36d51": "Commande",
-            "b856c833ae": "Commande sur {{value0}}"
           },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "Hôte indisponible",
@@ -7113,14 +7100,17 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "670864ab52": "Mise à jour du {{value0}} local en cours",
                   "84c62e4d7f": "Impossible d'activer {{value0}}",
                   "442552c656": "Ouvrez les paramètres et réessayez.",
-                  "34a03a6565": "Garder {{value0}} à jour",
-                  "4a18052018": "Le {{value0}} local est en retard sur {{value1}}",
-                  "staleLocalBranch_one": "Votre nouveau worktree est à jour, mais la branche locale {{branch}} a {{count}} commit de retard. Les diffs de l’IA peuvent donc utiliser un historique obsolète. Laissez Orca la maintenir à jour automatiquement. Vous pouvez modifier ce réglage à tout moment dans <settings>Paramètres › {{setting}}</settings>",
-                  "staleLocalBranch_other": "Votre nouveau worktree est à jour, mais la branche locale {{branch}} a {{count}} commits de retard. Les diffs de l’IA peuvent donc utiliser un historique obsolète. Laissez Orca la maintenir à jour automatiquement. Vous pouvez modifier ce réglage à tout moment dans <settings>Paramètres › {{setting}}</settings>",
-                  "staleLocalBranch_many": "Votre nouveau worktree est à jour, mais la branche locale {{branch}} a {{count}} commits de retard. Les diffs de l’IA peuvent donc utiliser un historique obsolète. Laissez Orca la maintenir à jour automatiquement. Vous pouvez modifier ce réglage à tout moment dans <settings>Paramètres › {{setting}}</settings>"
+                  "dismiss": "Fermer",
+                  "confirmedTitle": "Synchronisation auto activée",
+                  "confirmedBody": "Orca met à jour {{branch}} lorsque vous créez un espace de travail. <settings>Paramètres</settings>",
+                  "promptTitle": "Maintenir {{branch}} à jour ?",
+                  "promptBody_one": "La branche locale {{branch}} a <count>{{count}} commit de retard</count>. Orca peut la synchroniser pour que les diffs IA restent précis.",
+                  "promptBody_other": "La branche locale {{branch}} a <count>{{count}} commits de retard</count>. Orca peut la synchroniser pour que les diffs IA restent précis.",
+                  "promptBody_many": "La branche locale {{branch}} a <count>{{count}} commits de retard</count>. Orca peut la synchroniser pour que les diffs IA restent précis.",
+                  "notNow": "Pas maintenant",
+                  "keepUpToDate": "Maintenir à jour"
                 }
               }
             }
@@ -8468,11 +8458,6 @@
         "RepoScanUnavailableIndicator": {
           "title": "Échec de l'analyse Worktree pour {{value0}}",
           "retry": "Réessayer l'analyse",
-          "retained": "Les arbres de travail existants sont conservés jusqu'à ce qu'une analyse réussisse. Cliquez sur l'icône d'avertissement pour réessayer.",
-          "xcodeLicense": "Les outils de développement Apple nécessitent l’acceptation d’une licence avant que Git puisse s’exécuter.",
-          "developerTools": "Les outils de développement en ligne de commande Apple sont manquants ou indisponibles.",
-          "architectureMismatch": "Un exécutable lié à Git n'a pas pu s'exécuter car son architecture CPU est incompatible avec cet hôte d'exécution. Installez Git et les outils associés pour l'architecture hôte.",
-          "copyDiagnostics": "Copier les diagnostics",
           "wslStoppedTitle": "La distribution WSL {{value0}} est arrêtée",
           "wslUnverifiableTitle": "Impossible de confirmer que la distribution WSL {{value0}} est en cours d'exécution",
           "wslRetained": "Affichage des worktrees déjà connus d'Orca. Ils sont actualisés dès qu'Orca voit la distribution en cours d'exécution.",
@@ -8957,8 +8942,6 @@
           "0d9e293a02": "Actualiser",
           "c9b33eb5c0": "Actualisation…",
           "13647f9f80": "Relire le PATH de votre shell et redétecter les agents installés",
-          "24e032fa34": "Par défaut",
-          "5f986a9b92": "Définir par défaut",
           "cfb3f35775": "Arguments",
           "6f99bf5dd0": "Aucun argument par défaut",
           "8fbe1f37c1": "Environnement",
@@ -16222,8 +16205,8 @@
               },
               "content": {
                 "status": {
-                  "3f425c239c": "Aucune modification sur cette branche",
-                  "640f6fdb36": "Cet espace de travail est propre et cette branche n'a aucune modification en avance sur {{value0}}",
+                  "3f425c239c": "Aucune modification",
+                  "640f6fdb36": "Rien en avance sur {{value0}}",
                   "8deb86bbec": "base",
                   "978eba351e": "Le texte de recherche est trop volumineux",
                   "0bce43409f": "Utilisez un filtre de fichiers plus court.",
@@ -29448,7 +29431,6 @@
       "search": "Rechercher des chats et des workers",
       "empty": "Les chats annexes, les fils Slack et Linear et les exécutions d’automatisation apparaissent ici, chacun avec les workers qu’il lance.",
       "searchRetry": "Réessayer",
-      "showEightMoreWorkers": "Afficher 8 workers de plus",
       "showMoreWorkers_one": "Afficher {{count}} worker de plus",
       "showMoreWorkers_other": "Afficher {{count}} workers de plus",
       "showMoreWorkers_many": "Afficher {{count}} workers de plus",
@@ -29529,7 +29511,7 @@
       "newBot": "Nouveau bot",
       "startFromScratch": "Partir de zéro",
       "emptyCardTitle": "Votre coéquipier IA",
-      "emptyTemplates": "Modèles",
+      "emptySkip": "Ignorer",
       "expand": "Déplier la section Bots",
       "collapse": "Replier la section Bots",
       "summary": "{{action}} · bots : {{total}} · à traiter : {{attention}} · non lus : {{unread}} · en activité : {{working}}",
@@ -31632,8 +31614,8 @@
         "disabledDescription": "Antigravity continue de fonctionner normalement dans Orca."
       },
       "disclaimer": {
-        "title": "Afficher l'utilisation d'Antigravity ?",
-        "body": "La consultation de l'utilisation d'Antigravity depuis des applications externes n'est pas officiellement prise en charge ; elle est donc désactivée par défaut. Ne l'activez que si cela vous convient.",
+        "title": "Afficher l'utilisation d'Antigravity sur cet appareil ?",
+        "body": "La consultation de l'utilisation d'Antigravity depuis des applications externes n'est pas officiellement prise en charge ; elle est donc désactivée par défaut. L'activer enregistre ce choix sur cet appareil et vérifie le compte agy connecté ici ; les hôtes distants conservent leur propre réglage.",
         "reassure": "Antigravity continue de fonctionner normalement dans Orca même sans cela.",
         "cancel": "Annuler",
         "confirm": "Activer"

@@ -11,6 +11,7 @@ import {
   isPackagedElectronWin32
 } from '../executable-host/windows/daemon-host-relocation'
 import { DaemonClient } from '../transport/client/daemon-client'
+import { trackRustNativeDaemonLaunch } from '../../telemetry/rust-native-daemon-telemetry'
 import { buildDaemonScriptArgs } from './daemon-launched-child-spawn'
 import { terminateLaunchedDaemonChild } from './daemon-launched-child'
 
@@ -23,9 +24,18 @@ function rustDaemonCandidates(): string[] {
     'resourcesPath' in process && typeof process.resourcesPath === 'string'
       ? process.resourcesPath
       : null
+  const execDir = dirname(process.execPath)
+  const scriptArg = process.argv[1]
+  const scriptDir =
+    scriptArg && !scriptArg.startsWith('/$bunfs/') && !/^[A-Za-z]:\\~BUN\\/.test(scriptArg)
+      ? dirname(resolve(scriptArg))
+      : null
   return [
     ...(process.env.ORCA_TERMINAL_HOST_BIN ? [process.env.ORCA_TERMINAL_HOST_BIN] : []),
     ...(resourcesPath ? [join(resourcesPath, 'bin', binName)] : []),
+    ...(scriptDir ? [join(scriptDir, 'bin', binName), join(scriptDir, binName)] : []),
+    join(execDir, 'bin', binName),
+    join(execDir, binName),
     resolve(process.cwd(), 'native', 'orca-terminal-host', '.build', process.arch, binName),
     resolve(process.cwd(), 'native', 'orca-terminal-host', 'target', 'release', binName)
   ]
@@ -72,28 +82,54 @@ async function relocatePackagedWindowsRustBinary(sourcePath: string): Promise<st
 }
 
 export async function resolveRustDaemonBinary(): Promise<string | null> {
-  if (process.env.ORCA_USE_RUST_DAEMON !== '1') {
+  // Default ON on macOS & Linux (ORCA_USE_RUST_DAEMON=0 kill switch); opt-in on Windows
+  // (ORCA_USE_RUST_DAEMON=1) until inbox-ConPTY first-keystroke & orcad adoption parity land.
+  const enabled =
+    process.platform === 'win32'
+      ? process.env.ORCA_USE_RUST_DAEMON === '1'
+      : process.env.ORCA_USE_RUST_DAEMON !== '0'
+  if (!enabled) {
+    if (process.platform !== 'win32') {
+      trackRustNativeDaemonLaunch({
+        daemon: 'terminal_host',
+        outcome: 'fallback_node',
+        reason: 'disabled_env'
+      })
+    }
     return null
   }
   const mode = process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK
   for (const candidate of rustDaemonCandidates()) {
     try {
       await access(candidate, mode)
-      if (isPackagedElectronWin32()) {
-        return await relocatePackagedWindowsRustBinary(candidate)
+      if (process.platform === 'win32' && isPackagedElectronWin32()) {
+        const relocated = await relocatePackagedWindowsRustBinary(candidate)
+        if (!relocated) {
+          trackRustNativeDaemonLaunch({
+            daemon: 'terminal_host',
+            outcome: 'fallback_node',
+            reason: 'windows_relocation_failed'
+          })
+        }
+        return relocated
       }
       return candidate
     } catch {
       // Try next candidate path.
     }
   }
+  trackRustNativeDaemonLaunch({
+    daemon: 'terminal_host',
+    outcome: 'fallback_node',
+    reason: 'binary_missing'
+  })
   return null
 }
 
 async function waitForRustDaemonReady(
   socketPath: string,
   tokenPath: string,
-  expectedLaunchNonce: string,
+  expectedLaunchNonce: string | null,
   deadlineMs: number,
   hasExited: () => boolean
 ): Promise<DaemonClient | null> {
@@ -103,7 +139,7 @@ async function waitForRustDaemonReady(
     try {
       await client.ensureConnectedWithin(Math.min(remaining, 500))
       const identity = client.getDaemonIdentity()
-      if (identity?.launchNonce === expectedLaunchNonce) {
+      if (expectedLaunchNonce === null || identity?.launchNonce === expectedLaunchNonce) {
         return client
       }
       client.disconnect()
@@ -130,9 +166,10 @@ export type RustDaemonLaunchParams = {
 export type RustDaemonLaunchResult = {
   child: ChildProcess
   client: DaemonClient
+  ownsTransferredSessions?: boolean
 }
 
-/** Opt-in launcher for `native/orca-terminal-host` (`ORCA_USE_RUST_DAEMON=1`); returns null to fall back to Node. */
+/** Launcher for `native/orca-terminal-host` (default ON on macOS/Linux; `ORCA_USE_RUST_DAEMON=0` opt-out, `=1` opt-in on Windows). */
 export async function tryLaunchRustDaemon(
   params: RustDaemonLaunchParams,
   resolvedBinPath?: string | null
@@ -142,6 +179,16 @@ export async function tryLaunchRustDaemon(
     return null
   }
   const args = buildDaemonScriptArgs(params, binPath)
+  // Omit --pid-record / --launch-nonce pair when pidPath is intentionally empty (staging handover).
+  const finalArgs = params.pidPath
+    ? args
+    : args.filter((arg, idx) => {
+        if (arg === '--pid-record' || arg === '--launch-nonce') {
+          return false
+        }
+        const prev = args[idx - 1]
+        return prev !== '--pid-record' && prev !== '--launch-nonce'
+      })
   const daemonEnv: NodeJS.ProcessEnv = {
     ...process.env,
     ORCA_USER_DATA_PATH: params.userDataPath
@@ -153,7 +200,7 @@ export async function tryLaunchRustDaemon(
   try {
     child = spawnProcess({
       program: binPath,
-      args,
+      args: finalArgs,
       cwd: params.userDataPath,
       detached: true,
       stdio: 'ignore',
@@ -161,6 +208,11 @@ export async function tryLaunchRustDaemon(
     })
   } catch (error) {
     console.warn('[daemon] failed to spawn orca-terminal-host, falling back to Node:', error)
+    trackRustNativeDaemonLaunch({
+      daemon: 'terminal_host',
+      outcome: 'fallback_node',
+      reason: 'spawn_error'
+    })
     return null
   }
   // Absorb async spawn errors (ENOENT/EACCES/ENOEXEC) so main falls back to Node instead of crashing.
@@ -175,14 +227,22 @@ export async function tryLaunchRustDaemon(
   const client = await waitForRustDaemonReady(
     params.socketPath,
     params.tokenPath,
-    params.launchNonce,
+    params.pidPath ? params.launchNonce : null,
     Date.now() + RUST_DAEMON_STARTUP_TIMEOUT_MS,
     () => exited
   )
   if (!client) {
     console.warn('[daemon] orca-terminal-host did not become ready in time; falling back to Node')
+    trackRustNativeDaemonLaunch({
+      daemon: 'terminal_host',
+      outcome: 'fallback_node',
+      reason: 'startup_timeout'
+    })
     await terminateLaunchedDaemonChild(child)
     return null
+  }
+  if (params.pidPath) {
+    trackRustNativeDaemonLaunch({ daemon: 'terminal_host', outcome: 'launched', reason: 'ok' })
   }
   return { child, client }
 }

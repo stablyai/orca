@@ -10,8 +10,13 @@ import {
   useConfirmationDialog,
   type ConfirmationDialogContextValue
 } from '@/components/dismiss/confirmation/confirmation-dialog-context'
-import { resolveBrowserWorkspaceOwner } from '@/lib/browser/workspace/browser-workspace-source-resolution'
+import {
+  refreshBrowserWorkspaceOwner,
+  resolveBrowserWorkspaceOwner,
+  type BrowserWorkspaceOwner
+} from '@/lib/browser/workspace/browser-workspace-source-resolution'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
 import { browserGuestActivity, onBrowserGuestActivity } from '../host-guest/browser-guest-activity'
 import {
   clearHeldBrowserPagePrompts,
@@ -45,6 +50,7 @@ type PendingLocalPrompt = {
   request: BrowserLocalPagePrompt
   closed: boolean
   held: boolean
+  owner: BrowserWorkspaceOwner | null
   heldWorktreeId: string | null
   showing: ShowingPrompt | null
 }
@@ -111,15 +117,17 @@ function askWithHandlers(
 }
 
 /** True when the page is on screen and, in a split layout, its split group owns focus. */
-export function canShowBrowserPagePrompt(browserPageId: string | undefined): boolean {
+function canShowBrowserPagePrompt(
+  browserPageId: string | undefined,
+  state: AppState,
+  owner: BrowserWorkspaceOwner | null
+): boolean {
   if (!browserPageId) {
     return true
   }
   if (browserGuestActivity.get(browserPageId)?.visible !== true) {
     return false
   }
-  const state = useAppStore.getState()
-  const owner = resolveBrowserWorkspaceOwner(state, browserPageId)
   if (!owner) {
     return true
   }
@@ -142,30 +150,35 @@ function setPromptHeld(entry: PendingLocalPrompt, held: boolean): void {
     entry.held = held
     return
   }
+  const worktreeId = entry.owner?.worktreeId ?? null
   if (entry.held === held) {
-    if (held) {
-      const worktreeId =
-        resolveBrowserWorkspaceOwner(useAppStore.getState(), entry.request.browserPageId)
-          ?.worktreeId ?? null
-      if (worktreeId !== entry.heldWorktreeId) {
-        moveHeldBrowserPagePromptWorktree(entry.heldWorktreeId, worktreeId)
-        entry.heldWorktreeId = worktreeId
-      }
+    if (held && worktreeId !== entry.heldWorktreeId) {
+      moveHeldBrowserPagePromptWorktree(entry.heldWorktreeId, worktreeId)
+      entry.heldWorktreeId = worktreeId
     }
     return
   }
   entry.held = held
   if (held) {
-    const worktreeId =
-      resolveBrowserWorkspaceOwner(useAppStore.getState(), entry.request.browserPageId)
-        ?.worktreeId ?? null
     entry.heldWorktreeId = worktreeId
     recordHeldBrowserPagePrompt(entry.request.browserPageId, worktreeId)
   } else {
-    const worktreeId = entry.heldWorktreeId
+    const previousWorktreeId = entry.heldWorktreeId
     entry.heldWorktreeId = null
-    releaseHeldBrowserPagePrompt(entry.request.browserPageId, worktreeId)
+    releaseHeldBrowserPagePrompt(entry.request.browserPageId, previousWorktreeId)
   }
+}
+
+function didWorktreeSplitLayoutChange(
+  state: AppState,
+  prev: AppState,
+  worktreeId: string
+): boolean {
+  return (
+    state.activeGroupIdByWorktree[worktreeId] !== prev.activeGroupIdByWorktree[worktreeId] ||
+    state.groupsByWorktree[worktreeId] !== prev.groupsByWorktree[worktreeId] ||
+    state.unifiedTabsByWorktree[worktreeId] !== prev.unifiedTabsByWorktree[worktreeId]
+  )
 }
 
 function subscribeBrowserPagePrompts(confirm: ConfirmationDialogContextValue): () => void {
@@ -174,26 +187,71 @@ function subscribeBrowserPagePrompts(confirm: ConfirmationDialogContextValue): (
   }
   let disposed = false
   const pending = new Map<string, PendingLocalPrompt>()
+  const pendingByPageId = new Map<string, Set<PendingLocalPrompt>>()
   let stopWatchers: (() => void) | null = null
 
+  const removePending = (entry: PendingLocalPrompt): void => {
+    pending.delete(entry.request.requestId)
+    const pageId = entry.request.browserPageId
+    if (!pageId) {
+      return
+    }
+    const bucket = pendingByPageId.get(pageId)
+    if (bucket) {
+      bucket.delete(entry)
+      if (bucket.size === 0) {
+        pendingByPageId.delete(pageId)
+      }
+    }
+  }
+
   const syncWatchers = (): void => {
-    if (pending.size > 0 && !stopWatchers) {
-      const stopActivity = onBrowserGuestActivity(() => reconcile())
+    if (pendingByPageId.size > 0 && !stopWatchers) {
+      const stopActivity = onBrowserGuestActivity((pageId) => {
+        const entries = pendingByPageId.get(pageId)
+        if (!entries) {
+          return
+        }
+        const state = useAppStore.getState()
+        for (const entry of entries) {
+          reconcileEntry(entry, state)
+        }
+      })
       const stopStore = useAppStore.subscribe((state, prev) => {
         if (
-          state.activeGroupIdByWorktree !== prev.activeGroupIdByWorktree ||
-          state.groupsByWorktree !== prev.groupsByWorktree ||
-          state.unifiedTabsByWorktree !== prev.unifiedTabsByWorktree ||
-          state.browserTabsByWorktree !== prev.browserTabsByWorktree
+          state.browserTabsByWorktree === prev.browserTabsByWorktree &&
+          state.browserPagesByWorkspace === prev.browserPagesByWorkspace &&
+          state.activeGroupIdByWorktree === prev.activeGroupIdByWorktree &&
+          state.groupsByWorktree === prev.groupsByWorktree &&
+          state.unifiedTabsByWorktree === prev.unifiedTabsByWorktree
         ) {
-          reconcile()
+          return
+        }
+        for (const entry of pending.values()) {
+          if (entry.closed || !entry.request.browserPageId) {
+            continue
+          }
+          const pageId = entry.request.browserPageId
+          const nextOwner = refreshBrowserWorkspaceOwner(state, prev, entry.owner, pageId)
+          const ownerChanged =
+            nextOwner?.worktreeId !== entry.owner?.worktreeId ||
+            nextOwner?.workspaceId !== entry.owner?.workspaceId
+          entry.owner = nextOwner
+          const worktreeId = nextOwner?.worktreeId
+          const splitLayoutChanged =
+            worktreeId != null &&
+            browserGuestActivity.get(pageId)?.visible === true &&
+            didWorktreeSplitLayoutChange(state, prev, worktreeId)
+          if (ownerChanged || splitLayoutChanged) {
+            reconcileEntry(entry, state)
+          }
         }
       })
       stopWatchers = () => {
         stopActivity()
         stopStore()
       }
-    } else if (pending.size === 0 && stopWatchers) {
+    } else if (pendingByPageId.size === 0 && stopWatchers) {
       stopWatchers()
       stopWatchers = null
     }
@@ -210,7 +268,7 @@ function subscribeBrowserPagePrompts(confirm: ConfirmationDialogContextValue): (
         }
         entry.closed = true
         entry.showing = null
-        pending.delete(entry.request.requestId)
+        removePending(entry)
         syncWatchers()
         const result = await window.api.browser.respondPagePrompt({
           requestId: entry.request.requestId,
@@ -223,33 +281,38 @@ function subscribeBrowserPagePrompts(confirm: ConfirmationDialogContextValue): (
       .catch(() => {})
   }
 
-  const reconcile = (): void => {
+  const reconcileEntry = (entry: PendingLocalPrompt, state: AppState): void => {
+    if (disposed || entry.closed) {
+      return
+    }
+    const ready = canShowBrowserPagePrompt(entry.request.browserPageId, state, entry.owner)
+    if (entry.showing) {
+      if (!ready) {
+        // Why: leaving the tab or split hides the modal without declining on the user's behalf.
+        const showing = entry.showing
+        showing.reason = 'hidden'
+        entry.showing = null
+        setPromptHeld(entry, true)
+        showing.abort.abort()
+      }
+      return
+    }
+    if (!ready) {
+      setPromptHeld(entry, true)
+      return
+    }
+    if (loadedPromptHandlers) {
+      showEntry(entry, loadedPromptHandlers)
+    }
+  }
+
+  const reconcileAll = (): void => {
     if (disposed) {
       return
     }
+    const state = useAppStore.getState()
     for (const entry of pending.values()) {
-      if (entry.closed) {
-        continue
-      }
-      const ready = canShowBrowserPagePrompt(entry.request.browserPageId)
-      if (entry.showing) {
-        if (!ready) {
-          // Why: leaving the tab or split hides the modal without declining on the user's behalf.
-          const showing = entry.showing
-          showing.reason = 'hidden'
-          entry.showing = null
-          setPromptHeld(entry, true)
-          showing.abort.abort()
-        }
-        continue
-      }
-      if (!ready) {
-        setPromptHeld(entry, true)
-        continue
-      }
-      if (loadedPromptHandlers) {
-        showEntry(entry, loadedPromptHandlers)
-      }
+      reconcileEntry(entry, state)
     }
   }
 
@@ -259,7 +322,7 @@ function subscribeBrowserPagePrompts(confirm: ConfirmationDialogContextValue): (
       return
     }
     entry.closed = true
-    pending.delete(requestId)
+    removePending(entry)
     setPromptHeld(entry, false)
     if (entry.showing) {
       entry.showing.reason = 'closed'
@@ -273,19 +336,31 @@ function subscribeBrowserPagePrompts(confirm: ConfirmationDialogContextValue): (
     if (pending.has(request.requestId)) {
       return
     }
+    const state = useAppStore.getState()
     const entry: PendingLocalPrompt = {
       request,
       closed: false,
       held: false,
+      owner: request.browserPageId
+        ? resolveBrowserWorkspaceOwner(state, request.browserPageId)
+        : null,
       heldWorktreeId: null,
       showing: null
     }
     pending.set(request.requestId, entry)
+    if (request.browserPageId) {
+      let bucket = pendingByPageId.get(request.browserPageId)
+      if (!bucket) {
+        bucket = new Set()
+        pendingByPageId.set(request.browserPageId, bucket)
+      }
+      bucket.add(entry)
+    }
     syncWatchers()
-    reconcile()
+    reconcileEntry(entry, state)
     if (!loadedPromptHandlers) {
       void loadBrowserPagePromptHandlers().then(
-        () => reconcile(),
+        () => reconcileAll(),
         () => {}
       )
     }
@@ -304,6 +379,7 @@ function subscribeBrowserPagePrompts(confirm: ConfirmationDialogContextValue): (
       }
     }
     pending.clear()
+    pendingByPageId.clear()
     syncWatchers()
     clearHeldBrowserPagePrompts()
   }

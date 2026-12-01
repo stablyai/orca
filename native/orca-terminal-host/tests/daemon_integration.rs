@@ -658,6 +658,213 @@ mod unix_tests {
         assert!(daemon.0.wait().unwrap().success());
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn live_pty_handover_across_three_daemons_preserves_pids_env_cwd_and_io() {
+        let dir = unique_temp_dir("handover");
+        let spawn_daemon = |tag: &str| {
+            let sock = dir.join(format!("{tag}.sock"));
+            let tok_path = dir.join(format!("{tag}.tok"));
+            let child = GuardChild(
+                Command::new(env!("CARGO_BIN_EXE_orca-terminal-host"))
+                    .args([
+                        "--socket",
+                        sock.to_str().unwrap(),
+                        "--token",
+                        tok_path.to_str().unwrap(),
+                    ])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .expect("spawn daemon"),
+            );
+            let token = wait_for_file(&tok_path, Duration::from_secs(5));
+            (child, sock, token)
+        };
+        let connect_ctrl = |sock: &PathBuf, token: &str, cid: &str| {
+            let mut s = UnixStream::connect(sock).unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let mut r = BufReader::new(s.try_clone().unwrap());
+            send_json(
+                &mut s,
+                &json!({ "type": "hello", "version": 67, "token": token, "clientId": cid, "role": "control" }),
+            );
+            assert_eq!(read_json_line(&mut r)["ok"], true);
+            (s, r)
+        };
+
+        let (mut d1, sock1, tok1) = spawn_daemon("d1");
+        let (mut d2, sock2, tok2) = spawn_daemon("d2");
+        let (mut d3, sock3, tok3) = spawn_daemon("d3");
+
+        let (mut c1, mut r1) = connect_ctrl(&sock1, &tok1, "m1");
+        // Spawn 10 live interactive shells on Daemon 1 with unique shell variables + CWD.
+        let count = 10usize;
+        let mut orig_pids = Vec::new();
+        let mut orig_incs = Vec::new();
+        for i in 0..count {
+            send_json(
+                &mut c1,
+                &json!({
+                    "id": format!("c-{i}"),
+                    "type": "createOrAttach",
+                    "payload": {
+                        "sessionId": format!("live-{i}"),
+                        "cols": 80,
+                        "rows": 24,
+                        "shellOverride": "/bin/sh",
+                        "cwd": dir.to_str().unwrap()
+                    }
+                }),
+            );
+            let resp = read_json_line(&mut r1);
+            assert_eq!(resp["ok"], true);
+            orig_pids.push(resp["payload"]["pid"].as_u64().unwrap());
+            orig_incs.push(resp["payload"]["incarnationId"].as_str().unwrap().to_string());
+            send_json(
+                &mut c1,
+                &json!({
+                    "id": format!("notify_w-{i}"),
+                    "type": "write",
+                    "payload": {
+                        "sessionId": format!("live-{i}"),
+                        "data": format!("export HANDOVER_TOKEN=SECRET_{i}; printf '\\033]7;file://localhost/tmp/ho-{i}\\007BEFORE_{i}\\n'\n")
+                    }
+                }),
+            );
+        }
+        // Wait until all 10 shells have emitted BEFORE_i into Daemon 1's VT emulator.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        for i in 0..count {
+            loop {
+                send_json(
+                    &mut c1,
+                    &json!({ "id": "sn", "type": "getSnapshot", "payload": { "sessionId": format!("live-{i}") } }),
+                );
+                let sn = read_json_line(&mut r1);
+                if sn["payload"]["snapshot"]["snapshotAnsi"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains(&format!("BEFORE_{i}"))
+                {
+                    break;
+                }
+                assert!(Instant::now() < deadline, "timed out waiting for BEFORE_{i}");
+                thread::sleep(Duration::from_millis(20));
+            }
+        }
+
+        // HOP 1: Export all 10 live PTYs from Daemon 1 -> Daemon 2, then shut down Daemon 1 completely!
+        send_json(
+            &mut c1,
+            &json!({
+                "id": "exp1",
+                "type": "exportSessions",
+                "payload": { "targetSocketPath": sock2.to_str().unwrap(), "targetToken": tok2 }
+            }),
+        );
+        let exp1 = read_json_line(&mut r1);
+        assert_eq!(exp1["ok"], true, "export1 failed: {exp1}");
+        assert_eq!(exp1["payload"]["exported"], count);
+
+        send_json(&mut c1, &json!({ "id": "sd1", "type": "shutdownIfIdle" }));
+        assert_eq!(read_json_line(&mut r1)["payload"]["retiring"], true);
+        drop(c1);
+        drop(r1);
+        assert!(d1.0.wait().unwrap().success(), "Daemon 1 must exit cleanly after handover");
+
+        // HOP 2: Export all 10 ALREADY-ADOPTED live PTYs from Daemon 2 -> Daemon 3, then shut down Daemon 2!
+        let (mut c2, mut r2) = connect_ctrl(&sock2, &tok2, "m2");
+        send_json(
+            &mut c2,
+            &json!({
+                "id": "exp2",
+                "type": "exportSessions",
+                "payload": { "targetSocketPath": sock3.to_str().unwrap(), "targetToken": tok3 }
+            }),
+        );
+        let exp2 = read_json_line(&mut r2);
+        assert_eq!(exp2["ok"], true, "export2 failed: {exp2}");
+        assert_eq!(exp2["payload"]["exported"], count);
+
+        send_json(&mut c2, &json!({ "id": "sd2", "type": "shutdownIfIdle" }));
+        assert_eq!(read_json_line(&mut r2)["payload"]["retiring"], true);
+        drop(c2);
+        drop(r2);
+        assert!(d2.0.wait().unwrap().success(), "Daemon 2 must exit cleanly after hop 2");
+
+        // Verify on Daemon 3: all 10 sessions have IDENTICAL PIDs, incarnationIds, CWD, scrollback,
+        // AND the live shell process still holds HANDOVER_TOKEN=SECRET_i and responds to new commands + resize!
+        let (mut c3, mut r3) = connect_ctrl(&sock3, &tok3, "m3");
+        send_json(&mut c3, &json!({ "id": "ls3", "type": "listSessions" }));
+        let ls3 = read_json_line(&mut r3);
+        assert_eq!(ls3["payload"]["sessions"].as_array().unwrap().len(), count);
+
+        for i in 0..count {
+            let sid = format!("live-{i}");
+            send_json(
+                &mut c3,
+                &json!({ "id": format!("att-{i}"), "type": "createOrAttach", "payload": { "sessionId": sid, "cols": 80, "rows": 24, "attachOnly": true } }),
+            );
+            let att = read_json_line(&mut r3);
+            assert_eq!(att["ok"], true);
+            assert_eq!(att["payload"]["isNew"], false);
+            assert_eq!(att["payload"]["pid"].as_u64().unwrap(), orig_pids[i]);
+            assert_eq!(att["payload"]["incarnationId"], orig_incs[i]);
+            assert_eq!(att["payload"]["snapshot"]["cwd"], format!("/tmp/ho-{i}"));
+            assert!(att["payload"]["snapshot"]["snapshotAnsi"]
+                .as_str()
+                .unwrap()
+                .contains(&format!("BEFORE_{i}")));
+
+            // Resize adopted PTY + write a command proving the EXACT same shell process is alive!
+            send_json(
+                &mut c3,
+                &json!({ "id": format!("rz-{i}"), "type": "resize", "payload": { "sessionId": sid, "cols": 100, "rows": 30 } }),
+            );
+            assert_eq!(read_json_line(&mut r3)["ok"], true);
+            send_json(
+                &mut c3,
+                &json!({ "id": format!("notify_after-{i}"), "type": "write", "payload": { "sessionId": sid, "data": "echo AFTER_${HANDOVER_TOKEN}_PID=$$\n" } }),
+            );
+        }
+
+        let after_deadline = Instant::now() + Duration::from_secs(5);
+        for (i, &orig_pid) in orig_pids.iter().enumerate() {
+            let expected = format!("AFTER_SECRET_{i}_PID={orig_pid}");
+            loop {
+                send_json(
+                    &mut c3,
+                    &json!({ "id": "sn3", "type": "getSnapshot", "payload": { "sessionId": format!("live-{i}") } }),
+                );
+                let sn = read_json_line(&mut r3);
+                if sn["payload"]["snapshot"]["snapshotAnsi"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains(&expected)
+                {
+                    break;
+                }
+                assert!(
+                    Instant::now() < after_deadline,
+                    "expected {expected} after 2-hop live handover on live-{i}"
+                );
+                thread::sleep(Duration::from_millis(20));
+            }
+        }
+
+        // Clean shutdown of Daemon 3 + all 10 migrated shells.
+        send_json(
+            &mut c3,
+            &json!({ "id": "sd3", "type": "shutdown", "payload": { "killSessions": true } }),
+        );
+        assert_eq!(read_json_line(&mut r3)["ok"], true);
+        drop(c3);
+        drop(r3);
+        assert!(d3.0.wait().unwrap().success());
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
 
 #[cfg(windows)]
@@ -798,6 +1005,41 @@ mod windows_tests {
         assert!(
             collected.contains("ORCA_WIN_OK"),
             "expected ORCA_WIN_OK over Windows binary-v1 pipe, got: {collected:?}"
+        );
+
+        // Interactive PowerShell session + notify_ write + file sentinel verification.
+        let sentinel = dir.join("ps_sentinel.txt");
+        let create_ps = format!(
+            "{}\n",
+            json!({ "id": "ps1", "type": "createOrAttach", "payload": { "sessionId": "w-ps", "cols": 100, "rows": 24, "cwd": dir.to_string_lossy() } })
+        );
+        ctrl.write_all(create_ps.as_bytes()).unwrap();
+        let ps_resp = read_line_bytes(&mut ctrl);
+        assert_eq!(ps_resp["ok"], true, "interactive PS createOrAttach failed: {ps_resp}");
+        thread::sleep(Duration::from_millis(800));
+        let cmd_line = format!(
+            "Set-Content -LiteralPath '{}' -Value 'WIN_PS_OK'\r",
+            sentinel.to_string_lossy()
+        );
+        let write_ps = format!(
+            "{}\n",
+            json!({ "id": "notify_1", "type": "write", "payload": { "sessionId": "w-ps", "data": cmd_line } })
+        );
+        ctrl.write_all(write_ps.as_bytes()).unwrap();
+        let ps_deadline = Instant::now() + Duration::from_secs(10);
+        let mut sentinel_text = String::new();
+        while Instant::now() < ps_deadline {
+            if let Ok(t) = fs::read_to_string(&sentinel) {
+                if t.contains("WIN_PS_OK") {
+                    sentinel_text = t;
+                    break;
+                }
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        assert!(
+            sentinel_text.contains("WIN_PS_OK"),
+            "interactive PowerShell write did not execute sentinel command"
         );
 
         let sd = format!(

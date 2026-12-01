@@ -176,9 +176,14 @@ export async function startBrowserScreencast(
       if (closed || stopping) {
         return
       }
-      // The first capture writes the new metrics; the other lanes' frames follow without holding the update.
-      const [first, ...rest] = Array.from(lanes)
-      const firstFrame = first?.reemulate()
+      // Skip stopping lanes so a departing viewport owner cannot swallow the metrics update.
+      const [first, ...rest] = Array.from(lanes).filter((lane) => !lane.isStopped())
+      if (!first) {
+        // Behind any departing lane's capture: one finishing late would re-apply the old metrics.
+        await runExclusiveCapture(viewport.applyDeviceMetricsOverride)
+        return
+      }
+      const firstFrame = first.reemulate()
       for (const lane of rest) {
         void lane.reemulate().catch(() => {})
       }
@@ -281,6 +286,13 @@ export async function startBrowserScreencast(
         viewport.request(requested)
       }
       return reemulate()
+    },
+    emitCleanFrame: (cleanMark) => {
+      if (!closed && !stopping) {
+        for (const lane of lanes) {
+          void lane.emitCleanFrame(cleanMark).catch(() => {})
+        }
+      }
     },
     firstLane: firstLane.handle,
     openLane,

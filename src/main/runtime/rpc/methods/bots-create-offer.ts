@@ -85,7 +85,7 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     const inSquad = targetSquad ? ` in squad "${targetSquad.name}"` : ''
     return {
       offered: true,
-      message: `Your owner now sees a card proposing ${proposal.name}${on}${inSquad}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}. A "Dismiss" comes back as a message.`
+      message: `Your owner now sees a card proposing ${proposal.name}${on}${inSquad}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}.`
     }
   }
 })

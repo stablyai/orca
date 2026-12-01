@@ -4,7 +4,7 @@ import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { Copy, FileText, RefreshCw } from 'lucide-react-native'
 import { MobileSessionTerminalLayoutSheet } from '../terminal/session/pane-layout/MobileSessionTerminalLayoutSheet'
 import { QuickCommandsSheet } from '../terminal/quick-commands/QuickCommandsSheet'
-import { triggerSuccess, triggerError } from '../platform/haptics/haptics'
+import { triggerError } from '../platform/haptics/haptics'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { MobileTerminalRenameModal } from '../terminal/session/tab-actions/MobileTerminalRenameModal'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
@@ -147,13 +147,14 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
       />
       <ActionSheetModal
         visible={pendingDiffNotesDelivery !== null}
-        title={t('session.sheets.sendReviewNotes', 'Send Review Notes')}
+        centeredTitle
+        title={t('session.sheets.sendReviewNotes', 'Send review notes')}
         message={t('session.sheets.notesHint', 'Choose an agent session for the current notes.')}
         actions={[
           ...sendDiffNotesAgentActions,
           {
             id: 'copyNotes',
-            label: t('session.sheets.copyNotes', 'Copy Notes'),
+            label: t('session.sheets.copyNotes', 'Copy notes'),
             icon: Copy,
             onPress: () => {
               const delivery = pendingDiffNotesDelivery
@@ -163,10 +164,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
               }
               void clipboard
                 .writeText(delivery.prompt)
-                .then(() => {
-                  triggerSuccess()
-                  showToast(t('session.sheets.notesCopied', 'Notes copied'))
-                })
+                .then(() => showToast(t('session.sheets.notesCopied', 'Notes copied')))
                 .catch(() => {
                   triggerError()
                   showToast(t('session.sheets.copyNotesFailed', "Couldn't copy notes"), 1500)
@@ -179,7 +177,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
       <MobileTerminalTabActionSheet controller={controller} />
       <ActionSheetModal
         visible={markdownActionTarget != null}
-        {...mobileSessionTabMenuHeader(markdownActionTarget, [], t)}
+        {...mobileSessionTabMenuHeader(markdownActionTarget, t)}
         groupDestructive
         title={markdownActionTarget?.title || t('session.sheets.markdown', 'Markdown')}
         actions={[
@@ -228,7 +226,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
       />
       <ActionSheetModal
         visible={fileActionTarget != null}
-        {...mobileSessionTabMenuHeader(fileActionTarget, [], t)}
+        {...mobileSessionTabMenuHeader(fileActionTarget, t)}
         groupDestructive
         title={fileActionTarget?.title || t('session.sheets.file', 'File')}
         actions={[
@@ -264,7 +262,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
       <MobileSessionLeaveDraftsSheet controller={controller} />
       <ConfirmModal
         visible={discardMarkdownTarget != null}
-        title={t('session.sheets.discardChanges', 'Discard Changes')}
+        title={t('session.sheets.discardChanges', 'Discard changes')}
         message={t(
           'session.sheets.discardMessage',
           'Replace the phone draft with the latest desktop file?'
@@ -289,6 +287,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
       />
       <ActionSheetModal
         visible={deleteKeyTarget != null}
+        centeredTitle
         title={deleteKeyTarget?.label ?? t('session.sheets.shortcut', 'Shortcut')}
         message={t('session.sheets.removeShortcutMessage', 'Remove this custom shortcut?')}
         actions={[

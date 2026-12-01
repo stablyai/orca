@@ -1,29 +1,21 @@
 // A run whose launch step timed out has already failed and let the next run go. Whatever its launch
 // path was still waiting on must not start an agent, send the prompt, or post once it wakes.
-import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
+import { closeTestStores, testState } from '../persistence/persistence-test-harness'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
-import { createBotAutomationDispatcher } from './bot-automation-launch'
-import { botAutomationSessions } from '../bots/bot-automation-sessions'
 import { botChatSessions, type BotChatHost } from '../bots/bot-chat-session'
-import { sendBotGroupAutomationRun } from '../bots/bot-group-automation-run'
 import type { BotGroupRuntime } from '../bots/bot-group-runtime'
-import type { BotTurnEnd } from '../bots/bot-run-turn-watch'
-import { makeTestBot } from '../bots/bot.test-fixture'
 import { launchAutomationTerminalAgent } from './launch/automation-terminal-launch'
 import { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
 import { createRuntimeAutomationService } from './runtime-automation-service'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
 import { TERMINAL_AGENT_START_LIMIT_MS } from './dispatch/automation-launch-steps'
-import type { AutomationCreateInput } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { Store } from '../persistence/loading-store/store'
 import type { RuntimeLocalWorktreeTerminalPorts } from '../runtime/workspaces/startup/runtime-local-worktree-terminal-startup'
 import { agentLaunchSurfaceFactory } from '../runtime/rpc/methods/agent-launch/agent-launch-surfaces'
 import { OrcaRuntimeWithGroupFolderSetup } from '../runtime/workspaces/creation/runtime-group-folder-setup-host'
@@ -35,6 +27,13 @@ import { refusedOpeningMessage } from '../native-chat/agent-session-wire/acquisi
 import { resolveWorktreeAddTimeoutMs } from '../git/worktrees/worktree-operation-options'
 import { createStructuredAgentSessionForWorktree } from '../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-create'
 import { OrcaRuntimeWithTerminalCreateDeduplication } from '../runtime/terminal/launch/terminal-create-deduplication'
+import {
+  agentIdentityDispatcher,
+  bot,
+  failThenWake,
+  hold,
+  storeWith
+} from './automation-launch.test-fixture'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -76,98 +75,6 @@ vi.mock('./observation/runtime-terminal-run-observer', () => ({
     observeCompletion: () => new Promise(() => {})
   })
 }))
-
-const bot = makeTestBot({ folderWorkspaceId: 'f1', chatSessionId: 'home-chat' })
-const AGENT_HOME: FolderWorkspace = {
-  id: 'f1',
-  projectGroupId: 'g1',
-  name: 'Reviewer',
-  folderPath: '/agent-home',
-  linkedTask: null,
-  comment: '',
-  isArchived: false,
-  isUnread: false,
-  isPinned: false,
-  sortOrder: 0,
-  lastActivityAt: 1,
-  createdAt: 1,
-  updatedAt: 1
-}
-const TURN_ENDED: BotTurnEnd = { outcome: 'success', message: 'Done' }
-
-async function storeWith(input: Partial<AutomationCreateInput> = {}) {
-  const store = await createStore()
-  store.addRepo({ id: 'r1', path: '/repo', displayName: 'test', badgeColor: '#fff', addedAt: 1 })
-  const automation = store.createAutomation({
-    name: 'Every half hour',
-    prompt: 'Check',
-    agentId: 'claude',
-    projectId: 'r1',
-    workspaceMode: 'existing',
-    workspaceId: 'r1::wt1',
-    timezone: 'UTC',
-    rrule: '*/30 * * * *',
-    dtstart: new Date('2026-11-01T00:00:00Z').getTime(),
-    ...input
-  })
-  vi.spyOn(store, 'getBots').mockReturnValue([bot])
-  vi.spyOn(store, 'getFolderWorkspaces').mockReturnValue([AGENT_HOME])
-  return { store, automation }
-}
-
-/** Something a launch path awaits, released by the test after the run already failed. */
-function hold<T>(value: T) {
-  let release!: () => void
-  const held = new Promise<T>((resolve) => (release = () => resolve(value)))
-  return { held, release: () => release() }
-}
-
-/** Runs one manual run past `limitMs`, then lets the stuck wait finish. */
-async function failThenWake(
-  service: AutomationService,
-  store: Store,
-  automationId: string,
-  limitMs: number,
-  wake: () => void
-): Promise<AutomationRun | undefined> {
-  const run = await service.runNow(automationId)
-  const current = () => store.listAutomationRuns(automationId).find((entry) => entry.id === run.id)
-  // The dispatch module loads lazily, outside fake time.
-  await vi.waitFor(() => expect(current()?.status).toBe('dispatching'))
-  await vi.advanceTimersByTimeAsync(limitMs + 1_000)
-  const failed = current()
-  wake()
-  await vi.advanceTimersByTimeAsync(5_000)
-  return failed
-}
-
-function agentIdentityDispatcher(
-  chats: ReturnType<typeof botChatSessions>,
-  groups?: BotGroupRuntime,
-  nameSession: () => Promise<void> = async () => {}
-) {
-  const sessions = {
-    ...botAutomationSessions({
-      chats,
-      chatTakingMail: async () => null,
-      startSession: async () => 'unused',
-      nameSession,
-      sendToGroupRoom: (owner, sessionId, text, run) => {
-        if (!groups) {
-          throw new Error('no group rooms here')
-        }
-        return sendBotGroupAutomationRun(groups, owner, sessionId, text, run)
-      }
-    }),
-    release: async () => {}
-  }
-  const results = {
-    watch: async () => ({ next: async () => TURN_ENDED, dispose: () => {} }),
-    deliver: vi.fn(async () => ({ status: 'completed' as const })),
-    couldNotStart: vi.fn()
-  }
-  return { dispatcher: createBotAutomationDispatcher(sessions, results), results }
-}
 
 describe('a launch step that timed out is withdrawn', () => {
   beforeEach(() => {

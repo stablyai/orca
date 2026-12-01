@@ -1,4 +1,6 @@
 use crate::emulator::HeadlessEmulator;
+#[cfg(unix)]
+use crate::handover::{AdoptedChildKiller, HandoverSessionMeta};
 use crate::process_inspect;
 use crate::protocol::{
     CreateOrAttachPayload, PendingOutputRecord, SessionInfo, TakePendingOutputResult,
@@ -59,6 +61,7 @@ impl SessionOutputState {
             || self.pending_records.len() >= MAX_PENDING_RECORDS
         {
             self.pending_records.clear();
+            self.pending_records.shrink_to_fit();
             self.pending_bytes = 0;
             self.pending_overflowed = true;
             return;
@@ -79,6 +82,7 @@ impl SessionOutputState {
         }
         if self.pending_records.len() >= MAX_PENDING_RECORDS {
             self.pending_records.clear();
+            self.pending_records.shrink_to_fit();
             self.pending_bytes = 0;
             self.pending_overflowed = true;
             return;
@@ -102,6 +106,7 @@ impl SessionOutputState {
         }
         if self.pending_records.len() >= MAX_PENDING_RECORDS {
             self.pending_records.clear();
+            self.pending_records.shrink_to_fit();
             self.pending_bytes = 0;
             self.pending_overflowed = true;
             return;
@@ -110,10 +115,152 @@ impl SessionOutputState {
     }
 }
 
+enum PtyMasterHandle {
+    Portable(Box<dyn MasterPty + Send>),
+    #[cfg(unix)]
+    Adopted(std::os::fd::OwnedFd),
+}
+
+impl PtyMasterHandle {
+    fn resize(&self, size: PtySize) -> Result<(), String> {
+        match self {
+            Self::Portable(m) => m
+                .resize(size)
+                .map_err(|err| format!("PTY resize failed: {err}")),
+            #[cfg(unix)]
+            Self::Adopted(fd) => {
+                use std::os::fd::AsRawFd;
+                let ws = libc::winsize {
+                    ws_row: size.rows,
+                    ws_col: size.cols,
+                    ws_xpixel: size.pixel_width,
+                    ws_ypixel: size.pixel_height,
+                };
+                // SAFETY: fd is a live PTY master FD and ws is a valid winsize struct.
+                let rc = unsafe { libc::ioctl(fd.as_raw_fd(), libc::TIOCSWINSZ, &ws) };
+                if rc != 0 {
+                    return Err(format!("PTY resize failed: {}", std::io::Error::last_os_error()));
+                }
+                Ok(())
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    fn as_raw_fd(&self) -> Option<std::os::fd::RawFd> {
+        use std::os::fd::AsRawFd;
+        match self {
+            Self::Portable(m) => m.as_raw_fd(),
+            Self::Adopted(fd) => Some(fd.as_raw_fd()),
+        }
+    }
+}
+
+struct PauseState {
+    paused: bool,
+    parked: bool,
+}
+
+#[cfg(unix)]
+struct WakeupPipe {
+    read_fd: std::os::fd::OwnedFd,
+    write_fd: std::os::fd::OwnedFd,
+}
+
+#[cfg(unix)]
+impl WakeupPipe {
+    fn new() -> Option<Self> {
+        use std::os::fd::FromRawFd;
+        let mut fds = [-1i32; 2];
+        // SAFETY: fds is a valid 2-element array for pipe(2).
+        if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+            return None;
+        }
+        for &fd in &fds {
+            // SAFETY: fd is a freshly created pipe descriptor.
+            unsafe {
+                libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+                let flags = libc::fcntl(fd, libc::F_GETFL);
+                if flags >= 0 {
+                    libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
+                }
+            }
+        }
+        // SAFETY: fds[0] and fds[1] are valid owned descriptors from pipe(2).
+        let (read_fd, write_fd) = unsafe {
+            (
+                std::os::fd::OwnedFd::from_raw_fd(fds[0]),
+                std::os::fd::OwnedFd::from_raw_fd(fds[1]),
+            )
+        };
+        Some(Self { read_fd, write_fd })
+    }
+
+    fn wake(&self) {
+        use std::os::fd::AsRawFd;
+        let b = [1u8; 1];
+        // SAFETY: write_fd is a valid non-blocking pipe write end.
+        unsafe {
+            let _ = libc::write(self.write_fd.as_raw_fd(), b.as_ptr().cast(), 1);
+        }
+    }
+
+    fn drain(&self) {
+        use std::os::fd::AsRawFd;
+        let mut buf = [0u8; 64];
+        loop {
+            // SAFETY: read_fd is a valid non-blocking pipe read end.
+            let n = unsafe { libc::read(self.read_fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
+            if n <= 0 {
+                break;
+            }
+        }
+    }
+
+    /// Blocks in poll(2) until either `master_fd` is readable/HUP (returns true) or wakeup fired (returns false).
+    fn wait_readable_or_wakeup(&self, master_fd: std::os::fd::RawFd) -> bool {
+        use std::os::fd::AsRawFd;
+        let mut pfds = [
+            libc::pollfd {
+                fd: master_fd,
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: self.read_fd.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+        ];
+        loop {
+            // SAFETY: pfds is a valid 2-element pollfd array.
+            let rc = unsafe { libc::poll(pfds.as_mut_ptr(), 2, -1) };
+            if rc < 0 {
+                let err = std::io::Error::last_os_error();
+                if err.kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return true;
+            }
+            if (pfds[1].revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR | libc::POLLNVAL))
+                != 0
+            {
+                self.drain();
+                return false;
+            }
+            if pfds[0].revents != 0 {
+                return true;
+            }
+        }
+    }
+}
+
 pub struct PtySession {
     pub session_id: String,
     pub incarnation_id: String,
     pub pid: Option<u32>,
+    #[cfg(unix)]
+    pid_start_identity: Option<u64>,
     pub created_at: u64,
     pub launch_agent: Option<String>,
     pub pane_key: Option<String>,
@@ -122,11 +269,14 @@ pub struct PtySession {
     launch_note: Mutex<Option<Value>>,
     attached_clients: Mutex<HashSet<(String, u64)>>,
     is_alive: AtomicBool,
+    handed_over: AtomicBool,
     startup_query_authority: AtomicBool,
-    pause_gate: (Mutex<bool>, Condvar),
+    pause_gate: (Mutex<PauseState>, Condvar),
+    #[cfg(unix)]
+    wakeup: Option<WakeupPipe>,
     background_gate: Mutex<bool>,
     output: Mutex<SessionOutputState>,
-    master: Mutex<Option<Box<dyn MasterPty + Send>>>,
+    master: Mutex<Option<PtyMasterHandle>>,
     writer: Mutex<Box<dyn Write + Send>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
 }
@@ -194,6 +344,48 @@ impl PtySession {
                 return Err(format!("clone PTY reader failed: {err}"));
             }
         };
+        // On Unix, dup the master FD into a plain File instead of portable-pty's take_writer(),
+        // because portable-pty's UnixMasterWriter::drop writes "\n<VEOF>" (Ctrl-D) into the PTY,
+        // which would terminate a live shell during SCM_RIGHTS handover.
+        #[cfg(unix)]
+        let writer: Box<dyn Write + Send> = {
+            let dup_fd = pair
+                .master
+                .as_raw_fd()
+                .ok_or_else(|| "PTY master missing raw fd".to_string())
+                .and_then(|raw| {
+                    // SAFETY: raw is a live PTY master descriptor owned by pair.master.
+                    let fd = unsafe { libc::fcntl(raw, libc::F_DUPFD_CLOEXEC, 0) };
+                    if fd < 0 {
+                        Err(format!(
+                            "dup PTY writer fd failed: {}",
+                            std::io::Error::last_os_error()
+                        ))
+                    } else {
+                        Ok(fd)
+                    }
+                });
+            match dup_fd {
+                Ok(fd) => {
+                    use std::os::fd::FromRawFd;
+                    // Enable O_NONBLOCK on the shared master file description so XOFF/SIGSTOP never blocks write().
+                    // SAFETY: fd is a freshly dup'd FD_CLOEXEC descriptor.
+                    unsafe {
+                        let flags = libc::fcntl(fd, libc::F_GETFL);
+                        if flags >= 0 && (flags & libc::O_NONBLOCK) == 0 {
+                            libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
+                        }
+                        Box::new(std::fs::File::from_raw_fd(fd))
+                    }
+                }
+                Err(err) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(err);
+                }
+            }
+        };
+        #[cfg(not(unix))]
         let writer = match pair.master.take_writer() {
             Ok(w) => w,
             Err(err) => {
@@ -219,11 +411,15 @@ impl PtySession {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
+        #[cfg(unix)]
+        let pid_start_identity = pid.and_then(process_inspect::process_start_identity);
         let incarnation_id = Uuid::new_v4().to_string();
         let session = Arc::new(Self {
             session_id: req.session_id.clone(),
             incarnation_id: incarnation_id.clone(),
             pid,
+            #[cfg(unix)]
+            pid_start_identity,
             created_at: now_ms,
             launch_agent: req.launch_agent.clone(),
             pane_key,
@@ -232,8 +428,17 @@ impl PtySession {
             launch_note: Mutex::new(None),
             attached_clients: Mutex::new(HashSet::new()),
             is_alive: AtomicBool::new(true),
+            handed_over: AtomicBool::new(false),
             startup_query_authority: AtomicBool::new(cfg!(windows)),
-            pause_gate: (Mutex::new(false), Condvar::new()),
+            pause_gate: (
+                Mutex::new(PauseState {
+                    paused: false,
+                    parked: false,
+                }),
+                Condvar::new(),
+            ),
+            #[cfg(unix)]
+            wakeup: WakeupPipe::new(),
             background_gate: Mutex::new(false),
             output: Mutex::new(SessionOutputState {
                 emulator,
@@ -243,7 +448,7 @@ impl PtySession {
                 pending_seq: 0,
                 pending_overflowed: false,
             }),
-            master: Mutex::new(Some(pair.master)),
+            master: Mutex::new(Some(PtyMasterHandle::Portable(pair.master))),
             writer: Mutex::new(writer),
             killer: Mutex::new(killer),
         });
@@ -272,6 +477,11 @@ impl PtySession {
             code_slot
         };
 
+        #[cfg(windows)]
+        let win_ready = Arc::new((Mutex::new(false), Condvar::new()));
+        #[cfg(windows)]
+        let win_ready_reader = win_ready.clone();
+
         let session_ref = session.clone();
         let session_id = req.session_id.clone();
         let spawn_res = thread::Builder::new()
@@ -281,72 +491,91 @@ impl PtySession {
                 let mut utf8_carry: Vec<u8> = Vec::new();
                 let mut query_carry: Vec<u8> = Vec::new();
                 loop {
+                    if session_ref.handed_over.load(Ordering::Acquire) {
+                        break;
+                    }
                     {
                         let (lock, cv) = &session_ref.pause_gate;
-                        if let Ok(mut paused) = lock.lock() {
-                            if *paused && session_ref.is_alive.load(Ordering::Acquire) {
+                        if let Ok(mut state) = lock.lock() {
+                            if state.paused && session_ref.is_alive.load(Ordering::Acquire) {
+                                state.parked = true;
+                                cv.notify_all();
                                 let deadline = Instant::now() + PAUSE_FAILSAFE;
-                                while *paused && session_ref.is_alive.load(Ordering::Acquire) {
+                                while state.paused
+                                    && session_ref.is_alive.load(Ordering::Acquire)
+                                    && !session_ref.handed_over.load(Ordering::Acquire)
+                                {
                                     let remaining = deadline.saturating_duration_since(Instant::now());
                                     if remaining.is_zero() {
-                                        *paused = false;
+                                        state.paused = false;
                                         break;
                                     }
                                     let (guard, timeout) = cv
-                                        .wait_timeout(paused, remaining)
+                                        .wait_timeout(state, remaining)
                                         .unwrap_or_else(|e| e.into_inner());
-                                    paused = guard;
+                                    state = guard;
                                     if timeout.timed_out() {
-                                        *paused = false;
+                                        state.paused = false;
                                         break;
                                     }
                                 }
+                                state.parked = false;
+                            }
+                        }
+                    }
+                    if session_ref.handed_over.load(Ordering::Acquire) {
+                        break;
+                    }
+                    #[cfg(unix)]
+                    if let Some(ref wakeup) = session_ref.wakeup {
+                        let master_fd = session_ref
+                            .master
+                            .lock()
+                            .ok()
+                            .and_then(|m| m.as_ref().and_then(PtyMasterHandle::as_raw_fd));
+                        if let Some(fd) = master_fd {
+                            if !wakeup.wait_readable_or_wakeup(fd) {
+                                continue;
                             }
                         }
                     }
                     match reader.read(&mut buf) {
-                        Ok(0) | Err(_) => break,
+                        Ok(0) => break,
+                        Err(ref err)
+                            if matches!(
+                                err.kind(),
+                                std::io::ErrorKind::Interrupted | std::io::ErrorKind::WouldBlock
+                            ) =>
+                        {
+                            continue;
+                        }
+                        Err(_) => break,
                         Ok(n) => {
                             let chunk = &buf[..n];
                             if session_ref.startup_query_authority.load(Ordering::Acquire) {
                                 // Answer ConPTY startup CPR/DA1 queries before a renderer attaches so
                                 // Windows ConPTY does not stall waiting for cursor position reports.
-                                // Carry a 3-byte overlap tail so 3-4 byte queries straddling reads still match.
-                                let scan_buf: Vec<u8>;
-                                let scan: &[u8] = if query_carry.is_empty() {
-                                    chunk
-                                } else {
-                                    scan_buf = [&query_carry[..], chunk].concat();
-                                    &scan_buf
-                                };
-                                let cpr_end = scan
-                                    .windows(4)
-                                    .rposition(|w| w == b"\x1b[6n")
-                                    .map(|i| i + 4);
-                                let da1_end = scan
-                                    .windows(3)
-                                    .rposition(|w| w == b"\x1b[c")
-                                    .map(|i| i + 3)
-                                    .max(
-                                        scan.windows(4)
-                                            .rposition(|w| w == b"\x1b[0c")
-                                            .map(|i| i + 4),
-                                    );
-                                if cpr_end.is_some() {
+                                let (answer_cpr, answer_da1) =
+                                    scan_startup_queries(&mut query_carry, chunk);
+                                if answer_cpr {
                                     let _ = session_ref.write_raw(b"\x1b[1;1R");
                                 }
-                                if da1_end.is_some() {
+                                if answer_da1 {
                                     let _ = session_ref.write_raw(b"\x1b[?1;2c");
                                 }
-                                // Keep only the unmatched tail of scan (at most 3 bytes) so multi-byte
-                                // split queries match and completed queries are never answered twice.
-                                let consumed = cpr_end.unwrap_or(0).max(da1_end.unwrap_or(0));
-                                let tail_start = consumed.max(scan.len().saturating_sub(3));
-                                query_carry.clear();
-                                query_carry.extend_from_slice(&scan[tail_start..]);
                             } else if !query_carry.is_empty() {
                                 query_carry.clear();
                                 query_carry.shrink_to_fit();
+                            }
+                            #[cfg(windows)]
+                            {
+                                let (lock, cv) = &*win_ready_reader;
+                                if let Ok(mut ready) = lock.lock() {
+                                    if !*ready {
+                                        *ready = true;
+                                        cv.notify_all();
+                                    }
+                                }
                             }
                             let text = decode_utf8_stream(&mut utf8_carry, chunk);
                             let utf16_len = text.encode_utf16().count();
@@ -386,11 +615,26 @@ impl PtySession {
                         utf16_len,
                     });
                 }
+                if session_ref.handed_over.load(Ordering::Acquire) {
+                    drop(session_ref);
+                    release_allocator_memory();
+                    return;
+                }
                 #[cfg(unix)]
                 let exit_code = child
                     .wait()
                     .map(|status| status.exit_code() as i32)
                     .unwrap_or(0);
+                #[cfg(windows)]
+                {
+                    let (lock, cv) = &*win_ready_reader;
+                    if let Ok(mut ready) = lock.lock() {
+                        if !*ready {
+                            *ready = true;
+                            cv.notify_all();
+                        }
+                    }
+                }
                 #[cfg(windows)]
                 let exit_code = win_exit_code
                     .lock()
@@ -414,7 +658,320 @@ impl PtySession {
             return Err(format!("spawn PTY reader thread failed: {err}"));
         }
 
+        // Wait briefly for ConPTY's first output / startup DA1 announcement so the input reader
+        // is initialized before createOrAttach returns and the first typed keystroke is never lost.
+        #[cfg(windows)]
+        {
+            let (lock, cv) = &*win_ready;
+            let deadline = Instant::now() + Duration::from_secs(4);
+            if let Ok(mut ready) = lock.lock() {
+                while !*ready {
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    if remaining.is_zero() {
+                        break;
+                    }
+                    let (guard, timeout) = cv
+                        .wait_timeout(ready, remaining)
+                        .unwrap_or_else(|e| e.into_inner());
+                    ready = guard;
+                    if timeout.timed_out() {
+                        break;
+                    }
+                }
+            }
+        }
+
         Ok(session)
+    }
+
+    /// Adopts a live PTY master FD transferred via SCM_RIGHTS without interrupting the child process.
+    #[cfg(unix)]
+    pub fn adopt_from_fd(
+        fd: std::os::fd::OwnedFd,
+        meta: HandoverSessionMeta,
+        sink: StreamSink,
+        on_exit: ExitCallback,
+    ) -> Result<Arc<Self>, String> {
+        let cols = meta.cols.clamp(1, MAX_TERMINAL_COLS);
+        let rows = meta.rows.clamp(1, MAX_TERMINAL_ROWS);
+        // Enable O_NONBLOCK on the adopted PTY master FD so XOFF/SIGSTOP never wedges write_raw().
+        {
+            use std::os::fd::AsRawFd;
+            // SAFETY: fd is a valid owned PTY master descriptor.
+            unsafe {
+                let flags = libc::fcntl(fd.as_raw_fd(), libc::F_GETFL);
+                if flags >= 0 && (flags & libc::O_NONBLOCK) == 0 {
+                    libc::fcntl(fd.as_raw_fd(), libc::F_SETFL, flags | libc::O_NONBLOCK);
+                }
+            }
+        }
+        let reader_fd = fd
+            .try_clone()
+            .map_err(|err| format!("clone adopted PTY reader failed: {err}"))?;
+        let writer_fd = fd
+            .try_clone()
+            .map_err(|err| format!("clone adopted PTY writer failed: {err}"))?;
+        let mut reader = std::fs::File::from(reader_fd);
+        let writer: Box<dyn Write + Send> = Box::new(std::fs::File::from(writer_fd));
+        let master = PtyMasterHandle::Adopted(fd);
+        let pid_start_identity = meta
+            .pid_start_identity
+            .or_else(|| meta.pid.and_then(process_inspect::process_start_identity));
+        let killer: Box<dyn ChildKiller + Send + Sync> = Box::new(AdoptedChildKiller {
+            pid: meta.pid,
+            start_identity: pid_start_identity,
+        });
+
+        let mut emulator = HeadlessEmulator::new(cols, rows, meta.cwd.clone());
+        if !meta.scrollback_ansi.is_empty() {
+            emulator.feed(meta.scrollback_ansi.as_bytes());
+        }
+        if !meta.snapshot_ansi.is_empty() {
+            emulator.feed(meta.snapshot_ansi.as_bytes());
+        }
+        if !meta.rehydrate_sequences.is_empty() {
+            emulator.feed(meta.rehydrate_sequences.as_bytes());
+        }
+
+        let initial_utf8_carry = meta.utf8_carry;
+        let session_id = meta.session_id.clone();
+        let incarnation_id = meta.incarnation_id.clone();
+        let session = Arc::new(Self {
+            session_id: session_id.clone(),
+            incarnation_id: incarnation_id.clone(),
+            pid: meta.pid,
+            pid_start_identity,
+            created_at: meta.created_at,
+            launch_agent: meta.launch_agent,
+            pane_key: meta.pane_key,
+            wsl_distro: None,
+            history_seeded: !meta.snapshot_ansi.is_empty(),
+            launch_note: Mutex::new(meta.launch_note),
+            attached_clients: Mutex::new(HashSet::new()),
+            is_alive: AtomicBool::new(true),
+            handed_over: AtomicBool::new(false),
+            startup_query_authority: AtomicBool::new(false),
+            pause_gate: (
+                Mutex::new(PauseState {
+                    paused: false,
+                    parked: false,
+                }),
+                Condvar::new(),
+            ),
+            #[cfg(unix)]
+            wakeup: WakeupPipe::new(),
+            background_gate: Mutex::new(false),
+            output: Mutex::new(SessionOutputState {
+                emulator,
+                output_seq: meta.output_sequence,
+                pending_records: Vec::new(),
+                pending_bytes: 0,
+                pending_seq: 0,
+                pending_overflowed: false,
+            }),
+            master: Mutex::new(Some(master)),
+            writer: Mutex::new(writer),
+            killer: Mutex::new(killer),
+        });
+
+        let session_ref = session.clone();
+        let spawn_res = thread::Builder::new()
+            .name(format!("orca-pty-{session_id}"))
+            .spawn(move || {
+                let mut buf = [0u8; 16 * 1024];
+                let mut utf8_carry: Vec<u8> = initial_utf8_carry;
+                loop {
+                    if session_ref.handed_over.load(Ordering::Acquire) {
+                        break;
+                    }
+                    {
+                        let (lock, cv) = &session_ref.pause_gate;
+                        if let Ok(mut state) = lock.lock() {
+                            if state.paused && session_ref.is_alive.load(Ordering::Acquire) {
+                                state.parked = true;
+                                cv.notify_all();
+                                let deadline = Instant::now() + PAUSE_FAILSAFE;
+                                while state.paused
+                                    && session_ref.is_alive.load(Ordering::Acquire)
+                                    && !session_ref.handed_over.load(Ordering::Acquire)
+                                {
+                                    let remaining =
+                                        deadline.saturating_duration_since(Instant::now());
+                                    if remaining.is_zero() {
+                                        state.paused = false;
+                                        break;
+                                    }
+                                    let (guard, timeout) = cv
+                                        .wait_timeout(state, remaining)
+                                        .unwrap_or_else(|e| e.into_inner());
+                                    state = guard;
+                                    if timeout.timed_out() {
+                                        state.paused = false;
+                                        break;
+                                    }
+                                }
+                                state.parked = false;
+                            }
+                        }
+                    }
+                    if session_ref.handed_over.load(Ordering::Acquire) {
+                        break;
+                    }
+                    if let Some(ref wakeup) = session_ref.wakeup {
+                        let master_fd = session_ref
+                            .master
+                            .lock()
+                            .ok()
+                            .and_then(|m| m.as_ref().and_then(PtyMasterHandle::as_raw_fd));
+                        if let Some(fd) = master_fd {
+                            if !wakeup.wait_readable_or_wakeup(fd) {
+                                continue;
+                            }
+                        }
+                    }
+                    match reader.read(&mut buf) {
+                        Ok(0) => break,
+                        Err(ref err)
+                            if matches!(
+                                err.kind(),
+                                std::io::ErrorKind::Interrupted | std::io::ErrorKind::WouldBlock
+                            ) =>
+                        {
+                            continue;
+                        }
+                        Err(_) => break,
+                        Ok(n) => {
+                            let chunk = &buf[..n];
+                            let text = decode_utf8_stream(&mut utf8_carry, chunk);
+                            let utf16_len = text.encode_utf16().count();
+                            let seq = if let Ok(mut out) = session_ref.output.lock() {
+                                out.emulator.feed(chunk);
+                                out.output_seq = out.output_seq.saturating_add(utf16_len as u64);
+                                out.push_output(&text);
+                                out.output_seq
+                            } else {
+                                0
+                            };
+                            if !text.is_empty() {
+                                sink(StreamEvent::Data {
+                                    session_id: session_id.clone(),
+                                    data: text,
+                                    seq,
+                                    utf16_len,
+                                });
+                            }
+                        }
+                    }
+                }
+                if session_ref.handed_over.load(Ordering::Acquire) {
+                    drop(session_ref);
+                    release_allocator_memory();
+                    return;
+                }
+                if !utf8_carry.is_empty() {
+                    let tail = String::from_utf8_lossy(&utf8_carry).into_owned();
+                    let utf16_len = tail.encode_utf16().count();
+                    let seq = if let Ok(mut out) = session_ref.output.lock() {
+                        out.output_seq = out.output_seq.saturating_add(utf16_len as u64);
+                        out.push_output(&tail);
+                        out.output_seq
+                    } else {
+                        0
+                    };
+                    sink(StreamEvent::Data {
+                        session_id: session_id.clone(),
+                        data: tail,
+                        seq,
+                        utf16_len,
+                    });
+                }
+                session_ref.is_alive.store(false, Ordering::Release);
+                on_exit(&session_id, &incarnation_id);
+                drop(session_ref);
+                sink(StreamEvent::Exit {
+                    session_id,
+                    code: 0,
+                    incarnation_id,
+                });
+                release_allocator_memory();
+            });
+
+        if let Err(err) = spawn_res {
+            session.is_alive.store(false, Ordering::Release);
+            return Err(format!("spawn adopted PTY reader thread failed: {err}"));
+        }
+        Ok(session)
+    }
+
+    #[cfg(unix)]
+    pub fn prepare_handover(&self) -> Option<(std::os::fd::RawFd, HandoverSessionMeta)> {
+        if !self.is_alive() {
+            return None;
+        }
+        // Pause the reader thread and wake it out of poll(2) so zero bytes can be read after snapshot.
+        let (lock, cv) = &self.pause_gate;
+        if let Ok(mut state) = lock.lock() {
+            state.paused = true;
+            if let Some(ref wakeup) = self.wakeup {
+                wakeup.wake();
+            }
+            let deadline = Instant::now() + Duration::from_millis(500);
+            while !state.parked && self.is_alive.load(Ordering::Acquire) {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    break;
+                }
+                let (guard, _) = cv
+                    .wait_timeout(state, remaining)
+                    .unwrap_or_else(|e| e.into_inner());
+                state = guard;
+            }
+        }
+        let fd = self
+            .master
+            .lock()
+            .ok()
+            .and_then(|m| m.as_ref().and_then(|inner| inner.as_raw_fd()))?;
+        let snap = self.get_snapshot(None);
+        let meta = HandoverSessionMeta {
+            session_id: self.session_id.clone(),
+            incarnation_id: self.incarnation_id.clone(),
+            pid: self.pid,
+            pid_start_identity: self.pid_start_identity,
+            cols: snap.cols,
+            rows: snap.rows,
+            created_at: self.created_at,
+            cwd: snap.cwd,
+            launch_agent: self.launch_agent.clone(),
+            pane_key: self.pane_key.clone(),
+            launch_note: self.launch_note(),
+            snapshot_ansi: snap.snapshot_ansi,
+            scrollback_ansi: snap.scrollback_ansi,
+            rehydrate_sequences: snap.rehydrate_sequences,
+            utf8_carry: Vec::new(),
+            output_sequence: snap.output_sequence.unwrap_or(0),
+            agent_owners: Vec::new(),
+        };
+        Some((fd, meta))
+    }
+
+    /// Completes live handover: releases our master FD without signaling the child process.
+    #[cfg(unix)]
+    pub fn finish_handover(&self) {
+        self.handed_over.store(true, Ordering::Release);
+        self.is_alive.store(false, Ordering::Release);
+        if let Ok(mut master) = self.master.lock() {
+            *master = None;
+        }
+        self.set_paused(false);
+        if let Some(ref wakeup) = self.wakeup {
+            wakeup.wake();
+        }
+    }
+
+    #[cfg(unix)]
+    pub fn abort_handover(&self) {
+        self.set_paused(false);
     }
 
     pub fn is_alive(&self) -> bool {
@@ -441,6 +998,66 @@ impl PtySession {
     }
 
     pub fn write_raw(&self, bytes: &[u8]) -> Result<(), String> {
+        #[cfg(unix)]
+        {
+            // Non-blocking write with 2s per-stall POLLOUT timeout: prevents XOFF (Ctrl-S) or a
+            // SIGSTOPped child from wedging the control socket when the kernel TTY buffer fills.
+            let master_fd = self
+                .master
+                .lock()
+                .ok()
+                .and_then(|m| m.as_ref().and_then(PtyMasterHandle::as_raw_fd));
+            if let Some(fd) = master_fd {
+                let mut writer = self
+                    .writer
+                    .lock()
+                    .map_err(|_| "PTY writer lock poisoned".to_string())?;
+                let mut offset = 0usize;
+                let mut stall_deadline = Instant::now() + Duration::from_secs(2);
+                while offset < bytes.len() {
+                    match writer.write(&bytes[offset..]) {
+                        Ok(0) => return Err("PTY write returned 0 bytes".to_string()),
+                        Ok(n) => {
+                            offset += n;
+                            stall_deadline = Instant::now() + Duration::from_secs(2);
+                        }
+                        Err(ref err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
+                        Err(ref err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                            let remaining_ms = stall_deadline
+                                .saturating_duration_since(Instant::now())
+                                .as_millis()
+                                .min(i32::MAX as u128) as i32;
+                            if remaining_ms == 0 {
+                                return Err(
+                                    "PTY write timed out (child input buffer full)".to_string(),
+                                );
+                            }
+                            let mut pfd = libc::pollfd {
+                                fd,
+                                events: libc::POLLOUT,
+                                revents: 0,
+                            };
+                            // SAFETY: pfd is a valid 1-element pollfd for the live PTY master FD.
+                            let rc = unsafe { libc::poll(&mut pfd, 1, remaining_ms) };
+                            if rc < 0 {
+                                let poll_err = std::io::Error::last_os_error();
+                                if poll_err.kind() == std::io::ErrorKind::Interrupted {
+                                    continue;
+                                }
+                                return Err(format!("PTY poll(POLLOUT) failed: {poll_err}"));
+                            }
+                            if rc == 0 {
+                                return Err(
+                                    "PTY write timed out (child input buffer full)".to_string(),
+                                );
+                            }
+                        }
+                        Err(err) => return Err(format!("PTY write failed: {err}")),
+                    }
+                }
+                return Ok(());
+            }
+        }
         let mut writer = self
             .writer
             .lock()
@@ -458,14 +1075,12 @@ impl PtySession {
         let rows = rows.clamp(1, MAX_TERMINAL_ROWS);
         if let Ok(master_guard) = self.master.lock() {
             if let Some(master) = master_guard.as_ref() {
-                master
-                    .resize(PtySize {
-                        rows,
-                        cols,
-                        pixel_width: 0,
-                        pixel_height: 0,
-                    })
-                    .map_err(|err| format!("PTY resize failed: {err}"))?;
+                master.resize(PtySize {
+                    rows,
+                    cols,
+                    pixel_width: 0,
+                    pixel_height: 0,
+                })?;
             }
         }
         if let Ok(mut out) = self.output.lock() {
@@ -481,11 +1096,16 @@ impl PtySession {
         #[cfg(unix)]
         if was_alive {
             if let Some(pid) = self.pid.filter(|&p| p > 0 && p <= i32::MAX as u32) {
-                // Signal the entire PTY process group so grandchildren don't hold the slave FD open.
-                // SAFETY: -pid targets the session's process group while the child is still live.
-                unsafe {
-                    libc::kill(-(pid as libc::pid_t), libc::SIGHUP);
-                    libc::kill(-(pid as libc::pid_t), libc::SIGTERM);
+                let identity_matches = self
+                    .pid_start_identity
+                    .is_some_and(|exp| process_inspect::process_start_identity(pid) == Some(exp));
+                if identity_matches {
+                    // Signal the entire PTY process group so grandchildren don't hold the slave FD open.
+                    // SAFETY: pid and start_identity were verified to match this session's root process.
+                    unsafe {
+                        libc::kill(-(pid as libc::pid_t), libc::SIGHUP);
+                        libc::kill(-(pid as libc::pid_t), libc::SIGTERM);
+                    }
                 }
             }
         }
@@ -564,10 +1184,14 @@ impl PtySession {
     pub fn set_paused(&self, paused: bool) {
         let (lock, cv) = &self.pause_gate;
         if let Ok(mut guard) = lock.lock() {
-            *guard = paused;
+            guard.paused = paused;
             if !paused {
                 cv.notify_all();
             }
+        }
+        #[cfg(unix)]
+        if let Some(ref wakeup) = self.wakeup {
+            wakeup.wake();
         }
     }
 
@@ -739,7 +1363,7 @@ impl PtySession {
         }
     }
 
-    pub fn session_info(&self) -> SessionInfo {
+    pub fn session_info(&self, agent_session_owners: Vec<Value>) -> SessionInfo {
         let (cols, rows) = self.size();
         let alive = self.is_alive();
         SessionInfo {
@@ -756,6 +1380,7 @@ impl PtySession {
             cols,
             rows,
             created_at: self.created_at,
+            agent_session_owners,
         }
     }
 
@@ -812,6 +1437,36 @@ fn release_allocator_memory() {
 #[cfg(not(target_os = "macos"))]
 fn release_allocator_memory() {}
 
+fn scan_startup_queries(query_carry: &mut Vec<u8>, chunk: &[u8]) -> (bool, bool) {
+    let scan_buf: Vec<u8>;
+    let scan: &[u8] = if query_carry.is_empty() {
+        chunk
+    } else {
+        scan_buf = [&query_carry[..], chunk].concat();
+        &scan_buf
+    };
+    let cpr_end = scan
+        .windows(4)
+        .rposition(|w| w == b"\x1b[6n")
+        .map(|i| i + 4);
+    let da1_end = scan
+        .windows(3)
+        .rposition(|w| w == b"\x1b[c")
+        .map(|i| i + 3)
+        .max(
+            scan.windows(4)
+                .rposition(|w| w == b"\x1b[0c")
+                .map(|i| i + 4),
+        );
+    // Keep only the unmatched tail of scan (at most 3 bytes) so multi-byte
+    // split queries match and completed queries are never answered twice.
+    let consumed = cpr_end.unwrap_or(0).max(da1_end.unwrap_or(0));
+    let tail_start = consumed.max(scan.len().saturating_sub(3));
+    query_carry.clear();
+    query_carry.extend_from_slice(&scan[tail_start..]);
+    (cpr_end.is_some(), da1_end.is_some())
+}
+
 fn decode_utf8_stream(carry: &mut Vec<u8>, chunk: &[u8]) -> String {
     let input: &[u8] = if carry.is_empty() {
         chunk
@@ -854,26 +1509,50 @@ fn decode_utf8_stream(carry: &mut Vec<u8>, chunk: &[u8]) -> String {
     out
 }
 
+fn parse_wsl_unc_path(path: &str) -> Option<(String, String)> {
+    let lower = path.to_ascii_lowercase();
+    let rest = if lower.starts_with(r"\\wsl.localhost\") {
+        &path[r"\\wsl.localhost\".len()..]
+    } else if lower.starts_with(r"\\wsl$\") {
+        &path[r"\\wsl$\".len()..]
+    } else {
+        return None;
+    };
+    let mut parts = rest.splitn(2, ['\\', '/']);
+    let distro = parts.next().unwrap_or("").trim();
+    if distro.is_empty() {
+        return None;
+    }
+    let tail = parts.next().unwrap_or("").replace('\\', "/");
+    let linux_path = if tail.is_empty() {
+        "/".to_string()
+    } else if tail.starts_with('/') {
+        tail
+    } else {
+        format!("/{tail}")
+    };
+    Some((distro.to_string(), linux_path))
+}
+
+fn is_wsl_shell_name(shell: Option<&str>) -> bool {
+    let Some(s) = shell.map(str::trim).filter(|s| !s.is_empty()) else {
+        return false;
+    };
+    let base = s.rsplit(['\\', '/']).next().unwrap_or(s).to_ascii_lowercase();
+    matches!(base.as_str(), "wsl" | "wsl.exe")
+}
+
 fn resolve_wsl_distro(req: &CreateOrAttachPayload) -> Option<String> {
-    if let Some(ref explicit) = req.terminal_windows_wsl_distro {
-        let trimmed = explicit.trim();
-        if !trimmed.is_empty() {
-            return Some(trimmed.to_string());
+    if let Some(ref cwd) = req.cwd {
+        if let Some((distro, _)) = parse_wsl_unc_path(cwd) {
+            return Some(distro);
         }
     }
-    if let Some(ref cwd) = req.cwd {
-        let lower = cwd.to_ascii_lowercase();
-        let rest = if lower.starts_with(r"\\wsl.localhost\") {
-            &cwd[r"\\wsl.localhost\".len()..]
-        } else if lower.starts_with(r"\\wsl$\") {
-            &cwd[r"\\wsl$\".len()..]
-        } else {
-            ""
-        };
-        if !rest.is_empty() {
-            let distro = rest.split(['\\', '/']).next().unwrap_or("").trim();
-            if !distro.is_empty() {
-                return Some(distro.to_string());
+    if is_wsl_shell_name(req.shell_override.as_deref()) {
+        if let Some(ref explicit) = req.terminal_windows_wsl_distro {
+            let trimmed = explicit.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
             }
         }
     }
@@ -886,12 +1565,20 @@ fn resolve_windows_shell_command_args(
     command: Option<&str>,
     extra_args: Option<&[String]>,
     wsl_distro: Option<&str>,
+    cwd: Option<&str>,
     ps_impl: Option<&str>,
 ) -> (String, Vec<String>) {
     if let Some(distro) = wsl_distro {
         let mut args = vec!["-d".to_string(), distro.to_string()];
+        if let Some(dir) = cwd.filter(|c| !c.is_empty()) {
+            let target_dir = parse_wsl_unc_path(dir)
+                .map(|(_, linux_path)| linux_path)
+                .unwrap_or_else(|| dir.to_string());
+            args.push("--cd".to_string());
+            args.push(target_dir);
+        }
         if let Some(cmd) = command.filter(|c| !c.is_empty()) {
-            args.push("--".to_string());
+            args.push("--exec".to_string());
             args.push("sh".to_string());
             args.push("-lc".to_string());
             args.push(cmd.to_string());
@@ -941,7 +1628,18 @@ fn resolve_windows_shell_command_args(
         return (chosen, args);
     }
 
-    (chosen, extra_args.map(<[String]>::to_vec).unwrap_or_default())
+    let args = match extra_args {
+        Some(extra) if !extra.is_empty() => extra.to_vec(),
+        _ if matches!(
+            final_base.as_str(),
+            "powershell.exe" | "powershell" | "pwsh.exe" | "pwsh"
+        ) =>
+        {
+            vec!["-NoLogo".into()]
+        }
+        _ => Vec::new(),
+    };
+    (chosen, args)
 }
 
 fn resolve_shell(req: &CreateOrAttachPayload, wsl_distro: Option<&str>) -> (String, Vec<String>) {
@@ -962,14 +1660,15 @@ fn resolve_shell(req: &CreateOrAttachPayload, wsl_distro: Option<&str>) -> (Stri
                         _ => None,
                     })
             })
-            .or_else(|| std::env::var("COMSPEC").ok())
+            .or_else(|| std::env::var("ORCA_TERMINAL_WINDOWS_SHELL").ok())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "cmd.exe".to_string());
+            .unwrap_or_else(|| "powershell.exe".to_string());
         resolve_windows_shell_command_args(
             &default_shell,
             req.command.as_deref(),
             req.terminal_shell_args.as_deref(),
             wsl_distro,
+            req.cwd.as_deref(),
             req.terminal_windows_power_shell_implementation.as_deref(),
         )
     }
@@ -1005,7 +1704,14 @@ fn resolve_shell(req: &CreateOrAttachPayload, wsl_distro: Option<&str>) -> (Stri
 
 #[cfg(test)]
 mod tests {
-    use super::{decode_utf8_stream, resolve_windows_shell_command_args};
+    use super::{decode_utf8_stream, resolve_windows_shell_command_args, scan_startup_queries};
+
+    fn next_rand(state: &mut u64) -> u64 {
+        *state ^= *state << 13;
+        *state ^= *state >> 7;
+        *state ^= *state << 17;
+        *state
+    }
 
     #[test]
     fn decode_utf8_stream_preserves_multibyte_chars_across_chunks() {
@@ -1020,10 +1726,85 @@ mod tests {
     }
 
     #[test]
+    fn fuzz_decode_utf8_stream_matches_lossy_across_2000_random_chunkings() {
+        let palette: &[&[u8]] = &[
+            b"a",
+            b"Z",
+            "é".as_bytes(),
+            "中".as_bytes(),
+            "🐳".as_bytes(),
+            &[0xff],
+            &[0xc3],
+            &[0xe2, 0x82],
+            &[0xf0, 0x9f, 0x90],
+        ];
+        let mut rng = 0x9e37_79b9_7f4a_7c15u64;
+        for _ in 0..2000 {
+            let len = (next_rand(&mut rng) % 24) as usize + 1;
+            let mut full = Vec::new();
+            for _ in 0..len {
+                let piece = palette[(next_rand(&mut rng) as usize) % palette.len()];
+                full.extend_from_slice(piece);
+            }
+            let expected = String::from_utf8_lossy(&full).into_owned();
+            let mut carry = Vec::new();
+            let mut actual = String::new();
+            let mut pos = 0;
+            while pos < full.len() {
+                let step = ((next_rand(&mut rng) % 7) as usize + 1).min(full.len() - pos);
+                actual.push_str(&decode_utf8_stream(&mut carry, &full[pos..pos + step]));
+                pos += step;
+            }
+            if !carry.is_empty() {
+                actual.push_str(&String::from_utf8_lossy(&carry));
+            }
+            assert_eq!(actual, expected, "mismatch on bytes {full:?}");
+        }
+    }
+
+    #[test]
+    fn fuzz_startup_query_scanner_answers_every_split_query_exactly_once() {
+        let queries: &[(&[u8], bool, bool)] = &[
+            (b"\x1b[6n", true, false),
+            (b"\x1b[c", false, true),
+            (b"\x1b[0c", false, true),
+        ];
+        let mut rng = 0x1234_5678_9abc_def0u64;
+        for _ in 0..3000 {
+            let (q, exp_cpr, exp_da1) = queries[(next_rand(&mut rng) as usize) % queries.len()];
+            let mut stream = Vec::new();
+            let pre = (next_rand(&mut rng) % 5) as usize;
+            let post = (next_rand(&mut rng) % 5) as usize;
+            stream.extend(std::iter::repeat_n(b'x', pre));
+            stream.extend_from_slice(q);
+            stream.extend(std::iter::repeat_n(b'y', post));
+
+            let mut carry = Vec::new();
+            let mut cpr_hits = 0usize;
+            let mut da1_hits = 0usize;
+            let mut pos = 0;
+            while pos < stream.len() {
+                let step = ((next_rand(&mut rng) % 4) as usize + 1).min(stream.len() - pos);
+                let (cpr, da1) = scan_startup_queries(&mut carry, &stream[pos..pos + step]);
+                if cpr {
+                    cpr_hits += 1;
+                }
+                if da1 {
+                    da1_hits += 1;
+                }
+                pos += step;
+            }
+            assert_eq!(cpr_hits, usize::from(exp_cpr), "CPR count mismatch for {stream:?}");
+            assert_eq!(da1_hits, usize::from(exp_da1), "DA1 count mismatch for {stream:?}");
+        }
+    }
+
+    #[test]
     fn windows_shell_args_respect_powershell_bash_cmd_and_wsl() {
         let (sh, args) = resolve_windows_shell_command_args(
             "powershell.exe",
             Some("echo hi"),
+            None,
             None,
             None,
             Some("pwsh"),
@@ -1037,12 +1818,19 @@ mod tests {
             None,
             None,
             None,
+            None,
         );
         assert_eq!(sh, r"C:\Program Files\Git\bin\bash.exe");
         assert_eq!(args, vec!["-c", "echo hi"]);
 
-        let (sh, args) =
-            resolve_windows_shell_command_args("cmd.exe", Some("echo hi"), None, None, None);
+        let (sh, args) = resolve_windows_shell_command_args(
+            "cmd.exe",
+            Some("echo hi"),
+            None,
+            None,
+            None,
+            None,
+        );
         assert_eq!(sh, "cmd.exe");
         assert_eq!(args, vec!["/d", "/c", "echo hi"]);
 
@@ -1051,9 +1839,25 @@ mod tests {
             Some("echo hi"),
             None,
             Some("Ubuntu"),
+            Some(r"\\wsl.localhost\Ubuntu\home\user\repo"),
             None,
         );
         assert_eq!(sh, "wsl.exe");
-        assert_eq!(args, vec!["-d", "Ubuntu", "--", "sh", "-lc", "echo hi"]);
+        assert_eq!(
+            args,
+            vec!["-d", "Ubuntu", "--cd", "/home/user/repo", "--exec", "sh", "-lc", "echo hi"]
+        );
+
+        // UNC path extraction (WSL experimental mode) + non-hijacking of native PowerShell.
+        assert_eq!(
+            super::parse_wsl_unc_path(r"\\wsl.localhost\Ubuntu\home\dev\repo"),
+            Some(("Ubuntu".into(), "/home/dev/repo".into()))
+        );
+        assert_eq!(
+            super::parse_wsl_unc_path(r"\\wsl$\Debian\srv\app"),
+            Some(("Debian".into(), "/srv/app".into()))
+        );
+        assert!(super::is_wsl_shell_name(Some("wsl.exe")));
+        assert!(!super::is_wsl_shell_name(Some("powershell.exe")));
     }
 }
