@@ -387,3 +387,28 @@ it.each([
     expect(sent.text).toBe(around('/paired/notes.pdf'))
   }
 )
+
+it('never reads or uploads a staged file a closed quoted reference only resembles', async () => {
+  // A staged file, read and uploaded only if something resolves to it.
+  let reads = 0
+  const file = heldFile('notes.pdf', [
+    () => {
+      reads += 1
+      return readable()
+    }
+  ])
+  stageNativeChatDraftFile(scope, file)
+  const uploads: string[] = []
+  pairedChat({
+    upload: async (paths) => {
+      uploads.push(...paths)
+      return { uploaded: [], skipped: [], failed: [] }
+    }
+  })
+  // Closed single quotes around the token plus a quote: that names `<file>"`, which isn't staged.
+  const closed = `${file}"`
+  expect(await unreadableTokens(attempt(scope, { text: `see @'${closed}' now` }))).toEqual([closed])
+  expect(reads).toBe(0)
+  expect(uploads).toEqual([])
+  expect(readBrowserAttachmentFile(file)).not.toBeNull()
+})

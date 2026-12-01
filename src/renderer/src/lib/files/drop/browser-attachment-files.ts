@@ -30,14 +30,17 @@ function closingQuote(text: string, from: number, quote: string): number {
   return -1
 }
 
+/** Where a browser reference sits; `bare` unless a closing quote ended it (an unclosed one is bare). */
+type BrowserReferenceSpan = { start: number; end: number; token: string; bare: boolean }
+
 /**
  * Every `@` reference to a browser token, found by the token's own prefix rather than through ordinary `@`
  * spans, so no earlier `@`, quote or length limit can hide one. A quoted one ends at its closing quote; a
  * bare or unclosed one at the next whitespace, every character kept. One linear pass: the search resumes
  * past each reference, and a token inside another already makes the outer one count.
  */
-function browserTokenReferences(text: string): { start: number; end: number; token: string }[] {
-  const found: { start: number; end: number; token: string }[] = []
+function browserTokenReferences(text: string): BrowserReferenceSpan[] {
+  const found: BrowserReferenceSpan[] = []
   // A quote with no close after one reference has none after any later one: never scan for it twice.
   const unclosed = new Set<string>()
   let from = 0
@@ -57,14 +60,15 @@ function browserTokenReferences(text: string): { start: number; end: number; tok
     if (closed !== -1) {
       const path = text.slice(at, closed)
       from = closed + 1
-      found.push({ start, end: from, token: quote === '"' ? path.replace(/\\"/g, '"') : path })
+      const token = quote === '"' ? path.replace(/\\"/g, '"') : path
+      found.push({ start, end: from, token, bare: false })
       previousEnd = from
       continue
     }
     const whitespace = /\s/g
     whitespace.lastIndex = at
     from = whitespace.exec(text)?.index ?? text.length
-    found.push({ start, end: from, token: text.slice(at, from) })
+    found.push({ start, end: from, token: text.slice(at, from), bare: true })
     previousEnd = from
   }
   return found
@@ -81,10 +85,11 @@ export function replaceBrowserAttachmentReferences(
 ): string {
   let out = ''
   let kept = 0
-  for (const { start, end, token } of browserTokenReferences(text)) {
+  for (const { start, end, token, bare } of browserTokenReferences(text)) {
     let replaced = replacement(token)
     let until = end
-    if (replaced === undefined && /["']$/.test(token) && text.endsWith(token, end)) {
+    // Only a bare or unclosed reference can run into an enclosing quote; a closed one's quote is its own.
+    if (replaced === undefined && bare && /["']$/.test(token)) {
       replaced = replacement(token.slice(0, -1))
       until = end - 1
     }
@@ -109,6 +114,12 @@ export function browserAttachmentTokensIn(input: {
     images: [...new Set(images)],
     references: [...new Set(browserTokenReferences(input.text).map(({ token }) => token))]
   }
+}
+
+/** Each browser reference in `text` with whether it is bare (or unclosed), for callers that must tell a
+ *  reference running into an enclosing quote from a closed quoted one. */
+export function browserAttachmentReferencesIn(text: string): { token: string; bare: boolean }[] {
+  return browserTokenReferences(text).map(({ token, bare }) => ({ token, bare }))
 }
 
 /** Tokens left in an outgoing body: image-ref paths and text references. Empty for every valid send. */

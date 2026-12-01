@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  browserAttachmentReferencesIn,
   browserAttachmentTokensIn,
   browserAttachmentTokensInBody,
   replaceBrowserAttachmentReferences
@@ -90,4 +91,18 @@ it('rewrites a bare reference ending against a quote only through the token with
   expect(
     browserAttachmentTokensIn({ text: "@orca-browser-file:id/bob's.pdf now" }).references
   ).toEqual(["orca-browser-file:id/bob's.pdf"])
+})
+
+it('tells a closed quoted reference from a bare or unclosed one, and never strips a closed one', () => {
+  const token = 'orca-browser-file:id/notes.pdf'
+  expect(
+    browserAttachmentReferencesIn(`@'${token}"' then @"draft @${token}" and @"${token}`)
+  ).toEqual([
+    { token: `${token}"`, bare: false },
+    { token: `${token}"`, bare: true },
+    { token, bare: true }
+  ])
+  // Only the token without its quote is answered for: a closed reference stays as written.
+  const stored = (path: string) => (path === token ? '@/paired/notes.pdf' : undefined)
+  expect(replaceBrowserAttachmentReferences(`@'${token}"' x`, stored)).toBe(`@'${token}"' x`)
 })
