@@ -25,6 +25,8 @@ import type { GpuCrashDiagnosticsRecorder } from '../crash-reporting/capture/gpu
 import { createWebContentsTimedFlag } from './main-window/web-contents-timed-flag'
 import type { ProfileStateStorageClassification } from '../persistence/profile-state/database/profile-state-storage-classification'
 import type { ProfileStateRuntimeAdmission } from '../persistence/profile-state/access/profile-state-access'
+import type { OrcadInstanceLock } from '../orcad/instance-lock/orcad-instance-lock-hold'
+import type { RuntimeOwnerLock } from './profile-startup/runtime-owner-lock'
 
 export type ProfileStateStartupMetadata = {
   backend: 'sqlite'
@@ -45,6 +47,13 @@ function createInitialBackendServices(): { backend: BackendSupervisor | null } {
   return { backend: null }
 }
 
+function createInitialMainProcessLocks(): {
+  profileInstanceLock: OrcadInstanceLock | null
+  runtimeOwnerLock: RuntimeOwnerLock | null
+} {
+  return { profileInstanceLock: null, runtimeOwnerLock: null }
+}
+
 /** Mutable composition-root state shared by startup, window, serve, and quit phases. */
 export const mainProcessState = {
   mainWindow: null as BrowserWindow | null,
@@ -59,6 +68,7 @@ export const mainProcessState = {
   profileStateStartup: createInitialProfileStateStartup(),
   core: new DesktopCore(),
   profileStateAdmission: createInitialProfileStateAdmission(),
+  ...createInitialMainProcessLocks(),
   ...createInitialBackendServices(),
   // Advertise headless browser panes only when offscreen display initialization succeeds.
   headlessBrowserDisplayAvailable: false,

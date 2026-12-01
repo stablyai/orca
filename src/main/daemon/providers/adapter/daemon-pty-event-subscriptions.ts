@@ -51,6 +51,22 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     })
   }
 
+  /** Disconnect immediately on daemon-owner lock loss without touching durable history or reconnecting. */
+  fenceOwnershipLoss(): void {
+    this.ownershipFenced = true
+    this.respawnAdoptionClosed = true
+    this.sessionsAwaitingDaemonRecovery.clear()
+    this.writeRecoveryAttempted = false
+    this.releasePendingRespawnAdoptionLease()
+    this.stopCheckpointTimer()
+    this.dirtySessionVersions.clear()
+    this.pausedProducerSessionIds.clear()
+    this.producerResumesOwedOnReconnect.clear()
+    this.removeEventListener?.()
+    this.removeEventListener = null
+    this.client.fence()
+  }
+
   dispose(): void {
     this.respawnAdoptionClosed = true
     this.sessionsAwaitingDaemonRecovery.clear()
@@ -185,6 +201,9 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   }
 
   private reopenAfterRefusedIdleRetirement(): void {
+    if (this.ownershipFenced) {
+      return
+    }
     this.idleRetirementState = 'open'
     this.idleRetirementAdmissionClosed = false
     this.respawnAdoptionClosed = false

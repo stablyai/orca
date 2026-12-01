@@ -485,6 +485,7 @@
 2 src/main/startup/network-compatibility/http1-compatibility-marker.ts
 5 src/main/startup/network-compatibility/http1-compatibility-profile-state.ts
 2 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
+2 src/main/startup/profile-startup/runtime-owner-record.ts # one-shot process exit cleanup of runtime-owner.json when nonce matches
 5 src/main/startup/windows-install-permissions/windows-install-dir-acl-poison-marker.ts
 1 src/main/startup/windows-install-permissions/windows-install-dir-acl-probe.ts
 1 src/main/startup/windows-install-permissions/windows-install-dir-package-acl-grant.ts

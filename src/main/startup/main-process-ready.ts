@@ -3,6 +3,9 @@ import { mainProcessState as state } from './main-process-state'
 import { markHostShuttingDown } from './quit/host-shutdown-state'
 import { initializeReadyFoundation } from './main-process-ready-foundation'
 import { initializeReadyRuntimeServices } from './main-process-ready-runtime'
+import { acquireRuntimeOwnerLockOrExplain } from './main-process-preflight-failure'
+import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { fenceDaemonOwnershipLoss } from '../daemon/providers/lifecycle/daemon-provider-state'
 import { releaseDesktopActivationAfter } from './serve-launch/serve-desktop-activation'
 import {
   initializeMainProcessRuntimeLaunch,
@@ -20,6 +23,10 @@ export async function initializeMainProcessReady(
     )
   }
   try {
+    // Acquire the kernel-released runtime-owner lock before the Store loads or any DaemonClient is created.
+    if (!(await acquireRuntimeOwnerLockOrExplain(getCanonicalUserDataPath()))) {
+      return
+    }
     await initializeReadyFoundation()
     await state.wslMoveStartupRewriteReady
     await initializeReadyRuntimeServices()
@@ -49,6 +56,8 @@ export async function initializeMainProcessReady(
         state.profileStateAdmission = undefined
       }
     })
+    // Fence daemon connections immediately; locks stay held until process exit so a recovery dialog cannot overlap a new owner.
+    fenceDaemonOwnershipLoss()
     throw error
   }
 }
