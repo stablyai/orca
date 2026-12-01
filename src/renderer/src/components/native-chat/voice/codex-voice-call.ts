@@ -1,3 +1,4 @@
+import { startCodexVoiceUsageClock } from './codex-voice-usage-ledger'
 import type {
   AgentSessionVoiceEndReason,
   AgentSessionVoiceEvent,
@@ -63,6 +64,7 @@ export class CodexVoiceCall {
     failure: null
   }
   private ended = false
+  private stopUsageClock: (() => void) | null = null
   private stream: MediaStream | null = null
   private peer: RTCPeerConnection | null = null
   private channel: RTCDataChannel | null = null
@@ -196,6 +198,7 @@ export class CodexVoiceCall {
     if (state === 'connected') {
       this.clearTimer('disconnectedTimer')
       this.clearTimer('connectTimer')
+      this.stopUsageClock ??= startCodexVoiceUsageClock()
       this.update({ phase: 'live' })
     } else if (state === 'disconnected') {
       this.disconnectedTimer ??= setTimeout(
@@ -257,6 +260,7 @@ export class CodexVoiceCall {
       return
     }
     this.ended = true
+    this.stopUsageClock?.()
     this.clearTimer('disconnectedTimer')
     this.clearTimer('connectTimer')
     for (const track of this.stream?.getTracks() ?? []) {

@@ -88,7 +88,8 @@ it('fences a stopped attempt until its own requested close, then serves the next
     clientManagedHandoffs: false,
     includeStartupContext: false,
     flushTranscriptTailOnSessionEnd: false,
-    backendReasoningStatus: false
+    backendReasoningStatus: false,
+    realtimeStartInstructions: expect.stringContaining('<realtime_delegation>')
   })
   first.handle.stop()
   expect(first.events).toEqual([{ type: 'ended', reason: 'requested' }])

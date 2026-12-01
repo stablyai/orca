@@ -8,6 +8,7 @@ import type {
 import { useAppStore } from '../../store'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
 import { CodexUsageDetails } from './CodexUsageDetails'
+import { CodexVoiceUsageCard } from './CodexVoiceUsageCard'
 import { ShareUsageButton } from './ShareUsageButton'
 import { StatCard } from './StatCard'
 import { UsageFilterRadioGroup, UsageTrackingPaneShell } from './UsageTrackingPaneShell'
@@ -214,6 +215,8 @@ export function CodexUsagePane(): React.JSX.Element {
             'Reasoning tokens are shown for visibility, but cost is calculated from uncached input, cached input, and output only.'
           )}
         </p>
+
+        <CodexVoiceUsageCard />
 
         <CodexUsageDetails
           daily={daily}

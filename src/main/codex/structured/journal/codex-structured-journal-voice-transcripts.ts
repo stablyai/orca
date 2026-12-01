@@ -49,3 +49,21 @@ export function appendCodexVoiceTranscript(
   }
   return sink.tryPublish ? sink.tryPublish() : (sink.publish(), CODEX_JOURNAL_ADMITTED)
 }
+
+export function codexVoiceTranscripts(
+  sink: StructuredAgentSessionEventSink,
+  attributionFor: CodexRowAttribution
+): {
+  handle: (event: {
+    method: string
+    threadId: string
+    params: unknown
+  }) => CodexJournalTranslationAdmission | null
+} {
+  return {
+    handle: (event) =>
+      event.method === 'thread/realtime/item/completed'
+        ? appendCodexVoiceTranscript(sink, attributionFor, event.threadId, event.params)
+        : null
+  }
+}

@@ -3,6 +3,7 @@ import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAdapter as Adapter } from './structured-agent-session-adapter'
+import { liveVoiceStart, liveVoiceVoices } from './structured-agent-session-voice-routes'
 import type { StructuredAgentSessionAcquisitionReceipt } from '../startup/structured-agent-session-startup-attempt-contract'
 import type {
   StructuredAgentRegistration,
@@ -26,10 +27,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     private readonly closeAdapters: () => Promise<void>
   ) {}
 
-  supportsCreate = (location: AgentSessionExecutionLocation, agent: string): boolean => {
-    const adapter = this.agents.registration(agent)?.adapter
-    return adapter ? (adapter.supportsLocation?.(location) ?? false) : false
-  }
+  supportsCreate = (location: AgentSessionExecutionLocation, agent: string): boolean =>
+    this.agents.registration(agent)?.adapter?.supportsLocation?.(location) ?? false
 
   supportsLocation = (location: AgentSessionExecutionLocation): boolean =>
     this.adapters().some((adapter) => adapter.supportsLocation?.(location) ?? false)
@@ -150,18 +149,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   confirmIdle = (id: string) => this.liveOwnerOrNull(id)?.confirmIdle?.(id)
 
-  /** Only a live child can carry a voice session; a resting chat refuses rather than starting one. */
-  startVoiceConversation: NonNullable<Adapter['startVoiceConversation']> = (input) => {
-    const owner = this.liveOwnerOrNull(input.sessionId)
-    if (!owner?.startVoiceConversation) {
-      input.emit({ type: 'refused', reason: owner ? 'unsupported' : 'not-running' })
-      return { stop: () => {} }
-    }
-    return owner.startVoiceConversation(input)
-  }
-
-  listVoiceConversationVoices = async (sessionId: string): Promise<string[] | null> =>
-    (await this.liveOwnerOrNull(sessionId)?.listVoiceConversationVoices?.(sessionId)) ?? null
+  startVoiceConversation = liveVoiceStart((id) => this.liveOwnerOrNull(id))
+  listVoiceConversationVoices = liveVoiceVoices((id) => this.liveOwnerOrNull(id))
 
   relayOpenWork = (id: string, rootTurnRunning: boolean) =>
     this.liveOwnerOrNull(id)?.relayOpenWork?.(id, rootTurnRunning) ?? null

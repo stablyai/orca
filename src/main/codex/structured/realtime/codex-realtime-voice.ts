@@ -7,6 +7,7 @@ import { readRecord, readString } from '../../app-server/codex-item-field-reader
 import { readCodexVoiceInitialItems } from './codex-realtime-voice-context'
 import { CodexVoiceSpokenHistory } from './codex-realtime-voice-spoken-history'
 import { listV3Voices, offeredVoice } from './codex-realtime-voices'
+import { codexRealtimeStartParams } from './codex-realtime-voice-start-params'
 import type {
   AgentSessionVoiceEndReason,
   AgentSessionVoiceEvent
@@ -137,22 +138,12 @@ export class CodexRealtimeVoice {
         }
         return connection.request(
           'thread/realtime/start',
-          {
+          codexRealtimeStartParams({
             threadId: session.threadId,
-            outputModality: 'audio',
-            transport: { type: 'webrtc', sdp: input.offerSdp },
-            version: 'v3',
-            // Codex forwards the thread's own replies; Orca never appends text or speech itself.
-            clientManagedHandoffs: false,
-            // The default startup context reads other threads and the workspace tree.
-            includeStartupContext: false,
-            // A flush would start a turn after the user hung up.
-            flushTranscriptTailOnSessionEnd: false,
-            backendReasoningStatus: false,
-            // Codex rejects a voice its v3 list lacks; without one it uses its configured default.
-            ...(voice ? { voice } : {}),
-            ...(initialItems.length > 0 ? { initialItems } : {})
-          },
+            offerSdp: input.offerSdp,
+            voice,
+            initialItems
+          }),
           { timeoutMs: REQUEST_TIMEOUT_MS }
         )
       })

@@ -24912,6 +24912,16 @@
         "sentNotesStillListed": "Notes sent, but they're still in the list.",
         "removeSentNotes": "Remove"
       }
+    },
+    "stats": {
+      "codexVoiceUsage": {
+        "title": "Voice mode",
+        "minutes": "min",
+        "today": "Voice today",
+        "last7Days": "Voice, last 7 days",
+        "limitLeft": "Codex limit left (5 h / week)",
+        "note": "Codex does not report remaining voice minutes. Voice time is counted on this device and shares the Codex limit above."
+      }
     }
   },
   "dashboardPopout": {

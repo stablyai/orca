@@ -255,6 +255,8 @@ const ORCA_CLI_MARKDOWN = [
   "",
   "Prefer `--json` for agent-driven calls, but run `skills get` without it so the guide stays Markdown. If the CLI is missing, say so explicitly instead of inspecting source files first.",
   "",
+  "If your request arrives wrapped in `<realtime_delegation>`, the user spoke it in Voice mode: load `ORCA skills get orchestration --reference references/voice-mode.md` before replying or managing other agents.",
+  "",
   "## Full Handoffs",
   "",
   "A full handoff transfers ownership to another agent or worktree, then the original agent stops. Treat requests phrased as \"hand off\", \"handoff\", \"handover\", \"give this to another agent\", \"give this to another worktree\", \"another agent\", or \"another worktree\" as full handoffs unless the user expects the result back (\"have another agent review this and report\") or explicitly asks to supervise, monitor, wait for results, track completion, coordinate a DAG, use decision gates, or manage ask/reply.",
@@ -4620,7 +4622,8 @@ const ORCHESTRATION_MARKDOWN = [
   "  (such as Codex from Claude) or its own Orca workspace: \"Have Codex (or",
   "  Claude) review this and report back\" means an Orca worker of that agent.",
   "  Also use when you are a dispatched worker (a prompt with Task and Dispatch",
-  "  IDs: ask, worker_done). Unless the user asks for Orca workers or a named",
+  "  IDs: ask, worker_done), or when a spoken request arrives wrapped in",
+  "  `<realtime_delegation>` (Voice mode). Unless the user asks for Orca workers or a named",
   "  agent, searches, reads and research in your workspace stay with your own",
   "  subagents, even in parallel. Use `orca-cli` to hand work off",
   "  with nothing expected back (\"hand off\", \"handover\", \"give this to another",
@@ -4798,6 +4801,7 @@ const ORCHESTRATION_MARKDOWN = [
   "| How a worker ends: settled, ended, destroyed                              | `references/worker-teardown.md`      |",
   "| Several independent workers at once                                       | `references/parallel-start.md`       |",
   "| Custom argv or terminal layout                                            | `references/low-level-topology.md`   |",
+  "| A spoken request wrapped in `<realtime_delegation>` (Voice mode)          | `references/voice-mode.md`           |",
   "",
 ].join('\n')
 
@@ -5198,6 +5202,50 @@ const ORCHESTRATION_RECOVERY_AND_CLEANUP_REFERENCE_MARKDOWN = [
 ].join('\n')
 
 // oxfmt-ignore
+const ORCHESTRATION_VOICE_MODE_REFERENCE_MARKDOWN = [
+  "# Voice mode",
+  "",
+  "Load this when your request arrives wrapped in `<realtime_delegation>` with an `<input>` inside.",
+  "The user said it aloud; a voice model speaks your reply back. Treat `<input>` as the request.",
+  "Voice mode is for chatting and managing other Orca agents hands-free.",
+  "",
+  "## Reply so it can be spoken",
+  "",
+  "- Say the outcome first, in one to three short sentences. Detail comes only if the user asks.",
+  "- Name things the way a person would (\"the login worker\", \"the review agent\"). Never read out IDs,",
+  "  handles, paths, URLs, hashes, JSON, tables or code. Offer to put long output in the chat instead.",
+  "- Ask only questions answered by a word or two (\"yes\", \"the second one\"). Never ask for text that",
+  "  has to be typed.",
+  "- Before slow work, say what you started in one sentence (\"Started the review agent; I'll tell you",
+  "  when it's done\"), then end your turn.",
+  "",
+  "## Managing other agents",
+  "",
+  "Use the commands from `orca-cli` and this guide; do not drive another agent's terminal by hand.",
+  "",
+  "- Who is running: `ORCA agent list --json` for chats and terminal agents, and",
+  "  `ORCA orchestration worker-list --environment local` for workers you started.",
+  "- Tell a running agent something: `ORCA agent send <id> \"<text>\" --json` for a chat; for a",
+  "  terminal agent, `ORCA orchestration send --to <terminal handle> --subject \"<topic>\" --body \"<text>\"`.",
+  "- Start new work you want results from: `ORCA orchestration worker-start` as in the recipe, then",
+  "  end your turn. Orca wakes you when it reports; answer in one sentence per worker.",
+  "- How a worker is doing: `ORCA orchestration worker-read --dispatch <dispatch_id>`, summarized to",
+  "  one or two spoken sentences.",
+  "- The user mentions an agent by role or name: match it against the list. If two fit, ask which",
+  "  one by name rather than guessing.",
+  "",
+  "## Safety",
+  "",
+  "- Stopping, closing or deleting an agent, worker, workspace or branch needs a spoken yes. Say",
+  "  exactly what will happen (\"This closes the review worker and its workspace. Go ahead?\"),",
+  "  end your turn, and act only on a clear yes.",
+  "- A request that arrives while you work replaces the old one only when it says so; otherwise",
+  "  finish or report the old one first.",
+  "- If a command is refused or fails, say so plainly in one sentence and what you did not do.",
+  "",
+].join('\n')
+
+// oxfmt-ignore
 const ORCHESTRATION_WORKER_TEARDOWN_REFERENCE_MARKDOWN = [
   "# Worker teardown",
   "",
@@ -5348,9 +5396,9 @@ export const BUNDLED_SKILL_GUIDES = [
   },
   {
     name: "orchestration",
-    description: "Run work in separate Orca worker agents and get their results back. Use when the user invokes /orchestration, asks for Orca workers or supervision (monitor, task DAGs, ask/reply, decision gates), or asks to split, parallelize or fan out code changes across agents, worktrees or branches; use Orca workers for those. Also use when the work needs a different agent (such as Codex from Claude) or its own Orca workspace: \"Have Codex (or Claude) review this and report back\" means an Orca worker of that agent. Also use when you are a dispatched worker (a prompt with Task and Dispatch IDs: ask, worker_done). Unless the user asks for Orca workers or a named agent, searches, reads and research in your workspace stay with your own subagents, even in parallel. Use `orca-cli` to hand work off with nothing expected back (\"hand off\", \"handover\", \"give this to another agent\", \"another worktree\"), and for terminal control, shell commands, worktree management, and reading or waiting on terminals.",
+    description: "Run work in separate Orca worker agents and get their results back. Use when the user invokes /orchestration, asks for Orca workers or supervision (monitor, task DAGs, ask/reply, decision gates), or asks to split, parallelize or fan out code changes across agents, worktrees or branches; use Orca workers for those. Also use when the work needs a different agent (such as Codex from Claude) or its own Orca workspace: \"Have Codex (or Claude) review this and report back\" means an Orca worker of that agent. Also use when you are a dispatched worker (a prompt with Task and Dispatch IDs: ask, worker_done), or when a spoken request arrives wrapped in `<realtime_delegation>` (Voice mode). Unless the user asks for Orca workers or a named agent, searches, reads and research in your workspace stay with your own subagents, even in parallel. Use `orca-cli` to hand work off with nothing expected back (\"hand off\", \"handover\", \"give this to another agent\", \"another worktree\"), and for terminal control, shell commands, worktree management, and reading or waiting on terminals.",
     markdown: ORCHESTRATION_MARKDOWN,
     aliases: [],
-    references: [{ name: "coordinator-loop", markdown: ORCHESTRATION_COORDINATOR_LOOP_REFERENCE_MARKDOWN }, { name: "low-level-topology", markdown: ORCHESTRATION_LOW_LEVEL_TOPOLOGY_REFERENCE_MARKDOWN }, { name: "messaging-and-gates", markdown: ORCHESTRATION_MESSAGING_AND_GATES_REFERENCE_MARKDOWN }, { name: "parallel-start", markdown: ORCHESTRATION_PARALLEL_START_REFERENCE_MARKDOWN }, { name: "placement-and-remote", markdown: ORCHESTRATION_PLACEMENT_AND_REMOTE_REFERENCE_MARKDOWN }, { name: "recovery-and-cleanup", markdown: ORCHESTRATION_RECOVERY_AND_CLEANUP_REFERENCE_MARKDOWN }, { name: "worker-teardown", markdown: ORCHESTRATION_WORKER_TEARDOWN_REFERENCE_MARKDOWN }]
+    references: [{ name: "coordinator-loop", markdown: ORCHESTRATION_COORDINATOR_LOOP_REFERENCE_MARKDOWN }, { name: "low-level-topology", markdown: ORCHESTRATION_LOW_LEVEL_TOPOLOGY_REFERENCE_MARKDOWN }, { name: "messaging-and-gates", markdown: ORCHESTRATION_MESSAGING_AND_GATES_REFERENCE_MARKDOWN }, { name: "parallel-start", markdown: ORCHESTRATION_PARALLEL_START_REFERENCE_MARKDOWN }, { name: "placement-and-remote", markdown: ORCHESTRATION_PLACEMENT_AND_REMOTE_REFERENCE_MARKDOWN }, { name: "recovery-and-cleanup", markdown: ORCHESTRATION_RECOVERY_AND_CLEANUP_REFERENCE_MARKDOWN }, { name: "voice-mode", markdown: ORCHESTRATION_VOICE_MODE_REFERENCE_MARKDOWN }, { name: "worker-teardown", markdown: ORCHESTRATION_WORKER_TEARDOWN_REFERENCE_MARKDOWN }]
   }
 ] as const satisfies readonly BundledSkillGuide[]
