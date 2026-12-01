@@ -65,14 +65,16 @@ export function parsePtyProcessCeiling(
     : { kind: 'invalid' }
 }
 
-const sanitizeId = (id: string): string => id.replace(/[^A-Za-z0-9]/g, '_')
+/** The daemon scope's name, sanitized; the slice and every scope name derive from it. */
+export const terminalLaunchId = (daemonScope: string): string =>
+  basename(daemonScope, '.scope').replace(/[^A-Za-z0-9]/g, '_')
 
 /** No dashes: systemd reads `a-b.slice` as a child of `a.slice`, and this one must be top-level. */
 export function terminalSliceName(launchId: string): string {
   return `orca_ptys_${launchId}.slice`
 }
 
-function findExecutableOnPath(name: string, path: string | undefined): string | null {
+export function findExecutableOnPath(name: string, path: string | undefined): string | null {
   for (const dir of (path ?? '').split(delimiter).filter(isAbsolute)) {
     try {
       accessSync(join(dir, name), constants.X_OK)
@@ -146,7 +148,7 @@ export function resolveTerminalScopes(input: ResolveInput): TerminalScopeResolut
   }
   const run = input.run ?? defaultRunner
   const managerEnv = userManagerEnv(input.env)
-  const launchId = sanitizeId(basename(input.daemonScope, '.scope'))
+  const launchId = terminalLaunchId(input.daemonScope)
   const slice = terminalSliceName(launchId)
   try {
     const created = run(

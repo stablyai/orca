@@ -1,4 +1,8 @@
-import { installProviderProcessHost } from '../../provider-process/provider-process-spawn'
+import {
+  installProviderOwnerScope,
+  installProviderProcessHost
+} from '../../provider-process/provider-process-spawn'
+import { wrapProviderOwnerInTerminalScope } from '../../daemon/process-scopes/terminal-scopes-runtime'
 import { configureKeptToolGrants } from '../../bots/tool-relay/kept-tool-grants'
 import { installProviderRelayRoute } from '../../provider-relay/app-provider-relays'
 import { nativeChatIdleStopMs } from '../../../shared/native-chat/settings/native-chat-idle-stop'
@@ -15,7 +19,8 @@ import {
   getProviderProcessHostClient,
   getProviderRelayHostClient,
   getProviderRelayHostClients,
-  listLiveDaemonPtyIds
+  listLiveDaemonPtyIds,
+  readDaemonPidRecord
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { reportDaemonPtyCwdVerdict } from '../../daemon/observability/daemon-adoption-telemetry-event'
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
@@ -231,6 +236,14 @@ export function bindTerminalRuntimeStartupServices(
           pidPath: getDaemonEndpointFacts()?.pidPath ?? null
         })
       }
+    )
+  }
+  if (process.platform === 'linux' && !state.isServeMode) {
+    // Agents this app launches itself join the daemon's terminal slice, leaving the app's cgroup.
+    installProviderOwnerScope((file, args, env) =>
+      wrapProviderOwnerInTerminalScope(file, args, env, {
+        daemonScopeUnit: () => readDaemonPidRecord()?.cgroupUnit ?? null
+      })
     )
   }
   // Chat agents run under the terminal daemon so they outlive a restart; Windows keeps today's launch.

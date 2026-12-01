@@ -8,7 +8,8 @@ import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromi
 import { cgroupPathFromProcLine, userManagerOutlivesCaller } from './daemon-user-manager-lifetime'
 
 const SYSTEMD_RUN_BINARY = 'systemd-run'
-const UNIT_NAME_PREFIX = 'orca-daemon-'
+export const DAEMON_SCOPE_PREFIX = 'orca-daemon-'
+const UNIT_NAME_PREFIX = DAEMON_SCOPE_PREFIX
 const SYSTEMD_BOOT_PATH = '/run/systemd/system'
 const SYSTEMD_RUN_PROBE_TIMEOUT_MS = 2_000
 const SYSTEMD_SCOPE_MIGRATION_TIMEOUT_MS = 5_000
