@@ -69,6 +69,28 @@ export function getRemoteDispatch(
     | undefined
 }
 
+/** The newest Dispatch its server later started in the same workspace: a send to a finished worker
+ *  continues it as a new Dispatch there, and this one stays settled. */
+export function getRemoteSuccessor(
+  db: OrchestrationDb,
+  record: Pick<RemoteDispatchRow, 'dispatch_id' | 'conversation_id' | 'worktree_id'>
+): RemoteDispatchRow | undefined {
+  if (!record.worktree_id) {
+    return undefined
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns exactly its row shape.
+  return db.db
+    .prepare(
+      `SELECT * FROM remote_dispatches
+        WHERE conversation_id = ? AND worktree_id = ?
+          AND rowid > (SELECT rowid FROM remote_dispatches WHERE dispatch_id = ?)
+        ORDER BY rowid DESC LIMIT 1`
+    )
+    .get(record.conversation_id, record.worktree_id, record.dispatch_id) as
+    | RemoteDispatchRow
+    | undefined
+}
+
 type RemoteDispatchListRow = RemoteDispatchRow & {
   link_state: RemoteRunLinkRow['state'] | null
   server_name: string | null
