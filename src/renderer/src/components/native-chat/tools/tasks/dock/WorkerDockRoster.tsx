@@ -1,7 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { defaultRangeExtractor } from '@tanstack/react-virtual'
-import { useNativeChatToolRunWindow } from '../../runs/use-native-chat-tool-run-window'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { workerDockRowTitle, type WorkerDockRowView } from './WorkerDockRow'
 import { WorkerDockGroupedRows } from './WorkerDockGroupedRows'
@@ -31,7 +29,8 @@ import {
 import { WorkerDockHeadActions } from './WorkerDockHeadActions'
 import { useWorkerDockCardFocus } from './use-worker-dock-card-focus'
 import { useWorkerDockViewportReads } from './use-worker-dock-viewport-reads'
-import { useWorkerDockCardBudget, WORKER_DOCK_ROW } from './use-worker-dock-card-budget'
+import { useWorkerDockCardBudget } from './use-worker-dock-card-budget'
+import { useWorkerDockListWindow } from './use-worker-dock-list-window'
 import { useWorkerDockDetailReads } from './use-worker-dock-detail-reads'
 import {
   WORKER_DOCK_FLOAT_CLASS,
@@ -106,40 +105,18 @@ export function WorkerDockRoster(props: {
   const unread = items.length === 0 && !unlisted && Boolean(props.unavailable)
   const ownShown = items.length > 0 || unlisted || unread
   const elsewhere = useWorkerDockElsewhere(props.elsewhere)
-  // The list's rows, one windowed list: this chat's workers, then its delegated chats.
-  const listItems = useMemo(
-    () => (elsewhere.order.length ? [...items, ...elsewhere.order] : items),
-    [items, elsewhere.order]
-  )
-  const listRows = listItems.length
-  const smallRoster = listRows <= 30
   // Every shown Other chats row counts, openable or not; only openable ones take focus.
   const shown = ownShown || elsewhere.lines > 0
   const mounted = useWorkerDockPresence(props.expanded)
-  const activeIndex = useMemo(
-    () => listItems.findIndex((row) => row.id === focused),
-    [listItems, focused]
-  )
-  const rowKeys = useMemo(() => listItems.map((item) => ({ key: item.id })), [listItems])
-  const estimateSize = useCallback(() => WORKER_DOCK_ROW, [])
-  const extractRange = useCallback(
-    (range: Parameters<typeof defaultRangeExtractor>[0]) => {
-      const indices = defaultRangeExtractor(range)
-      return activeIndex >= 0 && !indices.includes(activeIndex)
-        ? [...indices, activeIndex].sort((a, b) => a - b)
-        : indices
-    },
-    [activeIndex]
-  )
-  const rowWindow = useNativeChatToolRunWindow({
-    rows: rowKeys,
-    getScrollElement: () => viewport.current,
-    isVisible: props.visible,
-    drawsEveryRow: smallRoster,
-    estimateSize,
-    rangeExtractor: extractRange,
-    enabled: mounted && !smallRoster
+  const { listItems, rowWindow } = useWorkerDockListWindow({
+    items,
+    elsewhere: elsewhere.order,
+    focused,
+    viewport,
+    visible: props.visible,
+    mounted
   })
+  const listRows = listItems.length
   const small = rowWindow.drawsEveryRow
   const virtual = rowWindow.virtualizer
   const visibleItems = rowWindow.drawn
