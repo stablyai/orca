@@ -4,6 +4,7 @@ import {
   DictationHandle,
   DictationSetup,
   DictationStart,
+  OpenAiCompatibleProviderSet,
   OpenAiSpeechKeySet,
   SpeechModelAction,
   SpeechModelDelete,
@@ -89,5 +90,23 @@ export const SPEECH_METHODS = [
     permission: 'settings-write',
     params: null,
     handler: async (_params, { runtime }) => runtime.clearOpenAiSpeechKey()
+  }),
+  defineMethod({
+    name: 'speech.openAiCompatibleProvider.status',
+    permission: 'workspace',
+    params: null,
+    handler: async (_params, { runtime }) => runtime.getCompatibleSpeechProvider()
+  }),
+  defineMethod({
+    name: 'speech.openAiCompatibleProvider.set',
+    permission: 'settings-write',
+    params: OpenAiCompatibleProviderSet,
+    handler: async (params, { runtime }) => runtime.setCompatibleSpeechProvider(params)
+  }),
+  defineMethod({
+    name: 'speech.openAiCompatibleProvider.clear',
+    permission: 'settings-write',
+    params: null,
+    handler: async (_params, { runtime }) => runtime.clearCompatibleSpeechProvider()
   })
 ]

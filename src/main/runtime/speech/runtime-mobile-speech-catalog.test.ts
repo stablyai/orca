@@ -1,6 +1,10 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultVoiceSettings } from '../../../shared/orca-profiles/constants'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
+import type * as OpenAiTranscriptionClient from '../../speech/openai-transcription-client'
 import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
 import { RuntimeMobileSpeechCatalog } from './runtime-mobile-speech-catalog'
 
@@ -47,5 +51,51 @@ describe('RuntimeMobileSpeechCatalog recommended model', () => {
       'parakeet-tdt-0.6b-v3-int8'
     ])
     expect(await recommendedIds({ speechGpu: 'auto' }, 'ko-KR')).toEqual(['whisper-large-v3-turbo'])
+  })
+})
+
+describe('RuntimeMobileSpeechCatalog compatible provider', () => {
+  it('saves the provider on the host and never hands the key back', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'orca-compatible-speech-'))
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('USERPROFILE', home)
+    vi.resetModules()
+    vi.doMock('../../speech/openai-transcription-client', async (importOriginal) => ({
+      ...(await importOriginal<typeof OpenAiTranscriptionClient>()),
+      postOpenAiTranscription: async () => new Response('{}', { status: 400 })
+    }))
+    try {
+      const { RuntimeMobileSpeechCatalog: Catalog } =
+        await import('./runtime-mobile-speech-catalog')
+      const catalog = new Catalog(() => null)
+      const key = 'gsk_test_secret_value'
+      const saved = await catalog.setCompatibleProvider({
+        baseUrl: 'https://api.groq.com/openai/v1',
+        model: 'whisper-large-v3-turbo',
+        apiKey: key
+      })
+      expect(saved).toEqual({
+        baseUrl: 'https://api.groq.com/openai/v1',
+        model: 'whisper-large-v3-turbo',
+        hasApiKey: true
+      })
+      expect(JSON.stringify(await catalog.compatibleProviderStatus())).not.toContain(key)
+      // A blank key keeps the saved one while the endpoint is unchanged.
+      expect(
+        (
+          await catalog.setCompatibleProvider({
+            baseUrl: 'https://api.groq.com/openai/v1/',
+            model: 'whisper-large-v3',
+            apiKey: ''
+          })
+        )?.hasApiKey
+      ).toBe(true)
+      await catalog.clearCompatibleProvider()
+      expect(await catalog.compatibleProviderStatus()).toBeNull()
+    } finally {
+      vi.doUnmock('../../speech/openai-transcription-client')
+      vi.unstubAllEnvs()
+      rmSync(home, { recursive: true, force: true })
+    }
   })
 })

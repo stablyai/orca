@@ -104,3 +104,12 @@ export const OpenAiSpeechKeySet = lazyZodSchema(() =>
     apiKey: z.string().trim().min(1).max(OPENAI_SPEECH_KEY_MAX_LENGTH)
   })
 )
+
+/** Groq, Mistral or a local server: a blank key keeps the saved one while the base URL is unchanged. */
+export const OpenAiCompatibleProviderSet = lazyZodSchema(() =>
+  z.object({
+    baseUrl: z.string().max(2048),
+    model: z.string().max(256),
+    apiKey: z.string().max(OPENAI_SPEECH_KEY_MAX_LENGTH).default('')
+  })
+)

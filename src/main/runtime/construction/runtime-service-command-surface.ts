@@ -85,6 +85,9 @@ export type RuntimeServiceCommandSurface = {
   getOpenAiSpeechKeyStatus: RuntimeMobileSpeechCatalog['openAiKeyStatus']
   setOpenAiSpeechKey: RuntimeMobileSpeechCatalog['setOpenAiKey']
   clearOpenAiSpeechKey: RuntimeMobileSpeechCatalog['clearOpenAiKey']
+  getCompatibleSpeechProvider: RuntimeMobileSpeechCatalog['compatibleProviderStatus']
+  setCompatibleSpeechProvider: RuntimeMobileSpeechCatalog['setCompatibleProvider']
+  clearCompatibleSpeechProvider: RuntimeMobileSpeechCatalog['clearCompatibleProvider']
   startMobileDictation: RuntimeMobileDictationController['start']
   feedMobileDictation: RuntimeMobileDictationController['feed']
   finishMobileDictation: RuntimeMobileDictationController['finish']
@@ -211,6 +214,12 @@ export function installRuntimeServiceCommandSurface(
       speechOwners.loadMobileSpeech().then((speech) => speech.setOpenAiKey(apiKey)),
     clearOpenAiSpeechKey: () =>
       speechOwners.loadMobileSpeech().then((speech) => speech.clearOpenAiKey()),
+    getCompatibleSpeechProvider: () =>
+      speechOwners.loadMobileSpeech().then((speech) => speech.compatibleProviderStatus()),
+    setCompatibleSpeechProvider: (provider) =>
+      speechOwners.loadMobileSpeech().then((speech) => speech.setCompatibleProvider(provider)),
+    clearCompatibleSpeechProvider: () =>
+      speechOwners.loadMobileSpeech().then((speech) => speech.clearCompatibleProvider()),
     startMobileDictation: (params) =>
       speechOwners.loadMobileDictation().then((dictation) => dictation.start(params)),
     feedMobileDictation: (params) => {

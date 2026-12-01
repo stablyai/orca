@@ -2,6 +2,7 @@ import type { SpeechApi } from '../../../../../preload/api/speech/speech-api'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
 import type {
+  OpenAiCompatibleSpeechProviderSummary,
   SpeechErrorEvent,
   SpeechLifecycleEvent,
   SpeechTranscriptEvent
@@ -92,6 +93,9 @@ export function createWebSpeechApi(): Pick<
   | 'onSpeechPending'
   | 'onStopped'
   | 'onError'
+  | 'getOpenAiCompatibleProvider'
+  | 'saveOpenAiCompatibleProvider'
+  | 'clearOpenAiCompatibleProvider'
 > {
   const partialListeners: Listeners<SpeechTranscriptEvent> = new Set()
   const finalListeners: Listeners<SpeechTranscriptEvent> = new Set()
@@ -254,7 +258,18 @@ export function createWebSpeechApi(): Pick<
     // Chunk replies carry no pause-cut signal, so the paired client keeps the plain pill.
     onSpeechPending: () => () => undefined,
     onStopped: (callback) => subscribe(stoppedListeners, callback),
-    onError: (callback) => subscribe(errorListeners, callback)
+    onError: (callback) => subscribe(errorListeners, callback),
+    // The host keeps the key and calls the provider; the browser only ever sends it once and never reads it back.
+    getOpenAiCompatibleProvider: () =>
+      callRuntimeResult<OpenAiCompatibleSpeechProviderSummary | null>(
+        'speech.openAiCompatibleProvider.status'
+      ),
+    saveOpenAiCompatibleProvider: async (provider) => {
+      await callRuntimeResult('speech.openAiCompatibleProvider.set', provider, 30_000)
+    },
+    clearOpenAiCompatibleProvider: async () => {
+      await callRuntimeResult('speech.openAiCompatibleProvider.clear')
+    }
   }
 }
 
