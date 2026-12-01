@@ -4,7 +4,7 @@ import { resolveWindowsShellLaunchArgs } from './shell-args'
 
 const POWERSHELL = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
 
-// Guards the claude wrapper growth that removed startup --plugin-dir: the bootstrap-only PowerShell
+// Guards #54357's claude wrapper growth (it removed startup --plugin-dir): the bootstrap-only PowerShell
 // argv must fit CreateProcess's 32,767 characters with a MAX_PATH cwd still restored.
 it('keeps the bootstrap-only PowerShell command line within budget at a 260-character cwd', () => {
   const cwd = `C:\\${'d'.repeat(257)}`
