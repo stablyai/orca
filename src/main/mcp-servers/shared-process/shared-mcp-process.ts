@@ -97,7 +97,8 @@ export class SharedMcpProcess {
     }
     this.client.onerror = (error) => {
       if (!this.stopped) {
-        console.warn(`[mcp-servers] ${this.name}'s shared process transport error`, error)
+        const label = error instanceof Error ? error.name : 'unknown'
+        console.warn(`[mcp-servers] ${this.name}'s shared process transport error (${label})`)
       }
     }
     this.client.onclose = () => this.stop(false, false)

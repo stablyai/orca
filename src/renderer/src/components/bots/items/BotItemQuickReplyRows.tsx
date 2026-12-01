@@ -150,7 +150,8 @@ export function BotItemQuickReplyRows({
     }
     const words = other.trim()
     if (words) {
-      setOther('')
+      // A controlled field is cleared by its owner once the answer is taken.
+      clearUncontrolled()
       onOther(words)
     } else if (recommended) {
       pick(recommended)

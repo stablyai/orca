@@ -35,3 +35,32 @@ it('restores stored text exactly and records its restored JSON length in the row
     Buffer.byteLength(JSON.stringify(OUTPUT), 'utf8')
   )
 })
+
+it('keeps the inline preview surrogate-safe when emojis straddle both head and tail cuts', () => {
+  // 511 + high surrogate at index 511 (head cut = 512), and low surrogate at -512 (tail cut = 512).
+  const headText = `${'a'.repeat(511)}🟢${'b'.repeat(2_000)}🟢${'c'.repeat(511)}`
+  const item: AgentJournalRenderItem = {
+    itemId: 'tool-emoji',
+    revision: 1,
+    sequence: 1,
+    observedAt: 1,
+    body: {
+      kind: 'tool-call',
+      name: 'shell',
+      input: {},
+      state: 'completed',
+      output: {
+        head: headText,
+        byteLength: Buffer.byteLength(headText, 'utf8'),
+        digest: 'digest-emoji',
+        truncated: false
+      }
+    }
+  }
+  const stored = storeJournalItemOutput(item)!
+  expect(stored.item.body.kind).toBe('tool-call')
+  if (stored.item.body.kind === 'tool-call') {
+    expect(/[\uD800-\uDFFF]/u.test(stored.item.body.output?.head ?? '')).toBe(false)
+    expect(stored.item.body.output?.head).toBe(`${'a'.repeat(511)}\n…\n${'c'.repeat(511)}`)
+  }
+})

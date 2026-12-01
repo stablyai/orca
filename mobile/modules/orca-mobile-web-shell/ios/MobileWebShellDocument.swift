@@ -479,12 +479,8 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
           self.loadWhenIsolated()
         }
         return
-      case .failed:
-        self.keyboardPreparationPending = false
-        self.failPropUpdate(.documentLoadFailed)
-        return
       }
-      DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak window] in
+      let beginLoad = { [weak self, weak window] in
         guard let self else { return }
         self.keyboardPreparationPending = false
         guard let window, self.webView.window === window, window.isKeyWindow,
@@ -496,6 +492,11 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
         self.pendingDocumentUrl = nil
         self.loadState.shellLoadStarted()
         self.webView.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+      }
+      if delay > 0 {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: beginLoad)
+      } else {
+        beginLoad()
       }
     }
   }

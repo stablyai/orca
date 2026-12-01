@@ -69,6 +69,7 @@ export function NativeChatQuestionAnswerField({
       {multiline ? (
         <ImeTextarea
           ref={fieldRef}
+          dir="auto"
           data-native-chat-answer-field
           data-native-chat-dock-content
           data-native-chat-prompt-card-focus-target={takesFocus || undefined}
@@ -82,6 +83,7 @@ export function NativeChatQuestionAnswerField({
       ) : (
         <ImeTextarea
           ref={fieldRef}
+          dir="auto"
           rows={1}
           onFocus={revealGrownField}
           data-native-chat-answer-field

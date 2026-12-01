@@ -44,12 +44,16 @@ export function prepareWorkerQuestionLink(
   }
 }
 
-// A structured worker reads chat cards as its session and checks mail as its terminal.
+// Earlier builds stamped a structured worker's checked mail with its handle, not its session.
 function ownTakerKeys(caller: OrchestrationCallerIdentity): string[] {
-  return [
-    callerMailTaker(caller),
-    ...(caller.orcaSessionId ? [sessionMailTaker(caller.orcaSessionId)] : [])
-  ].map(mailTakerKey)
+  const keys = new Set([mailTakerKey(callerMailTaker(caller))])
+  if (caller.terminalHandle) {
+    keys.add(mailTakerKey({ kind: 'terminal', handle: caller.terminalHandle }))
+  }
+  if (caller.orcaSessionId) {
+    keys.add(mailTakerKey(sessionMailTaker(caller.orcaSessionId)))
+  }
+  return [...keys]
 }
 
 export function unlinkedOnPairedComputer(question: string): WorkerQuestionLink {
@@ -164,8 +168,12 @@ export function openQuestionReminder(
   const worker = record
     ? undefined
     : (db.getQuestionRaw(id)?.dispatch_id ?? getRemoteOwnedQuestion(db, id)?.dispatch_id)
+  // Only the sender column: the row's body and payload can be large.
+  const from = record
+    ? db.db.prepare('SELECT from_handle FROM messages WHERE id = ?').get(id)?.from_handle
+    : undefined
   const asker = record
-    ? botRequestSenderName(record)
+    ? botRequestSenderName(record, typeof from === 'string' ? from : '')
     : worker
       ? `your worker on Dispatch ${worker}`
       : 'another agent'

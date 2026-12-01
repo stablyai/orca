@@ -1,18 +1,32 @@
-// Whom a bot's closing chat acts for, kept on the close so the journal says whose work it was.
+// Whom a bot's closing item was for, kept on the close so the journal says whose work it was.
 import type { BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import type { RpcContext } from '../core'
 import type { BotItemWriter } from './bots-items-caller'
 import { readFirstMessageActsFor } from './orchestration/messaging/bot-first-message-acts-for'
 
-/** Whom the writer's chat acts for, kept on a close so the journal says whose work it was: its
- *  record, else its /clear root's first message when that conversation is already open (never
- *  opening one); unknown, never the owner, when neither says. Only who, not where they asked. */
+/** Whom a close keeps: whom the item was added for, when its add could tell (no chat is read);
+ *  else the writer's chat's record, else its /clear root's first message when that conversation
+ *  is already open (never opening one); unknown, never the owner, when none says. */
 export async function closingChatActsFor(
-  context: { runtime: Pick<RpcContext['runtime'], 'getOrchestrationDb'> },
-  writer: { actor: Pick<BotItemWriter['actor'], 'chatId'> }
+  context: {
+    runtime: Pick<RpcContext['runtime'], 'getOrchestrationDb'> & {
+      botItems: { store: () => Pick<BotItemsRemote, 'madeActsFor'> }
+    }
+  },
+  writer: { actor: Pick<BotItemWriter['actor'], 'chatId'> },
+  uid: string
 ): Promise<BotRequestAsker[]> {
   try {
+    // An unreadable item falls back to the chat, as before Orca kept it.
+    const saved = await context.runtime.botItems
+      .store()
+      .madeActsFor(uid)
+      .catch(() => null)
+    if (saved) {
+      return keptAskers(saved)
+    }
     const db = context.runtime.getOrchestrationDb()
     const root = writer.actor.chatId
     const recorded = db.getBotConversationActsFor(root)?.actsFor
@@ -20,20 +34,25 @@ export async function closingChatActsFor(
     // Started in the same tick as the check, so it takes the open handle and can't reopen one.
     const reads = !recorded && host?.hasSession(root) ? host.journalReads(root) : null
     const askers = recorded ?? (reads ? await readFirstMessageActsFor(db, reads, null) : null)
-    return (askers ?? [{ kind: 'unknown' }]).map((asker): BotRequestAsker =>
-      asker.kind === 'person'
-        ? {
-            kind: 'person',
-            source: asker.source,
-            userId: asker.userId,
-            ...(asker.name ? { name: asker.name } : {}),
-            workspaceId: null,
-            role: asker.role
-          }
-        : asker
-    )
+    return keptAskers(askers ?? [{ kind: 'unknown' }])
   } catch (error) {
     console.warn('[bots] could not read whom a closing chat acts for', error)
     return [{ kind: 'unknown' }]
   }
+}
+
+/** Askers as an item keeps them: only who, not where they asked. */
+export function keptAskers(askers: readonly BotRequestAsker[]): BotRequestAsker[] {
+  return askers.map((asker): BotRequestAsker =>
+    asker.kind === 'person'
+      ? {
+          kind: 'person',
+          source: asker.source,
+          userId: asker.userId,
+          ...(asker.name ? { name: asker.name } : {}),
+          workspaceId: null,
+          role: asker.role
+        }
+      : asker
+  )
 }

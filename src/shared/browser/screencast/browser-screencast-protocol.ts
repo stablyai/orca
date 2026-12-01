@@ -18,7 +18,8 @@ const METADATA_KEYS = [
   'scrollOffsetX',
   'scrollOffsetY',
   'timestamp',
-  'zoomFactor'
+  'zoomFactor',
+  'cleanMark'
 ] as const
 
 export enum BrowserScreencastOpcode {
@@ -39,6 +40,8 @@ export type BrowserScreencastFrameMetadata = {
   timestamp?: number
   /** The page's zoom; it shrinks the CSS viewport without changing the painted size, so pointer mapping needs it. Older hosts omit it. */
   zoomFactor?: number
+  /** Set from the first frame captured after a picker teardown that returned this mark; frames before it may still show the picker. */
+  cleanMark?: number
 }
 
 export type BrowserScreencastFrame = {

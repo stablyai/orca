@@ -8,7 +8,10 @@ export function SidebarContentViewport({ children }: { children: ReactNode }): R
     <div
       data-sidebar-content-viewport=""
       className="worktree-sidebar-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto [overflow-anchor:none]"
-      style={active ? { scrollbarColor: 'transparent transparent' } : undefined}
+      data-sidebar-drag-active={active ? '' : undefined}
+      // Why: this wrapper only scrolls in short windows; a reserved lane here would stack on the
+      // nested lists' own lane and push every card further from the right edge than the left.
+      style={{ scrollbarGutter: 'auto' }}
     >
       {children}
     </div>

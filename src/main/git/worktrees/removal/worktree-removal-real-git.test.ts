@@ -219,7 +219,7 @@ describe('worktree removal against the real Git binary', () => {
     ).rejects.toThrow('Worktree has uncommitted or untracked changes, and it contains submodules.')
   }, 60_000)
 
-  it('prunes a proven malformed registration while retaining checkout files and its branch', async () => {
+  it('refuses a malformed registration whose path exists on disk and keeps checkout files, branch and admin record', async () => {
     const markerPath = join(worktreePath, '.git')
     const marker = await readFile(markerPath, 'utf8')
     const adminPath = marker.trim().replace(/^gitdir: /, '')
@@ -234,6 +234,40 @@ describe('worktree removal against the real Git binary', () => {
     }
     expect(await isPrunableGitFileWorktree(row)).toBe(true)
 
+    await expect(
+      removeStaleLocalWorktreeRegistration({
+        canonicalWorktreePath: row.path,
+        repoPath,
+        localWorktreeGitOptions: {},
+        registeredWorktree: row,
+        deleteBranch: true
+      })
+    ).rejects.toThrow(/git worktree repair.*git worktree prune/)
+
+    expect(await readFile(markerPath, 'utf8')).toBe(marker)
+    expect(await readFile(join(worktreePath, 'untracked.txt'), 'utf8')).toBe('keep this work\n')
+    expect(await git(['rev-parse', 'refs/heads/feature'], repoPath)).toBe(`${row.head}\n`)
+    expect(await isRegistered(markerPath)).toBe(true)
+    expect(existsSync(adminPath)).toBe(true)
+  })
+
+  it('unregisters a missing worktree without pruning another unreachable worktree record', async () => {
+    const otherWorktreePath = join(workspaceRoot, 'repo', 'other-feature')
+    await git(['worktree', 'add', '-q', otherWorktreePath, '-b', 'other-feature'], repoPath)
+    const otherAdminPath = (await readFile(join(otherWorktreePath, '.git'), 'utf8'))
+      .trim()
+      .replace(/^gitdir: /, '')
+
+    await removeTree(otherWorktreePath)
+    await removeTree(worktreePath)
+
+    const row = (await listWorktreesStrict(repoPath)).find((entry) =>
+      areWorktreePathsEqual(entry.path, worktreePath)
+    )
+    if (!row) {
+      throw new Error('Missing stale registration')
+    }
+
     const result = await removeStaleLocalWorktreeRegistration({
       canonicalWorktreePath: row.path,
       repoPath,
@@ -243,11 +277,9 @@ describe('worktree removal against the real Git binary', () => {
     })
 
     expect(result).toEqual({ preservedBranch: { branchName: 'feature', head: row.head } })
-    expect(await readFile(markerPath, 'utf8')).toBe(marker)
-    expect(await readFile(join(worktreePath, 'untracked.txt'), 'utf8')).toBe('keep this work\n')
-    expect(await git(['rev-parse', 'refs/heads/feature'], repoPath)).toBe(`${row.head}\n`)
-    expect(await isRegistered(markerPath)).toBe(false)
-    expect(existsSync(adminPath)).toBe(false)
+    expect(await isRegistered(worktreePath)).toBe(false)
+    expect(await isRegistered(otherWorktreePath)).toBe(true)
+    expect(existsSync(otherAdminPath)).toBe(true)
   })
 
   it('sweeps trash an older release left behind', async () => {

@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto'
 import { takeAcpKeptVersionSkip } from '../launch/acp-launch-version'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import { acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
+import { acpKeptAuthDiffers, acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
 import type { ProviderRelayKeepSpec } from '../../daemon/protocol/daemon-provider-relay-protocol'
 import {
   launchRelayedProviderProcess,
@@ -23,6 +24,7 @@ import { keptAcpSessionStart, type AcpSessionStarted } from '../protocol/acp-ses
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
+import { acpLaunchAccountKey } from '../launch/acp-structured-launch-preparation'
 
 const SESSION_STARTS = ['session/new', 'session/load', 'session/resume']
 const SET_CONFIG = 'session/set_config_option'
@@ -205,6 +207,27 @@ export function restorableAcpSession(
   )
 }
 
+/** Where agy reads its sign-in from: Orca's saved key, project and location, the shell's, and a
+ *  gateway or ADC sign-in on agy's own home. */
+const AGY_SIGN_IN_ENV = /^(GEMINI_|GOOGLE_|CLOUDSDK_|AGY_LLM_GATEWAY_|AGY_ADC_AUTH$|AGY_ACCOUNT$)/i
+
+/** A short digest of the sign-in a launch hands agy (its setting and the variables carrying the
+ *  key and project); it says nothing of the key itself. */
+function acpLaunchAuthDigest(
+  launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth' | 'env' | 'envToDelete' | 'spec'>
+): string | undefined {
+  if (launch.spec.agent !== 'antigravity') {
+    return undefined
+  }
+  const signIn = Object.entries(launch.env)
+    .filter(([key]) => AGY_SIGN_IN_ENV.test(key) && !launch.envToDelete.includes(key))
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+  return createHash('sha256')
+    .update(JSON.stringify([launch.antigravityChatAuth ?? null, signIn]))
+    .digest('hex')
+    .slice(0, 12)
+}
+
 /** A relayed ACP agent with the prompt turns its ack floor reads. */
 export type AcpRelayedProcess = RelayedProviderProcess & {
   turns: AcpRelayTurns
@@ -227,9 +250,22 @@ export async function launchRelayedAcpAgent(
   /** `resume`: the session the chat reopens; a kept agent running another one can't carry on. */
   launch: Pick<
     AcpStructuredLaunch,
-    'resume' | 'release' | 'appBoundGrants' | 'fullAccess' | 'toolFree' | 'toolsKey'
+    | 'resume'
+    | 'release'
+    | 'appBoundGrants'
+    | 'fullAccess'
+    | 'toolFree'
+    | 'toolsKey'
+    | 'spec'
+    | 'antigravityChatAuth'
+    | 'env'
+    | 'envToDelete'
+    | 'preparedAccount'
   >,
-  processLaunch: ProviderProcessLaunch
+  processLaunch: ProviderProcessLaunch,
+  /** Right before the host spawns a fresh agent (see `ProviderRelayLaunch.beforeSpawn`); gives the
+   *  account preparation it spawns on. */
+  beforeSpawn?: () => Promise<AcpStructuredLaunch['preparedAccount']>
 ): Promise<AcpRelayedProcess | null> {
   const { spec } = input.deps
   const versionSkipped = takeAcpKeptVersionSkip(input.acquire.identity.sessionId)
@@ -240,6 +276,8 @@ export async function launchRelayedAcpAgent(
   // so neither starts a kept agent; the chat's kept one is still reattached, never a second beside
   // it, and owes a fresh agent at its next send.
   const appBound = launch.appBoundGrants === true || launch.toolFree !== undefined
+  // A saved key or project changed while Orca was closed reaches only a fresh agent.
+  const auth = acpLaunchAuthDigest(launch)
   const refuse = async (refused: unknown): Promise<never> => {
     // Nothing of this launch ran, so its files go.
     await launch.release?.().catch(() => undefined)
@@ -248,14 +286,36 @@ export async function launchRelayedAcpAgent(
   // Answers to this app's own requests pass a reattach's hold; everything else waits for the chat.
   let floor = Number.POSITIVE_INFINITY
   const { turns, continuation, ackFloor } = acpRelayFloors(Boolean(spec.dialect.childSessionStop))
+  const noteFor = (preparedAccount: AcpStructuredLaunch['preparedAccount']) =>
+    acpLaunchNote(launch.fullAccess, launch.toolsKey, {
+      ...(launch.spec.launchAccount
+        ? {
+            account:
+              acpLaunchAccountKey(preparedAccount ? { ...launch, preparedAccount } : launch) ?? null
+          }
+        : {}),
+      ...(auth === undefined ? {} : { auth })
+    })
+  const keep = acpRelayKeep(spec.dialect)
   const relay: ProviderRelayLaunch = {
     chatKey: input.acquire.identity.sessionId,
     markers: { ...acpRelayWorkMarkers(spec.agent), ackFloor, continuation },
     keep: {
-      ...acpRelayKeep(spec.dialect),
-      note: acpLaunchNote(launch.fullAccess, launch.toolsKey)
+      ...keep,
+      // An agent whose saved accounts share one login says which it launched on, so a later app
+      // waits for it to exit before trusting that login again.
+      note: noteFor(launch.preparedAccount)
     },
     passWhileHeld: (line) => isJsonRpcAnswerAbove(line, floor),
+    ...(beforeSpawn
+      ? {
+          // The account is prepared again right before the spawn, so the note names the login
+          // the agent actually starts on.
+          beforeSpawn: async () => {
+            relay.keep = { ...keep, note: noteFor(await beforeSpawn()) }
+          }
+        }
+      : {}),
     ...(appBound ? { only: 'reattach' as const } : {})
   }
   const relayed = await launchRelayedProviderProcess(processLaunch, relay).catch(refuse)
@@ -294,9 +354,10 @@ export async function launchRelayedAcpAgent(
     void relayed.managed.close().catch(() => undefined)
   }
   // One launched with other MCP servers from Orca (one turned off since) lacks this launch's tools.
+  const note = relayed?.child.attachResult?.launchNote
   const stale =
     appBound ||
     (relayed?.reattached === true &&
-      acpKeptToolsDiffer(relayed.child.attachResult?.launchNote, launch.toolsKey))
+      (acpKeptToolsDiffer(note, launch.toolsKey) || acpKeptAuthDiffers(note, auth)))
   return relayed && { ...relayed, turns, ...(stale ? { freshOwed: true as const } : {}) }
 }
