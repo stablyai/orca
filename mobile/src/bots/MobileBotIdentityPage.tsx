@@ -29,6 +29,7 @@ import {
 } from '../components/controls/MobileSegmentedControl'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { triggerSelection } from '../platform/haptics/haptics'
 import { ImageLibraryPermissionError } from '../platform/media-picking/media-picker-contract'
 import { useMediaPicker } from '../platform/media-picking/media-picker'
 import { SettingsNote } from '../settings/settings-screen-frame'
@@ -38,7 +39,7 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { BotAvatarPhotoError, botAvatarPngFromPhoto } from './bot-avatar-photo'
 import type { SheetBot } from './bot-sheet-operations'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
-import { MobileBotAvatar } from './MobileBotAvatar'
+import { BOT_HERO_FACE, MobileBotAvatar } from './MobileBotAvatar'
 
 type IdentityUpdates = Pick<
   BotUpdateParams['updates'],
@@ -212,7 +213,7 @@ export function MobileBotIdentityPage(props: {
       />
       {props.banner}
       <View style={styles.hero}>
-        <MobileBotAvatar avatar={preview} size={88} />
+        <MobileBotAvatar avatar={preview} size={BOT_HERO_FACE} />
       </View>
       <TextField
         value={name}
@@ -319,7 +320,12 @@ function Tile(props: {
       accessibilityState={{ checked: props.checked, disabled: props.disabled }}
       accessibilityLabel={props.label}
       disabled={props.disabled}
-      onPress={props.onPress}
+      onPress={() => {
+        if (!props.checked) {
+          triggerSelection()
+        }
+        props.onPress()
+      }}
       style={[styles.tile, props.checked && styles.tileOn]}
     >
       <MobileBotAvatar avatar={props.avatar} size={props.size - 6} />

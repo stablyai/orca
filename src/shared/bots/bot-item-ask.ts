@@ -36,7 +36,7 @@ const QuestionSchema = lazyZodSchema(() =>
       options: z.array(OptionSchema).max(L.options, `A decision takes up to ${L.options} options.`),
       /** Index into `options`. */
       recommended: z.number().int().min(0).optional(),
-      /** Pick several: the phone's ask card sends every pick in one reply; desktop quick replies post one at a time. */
+      /** Pick several: every pick posts in one reply. */
       multi: z.boolean().optional()
     })
     .refine(
@@ -232,44 +232,117 @@ export function botItemPickedReplies(
   })
 }
 
+/** A pick-several question's checked labels (in agent order) plus any typed words, joined by ", ". */
+export function botItemPicksText(
+  replies: readonly BotItemQuickReply[],
+  checked: ReadonlySet<string>,
+  other?: string
+): string {
+  const parts = replies.filter((reply) => checked.has(reply.label)).map((reply) => reply.label)
+  const extra = other?.trim()
+  if (extra) {
+    parts.push(extra)
+  }
+  return parts.join(', ')
+}
+
+/** Splits a held pick-several answer back into its checked option labels and any trailing Other… words. */
+export function botItemSplitMultiAnswer(
+  replies: readonly BotItemQuickReply[],
+  answer: string
+): { labels: Set<string>; other: string } {
+  const words = answer.trim()
+  if (!words) {
+    return { labels: new Set(), other: '' }
+  }
+  const exact = pickedOptions(replies, words)
+  if (exact) {
+    return { labels: new Set(exact.map((option) => option.label)), other: '' }
+  }
+  const labels = new Set<string>()
+  let at = 0
+  let from = 0
+  while (from < replies.length) {
+    let best = -1
+    for (let i = from; i < replies.length; i++) {
+      const { label } = replies[i]!
+      if (
+        words.startsWith(`${label}, `, at) &&
+        (best === -1 || label.length > replies[best]!.label.length)
+      ) {
+        best = i
+      }
+    }
+    if (best === -1) {
+      break
+    }
+    labels.add(replies[best]!.label)
+    at += replies[best]!.label.length + 2
+    from = best + 1
+  }
+  return { labels, other: words.slice(at) }
+}
+
 /** A pick-several line's picks sent as one answer, "A, B" (what botItemAnswersText writes for them). */
 function multiPicks(
   shape: BotItemQuestionShape,
   index: number,
   lines: readonly string[]
 ): BotItemQuickReply[] {
-  const decision = shape.decisions[index]
+  const decision = shape.decisions[index]!
   const headOf = (at: string): string | undefined => botItemLineHeads(shape, at)[index]
   const line = shape.decisions.length > 1 ? lines.find((at) => headOf(at)) : lines[0]
   const head = line === undefined ? undefined : headOf(line)
   const words = (head ? line?.slice(head.length).trim() : line) ?? ''
-  const picks = words ? labelRun(words, 0, decision.replies, new Set()) : null
+  const picks = words ? pickedOptions(decision.replies, words) : null
   return picks ? decision.replies.filter((option) => picks.includes(option)) : []
 }
 
-/** `words` from `at` as whole option labels joined by ", ", or null: a label may hold ", " itself.
- *  `dead` holds the offsets already known not to read, so labels sharing prefixes stay linear. */
-function labelRun(
-  words: string,
-  at: number,
+/** `words` as distinct option labels joined by ", ", or null; prefers exact match, then agent order. */
+function pickedOptions(
   options: readonly BotItemQuickReply[],
-  dead: Set<number>
+  words: string
 ): BotItemQuickReply[] | null {
-  for (const option of options) {
-    if (words.length - at === option.label.length && words.startsWith(option.label, at)) {
-      return [option]
-    }
-    const next = at + option.label.length + 2
-    const rest =
-      words.startsWith(`${option.label}, `, at) && !dead.has(next)
-        ? labelRun(words, next, options, dead)
-        : null
-    if (rest) {
-      return [option, ...rest]
-    }
+  if (!words) {
+    return null
   }
-  dead.add(at)
-  return null
+  const single = options.find((option) => option.label === words)
+  if (single) {
+    return [single]
+  }
+  const search = (ordered: boolean): BotItemQuickReply[] | null => {
+    const dead = new Set<number>()
+    const match = (at: number, from: number, mask: number): BotItemQuickReply[] | null => {
+      const state = ordered ? (at << 8) | from : (at << 16) | mask
+      if (dead.has(state)) {
+        return null
+      }
+      for (let i = from; i < options.length; i++) {
+        const bit = 1 << i
+        if (!ordered && mask & bit) {
+          continue
+        }
+        const option = options[i]!
+        if (!words.startsWith(option.label, at)) {
+          continue
+        }
+        const end = at + option.label.length
+        if (end === words.length) {
+          return [option]
+        }
+        if (words.startsWith(', ', end)) {
+          const rest = match(end + 2, ordered ? i + 1 : 0, mask | bit)
+          if (rest) {
+            return [option, ...rest]
+          }
+        }
+      }
+      dead.add(state)
+      return null
+    }
+    return match(0, 0, 0)
+  }
+  return search(true) ?? search(false)
 }
 
 /** The open question as views get it with the item, so the hover card never waits on its event's

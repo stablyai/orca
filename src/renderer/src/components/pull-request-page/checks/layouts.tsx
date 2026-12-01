@@ -43,26 +43,35 @@ export function ChecksTabLayouts({
 }): React.JSX.Element {
   const t = useTranslate()
   if (loading && listLength === 0) {
-    return <PRChecksTabLoading variant={variant} compactHeader={compactHeader} actions={actions} />
+    return (
+      <>
+        <PRChecksTabLoading variant={variant} compactHeader={compactHeader} actions={actions} />
+        {/* Why: a Fix checks launch can need its setup dialog while a refresh shows no rows. */}
+        {fixChecksAgentDialog}
+      </>
+    )
   }
   if (listLength === 0) {
     return (
-      <PRCheckEmptyDetails
-        owner={owner}
-        variant={variant}
-        compactHeader={compactHeader}
-        actions={actions}
-        SummaryIcon={SummaryIcon}
-        summaryColor={summaryColor}
-        summaryLabel={summaryLabel}
-      />
+      <>
+        <PRCheckEmptyDetails
+          owner={owner}
+          variant={variant}
+          compactHeader={compactHeader}
+          actions={actions}
+          SummaryIcon={SummaryIcon}
+          summaryColor={summaryColor}
+          summaryLabel={summaryLabel}
+        />
+        {fixChecksAgentDialog}
+      </>
     )
   }
   if (variant === 'page') {
     const countChips = getCheckCountChips(counts, t)
     return (
       <>
-        <div className="flex flex-col gap-3 px-4 py-3">
+        <div className="flex flex-col gap-3 px-6 py-3">
           <div className="flex min-w-0 items-center gap-3">
             {summaryPending ? (
               <SpinnerFrame>
@@ -71,12 +80,13 @@ export function ChecksTabLayouts({
             ) : (
               <SummaryIcon className={cn('size-4 shrink-0', summaryColor)} />
             )}
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="truncate text-[13px] font-medium text-foreground">
+            <div className="flex min-w-0 flex-1 items-center gap-2 whitespace-nowrap">
+              <span className="min-w-0 truncate text-[13px] font-medium text-foreground">
                 {summaryLabel}
               </span>
+              {/* Why: at narrow widths the counts repeat the summary, so they drop instead of wrapping. */}
               {countChips.length > 1 && (
-                <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground @max-lg:hidden">
                   {countChips.map((chip, i) => (
                     <React.Fragment key={chip.tone}>
                       {i > 0 && <span className="opacity-40">·</span>}
@@ -86,7 +96,7 @@ export function ChecksTabLayouts({
                 </span>
               )}
             </div>
-            {actions}
+            <div className="shrink-0">{actions}</div>
           </div>
           <div className="overflow-hidden rounded-lg border border-border/50 bg-card shadow-xs">
             {sorted.map((check, index) => (

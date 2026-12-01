@@ -41,7 +41,7 @@ export const mcpPanelStylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center'
   },
   pressed: {
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
   },
   list: {
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -132,6 +132,14 @@ export const mcpPanelStylesSheet = themedStyleSheet((colors) => ({
   },
   rowFailure: {
     color: colors.statusRed,
+    fontSize: typography.metaSize,
+    paddingLeft: NAME_INSET,
+    paddingRight: spacing.md,
+    paddingBottom: spacing.sm,
+    marginTop: -spacing.xs
+  },
+  rowHint: {
+    color: colors.textSecondary,
     fontSize: typography.metaSize,
     paddingLeft: NAME_INSET,
     paddingRight: spacing.md,

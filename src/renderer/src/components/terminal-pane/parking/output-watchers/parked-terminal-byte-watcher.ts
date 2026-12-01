@@ -16,7 +16,8 @@ import { createCommandCodeOutputStatusDetector } from '../../../../../../shared/
 import { createOsc133CommandFinishedScanner } from '../../../../../../shared/terminal/output/terminal-osc133-command-finished'
 import {
   createParkedTerminalCommandStatusPolicy,
-  readInFlightCommandCodeTurn
+  readInFlightCommandCodeTurn,
+  resolveParkedPaneOwnerAgent
 } from './parked-terminal-command-status'
 import { subscribeToPtyData } from '../../pty-transport/delivery/pty-data-sidecar-subscriptions'
 import { createPtyOutputProcessor } from '../../pty-transport/output/pty-output-processor'
@@ -141,14 +142,15 @@ export function startParkedTerminalByteWatcher(
 
   // Byte mode and fact mode share policy so switching authority preserves behavior.
   const sideEffectCallbacks = {
-    onTitleChange: (title: string): void => {
+    onTitleChange: (title: string, rawTitle?: string): void => {
       wroteRuntimeTitleSlot = true
-      useAppStore
-        .getState()
-        .setRuntimePaneTitle(tabId, paneId, title, { alsoTabTitle: drivesTabTitle })
+      useAppStore.getState().setRuntimePaneTitle(tabId, paneId, title, {
+        alsoTabTitle: drivesTabTitle,
+        ...(rawTitle !== undefined ? { rawTitle } : {})
+      })
     },
     onBell: (): void => {
-      useAppStore.getState().markTerminalBell({ worktreeId, tabId, paneKey })
+      useAppStore.getState().markTerminalBell({ worktreeId, tabId, paneKey, workspaceOwner })
       // Why: agents emit BEL in the same burst as working→idle, so delay only the OS notification to let the richer completion notification win.
       pendingBellNotification = true
       if (!hasPendingAgentTaskCompleteNotification()) {
@@ -268,6 +270,7 @@ export function startParkedTerminalByteWatcher(
   const unregisterFactConsumer = factSideEffectAuthority
     ? registerTerminalSideEffectFactConsumer({
         ptyId,
+        getOwnerAgentType: () => resolveParkedPaneOwnerAgent(worktreeId, tabId, paneKey),
         // Why: ordinary park already has a pane-owned title; the flag below requests a snapshot only when no pane did.
         callbacks: {
           ...sideEffectCallbacks,
