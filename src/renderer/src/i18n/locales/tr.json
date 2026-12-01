@@ -26594,13 +26594,15 @@
     "killFailed": "Terminal sonlandırılamadı. Son gözlemlenen oturumlar korunur.",
     "owner": {
       "orca": "Orca",
+      "browser": "Tarayıcı",
       "agents": "Ajanlar",
       "otherTerminals": "Diğer terminaller",
-      "privateBytes": "Orca, ajanlar ve terminaller için ayrılmış bellek"
+      "privateBytes": "Orca, tarayıcı, ajanlar ve terminaller için ayrılmış bellek"
     },
     "chatRow": {
       "tooltip": "{{agent}} sohbeti (altında çalışan işlemler dahil)"
     },
+    "browserProcesses": "Tarayıcı sekmeleri",
     "sharedAgentProcesses": "Paylaşılan ajan işlemleri"
   },
   "browserExtensions": {

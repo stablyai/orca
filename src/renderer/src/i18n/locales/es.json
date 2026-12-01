@@ -26370,13 +26370,15 @@
     "killFailed": "No se pudo finalizar el terminal. Se conservan las sesiones observadas por última vez.",
     "owner": {
       "orca": "Orca",
+      "browser": "Navegador",
       "agents": "Agentes",
       "otherTerminals": "Otros terminales",
-      "privateBytes": "Memoria comprometida por Orca, los agentes y los terminales"
+      "privateBytes": "Memoria comprometida por Orca, el navegador, los agentes y los terminales"
     },
     "chatRow": {
       "tooltip": "Chat de {{agent}}, incluidos los procesos que se ejecutan en él"
     },
+    "browserProcesses": "Pestañas del navegador",
     "sharedAgentProcesses": "Procesos de agentes compartidos"
   },
   "csv": {

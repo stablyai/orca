@@ -27030,13 +27030,15 @@
     "killFailed": "Não foi possível encerrar o terminal. As últimas sessões observadas são mantidas.",
     "owner": {
       "orca": "Orca",
+      "browser": "Navegador",
       "agents": "Agentes",
       "otherTerminals": "Outros terminais",
-      "privateBytes": "Memória alocada pelo Orca, agentes e terminais"
+      "privateBytes": "Memória alocada pelo Orca, navegador, agentes e terminais"
     },
     "chatRow": {
       "tooltip": "Chat do {{agent}}, incluindo os processos em execução nele"
     },
+    "browserProcesses": "Abas do navegador",
     "sharedAgentProcesses": "Processos de agentes compartilhados",
     "countUnavailable": "contagem de terminais indisponível",
     "openToObserve": "Abra Recursos para observar as sessões de terminal.",

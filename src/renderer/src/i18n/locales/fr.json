@@ -26360,13 +26360,15 @@
     "killFailed": "Le terminal n’a pas pu être arrêté. Les sessions observées en dernier sont conservées.",
     "owner": {
       "orca": "Orca",
+      "browser": "Navigateur",
       "agents": "Agents",
       "otherTerminals": "Autres terminaux",
-      "privateBytes": "Mémoire engagée par Orca, les agents et les terminaux"
+      "privateBytes": "Mémoire engagée par Orca, le navigateur, les agents et les terminaux"
     },
     "chatRow": {
       "tooltip": "Chat {{agent}}, y compris les processus qui s’exécutent en dessous"
     },
+    "browserProcesses": "Onglets du navigateur",
     "sharedAgentProcesses": "Processus d’agent partagés"
   },
   "csv": {

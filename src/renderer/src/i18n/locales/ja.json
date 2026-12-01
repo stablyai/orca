@@ -26168,13 +26168,15 @@
     "killFailed": "ターミナルを終了できませんでした。最後に観測されたセッションを保持しています。",
     "owner": {
       "orca": "Orca",
+      "browser": "ブラウザ",
       "agents": "Agent",
       "otherTerminals": "その他のターミナル",
-      "privateBytes": "Orca、Agent、ターミナルによるコミット済みメモリ"
+      "privateBytes": "Orca、ブラウザ、Agent、ターミナルによるコミット済みメモリ"
     },
     "chatRow": {
       "tooltip": "{{agent}} チャット（配下で実行中のプロセスを含む）"
     },
+    "browserProcesses": "ブラウザタブ",
     "sharedAgentProcesses": "共有 Agent プロセス"
   },
   "workspaceSpace": {

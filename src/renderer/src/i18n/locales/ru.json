@@ -27476,13 +27476,15 @@
     "killFailed": "Не удалось завершить терминал. Сессии из последнего наблюдения сохранены в списке.",
     "owner": {
       "orca": "Orca",
+      "browser": "Браузер",
       "agents": "Агенты",
       "otherTerminals": "Другие терминалы",
-      "privateBytes": "Выделено Orca, агентами и терминалами"
+      "privateBytes": "Выделено Orca, браузером, агентами и терминалами"
     },
     "chatRow": {
       "tooltip": "Чат {{agent}}, включая запущенные в нём процессы"
     },
+    "browserProcesses": "Вкладки браузера",
     "sharedAgentProcesses": "Общие процессы агентов"
   },
   "browserExtensions": {

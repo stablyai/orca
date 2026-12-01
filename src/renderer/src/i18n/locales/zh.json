@@ -26205,13 +26205,15 @@
     "killFailed": "无法结束终端。将保留上次观察到的会话",
     "owner": {
       "orca": "Orca",
+      "browser": "浏览器",
       "agents": "智能体",
       "otherTerminals": "其他终端",
-      "privateBytes": "Orca 和终端已提交的内存"
+      "privateBytes": "Orca、浏览器、智能体和终端已提交的内存"
     },
     "chatRow": {
       "tooltip": "{{agent}} 聊天（包括其下运行的进程）"
     },
+    "browserProcesses": "浏览器标签页",
     "sharedAgentProcesses": "共享智能体进程"
   },
   "browserExtensions": {

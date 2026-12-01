@@ -26764,11 +26764,12 @@
       "orca": "Orca",
       "agents": "Agenten",
       "otherTerminals": "Andere Terminals",
-      "privateBytes": "Von Orca, Agenten und Terminals belegt"
+      "privateBytes": "Von Orca, dem Browser, Agenten und Terminals belegt"
     },
     "chatRow": {
       "tooltip": "{{agent}}-Chat einschließlich der darunter laufenden Prozesse"
     },
+    "browserProcesses": "Browser-Tabs",
     "sharedAgentProcesses": "Gemeinsame Agentenprozesse"
   },
   "browserExtensions": {

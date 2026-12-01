@@ -26512,13 +26512,15 @@
     "killFailed": "터미널을 종료할 수 없습니다. 마지막으로 관찰된 세션이 유지됩니다.",
     "owner": {
       "orca": "Orca",
+      "browser": "브라우저",
       "agents": "에이전트",
       "otherTerminals": "기타 터미널",
-      "privateBytes": "Orca, 에이전트, 터미널이 확보한 메모리"
+      "privateBytes": "Orca, 브라우저, 에이전트, 터미널이 확보한 메모리"
     },
     "chatRow": {
       "tooltip": "{{agent}} 채팅(하위 프로세스 포함)"
     },
+    "browserProcesses": "브라우저 탭",
     "sharedAgentProcesses": "공유 에이전트 프로세스"
   },
   "workspaceSpace": {
