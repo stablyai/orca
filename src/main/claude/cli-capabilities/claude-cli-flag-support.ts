@@ -125,14 +125,19 @@ export type ClaudeCliFlagSupport = {
   sideloadProbeFresh?: (
     launch: Pick<ClaudeCliLaunch, 'env' | 'hostKey' | 'accountConfigDir' | 'cwd'>
   ) => boolean
-  /** Evict queued probes and cached facts for a removed profile folder. */
+  /** Evict queued probes, abort active probes, and clear cached facts for a removed profile folder. */
   cancelSideloadProbe?: (
     launch: Pick<ClaudeCliLaunch, 'env' | 'hostKey' | 'accountConfigDir' | 'cwd'>
   ) => void
+  /** Evict invalidated queued probes and abort invalidated active probes immediately. */
+  pruneSideloadProbes?: () => void
   probeSideload?: (
     launch: ClaudeCliLaunch,
     /** `start` returns false when the subprocess budget is spent; skip that attempt. */
-    run: (start: () => boolean) => Promise<{
+    run: (
+      start: () => boolean,
+      signal: AbortSignal
+    ) => Promise<{
       code: number | null
       stdout: string
       stderr: string
@@ -289,6 +294,7 @@ export function createClaudeCliFlagSupport(
       sideloadProbe.cancelAccount(launch)
       accounts.forget(launch, pluginOptions)
     },
+    pruneSideloadProbes: sideloadProbe.pruneInvalidated,
     probeSideload: sideloadProbe.probe,
     check: async (flag, launch, budgetMs = deps.budgetMs, startProbe = true) => {
       if (accounts.refused(launch, flag.option)) {

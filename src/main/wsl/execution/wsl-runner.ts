@@ -7,7 +7,11 @@ import { runProcess } from '@orca/process-host'
 import type { ProcessTerminationBarrier } from '@orca/process-host/process-spec'
 import { resolveWslInteropSpawnCwdAsync } from './wsl-interop-spawn-directory'
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
-import { getWslGuestEnvironment, type WslGuestEnvironment } from './wsl-guest-environment'
+import {
+  getWslGuestEnvironment,
+  type WslGuestEnvironment,
+  type WslLoginProbeTermination
+} from './wsl-guest-environment'
 import { resolveWslExecutablePathAsync } from './wsl-executable-path'
 
 /** Shared WSL argv/environment/payload rules; see docs/reference/wsl-command-execution.md. */
@@ -51,6 +55,8 @@ export type WslSpec = WslCommand & {
   signal?: AbortSignal
   /** Wait for host-side child termination evidence before settling on timeout or abort. */
   terminationBarrier?: boolean | ProcessTerminationBarrier
+  /** Optional guest process-group barrier for the cold `loginPath: 'preferred'` lookup. */
+  loginTerminationBarrier?: WslLoginProbeTermination
   /** Guest stdin, so secrets stay off the command line; the command must fit argv delivery. */
   input?: string
 }
@@ -153,8 +159,21 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   const remainingForProbe = deadline - Date.now()
   const probeBudgetMs = Math.max(1, Math.min(4_000, Math.floor(remainingForProbe / 2)))
   const environment = wantsEnvironment
-    ? await getWslGuestEnvironment(spec.distro, probeBudgetMs)
+    ? await getWslGuestEnvironment(spec.distro, probeBudgetMs, {
+        signal: spec.signal,
+        terminationBarrier: spec.loginTerminationBarrier
+      })
     : null
+  if (spec.signal?.aborted) {
+    return {
+      environmentResolved: !wantsEnvironment || environment !== null,
+      code: null,
+      stdout: '',
+      stderr: '',
+      timedOut: false,
+      outputTruncated: false
+    }
+  }
 
   // Never fall back to a blocking login shell after probe failure (#14288); use default PATH. Measure the complete argv including env before choosing transport.
   const argvForm = buildGuestArgv(environment, spec, 'argv')

@@ -30,7 +30,11 @@ import { getHostShutdownSignal, isHostShuttingDown } from '../../startup/quit/ho
 import { claudeCliFlagSupport } from '../cli-capabilities/claude-cli-flag-support'
 import { normalizedClaudeAccountFolder } from '../cli-capabilities/claude-account-refusals'
 import { markClaudePluginRefusedPane } from './claude-plugin-refused-panes'
-import { runWslSideloadProbe, wslGuestFolderExists } from './claude-wsl-probe-runner'
+import {
+  checkWslFolderExistsBounded,
+  runWslSideloadProbe,
+  wslGuestFolderExists
+} from './claude-wsl-probe-runner'
 
 // A cold CLI loads settings and managed policy before answering; launches never wait on this.
 const TIMEOUT_MS = 15_000
@@ -42,6 +46,7 @@ let navigationGeneration = 0
 
 export function invalidateQueuedClaudeTerminalSideloadChecks(): void {
   navigationGeneration++
+  claudeCliFlagSupport.pruneSideloadProbes?.()
 }
 
 async function resolveProbeCommand(
@@ -84,7 +89,6 @@ const DEFAULT_PREWARM_DEPS: PrewarmClaudeTerminalSideloadDeps = {
 
 /** Only the background hook preparation runs this probe; terminal delivery never waits on it. */
 export async function prewarmClaudeTerminalSideload(
-  // `isCurrent` turns false once navigation is turned off, so a queued check never starts after that.
   input: TerminalLaunch & {
     isCurrent?: () => boolean
     precomputedLaunch?: TerminalAccountContext | null
@@ -101,7 +105,6 @@ export async function prewarmClaudeTerminalSideload(
     input.precomputedLaunch !== undefined
       ? input.precomputedLaunch
       : claudeTerminalAccountContext(input)
-  // A plain shell probes only to learn whether a remembered refusal has lifted.
   if (
     !launch ||
     (!resolveSetupAgentSequenceLaunchCommand(input.env, input.command) &&
@@ -114,13 +117,19 @@ export async function prewarmClaudeTerminalSideload(
     input.wsl && launch.explicitConfigDir && launch.accountConfigDir
       ? posix.resolve(launch.cwd, launch.accountConfigDir)
       : undefined
-  const configFolderExists = async (): Promise<boolean> => {
+  const configFolderExists = async (signal?: AbortSignal): Promise<boolean> => {
     if (!launch.explicitConfigDir || !launch.accountConfigDir) {
       return true
     }
     if (input.wsl) {
-      return deps.wslFolderExists && resolvedGuestConfigDir
-        ? deps.wslFolderExists(distro, resolvedGuestConfigDir)
+      const checkWsl = deps.wslFolderExists
+      return checkWsl && resolvedGuestConfigDir
+        ? checkWslFolderExistsBounded(
+            deps.support,
+            launch.hostKey ?? `wsl:${distro ?? 'default'}`,
+            () => checkWsl(distro, resolvedGuestConfigDir),
+            signal
+          )
         : true
     }
     return deps.folderExists
@@ -131,22 +140,22 @@ export async function prewarmClaudeTerminalSideload(
   const skipped = { code: null, stdout: '', stderr: '', skipped: true }
   await deps.support.probeSideload?.(
     launch,
-    async (start) => {
-      if (!isCurrent()) {
+    async (start, probeSignal) => {
+      const signal = AbortSignal.any([getHostShutdownSignal(), probeSignal])
+      const activeCurrent = (): boolean => !signal.aborted && isCurrent()
+      if (
+        !activeCurrent() ||
+        (input.wsl && ((await blockedWslDistro(distro)) || !activeCurrent()))
+      ) {
         return skipped
       }
-      // Verify the WSL distro is running before touching its 9P share or spawning wsl.exe.
-      if (input.wsl && ((await blockedWslDistro(distro)) || !isCurrent())) {
-        return skipped
-      }
-      // A removed profile's folder is gone, and Claude would recreate it.
-      if (!(await configFolderExists()) || !isCurrent()) {
+      if (!(await configFolderExists(signal)) || !activeCurrent()) {
         return skipped
       }
       const command = input.wsl
         ? launch.command
         : await deps.resolveCommandOnLocalPath(launch.command, { cwd: launch.cwd, env: launch.env })
-      if (!isCurrent()) {
+      if (!activeCurrent()) {
         return skipped
       }
       if (!command) {
@@ -156,39 +165,27 @@ export async function prewarmClaudeTerminalSideload(
         agentId: 'claude',
         run: async (strictMcp) => {
           if (
-            !isCurrent() ||
+            !activeCurrent() ||
             (input.wsl && (await blockedWslDistro(distro))) ||
-            !(await configFolderExists()) ||
-            !isCurrent() ||
+            !(await configFolderExists(signal)) ||
+            !activeCurrent() ||
             !start()
           ) {
             return skipped
           }
           const args = ['--plugin-dir', root, '--print', ...claudeBackgroundArgs(strictMcp)]
-          const signal = getHostShutdownSignal()
+          const shared = {
+            cwd: launch.cwd,
+            program: command,
+            args,
+            env: launch.env,
+            timeoutMs: TIMEOUT_MS,
+            maxOutputBytes: 8192,
+            signal
+          }
           return input.wsl
-            ? deps.runWslProbe({
-                distro,
-                cwd: launch.cwd,
-                program: command,
-                args,
-                env: launch.env,
-                timeoutMs: TIMEOUT_MS,
-                maxOutputBytes: 8192,
-                configDirToCheck: resolvedGuestConfigDir,
-                signal
-              })
-            : deps.runProcess({
-                program: command,
-                args,
-                cwd: launch.cwd,
-                env: launch.env,
-                input: '',
-                timeoutMs: TIMEOUT_MS,
-                maxOutputBytes: 8192,
-                signal,
-                terminationBarrier: true
-              })
+            ? deps.runWslProbe({ ...shared, distro, configDirToCheck: resolvedGuestConfigDir })
+            : deps.runProcess({ ...shared, input: '', terminationBarrier: true })
         },
         failedExit: (result) => ({
           exitCode: result.code,

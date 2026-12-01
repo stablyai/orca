@@ -23,30 +23,46 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
     local __orca_hook="\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-\${${CLAUDE_DEFERRED_HOOK_PLUGIN_DIR_ENV}:-}}"
     local __orca_view="\${${CLAUDE_DEFERRED_AGENT_VIEW_PLUGIN_DIR_ENV}:-}"
     local __orca_sep=':' __orca_target="\${1:-\${HOME:-}/.claude}" __orca_match __orca_refused_list __orca_refused=0
-    local __orca_rest __orca_item __orca_kept __orca_cur
+    local __orca_rest __orca_item __orca_kept __orca_cur __orca_norm __orca_seg
     __orca_claude_plugins_set=0
     __orca_claude_plugins=
     __orca_claude_config_dir=
+    # Fast path: avoid normalization and subprocesses when no refusal or plugin restoration applies.
+    if [ -z "\${${CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV}:-}" ] && [ -z "$__orca_view" ] &&
+       { [ -z "$1" ] || [ "$1" = "$2" ] || [ -z "$__orca_hook" ]; }; then
+      return 0
+    fi
     # Why: a Windows path means a Windows Claude (including Git Bash), which splits this list on semicolons.
     case "\${__orca_hook:-\${__orca_view:-\${ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR:-\${${CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV}:-}}}}" in [A-Za-z]:*) __orca_sep=';' ;; esac
-    if [ "$__orca_sep" = ';' ]; then
-      if command -v cygpath >/dev/null 2>&1; then
-        __orca_target="$(cygpath -wa -- "$__orca_target" 2>/dev/null || printf '%s' "$__orca_target")"
+    if [ -n "\${${CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV}:-}" ]; then
+      if [ "$__orca_sep" = ';' ]; then
+        if command -v cygpath >/dev/null 2>&1; then
+          __orca_target="$(cygpath -wa -- "$__orca_target" 2>/dev/null || printf '%s' "$__orca_target")"
+        fi
+        __orca_match="$(printf '%s' "$__orca_target" | tr '/[:upper:]' '\\\\[:lower:]')"
+        while [ "\${#__orca_match}" -gt 3 ] && [ "\${__orca_match%\\\\}" != "$__orca_match" ]; do
+          __orca_match="\${__orca_match%\\\\}"
+        done
+        __orca_refused_list="$(printf '%s' "\${${CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV}:-}" | tr '/[:upper:]' '\\\\[:lower:]')"
+      else
+        case "$__orca_target" in
+          /*) ;;
+          *) __orca_target="$PWD/$__orca_target" ;;
+        esac
+        __orca_norm=
+        __orca_rest="$__orca_target/"
+        while [ -n "$__orca_rest" ]; do
+          __orca_seg="\${__orca_rest%%/*}"
+          __orca_rest="\${__orca_rest#*/}"
+          case "$__orca_seg" in
+            ''|'.') ;;
+            '..') __orca_norm="\${__orca_norm%/*}" ;;
+            *) __orca_norm="$__orca_norm/$__orca_seg" ;;
+          esac
+        done
+        __orca_match="\${__orca_norm:-/}"
+        __orca_refused_list="\${${CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV}:-}"
       fi
-      __orca_match="$(printf '%s' "$__orca_target" | tr '/[:upper:]' '\\\\[:lower:]')"
-      __orca_match="\${__orca_match%\\\\}"
-      __orca_refused_list="$(printf '%s' "\${${CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV}:-}" | tr '/[:upper:]' '\\\\[:lower:]')"
-    else
-      case "$__orca_target" in
-        /*) ;;
-        *) __orca_target="$(cd -L -- "$__orca_target" 2>/dev/null && pwd -L || printf '%s/%s' "$PWD" "$__orca_target")" ;;
-      esac
-      __orca_target="\${__orca_target%/}"
-      [ -n "$__orca_target" ] || __orca_target='/'
-      __orca_match="$__orca_target"
-      __orca_refused_list="\${${CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV}:-}"
-    fi
-    if [ -n "$__orca_refused_list" ]; then
       case "$__orca_sep$__orca_refused_list$__orca_sep" in
         *"$__orca_sep$__orca_match$__orca_sep"*) __orca_refused=1 ;;
       esac
@@ -169,17 +185,18 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
     string match -qr '^[A-Za-z]:' -- "$probe_path"; and set sep ';'
     set -l target "$explicit_dir"
     test -z "$target"; and set target "$HOME/.claude"
-    if not string match -qr '^(/|[A-Za-z]:)' -- "$target"
-      set target "$PWD/$target"
-    end
-    if type -q path
-      set target (path normalize -- "$target")
-    end
-    set target (string trim -r -c / -- "$target")
-    test -z "$target"; and set target '/'
     set -l refused 0
     if test -n "$${CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV}"
-      contains -- "$target" (string split -- $sep "$${CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV}"); and set refused 1
+      set -l match_target "$target"
+      if not string match -qr '^(/|[A-Za-z]:)' -- "$match_target"
+        set match_target "$PWD/$match_target"
+      end
+      if type -q path
+        set match_target (path normalize -- "$match_target")
+      end
+      set match_target (string replace -r '/+$' '' -- "$match_target")
+      test -z "$match_target"; and set match_target '/'
+      contains -- "$match_target" (string split -- $sep "$${CLAUDE_SIDELOAD_REFUSED_CONFIG_DIRS_ENV}"); and set refused 1
     end
     set -l current (string split -- $sep "$CLAUDE_CODE_PLUGIN_DIRS")
     set -l kept

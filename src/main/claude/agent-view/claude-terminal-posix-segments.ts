@@ -41,6 +41,10 @@ export function splitPosixCommandSegments(command: string): PosixCommandSplitRes
         i++
         continue
       }
+      // Unescaped backticks inside double quotes execute command substitutions in POSIX shells.
+      if (ch === '`' && quote === '"') {
+        return { ok: false }
+      }
       if (ch === quote) {
         quote = null
       }
@@ -144,4 +148,55 @@ export function splitPosixCommandSegments(command: string): PosixCommandSplitRes
     return { ok: false }
   }
   return { ok: true, segments }
+}
+
+/** Mark every segment inside a POSIX asynchronous AND-OR list (`a && b || c &`), which executes in a subshell. */
+export function computeAsyncListMask(segments: readonly PosixCommandSegment[]): boolean[] {
+  const mask = Array.from({ length: segments.length }, () => false)
+  for (let i = 0; i < segments.length; i++) {
+    if (segments[i].nextOp !== '&') {
+      continue
+    }
+    mask[i] = true
+    for (let j = i; j > 0; j--) {
+      const prevOp = segments[j].prevOp
+      if (prevOp !== '&&' && prevOp !== '||' && prevOp !== '|') {
+        break
+      }
+      mask[j - 1] = true
+    }
+  }
+  return mask
+}
+
+export function parseStaticPosixCdDir(
+  rest: readonly string[],
+  spans: readonly { divergesFromShell: boolean }[],
+  expands: (value: string) => boolean
+): { ok: true; dir: string } | { ok: false } {
+  let cursor = 1
+  while (cursor < rest.length && rest[cursor].startsWith('-') && rest[cursor] !== '-') {
+    const flag = rest[cursor]
+    cursor++
+    if (flag === '--') {
+      break
+    }
+    if (flag !== '-L' && flag !== '-P') {
+      return { ok: false }
+    }
+  }
+  if (cursor !== rest.length - 1) {
+    return { ok: false }
+  }
+  const dir = rest[cursor]
+  if (
+    !dir ||
+    dir === '-' ||
+    dir.startsWith('~') ||
+    spans[cursor]?.divergesFromShell ||
+    expands(dir)
+  ) {
+    return { ok: false }
+  }
+  return { ok: true, dir }
 }

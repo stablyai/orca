@@ -1,17 +1,14 @@
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, posix, resolve, win32 } from 'node:path'
 import type { DaemonClaudeAccountEnvironment } from '../../daemon/protocol/daemon-hello-protocol'
 import { resolveSetupAgentSequenceLaunchCommand } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { claudeConfigDirEnvPatch } from '../structured/launch/claude-config-dir-pin'
 import { withClaudeAgentViewPlugin } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
-import { findClaudeExecutableIndex } from '../../../shared/agent-launch/startup/agent-resume-launch-command'
-import {
-  tokenizeStartupCommand,
-  type AgentStartupShell
-} from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { parseWslUncPath, toLinuxPath } from '../../../shared/file-access/wsl-paths'
 import type { ClaudeCliLaunch } from '../cli-capabilities/claude-cli-flag-support'
 import { resolvePosixStartupAccountEnv } from './claude-terminal-posix-command'
+import { resolveWindowsStartupAccountEnv } from './claude-terminal-windows-command'
 
 export type TerminalLaunch = {
   inheritedAccountEnv?: DaemonClaudeAccountEnvironment | null
@@ -88,6 +85,7 @@ export function claudeTerminalAccountContext(
   }
 
   let claudeConfigDirUnset = false
+  let cdDirs: readonly string[] = []
   const startupCommand = resolveSetupAgentSequenceLaunchCommand(input.env, input.command)
   if (startupCommand) {
     const direct =
@@ -112,13 +110,24 @@ export function claudeTerminalAccountContext(
       env = resolved.env
       claudeConfigDirUnset = resolved.claudeConfigDirUnset
       explicitConfigDir = resolved.explicitConfigDir
+      cdDirs = resolved.cdDirs
       if (resolved.command) {
         command = resolved.command
       }
-    } else if (direct) {
-      const parsed = tokenizeStartupCommand(startupCommand, input.shell)
-      if (parsed.ok) {
-        command = parsed.tokens[findClaudeExecutableIndex(parsed.tokens, input.shell)]
+    } else {
+      const resolved = resolveWindowsStartupAccountEnv(startupCommand, input.shell, {
+        env,
+        explicitConfigDir
+      })
+      if (resolved.kind === 'unknown') {
+        return null
+      }
+      env = resolved.env
+      claudeConfigDirUnset = resolved.claudeConfigDirUnset
+      explicitConfigDir = resolved.explicitConfigDir
+      cdDirs = resolved.cdDirs
+      if (resolved.command) {
+        command = resolved.command
       }
     }
   }
@@ -137,10 +146,17 @@ export function claudeTerminalAccountContext(
   }
   const unc = input.cwd ? parseWslUncPath(input.cwd) : null
   const distro = unc?.distro ?? input.wsl?.distro
-  const cwd =
+  const baseCwd =
     input.wsl && input.cwd
       ? (unc?.linuxPath ?? toLinuxPath(input.cwd))
       : (input.cwd ?? process.cwd())
+  const resolveCwd = input.wsl
+    ? posix.resolve
+    : input.shell !== 'posix' &&
+        (/^[A-Za-z]:[\\/]/.test(baseCwd) || cdDirs.some((d) => /^[A-Za-z]:[\\/]/.test(d)))
+      ? win32.resolve
+      : resolve
+  const cwd = cdDirs.length > 0 ? resolveCwd(baseCwd, ...cdDirs) : baseCwd
   const wslConfigWindowsOnly =
     input.wsl &&
     env.WSLENV?.split(':').some(

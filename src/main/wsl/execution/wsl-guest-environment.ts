@@ -1,10 +1,16 @@
 import { runProcess } from '@orca/process-host'
+import type { ProcessTerminationBarrier } from '@orca/process-host/process-spec'
 import {
   buildWslCapturedLoginShellCommand,
   buildWslExecArgs
 } from '../../../shared/shell/wsl/wsl-login-shell-command'
+import { getHostShutdownSignal } from '../../startup/quit/host-shutdown-state'
 import { resolveWslExecutablePath } from './wsl-executable-path'
 import { resolveWslInteropSpawnCwd } from './wsl-interop-spawn-directory'
+
+export type WslLoginProbeTermination = ProcessTerminationBarrier & {
+  wrapGuestArgs: (args: readonly string[]) => string[]
+}
 
 /** Cache the distro login environment to retain user PATH without repeated blocking profile/login-shell probes (#14288/#9768). */
 
@@ -53,7 +59,8 @@ function parseProbePayload(payload: string | null): WslGuestEnvironment | null {
 
 async function probeGuestEnvironment(
   distro: string | undefined,
-  budgetMs: number
+  budgetMs: number,
+  options?: { signal?: AbortSignal; terminationBarrier?: WslLoginProbeTermination }
 ): Promise<ProbeOutcome> {
   // Resolve env instead of assuming /usr/bin/env so relocated installs remain usable.
   const script = [
@@ -62,14 +69,23 @@ async function probeGuestEnvironment(
     `printf '%s\\0%s\\0%s' "$PATH" "$HOME" "$_orca_env"`
   ].join('\n')
   const captured = buildWslCapturedLoginShellCommand(script)
+  const guestArgs = options?.terminationBarrier
+    ? options.terminationBarrier.wrapGuestArgs(['sh', '-c', captured.command])
+    : ['sh', '-c', captured.command]
+  const shutdownSignal = getHostShutdownSignal()
+  const signal = options?.signal
+    ? AbortSignal.any([shutdownSignal, options.signal])
+    : shutdownSignal
   const result = await runProcess({
     program: resolveWslExecutablePath(),
-    args: buildWslExecArgs(distro, ['sh', '-c', captured.command]),
+    args: buildWslExecArgs(distro, guestArgs),
     // This path spawns wsl.exe directly; request UTF-8 or its UTF-16 errors corrupt the NUL-delimited payload (#9010).
     env: { ...process.env, WSL_UTF8: '1' },
     cwd: resolveWslInteropSpawnCwd(),
     timeoutMs: Math.min(PROBE_TIMEOUT_MS, budgetMs),
-    maxOutputBytes: PROBE_MAX_OUTPUT_BYTES
+    maxOutputBytes: PROBE_MAX_OUTPUT_BYTES,
+    signal,
+    terminationBarrier: options?.terminationBarrier ?? true
   })
   if (result.timedOut) {
     return { kind: 'transient' }
@@ -91,8 +107,12 @@ function cacheKey(distro: string | undefined): string {
 export function getWslGuestEnvironment(
   distro: string | undefined,
   /** Respect the caller's remaining budget or probing may consume all time reserved for its actual command. */
-  budgetMs = PROBE_TIMEOUT_MS
+  budgetMs = PROBE_TIMEOUT_MS,
+  options?: { signal?: AbortSignal; terminationBarrier?: WslLoginProbeTermination }
 ): Promise<WslGuestEnvironment | null> {
+  if (options?.signal?.aborted || getHostShutdownSignal().aborted) {
+    return Promise.resolve(null)
+  }
   const key = cacheKey(distro)
   const cached = resolved.get(key)
   if (cached) {
@@ -120,18 +140,29 @@ export function getWslGuestEnvironment(
 
   const existing = inFlight.get(key)
   if (existing) {
-    // Join only within this caller's budget, not the starter's deadline.
-    let timer: ReturnType<typeof setTimeout>
+    // Join only within this caller's budget and abort signal, not the starter's deadline.
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let onAbort: (() => void) | undefined
+    const signal = options?.signal
     return Promise.race([
       existing,
       new Promise<null>((resolve) => {
         timer = setTimeout(() => resolve(null), budgetMs)
         timer.unref?.()
+        if (signal) {
+          onAbort = () => resolve(null)
+          signal.addEventListener('abort', onAbort, { once: true })
+        }
       })
-    ]).finally(() => clearTimeout(timer))
+    ]).finally(() => {
+      clearTimeout(timer)
+      if (signal && onAbort) {
+        signal.removeEventListener('abort', onAbort)
+      }
+    })
   }
   // Publish before awaiting to collapse bursts; convert spawn rejection to transient or the cached rejection wedges WSL until restart.
-  const probe = probeGuestEnvironment(distro, budgetMs)
+  const probe = probeGuestEnvironment(distro, budgetMs, options)
     .catch((): ProbeOutcome => ({ kind: 'transient' }))
     .then((outcome) => {
       if (inFlight.get(key) !== probe) {

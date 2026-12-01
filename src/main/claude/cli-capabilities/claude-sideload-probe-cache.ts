@@ -25,6 +25,11 @@ type QueuedProbe = {
   resolve: (fact: ClaudeCliFlagFact) => void
 }
 
+type ActiveProbe = {
+  controller: AbortController
+  isCurrent?: () => boolean
+}
+
 export function createClaudeSideloadProbe(deps: {
   accountKey: (launch: ClaudeAccountLaunch) => string
   refused: (launch: ClaudeAccountLaunch) => boolean
@@ -38,10 +43,11 @@ export function createClaudeSideloadProbe(deps: {
   probe: NonNullable<ClaudeCliFlagSupport['probeSideload']>
   isFresh: NonNullable<ClaudeCliFlagSupport['sideloadProbeFresh']>
   cancelAccount: (launch: ClaudeAccountLaunch) => void
+  pruneInvalidated: () => void
 } {
   const checked = new Map<string, { fact: ClaudeCliFlagFact; expiresAt: number }>()
   // Single owner of concurrency and waiting probes: active stays charged until settled; queued is FIFO.
-  const active = new Set<string>()
+  const active = new Map<string, ActiveProbe>()
   const queued = new Map<string, QueuedProbe>()
   // An attempt's slot lasts until 30 s after it finishes, since its process may start late (cold WSL).
   const starts: { at: number; done: boolean }[] = []
@@ -56,7 +62,7 @@ export function createClaudeSideloadProbe(deps: {
     return starts.length
   }
 
-  // Truly remove and settle invalidated or already-refused queued items so no stale waiters accumulate.
+  // Truly remove and settle invalidated queued items, and abort invalidated active probes.
   const pruneInvalidated = (): void => {
     for (const [key, item] of queued) {
       if (item.isCurrent?.() === false) {
@@ -67,14 +73,20 @@ export function createClaudeSideloadProbe(deps: {
         item.resolve('unsupported')
       }
     }
+    for (const entry of active.values()) {
+      if (entry.isCurrent?.() === false && !entry.controller.signal.aborted) {
+        entry.controller.abort()
+      }
+    }
   }
 
   const startItem = (item: QueuedProbe): void => {
-    active.add(item.account)
+    const controller = new AbortController()
+    active.set(item.account, { controller, isCurrent: item.isCurrent })
     void (async (): Promise<void> => {
       const mine: { at: number; done: boolean }[] = []
       const start = (): boolean => {
-        if (recentStarts() >= STARTS_PER_WINDOW) {
+        if (controller.signal.aborted || recentStarts() >= STARTS_PER_WINDOW) {
           return false
         }
         const stamp = { at: deps.now(), done: false }
@@ -86,14 +98,17 @@ export function createClaudeSideloadProbe(deps: {
       let checkedAccount = false
       let trustMs = deps.ttlMs
       try {
-        if (item.isCurrent?.() === false) {
+        if (item.isCurrent?.() === false || controller.signal.aborted) {
           return
         }
         if (deps.refused(item.launch)) {
           fact = 'unsupported'
           return
         }
-        const result = await item.run(start)
+        const result = await item.run(start, controller.signal)
+        if (controller.signal.aborted) {
+          return
+        }
         if (result.retryAfterMs !== undefined) {
           checkedAccount = true
           trustMs = Math.min(result.retryAfterMs, deps.ttlMs)
@@ -180,6 +195,10 @@ export function createClaudeSideloadProbe(deps: {
       queued.delete(account)
       item.resolve('unknown')
     }
+    const running = active.get(account)
+    if (running && !running.controller.signal.aborted) {
+      running.controller.abort()
+    }
   }
 
   const probe: NonNullable<ClaudeCliFlagSupport['probeSideload']> = async (
@@ -214,5 +233,5 @@ export function createClaudeSideloadProbe(deps: {
     })
   }
 
-  return { probe, isFresh, cancelAccount }
+  return { probe, isFresh, cancelAccount, pruneInvalidated }
 }

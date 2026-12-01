@@ -3,6 +3,8 @@ import { findClaudeExecutableIndex } from '../../../shared/agent-launch/startup/
 import { tokenizeStartupCommand } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { claudeTerminalCommandExecutable } from './claude-terminal-command-executable'
 import {
+  computeAsyncListMask,
+  parseStaticPosixCdDir,
   splitPosixCommandSegments,
   type PosixCommandSegment
 } from './claude-terminal-posix-segments'
@@ -43,6 +45,7 @@ export type PosixCommandAccountResult =
       env: Record<string, string>
       claudeConfigDirUnset: boolean
       explicitConfigDir: boolean
+      cdDirs: readonly string[]
       command?: string
     }
   | { kind: 'unknown' }
@@ -50,13 +53,14 @@ export type PosixCommandAccountResult =
 /** Match Orca's dual fish/sh `clearEnvCommand` pair (`command test -n "$fish_pid" && set --erase -g X; command test -z "$fish_pid" && unset X`). */
 function matchOrcaClearEnvPair(
   segments: readonly PosixCommandSegment[],
-  index: number
+  index: number,
+  inAsyncList: readonly boolean[]
 ): string[] | null {
   const s0 = segments[index]
   const s1 = segments[index + 1]
   const s2 = segments[index + 2]
   const s3 = segments[index + 3]
-  if (!s0 || !s1 || !s2 || !s3) {
+  if (!s0 || !s1 || !s2 || !s3 || inAsyncList[index] || inAsyncList[index + 3]) {
     return null
   }
   if (
@@ -90,7 +94,7 @@ function matchOrcaClearEnvPair(
   return names.every((name) => ENV_VAR_NAME.test(name)) ? names : null
 }
 
-/** Evaluate POSIX command boundaries, `env` options (`-u`/`--unset`/`-i`), `unset`, and `export`. */
+/** Evaluate POSIX command boundaries, `env` options (`-u`/`--unset`/`-i`), `unset`, `export`, and `cd`. */
 export function resolvePosixStartupAccountEnv(
   startupCommand: string,
   initial: MutablePosixEnvState,
@@ -100,18 +104,21 @@ export function resolvePosixStartupAccountEnv(
   if (!split.ok) {
     return { kind: 'unknown' }
   }
+  const inAsyncList = computeAsyncListMask(split.segments)
   const shellState: MutablePosixEnvState = { ...initial, env: { ...initial.env } }
+  const cdDirs: string[] = []
   let matchedClaude: {
     env: Record<string, string>
     claudeConfigDirUnset: boolean
     explicitConfigDir: boolean
+    cdDirs: string[]
     command: string
     signature: string
   } | null = null
   let nonClaudeTouchedIdentity = false
 
   for (let i = 0; i < split.segments.length; i++) {
-    const clearEnvNames = matchOrcaClearEnvPair(split.segments, i)
+    const clearEnvNames = matchOrcaClearEnvPair(split.segments, i, inAsyncList)
     if (clearEnvNames) {
       for (const name of clearEnvNames) {
         applyPosixUnsetKey(shellState, name, isWsl)
@@ -120,9 +127,14 @@ export function resolvePosixStartupAccountEnv(
       continue
     }
     const rawSegment = split.segments[i]
-    const inSubshell =
-      rawSegment.prevOp === '|' || rawSegment.nextOp === '|' || rawSegment.nextOp === '&'
-    const isConditional = rawSegment.prevOp === '&&' || rawSegment.prevOp === '||'
+    // Async lists and non-final pipeline stages run in a subshell across both bash and zsh.
+    const inIsolatedSubshell = inAsyncList[i] || rawSegment.nextOp === '|'
+    // Final pipeline stages run in a subshell in bash/dash, but in the parent shell in zsh.
+    const isFinalPipelineStage =
+      !inAsyncList[i] && rawSegment.prevOp === '|' && rawSegment.nextOp !== '|'
+    const isConditional =
+      !inAsyncList[i] && (rawSegment.prevOp === '&&' || rawSegment.prevOp === '||')
+    const uncertainParentEffect = isConditional || isFinalPipelineStage
     const segment = rawSegment.text.replace(/\\\r?\n/g, '')
     const parsed = tokenizeStartupCommand(segment, 'posix')
     if (!parsed.ok) {
@@ -138,10 +150,10 @@ export function resolvePosixStartupAccountEnv(
     const outerCount = parsed.tokens.length - outer.rest.length
     const outerDiverges = parsed.spans.slice(0, outerCount).some((span) => span.divergesFromShell)
     if (outer.rest.length === 0) {
-      if (inSubshell || !outer.env) {
+      if (inIsolatedSubshell || !outer.env) {
         continue
       }
-      if (isConditional) {
+      if (uncertainParentEffect) {
         if (outerDiverges || Object.keys(outer.env).some((key) => isPosixIdentityKey(key, isWsl))) {
           return { kind: 'unknown' }
         }
@@ -168,18 +180,34 @@ export function resolvePosixStartupAccountEnv(
     }
     const headRaw = segment.slice(parsed.spans[outerCount].start, parsed.spans[outerCount].end)
     const headExec = claudeTerminalCommandExecutable(headRaw, 'posix') ?? outer.rest[0]
+    if (outerCount === 0 && headExec === 'cd') {
+      if (inIsolatedSubshell) {
+        continue
+      }
+      if (uncertainParentEffect) {
+        return { kind: 'unknown' }
+      }
+      const cd = parseStaticPosixCdDir(outer.rest, parsed.spans, expandsInPosixShell)
+      if (!cd.ok) {
+        return { kind: 'unknown' }
+      }
+      cdDirs.push(cd.dir)
+      continue
+    }
     if (outerCount === 0) {
       const targetState =
-        inSubshell || isConditional ? { ...shellState, env: { ...shellState.env } } : shellState
+        inIsolatedSubshell || uncertainParentEffect
+          ? { ...shellState, env: { ...shellState.env } }
+          : shellState
       const builtin = applyPosixShellBuiltin(headExec, outer.rest, parsed.spans, targetState, isWsl)
       if (builtin.kind === 'unknown') {
-        if (!inSubshell) {
+        if (!inIsolatedSubshell) {
           return { kind: 'unknown' }
         }
         continue
       }
       if (builtin.kind === 'handled') {
-        if (isConditional && !inSubshell && builtin.touchedIdentity) {
+        if (uncertainParentEffect && !inIsolatedSubshell && builtin.touchedIdentity) {
           return { kind: 'unknown' }
         }
         continue
@@ -210,7 +238,8 @@ export function resolvePosixStartupAccountEnv(
         cmdState.env.CLAUDE_CONFIG_DIR ?? null,
         cmdState.claudeConfigDirUnset,
         cmdState.env.HOME ?? null,
-        isWsl ? (cmdState.env.WSLENV ?? null) : null
+        isWsl ? (cmdState.env.WSLENV ?? null) : null,
+        cdDirs
       ])
       if (matchedClaude && matchedClaude.signature !== signature) {
         return { kind: 'unknown' }
@@ -219,6 +248,7 @@ export function resolvePosixStartupAccountEnv(
         env: cmdState.env,
         claudeConfigDirUnset: cmdState.claudeConfigDirUnset,
         explicitConfigDir: cmdState.explicitConfigDir,
+        cdDirs: [...cdDirs],
         command: executable,
         signature
       }
@@ -237,6 +267,7 @@ export function resolvePosixStartupAccountEnv(
     kind: 'resolved',
     env: shellState.env,
     claudeConfigDirUnset: shellState.claudeConfigDirUnset,
-    explicitConfigDir: shellState.explicitConfigDir
+    explicitConfigDir: shellState.explicitConfigDir,
+    cdDirs
   }
 }

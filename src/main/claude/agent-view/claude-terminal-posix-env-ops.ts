@@ -79,6 +79,7 @@ export function applyPosixShellBuiltin(
   isWsl: boolean
 ): PosixBuiltinResult {
   if (headExec === 'unset' || (headExec === 'builtin' && rest[1] === 'unset')) {
+    const offset = headExec === 'builtin' ? 1 : 0
     const args = headExec === 'builtin' ? rest.slice(1) : rest
     let functionsOnly = false
     let endFlags = false
@@ -94,9 +95,14 @@ export function applyPosixShellBuiltin(
         if (arg.includes('v')) {
           functionsOnly = false
         }
-      } else if (!functionsOnly && ENV_VAR_NAME.test(arg)) {
-        touchedIdentity ||= isPosixIdentityKey(arg, isWsl)
-        applyPosixUnsetKey(state, arg, isWsl)
+      } else if (!functionsOnly) {
+        if (spans[i + offset]?.divergesFromShell) {
+          return { kind: 'unknown' }
+        }
+        if (ENV_VAR_NAME.test(arg)) {
+          touchedIdentity ||= isPosixIdentityKey(arg, isWsl)
+          applyPosixUnsetKey(state, arg, isWsl)
+        }
       }
     }
     return { kind: 'handled', touchedIdentity }
@@ -114,6 +120,9 @@ export function applyPosixShellBuiltin(
       } else {
         const eq = arg.indexOf('=')
         const key = eq > 0 ? arg.slice(0, eq) : arg
+        if (eq <= 0 && spans[i]?.divergesFromShell) {
+          return { kind: 'unknown' }
+        }
         if (unexport) {
           // `export -n NAME` and `export -n NAME=value` both remove the export attribute from child processes.
           if (ENV_VAR_NAME.test(key)) {
@@ -150,8 +159,13 @@ export function applyPosixShellBuiltin(
         endFlags = true
       } else if (!endFlags && arg.startsWith('-')) {
         erase ||= arg === '--erase' || (!arg.startsWith('--') && arg.includes('e'))
-      } else if (ENV_VAR_NAME.test(arg)) {
-        names.push(arg)
+      } else {
+        if (erase && spans[i]?.divergesFromShell) {
+          return { kind: 'unknown' }
+        }
+        if (ENV_VAR_NAME.test(arg)) {
+          names.push(arg)
+        }
       }
     }
     if (erase) {

@@ -350,17 +350,28 @@ it.each([10, 100, 1000])(
 )
 
 it.each([100, 1000])(
-  'bounds in-flight WSL 9P folder checks to active slots across %i stalled bursts without leaking pending fs ops',
+  'keeps stalled WSL 9P folder checks bounded and lets healthy local probes progress when cancelled across %i bursts',
   async (count) => {
     const flags = support()
     const stalledFs = Promise.withResolvers<boolean>()
     let inFlightChecks = 0
     let peakInFlightChecks = 0
     let totalChecks = 0
-    const wslDeps = {
+    let healthyLocalRuns = 0
+    const runProcess = vi.fn(async () => {
+      healthyLocalRuns++
+      return {
+        code: 1,
+        signal: null,
+        stdout: '',
+        stderr: 'unrelated failure',
+        timedOut: false
+      }
+    })
+    const deps = {
       support: flags,
       resolveCommandOnLocalPath: async () => '/bin/claude',
-      runProcess: vi.fn(),
+      runProcess,
       runWslProbe: vi.fn(),
       folderExists: async () => true,
       wslFolderExists: async () => {
@@ -373,7 +384,7 @@ it.each([100, 1000])(
       },
       blockedWslDistro: async () => null
     }
-    const launches = Array.from({ length: count }, (_, index) =>
+    const adverseLaunches = Array.from({ length: count }, (_, index) =>
       prewarmClaudeTerminalSideload(
         {
           command: 'claude',
@@ -386,16 +397,44 @@ it.each([100, 1000])(
             ORCA_CLAUDE_CONFIG_DIR: `/home/qa/stalled/${index}`
           }
         },
-        wslDeps
+        deps
       )
     )
     await new Promise((resolve) => setImmediate(resolve))
-    expect(peakInFlightChecks).toBeLessThanOrEqual(2)
-    expect(inFlightChecks).toBe(2)
-    stalledFs.resolve(false)
-    await Promise.all(launches)
+    // At most 2 native 9P accesses can be outstanding regardless of burst size.
     expect(peakInFlightChecks).toBe(2)
-    expect(totalChecks).toBeLessThanOrEqual(32)
-    expect(wslDeps.runWslProbe).not.toHaveBeenCalled()
+    expect(inFlightChecks).toBe(2)
+
+    // Cancel both stalled adverse owners while their underlying 9P promises stay hung: all queued
+    // probes for the stalled host must drain immediately without extra fs calls, and healthy local probes must run!
+    for (const dir of ['/home/qa/stalled/0', '/home/qa/stalled/1']) {
+      flags.cancelSideloadProbe?.({
+        env: {},
+        cwd: '/project',
+        hostKey: 'wsl:work',
+        accountConfigDir: dir
+      })
+    }
+    await Promise.all(adverseLaunches)
+    await prewarmClaudeTerminalSideload(
+      {
+        command: 'claude',
+        cwd: '/project',
+        shell: 'posix',
+        env: {
+          CLAUDE_CONFIG_DIR: '/local/healthy-account',
+          ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: '/orca/plugin',
+          ORCA_CLAUDE_CONFIG_DIR: '/local/healthy-account'
+        }
+      },
+      deps
+    )
+    expect(healthyLocalRuns).toBe(1)
+    // Underlying stalled 9P calls stay bounded at 2 without spawning extra native fs ops.
+    expect(peakInFlightChecks).toBe(2)
+    expect(totalChecks).toBe(2)
+
+    stalledFs.resolve(false)
+    expect(deps.runWslProbe).not.toHaveBeenCalled()
   }
 )

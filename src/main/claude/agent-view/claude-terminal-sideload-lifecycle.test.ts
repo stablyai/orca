@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import { createWslProcessGroupTermination } from '../../git/command-runner/process-capture/wsl-process-group-termination'
+import type { WslResult, WslSpec } from '../../wsl/execution/wsl-runner'
 import { prepareClaudeTerminalSideload } from './claude-terminal-sideload'
 import { createClaudeCliFlagSupport } from '../cli-capabilities/claude-cli-flag-support'
 import {
@@ -79,19 +80,9 @@ describe('WSL probe process-group lifecycle and terminal account-switch plugin r
         budgetMs: 1000,
         now: () => performance.now()
       })
-      const localWslRunner = async (spec: {
-        program?: string
-        script?: string
-        args?: readonly string[]
-        cwd?: string
-        env?: Readonly<Record<string, string>>
-        timeoutMs?: number
-        maxOutputBytes?: number
-        signal?: AbortSignal
-        terminationBarrier?: Parameters<typeof runProcess>[0]['terminationBarrier']
-      }) => {
+      const localWslRunner = async (spec: WslSpec): Promise<WslResult> => {
         const res = await runProcess({
-          program: spec.script !== undefined ? '/bin/sh' : spec.program!,
+          program: spec.script !== undefined ? '/bin/sh' : spec.program,
           args:
             spec.script !== undefined
               ? ['-c', spec.script, '--', ...(spec.args ?? [])]
@@ -115,7 +106,7 @@ describe('WSL probe process-group lifecycle and terminal account-switch plugin r
         }
       }
       const createTermination = (distro: string) =>
-        createWslProcessGroupTermination(distro, localWslRunner as never)
+        createWslProcessGroupTermination(distro, localWslRunner)
 
       let aliveAtSlotRelease = false
       let observedPids: number[] = []
@@ -140,7 +131,7 @@ describe('WSL probe process-group lifecycle and terminal account-switch plugin r
               maxOutputBytes: 8192,
               configDirToCheck: sandbox
             },
-            { runWsl: localWslRunner as never, createTermination }
+            { runWsl: localWslRunner, createTermination }
           )
           // Both leader and grandchild must already be dead before probeSideload releases active credit.
           observedPids = readFileSync(pidFile, 'utf8')
@@ -168,7 +159,7 @@ describe('WSL probe process-group lifecycle and terminal account-switch plugin r
           maxOutputBytes: 8192,
           configDirToCheck: missingDir
         },
-        { runWsl: localWslRunner as never, createTermination }
+        { runWsl: localWslRunner, createTermination }
       )
       expect(skipped.skipped).toBe(true)
     } finally {
@@ -176,9 +167,11 @@ describe('WSL probe process-group lifecycle and terminal account-switch plugin r
     }
   })
 
-  it('wires Orca WSL process-group termination barrier, strips control output, forwards signal, and skips unresolved default distro', async () => {
+  it('wires WSL process-group barriers for both login lookup and probe, strips control output, forwards signal, and skips unresolved default distro', async () => {
     const controller = new AbortController()
-    const runner = vi.fn(async (spec: { args?: readonly string[] }) => {
+    const seenSpecs: WslSpec[] = []
+    const runner = vi.fn(async (spec: WslSpec): Promise<WslResult> => {
+      seenSpecs.push(spec)
       const marker = (spec.args ?? [])
         .join(' ')
         .match(/__ORCA_WSL_PROCESS_GROUP_[0-9a-f-]+__=/)?.[0]
@@ -202,18 +195,20 @@ describe('WSL probe process-group lifecycle and terminal account-switch plugin r
         configDirToCheck: '/home/qa/.claude',
         signal: controller.signal
       },
-      { runWsl: runner as never }
+      { runWsl: runner }
     )
     expect(res.timedOut).toBe(false)
     expect(res.stderr).toBe(refusal)
-    const callSpec = runner.mock.calls[0][0] as Record<string, unknown>
+    const callSpec = seenSpecs[0]
     expect(callSpec).toMatchObject({
       distro: 'work',
       program: 'sh',
       timeoutMs: 15_000,
       signal: controller.signal
     })
-    expect(typeof callSpec.terminationBarrier).toBe('object')
+    expect(typeof callSpec?.terminationBarrier).toBe('object')
+    expect(typeof callSpec?.loginTerminationBarrier).toBe('object')
+    expect(callSpec?.terminationBarrier).not.toBe(callSpec?.loginTerminationBarrier)
 
     const skippedUnresolved = await runWslSideloadProbe(
       {
@@ -225,7 +220,7 @@ describe('WSL probe process-group lifecycle and terminal account-switch plugin r
         maxOutputBytes: 8192
       },
       {
-        runWsl: runner as never,
+        runWsl: runner,
         resolveDefaultDistro: async () => null
       }
     )
@@ -233,7 +228,7 @@ describe('WSL probe process-group lifecycle and terminal account-switch plugin r
     expect(runner).toHaveBeenCalledTimes(1)
   })
 
-  it('restores eligible plugins in bash, zsh, and fish when switching accounts and normalizes relative or Windows paths', () => {
+  it('restores eligible plugins in bash, zsh, and fish, normalizes absolute/relative/Windows paths, and avoids subprocesses when no refusal is active', () => {
     if (process.platform === 'win32') {
       return
     }
@@ -309,6 +304,8 @@ describe('WSL probe process-group lifecycle and terminal account-switch plugin r
         `printf '%s' '${lockedDir}' > '${pointerFile}'`,
         'echo "5:$(claude)"',
         `echo "6:$(cd '${sandbox}' && CLAUDE_CONFIG_DIR='./account-locked' claude)"`,
+        `echo "7:$(CLAUDE_CONFIG_DIR='${homeDir}/../account-locked' claude)"`,
+        `echo "8:$(CLAUDE_CONFIG_DIR='${lockedDir}//' claude)"`,
         'echo "OUTER:${CLAUDE_CODE_PLUGIN_DIRS:-}|${ORCA_CLAUDE_CONFIG_DIR:-}"'
       ].join('\n')
 
@@ -334,14 +331,14 @@ describe('WSL probe process-group lifecycle and terminal account-switch plugin r
         expect(out[2]).toBe(
           `3:CFG=${customDir}|PLUGINS=${userPlugin}:${viewPlugin}:${hookPlugin}|ORCA_CFG=${customDir}`
         )
-        // System default sets ORCA_CLAUDE_CONFIG_DIR to ~/.claude, never the refused folder.
         expect(out[3]).toBe(
           `4:CFG=|PLUGINS=${userPlugin}:${viewPlugin}|ORCA_CFG=${defaultClaudeDir}`
         )
         expect(out[4]).toBe(`5:CFG=${lockedDir}|PLUGINS=${userPlugin}|ORCA_CFG=`)
-        // Relative CLAUDE_CONFIG_DIR resolves to the refused folder and keeps Orca plugins stripped.
         expect(out[5]).toBe(`6:CFG=./account-locked|PLUGINS=${userPlugin}|ORCA_CFG=`)
-        expect(out[6]).toBe(`OUTER:${userPlugin}|`)
+        expect(out[6]).toBe(`7:CFG=${homeDir}/../account-locked|PLUGINS=${userPlugin}|ORCA_CFG=`)
+        expect(out[7]).toBe(`8:CFG=${lockedDir}//|PLUGINS=${userPlugin}|ORCA_CFG=`)
+        expect(out[8]).toBe(`OUTER:${userPlugin}|`)
       }
 
       // Verify Windows-style Git Bash case/slash normalization when refused paths use `;` delimiter.
@@ -351,7 +348,7 @@ describe('WSL probe process-group lifecycle and terminal account-switch plugin r
           '-c',
           [
             getPosixClaudeShellFunction(),
-            `echo "WIN:$(CLAUDE_CONFIG_DIR='C:/Account/Locked/' claude)"`
+            `echo "WIN:$(CLAUDE_CONFIG_DIR='C:/Account/Locked///' claude)"`
           ].join('\n')
         ],
         {
@@ -365,7 +362,34 @@ describe('WSL probe process-group lifecycle and terminal account-switch plugin r
           encoding: 'utf8'
         }
       ).trim()
-      expect(gitBashOut).toBe('WIN:CFG=C:/Account/Locked/|PLUGINS=C:\\User\\Plugin|ORCA_CFG=')
+      expect(gitBashOut).toBe('WIN:CFG=C:/Account/Locked///|PLUGINS=C:\\User\\Plugin|ORCA_CFG=')
+
+      // Empty refusal state with Windows-shaped hook paths must launch zero `tr` normalization subprocesses.
+      const trCountFile = join(sandbox, 'tr-count.txt')
+      const countingBin = join(sandbox, 'counting-bin')
+      mkdirSync(countingBin, { recursive: true })
+      const fakeTr = join(countingBin, 'tr')
+      writeFileSync(fakeTr, `#!/bin/sh\necho x >> "${trCountFile}"\nexec /usr/bin/tr "$@"\n`)
+      chmodSync(fakeTr, 0o755)
+      execFileSync(
+        posixShells[0],
+        [
+          '-c',
+          [
+            getPosixClaudeShellFunction(),
+            'i=0; while [ "$i" -lt 20 ]; do claude >/dev/null; i=$((i + 1)); done'
+          ].join('\n')
+        ],
+        {
+          env: {
+            PATH: `${countingBin}:${fakeBin}:/usr/bin:/bin`,
+            HOME: homeDir,
+            ORCA_CLAUDE_HOOK_PLUGIN_DIR: 'C:\\Orca\\HookPlugin'
+          },
+          encoding: 'utf8'
+        }
+      )
+      expect(existsSync(trCountFile)).toBe(false)
 
       // Exercise real Fish when installed so block-scoping of env overrides is verified end-to-end.
       const fishBin = ['/opt/homebrew/bin/fish', '/usr/local/bin/fish', '/usr/bin/fish'].find(
@@ -378,11 +402,11 @@ describe('WSL probe process-group lifecycle and terminal account-switch plugin r
           'echo "1:"(claude)',
           `printf '%s' '${openDir}' > '${pointerFile}'`,
           'echo "2:"(claude)',
-          `echo "3:"(env CLAUDE_CONFIG_DIR='${customDir}' claude)`,
           `printf '%s' '' > '${pointerFile}'`,
-          'echo "4:"(claude)',
+          'echo "3:"(claude)',
           `printf '%s' '${lockedDir}' > '${pointerFile}'`,
-          'echo "5:"(claude)',
+          'echo "4:"(claude)',
+          `begin; set -lx CLAUDE_CONFIG_DIR '${lockedDir}//'; echo "5:"(claude); end`,
           'echo "OUTER:$CLAUDE_CODE_PLUGIN_DIRS|$ORCA_CLAUDE_CONFIG_DIR"'
         ].join('\n')
         const fishOut = execFileSync(fishBin, ['--no-config', '-c', fishScript], {
@@ -399,14 +423,13 @@ describe('WSL probe process-group lifecycle and terminal account-switch plugin r
         expect(fishOut[1]).toBe(
           `2:CFG=${openDir}|PLUGINS=${userPlugin}:${viewPlugin}|ORCA_CFG=${openDir}`
         )
-        // Fish `env CLAUDE_CONFIG_DIR=... claude` invokes external claude directly; test inline shell override via set -lx.
-        expect(fishOut[3]).toBe(
-          `4:CFG=|PLUGINS=${userPlugin}:${viewPlugin}|ORCA_CFG=${defaultClaudeDir}`
+        expect(fishOut[2]).toBe(
+          `3:CFG=|PLUGINS=${userPlugin}:${viewPlugin}|ORCA_CFG=${defaultClaudeDir}`
         )
-        expect(fishOut[4]).toBe(`5:CFG=${lockedDir}|PLUGINS=${userPlugin}|ORCA_CFG=`)
+        expect(fishOut[3]).toBe(`4:CFG=${lockedDir}|PLUGINS=${userPlugin}|ORCA_CFG=`)
+        expect(fishOut[4]).toBe(`5:CFG=${lockedDir}//|PLUGINS=${userPlugin}|ORCA_CFG=`)
         expect(fishOut[5]).toBe(`OUTER:${userPlugin}|`)
 
-        // Also test Fish switching from an allowed pane to a refused account (stripping Orca plugins via command env).
         const fishStripOut = execFileSync(
           fishBin,
           [
