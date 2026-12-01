@@ -5870,8 +5870,6 @@
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Le panneau d’origine de l’agent ne peut plus être ouvert. La sortie enregistrée reste ici.",
       "allRuns": "Toutes les exécutions",
       "scheduledFor": "Planifiée pour",
-      "capturedTruncated": "Capturé le {{date}} · Sortie tronquée par l’hôte",
-      "capturedDate": "Capturé le {{date}}",
       "openAgent": "Ouvrir l’agent",
       "retryHistory": "Réessayer l’historique",
       "fullOutputUnavailable": "Impossible de charger la sortie complète.",
