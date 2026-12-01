@@ -117,7 +117,8 @@ export class PortScanCommandClient {
       describeCrashLoop: (lastError) => `Port scan probe worker crashed repeatedly (${lastError})`,
       onUnavailable: (err) =>
         log(`[workspace-ports] probe worker unavailable. ${errorMessage(err)}`),
-      onWorkerDestroy: () => this.clearWorkerState()
+      onWorkerDestroy: () => this.clearWorkerState(),
+      awaitRetirement: true
     })
   }
 

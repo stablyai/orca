@@ -6,7 +6,11 @@ import {
   noteWslDistroMayHaveStopped,
   noteWslDistroWoken
 } from '../wsl/discovery/wsl-background-distro-gate'
-import { IDLE_TEARDOWN_MS, PortScanCommandClient } from './port-scan-command-client'
+import {
+  IDLE_TEARDOWN_MS,
+  PortScanCommandClient,
+  isPortScanWorkerUnavailableError
+} from './port-scan-command-client'
 import {
   PortScanCommandTimeoutError,
   type AttributedWorkspacePortRecord,
@@ -24,6 +28,7 @@ class FakePortScanWorker extends EventEmitter implements WorkerRequestTransport 
   readonly sent: PortScanWorkerIncomingMessage[] = []
   terminated = false
   handler: FakeWorkerHandler | null = null
+  terminateGate: Promise<number> | null = null
 
   postMessage(message: unknown): void {
     if (!isIncomingMessage(message)) {
@@ -38,6 +43,9 @@ class FakePortScanWorker extends EventEmitter implements WorkerRequestTransport 
 
   async terminate(): Promise<number> {
     this.terminated = true
+    if (this.terminateGate) {
+      return this.terminateGate
+    }
     return 0
   }
 
@@ -252,5 +260,66 @@ describe('PortScanCommandClient', () => {
     await expect(client.scanWorkspacePorts(PROBES)).rejects.toBeInstanceOf(
       PortScanCommandTimeoutError
     )
+  })
+
+  it('refuses respawn until a retiring worker with hung realpaths exits', async () => {
+    vi.useFakeTimers()
+    const workers: FakePortScanWorker[] = []
+    let activePermits = 0
+    let peakPermits = 0
+    let finishHungExit!: (code: number) => void
+    const hungExit = new Promise<number>((resolve) => {
+      finishHungExit = resolve
+    })
+
+    const client = new PortScanCommandClient({
+      workerFactory: () => {
+        const worker = new FakePortScanWorker()
+        const isFirst = workers.length === 0
+        if (isFirst) {
+          worker.terminateGate = hungExit
+        }
+        installStandardScanHandler(worker)
+        const baseHandler = worker.handler
+        worker.handler = (message) => {
+          if (message.type === 'scan') {
+            activePermits += 2
+            peakPermits = Math.max(peakPermits, activePermits)
+            if (!isFirst) {
+              activePermits -= 2
+            }
+          }
+          return baseHandler ? baseHandler(message) : null
+        }
+        workers.push(worker)
+        return worker
+      }
+    })
+
+    await client.scanWorkspacePorts(PROBES)
+    expect(activePermits).toBe(2)
+
+    await vi.advanceTimersByTimeAsync(IDLE_TEARDOWN_MS + 1)
+    expect(workers[0].terminated).toBe(true)
+
+    let rejected: unknown
+    try {
+      await client.scanWorkspacePorts(PROBES)
+    } catch (error) {
+      rejected = error
+    }
+    expect(isPortScanWorkerUnavailableError(rejected)).toBe(true)
+    expect(workers).toHaveLength(1)
+    expect(peakPermits).toBe(2)
+
+    activePermits -= 2
+    finishHungExit(0)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    const afterExit = await client.scanWorkspacePorts(PROBES)
+    expect(afterExit.ports).toEqual(SAMPLE_PORTS)
+    expect(workers).toHaveLength(2)
+    expect(peakPermits).toBe(2)
   })
 })
