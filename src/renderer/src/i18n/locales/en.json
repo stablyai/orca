@@ -1429,6 +1429,7 @@
         "conflicts": "Conflicts"
       },
       "conflict": "{{binding}} conflicts with {{titles}}.",
+      "dashboardOff": "Dashboard is off",
       "groups": {
         "agents": "Agents",
         "browser": "Browser",
@@ -2093,6 +2094,15 @@
       "finishFailed": "Orca could not do that."
     },
     "notifications": {
+      "dockUnreadBadge": {
+        "label": "Unread count on Dock icon",
+        "description": "Show how many workspaces have unread activity on the Dock icon. Off by default.",
+        "search": {
+          "dock": "dock",
+          "badge": "badge",
+          "unread": "unread"
+        }
+      },
       "perfNotices": {
         "disk": {
           "label": "Disk almost full",
@@ -7735,6 +7745,8 @@
           "vmRecipeChangedBody": "<code>orca.yaml</code> changed since you last approved. Re-review before it runs before provisioning a VM.",
           "setupRunBody": "This repository's <code>orca.yaml</code> runs on your machine when this workspace is created. Only run if you trust <repo/>.",
           "archiveRunBody": "This repository's <code>orca.yaml</code> runs on your machine when this workspace is removed. Only run if you trust <repo/>.",
+          "archiveSharedFolderRunBody": "Every workspace in this project shares the folder <folder/>. This project's <code>orca.yaml</code> archive script runs there when this workspace is removed. Only run if you trust <repo/>.",
+          "archiveSharedFolderChangedBody": "<code>orca.yaml</code> changed since you last approved. Every workspace in this project shares the folder <folder/>, and the archive script runs there when this workspace is removed.",
           "issueCommandRunBody": "This repository's <code>orca.yaml</code> runs on your machine when this workspace launches with a linked issue. Only run if you trust <repo/>.",
           "vmRecipeRunBody": "This repository's <code>orca.yaml</code> runs on your machine before provisioning a VM. Only run if you trust <repo/>.",
           "newSetupScript": "New setup script",
@@ -27002,7 +27014,8 @@
   },
   "browserTab": {
     "agentDriving": "An agent is using this page",
-    "controlledByHost": "Controlled by {{host}}"
+    "controlledByHost": "Controlled by {{host}}",
+    "pendingPrompt": "Page is waiting for a response"
   },
   "nativeChat": {
     "linkedMessageMissing": "Couldn't find that message.",
@@ -30617,7 +30630,9 @@
       "updateHost": "Update Orca on {{host}} to sign in to apps",
       "updateServer": "Update Orca on the server to sign in to apps",
       "updateHostShort": "Update Orca on {{host}}",
-      "updateServerShort": "Update Orca on the server"
+      "updateServerShort": "Update Orca on the server",
+      "keyMissing": "Saved key is missing",
+      "enterKey": "Enter key"
     },
     "handToBot": {
       "cantMove": "{{name}} can't move under {{bot}} from here.",

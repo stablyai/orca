@@ -1,5 +1,5 @@
 // The RPCs the phone's MCP servers screens use, all on the phone's allowlist and run on the host the
-// screen names. Every one is refused while the host's switch is off, which the screen never reaches.
+// screen names.
 import * as z from 'zod'
 import type { McpFileAgent } from '../../../src/shared/mcp-servers/mcp-servers'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
@@ -123,6 +123,7 @@ export const mcpServerDetailsRead = operation(
   'mcpServers.details',
   rpcResultVariant('mcp-server-details', ToolDetailsSchema)
 )
+export const mcpServerUpdate = operation('mcpServers.update', changed('mcp-server-updated'))
 export const mcpServerSetAgentEnabled = operation(
   'mcpServers.setAgentEnabled',
   changed('mcp-server-agent')
@@ -187,7 +188,11 @@ export const mcpSessionsStaleRead = operation(
   'mcpServers.sessions.stale',
   rpcResultVariant(
     'mcp-sessions-stale',
-    z.looseObject({ count: z.number(), restartable: z.number() })
+    z.looseObject({
+      count: z.number(),
+      restartable: z.number(),
+      busy: z.number().optional().catch(undefined)
+    })
   )
 )
 export const mcpSessionsRestart = operation(
