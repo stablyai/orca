@@ -31,7 +31,13 @@ export async function startBotShareSession(
           newChatId,
           list: teammateTabListKey(scope)
         }
-      : { botId: bot.id, accountId: scope.accountId, newChatId },
+      : {
+          botId: bot.id,
+          accountId: scope.accountId,
+          newChatId,
+          // In the owner's workspace the same id opens a chat apart from their own list's.
+          ...(scope.viewsOwnerList ? { list: 'owner' } : {})
+        },
     () => startNewBotShareSession(runtime, bot, scope)
   )
 }

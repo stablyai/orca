@@ -281,6 +281,21 @@ it('opens a new chat per person and list: a viewer’s id never lands in the vie
   expect(own).not.toBe(inMates)
 })
 
+it('opens a new chat in the owner’s workspace apart from the same id in the teammate’s own', async () => {
+  const r = await rig()
+  stubUserData()
+  const view = await otherViews(r, OWNER_VIEW_ACCOUNT)
+  const Started = z.object({ sessionId: z.string() })
+  const start = async (call: (method: string, params: unknown) => Promise<unknown>) =>
+    Started.parse(await call('bots.session.start', { botId: TEAMMATE.botId, newChatId: 'n1' }))
+      .sessionId
+  const inOwners = await start(view.ok)
+  const own = await start((method, params) => r.call('other-desk', method, params))
+  expect(own).not.toBe(inOwners)
+  // Each id opens its own list's chat again.
+  expect(await start(view.ok)).toBe(inOwners)
+})
+
 it('forgets a view’s picks when its socket closes', async () => {
   const r = await rig()
   startTerminalsOnTheHost(r)
