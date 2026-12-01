@@ -424,7 +424,7 @@ it('a turn woken by a worker report settles the acting turn before it, never one
 })
 
 /** A handoff this chat's bot sends while answering `answers`, to a new chat of its own. */
-function handOn(answers: string): string {
+function handOn(answers: string, threadId?: string): string {
   const record: BotRequestRecord = {
     fromBotId: 'helper',
     fromBotName: 'Helper',
@@ -444,7 +444,13 @@ function handOn(answers: string): string {
     purpose: 'handoff',
     depth: 2,
     record: JSON.stringify(record),
-    message: { from: CHAT, to: 'orca_session_id:child', subject: 'review', type: 'handoff' }
+    message: {
+      from: CHAT,
+      to: 'orca_session_id:child',
+      subject: 'review',
+      type: 'handoff',
+      threadId
+    }
   })
   if (admitted.kind !== 'sent') {
     throw new Error(`not admitted: ${admitted.kind}`)
@@ -513,4 +519,32 @@ it('a handoff sent while answering another request wakes its sender when it ends
     expect.stringContaining('Helper ended its turn without answering')
   ])
   expect(db.getBotRequestOutcome(quiet)).toBe('unanswered')
+})
+
+it('a request handed on in its own thread is held and settled by mail on that thread', async () => {
+  const r1 = request('review', { askedInConversation: 'asker-chat' })
+  send('m1', r1, null, { turn: TURN_A, via: 'start' })
+  turn('turn-a', 'm1', 'running')
+  // Sent with --thread-id on r1's thread, so its notice comes back on that thread.
+  const child = handOn(r1, r1)
+  db.recordBotRequestOutcome(child, 'unanswered')
+  const notice = db.insertMessage({
+    from: 'orca_session_id:child',
+    to: CHAT,
+    subject: 'Re: review',
+    threadId: r1
+  })
+  // Unread mail on that thread to someone else holds nothing.
+  db.insertMessage({ from: CHAT, to: 'orca_session_id:other', subject: 'fyi', threadId: r1 })
+  turn('turn-a', 'm1', 'success')
+  await settleBotRequestTurn(runtime(), 'chat', 'turn-a', { outcome: 'success' })
+  expect(db.getBotRequestOutcome(r1)).toBeNull()
+
+  send('owner', 'unrelated', null, { turn: TURN_B, via: 'start' })
+  turn('turn-b', 'owner', 'success')
+  db.markAsRead([notice.id], { kind: 'session', sessionId: 'chat' })
+  send('notice', notice.id, null, { turn: TURN_R, via: 'start' })
+  turn('turn-r', 'notice', 'success')
+  await settleBotRequestTurn(runtime(), 'chat', 'turn-r', { outcome: 'success' })
+  expect(db.getBotRequestOutcome(r1)).toBe('unanswered')
 })

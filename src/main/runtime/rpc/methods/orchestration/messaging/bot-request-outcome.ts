@@ -219,14 +219,11 @@ async function settleBotRequests(
   }
 }
 
-/** The request a bot handed on that this mail ends: an answer or notice threaded on a request the bot
- *  sent while answering another. */
-function handedOnFor(db: OrchestrationDb, botId: string, mailId: string): string | null {
+/** The requests a bot handed on that this mail may end: it is on the thread of a request the bot sent
+ *  while answering another. */
+function handedOnFor(db: OrchestrationDb, botId: string, mailId: string): string[] {
   const thread = db.getMessageById(mailId)?.thread_id
-  if (!thread || db.getBotRequest(thread)?.from_bot_id !== botId) {
-    return null
-  }
-  return botRequestRecord(db, thread)?.answersRequest ?? null
+  return thread ? db.requestsHandedOnInThread(botId, thread) : []
 }
 
 /** Orca sends the chat "continue" once the limit resets, which runs the failed turn's work again.
