@@ -37,13 +37,22 @@ function selectedOptedInAccount(state: RateLimitState, store: AutoUseDependencie
   )
 }
 
-function expiringResetKey(scope: CodexResetCreditExpectedScope, expiresAt: number): string {
-  // A stable UUID keeps the same redemption identity after retries and restarts.
-  const hash = createHash('sha256')
-    .update(
-      JSON.stringify(['orca-expiring-codex-reset-v1', scope.target, scope.accountId, expiresAt])
-    )
-    .digest('hex')
+function expiringResetKey(
+  scope: CodexResetCreditExpectedScope,
+  expiresAt: number,
+  version: 1 | 2 = 2
+): string {
+  const identity =
+    version === 1
+      ? ['orca-expiring-codex-reset-v1', scope.target, scope.accountId, expiresAt]
+      : [
+          'orca-expiring-codex-reset-v2',
+          scope.target,
+          scope.accountId,
+          scope.accountRevision,
+          expiresAt
+        ]
+  const hash = createHash('sha256').update(JSON.stringify(identity)).digest('hex')
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`
 }
 
@@ -52,7 +61,11 @@ export function isExpiredAutomaticCodexReset(
   scope: CodexResetCreditExpectedScope
 ): boolean {
   const expiry = codexResetCreditScopeExpiry(scope)
-  return expiry !== null && expiry <= Date.now() && key === expiringResetKey(scope, expiry)
+  return (
+    expiry !== null &&
+    expiry <= Date.now() &&
+    (key === expiringResetKey(scope, expiry) || key === expiringResetKey(scope, expiry, 1))
+  )
 }
 
 export function createExpiringCodexResetCheck(deps: AutoUseDependencies): () => Promise<void> {
@@ -94,7 +107,12 @@ export function createExpiringCodexResetCheck(deps: AutoUseDependencies): () => 
       if (!scope) {
         return
       }
-      const key = expiringResetKey(scope, expiresAt)
+      const previousKey = expiringResetKey(scope, expiresAt, 1)
+      const previousAttempt = deps.ledger.get(previousKey)
+      const key =
+        previousAttempt?.expectedScope.accountRevision === scope.accountRevision
+          ? previousKey
+          : expiringResetKey(scope, expiresAt)
       const attempt = deps.ledger.get(key)
       if (attempt?.state === 'settled') {
         return

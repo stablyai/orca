@@ -34,33 +34,6 @@ import type { NetworkProxySettings } from '../../../shared/network/network-proxy
 
 export class RateLimitService extends RateLimitServiceTargetUsageRead {
   private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
-  private codexAutoResetTimer: ReturnType<typeof setInterval> | null = null
-  private codexAutoResetPoller: (() => Promise<void>) | null = null
-
-  setCodexAutoResetPoller(poller: (() => Promise<void>) | null): void {
-    this.codexAutoResetPoller = poller
-    this.syncCodexAutoResetTimer()
-  }
-
-  private syncCodexAutoResetTimer(): void {
-    const poll = this.codexAutoResetPoller
-    if (!poll || !this.timer) {
-      clearInterval(this.codexAutoResetTimer ?? undefined)
-      this.codexAutoResetTimer = null
-      return
-    }
-    if (this.codexAutoResetTimer) {
-      return
-    }
-    const tick = (): void => {
-      void poll().catch((error: unknown) => {
-        console.warn('[codex-accounts] Could not check the expiring reset credit:', error)
-      })
-    }
-    this.codexAutoResetTimer = setInterval(tick, MIN_REFETCH_MS)
-    this.codexAutoResetTimer.unref()
-    tick()
-  }
 
   async refreshCodexForExpiringReset(target: RateLimitRuntimeTarget): Promise<RateLimitState> {
     if (this.isSameCodexTarget(this.codexFetchTarget, target)) {
@@ -234,12 +207,9 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       }
     }
     this.startTimer()
-    this.syncCodexAutoResetTimer()
   }
 
   stop(): void {
-    clearInterval(this.codexAutoResetTimer ?? undefined)
-    this.codexAutoResetTimer = null
     this.publicationStopped = true
     this.abortActiveFetchCycle()
     this.clearQueuedFetches()

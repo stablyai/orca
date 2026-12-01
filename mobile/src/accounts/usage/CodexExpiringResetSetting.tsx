@@ -10,13 +10,13 @@ export function CodexExpiringResetSetting({
   account,
   client,
   disabled,
-  refresh,
+  onSaved,
   onError
 }: {
   account: AccountsSnapshot['codex']['accounts'][number] | undefined
   client: RpcClient | null
   disabled: boolean
-  refresh: () => Promise<unknown>
+  onSaved: (accountId: string, accountRevision: number, enabled: boolean) => void
   onError: (error: { title: string; message: string }) => void
 }) {
   const t = useMobileTranslation()
@@ -56,6 +56,7 @@ export function CodexExpiringResetSetting({
           onValueChange={(enabled) => {
             setSaving(true)
             void (async () => {
+              const connectedAt = client.getLastConnectedAt()
               try {
                 const reply = await client.sendRequest('accounts.setCodexAutoUseExpiringReset', {
                   accountId: account.id,
@@ -64,7 +65,9 @@ export function CodexExpiringResetSetting({
                 if (!reply.ok) {
                   throw new Error(reply.error.message)
                 }
-                await refresh()
+                if (client.getLastConnectedAt() === connectedAt) {
+                  onSaved(account.id, account.updatedAt, enabled)
+                }
               } catch (error) {
                 onError({
                   title: t(

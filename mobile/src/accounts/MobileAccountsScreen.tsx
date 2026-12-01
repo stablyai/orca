@@ -286,7 +286,7 @@ export function MobileAccountsScreen() {
             account={activeResetAccount}
             client={client}
             disabled={switchBlocked || connState !== 'connected'}
-            refresh={refresh}
+            onSaved={accounts.acceptCodexAutoResetSetting}
             onError={setNotice}
           />
           {resetCredit && codexResetSupported && resetScope && connState === 'connected' ? (

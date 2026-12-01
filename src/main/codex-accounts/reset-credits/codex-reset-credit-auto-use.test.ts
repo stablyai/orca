@@ -126,6 +126,19 @@ it('discards a response if the account changed during refresh or the quota belon
   expect(harness.consume).not.toHaveBeenCalled()
 })
 
+it('uses a different attempt identity when the saved login is replaced', async () => {
+  const harness = setup()
+  harness.refresh.mockResolvedValue(reading(NOW + 60_000))
+
+  await harness.check()
+  harness.setAccount({ ...ACCOUNT, updatedAt: ACCOUNT.updatedAt + 1 })
+  await harness.check()
+
+  const keys = harness.consume.mock.calls.map(([key]) => key)
+  expect(keys).toHaveLength(2)
+  expect(new Set(keys).size).toBe(2)
+})
+
 it('leaves an unresolved manual attempt protected but lets a later offer replace an expired automatic attempt', async () => {
   const harness = setup()
   const expiresAt = NOW + 60_000
