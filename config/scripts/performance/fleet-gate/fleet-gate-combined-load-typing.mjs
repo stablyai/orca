@@ -233,39 +233,55 @@ export async function typeIntoFocusedTerminal({ page, ptyId, windowMs }) {
   }
   await page.evaluate((targetPtyId) => {
     globalThis.__fleetGateTerminalEcho?.dispose?.()
+    let buffer = ''
     let pending = null
-    const unsubscribe = window.api.pty.onData((payload) => {
-      if (!pending || payload.id !== targetPtyId || typeof payload.data !== 'string') {
+    const tryResolve = () => {
+      if (!pending) {
         return
       }
-      if (payload.data.includes(pending.char)) {
+      const index = buffer.indexOf(pending.char)
+      if (index !== -1) {
+        buffer = buffer.slice(index + pending.char.length)
         const resolve = pending.resolve
         clearTimeout(pending.timer)
         pending = null
         resolve(true)
       }
+    }
+    const unsubscribe = window.api.pty.onData((payload) => {
+      if (payload.id !== targetPtyId || typeof payload.data !== 'string') {
+        return
+      }
+      buffer += payload.data
+      if (buffer.length > 4096) {
+        buffer = buffer.slice(-1024)
+      }
+      tryResolve()
     })
     globalThis.__fleetGateTerminalEcho = {
-      arm(char, timeoutMs) {
+      waitFor(char, timeoutMs) {
         if (pending) {
           clearTimeout(pending.timer)
           pending.resolve(false)
           pending = null
         }
-        pending = { char, resolve: null, timer: null }
-        const promise = new Promise((resolve) => {
-          pending.resolve = resolve
-          pending.timer = setTimeout(() => {
-            if (pending?.resolve === resolve) {
-              pending = null
-              resolve(false)
-            }
-          }, timeoutMs)
+        const index = buffer.indexOf(char)
+        if (index !== -1) {
+          buffer = buffer.slice(index + char.length)
+          return Promise.resolve(true)
+        }
+        return new Promise((resolve) => {
+          pending = {
+            char,
+            resolve,
+            timer: setTimeout(() => {
+              if (pending?.resolve === resolve) {
+                pending = null
+                resolve(false)
+              }
+            }, timeoutMs)
+          }
         })
-        globalThis.__fleetGateTerminalEcho.current = promise
-      },
-      wait() {
-        return globalThis.__fleetGateTerminalEcho.current ?? Promise.resolve(false)
       },
       dispose() {
         if (pending) {
@@ -287,13 +303,13 @@ export async function typeIntoFocusedTerminal({ page, ptyId, windowMs }) {
     const deadline = started + windowMs
     while (Date.now() < deadline) {
       const char = TYPED_ALPHABET[sent % TYPED_ALPHABET.length]
-      await page.evaluate(
-        ({ expected, timeoutMs }) => globalThis.__fleetGateTerminalEcho.arm(expected, timeoutMs),
-        { expected: char, timeoutMs: ECHO_TIMEOUT_MS }
-      )
       const t0 = performance.now()
       const [ok] = await Promise.all([
-        page.evaluate(() => globalThis.__fleetGateTerminalEcho.wait()),
+        page.evaluate(
+          ({ expected, timeoutMs }) =>
+            globalThis.__fleetGateTerminalEcho.waitFor(expected, timeoutMs),
+          { expected: char, timeoutMs: ECHO_TIMEOUT_MS }
+        ),
         page.keyboard.type(char)
       ])
       const elapsed = performance.now() - t0
@@ -421,7 +437,7 @@ export async function typeIntoFocusedComposer({ page, windowMs }) {
       error: 'focused chat composer lost keyboard focus'
     }
   }
-  await page.evaluate(() => {
+  const initialLen = await page.evaluate(() => {
     globalThis.__fleetGateComposerEcho?.dispose?.()
     const readLength = () => {
       const input =
@@ -434,11 +450,12 @@ export async function typeIntoFocusedComposer({ page, windowMs }) {
       if (!pending) {
         return
       }
-      if (readLength() > pending.beforeLen) {
+      const len = readLength()
+      if (len >= pending.minLen) {
         const resolve = pending.resolve
         clearTimeout(pending.timer)
         pending = null
-        resolve(true)
+        resolve(len)
       }
     }
     const target = document.querySelector('[data-fleet-gate-combined-composer="1"]')
@@ -448,61 +465,66 @@ export async function typeIntoFocusedComposer({ page, windowMs }) {
       target.addEventListener('input', check, true)
     }
     globalThis.__fleetGateComposerEcho = {
-      arm(timeoutMs) {
+      waitForLength(minLen, timeoutMs) {
         if (pending) {
           clearTimeout(pending.timer)
-          pending.resolve(false)
+          pending.resolve(null)
           pending = null
         }
-        const beforeLen = readLength()
-        pending = { beforeLen, resolve: null, timer: null }
-        const promise = new Promise((resolve) => {
-          pending.resolve = resolve
-          pending.timer = setTimeout(() => {
-            if (pending?.resolve === resolve) {
-              pending = null
-              resolve(false)
-            }
-          }, timeoutMs)
+        const currentLen = readLength()
+        if (currentLen >= minLen) {
+          return Promise.resolve(currentLen)
+        }
+        return new Promise((resolve) => {
+          pending = {
+            minLen,
+            resolve,
+            timer: setTimeout(() => {
+              if (pending?.resolve === resolve) {
+                pending = null
+                resolve(null)
+              }
+            }, timeoutMs)
+          }
         })
-        globalThis.__fleetGateComposerEcho.current = promise
-      },
-      wait() {
-        return globalThis.__fleetGateComposerEcho.current ?? Promise.resolve(false)
       },
       dispose() {
         if (pending) {
           clearTimeout(pending.timer)
-          pending.resolve(false)
+          pending.resolve(null)
           pending = null
         }
         observer.disconnect()
         target?.removeEventListener('input', check, true)
       }
     }
+    return readLength()
   })
 
   const samples = []
   let sent = 0
   let echoed = 0
   let timedOut = 0
+  let expectedLen = initialLen + 1
   try {
     const started = Date.now()
     const deadline = started + windowMs
     while (Date.now() < deadline) {
       const char = TYPED_ALPHABET[sent % TYPED_ALPHABET.length]
-      await page.evaluate(
-        (timeoutMs) => globalThis.__fleetGateComposerEcho.arm(timeoutMs),
-        ECHO_TIMEOUT_MS
-      )
+      const targetLen = expectedLen
       const t0 = performance.now()
-      const [ok] = await Promise.all([
-        page.evaluate(() => globalThis.__fleetGateComposerEcho.wait()),
+      const [actualLen] = await Promise.all([
+        page.evaluate(
+          ({ minLen, timeoutMs }) =>
+            globalThis.__fleetGateComposerEcho.waitForLength(minLen, timeoutMs),
+          { minLen: targetLen, timeoutMs: ECHO_TIMEOUT_MS }
+        ),
         page.keyboard.type(char)
       ])
       const elapsed = performance.now() - t0
       sent += 1
-      if (ok) {
+      if (typeof actualLen === 'number') {
+        expectedLen = actualLen + 1
         echoed += 1
         samples.push(elapsed)
       } else {

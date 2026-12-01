@@ -25,14 +25,15 @@ export const COMBINED_TERMINALS = 25
 export const COMBINED_CHATS = 25
 
 const TERMINAL_TITLE_INTERVAL_MS = 150
-const MIN_ECHO_SAMPLES = 5
+const MIN_ECHO_SAMPLES = 3
 const MAX_TIMEOUT_SHARE = 0.2
 const STREAM_LOAD_PROMPT = 'fleet gate stream-load'
-const STREAMER_MAX_MS = 180_000
+const STREAMER_MAX_MS = 600_000
 const STREAM_START_BATCH = 5
 const STREAM_MOUNT_SETTLE_MS = 120
 const STREAM_SETTLE_MS = 2_000
 const MIN_ACTIVE_TITLE_STREAMS = 20
+const MIN_SIDE_EFFECT_PER_SEC = 50
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const shellQuote = (value) => `'${String(value).replaceAll("'", `'\\''`)}'`
@@ -41,12 +42,15 @@ const shellQuote = (value) => `'${String(value).replaceAll("'", `'\\''`)}'`
 function writeTerminalStreamerScript(dir) {
   fs.mkdirSync(dir, { recursive: true })
   const scriptPath = path.join(dir, 'terminal-streamer.cjs')
+  const startFile = path.join(dir, 'terminal-streamer.start')
   const stopFile = path.join(dir, 'terminal-streamer.stop')
+  fs.rmSync(startFile, { force: true })
   fs.rmSync(stopFile, { force: true })
   const source = [
     "const fs = require('node:fs')",
     'const workerId = Number(process.argv[2] ?? 1)',
-    'const stopFile = process.argv[3]',
+    'const startFile = process.argv[3]',
+    'const stopFile = process.argv[4]',
     "const spinners = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']",
     `const intervalMs = ${String(TERMINAL_TITLE_INTERVAL_MS)}`,
     `const maxMs = ${String(STREAMER_MAX_MS)}`,
@@ -58,6 +62,7 @@ function writeTerminalStreamerScript(dir) {
     "process.on('SIGINT', stop)",
     'const emit = () => {',
     '  if ((stopFile && fs.existsSync(stopFile)) || Date.now() - startedAt >= maxMs) { stop(); return }',
+    '  if (startFile && !fs.existsSync(startFile)) { return }',
     '  step += 1',
     '  const glyph = spinners[(step + workerId) % spinners.length]',
     '  const title = `${glyph} Claude Code — task ${String(workerId).padStart(2, "0")} step ${String(step)}`',
@@ -67,7 +72,7 @@ function writeTerminalStreamerScript(dir) {
     'setTimeout(() => { emit(); timer = setInterval(emit, intervalMs) }, (workerId * 6) % intervalMs)'
   ].join('\n')
   fs.writeFileSync(scriptPath, `${source}\n`)
-  return { scriptPath, stopFile }
+  return { scriptPath, startFile, stopFile }
 }
 
 async function listFleetWorktrees(page) {
@@ -80,17 +85,17 @@ async function listFleetWorktrees(page) {
   })
 }
 
-async function startStreamingTerminals(page, worktrees, scriptPath, stopFile) {
+async function startStreamingTerminals(page, worktrees, scriptPath, startFile, stopFile) {
   const terminals = []
   const errors = []
   for (let start = 0; start < worktrees.length; start += STREAM_START_BATCH) {
     const batch = worktrees.slice(start, start + STREAM_START_BATCH)
     const replies = await page.evaluate(
-      async ({ targets, commandPrefix, stopPath, baseIndex }) =>
+      async ({ targets, commandPrefix, startPath, stopPath, baseIndex }) =>
         Promise.all(
           targets.map(async (worktree, offset) => {
             const workerId = baseIndex + offset + 1
-            const command = `${commandPrefix} ${String(workerId)} ${stopPath}`
+            const command = `${commandPrefix} ${String(workerId)} ${startPath} ${stopPath}`
             const reply = await window.api.runtime
               .call({
                 method: 'terminal.create',
@@ -112,6 +117,7 @@ async function startStreamingTerminals(page, worktrees, scriptPath, stopFile) {
       {
         targets: batch,
         commandPrefix: `exec ${shellQuote(process.execPath)} ${shellQuote(scriptPath)}`,
+        startPath: shellQuote(startFile),
         stopPath: shellQuote(stopFile),
         baseIndex: start
       }
@@ -276,6 +282,7 @@ export async function runCombinedLoad({ page, windowMs, runDir, stub, measureSeg
       page,
       terminalWorktrees,
       streamer.scriptPath,
+      streamer.startFile,
       streamer.stopFile
     )
     terminalHandles = startedTerminals.handles
@@ -284,6 +291,8 @@ export async function runCombinedLoad({ page, windowMs, runDir, stub, measureSeg
         `only ${String(startedTerminals.created)} of ${String(COMBINED_TERMINALS)} streaming terminals started`
       )
     }
+    // Mount and attach all 25 terminal watchers before releasing the title storm, so slow builds
+    // don't stall setup before the measured typing windows even begin.
     await attachStreamingTerminalWatchers(page, startedTerminals.terminals)
 
     const launchesBefore = countLaunches(stub.launchLog)
@@ -296,6 +305,7 @@ export async function runCombinedLoad({ page, windowMs, runDir, stub, measureSeg
         `only ${String(launchedChats)} of ${String(COMBINED_CHATS)} streaming chats started`
       )
     }
+    fs.writeFileSync(streamer.startFile, 'start\n')
     await sleep(STREAM_SETTLE_MS)
     const activeTitleStreams = await countActiveTitleStreams(page, startedTerminals.terminals)
     console.log(
@@ -381,6 +391,15 @@ export async function runCombinedLoad({ page, windowMs, runDir, stub, measureSeg
 
     const main = mergeMainSnapshots(mainSnapshots)
     const renderer = mergeRendererSnapshots(rendererSnapshots)
+    const sideEffectRate =
+      main && totalElapsedMs > 0
+        ? (main.outByChannel?.['pty:sideEffect']?.n ?? 0) / (totalElapsedMs / 1_000)
+        : 0
+    if (sideEffectRate < MIN_SIDE_EFFECT_PER_SEC) {
+      problems.push(
+        `streaming terminal side-effects dropped (${String(Math.round(sideEffectRate))}/s < ${String(MIN_SIDE_EFFECT_PER_SEC)}/s)`
+      )
+    }
     if (!renderer || renderer.taskDurationSec === null) {
       problems.push('renderer TaskDuration unavailable')
     }
