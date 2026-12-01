@@ -4,10 +4,10 @@ import type {
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
-import { journalDomainQueueRow } from './journal-domain-queue-rows'
 import { sendHeads, type Send } from './journal-operation-window-sends'
 import {
   OPENER_TURN_ROW_SQL,
+  QUEUE_CARD_CONSUMED_AS_SQL,
   SEND_QUEUED_CARD_SQL,
   SETTLED_SEND_STATE_SQL
 } from './database/journal-submission-window-indexes'
@@ -163,11 +163,17 @@ export function readJournalDomainEarliestAcceptedOperationSequence(
     return null
   }
   const uniqueIds = [...new Set(operationIds)]
-  const directIds = new Set<string>()
-  for (const operationId of uniqueIds) {
-    directIds.add(operationId)
-    const consumedAs = journalDomainQueueRow(scope.db, scope, operationId)?.card.consumedAs
-    if (consumedAs) {
+  const directIds = new Set<string>(uniqueIds)
+  for (const row of scope.db
+    .prepare(
+      `SELECT ${QUEUE_CARD_CONSUMED_AS_SQL} AS consumed_as FROM journal_queue_cards
+      INDEXED BY journal_queue_consumed_as
+      WHERE session_id=? AND epoch=? AND message_id IN (SELECT value FROM json_each(?))
+      AND ${QUEUE_CARD_CONSUMED_AS_SQL} IS NOT NULL`
+    )
+    .all(...scope.prefix, JSON.stringify(uniqueIds))) {
+    const consumedAs = scope.examined(row).consumed_as
+    if (typeof consumedAs === 'string' && consumedAs.length > 0) {
       directIds.add(consumedAs)
     }
   }

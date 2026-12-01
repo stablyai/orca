@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { ensureAgentSessionAttachmentClaimTables } from '../agent-session-attachments/agent-session-attachment-claims'
@@ -15,6 +15,7 @@ import { JournalSqlScope } from './journal-sql-scope'
 import {
   OPENER_TURN_ROW_SQL,
   OUTLINE_SOURCE_ROW_SQL,
+  QUEUE_CARD_CONSUMED_AS_SQL,
   SEND_QUEUED_CARD_SQL,
   SETTLED_SEND_STATE_SQL
 } from './database/journal-submission-window-indexes'
@@ -433,6 +434,73 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
     } finally {
       small.close()
       large.close()
+    }
+  })
+
+  it('reads consumedAs via covering index with JSON bytes parsed independent of queued-card body size at N and 10N', () => {
+    const measure = (
+      count: number,
+      bodyBytes: number
+    ): { earliest: number | null; bytes: number; plan: string[] } => {
+      const db = buildToolHeavyJournal(count, 0)
+      try {
+        const insertCard = db.prepare(
+          `INSERT INTO journal_queue_cards(session_id,epoch,message_id,revision,state,position,command_turn_item_id,payload_json)
+           VALUES('chat','epoch',?,1,'consumed',?,NULL,?)`
+        )
+        const cardIds: string[] = []
+        for (let i = 0; i < count; i += 1) {
+          const cardId = `card-${i}`
+          cardIds.push(cardId)
+          insertCard.run(
+            cardId,
+            i + 1,
+            JSON.stringify({
+              body: { text: 'x'.repeat(bodyBytes), attachments: [] },
+              consumedAs: `op-${i}`
+            })
+          )
+        }
+        const plan = db
+          .prepare(
+            `EXPLAIN QUERY PLAN SELECT ${QUEUE_CARD_CONSUMED_AS_SQL} AS consumed_as
+             FROM journal_queue_cards INDEXED BY journal_queue_consumed_as
+             WHERE session_id=? AND epoch=? AND message_id IN (SELECT value FROM json_each(?))
+             AND ${QUEUE_CARD_CONSUMED_AS_SQL} IS NOT NULL`
+          )
+          .all('chat', 'epoch', JSON.stringify(cardIds))
+          .map((row) => String(row.detail))
+        let bytes = 0
+        const realParse = JSON.parse
+        const spy = vi.spyOn(JSON, 'parse').mockImplementation((text, reviver) => {
+          bytes += String(text).length
+          return realParse(text, reviver)
+        })
+        try {
+          const earliest = readJournalDomainEarliestAcceptedOperationSequence(
+            new JournalSqlScope(db, 'chat', 'epoch'),
+            cardIds,
+            count * 10
+          )
+          return { earliest, bytes, plan }
+        } finally {
+          spy.mockRestore()
+        }
+      } finally {
+        db.close()
+      }
+    }
+
+    for (const count of [10, 100]) {
+      const tinyBody = measure(count, 64)
+      const hugeBody = measure(count, 65_536)
+      expect(tinyBody.earliest).toBe(1)
+      expect(hugeBody.earliest).toBe(1)
+      expect(
+        hugeBody.plan.some((line) => line.includes('COVERING INDEX journal_queue_consumed_as'))
+      ).toBe(true)
+      expect(hugeBody.bytes).toBe(tinyBody.bytes)
+      expect(hugeBody.bytes).toBeLessThan(count * 1024)
     }
   })
 })

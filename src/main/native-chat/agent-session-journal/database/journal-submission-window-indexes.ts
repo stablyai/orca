@@ -11,6 +11,8 @@ export const OUTLINE_SOURCE_ROW_SQL = `${SEND_PLACE_ROW_SQL} AND outline_source_
 export const SETTLED_SEND_STATE_SQL = `dispatch_state IN ('accepted','rejected')`
 /** Root turn rows indexed by opener and sequence for earlier-operation range seeks. */
 export const OPENER_TURN_ROW_SQL = `hidden=0 AND root=1 AND turn_id IS NOT NULL`
+/** The settled send a queued card was consumed as, indexed without reading card bodies. */
+export const QUEUE_CARD_CONSUMED_AS_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.consumedAs') END)`
 /** The turn row a send was answered in, as the operation window reads it. */
 export const SEND_ANSWERED_TURN_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.answeredInTurn.turnItemId') END)`
 
@@ -21,6 +23,8 @@ CREATE INDEX IF NOT EXISTS journal_submission_queued_card
   ON journal_submission_attempts(session_id, epoch, ${SEND_QUEUED_CARD_SQL}) WHERE current=1;
 CREATE INDEX IF NOT EXISTS journal_submission_queued_card_settled
   ON journal_submission_attempts(session_id, epoch, ${SEND_QUEUED_CARD_SQL}) WHERE current=1 AND ${SETTLED_SEND_STATE_SQL};
+CREATE INDEX IF NOT EXISTS journal_queue_consumed_as
+  ON journal_queue_cards(session_id, epoch, message_id, ${QUEUE_CARD_CONSUMED_AS_SQL}) WHERE ${QUEUE_CARD_CONSUMED_AS_SQL} IS NOT NULL;
 CREATE INDEX IF NOT EXISTS journal_submission_answered_turn
   ON journal_submission_attempts(session_id, epoch, ${SEND_ANSWERED_TURN_SQL}) WHERE current=1;
 CREATE INDEX IF NOT EXISTS journal_submission_provider_item
