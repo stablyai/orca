@@ -94,8 +94,8 @@ export function useNativeChatHeldOpenBuild<Built extends { slots: NativeChatTran
   const { slots } = drawn
   // What this commit drew: the rows as of their last structural change, their turns and slots.
   useLayoutEffect(() => {
-    committedWindow.record({ messages: saved, turnKeys, slots })
-  }, [committedWindow, saved, turnKeys, slots])
+    committedWindow.record({ messages: saved, turnKeys, slots, expanded: expandedTurnKeys })
+  }, [committedWindow, saved, turnKeys, slots, expandedTurnKeys])
   useLayoutEffect(() => {
     if (head.held.size === 0) {
       return

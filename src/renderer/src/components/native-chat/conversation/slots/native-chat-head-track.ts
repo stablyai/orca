@@ -34,13 +34,18 @@ export type NativeChatHeadPaging = {
   expanded: ReadonlySet<string>
 }
 
+/** A committed window, with the reader's own expanded turns it was drawn with. */
+export type NativeChatCommittedWindow = NativeChatTranscriptBuild & {
+  expanded: ReadonlySet<string>
+}
+
 /** The window a transcript last committed, recorded after each commit: a render reads the one
  *  before it, and a render React discards or repeats never moves it. */
 export function createNativeChatCommittedWindow(): {
-  read: () => NativeChatTranscriptBuild | null
-  record: (window: NativeChatTranscriptBuild) => void
+  read: () => NativeChatCommittedWindow | null
+  record: (window: NativeChatCommittedWindow) => void
 } {
-  let committed: NativeChatTranscriptBuild | null = null
+  let committed: NativeChatCommittedWindow | null = null
   return {
     read: () => committed,
     record: (window) => {
@@ -110,7 +115,7 @@ export function nativeChatPageContinuesWindow(
 export function nativeChatHeadTrackAcceptPage(
   settled: NativeChatHeadTrack,
   paging: NativeChatHeadPaging,
-  committed: NativeChatTranscriptBuild | null,
+  committed: NativeChatCommittedWindow | null,
   current: NativeChatTranscriptBuild
 ): NativeChatHeadTrack {
   if (settled.pages === paging.pages) {
@@ -120,7 +125,18 @@ export function nativeChatHeadTrackAcceptPage(
   if (!committed || !nativeChatPageContinuesWindow(committed.messages, current.messages)) {
     return next
   }
-  const held = nativeChatTurnsHeldOpen(committed, current, withTurns(paging.expanded, settled.held))
+  const admitted = nativeChatTurnsHeldOpen(
+    committed,
+    current,
+    withTurns(paging.expanded, settled.held)
+  )
+  // A turn the reader folded since that commit, as this page landed, stays folded.
+  const held =
+    committed.expanded === paging.expanded
+      ? admitted
+      : new Set(
+          [...admitted].filter((key) => !committed.expanded.has(key) || paging.expanded.has(key))
+        )
   if (held.size === 0) {
     return next
   }

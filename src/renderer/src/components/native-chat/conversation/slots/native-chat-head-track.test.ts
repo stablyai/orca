@@ -6,9 +6,10 @@ import {
   nativeChatHeadTrackAcceptPage,
   nativeChatHeadTrackSettle,
   nativeChatHeadTrackStart,
+  type NativeChatCommittedWindow,
   type NativeChatHeadTrack
 } from './native-chat-head-track'
-import { NO_TURNS, type NativeChatTranscriptBuild } from './native-chat-held-open-turns'
+import { NO_TURNS } from './native-chat-held-open-turns'
 import type { NativeChatMessageSlot } from './native-chat-transcript-slots'
 
 const row = (id: string, role: NativeChatMessage['role'] = 'assistant'): NativeChatMessage => ({
@@ -56,7 +57,7 @@ type Commit = {
 }
 
 /** A transcript's head and the window its last commit drew, as the hook keeps them. */
-type Track = { head: NativeChatHeadTrack; committed: NativeChatTranscriptBuild | null }
+type Track = { head: NativeChatHeadTrack; committed: NativeChatCommittedWindow | null }
 
 const paging = (commit: Commit) => ({
   transcript: 'claude:s',
@@ -64,10 +65,11 @@ const paging = (commit: Commit) => ({
   pages: commit.pages,
   expanded: commit.expanded ?? NO_TURNS
 })
-const build = (commit: Commit): NativeChatTranscriptBuild => ({
+const build = (commit: Commit): NativeChatCommittedWindow => ({
   messages: commit.rows,
   turnKeys: commit.turnKeys,
-  slots: commit.slots
+  slots: commit.slots,
+  expanded: commit.expanded ?? NO_TURNS
 })
 
 /** Mounts on the first commit: its pages so far are never judged. */
@@ -202,4 +204,11 @@ it('keeps the very head object unless a page, a hold, a release or a new transcr
   const plain = step(mounted, { ...windowOpen(undefined), pages: 1 })
   expect(plain.head).not.toBe(mounted.head)
   expect(step(plain, { ...windowOpen(undefined), pages: 1 }).head).toBe(plain.head)
+})
+
+it('keeps a turn the reader folds as the page lands folded', () => {
+  // The reader had opened the turn themselves; its work was drawn at the window's head.
+  const opened = mount({ ...windowOpen('p'), expanded: new Set(['p']) })
+  // In the render the page lands in, they fold it: the page must not open it again.
+  expect(step(opened, pagedFolding()).head.held.size).toBe(0)
 })
