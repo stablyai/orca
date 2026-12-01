@@ -1,5 +1,6 @@
 // Resolve only exact known shims with verified targets; otherwise preserve cmd.exe fallback.
-import { readFileSync, statSync, type Stats } from 'node:fs'
+import { constants, readFileSync, statSync, type Stats } from 'node:fs'
+import { open, stat } from 'node:fs/promises'
 import { win32 } from 'node:path'
 
 const DISABLE_FLAG = 'ORCA_DISABLE_CMD_SHIM_RESOLUTION'
@@ -106,22 +107,24 @@ type ParseCacheEntry = {
 const parseCache = new Map<string, ParseCacheEntry>()
 const PARSE_CACHE_LIMIT = 256
 
-// Cache interpreter lookup to avoid a synchronous PATH walk on every spawn.
+// Cache interpreter lookup to avoid a PATH walk on every spawn.
 const nodeCache = new Map<string, string | null>()
 const NODE_CACHE_LIMIT = 256
 
-function statFile(path: string): Stats | null {
-  try {
-    const stats = statSync(path)
-    return stats.isFile() ? stats : null
-  } catch {
-    return null
-  }
+type FileStat = { size: number; mtimeMs: number }
+/** One filesystem read a shim lookup needs; sync and async callers drive the same walk. */
+type ShimFsRead = { kind: 'stat'; path: string } | { kind: 'read'; path: string }
+type ShimFsAnswer = FileStat | string | null
+type ShimFsReads<T> = Generator<ShimFsRead, T, ShimFsAnswer>
+
+function* statFile(path: string): ShimFsReads<FileStat | null> {
+  const answer = yield { kind: 'stat', path }
+  return answer !== null && typeof answer === 'object' ? answer : null
 }
 
-function readParsedShim(program: string): ParsedWindowsCmdShim | null {
-  // A synchronous stat can block on network shares; interpreter probes run only for recognized shims.
-  const stats = statFile(program)
+function* readParsedShim(program: string): ShimFsReads<ParsedWindowsCmdShim | null> {
+  // Interpreter probes run only for recognized shims.
+  const stats = yield* statFile(program)
   if (!stats || stats.size > MAX_SHIM_BYTES) {
     return null
   }
@@ -129,10 +132,8 @@ function readParsedShim(program: string): ParsedWindowsCmdShim | null {
   if (cached && cached.mtimeMs === stats.mtimeMs && cached.size === stats.size) {
     return cached.parsed
   }
-  let contents: string
-  try {
-    contents = readFileSync(program, 'utf8')
-  } catch {
+  const contents = yield { kind: 'read', path: program }
+  if (typeof contents !== 'string') {
     return null
   }
   const parsed = parseWindowsCmdShim(contents)
@@ -153,7 +154,7 @@ function firstEnvKey(env: NodeJS.ProcessEnv, name: string): string | undefined {
 const DEFAULT_PATHEXT = '.COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC'
 
 /** Prefer sibling node.exe, then cmd PATH/PATHEXT order; deliberately exclude cwd lookup. */
-function resolveShimNode(directory: string, env: NodeJS.ProcessEnv): string | null {
+function* resolveShimNode(directory: string, env: NodeJS.ProcessEnv): ShimFsReads<string | null> {
   const pathKey = firstEnvKey(env, 'PATH')
   const pathValue = (pathKey ? env[pathKey] : undefined) ?? ''
   const pathExtKey = firstEnvKey(env, 'PATHEXT')
@@ -161,10 +162,10 @@ function resolveShimNode(directory: string, env: NodeJS.ProcessEnv): string | nu
   const key = `${directory}\n${pathValue}\n${pathExtValue}`
   const cached = nodeCache.get(key)
   // Revalidate cached paths after uninstall; cached null safely retains the cmd.exe fallback.
-  if (cached !== undefined && (cached === null || statFile(cached))) {
+  if (cached !== undefined && (cached === null || (yield* statFile(cached)))) {
     return cached
   }
-  const resolved = probeShimNode(directory, pathValue, pathExtValue)
+  const resolved = yield* probeShimNode(directory, pathValue, pathExtValue)
   if (nodeCache.size >= NODE_CACHE_LIMIT) {
     nodeCache.clear()
   }
@@ -172,9 +173,13 @@ function resolveShimNode(directory: string, env: NodeJS.ProcessEnv): string | nu
   return resolved
 }
 
-function probeShimNode(directory: string, pathValue: string, pathExtValue: string): string | null {
+function* probeShimNode(
+  directory: string,
+  pathValue: string,
+  pathExtValue: string
+): ShimFsReads<string | null> {
   const sibling = win32.join(directory, 'node.exe')
-  if (statFile(sibling)) {
+  if (yield* statFile(sibling)) {
     return sibling
   }
   const extensions = pathExtValue
@@ -190,7 +195,7 @@ function probeShimNode(directory: string, pathValue: string, pathExtValue: strin
     // Stop at any PATHEXT winner; skipping node.com for a later node.exe would run the wrong binary.
     for (const extension of extensions) {
       const candidate = win32.join(trimmed, `node${extension}`)
-      if (!statFile(candidate)) {
+      if (!(yield* statFile(candidate))) {
         continue
       }
       return extension === '.exe' ? candidate : null
@@ -213,11 +218,10 @@ export type WindowsCmdShimResolution = {
   env?: NodeJS.ProcessEnv
 }
 
-/** Pass the actual child environment for PATH lookup and NODE_PATH prepending; null keeps cmd.exe. */
-export function resolveWindowsCmdShim(
+function* windowsCmdShimLookup(
   program: string,
   env: NodeJS.ProcessEnv
-): WindowsCmdShimResolution | null {
+): ShimFsReads<WindowsCmdShimResolution | null> {
   const disableKey = firstEnvKey(env, DISABLE_FLAG)
   if (disableKey && env[disableKey]) {
     return null
@@ -226,7 +230,7 @@ export function resolveWindowsCmdShim(
   if (!win32.isAbsolute(program)) {
     return null
   }
-  const parsed = readParsedShim(program)
+  const parsed = yield* readParsedShim(program)
   if (!parsed) {
     return null
   }
@@ -238,14 +242,14 @@ export function resolveWindowsCmdShim(
     if (!DIRECT_TARGET_EXTENSIONS.some((extension) => lower.endsWith(extension))) {
       return null
     }
-    return statFile(target) ? { program: target, prefixArgs: [] } : null
+    return (yield* statFile(target)) ? { program: target, prefixArgs: [] } : null
   }
 
   const script = win32.resolve(directory, parsed.script)
-  if (!statFile(script)) {
+  if (!(yield* statFile(script))) {
     return null
   }
-  const node = resolveShimNode(directory, env)
+  const node = yield* resolveShimNode(directory, env)
   if (!node) {
     return null
   }
@@ -254,4 +258,94 @@ export function resolveWindowsCmdShim(
     prefixArgs: [script],
     ...(parsed.nodePathPrefix ? { env: withNodePath(env, parsed.nodePathPrefix) } : {})
   }
+}
+
+function toFileStat(stats: Stats): FileStat | null {
+  return stats.isFile() ? { size: stats.size, mtimeMs: stats.mtimeMs } : null
+}
+
+function answerSync(read: ShimFsRead): ShimFsAnswer {
+  try {
+    // A synchronous stat can block on network shares; the async lookup avoids that.
+    return read.kind === 'stat' ? toFileStat(statSync(read.path)) : readFileSync(read.path, 'utf8')
+  } catch {
+    return null
+  }
+}
+
+async function readBoundedShimAsync(
+  path: string,
+  maxBytes: number,
+  signal?: AbortSignal
+): Promise<string | null> {
+  signal?.throwIfAborted()
+  // Nonblocking open fences replacement with a FIFO on POSIX.
+  const flags = constants.O_RDONLY | (process.platform === 'win32' ? 0 : constants.O_NONBLOCK)
+  const handle = await open(path, flags)
+  try {
+    signal?.throwIfAborted()
+    const stats = await handle.stat()
+    if (!stats.isFile() || stats.size > maxBytes) {
+      return null
+    }
+    // Read up to maxBytes + 1 so concurrent growth cannot cause an unbounded allocation.
+    const buffer = Buffer.allocUnsafe(maxBytes + 1)
+    let offset = 0
+    while (offset < buffer.length) {
+      signal?.throwIfAborted()
+      const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset)
+      if (bytesRead === 0) {
+        return buffer.subarray(0, offset).toString('utf8')
+      }
+      offset += bytesRead
+    }
+    return null
+  } finally {
+    await handle.close().catch(() => {})
+  }
+}
+
+async function answerAsync(read: ShimFsRead, signal?: AbortSignal): Promise<ShimFsAnswer> {
+  signal?.throwIfAborted()
+  try {
+    return read.kind === 'stat'
+      ? toFileStat(await stat(read.path))
+      : await readBoundedShimAsync(read.path, MAX_SHIM_BYTES, signal)
+  } catch {
+    if (signal?.aborted) {
+      signal.throwIfAborted()
+    }
+    return null
+  }
+}
+
+/** Pass the actual child environment for PATH lookup and NODE_PATH prepending; null keeps cmd.exe. */
+export function resolveWindowsCmdShim(
+  program: string,
+  env: NodeJS.ProcessEnv
+): WindowsCmdShimResolution | null {
+  const reads = windowsCmdShimLookup(program, env)
+  let step = reads.next()
+  while (!step.done) {
+    step = reads.next(answerSync(step.value))
+  }
+  return step.value
+}
+
+/** The same lookup off the main thread's synchronous path; stops between reads once `signal` aborts. */
+export async function resolveWindowsCmdShimAsync(
+  program: string,
+  env: NodeJS.ProcessEnv,
+  signal?: AbortSignal
+): Promise<WindowsCmdShimResolution | null> {
+  signal?.throwIfAborted()
+  const reads = windowsCmdShimLookup(program, env)
+  let step = reads.next()
+  while (!step.done) {
+    signal?.throwIfAborted()
+    const answer = await answerAsync(step.value, signal)
+    signal?.throwIfAborted()
+    step = reads.next(answer)
+  }
+  return step.value
 }

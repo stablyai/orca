@@ -6,7 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { removeTreeSync } from '../../file-write/windows-transient-lock-removal'
 import {
   parseWindowsCmdShim,
-  resolveWindowsCmdShim
+  resolveWindowsCmdShim,
+  resolveWindowsCmdShimAsync
 } from '@orca/process-host/windows-cmd-shim-resolution'
 import '@orca/process-host'
 import {
@@ -237,5 +238,46 @@ describeOnWindows('resolveWindowsCmdShim', () => {
       removeTreeSync(nodeDir)
       removeTreeSync(shimDir)
     }
+  })
+
+  it('matches synchronous resolution asynchronously across direct, node, NODE_PATH, PATHEXT, and fallback shims', async () => {
+    const direct = write('async-direct.cmd', npmDirectShim('real.exe'))
+    const pnpm = write('async-pnpm.cmd', pnpmBranchedNodeShim('cli.js', 'C:\\store\\b'))
+    const unrecognized = write('async-alias.cmd', REAL_PN_CMD)
+    const oversized = write('async-oversized.cmd', `${'a'.repeat(70 * 1024)}\r\n`)
+    const pnpmEnv = { ...env, NODE_PATH: 'C:\\existing' }
+
+    expect(await resolveWindowsCmdShimAsync(direct, env)).toEqual(
+      resolveWindowsCmdShim(direct, env)
+    )
+    expect(await resolveWindowsCmdShimAsync(pnpm, pnpmEnv)).toEqual(
+      resolveWindowsCmdShim(pnpm, pnpmEnv)
+    )
+    expect(await resolveWindowsCmdShimAsync(unrecognized, env)).toBeNull()
+    expect(await resolveWindowsCmdShimAsync(oversized, env)).toBeNull()
+    expect(
+      await resolveWindowsCmdShimAsync(direct, {
+        ...env,
+        ORCA_DISABLE_CMD_SHIM_RESOLUTION: '1'
+      })
+    ).toBeNull()
+  })
+})
+
+describe('resolveWindowsCmdShimAsync cancellation and guard parity', () => {
+  it('rejects immediately on an aborted signal and matches sync null guards', async () => {
+    const controller = new AbortController()
+    controller.abort(new Error('shim lookup aborted'))
+    await expect(
+      resolveWindowsCmdShimAsync('C:\\bin\\codex.cmd', {}, controller.signal)
+    ).rejects.toThrow('shim lookup aborted')
+
+    expect(await resolveWindowsCmdShimAsync('relative\\codex.cmd', {})).toBeNull()
+    expect(resolveWindowsCmdShim('relative\\codex.cmd', {})).toBeNull()
+    expect(
+      await resolveWindowsCmdShimAsync('C:\\bin\\codex.cmd', {
+        orca_disable_cmd_shim_resolution: '1'
+      })
+    ).toBeNull()
   })
 })
