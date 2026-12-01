@@ -9,6 +9,7 @@ import {
   AcpAgentError,
   AcpAuthRequiredError,
   AcpRpcError,
+  isAcpAuthenticateFailure,
   temporaryAcpProviderAnswer
 } from '../../transport/acp-errors'
 import type { AcpDialect } from '../../acp-dialects/acp-dialect'
@@ -38,7 +39,12 @@ export async function acpReopenTakeover(
   }
   // A replacement session cannot resolve sign-in failure, a missed deadline or an abandoned start;
   // its own answer would replace the failure the user must see.
-  if (error instanceof AcpAuthRequiredError || providerRequestTimeoutOf(error) || start.over) {
+  if (
+    error instanceof AcpAuthRequiredError ||
+    isAcpAuthenticateFailure(error) ||
+    providerRequestTimeoutOf(error) ||
+    start.over
+  ) {
     throw error
   }
   if (
@@ -67,6 +73,7 @@ export async function acpSessionOtherFolder(
 ): Promise<string | null> {
   if (
     !(error instanceof AcpAgentError) ||
+    isAcpAuthenticateFailure(error) ||
     !input.dialect.sessionInOtherFolder?.(error, sessionId, cwd)
   ) {
     return null

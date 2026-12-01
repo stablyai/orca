@@ -169,7 +169,7 @@ async function readTurnPage(
       before: before?.journal,
       onlyWorkers: before !== undefined && before.journal === undefined
     },
-    signal
+    { signal }
   )
   const worker =
     workers.length > page.workersRead

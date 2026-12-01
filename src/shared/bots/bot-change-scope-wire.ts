@@ -1,9 +1,18 @@
-import {
-  readNumbers,
-  type BotChangeKind,
-  type BotChangeScope,
-  type BotNeedsYouCounts
-} from './bot-change-scope'
+import type { BotChangeKind, BotChangeScope, BotNeedsYouCounts } from './bot-change-scope'
+
+/** A record of numbers (each bot's), read loosely; undefined for anything but an object. */
+export function readNumbers(value: unknown): Record<string, number> | undefined {
+  if (!value || typeof value !== 'object') {
+    return undefined
+  }
+  const out: Record<string, number> = {}
+  for (const [key, number] of Object.entries(value)) {
+    if (typeof number === 'number') {
+      out[key] = number
+    }
+  }
+  return out
+}
 
 /** The scope a runtime event carries, read loosely (a peer of another version may send anything). */
 export function readBotChangeScope(event: unknown): BotChangeScope | undefined {

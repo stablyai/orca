@@ -1,120 +1,13 @@
-import type { NativeChatTaskList } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
-import type { JournalTurnAttribution } from './journal-domain-turn-attribution'
-import type { JournalRequestFailureRead, JournalRequestMark } from './journal-request-failure'
-import type { JournalMailAttempt, JournalMailObservation } from './journal-mail-observation'
-import type { JournalRewindCut, JournalRewindSelection } from './journal-domain-rewind-cut'
-import type { JournalForkBoundary, JournalSavedContent } from './journal-domain-fork-reads'
-import type { AgentSessionConversationOutline } from '../../../shared/agent-session/view/messages/agent-session-conversation-outline'
-import type { JournalStopSettleFact } from './journal-writer-host-facts'
-import type { JournalGenerationRead, JournalGenerationResult } from './journal-generation-read'
-import type { JournalRewindTarget } from './journal-domain-rewind-target'
-import type { JournalObserverRead, JournalObserverResult } from './journal-observer-read'
-import type { JournalSqlWorkRead, JournalSqlWorkResult } from './journal-work-read'
-import type { AgentSessionJournalReads } from './journal-reads'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
-import type {
-  JournalRoomTurnPage,
-  JournalRoomTurnPageRequest
-} from './journal-domain-room-turn-page'
-import type {
-  JournalAcpHistory,
-  JournalAcpHistoryItems,
-  JournalAcpHistoryRead,
-  JournalAcpHistoryRow
-} from './journal-domain-acp-history'
-import type { BotMemorySources } from '../../../shared/bots/bot-memory-source'
-import type { AgentSessionForkedFrom } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import type {
-  AgentJournalSnapshot,
-  AgentJournalRenderItem,
-  AgentJournalSubmission
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
-import type { JournalSqlQueueRead, JournalSqlQueueReadResult } from './journal-sql-queued-messages'
-import type {
-  JournalOperationWindow,
-  JournalOperationWindowAnchors
-} from './journal-domain-operation-window'
+import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   JournalInputAnswer,
   JournalInputRead,
   JournalInputReader
 } from './journal-input-reads'
-
-export type JournalSqlReads = AgentSessionJournalReads & {
-  mailObservation(attempt: JournalMailAttempt): Promise<JournalMailObservation>
-  itemDetail(itemId: string): Promise<AgentJournalRenderItem | null>
-  forkBoundary(
-    itemId: string,
-    inheritedAnchor: string | undefined,
-    compareSubmissions: boolean
-  ): Promise<JournalForkBoundary>
-  savedContent(): Promise<JournalSavedContent>
-  conversationOutline(budgetBytes: number): Promise<AgentSessionConversationOutline>
-  requestFailure(kind: JournalRequestMark['kind'], id: string): Promise<AgentJournalSnapshot>
-  runningRequest(
-    stopSettle?: JournalStopSettleFact,
-    exit?: Extract<JournalRequestFailureRead, { kind: 'running-request' }>['exit']
-  ): Promise<JournalRequestMark | null>
-  rewindTarget(itemId: string): Promise<JournalRewindTarget>
-  rewindCut(target: JournalRewindSelection): Promise<JournalRewindCut | null>
-  namingPrompt(hostStartedAt?: number): Promise<string>
-  automationRun(messageId: string, inputIds: readonly string[]): Promise<AgentJournalSnapshot>
-  /** Where a bot chat's person messages after `after` came from (all when null), never the rows. */
-  botMemorySources(after: number | null): Promise<BotMemorySources>
-  /** Automation-result notes since the last clear, with the sends that read them. */
-  automationResultNotes(): Promise<AgentJournalSnapshot>
-  /** The rows and sends that place these anchors' turns, never the whole conversation. */
-  operationWindow(anchors: JournalOperationWindowAnchors): Promise<JournalOperationWindow>
-  roomTurnPage(
-    request: JournalRoomTurnPageRequest,
-    signal?: AbortSignal
-  ): Promise<JournalRoomTurnPage>
-  /** Whom a turn acts for, by index over the turn's own rows (never the chat's send history). */
-  turnAttribution(turnId: string, through: number): Promise<JournalTurnAttribution>
-  promptItem(end: 'first' | 'last'): Promise<AgentJournalRenderItem | null>
-  /** The plan last written in the turn of the chat's newest tool call, or null. */
-  latestTaskList(): Promise<NativeChatTaskList | null>
-  runMentions(
-    runId: string
-  ): Promise<{ items: AgentJournalRenderItem[]; sent: AgentJournalRenderItem[] }>
-  turnRanSince(openedAt: number | null): Promise<boolean>
-  /** How many of the chat's turns have ended, each once. */
-  endedTurnCount(): Promise<number>
-  sendFingerprints(): Promise<{ clientMessageId: string; fingerprint: string }[]>
-  operationSent(operationId: string): Promise<boolean>
-  /** The newest accepted send whose provider id or opener row is this row. */
-  acceptedSendOfRow(itemId: string | null): Promise<AgentJournalSubmission | null>
-  historySourceItems(clientMessageIds: readonly string[]): Promise<AgentJournalRenderItem[]>
-  /** One page of ACP catch-up's turn facts, never saved bodies. */
-  acpHistory(read: Omit<JournalAcpHistoryRead, 'kind'>): Promise<JournalAcpHistory>
-  /** Position and placement of the named visible rows. */
-  acpHistoryRows(itemIds: readonly string[]): Promise<JournalAcpHistoryRow[]>
-  /** One byte-budgeted page of saved rows by key, as an item visit shortens them. */
-  acpHistoryItems(itemIds: readonly string[]): Promise<JournalAcpHistoryItems>
-  hasProviderTurn(nativeId: string, sinceFence?: number): Promise<boolean>
-  savedItemIds(itemIds: readonly string[]): Promise<string[]>
-  forkMarkerGroup(
-    boundary: AgentSessionForkedFrom['childBoundary'],
-    previousSequence?: number
-  ): Promise<AgentJournalSnapshot>
-  projectedStopNotes(
-    afterOrdinal?: number,
-    limit?: number
-  ): Promise<{
-    items: AgentJournalRenderItem[]
-    nextOrdinal: number | null
-  }>
-  generation(input?: JournalGenerationRead): Promise<JournalGenerationResult>
-  observer(input: JournalObserverRead): Promise<JournalObserverResult>
-  work(input: JournalSqlWorkRead): Promise<JournalSqlWorkResult>
-  /** The saved latest Stop, without the host's settlement overlay. */
-  latestStop(): Promise<JournalLatestStop | null>
-  latestAcceptedSendUnopened(): Promise<boolean>
-  turnWasRemoved(turnId: string): Promise<boolean>
-  queue(operation: JournalSqlQueueRead): Promise<JournalSqlQueueReadResult>
-}
+export type { JournalSqlReads } from './journal-sql-reads-contract'
+import type { JournalSqlReads } from './journal-sql-reads-contract'
 
 const VISIT_PAGE = 256
 
@@ -134,9 +27,9 @@ export function journalSqlReads(
 ): JournalSqlReads {
   const read = async <K extends PointKind>(
     operation: JournalSqlPointRead['operation'] & { kind: K },
-    signal?: AbortSignal
+    options?: { signal?: AbortSignal }
   ): Promise<Extract<JournalSqlPointReadResult, { kind: K }>> => {
-    const result = await readers.point({ sessionId, operation }, signal)
+    const result = await readers.point({ sessionId, operation }, options)
     if (!answered(result, operation.kind)) {
       throw new Error(`journal reader answered ${result.kind} for ${operation.kind}`)
     }
@@ -176,9 +69,10 @@ export function journalSqlReads(
       (await read({ kind: 'automation-run', messageId, inputIds })).snapshot,
     botMemorySources: async (after) => (await read({ kind: 'bot-memory-sources', after })).sources,
     automationResultNotes: async () => (await read({ kind: 'automation-result-notes' })).snapshot,
-    operationWindow: async (anchors) => (await read({ kind: 'operation-window', anchors })).window,
-    roomTurnPage: async (request, signal) =>
-      (await read({ kind: 'room-turn-page', request }, signal)).page,
+    operationWindow: async (anchors, options) =>
+      (await read({ kind: 'operation-window', anchors }, options)).window,
+    roomTurnPage: async (request, options) =>
+      (await read({ kind: 'room-turn-page', request }, options)).page,
     turnAttribution: async (turnId, through) =>
       (await read({ kind: 'turn-attribution', turnId, through })).attribution,
     promptItem: async (end) => (await read({ kind: 'prompt-item', end })).item,
@@ -228,13 +122,13 @@ export function journalSqlReads(
     projectedStopNotes: async (afterOrdinal = -1, limit = 128) =>
       read({ kind: 'projected-stop-notes', afterOrdinal, limit }),
     generation: async (input = {}) => (await read({ kind: 'generation', input })).generation,
-    work: async (input) => (await read({ kind: 'work', input })).answer,
+    work: async (input, options) => (await read({ kind: 'work', input }, options)).answer,
     observer: async (input) => (await read({ kind: 'observer', input })).observation,
     latestStop: async () => (await read({ kind: 'latest-stop' })).stop,
     latestAcceptedSendUnopened: async () =>
       (await read({ kind: 'accepted-send-unopened' })).unopened,
     turnWasRemoved: async (turnId) => (await read({ kind: 'turn-removed', turnId })).removed,
-    queue: async (operation) => (await read({ kind: 'queue', operation })).result,
+    queue: async (operation, options) => (await read({ kind: 'queue', operation }, options)).result,
     statusIndicators: async (input) =>
       (await read({ kind: 'status-indicators', input })).indicators,
     statusState: async (currentFence) =>
@@ -297,10 +191,12 @@ export function journalSqlReads(
     visitItems: async (filter, visit) => {
       let afterOrdinal = -1
       for (;;) {
+        filter.signal?.throwIfAborted()
         const page = await read({
           kind: 'items-by-kind',
           kinds: filter.kinds,
           ...(filter.running ? { running: true } : {}),
+          ...(filter.agentId !== undefined ? { agentId: filter.agentId } : {}),
           afterOrdinal,
           limit: VISIT_PAGE,
           ...(filter.outputs ? { outputs: filter.outputs } : {})

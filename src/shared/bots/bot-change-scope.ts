@@ -32,20 +32,6 @@ export type BotNeedsYouCounts = {
   othersLast?: Readonly<Record<string, number>>
 }
 
-/** A record of numbers (each bot's), read loosely; undefined for anything but an object. */
-export function readNumbers(value: unknown): Record<string, number> | undefined {
-  if (!value || typeof value !== 'object') {
-    return undefined
-  }
-  const out: Record<string, number> = {}
-  for (const [key, number] of Object.entries(value)) {
-    if (typeof number === 'number') {
-      out[key] = number
-    }
-  }
-  return out
-}
-
 /** A notice's scope. No `botIds`: every bot (an older host says nothing more). No `kinds`: anything.
  *  `kindBots` names each listed kind's own bots when they differ (a kind it leaves out: every bot); an
  *  older reader ignores it and reads the joined `botIds`. An `items` notice carries the host's
@@ -345,4 +331,8 @@ function namedRooms(groupIds: readonly unknown[]): ReadonlySet<string> {
   return rooms
 }
 
-export { readBotChangeScope, readBotChangeScopeWithItems } from './bot-change-scope-wire'
+export {
+  readBotChangeScope,
+  readBotChangeScopeWithItems,
+  readNumbers
+} from './bot-change-scope-wire'

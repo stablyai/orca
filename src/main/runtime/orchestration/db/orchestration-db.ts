@@ -25,9 +25,10 @@ import { refreshOutstandingDeliveryTrigger } from './schema/migrate-v41'
 import { revokeAgentSessionPublicationFences } from '../../agent-session/agent-session-publication-fence'
 import { RUN_PANE_KEY_MATCH_SUFFIX_SQL } from './pane-key-match'
 import { installWorkerTerminalPriorOwnerIndex } from './worker-terminal/worker-terminal-prior-owner-index'
+import { installWorkerTerminalReleaseAttempts } from './worker-terminal/worker-terminal-release-attempt'
 import { STARTING_WORKER_TERMINAL_INDEX_SQL } from './worker-dispatch/worker-terminal-claim'
 import { WORKER_DISPATCH_WORKTREE_INDEX_SQL } from './worker-dispatch/worker-created-worktrees'
-import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from './worker-terminal/worker-terminal-release'
+import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from './worker-terminal/worker-terminal-still-owned-listing'
 import { installWorkerDockSchema } from './schema/worker-dock-schema'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 
@@ -65,6 +66,7 @@ class OrchestrationDbCore {
   private readonly closeListeners = new Set<() => void>()
   private changedDispatchIds: Set<string> | null = null
   private workerStatusNoticeSuppressedDepth = 0
+  private workerProgressOnlyNoticeDepth = 0
   /** The user's auto-close switch; this runtime's choice also governs the remote workers it coordinates. */
   workerAutoReleaseEnabled: (() => boolean) | undefined
   /** PTYs whose pointers were released this session; title edges skip the release write for them. */
@@ -95,6 +97,7 @@ class OrchestrationDbCore {
     this.workerDockSources = new WorkerDockSourcePresence(this.db)
     refreshOutstandingDeliveryTrigger(this.db)
     installWorkerTerminalPriorOwnerIndex(this)
+    installWorkerTerminalReleaseAttempts(this)
     for (const [table, columns] of [
       // reply_to: the message a reply answers, when its sender named one.
       ['messages', ['answer_sender_snapshot', 'reply_to', 'whole_offer_operation_id']],
@@ -195,11 +198,13 @@ class OrchestrationDbCore {
       if (this.workerStatusNoticeSuppressedDepth > 0) {
         return
       }
+      const effectiveChange: DispatchRowChange =
+        change === 'written' && this.workerProgressOnlyNoticeDepth > 0 ? 'progress' : change
       if (dispatchId) {
         revokeAgentSessionPublicationFences([JSON.stringify(['worker', dispatchId])])
       }
-      this.workerStatusListener?.(dispatchId, change)
-      this.crewDispatchNotice?.(dispatchId, change)
+      this.workerStatusListener?.(dispatchId, effectiveChange)
+      this.crewDispatchNotice?.(dispatchId, effectiveChange)
       if (dispatchId) {
         this.noteWorkerChanged(dispatchId)
       }
@@ -218,6 +223,16 @@ class OrchestrationDbCore {
       if (!this.closed) {
         this.idleShrink.schedule(this.getShrinkableDb)
       }
+    }
+  }
+
+  /** Runs a progress-note-only update so listeners refresh progress displays without fleet-wide rebuilds. */
+  withProgressOnlyWorkerStatusNotice<T>(operation: () => T): T {
+    this.workerProgressOnlyNoticeDepth += 1
+    try {
+      return operation()
+    } finally {
+      this.workerProgressOnlyNoticeDepth -= 1
     }
   }
 
