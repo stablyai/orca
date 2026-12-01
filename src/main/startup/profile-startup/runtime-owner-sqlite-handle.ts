@@ -1,21 +1,8 @@
 /** Low-level SQLite BEGIN EXCLUSIVE handle for the kernel-released runtime-owner lock. */
-import { watch } from 'node:fs'
 import { mkdir, open, stat } from 'node:fs/promises'
-import { basename } from 'node:path'
 import process from 'node:process'
 import type { DatabaseSync } from 'node:sqlite'
 import { hasErrorCode } from '../../daemon/endpoint/identity/daemon-process-inspection'
-
-export type RuntimeOwnerDirWatcher = {
-  on(event: 'error', listener: (error: Error) => void): unknown
-  close(): void
-}
-
-export type RuntimeOwnerDirWatchFn = (
-  dirPath: string,
-  options: { persistent: boolean },
-  listener: (eventType: string, filename: string | Buffer | null) => void
-) => RuntimeOwnerDirWatcher
 
 export type OpenedOwnerLock = {
   db: DatabaseSync
@@ -97,89 +84,4 @@ export async function openRuntimeOwnerLock(
     }
     throw cause
   }
-}
-
-/**
- * Event-driven inode watch on `lockPath`'s directory (zero idle timer wakeups).
- * Closing another descriptor for the same inode releases SQLite's POSIX locks, so stat by path only.
- */
-export function closeOwnerDbQuietly(db: DatabaseSync): void {
-  try {
-    db.close()
-  } catch {
-    // Already closed.
-  }
-}
-
-export function watchRuntimeOwnerLockInode(
-  userDataPath: string,
-  lockPath: string,
-  expectedIdentity: { dev: bigint; ino: bigint },
-  onLost: () => void,
-  watchDir: RuntimeOwnerDirWatchFn = watch
-): () => void {
-  const lockFileName = basename(lockPath)
-  let stopped = false
-  let checking = false
-  let pendingRecheck = false
-  let watcher: RuntimeOwnerDirWatcher | null = null
-
-  const stop = (): void => {
-    stopped = true
-    watcher?.close()
-    watcher = null
-  }
-
-  const verify = (): void => {
-    if (stopped) {
-      return
-    }
-    if (checking) {
-      pendingRecheck = true
-      return
-    }
-    checking = true
-    pendingRecheck = false
-    void statOptionalBigInt(lockPath)
-      .then((current) => {
-        if (
-          !stopped &&
-          (current === undefined ||
-            current.dev !== expectedIdentity.dev ||
-            current.ino !== expectedIdentity.ino)
-        ) {
-          stop()
-          onLost()
-        }
-      })
-      .catch((error) => {
-        console.error(`[runtime-owner] Could not verify lock inode at ${lockPath}:`, error)
-        if (!stopped) {
-          stop()
-          onLost()
-        }
-      })
-      .finally(() => {
-        checking = false
-        if (pendingRecheck && !stopped) {
-          verify()
-        }
-      })
-  }
-
-  // Fail closed: callers must not run without active lock-replacement monitoring.
-  watcher = watchDir(userDataPath, { persistent: false }, (_eventType, filename) => {
-    if (!filename || filename.toString() === lockFileName) {
-      verify()
-    }
-  })
-  watcher.on('error', (error) => {
-    console.error(`[runtime-owner] Directory watch failed for ${lockPath}:`, error)
-    if (!stopped) {
-      stop()
-      onLost()
-    }
-  })
-
-  return stop
 }

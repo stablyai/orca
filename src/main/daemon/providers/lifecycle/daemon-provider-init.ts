@@ -175,6 +175,11 @@ export async function initDaemonPtyProvider(
       await routedAdapter.discoverLegacySessions()
     }
     if (isDaemonOwnershipLost()) {
+      if (routedAdapter instanceof DegradedDaemonPtyProvider) {
+        routedAdapter.disposeProviderOnly()
+      } else if (routedAdapter instanceof DaemonPtyRouter) {
+        routedAdapter.disposeRouterOnly()
+      }
       newAdapter.fenceOwnershipLoss()
       for (const legacy of legacyAdapters) {
         legacy.fenceOwnershipLoss()

@@ -1,6 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { EventEmitter } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -22,6 +21,8 @@ import {
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { cleanupDaemonForProtocol } from '../../daemon/launch/daemon-protocol-cleanup'
 import { getDaemonPidPath } from '../../daemon/launch/daemon-spawner'
+import { DegradedDaemonPtyProvider } from '../../daemon/providers/routing/degraded-daemon-pty-provider'
+import { LocalPtyProvider } from '../../providers/local-pty/local-pty-provider'
 import { acquireDesktopProfileInstanceLock } from './desktop-profile-instance-lock'
 import {
   acquireRuntimeOwnerLock,
@@ -278,27 +279,29 @@ describe('runtime-owner lock invariants (§11)', () => {
     }
   })
 
-  it('detects lock file replacement via fs.watch and permanently fences DaemonClient on loss', async () => {
+  it('adds zero recurring timers or callbacks at idle and permanently fences DaemonClient on loss', async () => {
     const profile = makeProfileRoot()
-    let lostCount = 0
-    const acquired = await acquireRuntimeOwnerLock(profile, {
-      waitBudgetMs: 0,
-      onExclusivityLost: () => {
-        lostCount += 1
-      },
-      write: () => {}
-    })
-    expect(acquired.state).toBe('acquired')
-    if (acquired.state !== 'acquired') {
-      return
-    }
+    vi.useFakeTimers()
     try {
-      unlinkSync(acquired.lock.path)
-      await vi.waitFor(() => {
-        expect(lostCount).toBe(1)
+      const acquired = await acquireRuntimeOwnerLock(profile, {
+        waitBudgetMs: 0,
+        write: () => {}
       })
+      expect(acquired.state).toBe('acquired')
+      if (acquired.state !== 'acquired') {
+        return
+      }
+      try {
+        expect(vi.getTimerCount()).toBe(0)
+        // Unrelated profile writes (e.g. orcad.lock heartbeat) must trigger zero timers/callbacks.
+        writeFileSync(join(profile, 'orcad.lock'), 'heartbeat')
+        vi.advanceTimersByTime(600_000)
+        expect(vi.getTimerCount()).toBe(0)
+      } finally {
+        acquired.lock.release()
+      }
     } finally {
-      acquired.lock.release()
+      vi.useRealTimers()
     }
 
     const clientA = new DaemonClient({
@@ -359,7 +362,7 @@ describe('runtime-owner lock invariants (§11)', () => {
     // Unusable runtime-owner lock (directory at runtime-owner.sqlite) must block activation.
     const unusableOwnerProfile = makeProfileRoot()
     mkdirSync(join(unusableOwnerProfile, RUNTIME_OWNER_LOCK_FILE), { recursive: true })
-    const admitted = await acquireRuntimeOwnerLockOrExplain(unusableOwnerProfile, () => {}, {
+    const admitted = await acquireRuntimeOwnerLockOrExplain(unusableOwnerProfile, {
       waitBudgetMs: 0,
       write: () => {}
     })
@@ -370,7 +373,7 @@ describe('runtime-owner lock invariants (§11)', () => {
     // Held runtime-owner lock blocks with SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE.
     const heldProfile = makeProfileRoot()
     await spawnSqliteLockHolder(heldProfile, { role: 'main' })
-    const heldAdmitted = await acquireRuntimeOwnerLockOrExplain(heldProfile, () => {}, {
+    const heldAdmitted = await acquireRuntimeOwnerLockOrExplain(heldProfile, {
       waitBudgetMs: 25,
       pollIntervalMs: 10,
       write: () => {}
@@ -379,35 +382,7 @@ describe('runtime-owner lock invariants (§11)', () => {
     expect(electronMocks.exit).toHaveBeenCalledWith(SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE)
   })
 
-  it('fails closed on fs.watch setup/runtime errors and aborts daemon protocol cleanup on ownership loss', async () => {
-    const profile = makeProfileRoot()
-    const watchSetupFailed = await acquireRuntimeOwnerLock(profile, {
-      waitBudgetMs: 0,
-      write: () => {},
-      watchDir: () => {
-        throw new Error('EMFILE: watch limit reached')
-      }
-    })
-    expect(watchSetupFailed).toMatchObject({ state: 'blocked', code: 'failed' })
-
-    // Lock must be released after watch setup failure so a subsequent healthy acquire succeeds.
-    const fakeWatcher = Object.assign(new EventEmitter(), { close: vi.fn() })
-    let lostCount = 0
-    const acquired = await acquireRuntimeOwnerLock(profile, {
-      waitBudgetMs: 0,
-      write: () => {},
-      onExclusivityLost: () => {
-        lostCount += 1
-      },
-      watchDir: () => fakeWatcher
-    })
-    expect(acquired.state).toBe('acquired')
-    if (acquired.state === 'acquired') {
-      fakeWatcher.emit('error', new Error('EIO: watch failed'))
-      expect(lostCount).toBe(1)
-      acquired.lock.release()
-    }
-
+  it('aborts daemon protocol cleanup on ownership loss and disposes degraded fallback listeners', async () => {
     // Destructive protocol cleanup must abort immediately when ownership is lost without unlinking pid files.
     const runtimeDir = makeProfileRoot()
     const pidPath = getDaemonPidPath(runtimeDir, 1)
@@ -418,5 +393,38 @@ describe('runtime-owner lock invariants (§11)', () => {
       })
     ).rejects.toThrow('Daemon owner lock lost')
     expect(existsSync(pidPath)).toBe(true)
+
+    // Disposing an uninstalled degraded provider detaches its fallback onData/onExit listeners.
+    const fallback = new LocalPtyProvider()
+    let dataListeners = 0
+    let exitListeners = 0
+    const origOnData = fallback.onData.bind(fallback)
+    const origOnExit = fallback.onExit.bind(fallback)
+    fallback.onData = (cb) => {
+      dataListeners += 1
+      const unsub = origOnData(cb)
+      return () => {
+        dataListeners -= 1
+        unsub()
+      }
+    }
+    fallback.onExit = (cb) => {
+      exitListeners += 1
+      const unsub = origOnExit(cb)
+      return () => {
+        exitListeners -= 1
+        unsub()
+      }
+    }
+    const current = new DaemonPtyAdapter({
+      socketPath: join(tmpdir(), 'nonexistent-degraded.sock'),
+      tokenPath: join(tmpdir(), 'nonexistent-degraded.token')
+    })
+    const degraded = new DegradedDaemonPtyProvider({ current, legacy: [], fallback })
+    expect(dataListeners).toBe(1)
+    expect(exitListeners).toBe(1)
+    degraded.disposeProviderOnly()
+    expect(dataListeners).toBe(0)
+    expect(exitListeners).toBe(0)
   })
 })

@@ -27,13 +27,9 @@ export function acquireDesktopProfileLockOrExplain(userDataPath: string): boolea
 /** False when another live owner holds the kernel-released runtime-owner lock or lock acquisition fails. */
 export async function acquireRuntimeOwnerLockOrExplain(
   userDataPath: string,
-  onExclusivityLost: () => void,
-  options?: Omit<AcquireRuntimeOwnerLockOptions, 'onExclusivityLost'>
+  options?: AcquireRuntimeOwnerLockOptions
 ): Promise<boolean> {
-  const ownerLock = await acquireRuntimeOwnerLock(userDataPath, {
-    ...options,
-    onExclusivityLost
-  })
+  const ownerLock = await acquireRuntimeOwnerLock(userDataPath, options)
   if (ownerLock.state === 'acquired') {
     state.runtimeOwnerLock = ownerLock.lock
     return true

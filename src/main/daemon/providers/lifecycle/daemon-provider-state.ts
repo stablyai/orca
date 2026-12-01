@@ -59,7 +59,7 @@ export function subscribeDaemonOwnershipLoss(listener: () => void): () => void {
 /** Permanently disconnect any installed daemon adapter and block future daemon connections. */
 export function fenceDaemonOwnershipLoss(): void {
   ownershipLost = true
-  for (const listener of [...ownershipLossListeners]) {
+  for (const listener of ownershipLossListeners) {
     try {
       listener()
     } catch {

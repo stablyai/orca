@@ -24,12 +24,7 @@ export async function initializeMainProcessReady(
   }
   try {
     // Acquire the kernel-released runtime-owner lock before the Store loads or any DaemonClient is created.
-    if (
-      !(await acquireRuntimeOwnerLockOrExplain(getCanonicalUserDataPath(), () => {
-        console.error('[runtime-owner] Lost the runtime-owner lock; disconnecting from daemon.')
-        fenceDaemonOwnershipLoss()
-      }))
-    ) {
+    if (!(await acquireRuntimeOwnerLockOrExplain(getCanonicalUserDataPath()))) {
       return
     }
     await initializeReadyFoundation()
