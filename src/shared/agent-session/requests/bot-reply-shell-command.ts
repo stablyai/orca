@@ -9,15 +9,21 @@ const SHELL_WRAPPER_DOUBLE =
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 const SIMPLE_PREFIX_WRAPPERS: ReadonlySet<string> = new Set([
   '&',
+  '!',
   'command',
   'exec',
   'nohup',
-  'time'
+  'time',
+  'if',
+  'elif',
+  'then',
+  'else',
+  'do'
 ])
 const ORCA_BINARY =
   /^(?:(?:.*[/\\])?orca(?:\.(?:exe|cmd|bat))?|\$\{?ORCA_CLI_COMMAND(?::-[^}]*)?\}?)$/i
 const HEREDOC_OR_QUOTE =
-  /'[^']*'|"[^"]*"|<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z0-9_.-]+))/g
+  /'[^']*'|"[^"]*"|(?<!<)<<(?!<)(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z0-9_.-]+))/g
 const POWERSHELL_TOOL_NAMES: ReadonlySet<string> = new Set(['powershell', 'pwsh'])
 const WINDOWS_DRIVE_QUOTE = /[A-Za-z]:\\"/
 
@@ -56,98 +62,39 @@ function unwrapShellLine(raw: string): string {
     return single[1]!.replace(/'\\''/g, "'")
   }
   const dbl = SHELL_WRAPPER_DOUBLE.exec(raw)
-  if (dbl) {
-    return dbl[1]!.replace(/\\(["\\$`])/g, '$1')
-  }
-  return raw
+  return dbl ? dbl[1]!.replace(/\\(["\\$`])/g, '$1') : raw
 }
 
-/** Splits a shell script into unquoted command segments. */
-function splitShellSegments(script: string, isPowerShell: boolean): string[] {
+/** Single-pass quote-aware shell tokenizer splitting into command segments of unquoted words. */
+function tokenizeShellSegments(script: string, isPowerShell: boolean): string[][] {
   const line = isPowerShell ? script : stripHeredocBodies(script)
-  const segments: string[] = []
-  let start = 0
+  const esc = isPowerShell ? '`' : '\\'
+  const segments: string[][] = []
+  let words: string[] = []
+  let current = ''
+  let inWord = false
   let quote: "'" | '"' | null = null
+
+  const flushWord = () => {
+    if (inWord) {
+      words.push(current)
+      current = ''
+      inWord = false
+    }
+  }
+  const flushSegment = () => {
+    flushWord()
+    if (words.length > 0) {
+      segments.push(words)
+      words = []
+    }
+  }
+
   for (let i = 0; i < line.length; i += 1) {
     const ch = line[i]!
     if (quote === "'") {
       if (ch === "'") {
         if (isPowerShell && line[i + 1] === "'") {
-          i += 1
-        } else {
-          quote = null
-        }
-      }
-      continue
-    }
-    if (isPowerShell) {
-      if (ch === '`' && i + 1 < line.length) {
-        i += 1
-        continue
-      }
-      if (quote === '"') {
-        if (ch === '"') {
-          if (line[i + 1] === '"') {
-            i += 1
-          } else {
-            quote = null
-          }
-        }
-        continue
-      }
-    } else {
-      if (ch === '\\' && i + 1 < line.length) {
-        i += 1
-        continue
-      }
-      if (quote === '"') {
-        if (ch === '"') {
-          quote = null
-        }
-        continue
-      }
-    }
-    if (ch === "'" || ch === '"') {
-      quote = ch
-      continue
-    }
-    if (ch === ';' || ch === '\n') {
-      segments.push(line.slice(start, i))
-      start = i + 1
-    } else if (ch === '|') {
-      segments.push(line.slice(start, i))
-      if (line[i + 1] === '|') {
-        i += 1
-      }
-      start = i + 1
-    } else if (ch === '&' && line[i + 1] === '&') {
-      segments.push(line.slice(start, i))
-      i += 1
-      start = i + 1
-    } else if (
-      ch === '&' &&
-      line[i - 1] !== '>' &&
-      line[i + 1] !== '>' &&
-      line.slice(start, i).trim().length > 0
-    ) {
-      segments.push(line.slice(start, i))
-      start = i + 1
-    }
-  }
-  segments.push(line.slice(start))
-  return segments
-}
-
-function shellWords(segment: string, isPowerShell: boolean): string[] {
-  const words: string[] = []
-  let current = ''
-  let inWord = false
-  let quote: "'" | '"' | null = null
-  for (let i = 0; i < segment.length; i += 1) {
-    const ch = segment[i]!
-    if (quote === "'") {
-      if (ch === "'") {
-        if (isPowerShell && segment[i + 1] === "'") {
           current += "'"
           i += 1
         } else {
@@ -158,69 +105,94 @@ function shellWords(segment: string, isPowerShell: boolean): string[] {
       }
       continue
     }
-    if (isPowerShell) {
-      if (ch === '`' && i + 1 < segment.length) {
-        current += segment[i + 1]!
-        inWord = true
+    if (ch === esc) {
+      if (line[i + 1] === '\n') {
         i += 1
         continue
       }
+      if (line[i + 1] === '\r' && line[i + 2] === '\n') {
+        i += 2
+        continue
+      }
       if (quote === '"') {
-        if (ch === '"') {
-          if (segment[i + 1] === '"') {
-            current += '"'
+        if (isPowerShell || line[i + 1] === '"' || line[i + 1] === '\\') {
+          if (i + 1 < line.length) {
+            current += line[i + 1]!
             i += 1
-          } else {
-            quote = null
           }
         } else {
           current += ch
         }
         continue
       }
-    } else {
-      if (quote === '"') {
-        if (ch === '\\' && (segment[i + 1] === '"' || segment[i + 1] === '\\')) {
-          current += segment[i + 1]!
-          i += 1
-        } else if (ch === '"') {
-          quote = null
-        } else {
-          current += ch
-        }
-        continue
-      }
-      if (ch === '\\' && i + 1 < segment.length) {
-        current += segment[i + 1]!
+      if (i + 1 < line.length) {
+        current += line[i + 1]!
         inWord = true
         i += 1
         continue
       }
+    }
+    if (quote === '"') {
+      if (ch === '"') {
+        if (isPowerShell && line[i + 1] === '"') {
+          current += '"'
+          i += 1
+        } else {
+          quote = null
+        }
+      } else {
+        current += ch
+      }
+      continue
     }
     if (ch === "'" || ch === '"') {
       quote = ch
       inWord = true
       continue
     }
-    if (/\s/.test(ch)) {
-      if (inWord) {
-        words.push(current)
-        current = ''
-        inWord = false
+    if (ch === '#' && !inWord) {
+      flushSegment()
+      const newline = line.indexOf('\n', i)
+      if (newline === -1) {
+        break
       }
+      i = newline
       continue
     }
-    current += ch
-    inWord = true
+    if (ch === ';' || ch === '\n' || ch === '(' || ch === ')') {
+      flushSegment()
+    } else if (
+      (ch === '{' && !inWord && (i + 1 === line.length || /\s/.test(line[i + 1]!))) ||
+      (ch === '}' && !inWord)
+    ) {
+      flushSegment()
+    } else if (ch === '|') {
+      flushSegment()
+      if (line[i + 1] === '|') {
+        i += 1
+      }
+    } else if (ch === '&' && line[i + 1] === '&') {
+      flushSegment()
+      i += 1
+    } else if (
+      ch === '&' &&
+      line[i - 1] !== '>' &&
+      line[i + 1] !== '>' &&
+      (words.length > 0 || inWord)
+    ) {
+      flushSegment()
+    } else if (/\s/.test(ch)) {
+      flushWord()
+    } else {
+      current += ch
+      inWord = true
+    }
   }
-  if (inWord) {
-    words.push(current)
-  }
-  return words
+  flushSegment()
+  return segments
 }
 
-function segmentRunsBotReply(segment: string, isPowerShell: boolean): boolean {
-  const words = shellWords(segment, isPowerShell)
+function segmentRunsBotReply(words: readonly string[]): boolean {
   let index = 0
   while (index < words.length) {
     const word = words[index]!
@@ -285,7 +257,5 @@ export function isBotReplyCommand(body: AgentJournalToolCallItem): boolean {
   const isPowerShell =
     POWERSHELL_TOOL_NAMES.has(lowerTool) || (lowerTool !== 'bash' && WINDOWS_DRIVE_QUOTE.test(raw))
   const line = isPowerShell ? raw : unwrapShellLine(raw)
-  return splitShellSegments(line, isPowerShell).some((part) =>
-    segmentRunsBotReply(part, isPowerShell)
-  )
+  return tokenizeShellSegments(line, isPowerShell).some(segmentRunsBotReply)
 }

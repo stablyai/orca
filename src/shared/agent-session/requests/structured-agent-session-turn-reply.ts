@@ -53,14 +53,14 @@ export function structuredAgentSessionTurnReply(
       // Any explicit bot reply in the turn (root or child) suppresses commentary recovered across teardown.
       if (
         crossedTeardown &&
-        answer.length > 0 &&
         quiet &&
         item.body.kind === 'tool-call' &&
         isBotReplyCommand(item.body)
       ) {
         answer.length = 0
-      }
-      if (isRootAgentJournalItem(item)) {
+        answered = true
+        teardownFamily = null
+      } else if (isRootAgentJournalItem(item)) {
         const teardown =
           !answered && answer.length === 0 && item.body.kind === 'tool-call'
             ? taskTeardownRole(item.body)

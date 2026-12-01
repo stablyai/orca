@@ -179,6 +179,42 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
       ]
     ],
     [
+      'the marker after here-string followed by explicit bot reply, commentary, and TaskStop',
+      [
+        tool('Bash', { command: "cat <<< 'payload'\norca bot reply --text Done" }),
+        say('Stopping watcher.'),
+        tool('TaskStop', { task_id: 'bldvwpquq' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'the marker after line-continued explicit bot reply, commentary, and TaskStop',
+      [
+        tool('Bash', { command: 'orca \\\nbot reply --text Done' }),
+        say('Stopping watcher.'),
+        tool('TaskStop', { task_id: 'bldvwpquq' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'the marker after PowerShell backtick-continued explicit bot reply, commentary, and TaskStop',
+      [
+        tool('PowerShell', { command: 'orca `\nbot reply --text Done' }),
+        say('Stopping watcher.'),
+        tool('TaskStop', { task_id: 'bldvwpquq' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'the marker after compound-command explicit bot reply, commentary, and TaskStop',
+      [
+        tool('Bash', { command: 'if true; then orca bot reply --text Done; fi' }),
+        say('Stopping watcher.'),
+        tool('TaskStop', { task_id: 'bldvwpquq' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
       'the marker after an unrelated lookup family before task teardown',
       [
         say('Checking workers.'),
@@ -324,6 +360,15 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
       ]
     ],
     [
+      'shell comment containing orca bot reply text',
+      [
+        tool('Bash', { command: 'echo checked # example; orca bot reply --text Done' }),
+        say('The report.'),
+        tool('TaskStop', { task_id: 'bldvwpquq' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
       'Claude deferred ToolSearch before TaskStop',
       [
         say('The report.'),
@@ -412,42 +457,44 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
     ).toEqual(answered('Final report.'))
   })
 
-  it('stays quiet when a child-attributed explicit bot reply ran before commentary and trailing teardown', () => {
-    const items: AgentJournalRenderItem[] = [
-      {
-        itemId: 'child-reply',
-        revision: 1,
-        sequence: 0,
-        observedAt: 0,
-        agentId: 'sub-1',
-        body: tool('Bash', { command: 'orca bot reply --text Done' }),
-        turnScope: { kind: 'turn', turnItemId: 't' }
-      },
-      {
-        itemId: 'root-note',
-        revision: 1,
-        sequence: 1,
-        observedAt: 1,
-        body: say('Stopping watcher.'),
-        turnScope: { kind: 'turn', turnItemId: 't' }
-      },
-      {
-        itemId: 'root-stop',
-        revision: 1,
-        sequence: 2,
-        observedAt: 2,
-        body: tool('TaskStop', { task_id: 'bldvwpquq' }),
-        turnScope: { kind: 'turn', turnItemId: 't' }
-      },
-      {
-        itemId: 'root-quiet',
-        revision: 1,
-        sequence: 3,
-        observedAt: 3,
-        body: say('NO_REPLY'),
-        turnScope: { kind: 'turn', turnItemId: 't' }
-      }
+  it.each([
+    [
+      'before commentary',
+      [
+        { itemId: 'old', body: say('Old narration.') },
+        {
+          itemId: 'child-reply',
+          agentId: 'sub-1',
+          body: tool('Bash', { command: 'orca bot reply --text Done' })
+        },
+        { itemId: 'root-note', body: say('Stopping watcher.') },
+        { itemId: 'root-stop', body: tool('TaskStop', { task_id: 'bldvwpquq' }) },
+        { itemId: 'root-quiet', body: say('NO_REPLY') }
+      ]
+    ],
+    [
+      'after earlier prose and directly before teardown',
+      [
+        { itemId: 'root-report', body: say('The report.') },
+        {
+          itemId: 'child-reply',
+          agentId: 'sub-1',
+          body: tool('Bash', { command: 'orca bot reply --text Done' })
+        },
+        { itemId: 'root-stop', body: tool('TaskStop', { task_id: 'bldvwpquq' }) },
+        { itemId: 'root-quiet', body: say('NO_REPLY') }
+      ]
     ]
+  ])('stays quiet when a child-attributed explicit bot reply ran %s', (_, entries) => {
+    const items: AgentJournalRenderItem[] = entries.map((entry, n) => ({
+      itemId: entry.itemId,
+      revision: 1,
+      sequence: n,
+      observedAt: n,
+      ...(entry.agentId ? { agentId: entry.agentId } : {}),
+      body: entry.body,
+      turnScope: { kind: 'turn', turnItemId: 't' }
+    }))
     const { botProse } = structuredAgentSessionTurnReply(items, 't')
     expect(connectorReplyTurnOutcome({ outcome: 'success', prose: botProse, bot: true })).toEqual(
       quiet
