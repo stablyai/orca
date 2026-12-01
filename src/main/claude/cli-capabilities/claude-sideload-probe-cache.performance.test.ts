@@ -292,6 +292,20 @@ it.each([100, 1000])(
   }
 )
 
+function prewarmInput(account: string, wsl?: { distro: string }) {
+  return {
+    command: 'claude',
+    cwd: '/project',
+    shell: 'posix' as const,
+    ...(wsl ? { wsl } : {}),
+    env: {
+      CLAUDE_CONFIG_DIR: account,
+      ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: '/orca/plugin',
+      ORCA_CLAUDE_CONFIG_DIR: account
+    }
+  }
+}
+
 it.each([10, 100, 1000])(
   'skips all %i queued WSL probes after guest profile removal and launches zero stale guest processes',
   async (count) => {
@@ -318,24 +332,15 @@ it.each([10, 100, 1000])(
         liveProfiles.has(linuxPath),
       blockedWslDistro: async () => null
     }
-    const mkLaunch = (account: string) => ({
-      command: 'claude',
-      cwd: '/project',
-      shell: 'posix' as const,
-      wsl: { distro: 'work' },
-      env: {
-        CLAUDE_CONFIG_DIR: account,
-        ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: '/orca/plugin',
-        ORCA_CLAUDE_CONFIG_DIR: account
-      }
-    })
     const active = ['/home/qa/live/a', '/home/qa/live/b'].map((dir) =>
-      prewarmClaudeTerminalSideload(mkLaunch(dir), wslDeps)
+      prewarmClaudeTerminalSideload(prewarmInput(dir, { distro: 'work' }), wslDeps)
     )
     const removed = Array.from({ length: count }, (_, index) =>
-      prewarmClaudeTerminalSideload(mkLaunch(`/home/qa/removed/${index}`), wslDeps)
+      prewarmClaudeTerminalSideload(
+        prewarmInput(`/home/qa/removed/${index}`, { distro: 'work' }),
+        wslDeps
+      )
     )
-    // Also exercise explicit account cancellation while queued.
     flags.cancelSideloadProbe?.({
       env: {},
       cwd: '/project',
@@ -358,20 +363,13 @@ it.each([100, 1000])(
     let peakInFlightChecks = 0
     let totalChecks = 0
     let healthyLocalRuns = 0
-    const runProcess = vi.fn(async () => {
-      healthyLocalRuns++
-      return {
-        code: 1,
-        signal: null,
-        stdout: '',
-        stderr: 'unrelated failure',
-        timedOut: false
-      }
-    })
     const deps = {
       support: flags,
       resolveCommandOnLocalPath: async () => '/bin/claude',
-      runProcess,
+      runProcess: vi.fn(async () => {
+        healthyLocalRuns++
+        return { code: 1, signal: null, stdout: '', stderr: 'unrelated failure', timedOut: false }
+      }),
       runWslProbe: vi.fn(),
       folderExists: async () => true,
       wslFolderExists: async () => {
@@ -386,54 +384,29 @@ it.each([100, 1000])(
     }
     const adverseLaunches = Array.from({ length: count }, (_, index) =>
       prewarmClaudeTerminalSideload(
-        {
-          command: 'claude',
-          cwd: '/project',
-          shell: 'posix',
-          wsl: { distro: 'work' },
-          env: {
-            CLAUDE_CONFIG_DIR: `/home/qa/stalled/${index}`,
-            ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: '/orca/plugin',
-            ORCA_CLAUDE_CONFIG_DIR: `/home/qa/stalled/${index}`
-          }
-        },
+        prewarmInput(`/home/qa/stalled/${index}`, { distro: 'work' }),
         deps
       )
     )
     await new Promise((resolve) => setImmediate(resolve))
-    // At most 2 native 9P accesses can be outstanding regardless of burst size.
     expect(peakInFlightChecks).toBe(2)
     expect(inFlightChecks).toBe(2)
 
-    // Cancel both stalled adverse owners while their underlying 9P promises stay hung: all queued
-    // probes for the stalled host must drain immediately without extra fs calls, and healthy local probes must run!
-    for (const dir of ['/home/qa/stalled/0', '/home/qa/stalled/1']) {
-      flags.cancelSideloadProbe?.({
-        env: {},
-        cwd: '/project',
-        hostKey: 'wsl:work',
-        accountConfigDir: dir
-      })
-    }
-    await Promise.all(adverseLaunches)
-    await prewarmClaudeTerminalSideload(
-      {
-        command: 'claude',
-        cwd: '/project',
-        shell: 'posix',
-        env: {
-          CLAUDE_CONFIG_DIR: '/local/healthy-account',
-          ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: '/orca/plugin',
-          ORCA_CLAUDE_CONFIG_DIR: '/local/healthy-account'
-        }
-      },
-      deps
+    await Promise.all(
+      ['/home/qa/stalled/0', '/home/qa/stalled/1'].map((dir) =>
+        flags.cancelSideloadProbe!({
+          env: {},
+          cwd: '/project',
+          hostKey: 'wsl:work',
+          accountConfigDir: dir
+        })
+      )
     )
+    await Promise.all(adverseLaunches)
+    await prewarmClaudeTerminalSideload(prewarmInput('/local/healthy-account'), deps)
     expect(healthyLocalRuns).toBe(1)
-    // Underlying stalled 9P calls stay bounded at 2 without spawning extra native fs ops.
     expect(peakInFlightChecks).toBe(2)
     expect(totalChecks).toBe(2)
-
     stalledFs.resolve(false)
     expect(deps.runWslProbe).not.toHaveBeenCalled()
   }
@@ -451,13 +424,7 @@ it.each([100, 1000])(
       resolveCommandOnLocalPath: async () => '/bin/claude',
       runProcess: vi.fn(async () => {
         healthyLocalRuns++
-        return {
-          code: 1,
-          signal: null,
-          stdout: '',
-          stderr: 'unrelated failure',
-          timedOut: false
-        }
+        return { code: 1, signal: null, stdout: '', stderr: 'unrelated failure', timedOut: false }
       }),
       runWslProbe: vi.fn(),
       folderExists: async (path: string) => {
@@ -471,46 +438,18 @@ it.each([100, 1000])(
       blockedWslDistro: async () => null
     }
     const stalledLaunches = Array.from({ length: count }, (_, index) =>
-      prewarmClaudeTerminalSideload(
-        {
-          command: 'claude',
-          cwd: '/project',
-          shell: 'posix',
-          env: {
-            CLAUDE_CONFIG_DIR: `/hung/account-${index}`,
-            ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: '/orca/plugin',
-            ORCA_CLAUDE_CONFIG_DIR: `/hung/account-${index}`
-          }
-        },
-        deps
-      )
+      prewarmClaudeTerminalSideload(prewarmInput(`/hung/account-${index}`), deps)
     )
     await new Promise((resolve) => setImmediate(resolve))
     expect(stalledChecks).toBe(2)
 
     await Promise.all(
       ['/hung/account-0', '/hung/account-1'].map((dir) =>
-        flags.cancelSideloadProbe?.({
-          env: {},
-          cwd: '/project',
-          accountConfigDir: dir
-        })
+        flags.cancelSideloadProbe!({ env: {}, cwd: '/project', accountConfigDir: dir })
       )
     )
     await Promise.all(stalledLaunches)
-    await prewarmClaudeTerminalSideload(
-      {
-        command: 'claude',
-        cwd: '/project',
-        shell: 'posix',
-        env: {
-          CLAUDE_CONFIG_DIR: '/local/healthy-after-cancel',
-          ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: '/orca/plugin',
-          ORCA_CLAUDE_CONFIG_DIR: '/local/healthy-after-cancel'
-        }
-      },
-      deps
-    )
+    await prewarmClaudeTerminalSideload(prewarmInput('/local/healthy-after-cancel'), deps)
     expect(healthyLocalRuns).toBe(1)
     expect(stalledChecks).toBe(2)
     stalledLocal.resolve(false)
