@@ -115,7 +115,6 @@ export function stampTerminalHistoryResizeModel(dir: string, resizeModel: string
 const probedCwdQueueByDir = new Map<string, Promise<void>>()
 const syncMetaWriteVersionByDir = new Map<string, number>()
 const latestSyncMetaByDir = new Map<string, SessionMeta>()
-let metaTempSeq = 0
 
 export function writeTerminalHistoryMeta(dir: string, meta: SessionMeta): void {
   const metaPath = join(dir, 'meta.json')
@@ -206,7 +205,6 @@ async function applySerializedMetaMutation(
       return
     }
     const published = await writeTerminalHistoryMetaAtomicallyAsync(
-      dir,
       metaPath,
       nextMeta,
       () => (syncMetaWriteVersionByDir.get(dir) ?? 0) === versionBeforeRead
@@ -222,12 +220,12 @@ async function applySerializedMetaMutation(
 }
 
 async function writeTerminalHistoryMetaAtomicallyAsync(
-  dir: string,
   metaPath: string,
   meta: SessionMeta,
   isCurrent: () => boolean
 ): Promise<boolean> {
-  const tmpPath = join(dir, `.meta.${process.pid}.${++metaTempSeq}.tmp`)
+  // Serialized per directory by runSerializedMetaOp, so a fixed temp path bounds crash leftovers to one file.
+  const tmpPath = `${metaPath}.tmp`
   let renamed = false
   try {
     await fsPromises.writeFile(tmpPath, JSON.stringify(meta, null, 2), {
