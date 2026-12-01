@@ -62,19 +62,40 @@ export const BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT: ReadonlySet<BotItemGroupId> = ne
 
 export type BotItemGroups = Record<BotItemGroupId, BotItem[]>
 
-export function botItemListSections(
-  groups: BotItemGroups
-): { id: BotItemGroupId; priority: BotItemPriority; items: BotItem[] }[] {
-  const sections = BOT_ITEM_PRIORITIES.flatMap((priority) =>
+type BotItemListSection = {
+  id: BotItemGroupId
+  priority: BotItemPriority
+  items: BotItem[]
+  asks: boolean
+  asksOnly?: boolean
+}
+
+export function botItemListSections(groups: BotItemGroups, hasAsks = false): BotItemListSection[] {
+  const sections: BotItemListSection[] = BOT_ITEM_PRIORITIES.flatMap((priority) =>
     BOT_ITEM_GROUP_IDS.filter((id) => id !== 'closed').map((id) => ({
       id,
       priority,
+      asks: false,
       items: groups[id].filter((item) => botItemPriority(item.priority) === priority)
     }))
   ).filter(
     ({ id, priority, items }) => items.length > 0 || (id === 'needs_you' && priority === 'normal')
   )
-  return [...sections, { id: 'closed', priority: 'normal', items: groups.closed }]
+  if (hasAsks) {
+    const first = sections[0]
+    if (first?.id === 'needs_you' && first.priority === 'normal') {
+      first.asks = true
+    } else {
+      sections.unshift({
+        id: 'needs_you',
+        priority: 'normal',
+        items: [],
+        asks: true,
+        asksOnly: true
+      })
+    }
+  }
+  return [...sections, { id: 'closed', priority: 'normal', items: groups.closed, asks: false }]
 }
 
 /** The tab's filter: chats and bots (null: all), and only what needs the owner. */

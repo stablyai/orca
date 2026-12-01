@@ -13,6 +13,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -53,7 +54,7 @@ function statusFlag(value: string): BotItemStatus {
 }
 
 function itemPriorityFlag(flags: HandlerContext['flags']): { priority?: BotItemPriority } {
-  const value = getOptionalStringFlag(flags, 'priority')
+  const value = getOptionalStringFlagAllowingEmpty(flags, 'priority')
   if (value === undefined) {
     return {}
   }

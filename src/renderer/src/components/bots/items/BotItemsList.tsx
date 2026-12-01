@@ -46,8 +46,12 @@ import { listOwner, type BotItemsListMembers, type ListOwner } from './bot-items
 
 export type { BotItemsListMembers }
 
-const foldId = (id: BotItemGroupId, priority: BotItemPriority): BotPanelFoldId =>
-  priority === 'normal' ? `items-${id}` : `items-${id}-${priority}`
+const foldId = (
+  id: BotItemGroupId,
+  priority: BotItemPriority,
+  asksOnly?: boolean
+): BotPanelFoldId =>
+  asksOnly ? 'items-asks' : priority === 'normal' ? `items-${id}` : `items-${id}-${priority}`
 
 export type BotItemsListProps = {
   /** Status above the list, whose presence changes every windowed group’s offset. */
@@ -84,7 +88,9 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const t = useTranslate()
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [anchor, setAnchor] = useState<string | null>(null)
-  const sections = useMemo(() => botItemListSections(groups), [groups])
+  const hasAsks =
+    (props.asks?.needs.length ?? 0) > 0 || (props.asks?.stoppedForSignIn.length ?? 0) > 0
+  const sections = useMemo(() => botItemListSections(groups, hasAsks), [groups, hasAsks])
   const ordered = useMemo(() => sections.flatMap(({ items }) => items), [sections])
   // Every row's number column fits the widest number, so titles start in one column at #100 too.
   const numberColumn = useMemo(
@@ -171,14 +177,15 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
       style={numberColumn}
       onKeyDown={(event) => event.key === 'Escape' && setSelected(new Set())}
     >
-      {sections.map(({ id, priority, items }) => (
+      {sections.map(({ id, priority, items, asks: showAsks, asksOnly }) => (
         <BotItemGroup
-          key={foldId(id, priority)}
+          key={foldId(id, priority, asksOnly)}
           id={id}
           {...props}
           priority={priority}
+          asksOnly={asksOnly}
           items={items}
-          asks={priority === 'normal' ? props.asks : NO_ASKS}
+          asks={showAsks ? props.asks : NO_ASKS}
           owner={owner}
           selected={selected}
           onSelect={select}
@@ -216,6 +223,7 @@ function BotItemGroup({
   owner,
   items,
   priority,
+  asksOnly,
   closedTotal,
   onMoreClosed,
   now,
@@ -234,6 +242,7 @@ function BotItemGroup({
   id: BotItemGroupId
   items: BotItem[]
   priority: BotItemPriority
+  asksOnly?: boolean
   viewport: BotItemsViewport
   owner: ListOwner
   selected: ReadonlySet<string>
@@ -244,7 +253,7 @@ function BotItemGroup({
   staleReason: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const fold = useBotPanelFold(owner.foldKey, foldId(id, priority))
+  const fold = useBotPanelFold(owner.foldKey, foldId(id, priority, asksOnly))
   const foldedByDefault = BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT.has(id)
   const open = foldedByDefault ? !fold.open : fold.open
   const setOpen = (next: boolean): void => fold.onOpenChange(foldedByDefault ? !next : next)

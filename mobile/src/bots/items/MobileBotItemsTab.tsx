@@ -205,38 +205,41 @@ export function MobileBotItemsTab({
       online &&
       !bot.paused &&
       groups.needs_you.length + groups.working.length === 0
-    const list = botItemListSections(groups).map(({ id, priority, items: groupedItems }) =>
-      id === 'needs_you' ? (
-        <MobileBotNeedsYouGroup
-          key={`${priority}:${id}`}
-          botName={botName}
-          priority={priority}
-          asks={priority === 'normal' ? asks : []}
-          items={groupedItems}
-          now={now}
-          disabled={disabled}
-          renderItem={(item) => row(item, id)}
-          onOpenAsk={(ask) => openPhoneAsk(ask, askOpeners)}
-          client={client}
-          onSkipFailed={showToast}
-        />
-      ) : (
-        <ItemGroup
-          key={`${priority}:${id}`}
-          id={id}
-          priority={priority}
-          items={groupedItems}
-          total={id === 'closed' ? Math.max(closedTotal, groupedItems.length) : groupedItems.length}
-          onMoreClosed={id === 'closed' && !filter.needsYou ? items.loadMoreClosed : null}
-          isUnseen={(item) => isBotItemUnseen(item, seenEventId)}
-          renderItem={(item) => row(item, id)}
-          onCancelAll={
-            id === 'stale' && groupedItems.length > 0 && !failed && online
-              ? () => setSheet({ kind: 'stale', items: groupedItems, reason: staleReason })
-              : null
-          }
-        />
-      )
+    const list = botItemListSections(groups, asks.length > 0).map(
+      ({ id, priority, items: groupedItems, asks: showAsks, asksOnly }) =>
+        id === 'needs_you' ? (
+          <MobileBotNeedsYouGroup
+            key={asksOnly ? 'asks' : `${priority}:${id}`}
+            botName={botName}
+            priority={priority}
+            asks={showAsks ? asks : []}
+            items={groupedItems}
+            now={now}
+            disabled={disabled}
+            renderItem={(item) => row(item, id)}
+            onOpenAsk={(ask) => openPhoneAsk(ask, askOpeners)}
+            client={client}
+            onSkipFailed={showToast}
+          />
+        ) : (
+          <ItemGroup
+            key={asksOnly ? 'asks' : `${priority}:${id}`}
+            id={id}
+            priority={priority}
+            items={groupedItems}
+            total={
+              id === 'closed' ? Math.max(closedTotal, groupedItems.length) : groupedItems.length
+            }
+            onMoreClosed={id === 'closed' && !filter.needsYou ? items.loadMoreClosed : null}
+            isUnseen={(item) => isBotItemUnseen(item, seenEventId)}
+            renderItem={(item) => row(item, id)}
+            onCancelAll={
+              id === 'stale' && groupedItems.length > 0 && !failed && online
+                ? () => setSheet({ kind: 'stale', items: groupedItems, reason: staleReason })
+                : null
+            }
+          />
+        )
     )
     body = (
       <>
