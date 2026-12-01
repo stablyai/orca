@@ -13,6 +13,7 @@ import { createProcessTableSnapshotReader } from '../../../../shared/process-obs
 import { inspectSpawnFileChildProcessesFromRows } from '../../pty-subprocess/spawn-file-child-processes'
 import { observedRunningWork } from '../../terminal-host/terminal-host-running-work'
 import { beginTerminalHostFencedTermination } from '../../terminal-host/terminal-host-fenced-termination'
+import { handleDaemonFencedTermination } from '../daemon-fenced-termination'
 import { ClaimedAgentPtyOwnerRegistry } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
 import type { AgentSessionOwnerBinding } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 
@@ -75,7 +76,7 @@ describe('fenced daemon kill protocol', () => {
     await router.listProcesses()
     expect(router.supportsFencedTermination('old-pty')).toBe(true)
     expect(router.supportsFencedTermination('old-pty', true)).toBe(false)
-    expect(router.supportsFencedTermination(current.id, true)).toBe(true)
+    expect(router.supportsFencedTermination(current.id, true)).toBe(process.platform !== 'win32')
     olderOwner.dispose()
   })
 
@@ -99,7 +100,7 @@ describe('fenced daemon kill protocol', () => {
     }
     await expect(harness.adapter.killFenced({ ...request, requireIdle: true })).resolves.toEqual({
       outcome: 'refused',
-      reason: 'running_work'
+      reason: process.platform === 'win32' ? 'unsupported' : 'running_work'
     })
     expect(handle.forceKill).not.toHaveBeenCalled()
     await expect(harness.adapter.killFenced(request)).resolves.toEqual({ outcome: 'ended' })
@@ -130,6 +131,25 @@ describe('fenced daemon kill protocol', () => {
           requireUnattached: false,
           requireIdle: true
         })
+      ).resolves.toEqual({
+        outcome: 'refused',
+        reason: process.platform === 'win32' ? 'unsupported' : 'claimed'
+      })
+      await expect(
+        handleDaemonFencedTermination(
+          {
+            sessionId: 'pty',
+            expectedIncarnationId: created.incarnationId,
+            requireNoAgentOwner: true,
+            requireUnattached: false,
+            requireIdle: true
+          },
+          {
+            host: harness.server.host,
+            preparations: { cancel: vi.fn() },
+            attachments: { clearInput: vi.fn() }
+          }
+        )
       ).resolves.toEqual({ outcome: 'refused', reason: 'claimed' })
       expect(inspect).not.toHaveBeenCalled()
       expect(handle.forceKill).not.toHaveBeenCalled()
@@ -245,7 +265,7 @@ describe('fenced daemon kill protocol', () => {
     ).toBe('idle')
   })
 
-  it('refuses requireIdle on Windows without a live POSIX idle fence while allowing confirmed end', async () => {
+  it('blocks automatic idle end on Windows client-side for surviving v67 daemons and server-side on direct RPCs', async () => {
     const handle = createMockSubprocess()
     harness = await startDaemonAdapterHarness(() => handle)
     const created = await harness.adapter.spawn({ sessionId: 'pty', cols: 80, rows: 24 })
@@ -255,7 +275,7 @@ describe('fenced daemon kill protocol', () => {
     const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')
     Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
     try {
-      vi.spyOn(harness.server.host, 'inspectProcess').mockResolvedValue({
+      const inspectSpy = vi.spyOn(harness.server.host, 'inspectProcess').mockResolvedValue({
         foregroundProcess: null,
         hasChildProcesses: false,
         childProcessEvidence: 'no-children',
@@ -270,6 +290,16 @@ describe('fenced daemon kill protocol', () => {
           reason: 'windows_ssh_foreground_unavailable'
         }
       })
+      // Client adapter refuses requireIdle before RPC so a surviving unpatched v67 daemon is never trusted.
+      expect(harness.adapter.supportsFencedTermination('pty')).toBe(true)
+      expect(harness.adapter.supportsFencedTermination('pty', true)).toBe(false)
+      await expect(
+        harness.adapter.inspectProcess('pty', {
+          expectedIncarnationId: created.incarnationId,
+          runningWorkSinceMs: 100
+        })
+      ).resolves.toMatchObject({ runningWork: 'unverifiable' })
+      inspectSpy.mockClear()
       const request = {
         id: 'pty',
         expectedIncarnationId: created.incarnationId,
@@ -278,9 +308,41 @@ describe('fenced daemon kill protocol', () => {
       }
       await expect(harness.adapter.killFenced({ ...request, requireIdle: true })).resolves.toEqual({
         outcome: 'refused',
-        reason: 'unverifiable'
+        reason: 'unsupported'
       })
+      expect(inspectSpy).not.toHaveBeenCalled()
       expect(handle.forceKill).not.toHaveBeenCalled()
+
+      // Direct daemon RPC also refuses before reaching beginTerminalHostFencedTermination or clearing input.
+      const cancelPreparation = vi.fn()
+      const clearInput = vi.fn()
+      const session = harness.server.host.fencedTerminationState.sessions.get('pty')
+      if (!session) {
+        throw new Error('Expected session')
+      }
+      const activitySpy = vi.spyOn(session, 'getCommandActivity').mockReturnValue('idle')
+      await expect(
+        handleDaemonFencedTermination(
+          {
+            sessionId: 'pty',
+            expectedIncarnationId: created.incarnationId,
+            requireNoAgentOwner: true,
+            requireUnattached: false,
+            requireIdle: true
+          },
+          {
+            host: harness.server.host,
+            preparations: { cancel: cancelPreparation },
+            attachments: { clearInput }
+          }
+        )
+      ).resolves.toEqual({ outcome: 'refused', reason: 'unverifiable' })
+      expect(activitySpy).not.toHaveBeenCalled()
+      expect(cancelPreparation).not.toHaveBeenCalled()
+      expect(clearInput).not.toHaveBeenCalled()
+      expect(handle.forceKill).not.toHaveBeenCalled()
+
+      // Confirmed termination without requireIdle still terminates the session on Windows.
       await expect(harness.adapter.killFenced(request)).resolves.toEqual({ outcome: 'ended' })
     } finally {
       if (platformDescriptor) {
