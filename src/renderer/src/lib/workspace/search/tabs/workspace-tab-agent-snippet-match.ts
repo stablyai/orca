@@ -15,6 +15,8 @@ import type { AgentMetadata } from './workspace-tab-agent-metadata'
 
 /** Keep agent-text fallback last and outside token coverage; it preserves snippet search until structured evidence/performance contracts exist. */
 const AGENT_SNIPPET_RANK: PaletteDocumentRank = createPaletteFallbackRank()
+// Latin-1 text is NFC-stable; V8 rejects this non-u class on one-byte strings without a scan.
+const ABOVE_LATIN1 = /[\u0300-\uffff]/
 
 export type WorkspaceTabAgentSnippetMatch = {
   text: string
@@ -57,7 +59,7 @@ function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): Mat
     return coverFoldedTokens(text, tokens)
   }
   const plain = coverTokens(lowered, tokens, null)
-  if (plain || !tokens.some((token) => NON_ASCII.test(token.text))) {
+  if (plain || !tokens.some((token) => NON_ASCII.test(token.text)) || !ABOVE_LATIN1.test(text)) {
     return plain
   }
   // Non-ASCII query tokens are composed, so decomposed (NFD) text may still match once composed.
