@@ -105,20 +105,21 @@ export function createBotUsageLimitHoldChecker(args: {
     if (openByWorkspace) {
       return openByWorkspace
     }
-    openByWorkspace = new Map()
+    const indexed = new Map<string, AgentSessionRecord[]>()
     for (const sessionId of openUsageLimitChats(recordStore)) {
       const record = recordStore.getRecord(sessionId)
       if (!record || record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
         continue
       }
-      const list = openByWorkspace.get(record.location.workspaceId)
+      const list = indexed.get(record.location.workspaceId)
       if (list) {
         list.push(record)
       } else {
-        openByWorkspace.set(record.location.workspaceId, [record])
+        indexed.set(record.location.workspaceId, [record])
       }
     }
-    return openByWorkspace
+    openByWorkspace = indexed
+    return indexed
   }
 
   return {

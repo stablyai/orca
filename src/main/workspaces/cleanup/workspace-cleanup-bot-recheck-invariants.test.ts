@@ -1,4 +1,10 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import type Database from '../../sqlite/sync-database'
+import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -9,6 +15,9 @@ import {
   mergeWorkspaceCleanupRulesInput
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import { buildHeldFileAncestorKeySet } from '../../bots/bot-item-file-path-containment'
+import { readActiveBotItemCleanupHolds } from '../../bots/bot-items-cleanup-holds-read'
+import { BotItemsStore } from '../../bots/bot-items-store'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import {
@@ -312,5 +321,91 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       botWorkspaces: undefined
     })
     expect(merged.botWorkspaces.enabled).toBe(false)
+  })
+
+  it('preserves full ancestor chains beyond 64 path segments and never caches a partial open-chat map after enumeration throws', async () => {
+    // 1. Deep (>64 segment) active file link followed by a shallow sibling must still hold /wt.
+    const deepPath = `/wt/common/${'a/'.repeat(62)}file.ts`
+    const shallowPath = '/wt/common/z.ts'
+    const ancestorKeys = buildHeldFileAncestorKeySet([deepPath, shallowPath], 'linux')
+    expect(ancestorKeys.has('/wt')).toBe(true)
+
+    const dir = mkdtempSync(join(tmpdir(), 'orca-deep-file-hold-'))
+    const botItemsStore = BotItemsStore.open(join(dir, 'bot-items.sqlite'))
+    const db = (botItemsStore as unknown as { db: Database }).db
+    openDbs.push({
+      close: () => {
+        db.close()
+        rmSync(dir, { recursive: true, force: true })
+      }
+    })
+    db.prepare(
+      `INSERT INTO items (uid, owner_bot_id, number, chat_id, source, title, description, done_means, status, version, last_event_id, created_at, updated_at, last_activity_at, others_last_event_id)
+       VALUES ('item-deep', 'bot-1', 1, 'chat-1', '{"kind":"home","title":"Home Chat"}', 'Deep', '', '', 'working', 1, 1, 1, 1, 1, 0)`
+    ).run()
+    db.prepare(
+      `INSERT INTO active_item_links (item_uid, kind, ref) VALUES ('item-deep', 'file', ?)`
+    ).run(deepPath)
+    db.prepare(
+      `INSERT INTO active_item_links (item_uid, kind, ref) VALUES ('item-deep', 'file', ?)`
+    ).run(shallowPath)
+    const holds = readActiveBotItemCleanupHolds(db, {
+      dispatches: [],
+      prs: [],
+      automations: [],
+      worktreePaths: ['/wt']
+    })
+    expect(holds.verified).toBe(true)
+    expect(holds.heldWorktreePaths).toEqual(['/wt'])
+
+    // 2. Mid-enumeration throw in getOpenChatsByWorkspace must not cache an incomplete map for later workspaces.
+    const repo: Repo = {
+      id: 'repo-1',
+      path: '/tmp/repo-1',
+      displayName: 'app',
+      badgeColor: '#000',
+      addedAt: 0
+    }
+    const store = partialRuntimeStore({ getRepos: () => [repo], getSettings: () => ({}) })
+    let failSecondRecord = true
+    const recordForWt2 = {
+      sessionId: 'sess-2',
+      location: { executionHostId: LOCAL_EXECUTION_HOST_ID, workspaceId: 'repo-1::/tmp/wt-2' }
+    } as unknown as AgentSessionRecord
+    const host: BotUsageLimitHoldHost = {
+      deps: {
+        store: {
+          listWorkspaceSessions: () => ({ sessionIds: [], hasUnreadable: false }),
+          listVisibleSessionIds: () => ['sess-1', 'sess-2'],
+          listBackgroundSessionIds: () => [],
+          isSessionTabVisible: () => true,
+          isSessionInBackground: () => false,
+          getRecord: (id) => {
+            if (id === 'sess-2' && failSecondRecord) {
+              throw new Error('injected enumeration error')
+            }
+            return id === 'sess-2' ? recordForWt2 : null
+          }
+        }
+      },
+      usageLimitContinue: {
+        isSessionCachedOrLoaded: () => true,
+        readCleanupUsageLimitWait: async (id) => (id === 'sess-2' ? 'waiting' : 'none')
+      }
+    }
+    const checker = createBotUsageLimitHoldChecker({ store, getHost: () => host })
+    // First workspace hits the injected error -> 'unverified'.
+    expect(
+      await checker.checkWorkspace({ worktreeId: 'repo-1::/tmp/wt-1', path: '/tmp/wt-1', repo })
+    ).toBe('unverified')
+    // Second workspace while error persists must STILL fail closed ('unverified'), not return 'none'.
+    expect(
+      await checker.checkWorkspace({ worktreeId: 'repo-1::/tmp/wt-2', path: '/tmp/wt-2', repo })
+    ).toBe('unverified')
+    // Once enumeration recovers, second workspace discovers sess-2 and returns 'waiting'.
+    failSecondRecord = false
+    expect(
+      await checker.checkWorkspace({ worktreeId: 'repo-1::/tmp/wt-2', path: '/tmp/wt-2', repo })
+    ).toBe('waiting')
   })
 })

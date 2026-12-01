@@ -42,13 +42,7 @@ export function buildHeldFileAncestorKeySet(
   const keys = new Set<string>()
   for (const rawFile of filePaths) {
     let current = normalizePathForContainment(rawFile, platform)
-    if (!current) {
-      continue
-    }
-    for (let depth = 0; depth < 64 && current.length > 0; depth++) {
-      if (keys.has(current)) {
-        break
-      }
+    while (current.length > 0 && !keys.has(current)) {
       keys.add(current)
       const slash = current.lastIndexOf('/')
       if (slash <= 0) {
