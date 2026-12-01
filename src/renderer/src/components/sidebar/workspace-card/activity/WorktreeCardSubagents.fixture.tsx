@@ -197,7 +197,7 @@ function modelRows(mode: 'compact' | 'full', width: number) {
     setup: () => {
       setup(worktreeId, MODEL_ROWS)()
       seedWorktreeAgentExpansionStateForTests(worktreeId, {
-        expandedLineageParents: new Set(),
+        lineageParentOverrides: new Map(),
         expandedIdleChildGroups: new Set(),
         compactRootListExpanded: true
       })

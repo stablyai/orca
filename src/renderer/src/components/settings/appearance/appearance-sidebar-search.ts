@@ -119,6 +119,18 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   })
 )
 
+export const getExpandChildAgentsEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('settings.appearance.expandChildAgents.title', 'Expand child agents by default'),
+  description: translate(
+    'settings.appearance.expandChildAgents.description',
+    'Show child agents under the agent that started them instead of a +N count. You can still collapse each row.'
+  ),
+  keywords: translateSearchKeyword(
+    'auto.components.settings.appearance.search.5bff6a2ef0',
+    'sidebar'
+  )
+}))
+
 export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.9bc701a4d1', 'Show tasks button'),
@@ -184,5 +196,6 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
     ]
   },
   getLeftSidebarAppearanceEntry(),
-  getShowPinnedWorktreesInGroupsEntry()
+  getShowPinnedWorktreesInGroupsEntry(),
+  getExpandChildAgentsEntry()
 ])

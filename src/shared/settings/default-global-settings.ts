@@ -184,6 +184,7 @@ export function buildDefaultSettings(args: {
     prAutoRefresh: 'default',
     showTitlebarAppName: true,
     linuxTilingWindowMode: false,
+    expandChildAgentsByDefault: false,
     showTasksButton: true,
     showAutomationsButton: true,
     artifactsEnabled: true,
