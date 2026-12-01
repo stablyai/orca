@@ -15,6 +15,8 @@ import { openStructuredAgentSessionConversationJournal } from '../../native-chat
 import { recordingStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import { claudeRecord } from '../../native-chat/agent-session-wire/recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import { crashCutResumeMarker } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-crash-cut-marker'
+import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import type { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { catchUpClaudeGoneRun } from './claude-gone-run-catch-up'
 import type { StructuredAgentRegistration } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 
@@ -68,6 +70,7 @@ const lastPart = reply('a2', 'a1', 6, numbers(301, 600), 'end_turn')
 const roots: string[] = []
 const closers: (() => Promise<void>)[] = []
 afterEach(async () => {
+  installClaudeProfileRouter(undefined)
   vi.useRealTimers()
   vi.restoreAllMocks()
   for (const close of closers.splice(0)) {
@@ -80,15 +83,16 @@ afterEach(async () => {
 
 async function relaunchAfter(
   transcript: Record<string, unknown>[],
-  options: { leafUuid?: string | null; savePartialReply?: boolean } = {}
+  options: { leafUuid?: string | null; savePartialReply?: boolean; transcriptHome?: string } = {}
 ) {
-  const { leafUuid = 'a0', savePartialReply = true } = options
+  const { leafUuid = 'a0', savePartialReply = true, transcriptHome } = options
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-gone-run-'))
   roots.push(root)
   const configDir = join(root, 'claude')
-  await mkdir(join(configDir, 'projects', '-workspace'), { recursive: true })
+  const writeHome = transcriptHome ?? configDir
+  await mkdir(join(writeHome, 'projects', '-workspace'), { recursive: true })
   await writeFile(
-    join(configDir, 'projects', '-workspace', `${PROVIDER}.jsonl`),
+    join(writeHome, 'projects', '-workspace', `${PROVIDER}.jsonl`),
     `${transcript.map((entry) => JSON.stringify(entry)).join('\n')}\n`
   )
   const base = claudeRecord(leafUuid, PROVIDER)
@@ -286,4 +290,32 @@ it('a stalled transcript lookup aborts at its deadline, releases its permit, and
   expect(recovered.warnings).toEqual([])
   expect(recovered.state).toBe('completed')
   expect(recovered.offer).toBeNull()
+})
+
+it('probes known homes before enumerating profiles and discovers fallbacks asynchronously', async () => {
+  const finished = [...before, asked, firstPart, lastPart, turnEnded('d1', 'a2', 7)]
+  const fallbackRoot = await mkdtemp(join(tmpdir(), 'orca-claude-fallback-'))
+  roots.push(fallbackRoot)
+  const fallbackHome = join(fallbackRoot, 'profile-b')
+  const syncHomes = vi.fn(() => [fallbackHome])
+  const asyncHomes = vi.fn(async () => [fallbackHome])
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: findTranscript reads only systemDefaultHome and accountHomesAsync.
+  installClaudeProfileRouter({
+    systemDefaultHome: () => join(fallbackRoot, 'unused-default'),
+    accountHomes: syncHomes,
+    accountHomesAsync: asyncHomes
+  } as unknown as ClaudeProfileRouter)
+
+  // Hit in the chat's own home: neither sync nor async profile enumeration runs.
+  const hit = await relaunchAfter(finished)
+  expect(hit.state).toBe('completed')
+  expect(syncHomes).not.toHaveBeenCalled()
+  expect(asyncHomes).not.toHaveBeenCalled()
+
+  // Miss in known homes: falls back asynchronously without touching sync accountHomes().
+  const miss = await relaunchAfter(finished, { transcriptHome: fallbackHome })
+  expect(miss.warnings).toEqual([])
+  expect(miss.state).toBe('completed')
+  expect(syncHomes).not.toHaveBeenCalled()
+  expect(asyncHomes).toHaveBeenCalledTimes(1)
 })

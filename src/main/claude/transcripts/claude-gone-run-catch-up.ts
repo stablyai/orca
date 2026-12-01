@@ -112,14 +112,14 @@ async function findTranscript(
 ): Promise<{ home: string; filePath: string } | null> {
   const launched = record.launchedAccount?.accountHome
   const router = getClaudeProfileRouter()
-  const homes = [
+  const known = new Set([
     ...(launched && isLegacyAgentSessionAccountHome(launched) ? [launched.path] : []),
     ...(isLegacyAgentSessionAccountHome(record.accountHome) ? [record.accountHome.path] : []),
-    ...(router ? [...router.accountHomes(), router.systemDefaultHome()] : [])
-  ]
+    ...(router ? [router.systemDefaultHome()] : [])
+  ])
   return withTimeoutSignal(FIND_MS, async (signal) => {
-    for (const home of new Set(homes)) {
-      const filePath = await waitForPromiseWithSignal(
+    const probe = (home: string) =>
+      waitForPromiseWithSignal(
         resolveSessionFilePath(
           'claude',
           providerSessionId,
@@ -128,6 +128,28 @@ async function findTranscript(
         ).catch(() => null),
         signal
       ).catch(() => null)
+
+    for (const home of known) {
+      const filePath = await probe(home)
+      if (filePath) {
+        return { home, filePath }
+      }
+      if (signal.aborted) {
+        return null
+      }
+    }
+    if (!router) {
+      return null
+    }
+    const fallbacks = await waitForPromiseWithSignal(
+      router.accountHomesAsync().catch(() => []),
+      signal
+    ).catch(() => [])
+    for (const home of new Set(fallbacks)) {
+      if (known.has(home)) {
+        continue
+      }
+      const filePath = await probe(home)
       if (filePath) {
         return { home, filePath }
       }
