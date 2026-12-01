@@ -117,6 +117,13 @@ export class AcpStructuredLane {
     return this.assembler.openTurnId
   }
 
+  /** See `ProviderTimelineAssembler.adoptTurn`; only once earlier events are applied. */
+  adoptTurn(turn: string, userItemId: string, at: number): void {
+    if (!this.failed && !this.disposed && this.backlog.length === 0) {
+      this.assembler.adoptTurn(turn, userItemId, at)
+    }
+  }
+
   promptTurnIdentity(clientMessageId: string) {
     const turnId = spellProviderTimelineKey(this.deps.providerSessionId, {
       source: 'provider',

@@ -1,3 +1,4 @@
+import { adoptSavedAcpPromptTurn } from '../journal/acp-saved-prompt-turn'
 import type {
   AcpSteerMode,
   AcpStructuredTurnsDeps,
@@ -222,6 +223,7 @@ export class AcpStructuredTurns {
       const at = this.deps.now()
       const opened = this.deps.lane.translator.openPrompt(id, at, ...opening)
       this.deps.lane.apply(opened.events)
+      adoptSavedAcpPromptTurn(this.deps.lane, id, at, opening)
       this.steers.unsettled.add(id)
       this.active = { clientMessageId: id, prompt: [], requestedAt: at, adopted: true }
       this.run(this.active, opened.promptId, answered())

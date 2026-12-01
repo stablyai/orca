@@ -27,6 +27,7 @@ import {
   type ProviderTimelineTextHost
 } from './provider-timeline-text-events'
 import { ProviderTimelineTextStreams } from './provider-timeline-text-streams'
+import { providerKey } from './provider-timeline-rows'
 import {
   planProviderTimelineBarrier,
   planProviderTimelineWrites
@@ -39,6 +40,9 @@ export type ProviderTimelineAssembler = {
   /** Provider completion must revise the host’s existing command turn. */
   beginCommand(command: StructuredAgentSessionCommandRun): void
   forgetCommand(turnId: string): void
+  /** A provider turn the journal already holds running (one a kept agent carries on) is open
+   *  again, opened by `userItemId`; false when other work is open. */
+  adoptTurn(turn: string, userItemId: string, startedAt: number): boolean
   /** Observe only this event’s transition, excluding preliminary settlement and drops. */
   apply(event: ProviderTimelineEvent, onPublished?: () => void): ProviderTimelineApplyResult
   readonly openTurnId: string | null
@@ -228,6 +232,17 @@ export function createProviderTimelineAssembler(
         key: { source: 'provider', value: command.turnId },
         running
       }
+    },
+    adoptTurn: (turn, userItemId, startedAt) => {
+      if (state.ended || state.open || state.stopped) {
+        return false
+      }
+      const row = context.rows.turn(providerKey(turn))
+      state.open = {
+        ...row,
+        running: { turnId: row.turnId, state: 'running', userItemId, startedAt }
+      }
+      return true
     },
     apply,
     get openTurnId() {

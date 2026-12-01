@@ -163,3 +163,64 @@ it('does not reset an unprompted agent turn quiet timer on usage_update or empty
     lane.dispose()
   }
 })
+
+it('injects mail into an adopted prompt turn that a kept agent carries on after restart', async () => {
+  const lane = new AcpStructuredLane({
+    sink: { tryAppendTransition: () => ({ accepted: true }) },
+    sessionId: 'chat',
+    providerSessionId: 'omp-session',
+    agent: 'omp',
+    agentName: 'OMP',
+    generation: 'generation',
+    dialect: OMP_ACP_DIALECT,
+    logger: createStructuredAgentSessionLogger(),
+    onInputAccepted: (id) => turns.accept(id),
+    onFailed: (reason) => {
+      throw new Error(reason)
+    }
+  })
+  const earlier = Promise.withResolvers<{ stopReason: 'end_turn' }>()
+  const prompt = vi.fn(() => earlier.promise)
+  const cancel = vi.fn(async () => {})
+  const requestExtension = vi.fn(async () => ({ outcome: 'injected' }))
+  const settle = vi.fn()
+  const turns = new AcpStructuredTurns({
+    connection: { prompt, cancel, requestExtension },
+    lane,
+    steeringSessionId: 'omp-session',
+    withdrawRequests: () => {},
+    agentName: 'OMP',
+    now: () => 5,
+    settle,
+    sessionLost: (error) => {
+      throw error
+    }
+  })
+  try {
+    turns.adoptEarlier('work', () => earlier.promise, undefined, true)
+    expect(lane.promptTurnIdentity('work')).not.toBeNull()
+    const text = 'New mail mid-turn'
+    turns.dispatch(
+      { clientMessageId: 'mail', requestedAt: 6, prompt: [{ type: 'text', text }] },
+      'mail'
+    )
+    await vi.waitFor(() =>
+      expect(settle).toHaveBeenCalledWith(
+        expect.objectContaining({
+          clientMessageId: 'mail',
+          answeredInTurn: { via: 'steer', turn: lane.promptTurnIdentity('work') }
+        })
+      )
+    )
+    expect(requestExtension).toHaveBeenCalledExactlyOnceWith('_session/steering', {
+      sessionId: 'omp-session',
+      prompt: [{ type: 'text', text }]
+    })
+    expect(cancel).not.toHaveBeenCalled()
+    expect(prompt).not.toHaveBeenCalled()
+  } finally {
+    earlier.resolve({ stopReason: 'end_turn' })
+    await earlier.promise
+    lane.dispose()
+  }
+})
