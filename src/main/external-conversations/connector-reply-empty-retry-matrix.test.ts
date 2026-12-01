@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest'
+import { describe, expect, it, beforeEach, vi } from 'vitest'
 
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
@@ -243,9 +243,10 @@ describe('an empty turn is asked once more, from its live end only', () => {
     ])
   })
 
-  it.each([false, true])(
-    'recovers ACP teardown prose unless the bot already acted in the thread (posted: %s)',
-    async (posted) => {
+  it.each(['live after posting', 'same-process recovery', 'restart after posting'] as const)(
+    'uses the ACP teardown answer only with enough action history (%s)',
+    async (mode) => {
+      vi.setSystemTime(NOW - 1)
       const key = 'item:t1'
       const owners = new AcpItemOwnership()
       owners.open(key)
@@ -264,21 +265,29 @@ describe('an empty turn is asked once more, from its live end only', () => {
       if (!event || !('body' in event) || event.body.kind !== 'tool-call') {
         throw new Error('Expected a task teardown tool call')
       }
-      const p = start({ bot: true, retry: { posted, send: send('accepted') } })
-      admit(p.db, 'm1', asked('d1'))
-      const [answer, marker, terminal] = p.turn(key, 'm1', 'completed', [
+      const posted = mode !== 'same-process recovery'
+      const before = start({ bot: true, retry: { posted, send: send('accepted') } })
+      admit(before.db, 'm1', asked('d1'))
+      const [answer, marker, terminal] = before.turn(key, 'm1', 'completed', [
         'The report.\nNO_REPLY',
         'NO_REPLY'
       ])
-      p.show([
-        p.message('m1'),
+      const items = [
+        before.message('m1'),
         { ...answer!, sequence: 50 },
         { ...tool(key, 60), body: event.body },
         { ...marker!, sequence: 70 },
         { ...terminal!, sequence: 80 }
-      ])
-      const reply = structuredAgentSessionTurnReply(p.items(), key)
-      await (posted
+      ]
+      let p = before
+      if (mode === 'restart after posting') {
+        before.db.close()
+        vi.setSystemTime(NOW + 1)
+        p = start({ bot: true, retry: { send: send('accepted') } })
+      }
+      p.show(items)
+      const reply = structuredAgentSessionTurnReply(items, key)
+      await (mode === 'live after posting'
         ? p.fillTurn({
             ...solo,
             ...end('m1', key, reply.toolsRan),

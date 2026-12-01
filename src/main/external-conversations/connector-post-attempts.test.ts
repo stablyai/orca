@@ -39,3 +39,18 @@ it('takes back only a refused attempt, leaving earlier and later ones', () => {
     attempts.since('chat', 85, 95, 'thread-b')
   ]).toEqual([false, true])
 })
+
+it('does not claim a complete turn history when a retained attempt or chat was evicted', () => {
+  let now = 10
+  const attempts = new ConnectorPostAttempts(() => now)
+  for (let i = 0; i < 33; i += 1) {
+    attempts.attempted('chat')
+    now += 1
+  }
+  expect([attempts.historyCovers(10), attempts.historyCovers(11)]).toEqual([false, true])
+
+  for (let i = 0; i < 1_000; i += 1) {
+    attempts.attempted(`chat-${i}`)
+  }
+  expect([attempts.historyCovers(now), attempts.historyCovers(now + 1)]).toEqual([false, true])
+})

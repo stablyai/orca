@@ -262,7 +262,7 @@ export async function actAsBot(
   const refused = intoThread
     ? connectorPostAttempts.attempted(
         chatPaneKey(sessionId),
-        args.postId,
+        verb === 'react' ? undefined : args.postId,
         reactionThread ?? target?.key.externalId
       )
     : () => {}

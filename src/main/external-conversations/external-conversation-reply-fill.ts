@@ -100,7 +100,7 @@ export function conversationReplyFill(
   filled: () => void,
   pause?: UsageLimitPause,
   askedByOwner?: AskedByOwner,
-  retry?: Pick<EmptyTurnRetry, 'hold' | 'posted'>
+  retry?: Pick<EmptyTurnRetry, 'hold' | 'posted' | 'hasPostHistory'>
 ): ConversationReplyFill {
   return async (turn) => {
     const store = journal()
@@ -155,6 +155,10 @@ export function conversationReplyFill(
     if (await retry?.hold(turn, own)) {
       return { covered, paused: false }
     }
+    const beforeTeardown =
+      turn.beforeTeardownProse && turn.outcome === 'success' && retry?.hasPostHistory(turn)
+        ? turn.beforeTeardownProse
+        : undefined
     // No retry asks again: words before the last tool answer, except where the chat posted its own,
     // and never for a row already retried: an empty retry closes with the no-answer line.
     let postedByConversation: Map<string, boolean> | undefined
@@ -172,7 +176,6 @@ export function conversationReplyFill(
       return posted
     }
     const answeredIn = (row: JournalConnectorReplyRow): string => {
-      const beforeTeardown = turn.outcome === 'success' ? turn.beforeTeardownProse : undefined
       const fallback =
         beforeTeardown || (!turn.prose && !row.emptyRetried ? turn.earlierProse : undefined)
       return fallback && !postedIn(row.conversation.externalId) ? fallback : turn.prose

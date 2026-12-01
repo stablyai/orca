@@ -19,6 +19,7 @@ describe('reply fill post-attempt lookups', () => {
       calls: 1
     }
   ])('checks post history $calls times across one thread’s rows', async (example) => {
+    vi.setSystemTime(NOW - 1)
     const p = start({
       bot: true,
       retry: { send: async () => 'refused' }

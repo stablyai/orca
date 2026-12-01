@@ -12,6 +12,7 @@ export class ConnectorPostAttempts {
   /** Per chat, each post (by its id; a check of a queued post sends the same one): when it was first
    *  tried, and the thread (external id) it went to. */
   private readonly attempts = new Map<string, Map<unknown, { at: number; conversation?: string }>>()
+  private discardedThrough = 0
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -27,14 +28,22 @@ export class ConnectorPostAttempts {
       chat.set(key, { at: this.now(), ...(conversation === undefined ? {} : { conversation }) })
     }
     if (chat.size > MAX_ATTEMPTS) {
-      chat.delete(chat.keys().next().value)
+      const oldest = chat.keys().next().value
+      this.discardedThrough = Math.max(this.discardedThrough, chat.get(oldest)!.at)
+      chat.delete(oldest)
     }
     if (this.attempts.size > MAX_CHATS) {
       this.attempts.delete(this.attempts.keys().next().value!)
+      this.discardedThrough = Math.max(this.discardedThrough, this.now())
     }
     return () => {
       chat.delete(key)
     }
+  }
+
+  /** Whether the bounded tracker may still have every attempt since this turn began. */
+  historyCovers(at: number): boolean {
+    return at > this.discardedThrough
   }
 
   /** Whether the chat tried a post, not taken back, from `at` to `until` (its turn's start and end),

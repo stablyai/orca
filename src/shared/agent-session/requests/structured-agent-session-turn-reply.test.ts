@@ -91,10 +91,14 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
         tool('Task status', { Action: 'status', TaskId: 'task-35' }),
         status,
         kill,
+        tool('List tasks', { Action: 'list' }),
         status
       ],
       [tool('manage_subagents', { Action: 'kill', ConversationIds: ['sub-1'] })],
-      [tool('manage_subagents', { Action: 'kill_all' })],
+      [
+        tool('manage_subagents', { Action: 'kill_all' }),
+        tool('List subagents', { Action: 'list' })
+      ],
       [tool('ToolSearch', { query: 'select:TaskStop' }), tool('TaskStop', { task_id: 'task-36' })],
       [tool('KillShell', { shell_id: 'shell-1' })]
     ].map((steps) => [steps])
@@ -114,6 +118,12 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
       botProse: 'NO_REPLY',
       toolsRan: true
     })
+  })
+
+  it('keeps a standalone list lookup as an answer boundary', () => {
+    expect(
+      turnReply([say('Checking.'), tool('List tasks', { Action: 'list' }), say('NO_REPLY')])
+    ).toEqual({ prose: 'NO_REPLY', botProse: 'NO_REPLY', toolsRan: true })
   })
 
   it('does not recover words from before another tool that ran before the teardown', () => {

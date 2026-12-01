@@ -2,7 +2,7 @@ import type { AgentJournalRenderItem } from '../journal/agent-session-journal-ty
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { rootAssistantProse } from './structured-agent-session-latest-request'
 import { journalItemHasSideEffects } from './tool-call-side-effects'
-import { taskTeardownStep } from './turn-reply-task-teardown'
+import { extendTaskTeardown, type TaskTeardownStep } from './turn-reply-task-teardown'
 import { addressedBotWords, isQuietBotResult } from '../../bot-quiet-result'
 
 /** A message that is only the quiet marker, however dressed: it says nothing to anyone. */
@@ -26,9 +26,7 @@ export function structuredAgentSessionTurnReply(
   const answer: string[] = []
   let quiet = ''
   let answered = false
-  let teardown: 'task' | 'subagent' | 'stop' | undefined
-  // A status after a kill needs a matching task ID before the scan can cross it.
-  let pendingStatus: string | undefined
+  let teardown: TaskTeardownStep | undefined
   let seen = false
   let toolsRan = false
   for (let index = items.length - 1; index >= 0; index -= 1) {
@@ -48,29 +46,13 @@ export function structuredAgentSessionTurnReply(
     // A file edit recorded as a diff ends the commentary before it, like any tool call.
     if (item.body.kind === 'tool-call' || item.body.kind === 'diff') {
       if (!answered && isRootAgentJournalItem(item)) {
-        const step =
+        const extended =
           quiet && answer.length === 0 && item.body.kind === 'tool-call'
-            ? taskTeardownStep(item.body)
+            ? extendTaskTeardown(teardown, item.body)
             : undefined
-        if (step?.kind === 'kill' && (!pendingStatus || pendingStatus === step.taskId)) {
-          teardown = 'task'
-          pendingStatus = undefined
-        } else if (step?.kind === 'status' && (!pendingStatus || pendingStatus === step.taskId)) {
-          if (teardown !== 'task') {
-            pendingStatus = step.taskId
-          }
-        } else if (!pendingStatus && step?.kind === 'subagent-kill') {
-          teardown = 'subagent'
-        } else if (!pendingStatus && step?.kind === 'stop') {
-          teardown = 'stop'
-        } else if (
-          pendingStatus ||
-          !(
-            (step?.kind === 'task-list' && teardown === 'task') ||
-            (step?.kind === 'subagent-list' && teardown === 'subagent') ||
-            (step?.kind === 'stop-search' && teardown === 'stop')
-          )
-        ) {
+        if (extended) {
+          teardown = extended
+        } else {
           answered = true
         }
       }
@@ -80,11 +62,13 @@ export function structuredAgentSessionTurnReply(
         prose ||= said
         if (!answered && quietOnly(said)) {
           quiet ||= said
-        } else if (!answered && !pendingStatus) {
-          // An earlier part's marker goes here; the last part's is the reader's, by its quiet rule.
-          answer.push((answer.length === 0 ? said : (addressedBotWords(said) ?? said)).trim())
-        } else if (pendingStatus) {
-          answered = true
+        } else if (!answered) {
+          if (teardown?.kind === 'lookup') {
+            answered = true
+          } else {
+            // An earlier part's marker goes here; the last part's is handled by the row's quiet rule.
+            answer.push((answer.length === 0 ? said : (addressedBotWords(said) ?? said)).trim())
+          }
         }
       }
     }
@@ -94,7 +78,7 @@ export function structuredAgentSessionTurnReply(
     }
   }
   const words = answer.toReversed().join('\n\n')
-  return teardown && words
+  return teardown?.kind === 'kill' && words
     ? { prose, botProse: quiet, toolsRan, beforeTeardownProse: words }
     : { prose, botProse: words || quiet, toolsRan }
 }

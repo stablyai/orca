@@ -36,15 +36,19 @@ export type EmptyRetrySend = (
   turnItemId: string
 ) => Promise<'accepted' | 'refused' | 'unknown'>
 
+type PostWindow = Pick<
+  EndedTurnReplies,
+  'sessionId' | 'turnStartedAt' | 'postsSince' | 'postsUntil'
+>
+
 export type EmptyTurnRetry = {
   /** Holds an empty turn's rows for its one retry and sends it; false fills them as they are. */
   hold: (turn: EndedTurnReplies, own: readonly JournalConnectorReplyRow[]) => Promise<boolean>
   /** The chat tried a post of its own during the live turn: its earlier words aren't its answer.
    *  `conversation`: only posts into that thread (its external id) count; else any. */
-  posted: (
-    turn: Pick<EndedTurnReplies, 'sessionId' | 'turnStartedAt' | 'postsSince' | 'postsUntil'>,
-    conversation?: string
-  ) => boolean
+  posted: (turn: PostWindow, conversation?: string) => boolean
+  /** Whether an absent attempt can be trusted for this turn. */
+  hasPostHistory: (turn: PostWindow) => boolean
   /** A row held for a retry not yet sent: recovery leaves it. */
   sending: (row: Pick<JournalConnectorReplyRow, 'account' | 'deliveryId'>) => boolean
 }
@@ -56,16 +60,15 @@ export function emptyTurnRetry(deps: {
   journal: () => ConnectorReplyCutJournal | null
   /** Whether the chat tried to post into Slack itself since `at` (ConnectorPostAttempts). */
   postedSince: (sessionId: string, at: number, until: number, conversation?: string) => boolean
+  historyCovers?: (at: number) => boolean
   send: EmptyRetrySend
   /** The ask is settled: recovery reads the rows again (a refused ask closes them as no answer). */
   settled: (sessionId: string) => void
 }): EmptyTurnRetry {
   const sending = new Set<string>()
+  const trackingStartedAt = Date.now()
   // With no known start, no post can be pinned to this turn: an earlier turn's never counts.
-  const posted = (
-    turn: Pick<EndedTurnReplies, 'sessionId' | 'turnStartedAt' | 'postsSince' | 'postsUntil'>,
-    conversation?: string
-  ) => {
+  const posted = (turn: PostWindow, conversation?: string) => {
     const from = turn.turnStartedAt ?? turn.postsSince
     const until = turn.postsUntil ?? Number.POSITIVE_INFINITY
     return from !== undefined && deps.postedSince(turn.sessionId, from, until, conversation)
@@ -73,6 +76,10 @@ export function emptyTurnRetry(deps: {
 
   return {
     posted,
+    hasPostHistory: (turn) => {
+      const from = turn.turnStartedAt ?? turn.postsSince
+      return from !== undefined && from > trackingStartedAt && deps.historyCovers?.(from) !== false
+    },
     sending: (row) => sending.has(keyOf(row)),
     hold: async (turn, own) => {
       const store = deps.journal()
@@ -254,6 +261,7 @@ export function liveEmptyTurnRetry(
     journal,
     postedSince: (sessionId, at, until, conversation) =>
       connectorPostAttempts.since(chatPaneKey(sessionId), at, until, conversation),
+    historyCovers: (at) => connectorPostAttempts.historyCovers(at),
     send: emptyRetrySend(chat, signal),
     settled: (sessionId) => {
       if (!signal.aborted) {
