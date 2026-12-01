@@ -357,7 +357,6 @@ function RightSidebarInner(): React.JSX.Element {
         {rightSidebarOpen ? (
           <div
             ref={resizeHandleRef}
-            data-right-sidebar-resize-handle=""
             className={cn(
               'panel-drag-handle is-vertical is-edge-left absolute top-0 left-0 z-20 h-full w-1 cursor-col-resize',
               isResizing && 'is-dragging'
