@@ -67,7 +67,7 @@ export function useWorkspaceRowMenuActions(args: {
   const pinned = isWorktreePinned(row, state.pinnedIds)
   // The setting already pins every default branch, so a per-row toggle would do nothing.
   const defaultBranchPinnedBySetting =
-    state.view.pinDefaultBranchToProject && row?.isMainWorktree === true
+    state.view.pinDefaultBranchToProject && row.isMainWorktree === true
   const muted = mutes?.[row.worktreeId] === true
   // A server row's writes go through the desktop; with that server unreachable they cannot land.
   const serverUnreachable =

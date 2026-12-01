@@ -105,13 +105,11 @@ export function useWorktreeContextMenuCommands(args: {
     args.setWorktreesPinnedAndReveal([args.worktree], !args.worktree.isPinned)
   }, [args])
   const handleTogglePinInProject = useCallback(() => {
-    void args
-      .getState()
-      .updateWorktreeMeta(
-        args.worktree.id,
-        { isPinnedInProject: !args.worktree.isPinnedInProject },
-        { executionHostId: args.worktree.hostId ?? 'local' }
-      )
+    void args.updateWorktreeMeta(
+      args.worktree.id,
+      { isPinnedInProject: !args.worktree.isPinnedInProject },
+      { executionHostId: args.worktree.hostId ?? 'local' }
+    )
   }, [args])
   const handleCreateGroupFromRepo = useCallback(() => {
     if (!args.repo) {

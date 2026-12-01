@@ -1,7 +1,4 @@
-import {
-  orderMainWorktreeFirst,
-  orderProjectPinnedFirst
-} from '../../../../src/shared/sidebar-list/sections/section-order'
+import { orderProjectSection } from '../../../../src/shared/sidebar-list/sections/section-order'
 import { withFolderWorkspacesLast } from './folder-workspace-lane-order'
 import { prGroupOfPsLinkedPR } from '../../../../src/shared/sidebar-list/feed-facts/workspace-review-facts'
 import {
@@ -212,10 +209,7 @@ export function buildMobileWorkspacePlan(
             ...makeSection(
               key,
               label,
-              orderProjectPinnedFirst(
-                orderMainWorktreeFirst(shown, sortMode),
-                pinDefaultBranchToProject
-              ),
+              orderProjectSection(shown, sortMode, pinDefaultBranchToProject),
               { repo }
             ),
             ...(shown.length < items.length ? { count: items.length } : {})

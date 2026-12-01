@@ -46,7 +46,6 @@ import type { SidebarFeedDomains } from './sidebar-feed-domains'
 import { planSidebarRows } from '../sidebar-row-plan'
 import type { FeedLineagePolicy } from './sidebar-feed-lineage-parents'
 import type { SidebarFeedView } from './sidebar-feed-view'
-export type { SidebarFeedView } from './sidebar-feed-view'
 import {
   selectVisibleSidebarWorktrees,
   withoutBotListedFolderWorkspaces,

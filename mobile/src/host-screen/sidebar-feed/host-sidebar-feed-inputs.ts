@@ -8,7 +8,7 @@ import {
 import { getHostContextLabel } from '../../../../src/shared/worktree/row-display/host-context-labels'
 import { repoIconFeedKey } from '../../../../src/shared/sidebar-list/catalog/repo-icon-data-urls-contract'
 import type { DesktopSidebarFacts } from '../../../../src/shared/sidebar-list/feed-facts/desktop-sidebar-facts'
-import type { SidebarFeedView } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-rows'
+import type { SidebarFeedView } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-view'
 import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { MobileViewState } from '../../worktree/workspace-list/workspace-view-settings'
 import type { SectionRepo } from '../../worktree/workspace-list/workspace-list-types'
