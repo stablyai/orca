@@ -10,7 +10,6 @@ export type FetchAllCyclePrepared = {
   claudeGeneration: number
   claudeAuthPreparation: ClaudeRuntimeAuthPreparation | undefined
   claudeProvenance: string
-  claudeDisabled: boolean
   codexTarget: NormalizedCodexAccountSelectionTarget
   previousState: InternalRateLimitState
   codexFetchGated: boolean
@@ -31,6 +30,7 @@ export type FetchAllCyclePrepared = {
   zcodeGeneration: number
   zcodeSkipped: boolean
   claudeFetchGated: boolean
+  forcedConfiguredRefresh: boolean
   providerSignals: Record<GatedUsageProvider, AbortSignal>
   results: [
     PromiseSettledResult<ProviderRateLimits>,

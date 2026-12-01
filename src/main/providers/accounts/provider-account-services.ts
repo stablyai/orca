@@ -201,12 +201,18 @@ export function createProviderAccountServices(
     }
   })
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
-  // Disabled and hidden providers skip background usage requests until shown or re-enabled.
+  // Cache the two status-bar fields so policy lookups never rebuild full persisted UI maps.
+  const initialUI = store.getUI()
+  let lastStatusBarVisible = initialUI?.statusBarVisible !== false
+  let lastStatusBarItems = initialUI?.statusBarItems
   rateLimits.setProviderUsagePolicyResolver((provider, context) =>
-    resolveProviderUsagePolicy(provider, store.getSettings(), store.getUI(), context)
+    resolveProviderUsagePolicy(
+      provider,
+      store.getSettings(),
+      { statusBarVisible: lastStatusBarVisible, statusBarItems: lastStatusBarItems },
+      context
+    )
   )
-  let lastStatusBarVisible = store.getUI()?.statusBarVisible !== false
-  let lastStatusBarItems = store.getUI()?.statusBarItems
   store.onUIChanged((ui) => {
     const nextVisible = ui?.statusBarVisible !== false
     const nextItems = ui?.statusBarItems

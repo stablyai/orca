@@ -108,7 +108,8 @@ function makeZcodePlanCredentialError(message: string): ProviderRateLimits {
 export type StartFullCycleProviderFetchesArgs = {
   force?: boolean
   previousState: InternalRateLimitState
-  fetchSignal: (provider: GatedUsageProvider) => AbortSignal
+  cycleSignal: AbortSignal
+  providerSignals: Record<GatedUsageProvider, AbortSignal>
   claudeFetchSignal: AbortSignal
   networkProxySettings: NetworkProxySettings | undefined
   claudeDisabled: boolean
@@ -157,7 +158,16 @@ export type StartedFullCycleProviderFetches = {
 export function startFullCycleProviderFetches(
   args: StartFullCycleProviderFetchesArgs
 ): StartedFullCycleProviderFetches {
-  const { previousState } = args
+  const { previousState, cycleSignal, providerSignals } = args
+  // Bind each provider's pre-captured cycle signal before dynamic imports so mid-import disables abort.
+  const boundSignal = (provider: GatedUsageProvider): AbortSignal =>
+    AbortSignal.any([cycleSignal, providerSignals[provider]])
+  const cursorSignal = boundSignal('cursor')
+  const zcodeSignal = boundSignal('zcode')
+  const grokSignal = boundSignal('grok')
+  const codexSignal = boundSignal('codex')
+  const opencodeSignal = boundSignal('opencode-go')
+  const miniMaxSignal = boundSignal('minimax')
 
   // Async Keychain/worker DB reads must not delay other providers.
   const cursorResultPromise = settleSiblingProviderFetch(
@@ -167,7 +177,6 @@ export function startFullCycleProviderFetches(
           import('../providers/cursor/cursor-auth'),
           import('../providers/cursor/cursor-fetcher')
         ]).then(async ([{ readCursorAuthSession }, { fetchCursorRateLimits }]) => {
-          const cursorSignal = args.fetchSignal('cursor')
           if (cursorSignal.aborted) {
             return providerDisabledUsageSnapshot('cursor')
           }
@@ -188,10 +197,12 @@ export function startFullCycleProviderFetches(
       : args.zcodePlanConfigResult.error
         ? Promise.resolve(makeZcodePlanCredentialError(args.zcodePlanConfigResult.error))
         : import('../providers/zcode/zcode-usage-fetcher').then(({ fetchZcodeRateLimits }) =>
-            fetchZcodeRateLimits({
-              signal: args.fetchSignal('zcode'),
-              planCredential: args.zcodePlanCredential
-            })
+            zcodeSignal.aborted
+              ? providerDisabledUsageSnapshot('zcode')
+              : fetchZcodeRateLimits({
+                  signal: zcodeSignal,
+                  planCredential: args.zcodePlanCredential
+                })
           )
   )
 
@@ -199,10 +210,12 @@ export function startFullCycleProviderFetches(
     args.grokDisabled
       ? Promise.resolve(providerDisabledUsageSnapshot('grok'))
       : import('../providers/grok/grok-fetcher').then(({ fetchGrokRateLimits }) =>
-          fetchGrokRateLimits({
-            signal: args.fetchSignal('grok'),
-            authReadResult: args.grokAuthReadResult ?? undefined
-          })
+          grokSignal.aborted
+            ? providerDisabledUsageSnapshot('grok')
+            : fetchGrokRateLimits({
+                signal: grokSignal,
+                authReadResult: args.grokAuthReadResult ?? undefined
+              })
         )
   )
 
@@ -216,13 +229,15 @@ export function startFullCycleProviderFetches(
         )
       : import('../providers/claude/claude-active-usage-fetch').then(
           ({ fetchActiveClaudeRateLimits }) =>
-            fetchActiveClaudeRateLimits({
-              authPreparation: args.claudeAuthPreparation,
-              allowPtyFallback: args.allowClaudePtyFallback,
-              allowUsagePanelSupplement: args.allowClaudeUsagePanelSupplement,
-              networkProxySettings: args.networkProxySettings,
-              signal: args.claudeFetchSignal
-            })
+            args.claudeFetchSignal.aborted
+              ? providerDisabledUsageSnapshot('claude')
+              : fetchActiveClaudeRateLimits({
+                  authPreparation: args.claudeAuthPreparation,
+                  allowPtyFallback: args.allowClaudePtyFallback,
+                  allowUsagePanelSupplement: args.allowClaudeUsagePanelSupplement,
+                  networkProxySettings: args.networkProxySettings,
+                  signal: args.claudeFetchSignal
+                })
         ),
     args.codexFetchGated
       ? Promise.resolve(
@@ -233,26 +248,30 @@ export function startFullCycleProviderFetches(
         )
       : (args.missingWslCodexHome ??
         import('../providers/codex/codex-fetcher').then(({ fetchCodexRateLimits }) =>
-          fetchCodexRateLimits({
-            codexHomePath: args.codexHomePath,
-            readingAccount: args.codexReadingAccount,
-            networkProxySettings: args.networkProxySettings,
-            signal: args.fetchSignal('codex')
-          })
+          codexSignal.aborted
+            ? providerDisabledUsageSnapshot('codex')
+            : fetchCodexRateLimits({
+                codexHomePath: args.codexHomePath,
+                readingAccount: args.codexReadingAccount,
+                networkProxySettings: args.networkProxySettings,
+                signal: codexSignal
+              })
         )),
     args.opencodeSkipped
       ? Promise.resolve(providerDisabledUsageSnapshot('opencode-go'))
       : import('../providers/opencode-go/opencode-go-usage-source-selection').then(
           ({ fetchOpenCodeGoUsage }) =>
-            fetchOpenCodeGoUsage({
-              settingsApiKey: args.openCodeGoApiKey,
-              onApiKeyResolved: args.onOpenCodeGoApiKeyResolved,
-              cookie: args.openCodeGoCookie,
-              force: args.force,
-              workspaceIdOverride: args.openCodeGoWorkspaceIdOverride || undefined,
-              networkProxySettings: args.networkProxySettings,
-              signal: args.fetchSignal('opencode-go')
-            })
+            opencodeSignal.aborted
+              ? providerDisabledUsageSnapshot('opencode-go')
+              : fetchOpenCodeGoUsage({
+                  settingsApiKey: args.openCodeGoApiKey,
+                  onApiKeyResolved: args.onOpenCodeGoApiKeyResolved,
+                  cookie: args.openCodeGoCookie,
+                  force: args.force,
+                  workspaceIdOverride: args.openCodeGoWorkspaceIdOverride || undefined,
+                  networkProxySettings: args.networkProxySettings,
+                  signal: opencodeSignal
+                })
         ),
     args.fetchKimi(),
     args.miniMaxDisabled
@@ -260,14 +279,16 @@ export function startFullCycleProviderFetches(
       : args.miniMaxConfigResult.error
         ? Promise.resolve(makeMiniMaxCredentialError(args.miniMaxConfigResult.error))
         : import('../providers/minimax/minimax-fetcher').then(({ fetchMiniMaxRateLimits }) =>
-            fetchMiniMaxRateLimits({
-              cookie: args.miniMaxConfigResult.config.sessionCookie,
-              groupId: args.miniMaxConfigResult.config.groupId,
-              models: args.miniMaxConfigResult.config.models,
-              endpointMode: args.miniMaxConfigResult.config.endpoint,
-              apiKey: args.miniMaxConfigResult.config.apiKey,
-              signal: args.fetchSignal('minimax')
-            })
+            miniMaxSignal.aborted
+              ? providerDisabledUsageSnapshot('minimax')
+              : fetchMiniMaxRateLimits({
+                  cookie: args.miniMaxConfigResult.config.sessionCookie,
+                  groupId: args.miniMaxConfigResult.config.groupId,
+                  models: args.miniMaxConfigResult.config.models,
+                  endpointMode: args.miniMaxConfigResult.config.endpoint,
+                  apiKey: args.miniMaxConfigResult.config.apiKey,
+                  signal: miniMaxSignal
+                })
           )
   ])
 

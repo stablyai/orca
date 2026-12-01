@@ -57,9 +57,6 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     provider: 'claude' | 'codex',
     options: { notWithinMs?: number } = {}
   ): boolean {
-    if (!this.isProviderUsageEnabled(provider)) {
-      return false
-    }
     if (provider === 'claude' && !this.isClaudeOAuthUsageEnabled()) {
       return false
     }
@@ -87,7 +84,12 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.automaticReadingAt[provider] = { at: now, source: this.usageReadingAccounts[provider] }
     // Starts the failure clock as the poller's own retries do.
     this.lastActiveFailureRetryAtByProvider[provider] = now
-    void (provider === 'claude' ? this.fetchClaudeOnly() : this.fetchCodexOnly()).catch(() => {})
+    // Existing native chats recovering from a quota hold still need reads even if their TUI is disabled.
+    void (
+      provider === 'claude'
+        ? this.fetchClaudeOnly({ allowDisabled: true })
+        : this.fetchCodexOnly({ allowDisabled: true })
+    ).catch(() => {})
     return true
   }
 
@@ -98,6 +100,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
 
   invalidateOpenCodeGoCredentialState(options: { apiKeyCleared?: boolean } = {}): void {
     this.providerUsageGate.clearConfiguredOnlySkipped('opencode-go')
+    this.providerUsageGate.clearSuspendedReading('opencode-go')
     this.opencodeFetchGeneration += 1
     // Store/env keys survive cookie changes; only clearing the saved override hides its presence.
     if (options.apiKeyCleared) {
@@ -113,6 +116,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
   }
 
   invalidateMiniMaxCredentialState(): void {
+    this.providerUsageGate.clearSuspendedReading('minimax')
     this.minimaxFetchGeneration += 1
     // Clear before an old-cookie fetch can return.
     this.updateState({
@@ -125,6 +129,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
 
   invalidateZcodeCredentialState(): void {
     this.providerUsageGate.clearConfiguredOnlySkipped('zcode')
+    this.providerUsageGate.clearSuspendedReading('zcode')
     this.zcodeFetchGeneration += 1
     // Clear before an old-key fetch can return.
     this.updateState({
@@ -152,6 +157,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.codexFetchTarget = nextTarget
     this.codexFetchGeneration += 1
     this.activeFailureStreakByProvider.codex = 0
+    this.providerUsageGate.clearSuspendedReading('codex')
     this.inactiveCodexAccountsGeneration += 1
     this.pruneInactiveCodexState()
     if (!this.isProviderUsageEnabled('codex')) {
@@ -177,6 +183,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.codexFetchTarget = nextTarget
     this.codexFetchGeneration += 1
     this.activeFailureStreakByProvider.codex = 0
+    this.providerUsageGate.clearSuspendedReading('codex')
     if (!this.isProviderUsageEnabled('codex')) {
       this.updateState({
         ...this.state,
@@ -250,6 +257,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.claudeFetchGeneration += 1
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
+    this.providerUsageGate.clearSuspendedReading('claude')
     // Outgoing statusline posts must not land on the incoming account during the switch.
     this.lastClaudeAuthSnapshot = null
     this.liveClaudeUsage = null
@@ -277,6 +285,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     this.claudeFetchGeneration += 1
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
+    this.providerUsageGate.clearSuspendedReading('claude')
     if (targetChanged) {
       // Outgoing target posts must not land on the incoming target during the switch.
       this.lastClaudeAuthSnapshot = null

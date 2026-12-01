@@ -17,7 +17,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
     )
   }
 
-  protected async fetchCodexOnly(options?: { force?: boolean }): Promise<void> {
+  protected async fetchCodexOnly(options?: {
+    force?: boolean
+    allowDisabled?: boolean
+  }): Promise<void> {
     if (this.isFetching) {
       if (options?.force) {
         this.codexOnlyFetchQueued = true
@@ -25,10 +28,15 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
       }
       return
     }
-    return this.runFetchQueue((signal) => this.runFetchCodexOnlyCycle(signal))
+    return this.runFetchQueue((signal) =>
+      this.runFetchCodexOnlyCycle(signal, { allowDisabled: options?.allowDisabled ?? false })
+    )
   }
 
-  protected async fetchClaudeOnly(options?: { force?: boolean }): Promise<void> {
+  protected async fetchClaudeOnly(options?: {
+    force?: boolean
+    allowDisabled?: boolean
+  }): Promise<void> {
     if (this.isFetching) {
       if (options?.force) {
         this.claudeOnlyFetchQueued = true
@@ -37,7 +45,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
       return
     }
     return this.runFetchQueue((signal) =>
-      this.runFetchClaudeOnlyCycle(signal, { force: options?.force ?? false })
+      this.runFetchClaudeOnlyCycle(signal, {
+        force: options?.force ?? false,
+        allowDisabled: options?.allowDisabled ?? false
+      })
     )
   }
 

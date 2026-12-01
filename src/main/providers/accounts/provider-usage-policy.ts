@@ -35,18 +35,18 @@ export function resolveProviderUsagePolicy(
   switch (provider) {
     case 'claude':
       return isTuiAgentEnabled('claude', disabled) ||
-        (context.hasPairedViewer && settings.claudeManagedAccounts.length > 0)
+        (usageSurfaceShown && settings.claudeManagedAccounts.length > 0)
         ? 'enabled'
         : 'disabled'
     case 'codex':
       return isTuiAgentEnabled('codex', disabled) ||
-        (context.hasPairedViewer && settings.codexManagedAccounts.length > 0)
+        (usageSurfaceShown && settings.codexManagedAccounts.length > 0)
         ? 'enabled'
         : 'disabled'
     case 'grok':
       return isTuiAgentEnabled('grok', disabled) ? 'enabled' : 'disabled'
     case 'cursor':
-      return isTuiAgentEnabled('cursor', disabled) ? 'enabled' : 'disabled'
+      return isTuiAgentEnabled('cursor', disabled) || usageSurfaceShown ? 'enabled' : 'disabled'
     case 'muse':
       return isTuiAgentEnabled('muse', disabled) && usageSurfaceShown ? 'enabled' : 'disabled'
     case 'minimax':

@@ -100,6 +100,11 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.lastInactiveClaudeFetchAt = 0
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
+    this.providerUsageGate.clearSuspendedReading('claude')
+    if (!this.isProviderUsageEnabled('claude')) {
+      this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })
+      return
+    }
     this.updateState({ ...this.state, claude: this.claudeUsageWithoutOAuth() })
     if (!this.lastClaudeAuthSnapshot) {
       void this.fetchClaudeOnly({ force: true })
@@ -138,6 +143,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
           this.providerUsageGate.clearConfiguredOnlySkipped(provider)
         }
         if (this.state[slot] !== disabledSnapshot) {
+          this.providerUsageGate.suspendReading(provider, this.state[slot])
           this.abortProviderUsage(provider)
           this.activeFailureStreakByProvider[provider] = 0
           nextState[slot] = disabledSnapshot
@@ -156,7 +162,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
         continue
       }
       if (this.state[slot] === disabledSnapshot) {
-        nextState[slot] = null
+        nextState[slot] = this.providerUsageGate.takeSuspendedReading(provider)
         stateChanged = true
         reEnabled = true
       }
@@ -166,7 +172,13 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       this.updateState(nextState)
     }
     if (options.triggerRefresh !== false && reEnabled && this.shouldBackgroundPoll()) {
-      void this.refreshIfWatched()
+      if (this.isFetching) {
+        if (this.getActiveWindowRefreshPlan(Date.now()).kind !== 'none') {
+          this.fullFetchQueued ??= { force: false }
+        }
+      } else {
+        void this.refreshIfWatched()
+      }
     }
   }
 

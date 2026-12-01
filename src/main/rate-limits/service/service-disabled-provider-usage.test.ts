@@ -215,7 +215,8 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
     service.attach(win as unknown as BrowserWindow)
 
     try {
-      const state: RateLimitState = await service.refresh()
+      // Background refreshIfStale and window focus skip all 8 disabled/hidden providers and their probes.
+      const state: RateLimitState = await service.refreshIfStale()
       expect(state.claude?.status).toBe('unavailable')
       expect(state.codex?.status).toBe('unavailable')
       expect(state.grok?.status).toBe('unavailable')
@@ -243,9 +244,18 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       expect(fetchZcodeRateLimits).not.toHaveBeenCalled()
       expect(fetchMuseRateLimits).not.toHaveBeenCalled()
 
-      // Secondary paths must also skip disabled Claude/Codex without probing credentials.
-      expect(service.requestUsageReading('claude')).toBe(false)
-      expect(service.requestUsageReading('codex')).toBe(false)
+      // Explicit refresh with no saved credentials still sends zero network requests for all 8.
+      await service.refresh()
+      expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
+      expect(fetchCodexRateLimits).not.toHaveBeenCalled()
+      expect(fetchOpenCodeGoUsage).not.toHaveBeenCalled()
+      expect(fetchMiniMaxRateLimits).not.toHaveBeenCalled()
+      expect(fetchGrokRateLimits).not.toHaveBeenCalled()
+      expect(fetchCursorRateLimits).not.toHaveBeenCalled()
+      expect(fetchZcodeRateLimits).not.toHaveBeenCalled()
+      expect(fetchMuseRateLimits).not.toHaveBeenCalled()
+
+      // Secondary preview/target paths skip disabled Claude/Codex without probing credentials.
       await service.fetchInactiveClaudeAccountsOnOpen()
       await service.fetchInactiveCodexAccountsOnOpen()
       expect(fetchInactiveClaudeAccountUsage).not.toHaveBeenCalled()
@@ -262,6 +272,11 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
         claude: { accountId: null, reading: null },
         codex: { accountId: null, reading: null }
       })
+
+      // Active native-chat quota recovery keeps working even when the TUI agent is disabled.
+      expect(service.requestUsageReading('claude')).toBe(true)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fetchActiveClaudeRateLimits).toHaveBeenCalledTimes(1)
 
       // Window focus while Kimi is fresh must not re-run a cycle for disabled providers.
       vi.mocked(fetchKimiRateLimits).mockClear()
@@ -317,16 +332,23 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       expect(fetchOpenCodeGoUsage).toHaveBeenCalledTimes(1)
       expect(fetchZcodeRateLimits).toHaveBeenCalledTimes(1)
 
-      // Hiding the status bar with no paired viewer stops both providers again.
+      // Hiding the status bar with no paired viewer stops background polling for both providers.
       policyState.statusBarVisible = false
       service.reconcileProviderUsage()
       vi.mocked(fetchOpenCodeGoUsage).mockClear()
       vi.mocked(fetchZcodeRateLimits).mockClear()
-      const hidden = await service.refresh()
+      const hidden = await service.refreshIfStale()
       expect(hidden.opencodeGo?.status).toBe('unavailable')
       expect(hidden.zcode?.status).toBe('unavailable')
       expect(fetchOpenCodeGoUsage).not.toHaveBeenCalled()
       expect(fetchZcodeRateLimits).not.toHaveBeenCalled()
+
+      // Explicit refresh in Settings > Accounts still refreshes saved credentials when hidden.
+      const forcedHidden = await service.refresh()
+      expect(forcedHidden.opencodeGo?.session?.usedPercent).toBe(33)
+      expect(forcedHidden.zcode?.session?.usedPercent).toBe(88)
+      expect(fetchOpenCodeGoUsage).toHaveBeenCalledTimes(1)
+      expect(fetchZcodeRateLimits).toHaveBeenCalledTimes(1)
     } finally {
       service.stop()
     }
@@ -363,10 +385,26 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
         releaseViewer()
       }
 
-      // Disconnecting the paired viewer settles them back to unavailable and stops further fetches.
+      // Quick paired reconnect within MIN_REFETCH_MS restores fresh readings with zero fetches.
       vi.mocked(fetchActiveClaudeRateLimits).mockClear()
       vi.mocked(fetchCodexRateLimits).mockClear()
       vi.mocked(fetchMiniMaxRateLimits).mockClear()
+      vi.mocked(fetchKimiRateLimits).mockClear()
+      const releaseReconnect = service.addUsageViewer()
+      try {
+        const reconnected = await service.refreshIfStale()
+        expect(reconnected.claude?.session?.usedPercent).toBe(11)
+        expect(reconnected.codex?.session?.usedPercent).toBe(22)
+        expect(reconnected.minimax?.session?.usedPercent).toBe(55)
+        expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
+        expect(fetchCodexRateLimits).not.toHaveBeenCalled()
+        expect(fetchMiniMaxRateLimits).not.toHaveBeenCalled()
+        expect(fetchKimiRateLimits).not.toHaveBeenCalled()
+      } finally {
+        releaseReconnect()
+      }
+
+      // Disconnecting the paired viewer settles them back to unavailable and stops further fetches.
       const afterDisconnect = await service.refresh()
       expect(afterDisconnect.claude?.status).toBe('unavailable')
       expect(afterDisconnect.codex?.status).toBe('unavailable')
@@ -459,6 +497,43 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       expect(inactiveSignal?.aborted).toBe(true)
       inactiveHold.resolve(okReading('codex', 40))
       await pendingInactive
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('queues a follow-up refresh when a provider is re-enabled mid-cycle and preserves visible desktop Cursor/managed accounts', async () => {
+    const service = new RateLimitService()
+    const policyState: PolicyHarnessState = {
+      disabledTuiAgents: ['claude', 'cursor'],
+      statusBarVisible: true,
+      statusBarItems: [...DEFAULT_STATUS_BAR_ITEMS],
+      claudeManagedAccounts: [],
+      codexManagedAccounts: [{ id: 'codex-1' }]
+    }
+    const win = createMockWindow(true)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements the BrowserWindow surface attach() uses.
+    service.attach(win as unknown as BrowserWindow)
+    wirePolicy(service, policyState)
+
+    try {
+      // Visible desktop Cursor IDE usage still fetches when cursor CLI is disabled.
+      const kimiGate = Promise.withResolvers<ProviderRateLimits>()
+      vi.mocked(fetchKimiRateLimits).mockImplementationOnce(() => kimiGate.promise)
+      const inFlight = service.refresh()
+      await vi.advanceTimersByTimeAsync(0)
+
+      // Re-enabling Claude while the full cycle is in flight queues a follow-up cycle and keeps it enabled.
+      policyState.disabledTuiAgents = ['cursor']
+      service.reconcileProviderUsage()
+      kimiGate.resolve(okReading('kimi', 44))
+      await inFlight
+      await vi.advanceTimersByTimeAsync(0)
+
+      const settled = await service.getState()
+      expect(settled.cursor?.session?.usedPercent).toBe(77)
+      expect(settled.claude?.session?.usedPercent).toBe(11)
+      expect(fetchActiveClaudeRateLimits).toHaveBeenCalledTimes(1)
     } finally {
       service.stop()
     }

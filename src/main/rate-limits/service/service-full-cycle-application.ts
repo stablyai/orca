@@ -41,7 +41,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       claudeTarget,
       claudeGeneration,
       claudeProvenance,
-      claudeDisabled,
       codexTarget,
       previousState,
       codexFetchGated,
@@ -61,6 +60,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       zcodeGeneration,
       zcodeSkipped,
       claudeFetchGated,
+      forcedConfiguredRefresh,
       providerSignals,
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,
@@ -95,6 +95,8 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const codexEnabledNow = this.isProviderUsageEnabled('codex')
     const opencodeEnabledNow = this.isProviderUsageEnabled('opencode-go')
     const miniMaxEnabledNow = this.isProviderUsageEnabled('minimax')
+    const opencodeAllowedNow = opencodeEnabledNow || (forcedConfiguredRefresh && !opencodeSkipped)
+    const miniMaxAllowedNow = miniMaxEnabledNow || (forcedConfiguredRefresh && !miniMaxDisabled)
     // Skips have no provenance and must not reattribute in-flight usage to System Default (#STA-4422).
     const shouldApplyCodex =
       !codexFetchGated &&
@@ -118,12 +120,12 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       this.isSameClaudeTarget(claudeTarget, this.claudeFetchTarget)
     const shouldApplyOpencode =
       !opencodeSkipped &&
-      opencodeEnabledNow &&
+      opencodeAllowedNow &&
       !providerSignals['opencode-go'].aborted &&
       opencodeGeneration === this.opencodeFetchGeneration
     const shouldApplyMiniMax =
       !miniMaxDisabled &&
-      miniMaxEnabledNow &&
+      miniMaxAllowedNow &&
       !providerSignals.minimax.aborted &&
       miniMaxGeneration === this.minimaxFetchGeneration
 
@@ -148,22 +150,20 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     // Both generation and provenance must match before an in-flight Codex result can publish.
     this.updateState({
       ...this.state,
-      claude:
-        !claudeEnabledNow || claudeDisabled
-          ? providerDisabledUsageSnapshot('claude')
-          : shouldApplyClaude
-            ? this.resolveClaudeFetchApply(claude, previousState.claude)
-            : this.state.claude,
-      codex:
-        !codexEnabledNow || codexDisabled
-          ? providerDisabledUsageSnapshot('codex')
-          : shouldApplyCodex
-            ? this.applyStalePolicy(codex, previousState.codex)
-            : codexBecameUnavailable
-              ? codexStateBeforeFetch
-              : this.state.codex,
+      claude: !claudeEnabledNow
+        ? providerDisabledUsageSnapshot('claude')
+        : shouldApplyClaude
+          ? this.resolveClaudeFetchApply(claude, previousState.claude)
+          : this.state.claude,
+      codex: !codexEnabledNow
+        ? providerDisabledUsageSnapshot('codex')
+        : shouldApplyCodex
+          ? this.applyStalePolicy(codex, previousState.codex)
+          : codexBecameUnavailable
+            ? codexStateBeforeFetch
+            : this.state.codex,
       opencodeGo:
-        !opencodeEnabledNow || opencodeSkipped
+        !opencodeAllowedNow || this.providerUsageGate.isConfiguredOnlySkipped('opencode-go')
           ? providerDisabledUsageSnapshot('opencode-go')
           : shouldApplyOpencode
             ? opencodeConfigChanged
@@ -171,14 +171,13 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
               : this.applyStalePolicy(opencodeGo, previousState.opencodeGo)
             : this.state.opencodeGo,
       kimi: this.applyStalePolicy(kimi, previousState.kimi),
-      minimax:
-        !miniMaxEnabledNow || miniMaxDisabled
-          ? providerDisabledUsageSnapshot('minimax')
-          : shouldApplyMiniMax
-            ? miniMaxConfigChanged
-              ? miniMax
-              : this.applyStalePolicy(miniMax, previousState.minimax)
-            : this.state.minimax
+      minimax: !miniMaxAllowedNow
+        ? providerDisabledUsageSnapshot('minimax')
+        : shouldApplyMiniMax
+          ? miniMaxConfigChanged
+            ? miniMax
+            : this.applyStalePolicy(miniMax, previousState.minimax)
+          : this.state.minimax
     })
 
     // Bind the gate to the Codex reading this cycle published before other providers settle.
@@ -194,6 +193,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const grokEnabledNow = this.isProviderUsageEnabled('grok')
     const cursorEnabledNow = this.isProviderUsageEnabled('cursor')
     const zcodeEnabledNow = this.isProviderUsageEnabled('zcode')
+    const zcodeAllowedNow = zcodeEnabledNow || (forcedConfiguredRefresh && !zcodeSkipped)
     const shouldApplyGrok = !grokDisabled && grokEnabledNow && !providerSignals.grok.aborted
     const shouldApplyCursor = !cursorDisabled && cursorEnabledNow && !providerSignals.cursor.aborted
     const grok = settleSiblingProviderResult('grok', grokSettled)
@@ -212,7 +212,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         : settledZcode
     const shouldApplyZcode =
       !zcodeSkipped &&
-      zcodeEnabledNow &&
+      zcodeAllowedNow &&
       !providerSignals.zcode.aborted &&
       zcodeGeneration === this.zcodeFetchGeneration
     // Discard Cursor stale usage only for a known account change; unidentified transient failures retain their last reading.
@@ -234,22 +234,20 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     }
     this.updateState({
       ...this.state,
-      grok:
-        !grokEnabledNow || grokDisabled
-          ? providerDisabledUsageSnapshot('grok')
-          : shouldApplyGrok
-            ? this.applyStalePolicy(grok, previousState.grok)
-            : this.state.grok,
-      cursor:
-        !cursorEnabledNow || cursorDisabled
-          ? providerDisabledUsageSnapshot('cursor')
-          : shouldApplyCursor
-            ? cursorAccountChanged
-              ? cursor
-              : this.applyStalePolicy(cursor, previousState.cursor)
-            : this.state.cursor,
+      grok: !grokEnabledNow
+        ? providerDisabledUsageSnapshot('grok')
+        : shouldApplyGrok
+          ? this.applyStalePolicy(grok, previousState.grok)
+          : this.state.grok,
+      cursor: !cursorEnabledNow
+        ? providerDisabledUsageSnapshot('cursor')
+        : shouldApplyCursor
+          ? cursorAccountChanged
+            ? cursor
+            : this.applyStalePolicy(cursor, previousState.cursor)
+          : this.state.cursor,
       zcode:
-        !zcodeEnabledNow || zcodeSkipped
+        !zcodeAllowedNow || this.providerUsageGate.isConfiguredOnlySkipped('zcode')
           ? providerDisabledUsageSnapshot('zcode')
           : !shouldApplyZcode
             ? this.state.zcode
