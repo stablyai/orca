@@ -533,3 +533,30 @@ it('lets a running turn finish on its saved account, and keeps one note in the c
   await select('account-a')
   expect(removed.mock.calls.map(([identity]) => identity)).toEqual([notes[0]![0]])
 })
+
+it('replaces an idle agent whose latest turn hit a usage limit on the next send, even with no saved account selected', async () => {
+  await rig?.dispose()
+  const current = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    accountKey: () => ''
+  })
+  rig = current
+  await current.settleAccepted(await current.workingSend(), 'one')
+  const session = current.host.collaboratorsForTests().sessions.get(SESSION)!
+  const limitedFence = session.child!.fence
+  await appendUsageLimitedTurn(session.journal, { fence: limitedFence, resetsAt: NOW + 60_000 })
+  const starts = current.starts.mock.calls.length
+
+  await current.settleAccepted(await current.workingSend(), 'retry')
+  expect(current.starts.mock.calls.length).toBe(starts + 1)
+  expect(session.child!.fence).toBeGreaterThan(limitedFence)
+
+  await session.journal.appendItem(
+    { provider: 'orca', clientMessageId: 'recovered' },
+    { kind: 'turn', turnId: 'recovered', state: 'completed', outcome: 'success', completedAt: NOW },
+    { fence: session.child!.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await current.settleAccepted(await current.workingSend(), 'follow-up')
+  expect(current.starts.mock.calls.length).toBe(starts + 1)
+})
