@@ -61,6 +61,7 @@ impl SessionOutputState {
             || self.pending_records.len() >= MAX_PENDING_RECORDS
         {
             self.pending_records.clear();
+            self.pending_records.shrink_to_fit();
             self.pending_bytes = 0;
             self.pending_overflowed = true;
             return;
@@ -81,6 +82,7 @@ impl SessionOutputState {
         }
         if self.pending_records.len() >= MAX_PENDING_RECORDS {
             self.pending_records.clear();
+            self.pending_records.shrink_to_fit();
             self.pending_bytes = 0;
             self.pending_overflowed = true;
             return;
@@ -104,6 +106,7 @@ impl SessionOutputState {
         }
         if self.pending_records.len() >= MAX_PENDING_RECORDS {
             self.pending_records.clear();
+            self.pending_records.shrink_to_fit();
             self.pending_bytes = 0;
             self.pending_overflowed = true;
             return;
@@ -236,7 +239,9 @@ impl WakeupPipe {
                 }
                 return true;
             }
-            if (pfds[1].revents & libc::POLLIN) != 0 {
+            if (pfds[1].revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR | libc::POLLNVAL))
+                != 0
+            {
                 self.drain();
                 return false;
             }
@@ -914,6 +919,55 @@ impl PtySession {
     }
 
     pub fn write_raw(&self, bytes: &[u8]) -> Result<(), String> {
+        #[cfg(unix)]
+        {
+            // Guard against XOFF (Ctrl-S) or suspended children wedging the control socket forever:
+            // poll POLLOUT with a 2s timeout per chunk before writing to the master PTY.
+            let master_fd = self
+                .master
+                .lock()
+                .ok()
+                .and_then(|m| m.as_ref().and_then(PtyMasterHandle::as_raw_fd));
+            if let Some(fd) = master_fd {
+                let mut writer = self
+                    .writer
+                    .lock()
+                    .map_err(|_| "PTY writer lock poisoned".to_string())?;
+                for chunk in bytes.chunks(1024) {
+                    let deadline = Instant::now() + Duration::from_secs(2);
+                    loop {
+                        let remaining_ms = deadline
+                            .saturating_duration_since(Instant::now())
+                            .as_millis()
+                            .min(i32::MAX as u128) as i32;
+                        let mut pfd = libc::pollfd {
+                            fd,
+                            events: libc::POLLOUT,
+                            revents: 0,
+                        };
+                        // SAFETY: pfd is a valid 1-element pollfd for the live PTY master FD.
+                        let rc = unsafe { libc::poll(&mut pfd, 1, remaining_ms) };
+                        if rc < 0 {
+                            let err = std::io::Error::last_os_error();
+                            if err.kind() == std::io::ErrorKind::Interrupted {
+                                continue;
+                            }
+                            return Err(format!("PTY poll(POLLOUT) failed: {err}"));
+                        }
+                        if rc == 0 {
+                            return Err("PTY write timed out (child input buffer full)".to_string());
+                        }
+                        break;
+                    }
+                    writer
+                        .write_all(chunk)
+                        .map_err(|err| format!("PTY write failed: {err}"))?;
+                }
+                return writer
+                    .flush()
+                    .map_err(|err| format!("PTY flush failed: {err}"));
+            }
+        }
         let mut writer = self
             .writer
             .lock()

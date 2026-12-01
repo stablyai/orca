@@ -19,7 +19,7 @@ use std::io::{self, BufReader, Write};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 const STREAM_CLIENT_QUEUE_CAP: usize = 512;
@@ -27,6 +27,7 @@ const STREAM_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_EXITED_TOMBSTONES: usize = 1000;
 const MAX_HISTORY_SEED_BYTES: usize = 8 * 1024 * 1024;
 const MAX_HISTORY_SEED_TRANSFERS: usize = 32;
+const HISTORY_SEED_TRANSFER_TTL: Duration = Duration::from_secs(300);
 
 struct StreamClient {
     stream_id: u64,
@@ -53,6 +54,8 @@ struct ExitedTombstone {
 }
 
 struct HistorySeedTransfer {
+    client_id: String,
+    created_at: Instant,
     chunks: BTreeMap<usize, String>,
     next_index: usize,
     total_bytes: usize,
@@ -621,7 +624,7 @@ fn cleanup_control_client(state: &DaemonState, client_id: &str, conn_id: u64) {
         session.detach_client(client_id, conn_id);
     }
     if was_current {
-        // Also close the paired stream writer thread by dropping its Sender and closing its socket.
+        // Also close the paired stream writer thread and purge any abandoned history seed transfers.
         let removed_stream = state
             .stream_clients
             .lock()
@@ -629,6 +632,9 @@ fn cleanup_control_client(state: &DaemonState, client_id: &str, conn_id: u64) {
             .and_then(|mut streams| streams.remove(client_id));
         if let Some(stream) = removed_stream {
             stream.close();
+        }
+        if let Ok(mut transfers) = state.history_transfers.lock() {
+            transfers.retain(|_, tx| tx.client_id != client_id);
         }
     }
 }
@@ -650,12 +656,16 @@ fn dispatch_rpc(
         "startHistorySeedTransfer" => {
             let transfer_id = Uuid::new_v4().to_string();
             if let Ok(mut map) = state.history_transfers.lock() {
+                let now = Instant::now();
+                map.retain(|_, tx| now.saturating_duration_since(tx.created_at) < HISTORY_SEED_TRANSFER_TTL);
                 if map.len() >= MAX_HISTORY_SEED_TRANSFERS {
                     return (Err("Too many active history seed transfers".into()), false);
                 }
                 map.insert(
                     transfer_id.clone(),
                     HistorySeedTransfer {
+                        client_id: client_id.to_string(),
+                        created_at: now,
                         chunks: BTreeMap::new(),
                         next_index: 0,
                         total_bytes: 0,
@@ -1185,6 +1195,9 @@ fn dispatch_rpc(
                         for id in &ids {
                             map.remove(id);
                         }
+                    }
+                    if let Ok(mut owners) = state.agent_session_owners.lock() {
+                        owners.retain(|_, rec| !ids.contains(&rec.pty_id));
                     }
                     for s in prepared_sessions {
                         s.finish_handover();
