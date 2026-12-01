@@ -64,6 +64,7 @@ import {
 } from './catalog-commit/orcad-catalog-reference-abort'
 
 type OrcadCatalogImportRuntime = OrcadMigrationCommitGenerationRuntime &
+  Pick<StoreRuntimeState, 'automationRunLookup'> &
   Pick<StoreRuntimeState, 'state' | 'terminalScrollbackSnapshotStorage' | 'orcadMigrationBlobRoot'>
 
 const orcadCatalogImportContext = Symbol('OrcadCatalogImportPersistence')
@@ -237,7 +238,7 @@ function commitPreparedCatalog(
   prepared: PreparedOrcadMigrationCatalog,
   now?: () => Date
 ): OrcadMigrationImportReceipt {
-  applyPreparedOrcadMigrationCatalog(prepared, context.runtime.state, context.repos)
+  applyPreparedOrcadMigrationCatalog(prepared, context.runtime, context.repos)
   const receipt: OrcadMigrationImportReceipt = {
     version: ORCAD_MIGRATION_MANIFEST_VERSION,
     migrationId: manifest.migrationId,

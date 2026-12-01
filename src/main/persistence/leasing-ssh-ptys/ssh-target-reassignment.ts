@@ -24,6 +24,7 @@ export type SshTargetReassignmentOperations = {
   state: PersistedState
   protectedSecrets: Pick<ProtectedSecretPersistence, 'removeRetainedBlob'>
   syncProjectHostSetupCompatibilityState: () => void
+  invalidateAutomationRunLookup?: () => void
   scheduleSave: () => void
 }
 
@@ -60,6 +61,10 @@ export function reassignSshTargetId(
   }
   const oldHostId = toSshExecutionHostId(oldTargetId)
   const newHostId = toSshExecutionHostId(newTargetId)
+  const replaceAutomationRuns = (runs: PersistedState['automationRuns']): void => {
+    operations.state.automationRuns = runs
+    operations.invalidateAutomationRunLookup?.()
+  }
   const repoIds = new Set<string>()
   for (const repo of operations.state.repos) {
     const matchesConnection = repo.connectionId === oldTargetId
@@ -132,9 +137,7 @@ export function reassignSshTargetId(
     migrateAutomationsForSshReadoption({
       automations: operations.state.automations ?? [],
       automationRuns: operations.state.automationRuns ?? [],
-      replaceAutomationRuns: (runs) => {
-        operations.state.automationRuns = runs
-      },
+      replaceAutomationRuns,
       oldTargetId,
       newTargetId,
       workspacePinnedAutomationIds,
@@ -198,7 +201,7 @@ export function reassignSshTargetId(
     // Publish new array identities so cached lists see the in-place ownership rewrites.
     operations.state.repos = [...operations.state.repos]
     operations.state.automations = [...(operations.state.automations ?? [])]
-    operations.state.automationRuns = [...(operations.state.automationRuns ?? [])]
+    replaceAutomationRuns([...(operations.state.automationRuns ?? [])])
     operations.scheduleSave()
   }
   return [...repoIds]

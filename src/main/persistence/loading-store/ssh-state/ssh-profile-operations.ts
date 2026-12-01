@@ -33,7 +33,10 @@ import { syncProjectHostSetupCompatibilityState } from '../project-catalog/repo-
 import { scheduleSave } from '../profile-writing/write-scheduling'
 import { forgetSshConnectionGeneration } from '../../../ssh/connection/authority/ssh-connection-generation'
 
-type SshProfileOperationsRuntime = Pick<StoreRuntimeState, 'protectedSecrets' | 'state'>
+type SshProfileOperationsRuntime = Pick<
+  StoreRuntimeState,
+  'automationRunLookup' | 'protectedSecrets' | 'state'
+>
 
 const sshProfileOperationsContext = Symbol('SshProfileOperations')
 type SshProfileOperationsContext = {
@@ -137,11 +140,13 @@ export class SshProfileOperations {
   }
 
   reassignSshTargetId(oldTargetId: string, newTargetId: string): string[] {
+    const { runtime } = this[sshProfileOperationsContext]
     const operations: SshTargetReassignmentOperations = {
-      state: this[sshProfileOperationsContext].runtime.state,
-      protectedSecrets: this[sshProfileOperationsContext].runtime.protectedSecrets,
+      state: runtime.state,
+      protectedSecrets: runtime.protectedSecrets,
       syncProjectHostSetupCompatibilityState: () =>
         syncProjectHostSetupCompatibilityState(this[sshProfileOperationsContext].repos),
+      invalidateAutomationRunLookup: () => runtime.automationRunLookup.invalidate(),
       scheduleSave: () =>
         scheduleSave(this[sshProfileOperationsContext].scheduling, SSH_TARGET_REASSIGNMENT_DOMAINS)
     }
