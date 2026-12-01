@@ -13,7 +13,11 @@ import {
 import { decodePersistedAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
-import type { AgentSessionStoreState } from './agent-session-store-state'
+import type {
+  AgentSessionStoreState,
+  LoadedAgentSessionStoreState
+} from './agent-session-store-state'
+import { collectClearPredecessors } from './agent-session-record-lineage'
 import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
@@ -121,7 +125,7 @@ export function loadAgentSessionStoreRecordRow(
 export function loadAgentSessionStoreRows(
   db: Database.Database,
   unreconciled = false
-): AgentSessionStoreState {
+): LoadedAgentSessionStoreState {
   const state: AgentSessionStoreState = {
     records: new Map(),
     operations: new Map(),
@@ -135,8 +139,9 @@ export function loadAgentSessionStoreRows(
       .prepare("SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = ?")
       .get('agent_session_records')
   ) {
-    return state
+    return { ...state, clearPredecessors: new Map() }
   }
+  const clearPredecessors = collectClearPredecessors()
   for (const row of db
     .prepare('SELECT session_id, record_json FROM agent_session_records ORDER BY rowid')
     .all()) {
@@ -145,6 +150,7 @@ export function loadAgentSessionStoreRows(
       continue
     }
     loadAgentSessionStoreRecordRow(state, sessionId, text(row, 'record_json'), unreconciled)
+    clearPredecessors.add(state, sessionId)
   }
   for (const row of db
     .prepare('SELECT operation_key, row_json FROM agent_session_operations ORDER BY rowid')
@@ -166,13 +172,13 @@ export function loadAgentSessionStoreRows(
     }
   }
   state.sessionTabs = loadAgentSessionStoreTabs(db)
-  return state
+  return { ...state, clearPredecessors: clearPredecessors.finish() }
 }
 
 /** Installation invalidates prior authority without normalizing untouched saved records. A lease
  *  nothing can hold stays as saved: restart adjudication would free it unchanged, and every older
  *  build marks all leases itself when it opens. */
-export function installAgentSessionStoreRows(db: Database.Database): AgentSessionStoreState {
+export function installAgentSessionStoreRows(db: Database.Database): LoadedAgentSessionStoreState {
   const state = loadAgentSessionStoreRows(db)
   const mark = db.prepare(`UPDATE agent_session_records
     SET record_json=json_set(record_json,'$.lease.unreconciled',json('true')) WHERE session_id=?`)

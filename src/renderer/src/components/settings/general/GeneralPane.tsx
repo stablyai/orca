@@ -16,10 +16,9 @@ import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import {
   getGeneralCliSearchEntries,
   getGeneralNavigationSearchEntries,
-  getGeneralUpdateSearchEntries
+  getGeneralUpdatesCardSearchEntries
 } from './general-search'
 import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-search'
-import { getGeneralSupportSearchEntries } from './general-support-search'
 import { getGeneralProjectRuntimeSearchEntries } from './project-runtime/general-project-runtime-search'
 import { RecentTabOrderControl } from '../appearance/RecentTabOrderControl'
 import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
@@ -83,11 +82,7 @@ export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
   const refreshRemoteUpdates = useAppStore((state) => state.refreshRemoteServerUpdates)
   const remoteUpdatesRequested = useRef(false)
   const showAbout =
-    !props.subPage &&
-    matchesSettingsSearch(query, [
-      ...getGeneralUpdateSearchEntries(),
-      ...getGeneralSupportSearchEntries()
-    ])
+    !props.subPage && matchesSettingsSearch(query, getGeneralUpdatesCardSearchEntries())
   useEffect(() => {
     if (showAbout && !remoteUpdatesRequested.current) {
       remoteUpdatesRequested.current = true
@@ -161,10 +156,7 @@ function GeneralRootSettings({
   const autoSaveEntries = getGeneralEditorSearchDescriptors()
     .filter((descriptor) => descriptor.page === null)
     .map(({ entry }) => entry)
-  const aboutMatches = matchesSettingsSearch(query, [
-    ...getGeneralUpdateSearchEntries(),
-    ...getGeneralSupportSearchEntries()
-  ])
+  const aboutMatches = matchesSettingsSearch(query, getGeneralUpdatesCardSearchEntries())
   const worktreeDefaults = settings.worktreeVisibilityDefaults
   const visibilitySummary =
     Object.keys(worktreeDefaults?.sourcePreferences?.builtIn ?? {}).length ||
