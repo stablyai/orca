@@ -11,7 +11,6 @@ import { createDroidSessionResumeState } from '../scanners/droid/session-scanner
 import { createMessageGraphSessionResumeState } from '../scanners/session-scanner-graph-parsers'
 import { createClaudeSessionResumeState } from '../scanners/claude/session-scanner-primary-parsers'
 import { createCodebuddySessionResumeState } from '../scanners/codebuddy/session-scanner-codebuddy-parser'
-import { createGeminiJsonlSessionResumeState } from '../scanners/gemini/session-scanner-gemini-parsers'
 import { createCopilotSessionResumeState } from '../scanners/copilot/session-scanner-copilot-parser'
 import { createCursorSessionResumeState } from '../scanners/cursor/session-scanner-cursor-parser'
 import { countSubagentTranscripts } from '../scanners/claude/session-scanner-subagent-transcripts'
@@ -31,6 +30,8 @@ import {
   mergeSkippedTranscriptRecords,
   type SkippedTranscriptRecord
 } from '../transcripts/session-transcript-record-budget'
+import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
+import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import {
   enrichSessionFromSidecar,
   reuseUnchangedSidecarSession,
@@ -48,6 +49,9 @@ import {
 function resumableStateFactoryFor(
   candidate: SessionFileCandidate
 ): ((messages: TranscriptMessageSink) => ResumableSessionParseState) | null {
+  if (isOrcaJournalSessionPath(candidate.file.path)) {
+    return null
+  }
   switch (candidate.agent) {
     case 'claude':
       return (messages) => createClaudeSessionResumeState(candidate.file, messages)
@@ -59,7 +63,9 @@ function resumableStateFactoryFor(
       return (messages) =>
         createCodexSessionResumeState(candidate.file, candidate.codexHome, messages)
     case 'cursor':
-      return (messages) => createCursorSessionResumeState(candidate.file, messages)
+      return isCursorAcpSessionStorePath(candidate.file.path)
+        ? null
+        : (messages) => createCursorSessionResumeState(candidate.file, messages)
     case 'copilot':
       return (messages) => createCopilotSessionResumeState(candidate.file, messages)
     case 'droid':
@@ -71,10 +77,6 @@ function resumableStateFactoryFor(
       const agent = candidate.agent
       return (messages) => createMessageGraphSessionResumeState(agent, candidate.file, messages)
     }
-    case 'gemini':
-      return candidate.file.path.endsWith('.jsonl')
-        ? (messages) => createGeminiJsonlSessionResumeState(candidate.file, messages)
-        : null
     case 'antigravity':
       return (messages) => createAntigravitySessionResumeState(candidate.file, messages)
     case 'devin':
@@ -268,8 +270,9 @@ async function reuseCachedSession(
     stats.reused++
   }
   let session = entry.session
+  const isJournal = isOrcaJournalSessionPath(candidate.file.path)
   // Zero-turn parents may never change again; recount late subagent transcripts outside the cached file signature.
-  if (session && session.messageCount === 0) {
+  if (session && session.messageCount === 0 && !isJournal) {
     const subagentTranscriptCount =
       session.agent === 'claude'
         ? await countSubagentTranscripts(candidate.file.path, signal)
@@ -284,7 +287,7 @@ async function reuseCachedSession(
     }
   }
   // Index titles can change independently of the transcript signature.
-  if (session && candidate.agent === 'codex') {
+  if (session && candidate.agent === 'codex' && !isJournal) {
     session = await waitForAiVaultScan(refreshCachedCodexTitle(candidate, session), signal)
   }
   throwIfAiVaultScanCancelled(signal)

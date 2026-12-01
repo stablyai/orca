@@ -7,17 +7,15 @@ import type { BotAutomationSessions } from '../automations/bot-automation-launch
 import type { BotRunSend } from './bot-run-turn-watch'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { StructuredSessionTurnOutcome } from '../runtime/orchestration/turn-delivery/send-agent-turn'
-import {
-  botMessageBody,
-  runtimeBotChats,
-  startBotSession,
-  type BotRunFields,
-  type botChatSessions
-} from './bot-chat-session'
+import { runtimeBotChats, startBotSession, type botChatSessions } from './bot-chat-session'
+import { botMessageBody, type BotRunFields } from './bot-run-message-body'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { chatIsIdle, stopChat } from '../external-conversations/external-conversation-chat'
 import { botChatTakingMail } from '../runtime/rpc/methods/bots-chats'
 import { botChatGone } from '../runtime/integrations/automations/runtime-automation-target'
+import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { sendBotGroupAutomationRun } from './bot-group-automation-run'
+import { runtimeBotGroups } from './bot-group-runtime'
 
 export type BotAutomationSessionDependencies = {
   chats: Pick<ReturnType<typeof botChatSessions>, 'sendToChat' | 'sendToSession'>
@@ -35,6 +33,13 @@ export type BotAutomationSessionDependencies = {
     }
   ) => Promise<string>
   nameSession: (sessionId: string, name: string) => Promise<void>
+  /** A run in a group room the bot is a member of, by its member session there. */
+  sendToGroupRoom: (
+    bot: Bot,
+    sessionId: string,
+    text: string,
+    run?: BotRunFields
+  ) => Promise<BotRunSend>
 }
 
 /** The Chat and message a send went to; throws when the Chat refused or rejected it. */
@@ -75,7 +80,7 @@ export function botAutomationSessions(
       bot,
       { text, title, sessionId: named, run, actsFor, beforeFirstMessage, beforeDelivery }
     ) => {
-      const clientMessageId = randomUUID()
+      const clientMessageId = run?.messageId ?? randomUUID()
       const sessionId = await deps.startSession(
         bot,
         { text, clientMessageId, ...(run ? { run } : {}) },
@@ -83,8 +88,8 @@ export function botAutomationSessions(
         named,
         ...(beforeFirstMessage || beforeDelivery ? [{ beforeFirstMessage, beforeDelivery }] : [])
       )
-      // The prompt is already in: a failed rename must not disown the run's session.
-      await deps.nameSession(sessionId, title).catch((error: unknown) => {
+      // The prompt is already in: a failed or slow rename must not disown the run's session.
+      void deps.nameSession(sessionId, title).catch((error: unknown) => {
         console.warn('[bots] could not name an automation conversation', error)
       })
       return {
@@ -94,6 +99,9 @@ export function botAutomationSessions(
       }
     },
     sendToBotChat: async (bot, chatId, text, run, homeIfGone) => {
+      if (isBotGroupMemberSession(chatId)) {
+        return deps.sendToGroupRoom(bot, chatId, text, run)
+      }
       const chat = await deps.chatTakingMail(bot, chatId)
       if (!chat && homeIfGone) {
         return chatThatTookIt(
@@ -112,7 +120,12 @@ export function botAutomationSessions(
   }
 }
 
-export function runtimeBotAutomationSessions(runtime: OrcaRuntimeService): BotAutomationSessions {
+/** `refuseDuringShutdown`: its new conversations cancel instead of installing the chat host once
+ *  the app or server is shutting down (Tidy-up's). */
+export function runtimeBotAutomationSessions(
+  runtime: OrcaRuntimeService,
+  options: { refuseDuringShutdown?: true } = {}
+): BotAutomationSessions {
   const sessions = botAutomationSessions({
     chats: runtimeBotChats(runtime),
     chatTakingMail: (bot, chatId) => botChatTakingMail(runtime, bot, chatId),
@@ -122,8 +135,11 @@ export function runtimeBotAutomationSessions(runtime: OrcaRuntimeService): BotAu
         background: true,
         actsFor,
         ...gates,
-        ...(sessionId ? { sessionId } : {})
+        ...(sessionId ? { sessionId } : {}),
+        ...options
       }),
+    sendToGroupRoom: (bot, sessionId, text, run) =>
+      sendBotGroupAutomationRun(runtimeBotGroups(runtime), bot, sessionId, text, run),
     // The start installed the host.
     nameSession: async (sessionId, name) => {
       await getStructuredAgentSessionHost()?.setUserConversationName(sessionId, name, 'rename')
@@ -141,8 +157,7 @@ export function runtimeBotAutomationSessions(runtime: OrcaRuntimeService): BotAu
 
 /** A bot conversation's turn, stopped with the chat's own Stop; no installed host runs none. */
 export const botTurns = {
-  stop: async (sessionId: string): Promise<void> => {
-    await stopChat(getStructuredAgentSessionHost(), { sessionId })
-  },
+  stop: (sessionId: string, signal?: AbortSignal) =>
+    stopChat(getStructuredAgentSessionHost(), { sessionId }, signal),
   running: (sessionId: string): boolean => !chatIsIdle(getStructuredAgentSessionHost(), sessionId)
 }

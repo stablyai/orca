@@ -4,6 +4,7 @@ import { JOURNAL_DOMAIN_SCHEMA_001 } from './journal-domain-schema-001'
 import { ensureJournalConnectorRepliesSchema } from '../connector-replies/journal-connector-replies-schema'
 import { ensureJournalRetirePending } from './journal-retire-pending'
 import { ensureJournalTextTailTable } from './journal-text-tail-schema'
+import { ensureJournalLookupIndexes } from './journal-submission-window-indexes'
 
 export const JOURNAL_DOMAIN_SCHEMA_VERSION = 2
 
@@ -23,18 +24,27 @@ export function migrateJournalDomainSchema(db: Database.Database): void {
       db.pragma(`user_version = ${JOURNAL_DOMAIN_SCHEMA_VERSION}`)
     })
   }
-  ensureJournalStoredOutputColumn(db)
+  ensureJournalAdditiveColumns(db)
   ensureJournalTextTailTable(db)
+  ensureJournalLookupIndexes(db)
   ensureJournalConnectorRepliesSchema(db)
   ensureJournalRetirePending(db, (run) => runJournalTransaction(db, run))
 }
 
-/** Added without a user_version change: released builds name their columns and never read it. */
-function ensureJournalStoredOutputColumn(db: Database.Database): void {
-  const present = db
-    .prepare(`SELECT 1 FROM pragma_table_info('journal_items') WHERE name='output_blob'`)
-    .get()
-  if (!present) {
-    db.exec('ALTER TABLE journal_items ADD COLUMN output_blob BLOB')
+const ADDITIVE_COLUMNS = [
+  ['journal_items', 'output_blob', 'BLOB'],
+  ['journal_items', 'item_owner_json', 'TEXT'],
+  ['journal_queue_cards', 'item_owner_json', 'TEXT']
+] as const
+
+/** Added without a user_version change: released builds name their columns and never read them. */
+function ensureJournalAdditiveColumns(db: Database.Database): void {
+  for (const [table, column, type] of ADDITIVE_COLUMNS) {
+    const present = db
+      .prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name='${column}'`)
+      .get()
+    if (!present) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+    }
   }
 }

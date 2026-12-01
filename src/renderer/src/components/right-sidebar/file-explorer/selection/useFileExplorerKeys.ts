@@ -6,7 +6,6 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
-import { formatFileExplorerPathsForClipboard } from './file-explorer-selection'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import {
   fileExplorerHasRedo,
@@ -22,6 +21,8 @@ import { keybindingMatchesAction } from '../../../../../../shared/keybindings/ma
 import { translate } from '@/i18n/i18n'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { tryHandleFileExplorerDotfilesShortcut } from './file-explorer-dotfiles-shortcut'
+import { tryHandleFileExplorerPathShortcut } from './file-explorer-path-shortcut'
 
 export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): boolean {
   return (
@@ -155,9 +156,21 @@ export function useFileExplorerKeys(opts: {
         return
       }
 
-      // Undo owns the whole shell, including Radix’s scrollbar sibling outside the viewport.
+      // Undo and dotfiles toggle own the whole shell, including Radix’s scrollbar sibling outside the viewport.
       const inExplorer = focusInExplorer()
       const platform = getShortcutPlatform()
+      if (
+        inExplorer &&
+        tryHandleFileExplorerDotfilesShortcut({
+          event: e,
+          platform,
+          keybindings,
+          activeWorktreeId: activeWorktreeIdRef.current,
+          containerRef: opts.containerRef
+        })
+      ) {
+        return
+      }
       const wantUndo =
         keybindingMatchesAction('fileExplorer.undo', e, platform, keybindings) &&
         fileExplorerHasUndo()
@@ -246,71 +259,17 @@ export function useFileExplorerKeys(opts: {
       if (!focusInExplorer()) {
         return
       }
-      const wantsCopyRelativePath = keybindingMatchesAction(
-        'fileExplorer.copyRelativePath',
-        e,
+      tryHandleFileExplorerPathShortcut({
+        event: e,
         platform,
-        keybindings
-      )
-      const wantsCopyPath = keybindingMatchesAction(
-        'fileExplorer.copyPath',
-        e,
-        platform,
-        keybindings
-      )
-      const wantsInsertRelativePath = keybindingMatchesAction(
-        'fileExplorer.insertRelativePathIntoPane',
-        e,
-        platform,
-        keybindings
-      )
-      const wantsInsertPath = keybindingMatchesAction(
-        'fileExplorer.insertPathIntoPane',
-        e,
-        platform,
-        keybindings
-      )
-      if (
-        !wantsCopyRelativePath &&
-        !wantsCopyPath &&
-        !wantsInsertRelativePath &&
-        !wantsInsertPath
-      ) {
-        return
-      }
-
-      const focused = findFocusedIndex()
-      const node =
-        (focused !== null ? rowProjectionRef.current.getRowAtIndex(focused) : null) ??
-        selectedNodeRef.current
-      const selectedNodes = rowProjectionRef.current.getRowsByPaths(selectedPathsRef.current)
-      const fallbackNodes = selectedNodes.length > 0 ? selectedNodes : node ? [node] : []
-      if (fallbackNodes.length === 0) {
-        return
-      }
-      if (wantsInsertRelativePath) {
-        e.preventDefault()
-        insertPathsRef.current(fallbackNodes, 'relative')
-        return
-      }
-      if (wantsInsertPath) {
-        e.preventDefault()
-        insertPathsRef.current(fallbackNodes, 'absolute')
-        return
-      }
-      if (wantsCopyRelativePath) {
-        e.preventDefault()
-        window.api.ui.writeClipboardText(
-          formatFileExplorerPathsForClipboard(fallbackNodes, 'relative', pathOwnerRef.current)
-        )
-        return
-      }
-      if (wantsCopyPath) {
-        e.preventDefault()
-        window.api.ui.writeClipboardText(
-          formatFileExplorerPathsForClipboard(fallbackNodes, 'absolute', pathOwnerRef.current)
-        )
-      }
+        keybindings,
+        rowProjection: rowProjectionRef.current,
+        selectedNode: selectedNodeRef.current,
+        selectedPaths: selectedPathsRef.current,
+        pathOwner: pathOwnerRef.current,
+        insertPaths: insertPathsRef.current,
+        findFocusedIndex
+      })
     }
 
     addAppKeyListener('keydown', onKeyDown)

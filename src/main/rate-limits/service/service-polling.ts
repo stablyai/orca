@@ -73,7 +73,6 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     const byProvider: Record<ActiveRateLimitProvider, ProviderRateLimits | null> = {
       claude: this.state.claude,
       codex: this.state.codex,
-      gemini: this.state.gemini,
       'opencode-go': this.state.opencodeGo,
       kimi: this.state.kimi,
       minimax: this.state.minimax,
@@ -83,11 +82,11 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       zcode: this.state.zcode,
       muse: this.state.muse
     }
-    // A hidden Muse meter keeps an idle snapshot, which must not force a full refresh on every focus.
-    const museEnabled = this.museUsageEnabledResolver?.() ?? true
+    // Disabled or hidden providers keep settled snapshots and must not force full refresh cycles.
     return Object.entries(byProvider)
-      .filter(([provider]) => provider !== 'muse' || museEnabled)
+      .filter(([provider]) => this.isProviderActiveForPolling(provider as ActiveRateLimitProvider))
       .filter(([provider]) => provider !== 'claude' || this.isClaudeOAuthUsageEnabled())
+      .filter(([provider]) => provider !== 'antigravity' || this.isAntigravityUsageEnabled())
       .map(([provider, limits]) => ({
         provider: provider as ActiveRateLimitProvider,
         limits
@@ -111,12 +110,23 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
           MAX_ACTIVE_FAILURE_REFETCH_MS
         )
       : MIN_REFETCH_MS
-    return now - this.lastActiveFailureRetryAtByProvider[provider] >= throttleMs
+    const elapsed = now - this.lastActiveFailureRetryAtByProvider[provider]
+    return elapsed < 0 || elapsed >= throttleMs
   }
 
   protected getActiveWindowRefreshPlan(now: number): ActiveWindowRefreshPlan {
     const retryableFailures: ActiveRateLimitProvider[] = []
     for (const { provider, limits } of this.getActiveProviderState()) {
+      if (
+        provider === 'codex' &&
+        limits?.status !== 'error' &&
+        this.codexGateIsRecent(limits, now)
+      ) {
+        continue
+      }
+      if (provider === 'antigravity' && this.isAntigravityFetching) {
+        continue
+      }
       if (!limits || limits.status === 'idle' || limits.status === 'fetching') {
         return { kind: 'full' }
       }
@@ -125,7 +135,7 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
           continue
         }
         const checkedAt = this.providerCheckedAt(provider, limits)
-        if (checkedAt === null || now - checkedAt >= MIN_REFETCH_MS) {
+        if (checkedAt === null || now < checkedAt || now - checkedAt >= MIN_REFETCH_MS) {
           return { kind: 'full' }
         }
         continue
@@ -137,6 +147,9 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
           continue
         }
         if (this.failureRetryDue(provider, now)) {
+          if (!INDIVIDUALLY_REFRESHABLE_PROVIDERS.has(provider)) {
+            return { kind: 'full' }
+          }
           retryableFailures.push(provider)
         }
       }
@@ -148,50 +161,65 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     return { kind: 'providers', providers: retryableFailures }
   }
 
+  private codexGateIsRecent(reading: ProviderRateLimits | null, now: number): boolean {
+    const gate = this.lastCodexFullGate
+    if (
+      !gate ||
+      gate.generation !== this.codexFetchGeneration ||
+      !this.isSameCodexTarget(gate.target, this.codexFetchTarget) ||
+      gate.reading !== reading
+    ) {
+      return false
+    }
+    const elapsed = now - gate.at
+    return elapsed >= 0 && elapsed < MIN_REFETCH_MS
+  }
+
   protected async runActiveWindowRefreshPlan(plan: ActiveWindowRefreshPlan): Promise<void> {
     if (plan.kind === 'none') {
       return
     }
     if (plan.kind === 'full') {
       // Full fetches retry failures too; restart clocks only if one can start, never for an in-flight no-op.
-      if (!this.isFetching) {
-        const now = Date.now()
-        for (const { provider, limits } of this.getActiveProviderState()) {
-          if (limits?.status === 'error') {
-            this.lastActiveFailureRetryAtByProvider[provider] = now
-          }
+      const now = Date.now()
+      for (const { provider, limits } of this.getActiveProviderState()) {
+        if (limits?.status !== 'error' || this.shouldSkipAutomatedFetch(provider, limits)) {
+          continue
+        }
+        const canStart = provider === 'antigravity' ? !this.isAntigravityFetching : !this.isFetching
+        if (canStart) {
+          this.lastActiveFailureRetryAtByProvider[provider] = now
         }
       }
       await this.fetchAll()
       return
     }
 
+    const includesAntigravity = plan.providers.includes('antigravity')
+    const sharedProviders = plan.providers.filter((provider) => provider !== 'antigravity')
+    if (includesAntigravity && !this.isAntigravityFetching) {
+      this.lastActiveFailureRetryAtByProvider.antigravity = Date.now()
+      void this.fetchAntigravityOnly().catch(() => {})
+    }
+
     // In-flight work already refreshes this data; preserve retry allowance for the next activation.
-    if (this.isFetching) {
+    if (sharedProviders.length === 0 || this.isFetching) {
       return
     }
 
     const now = Date.now()
-    for (const provider of plan.providers) {
+    for (const provider of sharedProviders) {
       this.lastActiveFailureRetryAtByProvider[provider] = now
     }
 
-    const canRefreshIndividually = plan.providers.every((provider) =>
-      INDIVIDUALLY_REFRESHABLE_PROVIDERS.has(provider)
-    )
-    if (!canRefreshIndividually) {
-      await this.fetchAll()
-      return
-    }
-
     // Dedicated cycles retry failing providers without rereading healthy debounced siblings.
-    if (plan.providers.includes('claude')) {
+    if (sharedProviders.includes('claude')) {
       await this.fetchClaudeOnly()
     }
-    if (plan.providers.includes('codex')) {
+    if (sharedProviders.includes('codex')) {
       await this.fetchCodexOnly()
     }
-    if (plan.providers.includes('grok')) {
+    if (sharedProviders.includes('grok')) {
       await this.fetchGrokOnly()
     }
   }

@@ -7,13 +7,13 @@ import {
   ChevronRight,
   CircleCheck,
   CircleX,
+  Hourglass,
   Link,
   Pencil,
   Play,
   Plus
 } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   BOT_ITEM_STATUSES,
@@ -22,18 +22,27 @@ import {
 } from '../../../../../shared/bots/bot-items'
 import {
   botItemActivity,
+  botItemLiveAskKey,
+  botItemWaitEntryKey,
+  botItemWorkerStopReason,
   type BotItemActivityEntry
 } from '../../../../../shared/bots/bot-item-activity'
 import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
 import { botItemStatusName } from './bot-item-status-name'
-import { BOT_ITEM_COMMENT_ATTRIBUTE, BotItemCommentCard } from './BotItemCommentCard'
+import { BotItemCommentCard } from './BotItemCommentCard'
+import { BotItemWaitCard } from './BotItemWaitCard'
+import { revealBotItemComment } from './bot-item-comment-reveal'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
+import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemLinkedRefs } from './BotItemLinkedRefs'
+import { ItemWaitEndedLine, ItemWaitSetLine } from './ItemWaitLines'
+import { itemWaitEnded, linkedWaitsOnly } from '../../../../../shared/automations/item-wait-events'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
-import type { BotItemPendingComments } from './use-bot-item-pending-comments'
+import type { BotItemPendingComments } from '../../../../../shared/bots/bot-item-pending-comments'
+import { botItemPendingWordsBesideAnswers } from '../../../../../shared/bots/bot-item-sent-answers'
+import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 
-const TIME = { hour: 'numeric', minute: '2-digit' } as const
 const ACTOR = 'font-medium text-foreground/80'
 // Where a linked event's refs go in its translated sentence.
 const LINKS_SLOT = '\u0000'
@@ -95,7 +104,15 @@ function FieldChange({
   )
 }
 
-function EventBody({ event, item }: { event: BotItemEvent; item: BotItem }): React.JSX.Element {
+function EventBody({
+  bot,
+  event,
+  item
+}: {
+  bot: Bot
+  event: BotItemEvent
+  item: BotItem
+}): React.JSX.Element | null {
   const t = useTranslate()
   const by = <b className={ACTOR}>{botItemActorName(event, item, t)}</b>
   const { data } = event
@@ -146,6 +163,11 @@ function EventBody({ event, item }: { event: BotItemEvent; item: BotItem }): Rea
         </>
       )
     case 'linked': {
+      const waits = linkedWaitsOnly(data)
+      if (waits) {
+        return <ItemWaitSetLine by={by} automations={waits} />
+      }
+      const words = Array.isArray(data.links) ? data.links.map(String) : []
       // The sentence is translated around its refs, which render with their own break points.
       const [before = '', after = ''] = t('bots.items.activity.linked', 'linked {{links}}', {
         links: LINKS_SLOT
@@ -153,7 +175,7 @@ function EventBody({ event, item }: { event: BotItemEvent; item: BotItem }): Rea
       return (
         <>
           {by} {before}
-          <BotItemLinkedRefs links={Array.isArray(data.links) ? data.links.map(String) : []} />
+          <BotItemLinkedRefs links={words} />
           {after}
         </>
       )
@@ -169,6 +191,11 @@ function EventBody({ event, item }: { event: BotItemEvent; item: BotItem }): Rea
             : t('bots.items.activity.snoozedBare', 'snoozed this')}
         </>
       )
+    case 'wait_ended': {
+      // The Activity list leaves out one it can't read.
+      const ended = itemWaitEnded(data)
+      return ended ? <ItemWaitEndedLine bot={bot} ended={ended} /> : null
+    }
     case 'unsnoozed':
       // Ended early by a new question, a close or the owner's own move: the next line says which.
       return data.early ? (
@@ -196,12 +223,14 @@ function WorkerBody({
     )
   }
   const failed = entry.link.state === 'failed' || entry.link.state === 'stopped'
+  const reason = botItemWorkerStopReason(entry.link)
   return (
     <>
       {failed
         ? t('bots.items.activity.workerFailed', 'Worker stopped:')
         : t('bots.items.activity.workerFinished', 'Worker finished:')}{' '}
       {title}
+      {reason ? ` - ${reason}` : null}
       {entry.link.report ? <span className="block">{entry.link.report.subject}</span> : null}
     </>
   )
@@ -230,6 +259,8 @@ function EntryIcon({
       return <Pencil className="size-3" />
     case 'linked':
       return <Link className="size-3" />
+    case 'wait_ended':
+      return <Hourglass className="size-3" />
     case 'snoozed':
       return <AlarmClock className="size-3" />
     case 'unsnoozed':
@@ -260,55 +291,54 @@ export function BotItemActivityList({
 }): React.JSX.Element {
   const t = useTranslate()
   const entries = botItemActivity(item, events)
+  const waitKey = botItemWaitEntryKey(item, entries)
+  const liveAskId = botItemLiveAskKey(entries)
   const list = useRef<HTMLDivElement | null>(null)
-  // A reply's quote leads to its question: centred, so the sticky header never covers it, and
-  // focused, so Tab goes on from there.
-  const jump = useCallback((eventId: string) => {
-    const target = list.current?.querySelector<HTMLElement>(
-      `[${BOT_ITEM_COMMENT_ATTRIBUTE}="${CSS.escape(eventId)}"]`
-    )
-    if (!target) {
-      return
-    }
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    target.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' })
-    target.focus({ preventScroll: true })
-  }, [])
+  // A reply's quote leads to its question, focused so Tab goes on from there.
+  const jump = useCallback(
+    (eventId: string) => revealBotItemComment(list.current, eventId, 'focus'),
+    []
+  )
   // The rail runs through the event glyphs; each glyph and card sits on the panel fill over it.
+  // The list is its own width container, so an event's time wraps by the room its line really has.
   return (
     <>
       <div
         ref={list}
-        className="relative flex flex-col before:absolute before:inset-y-2.5 before:left-[9.5px] before:w-px before:bg-foreground/12"
+        // Comments and events quote into the item's comment box, as replies do into chat's composer.
+        {...NATIVE_CHAT_QUOTE_SOURCE_PROPS}
+        className="@container/item-activity relative flex flex-col before:absolute before:inset-y-2.5 before:left-[9.5px] before:w-px before:bg-foreground/12"
       >
         {entries.map((entry) => {
-          // An answer reads on its question's lines.
-          if (entry.kind === 'comment' && entry.onAsk) {
-            return null
-          }
           if (entry.kind === 'comment') {
             return (
               <BotItemCommentCard
                 key={entry.key}
                 bot={bot}
                 item={item}
-                // A reply already sent answers the question, before the host's read says so.
+                // A several-question card stays live until the host read confirms the send.
                 entry={
-                  pending?.shown.some(({ failed }) => !failed)
+                  quickReplies?.sent?.has(entry.event.id) &&
+                  quickReplies.steps?.askId !== entry.event.id
                     ? { ...entry, waiting: false }
                     : entry
                 }
                 onJump={jump}
+                liveAskId={liveAskId}
                 quickReplies={quickReplies}
               />
             )
           }
+          // Shown last, as its card, while the item waits.
+          if (entry.key === waitKey) {
+            return null
+          }
           return (
             <div
               key={entry.key}
-              className="relative flex min-w-0 items-start gap-2 py-[3px] text-xs leading-[18px] text-muted-foreground"
+              className="relative flex min-w-0 flex-wrap items-start gap-x-2 py-[3px] text-xs leading-[18px] text-muted-foreground"
             >
-              <span className="flex h-[18px] w-5 shrink-0 items-center justify-center bg-sidebar">
+              <span className="flex h-[18px] w-5 shrink-0 items-center justify-center bg-[var(--bot-item-surface,var(--sidebar))]">
                 <EntryIcon entry={entry} />
               </span>
               {/* Any long word (a path, a URL, a linked ref) wraps, so the page never scrolls sideways. */}
@@ -316,24 +346,50 @@ export function BotItemActivityList({
                 {entry.kind === 'worker' ? (
                   <WorkerBody entry={entry} />
                 ) : (
-                  <EventBody event={entry.event} item={item} />
+                  <EventBody bot={bot} event={entry.event} item={item} />
                 )}
               </div>
-              <span className="shrink-0 text-2xs tabular-nums @max-[284px]:hidden">
-                {uiDateTimeFormat(TIME).format(entry.at)}
+              {/* A narrow list (under 320px: a pane of about 340px) puts the time under the line, so
+                  dates don't squeeze it. The wrapper takes the full row, so the time's hover area and
+                  tooltip stay on the date itself. */}
+              <span className="flex shrink-0 @max-[320px]/item-activity:basis-full @max-[320px]/item-activity:pl-7">
+                <NativeChatMessageTimestamp
+                  timestamp={entry.at}
+                  className="text-2xs text-muted-foreground"
+                />
               </span>
             </div>
           )
         })}
+        {item.status === 'waiting' && item.wait ? (
+          <BotItemWaitCard text={item.wait.text} at={item.wait.at} />
+        ) : null}
         {/* Last, as sent: never placed by this machine's clock among the host's events. */}
-        {pending?.shown.map(({ event, failed }) =>
-          // Answers posted as one comment show on their lines already.
-          !failed && event.data.text === quickReplies?.sent?.text ? null : (
+        {pending?.shown.map((sending) => {
+          const { event, failed, intent } = sending
+          const shown = intent && quickReplies?.sent?.get(intent.askId)
+          const ask = intent
+            ? entries.find((entry) => entry.kind === 'comment' && entry.event.id === intent.askId)
+            : undefined
+          const onLines =
+            intent &&
+            shown &&
+            ask?.kind === 'comment' &&
+            ask.answers &&
+            intent.answers.every(
+              (words, index) =>
+                !words ||
+                (shown[index] === words &&
+                  (!ask.answers?.[index] ||
+                    (intent.shape.decisions.length > 1 && ask.byOrder?.[index])))
+            )
+          const beside = onLines ? botItemPendingWordsBesideAnswers(sending) : null
+          return (
             <BotItemCommentCard
               key={event.id}
               bot={bot}
               item={item}
-              entry={{ event }}
+              entry={beside === null ? { event } : { event, beside }}
               failed={
                 failed
                   ? {
@@ -344,7 +400,7 @@ export function BotItemActivityList({
               }
             />
           )
-        )}
+        })}
       </div>
       {entries.some((entry) => entry.kind !== 'worker' && entry.kind !== 'event') ||
       pending?.shown.length ? null : (

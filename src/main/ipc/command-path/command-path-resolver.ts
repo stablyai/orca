@@ -6,6 +6,7 @@ import {
   getExecutableNames,
   stripWindowsPathQuotes
 } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { isRunnableWindowsAppExecutionAlias } from '../../../shared/shell/command-resolution/windows-app-execution-alias'
 import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { directoryNameKey } from './command-path-directory'
 import { readDetectionDirectoryViaWorker } from './command-path-directory-worker-client'
@@ -134,6 +135,11 @@ export function beginLocalCommandSelection(
   }
 }
 
+/** Whether a probe selected a binary for this command; no filesystem check. */
+export function hasLocalCommandSelection(command: string): boolean {
+  return localCommandSelections.get(command)?.selected !== undefined
+}
+
 /** Native execution reuses preflight's selection without probing or replaying the operation. */
 export function resolveSelectedLocalCommand(
   command: string,
@@ -176,8 +182,8 @@ async function isExecutableFile(candidate: string, isWin: boolean): Promise<bool
     }
     await access(candidate, fsConstants.X_OK)
     return true
-  } catch {
-    return false
+  } catch (error) {
+    return isWin ? isRunnableWindowsAppExecutionAlias(candidate, error) : false
   }
 }
 

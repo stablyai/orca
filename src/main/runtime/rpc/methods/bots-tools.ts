@@ -2,7 +2,7 @@ import { forgetBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { join } from 'node:path'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { BotOwnTool, BotToolServer } from '../../../../shared/bot-tools'
-import type { Bot } from '../../../../shared/bot-types'
+import type { Bot, BotAgent } from '../../../../shared/bot-types'
 import {
   BotToolAdd,
   BotToolUpdate,
@@ -12,7 +12,7 @@ import {
   BotToolProblems
 } from '../../../../shared/rpc-contract/bots-tools-params'
 import { botHomeFolder } from '../../../bots/bot-home'
-import { forgetBotToolCredentials } from '../../../bots/bot-tool-credentials'
+import { forgetBotToolCredentialsAsync } from '../../../bots/bot-tool-credentials-async'
 import { revokeBotToolSignIns } from '../../../bots/tool-oauth/bot-tool-oauth-revoke'
 import { botOwnTool, readBotToolServers } from '../../../bots/bot-tools-file'
 import {
@@ -31,6 +31,7 @@ import {
   hasBotToolsCli,
   listBotTools,
   updateBotTool,
+  type BotToolsFolder,
   type BotToolsHome
 } from '../../../bots/bot-tools-host'
 import { forgetBotTools, removeBotTool } from '../../../bots/bot-tools-removal'
@@ -59,16 +60,28 @@ const botToolSignInFolder = (botId: string): string =>
 
 /** The bot's tools on this host, with the agent CLI and account its next turn runs for Claude Code and Codex. */
 export async function botToolsHome(runtime: OrcaRuntimeService, bot: Bot): Promise<BotToolsHome> {
+  const bots = runtime.bots.list()
+  const current = bots.find((entry) => entry.id === bot.id)
   const agent = bot.agent
-  const folder = {
+  return toolsHomeFor(runtime, agent, {
     botId: bot.id,
     folder: botHomeFolder(bot),
     signInFolder: botToolSignInFolder(bot.id),
-    otherBotFolders: runtime.bots
-      .list()
+    // Sample live opt-in alongside hostRevocationGeneration so a stale Bot snapshot can't restore a revoked grant.
+    hostMcpServers: current?.hostMcpServers === true,
+    hostRevocationGeneration: botToolRelay.hostRevocationGeneration(bot.id),
+    otherBotFolders: bots
       .filter((other) => other.id !== bot.id && other.agent === agent)
       .map((other) => botHomeFolder(other))
-  }
+  })
+}
+
+/** A tools folder with the agent CLI and account a new chat runs for Claude Code and Codex. */
+export async function toolsHomeFor(
+  runtime: OrcaRuntimeService,
+  agent: BotAgent,
+  folder: BotToolsFolder
+): Promise<BotToolsHome> {
   if (agent !== 'claude' && agent !== 'codex') {
     return { ...folder, agent }
   }
@@ -128,8 +141,12 @@ export async function forgetDeletedBotTools(runtime: OrcaRuntimeService, bot: Bo
       console.warn("[bots] signing out a deleted bot's tools failed:", error)
     )
   // Whether or not its CLI could run, the bot's token and saved values go with it.
-  botToolRelay.revoke(bot.id)
-  revokeBotToolSignIns(forgetBotToolCredentials(botHomeFolder(bot)))
+  await botToolRelay
+    .revoke(bot.id)
+    .catch((error: unknown) =>
+      console.warn("[bots] a deleted bot's kept tool grant could not be removed:", error)
+    )
+  revokeBotToolSignIns(await forgetBotToolCredentialsAsync(botHomeFolder(bot)))
 }
 
 /** A pasted URL, or the command line that starts a server; its name from the URL or package. */
@@ -145,7 +162,8 @@ export const BOT_TOOLS_METHODS = [
     params: BotToolsList,
     handler: async (params, context) => {
       const bot = targetBot(params, context)
-      return await listBotTools(await botToolsHome(context.runtime, bot))
+      const tools = await listBotTools(await botToolsHome(context.runtime, bot))
+      return { ...tools, hostMcpServers: bot.hostMcpServers === true }
     }
   }),
   defineMethod({

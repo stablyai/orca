@@ -37,6 +37,14 @@ import type {
 /** Which items a visit decodes; a database serves only the named kinds, in sequence order. */
 export type JournalItemFilter = {
   kinds: readonly AgentJournalItemBody['kind'][]
+  /** For visitors that read no output or patch text: a compressed one comes back as its preview. */
+  outputs?: 'preview'
+  /** Only rows still saved as running, found through the unsettled-row index. */
+  running?: boolean
+  /** Only rows this subagent produced (its own section), so its rows are read without the chat's. */
+  agentId?: string
+  /** Aborted: no further page is read, and the visit rejects. */
+  signal?: AbortSignal
 }
 
 export type JournalNamedTurn = {
@@ -63,6 +71,14 @@ export type JournalContinuationContext = {
   items: readonly AgentJournalRenderItem[]
   submissions: readonly AgentJournalSubmission[]
   continued: readonly JournalContinuedPayload[]
+  truncated: boolean
+}
+
+export type JournalContinuationBoundary = {
+  beforeFence: number
+  excludeSubmission: string
+  /** Keep the newest items within this UTF-8 byte budget so large chats stay under the reader reply limit. */
+  maxReplyBytes?: number
 }
 
 export type JournalContinuationSpill = Omit<JournalContinuedPayload, 'index' | 'bytes'> & {
@@ -104,7 +120,12 @@ export type AgentSessionJournalReads = {
     uuids: readonly string[]
   ): Promise<readonly JournalHistoryPrompt[]>
   submission(clientMessageId: string): Promise<AgentJournalSubmission | undefined>
-  submissionBody(clientMessageId: string): Promise<AgentJournalMessageItem | null>
+  /** `family`: when no send has that id, the current send a queued card of that id was handed over
+   *  as (its admission family). */
+  submissionBody(
+    clientMessageId: string,
+    options?: { family?: true }
+  ): Promise<AgentJournalMessageItem | null>
   receiptFor(clientMessageId: string): Promise<AgentJournalAcceptanceReceipt | null>
   pendingSubmissions(): Promise<AgentJournalSubmission[]>
   lastProviderActivityAt(fence: number): Promise<number | undefined>
@@ -112,7 +133,10 @@ export type AgentSessionJournalReads = {
   newestTurn(): Promise<AgentJournalTurnLifecycle | null>
   namedTurn(turnId: string): Promise<JournalNamedTurn>
   messageOptions(clientMessageId: string): Promise<JournalMessageOptions>
-  continuationContext(): Promise<JournalContinuationContext>
+  continuationContext(
+    boundary?: JournalContinuationBoundary,
+    signal?: AbortSignal
+  ): Promise<JournalContinuationContext>
   /** Bytes written, or null once the item is gone or revised (nothing written). */
   continuationSpill(spill: JournalContinuationSpill): Promise<number | null>
   /** The newest turn and its rows a restart settled, for the offer a crash leaves. */

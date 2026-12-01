@@ -199,11 +199,51 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+Alt+Shift+C'])
   },
   {
+    id: 'fileExplorer.delete',
+    title: 'Delete file',
+    group: 'File Explorer',
+    scope: 'fileExplorer',
+    searchKeywords: ['shortcut', 'file explorer', 'delete', 'remove', 'trash'],
+    defaultBindings: {
+      darwin: ['Mod+Backspace', 'Delete'],
+      linux: ['Delete'],
+      win32: ['Delete']
+    },
+    allowBareKeybindings: true
+  },
+  {
+    id: 'fileExplorer.toggleDotfiles',
+    title: 'Toggle dotfiles',
+    group: 'File Explorer',
+    scope: 'fileExplorer',
+    searchKeywords: [
+      'shortcut',
+      'file explorer',
+      'dotfiles',
+      'hidden',
+      'hidden files',
+      'show',
+      'hide',
+      'toggle',
+      'dot'
+    ],
+    // Why: matches macOS Finder (⌘⇧.); Linux Ctrl+H collides with browser.showHistory, and Windows Explorer has no built-in shortcut.
+    defaultBindings: platformBindings(['Mod+Shift+Period'])
+  },
+  {
     id: 'settings.search',
     title: 'Search Settings',
     group: 'Settings',
     scope: 'settings',
     searchKeywords: ['shortcut', 'settings', 'search', 'find'],
+    defaultBindings: platformBindings(['Mod+F'])
+  },
+  {
+    id: 'page.search',
+    title: 'Search this page',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'search', 'find', 'filter', 'tasks', 'skills', 'automations'],
     defaultBindings: platformBindings(['Mod+F'])
   },
   {
@@ -265,21 +305,5 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     scope: 'terminal',
     searchKeywords: ['shortcut', 'pane', 'focus', 'next'],
     defaultBindings: platformBindings(['Mod+BracketRight'])
-  },
-  {
-    id: 'terminal.focusPreviousPane',
-    title: 'Focus previous pane',
-    group: 'Terminal Panes',
-    scope: 'terminal',
-    searchKeywords: ['shortcut', 'pane', 'focus', 'previous'],
-    defaultBindings: platformBindings(['Mod+BracketLeft'])
-  },
-  {
-    id: 'terminal.equalizePaneSizes',
-    title: 'Equalize pane sizes',
-    group: 'Terminal Panes',
-    scope: 'terminal',
-    searchKeywords: ['shortcut', 'pane', 'split', 'equalize', 'resize', 'balance', 'size'],
-    defaultBindings: platformBindings([])
   }
 ]

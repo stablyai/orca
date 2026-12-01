@@ -69,11 +69,16 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
       !routesFreshSpawnsToLocalProvider(ctx.provider)) ||
       shouldRefreshAgentTeamsEnv)
   const runtime = ctx.deps.runtime
-  ctx.preAllocatedHandle = shouldPreAllocateTerminalHandle
-    ? (ctx.preAdoptedStablePane?.owner.handle ??
-      runtime?.createPreAllocatedTerminalHandle() ??
-      null)
-    : null
+  // A resume into an Agent-slept pane takes the handle the pane already answers to.
+  const sleptPaneHandle =
+    ctx.preAdoptedStablePane || !runtime ? null : runtime.sleptPaneHandleForSpawn(ctx.stablePaneKey)
+  ctx.preAllocatedHandle =
+    shouldPreAllocateTerminalHandle || sleptPaneHandle
+      ? (ctx.preAdoptedStablePane?.owner.handle ??
+        sleptPaneHandle ??
+        runtime?.createPreAllocatedTerminalHandle() ??
+        null)
+      : null
   if (shouldRefreshAgentTeamsEnv && ctx.preAllocatedHandle && runtime) {
     // Agent Teams tokens are process-local; regenerate them for the new leader PTY.
     const prepared = await runtime.prepareClaudeAgentTeamsLeaderForHandle({
@@ -110,7 +115,7 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
       : null,
     jcodeRuntimeDir:
       ctx.baseEnv && ctx.stablePaneKey
-        ? selectWindowJcodeRuntimeDir(ctx.stablePaneKey, ctx.isDaemonHostSpawn)
+        ? await selectWindowJcodeRuntimeDir(ctx.stablePaneKey, ctx.isDaemonHostSpawn)
         : undefined
   })
   ctx.validatedPaneKey = ctx.stablePaneKey

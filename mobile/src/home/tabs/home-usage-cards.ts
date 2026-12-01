@@ -1,6 +1,8 @@
 import {
+  getAccountUsageReadings,
   getActiveProviderRateLimits,
   getInactiveProviderUsage,
+  getSystemDefaultProviderUsage,
   hasActiveProviderUsage,
   hasRenderableUsage,
   type ProviderKey
@@ -46,39 +48,45 @@ function managedAccounts(snapshot: AccountsSnapshot, provider: ProviderKey) {
         id: account.id,
         email: account.email,
         displayName: account.displayName,
-        subtitle: account.organizationName ?? null
+        subtitle: account.organizationName ?? null,
+        managedAuthRuntime: account.managedAuthRuntime,
+        wslDistro: account.wslDistro
       }))
     : snapshot.codex.accounts.map((account) => ({
         id: account.id,
         email: account.email,
         displayName: account.displayName,
-        subtitle: getCodexAccountDisplayDetail(account, snapshot.codex.accounts)
+        subtitle: getCodexAccountDisplayDetail(account, snapshot.codex.accounts),
+        managedHomeRuntime: account.managedHomeRuntime,
+        wslDistro: account.wslDistro
       }))
 }
 
-/** One card per login on the provider: System default only while no managed account is active, then active first. */
+/** One card per login on the provider, active first; an unselected System default shows once the host has its reading. */
 export function selectHomeUsageCards(
   snapshot: AccountsSnapshot,
   provider: ProviderKey
 ): HomeUsageCard[] {
   const activeId = activeAccountId(snapshot, provider)
-  const activeLimits = getActiveProviderRateLimits(snapshot, provider)
+  const activeFetching = getActiveProviderRateLimits(snapshot, provider)?.status === 'fetching'
+  const readingFor = getAccountUsageReadings(snapshot, provider)
   const cards: HomeUsageCard[] = []
-  if (activeId === null) {
+  const systemDefault = getSystemDefaultProviderUsage(snapshot, provider, activeId, readingFor)
+  if (activeId === null || hasActiveProviderUsage(systemDefault.limits)) {
     cards.push({
       accountId: null,
       email: null,
       subtitle: null,
-      active: true,
-      limits: activeLimits,
-      fetching: activeLimits?.status === 'fetching',
-      metered: hasActiveProviderUsage(activeLimits)
+      active: activeId === null,
+      limits: systemDefault.limits,
+      fetching: systemDefault.isFetching,
+      metered: hasActiveProviderUsage(systemDefault.limits)
     })
   }
   for (const account of managedAccounts(snapshot, provider)) {
     const active = account.id === activeId
     const inactive = active ? null : getInactiveProviderUsage(snapshot, provider, account.id)
-    const limits = active ? activeLimits : (inactive?.rateLimits ?? null)
+    const limits = readingFor(account)
     cards.push({
       accountId: account.id,
       email: account.email,
@@ -86,7 +94,7 @@ export function selectHomeUsageCards(
       subtitle: account.subtitle,
       active,
       limits,
-      fetching: active ? limits?.status === 'fetching' : inactive?.isFetching === true,
+      fetching: active ? activeFetching : inactive?.isFetching === true,
       metered: true
     })
   }

@@ -180,6 +180,9 @@ export type AgentJournalQuestion = {
   /** Present when the provider accepts an answer outside the offered options. */
   freeTextQuestionId?: string
   freeTextInput?: AgentJournalFreeTextInput
+  /** The provider takes a reply that leaves this question unanswered. Absent from older hosts, whose
+   *  questions must all be answered. */
+  skippable?: true
 }
 
 export type {
@@ -348,7 +351,7 @@ export type AgentJournalProducerLinkage = {
   agentId?: string
   /** The producing agent's own parent. Absent ⇒ its parent is the session root. */
   parentAgentId?: string
-  /** Provider tool-call parent reference, not agent identity: resumes announce a new call. Provenance only; producers read it to recover earlier resolved IDs, readers never join on it. */
+  /** The provider tool call that started this run, which producers and subagent views use only as an optional lookup hint, never as agent identity. */
   providerParentRef?: string
   producerKind?: AgentJournalProducerKind
   /** Which run of the agent, when past the first. Identity answers "which agent";
@@ -431,7 +434,9 @@ export type AgentJournalSubmission = {
   /** On `rejected`: the turn a Codex send was answered into, when that turn ended without taking
    *  it. null: the host recorded that it was answered into no turn, as every other rejection is
    *  (Claude, a queued message taken back before handover, restart recovery). Absent: written
-   *  before this field existed, or not rejected. A stored value this build cannot read is null. */
+   *  before this field existed, or not rejected. A stored value this build cannot read is null.
+   *  On `accepted`: the running turn the send joined, which another send opened; absent when it
+   *  opened its own or the provider did not say. */
   answeredInTurn?: AgentJournalAnsweredTurn | null
   /** Set when crash reconciliation resolved the dispatch, not the provider. A live
    *  `unknown` is a send still outstanding; a recovered one outlived its writer. */
@@ -452,6 +457,7 @@ export type AgentJournalSubmission = {
    *  A restart or a close keeps only a person's Send cut short as a card. The snapshot still
    *  carries it; no released client reads it. */
   origin?: 'client' | 'host'
+  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   /** Who it is from: the kind of its `AgentSessionMessageSource` ('user' or 'agent'), so a restart
    *  or a close keeps only a person's unsent send as a card. Only the kind: the senders stay on the
    *  card, host-only, and publishing them here would need a strip. A newer build's kind is kept as
@@ -465,7 +471,6 @@ export type AgentJournalSubmission = {
    *  absent on older submissions. The host's alone: clients ignore it. */
   options?: AgentSessionExecutionOptions
 }
-
 /** Durable answer to "did my send land?", keyed by client message id. Only an
  *  `accepted` dispatch mints one, and it outlives the journal tail. */
 export type AgentJournalAcceptanceReceipt = {
@@ -474,7 +479,6 @@ export type AgentJournalAcceptanceReceipt = {
   cursor: AgentJournalCursor
   acceptedAt: number
 }
-
 // ─── Snapshots and cursor resume ────────────────────────────────────────────
 
 export type AgentJournalSnapshot = {
@@ -485,11 +489,9 @@ export type AgentJournalSnapshot = {
 }
 
 /** Every cursor-resume failure forces a clean client snapshot reload. */
-export const AGENT_JOURNAL_RESET_REASONS = [
-  'epoch_changed',
-  'cursor_ahead',
-  'cursor_compacted',
-  'journal_gap',
-  'schema_unreadable'
-] as const
-export type AgentJournalResetReason = (typeof AGENT_JOURNAL_RESET_REASONS)[number]
+export type AgentJournalResetReason =
+  | 'epoch_changed'
+  | 'cursor_ahead'
+  | 'cursor_compacted'
+  | 'journal_gap'
+  | 'schema_unreadable'

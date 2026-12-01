@@ -1,3 +1,4 @@
+import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import type {
   MessagePriority,
   MessageType
@@ -93,9 +94,12 @@ export function sendPointToPointMessage(args: {
         ? { ...sent, warnings: [...(sent.warnings ?? []), staleTaskWarning] }
         : sent
     }
+    // The chat the sender addressed, before routing rewrote `to` to its Run or Dispatch mailbox.
+    const addressedSession = parseOrcaSessionAddress(params.to)
     const msg = db.insertMessage({
       from,
       to,
+      ...(addressedSession ? { addressedSession } : {}),
       subject: params.subject,
       body: params.body,
       type: messageType,
@@ -141,7 +145,7 @@ export function sendPointToPointMessage(args: {
         // No Dispatch means no coordinator can act on it; mark it read and record the receipt
         // directly, since recordReceiptForPostCommitNudge would default a replay nudge.
         if (!dispatch) {
-          db.markAsRead([msg.id])
+          db.markAsRead([msg.id], { kind: 'orca' })
           recordMutationReceipt?.(receipt)
           return { receipt, nudge: () => undefined }
         }

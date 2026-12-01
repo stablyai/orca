@@ -22,14 +22,32 @@ export function usesVersionedHookTrust(
   return context === 'vm' || isOrcaHookRepoIdOnSeveralHosts(state.repos, repoId)
 }
 
+/** The folder every workspace shares, where a folder owner's archive runs. */
+function sharedArchiveFolder(
+  state: AppState,
+  repoId: string,
+  scriptKind: OrcaHookTrustKind | undefined,
+  hostId: ExecutionHostId | undefined
+): string | null {
+  if (scriptKind !== 'archive') {
+    return null
+  }
+  const owner = findHookRepo(state, repoId, hostId)
+  return owner?.kind === 'folder' ? owner.path : null
+}
+
 export function isDesktopHookRepoTrusted(
   state: AppState,
   repoId: string,
-  context: HookTrustContext
+  context: HookTrustContext,
+  scriptKind?: OrcaHookTrustKind,
+  hostId?: ExecutionHostId
 ): boolean {
   return context === 'vm'
     ? canUseRepoWideTrust(state.trustedOrcaHooks, state.repos, repoId)
-    : isOrcaHookRepoTrusted(state.trustedOrcaHooks, state.repos, repoId)
+    : isOrcaHookRepoTrusted(state.trustedOrcaHooks, state.repos, repoId, {
+        sharedFolderArchive: sharedArchiveFolder(state, repoId, scriptKind, hostId) !== null
+      })
 }
 
 const NEVER_CANCEL_TRUST_CHECK = (): boolean => false
@@ -54,7 +72,7 @@ export async function confirmScriptContent(
   if (isCancelled() || signal?.aborted) {
     return SKIP
   }
-  if (isDesktopHookRepoTrusted(state, repoId, context)) {
+  if (isDesktopHookRepoTrusted(state, repoId, context, scriptKind, hostId)) {
     return RUN_ANY
   }
 
@@ -65,9 +83,11 @@ export async function confirmScriptContent(
   }
   const approved: HookTrustApproval = { decision: 'run', approvedContentHash: contentHash }
   const existingHash = state.trustedOrcaHooks[repoId]?.[scriptKind]?.contentHash
+  const sharedFolder = sharedArchiveFolder(state, repoId, scriptKind, hostId)
+  // A folder archive's own approval of this content still counts, as on the phone.
   if (
     !scriptContent ||
-    (versionOnly &&
+    ((versionOnly || sharedFolder !== null) &&
       isOrcaHookContentApproved(state.trustedOrcaHooks, repoId, scriptKind, contentHash))
   ) {
     return approved
@@ -106,6 +126,7 @@ export async function confirmScriptContent(
       versionOnly,
       repoWideTrust: !isOrcaHookRepoIdOnSeveralHosts(state.repos, repoId),
       automation: context === 'automation',
+      ...(sharedFolder ? { sharedFolder } : {}),
       ...(skippedSetupReview ? { skippedSetupReview } : {}),
       onResolve: settle,
       // Why: eviction must fail closed without stranding the singleton trust queue.

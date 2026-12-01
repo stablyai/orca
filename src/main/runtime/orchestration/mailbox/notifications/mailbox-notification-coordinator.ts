@@ -1,4 +1,8 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import {
+  offerMailToAnyAgent,
+  offerRestoredMailOnlyToRunningAgent
+} from '../structured-pointer/restored-mail-admission'
 import type {
   OrchestrationMailboxOwner,
   OrchestrationMailboxTerminal,
@@ -34,10 +38,23 @@ export class OrchestrationMailboxNotificationCoordinator<
   constructor(private readonly deps: NotificationCoordinatorDependencies<TWaiter>) {}
 
   deliverForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
+    offerMailToAnyAgent(handle)
     if (this.deps.structuredPointerDelivery?.deliverForHandle(handle, reservedTypes)) {
       return
     }
     this.deps.pointerDelivery.deliverForHandle(handle, reservedTypes)
+  }
+
+  /** Mail restored across a restart, offered only to a chat whose agent already runs. */
+  deliverRestoredForHandle(handle: string): Promise<void> {
+    offerRestoredMailOnlyToRunningAgent(handle)
+    const delivery = this.deps.structuredPointerDelivery
+    if (!delivery) {
+      return Promise.resolve()
+    }
+    return new Promise<void>((resolve) => {
+      delivery.deliverForHandle(handle, undefined, resolve)
+    })
   }
 
   deliverForTerminal(terminal: OrchestrationMailboxTerminal): void {
@@ -117,6 +134,16 @@ export class OrchestrationMailboxNotificationCoordinator<
 
   retirePty(ptyId: string): void {
     this.deps.pointerDelivery.retirePty(ptyId)
+    this.forgetReleasedPointerPty(ptyId)
+  }
+
+  /** Also called when PTY records are pruned without an exit callback. */
+  forgetReleasedPointerPty(ptyId: string): void {
+    try {
+      this.deps.getDb()?.forgetReleasedPointerPty(ptyId)
+    } catch {
+      // Runtime teardown can close the DB before the last PTY exit is handled.
+    }
   }
 
   private resolveArrivedMailboxes(handle: string): {

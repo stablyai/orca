@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   formatAutomationEventTrigger,
-  formatAutomationTriggerOptions,
   offeredEvents,
   parseAutomationEventTrigger
 } from './automation-event-trigger-spec'
+import { formatAutomationTriggerOptions } from './automation-trigger-options'
 
 const WORKFLOW_RUN = 'https://github.com/acme/widgets/actions/runs/9000000001'
 
@@ -112,6 +112,45 @@ describe('--on trigger specs', () => {
     expect(narrowed.id).not.toBe(plain.id)
     expect(parseAutomationEventTrigger(formatAutomationEventTrigger(narrowed))).toEqual(narrowed)
     expect(plain.id).toBe(parseAutomationEventTrigger('slack.reaction in=C1').id)
+  })
+
+  it('takes except= people beside from=, round-trips, and keeps the id of a rule without it', () => {
+    const plain = parseAutomationEventTrigger('linear.issue_moved in=ENG from=@sam')
+    const narrowed = parseAutomationEventTrigger(
+      'linear.issue_moved in=ENG from=@sam except=@release-service,@ci'
+    )
+    expect(narrowed).toMatchObject({ from: ['@sam'], exceptFrom: ['@ci', '@release-service'] })
+    expect(narrowed.id).not.toBe(plain.id)
+    expect(parseAutomationEventTrigger(formatAutomationEventTrigger(narrowed))).toEqual(narrowed)
+    // Hardcoded pre-except= digest so rules saved before except= stay byte-identical.
+    expect(plain.id).toBe('on-7d7dd67766c3c3e0')
+    expect(plain).not.toHaveProperty('exceptFrom')
+    const spaced = parseAutomationEventTrigger('linear.issue_moved except="Release Service"')
+    expect(formatAutomationEventTrigger(spaced)).toBe('linear.issue_moved except="Release Service"')
+    expect(parseAutomationEventTrigger(formatAutomationEventTrigger(spaced))).toEqual(spaced)
+    expect(() => parseAutomationEventTrigger('linear.assigned except=@ci,')).toThrow(
+      'needs except= to list people'
+    )
+    expect(() => parseAutomationEventTrigger('linear.assigned except=me')).toThrow('not me')
+  })
+
+  it('takes project= on Linear only, round-trips, and keeps the id of a rule without it', () => {
+    const plain = parseAutomationEventTrigger('linear.issue_created in=ENG')
+    const scoped = parseAutomationEventTrigger(
+      'linear.issue_created in=ENG project="Web App,Billing"'
+    )
+    expect(scoped).toMatchObject({ project: ['Billing', 'Web App'] })
+    expect(scoped.id).not.toBe(plain.id)
+    expect(parseAutomationEventTrigger(formatAutomationEventTrigger(scoped))).toEqual(scoped)
+    // Hardcoded pre-project= digest so rules saved before project= stay byte-identical.
+    expect(plain.id).toBe('on-b7c2b857bf23246a')
+    expect(plain).not.toHaveProperty('project')
+    expect(() => parseAutomationEventTrigger('github.issue_opened project=Web')).toThrow(
+      'project= is for Linear events only'
+    )
+    expect(() => parseAutomationEventTrigger('linear.mentioned project=Web,')).toThrow(
+      'needs project= to list projects'
+    )
   })
 
   it('reads a pasted Slack channel or message link as its channel id', () => {
@@ -248,5 +287,30 @@ describe('--on trigger specs', () => {
     expect(formatAutomationTriggerOptions(undefined, { name: 'Scout', webhooks: true })).toContain(
       'webhook.call'
     )
+  })
+
+  it('says which host is not signed in to Orca Cloud, and on a headless server how it signs in', () => {
+    const desktop = formatAutomationTriggerOptions(undefined, {
+      name: 'Scout',
+      cloudSignedOut: true,
+      signInServer: null
+    })
+    expect(desktop).toContain(
+      "This computer isn't signed in to Orca Cloud, and Slack, GitHub, Linear and webhook events reach Scout through Orca Cloud"
+    )
+    expect(desktop).not.toContain('orca auth login')
+    // An older host doesn't say whether it has a window: its terminal sign-in stays in view.
+    const older = formatAutomationTriggerOptions(undefined, { name: 'Scout', cloudSignedOut: true })
+    expect(older).toContain(
+      "This computer isn't signed in to Orca Cloud, and Slack, GitHub, Linear and webhook events reach Scout through Orca Cloud"
+    )
+    expect(older).toContain('On a server with no Orca window, `orca auth login` on it signs it in.')
+    const server = formatAutomationTriggerOptions(undefined, {
+      name: 'Scout',
+      cloudSignedOut: true,
+      signInServer: 'box1'
+    })
+    expect(server).toContain("This Orca server (box1) isn't signed in to Orca Cloud")
+    expect(server).toContain('`orca auth login` in a terminal on box1')
   })
 })
