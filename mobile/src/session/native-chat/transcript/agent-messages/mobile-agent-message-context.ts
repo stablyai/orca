@@ -6,6 +6,7 @@ import type { AgentMessageSource } from '../../../../../../src/shared/agent-sess
 import {
   agentMessageSavedKind,
   agentMessageSavedName,
+  agentMessageShownName,
   resolveAgentMessageSenderName,
   agentMessageSenderView,
   type AgentMessageSenderView
@@ -80,7 +81,8 @@ export function createMobileAgentMessageSource() {
         botName: sender.bot ? agentMessageSavedName(sender) : null,
         customLabel: tab?.title,
         snapshotName: sender.name,
-        tabLabel: tab?.title
+        tabLabel: tab?.title,
+        address: sender.party.address
       })
     },
     view(sender: Sender | undefined): AgentMessageSenderView {
@@ -148,7 +150,7 @@ const noopSubscribe = () => () => {}
 export function useMobileAgentMessageName(sender: Sender | undefined): string | null {
   const source = useContext(MobileAgentMessageContext)
   const read = useCallback(
-    () => (sender && source ? source.name(sender) : agentMessageSavedName(sender)),
+    () => (sender && source ? source.name(sender) : agentMessageShownName(sender)),
     [source, sender]
   )
   return useSyncExternalStore(source?.subscribe ?? noopSubscribe, read, read)

@@ -29,16 +29,18 @@ export type MobileNativeChatEventBadge = 'running' | 'failed'
 function MobileNativeChatEventIcon({
   children,
   badge,
-  workerBadge
+  workerBadge,
+  wide = false
 }: {
   children: ReactNode
   badge?: MobileNativeChatEventBadge | null
   workerBadge?: 'working' | 'idle' | null
+  wide?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   return (
-    <View style={styles.mark}>
+    <View style={wide ? styles.markWide : styles.mark}>
       {children}
       {badge || workerBadge ? (
         <View style={styles.badge}>
@@ -64,6 +66,7 @@ function MobileNativeChatEventIcon({
  */
 export function MobileNativeChatEventRow({
   icon,
+  wideIcon = false,
   badge,
   workerBadge,
   children,
@@ -79,6 +82,8 @@ export function MobileNativeChatEventRow({
   testID
 }: {
   icon: ReactNode
+  /** True when `icon` is a multi-icon stack wider than a single 14pt mark. */
+  wideIcon?: boolean
   /** Its state on the mark; VoiceOver hears it with the row's words. */
   badge?: MobileNativeChatEventBadge | null
   workerBadge?: 'working' | 'idle' | null
@@ -136,7 +141,7 @@ export function MobileNativeChatEventRow({
           accessibilityLabel={!toggles && state ? state : undefined}
           style={[styles.icon, line]}
         >
-          <MobileNativeChatEventIcon badge={badge} workerBadge={workerBadge}>
+          <MobileNativeChatEventIcon badge={badge} workerBadge={workerBadge} wide={wideIcon}>
             {icon}
           </MobileNativeChatEventIcon>
         </View>
@@ -224,6 +229,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.bgRaised
   },
   mark: { width: ICON, height: ICON, alignItems: 'center', justifyContent: 'center' },
+  markWide: { minWidth: ICON, height: ICON, alignItems: 'center', justifyContent: 'center' },
   badge: {
     position: 'absolute',
     right: -4,

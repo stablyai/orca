@@ -185,7 +185,8 @@
         "gitBlameKeywordBlame": "블레임",
         "gitBlameKeywordAuthor": "작성자",
         "gitBlameKeywordCommit": "커밋",
-        "gitBlameToggleDescription": "커서가 있는 줄의 작성자와 경과 시간을 표시합니다. 클릭하면 커밋이 열립니다."
+        "gitBlameToggleDescription": "커서가 있는 줄의 작성자와 경과 시간을 표시합니다. 클릭하면 커밋이 열립니다.",
+        "antigravityToggleDescription": "기본적으로 꺼져 있습니다. Antigravity에서 공식 지원하지 않으므로 판단에 따라 켜세요."
       },
       "menuBarIcon": {
         "description": "macOS 메뉴 바에 Orca 바로가기 및 활동 표시기를 유지합니다.",
@@ -1536,8 +1537,7 @@
         "add": "이 저장소에 서버 추가",
         "files": "이 저장소 파일에 있는 서버",
         "open": "{{file}} 열기"
-      },
-      "unreadable": "저장된 로그인 또는 키를 이 컴퓨터에서 열 수 없습니다"
+      }
     }
   },
   "menu": {
@@ -3926,7 +3926,6 @@
         "9abc59f814": "업데이트 가능",
         "aad383aecc": "릴리스 노트",
         "b1d867f4fb": "업데이트 중에 터미널 세션이 중단되지 않습니다.",
-        "2d6c3703a9": "업데이트 중에도 터미널 세션과 대부분의 채팅은 중단되지 않습니다.",
         "09a55c39b5": "설치 중...",
         "ea2a41adbe": "최신 버전을 사용 중입니다.",
         "ba5ffc949c": "업데이트 확인 중...",
@@ -3969,7 +3968,8 @@
           "statusDownloaded": "업데이트 설치 준비 완료",
           "statusError": "업데이트 오류"
         },
-        "b3b02a9d84": "다시 시도"
+        "b3b02a9d84": "다시 시도",
+        "2d6c3703a9": "업데이트 중에도 터미널 세션과 대부분의 채팅은 중단되지 않습니다."
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "이동",
@@ -5362,7 +5362,8 @@
             "staleCodexSessions_one": "Codex 세션 {{count}}개가 아직 이전 계정을 사용 중입니다.",
             "staleCodexSessions_other": "Codex 세션 {{count}}개가 아직 이전 계정을 사용하고 있습니다.",
             "windowWeeks": "{{value0}}주",
-            "museUsageMenu": "Muse 사용량"
+            "museUsageMenu": "Muse 사용량",
+            "antigravityUsageMenu": "Antigravity 사용량"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "계정 연결",
@@ -5786,9 +5787,8 @@
             "showUsed": "사용한 사용량 표시"
           },
           "AntigravityUsageNoticeRow": {
-            "notShownCompact": "표시 안 함",
-            "notShown": "Google 안내에 따라 표시하지 않음",
-            "why": "Google 안내에 따라 Orca는 Antigravity의 실시간 할당량을 읽지 않습니다. 할당량을 모두 사용하면 계속 알림이 표시됩니다."
+            "aboutAria": "Antigravity 사용량 정보",
+            "whyOptIn": "기본적으로 꺼져 있습니다. 꺼 두어도 Orca에서 Antigravity는 정상적으로 작동합니다."
           }
         }
       },
@@ -6834,6 +6834,8 @@
           "vmRecipeChangedBody": "마지막 승인 이후 <code>orca.yaml</code>이 변경되었습니다. VM 프로비저닝에 앞서 실행되기 전에 다시 검토하세요.",
           "setupRunBody": "이 저장소의 <code>orca.yaml</code>은 이 워크스페이스를 만들 때 사용자의 컴퓨터에서 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 실행하세요.",
           "archiveRunBody": "이 저장소의 <code>orca.yaml</code>은 이 워크스페이스를 제거할 때 사용자의 컴퓨터에서 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 실행하세요.",
+          "archiveSharedFolderRunBody": "이 프로젝트의 모든 워크스페이스는 폴더 <folder/>를 공유합니다. 이 프로젝트의 <code>orca.yaml</code> 아카이브 스크립트는 이 워크스페이스를 제거할 때 그 폴더에서 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 실행하세요.",
+          "archiveSharedFolderChangedBody": "마지막 승인 이후 <code>orca.yaml</code>이 변경되었습니다. 이 프로젝트의 모든 워크스페이스는 폴더 <folder/>를 공유하며, 이 워크스페이스를 제거할 때 아카이브 스크립트가 그 폴더에서 실행됩니다.",
           "issueCommandRunBody": "이 저장소의 <code>orca.yaml</code>은 연결된 이슈가 있는 이 워크스페이스를 시작할 때 사용자의 컴퓨터에서 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 실행하세요.",
           "vmRecipeRunBody": "이 저장소의 <code>orca.yaml</code>은 VM 프로비저닝 전에 사용자의 컴퓨터에서 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 실행하세요.",
           "newSetupScript": "새 설정 스크립트",
@@ -9616,9 +9618,6 @@
           "repair": "다시 페어링…",
           "serverAccessRevoked": "액세스 권한 해제됨",
           "pairedTwice": "{{value0}}와(과) 같은 서버가 두 번 페어링되었습니다. 프로젝트를 편집하려면 하나를 제거하세요.",
-          "removeDefaultServerDescription": "이 서버는 새 프로젝트의 기본 호스트입니다. 제거하기 전에 '새 프로젝트를 여는 위치'에서 다른 서버를 선택하세요. 기존 세션은 그대로 유지됩니다.",
-          "connectedNewProjectsHint": "{{value0}}에 연결되었습니다. 새 프로젝트를 기본적으로 이곳에 만들려면 '새 프로젝트를 여는 위치'에서 선택하세요.",
-          "removeDefaultServerBlocked": "이 서버는 새 프로젝트의 기본 호스트입니다. 제거하기 전에 '새 프로젝트를 여는 위치'에서 다른 서버를 선택하세요.",
           "serverReplaced": "{{value0}}은(는) 이 컴퓨터와 페어링한 Orca 서버가 아닙니다. Orca가 다른 SSH 사용자로 연결하거나 서버가 다시 설치되었습니다. 여기서 ⋯ 메뉴를 열고 삭제…를 선택한 다음 SSH 호스트에 연결하여 현재 서버와 페어링하세요.",
           "6f303a89a3": "서버 전환",
           "4ae8a4a381": "서버 제거"
@@ -10646,7 +10645,11 @@
             "c29089716e": "Kimi 사용량",
             "96e32c1118": "MiniMax 사용량",
             "e8d2710689": "Muse 사용량",
-            "aff6e6afdf": "IDE 글꼴"
+            "aff6e6afdf": "IDE 글꼴",
+            "ba1f9d39a6": "Antigravity 사용량",
+            "antigravityUsageDescription": "상태 표시줄에 Antigravity 사용량을 표시합니다(기본적으로 꺼짐, 선택 사항).",
+            "antigravityKeyword": "antigravity",
+            "51b0ccd6a2": "google"
           }
         },
         "auto": {
@@ -12369,9 +12372,7 @@
         "providerAccountScope": {
           "remoteServer": "원격 서버: {{value0}}",
           "remoteServerRateLimit": "{{value0}} API 예산은 이 원격 서버의 CLI에서 가져옵니다. 다른 호스트의 예산을 보려면 설정 상단의 호스트 메뉴에서 선택하세요.",
-          "localRateLimit": "{{value0}} API 예산은 이 데스크톱 클라이언트의 CLI에서 가져옵니다. 서버의 예산을 보려면 설정 상단의 호스트 메뉴에서 선택하세요.",
-          "remoteServerCredentialsNewProjects": "이 공급자의 자격 증명과 계정 확인은 이 원격 서버가 관리합니다. 다른 호스트를 사용하려면 설정 > 원격 Orca 서버 > 새 프로젝트를 여는 위치를 변경하세요.",
-          "localCredentialsNewProjects": "이 공급자의 자격 증명과 계정 확인은 이 데스크톱 클라이언트가 관리합니다. 서버를 사용하려면 설정 > 원격 Orca 서버 > 새 프로젝트를 여는 위치를 변경하세요."
+          "localRateLimit": "{{value0}} API 예산은 이 데스크톱 클라이언트의 CLI에서 가져옵니다. 서버의 예산을 보려면 설정 상단의 호스트 메뉴에서 선택하세요."
         },
         "settingOwnership": {
           "clientDefault": "클라이언트 기본값",
@@ -12800,8 +12801,7 @@
           "headlessServeHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 업데이트 감독 프로세스 없이 orca serve를 실행하므로 새 버전으로 스스로 다시 시작할 수 없습니다. 서버에서 Orca를 업데이트한 다음 서비스를 다시 시작하세요.",
           "systemPackageHelp": "원격 업데이트가 꺼져 있습니다: 이 서버의 Orca는 시스템 패키지나 다른 설치 프로그램으로 설치되어 그 방법으로 업데이트해야 합니다. 설치한 방법대로 업데이트하세요(예: .deb 또는 .rpm이면 apt나 dnf).",
           "devBuildHelp": "원격 업데이트가 꺼져 있습니다: 이 서버는 개발 빌드를 실행합니다. 소스 체크아웃에서 업데이트하세요.",
-          "legacyHelp": "이 서버에서는 원격 업데이트를 사용할 수 없습니다. 서버에서 Orca를 업데이트하세요.",
-          "managedOverSshHelp": "이 데스크톱이 SSH로 이 서버를 업데이트합니다. 원격 Orca 서버의 해당 행에서 업데이트를 사용하세요."
+          "legacyHelp": "이 서버에서는 원격 업데이트를 사용할 수 없습니다. 서버에서 Orca를 업데이트하세요."
         },
         "BrowserLinkRoutingSetting": {
           "description": "Orca 어디에서든 http(s) 링크를 내장 브라우저에서 엽니다. 로그인 페이지와 {{shortcut}}은(는) 항상 시스템 브라우저를 사용합니다.",
@@ -13650,7 +13650,6 @@
             "stopIncomplete": "완료되지 않음: Orca가 현재 서버가 종료되었는지 확인하지 못해 업데이트를 시작하지 않았습니다. 다시 시도하기 전에 호스트의 ~/.orca-remote 아래 서버 설치 폴더에 있는 orcad.log를 확인하세요.",
             "rollbackStopIncomplete": "완료되지 않음: Orca가 현재 서버가 종료되었는지 확인하지 못해 롤백하지 않았습니다. 다시 시도하기 전에 호스트의 ~/.orca-remote 아래 서버 설치 폴더에 있는 orcad.log를 확인하세요.",
             "failed": "Orca가 서버에서 이 작업을 완료하지 못했습니다. 다시 시도하세요.",
-            "defaultServer": "완료되지 않음: 이 서버는 새 프로젝트의 기본 호스트입니다. 중지하기 전에 '새 프로젝트를 여는 위치'에서 다른 서버를 선택하세요.",
             "wslMoveRunning": "완료되지 않음: 프로젝트를 이 서버로 옮기는 중입니다. 이동이 끝나면 Orca가 업데이트합니다.",
             "recoveryRequired": "완료되지 않음: 중단된 업데이트 또는 중지 작업이 이 호스트를 잠그고 있습니다. Orca에 '복구' 또는 '중지 취소'가 표시되면 이를 사용한 뒤 다시 시도하세요.",
             "snapshotSpace": "완료되지 않음: 이 호스트에 Orca가 업데이트 전에 만드는 사본을 저장할 공간이 없습니다. 호스트의 공간을 확보한 뒤 다시 시도하세요.",
@@ -13921,19 +13920,14 @@
           "sshTunnelChip": "SSH 터널",
           "sshDialogTitle": "SSH로 {{name}} 연결",
           "sshDialogDescription": "서버에 직접 연결할 수 없을 때 사용하세요. Orca가 SSH 호스트를 통해 터널을 엽니다.",
-          "defaultHostLabel": "새 프로젝트를 여는 위치",
           "thisComputer": "이 컴퓨터",
-          "defaultHostHelp": "기존 프로젝트는 그대로 유지됩니다.",
-          "defaultHostWebHelp": "이 브라우저는 선택한 서버에서 새 프로젝트를 엽니다.",
           "updateAll": "모두 업데이트",
-          "shareRowHint": "다른 Orca가 여기에 연결할 수 있게 합니다.",
           "manageShare": "관리",
           "share": "공유",
           "serversCaption": "서버",
           "updatesCount_one": "업데이트 {{count}}개 사용 가능",
           "updatesCount_other": "업데이트 {{count}}개 사용 가능",
           "addServer": "서버 추가",
-          "moreWaysToAdd": "서버를 추가하는 다른 방법",
           "pasteAccessLink": "액세스 링크 붙여 넣기",
           "checkForUpdates": "업데이트 확인",
           "movePaused": "이전 일시 중지됨",
@@ -13946,9 +13940,7 @@
           "loopbackTip": "127.0.0.1 주소는 SSH 터널을 통해서만 작동합니다.",
           "lastSeen": "마지막 확인 {{when}}",
           "retry": "다시 시도",
-          "pasteAccessLinkHelp": "다른 컴퓨터에서 이미 실행 중인 Orca와 페어링합니다.",
           "cloudVm": "클라우드 VM",
-          "cloudVmHelp": "환경 레시피로 워크스페이스마다 생성됩니다.",
           "addDescriptionShort": "다른 컴퓨터의 '이 컴퓨터 공유'에서 만든 액세스 링크를 붙여 넣으세요.",
           "installHostPlaceholder": "Orca가 없는 SSH 호스트 선택",
           "oneActiveLink": "활성 링크 1개",
@@ -13958,11 +13950,9 @@
           "editName": "편집",
           "close": "닫기",
           "neverConnected": "연결된 적 없음",
-          "noSavedServers": "저장된 서버 없음",
           "hideError": "오류 숨기기",
           "showError": "오류 표시",
           "installNamePlaceholder": "SSH 호스트와 동일",
-          "defaultHostEmptyLine": "서버를 추가하기 전까지 새 프로젝트는 이 컴퓨터에서 열립니다.",
           "setUpDone": "{{name}}에 Orca를 설정했습니다.",
           "settingUpInBackground": "{{name}}에 Orca를 백그라운드에서 설정하는 중입니다. 준비되면 목록에 표시됩니다.",
           "setUpOnSshHost": "SSH 호스트에 Orca 설정",
@@ -14452,7 +14442,7 @@
             "reset": "초기화까지 남은 시간, 예: 3h 15m",
             "resetAt": "초기화 시각, 예: 20:50",
             "optional": "안의 자리표시자가 비어 있으면 생략됨",
-            "namedUsagePools": "이름이 있는 사용량 풀, 예: Cursor 요금제 풀"
+            "namedUsagePools": "이름이 지정된 사용량 풀(예: Antigravity 및 Cursor 요금제 풀)"
           }
         },
         "RepositoryRemoveProjectSection": {
@@ -17308,7 +17298,6 @@
           "resolveConflictGuidance": "다시 열기 전에 Git에서 충돌을 해결하거나 한쪽 내용을 복원하세요."
         },
         "EditorPanelHeader": {
-          "fb8331694e": "측면으로 미리보기 열기",
           "4157f3cbf3": "Markdown 미리보기 열기",
           "269ce4842b": "상대 경로 복사",
           "7c08a1f990": "경로 복사",
@@ -17448,11 +17437,6 @@
           "759463a221": "디렉터리를 열 수 없습니다: {{value0}}",
           "docLinkAmbiguous": "문서 링크가 모호합니다",
           "docLinkNotFound": "문서를 찾을 수 없습니다"
-        },
-        "MarkdownImageCarousel": {
-          "label": "이미지 캐러셀",
-          "roledescription": "캐러셀",
-          "unavailable": "이미지를 불러올 수 없음"
         },
         "MarkdownTableOfContentsPanel": {
           "de3928b6e4": "제목 없음",
@@ -18065,6 +18049,11 @@
           "tooLarge": "{{value0}}은(는) 너무 커서 {{value1}}에서 열 수 없습니다({{value2}}, 한도는 {{value3}}).",
           "unsupported": "{{value0}}은(는) 이 파일이 저장된 위치에서 읽을 수 없습니다. 파일을 호스팅하는 Orca 서버를 업데이트하거나 소스로 전환하세요.",
           "readFailed": "{{value1}}에서 사용할 {{value0}}을(를) 읽을 수 없습니다. {{value2}}"
+        },
+        "MarkdownImageCarousel": {
+          "label": "이미지 캐러셀",
+          "roledescription": "캐러셀",
+          "unavailable": "이미지를 불러올 수 없음"
         }
       },
       "diff": {
@@ -21219,16 +21208,12 @@
         "historyItemTooLarge": "채팅의 이 부분은 너무 커서 표시할 수 없습니다.",
         "continuedOutside": "이 채팅 밖에서 이어졌습니다.",
         "continuedOutsideRewound": "이 채팅 밖에서 이어졌습니다. 위의 이전 답변은 더 이상 이 대화 기록에 없습니다.",
-        "antigravityOutdated": "Antigravity CLI가 1.5.15보다 오래된 버전입니다. 이 채팅이 유휴 상태가 되면 백그라운드 하위 에이전트가 중지될 수 있고, 완료된 백그라운드 명령은 다음 메시지를 보낸 후에야 표시될 수 있습니다. \"agy update\"를 실행한 다음 새 채팅을 시작하세요.",
-        "antigravityUpdated": "Antigravity CLI가 업데이트되었습니다. 새 버전을 사용하려면 새 채팅을 시작하세요.",
         "stoppedBeforeStart": "수동으로 중지됨",
         "dismiss": "닫기",
         "copyError": "오류 복사",
         "orcaStopUpdate": "이 응답이 진행되는 동안 {{machine}}의 Orca가 업데이트를 위해 다시 시작되었습니다.",
         "orcaStopQuit": "이 응답이 진행되는 동안 {{machine}}의 Orca가 종료되었습니다.",
         "orcaStopCrash": "이 응답이 진행되는 동안 {{machine}}의 Orca가 예기치 않게 중지되었습니다.",
-        "orcaStopReboot": "이 응답이 진행되는 동안 {{machine}}이(가) 다시 시작되었습니다.",
-        "orcaStopRebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다.",
         "orcaStopRemote": "이 응답이 진행되는 동안 {{machine}}의 Orca가 중지되었습니다.",
         "orcaStopCanContinue": "이 대화에서 계속할 수 있습니다.",
         "orcaStopUnnamedServer": "원격 서버",
@@ -21251,7 +21236,11 @@
         "accountNotMoved": "이 채팅을 {{to}}(으)로 옮기지 못했습니다: {{reason}}",
         "modelFallback": "Claude가 모델을 전환했습니다: {{from}} → {{to}}.",
         "forkedFrom": "분기 원본",
-        "forkedFromUnknown": "다른 채팅에서 분기됨"
+        "forkedFromUnknown": "다른 채팅에서 분기됨",
+        "antigravityOutdated": "Antigravity CLI가 1.5.15보다 오래된 버전입니다. 이 채팅이 유휴 상태가 되면 백그라운드 하위 에이전트가 중지될 수 있고, 완료된 백그라운드 명령은 다음 메시지를 보낸 후에야 표시될 수 있습니다. \"agy update\"를 실행한 다음 새 채팅을 시작하세요.",
+        "antigravityUpdated": "Antigravity CLI가 업데이트되었습니다. 새 버전을 사용하려면 새 채팅을 시작하세요.",
+        "orcaStopReboot": "이 응답이 진행되는 동안 {{machine}}이(가) 다시 시작되었습니다.",
+        "orcaStopRebootUnnamed": "이 응답이 진행되는 동안 원격 서버가 다시 시작되었습니다."
       },
       "providerFrame": {
         "byteCount_one": "{{count}}바이트",
@@ -21821,22 +21810,12 @@
         "statusCanContinueAtAuto": "{{time}}에 계속할 수 있습니다. Orca가 {{autoTime}}에 이 채팅을 계속합니다.",
         "statusCanContinueAtNoAuto": "{{time}}에 계속할 수 있습니다. Orca는 이 채팅을 자동으로 계속하지 않습니다.",
         "statusCanContinueAt": "{{time}}에 계속할 수 있습니다.",
-        "resetUnknown": "초기화 시각 알 수 없음",
-        "continuesAt": "{{time}}에 계속",
-        "autoContinuesAt": "{{time}}에 자동으로 계속",
         "srSummary": "{{sentence}} {{status}}",
         "accountOutOfQuota": "{{account}}의 할당량이 소진되어 {{time}}까지 사용 불가",
         "statusAccountOutOfQuota": "{{account}}의 할당량이 소진되어 {{time}}까지 사용할 수 없습니다.",
         "unnamedAccountOutOfQuota": "해당 계정의 할당량이 소진되어 {{time}}까지 사용 불가",
         "statusUnnamedAccountOutOfQuota": "해당 계정의 할당량이 소진되어 {{time}}까지 사용할 수 없습니다.",
-        "canContinueAt": "{{time}}에 계속 가능",
-        "titleWeeklyReached": "{{agent}} 주간 한도에 도달했습니다",
-        "titleExtraUsageReached": "{{agent}} 추가 사용량 한도에 도달했습니다",
-        "titleUsageReached": "{{agent}} 사용량 한도에 도달했습니다",
-        "statusHasUsageAuto": "{{agent}}을(를) 다시 사용할 수 있습니다. Orca가 {{time}}에 이 채팅을 계속합니다.",
         "statusHasUsage": "{{agent}}을(를) 다시 사용할 수 있습니다.",
-        "titleHasUsage": "{{agent}}을(를) 다시 사용할 수 있습니다",
-        "statusCanContinueNowAuto": "{{agent}}이(가) 지금 계속할 수 있습니다. Orca가 {{time}}에 이 채팅을 계속합니다.",
         "statusCanContinueNow": "{{agent}}이(가) 지금 계속할 수 있습니다.",
         "titleCanContinueNow": "{{agent}}이(가) 지금 계속할 수 있습니다",
         "turnOnAutoContinue": "초기화 시 자동 계속"
@@ -22343,11 +22322,9 @@
         "clearFailedWorkers": "실패한 워커 지우기",
         "mixedCount": "{{workers}} · {{commands}}",
         "mixedCountSpoken": "{{workers}}, {{commands}}",
-        "elsewhereChip_other": "다른 곳 {{count}}개",
+        "elsewhereRow_other": "{{chat}}, 워커 {{count}}개 실행 중, 채팅 열기",
+        "elsewhereRowStatic_other": "{{chat}}, 워커 {{count}}개 실행 중",
         "elsewhereSpoken_other": "다른 채팅에서 워커 {{count}}개 실행 중",
-        "elsewhereMoreSpoken_other": "다른 채팅에서 {{count}}개 더 실행 중",
-        "elsewhereRow_other": "{{chat}}, {{count}}개 실행 중, 채팅 열기",
-        "elsewhereRowStatic_other": "{{chat}}, {{count}}개 실행 중",
         "moreChats_other": "채팅 {{count}}개 더",
         "otherChats": "다른 채팅",
         "untitledChat": "제목 없는 채팅"
@@ -22440,7 +22417,6 @@
         "close": "닫기",
         "loading": "불러오는 중…",
         "notRunning": "다음 메시지를 보내면 연결됩니다",
-        "unsupported": "여기서 관리하려면 이 채팅 호스트의 Orca를 업데이트하세요",
         "readFailed": "불러오지 못함",
         "retry": "다시 시도",
         "empty": "이 채팅에 설정된 서버 없음",
@@ -25603,6 +25579,10 @@
         "settingDescription": "다시 시작하면 각 터미널 대화가 새 계정에서 계속되며, Orca가 대화를 알 수 없으면 새 대화가 시작됩니다. 작업 중인 세션은 진행 중인 작업을 중단합니다.",
         "unsavedLogin": "agy의 이전 로그인",
         "freshRestarts_other": "{{count}}개는 Orca가 어떤 대화였는지 알 수 없어 새 대화를 시작합니다."
+      },
+      "usageMeter": {
+        "title": "Antigravity 사용량 표시",
+        "description": "Antigravity에서 공식 지원하지 않습니다. 판단에 따라 켜세요."
       }
     },
     "claude": {
@@ -26482,21 +26462,14 @@
       "pid": "PID",
       "idCopied": "Orca 세션 ID를 복사했습니다",
       "copyFailed": "Orca 세션 ID를 복사할 수 없습니다",
-      "detailsNamed": "{{terminal}} 세부 정보",
       "goToTerminal": "터미널로 이동",
       "copyId": "Orca 세션 ID 복사",
       "refreshBeforeEnd": "PTY를 새로고침할 때까지 종료할 수 없습니다.",
       "endUnsupported": "이 터미널은 종료할 수 없습니다. 호스트가 필요한 안전 검사를 지원하지 않습니다. 탭이나 호스트에서 닫으세요.",
       "checkingTabs": "탭 확인 중…",
-      "lastProcess": "마지막으로 확인된 프로세스: {{process}}",
       "ending": "종료 중…",
       "unassigned": "할당되지 않음",
-      "thisComputer": "이 컴퓨터",
-      "localOwnedCount_one": "이 컴퓨터의 Orca PTY {{count}}개",
-      "localOwnedCount_other": "이 컴퓨터의 Orca PTY {{count}}개",
-      "withoutTab": "탭 없음 {{count}}개",
       "observedTime": "마지막 관찰: {{time}}",
-      "failed": "확인할 수 없음: 로컬 터미널을 새로고침하지 못했습니다. 마지막으로 관찰된 터미널을 표시합니다.",
       "retry": "다시 시도",
       "loading": "터미널 불러오는 중…",
       "noLocalOrcaPtys": "로컬 Orca PTY 없음",
@@ -26506,11 +26479,7 @@
       "endHint": "이 터미널과 하위 프로세스를 종료합니다.",
       "claimed": "이제 에이전트가 이 터미널을 소유합니다. 다시 시도하기 전에 새로고침하세요.",
       "attached": "이제 클라이언트가 이 터미널에 연결되었습니다. 다시 시도하기 전에 새로고침하세요.",
-      "unverifiableEnd": "확인할 수 없음: 호스트가 결과를 확인하지 못했습니다. 터미널이 아직 실행 중일 수 있습니다.",
-      "selectAll": "모든 터미널 선택",
-      "selectAllShort": "모두 선택",
-      "endSelected": "선택 항목 종료 ({{count}}개)",
-      "selectNamed": "{{terminal}} 선택"
+      "unverifiableEnd": "확인할 수 없음: 호스트가 결과를 확인하지 못했습니다. 터미널이 아직 실행 중일 수 있습니다."
     },
     "resources": "리소스",
     "ptys": "PTY",
@@ -26593,7 +26562,8 @@
   },
   "browserTab": {
     "agentDriving": "에이전트가 이 페이지를 사용 중입니다",
-    "controlledByHost": "{{host}}에서 제어 중"
+    "controlledByHost": "{{host}}에서 제어 중",
+    "pendingPrompt": "페이지가 응답을 기다리고 있습니다"
   },
   "quitAndStopAllSessions": {
     "title": "완전히 종료",
@@ -27423,7 +27393,12 @@
       "botsOffByTeam": "팀에서 봇을 꺼 두어 Orca가 이 실행을 건너뛰었습니다.",
       "botMissing": "이 자동화를 실행하는 봇이 더 이상 존재하지 않습니다.",
       "botFolderMissing": "봇의 폴더를 더 이상 사용할 수 없습니다.",
-      "botPaused": "{{bot}}이(가) 일시 중지되어 Orca가 이 실행을 건너뛰었습니다."
+      "botPaused": "{{bot}}이(가) 일시 중지되어 Orca가 이 실행을 건너뛰었습니다.",
+      "earlierRunQueued": "이전 예약 실행이 아직 시작을 기다리고 있어 Orca가 이 실행을 건너뛰었습니다.",
+      "precheckDidNotExit": "사전 검사가 {{seconds}}초 안에 끝나지 않았습니다.",
+      "newWorkspaceDidNotStart": "새 워크스페이스와 에이전트가 {{seconds}}초 안에 시작되지 않았습니다.",
+      "chatDidNotTakeRun": "에이전트의 채팅이 {{seconds}}초 안에 이 실행을 받지 않았습니다.",
+      "terminalDidNotStart": "에이전트의 터미널이 {{seconds}}초 안에 시작되지 않았습니다."
     },
     "extraAgentArgs": {
       "errors": {
@@ -27499,8 +27474,6 @@
       "subject": "{{subject}} 관련",
       "contains": "“{{text}}” 포함",
       "from": "{{people}}에게서",
-      "except": "{{people}} 제외",
-      "project": "{{projects}} 프로젝트에서",
       "you": "나",
       "onOwnerMessage": "내 메시지에서",
       "slackThread": "{{channel}}의 스레드에서",
@@ -27512,20 +27485,22 @@
         "slackChannel_other": "Slack 채널 {{count}}개",
         "githubRepo_other": "저장소 {{count}}개",
         "linearTeam_other": "Linear 팀 {{count}}개",
-        "linearProject_one": "Linear 프로젝트",
-        "linearProject_other": "Linear 프로젝트 {{count}}개",
         "githubSubject": "이슈 또는 PR",
         "linearSubject": "Linear 이슈",
         "people_other": "{{count}}명",
         "slackChannel": "Slack 채널 {{count}}개",
         "githubRepo": "저장소 {{count}}개",
         "linearTeam": "Linear 팀 {{count}}개",
-        "people": "{{count}}명"
+        "people": "{{count}}명",
+        "linearProject_one": "Linear 프로젝트",
+        "linearProject_other": "Linear 프로젝트 {{count}}개"
       },
       "newDraft": "다음 경우에 실행되는 자동화를 설정해 주세요: ",
       "addDraft": "“{{name}}” 자동화가 다음 경우에도 실행되도록 바꿔 주세요: ",
       "editDraft": "“{{name}}” 자동화를 이렇게 바꿔 주세요: ",
-      "nextRun": "이벤트 발생 시 실행"
+      "nextRun": "이벤트 발생 시 실행",
+      "except": "{{people}} 제외",
+      "project": "{{projects}} 프로젝트에서"
     },
     "wontFire": "실행되지 않음: {{connectors}} 커넥터가 필요합니다",
     "eventsWontFire": "일정에 따라서만 실행됨: {{connectors}} 커넥터가 필요합니다",
@@ -28359,7 +28334,9 @@
       "updateHost": "앱에 로그인하려면 {{host}}의 Orca를 업데이트하세요",
       "updateServer": "앱에 로그인하려면 서버의 Orca를 업데이트하세요",
       "updateHostShort": "{{host}}의 Orca 업데이트",
-      "updateServerShort": "서버의 Orca 업데이트"
+      "updateServerShort": "서버의 Orca 업데이트",
+      "keyMissing": "저장된 키가 없습니다",
+      "enterKey": "키 입력"
     },
     "handToBot": {
       "cantMove": "여기서는 {{name}}을(를) {{bot}} 아래로 옮길 수 없습니다.",
@@ -29313,14 +29290,6 @@
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "답장 대상: {{question}}. 질문으로 이동",
         "linked": "· {{links}} 연결함",
-        "setWait": "대기 {{name}}을(를) 설정함",
-        "waitWokeOn": "대기 {{name}}이(가) 깨어남: {{event}}",
-        "waitWoke": "대기 {{name}}이(가) 깨어남",
-        "waitWokeAtDeadline": "대기 {{name}}이(가) 마감 시각에 깨어남",
-        "waitExpired": "대기 {{name}}이(가) 깨어나지 않고 만료됨",
-        "waitCancelled": "대기 {{name}}이(가) 취소됨",
-        "openChat": "채팅 열기",
-        "onPr": "PR #{{number}}",
         "made": "· 이 항목을 추가함",
         "madeNeedsYou": "· 이 항목을 확인 필요로 추가함",
         "moved": "· 이 항목을 이동함 →",
@@ -29338,7 +29307,15 @@
         "snoozedBare": "· 다시 알림 설정함",
         "unsnoozed": "· 다시 알림 해제함",
         "snoozeEnded": "다시 알림이 일찍 종료됨",
-        "waitingOn": "기다리는 대상"
+        "waitingOn": "기다리는 대상",
+        "setWait": "대기 {{name}}을(를) 설정함",
+        "waitWokeOn": "대기 {{name}}이(가) 깨어남: {{event}}",
+        "waitWoke": "대기 {{name}}이(가) 깨어남",
+        "waitWokeAtDeadline": "대기 {{name}}이(가) 마감 시각에 깨어남",
+        "waitExpired": "대기 {{name}}이(가) 깨어나지 않고 만료됨",
+        "waitCancelled": "대기 {{name}}이(가) 취소됨",
+        "openChat": "채팅 열기",
+        "onPr": "PR #{{number}}"
       },
       "cancel": {
         "confirmMany": "{{count}}개 취소",
@@ -29382,7 +29359,11 @@
           "linked": "{{chat}} · {{link}} 연결함: {{items}}"
         },
         "anotherChat": "다른 채팅",
-        "anotherAgent": "다른 에이전트"
+        "anotherAgent": "다른 에이전트",
+        "forBotLead": "대상:",
+        "forBot": "{{name}} 대상",
+        "itemUpdate": "항목 업데이트",
+        "itemUpdateForBot": "항목 업데이트, {{name}} 대상"
       },
       "chatFallback": "채팅",
       "comment": {
@@ -29502,6 +29483,7 @@
         "changeAnswer": "{{question}}: {{answer}}. 답변 변경",
         "heldImagesLimit": "답변은 댓글 하나로 보내지며, 이미지는 최대 {{max}}개까지 담을 수 있어요. 지금까지 보류된 답변을 먼저 보내거나 일부를 빼 주세요.",
         "heldSkillsLimit": "답변은 댓글 하나로 보내지며, 스킬은 최대 {{max}}개까지 담을 수 있어요. 지금까지 보류된 답변을 먼저 보내거나 일부를 빼 주세요.",
+        "heldTextLimit": "답변은 댓글 하나로 보내지며, 최대 {{max}}자까지 담을 수 있어요. 답변을 줄이고 다시 시도해 주세요.",
         "suggested": "추천"
       },
       "readMoreClosedFailed": "닫힌 항목을 더 읽지 못했습니다",
@@ -29766,6 +29748,7 @@
         "rateLimited": "시도 횟수가 너무 많습니다. 1분 뒤에 다시 시도하세요.",
         "slackUnavailable": "Slack이 응답하지 않았습니다. 다시 시도하세요.",
         "slackRefused": "Slack이 앱 설정을 거부했습니다.",
+        "slackRefusedReason": "Slack이 앱 설정을 거부했습니다: {{reason}}",
         "unknownBot": "Orca Cloud에 아직 이 봇이 등록되지 않았습니다. 1분 뒤에 다시 시도하세요.",
         "wrongWorkspace": "이 봇의 Slack 앱은 다른 워크스페이스에 있습니다. 먼저 Slack에서 제거하세요.",
         "notInstalled": "먼저 이 봇을 Slack에 추가하세요.",
@@ -31528,5 +31511,25 @@
     "itemNeedsYou": "확인 필요",
     "accessContextExpires": "액세스 요청 · {{source}} · {{left}} 후 만료",
     "toDo": "할 일"
+  },
+  "antigravity": {
+    "usage": {
+      "toast": {
+        "enabledTitle": "Antigravity 사용량 표시를 켰습니다",
+        "enabledDescription": "사용량 메뉴에서 언제든지 끌 수 있습니다.",
+        "disabledTitle": "Antigravity 사용량 표시를 껐습니다",
+        "disabledDescription": "Orca에서 Antigravity는 계속 정상적으로 작동합니다."
+      },
+      "disclaimer": {
+        "title": "Antigravity 사용량을 표시할까요?",
+        "body": "외부 앱에서 Antigravity 사용량을 확인하는 기능은 공식 지원되지 않아 기본적으로 꺼져 있습니다. 괜찮으신 경우에만 켜세요.",
+        "reassure": "꺼 두어도 Orca에서 Antigravity는 정상적으로 작동합니다.",
+        "cancel": "취소",
+        "confirm": "켜기"
+      },
+      "submenuNote": "공식 지원되지 않습니다. 사용자 판단으로 활성화됨.",
+      "turnOff": "사용량 끄기",
+      "turnOnAction": "켜기…"
+    }
   }
 }
