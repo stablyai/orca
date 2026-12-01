@@ -236,6 +236,7 @@ export default function RootLayout() {
                 <Stack.Screen name="troubleshoot" options={{ headerShown: false }} />
                 <Stack.Screen name="troubleshoot-issue" options={{ headerShown: false }} />
                 <Stack.Screen name="connection-log" options={{ headerShown: false }} />
+                <Stack.Screen name="usage-accounts" options={{ headerShown: false }} />
                 <Stack.Screen name="about" options={{ headerShown: false }} />
                 <Stack.Screen name="h" options={{ headerShown: false }} />
                 <Stack.Screen

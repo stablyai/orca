@@ -266,6 +266,9 @@ export function MobileHomeScreen() {
                     stats={data.stats}
                     bottomInset={contentBottom}
                     onOpenAccounts={openMobileAccounts}
+                    onShowAllUsage={(hostId, provider) =>
+                      router.push({ pathname: '/usage-accounts', params: { hostId, provider } })
+                    }
                   />
                 ) : (
                   <MobileHomeAutomationsTab
