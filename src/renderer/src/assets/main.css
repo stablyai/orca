@@ -401,8 +401,8 @@
   --markdown-search-match-active: #fb923c;
   /* Split dividers must clear 3:1 against --card even before hover; --border is too faint. */
   --split-divider: #868690;
-  --split-divider-hover: #868690;
-  --split-divider-hover-strong: #71717a;
+  --split-divider-hover: #71717a;
+  --split-divider-hover-line-mix: 85%;
   --split-divider-hover-band-mix: 6%;
   /* `--tab-bar` is set only by themes; keep in sync with PLUGIN_APP_THEME_CSS_FALLBACKS. */
   /* White --card can't be lifted, so light mode recesses inactive tabs to keep the active one lighter.
@@ -559,7 +559,7 @@
   /* Brighter than terminal defaults so the always-visible line clears 3:1 on `--card`. */
   --split-divider: #71717a;
   --split-divider-hover: #a1a1aa;
-  --split-divider-hover-strong: #a1a1aa;
+  --split-divider-hover-line-mix: 100%;
   --split-divider-hover-band-mix: 14%;
   --tab-contrast-mix: 11%;
   --tab-active: color-mix(
@@ -1691,7 +1691,7 @@ html.native-shell .app-layout {
 
 .tab-group-split-resize-handle:not(.is-thin):hover::after,
 .tab-group-split-resize-handle:not(.is-thin).is-dragging::after {
-  background: var(--split-divider-hover-strong);
+  background: var(--split-divider-hover);
 }
 
 /* Shared drag-handle visual (tab-group thin splits + right side panel):
@@ -1754,7 +1754,11 @@ html.native-shell .app-layout {
 
 /* The right sidebar's borderLeft paints the resting 1px line; reveal the handle line only when active. */
 .panel-drag-handle.is-edge-left > .panel-drag-handle-band::before {
-  background-color: var(--split-divider-hover);
+  background-color: color-mix(
+    in srgb,
+    var(--split-divider-hover) var(--split-divider-hover-line-mix),
+    var(--card)
+  );
   opacity: 0;
 }
 
@@ -1775,7 +1779,11 @@ html.native-shell .app-layout {
 .panel-drag-handle.is-dragging > .panel-drag-handle-band::before,
 .panel-drag-handle[data-seam-hover] > .panel-drag-handle-band::before,
 .panel-drag-handle[data-gutter-hover] > .panel-drag-handle-band::before {
-  background-color: var(--split-divider-hover);
+  background-color: color-mix(
+    in srgb,
+    var(--split-divider-hover) var(--split-divider-hover-line-mix),
+    var(--card)
+  );
   opacity: 1;
 }
 
