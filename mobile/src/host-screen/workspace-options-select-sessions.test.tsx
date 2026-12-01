@@ -23,6 +23,7 @@ vi.mock('lucide-react-native', () => ({
 }))
 vi.mock('../navigation/use-back-claim', () => ({ useBackClaim: () => {} }))
 vi.mock('../platform/accessibility/use-reduced-motion', () => ({
+  useReduceMotion: () => false,
   useReducedMotionEnabled: () => false
 }))
 vi.mock('react-native-reanimated', () => ({

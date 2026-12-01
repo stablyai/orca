@@ -257,7 +257,6 @@ export function HostWorkspaceList({
         </View>
       </FoldRow>
     ),
-    ),
     [
       folds,
       reduced,
