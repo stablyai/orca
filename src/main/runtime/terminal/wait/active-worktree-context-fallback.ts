@@ -56,8 +56,11 @@ export type PairedWorkspaceContextSource = {
     hostId: ExecutionHostId,
     worktreeId: string
   ): Promise<ActiveWorkspaceContext | null>
-  /** The raw worktree id of a row carrying this instance id; null until rows are read. */
-  pairedWorktreeId?(hostId: ExecutionHostId, instanceId: string): string | null
+  /**
+   * The same id for a caller that cannot wait for an earlier read: a miss refreshes the server's
+   * rows once, bounded. Present wherever the catalog is; a source without it answers null.
+   */
+  pairedWorktreeIdResolved?(hostId: ExecutionHostId, instanceId: string): Promise<string | null>
 }
 
 /**

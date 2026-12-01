@@ -23,27 +23,29 @@ function relay(options: { paired?: Record<string, string>; call?: RelayCall }): 
   const paired = options.paired ?? {}
   return createPluginGitHostRelay({
     userDataPath,
-    resolvePairedWorktreeId: (environmentId, instanceId) =>
+    resolvePairedWorktreeId: async (environmentId, instanceId) =>
       paired[`${environmentId}\0${instanceId}`] ?? null,
     callRuntimeEnvironment: options.call ?? (async () => reply(null))
   })
 }
 
 describe('createPluginGitHostRelay', () => {
-  it('TC-RELAY-1 正常：按环境与 instanceId 找到配对行的原始 worktreeId', () => {
+  it('TC-RELAY-1 正常：按环境与 instanceId 找到配对行的原始 worktreeId', async () => {
     const found = relay({
       paired: {
         'env-1\0inst-9': 'repo1::/home/dev/app',
         'env-1\0inst-10': 'repo1::/home/dev/other'
       }
     })
-    expect(found.resolvePairedWorktreeId('env-1', 'inst-10')).toBe('repo1::/home/dev/other')
+    await expect(found.resolvePairedWorktreeId('env-1', 'inst-10')).resolves.toBe(
+      'repo1::/home/dev/other'
+    )
   })
 
-  it('TC-RELAY-2 边界：环境或 instanceId 未命中时回答 null，不猜', () => {
+  it('TC-RELAY-2 边界：环境或 instanceId 未命中时回答 null，不猜', async () => {
     const found = relay({ paired: { 'env-1\0inst-9': 'repo1::/home/dev/app' } })
-    expect(found.resolvePairedWorktreeId('env-2', 'inst-9')).toBeNull()
-    expect(found.resolvePairedWorktreeId('env-1', 'inst-missing')).toBeNull()
+    await expect(found.resolvePairedWorktreeId('env-2', 'inst-9')).resolves.toBeNull()
+    await expect(found.resolvePairedWorktreeId('env-1', 'inst-missing')).resolves.toBeNull()
   })
 
   it('TC-RELAY-3 正常：转发成功时返回 result，并带上 15 秒超时与取消信号', async () => {
