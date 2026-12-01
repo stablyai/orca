@@ -254,9 +254,12 @@ function selectBranch(
     const group = recovered.get(row)
     const picks = [row]
     if (group) {
-      const done = new Set([...covered, ...group.results.flatMap(answered)])
+      // Group-local additions only: copying the whole-chain set per group is quadratic.
+      const done = new Set(group.results.flatMap(answered))
       const answers = (result: number) =>
-        answered(result).some((tool) => !done.has(tool) && message(caller(tool)) === message(row))
+        answered(result).some(
+          (tool) => !covered.has(tool) && !done.has(tool) && message(caller(tool)) === message(row)
+        )
       const linked: number[] = []
       for (const result of [...group.linked].sort((x, y) => x - y)) {
         if (!onChain[result] && answers(result)) {

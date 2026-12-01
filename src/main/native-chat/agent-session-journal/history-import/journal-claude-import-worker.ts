@@ -30,7 +30,8 @@ export type ClaudeActiveBranchImport = {
 }
 
 let active = 0
-const waiting: (() => void)[] = []
+// Insertion-ordered, so a cancelled waiter leaves in constant time.
+const waiting = new Set<() => void>()
 
 /** Read a Claude transcript's active branch off the main thread, at most two at a time. */
 export async function importClaudeActiveBranch(
@@ -72,17 +73,18 @@ async function acquireSlot(signal?: AbortSignal): Promise<void> {
       resolve()
     }
     const cancel = () => {
-      waiting.splice(waiting.indexOf(grant), 1)
+      waiting.delete(grant)
       reject(signal?.reason)
     }
-    waiting.push(grant)
+    waiting.add(grant)
     signal?.addEventListener('abort', cancel, { once: true })
   })
 }
 
 function releaseSlot(): void {
-  const next = waiting.shift()
+  const next = waiting.values().next().value
   if (next) {
+    waiting.delete(next)
     next()
   } else {
     active--
