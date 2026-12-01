@@ -2431,7 +2431,8 @@
       "unsavedFrom": "{{time}} 的未保存编辑"
     },
     "filePreviewActions": {
-      "openInSession": "在会话中打开"
+      "openInSession": "在会话中打开",
+      "saveFirst": "请先保存更改"
     }
   },
   "home": {

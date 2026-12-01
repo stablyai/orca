@@ -2430,7 +2430,8 @@
       "unsavedFrom": "{{time}} 的未儲存編輯"
     },
     "filePreviewActions": {
-      "openInSession": "在工作階段中開啟"
+      "openInSession": "在工作階段中開啟",
+      "saveFirst": "請先儲存變更"
     }
   },
   "home": {

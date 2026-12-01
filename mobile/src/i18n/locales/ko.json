@@ -2435,7 +2435,8 @@
       "unsavedFrom": "{{time}}의 저장되지 않은 편집"
     },
     "filePreviewActions": {
-      "openInSession": "세션에서 열기"
+      "openInSession": "세션에서 열기",
+      "saveFirst": "먼저 변경 사항을 저장하세요"
     }
   },
   "home": {

@@ -2498,7 +2498,8 @@
       "unsavedFrom": "Edições não salvas de {{time}}"
     },
     "filePreviewActions": {
-      "openInSession": "Abrir na sessão"
+      "openInSession": "Abrir na sessão",
+      "saveFirst": "Salve suas alterações primeiro"
     }
   },
   "home": {

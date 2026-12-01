@@ -2435,7 +2435,8 @@
       "unsavedFrom": "Nicht gespeicherte Änderungen von {{time}}"
     },
     "filePreviewActions": {
-      "openInSession": "In Sitzung öffnen"
+      "openInSession": "In Sitzung öffnen",
+      "saveFirst": "Speichere zuerst deine Änderungen"
     }
   },
   "home": {

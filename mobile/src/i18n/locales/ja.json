@@ -2430,7 +2430,8 @@
       "unsavedFrom": "{{time}} の未保存の編集"
     },
     "filePreviewActions": {
-      "openInSession": "セッションで開く"
+      "openInSession": "セッションで開く",
+      "saveFirst": "先に変更を保存してください"
     }
   },
   "home": {
