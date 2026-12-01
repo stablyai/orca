@@ -6540,7 +6540,11 @@
           "linked": "{{chat}} hat {{link}} mit {{items}} verknüpft"
         },
         "anotherChat": "Ein anderer Chat",
-        "anotherAgent": "Ein anderer Agent"
+        "anotherAgent": "Ein anderer Agent",
+        "forBotLead": "Für",
+        "forBot": "Für {{name}}",
+        "itemUpdate": "Eintrag-Update",
+        "itemUpdateForBot": "Eintrag-Update, für {{name}}"
       },
       "status": {
         "planned": "Geplant",
