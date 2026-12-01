@@ -39,6 +39,9 @@ import { applyManagedDataAccountEnvironment } from '../../../managed-data-accoun
 import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './opencode-config'
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
 
+/** Warm shell-startup env cache asynchronously so buildPtyHostEnv hits memory instead of sync fs. */
+export { warmPtyHostEnvStartupCache } from './startup-cache-warm'
+
 /** Mutate host-local PTY environment only for local execution; SSH cannot use these loopback endpoints or filesystem paths. */
 export function buildPtyHostEnv(
   id: string,

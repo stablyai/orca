@@ -73,7 +73,10 @@ import {
   TERMINAL_PERSISTENCE_UNAVAILABLE_MESSAGE
 } from '../../../shared/remote-runtime/protocol/runtime-capability-degradation'
 import { MOBILE_WEB_BUNDLE_CAPABILITY } from '../../../shared/mobile-web-bundle/mobile-web-bundle-capability'
-import { hasValidBundledMobileWebBundle } from '../rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
+import {
+  hasCachedValidBundledMobileWebBundle,
+  loadBundledMobileWebBundle
+} from '../rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
 import { runtimeTerminalDegradation } from '../terminal/launch/native-terminal-availability'
 import { isWindowsProcessStartTimeAvailable } from '../../windows/windows-process-table'
 import { WORKTREE_CREATE_MIN_RETENTION_MS } from '../workspaces/creation/worktree-create-idempotency'
@@ -94,6 +97,11 @@ import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../../shared/bots/b
 export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEvents {
   private cachedCapabilitiesMask = -1
   private cachedCapabilities: NonNullable<RuntimeStatus['capabilities']> | null = null
+
+  constructor(...args: ConstructorParameters<typeof RuntimeWorkspaceChangeEvents>) {
+    super(...args)
+    void loadBundledMobileWebBundle().catch(() => {})
+  }
 
   /** Graph readiness alone, for the small liveness probe a restarting CLI polls. */
   getGraphStatus(): RuntimeStatus['graphStatus'] {
@@ -132,7 +140,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const hasRecipeVmWaker = Boolean(getRecipeVmWaker())
     const desktopBrowserBridge = isDesktopBrowserBridgeHostEnabled()
     const olderUnreadHost = process.env.ORCA_E2E_OLDER_UNREAD_HOST === '1'
-    const mobileWebBundle = hasValidBundledMobileWebBundle()
+    const mobileWebBundle = hasCachedValidBundledMobileWebBundle()
 
     const capabilitiesMask =
       (hasRenderer ? 1 : 0) |

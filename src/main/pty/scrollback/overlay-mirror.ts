@@ -9,6 +9,7 @@ import {
   symlinkSync,
   unlinkSync
 } from 'node:fs'
+import { lstat, readdir, rmdir, unlink } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 export function mirrorEntry(sourcePath: string, targetPath: string): void {
@@ -134,4 +135,97 @@ export function safeRemoveOverlay(overlayDir: string, overlayRoot: string): void
     return
   }
   safeRemoveTree(resolvedTarget)
+}
+
+export async function safeRemoveTreeAsync(path: string): Promise<void> {
+  let stat
+  try {
+    stat = await lstat(path)
+  } catch {
+    return
+  }
+
+  if (!isSafeDescendCandidate(stat)) {
+    try {
+      await unlink(path)
+    } catch {
+      // Windows indexers/antivirus may hold links; leftovers are safe and rebuilt on next spawn.
+    }
+    return
+  }
+
+  let entries
+  try {
+    entries = await readdir(path, { withFileTypes: true })
+  } catch {
+    return
+  }
+
+  for (const entry of entries) {
+    const child = join(path, entry.name)
+    if (isSafeDescendCandidate(entry)) {
+      await safeRemoveTreeAsync(child)
+      continue
+    }
+    try {
+      await unlink(child)
+    } catch {}
+  }
+
+  try {
+    await rmdir(path)
+  } catch {
+    // Failed child unlinks may leave a harmless nonempty directory.
+  }
+}
+
+async function hasSafeOverlayAncestorsAsync(
+  root: string,
+  relativeTarget: string
+): Promise<boolean> {
+  let current = root
+  try {
+    if ((await lstat(current)).isSymbolicLink()) {
+      return false
+    }
+  } catch (error) {
+    return !!error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT'
+  }
+  const segments = relativeTarget.split(sep).filter(Boolean)
+  for (const [index, segment] of segments.entries()) {
+    current = join(current, segment)
+    if (index === segments.length - 1) {
+      break
+    }
+    try {
+      if ((await lstat(current)).isSymbolicLink()) {
+        return false
+      }
+    } catch (error) {
+      return !!error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT'
+    }
+  }
+  return true
+}
+
+export async function safeRemoveOverlayAsync(
+  overlayDir: string,
+  overlayRoot: string
+): Promise<void> {
+  const resolvedRoot = resolve(overlayRoot)
+  const resolvedTarget = resolve(overlayDir)
+  const rel = relative(resolvedRoot, resolvedTarget)
+  if (
+    rel === '' ||
+    rel === '..' ||
+    rel.startsWith(`..${sep}`) ||
+    isAbsolute(rel) ||
+    !(await hasSafeOverlayAncestorsAsync(resolvedRoot, rel))
+  ) {
+    console.warn(
+      `[overlay-mirror] refusing to remove overlay outside root: target=${resolvedTarget} root=${resolvedRoot}`
+    )
+    return
+  }
+  await safeRemoveTreeAsync(resolvedTarget)
 }
