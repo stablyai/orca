@@ -41,6 +41,7 @@ function buildApprovalEntries(
   const runningSession = createLineageRunningSessionResolver(records)
   const hostKey = getPublishedHostDescriptor(host.runtimeId)?.installationId ?? host.runtimeId
   const name = host.orchestrationSenderNames.captureCrewInputs()
+  const readPane = host.openTerminalIdentityRead()
   const workersByDispatchId = new Map<string, Omit<OrchestrationCrewRow, 'approvals'>>()
 
   const workerFor = (dispatchId: string): Omit<OrchestrationCrewRow, 'approvals'> => {
@@ -68,7 +69,8 @@ function buildApprovalEntries(
     const resolvedName = name(
       { address: partyAddress, orcaSessionId, terminalHandle: null },
       dispatch ? { dispatchId: dispatch.id, taskTitle: title } : undefined,
-      records
+      records,
+      readPane
     )
     const worker: Omit<OrchestrationCrewRow, 'approvals'> = {
       partyKey: JSON.stringify([hostKey, partyAddress]),

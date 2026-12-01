@@ -11,6 +11,7 @@ export type RuntimeCrewReadModelHost = {
   runtimeId: string
   orchestrationDbChanges: Pick<CrewChanges, 'subscribe'>
   orchestrationSenderNames: Pick<RuntimeOrchestrationSenderNames, 'captureCrewInputs'>
+  openTerminalIdentityRead: () => (handle: string) => string | null
 }
 
 export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebhookOperations {
@@ -106,7 +107,11 @@ export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebho
       getOrchestrationDb: () => this._orchestrationDb,
       runtimeId: this.runtimeId,
       orchestrationDbChanges: this.orchestrationDbChanges,
-      orchestrationSenderNames: this.orchestrationSenderNames
+      orchestrationSenderNames: this.orchestrationSenderNames,
+      openTerminalIdentityRead: () => {
+        const context = this.createTerminalIdentityReadContext()
+        return (handle) => this.getTerminalPaneKey(handle, context)
+      }
     }
   }
 }
