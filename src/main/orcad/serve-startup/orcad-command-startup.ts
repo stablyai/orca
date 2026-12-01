@@ -40,7 +40,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
 
   let shutdownTrigger: OrcadShutdownTrigger | null = null
   // Configure before RPC starts so initial status.get and updater.getStatus see updater support and rollback errors.
-  await configureOrcadRemoteUpdater({
+  const updater = await configureOrcadRemoteUpdater({
     userDataPath,
     installRoot,
     supervised,
@@ -55,6 +55,8 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   shutdownTrigger = requestShutdown
   const handle = await startup
   notifySupervisorOrcadReady(handle.readiness)
+  // Only the profile-lock owner sweeps stale staging dirs and unpinned slots.
+  void updater.sweepUnpinnedArtifacts()
   // Stop requests must name the runtime/instance established by startup.
   installOrcadStopRequestListeners(
     (managedStop) =>

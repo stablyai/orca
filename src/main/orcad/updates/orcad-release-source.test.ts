@@ -326,5 +326,28 @@ describe('orcad-release-source', () => {
         fileStream: failingStream
       })
     ).rejects.toThrow(/ENOSPC/)
+
+    // Stall timer aborts even when the writable sink stays backpressured indefinitely.
+    const stalledSink = new Writable({
+      highWaterMark: 1,
+      write(_chunk, _enc, _cb) {
+        // Intentionally never invokes callback to simulate a stalled filesystem write.
+      }
+    })
+    const twoChunks = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array([1, 2, 3, 4]))
+        controller.enqueue(new Uint8Array([5, 6, 7, 8]))
+        controller.close()
+      }
+    })
+    await expect(
+      streamAndHashDownload(new Response(twoChunks), join(root, 'stalled.tar.gz'), {
+        inactivityTimeoutMs: 40,
+        fileStream: stalledSink
+      })
+    ).rejects.toThrow(/stalled/i)
+    expect(stalledSink.destroyed).toBe(true)
+    expect(stalledSink.listenerCount('drain')).toBe(0)
   })
 })

@@ -8,12 +8,8 @@ import type {
   RemoteServerUpdateSupport
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
-import {
-  ORCAD_TARBALL_CORE_ARTIFACTS,
-  orcadUpdateNoticePath
-} from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { orcadUpdateNoticePath } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { createLocalOrcadHostTransport } from '../../managed-server/install/orcad-local-host-transport'
-import { ORCAD_INSTALL_MODEL } from '../../managed-server/install/remote-install-model'
 import { isRemoteInstallComplete } from '../../managed-server/install/remote-versioned-install'
 import { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
@@ -24,8 +20,10 @@ import {
   asLinuxServerArch,
   cleanupStaleOrcadStagingDirs,
   createManualOrcadUpdaterController,
+  defaultOrcadAppVersion,
   detectStandaloneOrcadInstall,
   notifySupervisorOrcadReady,
+  ORCAD_TARBALL_INSTALL_MODEL,
   probeOrcadRemoteStoreWritable,
   readInitialFailureStatus,
   writePendingActivationIntent
@@ -57,20 +55,17 @@ export type OrcadRemoteUpdaterSetupOptions = {
   isSlotComplete?: (remoteDir: string) => Promise<boolean>
 }
 
-function defaultAppVersion(): string {
-  return process.env.ORCA_APP_VERSION ?? process.env.ORCA_VERSION ?? '0.0.0-orcad'
-}
-
 export async function createOrcadRemoteUpdaterController(
   options: OrcadRemoteUpdaterSetupOptions
 ): Promise<{
   advertisesCapability: boolean
   support: RemoteServerUpdateSupport
   adapter: Parameters<typeof configureRemoteServerUpdater>[0]
+  sweepUnpinnedArtifacts: () => Promise<void>
 }> {
   const platform = options.platform ?? process.platform
   const arch = asLinuxServerArch(platform, options.arch ?? process.arch)
-  const getAppVersion = options.getAppVersion ?? defaultAppVersion
+  const getAppVersion = options.getAppVersion ?? defaultOrcadAppVersion
   const resolveRelease = options.resolveRelease ?? resolveOrcadReleaseTarget
 
   const eligible =
@@ -82,7 +77,10 @@ export async function createOrcadRemoteUpdaterController(
     (await probeOrcadRemoteStoreWritable(options.userDataPath))
 
   if (!eligible || arch === null) {
-    return createManualOrcadUpdaterController(getAppVersion)
+    return {
+      ...createManualOrcadUpdaterController(getAppVersion),
+      sweepUnpinnedArtifacts: async () => undefined
+    }
   }
 
   const support: RemoteServerUpdateSupport = {
@@ -91,10 +89,6 @@ export async function createOrcadRemoteUpdaterController(
     reason: 'available'
   }
   const host = getRemoteHostPlatform(arch === 'arm64' ? 'linux-arm64' : 'linux-x64')
-  const tarballInstallModel = {
-    ...ORCAD_INSTALL_MODEL,
-    requiredArtifacts: () => [...ORCAD_TARBALL_CORE_ARTIFACTS]
-  }
   const stageRelease = options.stageRelease ?? stageAndPreflightOrcadRelease
   const gcSlots = options.gcUnpinnedSlots ?? gcStandaloneOrcadSlots
   const checkSlotComplete =
@@ -102,18 +96,15 @@ export async function createOrcadRemoteUpdaterController(
     ((remoteDir: string) =>
       isRemoteInstallComplete(
         createLocalOrcadHostTransport(),
-        tarballInstallModel,
+        ORCAD_TARBALL_INSTALL_MODEL,
         remoteDir,
         host
       ))
-  await cleanupStaleOrcadStagingDirs(options.userDataPath).catch(() => undefined)
-
   let status: UpdateStatus = await readInitialFailureStatus(options.userDataPath)
   let checkedRelease: OrcadReleaseTarget | null = null
   let stagedCandidate: StagedOrcadCandidate | null = null
   let activeOperation: 'checking' | 'downloading' | 'installing' | null = null
   let operationGeneration = 0
-
   const gcSupersededSlots = (keepSlotDir: string | null): Promise<void> =>
     gcSlots({
       userDataPath: options.userDataPath,
@@ -121,14 +112,12 @@ export async function createOrcadRemoteUpdaterController(
       installRoot: options.installRoot,
       keepSlotDir
     }).catch(() => undefined)
-
   const getSnapshot = (runtimeId: string): RemoteServerUpdaterSnapshot => ({
     appVersion: getAppVersion(),
     runtimeId,
     support,
     status
   })
-
   const assertIdle = (): void => {
     if (activeOperation !== null) {
       throw new Error('This server is already updating. Check again once it finishes.')
@@ -176,7 +165,6 @@ export async function createOrcadRemoteUpdaterController(
   }
 
   const runDownload = async (generation: number, release: OrcadReleaseTarget): Promise<void> => {
-    const previousStaged = stagedCandidate
     try {
       const staged = await stageRelease({
         userDataPath: options.userDataPath,
@@ -194,9 +182,8 @@ export async function createOrcadRemoteUpdaterController(
       })
       if (generation === operationGeneration) {
         stagedCandidate = staged
-        if (previousStaged && previousStaged.remoteDir !== staged.remoteDir) {
-          await gcSupersededSlots(staged.remoteDir)
-        }
+        // Always collect superseded slots, including un-installed downloads from prior runs.
+        await gcSupersededSlots(staged.remoteDir)
         status = { state: 'downloaded', version: staged.appVersion }
       }
     } catch (error) {
@@ -220,6 +207,13 @@ export async function createOrcadRemoteUpdaterController(
   return {
     advertisesCapability: true,
     support,
+    sweepUnpinnedArtifacts: async () => {
+      if (activeOperation !== null) {
+        return
+      }
+      await cleanupStaleOrcadStagingDirs(options.userDataPath).catch(() => undefined)
+      await gcSupersededSlots(stagedCandidate?.remoteDir ?? null)
+    },
     adapter: {
       getSnapshot,
       check: (runtimeId, checkOptions) => {
@@ -305,12 +299,15 @@ export async function createOrcadRemoteUpdaterController(
 
 export async function configureOrcadRemoteUpdater(
   options: OrcadRemoteUpdaterSetupOptions
-): Promise<boolean> {
+): Promise<{ advertisesCapability: boolean; sweepUnpinnedArtifacts: () => Promise<void> }> {
   const controller = await createOrcadRemoteUpdaterController(options)
   configureRemoteServerUpdater(
     controller.adapter,
     controller.support.installMode,
     controller.advertisesCapability
   )
-  return controller.advertisesCapability
+  return {
+    advertisesCapability: controller.advertisesCapability,
+    sweepUnpinnedArtifacts: controller.sweepUnpinnedArtifacts
+  }
 }

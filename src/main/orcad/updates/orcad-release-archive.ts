@@ -1,8 +1,6 @@
-import { createHash, randomUUID } from 'node:crypto'
-import { createWriteStream } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Writable } from 'node:stream'
 import { runProcess } from '@orca/process-host'
 import {
   ORCAD_NODE_RUNTIME_DIR_PREFIX,
@@ -21,16 +19,15 @@ import {
   resolveOrcadReleaseBaseUrl,
   type OrcadReleaseTarget
 } from './orcad-release-source'
+import { streamAndHashDownload } from './orcad-release-stream'
 import {
   cleanupStaleOrcadStagingDirs,
   ORCAD_STAGING_DIR_PREFIX
 } from './orcad-remote-updater-eligibility'
 
-export { cleanupStaleOrcadStagingDirs }
+export { cleanupStaleOrcadStagingDirs, streamAndHashDownload }
 
-const MAX_TARBALL_BYTES = 512 * 1024 * 1024
 const TAR_TIMEOUT_MS = 120_000
-const DOWNLOAD_STALL_TIMEOUT_MS = 60_000
 const SHA256_PATTERN = /^[a-f0-9]{64}$/
 const FULL_VERSION_PATTERN = /^\d+\.\d+\.\d+\+[a-f0-9]{12}$/
 
@@ -90,119 +87,6 @@ async function verifyTarArchiveSafety(archivePath: string): Promise<void> {
   }
 }
 
-export async function streamAndHashDownload(
-  response: Response,
-  destinationPath: string,
-  options: {
-    onProgress?: (percent: number) => void
-    inactivityTimeoutMs?: number
-    downloadController?: AbortController
-    fileStream?: Writable
-  } = {}
-): Promise<string> {
-  if (!response.body) {
-    throw new Error('Release download returned an empty body.')
-  }
-  const contentLength = Number(response.headers.get('content-length') ?? '')
-  const totalBytes = Number.isFinite(contentLength) && contentLength > 0 ? contentLength : null
-  const hash = createHash('sha256')
-  const fileStream: Writable =
-    options.fileStream ?? createWriteStream(destinationPath, { mode: 0o600 })
-  const stallTimeoutMs = options.inactivityTimeoutMs ?? DOWNLOAD_STALL_TIMEOUT_MS
-  let receivedBytes = 0
-  let lastPercent = -1
-  let streamError: Error | null = null
-  let stallTimer: ReturnType<typeof setTimeout> | null = null
-
-  const onStreamError = (error: Error): void => {
-    streamError ??= error
-  }
-  fileStream.on('error', onStreamError)
-
-  const resetStallTimer = (): void => {
-    if (stallTimer) {
-      clearTimeout(stallTimer)
-    }
-    if (!options.downloadController || stallTimeoutMs <= 0) {
-      return
-    }
-    stallTimer = setTimeout(() => {
-      options.downloadController?.abort(
-        new Error(`Release download stalled for ${stallTimeoutMs}ms.`)
-      )
-    }, stallTimeoutMs)
-  }
-
-  const throwIfStreamFailed = (): void => {
-    if (streamError) {
-      throw streamError
-    }
-  }
-  const waitForDrain = (): Promise<void> =>
-    new Promise<void>((resolve, reject) => {
-      if (streamError) {
-        reject(streamError)
-        return
-      }
-      const onDrain = (): void => {
-        fileStream.off('error', onDrainError)
-        resolve()
-      }
-      const onDrainError = (error: Error): void => {
-        fileStream.off('drain', onDrain)
-        reject(error)
-      }
-      fileStream.once('drain', onDrain)
-      fileStream.once('error', onDrainError)
-    })
-
-  try {
-    resetStallTimer()
-    for await (const rawChunk of response.body as AsyncIterable<Uint8Array>) {
-      resetStallTimer()
-      throwIfStreamFailed()
-      const chunk = Buffer.from(rawChunk)
-      receivedBytes += chunk.byteLength
-      if (receivedBytes > MAX_TARBALL_BYTES) {
-        throw new Error(`Release archive exceeds maximum size (${MAX_TARBALL_BYTES} bytes).`)
-      }
-      hash.update(chunk)
-      if (!fileStream.write(chunk)) {
-        await waitForDrain()
-      }
-      throwIfStreamFailed()
-      if (totalBytes && options.onProgress) {
-        const percent = Math.min(100, Math.floor((receivedBytes / totalBytes) * 100))
-        if (percent !== lastPercent) {
-          lastPercent = percent
-          options.onProgress(percent)
-        }
-      }
-    }
-    throwIfStreamFailed()
-    await new Promise<void>((resolve, reject) => {
-      const onEndError = (error: Error): void => reject(error)
-      fileStream.once('error', onEndError)
-      fileStream.end((error?: Error | null) => {
-        fileStream.off('error', onEndError)
-        const failure = error ?? streamError
-        return failure ? reject(failure) : resolve()
-      })
-    })
-  } catch (error) {
-    // Absorb any late async open/close error emitted after destroy.
-    fileStream.on('error', () => undefined)
-    fileStream.destroy()
-    throw streamError ?? error
-  } finally {
-    if (stallTimer) {
-      clearTimeout(stallTimer)
-    }
-    fileStream.off('error', onStreamError)
-  }
-  return hash.digest('hex')
-}
-
 export async function downloadAndExtractOrcadRelease(options: {
   userDataPath: string
   release: OrcadReleaseTarget
@@ -242,7 +126,8 @@ export async function downloadAndExtractOrcadRelease(options: {
     const actualSha256 = await streamAndHashDownload(response, archivePath, {
       onProgress: options.onProgress,
       inactivityTimeoutMs: options.inactivityTimeoutMs,
-      downloadController
+      downloadController,
+      signal: options.signal
     })
     if (actualSha256 !== options.release.expectedSha256.toLowerCase()) {
       throw new Error(

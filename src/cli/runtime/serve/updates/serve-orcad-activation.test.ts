@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import type { ChildProcess } from 'node:child_process'
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -17,6 +17,9 @@ import { createLocalOrcadHostTransport } from '../../../../main/managed-server/i
 import type { ServeReadiness } from '../../../../main/server/serve-readiness'
 import { getRemoteHostPlatform } from '../../../../main/ssh/remote-host/ssh-remote-platform'
 import { superviseServeService } from '../supervision/serve-supervised-service'
+import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../../shared/app-lifecycle/launch/single-instance-exit-code'
+import { currentServeChild } from '../supervision/serve-supervised-stop'
+import { spawnAndJudgeForegroundCandidate } from './serve-orcad-candidate-launch'
 import { executeSupervisedOrcadCutover } from './serve-orcad-activation'
 import {
   recoverInterruptedSupervisorActivation,
@@ -44,6 +47,7 @@ async function createTarballAndCandidateSlot(
   options: { baseAppVersion?: string; candidateVersion?: string; candidateAppVersion?: string } = {}
 ): Promise<{
   appRoot: string
+  slotDir: string
   candidateVersion: string
   candidateAppVersion: string
   buildHash: string
@@ -95,7 +99,7 @@ async function createTarballAndCandidateSlot(
     await writeFile(full, body)
   }
   await writeFile(join(slotDir, '.install-complete'), '')
-  return { appRoot, candidateVersion, candidateAppVersion, buildHash, nodeSha256 }
+  return { appRoot, slotDir, candidateVersion, candidateAppVersion, buildHash, nodeSha256 }
 }
 
 function makeFakeChild(
@@ -329,6 +333,8 @@ describe('supervised headless orcad cutover and rollback', () => {
     expect(notice?.failurePhase).toBe('install')
     expect(notice?.targetVersion).toBe('1.4.300')
     expect(notice?.message).toContain('rolled back')
+    // Post-rollback GC retires the rejected candidate slot once the activation fence releases.
+    await expect(stat(fixture.slotDir)).rejects.toThrow()
   })
 
   it('treats operator stop during candidate wait as interruption without rollback notice', async () => {
@@ -414,7 +420,44 @@ describe('supervised headless orcad cutover and rollback', () => {
     expect(stoppedResult.kind).toBe('interrupted')
     await expect(readFile(orcadPendingActivationPath(userDataPath), 'utf8')).rejects.toThrow()
 
-    // Mismatched incumbentPid ignores and deletes stale pending activation intent.
+    // Standby child exiting with code 3 must preserve another live server's pending activation intent.
+    await writeIntent(process.pid)
+    const standbyResult = await executeSupervisedOrcadCutover({
+      appRoot: fixture.appRoot,
+      userDataPath,
+      args: { supervise: true, noPairing: true },
+      baseEnv: {},
+      exitCode: SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE,
+      childPid: process.pid + 1,
+      isStopped: () => false,
+      conn,
+      host,
+      log: () => undefined
+    })
+    expect(standbyResult.kind).toBe('none')
+    await expect(readFile(orcadPendingActivationPath(userDataPath), 'utf8')).resolves.toContain(
+      fixture.candidateVersion
+    )
+
+    // Mismatched childPid while incumbentPid is still alive also preserves the pending intent.
+    const liveMismatch = await executeSupervisedOrcadCutover({
+      appRoot: fixture.appRoot,
+      userDataPath,
+      args: { supervise: true, noPairing: true },
+      baseEnv: {},
+      exitCode: 0,
+      childPid: process.pid + 1,
+      isStopped: () => false,
+      conn,
+      host,
+      log: () => undefined
+    })
+    expect(liveMismatch.kind).toBe('none')
+    await expect(readFile(orcadPendingActivationPath(userDataPath), 'utf8')).resolves.toContain(
+      fixture.candidateVersion
+    )
+
+    // Mismatched incumbentPid for a dead process ignores and deletes stale pending activation intent.
     await writeIntent(999999)
     const mismatchResult = await executeSupervisedOrcadCutover({
       appRoot: fixture.appRoot,
@@ -430,6 +473,31 @@ describe('supervised headless orcad cutover and rollback', () => {
     })
     expect(mismatchResult.kind).toBe('none')
     await expect(readFile(orcadPendingActivationPath(userDataPath), 'utf8')).rejects.toThrow()
+
+    // Early stop / already-exited candidate before wait listeners attach does not throw ReferenceError.
+    const preStopped = await spawnAndJudgeForegroundCandidate({
+      spec: { program: process.execPath, args: [] },
+      spawnChild: () => makeFakeChild(() => undefined),
+      expected: { buildHash: fixture.buildHash, fullVersion: fixture.candidateVersion },
+      timeoutMs: 5_000,
+      isStopped: () => true
+    })
+    expect(preStopped.outcome).toBe('interrupted')
+    expect(currentServeChild()).toBeNull()
+
+    const preExited = await spawnAndJudgeForegroundCandidate({
+      spec: { program: process.execPath, args: [] },
+      spawnChild: () => {
+        const child = makeFakeChild(() => undefined)
+        Object.defineProperty(child, 'exitCode', { value: 17, writable: true })
+        return child
+      },
+      expected: { buildHash: fixture.buildHash, fullVersion: fixture.candidateVersion },
+      timeoutMs: 5_000,
+      isStopped: () => false
+    })
+    expect(preExited.outcome).toBe('rejected')
+    expect(currentServeChild()).toBeNull()
 
     // Candidate exiting right after readiness (during commit/fence release) must not hang runChild().
     await writeIntent(process.pid)

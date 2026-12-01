@@ -13,6 +13,31 @@ import type { LocalOrcadHostTarget, OrcadHostTransport } from './orcad-host-tran
 import type { RemoteCommandChannel } from './remote-install-transport'
 
 const LOCAL_CHANNEL_CLOSE_GRACE_MS = 2_000
+const USE_DETACHED_PROCESS_GROUP = process.platform !== 'win32'
+
+function signalLocalProcessTree(
+  child: ChildProcessWithoutNullStreams,
+  signal: NodeJS.Signals
+): boolean {
+  if (USE_DETACHED_PROCESS_GROUP && typeof child.pid === 'number' && child.pid > 0) {
+    try {
+      process.kill(-child.pid, signal)
+      return true
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException | null)?.code === 'ESRCH') {
+        return false
+      }
+    }
+  }
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return false
+  }
+  try {
+    return child.kill(signal)
+  } catch {
+    return false
+  }
+}
 
 const DEFAULT_LOCAL_TARGET: LocalOrcadHostTarget = {
   kind: 'local',
@@ -60,7 +85,16 @@ function wrapLocalCommandProcess(child: ChildProcessWithoutNullStreams): RemoteC
     duplex.destroy(error)
   }
   const ignoreStreamError = (): void => {}
+  let closeRequested = false
+  let killTimer: ReturnType<typeof setTimeout> | null = null
+  const clearKillTimer = (): void => {
+    if (killTimer) {
+      clearTimeout(killTimer)
+      killTimer = null
+    }
+  }
   const cleanup = (): void => {
+    clearKillTimer()
     child.stdout.off('data', onStdoutData)
     child.off('exit', onExit)
     child.off('close', onClose)
@@ -79,18 +113,19 @@ function wrapLocalCommandProcess(child: ChildProcessWithoutNullStreams): RemoteC
     stdin: child.stdin,
     stderr: child.stderr,
     close: () => {
-      if (child.exitCode !== null || child.signalCode !== null) {
+      if (closeRequested) {
         return
       }
+      closeRequested = true
       child.stdin.end()
-      child.kill('SIGTERM')
-      const timer = setTimeout(() => {
-        if (child.exitCode === null && child.signalCode === null) {
-          child.kill('SIGKILL')
-        }
+      if (!signalLocalProcessTree(child, 'SIGTERM')) {
+        return
+      }
+      killTimer = setTimeout(() => {
+        killTimer = null
+        signalLocalProcessTree(child, 'SIGKILL')
       }, LOCAL_CHANNEL_CLOSE_GRACE_MS)
-      timer.unref?.()
-      child.once('exit', () => clearTimeout(timer))
+      killTimer.unref?.()
     }
   })
 }
@@ -116,6 +151,7 @@ export function createLocalOrcadHostTransport(
       const child = spawn({
         program: 'sh',
         args: ['-c', fenced(command)],
+        ...(USE_DETACHED_PROCESS_GROUP ? { detached: true } : {}),
         ...(env ? { env } : {})
       })
       const channel = wrapLocalCommandProcess(child)

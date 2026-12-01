@@ -142,6 +142,78 @@ describe('orcad remote updater performance contracts', () => {
     expect(afterRealGc).toEqual([`orcad-${activeVer}`, `orcad-${prevVer}`, 'orcad-active.json'])
   })
 
+  it('retires superseded un-installed downloads across controller restarts at N and 10N', async () => {
+    for (const count of [10, 100]) {
+      const root = await makeTempDir(`orca-restart-supersede-${count}-`)
+      const userDataPath = join(root, 'profile')
+      const remoteRoot = join(userDataPath, '.orca-remote')
+      await mkdir(remoteRoot, { recursive: true })
+      const { installRoot } = await createStandaloneBase(root)
+
+      const gcMock = async ({ keepSlotDir }: { keepSlotDir?: string | null }): Promise<void> => {
+        const entries = await readdir(remoteRoot)
+        for (const name of entries) {
+          if (!name.startsWith('orcad-')) {
+            continue
+          }
+          const full = join(remoteRoot, name)
+          if (keepSlotDir && full === keepSlotDir) {
+            continue
+          }
+          await rm(full, { recursive: true, force: true })
+        }
+      }
+
+      for (let i = 0; i < count; i += 1) {
+        const suffix = i.toString(16).padStart(12, '0')
+        const fullVersion = `0.1.0+${suffix}`
+        const slotDir = join(remoteRoot, `orcad-${fullVersion}`)
+        const release = {
+          tag: `v1.4.${300 + i}`,
+          version: `1.4.${300 + i}`,
+          assetName: 'orca-server-linux-x64.tar.gz',
+          tarballUrl: 'https://example.invalid/orca.tar.gz',
+          expectedSha256: 'a'.repeat(64)
+        }
+        // Fresh controller each iteration simulates service restart without installing.
+        const controller = await createOrcadRemoteUpdaterController({
+          userDataPath,
+          installRoot,
+          supervised: true,
+          managedActivationRoot: false,
+          appImagePath: false,
+          platform: 'linux',
+          arch: 'x64',
+          getAppVersion: () => '1.4.290',
+          getShutdownTrigger: () => null,
+          resolveRelease: async () => ({ available: true, release }),
+          gcUnpinnedSlots: gcMock,
+          stageRelease: async () => {
+            await mkdir(slotDir, { recursive: true })
+            return {
+              fullVersion,
+              appVersion: release.version,
+              buildHash: 'c'.repeat(64),
+              remoteDir: slotDir
+            }
+          }
+        })
+        controller.adapter.check(`rt-${i}`)
+        while ((await controller.adapter.getSnapshot(`rt-${i}`)).status.state === 'checking') {
+          await new Promise((r) => setTimeout(r, 2))
+        }
+        controller.adapter.download(`rt-${i}`)
+        while ((await controller.adapter.getSnapshot(`rt-${i}`)).status.state === 'downloading') {
+          await new Promise((r) => setTimeout(r, 2))
+        }
+        expect((await controller.adapter.getSnapshot(`rt-${i}`)).status.state).toBe('downloaded')
+      }
+
+      const slots = (await readdir(remoteRoot)).filter((name) => name.startsWith('orcad-'))
+      expect(slots).toHaveLength(1)
+    }
+  })
+
   it('admits only one install across N and 10N concurrent requests', async () => {
     for (const concurrency of [10, 100]) {
       const root = await makeTempDir(`orca-concurrent-install-${concurrency}-`)

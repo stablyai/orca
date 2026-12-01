@@ -141,4 +141,36 @@ describe('createLocalOrcadHostTransport', () => {
     })
     expect(exited).toBe(true)
   })
+
+  it('terminates descendant processes in the spawned process group on channel close', async () => {
+    const transport = createLocalOrcadHostTransport()
+    const channel = await transport.exec('sleep 30 & echo $!; wait')
+    const childPid = await new Promise<number>((resolve, reject) => {
+      let buf = ''
+      channel.on('data', (chunk: Buffer) => {
+        buf += chunk.toString('utf8')
+        const line = buf.split('\n')[0]?.trim()
+        if (line && /^\d+$/.test(line)) {
+          resolve(Number(line))
+        }
+      })
+      channel.once('error', reject)
+    })
+    const closed = new Promise<void>((resolve) => channel.once('close', () => resolve()))
+    channel.close()
+    await closed
+    const alive = (): boolean => {
+      try {
+        process.kill(childPid, 0)
+        return true
+      } catch {
+        return false
+      }
+    }
+    const deadline = Date.now() + 3_000
+    while (alive() && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 25))
+    }
+    expect(alive()).toBe(false)
+  })
 })

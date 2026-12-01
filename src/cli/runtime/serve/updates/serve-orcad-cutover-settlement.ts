@@ -33,6 +33,7 @@ import {
   type OrcadSlotOptions
 } from '../../../../main/managed-server/activation/orcad-recovery-slot'
 import { gcOldOrcadVersions } from '../../../../main/managed-server/install/orcad-remote-gc'
+import { gcRemoteNodeRuntimeStore } from '../../../../main/managed-server/install/remote-node-runtime-store-gc'
 import {
   ORCAD_INSTALL_MODEL,
   remoteInstallVersionDirRegex
@@ -44,44 +45,6 @@ import {
   writeOrcadUpdateFailureNotice
 } from './serve-orcad-candidate-launch'
 import { readBaseTarballVersion, resolveBaseTarballIncumbent } from './serve-orcad-slot-selection'
-import { lastServeChildPid } from '../supervision/serve-supervised-stop'
-
-export type SupervisedOrcadCutoverResult =
-  | { kind: 'none' }
-  | { kind: 'activated'; runChild: () => Promise<number> }
-  | { kind: 'rolled-back' }
-  | { kind: 'interrupted' }
-  | { kind: 'fenced'; reason: string }
-
-export type SupervisedOrcadUpdate = {
-  prepareStart: (isStopped: () => boolean) => Promise<'ready' | 'fenced'>
-  handlePendingActivation: (
-    exitCode: number,
-    isStopped: () => boolean,
-    childPid?: number | null
-  ) => Promise<SupervisedOrcadCutoverResult>
-}
-
-export async function resolveSupervisedOrcadCutoverOutcome(
-  orcadUpdate: SupervisedOrcadUpdate,
-  exitCode: number,
-  isStopped: () => boolean,
-  log: (line: string) => void,
-  childPid: number | null = lastServeChildPid()
-): Promise<'none' | 'stop' | 'retry' | (() => Promise<number>)> {
-  const cutover = await orcadUpdate.handlePendingActivation(exitCode, isStopped, childPid)
-  if (cutover.kind === 'interrupted') {
-    return 'stop'
-  }
-  if (cutover.kind === 'fenced') {
-    log(`[serve] Stopping supervision: ${cutover.reason}`)
-    return 'stop'
-  }
-  if (cutover.kind === 'rolled-back') {
-    return 'retry'
-  }
-  return cutover.kind === 'activated' ? cutover.runChild : 'none'
-}
 
 function liveDaemonVersionFromReadiness(
   readiness: ServeReadiness,
@@ -171,6 +134,41 @@ export async function captureCutoverStateSnapshot(options: {
   return { ok: true, capture, snapshotRecord }
 }
 
+function createPostCutoverGc(options: {
+  slotOpts: OrcadSlotOptions
+  userDataPath: string
+  currentDirAbsPath: string
+  record: OrcadActivationRecord
+  liveDaemonVersion?: string | null
+  nodeRuntimePins: readonly string[]
+  label: string
+  log: (line: string) => void
+}): () => Promise<void> {
+  return async () => {
+    try {
+      await gcOldOrcadVersions({
+        conn: options.slotOpts.conn,
+        host: options.slotOpts.host,
+        remoteHome: options.userDataPath,
+        currentDirAbsPath: options.currentDirAbsPath,
+        record: options.record,
+        liveDaemonVersion: options.liveDaemonVersion,
+        nodeRuntimePins: options.nodeRuntimePins
+      })
+      if (options.nodeRuntimePins.length === 0) {
+        await gcRemoteNodeRuntimeStore(
+          options.slotOpts.conn,
+          options.slotOpts.host,
+          options.userDataPath,
+          { currentPins: [] }
+        )
+      }
+    } catch (error: unknown) {
+      options.log(`[serve] ${options.label} skipped: ${errorMessage(error)}`)
+    }
+  }
+}
+
 export async function commitActivatedOrcadSlot(options: {
   slotOpts: OrcadSlotOptions
   userDataPath: string
@@ -203,21 +201,16 @@ export async function commitActivatedOrcadSlot(options: {
     `[serve] Activated orcad ${options.intent.candidateAppVersion} (${options.intent.candidateVersion}).`
   )
   // Run after withOrcadActivationLock releases the fence so GC sees no active transaction.
-  return async () => {
-    try {
-      await gcOldOrcadVersions({
-        conn: options.slotOpts.conn,
-        host: options.slotOpts.host,
-        remoteHome: options.userDataPath,
-        currentDirAbsPath: options.candidateSlotDir,
-        record: recordAfter,
-        liveDaemonVersion,
-        nodeRuntimePins
-      })
-    } catch (error: unknown) {
-      options.log(`[serve] Post-update GC skipped: ${errorMessage(error)}`)
-    }
-  }
+  return createPostCutoverGc({
+    slotOpts: options.slotOpts,
+    userDataPath: options.userDataPath,
+    currentDirAbsPath: options.candidateSlotDir,
+    record: recordAfter,
+    liveDaemonVersion,
+    nodeRuntimePins,
+    label: 'Post-update GC',
+    log: options.log
+  })
 }
 
 export async function rollbackRejectedOrcadCandidate(options: {
@@ -230,6 +223,7 @@ export async function rollbackRejectedOrcadCandidate(options: {
   reason: string
   lock: OrcadActivationLockControl
   log: (line: string) => void
+  onPostUnlockGc?: (run: () => Promise<void>) => void
 }): Promise<{ kind: 'rolled-back' } | { kind: 'fenced'; reason: string }> {
   options.log(
     `[serve] Candidate orcad ${options.intent.candidateAppVersion} rejected: ${options.reason}`
@@ -261,6 +255,30 @@ export async function rollbackRejectedOrcadCandidate(options: {
       options.userDataPath,
       options.intent.candidateAppVersion,
       `Update to ${options.intent.candidateAppVersion} failed health check and was rolled back: ${options.reason}`
+    )
+    const nodeRuntimePins = await readRuntimePins(options.userDataPath, [
+      options.recordBefore.active,
+      options.recordBefore.previous
+    ])
+    const currentDirAbsPath = options.recordBefore.active
+      ? computeRemoteInstallDir(
+          ORCAD_INSTALL_MODEL,
+          options.userDataPath,
+          options.recordBefore.active,
+          'posix'
+        )
+      : join(options.appRoot, 'orcad')
+    // Retire the rejected candidate slot and unreferenced runtime once the activation fence releases.
+    options.onPostUnlockGc?.(
+      createPostCutoverGc({
+        slotOpts: options.slotOpts,
+        userDataPath: options.userDataPath,
+        currentDirAbsPath,
+        record: options.recordBefore,
+        nodeRuntimePins,
+        label: 'Post-rollback GC',
+        log: options.log
+      })
     )
     options.log(`[serve] Rolled back to ${options.intent.fromVersion}; restarting previous build.`)
     return { kind: 'rolled-back' }

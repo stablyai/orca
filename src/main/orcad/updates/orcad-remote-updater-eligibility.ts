@@ -20,6 +20,7 @@ import type { configureRemoteServerUpdater } from '../../runtime/hosts/managemen
 import {
   ORCAD_REMOTE_DIRNAME,
   ORCAD_SUPERVISOR_READY_MESSAGE_TYPE,
+  ORCAD_TARBALL_CORE_ARTIFACTS,
   orcadPendingActivationPath,
   orcadUpdateNoticePath,
   parseOrcadServerTarballVersionFile,
@@ -27,6 +28,7 @@ import {
   type OrcadPendingActivationIntent
 } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { ORCAD_ACTIVATION_FILENAME } from '../../managed-server/activation/orcad-activation-record'
+import { ORCAD_INSTALL_MODEL } from '../../managed-server/install/remote-install-model'
 import {
   ORCAD_ACTIVATION_TRANSACTION_DIRNAME,
   ORCAD_ACTIVATION_TRANSACTION_FILENAME
@@ -41,19 +43,20 @@ export function asLinuxServerArch(platform: NodeJS.Platform, arch: string): Linu
 }
 
 export async function probeOrcadRemoteStoreWritable(userDataPath: string): Promise<boolean> {
-  const remoteDir = join(userDataPath, ORCAD_REMOTE_DIRNAME)
-  try {
-    await access(remoteDir, constants.W_OK)
-    return true
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException | null)?.code !== 'ENOENT') {
-      return false
-    }
+  let candidate = resolve(join(userDataPath, ORCAD_REMOTE_DIRNAME))
+  for (;;) {
     try {
-      await access(userDataPath, constants.W_OK)
+      await access(candidate, constants.W_OK)
       return true
-    } catch {
-      return false
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException | null)?.code !== 'ENOENT') {
+        return false
+      }
+      const parent = dirname(candidate)
+      if (parent === candidate) {
+        return false
+      }
+      candidate = parent
     }
   }
 }
@@ -174,6 +177,15 @@ export function createManualOrcadUpdaterController(getAppVersion: () => string):
       install: rejectManual
     }
   }
+}
+
+export const ORCAD_TARBALL_INSTALL_MODEL = {
+  ...ORCAD_INSTALL_MODEL,
+  requiredArtifacts: () => [...ORCAD_TARBALL_CORE_ARTIFACTS]
+}
+
+export function defaultOrcadAppVersion(): string {
+  return process.env.ORCA_APP_VERSION ?? process.env.ORCA_VERSION ?? '0.0.0-orcad'
 }
 
 export function notifySupervisorOrcadReady(readiness: unknown): void {

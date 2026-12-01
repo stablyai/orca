@@ -130,6 +130,28 @@ describe('createOrcadRemoteUpdaterController capability gating', () => {
     })
     expect(fromSlot.advertisesCapability).toBe(true)
 
+    // Fresh nonexistent profile inside a writable parent advertises capability on first boot.
+    const freshUserData = join(root, 'brand-new-profile')
+    const freshProfile = await createOrcadRemoteUpdaterController({
+      ...baseOpts,
+      userDataPath: freshUserData
+    })
+    expect(freshProfile.advertisesCapability).toBe(true)
+
+    // Nonexistent profile inside a read-only parent stays manual.
+    const roParent = join(root, 'ro-parent')
+    await mkdir(roParent, { recursive: true })
+    await chmod(roParent, 0o500)
+    try {
+      const underRoParent = await createOrcadRemoteUpdaterController({
+        ...baseOpts,
+        userDataPath: join(roParent, 'new-profile')
+      })
+      expect(underRoParent.advertisesCapability).toBe(false)
+    } finally {
+      await chmod(roParent, 0o700)
+    }
+
     // Existing read-only .orca-remote inside a writable profile stays manual.
     const roUserData = join(root, 'profile-ro-remote')
     const roRemoteDir = join(roUserData, '.orca-remote')

@@ -29,7 +29,7 @@ import type { AppImageBuildState } from '../updates/serve-appimage-update'
 import {
   resolveSupervisedOrcadCutoverOutcome,
   type SupervisedOrcadUpdate
-} from '../updates/serve-orcad-activation'
+} from '../updates/serve-orcad-update-controller'
 
 export const SERVE_INSTALL_HOLD_POLL_MS = 2_000
 /** A hold this long is reported as stuck; it still never times out into a spawn. */

@@ -2,6 +2,7 @@ import type { ChildProcess } from 'node:child_process'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import {
   ORCAD_ACTIVATION_READINESS_TIMEOUT_TEST_ENV,
@@ -29,6 +30,68 @@ const CANDIDATE_STOP_GRACE_MS = 10_000
 export type CandidateSupervisionHandoff = {
   release: () => void
   getObservedExit: () => { code: number | null; signal: NodeJS.Signals | null } | null
+}
+
+function isProcessAlive(pid: number): boolean {
+  if (!Number.isSafeInteger(pid) || pid <= 0) {
+    return false
+  }
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException | null)?.code === 'EPERM'
+  }
+}
+
+export async function claimPendingOrcadActivationIntent(options: {
+  userDataPath: string
+  exitCode: number
+  childPid?: number | null
+  isStopped: () => boolean
+}): Promise<
+  | { kind: 'intent'; intent: OrcadPendingActivationIntent }
+  | { kind: 'none' }
+  | { kind: 'interrupted' }
+> {
+  // A standby child that lost the profile lock never owns an active server's pending cutover.
+  if (options.exitCode === SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE) {
+    return { kind: 'none' }
+  }
+  const intent = await readPendingOrcadActivationIntent(options.userDataPath)
+  if (!intent) {
+    return { kind: 'none' }
+  }
+  const pidMismatched =
+    options.childPid !== undefined &&
+    options.childPid !== null &&
+    intent.incumbentPid !== options.childPid
+  if (pidMismatched) {
+    if (!isProcessAlive(intent.incumbentPid)) {
+      await rm(orcadPendingActivationPath(options.userDataPath), { force: true }).catch(
+        () => undefined
+      )
+    }
+    return { kind: 'none' }
+  }
+  if (options.isStopped()) {
+    await rm(orcadPendingActivationPath(options.userDataPath), { force: true }).catch(
+      () => undefined
+    )
+    return { kind: 'interrupted' }
+  }
+  if (options.exitCode !== 0) {
+    await rm(orcadPendingActivationPath(options.userDataPath), { force: true }).catch(
+      () => undefined
+    )
+    await writeOrcadUpdateFailureNotice(
+      options.userDataPath,
+      intent.candidateAppVersion,
+      `Server exited unexpectedly with code ${options.exitCode} before update cutover.`
+    )
+    return { kind: 'none' }
+  }
+  return { kind: 'intent', intent }
 }
 
 export async function readPendingOrcadActivationIntent(
@@ -153,6 +216,14 @@ export async function spawnAndJudgeForegroundCandidate(options: {
     | { kind: 'stopped' }
 
   const waitResult = await new Promise<WaitResult>((resolveWait) => {
+    if (options.isStopped() || stopSignal.aborted) {
+      resolveWait({ kind: 'stopped' })
+      return
+    }
+    if (child.exitCode !== null || child.signalCode !== null) {
+      resolveWait({ kind: 'exit', code: child.exitCode, signal: child.signalCode })
+      return
+    }
     let settled = false
     const finish = (result: WaitResult): void => {
       if (settled) {
@@ -167,14 +238,6 @@ export async function spawnAndJudgeForegroundCandidate(options: {
       resolveWait(result)
     }
     const onWaitStop = (): void => finish({ kind: 'stopped' })
-    if (options.isStopped() || stopSignal.aborted) {
-      finish({ kind: 'stopped' })
-      return
-    }
-    if (child.exitCode !== null || child.signalCode !== null) {
-      finish({ kind: 'exit', code: child.exitCode, signal: child.signalCode })
-      return
-    }
     const onMessage = (value: unknown): void => {
       const readiness = parseCandidateReadyMessage(value)
       if (readiness) {

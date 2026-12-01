@@ -30,8 +30,8 @@ import {
   superviseRunningOrcadChild
 } from '../startup/serve-orcad-launch'
 import {
+  claimPendingOrcadActivationIntent,
   configuredOrcadReadinessTimeoutMs,
-  readPendingOrcadActivationIntent,
   spawnAndJudgeForegroundCandidate,
   stopChildAndWait,
   writeOrcadUpdateFailureNotice,
@@ -40,15 +40,15 @@ import {
 import {
   captureCutoverStateSnapshot,
   commitActivatedOrcadSlot,
-  resolveSupervisedOrcadCutoverOutcome,
-  rollbackRejectedOrcadCandidate,
-  type SupervisedOrcadCutoverResult,
-  type SupervisedOrcadUpdate
+  rollbackRejectedOrcadCandidate
 } from './serve-orcad-cutover-settlement'
 import { resolveOrcadSlotNodeRuntime } from './serve-orcad-slot-selection'
 import { serveSignalExitError } from '../startup/serve-signal-exit-diagnostic'
+import type {
+  SupervisedOrcadCutoverResult,
+  SupervisedOrcadUpdate
+} from './serve-orcad-update-controller'
 
-export { resolveSupervisedOrcadCutoverOutcome }
 export type { SupervisedOrcadCutoverResult, SupervisedOrcadUpdate }
 
 function localLinuxHost(): RemoteHostPlatform {
@@ -71,37 +71,11 @@ export async function executeSupervisedOrcadCutover(options: {
   readinessTimeoutMs?: number
   log?: (line: string) => void
 }): Promise<SupervisedOrcadCutoverResult> {
-  const intent = await readPendingOrcadActivationIntent(options.userDataPath)
-  if (!intent) {
-    return { kind: 'none' }
+  const claimed = await claimPendingOrcadActivationIntent(options)
+  if (claimed.kind !== 'intent') {
+    return claimed
   }
-  if (options.isStopped()) {
-    await rm(orcadPendingActivationPath(options.userDataPath), { force: true }).catch(
-      () => undefined
-    )
-    return { kind: 'interrupted' }
-  }
-  if (
-    options.childPid !== undefined &&
-    options.childPid !== null &&
-    intent.incumbentPid !== options.childPid
-  ) {
-    await rm(orcadPendingActivationPath(options.userDataPath), { force: true }).catch(
-      () => undefined
-    )
-    return { kind: 'none' }
-  }
-  if (options.exitCode !== 0) {
-    await rm(orcadPendingActivationPath(options.userDataPath), { force: true }).catch(
-      () => undefined
-    )
-    await writeOrcadUpdateFailureNotice(
-      options.userDataPath,
-      intent.candidateAppVersion,
-      `Server exited unexpectedly with code ${options.exitCode} before update cutover.`
-    )
-    return { kind: 'none' }
-  }
+  const { intent } = claimed
 
   const conn = options.conn ?? createLocalOrcadHostTransport()
   const host = options.host ?? localLinuxHost()
@@ -253,7 +227,10 @@ export async function executeSupervisedOrcadCutover(options: {
           transaction,
           reason: judged.reason,
           lock,
-          log
+          log,
+          onPostUnlockGc: (run) => {
+            postCommitGc.run = run
+          }
         })
       },
       async () => {
@@ -271,7 +248,11 @@ export async function executeSupervisedOrcadCutover(options: {
     throw error
   }
   if (postCommitGc.run) {
-    void postCommitGc.run()
+    if (result.kind === 'rolled-back') {
+      await postCommitGc.run()
+    } else {
+      void postCommitGc.run()
+    }
   }
   if (result.kind === 'activated' && promoted.current) {
     const { spec, child, handoff } = promoted.current
