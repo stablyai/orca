@@ -100,7 +100,8 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   /** A child a Stop could not prove gone: its exit is unverifiable. Kept for rows hosts wrote. */
   'previousExitUnverifiable',
   /** The agent could not reopen the chat's saved session, so a fresh one without its memory continues it. */
-  'sessionNotRestored'
+  'sessionNotRestored',
+  'sessionBackendChanged'
 ] as const
 export type AgentSessionFailureKind = (typeof AGENT_SESSION_FAILURE_KINDS)[number]
 
@@ -123,7 +124,8 @@ const STATUS_ROW_ONLY_FAILURE_KINDS = [
   'providerRetrying',
   'usageLimitReached',
   'previousExitUnverifiable',
-  'sessionNotRestored'
+  'sessionNotRestored',
+  'sessionBackendChanged'
 ] as const satisfies readonly AgentSessionFailureKind[]
 
 /** Why a message was not sent. A new failure kind is one of these until listed above. */

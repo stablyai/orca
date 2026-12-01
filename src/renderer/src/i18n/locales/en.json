@@ -8104,7 +8104,8 @@
           "optionsActiveFilters_one": "Workspace options ({{count}} filter active)",
           "optionsActiveFilters_other": "Workspace options ({{count}} filters active)",
           "optionsFilterCount_one": "Workspace options ({{count}} filter)",
-          "optionsFilterCount_other": "Workspace options ({{count}} filters)"
+          "optionsFilterCount_other": "Workspace options ({{count}} filters)",
+          "clearProjectFilter": "Clear project filter"
         },
         "SshTargetRow": {
           "4677394048": "Connecting…",
@@ -18065,7 +18066,9 @@
                 "e7a0d1897e": "Home",
                 "6bd8dff42a": "Rotate",
                 "81b3571a07": "Connect",
-                "868c0f2938": "Working…"
+                "868c0f2938": "Working…",
+                "statusConnected": "Connected",
+                "statusNotConnected": "Not connected"
               }
             },
             "screen": {
@@ -21620,6 +21623,7 @@
         "usageLimitResetsAt": "It resets at {{when}}.",
         "usageLimitSendAfterReset": "Send a message once it resets to continue.",
         "previousExitUnverifiable": "Couldn't stop {{agent}} from before.",
+        "sessionBackendChanged": "Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.",
         "sessionNotRestored": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages.",
         "argumentsUnsupportedOption": "Saved Arguments contain an unsupported option ({{option}}).",
         "argumentsMissingValue": "Saved Arguments need a value for {{option}}.",
@@ -27674,7 +27678,8 @@
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
       "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
-      "terminalDidNotStart": "The agent's terminal did not start within {{seconds}} s."
+      "terminalDidNotStart": "The agent's terminal did not start within {{seconds}} s.",
+      "runCancelled": "Cancelled before Orca saw it finish."
     },
     "extraAgentArgs": {
       "errors": {

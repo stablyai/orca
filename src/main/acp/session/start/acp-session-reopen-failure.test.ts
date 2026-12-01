@@ -21,7 +21,7 @@ const resume = {
   sessionId: 'session-1',
   key: 'chat-1',
   mayBeUnsaved: () => Promise.resolve(false),
-  lossKeys: ['chat-1']
+  lossKeys: [{ key: 'chat-1', reason: 'restore-failed' }]
 }
 
 const start = { over: false, now: 1_000, warn: vi.fn() }
@@ -228,7 +228,12 @@ describe('acpSessionOtherFolder', () => {
 
 describe('acpSessionNotRestoredRow', () => {
   it('builds a warning status row joined to the provider session', () => {
-    const rows = acpSessionNotRestoredRow('chat-1', 'provider-session-1', 'Mistral Vibe')
+    const rows = acpSessionNotRestoredRow(
+      'chat-1',
+      'provider-session-1',
+      'Mistral Vibe',
+      'restore-failed'
+    )
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({
       type: 'item.update',

@@ -6,6 +6,7 @@ import {
 import { editorPlacementIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { hostSessionTabIdsByLocalTabForWorktree } from '../web-session-tabs-sync/identity/tracking-mappings'
+import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '@/store/types'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { nativeChatLaunchAgentForLeaf } from '../../components/native-chat/pane/routing/native-chat-leaf-routing'
@@ -179,7 +180,10 @@ export function buildMobileSessionWorktreeInputs(
     openFilesById,
     openFileIds,
     terminalLayoutByTabId,
-    paneTitlesByTabId: narrowRecordByKeys(state.runtimePaneTitlesByTabId, terminalTabIds),
+    paneTitlesByTabId: narrowRecordByKeys(
+      readLiveRuntimePaneTitlesRecord(state.runtimePaneTitlesByTabId),
+      terminalTabIds
+    ),
     launchDraftByPaneKey: buildMobileLaunchDraftsByPaneKey({
       terminalTabs,
       terminalLayoutByTabId,

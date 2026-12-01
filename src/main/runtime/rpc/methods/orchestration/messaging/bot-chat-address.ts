@@ -38,7 +38,7 @@ export function assertNewChatAddress(to: string, type: string | undefined): void
  *  receipt when a bot took it. */
 export async function routeBotMail(
   context: Parameters<typeof sendToBot>[0],
-  input: Omit<Parameters<typeof sendToBot>[1], 'newChat'> & {
+  input: Omit<Parameters<typeof sendToBot>[1], 'newChat' | 'chatPicked'> & {
     params: { chat?: string; item?: string; files?: string[] }
     /** From a paired Orca: files it uploaded to this Orca's store for the item's chat. */
     attachments?: readonly string[]
@@ -64,7 +64,13 @@ export async function routeBotMail(
   // Checked first so other mail keeps sending without a pause before it is stored.
   const toBot =
     mayReachBot(context.runtime, to, mail.sender) &&
-    (await sendToBot(context, { ...mail, to, newChat, pairedDevice: !!context.pairedDeviceId }))
+    (await sendToBot(context, {
+      ...mail,
+      to,
+      newChat,
+      chatPicked: mail.params.item !== undefined,
+      pairedDevice: !!context.pairedDeviceId
+    }))
   if (toBot) {
     return { receipt: toBot.receipt }
   }

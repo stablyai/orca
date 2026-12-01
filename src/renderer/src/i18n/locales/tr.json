@@ -17878,7 +17878,9 @@
                 "e7a0d1897e": "Ana Ekran",
                 "6bd8dff42a": "Döndür",
                 "81b3571a07": "Bağlan",
-                "868c0f2938": "Çalışıyor…"
+                "868c0f2938": "İşleniyor…",
+                "statusConnected": "Bağlı",
+                "statusNotConnected": "Bağlı değil"
               }
             },
             "screen": {
@@ -27291,6 +27293,7 @@
       "botsOffByTeam": "Botlar ekibiniz tarafından kapatıldığı için Orca bu çalıştırmayı atladı.",
       "botMissing": "Bu otomasyonun adına çalıştığı bot artık yok.",
       "botFolderMissing": "Botun klasörü artık kullanılamıyor.",
+      "runCancelled": "Orca bitişini görmeden önce iptal edildi.",
       "botPaused": "{{bot}} duraklatıldığı için Orca bu çalıştırmayı atladı.",
       "agentInterrupted": "Ajan bu çalıştırmayı tamamlayamadan kesintiye uğradı.",
       "blocked": {
