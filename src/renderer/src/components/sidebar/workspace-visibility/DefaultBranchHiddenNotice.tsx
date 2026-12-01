@@ -8,25 +8,51 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
 import { isDefaultBranchWorkspace } from '../../../../../shared/worktree/visibility/workspace-kinds'
+import { resolveVisibleWorkspaceHostIds } from '../../../../../shared/workspace-view/workspace-host-visibility'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { showDefaultBranchWorkspaces } from './default-branch-visibility-actions'
 
-let hidesSomeCache: { repos: unknown; byRepo: unknown; result: boolean } | null = null
+type HidesSomeInputs = readonly unknown[]
+let hidesSomeCache: { inputs: HidesSomeInputs; result: boolean } | null = null
 
-/** True when some shown project has a default branch the hide removes (one with other workspaces). */
+/** True when some shown project copy (per host) lists its default branch beside another workspace. */
 function selectHidesSomeDefaultBranch(state: AppState): boolean {
   const worktreesByRepo = selectWorktreesByRepo(state)
-  if (hidesSomeCache?.repos === state.repos && hidesSomeCache.byRepo === worktreesByRepo) {
+  const inputs: HidesSomeInputs = [
+    state.repos,
+    worktreesByRepo,
+    state.visibleWorkspaceHostIds,
+    state.workspaceHostScope
+  ]
+  if (hidesSomeCache && inputs.every((input, i) => input === hidesSomeCache?.inputs[i])) {
     return hidesSomeCache.result
   }
+  const shownHosts = resolveVisibleWorkspaceHostIds(
+    state.visibleWorkspaceHostIds,
+    state.workspaceHostScope
+  )
   const result = state.repos.some((repo) => {
     if (isFolderRepo(repo) || isRepoHidden(repo)) {
       return false
     }
-    const live = (worktreesByRepo[repo.id] ?? []).filter((worktree) => !worktree.isArchived)
-    const defaults = live.filter((worktree) => isDefaultBranchWorkspace(worktree, repo)).length
-    return defaults > 0 && live.length > defaults
+    const copies = new Map<string, { defaults: number; others: number }>()
+    for (const worktree of worktreesByRepo[repo.id] ?? []) {
+      // A row without a host stamp is local-era data; local is its host.
+      const hostId = worktree.hostId ?? LOCAL_EXECUTION_HOST_ID
+      if (worktree.isArchived || (shownHosts && !shownHosts.includes(hostId))) {
+        continue
+      }
+      const copy = copies.get(hostId) ?? { defaults: 0, others: 0 }
+      if (isDefaultBranchWorkspace(worktree, repo)) {
+        copy.defaults += 1
+      } else {
+        copy.others += 1
+      }
+      copies.set(hostId, copy)
+    }
+    return [...copies.values()].some((copy) => copy.defaults > 0 && copy.others > 0)
   })
-  hidesSomeCache = { repos: state.repos, byRepo: worktreesByRepo, result }
+  hidesSomeCache = { inputs, result }
   return result
 }
 
