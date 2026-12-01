@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
@@ -26,7 +26,10 @@ vi.mock('node:fs/promises', async () => {
   }
 })
 
-import { resolveCliCommandAsync } from './node-cli-command-async-resolution'
+import {
+  resolveCliCommandAsync,
+  withCliCommandLookupPass
+} from './node-cli-command-async-resolution'
 
 const tempDirs: string[] = []
 
@@ -34,6 +37,16 @@ function createTempDir(): string {
   const dir = mkdtempSync(join(tmpdir(), 'orca-cli-async-res-'))
   tempDirs.push(dir)
   return dir
+}
+
+function writeExecutable(dir: string, name: string): string {
+  const filename = process.platform === 'win32' ? `${name}.cmd` : name
+  const filePath = join(dir, filename)
+  writeFileSync(filePath, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n')
+  if (process.platform !== 'win32') {
+    chmodSync(filePath, 0o755)
+  }
+  return filePath
 }
 
 afterEach(() => {
@@ -93,5 +106,133 @@ describe('resolveCliCommandAsync cancellation', () => {
     await new Promise<void>((resolve) => queueMicrotask(resolve))
     await new Promise<void>((resolve) => queueMicrotask(resolve))
     expect(fsStatControl.count).toBe(1)
+  })
+
+  it('evicts an entry when its last joiner aborts so a fresh caller succeeds immediately', async () => {
+    const root = createTempDir()
+    const binDir = join(root, 'bin')
+    mkdirSync(binDir, { recursive: true })
+    const expectedPath = writeExecutable(binDir, 'joiner-abort-cli')
+    const missingDir = join(root, 'missing')
+    const pathEnv = `${missingDir}${delimiter}${binDir}`
+
+    await withCliCommandLookupPass(async () => {
+      const firstStatGate = { release: () => {} }
+      let gated = false
+      const firstStatEntered = new Promise<void>((resolve) => {
+        fsStatControl.beforeStat = () => {
+          if (gated) {
+            return Promise.resolve()
+          }
+          gated = true
+          resolve()
+          return new Promise<void>((release) => {
+            firstStatGate.release = release
+          })
+        }
+      })
+
+      const retiredController = new AbortController()
+      const retiredLookup = resolveCliCommandAsync('joiner-abort-cli', {
+        pathEnv,
+        homePath: root,
+        signal: retiredController.signal
+      })
+      await firstStatEntered
+      expect(fsStatControl.count).toBe(1)
+
+      retiredController.abort(new Error('retired caller'))
+      await expect(retiredLookup).rejects.toThrow('retired caller')
+
+      // Fresh callers arriving before the retired stat settles must start a clean walk and succeed.
+      const freshResults = await Promise.all(
+        Array.from({ length: 10 }, () =>
+          resolveCliCommandAsync('joiner-abort-cli', { pathEnv, homePath: root })
+        )
+      )
+      expect(freshResults).toEqual(Array.from({ length: 10 }, () => expectedPath))
+
+      const statsBeforeOldRelease = fsStatControl.count
+      firstStatGate.release()
+      await new Promise<void>((resolve) => queueMicrotask(resolve))
+      await new Promise<void>((resolve) => queueMicrotask(resolve))
+      expect(fsStatControl.count).toBe(statsBeforeOldRelease)
+    })
+  })
+
+  it('keeps a shared in-flight walk alive when peers abort while one caller remains', async () => {
+    const root = createTempDir()
+    const binDir = join(root, 'bin')
+    mkdirSync(binDir, { recursive: true })
+    const expectedPath = writeExecutable(binDir, 'surviving-peer-cli')
+
+    await withCliCommandLookupPass(async () => {
+      const firstStatGate = { release: () => {} }
+      const firstStatEntered = new Promise<void>((resolve) => {
+        fsStatControl.beforeStat = () => {
+          fsStatControl.beforeStat = null
+          resolve()
+          return new Promise<void>((release) => {
+            firstStatGate.release = release
+          })
+        }
+      })
+
+      const survivor = resolveCliCommandAsync('surviving-peer-cli', {
+        pathEnv: binDir,
+        homePath: root
+      })
+      await firstStatEntered
+
+      const peerControllers = Array.from({ length: 50 }, () => new AbortController())
+      const peerLookups = peerControllers.map((controller) =>
+        resolveCliCommandAsync('surviving-peer-cli', {
+          pathEnv: binDir,
+          homePath: root,
+          signal: controller.signal
+        })
+      )
+      peerControllers.forEach((controller, index) =>
+        controller.abort(new Error(`peer-${index}-aborted`))
+      )
+      const peerResults = await Promise.allSettled(peerLookups)
+      expect(peerResults.every((result) => result.status === 'rejected')).toBe(true)
+
+      firstStatGate.release()
+      await expect(survivor).resolves.toBe(expectedPath)
+      expect(fsStatControl.count).toBe(1)
+    })
+  })
+
+  it('partitions pass-scoped sharing by lookupScope and clears every cached entry when the pass ends', async () => {
+    const root = createTempDir()
+    const binDir = join(root, 'bin')
+    mkdirSync(binDir, { recursive: true })
+
+    await withCliCommandLookupPass(async () => {
+      const genericMiss = await resolveCliCommandAsync('scoped-cli', {
+        pathEnv: binDir,
+        homePath: root
+      })
+      expect(genericMiss).toBe('scoped-cli')
+
+      const installedPath = writeExecutable(binDir, 'scoped-cli')
+      // Distinct lookupScope must not inherit the generic miss from the same pass.
+      const scopedHit = await resolveCliCommandAsync('scoped-cli', {
+        pathEnv: binDir,
+        homePath: root,
+        lookupScope: 'opt-in'
+      })
+      expect(scopedHit).toBe(installedPath)
+    })
+
+    // Outside the ended pass, a fresh generic lookup sees the executable immediately.
+    const launchHit = await resolveCliCommandAsync('scoped-cli', {
+      pathEnv: binDir,
+      homePath: root
+    })
+    expect(launchHit).toBe(
+      join(binDir, process.platform === 'win32' ? 'scoped-cli.cmd' : 'scoped-cli')
+    )
   })
 })
