@@ -137,6 +137,28 @@ export function readAutomationRunsRowCount(db: Database.Database): number {
   return isRecord(row) && typeof row.count === 'number' ? row.count : 0
 }
 
+/** O(log n) index-only bounds check using two scalar subqueries so SQLite searches, never scans. */
+export function matchesCachedAutomationRunsOrdinalBounds(
+  db: Database.Database,
+  rowCount: number
+): boolean {
+  const row = db
+    .prepare(
+      `SELECT
+        (SELECT MIN(ordinal) FROM ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}) AS minOrdinal,
+        (SELECT MAX(ordinal) FROM ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}) AS maxOrdinal`
+    )
+    .get()
+  if (!isRecord(row)) {
+    return false
+  }
+  const minOrdinal = typeof row.minOrdinal === 'number' ? row.minOrdinal : null
+  const maxOrdinal = typeof row.maxOrdinal === 'number' ? row.maxOrdinal : null
+  return rowCount === 0
+    ? minOrdinal === null && maxOrdinal === null
+    : minOrdinal === 0 && maxOrdinal === rowCount - 1
+}
+
 export function unchangedAutomationRunsPatch(
   contentHash: string,
   rowCount: number,

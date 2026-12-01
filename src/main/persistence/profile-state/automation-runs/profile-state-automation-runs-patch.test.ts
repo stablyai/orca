@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
+import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { createAutomationRunWriter } from '../../../automations/run-history/run-writer'
 import { buildProfileStateCutoverFixture } from '../../profile-state-cutover-fixture'
 import { fixture as delayedFixture } from '../../loading-store/profile-writing/profile-state-delayed-authority-fixture'
@@ -320,6 +321,107 @@ describe('automation runs keyed row patches', () => {
       expect(db.prepare(`SELECT * FROM ${PROFILE_STATE_AUTOMATION_RUNS_META_TABLE}`).get()).toEqual(
         metaBeforeWarm
       )
+
+      // O(log n) MIN/MAX warm bounds query must search the ordinal index, never scan the table/index.
+      const planRows = db
+        .prepare(
+          `EXPLAIN QUERY PLAN SELECT
+            (SELECT MIN(ordinal) FROM ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}) AS minOrdinal,
+            (SELECT MAX(ordinal) FROM ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}) AS maxOrdinal`
+        )
+        .all()
+      const planDetails = planRows
+        .map((entry) => (isRecord(entry) && typeof entry.detail === 'string' ? entry.detail : ''))
+        .join('\n')
+      expect(planDetails).toContain(
+        `SEARCH ${PROFILE_STATE_AUTOMATION_RUNS_TABLE} USING COVERING INDEX idx_profile_state_automation_runs_ordinal`
+      )
+      expect(planDetails).not.toContain(`SCAN ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}`)
+
+      // Restore r-130, re-warm checkpoints, then fault-inject deletion of prefix row ordinal 0.
+      const original130 = JSON.stringify(runs[130])
+      db.prepare(
+        `UPDATE ${PROFILE_STATE_AUTOMATION_RUNS_TABLE} SET payload = ?, content_hash = ? WHERE run_id = ?`
+      ).run(original130, hashProfileStatePayload(original130), 'r-130')
+      const rewarm = writeProfileStateDomains(db, {
+        expectedRevision: 2,
+        replacements: [],
+        automationRunsPatch: serializeAutomationRunsPatch({
+          deletes: [],
+          updates: [makeRun('r-139', 140, { error: 'warm-ok-2' })],
+          appends: []
+        }),
+        patching: profileStateWriterPatching
+      })
+      expect(rewarm.revision).toBe(3)
+
+      const row0Before = db
+        .prepare(
+          `SELECT run_id, ordinal, payload, content_hash, revision, updated_at
+           FROM ${PROFILE_STATE_AUTOMATION_RUNS_TABLE} WHERE ordinal = 0`
+        )
+        .get()
+      db.prepare(`DELETE FROM ${PROFILE_STATE_AUTOMATION_RUNS_TABLE} WHERE ordinal = 0`).run()
+      const metaBeforePrefixDelete = db
+        .prepare(`SELECT * FROM ${PROFILE_STATE_AUTOMATION_RUNS_META_TABLE}`)
+        .get()
+      expect(() =>
+        writeProfileStateDomains(db, {
+          expectedRevision: 3,
+          replacements: [],
+          automationRunsPatch: serializeAutomationRunsPatch({
+            deletes: [],
+            updates: [makeRun('r-135', 136, { error: 'should-fail-prefix-delete' })],
+            appends: []
+          }),
+          patching: profileStateWriterPatching
+        })
+      ).toThrowError(ProfileStateDocumentCorruptionError)
+      expect(db.prepare(`SELECT * FROM ${PROFILE_STATE_AUTOMATION_RUNS_META_TABLE}`).get()).toEqual(
+        metaBeforePrefixDelete
+      )
+
+      // Restore row 0, re-warm, then fault-inject deletion of tail row ordinal 139.
+      if (!isRecord(row0Before)) {
+        throw new Error('Expected row 0 snapshot')
+      }
+      db.prepare(
+        `INSERT INTO ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}
+         (run_id, ordinal, payload, content_hash, revision, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      ).run(
+        row0Before.run_id,
+        row0Before.ordinal,
+        row0Before.payload,
+        row0Before.content_hash,
+        row0Before.revision,
+        row0Before.updated_at
+      )
+      const rewarm2 = writeProfileStateDomains(db, {
+        expectedRevision: 3,
+        replacements: [],
+        automationRunsPatch: serializeAutomationRunsPatch({
+          deletes: [],
+          updates: [makeRun('r-138', 139, { error: 'warm-ok-3' })],
+          appends: []
+        }),
+        patching: profileStateWriterPatching
+      })
+      expect(rewarm2.revision).toBe(4)
+
+      db.prepare(`DELETE FROM ${PROFILE_STATE_AUTOMATION_RUNS_TABLE} WHERE ordinal = 139`).run()
+      expect(() =>
+        writeProfileStateDomains(db, {
+          expectedRevision: 4,
+          replacements: [],
+          automationRunsPatch: serializeAutomationRunsPatch({
+            deletes: [],
+            updates: [makeRun('r-135', 136, { error: 'should-fail-tail-delete' })],
+            appends: []
+          }),
+          patching: profileStateWriterPatching
+        })
+      ).toThrowError(ProfileStateDocumentCorruptionError)
     } finally {
       db.close()
     }
@@ -345,6 +447,9 @@ describe('automation runs keyed row patches', () => {
     const initialState = bootstrap.readInitialState()
     const parsedInitial = initialState.takeParsedState?.()
     const initHandoff = bootstrap.retireForWorker()
+    const rawRunA = readRunRecords(parsedInitial?.automationRuns).find((r) => r.id === 'run-a')
+    const rawOutputSnapshot = isRecord(rawRunA?.outputSnapshot) ? rawRunA.outputSnapshot : undefined
+    expect(rawOutputSnapshot).toBeDefined()
 
     const workerAuthority = new ProfileStateWorkerAuthority(initHandoff, { workerPath })
     authoritiesToClose.push(workerAuthority)
@@ -372,10 +477,19 @@ describe('automation runs keyed row patches', () => {
     expect(stringifiedValues.some((v) => isRunRecord(v) && v.id === 'run-a')).toBe(false)
     stringifySpy.mockRestore()
 
-    // Full checkpoint must still persist in-place edits below array identity.
-    const liveRunA = store.listAutomationRuns().find((r) => r.id === 'run-a')
-    expect(liveRunA?.outputSnapshot).not.toBeNull()
-    liveRunA!.outputSnapshot!.content = 'in-place-edited-before-checkpoint'
+    // listAutomationRuns() returns a deep-readonly view so untracked nested mutations fail typecheck.
+    const readonlyRunA = store.listAutomationRuns().find((r) => r.id === 'run-a')
+    expect(readonlyRunA?.outputSnapshot).not.toBeNull()
+    const verifyReadonlyCompileGuard = (): void => {
+      // @ts-expect-error ReadonlyAutomationRun forbids mutating nested outputSnapshot fields.
+      readonlyRunA!.outputSnapshot!.content = 'compile-time-blocked'
+      // @ts-expect-error ReadonlyAutomationRun forbids mutating top-level run fields.
+      readonlyRunA!.status = 'completed'
+    }
+    expect(verifyReadonlyCompileGuard).toBeTypeOf('function')
+
+    // Full checkpoint still persists an in-place edit below array identity.
+    rawOutputSnapshot!.content = 'in-place-edited-before-checkpoint'
     await store.flushPendingOrThrowAsync({ fullCheckpoint: true })
 
     await store.freezeWritesAsync()
@@ -560,5 +674,190 @@ describe('automation runs keyed row patches', () => {
     } finally {
       verifyAfter.db.close()
     }
+  })
+
+  it('falls back cleanly when deleting an automation whose legacy run has a non-string id', async () => {
+    const appDir = makeTempDir('orca-auto-patch-nonstring-id-')
+    installFakeAppEnvironment({ getPath: () => appDir })
+    const dbPath = join(appDir, 'profile-state.db')
+    const dataFile = join(appDir, 'orca-data.json')
+    const profileId = 'nonstring-id-test'
+
+    const initial = buildProfileStateCutoverFixture(appDir)
+    const automation1 = initial.automations[0]!
+    const automation2 = { ...automation1, id: 'automation-malformed', name: 'Malformed' }
+    const malformedRun = {
+      ...makeRun('placeholder', 1, { automationId: automation2.id }),
+      id: 42
+    }
+    const normalRun = makeRun('run-ok', 1, { automationId: automation1.id })
+
+    const bootstrap = new ProfileStateSqliteAuthority(dbPath, profileId)
+    bootstrap.writeSerializedState(
+      Buffer.from(
+        JSON.stringify({
+          ...initial,
+          automations: [automation1, automation2],
+          automationRuns: [malformedRun, normalRun]
+        })
+      )
+    )
+    const parsedInitial = bootstrap.readInitialState().takeParsedState?.()
+    const initHandoff = bootstrap.retireForWorker()
+
+    const workerAuthority = new ProfileStateWorkerAuthority(initHandoff, { workerPath })
+    authoritiesToClose.push(workerAuthority)
+    await workerAuthority.ready
+
+    const store = new Store({
+      dataFile,
+      profileStateAuthority: workerAuthority,
+      initialAuthorityState: {
+        authority: workerAuthority,
+        takeParsedState: () => parsedInitial
+      }
+    })
+
+    // Deleting automation2 removes the numeric-id run; tracker must fall back instead of failing protocol validation.
+    store.deleteAutomation(automation2.id)
+    await store.flushPendingOrThrowAsync()
+
+    await store.freezeWritesAsync()
+    await workerAuthority.close()
+
+    const reopened = openProfileStateDatabase(dbPath, profileId)
+    try {
+      const doc = readProfileStateAutomationRunsDocument(
+        reopened.db,
+        readProfileStateRevision(reopened.db),
+        'parsed'
+      )
+      expect(readRunRecords(doc?.value).map((r) => r.id)).toEqual(['run-ok'])
+    } finally {
+      reopened.db.close()
+    }
+  })
+
+  it('routes every production store automation-run mutation through the change tracker', async () => {
+    const appDir = makeTempDir('orca-auto-patch-all-mutations-')
+    installFakeAppEnvironment({ getPath: () => appDir })
+    const { store, authority, readState } = await delayedFixture()
+    const [automation] = store.listAutomations()
+    expect(automation).toBeDefined()
+    const initialRunIds = store.listAutomationRuns(automation!.id).map((r) => r.id)
+
+    const expectTrackedPatch = async (
+      label: string,
+      mutate: () => void,
+      checkPatch: (patches: typeof authority.automationRunPatchCaptures) => void
+    ) => {
+      authority.captures.length = 0
+      authority.automationRunPatchCaptures.length = 0
+      mutate()
+      await store.flushPendingOrThrowAsync()
+      expect(
+        authority.captures.flat().map((c) => c.domain),
+        label
+      ).not.toContain('automationRuns')
+      checkPatch(authority.automationRunPatchCaptures)
+    }
+
+    // 1. createAutomationRun -> append
+    let createdId = ''
+    await expectTrackedPatch(
+      'createAutomationRun',
+      () => {
+        const created = store.createAutomationRun(automation!, 1_700_000_001_000, 'scheduled')
+        createdId = created.id
+      },
+      (patches) => expect(patches.flatMap((p) => p.appends.map((u) => u.id))).toEqual([createdId])
+    )
+
+    // 2. updateAutomationRun -> update
+    await expectTrackedPatch(
+      'updateAutomationRun',
+      () => {
+        store.updateAutomationRun({
+          runId: createdId,
+          status: 'skipped_unavailable',
+          error: 'host-offline',
+          workspaceId: 'ws-alpha'
+        })
+      },
+      (patches) => expect(patches.flatMap((p) => p.updates.map((u) => u.id))).toEqual([createdId])
+    )
+
+    // 3. recordRepeatedAutomationSkip (occurrence folding) -> update
+    await expectTrackedPatch(
+      'recordRepeatedAutomationSkip',
+      () => {
+        const folded = store.recordRepeatedAutomationSkip(
+          automation!.id,
+          'host-offline',
+          1_700_000_060_000
+        )
+        expect(folded?.id).toBe(createdId)
+      },
+      (patches) => expect(patches.flatMap((p) => p.updates.map((u) => u.id))).toEqual([createdId])
+    )
+
+    // 4. snapshotAutomationRunWorkspaceDisplayName -> update
+    await expectTrackedPatch(
+      'snapshotAutomationRunWorkspaceDisplayName',
+      () => {
+        const updatedCount = store.snapshotAutomationRunWorkspaceDisplayName(
+          hostWorktreeTarget({ id: 'ws-alpha', hostId: 'local' }),
+          'Renamed Workspace'
+        )
+        expect(updatedCount).toBe(1)
+      },
+      (patches) => expect(patches.flatMap((p) => p.updates.map((u) => u.id))).toEqual([createdId])
+    )
+
+    // 5. foldAutomationEvent -> update (on an event-triggered run)
+    let eventRunId = ''
+    await expectTrackedPatch(
+      'createEventRun',
+      () => {
+        eventRunId = store.createAutomationRun(automation!, 1_700_000_070_000, 'event', {
+          triggerId: 'trig-1',
+          source: 'github',
+          event: 'comment',
+          key: 'ev-1',
+          subject: 'issue#1',
+          occurredAt: 1_700_000_070_000
+        }).id
+      },
+      (patches) => expect(patches.flatMap((p) => p.appends.map((u) => u.id))).toEqual([eventRunId])
+    )
+    await expectTrackedPatch(
+      'foldAutomationEvent',
+      () => {
+        const folded = store.foldAutomationEvent(automation!.id, {
+          triggerId: 'trig-1',
+          source: 'github',
+          event: 'comment',
+          key: 'ev-2',
+          subject: 'issue#1',
+          occurredAt: 1_700_000_080_000
+        })
+        expect(folded?.id).toBe(eventRunId)
+      },
+      (patches) => expect(patches.flatMap((p) => p.updates.map((u) => u.id))).toEqual([eventRunId])
+    )
+
+    // 6. deleteAutomation -> delete
+    await expectTrackedPatch(
+      'deleteAutomation',
+      () => {
+        store.deleteAutomation(automation!.id)
+      },
+      (patches) =>
+        expect(patches.flatMap((p) => p.deletes).sort()).toEqual(
+          [...initialRunIds, createdId, eventRunId].sort()
+        )
+    )
+
+    expect(readRunRecords(readState().automationRuns)).toEqual([])
   })
 })

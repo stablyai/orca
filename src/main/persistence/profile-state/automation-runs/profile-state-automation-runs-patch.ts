@@ -25,6 +25,7 @@ import {
   findReusableCheckpointIndex,
   forgetCommittedAutomationRunsCheckpoints,
   lookupRunIdentitiesById,
+  matchesCachedAutomationRunsOrdinalBounds,
   readAutomationRunsRowCount,
   rememberCommittedAutomationRunsCheckpoints,
   takeCommittedAutomationRunsCheckpoints,
@@ -121,7 +122,8 @@ export function prepareProfileStateAutomationRunsPatch(
   const isWarm =
     cached !== undefined &&
     cached.revision === current.revision &&
-    cached.contentHash === current.contentHash
+    cached.contentHash === current.contentHash &&
+    matchesCachedAutomationRunsOrdinalBounds(db, cached.rowCount)
 
   if (
     isWarm &&

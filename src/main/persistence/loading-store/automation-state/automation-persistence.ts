@@ -7,7 +7,8 @@ import type {
 } from '../../../../shared/automations/automation-definition'
 import type {
   AutomationDispatchResult,
-  AutomationRun
+  AutomationRun,
+  ReadonlyAutomationRun
 } from '../../../../shared/automations/history/automation-run'
 import type {
   AutomationCapturedHostIssue,
@@ -144,24 +145,22 @@ export class AutomationPersistence {
     })
   }
 
-  listAutomationRuns(automationId?: string): AutomationRun[] {
+  listAutomationRuns(automationId?: string): readonly ReadonlyAutomationRun[] {
     return listAutomationRunsOperation(
       this[automationPersistenceContext].runtime.state,
       automationId
     )
   }
 
-  listAutomationRunsByAutomation(ids: readonly string[]): Map<string, AutomationRun[]> {
+  listAutomationRunsByAutomation(
+    ids: readonly string[]
+  ): Map<string, readonly ReadonlyAutomationRun[]> {
     return listRunsByAutomationOperation(this[automationPersistenceContext].runtime.state, ids)
   }
 
   listAutomationRunsPage(automationId?: string, limit?: number, cursor?: string) {
-    return listAutomationRunsOperationPage(
-      this[automationPersistenceContext].runtime.state,
-      automationId,
-      limit,
-      cursor
-    )
+    const { state } = this[automationPersistenceContext].runtime
+    return listAutomationRunsOperationPage(state, automationId, limit, cursor)
   }
 
   createAutomation(

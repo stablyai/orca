@@ -45,7 +45,8 @@ export function replaceAutomationRunById(
 ): { nextRuns: AutomationRun[]; delta: AutomationRunsDelta | null } {
   let replacedCount = 0
   const nextRuns = runs.map((run) => (run.id === runId ? ((replacedCount += 1), updated) : run))
-  return { nextRuns, delta: replacedCount === 1 ? { updates: [updated] } : null }
+  const validId = typeof runId === 'string' && typeof updated?.id === 'string'
+  return { nextRuns, delta: validId && replacedCount === 1 ? { updates: [updated] } : null }
 }
 
 export function computeUpdatedRunsDelta(
@@ -56,7 +57,7 @@ export function computeUpdatedRunsDelta(
   }
   const seen = new Set<string>()
   for (const run of updatedRuns) {
-    if (seen.has(run.id)) {
+    if (typeof run?.id !== 'string' || seen.has(run.id)) {
       return null
     }
     seen.add(run.id)
@@ -69,12 +70,19 @@ export function computeCreatedAutomationRunDelta(
   nextRuns: readonly AutomationRun[],
   createdRun: AutomationRun
 ): AutomationRunsDelta | null {
+  if (typeof createdRun?.id !== 'string') {
+    return null
+  }
   const existingRuns = previousRuns ?? []
   const keptIds = new Set(nextRuns.map((entry) => entry.id))
   const evictedIds: string[] = []
   const seenPreviousIds = new Set<string>()
   for (const entry of existingRuns) {
-    if (seenPreviousIds.has(entry.id) || entry.id === createdRun.id) {
+    if (
+      typeof entry?.id !== 'string' ||
+      seenPreviousIds.has(entry.id) ||
+      entry.id === createdRun.id
+    ) {
       return null
     }
     seenPreviousIds.add(entry.id)
@@ -256,6 +264,9 @@ export class AutomationRunsChangeTracker {
   private applyDelta(delta: AutomationRunsDelta): boolean {
     if (delta.deletes) {
       for (const id of delta.deletes) {
+        if (typeof id !== 'string') {
+          return false
+        }
         if (this.appends.has(id)) {
           this.appends.delete(id)
         } else {

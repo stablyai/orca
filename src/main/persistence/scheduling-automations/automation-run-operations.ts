@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import { isFinalAutomationRunStatus } from '../../../shared/automations/history/automation-run'
+import {
+  isFinalAutomationRunStatus,
+  type AutomationDispatchResult,
+  type AutomationRun,
+  type AutomationRunTrigger,
+  type ReadonlyAutomationRun
+} from '../../../shared/automations/history/automation-run'
 import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
 import { invalidateLocalWorktreeMetadataPruneInputs } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import type { Automation } from '../../../shared/automations/automation-definition'
-import type {
-  AutomationDispatchResult,
-  AutomationRun,
-  AutomationRunsPage,
-  AutomationRunTrigger
-} from '../../../shared/automations/history/automation-run'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { runHasEvent, type AutomationRunEvent } from '../../../shared/automation-event-triggers'
 import {
@@ -49,7 +49,7 @@ export type AutomationRunOperations = {
   getWorkspaceDisplayName: (workspaceId: string | null | undefined) => string | null
 }
 
-function normalizedNewestFirst(runs: readonly AutomationRun[]): AutomationRun[] {
+function normalizedNewestFirst(runs: readonly AutomationRun[]): readonly ReadonlyAutomationRun[] {
   return runs
     .map((run) => ({
       ...run,
@@ -58,7 +58,7 @@ function normalizedNewestFirst(runs: readonly AutomationRun[]): AutomationRun[] 
     .sort(compareAutomationRunsNewestFirst)
 }
 
-export function listAutomationRuns(state: PersistedState, automationId?: string): AutomationRun[] {
+export function listAutomationRuns(state: PersistedState, automationId?: string) {
   const runs = state.automationRuns ?? []
   return normalizedNewestFirst(
     automationId ? runs.filter((run) => run.automationId === automationId) : runs
@@ -69,10 +69,10 @@ export function listAutomationRuns(state: PersistedState, automationId?: string)
 export function listAutomationRunsByAutomation(
   state: PersistedState,
   automationIds: readonly string[]
-): Map<string, AutomationRun[]> {
+) {
   const wanted = new Set(automationIds)
   if (wanted.size === 0) {
-    return new Map()
+    return new Map<string, readonly ReadonlyAutomationRun[]>()
   }
   const grouped = Map.groupBy(
     (state.automationRuns ?? []).filter((run) => wanted.has(run.automationId)),
@@ -86,7 +86,7 @@ export function listAutomationRunsPage(
   automationId: string | undefined,
   limit = 100,
   cursor?: string
-): AutomationRunsPage {
+) {
   return paginateAutomationRuns(listAutomationRuns(state, automationId), limit, cursor)
 }
 
@@ -156,8 +156,11 @@ export function createAutomationRun(
   const prev = operations.state.automationRuns
   const next = pruneAutomationRuns([...(prev ?? []), run])
   operations.state.automationRuns = next
-  const delta = computeCreatedAutomationRunDelta(prev, next, run)
-  operations.recordAutomationRunsDelta?.(delta, prev, next)
+  operations.recordAutomationRunsDelta?.(
+    computeCreatedAutomationRunDelta(prev, next, run),
+    prev,
+    next
+  )
   if (trigger === 'manual') {
     operations.recordManualRun()
   }
