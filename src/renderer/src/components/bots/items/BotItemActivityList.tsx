@@ -405,10 +405,12 @@ export function BotItemActivityList({
               entry={beside === null ? { event } : { event, beside }}
               failed={
                 failed
-                  ? {
-                      retry: () => pending.retry(event.id),
-                      discard: () => pending.discard(event.id)
-                    }
+                  ? sending.editableRefusal
+                    ? { edit: () => pending.recover?.(event.id) }
+                    : {
+                        retry: () => pending.retry(event.id),
+                        discard: () => pending.discard(event.id)
+                      }
                   : undefined
               }
             />

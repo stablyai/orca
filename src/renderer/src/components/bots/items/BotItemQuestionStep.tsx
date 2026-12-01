@@ -27,6 +27,7 @@ import {
   BotItemQuickReplyRows
 } from './BotItemQuickReplyRows'
 import type { BotItemQuestionSteps, BotItemQuickReplyActions } from './use-bot-item-question-steps'
+import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 
 /** An answer's Markdown on its line: its first paragraph runs on after the arrow. */
 const ANSWER_MARKDOWN = 'contents text-foreground/72 [&>p:first-child]:inline'
@@ -52,6 +53,7 @@ export function BotItemAnswerLine({
   return onClick ? (
     <button
       type="button"
+      data-bot-item-change-answer
       className={cn(
         line,
         'rounded-sm outline-none hover:[&>span]:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50'
@@ -110,7 +112,7 @@ export function BotItemQuestionStep({
   // A held answer to put back in the box once the shown line's uncommitted edits are held.
   const pendingRestore = useRef<{ index: number; pick: BotItemHeldAnswer } | null>(null)
   // A picked line reopened by Change (the steps keep it); its pick, or a new one, folds it again.
-  const { picks, lines, sending, reopened } = steps
+  const { picks, lines, sending, reopened, boxBusy, editing } = steps
   const shown =
     reopened !== null && lines.includes(reopened) ? reopened : lines.find((index) => !picks[index])
   const shownDecision = shown === undefined ? undefined : shape.decisions[shown]
@@ -142,7 +144,11 @@ export function BotItemQuestionStep({
           ? null
           : rows.current?.querySelector<HTMLElement>('input')) ??
         rows.current?.querySelector<HTMLElement>('button, input') ??
-        sendButton.current
+        (sendButton.current?.disabled
+          ? (sendButton.current
+              .closest('[data-bot-item-question]')
+              ?.querySelector<HTMLElement>('button:not(:disabled)') ?? null)
+          : sendButton.current)
     )
   })
   const setDraft = (index: number, words: string): void =>
@@ -185,6 +191,7 @@ export function BotItemQuestionStep({
     // So does any answer to a question without replies, whose answer field is the box.
     if (
       decision.replies.length === 0 ||
+      /[\r\n]/.test(pick.words) ||
       (!reply && (pick.images.length > 0 || shownPick.files.length > 0 || pick.skills.length > 0))
     ) {
       // The shown edits are held first; the box takes the answer once that shows, as two writes race.
@@ -206,17 +213,22 @@ export function BotItemQuestionStep({
     steps.reopen(index)
     moveFocus.current = true
   }
+  const override =
+    shown !== undefined && (shownWords || (shown === reopened && shownMulti))
+      ? { index: shown, words: shownWords || null }
+      : undefined
   const send = (): void => {
-    const override =
-      shown !== undefined && (shownWords || (shown === reopened && shownMulti))
-        ? { index: shown, words: shownWords || null }
-        : undefined
-    if (steps.send(override) === 'sent' && shown !== undefined) {
+    const outcome = steps.send(override)
+    if ((outcome === 'sent' || outcome === 'held') && shown !== undefined) {
       setDraft(shown, '')
       setCheck(shown, undefined)
+      moveFocus.current = outcome === 'held'
     }
   }
   const ownWords = (index: number, words: BotItemHeldAnswer | string): void => {
+    if (boxBusy) {
+      return
+    }
     // Your words for this line, in the box: they take over its pick, and Enter answers it. A held
     // answer stays held until the box's draft is saved, so a reload can't lose it.
     if (typeof words !== 'string') {
@@ -247,6 +259,7 @@ export function BotItemQuestionStep({
     (_, index) => hasHeld(index) || answered[index] || (index === shown && Boolean(shownWords))
   ).length
   const canSend = Boolean(shownWords) || lines.some(hasHeld)
+  const limit = canSend ? steps.textLimit?.(override) : null
   return (
     <>
       {shape.decisions.map((decision, index) => {
@@ -263,7 +276,7 @@ export function BotItemQuestionStep({
               <BotItemFoldedLine
                 question={decision.question}
                 answer={words}
-                onOpen={pick ? () => change(index, pick) : undefined}
+                onOpen={pick && !boxBusy ? () => change(index, pick) : undefined}
               />
             ) : (
               // Answered by a comment that named no line: the comment shows as itself.
@@ -298,16 +311,25 @@ export function BotItemQuestionStep({
             }
             onOther={(words) => hold(shown, words)}
             onAnswerInBox={(words) => {
+              if (boxBusy) {
+                return false
+              }
               steps.bind(shown)
               setDraft(shown, '')
               setCheck(shown, undefined)
               actions.type(words)
+              return undefined
             }}
             current={picks[shown]?.words}
             other={drafts[shown] ?? ''}
             onOtherChange={(words) => setDraft(shown, words)}
           />
         </div>
+      ) : null}
+      {limit ? (
+        <p role="status" className="mt-2 text-xs text-muted-foreground">
+          {botItemHeldAnswersLimitNotice(t, limit)}
+        </p>
       ) : null}
       <div className="mt-2 flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
@@ -318,7 +340,7 @@ export function BotItemQuestionStep({
           type="button"
           size="sm"
           className="shrink-0"
-          disabled={sending || !canSend}
+          disabled={sending || !canSend || editing || Boolean(limit && !override)}
           aria-busy={sending || undefined}
           onClick={send}
         >
@@ -327,6 +349,8 @@ export function BotItemQuestionStep({
               <LoaderCircle aria-hidden className="size-3 animate-spin" />
               {t('bots.items.ask.sending', 'Sending…')}
             </>
+          ) : limit && override ? (
+            t('bots.items.ask.keepAnswer', 'Keep answer')
           ) : (
             t('bots.items.ask.send', 'Send')
           )}

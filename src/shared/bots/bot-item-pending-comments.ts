@@ -36,6 +36,7 @@ export type BotItemPendingComment = {
    *  ask shows its lines as sent, and they can't be sent twice, whatever the comment's words. */
   intent?: BotItemPendingIntent
   failed: boolean
+  editableRefusal?: BotItemEditableRefusal
   /** Failed after it went out, with no request id to dedupe a Retry by: it may be on the host, so it
    *  offers only Discard until the read shows it. */
   mayHaveArrived?: true
@@ -108,10 +109,13 @@ export type BotItemPendingIntent = {
   answers: readonly (string | null)[]
   /** The comment box's original words when the post quotes them to avoid answering another line. */
   rideAlongText?: string
+  rideAlongSkills?: readonly BotItemCommentSkill[]
+  recovered?: true
 }
 
 /** A post's rejection when the connection dropped after the comment went out. */
 export class BotItemCommentMayHaveArrived extends Error {}
+export type BotItemEditableRefusal = 'length' | 'replaced'
 
 /** How an item's pending comments reach its host. */
 export type BotItemPendingCommentDelivery = {
@@ -139,6 +143,8 @@ export type BotItemPendingCommentDelivery = {
   skipped?: boolean
   /** The comment is, or may be, on the host: it took it, or one that may have arrived was discarded. */
   delivered?: (entry: BotItemPendingComment) => void
+  recover?: (entry: BotItemPendingComment) => boolean
+  editableRefusal?: (error: unknown) => BotItemEditableRefusal | undefined
 }
 
 export type BotItemPendingComments = {
@@ -159,6 +165,7 @@ export type BotItemPendingComments = {
   ) => void
   retry: (id: string) => void
   discard: (id: string) => void
+  recover?: (id: string) => void
 }
 
 const NONE: readonly BotItemPendingComment[] = []
@@ -173,7 +180,7 @@ function nextPendingId(): string {
   return `pending:${sent}`
 }
 
-function read(key: string): readonly BotItemPendingComment[] {
+export function readBotItemPendingComments(key: string): readonly BotItemPendingComment[] {
   return pendingByItem.get(key) ?? NONE
 }
 
@@ -181,7 +188,7 @@ function write(
   key: string,
   change: (prev: readonly BotItemPendingComment[]) => readonly BotItemPendingComment[]
 ): void {
-  const prev = read(key)
+  const prev = readBotItemPendingComments(key)
   const next = change(prev)
   if (next.length === prev.length && next.every((entry, index) => entry === prev[index])) {
     return
@@ -230,8 +237,10 @@ function deliver(
           delivery.refresh()
           return
         }
+        const editableRefusal = delivery.editableRefusal?.(error)
         update(key, id, {
           failed: true,
+          ...(editableRefusal ? { editableRefusal } : {}),
           ...(error instanceof BotItemCommentMayHaveArrived && !entry.requestId
             ? { mayHaveArrived: true as const }
             : {})
@@ -264,7 +273,7 @@ export function createBotItemPendingCommentsHook({
           }
         }
       },
-      () => read(key)
+      () => readBotItemPendingComments(key)
     )
     const { done, confirmed, floors } = botItemPendingCommentsShownByRead(entries, events)
     // Once the read shows them they are the host's: they leave the store, and comments sent after them
@@ -326,19 +335,28 @@ export function createBotItemPendingCommentsHook({
         deliver(key, entry, delivery)
       },
       retry: (id) => {
-        const entry = read(key).find((candidate) => candidate.event.id === id)
-        if (entry?.failed && !entry.mayHaveArrived) {
+        const entry = readBotItemPendingComments(key).find((candidate) => candidate.event.id === id)
+        if (entry?.failed && !entry.mayHaveArrived && !entry.editableRefusal) {
           update(key, id, { failed: false })
           deliver(key, entry, delivery)
         }
       },
       discard: (id) => {
-        const entry = read(key).find((candidate) => candidate.event.id === id)
+        const entry = readBotItemPendingComments(key).find((candidate) => candidate.event.id === id)
+        if (entry?.editableRefusal) {
+          return
+        }
         // It may be on the host: what it answered isn't offered to send again.
         if (entry?.mayHaveArrived) {
           delivery.delivered?.(entry)
         }
         update(key, id, null)
+      },
+      recover: (id) => {
+        const entry = readBotItemPendingComments(key).find((candidate) => candidate.event.id === id)
+        if (entry?.editableRefusal && !done.has(id) && delivery.recover?.(entry)) {
+          update(key, id, null)
+        }
       }
     }
   }

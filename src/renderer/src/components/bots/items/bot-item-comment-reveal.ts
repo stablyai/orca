@@ -51,3 +51,24 @@ export function revealBotItemComment(
   }
   flash(target, still)
 }
+
+export function focusBotItemRecoveredReply(
+  pane: HTMLElement | null,
+  focusComposer: () => void,
+  askId?: string
+): void {
+  requestAnimationFrame(() => {
+    const change =
+      pane && askId
+        ? pane.querySelector<HTMLElement>(
+            `[${BOT_ITEM_COMMENT_ATTRIBUTE}="${CSS.escape(askId)}"] [data-bot-item-change-answer]`
+          )
+        : null
+    if (change) {
+      change.focus({ preventScroll: true })
+      change.scrollIntoView({ block: 'nearest' })
+    } else {
+      focusComposer()
+    }
+  })
+}

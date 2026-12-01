@@ -92,7 +92,7 @@ export function BotItemCommentCard({
   /** The ask the item waits on now, which a replaced ask leads to. */
   liveAskId?: string | null
   /** A comment sent from the box that the host refused. */
-  failed?: { retry: () => void; discard: () => void }
+  failed?: { retry: () => void; discard: () => void } | { edit: () => void }
   /** On the question the item waits on, until the owner replies. */
   quickReplies?: BotItemQuickReplyActions
 }): React.JSX.Element {
@@ -278,13 +278,17 @@ export function BotItemCommentCard({
               <button
                 type="button"
                 className="font-medium text-foreground hover:underline"
-                onClick={failed.retry}
+                onClick={'edit' in failed ? failed.edit : failed.retry}
               >
-                {t('bots.items.activity.retry', 'Retry')}
+                {'edit' in failed
+                  ? t('bots.items.activity.editReply', 'Edit reply')
+                  : t('bots.items.activity.retry', 'Retry')}
               </button>
-              <button type="button" className="hover:underline" onClick={failed.discard}>
-                {t('bots.items.activity.discard', 'Discard')}
-              </button>
+              {'discard' in failed ? (
+                <button type="button" className="hover:underline" onClick={failed.discard}>
+                  {t('bots.items.activity.discard', 'Discard')}
+                </button>
+              ) : null}
             </div>
           ) : null}
         </div>

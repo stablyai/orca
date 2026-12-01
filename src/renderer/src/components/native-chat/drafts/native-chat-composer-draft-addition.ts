@@ -15,6 +15,7 @@ import type {
 
 export type NativeChatComposerDraftAddition = {
   readonly text?: string
+  readonly recoveredBotItemReplyTo?: string
   readonly document?: JSONContent
   readonly pastedTextFiles?: Readonly<Record<string, string>>
   readonly images?: readonly NativeChatComposerDraftImage[]
@@ -52,7 +53,7 @@ export function placeNativeChatComposerDraftAddition(
 export function withNativeChatComposerDraftAddition(
   draft: NativeChatComposerDraft,
   addition: NativeChatComposerDraftAddition
-): Pick<NativeChatComposerDraft, 'text' | 'images' | 'document' | 'pastedTextFiles'> {
+): NativeChatComposerDraft {
   const fills = new Set(addition.fills)
   // An existing unique image id proves the addition already landed, regardless of later typing.
   if (
@@ -62,7 +63,10 @@ export function withNativeChatComposerDraftAddition(
       text: draft.text,
       images: draft.images,
       document: draft.document,
-      pastedTextFiles: draft.pastedTextFiles
+      pastedTextFiles: draft.pastedTextFiles,
+      ...(draft.recoveredBotItemReplyTo
+        ? { recoveredBotItemReplyTo: draft.recoveredBotItemReplyTo }
+        : {})
     }
   }
   const returned = addition.text ?? ''
@@ -120,6 +124,14 @@ export function withNativeChatComposerDraftAddition(
     text,
     images,
     document,
+    ...(addition.recoveredBotItemReplyTo
+      ? {
+          recoveredBotItemReplyTo:
+            !kept && draft.images.length === 0 ? addition.recoveredBotItemReplyTo : 'separate'
+        }
+      : draft.recoveredBotItemReplyTo
+        ? { recoveredBotItemReplyTo: draft.recoveredBotItemReplyTo }
+        : {}),
     pastedTextFiles: { ...draft.pastedTextFiles, ...addition.pastedTextFiles }
   }
 }
@@ -154,6 +166,9 @@ export function withIndependentNativeChatComposerDraft(
   return {
     text,
     document,
+    ...(base.recoveredBotItemReplyTo
+      ? { recoveredBotItemReplyTo: base.recoveredBotItemReplyTo }
+      : {}),
     images: [...base.images, ...(contribution.images ?? []).filter((image) => !held.has(image.id))],
     pastedTextFiles: { ...base.pastedTextFiles, ...contribution.pastedTextFiles }
   }

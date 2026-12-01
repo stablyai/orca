@@ -7,7 +7,10 @@ import type { NativeChatComposerHandle } from '../../native-chat/composer/native
 import { readNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
 import { composerQuoteTarget } from '../../native-chat/selection-quotes/NativeChatSelectionQuote'
 import type { BotItemReplyMark } from './BotItemReplyingTo'
-import { returnBotItemHeldAnswer } from './bot-item-held-answers'
+import { botItemEditOccupiedNotice, returnBotItemHeldAnswer } from './bot-item-held-answers'
+import { toast } from 'sonner'
+import { useTranslate } from '@/i18n/use-translate'
+import { botItemCommentDraftIsEmpty } from './bot-item-comment-draft'
 
 export type BotItemCommentBoxHandle = ReturnType<typeof composerQuoteTarget> & {
   focus: () => void
@@ -17,10 +20,10 @@ export type BotItemCommentBoxHandle = ReturnType<typeof composerQuoteTarget> & {
   type: (text: string) => void
   /** Put `text` in the box in place of its words, to add to before sending; `plain`: as a comment
    *  of its own, with "Replying to" hidden; else as the answer, naming the question. */
-  fill: (text: string, plain?: boolean) => void
+  fill: (text: string, plain?: boolean, onFill?: () => void) => void
   /** Put a held answer back after the box's words, its images and skills too, as chat hands back a
    *  message it didn't send; `plain` as for `fill`. True once the box's draft is saved. */
-  restore: (answer: BotItemHeldAnswer, plain?: boolean) => boolean
+  restore: (answer: BotItemHeldAnswer, plain?: boolean, onRestored?: () => void) => boolean
   /** Focus the box to answer the waiting question in your own words: it glows once, naming it.
    *  `words` go after the box's own, which stay. */
   answer: (words?: string) => void
@@ -44,6 +47,7 @@ export function useBotItemCommentBoxHandle(
     setDraft: (next: string) => void
   }
 ): () => void {
+  const t = useTranslate()
   const caretToEnd = (): void => {
     const node = input()
     node?.focus()
@@ -74,14 +78,25 @@ export function useBotItemCommentBoxHandle(
         void composer.current?.insertTypedText(`${gap}${words} `)
       }
     },
-    fill: (text, plain) => {
+    fill: (text, plain, onFill) => {
+      if (onFill && readNativeChatComposerDraft(scopeKey).recoveredBotItemReplyTo) {
+        toast.error(botItemEditOccupiedNotice(t))
+        return
+      }
+      onFill?.()
       setDraft(`${text} `)
       show(`${text} `, plain)
     },
-    restore: (answer, plain) => {
-      const saved = returnBotItemHeldAnswer(scopeKey, answer)
+    restore: (answer, plain, onRestored) => {
+      if (!botItemCommentDraftIsEmpty(scopeKey)) {
+        return false
+      }
+      const saved = returnBotItemHeldAnswer(scopeKey, answer, plain ? 'separate' : undefined)
       // The editor takes the store's draft whole, its image and skill pills too.
       show(readNativeChatComposerDraft(scopeKey).text, plain)
+      if (saved) {
+        onRestored?.()
+      }
       return saved
     }
   }))
