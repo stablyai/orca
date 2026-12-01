@@ -63,29 +63,39 @@ describe('hasValidBundledMobileWebBundle', () => {
     expect(hasValidBundledMobileWebBundle()).toBe(false)
   })
 
-  it('recovers asynchronously after a cached miss expires when the bundle returns', async () => {
-    let now = 1_000_000
-    vi.spyOn(Date, 'now').mockImplementation(() => now)
+  it('caches absent bundle probes for the reprobe window and picks up a newly built bundle after expiry or async load', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+      expect(hasValidBundledMobileWebBundle()).toBe(false)
 
-    const bundleRoot = join(scratch, 'out', 'mobile-web')
-    writeSyntheticMobileWebBundle(bundleRoot, 1)
-    expect(await loadBundledMobileWebBundle()).not.toBeNull()
-    expect(hasValidBundledMobileWebBundle()).toBe(true)
+      // Bundle written during the negative-cache window is not re-probed synchronously.
+      const bundleRoot = join(scratch, 'out', 'mobile-web')
+      mkdirSync(bundleRoot, { recursive: true })
+      writeSyntheticMobileWebBundle(bundleRoot, 1)
+      expect(hasValidBundledMobileWebBundle()).toBe(false)
 
-    // Simulate a transient removal during package replacement.
-    rmSync(join(bundleRoot, 'manifest.json'))
-    expect(await loadBundledMobileWebBundle()).toBeNull()
-    expect(hasValidBundledMobileWebBundle()).toBe(false)
-
-    // Restoring the bundle stays suppressed within the miss window, then recovers asynchronously once expired.
-    writeSyntheticMobileWebBundle(bundleRoot, 1)
-    now += 1_000
-    expect(hasValidBundledMobileWebBundle()).toBe(false)
-
-    now += 60_000
-    expect(hasValidBundledMobileWebBundle()).toBe(false)
-    await vi.waitFor(() => {
+      // Advancing past the reprobe TTL picks up the new bundle.
+      vi.advanceTimersByTime(5_000)
       expect(hasValidBundledMobileWebBundle()).toBe(true)
-    })
+
+      // Removing and resetting via async load re-arms the negative cache, which a subsequent async load clears.
+      rmSync(join(bundleRoot, 'manifest.json'))
+      expect(await loadBundledMobileWebBundle()).toBeNull()
+      writeSyntheticMobileWebBundle(bundleRoot, 2)
+      expect(hasValidBundledMobileWebBundle()).toBe(false)
+      expect(await loadBundledMobileWebBundle()).not.toBeNull()
+      expect(hasValidBundledMobileWebBundle()).toBe(true)
+
+      // An async-load miss also expires after the reprobe TTL without needing another async load.
+      rmSync(join(bundleRoot, 'manifest.json'))
+      expect(await loadBundledMobileWebBundle()).toBeNull()
+      writeSyntheticMobileWebBundle(bundleRoot, 3)
+      expect(hasValidBundledMobileWebBundle()).toBe(false)
+      vi.advanceTimersByTime(5_000)
+      expect(hasValidBundledMobileWebBundle()).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
