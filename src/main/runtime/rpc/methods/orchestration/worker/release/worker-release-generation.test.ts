@@ -26,7 +26,7 @@ const alive: Listing = {
 const exited: Listing = { processes: [], inProcessOwner: false }
 const shown = { handle: 'term_worker', worktreeId: 'repo::worktree', status: 'running' }
 const superseded = (dispatchId: string) =>
-  `An earlier release of this terminal was superseded; newer release intent is pending. Check with: orca orchestration worker-show --dispatch ${dispatchId} --json`
+  `A newer release replaced this one and is pending. Inspect with: orca orchestration worker-show --dispatch ${dispatchId} --json`
 
 /** A keep-open moves the revision: evidence taken before it never decides a newer request. */
 describe('a release superseded by a keep-open', () => {
