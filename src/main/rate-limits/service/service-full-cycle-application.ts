@@ -1,5 +1,6 @@
 import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-preparation'
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
+import { hasKnownProvenanceChange } from './service-result-policy'
 import {
   settleSiblingProviderResult,
   type SettledProviderResult
@@ -7,19 +8,6 @@ import {
 import { disabledUsageSnapshot } from './disabled-usage-snapshot'
 import { prepareMuseUsageFetch } from './service-muse-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-
-function hasKnownProvenanceChange(
-  previous: ProviderRateLimits | null,
-  fresh: ProviderRateLimits
-): boolean {
-  const previousProvenance = previous?.usageMetadata?.authProvenance
-  const freshProvenance = fresh.usageMetadata?.authProvenance
-  return (
-    previousProvenance !== undefined &&
-    freshProvenance !== undefined &&
-    previousProvenance !== freshProvenance
-  )
-}
 
 export abstract class RateLimitServiceFullCycleApplication extends RateLimitServiceFullCyclePreparation {
   protected async runFetchAllCycle(
@@ -49,15 +37,11 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       miniMaxGeneration,
       zcodeConfigChanged,
       zcodeGeneration,
-      antigravityGeneration,
-      antigravityEnabled,
-      antigravityFetchGated,
       claudeFetchGated,
       results: [claudeResult, codexResult, opencodeGoResult, kimiResult, miniMaxResult],
       grokResultPromise,
       cursorResultPromise,
-      zcodeResultPromise,
-      antigravityResultPromise
+      zcodeResultPromise
     } = prepared
     if (signal.aborted) {
       return
@@ -248,28 +232,13 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.
-    const [museSettled, antigravitySettled] = await Promise.all([
-      museResultPromise,
-      antigravityResultPromise
-    ])
+    const museSettled = await museResultPromise
     if (signal.aborted) {
       return
     }
     const muse = settleSiblingProviderResult('muse', museSettled)
     if (museEnabled) {
       this.trackActiveFailureStreak('muse', muse)
-    }
-    const shouldApplyAntigravity =
-      antigravityEnabled &&
-      !antigravityFetchGated &&
-      antigravitySettled !== null &&
-      this.isAntigravityUsageEnabled() &&
-      antigravityGeneration === this.antigravityFetchGeneration
-    const antigravity = shouldApplyAntigravity
-      ? settleSiblingProviderResult('antigravity', antigravitySettled)
-      : null
-    if (antigravity) {
-      this.trackActiveFailureStreak('antigravity', antigravity)
     }
     this.lastCodexFullGate = latestCodexHome.skip
       ? {
@@ -281,14 +250,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       : null
     this.updateState({
       ...this.state,
-      muse: this.applyStalePolicy(muse, museBeforeFetch),
-      antigravity: !this.isAntigravityUsageEnabled()
-        ? null
-        : antigravity
-          ? hasKnownProvenanceChange(previousState.antigravity, antigravity)
-            ? antigravity
-            : this.applyStalePolicy(antigravity, previousState.antigravity)
-          : this.state.antigravity
+      muse: this.applyStalePolicy(muse, museBeforeFetch)
     })
   }
 

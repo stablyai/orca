@@ -4350,7 +4350,6 @@
         "f58b5c57a6": "Nouveau :",
         "ec8fe71cfc": "Mettre à jour",
         "44324ef542": "Notes de version",
-        "fdd4a364fa": "Les sessions ne seront pas interrompues.",
         "05ad78a6d1": "Orca v{{value0}} est prête.",
         "318d3b4bc7": "Ignorer la mise à jour",
         "9abc59f814": "Mise à jour disponible",
@@ -31635,8 +31634,8 @@
         "disabledDescription": "Antigravity continue de fonctionner normalement dans Orca."
       },
       "disclaimer": {
-        "title": "Afficher l'utilisation d'Antigravity ?",
-        "body": "La consultation de l'utilisation d'Antigravity depuis des applications externes n'est pas officiellement prise en charge ; elle est donc désactivée par défaut. Ne l'activez que si cela vous convient.",
+        "title": "Afficher l'utilisation d'Antigravity sur cet appareil ?",
+        "body": "La consultation de l'utilisation d'Antigravity depuis des applications externes n'est pas officiellement prise en charge ; elle est donc désactivée par défaut. L'activer enregistre ce choix sur cet appareil et vérifie le compte agy connecté ici ; les hôtes distants conservent leur propre réglage.",
         "reassure": "Antigravity continue de fonctionner normalement dans Orca même sans cela.",
         "cancel": "Annuler",
         "confirm": "Activer"

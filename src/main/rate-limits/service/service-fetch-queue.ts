@@ -1,9 +1,14 @@
 import { RateLimitServiceProviderCycles } from './service-provider-cycles'
+import { MIN_REFETCH_MS } from './service-types'
 
 type FetchCycle = (signal: AbortSignal) => Promise<void>
 
 export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProviderCycles {
   protected async fetchAll(options?: { force?: boolean }): Promise<void> {
+    // Antigravity runs on its own lane so slow `agy` CLI probes never serialize other providers.
+    if (options?.force || !this.isFetching || !this.antigravityFetchStartedRecently()) {
+      void this.fetchAntigravityOnly({ force: options?.force ?? false }).catch(() => {})
+    }
     if (this.isFetching) {
       if (options?.force) {
         this.fullFetchQueued = { force: true }
@@ -53,16 +58,47 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
   }
 
   protected async fetchAntigravityOnly(options?: { force?: boolean }): Promise<void> {
-    if (this.isFetching) {
-      if (options?.force) {
-        this.antigravityOnlyFetchQueued = true
-        return this.waitForFetchIdle()
+    if (!this.isAntigravityUsageEnabled()) {
+      if (this.state.antigravity !== null) {
+        this.updateState({ ...this.state, antigravity: null })
       }
       return
     }
-    return this.runFetchQueue((signal) =>
-      this.runFetchAntigravityOnlyCycle(signal, { force: options?.force ?? false })
-    )
+    if (this.isAntigravityFetching) {
+      if (options?.force) {
+        this.antigravityFetchQueued = { force: true }
+        return this.waitForAntigravityFetchIdle()
+      }
+      return
+    }
+    return this.runAntigravityFetchQueue({ force: options?.force ?? false })
+  }
+
+  // A busy shared lane makes every focus event plan a full fetch; don't spawn agy for each one.
+  private antigravityFetchStartedRecently(): boolean {
+    const elapsed = Date.now() - this.antigravityFetchStartedAt
+    return elapsed >= 0 && elapsed < MIN_REFETCH_MS
+  }
+
+  private async runAntigravityFetchQueue(first: { force: boolean }): Promise<void> {
+    this.isAntigravityFetching = true
+    try {
+      let next: { force: boolean } | null = first
+      while (next && !this.publicationStopped) {
+        const signal = this.antigravityUsageAbortController.signal
+        await this.runFetchAntigravityOnlyCycle(signal, next)
+        if (this.publicationStopped) {
+          break
+        }
+        next = this.antigravityFetchQueued
+        this.antigravityFetchQueued = null
+      }
+    } finally {
+      this.isAntigravityFetching = false
+      // A request queued after stop() or before a throw would otherwise strand its waiters.
+      this.antigravityFetchQueued = null
+      this.resolveAntigravityFetchIdleWaiters()
+    }
   }
 
   private async runFetchQueue(first: FetchCycle): Promise<void> {
@@ -100,10 +136,6 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
     if (this.grokOnlyFetchQueued) {
       this.grokOnlyFetchQueued = false
       return (signal) => this.runFetchGrokOnlyCycle(signal)
-    }
-    if (this.antigravityOnlyFetchQueued) {
-      this.antigravityOnlyFetchQueued = false
-      return (signal) => this.runFetchAntigravityOnlyCycle(signal, { force: true })
     }
     return null
   }

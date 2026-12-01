@@ -133,13 +133,17 @@ export function NativeChatSubagentTranscripts({
         ?.querySelector<HTMLElement>(`[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`) ?? null,
     []
   )
-  const previousIdRef = useRef<string | null>(null)
+  const previousSheetRef = useRef<{ paneKey: string; openId: string | null }>({
+    paneKey,
+    openId: null
+  })
   useEffect(() => {
-    const previousId = previousIdRef.current
-    previousIdRef.current = openId
-    if (previousId === null || openId !== null) {
+    const previous = previousSheetRef.current
+    previousSheetRef.current = { paneKey, openId }
+    if (previous.paneKey !== paneKey || previous.openId === null || openId !== null) {
       return undefined
     }
+    const previousId = previous.openId
     const opener = takeNativeChatSubagentOpener(paneKey)
     // The conversation leaves inert a commit later; only focus the closing sheet dropped is handed back.
     const frame = requestAnimationFrame(() => {

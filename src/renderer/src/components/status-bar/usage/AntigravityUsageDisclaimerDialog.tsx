@@ -57,12 +57,12 @@ export function AntigravityUsageDisclaimerDialog({
       <DialogContent size="confirm" surface="security" initialFocus="cancel">
         <DialogHeader>
           <DialogTitle>
-            {t('antigravity.usage.disclaimer.title', 'Show Antigravity usage?')}
+            {t('antigravity.usage.disclaimer.title', 'Show Antigravity usage on this device?')}
           </DialogTitle>
           <DialogDescription>
             {t(
               'antigravity.usage.disclaimer.body',
-              "Checking Antigravity usage from outside apps isn't officially supported, so this is off by default. Turn it on only if you're comfortable with that."
+              "Checking Antigravity usage from outside apps isn't officially supported, so this is off by default. Turning it on saves this choice on this device and checks the agy account signed in here; remote hosts keep their own setting."
             )}
           </DialogDescription>
         </DialogHeader>

@@ -4817,7 +4817,6 @@
         "f58b5c57a6": "New:",
         "ec8fe71cfc": "Update",
         "44324ef542": "Release notes",
-        "fdd4a364fa": "Sessions won't be interrupted.",
         "05ad78a6d1": "Orca v{{value0}} is ready.",
         "318d3b4bc7": "Dismiss update",
         "9abc59f814": "Update Available",
@@ -31915,8 +31914,8 @@
         "disabledDescription": "Antigravity still works normally in Orca."
       },
       "disclaimer": {
-        "title": "Show Antigravity usage?",
-        "body": "Checking Antigravity usage from outside apps isn't officially supported, so this is off by default. Turn it on only if you're comfortable with that.",
+        "title": "Show Antigravity usage on this device?",
+        "body": "Checking Antigravity usage from outside apps isn't officially supported, so this is off by default. Turning it on saves this choice on this device and checks the agy account signed in here; remote hosts keep their own setting.",
         "reassure": "Antigravity still works normally in Orca with this off.",
         "cancel": "Cancel",
         "confirm": "Turn on"
