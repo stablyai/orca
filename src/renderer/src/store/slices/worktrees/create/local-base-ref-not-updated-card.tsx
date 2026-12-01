@@ -169,15 +169,16 @@ export function MiddleTruncatedName({
   const chars = Array.from(name)
   // Why a large shrink: beside other words in a flex line, the name gives way first.
   const style = code
-    ? 'shrink-[1000] rounded bg-accent px-1 font-mono text-[12px] text-popover-foreground'
+    ? 'shrink-[1000] rounded bg-accent px-[3px] font-mono text-[12px] text-popover-foreground'
     : 'shrink-[1000]'
-  if (chars.length <= tailLength + NAME_TAIL_LENGTH) {
+  if (chars.length <= tailLength + 2) {
     return <span className={`${style} min-w-[4ch] truncate whitespace-pre`}>{name}</span>
   }
+  // The name never gets narrower than "x…" plus its tail; past that, the words around it give way.
+  const minWidth = `calc(${tailLength + 2}ch${code ? ' + 6px' : ''})`
   return (
-    <span className={`${style} flex min-w-0 whitespace-pre`}>
-      {/* Why a minimum: the "…" must stay visible, or the cut reads as the whole name. */}
-      <span className="min-w-[2ch] truncate">{chars.slice(0, -tailLength).join('')}</span>
+    <span className={`${style} flex min-w-0 whitespace-pre`} style={{ minWidth }}>
+      <span className="min-w-0 truncate">{chars.slice(0, -tailLength).join('')}</span>
       <span className="shrink-0">{chars.slice(-tailLength).join('')}</span>
     </span>
   )

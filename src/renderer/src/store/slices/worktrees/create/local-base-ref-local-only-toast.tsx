@@ -170,8 +170,11 @@ function phaseCard(ctx: LocalOnlyToastContext, phase: Phase, close: () => void):
             format={movedFormat}
             name={phase.backupBranch}
             code
-            // Keeps `…fixes-backup-2`: the suffix tells the backup apart from the branch.
-            tailLength={Array.from(phase.backupBranch).length - Array.from(branch).length + 5}
+            // Keeps `backup-2` after the "…": it tells the new branch apart from the synced one.
+            tailLength={Math.max(
+              1,
+              Array.from(phase.backupBranch).length - Array.from(branch).length - 1
+            )}
           />
         ),
         reasonText: movedFormat(phase.backupBranch),
