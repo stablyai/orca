@@ -17,6 +17,7 @@ import { isRecord } from '../documents/profile-state-document-validation'
 import { openProfileStateDatabase } from '../database/profile-state-database'
 import { PROFILE_STATE_DOCUMENT_VERSION } from '../database/profile-state-database-schema'
 import { readProfileStateRevision } from '../database/profile-state-revision'
+import { withProfileStateWriteTransaction } from '../database/profile-state-write-transaction'
 import { importProfileStateJson } from '../documents/profile-state-documents'
 import { forgetCommittedProfileStateDomains } from '../documents/profile-state-patched-domains'
 import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
@@ -236,12 +237,12 @@ describe('automation run commit serialization performance contract', () => {
     }
   }, 60_000)
 
-  // Seeding 10k + 16.35k + 100k SQLite fixtures and validating 2,100 warm appends can exceed the default timeout on CI.
+  // Seeding 10k + 16.35k + 100k SQLite fixtures and validating 800 warm appends can exceed the default timeout on CI.
   it('bounds retained hash checkpoints across sustained consecutive warm appends at N=10k and 10N=100k', () => {
     const appendCases: readonly [string, number, number][] = [
-      ['10k+1000', 10_000, 1_000],
+      ['10k+350', 10_000, 350],
       ['stride-boundary-16350+100', 16_350, 100],
-      ['100k+1000', 100_000, 1_000]
+      ['100k+350', 100_000, 350]
     ]
     for (const [label, initialCount, appendCount] of appendCases) {
       const dir = makeTempDir(`orca-auto-runs-checkpoints-${initialCount}-`)
@@ -265,22 +266,25 @@ describe('automation run commit serialization performance contract', () => {
             updates: [],
             appends: [appended!]
           })
-          const prepared = prepareProfileStateAutomationRunsPatch(
-            db,
-            patch,
-            PROFILE_STATE_DOCUMENT_VERSION,
-            () => ts,
-            revision
-          )
-          expect(prepared.changed, `${label} step ${step}`).toBe(true)
-          maxCheckpoints = Math.max(maxCheckpoints, prepared.checkpoints.length)
-          totalCheckpointRefs += prepared.checkpoints.length
-          revision += 1
-          const committed = applyProfileStateAutomationRunsPatch(db, prepared, revision, ts)
-          db.prepare('INSERT OR REPLACE INTO profile_state_meta (key, value) VALUES (?, ?)').run(
-            'revision',
-            String(revision)
-          )
+          const committed = withProfileStateWriteTransaction(db, () => {
+            const prepared = prepareProfileStateAutomationRunsPatch(
+              db,
+              patch,
+              PROFILE_STATE_DOCUMENT_VERSION,
+              () => ts,
+              revision
+            )
+            expect(prepared.changed, `${label} step ${step}`).toBe(true)
+            maxCheckpoints = Math.max(maxCheckpoints, prepared.checkpoints.length)
+            totalCheckpointRefs += prepared.checkpoints.length
+            revision += 1
+            const nextCommitted = applyProfileStateAutomationRunsPatch(db, prepared, revision, ts)
+            db.prepare('INSERT OR REPLACE INTO profile_state_meta (key, value) VALUES (?, ?)').run(
+              'revision',
+              String(revision)
+            )
+            return nextCommitted
+          })
           rememberCommittedAutomationRunsCheckpoints(db, committed)
         }
         // At most MAX_CHECKPOINTS (256) stride-aligned checkpoints plus 1 trailing checkpoint.

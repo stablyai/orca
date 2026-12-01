@@ -219,7 +219,7 @@ export function writeProfileStateDomains(
       PROFILE_STATE_DOCUMENT_VERSION,
       Date.now,
       actualRevision,
-      admit,
+      (payload) => admit(prepareProfileStateDomainMutation({ domain: 'automationRuns', payload })),
       updates
     )
 

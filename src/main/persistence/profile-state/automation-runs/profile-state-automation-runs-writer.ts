@@ -1,8 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
-import {
-  prepareProfileStateDomainMutation,
-  type PreparedProfileStateMutation
-} from '../documents/profile-state-domain-write-validation'
+import type { PreparedProfileStateMutation } from '../documents/profile-state-domain-write-validation'
 import {
   AUTOMATION_RUNS_ARRAY,
   AUTOMATION_RUNS_DOMAIN,
@@ -84,7 +81,7 @@ export function admitProfileStateAutomationRunsTransaction(
   domainVersion: number,
   now: () => number,
   actualRevision: number,
-  admit: (mutation: PreparedProfileStateMutation) => void,
+  admitFallbackPayload: (payload: string) => void,
   updates: PreparedProfileStateMutation[]
 ): void {
   let preparation: AutomationRunsWritePreparation | undefined
@@ -106,13 +103,7 @@ export function admitProfileStateAutomationRunsTransaction(
     const incoming = parseAutomationRunValues(transaction.automationRunsAfter)
     if (incoming === undefined) {
       // Histories per-run rows can't hold (e.g. duplicate run ids) save as one replacement row.
-      admit(
-        prepareProfileStateDomainMutation({
-          domain: AUTOMATION_RUNS_DOMAIN,
-          payload: JSON.stringify(transaction.automationRunsAfter),
-          domainVersion
-        })
-      )
+      admitFallbackPayload(JSON.stringify(transaction.automationRunsAfter))
       return
     }
     const current = readCurrentAutomationRunsState(db, actualRevision)
