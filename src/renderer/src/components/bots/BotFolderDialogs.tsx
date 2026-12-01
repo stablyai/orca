@@ -1,5 +1,6 @@
 import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBots } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
 import { recordCollapsedGroupChanges } from '@/store/slices/ui/collapsed-group-toggle'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
@@ -16,6 +17,7 @@ import {
   withBotSidebarFolderPlacement
 } from '../../../../shared/bots/bot-sidebar-folders'
 import { BotFolderNameDialog } from './BotFolderNameDialog'
+import { BotFolderBotsDialog } from './BotFolderBotsDialog'
 import { BotFolderMoveDialog, botFolderDestinations } from './BotFolderMoveDialog'
 import { BotFolderRemoveDialog } from './BotFolderRemoveDialog'
 import { unfoldBotSidebarEntry, unfoldBotSidebarFolder } from './unfold-bot-sidebar-folders'
@@ -25,6 +27,7 @@ export type BotFolderDialogState =
   | { type: 'rename'; folderId: string }
   | { type: 'move'; folderId: string }
   | { type: 'remove'; folderId: string }
+  | { type: 'addBots'; folderId: string }
   | { type: 'moveBot'; entryKey: string; name: string }
 
 export function BotFolderDialogs({
@@ -35,6 +38,7 @@ export function BotFolderDialogs({
   onClose: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const bots = useBots()
   const view = useAppStore((s) => s.botSidebarFolders)
   const setView = useAppStore((s) => s.setBotSidebarFolders)
   const foldersById = indexBotSidebarFolders(view.folders)
@@ -44,6 +48,31 @@ export function BotFolderDialogs({
     if (!open) {
       onClose()
     }
+  }
+  if (state.type === 'addBots') {
+    const target = foldersById.get(state.folderId)
+    if (!target) {
+      return null
+    }
+    return (
+      <BotFolderBotsDialog
+        folder={target}
+        folders={view.folders}
+        placements={view.placements}
+        bots={bots}
+        onClose={onClose}
+        onConfirm={(entryKeys) => {
+          const current = readView()
+          let placements = current.placements
+          for (const entryKey of entryKeys) {
+            placements = withBotSidebarFolderPlacement(placements, entryKey, target.id)
+          }
+          setView({ ...current, placements })
+          unfoldBotSidebarFolder(target.id)
+          onClose()
+        }}
+      />
+    )
   }
   if (state.type === 'moveBot') {
     return (

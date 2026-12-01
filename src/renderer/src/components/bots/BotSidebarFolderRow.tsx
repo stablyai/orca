@@ -7,7 +7,8 @@ import {
   FolderMinus,
   FolderOpen,
   FolderPlus,
-  Pencil
+  Pencil,
+  Users
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -17,11 +18,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { TruncatedSidebarLabel } from '@/components/ui/truncated-sidebar-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { BotSidebarFolder } from '../../../../shared/bots/bot-sidebar-folders'
+import { AttentionDot } from './AttentionDot'
+import { BotAvatar } from './BotAvatar'
 import type { BotFolderDialogState } from './BotFolderDialogs'
+import type { BotSidebarFolderSummary } from './bot-sidebar-folder-summary'
 
 /** One folder in the Bots tree: its fold, its name, and the menu that edits only this folder. */
 export function BotSidebarFolderRow({
@@ -29,6 +34,7 @@ export function BotSidebarFolderRow({
   depth,
   expanded,
   hasChildren,
+  summary,
   onToggle,
   onAction
 }: {
@@ -36,12 +42,41 @@ export function BotSidebarFolderRow({
   depth: number
   expanded: boolean
   hasChildren: boolean
+  summary?: BotSidebarFolderSummary
   onToggle: () => void
   onAction: (action: BotFolderDialogState) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const label = t('bots.folders.actions', 'Folder actions for {{name}}', { name: folder.name })
   const FolderIcon = expanded && hasChildren ? FolderOpen : Folder
+  const memberCountLabel = summary
+    ? t('bots.folders.memberCount', 'Bots: {{members}}', {
+        members: summary.memberCount
+      })
+    : null
+  const rowLabel = summary
+    ? [
+        folder.name,
+        memberCountLabel,
+        summary.attentionCount > 0
+          ? t('bots.folders.attentionCount', '{{count}} need you', {
+              count: summary.attentionCount
+            })
+          : null,
+        summary.workingCount > 0
+          ? t('bots.folders.workingCount', '{{count}} working', {
+              count: summary.workingCount
+            })
+          : null,
+        summary.unreadCount > 0
+          ? t('bots.folders.unreadCount', '{{count}} unread', {
+              count: summary.unreadCount
+            })
+          : null
+      ]
+        .filter(Boolean)
+        .join(', ')
+    : folder.name
   return (
     <div className="min-w-0" style={{ paddingInlineStart: `min(${depth * 12}px, 40%)` }}>
       <div className="ml-1 flex min-w-0 items-center rounded-md pr-1 hover:bg-sidebar-accent">
@@ -49,7 +84,7 @@ export function BotSidebarFolderRow({
           type="button"
           disabled={!hasChildren}
           aria-expanded={hasChildren ? expanded : undefined}
-          aria-label={folder.name}
+          aria-label={rowLabel}
           data-bot-folder-row={folder.id}
           className={cn(
             'flex min-h-7 min-w-0 flex-1 items-center gap-1 rounded-md pl-1.25 text-start text-[13px] leading-5 outline-none select-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset',
@@ -66,6 +101,13 @@ export function BotSidebarFolderRow({
           </span>
           <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
           <TruncatedSidebarLabel text={folder.name} className="min-w-0 flex-1" />
+          {summary && summary.memberCount > 0 ? (
+            <FolderSummary
+              summary={summary}
+              expanded={expanded}
+              memberCountLabel={memberCountLabel}
+            />
+          ) : null}
         </button>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
@@ -89,6 +131,10 @@ export function BotSidebarFolderRow({
               <FolderPlus className="size-3.5" />
               {t('bots.folders.createChildTitle', 'New subfolder')}
             </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onAction({ type: 'addBots', folderId: folder.id })}>
+              <Users className="size-3.5" />
+              {t('bots.folders.addBots', 'Move bots here…')}
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => onAction({ type: 'move', folderId: folder.id })}>
               <FolderInput className="size-3.5" />
               {t('bots.folders.move', 'Move folder…')}
@@ -102,5 +148,70 @@ export function BotSidebarFolderRow({
         </DropdownMenu>
       </div>
     </div>
+  )
+}
+
+function FolderSummary({
+  summary,
+  expanded,
+  memberCountLabel
+}: {
+  summary: BotSidebarFolderSummary
+  expanded: boolean
+  memberCountLabel: string | null
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      <span
+        className="text-2xs text-muted-foreground tabular-nums"
+        title={memberCountLabel ?? undefined}
+      >
+        {summary.memberCount}
+      </span>
+      {!expanded ? (
+        <>
+          <span className="flex shrink-0 items-center -space-x-1.5" aria-hidden="true">
+            {summary.bots.slice(0, 3).map((bot) => (
+              <BotAvatar
+                key={`${bot.hostId}/${bot.id}`}
+                bot={bot}
+                className="size-4 rounded-full ring-1 ring-sidebar text-3xs"
+              />
+            ))}
+          </span>
+          {summary.attentionCount > 0 ? (
+            <span
+              className="inline-flex items-center gap-1 rounded-full bg-status-warning-background px-1.5 py-0.5 text-3xs font-medium text-status-warning-text tabular-nums"
+              title={t('bots.folders.attentionCount', '{{count}} need you', {
+                count: summary.attentionCount
+              })}
+            >
+              <AttentionDot />
+              {summary.attentionCount}
+            </span>
+          ) : null}
+          {summary.workingCount > 0 ? (
+            <span
+              className="inline-flex items-center gap-0.5 text-2xs text-muted-foreground tabular-nums"
+              title={t('bots.folders.workingCount', '{{count}} working', {
+                count: summary.workingCount
+              })}
+            >
+              <StatusIndicator status="working" showTooltip={false} aria-hidden />
+              <span>{summary.workingCount}</span>
+            </span>
+          ) : null}
+          {summary.unreadCount > 0 && summary.attentionCount === 0 ? (
+            <span
+              className="size-1.5 shrink-0 rounded-full bg-sidebar-foreground/75"
+              title={t('bots.folders.unreadCount', '{{count}} unread', {
+                count: summary.unreadCount
+              })}
+            />
+          ) : null}
+        </>
+      ) : null}
+    </span>
   )
 }

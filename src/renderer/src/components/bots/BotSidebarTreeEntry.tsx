@@ -12,6 +12,7 @@ import { openBotFromSidebar } from './BotRow'
 import { BotSidebarDragFrame, BotSidebarEntry, type BotSidebarEntryDrag } from './BotSidebarEntry'
 import { BotSidebarFolderRow } from './BotSidebarFolderRow'
 import type { BotSidebarTreeRow } from './bot-sidebar-folder-rows'
+import type { BotSidebarFolderSummary } from './bot-sidebar-folder-summary'
 
 type TreeRow = BotSidebarTreeRow<Entry<Bot, BotGroup, FolderWorkspace>>
 
@@ -31,7 +32,8 @@ export function BotSidebarTreeEntry({
   activeWorkspaceId,
   pendingRenameKey,
   onRenameConsumed,
-  canMoveBot
+  canMoveBot,
+  folderSummaries
 }: {
   row: TreeRow
   drag?: BotSidebarEntryDrag
@@ -49,6 +51,7 @@ export function BotSidebarTreeEntry({
   pendingRenameKey: string | null
   onRenameConsumed: (id: string) => void
   canMoveBot: boolean
+  folderSummaries: ReadonlyMap<string, BotSidebarFolderSummary>
 }): React.JSX.Element | null {
   if (row.kind === 'folder') {
     return (
@@ -57,6 +60,7 @@ export function BotSidebarTreeEntry({
         depth={row.depth}
         expanded={row.expanded}
         hasChildren={row.hasChildren}
+        summary={folderSummaries.get(row.folder.id)}
         onToggle={() => onToggleFolder(row.folder.id)}
         onAction={onFolderAction}
       />

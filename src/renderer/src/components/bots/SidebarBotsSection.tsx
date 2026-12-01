@@ -43,6 +43,7 @@ import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
 import { getBotSidebarGroupEndIndices } from './bot-sidebar-folder-rows'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 import { BotFolderDialogs, type BotFolderDialogState } from './BotFolderDialogs'
+import { summarizeBotSidebarFolders } from './bot-sidebar-folder-summary'
 import { BotGroupMoveDialog } from './BotGroupMoveDialog'
 import { getBotSidebarGroupFoldKey } from '../../../../shared/bots/bot-sidebar-group-parents'
 import { useBotSidebarFolderRows } from './use-bot-sidebar-folder-rows'
@@ -70,6 +71,7 @@ export function SidebarBotsSection({
   )
   const groups = useBotGroups()
   const folderWorkspaces = useBotHomeWorkspaces(bots, groups)
+  const botSidebarFolders = useAppStore((s) => s.botSidebarFolders)
   const activeRoomId = useAppStore(selectActiveBotGroupRoomId)
   const activeGroup = activeRoomId ? findBotGroupRoom(groups, activeRoomId)?.group : undefined
   const activeGroupId = activeGroup ? botSidebarEntryKey(activeGroup) : null
@@ -143,6 +145,19 @@ export function SidebarBotsSection({
   }
   const collapseAll = useBotCollapseAll(entries, savedEntries)
   const facts = useBotPreviewFacts(rows, homeWorkersByHostIdentity)
+  const factsByEntryKey = useMemo(
+    () => new Map(rows.map((row, index) => [botSidebarEntryKey(row.bot), facts[index]!])),
+    [rows, facts]
+  )
+  const folderSummaries = useMemo(
+    () =>
+      summarizeBotSidebarFolders(
+        botSidebarFolders.folders,
+        botSidebarFolders.placements,
+        factsByEntryKey
+      ),
+    [botSidebarFolders.folders, botSidebarFolders.placements, factsByEntryKey]
+  )
   const preview = summarizeBotPreview(facts)
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {
@@ -339,6 +354,7 @@ export function SidebarBotsSection({
                           setPendingRenameKey((current) => (current === id ? null : current))
                         }
                         canMoveBot={hasFolders || groupsByMember.has(row.id)}
+                        folderSummaries={folderSummaries}
                       />
                     )
                   }}

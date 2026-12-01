@@ -28281,12 +28281,20 @@
     },
     "folders": {
       "actions": "Folder actions for {{name}}",
+      "addBots": "Move bots here…",
+      "addBotsAlreadyHere": "Already in this folder",
+      "addBotsConfirm": "Move bots",
+      "addBotsDescription": "Choose bots to move into this folder. Bots already in it or its subfolders stay where they are.",
+      "addBotsEmpty": "No bots to show.",
+      "addBotsTitle": "Move bots to {{name}}",
+      "attentionCount": "{{count}} need you",
       "createChildDescription": "Create a subfolder in {{name}}.",
       "createChildTitle": "New subfolder",
       "createConfirm": "Create folder",
       "createDescription": "Create a folder in the Bots sidebar.",
       "createTitle": "New folder",
       "defaultLocation": "Default location",
+      "memberCount": "Bots: {{members}}",
       "move": "Move folder…",
       "moveBot": "Move bot…",
       "moveBotDescription": "Choose where {{name}} appears in the sidebar.",
@@ -28302,7 +28310,9 @@
       "renameDescription": "Choose a new name for {{name}}.",
       "renameConfirm": "Save",
       "renameTitle": "Rename folder",
-      "root": "Top level"
+      "root": "Top level",
+      "unreadCount": "{{count}} unread",
+      "workingCount": "{{count}} working"
     },
     "section": {
       "scrollLeft": "Scroll left · {{amount}} hidden",
