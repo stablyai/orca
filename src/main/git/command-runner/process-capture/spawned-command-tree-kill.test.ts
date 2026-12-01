@@ -9,12 +9,17 @@ import {
   WorkerThreadChildProcess
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 import type * as WorkerChildModule from '../../../worker-thread-child-process/worker-thread-child-process'
+import { readOrcaChromiumProcessPids } from '../../../pty/process-retirement/orca-chromium-process-pids'
 import { killAbandonedWorkerChildTree, killSpawnedCommandTree } from './spawned-command-tree-kill'
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof ChildProcessModule>()
   return { ...actual, spawn: vi.fn(actual.spawn) }
 })
+// The own-Chromium guard reads Electron app metrics absent from vitest; pin them per test.
+vi.mock('../../../pty/process-retirement/orca-chromium-process-pids', () => ({
+  readOrcaChromiumProcessPids: vi.fn((): ReadonlySet<number> => new Set())
+}))
 // The process worker's entry is build output absent from src/; a worker-hosted taskkill is faked per test.
 vi.mock(
   '../../../worker-thread-child-process/worker-thread-child-process',
@@ -31,6 +36,7 @@ let root: ChildProcess | null = null
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: originalPlatform })
   vi.useRealTimers()
+  vi.mocked(readOrcaChromiumProcessPids).mockImplementation(() => new Set())
   root?.kill('SIGKILL')
   root = null
 })
@@ -213,8 +219,8 @@ it('kills a surviving worker-owned root directly when the post-loss fallback fai
   await rootExit
 })
 
-// If the root is already gone when the worker dies mid-walk, main must not launch a second taskkill on a potentially reused PID.
-it('does not rerun taskkill after worker loss when the root is already gone', async () => {
+// If the root is already gone when the worker dies mid-walk, its pid may be reused: no second taskkill and no raw fallback kill.
+it('does not rerun taskkill or raw-kill the pid after worker loss when the root is already gone', async () => {
   const realRoot = await startRoot()
   let workerAlive = true
   const workerChild = new WorkerThreadChildProcess(12, () => workerAlive)
@@ -234,9 +240,47 @@ it('does not rerun taskkill after worker loss when the root is already gone', as
   await rootExit
 
   vi.mocked(spawn).mockClear()
+  const rawKill = vi.spyOn(process, 'kill')
   workerAlive = false
   const abandonedPromise = killAbandonedWorkerChildTree(workerChild)
   walker.emit('error', abandonedWorkerError())
   await expect(abandonedPromise).resolves.toBe(false)
   expect(vi.mocked(spawn)).not.toHaveBeenCalled()
+  // Signal-0 liveness probes are fine; an actual signal to the gone (reusable) pid is not.
+  expect(
+    rawKill.mock.calls.filter(([pid, signal]) => pid === realRoot.pid && signal !== 0)
+  ).toEqual([])
+  rawKill.mockRestore()
+})
+
+// A root pid reused by Orca's own Chromium must be refused: no main-thread rerun and no raw fallback kill.
+it('refuses the post-loss rerun and raw root kill when the root pid is own Chromium', async () => {
+  const realRoot = await startRoot()
+  let workerAlive = true
+  const workerChild = new WorkerThreadChildProcess(13, () => workerAlive)
+  workerChild.pid = realRoot.pid
+  const walker = launchWorkerTaskkill()
+  walker.pid = 99_996
+
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  const stopped = killSpawnedCommandTree(workerChild)
+  walker.emit('spawn')
+  await vi.advanceTimersByTimeAsync(2_000)
+  await stopped
+
+  vi.mocked(readOrcaChromiumProcessPids).mockReturnValue(new Set([workerChild.pid ?? -1]))
+  vi.mocked(spawn).mockClear()
+  const rawKill = vi.spyOn(process, 'kill')
+  workerAlive = false
+  const abandonedPromise = killAbandonedWorkerChildTree(workerChild)
+  walker.emit('error', abandonedWorkerError())
+  await expect(abandonedPromise).resolves.toBe(false)
+
+  expect(vi.mocked(spawn)).not.toHaveBeenCalled()
+  expect(
+    rawKill.mock.calls.filter(([pid, signal]) => pid === realRoot.pid && signal !== 0)
+  ).toEqual([])
+  expect(realRoot.exitCode ?? realRoot.signalCode).toBeNull()
+  rawKill.mockRestore()
 })
