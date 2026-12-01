@@ -76,9 +76,19 @@ export function makeSwappableStore(initial: Store): Store {
         return (listener: Parameters<Store['onWorktreeMetaWritten']>[0]) =>
           subscribe((store) => store.onWorktreeMetaWritten(listener))
       }
-      const value: unknown = Reflect.get(current, prop)
+      // The Proxy `get` trap receives `prop: string | symbol`; Store is a concrete
+      // class with no index signature, so forwarding an arbitrary member read needs
+      // this cast. Every property is delegated to `current`, a real Store instance;
+      // the cast only widens the key type, it does not fabricate a value.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: see comment above
+      const key = prop as keyof Store
+      const value = current[key]
       if (typeof value === 'function') {
-        return (...args: unknown[]) => Reflect.apply(Reflect.get(current, prop), current, args)
+        // A method read off `current` is forwarded with its arguments to the same
+        // instance that owned it, so widening to a generic function type is sound.
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: see comment above
+        const method = value as (...args: unknown[]) => unknown
+        return (...args: unknown[]) => method.apply(current, args)
       }
       return value
     },
