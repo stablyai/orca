@@ -367,3 +367,34 @@ it('preserves a Claude stall across pane resize reflow and clears it when reply 
   screen.splice(3, 0, '⏺ Port is 8080')
   expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
 })
+
+it('clears a terminal Claude stall when the screen shows the turn done after a missed Stop hook', async () => {
+  db = new OrchestrationDb(':memory:')
+  const { dispatchId } = localRoute(db)
+  const screen = ['⏺ Reading the config', '✻ Zigzagging… (12m 0s)', '❯', FOOTER]
+  const watcher = observer(db, screen)
+  let resetCount = 0
+  const wait = {
+    ...stalledStretch(),
+    toolSeenRunning: () => {
+      resetCount += 1
+    }
+  }
+  await observeStalledStretch(watcher, wait)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
+
+  // Turn ends without adding reply text and the Stop hook is missed; status read clears the stall.
+  screen[1] = '✻ Cooked for 12m 5s · done 1:31 AM'
+  expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+  expect(resetCount).toBe(1)
+
+  // A periodic recheck seeing the done screen also clears an already-recorded stall.
+  screen[1] = '✻ Zigzagging… (12m 0s)'
+  await observeStalledStretch(watcher, wait)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
+  const baseline = workerModelWaitStallCount()
+  screen[1] = '✻ Cooked for 12m 10s · done 1:31 AM'
+  await observeStalledStretch(watcher, wait)
+  expect(workerModelWaitStallCount()).toBe(baseline - 1)
+  expect(resetCount).toBe(2)
+})

@@ -12,7 +12,10 @@ import {
   reportWorkerModelWait,
   WORKER_MODEL_WAIT_MS
 } from '../../orchestration/workers/turn-stops/worker-model-wait-report'
-import { readWorkerModelWaitStall } from '../../orchestration/workers/turn-stops/worker-model-wait-stalls'
+import {
+  clearWorkerModelWaitStall,
+  readWorkerModelWaitStall
+} from '../../orchestration/workers/turn-stops/worker-model-wait-stalls'
 import {
   workerTurnStopDispatchId,
   type WorkerTurnStopDispatch
@@ -56,7 +59,15 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
     }
     // A hook during the look (a tool call that just arrived) restarted the stopwatch, and a turn
     // Claude shows as done waits on nothing.
-    if (!wait.stillWaiting() || claudeTurnDoneOnScreen(after)) {
+    if (!wait.stillWaiting()) {
+      return true
+    }
+    if (claudeTurnDoneOnScreen(after)) {
+      wait.toolSeenRunning()
+      const target = this.modelWaitTarget(handle, paneKey)
+      if (target) {
+        clearWorkerModelWaitStall(workerTurnStopDispatchId(target))
+      }
       return true
     }
     if (wait.toolMaybeOpen && claudeToolRunsOnScreen(after)) {
@@ -110,6 +121,10 @@ export abstract class RuntimeTerminalWorkerModelWait extends RuntimePtyExitWorke
       }
       const now = this.readLiveTerminalScreenLines(ptyId)
       if (now === null) {
+        return false
+      }
+      if (claudeTurnDoneOnScreen(now)) {
+        wait.toolSeenRunning()
         return false
       }
       const resized =
