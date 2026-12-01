@@ -158,7 +158,7 @@ export type AutomationRun = {
   /** Who did the event that started it, kept as it was when later events fold in; never whom it acts for. */
   triggeredBy?: AutomationTriggeredBy
   /** Keys of the earlier events folded into it, oldest first, so a resend of any is known. */
-  eventKeys?: string[]
+  eventKeys?: readonly string[]
   /** Its event was a message the bot answered: the bot's conversation turn ran it, in that chat. */
   handledInTurn?: true
   /** Setup was skipped: the new workspace's branch has different setup than the automation approved. */
@@ -169,9 +169,18 @@ export type AutomationRun = {
 
 export type AutomationRunSetupSkippedReason = 'setup-changed'
 
+type DeepReadonly<T> = T extends readonly (infer U)[]
+  ? readonly DeepReadonly<U>[]
+  : T extends object
+    ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
+    : T
+
+/** Deep-readonly view returned by store run readers so untracked in-place mutations fail typecheck. */
+export type ReadonlyAutomationRun = DeepReadonly<AutomationRun>
+
 /** A bounded history response; older hosts may continue returning `runs` only. */
 export type AutomationRunsPage = {
-  runs: AutomationRun[]
+  runs: readonly ReadonlyAutomationRun[]
   nextCursor: string | null
 }
 

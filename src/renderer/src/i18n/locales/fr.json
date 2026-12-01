@@ -17716,7 +17716,9 @@
                 "e7a0d1897e": "Home",
                 "6bd8dff42a": "Pivoter",
                 "81b3571a07": "Se connecter",
-                "868c0f2938": "Traitement…"
+                "868c0f2938": "Traitement…",
+                "statusConnected": "Connecté",
+                "statusNotConnected": "Non connecté"
               }
             },
             "screen": {
@@ -21899,13 +21901,7 @@
         "stateUnverifiableCount": "{{value0}} au statut indisponible",
         "stateWaitingCount": "{{value0}} en attente",
         "stateWorkingCount": "{{value0}} en cours",
-        "openAgent": "Ouvrir {{value0}}",
-        "needsAttention_one": "{{count}} requiert votre attention",
-        "needsAttention_other": "{{count}} requièrent votre attention",
-        "needsAttention_many": "{{count}} requièrent votre attention",
-        "workerBadge": "Worker",
-        "subagentBadge": "Sous-agent",
-        "nameInMessage": "Ajouter {{name}} au message"
+        "openAgent": "Ouvrir {{value0}}"
       },
       "railLabel": "Vos messages",
       "railImageMessage": "Image jointe",
@@ -24420,43 +24416,10 @@
       "stepCheck": "Vérifier"
     },
     "orchestrationCrew": {
-      "mentionAll": "Mentionner tout le monde",
-      "mentionAgent": "Mentionner {{name}} :",
-      "mentionInMessage": "Mentionner dans le message",
-      "mentionRejected": "Le terminal n'a pas accepté la référence à l'agent. Réessayez.",
-      "title": "Orchestration",
-      "sendingUnavailable": "Envoi indisponible",
-      "workers_one": "{{count}} worker",
-      "workers_other": "{{count}} workers",
-      "workers_many": "{{count}} workers",
-      "managedBy": "Géré par",
-      "managing": "Gère",
-      "talkingWith": "En conversation avec",
-      "collapse": "Réduire le panneau d'orchestration",
-      "show": "Afficher l'orchestration : {{counts}}",
-      "summary": "Orchestration : {{counts}}",
-      "needsYou_one": "{{count}} a besoin de vous",
-      "needsYou_other": "{{count}} ont besoin de vous",
-      "needsYou_many": "{{count}} ont besoin de vous",
-      "waitingPrefix": "Vous attend · ",
-      "noTask": "Aucune tâche partagée",
-      "open": "Ouvrir {{name}}",
-      "more": "Plus pour {{name}}",
-      "openChat": "Ouvrir son chat",
-      "copiedAddress": "Adresse de {{name}} copiée",
-      "copyAddress": "Copier l'adresse",
-      "showDetails": "Afficher la tâche et la réponse de {{name}}",
-      "task": "Tâche",
       "openFailed": "{{name}} : {{detail}}",
       "terminalExited": "Ce terminal s'est fermé.",
       "openOnHost": "Ouvrez cet agent sur {{host}}.",
-      "cannotLocate": "Cet hôte ne trouve pas cet agent. Réessayez.",
-      "reply": "Réponse",
-      "noReply": "Pas encore de réponse",
-      "taskFailed": "Échec",
-      "youPreview": "Vous : {{preview}}",
-      "composerUnavailable": "La zone de message ne peut pas accepter de mention pour le moment",
-      "mentionTip": "Mentionner {{name}}"
+      "cannotLocate": "Cet hôte ne trouve pas cet agent. Réessayez."
     },
     "linearWorkspacePicker": {
       "search": "Rechercher des espaces de travail Linear",

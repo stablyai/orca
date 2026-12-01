@@ -13,6 +13,7 @@ import {
   type RemoteRuntimeSocketLivenessOptions
 } from './remote-runtime-socket-liveness'
 import { RemoteRuntimeSubscriptionOutbound } from './requests/remote-runtime-subscription-outbound'
+import { openSealedFrame, SEALED_FRAME_FAILURE_MESSAGES } from './remote-runtime-sealed-frame'
 
 export type RemoteRuntimePassthroughSocket = {
   /** Queues one plaintext RPC frame; false when the socket can no longer carry it. */
@@ -107,15 +108,23 @@ export function openRemoteRuntimePassthroughSocket(
       return new RemoteRuntimeClientError('invalid_runtime_response', message)
     }
 
-    // No inflate: relayed phones' capabilities omit compressed frames, so the host sends none here.
+    // Inflate compressed v2 frames so relayed server->desktop hops stay compressed without hiding JSON/stream rewriting.
     function onBinaryFrame(frame: Uint8Array<ArrayBufferLike>): void {
       liveness.noteActivity()
-      const bytes = state === 'ready' ? handshake.channel.openBinary(frame) : null
-      if (!bytes) {
+      if (state !== 'ready') {
         end(protocolError('Remote Orca runtime returned an unreadable binary frame.'))
         return
       }
-      callbacks.onBinary(bytes)
+      const opened = openSealedFrame(handshake, frame)
+      if (opened.kind === 'failed') {
+        end(protocolError(SEALED_FRAME_FAILURE_MESSAGES[opened.failure]))
+        return
+      }
+      if (opened.kind === 'text') {
+        callbacks.onText(opened.text)
+        return
+      }
+      callbacks.onBinary(opened.bytes)
     }
 
     function onTextFrame(frame: string): void {

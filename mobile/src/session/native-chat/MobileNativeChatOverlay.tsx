@@ -2,7 +2,7 @@ import type { ChatAccountSignIn } from '../../accounts/sign-in/use-chat-account-
 import { slackPeopleOf } from '../../../../src/shared/connectors/slack-mention-tokens'
 import { MobileQueuedMessageComposerContext } from './input/queued-messages/mobile-queued-message-composer-context'
 import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/parsing/mobile-markdown-mentions'
-import { Activity, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Activity, memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
@@ -78,24 +78,27 @@ type Props = {
   hostOutage?: MobileNativeChatHostOutage | null
 }
 
+// Freeze props while hidden so the starved lane never re-renders the hidden tree, without render-phase setState/ref mutation.
+const FrozenWhenHiddenOverlayContent = memo(
+  MobileNativeChatOverlayContent,
+  (_prev, next) => !next.controller.showNativeChat
+)
+
 // Hide the last chat behind its terminal instead of unmounting it, so returning keeps its rows and parsed markdown.
 export function MobileNativeChatOverlay(props: Props): React.JSX.Element | null {
   const shown = props.controller.showNativeChat
-  // While hidden, the live lane is starved to an empty chat; draw the last shown props so the hidden tree does no work.
-  const [lastShown, setLastShown] = useState<Props | null>(null)
-  if (shown && lastShown !== props) {
-    setLastShown(props)
+  const [mounted, setMounted] = useState(shown)
+  if (shown && !mounted) {
+    setMounted(true)
   }
-  const drawn = shown ? props : lastShown
-  // The same element while hidden lets React skip the hidden tree.
-  const content = useMemo(
-    () => (drawn ? <MobileNativeChatOverlayContent {...drawn} /> : null),
-    [drawn]
-  )
-  if (!content) {
+  if (!mounted && !shown) {
     return null
   }
-  return <Activity mode={shown ? 'visible' : 'hidden'}>{content}</Activity>
+  return (
+    <Activity mode={shown ? 'visible' : 'hidden'}>
+      <FrozenWhenHiddenOverlayContent {...props} />
+    </Activity>
+  )
 }
 
 function MobileNativeChatOverlayContent({
