@@ -42,6 +42,7 @@ export function useFileExplorerKeys(opts: {
   selectedNode: TreeNode | null
   activateNode: (node: TreeNode) => void
   moveSelection: (targetPath: string, mode: SelectionMode) => void
+  insertPaths: (nodes: readonly TreeNode[], pathKind: 'absolute' | 'relative') => void
   toggleDir: (worktreeId: string, dirPath: string) => void
   startRename: (node: TreeNode) => void
   requestDelete: (node: TreeNode) => void
@@ -81,6 +82,8 @@ export function useFileExplorerKeys(opts: {
   activateNodeRef.current = opts.activateNode
   const moveSelectionRef = useRef(opts.moveSelection)
   moveSelectionRef.current = opts.moveSelection
+  const insertPathsRef = useRef(opts.insertPaths)
+  insertPathsRef.current = opts.insertPaths
   const toggleDirRef = useRef(opts.toggleDir)
   toggleDirRef.current = opts.toggleDir
   const scrollToIndexRef = useRef(opts.scrollToIndex)
@@ -255,7 +258,24 @@ export function useFileExplorerKeys(opts: {
         platform,
         keybindings
       )
-      if (!wantsCopyRelativePath && !wantsCopyPath) {
+      const wantsInsertRelativePath = keybindingMatchesAction(
+        'fileExplorer.insertRelativePathIntoPane',
+        e,
+        platform,
+        keybindings
+      )
+      const wantsInsertPath = keybindingMatchesAction(
+        'fileExplorer.insertPathIntoPane',
+        e,
+        platform,
+        keybindings
+      )
+      if (
+        !wantsCopyRelativePath &&
+        !wantsCopyPath &&
+        !wantsInsertRelativePath &&
+        !wantsInsertPath
+      ) {
         return
       }
 
@@ -266,6 +286,16 @@ export function useFileExplorerKeys(opts: {
       const selectedNodes = rowProjectionRef.current.getRowsByPaths(selectedPathsRef.current)
       const fallbackNodes = selectedNodes.length > 0 ? selectedNodes : node ? [node] : []
       if (fallbackNodes.length === 0) {
+        return
+      }
+      if (wantsInsertRelativePath) {
+        e.preventDefault()
+        insertPathsRef.current(fallbackNodes, 'relative')
+        return
+      }
+      if (wantsInsertPath) {
+        e.preventDefault()
+        insertPathsRef.current(fallbackNodes, 'absolute')
         return
       }
       if (wantsCopyRelativePath) {

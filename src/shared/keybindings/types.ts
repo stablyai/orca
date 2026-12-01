@@ -110,6 +110,8 @@ export type KeybindingActionId =
   | 'fileExplorer.redo'
   | 'fileExplorer.copyPath'
   | 'fileExplorer.copyRelativePath'
+  | 'fileExplorer.insertPathIntoPane'
+  | 'fileExplorer.insertRelativePathIntoPane'
   | 'fileExplorer.delete'
   | 'settings.search'
   | 'terminal.copySelection'

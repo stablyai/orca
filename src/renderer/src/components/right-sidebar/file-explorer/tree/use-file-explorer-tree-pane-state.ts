@@ -285,6 +285,7 @@ export function useFileExplorerTreePaneState({
     selectedNode,
     selectRowWithModifiers,
     moveSelection,
+    insertPaths: selection.insertPaths,
     inlineInput: inlineInputState.inlineInput,
     startRename: inlineInputState.startRename,
     requestDelete: deletion.requestDelete,

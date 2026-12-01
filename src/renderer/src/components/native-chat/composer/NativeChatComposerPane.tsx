@@ -298,6 +298,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         handle: localHandle,
         ref,
         draftScopeKey,
+        terminalTabId,
         agent,
         disabled,
         sendHeld,

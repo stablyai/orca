@@ -14,6 +14,7 @@ import {
   Pencil,
   Search,
   SquareTerminal,
+  TextCursorInput,
   Trash2
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -48,6 +49,7 @@ import {
 } from './file-explorer-row-action-visibility'
 import { copyFileToOsClipboard, downloadRemoteFile } from './file-explorer-row-file-transfer'
 import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
+import { canOfferFileExplorerPathInsertion } from '../selection/file-explorer-path-insertion'
 
 const isMac = navigator.userAgent.includes('Mac')
 
@@ -65,6 +67,7 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'selectionSize'
   | 'onViewFile'
   | 'onCopyPaths'
+  | 'onInsertPaths'
   | 'onStartNew'
   | 'onStartRename'
   | 'onDuplicate'
@@ -89,6 +92,7 @@ export function FileExplorerRowContextMenu({
   selectionSize,
   onViewFile,
   onCopyPaths,
+  onInsertPaths,
   onStartNew,
   onStartRename,
   onDuplicate,
@@ -104,7 +108,14 @@ export function FileExplorerRowContextMenu({
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const copyPathShortcutLabel = useShortcutLabel('fileExplorer.copyPath')
   const copyRelativePathShortcutLabel = useShortcutLabel('fileExplorer.copyRelativePath')
+  const insertPathShortcutLabel = useShortcutLabel('fileExplorer.insertPathIntoPane')
+  const insertRelativePathShortcutLabel = useShortcutLabel(
+    'fileExplorer.insertRelativePathIntoPane'
+  )
   const findInFolderShortcutLabel = useShortcutLabel('sidebar.search.toggle')
+  const canInsertPaths = useAppStore((s) =>
+    activeWorktreeId ? canOfferFileExplorerPathInsertion(s, activeWorktreeId) : false
+  )
   const showRemoteDownloadAction = shouldShowRemoteDownloadAction(
     node,
     connectionId,
@@ -186,6 +197,34 @@ export function FileExplorerRowContextMenu({
           <ContextMenuShortcut>{copyRelativePathShortcutLabel}</ContextMenuShortcut>
         ) : null}
       </ContextMenuItem>
+      {canInsertPaths ? (
+        <>
+          <ContextMenuItem onSelect={() => onInsertPaths('absolute')}>
+            <TextCursorInput />
+            {selectionSize > 1
+              ? t('fileExplorer.contextMenu.insertPaths', 'Insert Paths into Active Pane')
+              : t('fileExplorer.contextMenu.insertPath', 'Insert Path into Active Pane')}
+            {insertPathShortcutLabel !== 'Unassigned' ? (
+              <ContextMenuShortcut>{insertPathShortcutLabel}</ContextMenuShortcut>
+            ) : null}
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => onInsertPaths('relative')}>
+            <TextCursorInput />
+            {selectionSize > 1
+              ? t(
+                  'fileExplorer.contextMenu.insertRelativePaths',
+                  'Insert Relative Paths into Active Pane'
+                )
+              : t(
+                  'fileExplorer.contextMenu.insertRelativePath',
+                  'Insert Relative Path into Active Pane'
+                )}
+            {insertRelativePathShortcutLabel !== 'Unassigned' ? (
+              <ContextMenuShortcut>{insertRelativePathShortcutLabel}</ContextMenuShortcut>
+            ) : null}
+          </ContextMenuItem>
+        </>
+      ) : null}
       {!node.isDirectory && (
         <ContextMenuItem disabled={writesBlocked} onSelect={() => onDuplicate(node)}>
           <Files />

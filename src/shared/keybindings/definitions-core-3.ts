@@ -199,19 +199,6 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+Alt+Shift+C'])
   },
   {
-    id: 'fileExplorer.delete',
-    title: 'Delete file',
-    group: 'File Explorer',
-    scope: 'fileExplorer',
-    searchKeywords: ['shortcut', 'file explorer', 'delete', 'remove', 'trash'],
-    defaultBindings: {
-      darwin: ['Mod+Backspace', 'Delete'],
-      linux: ['Delete'],
-      win32: ['Delete']
-    },
-    allowBareKeybindings: true
-  },
-  {
     id: 'settings.search',
     title: 'Search Settings',
     group: 'Settings',

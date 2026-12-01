@@ -114,6 +114,8 @@ export type NativeChatComposerHandle = {
   focus: (options?: { caretAtEnd?: boolean; glow?: boolean }) => boolean
   /** Dictated text is spaced from the text around the caret. */
   insertTypedText: (text: string, options?: { dictated?: boolean }) => boolean
+  /** Inserts file references at the caret, each followed by a space. */
+  insertFileReferences?: (paths: readonly string[]) => boolean
   insertPastedText?: (text: string) => boolean
   /** Whether the input is there and enabled, so text given to it lands. */
   acceptsText: () => boolean

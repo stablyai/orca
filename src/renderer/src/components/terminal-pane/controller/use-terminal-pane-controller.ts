@@ -17,6 +17,7 @@ import { useTerminalPaneTitleEffects } from './use-terminal-pane-title-effects'
 import { useTerminalPaneContextActions } from './use-terminal-pane-context-actions'
 import { useTerminalPaneMobileActions } from './use-terminal-pane-mobile-actions'
 import { useTerminalPaneProjection } from './use-terminal-pane-projection'
+import { useTerminalPaneInputTargetRegistration } from '../input/use-terminal-pane-input-target-registration'
 import { useLayoutOwnerPaneTree } from '../layout/ownership/use-layout-owner-pane-tree'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 
@@ -47,7 +48,16 @@ export function useTerminalPaneController(props: TerminalPaneProps) {
   useTerminalPaneTitleEffects(reconciliation)
   const context = Object.assign(reconciliation, useTerminalPaneContextActions(reconciliation))
   const mobile = Object.assign(context, useTerminalPaneMobileActions(context))
-  return Object.assign(mobile, useTerminalPaneProjection(mobile))
+  const projection = Object.assign(mobile, useTerminalPaneProjection(mobile))
+  useTerminalPaneInputTargetRegistration({
+    tabId: projection.tabId,
+    worktreeId: projection.worktreeId,
+    cwd: projection.cwd,
+    activePaneIsChatLeaf: projection.activePaneIsChatLeaf,
+    managerRef: projection.managerRef,
+    paneTransportsRef: projection.paneTransportsRef
+  })
+  return projection
 }
 
 export type TerminalPaneController = ReturnType<typeof useTerminalPaneController>

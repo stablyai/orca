@@ -1,4 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import type React from 'react'
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
@@ -12,6 +14,7 @@ import {
   updateFileExplorerSelectionPaths,
   type FileExplorerSelectionMode
 } from './file-explorer-selection'
+import { insertFileExplorerPathsInActivePane } from './file-explorer-path-insertion'
 
 type UseFileExplorerSelectionResult = {
   selectedPath: string | null
@@ -27,12 +30,15 @@ type UseFileExplorerSelectionResult = {
   moveSelection: (targetPath: string, mode: FileExplorerSelectionMode) => void
   preserveSelectionForContextMenu: (node: TreeNode) => void
   copyPathsForNode: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
+  insertPaths: (nodes: readonly TreeNode[], pathKind: 'absolute' | 'relative') => void
+  insertPathsForNode: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
 }
 
 export function useFileExplorerSelection(
   rowProjection: FileExplorerRowProjection,
   isMac: boolean,
-  pathOwner: LocalPathOpenOwner
+  pathOwner: LocalPathOpenOwner,
+  workspaceId: string | null
 ): UseFileExplorerSelectionResult {
   const [selectionState, setSelectionState] = useState(createEmptyFileExplorerSelection)
   const selectionStateRef = useRef(selectionState)
@@ -111,16 +117,59 @@ export function useFileExplorerSelection(
     )
   }, [])
 
-  const copyPathsForNode = useCallback((node: TreeNode, pathKind: 'absolute' | 'relative') => {
+  const actionNodesForNode = useCallback((node: TreeNode): TreeNode[] => {
     const { selectedPaths } = selectionStateRef.current
     const selectedNodes = selectedPaths.has(node.path)
       ? rowProjectionRef.current.getRowsByPaths(selectedPaths)
       : []
-    const actionNodes = selectedNodes.length > 0 ? selectedNodes : [node]
+    return selectedNodes.length > 0 ? selectedNodes : [node]
+  }, [])
+
+  const copyPaths = useCallback((nodes: readonly TreeNode[], pathKind: 'absolute' | 'relative') => {
     void window.api.ui.writeClipboardText(
-      formatFileExplorerPathsForClipboard(actionNodes, pathKind, pathOwnerRef.current)
+      formatFileExplorerPathsForClipboard(nodes, pathKind, pathOwnerRef.current)
     )
   }, [])
+
+  const copyPathsForNode = useCallback(
+    (node: TreeNode, pathKind: 'absolute' | 'relative') => {
+      copyPaths(actionNodesForNode(node), pathKind)
+    },
+    [actionNodesForNode, copyPaths]
+  )
+
+  const insertPaths = useCallback(
+    (nodes: readonly TreeNode[], pathKind: 'absolute' | 'relative') => {
+      const copyFallback = (): void => {
+        copyPaths(nodes, pathKind)
+        toast.info(
+          translate(
+            'fileExplorer.insertPath.copiedFallback',
+            'No active pane can accept paths, so the paths were copied instead.'
+          )
+        )
+      }
+      if (!workspaceId) {
+        copyFallback()
+        return
+      }
+      void insertFileExplorerPathsInActivePane(nodes, pathKind, workspaceId)
+        .then((inserted) => {
+          if (!inserted) {
+            copyFallback()
+          }
+        })
+        .catch(copyFallback)
+    },
+    [copyPaths, workspaceId]
+  )
+
+  const insertPathsForNode = useCallback(
+    (node: TreeNode, pathKind: 'absolute' | 'relative') => {
+      insertPaths(actionNodesForNode(node), pathKind)
+    },
+    [actionNodesForNode, insertPaths]
+  )
 
   return {
     selectedPath: selectionState.activePath,
@@ -131,6 +180,8 @@ export function useFileExplorerSelection(
     selectRowWithModifiers,
     moveSelection,
     preserveSelectionForContextMenu,
-    copyPathsForNode
+    copyPathsForNode,
+    insertPaths,
+    insertPathsForNode
   }
 }

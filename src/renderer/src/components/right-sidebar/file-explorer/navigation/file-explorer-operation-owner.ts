@@ -26,6 +26,7 @@ import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/w
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
 import type { WorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
+import type { WorkspaceFileDragSource } from '@/lib/files/drop/workspace-file-drag'
 import { captureWorktreeOperationGenerationGuard } from '@/lib/workspace/ownership/worktree-operation-generation'
 
 const ownerUnresolved = (): Error => new Error(getFileExplorerOwnerUnresolvedMessage())
@@ -279,6 +280,27 @@ export function getFileExplorerOperationExecutionHostId(
   owner: FileExplorerOperationOwner | undefined
 ): ExecutionHostId | null {
   return getFileExplorerGenerationRoute(owner)?.executionHostId ?? null
+}
+
+/** One drag/insertion source; mixed or unresolved owners fail closed at the target. */
+export function resolveFileExplorerOperationDragSource(
+  owners: readonly (FileExplorerOperationOwner | undefined)[]
+): Omit<WorkspaceFileDragSource, 'workspaceId'> | null {
+  let sourceOwner: Omit<WorkspaceFileDragSource, 'workspaceId'> | null = null
+  for (const owner of owners) {
+    const executionHostId = getFileExplorerOperationExecutionHostId(owner)
+    const runtimeEnvironmentId = owner?.kind === 'runtime' ? owner.environmentId : undefined
+    if (
+      !executionHostId ||
+      (sourceOwner &&
+        (executionHostId !== sourceOwner.executionHostId ||
+          runtimeEnvironmentId !== sourceOwner.runtimeEnvironmentId))
+    ) {
+      return null
+    }
+    sourceOwner = { executionHostId, ...(runtimeEnvironmentId ? { runtimeEnvironmentId } : {}) }
+  }
+  return sourceOwner
 }
 
 export function getFileExplorerOwnerUnresolvedMessage(): string {

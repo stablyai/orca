@@ -24853,6 +24853,15 @@
       "titleRecycleBin": "Couldn't move '{{name}}' to the Recycle Bin. Delete it permanently?",
       "titleTrash": "Couldn't move '{{name}}' to the Trash. Delete it permanently?",
       "description": "This cannot be undone."
+    },
+    "contextMenu": {
+      "insertPaths": "Insert Paths into Active Pane",
+      "insertPath": "Insert Path into Active Pane",
+      "insertRelativePaths": "Insert Relative Paths into Active Pane",
+      "insertRelativePath": "Insert Relative Path into Active Pane"
+    },
+    "insertPath": {
+      "copiedFallback": "No active pane can accept paths, so the paths were copied instead."
     }
   },
   "sparsePreset": {
@@ -26030,6 +26039,8 @@
       "fileExplorerRedo": "Redo file operation",
       "fileExplorerCopyPath": "Copy file path",
       "fileExplorerCopyRelativePath": "Copy relative file path",
+      "fileExplorerInsertPathIntoPane": "Insert file path into active pane",
+      "fileExplorerInsertRelativePathIntoPane": "Insert relative file path into active pane",
       "fileExplorerDelete": "Delete file",
       "terminalCopySelection": "Copy terminal selection",
       "terminalSelectAll": "Select all terminal text",

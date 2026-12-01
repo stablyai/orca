@@ -32,6 +32,7 @@ type UseFileExplorerNodeCommandsParams = {
     onReplaceClick: (node: TreeNode) => void
   ) => void
   moveSelection: (targetPath: string, mode: FileExplorerSelectionMode) => void
+  insertPaths: (nodes: readonly TreeNode[], pathKind: 'absolute' | 'relative') => void
   inlineInput: InlineInput | null
   startRename: (node: TreeNode) => void
   requestDelete: (node: TreeNode) => void
@@ -65,6 +66,7 @@ export function useFileExplorerNodeCommands({
   selectedNode,
   selectRowWithModifiers,
   moveSelection,
+  insertPaths,
   inlineInput,
   startRename,
   requestDelete,
@@ -101,6 +103,7 @@ export function useFileExplorerNodeCommands({
     selectedNode,
     activateNode,
     moveSelection,
+    insertPaths,
     toggleDir,
     startRename,
     requestDelete,

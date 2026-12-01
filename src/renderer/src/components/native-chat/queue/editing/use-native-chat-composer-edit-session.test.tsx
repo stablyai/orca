@@ -24,6 +24,7 @@ function Composer() {
     handle,
     ref: null,
     draftScopeKey: scope,
+    terminalTabId: scope,
     agent: 'codex',
     structuredTransport: undefined,
     sendStructured: () => {},
