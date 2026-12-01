@@ -1,3 +1,4 @@
+import { ORCHESTRATION_WORKER_ACQUIRED_ACCOUNT_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import {
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY,
@@ -204,7 +205,10 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           (hasUsageRateLimits || !USAGE_POLLER_REQUIRED_CAPABILITIES.has(capability)) &&
           (capability !== MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY || hostAccountSignIn)
       )
-      capabilities.push(BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY)
+      capabilities.push(
+        BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY,
+        ORCHESTRATION_WORKER_ACQUIRED_ACCOUNT_RUNTIME_CAPABILITY
+      )
       if (hasOffscreen || hasHeadlessCommands) {
         capabilities.push(BROWSER_HEADLESS_RUNTIME_CAPABILITY)
       }

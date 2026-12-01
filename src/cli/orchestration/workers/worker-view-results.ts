@@ -23,6 +23,7 @@ export type WorkerProjection = {
 }
 
 export type WorkerShowResult = {
+  acquiredAccount?: { provider: string; accountId: string }
   dispatch: {
     id: string
     taskId: string
@@ -61,6 +62,7 @@ export type RemoteWorkerServer = { name: string; asOf: string; repaired?: true }
 
 export type WorkerListResult = {
   workers: {
+    acquiredAccount?: { provider: string; accountId: string }
     dispatchId: string
     taskId: string
     runId: string

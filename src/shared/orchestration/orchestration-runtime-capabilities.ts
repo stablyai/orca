@@ -1,3 +1,5 @@
+export const ORCHESTRATION_WORKER_ACQUIRED_ACCOUNT_RUNTIME_CAPABILITY =
+  'orchestration.worker-acquired-account.v1' as const
 export const ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY = 'orchestration.federation.v1' as const
 export const ORCHESTRATION_FEDERATION_CONTROL_MAIL_RUNTIME_CAPABILITY =
   'orchestration.federation-control-mail.v1' as const
