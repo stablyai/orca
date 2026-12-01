@@ -360,7 +360,7 @@ export function NativeChatResolvedView({
               agent={agent}
               canSend={canSend}
               isWorking={isWorking}
-              escapeStops={turnActive}
+              escapeStops={liveWorking && !workingInterrupted}
               onStop={stopAgent}
               onOptimisticSend={onOptimisticSend}
               onOptimisticSendCanceled={delivery.cancel}

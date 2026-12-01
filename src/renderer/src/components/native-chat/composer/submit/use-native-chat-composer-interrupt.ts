@@ -13,12 +13,9 @@ export function useNativeChatComposerInterrupt(args: {
   isWorking: boolean
   onStop?: () => void
   resolveTarget: () => NativeChatResolvedTarget | null
-}): () => void {
+}): (() => void) | undefined {
   const { inert, cancelPendingSends, isWorking, onStop, resolveTarget } = args
-  return useCallback(() => {
-    if (inert) {
-      return
-    }
+  const interrupt = useCallback(() => {
     cancelPendingSends()
     if (isWorking && onStop) {
       onStop()
@@ -28,5 +25,6 @@ export function useNativeChatComposerInterrupt(args: {
     if (target) {
       sendRuntimePtyInput(target.ptyId, ESC, 'driving')
     }
-  }, [inert, cancelPendingSends, isWorking, onStop, resolveTarget])
+  }, [cancelPendingSends, isWorking, onStop, resolveTarget])
+  return inert ? undefined : interrupt
 }
