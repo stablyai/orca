@@ -71,6 +71,9 @@ export function settleLateClaudePromptSubmit(
   } else {
     releaseClaudeUnclassifiedTurnEnd(state, paneKey, lead)
   }
+  if (lead.state === 'done' && resolveClaudePaneStatus(state, paneKey, lead).stateName === 'done') {
+    lead.untoldEnd = undefined
+  }
   resolvePrompt(state, paneKey, promptText)
   return buildClaudeCachedLeadStatusPayload(
     state,

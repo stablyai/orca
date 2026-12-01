@@ -128,6 +128,9 @@ export class ClaudeOwedNotificationExpiryTimers {
     if (!row || !payload) {
       return
     }
+    if (lead && payload.state === 'done') {
+      lead.untoldEnd = undefined
+    }
     const claudeRunningNonAgentTask = claudeRowHasUnlistedLiveWork(this.state, paneKey)
     // Retain stored launch/owner fencing; timer restatement is neither a hook nor a new prompt.
     publish({

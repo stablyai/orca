@@ -15,8 +15,17 @@ const PANE_KEY = makePaneKey('claude-held-end', '33333333-3333-4333-8333-3333333
 const EARLIER = '3e8f5a21-9c4d-4b7e-a610-d52c8f1b9e04'
 const FIRST = '0b6f1a52-2f43-4f0e-9d55-0c9f6a1e2b31'
 const SECOND = '7c2e9d14-81a0-4b6b-a3c5-5e0d2f9b4a77'
+const THIRD = '4a9c1e80-6b2d-4f3a-9e12-8d5c7a3b6f90'
+const FOURTH = '9f1d4b62-3e8a-4c7f-b201-6a8e5d9c3f14'
 const SHELL = {
   id: 'b8rs2wmxg',
+  type: 'shell',
+  status: 'running',
+  description: 'Sleep for 15 seconds',
+  command: 'sleep 15'
+}
+const SECOND_SHELL = {
+  id: 'c9st3xnyh',
   type: 'shell',
   status: 'running',
   description: 'Sleep for 15 seconds',
@@ -342,5 +351,67 @@ describe.each([
     })
     expect(joined?.state).toBe('working')
     expect(joined?.turnCompletedAt).toBeUndefined()
+  })
+
+  it('retires untold completion debt on late-prompt done before the next unclassified turn', () => {
+    told({
+      hook_event_name: 'PostToolUse',
+      prompt_id: FIRST,
+      tool_name: 'Bash',
+      tool_input: { command: SHELL.command, run_in_background: true },
+      tool_response: { backgroundTaskId: SHELL.id }
+    })
+    told({ hook_event_name: 'Stop', prompt_id: FIRST, background_tasks: [SHELL] })
+    told({ hook_event_name: 'Stop', prompt_id: SECOND, background_tasks: [] })
+    expect(
+      told({ hook_event_name: 'UserPromptSubmit', prompt_id: SECOND, prompt: notified(SHELL.id) })
+        ?.state
+    ).toBe('done')
+
+    vi.advanceTimersByTime(2_000)
+    store({
+      paneKey: PANE_KEY,
+      connectionId: null,
+      payload: { state: 'working', prompt: 'next' }
+    })
+
+    told({
+      hook_event_name: 'PreToolUse',
+      prompt_id: THIRD,
+      tool_name: 'Bash',
+      tool_input: { command: SECOND_SHELL.command, run_in_background: true }
+    })
+    told({
+      hook_event_name: 'PostToolUse',
+      prompt_id: THIRD,
+      tool_name: 'Bash',
+      tool_input: { command: SECOND_SHELL.command, run_in_background: true },
+      tool_response: { backgroundTaskId: SECOND_SHELL.id }
+    })
+    const stopped = told({
+      hook_event_name: 'Stop',
+      prompt_id: THIRD,
+      background_tasks: [SECOND_SHELL]
+    })
+    expect(stopped?.turnCompletedAt).toBeUndefined()
+
+    const end = wakeup(FOURTH, SECOND_SHELL.id)
+    expect(end?.state).toBe('done')
+    expect(end?.mainAgent?.taskWakeup).toBeUndefined()
+  })
+
+  it('does not stamp on 5s release when a subagent starts inside the release window', () => {
+    told({
+      hook_event_name: 'PostToolUse',
+      prompt_id: FIRST,
+      tool_name: 'Bash',
+      tool_input: { command: SHELL.command, run_in_background: true },
+      tool_response: { backgroundTaskId: SHELL.id }
+    })
+    told({ hook_event_name: 'Stop', prompt_id: FIRST, background_tasks: [SHELL] })
+    told({ hook_event_name: 'SubagentStart', agent_id: AGENT })
+    expect(expire(5_000)).toEqual([])
+    expect(state.claudeLeadStateByPaneKey.get(PANE_KEY)?.turnCompletedAt).toBeUndefined()
+    expect(state.lastStatusByPaneKey.get(PANE_KEY)?.payload.turnCompletedAt).toBeUndefined()
   })
 })

@@ -7,7 +7,7 @@ import type { AgentHookEventPayload } from '../../../listener-event'
 import type { ClaudeLeadTurnState } from '../../../main-agent-turn-state'
 import {
   claudePaneHasRunningChildWork,
-  claudePaneHoldEvidence,
+  resolveClaudePaneStatus,
   type ClaudePaneStatusResolution
 } from './claude-pane-hold-evidence'
 import { isClaudeTurnStartUnclassified } from './claude-prompt-turn-order'
@@ -86,14 +86,18 @@ export function releaseClaudeUnclassifiedTurnEnd(
   if (heldEnd === undefined || lead.state !== 'done') {
     return false
   }
-  const held = claudePaneHoldEvidence(state, paneKey, lead)
-  if (!held.runningAgent && !held.runningNonAgent) {
-    if ((held.owedAgent || held.owedShell) && lead.turnOrigin !== 'task-wakeup') {
+  const resolved = resolveClaudePaneStatus(state, paneKey, lead)
+  if (
+    !heldTurnCountsAsFinished(resolved, lead.outcome, false) ||
+    !claudePaneHasRunningChildWork(state, paneKey)
+  ) {
+    if (resolved.stateName === 'working' && lead.turnOrigin !== 'task-wakeup') {
       lead.untoldEnd = true
     }
     return false
   }
   lead.turnCompletedAt = heldEnd
+  lead.untoldEnd = undefined
   return true
 }
 
