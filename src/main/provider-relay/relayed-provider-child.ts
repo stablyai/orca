@@ -158,18 +158,15 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
       }
     })
     const epoch = this.transportEpoch
-    const invalidated = () =>
-      this.handedOff ||
-      (epoch !== this.transportEpoch && !(this.state === 'exited' && !this.outcomeLost))
     try {
       const { channel } = this.options
       const kept = this.output.kept.wanted(this.output.holding)
       const result = await channel.attach(this.relayId, fromSeq, this.options.policy(), kept)
-      if (invalidated()) {
+      if (epoch !== this.transportEpoch || this.handedOff) {
         throw new Error('Relay attachment ended')
       }
       await this.output.awaitPreamble(result, PREAMBLE_WAIT_MS, kept)
-      if (invalidated()) {
+      if (epoch !== this.transportEpoch || this.handedOff) {
         throw new Error('Relay attachment ended')
       }
       this.output.deliveredPending.forgetSettled(fromSeq, result.pending)
