@@ -282,7 +282,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   liveTurnId?(sessionId: string): string | null | undefined
   /** Narrow declared steering to the live acquisition's negotiated support. */
   steeringMode?(sessionId: string): 'inject' | 'queue' | undefined
-  /** The live child opened in another approval mode than requested and this input picks another model. */
+  /** The live child cannot apply this input's model without a fresh acquisition. */
   requiresModelTransitionRestart?(input: {
     sessionId: string
     fence: number

@@ -1,7 +1,14 @@
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionProviderOpenResult } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
-import type { StructuredAgentSessionSetOptionInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { AcpAgentError } from '../../transport/acp-errors'
+import type {
+  StructuredAgentSessionAdapter,
+  StructuredAgentSessionSetOptionInput
+} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { AcpAgentError, acpErrorDataWords } from '../../transport/acp-errors'
+import {
+  applyAcpSessionOption,
+  type AcpOptionWriteBound
+} from '../../options/acp-session-option-write'
 import { acpAuthenticationRequired, acpSignInRequiredFailure } from '../../turns/acp-prompt-failure'
 import type { AcpStructuredSession } from '../acp-structured-session-contract'
 
@@ -33,6 +40,7 @@ export type AcpStructuredChild = Pick<
   unbindReadingControl?: () => void
   open: (signal: AbortSignal) => Promise<StructuredAgentSessionProviderOpenResult>
   resumed?: boolean
+  unavailableResumedModel?: string
   closing?: Promise<boolean>
   dispose: () => void
 }
@@ -56,6 +64,49 @@ export function canSetAcpOptionWhileIdle(
     !session.turns.running &&
     input.key === 'model' &&
     session.options.write('model', input.value)?.method === 'config'
+  )
+}
+
+export async function setAcpChildOption(
+  session: AcpStructuredSession & AcpStructuredChild,
+  input: StructuredAgentSessionSetOptionInput,
+  bound: AcpOptionWriteBound
+): Promise<Readonly<Record<string, string>>> {
+  try {
+    return await applyAcpSessionOption(session, input, bound)
+  } catch (error) {
+    if (
+      session.resumed &&
+      session.spec.agent === 'antigravity' &&
+      session.fence === input.fence &&
+      input.key === 'model' &&
+      error instanceof AcpAgentError &&
+      [error.message, acpErrorDataWords(error.data)].some(
+        (detail) => detail?.trim() === `Unknown model ID: ${input.value}`
+      )
+    ) {
+      session.unavailableResumedModel = input.value
+    }
+    throw error
+  }
+}
+
+/** Agy's resumed process can stay stuck with an incomplete list until the next acquisition. */
+export function acpChildRequiresModelTransitionRestart(
+  session: AcpStructuredChild | undefined,
+  {
+    fence,
+    executionOptions
+  }: Parameters<NonNullable<StructuredAgentSessionAdapter['requiresModelTransitionRestart']>>[0]
+): boolean {
+  const model = executionOptions?.model
+  return (
+    !!model &&
+    isAcpReadySession(session) &&
+    session.fence === fence &&
+    session.unavailableResumedModel === model &&
+    session.options.appliedInput.get('model') !== model &&
+    !session.options.read().models.some(({ id }) => id === model)
   )
 }
 

@@ -39,14 +39,15 @@ afterEach(async () => {
 
 async function openChat(
   meta: unknown,
-  provider: 'omp' | 'cursor' = 'omp',
+  provider: 'omp' | 'cursor' | 'antigravity' = 'omp',
   options: {
     dialect?: AcpDialect
     stopGraceMs?: number
     onClose?: (child: FakeAcpChild) => Promise<boolean>
+    configure?: (agent: AcpScriptedAgent, index: number) => void
   } = {}
 ) {
-  const base = provider === 'omp' ? acpLaunchSpecFor('omp')! : CURSOR_LAUNCH_SPEC
+  const base = provider === 'cursor' ? CURSOR_LAUNCH_SPEC : acpLaunchSpecFor(provider)!
   const spec = {
     ...base,
     ...(options.dialect ? { dialect: options.dialect } : {}),
@@ -64,6 +65,7 @@ async function openChat(
     )
     next.on('session/new', (request) => next.reply(request, { sessionId: SESSION }))
     next.on('session/resume', (request) => next.reply(request, { sessionId: SESSION }))
+    options.configure?.(next, agentsList.length)
     agentsList.push(next)
     return next
   }
@@ -116,7 +118,11 @@ async function openChat(
       agent: provider,
       providerHandle: undefined,
       accountHome: {
-        variable: provider === 'omp' ? 'PI_CODING_AGENT_DIR' : 'CURSOR_CONFIG_DIR',
+        variable: {
+          omp: 'PI_CODING_AGENT_DIR',
+          cursor: 'CURSOR_CONFIG_DIR',
+          antigravity: 'GEMINI_HOME'
+        }[provider],
         path: join(tmpdir(), 'agent-account')
       }
     },
@@ -178,6 +184,96 @@ async function openChat(
       .filter((method) => method === PROMPT || method === CANCEL || method === EXTENSION)
   return { rig, agent, agentsList, adapter, request, finish, mail, submissions, methods, send }
 }
+
+it('resumes on a fresh Antigravity child when the user resends after a missing model refusal', async () => {
+  const neon = 'gemini-4-neon'
+  const hydrogen = 'gemini-4-hydrogen'
+  const modelOptions = (currentValue: string) => [
+    {
+      id: 'mode',
+      category: 'mode',
+      name: 'Permission mode',
+      type: 'select',
+      currentValue: 'default',
+      options: [{ value: 'default', name: 'Default' }]
+    },
+    {
+      id: 'model',
+      category: 'model',
+      name: 'Model',
+      type: 'select',
+      currentValue,
+      options: (currentValue === neon ? [hydrogen, neon] : [hydrogen]).map((value) => ({
+        value,
+        name: value
+      }))
+    }
+  ]
+  const chat = await openChat(undefined, 'antigravity', {
+    configure: (agent, index) => {
+      const configOptions = modelOptions(index === 1 ? hydrogen : neon)
+      agent.on('session/new', (frame) => agent.reply(frame, { sessionId: SESSION, configOptions }))
+      agent.on('session/resume', (frame) => agent.reply(frame, { configOptions }))
+      agent.on('session/set_config_option', (frame) => {
+        const params = frame.params
+        if (
+          index === 1 &&
+          typeof params === 'object' &&
+          params &&
+          'value' in params &&
+          params.value === neon
+        ) {
+          agent.fail(frame, -32602, 'Invalid params', { details: `Unknown model ID: ${neon}` })
+          return
+        }
+        agent.reply(frame, { configOptions })
+      })
+    }
+  })
+  await chat.finish()
+  await chat.rig.host.close(HOST_TEST_SESSION, 'evict')
+  const send = (message: string) =>
+    chat.rig.send(message, undefined, {
+      carried: { model: neon },
+      fence: chat.rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
+    })
+  const first = send('Use my saved model.')
+  expect(await first.result).toMatchObject({ ok: true })
+  await eventually(async () => {
+    expect(await chat.rig.submission(first.id)).toMatchObject({ dispatchState: 'rejected' })
+  })
+  expect(chat.agentsList).toHaveLength(2)
+  const degraded = chat.agentsList[1]!
+  expect(degraded.frames).toContainEqual(
+    expect.objectContaining({
+      method: 'session/set_config_option',
+      params: expect.objectContaining({ configId: 'model', value: neon })
+    })
+  )
+  expect(degraded.frames.some(({ method }) => method === PROMPT)).toBe(false)
+
+  const retry = send('Use my saved model.')
+  expect(await retry.result).toMatchObject({ ok: true })
+  await eventually(async () => {
+    const state = (await chat.rig.submission(retry.id))?.dispatchState
+    expect(['accepted', 'rejected']).toContain(state)
+  })
+  expect(await chat.rig.submission(retry.id)).toMatchObject({
+    dispatchState: 'accepted',
+    options: { model: neon }
+  })
+  expect(chat.agentsList).toHaveLength(3)
+  const replacement = chat.agentsList[2]!
+  const resume = await chat.request('session/resume', 0, replacement)
+  expect(resume.params).toMatchObject({ sessionId: SESSION })
+  const prompt = await chat.request(PROMPT, 0, replacement)
+  expect(prompt.params).toMatchObject({
+    sessionId: SESSION,
+    prompt: [{ type: 'text', text: 'Use my saved model.' }]
+  })
+  replacement.reply(prompt, { stopReason: 'end_turn' })
+  expect(degraded.frames.some(({ method }) => method === PROMPT)).toBe(false)
+})
 
 describe('ACP orchestration mail steering', () => {
   it('settles an injected card once and places its original message in the running turn', async () => {

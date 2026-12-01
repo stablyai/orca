@@ -24,7 +24,7 @@ import {
 import { readAcpLiveOptions } from '../options/acp-live-options'
 import { acpRunningPermission } from '../options/acp-live-permission-mode'
 import * as perm from '../options/acp-deferred-permission-mode'
-import { acpControlsSettled, applyAcpSessionOption } from '../options/acp-session-option-write'
+import { acpControlsSettled } from '../options/acp-session-option-write'
 import { acpOptionWriteBound, withAcpModelFallback } from '../turns/acp-model-command'
 import {
   acpChildStopCapabilities,
@@ -206,7 +206,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   private readonly graceMs = (): number => this.deps.stopGraceMs ?? ACP_STOP_GRACE_MS
 
-  private readonly live = (sessionId: string): AcpStructuredSession => {
+  private readonly live = (sessionId: string) => {
     const session = this.children.sessions.get(sessionId)
     if (!session || !childState.isAcpReadySession(session) || session.journalClosed !== null) {
       throw new Error(`no live ${this.deps.spec.agent} child owns ${sessionId}`)
@@ -252,9 +252,16 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   setOption = (input: SetOptionInput) => {
     const session = this.live(input.sessionId)
-    // Bound option writes so they cannot hold the session queue indefinitely.
-    return applyAcpSessionOption(session, input, this.writeBound(session, input.signal))
+    return childState.setAcpChildOption(session, input, this.writeBound(session, input.signal))
   }
+
+  requiresModelTransitionRestart: NonNullable<SessionAdapter['requiresModelTransitionRestart']> = (
+    input
+  ) =>
+    childState.acpChildRequiresModelTransitionRestart(
+      this.children.sessions.get(input.sessionId),
+      input
+    )
 
   private writeBound = (session: AcpStructuredSession, signal?: AbortSignal) =>
     acpOptionWriteBound(this.deps, session, signal, (e) => this.children.connectionLost(session, e))
