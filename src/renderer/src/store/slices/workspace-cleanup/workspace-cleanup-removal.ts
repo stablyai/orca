@@ -143,7 +143,7 @@ export async function removeWorkspaceCleanupCandidates(
           : {})
       }
     )
-    if (result.ok) {
+    if (result.ok && !result.replacementCheckoutAtPath) {
       removedIds.push(candidate.worktreeId)
       removedIdentities.add(getWorkspaceCleanupCandidateIdentity(candidate))
       if (result.preservedBranch) {
@@ -162,7 +162,7 @@ export async function removeWorkspaceCleanupCandidates(
         worktreeId: candidate.worktreeId,
         ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),
         displayName: candidate.displayName,
-        message: result.error
+        message: result.ok ? 'A new checkout now uses this folder, so it was kept' : result.error
       })
     }
   }
