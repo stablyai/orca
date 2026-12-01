@@ -81,6 +81,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
   readonly bots = new BotController({
     getStore: () => this.store,
     notifyBotsWritten: (catalogChanged) => {
+      this.botChatTreeIndex?.botCatalogChanged()
       if (catalogChanged) {
         this.notifyReposChanged()
       }

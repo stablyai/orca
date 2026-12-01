@@ -31,6 +31,8 @@ import {
 import { BotHomeRecords, type RecordWorkspaceChange } from './bot-home-records'
 import { BotDispatchChanges } from './bot-dispatch-changes'
 
+const NO_DISPATCH_OWNERS: ReadonlySet<string> = new Set()
+
 export type BotChatTreeIndexDeps = {
   bots: () => readonly Bot[]
   records: () => AgentSessionRecordReader | null
@@ -46,15 +48,18 @@ export type BotChatTreeIndexDeps = {
 
 export class BotChatTreeIndex {
   private readonly entries = new Map<string, BotChatTreeEntry>()
+  private readonly dispatchOwners = new Map<string, Set<string>>()
   private readonly records = new BotHomeRecords((changes, tabsChanged) =>
     this.recordsChanged(changes, tabsChanged)
   )
   private readonly fullChecks: BotChatTreeFullChecks
   private db: OrchestrationDb | null = null
+  private botCount: number | undefined
   private readonly dispatchChanges = new BotDispatchChanges({
     db: () => this.deps.db(),
     placements: () =>
       [...this.entries].map(([botId, entry]) => [botId, entry.build.placement] as const),
+    placed: (botId, dispatchId) => this.rememberDispatchOwner(botId, dispatchId),
     applied: (botIds, unplaced) => this.dispatchesApplied(botIds, unplaced),
     removed: () => this.dispatchesRemoved(),
     unreadable: () => this.dispatchesRemoved()
@@ -123,9 +128,34 @@ export class BotChatTreeIndex {
       reader,
       this.records
     )
+    const prior = this.entries.get(bot.id)?.build.placement
+    for (const id of prior?.dispatchIds() ?? []) {
+      if (!entry.build.placement.has(id)) {
+        this.forgetDispatchOwner(bot.id, id)
+      }
+    }
+    for (const id of entry.build.placement.dispatchIds()) {
+      this.rememberDispatchOwner(bot.id, id)
+    }
     this.entries.set(bot.id, entry)
     this.fullChecks.track(bot.id)
     return entry
+  }
+
+  private rememberDispatchOwner(botId: string, dispatchId: string): void {
+    let owners = this.dispatchOwners.get(dispatchId)
+    if (!owners) {
+      owners = new Set()
+      this.dispatchOwners.set(dispatchId, owners)
+    }
+    owners.add(botId)
+  }
+
+  private forgetDispatchOwner(botId: string, dispatchId: string): void {
+    const owners = this.dispatchOwners.get(dispatchId)
+    if (owners?.delete(botId) && owners.size === 0) {
+      this.dispatchOwners.delete(dispatchId)
+    }
   }
 
   private context() {
@@ -163,12 +193,20 @@ export class BotChatTreeIndex {
 
   private prune(): void {
     const ids = new Set(this.deps.bots().map((bot) => bot.id))
-    for (const id of this.entries.keys()) {
+    this.botCount = ids.size
+    for (const [id, entry] of this.entries) {
       if (!ids.has(id)) {
+        for (const dispatchId of entry.build.placement.dispatchIds()) {
+          this.forgetDispatchOwner(id, dispatchId)
+        }
         this.entries.delete(id)
         this.fullChecks.forget(id)
       }
     }
+  }
+
+  botCatalogChanged(): void {
+    this.botCount = undefined
   }
 
   /** A store opened again or a database swapped: every base rebuilds, and every bot is due a full check. */
@@ -286,6 +324,14 @@ export class BotChatTreeIndex {
     return this.find((entry) => entry.build.placement.has(dispatchId))
   }
 
+  /** Known owners without reading unrelated bots. Undefined when an unread bot could own it. */
+  knownDispatchOwners(dispatchId: string): ReadonlySet<string> | undefined {
+    return (
+      this.dispatchOwners.get(dispatchId) ??
+      (this.entries.size === this.botCount && this.records.following ? NO_DISPATCH_OWNERS : undefined)
+    )
+  }
+
   botOfWorktree(worktreeId: string): string | null {
     return this.find((entry) => entry.worktrees.has(worktreeId))
   }
@@ -348,6 +394,7 @@ export class BotChatTreeIndex {
     this.records.stop()
     this.fullChecks.dispose()
     this.entries.clear()
+    this.dispatchOwners.clear()
   }
 }
 

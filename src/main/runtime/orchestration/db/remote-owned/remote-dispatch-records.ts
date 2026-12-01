@@ -15,6 +15,8 @@ export type RemoteDispatchRow = {
   last_failure: string | null
   agent: string | null
   last_report: string | null
+  progress_note: string | null
+  progress_updated_at: string | null
   stop_owed: number
   stop_count: number
   stop_attempt: number
@@ -136,7 +138,9 @@ export function recordRemoteDispatchState(
     .prepare(
       `UPDATE remote_dispatches SET
          status = ?, worker_state = ?, last_failure = ?, agent = COALESCE(?, agent),
-         stop_retry_at = CASE WHEN ? THEN NULL ELSE stop_retry_at END,
+         stop_retry_at = CASE WHEN ?5 THEN NULL ELSE stop_retry_at END,
+         progress_note = CASE WHEN ?5 THEN NULL ELSE progress_note END,
+         progress_updated_at = CASE WHEN ?5 THEN NULL ELSE progress_updated_at END,
          updated_at = datetime('now')
        WHERE dispatch_id = ?`
     )
@@ -159,6 +163,32 @@ export function recordRemoteDispatchReport(
   db.db
     .prepare(`UPDATE remote_dispatches SET last_report = ? WHERE dispatch_id = ?`)
     .run(report, dispatchId)
+}
+
+export function recordRemoteDispatchProgress(
+  db: OrchestrationDb,
+  link: RemoteRunLinkRow,
+  dispatch: { id: string; taskId: string },
+  progress: { note: string; updatedAt: string }
+): void {
+  db.withProgressOnlyWorkerStatusNotice(() =>
+    db.db
+      .prepare(
+        `UPDATE remote_dispatches SET progress_note = ?, progress_updated_at = ?
+         WHERE dispatch_id = ? AND conversation_id = ? AND task_id = ?
+           AND status = 'dispatched' AND task_settled_here = 0
+           AND (progress_note IS NOT ? OR progress_updated_at IS NOT ?)`
+      )
+      .run(
+        progress.note,
+        progress.updatedAt,
+        dispatch.id,
+        link.conversation_id,
+        dispatch.taskId,
+        progress.note,
+        progress.updatedAt
+      )
+  )
 }
 
 /**

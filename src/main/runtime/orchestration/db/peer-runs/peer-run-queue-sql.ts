@@ -80,7 +80,8 @@ function queueItemStatements(rows: string, kind: string): [string, string] {
 export function peerRunDispatchStateStatements(
   dispatchId: string,
   corrected: boolean,
-  removed: string
+  removed: string,
+  progress = false
 ): [string, string] {
   return queueItemStatements(
     `SELECT conversation_id, 'state_' || ${SEQUENCE} AS message_id,
@@ -89,7 +90,11 @@ export function peerRunDispatchStateStatements(
          'homeRunId', home_run_id, 'peerRunId', peer_run_id,
          'dispatch', json(dispatch_json), 'task', json(task_json),
          'correctedUnobservedPrompt', json('${corrected}'),
-         'removed', ${removed}
+         'removed', ${removed}${
+           progress
+             ? ", 'progress', json_object('note', NEW.progress_note, 'updatedAt', NEW.progress_updated_at)"
+             : ''
+         }
        ) AS payload
      FROM peer_run_dispatch_state WHERE dispatch_id = ${dispatchId}`,
     'worker_state'
@@ -145,6 +150,7 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
       DROP TRIGGER IF EXISTS trg_peer_run_mail_reroute;
       DROP TRIGGER IF EXISTS trg_peer_run_dispatch_insert;
       DROP TRIGGER IF EXISTS trg_peer_run_dispatch_status;
+      DROP TRIGGER IF EXISTS trg_peer_run_dispatch_progress;
       DROP TRIGGER IF EXISTS trg_peer_run_worker_state;
       DROP TRIGGER IF EXISTS trg_peer_run_task_status;
       DROP TRIGGER IF EXISTS trg_peer_run_correction;
@@ -159,6 +165,13 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
       CREATE TRIGGER trg_peer_run_dispatch_status AFTER UPDATE OF status ON dispatch_contexts
       WHEN NEW.status <> OLD.status AND ${NOT_CORRECTING('NEW.id')}
       ${trigger(peerRunDispatchStateStatements('NEW.id', false, 'NULL'))}
+      CREATE TRIGGER trg_peer_run_dispatch_progress
+      AFTER UPDATE OF progress_note, progress_updated_at ON dispatch_contexts
+      WHEN NEW.status = 'dispatched'
+        AND NEW.progress_note IS NOT NULL AND NEW.progress_updated_at IS NOT NULL
+        AND (NEW.progress_note IS NOT OLD.progress_note OR NEW.progress_updated_at IS NOT OLD.progress_updated_at)
+        AND EXISTS (SELECT 1 FROM peer_runs WHERE run_id = NEW.run_id AND state = 'open')
+      ${trigger(peerRunDispatchStateStatements('NEW.id', false, 'NULL', true))}
       CREATE TRIGGER trg_peer_run_worker_state AFTER UPDATE OF state ON worker_dispatches
       WHEN NEW.state <> OLD.state AND ${NOT_CORRECTING('NEW.dispatch_id')}
       ${trigger(peerRunDispatchStateStatements('NEW.dispatch_id', false, 'NULL'))}

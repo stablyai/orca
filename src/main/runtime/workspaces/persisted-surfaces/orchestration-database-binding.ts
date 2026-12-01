@@ -40,10 +40,12 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
       if (change === 'progress' && dispatchId !== null) {
         // Progress notes only touch active dispatches (never cached in the settled worker cache)
         // and never alter lineage or usage-limit facts.
-        this.botItems.workersWritten([dispatchId], false)
-        const botIds = this.botChatTreeIndex?.ownersOf([dispatchId]) ?? null
-        if (botIds?.length !== 0) {
-          this.botChangeNotices.changed({ ...(botIds ? { botIds } : {}), kinds: ['workers'] })
+        const owners = this.botChatTreeIndex?.knownDispatchOwners(dispatchId)
+        if (owners?.size !== 0) {
+          this.botChangeNotices.changed({
+            ...(owners ? { botIds: [...owners] } : {}),
+            kinds: ['workers']
+          })
         }
         return
       }

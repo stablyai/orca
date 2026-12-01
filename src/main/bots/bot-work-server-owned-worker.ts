@@ -65,6 +65,12 @@ export async function readServerOwnedWorker(
     title: display.taskTitle || display.displayName || record.task_id,
     agent: record.agent,
     state,
+    ...(record.progress_note
+      ? {
+          progressNote: record.progress_note,
+          progressUpdatedAt: exposeUtcTimestamp(record.progress_updated_at)
+        }
+      : {}),
     stopped: record.worker_state === 'stopped' || record.worker_state === 'abandoned',
     // Its Dispatch failed there before any worker ran.
     startFailed: record.worker_state === null && record.status === 'failed',
