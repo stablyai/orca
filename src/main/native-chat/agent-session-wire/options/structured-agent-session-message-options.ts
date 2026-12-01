@@ -18,8 +18,16 @@ export async function waitsForCodexTurnOptions(
     return false
   }
   const options = await journal.reads.messageOptions(next.clientMessageId)
-  if (!options.ordinaryMessage || !options.runningTurn) {
+  if (!options.runningTurn) {
     return false
+  }
+  if (!options.ordinaryMessage) {
+    const input = adapter?.captureMessageSteeringInputs?.({
+      sessionId: record.sessionId,
+      fence: child.fence,
+      acquisitionGeneration: child.generation
+    })
+    return input?.kind === 'codex-no-steer'
   }
   return codexTurnOptionsDiffer(record, next.options, child, adapter)
 }

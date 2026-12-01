@@ -110,12 +110,12 @@ export async function sendCodexLeaseRequest(
     method === 'turn/interrupt' && typeof params?.turnId === 'string' && params.turnId.length > 0
       ? params.turnId
       : null
-  if (interruptTurnId) {
-    owner.recovery.unsettledInterrupts.add(interruptTurnId)
-  }
   let callerGone = false
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sendCodexLeaseRequest is called exclusively by CodexSharedServerLease.
   const lease = owner as CodexSharedServerLease
+  if (interruptTurnId) {
+    host.retirement.trackInterrupt(lease, interruptTurnId)
+  }
   const via =
     (METADATA_READS.has(method) &&
       host.relay?.metadataReads(() => owner.open && !owner.handedOff, lease)) ||
@@ -199,7 +199,7 @@ export async function sendCodexLeaseRequest(
         clearTimeout(timer)
         owner.outstanding.delete(giveUp)
         if (interruptTurnId) {
-          owner.recovery.unsettledInterrupts.delete(interruptTurnId)
+          host.retirement.clearInterrupt(lease, interruptTurnId)
         }
         // A thread that opened after the chat began closing was let go in onReply, not handed over.
         if (opensThread && !owner.open) {
@@ -213,7 +213,7 @@ export async function sendCodexLeaseRequest(
         clearTimeout(timer)
         owner.outstanding.delete(giveUp)
         if (interruptTurnId && !(error instanceof CodexAppServerTimeoutError)) {
-          owner.recovery.unsettledInterrupts.delete(interruptTurnId)
+          host.retirement.clearInterrupt(lease, interruptTurnId)
         }
         // Codex opened nothing, so another chat may still open this thread here.
         if (resumed && resumedNewly && !owner.resumedThreads.has(resumed)) {

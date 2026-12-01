@@ -22,6 +22,7 @@ import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { codexRunningOrOpeningTurn, codexStopTarget } from './codex-structured-turn-open-wait'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
 import { AGENT_SESSION_STALLED_TURN_SEND_REASON } from '../../../../shared/agent-session/delivery/agent-session-stalled-turn-send'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 
 /** false means correlation capacity refused the send before writing; null turnId means an unnamed answer. */
 export async function startCodexTurn(
@@ -57,6 +58,17 @@ export async function startCodexTurn(
   }
   if (steered) {
     return steered
+  }
+  // Never fall through to turn/start while a stalled turn is awaiting authoritative settlement.
+  while (host.silentTurnWatch?.holdsSteers()) {
+    try {
+      await waitForPromiseWithSignal(host.silentTurnWatch.waitUntilSteerGateClears(), input.signal)
+    } catch (error) {
+      host.dispatchEchoes.disarm(input.clientMessageId)
+      checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+      throw error
+    }
+    checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
   }
   let previousApplied = host.appliedTurnOptions
   let previousInput = host.appliedTurnInputOptions

@@ -15,17 +15,17 @@ export function countCodexSharedServerGenerations(
 ): number {
   const seen = new Set<CodexSharedServer>()
   for (const server of collections.servers.get(key) ?? []) {
-    if (!server.exited) {
+    if (!server.treeSettled) {
       seen.add(server)
     }
   }
   for (const server of collections.stopping) {
-    if (server.spec.key === key && !server.exited) {
+    if (server.spec.key === key && !server.treeSettled) {
       seen.add(server)
     }
   }
   for (const server of collections.unproven) {
-    if (server.spec.key === key && !server.exited) {
+    if (server.spec.key === key && !server.treeSettled) {
       seen.add(server)
     }
   }

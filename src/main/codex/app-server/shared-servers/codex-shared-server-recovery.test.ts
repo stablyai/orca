@@ -110,7 +110,7 @@ describe('CodexSharedServer safe-close predicate, hang watch, and generation cap
       threadId: threadB,
       requestId: 77
     })
-    await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(0)
     expect(a.exits).toHaveLength(1)
     expect(b.exits).toHaveLength(1)
   })
@@ -135,15 +135,76 @@ describe('CodexSharedServer safe-close predicate, hang watch, and generation cap
     })
   })
 
+  it('clears orphaned live items on turn/completed and closes when two leases quarantine simultaneously', async () => {
+    const { servers, pool } = fakeCodex('ignored')
+    const a = chat()
+    const b = chat()
+    const connA = await pool.open(launch(), a.handlers, { sessionId: 'a', skillRoots: [] })
+    const connB = await pool.open(launch(), b.handlers, { sessionId: 'b', skillRoots: [] })
+    const threadA = await startThread(connA)
+    const threadB = await startThread(connB)
+
+    // Sibling B starts an item whose item/completed is never sent, then turn/completed arrives.
+    servers[0]!.handlers.onNotification?.('turn/started', {
+      threadId: threadB,
+      turn: { id: 'turn-b' }
+    })
+    servers[0]!.handlers.onNotification?.('item/started', {
+      threadId: threadB,
+      turnId: 'turn-b',
+      item: { id: 'orphan-tool', type: 'mcpToolCall', status: 'inProgress' }
+    })
+    servers[0]!.handlers.onNotification?.('turn/completed', {
+      threadId: threadB,
+      turn: { id: 'turn-b', status: 'interrupted' }
+    })
+
+    // Both A and B quarantine simultaneously, with A temporarily blocked by an open prompt.
+    servers[0]!.handlers.onServerRequest?.({
+      id: 55,
+      method: 'item/commandExecution/requestApproval',
+      params: { threadId: threadA, turnId: 'turn-a', itemId: 'cmd-a' }
+    })
+    connA.sharedRecovery?.quarantine(() => true)
+    connB.sharedRecovery?.quarantine(() => true)
+    expect(a.exits).toEqual([])
+    expect(b.exits).toEqual([])
+
+    // Resolving A's prompt lets both mutually-quarantined leases close the server cleanly.
+    servers[0]!.handlers.onNotification?.('serverRequest/resolved', {
+      threadId: threadA,
+      requestId: 55
+    })
+    await vi.waitFor(() => {
+      expect(a.exits).toHaveLength(1)
+      expect(b.exits).toHaveLength(1)
+    })
+  })
+
   it('caps generations per launch key at 2 across draining, stopping, and unproven trees, with cancellable waits', async () => {
     expect(MAX_CODEX_SHARED_SERVER_GENERATIONS).toBe(2)
     let spawns = 0
-    const exits: (() => void)[] = []
-    let closeReturnsProven = false
+    const exits: ((tree: 'exited' | 'unverifiable') => void)[] = []
     const pool = new CodexSharedServerPool(async (_launch, handlers = {}) => {
       spawns += 1
       let closed = false
-      const exitNow = () => {
+      let closeResult: CodexAppServerConnection['closeResult'] = null
+      const connection: CodexAppServerConnection = {
+        pid: 9000 + spawns,
+        get closed() {
+          return closed
+        },
+        get closeResult() {
+          return closeResult
+        },
+        request: async (method) => (method === 'initialize' ? {} : {}),
+        notify: () => {},
+        respond: () => {},
+        respondWithError: () => {},
+        close: async () => closeResult?.tree === 'exited'
+      }
+      const exitNow = (tree: 'exited' | 'unverifiable') => {
+        closeResult = { root: 'exited', tree }
         if (!closed) {
           closed = true
           handlers.onClose?.(new Error('exited'))
@@ -151,25 +212,6 @@ describe('CodexSharedServer safe-close predicate, hang watch, and generation cap
         }
       }
       exits.push(exitNow)
-      const connection: CodexAppServerConnection = {
-        pid: 9000 + spawns,
-        get closed() {
-          return closed
-        },
-        closeResult: null,
-        request: async (method) => (method === 'initialize' ? {} : {}),
-        notify: () => {},
-        respond: () => {},
-        respondWithError: () => {},
-        close: async () => {
-          if (closeReturnsProven) {
-            exitNow()
-            return true
-          }
-          // Unproven stop: server stays in stopping/unproven and keeps its generation credit!
-          return false
-        }
-      }
       return connection
     })
 
@@ -208,7 +250,7 @@ describe('CodexSharedServer safe-close predicate, hang watch, and generation cap
     await pool.open(launch('/home/other/.codex'), chat().handlers, opts('other-key'))
     expect(spawns).toBe(3)
 
-    // Another waiter on the original launch key waits until physical exit frees a credit.
+    // Another waiter on the original launch key waits until physical tree exit frees a credit.
     let fourthResolved = false
     const fourthOpen = pool.open(launch(), chat().handlers, opts('f4')).then((conn) => {
       fourthResolved = true
@@ -218,16 +260,17 @@ describe('CodexSharedServer safe-close predicate, hang watch, and generation cap
     expect(fourthResolved).toBe(false)
     expect(spawns).toBe(3)
 
-    // Unproven close does NOT release credit!
+    // Unproven close (tree stays unverifiable even if root exited) does NOT release credit!
     b1.sharedRecovery?.setProtectedWorkload(() => false)
     b1.sharedRecovery?.noteStateChanged()
+    exits[0]!('unverifiable')
+    await Promise.resolve()
     await Promise.resolve()
     expect(fourthResolved).toBe(false)
     expect(spawns).toBe(3)
 
-    // Physical exit of generation 1 releases the credit and wakes fourthOpen.
-    closeReturnsProven = true
-    exits[0]!()
+    // Proven physical tree exit of generation 2 releases its credit and wakes fourthOpen.
+    exits[1]!('exited')
     await fourthOpen
     expect(fourthResolved).toBe(true)
     expect(spawns).toBe(4)

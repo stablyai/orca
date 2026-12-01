@@ -43,6 +43,7 @@ export type CodexSilentTurnWatch = {
   wasStalledTurn: (turnId: string) => boolean
   holdsSteers: () => boolean
   blocksSteer: (turnId: string) => boolean
+  waitUntilSteerGateClears: () => Promise<void>
   dispose: () => void
 }
 
@@ -71,6 +72,26 @@ export function rememberStalledCodexTurn(stalledTurnIds: Set<string>, turnId: st
   }
 }
 
+export function createCodexSteerGateWaiters(holdsSteers: () => boolean) {
+  const waiters = new Set<() => void>()
+  const wakeAll = (): void => {
+    for (const wake of Array.from(waiters)) {
+      waiters.delete(wake)
+      wake()
+    }
+  }
+  return {
+    wait: (): Promise<void> =>
+      !holdsSteers() ? Promise.resolve() : new Promise((resolve) => void waiters.add(resolve)),
+    flush: (): void => {
+      if (!holdsSteers()) {
+        wakeAll()
+      }
+    },
+    clear: wakeAll
+  }
+}
+
 export function isCodexTurnSilenceHeld(
   activeToolCount: number,
   session: CodexSilentTurnSession
@@ -78,7 +99,8 @@ export function isCodexTurnSilenceHeld(
   return (
     activeToolCount > 0 ||
     session.prompts.sizes.prompts > 0 ||
-    session.backgroundTasks?.hasWorkingChildren() === true
+    session.backgroundTasks?.hasWorkingChildren() === true ||
+    session.backgroundTasks?.hasLiveCommands() === true
   )
 }
 
@@ -175,6 +197,50 @@ export function escalateOwnCodexSilentTurn(input: {
     .catch(() => {})
     .finally(input.onDone)
   return true
+}
+
+export async function runCodexSilentTurnInterrupt(input: {
+  session: CodexSilentTurnSession
+  turnId: string
+  interrupt: typeof interruptCodexTurn
+  interruptTimeoutMs: number
+  confirmMs: number
+  stillCurrent: () => boolean
+  hasActiveTools: () => boolean
+  onUnconfirmed: () => void
+  onConfirmed: () => void
+  escalateOwnServer: () => void
+}): Promise<void> {
+  const result = await input
+    .interrupt({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: interruptCodexTurn reads only connection, threadId, abortedTurnIds, and dispatchEchoes.
+      session: input.session as CodexSession,
+      threadId: input.session.threadId,
+      turnId: input.turnId,
+      requestTimeoutMs: input.interruptTimeoutMs
+    })
+    .catch(() => undefined)
+  if (!input.stillCurrent()) {
+    return
+  }
+  // A confirmed named-turn interrupt reply proves the turn completed or aborted; never escalate.
+  if (result?.cancelled === true) {
+    input.onConfirmed()
+    return
+  }
+  await input.session.turnOpenWaits.wait(input.turnId, input.confirmMs)
+  if (!input.stillCurrent()) {
+    return
+  }
+  input.onUnconfirmed()
+  if (input.session.connection.sharedRecovery) {
+    input.session.connection.sharedRecovery.quarantine(
+      () =>
+        protectedCodexOwnWorkReason(input.session, input.turnId, input.hasActiveTools()) === null
+    )
+  } else {
+    input.escalateOwnServer()
+  }
 }
 
 export function attachCodexSilentTurnWatch(input: {

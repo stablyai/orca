@@ -117,3 +117,30 @@ export async function stopCodexLeaseWriter(
     threads.every((threadId) => turns.runningOn(threadId) === undefined)
   )
 }
+
+/** Resolves when another release attempt on this lease may prove its turns stopped. */
+export function waitForCodexLeaseReleaseProof(
+  lease: CodexSharedServerLease,
+  turns: CodexSharedServerTurns,
+  state: {
+    hasExited: () => boolean
+    leaseCount: () => number
+    hasRunningTurn: (threads: Iterable<string>) => boolean
+  }
+): Promise<boolean> {
+  const others = state.leaseCount()
+  const threads = (): string[] => [...lease.threads, ...lease.abandonedThreads]
+  const running = (): string[] => threads().flatMap((id) => turns.runningOn(id) ?? [])
+  const seen = lease.interruptedTurns
+  return turns.waitUntil(
+    () =>
+      state.hasExited() ||
+      state.leaseCount() < others ||
+      running().some((turnId) => !seen.has(turnId) && !lease.refusedInterrupts.has(turnId)) ||
+      (!lease.readsFailed &&
+        lease.pendingOpens.size === 0 &&
+        !turns.anyStartPending(threads()) &&
+        !state.hasRunningTurn(threads())),
+    lease.readsFailed ? Math.min(30_000 * 2 ** lease.readRetries++, 300_000) : null
+  )
+}

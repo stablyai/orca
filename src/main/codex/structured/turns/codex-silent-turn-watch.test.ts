@@ -31,7 +31,7 @@ const MINUTE = 60_000
 
 /** Real echo, open-wait, prompt and background-task bookkeeping; only the Codex connection is scripted. */
 function createHarness(options?: {
-  interrupt?: 'confirms' | 'never-answers' | 'refused'
+  interrupt?: 'confirms' | 'confirms-without-event' | 'never-answers' | 'refused'
   shared?: boolean
   keptStateUnproven?: boolean
 }) {
@@ -65,7 +65,9 @@ function createHarness(options?: {
       if (mode === 'refused') {
         return Promise.reject(new Error('interrupt transport failed'))
       }
-      queueMicrotask(() => complete(String(params?.turnId), 'interrupted'))
+      if (mode === 'confirms') {
+        queueMicrotask(() => complete(String(params?.turnId), 'interrupted'))
+      }
       return Promise.resolve({})
     }
   )
@@ -214,7 +216,7 @@ describe('CodexSilentTurnWatch', () => {
     expect(h.activeTurnIds.has(TURN_ID)).toBe(false)
   })
 
-  it('ignores sibling-thread and previous-turn background command output when timing a stalled turn', async () => {
+  it('ignores sibling-thread and previous-turn output, while live background commands suspend the budget', async () => {
     const h = createHarness()
     h.start('turn-1')
     h.frame('item/started', {
@@ -223,10 +225,20 @@ describe('CodexSilentTurnWatch', () => {
     })
     h.complete('turn-1', 'completed')
 
+    // Live background command from turn-1 suspends turn-2's silence budget with zero timers.
     h.start('turn-2')
+    expect(vi.getTimerCount()).toBe(0)
+    await vi.advanceTimersByTimeAsync(2 * CODEX_SILENT_TURN_BUDGET_MS)
+    expect(h.interrupts()).toHaveLength(0)
+
+    // Completing the background command re-arms turn-2; late foreign output never extends it.
+    h.frame('item/completed', {
+      turnId: 'turn-1',
+      item: { id: 'bg-cmd', type: 'commandExecution', status: 'completed', processId: 'p1' }
+    })
+    expect(vi.getTimerCount()).toBe(1)
     for (let elapsed = MINUTE; elapsed < CODEX_SILENT_TURN_BUDGET_MS; elapsed += MINUTE) {
       await vi.advanceTimersByTimeAsync(MINUTE)
-      // Background output from finished turn-1 and sibling thread must never extend turn-2.
       h.frame('item/commandExecution/outputDelta', { turnId: 'turn-1', delta: 'tick\n' })
       h.frame('item/agentMessage/delta', { turnId: 'sibling-turn', delta: 'hello' }, 'thread-2')
     }
@@ -361,7 +373,7 @@ describe('CodexSilentTurnWatch', () => {
     expect(h.interrupts()).toHaveLength(1)
   })
 
-  it('leaves explicit Stop in control and keeps recovery usable after a refused Stop', async () => {
+  it('leaves explicit Stop in control, keeps steer-hold until authoritative end, and re-arms after refused Stop', async () => {
     const h = createHarness({ interrupt: 'never-answers' })
     h.start()
     h.steer('steer-1')
@@ -374,12 +386,90 @@ describe('CodexSilentTurnWatch', () => {
       CODEX_SILENT_TURN_INTERRUPT_TIMEOUT_MS + CODEX_SILENT_TURN_CONFIRM_MS
     )
     expect(h.onDispatchSettledLate).not.toHaveBeenCalled()
-    expect(h.watch.holdsSteers()).toBe(false)
+    expect(h.watch.holdsSteers()).toBe(true)
     expect(h.watch.wasStalledTurn(TURN_ID)).toBe(false)
     expect(h.forceCloseUnexpected).not.toHaveBeenCalled()
 
     await vi.advanceTimersByTimeAsync(CODEX_SILENT_TURN_BUDGET_MS)
     expect(h.interrupts()).toHaveLength(2)
+
+    h.complete(TURN_ID, 'interrupted')
+    expect(h.watch.holdsSteers()).toBe(false)
+  })
+
+  it('treats a confirmed named-turn interrupt reply as proof without escalating or closing', async () => {
+    const h = createHarness({ interrupt: 'confirms-without-event', shared: false })
+    h.start()
+    await vi.advanceTimersByTimeAsync(
+      CODEX_SILENT_TURN_BUDGET_MS +
+        CODEX_SILENT_TURN_INTERRUPT_TIMEOUT_MS +
+        CODEX_SILENT_TURN_CONFIRM_MS
+    )
+    expect(h.interrupts()).toHaveLength(1)
+    expect(h.forceCloseUnexpected).not.toHaveBeenCalled()
+    expect(h.watch.holdsSteers()).toBe(true)
+
+    h.complete(TURN_ID, 'interrupted')
+    expect(h.watch.holdsSteers()).toBe(false)
+  })
+
+  it('holds dispatchCodexTurn until the steer gate clears instead of falling through to turn/start', async () => {
+    const h = createHarness({ interrupt: 'never-answers', shared: true })
+    h.start()
+    await vi.advanceTimersByTimeAsync(CODEX_SILENT_TURN_BUDGET_MS)
+    expect(h.watch.holdsSteers()).toBe(true)
+
+    const sendReq = vi.fn(() => Promise.resolve({ turn: { id: 'turn-2' } }))
+    const host = {
+      ...h.session,
+      connection: { request: sendReq },
+      silentTurnWatch: h.watch
+    }
+    const controller = new AbortController()
+    const aborted = dispatchCodexTurn(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host provides required turn-start fields.
+      host as unknown as CodexTurnHost,
+      {
+        sessionId: SESSION_ID,
+        clientMessageId: 'aborted-send',
+        signal: controller.signal,
+        body: {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: 'cancel me' }]
+        } as CodexTurnInput['body']
+      },
+      undefined
+    )
+    await Promise.resolve()
+    expect(sendReq).not.toHaveBeenCalled()
+    controller.abort()
+    await expect(aborted).rejects.toThrow(/not admitted/i)
+
+    const queued = dispatchCodexTurn(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test host provides required turn-start fields.
+      host as unknown as CodexTurnHost,
+      {
+        sessionId: SESSION_ID,
+        clientMessageId: 'queued-send',
+        body: {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: 'after recovery' }]
+        } as CodexTurnInput['body']
+      },
+      undefined
+    )
+    await Promise.resolve()
+    expect(sendReq).not.toHaveBeenCalled()
+
+    h.complete(TURN_ID, 'interrupted')
+    await queued
+    expect(sendReq).toHaveBeenCalledWith(
+      'turn/start',
+      expect.objectContaining({ threadId: THREAD_ID }),
+      expect.anything()
+    )
   })
 
   it('retains correlation without fabricating end, keeps sends queued via steering gate, and settles on late completion or bindTurn', async () => {
@@ -463,7 +553,7 @@ describe('CodexSilentTurnWatch', () => {
     })
   })
 
-  it('escalates own-server unconfirmed interrupts only when no protected background work exists', async () => {
+  it('escalates own-server unconfirmed interrupts only when protected tools, prompts, commands, and unknown children clear', async () => {
     // Clean own server: closes via existing forceCloseUnexpected.
     const clean = createHarness({ interrupt: 'never-answers', shared: false })
     clean.start()
@@ -474,29 +564,29 @@ describe('CodexSilentTurnWatch', () => {
     )
     expect(clean.forceCloseUnexpected).toHaveBeenCalledTimes(1)
 
-    // Own server with a live background command from an earlier turn: preserves it until it exits.
-    const protectedCmd = createHarness({ interrupt: 'never-answers', shared: false })
-    protectedCmd.start('turn-1')
-    protectedCmd.frame('item/started', {
-      turnId: 'turn-1',
-      item: { id: 'bg-server', type: 'commandExecution', status: 'inProgress', processId: 'p2' }
+    // Own server with an open prompt registered mid-interrupt: preserves until serverRequest/resolved.
+    const prompted = createHarness({ interrupt: 'never-answers', shared: false })
+    prompted.start()
+    await vi.advanceTimersByTimeAsync(CODEX_SILENT_TURN_BUDGET_MS)
+    prompted.prompts.register({
+      id: 88,
+      method: CODEX_COMMAND_APPROVAL_METHOD,
+      params: { threadId: THREAD_ID, turnId: TURN_ID, itemId: 'late-prompt' }
     })
-    protectedCmd.complete('turn-1', 'completed')
-    protectedCmd.start('turn-2')
     await vi.advanceTimersByTimeAsync(
-      CODEX_SILENT_TURN_BUDGET_MS +
-        CODEX_SILENT_TURN_INTERRUPT_TIMEOUT_MS +
-        CODEX_SILENT_TURN_CONFIRM_MS
+      CODEX_SILENT_TURN_INTERRUPT_TIMEOUT_MS + CODEX_SILENT_TURN_CONFIRM_MS
     )
-    expect(protectedCmd.forceCloseUnexpected).not.toHaveBeenCalled()
-    expect(protectedCmd.watch.holdsSteers()).toBe(true)
+    expect(prompted.forceCloseUnexpected).not.toHaveBeenCalled()
+    prompted.frame('serverRequest/resolved', { requestId: 88 })
+    expect(prompted.forceCloseUnexpected).toHaveBeenCalledTimes(1)
 
-    // Once the protected background command finishes, own-server recovery proceeds.
-    protectedCmd.frame('item/completed', {
-      turnId: 'turn-1',
-      item: { id: 'bg-server', type: 'commandExecution', status: 'completed', processId: 'p2' }
-    })
-    expect(protectedCmd.forceCloseUnexpected).toHaveBeenCalledTimes(1)
+    // Own server with an unknown child worker (registered, execution null): protected until settled.
+    const unknownChild = createHarness({ interrupt: 'never-answers', shared: false })
+    unknownChild.subagents.register('child-unknown', 'helper', THREAD_ID)
+    unknownChild.start()
+    expect(vi.getTimerCount()).toBe(0)
+    await vi.advanceTimersByTimeAsync(2 * CODEX_SILENT_TURN_BUDGET_MS)
+    expect(unknownChild.interrupts()).toHaveLength(0)
 
     // Own server with unproven reattached kept state: never killed automatically.
     const unproven = createHarness({

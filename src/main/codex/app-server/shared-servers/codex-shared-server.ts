@@ -19,7 +19,10 @@ import { CodexSharedServerKeep } from './codex-shared-server-keep'
 import { codexSharedRelayAs } from './codex-shared-server-relay'
 import { startCodexSharedServer, type CodexSharedServerRelayed } from './codex-shared-server-start'
 import { CodexSharedServerTurns } from './codex-shared-server-turns'
-import { stopCodexLeaseWriter } from './codex-shared-server-writer-stop'
+import {
+  stopCodexLeaseWriter,
+  waitForCodexLeaseReleaseProof
+} from './codex-shared-server-writer-stop'
 import { CodexSharedServerRouter } from './codex-shared-server-router'
 import { retiringHungCodexServers } from './codex-shared-server-hang-watch'
 
@@ -32,6 +35,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   /** Not offered to new chats; stops once its last chat leaves. */
   draining = false
   private hasExited = false
+  private reapSettled = false
   private reaping: Promise<void> | null = null
   readonly retirement = new CodexSharedServerRetirement(this)
   /** Threads a leaving chat is still cleaning up; a chat resuming one waits for that. */
@@ -56,7 +60,8 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     connect: typeof spawnCodexAppServerConnection = spawnCodexAppServerConnection,
     readonly sweep?: CodexSharedServerProcessSweep,
     /** Run under the terminal daemon (a kept one's relay and chats, when it is reattached). */
-    readonly relayed?: CodexSharedServerRelayed
+    readonly relayed?: CodexSharedServerRelayed,
+    private readonly onRetire?: (server: CodexSharedServer) => Promise<boolean>
   ) {
     const opener = relayed
       ? spawnRelayedCodexAppServerConnection(
@@ -92,6 +97,14 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     return this.hasExited
   }
 
+  /** True only once root exit AND descendant reaping have settled with proven tree exit. */
+  get treeSettled(): boolean {
+    return this.hasExited && this.reapSettled && this.workloadVerdict() === 'exited'
+  }
+
+  requestRetirementClose = (): Promise<boolean> =>
+    this.onRetire ? this.onRetire(this) : this.stop()
+
   get closed(): boolean {
     return this.hasExited || this.physicalConnection === null || this.physicalConnection.closed
   }
@@ -115,32 +128,17 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     [...threads].some((threadId) => this.turns.runningOn(threadId) !== undefined)
 
   releaseMayProve(lease: CodexSharedServerLease): Promise<boolean> {
-    const others = this.leases.size
-    const threads = (): string[] => [...lease.threads, ...lease.abandonedThreads]
-    const running = (): string[] => threads().flatMap((id) => this.turns.runningOn(id) ?? [])
-    // A running turn no Stop has interrupted yet (a helper that started late) wakes the retry.
-    const seen = lease.interruptedTurns
-    return this.turns.waitUntil(
-      () =>
-        this.hasExited ||
-        this.leases.size < others ||
-        running().some((turnId) => !seen.has(turnId) && !lease.refusedInterrupts.has(turnId)) ||
-        (!lease.readsFailed &&
-          lease.pendingOpens.size === 0 &&
-          !this.turns.anyStartPending(threads()) &&
-          !this.hasRunningTurn(threads())),
-      // A failed read may pass once the server recovers, unannounced: retry, 30 s backing off to 5 min.
-      lease.readsFailed ? Math.min(30_000 * 2 ** lease.readRetries++, 300_000) : null
-    )
+    return waitForCodexLeaseReleaseProof(lease, this.turns, {
+      hasExited: () => this.hasExited,
+      leaseCount: () => this.leases.size,
+      hasRunningTurn: this.hasRunningTurn
+    })
   }
 
-  trackTurnStart(threadId: string, request: Promise<unknown>): void {
+  trackTurnStart = (threadId: string, request: Promise<unknown>): void =>
     this.turns.trackStart(threadId, request)
-  }
-
-  noteTurnStarted(threadId: string, turnId: string): void {
+  noteTurnStarted = (threadId: string, turnId: string): void =>
     this.turns.noteStarted(threadId, turnId)
-  }
 
   /** Interrupts the chat's turns and waits for each to end, then stops its commands and
    *  unsubscribes the threads no later chat claimed. A turn that won't end keeps the chat on the
@@ -183,6 +181,9 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
         this.leases.delete(lease)
         if (lease.sessionId !== null && result.writerStopped && result.workloadGone) {
           this.keep.partEnded(lease.sessionId, lease.id)
+        }
+        if (result.writerStopped && result.workloadGone) {
+          this.retirement.releaseThreads(fenced, (id) => this.router.isClaimed(id))
         }
         this.turns.changed()
         this.router.openSettled()
@@ -284,22 +285,17 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     return letGo
   }
 
-  threadReleased(threadId: string): Promise<void> {
-    return this.releasingThreads.get(threadId) ?? Promise.resolve()
-  }
+  threadReleased = (threadId: string): Promise<void> =>
+    this.releasingThreads.get(threadId) ?? Promise.resolve()
 
   /** Whether the process's descendants (the chats' commands) were proven gone when it closed. */
-  workloadVerdict(): DescendantTreeVerdict {
-    if (!this.physicalConnection) {
-      return 'exited'
-    }
-    return this.physicalConnection.closeResult?.tree ?? 'unverifiable'
-  }
+  workloadVerdict = (): DescendantTreeVerdict =>
+    this.physicalConnection
+      ? (this.physicalConnection.closeResult?.tree ?? 'unverifiable')
+      : 'exited'
 
   /** Settles once an exited server's process tree has been reaped and judged. */
-  afterReap(): Promise<void> {
-    return this.reaping ?? Promise.resolve()
-  }
+  afterReap = (): Promise<void> => this.reaping ?? Promise.resolve()
 
   /** Stops the process (only the pool calls this, for a server with no chats left); resolves
    *  whether its exit is proven. */
@@ -357,5 +353,9 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     this.leases.clear()
     this.router.clear()
     this.onEnded(this)
+    void this.reaping.finally(() => {
+      this.reapSettled = true
+      this.onEnded(this)
+    })
   }
 }

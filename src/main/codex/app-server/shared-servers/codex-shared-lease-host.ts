@@ -37,7 +37,11 @@ export type CodexSharedLeaseHost = {
   turnsChanged: () => void
   readonly retirement: Pick<
     CodexSharedServerRetirement,
-    'withRequestLease' | 'quarantineLease' | 'clearLeaseQuarantine'
+    | 'withRequestLease'
+    | 'quarantineLease'
+    | 'clearLeaseQuarantine'
+    | 'trackInterrupt'
+    | 'clearInterrupt'
   >
   /** Settles once a retried release could prove more: a turn ended, another chat left, or the
    *  server exited. */

@@ -1,3 +1,4 @@
+import { readCodexTurnId } from '../codex-structured-thread-facts'
 import { classifyCodexSilentTurnNotification } from '../../structured/turns/codex-silent-turn-activity'
 import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
 import { codexFrameThreadId, codexTurnId } from './codex-shared-server-frames'
@@ -11,6 +12,7 @@ type RetirementServer = {
   readonly physicalConnection: CodexAppServerConnection | null
   draining: boolean
   hasRunningTurn: (threads: Iterable<string>) => boolean
+  requestRetirementClose: () => Promise<boolean>
 }
 
 /** Per-lease recovery state read synchronously by CodexSharedServerRetirement. */
@@ -47,7 +49,9 @@ export class CodexSharedLeaseRecovery {
 export class CodexSharedServerRetirement {
   private closing = false
   private activeRequestLease: CodexSharedServerLease | undefined
-  private readonly liveItemsByThread = new Map<string, Set<string>>()
+  /** threadId -> (itemKey -> turnId | null), cleared on item/turn/thread/lease settlement. */
+  private readonly liveItemsByThread = new Map<string, Map<string, string | null>>()
+  private readonly unsettledInterruptOwners = new Map<string, Set<CodexSharedServerLease>>()
   private readonly pendingRetirements = new Map<CodexSharedServerLease, () => boolean>()
   private pendingHang: { lease: CodexSharedServerLease | undefined } | null = null
 
@@ -65,21 +69,67 @@ export class CodexSharedServerRetirement {
     }
   }
 
+  trackInterrupt(lease: CodexSharedServerLease, turnId: string): void {
+    lease.recovery.unsettledInterrupts.add(turnId)
+    const owners = this.unsettledInterruptOwners.get(turnId) ?? new Set<CodexSharedServerLease>()
+    owners.add(lease)
+    this.unsettledInterruptOwners.set(turnId, owners)
+  }
+
+  clearInterrupt(lease: CodexSharedServerLease, turnId: string): void {
+    lease.recovery.unsettledInterrupts.delete(turnId)
+    const owners = this.unsettledInterruptOwners.get(turnId)
+    if (owners) {
+      owners.delete(lease)
+      if (owners.size === 0) {
+        this.unsettledInterruptOwners.delete(turnId)
+      }
+    }
+  }
+
+  releaseThreads(threads: readonly string[], isClaimed: (threadId: string) => boolean): void {
+    let changed = false
+    for (const threadId of threads) {
+      if (!isClaimed(threadId) && this.liveItemsByThread.delete(threadId)) {
+        changed = true
+      }
+    }
+    if (changed) {
+      this.server.turns.changed()
+    }
+  }
+
   observeNotification(method: string, params: unknown): void {
     this.server.turns.observe(method, params)
     const threadId = codexFrameThreadId(params)
     if (method === 'turn/completed') {
+      let changed = false
       const turnId = codexTurnId(params)
       if (turnId) {
-        let cleared = false
-        for (const lease of this.server.leases) {
-          if (lease.recovery.unsettledInterrupts.delete(turnId)) {
-            cleared = true
+        const owners = this.unsettledInterruptOwners.get(turnId)
+        if (owners) {
+          this.unsettledInterruptOwners.delete(turnId)
+          for (const lease of owners) {
+            if (lease.recovery.unsettledInterrupts.delete(turnId)) {
+              changed = true
+            }
           }
         }
-        if (cleared) {
-          this.server.turns.changed()
+        const items = threadId ? this.liveItemsByThread.get(threadId) : undefined
+        if (items) {
+          for (const [key, itemTurnId] of items) {
+            if (itemTurnId === turnId || itemTurnId === null) {
+              items.delete(key)
+              changed = true
+            }
+          }
+          if (items.size === 0 && threadId) {
+            this.liveItemsByThread.delete(threadId)
+          }
         }
+      }
+      if (changed) {
+        this.server.turns.changed()
       }
       return
     }
@@ -94,8 +144,8 @@ export class CodexSharedServerRetirement {
     }
     const effect = classifyCodexSilentTurnNotification(method, params)
     if (effect.kind === 'tool-started') {
-      const items = this.liveItemsByThread.get(threadId) ?? new Set<string>()
-      items.add(effect.key)
+      const items = this.liveItemsByThread.get(threadId) ?? new Map<string, string | null>()
+      items.set(effect.key, readCodexTurnId(params))
       this.liveItemsByThread.set(threadId, items)
     } else if (effect.kind === 'tool-completed') {
       const items = this.liveItemsByThread.get(threadId)
@@ -108,6 +158,20 @@ export class CodexSharedServerRetirement {
     }
   }
 
+  private canCloseQuarantinedLease(
+    lease: CodexSharedServerLease,
+    canCloseSelf: () => boolean
+  ): boolean {
+    return (
+      canCloseSelf() &&
+      !this.leaseHasProtectedWork(lease) &&
+      lease.queue.pending === 0 &&
+      !lease.restored &&
+      !lease.readsFailed &&
+      lease.pendingOpens.size === 0
+    )
+  }
+
   /** Synchronous same-tick safety predicate over every other lease before closing a shared server. */
   canCloseSafely(exceptLease?: CodexSharedServerLease): boolean {
     if (this.server.physicalConnection?.relay?.reattached === true) {
@@ -115,6 +179,13 @@ export class CodexSharedServerRetirement {
     }
     for (const other of this.server.leases) {
       if (other === exceptLease) {
+        continue
+      }
+      const otherConsent = this.pendingRetirements.get(other)
+      if (otherConsent) {
+        if (!this.canCloseQuarantinedLease(other, otherConsent)) {
+          return false
+        }
         continue
       }
       if (
@@ -183,9 +254,8 @@ export class CodexSharedServerRetirement {
         this.pendingRetirements.delete(lease)
         continue
       }
-      if (canCloseSelf() && this.canCloseSafely(lease)) {
-        this.closing = true
-        void physical.close()
+      if (this.canCloseQuarantinedLease(lease, canCloseSelf) && this.canCloseSafely(lease)) {
+        this.beginRetirementClose()
         return
       }
     }
@@ -193,13 +263,29 @@ export class CodexSharedServerRetirement {
       const { lease } = this.pendingHang
       const activeOwner = lease && this.server.leases.has(lease) ? lease : undefined
       if (
-        (!activeOwner || !this.leaseHasProtectedWork(activeOwner)) &&
+        (!activeOwner ||
+          (!this.leaseHasProtectedWork(activeOwner) && activeOwner.queue.pending === 0)) &&
         this.canCloseSafely(activeOwner)
       ) {
-        this.closing = true
-        void physical.close()
+        this.beginRetirementClose()
       }
     }
+  }
+
+  private beginRetirementClose(): void {
+    this.closing = true
+    void this.server.requestRetirementClose().then(
+      (proven) => {
+        if (!proven && !this.server.exited) {
+          this.closing = false
+        }
+      },
+      () => {
+        if (!this.server.exited) {
+          this.closing = false
+        }
+      }
+    )
   }
 
   async stopIfAlone(lease: CodexSharedServerLease, pid?: number): Promise<void> {
@@ -218,5 +304,6 @@ export class CodexSharedServerRetirement {
     this.pendingRetirements.clear()
     this.pendingHang = null
     this.liveItemsByThread.clear()
+    this.unsettledInterruptOwners.clear()
   }
 }

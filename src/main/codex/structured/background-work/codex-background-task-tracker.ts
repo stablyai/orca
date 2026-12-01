@@ -68,11 +68,11 @@ export class CodexBackgroundTaskTracker {
   }
 
   hasWorkingChildren(): boolean {
-    return this.executions.workingChildren().length > 0
+    return this.executions.hasWorkingOrUnknown
   }
 
   hasLiveCommands(): boolean {
-    return this.commands.openKeys().length > 0
+    return this.commands.hasLive
   }
 
   hasProtectedWork(): boolean {

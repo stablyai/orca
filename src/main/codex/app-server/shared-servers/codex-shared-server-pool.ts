@@ -199,7 +199,8 @@ export class CodexSharedServerPool {
       this.sweep,
       this.relaying && !windowsJob && !spec.key.endsWith(':app')
         ? { chatKey: codexSharedRelayChatKey(spec.key) }
-        : undefined
+        : undefined,
+      (retiring) => this.stop(retiring)
     )
     this.track(server)
     if (windowsJob) {
@@ -228,9 +229,13 @@ export class CodexSharedServerPool {
   private onServerFreed(server: CodexSharedServer): void {
     if (server.exited) {
       this.remove(server)
-      this.stopping.delete(server)
-      this.unproven.delete(server)
-      this.credits.notify(server.spec.key)
+      if (server.treeSettled) {
+        this.stopping.delete(server)
+        this.unproven.delete(server)
+        this.credits.notify(server.spec.key)
+      } else {
+        this.stopping.add(server)
+      }
       return
     }
     server.keep.settleQuit()
@@ -291,22 +296,25 @@ export class CodexSharedServerPool {
     })
   }
 
-  private stop(server: CodexSharedServer): void {
+  private stop(server: CodexSharedServer): Promise<boolean> {
     this.remove(server)
     this.stopping.add(server)
     this.unproven.delete(server)
-    void server.stop().then((proven) => {
-      if (proven || server.exited || server.leases.size > 0) {
-        this.stopping.delete(server)
-        if (proven || server.exited) {
+    return server.stop().then((proven) => {
+      if ((proven && server.treeSettled) || server.treeSettled || server.leases.size > 0) {
+        if (server.treeSettled || server.leases.size > 0) {
+          this.stopping.delete(server)
+        }
+        if (server.treeSettled) {
           this.unproven.delete(server)
           this.credits.notify(server.spec.key)
         }
-        return
+        return server.treeSettled
       }
       // No timer: its exit clears it, and the next chat to open retries the stop.
       console.warn(`[codex-shared-server] pid ${server.pid ?? '?'} has not proven its exit`)
       this.unproven.add(server)
+      return false
     })
   }
 
