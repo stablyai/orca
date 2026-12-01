@@ -25,6 +25,8 @@ import * as conversation from '../delivery/structured-agent-session-host-deliver
 import { wireStructuredAgentSessionQueuedMessages as wireQueuedMessages } from '../delivery/structured-agent-session-queued-wiring'
 import * as sessionLogger from './structured-agent-session-logger'
 import { createStructuredAgentSessionWorkspaceSleeper } from '../termination/structured-agent-session-workspace-sleep'
+import { holdClosedStructuredAgentSessionSends } from '../delivery/structured-agent-session-queued-pause'
+import { unsettledQueuedMessages } from '../delivery/structured-agent-session-queued-stop'
 
 export class StructuredAgentSessionHost {
   private readonly conversationCommands = new CommandController(() => this.mutationContext(), this)
@@ -181,6 +183,26 @@ export class StructuredAgentSessionHost {
   })
   /** Release resources; user-close cancels cut turns, while eviction leaves their failure reportable. */
   close: typeof this.lifetime.close = (...args) => this.lifetime.close(...args)
+
+  /** Purges queued follow-ups before deleting a chat so stopping an active turn cannot dispatch them. */
+  dropQueuedFollowUpsForDelete = (sessionId: string): Promise<void> =>
+    this.serialize(sessionId, async () => {
+      const session = this.sessions.get(sessionId)
+      if (!session) {
+        return
+      }
+      await holdClosedStructuredAgentSessionSends(this.deps, sessionId, session.journal, {
+        mark: 'always'
+      })
+      const queued = await unsettledQueuedMessages(session.journal)
+      if (queued.length > 0) {
+        await session.journal.queuedMessages.withdraw(
+          queued.map((row) => row.messageId),
+          undefined,
+          true
+        )
+      }
+    })
 
   /** Stop a finished background run's agent now, as the idle sweep would; owed work keeps it, and
    *  so does a viewer unless `anyway`. */

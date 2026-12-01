@@ -19,6 +19,8 @@ import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/cli
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
 import { retireChatRuns } from '../../runtime/orchestration/db/runs/retired-coordinator-runs'
 import { dropListedProviderRelay } from '../../provider-relay/app-provider-relays'
+import { codexPooledRunFromRecord } from '../../codex/app-server/shared-servers/codex-shared-server-kept-runs'
+import { sharedCodexServerPool } from '../../codex/app-server/shared-servers/codex-shared-server-pool'
 
 type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 
@@ -105,18 +107,53 @@ function commitChatDeletion(
   })
 }
 
-/** Stops each loaded session of the chat, running or not, and closes its tab on every client. */
+function codexRootThreadIds(record: AgentSessionRecord): string[] {
+  return [
+    ...new Set(
+      record.providerHandleChain.map((link) => link.handle.nativeId).filter((id) => id.length > 0)
+    )
+  ]
+}
+
+/** Stops each session of the chat, dropping queued follow-ups first and covering unopened kept Codex runs. */
 async function stopChat(
   runtime: OrcaRuntimeService,
   host: ChatHost,
   records: readonly AgentSessionRecord[]
 ): Promise<boolean> {
   for (const { sessionId } of records) {
+    if (host.hasSession(sessionId)) {
+      await host.dropQueuedFollowUpsForDelete(sessionId)
+    }
+  }
+  for (const record of records) {
+    const { sessionId } = record
     if (host.hasSession(sessionId) || host.isSessionTabVisible(sessionId)) {
+      if (record.provider === 'codex') {
+        const rootThreadIds = codexRootThreadIds(host.deps.store.getRecord(sessionId) ?? record)
+        await host.serialize(sessionId, async () => {
+          await host.deps.adapter.prepareChatDelete?.(sessionId, rootThreadIds)
+        })
+      }
       const closed = await closeStructuredAgentSessionChild(sessionId, { runtime })
       if (!closed.stopped) {
         console.warn('[chat-delete] could not stop the chat', closed.reason)
         return false
+      }
+    }
+    if (record.provider === 'codex') {
+      const current = host.deps.store.getRecord(sessionId) ?? record
+      const pooledRun = codexPooledRunFromRecord(current)
+      if (pooledRun) {
+        const stopped = await sharedCodexServerPool().stopKeptChat({
+          sessionId,
+          run: pooledRun,
+          rootThreadIds: codexRootThreadIds(current)
+        })
+        if (!stopped) {
+          console.warn('[chat-delete] could not stop kept Codex chat on shared server', sessionId)
+          return false
+        }
       }
     }
   }

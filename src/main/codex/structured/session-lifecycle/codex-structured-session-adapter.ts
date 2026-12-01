@@ -42,6 +42,8 @@ import { codexAcquireFailure } from '../../app-server/codex-startup-outcome'
 import { openCodexStart, recoverCodexRewindAtStart } from './codex-structured-start-verdict'
 import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
+import { CodexSharedServerLease } from '../../app-server/shared-servers/codex-shared-server-lease'
+import { stopCodexDedicatedSubtree } from '../../app-server/shared-servers/codex-thread-subtree-stop'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -329,6 +331,32 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   projectOptions = (sessionId: string, options: Readonly<Record<string, string>>) =>
     projectCodexSessionOptions(this.sessions.get(sessionId), options)
+
+  prepareChatDelete: NonNullable<SessionAdapter['prepareChatDelete']> = async (
+    sessionId,
+    rootThreadIds
+  ) => {
+    const session = this.sessions.get(sessionId)
+    if (!session || session.ended || session.connection.closed) {
+      return
+    }
+    const roots = [
+      ...new Set([session.threadId, ...(rootThreadIds ?? [])].filter((id) => id.length > 0))
+    ]
+    if (session.connection instanceof CodexSharedServerLease) {
+      for (const threadId of roots) {
+        if (!session.connection.threads.has(threadId) && !session.connection.heldByOther(threadId)) {
+          session.connection.claim(threadId, false, true)
+        }
+      }
+      return
+    }
+    await stopCodexDedicatedSubtree({
+      connection: session.connection,
+      rootThreadIds: roots,
+      timeoutMs: Math.min(this.deps.requestTimeoutMs, 5_000)
+    })
+  }
 
   closeSession: NonNullable<SessionAdapter['closeSession']> = (sessionId, observeClose) =>
     this.teardown.close(sessionId, observeClose)

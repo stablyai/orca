@@ -1,0 +1,190 @@
+import { mapSettledWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import type {
+  CodexAppServerConnection,
+  CodexThreadSpawnSource,
+  CodexThreadSpawnSources
+} from '../codex-app-server-connection-types'
+import { isCodexAppServerUnsupportedError } from '../codex-app-server-session'
+import { readRecord } from '../codex-item-field-readers'
+import { readCodexTurnStatus } from '../codex-structured-thread-facts'
+import { unsubscribeCodexThreads } from './codex-shared-server-chat-workload'
+import { codexSubagentParentThreadId } from './codex-shared-server-frames'
+import {
+  CODEX_SHARED_METADATA_READS,
+  listCodexLoadedThreads
+} from './codex-shared-server-open-work'
+
+type Reads = Pick<CodexAppServerConnection, 'request'>
+
+export type CodexLoadedSubtreeResult = {
+  /** False when the loaded list or a still-loaded thread's spawn-source read failed. */
+  ok: boolean
+  loaded: Set<string>
+  subtree: Set<string>
+  loadedSubtree: string[]
+}
+
+function parseSpawnSource(result: unknown): CodexThreadSpawnSource {
+  const parentThreadId = codexSubagentParentThreadId(result)
+  return parentThreadId ? { parentThreadId, label: null } : null
+}
+
+/**
+ * Finds every loaded thread in a chat's subagent tree via `thread/loaded/list` plus transitive
+ * parent spawn links (`thread/read` / `CodexThreadSpawnSources`), bounded to four concurrent reads.
+ */
+export async function discoverCodexLoadedSubtree(input: {
+  reads: Reads
+  roots: Iterable<string>
+  timeoutMs: number
+  spawnSources?: CodexThreadSpawnSources
+  isHeldByOther?: (threadId: string) => boolean
+}): Promise<CodexLoadedSubtreeResult> {
+  const subtree = new Set<string>()
+  for (const root of input.roots) {
+    if (root && !input.isHeldByOther?.(root)) {
+      subtree.add(root)
+    }
+  }
+  let loaded: Set<string>
+  try {
+    loaded = await listCodexLoadedThreads(input.reads)
+  } catch (error) {
+    if (isCodexAppServerUnsupportedError(error)) {
+      return { ok: true, loaded: new Set(subtree), subtree, loadedSubtree: [...subtree] }
+    }
+    return { ok: false, loaded: new Set(), subtree, loadedSubtree: [] }
+  }
+  const parentByThread = new Map<string, string>()
+  const unread: string[] = []
+  for (const threadId of loaded) {
+    if (subtree.has(threadId) || input.isHeldByOther?.(threadId)) {
+      continue
+    }
+    const cached = input.spawnSources?.get(threadId)
+    if (cached === undefined) {
+      unread.push(threadId)
+    } else if (cached?.parentThreadId) {
+      parentByThread.set(threadId, cached.parentThreadId)
+    }
+  }
+  const deadline = Date.now() + input.timeoutMs * 2
+  const failed: string[] = []
+  await mapSettledWithConcurrency(unread, CODEX_SHARED_METADATA_READS, async (threadId) => {
+    const load = (remainingMs: number) =>
+      input.reads
+        .request(
+          'thread/read',
+          { threadId, includeTurns: false },
+          { timeoutMs: Math.min(input.timeoutMs, remainingMs) }
+        )
+        .then(parseSpawnSource)
+    let source: CodexThreadSpawnSource | undefined
+    if (input.spawnSources) {
+      source = await input.spawnSources.read(threadId, deadline, load)
+    } else {
+      source = await load(input.timeoutMs).catch(() => undefined)
+    }
+    if (source === undefined) {
+      failed.push(threadId)
+    } else if (source?.parentThreadId) {
+      parentByThread.set(threadId, source.parentThreadId)
+    }
+  })
+  let ok = true
+  if (failed.length > 0) {
+    // A thread that unloaded while we read it is gone; one still loaded leaves ownership unknown.
+    const after = await listCodexLoadedThreads(input.reads).catch(() => null)
+    ok = after !== null && failed.every((threadId) => !after.has(threadId))
+  }
+  for (let changed = true; changed; ) {
+    changed = false
+    for (const [threadId, parentThreadId] of parentByThread) {
+      if (subtree.has(parentThreadId) && !subtree.has(threadId)) {
+        subtree.add(threadId)
+        changed = true
+      }
+    }
+  }
+  const loadedSubtree = [...subtree].filter((threadId) => loaded.has(threadId))
+  return { ok, loaded, subtree, loadedSubtree }
+}
+
+/** Reads each loaded thread's latest in-progress turn ID, bounded to four concurrent reads. */
+async function readRunningTurns(
+  reads: Reads,
+  threads: readonly string[],
+  timeoutMs: number
+): Promise<{ threadId: string; turnId: string }[]> {
+  const running: { threadId: string; turnId: string }[] = []
+  await mapSettledWithConcurrency(threads, CODEX_SHARED_METADATA_READS, async (threadId) => {
+    const page = readRecord(
+      await reads.request(
+        'thread/turns/list',
+        { threadId, sortDirection: 'desc', limit: 1 },
+        { timeoutMs }
+      )
+    )
+    const turn = readRecord(Array.isArray(page.data) ? page.data[0] : null)
+    if (typeof turn.id === 'string' && readCodexTurnStatus(turn) === 'inProgress') {
+      running.push({ threadId, turnId: turn.id })
+    }
+  })
+  return running
+}
+
+/**
+ * Dedicated app-server delete preparation: interrupts every running turn across the chat's loaded
+ * subtree (with one post-interrupt re-check for mailbox-triggered follow-up turns) and unsubscribes
+ * each loaded thread without archiving or deleting in Codex.
+ */
+export async function stopCodexDedicatedSubtree(input: {
+  connection: Pick<CodexAppServerConnection, 'request' | 'closed'>
+  rootThreadIds: readonly string[]
+  timeoutMs: number
+}): Promise<void> {
+  if (input.connection.closed || input.rootThreadIds.length === 0) {
+    return
+  }
+  const options = { timeoutMs: input.timeoutMs }
+  const first = await discoverCodexLoadedSubtree({
+    reads: input.connection,
+    roots: input.rootThreadIds,
+    timeoutMs: input.timeoutMs
+  })
+  let loadedSubtree = first.loadedSubtree
+  if (loadedSubtree.length === 0) {
+    return
+  }
+  const interrupted = new Set<string>()
+  for (let pass = 0; pass < 2; pass += 1) {
+    if (input.connection.closed) {
+      return
+    }
+    const running = (await readRunningTurns(input.connection, loadedSubtree, input.timeoutMs)).filter(
+      ({ turnId }) => !interrupted.has(turnId)
+    )
+    if (running.length === 0) {
+      break
+    }
+    await Promise.allSettled(
+      running.map(async ({ threadId, turnId }) => {
+        interrupted.add(turnId)
+        await input.connection.request('turn/interrupt', { threadId, turnId }, options)
+      })
+    )
+    if (pass === 0 && !input.connection.closed) {
+      const rechecked = await discoverCodexLoadedSubtree({
+        reads: input.connection,
+        roots: first.subtree,
+        timeoutMs: input.timeoutMs
+      })
+      if (rechecked.loadedSubtree.length > 0) {
+        loadedSubtree = rechecked.loadedSubtree
+      }
+    }
+  }
+  if (!input.connection.closed) {
+    await unsubscribeCodexThreads(input.connection, loadedSubtree, input.timeoutMs).catch(() => {})
+  }
+}

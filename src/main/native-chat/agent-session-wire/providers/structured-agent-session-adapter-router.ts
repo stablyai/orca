@@ -258,6 +258,13 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     return adapter.copyConversation(input)
   }
 
+  prepareChatDelete: NonNullable<Adapter['prepareChatDelete']> = async (sessionId, rootThreadIds) => {
+    const route = this.routes.get(sessionId)
+    if (route && route.state === 'published') {
+      await route.registration.adapter.prepareChatDelete?.(sessionId, rootThreadIds)
+    }
+  }
+
   closeSession: NonNullable<Adapter['closeSession']> = (...args) =>
     this.stopSession(args[0], (adapter) => adapter.closeSession?.(...args))
 

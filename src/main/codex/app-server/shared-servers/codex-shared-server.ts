@@ -11,7 +11,7 @@ import {
 import type { CodexSharedServerFrame } from './codex-shared-server-frames'
 import type { DescendantTreeVerdict } from '../../../pty/process-retirement/pty-descendant-exit-verification'
 import type { CodexSharedServerSpec } from './codex-shared-server-key'
-import type { CodexSharedServerLease } from './codex-shared-server-lease'
+import { CodexSharedServerLease } from './codex-shared-server-lease'
 import type { CodexLeaseRelease, CodexSharedLeaseHost } from './codex-shared-lease-host'
 import { CodexSharedServerBacklog } from './codex-shared-server-backlog'
 import { CodexSharedServerKeep } from './codex-shared-server-keep'
@@ -207,7 +207,12 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
         lease,
         this.turns,
         RELEASE_REQUEST_TIMEOUT_MS,
-        this.keep.limited(this.physicalConnection, { priority: -1 })
+        this.keep.limited(this.physicalConnection, { priority: -1 }),
+        {
+          spawnSources: this.keep.spawnSources,
+          isHeldByOther: (threadId) => this.router.heldByOther(threadId, lease),
+          claimDiscovered: (threadId) => this.router.claim(threadId, lease)
+        }
       ))
     if (!writerStopped && !this.hasExited) {
       await this.stopIfAlone(lease)
@@ -252,6 +257,42 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
       return this.reapedVerdict()
     }
     return { writerStopped: true, workloadGone }
+  }
+
+  /** Stops an unopened kept chat's threads on this server (delete before tab reopen): interrupts
+   *  its loaded root + subagent subtree, stops its workload commands, unsubscribes its threads,
+   *  and retires its kept-run entry. False when turn-stop proof failed (retryable). */
+  async stopUnopenedKeptChat(input: {
+    sessionId: string
+    workload: string
+    rootThreadIds: readonly string[]
+  }): Promise<boolean> {
+    if (this.hasExited) {
+      this.keep.partEnded(input.sessionId, input.workload)
+      return true
+    }
+    const lease = new CodexSharedServerLease(this, {}, input.sessionId, {}, input.workload, true)
+    this.leases.add(lease)
+    for (const threadId of input.rootThreadIds) {
+      if (threadId && !this.router.heldByOther(threadId, lease)) {
+        this.router.claim(threadId, lease, false, true)
+      }
+    }
+    const result = await this.release(lease).catch(
+      (): CodexLeaseRelease => ({ writerStopped: false, workloadGone: false })
+    )
+    if (!result.writerStopped && !this.hasExited) {
+      // Never leave a temporary delete lease pinned on a shared server; release it cleanly so a
+      // retry can re-discover and interrupt the chat's subtree again.
+      lease.endQuietly()
+      this.router.leave(lease)
+      this.leases.delete(lease)
+      this.ended()
+      return false
+    }
+    lease.endQuietly()
+    this.keep.partEnded(input.sessionId, input.workload)
+    return true
   }
 
   private async reapedVerdict(): Promise<CodexLeaseRelease> {
