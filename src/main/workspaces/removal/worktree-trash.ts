@@ -20,6 +20,7 @@ export {
   isWorktreeTrashPath,
   removeWorktreeTrashPath,
   renameDirectoryToWorktreeTrash,
+  verifyCheckoutIdentity,
   WORKTREE_TRASH_SIBLING_PREFIX,
   type WorktreeTrashRenameVerification
 } from './worktree-trash-rename'
@@ -37,13 +38,13 @@ export type SweepWorktreeTrashOptions = {
   signal?: AbortSignal
 }
 
-/** Delete leftover sibling `.orca-trash-*` directories and legacy trash entries from prior runs. */
+/** Sweep legacy trash entries from prior runs; sibling `.orca-trash-*` directories are owned by recovery and unrecorded ones are logged only. */
 export async function sweepStaleWorktreeTrash(
   workspaceRoots: readonly string[],
   options: SweepWorktreeTrashOptions = {}
 ): Promise<{ removed: number }> {
   let removed = 0
-  const { isOwned, isProtected, tryClaim, signal } = options
+  const { isOwned, signal } = options
   const { parentDirs, legacyTrashRoots } = await collectTrashSweepTargets(workspaceRoots)
   for (const parentDir of parentDirs) {
     if (signal?.aborted) {
@@ -67,32 +68,10 @@ export async function sweepStaleWorktreeTrash(
         continue
       }
       const entryPath = join(parentDir, entry.name)
-      const hostEntryPath = toHostRemovalPath(entryPath)
       if (!isOwned?.(entryPath)) {
         console.warn(`[worktrees] Leaving unrecorded worktree trash directory at ${entryPath}`)
-        continue
       }
-      if (isProtected?.(entryPath)) {
-        continue
-      }
-      const releaseClaim = tryClaim ? tryClaim(entryPath) : () => {}
-      if (!releaseClaim) {
-        continue
-      }
-      try {
-        const entryStat = await lstat(hostEntryPath)
-        if (!entryStat.isDirectory() || entryStat.isSymbolicLink()) {
-          continue
-        }
-        await removeHostTree(entryPath, { signal })
-        removed += 1
-      } catch (error) {
-        if (!signal?.aborted) {
-          console.warn(`[worktrees] Failed to sweep leftover worktree at ${entryPath}`, error)
-        }
-      } finally {
-        releaseClaim()
-      }
+      // Recorded sibling trash is deleted only by interrupted-removal recovery after identity verification.
     }
   }
   for (const trashRoot of legacyTrashRoots) {

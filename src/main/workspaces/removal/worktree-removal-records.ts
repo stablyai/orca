@@ -10,14 +10,24 @@ import { isWorktreeTrashPath } from './worktree-trash'
 const RECORDS_FILE_NAME = 'orca-worktree-removals.json'
 const RECORDS_VERSION = 1
 
+/** Checkout identity captured before rename; recovery must re-verify it on `trashPath` before deleting. */
+export type WorktreeTrashIdentity = {
+  expectedRoot?: string
+  expectedMarker?: string
+}
+
 /** Accepted choices needed to resume this host's removal after a restart. */
 export type WorktreeRemovalRecord = {
   worktreeId: string
   repoId: string
   repoPath: string
   worktreePath: string
-  /** Unique sibling `.orca-trash-<uuid>` path already moved aside; retries delete only this path. */
+  /** Unique sibling `.orca-trash-<uuid>` path claimed before rename; recovery deletes only after verifying `trashIdentity`. */
   trashPath?: string
+  /** Checkout identity captured before rename; recovery must re-verify it on `trashPath` before deleting. */
+  trashIdentity?: WorktreeTrashIdentity
+  /** Durable protection: rollback/rescue or recovery verification failed; never auto-delete `trashPath`. */
+  trashProtected?: boolean
   /** Short branch name the checkout had; empty when detached. */
   branch: string
   /** Branch head when the removal was accepted; empty when unknown. */
@@ -54,10 +64,36 @@ function parseFailure(value: unknown): WorktreeRemovalFailure | null | undefined
     : null
 }
 
+function parseTrashIdentity(value: unknown): WorktreeTrashIdentity | null | undefined {
+  if (value === undefined) {
+    return undefined
+  }
+  if (!isRecord(value)) {
+    return null
+  }
+  if (
+    (value.expectedRoot !== undefined && typeof value.expectedRoot !== 'string') ||
+    (value.expectedMarker !== undefined && typeof value.expectedMarker !== 'string')
+  ) {
+    return null
+  }
+  const identity: WorktreeTrashIdentity = {
+    ...(typeof value.expectedRoot === 'string' && value.expectedRoot
+      ? { expectedRoot: value.expectedRoot }
+      : {}),
+    ...(typeof value.expectedMarker === 'string' && value.expectedMarker
+      ? { expectedMarker: value.expectedMarker }
+      : {})
+  }
+  return identity.expectedRoot || identity.expectedMarker ? identity : undefined
+}
+
 function parseRecord(value: unknown): WorktreeRemovalRecord | null {
   const failure = isRecord(value) ? parseFailure(value.failure) : null
+  const trashIdentity = isRecord(value) ? parseTrashIdentity(value.trashIdentity) : null
   if (
     failure === null ||
+    trashIdentity === null ||
     !isRecord(value) ||
     typeof value.worktreeId !== 'string' ||
     typeof value.repoId !== 'string' ||
@@ -65,6 +101,7 @@ function parseRecord(value: unknown): WorktreeRemovalRecord | null {
     typeof value.worktreePath !== 'string' ||
     (value.trashPath !== undefined &&
       (typeof value.trashPath !== 'string' || !isWorktreeTrashPath(value.trashPath))) ||
+    (value.trashProtected !== undefined && typeof value.trashProtected !== 'boolean') ||
     typeof value.branch !== 'string' ||
     typeof value.head !== 'string' ||
     typeof value.deleteBranch !== 'boolean' ||
@@ -79,6 +116,8 @@ function parseRecord(value: unknown): WorktreeRemovalRecord | null {
     repoPath: value.repoPath,
     worktreePath: value.worktreePath,
     ...(typeof value.trashPath === 'string' ? { trashPath: value.trashPath } : {}),
+    ...(trashIdentity ? { trashIdentity } : {}),
+    ...(value.trashProtected === true ? { trashProtected: true } : {}),
     branch: value.branch,
     head: value.head,
     deleteBranch: value.deleteBranch,

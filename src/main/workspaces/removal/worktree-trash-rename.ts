@@ -6,6 +6,7 @@ import { differentCheckoutAtPathError } from '../../../shared/worktree/removal/r
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import { getPathOps } from './worktree-removal-home-guard'
 import { readCheckoutMarkerState } from './worktree-removal-gitdir-identity'
+import type { WorktreeTrashIdentity } from './worktree-removal-records'
 
 export const WORKTREE_TRASH_SIBLING_PREFIX = '.orca-trash-'
 export const WORKTREE_TRASH_SIBLING_PATTERN =
@@ -18,10 +19,12 @@ export const protectedRollbackPaths = new Set<string>()
 export type WorktreeTrashRenameVerification = {
   expectedRoot?: string
   expectedMarker?: string
-  /** Persist ownership before the `.orca-trash-*` name can exist. */
-  onBeforeRename?: (trashPath: string) => Promise<void>
-  /** Remove the durable pre-claim when rename did not create the sibling. */
+  /** Persist ownership and expected identity before the `.orca-trash-*` name can exist. */
+  onBeforeRename?: (trashPath: string, identity: WorktreeTrashIdentity) => Promise<void>
+  /** Remove the durable pre-claim when rename did not leave the sibling behind. */
   onRenameFailed?: (trashPath: string) => Promise<void>
+  /** Persist durable protection when post-rename verification fails and rollback/rescue also fail. */
+  onRollbackFailed?: (trashPath: string) => Promise<void>
 }
 
 export function isWorktreeTrashPath(targetPath: string): boolean {
@@ -49,10 +52,10 @@ export function createWorktreeTrashSiblingPath(worktreePath: string): string {
   return pathOps.join(parent, `${WORKTREE_TRASH_SIBLING_PREFIX}${randomUUID()}`)
 }
 
-async function verifyCheckoutIdentity(
+export async function verifyCheckoutIdentity(
   targetPath: string,
   originalPath: string,
-  verify: WorktreeTrashRenameVerification
+  verify: Pick<WorktreeTrashRenameVerification, 'expectedRoot' | 'expectedMarker'>
 ): Promise<boolean> {
   let stats
   try {
@@ -67,13 +70,14 @@ async function verifyCheckoutIdentity(
   if (stats.isSymbolicLink() || !stats.isDirectory()) {
     throw differentCheckoutAtPathError(originalPath)
   }
-  if (
-    verify.expectedRoot !== undefined &&
-    stats.dev !== undefined &&
-    stats.ino !== undefined &&
-    `${stats.dev}:${stats.ino}` !== verify.expectedRoot
-  ) {
-    throw differentCheckoutAtPathError(originalPath)
+  if (verify.expectedRoot !== undefined) {
+    if (
+      stats.dev === undefined ||
+      stats.ino === undefined ||
+      `${stats.dev}:${stats.ino}` !== verify.expectedRoot
+    ) {
+      throw differentCheckoutAtPathError(originalPath)
+    }
   }
   if (verify.expectedMarker !== undefined) {
     const marker = await readCheckoutMarkerState(targetPath)
@@ -111,7 +115,11 @@ export async function renameDirectoryToWorktreeTrash(
   }
   const trashPath = createWorktreeTrashSiblingPath(worktreePath)
   const hostTrash = toHostRemovalPath(trashPath)
-  await verify?.onBeforeRename?.(trashPath)
+  const claimIdentity: WorktreeTrashIdentity = {
+    ...(verify?.expectedRoot !== undefined ? { expectedRoot: verify.expectedRoot } : {}),
+    ...(verify?.expectedMarker !== undefined ? { expectedMarker: verify.expectedMarker } : {})
+  }
+  await verify?.onBeforeRename?.(trashPath, claimIdentity)
   try {
     await rename(hostSource, hostTrash)
   } catch (error) {
@@ -124,15 +132,18 @@ export async function renameDirectoryToWorktreeTrash(
   if (verify) {
     try {
       if (!(await verifyCheckoutIdentity(trashPath, worktreePath, verify))) {
+        await verify.onRenameFailed?.(trashPath)
         return null
       }
     } catch (error) {
-      // A replacement slipped in right before rename; move it back or out of `.orca-trash-*` so sweep can never delete it.
+      // A replacement slipped in right before rename; move it back or out of `.orca-trash-*` so nothing can delete it.
       const restored = await rename(hostTrash, hostSource).then(
         () => true,
         () => false
       )
-      if (!restored) {
+      if (restored) {
+        await verify.onRenameFailed?.(trashPath)
+      } else {
         const pathOps = getPathOps(worktreePath)
         const normalized = pathOps.resolve(worktreePath)
         const rescuedPath = pathOps.join(
@@ -143,8 +154,11 @@ export async function renameDirectoryToWorktreeTrash(
           () => true,
           () => false
         )
-        if (!rescued) {
+        if (rescued) {
+          await verify.onRenameFailed?.(trashPath)
+        } else {
           protectedRollbackPaths.add(hostTrash)
+          await verify.onRollbackFailed?.(trashPath)
         }
       }
       throw error

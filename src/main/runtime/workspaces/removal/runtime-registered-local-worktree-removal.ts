@@ -270,7 +270,8 @@ export async function finishRuntimeLocalWorktreeRemoval(
           markerOptions,
           trashClaim.onTrashed,
           trashClaim.onBeforeRename,
-          trashClaim.onRenameFailed
+          trashClaim.onRenameFailed,
+          trashClaim.onRollbackFailed
         )
         await removeMissingWorktreeRegistration(repo.path, canonicalPath, localOptions).catch(
           () => {}

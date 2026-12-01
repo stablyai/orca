@@ -48,6 +48,7 @@ import {
   removeWorktreeTrashPath,
   renameDirectoryToWorktreeTrash
 } from '../../../workspaces/removal/worktree-trash'
+import { finishRecordedTrashRemoval } from './runtime-recorded-trash-recovery'
 import {
   cleanupRemovedWorktreePushTarget,
   finishRuntimeLocalWorktreeRemoval,
@@ -162,15 +163,12 @@ async function finishInterruptedLocalWorktreeRemoval(
   }
 
   if (record.trashPath) {
-    throwIfSignalAborted(args.stopSignal)
-    const gate = await args.acquireWatcherRemoval(record.trashPath)
-    let removed = false
-    try {
-      await removeWorktreeTrashPath(record.trashPath, args.stopSignal)
-      removed = true
-    } finally {
-      await gate.finish(removed)
-    }
+    await finishRecordedTrashRemoval({
+      record,
+      trashPath: record.trashPath,
+      acquireWatcherRemoval: args.acquireWatcherRemoval,
+      stopSignal: args.stopSignal
+    })
     const result = await deleteBranchOfUnregisteredWorktree(
       repo.path,
       record.worktreePath,

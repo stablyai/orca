@@ -22,6 +22,8 @@ import {
 } from './worktree-removal-safety'
 import { CLIENT_REMOVAL_HOME } from './worktree-removal-home-guard'
 import { renameDirectoryToWorktreeTrash } from './worktree-trash'
+import type { WorktreeTrashIdentity } from './worktree-removal-records'
+import { WorktreeTrashClaimError } from './worktree-trash-claim'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 
 export async function cleanupLocalOrphanedWorktreeDirectory(
@@ -32,8 +34,9 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
   signal?: AbortSignal,
   markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {},
   onTrashed?: (trashPath: string) => Promise<void>,
-  onBeforeRename?: (trashPath: string) => Promise<void>,
-  onRenameFailed?: (trashPath: string) => Promise<void>
+  onBeforeRename?: (trashPath: string, identity: WorktreeTrashIdentity) => Promise<void>,
+  onRenameFailed?: (trashPath: string) => Promise<void>,
+  onRollbackFailed?: (trashPath: string) => Promise<void>
 ): Promise<void> {
   throwIfSignalAborted(signal)
   const access = getLocalWorktreePathAccess(options, path)
@@ -80,10 +83,14 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
           expectedRoot: guard.expectedRoot,
           expectedMarker: guard.expectedMarker,
           onBeforeRename,
-          onRenameFailed
+          onRenameFailed,
+          onRollbackFailed
         }).catch((error: unknown) => {
           throwIfSignalAborted(signal)
-          if (error instanceof CheckoutIdentityRefusal) {
+          if (
+            error instanceof CheckoutIdentityRefusal ||
+            error instanceof WorktreeTrashClaimError
+          ) {
             throw error
           }
           return null

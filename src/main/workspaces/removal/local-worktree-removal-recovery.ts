@@ -27,6 +27,7 @@ import {
 import { removeHostTree } from '../../filesystem/host-tree-removal'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { renameDirectoryToWorktreeTrash } from './worktree-trash'
+import type { WorktreeTrashIdentity } from './worktree-removal-records'
 import { assertRemainingMarkerBelongsToRepoWorktree } from './local-worktree-leftover-marker-proof'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 
@@ -42,12 +43,14 @@ type LocalPartialRemovalRecoveryArgs = {
   signal?: AbortSignal
   /** Rechecks the folder is still the accepted checkout immediately before its files are deleted. */
   beforeLeftoverDelete?: () => Promise<void>
-  /** Persists the sibling trash path before recursive deletion starts. */
+  /** Tracks that the folder was moved to trash before recursive deletion starts. */
   onTrashed?: (trashPath: string) => Promise<void>
-  /** Persists ownership before the `.orca-trash-*` name can exist. */
-  onBeforeRename?: (trashPath: string) => Promise<void>
-  /** Clears the pre-rename claim if no sibling was created. */
+  /** Persists ownership and expected identity before the `.orca-trash-*` name can exist. */
+  onBeforeRename?: (trashPath: string, identity: WorktreeTrashIdentity) => Promise<void>
+  /** Clears the pre-rename claim if no sibling was left behind. */
   onRenameFailed?: (trashPath: string) => Promise<void>
+  /** Persists durable protection if rollback and rescue both fail after an identity mismatch. */
+  onRollbackFailed?: (trashPath: string) => Promise<void>
   expectedMarker?: string
   forbidAnyMarker?: boolean
 }
@@ -62,6 +65,7 @@ type StaleLocalWorktreeRegistrationArgs = Omit<
   | 'onTrashed'
   | 'onBeforeRename'
   | 'onRenameFailed'
+  | 'onRollbackFailed'
   | 'expectedMarker'
   | 'forbidAnyMarker'
 >
@@ -191,7 +195,8 @@ export async function recoverPartialLocalWorktreeRemoval(
           expectedRoot: verifiedMarkerOptions.expectedRoot,
           expectedMarker: args.expectedMarker ?? verifiedMarkerOptions.expectedMarker,
           onBeforeRename: args.onBeforeRename,
-          onRenameFailed: args.onRenameFailed
+          onRenameFailed: args.onRenameFailed,
+          onRollbackFailed: args.onRollbackFailed
         })
         if (trashPath) {
           await args.onTrashed?.(trashPath)

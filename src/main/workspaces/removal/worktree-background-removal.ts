@@ -57,10 +57,21 @@ export async function loadWorktreeRemovalRecords(
   setWorktreeRemovalRecordsDirectory(directory)
   let droppedFailure = false
   for (const record of await readWorktreeRemovalRecords(directory)) {
-    if (record.failure) {
+    if (record.failure || record.trashProtected) {
       // Removed repos have no listing to clear a failed-removal record.
       if (hasRepo(record.repoId)) {
-        failedWorktreeRemovals.set(record.worktreeId, record)
+        failedWorktreeRemovals.set(
+          record.worktreeId,
+          record.failure
+            ? record
+            : {
+                ...record,
+                failure: {
+                  message: `Protected worktree trash at ${record.trashPath ?? record.worktreePath} requires manual inspection.`,
+                  failedAt: record.requestedAt
+                }
+              }
+        )
       } else {
         droppedFailure = true
       }

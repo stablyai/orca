@@ -6,13 +6,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as pathComparison from '../../git/worktrees/catalog/worktree-path-comparison'
 import type { WorktreeRemovalRecord } from './worktree-removal-records'
 import {
+  closeWorktreeRemovalRecords,
   failedWorktreeRemovals,
   isOwnedWorktreeTrashPath,
+  isProtectedWorktreeTrashPath,
   pendingWorktreeRemovals,
-  recordWorktreeTrashPath,
+  recordedWorktreeRemovals,
+  setWorktreeRemovalRecordsDirectory,
   tryClaimWorktreeTrashPath
 } from './worktree-removal-table'
-import { collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash } from './worktree-trash'
+import { claimWorktreeTrashPath } from './worktree-trash-claim'
+import {
+  collectWorktreeTrashSweepRoots,
+  sweepStaleWorktreeTrash,
+  WORKTREE_TRASH_DIR_NAME
+} from './worktree-trash'
 
 function makeRecord(index: number, trashPath: string): WorktreeRemovalRecord {
   return {
@@ -55,9 +63,7 @@ describe('worktree trash ownership and sweep perf contract', () => {
       const spy = vi.spyOn(pathComparison, 'canonicalWorktreePath')
       for (const trash of trashPaths) {
         expect(isOwnedWorktreeTrashPath(trash)).toBe(true)
-        const releaseOwned = tryClaimWorktreeTrashPath(trash)
-        expect(releaseOwned).not.toBeNull()
-        releaseOwned?.()
+        expect(tryClaimWorktreeTrashPath(trash)).toBeNull()
       }
       const unowned = '/ws/.orca-trash-ffffffff-ffff-4fff-8fff-ffffffffffff'
       const release = tryClaimWorktreeTrashPath(unowned)
@@ -77,27 +83,39 @@ describe('worktree trash ownership and sweep perf contract', () => {
     expect(calls10N).toBeLessThan(20_000)
   })
 
-  it('tracks trash ownership across pending -> recordWorktreeTrashPath -> failed -> delete', async () => {
+  it('tracks trash ownership across pending -> claimWorktreeTrashPath -> failed -> delete', async () => {
+    const recordsDir = await realpath(await mkdtemp(join(tmpdir(), 'orca-trash-lifecycle-')))
+    createdDirs.push(recordsDir)
+    setWorktreeRemovalRecordsDirectory(recordsDir)
     const id = 'repo::wt-lifecycle'
     const trash = '/ws/.orca-trash-11111111-2222-4333-8444-555555555555'
     const record = makeRecord(1, '')
     delete record.trashPath
     record.worktreeId = id
 
-    pendingWorktreeRemovals.set(id, record)
-    expect(isOwnedWorktreeTrashPath(trash)).toBe(false)
+    try {
+      pendingWorktreeRemovals.set(id, record)
+      recordedWorktreeRemovals.add(record)
+      expect(isOwnedWorktreeTrashPath(trash)).toBe(false)
 
-    await recordWorktreeTrashPath(id, trash)
-    expect(isOwnedWorktreeTrashPath(trash)).toBe(true)
+      await claimWorktreeTrashPath(id, trash, { expectedMarker: '/repo/.git/worktrees/wt-1#42' })
+      expect(isOwnedWorktreeTrashPath(trash)).toBe(true)
+      expect(tryClaimWorktreeTrashPath(trash)).toBeNull()
 
-    pendingWorktreeRemovals.delete(id)
-    expect(isOwnedWorktreeTrashPath(trash)).toBe(false)
+      pendingWorktreeRemovals.delete(id)
+      expect(isOwnedWorktreeTrashPath(trash)).toBe(false)
 
-    failedWorktreeRemovals.set(id, { ...record, trashPath: trash })
-    expect(isOwnedWorktreeTrashPath(trash)).toBe(true)
+      failedWorktreeRemovals.set(id, { ...record, trashPath: trash })
+      expect(isOwnedWorktreeTrashPath(trash)).toBe(true)
+      expect(isProtectedWorktreeTrashPath(trash)).toBe(true)
+      expect(tryClaimWorktreeTrashPath(trash)).toBeNull()
 
-    failedWorktreeRemovals.delete(id)
-    expect(isOwnedWorktreeTrashPath(trash)).toBe(false)
+      failedWorktreeRemovals.delete(id)
+      expect(isOwnedWorktreeTrashPath(trash)).toBe(false)
+      expect(isProtectedWorktreeTrashPath(trash)).toBe(false)
+    } finally {
+      await closeWorktreeRemovalRecords()
+    }
   })
 
   it('enumerates known nested repo containers directly past >200 flat directories', async () => {
@@ -113,13 +131,21 @@ describe('worktree trash ownership and sweep perf contract', () => {
     )
     const repoPath = join(root, 'zzz-nested-repo')
     await mkdir(repoPath, { recursive: true })
-    const nestedTrash = join(
+    const nestedLegacyTrash = join(
+      workspaceRoot,
+      'zzz-nested-repo',
+      WORKTREE_TRASH_DIR_NAME,
+      'wt-1700000000000-deadbeef'
+    )
+    await mkdir(nestedLegacyTrash, { recursive: true })
+    await writeFile(join(nestedLegacyTrash, 'stale.txt'), 'stale\n')
+    const unrecordedSibling = join(
       workspaceRoot,
       'zzz-nested-repo',
       '.orca-trash-11111111-2222-4333-8444-555555555555'
     )
-    await mkdir(nestedTrash, { recursive: true })
-    await writeFile(join(nestedTrash, 'stale.txt'), 'stale\n')
+    await mkdir(unrecordedSibling, { recursive: true })
+    await writeFile(join(unrecordedSibling, 'keep.txt'), 'keep\n')
 
     const sweepRoots = collectWorktreeTrashSweepRoots(
       [
@@ -133,12 +159,14 @@ describe('worktree trash ownership and sweep perf contract', () => {
       ],
       { workspaceDir: workspaceRoot, nestWorkspaces: true }
     )
+    expect(sweepRoots).toContain(join(workspaceRoot, 'zzz-nested-repo'))
     const result = await sweepStaleWorktreeTrash(sweepRoots, {
-      isOwned: (path) => path === nestedTrash,
+      isOwned: isOwnedWorktreeTrashPath,
       tryClaim: tryClaimWorktreeTrashPath
     })
 
     expect(result.removed).toBe(1)
-    expect(existsSync(nestedTrash)).toBe(false)
+    expect(existsSync(nestedLegacyTrash)).toBe(false)
+    expect(existsSync(unrecordedSibling)).toBe(true)
   })
 })
