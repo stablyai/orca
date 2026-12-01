@@ -16,18 +16,49 @@ import {
 } from './structured-worker-release-stop'
 import { TRANSIENT_WORKER_RELEASE_RECOVERY } from './worker-release-close-error'
 import { reopenWorkerChat } from '../follow-up/worker-follow-up-placement'
+import { completeWorkerTerminalRelease } from './worker-release-completion'
+import { reconcileRequestedWorkerTerminalReleases } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-reconciliation'
 
 const BOT_CHAT = createOrcaSessionId(randomUUID)
 const USER_CHAT = createOrcaSessionId(randomUUID)
 
 const mocks = vi.hoisted(() => {
-  const state: { close: ReturnType<typeof vi.fn>; identity: unknown; host: unknown } = {
+  const state: {
+    close: ReturnType<typeof vi.fn>
+    identity: unknown
+    host: unknown
+    // What completion's observation of the chat reports, once `observed` settles.
+    observation: 'live' | 'exited'
+    observed: Promise<unknown>
+  } = {
     close: vi.fn(async () => ({ stopped: true, closeAttempted: true })),
     identity: null,
-    host: null
+    host: null,
+    observation: 'live',
+    observed: Promise.resolve()
   }
   return state
 })
+
+// Real completion around the stop: only the chat's observation, lease and output reference stand in.
+vi.mock('../observation/worker-observation', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  inspectWorkerTerminal: async (_runtime: unknown, db: OrchestrationDb, dispatchId: string) => {
+    await mocks.observed
+    const terminalHandle = db.getWorkerDispatch(dispatchId)?.agent_terminal_handle ?? null
+    return { terminal: null, exact: true, status: mocks.observation, terminalHandle }
+  }
+}))
+vi.mock('./worker-terminal-release-lease', () => ({ workerTerminalLeaseIsCurrent: () => true }))
+vi.mock('./worker-release-archive-capture', () => ({
+  captureWorkerReleaseArchive: () => ({
+    captured: { kind: 'structured_journal', status: 'captured', content: {} }
+  })
+}))
+vi.mock(
+  '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-session-forgotten',
+  () => ({ structuredWorkerSessionForgotten: async () => false })
+)
 
 vi.mock(
   '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority',
@@ -91,6 +122,9 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
       coordinatorPaneKey: null
     }).id
     mocks.close.mockClear()
+    mocks.identity = null
+    mocks.observation = 'live'
+    mocks.observed = Promise.resolve()
     tabs = [{ type: 'agent-session', sessionId: 'worker-chat' }]
     snapshot = { publicationEpoch: 'epoch-1' }
     savedTabs = [{ contentType: 'agent-session', entityId: 'worker-chat' }]
@@ -135,6 +169,9 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
       sleepWorkspaces,
       forgetStructuredSessionMail: forgetMail,
       notifyMessageArrived: vi.fn(),
+      ensureStructuredAgentSessionHost: async () => {},
+      getExistingOrchestrationDb: () => db,
+      getOrchestrationDb: () => db,
       isWorkerAgentInTurn: () => false,
       listMobileSessionTabs: async () => ({ ...snapshot, tabs }),
       savedTabsForWorktree: () => savedTabs
@@ -359,6 +396,157 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     })
     expect(row.release_state).toBe('unknown')
   })
+
+  /** A finished chat worker the timer claimed: an automatic request at revision 0, as completion finds it. */
+  function claimedWorker() {
+    const dispatchId = startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true })
+    db.db
+      .prepare(
+        `UPDATE worker_terminal_resources SET release_state = 'not_requested',
+           auto_release_at = datetime('now', '-1 minute'), auto_release_dispatch_id = owner_dispatch_id
+         WHERE owner_dispatch_id = ?`
+      )
+      .run(dispatchId)
+    db.db
+      .prepare("UPDATE worker_dispatches SET state = 'succeeded' WHERE dispatch_id = ?")
+      .run(dispatchId)
+    expect(db.claimDueWorkerTerminalAutoReleases(Date.now())).toBe(1)
+    const resource = db.getWorkerTerminalResourceByOwner(dispatchId)!
+    mocks.identity = {
+      handle: resource.terminal_handle,
+      sessionId: 'worker-chat',
+      agent: 'claude',
+      paneKey: resource.pane_key,
+      processIncarnation: resource.process_incarnation,
+      worktreeId: resource.worktree_id,
+      hostScope: { kind: 'local', hostId: 'local' }
+    }
+    return { dispatchId, resource }
+  }
+
+  it.each([
+    ['chunk_load_failed', 'live'],
+    ['Terminal endpoint not connected', 'live'],
+    // Synthetic: an already-gone rejection after an exited observation, which a PTY close would settle.
+    ['terminal not found', 'exited']
+  ] as const)(
+    'through recovery, leaves a newer request its stale stop saw rejected (%s, %s) to the rerun, which closes once',
+    async (message, observation) => {
+      const { dispatchId } = claimedWorker()
+      mocks.observation = observation
+      const seen = sleepAfterNewerRequest(dispatchId, () => {
+        throw new Error(message)
+      })
+
+      await expect(reconcileRequestedWorkerTerminalReleases(runtime)).resolves.toMatchObject({
+        attempted: 1,
+        pending: 1,
+        released: 0,
+        unknown: 0
+      })
+      // Field for field, count and timestamp included: no error, no settle and no recovery debit.
+      expect(db.getWorkerTerminalResourceByOwner(dispatchId)).toEqual(seen.newer)
+
+      await expect(reconcileRequestedWorkerTerminalReleases(runtime)).resolves.toMatchObject({
+        attempted: 1,
+        released: 1
+      })
+      expect(sleepWorkspaces).toHaveBeenCalledTimes(2)
+      expect(mocks.close).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    ['Terminal endpoint not connected', 'live', 'pending', 'releasing'],
+    ['chunk_load_failed', 'live', 'unknown', 'unknown'],
+    ['terminal not found', 'exited', 'unknown', 'unknown']
+  ] as const)(
+    'through recovery, answers its own rejected stop (%s, %s) and never settles it',
+    async (message, observation, outcome, releaseState) => {
+      const { dispatchId } = claimedWorker()
+      mocks.observation = observation
+      sleepWorkspaces.mockRejectedValueOnce(new Error(message))
+
+      await expect(reconcileRequestedWorkerTerminalReleases(runtime)).resolves.toMatchObject({
+        attempted: 1,
+        released: 0,
+        [outcome]: 1
+      })
+      expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe(releaseState)
+    }
+  )
+
+  it.each([true, false])(
+    'lets an explicit release that joined a held automatic one cut a busy chat (joined: %s)',
+    async (joined) => {
+      const { dispatchId, resource } = claimedWorker()
+      laneWork = { sessionId: 'worker-chat', state: 'busy' }
+      let observe = () => {}
+      mocks.observed = new Promise<void>((resolve) => (observe = resolve))
+      const automatic = completeWorkerTerminalRelease({
+        runtime,
+        db,
+        dispatchId,
+        resource,
+        admittedAttempt: 0,
+        mode: 'recovery'
+      })
+      // Held before its commit, an authorized explicit release joins it at the same revision.
+      const requested = joined ? db.requestWorkerTerminalRelease(dispatchId) : undefined
+      const explicit =
+        requested?.disposition === 'requested'
+          ? completeWorkerTerminalRelease({
+              runtime,
+              db,
+              dispatchId,
+              resource: requested.resource,
+              admittedAttempt: requested.attempt
+            })
+          : undefined
+      observe()
+
+      if (explicit) {
+        // The explicit request cleared the deadline, so the lane admits the close despite the turn.
+        await expect(automatic).resolves.toMatchObject({
+          state: 'released',
+          processAction: 'closed_agent_terminal'
+        })
+        // One close, reported once: a joined call never reports the transition as its own.
+        await expect(explicit).resolves.toMatchObject({
+          state: 'already_released',
+          processAction: 'none'
+        })
+      } else {
+        // The automatic one alone defers to the busy chat: no close is attempted or reported.
+        const receipt = await automatic
+        expect(receipt).toMatchObject({ dispatchId, state: 'retained', processAction: 'none' })
+        expect(receipt.reason).toBeUndefined()
+        expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('not_requested')
+      }
+      expect(sleepWorkspaces).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it.each([
+    ['returned', 'closed_agent_terminal'],
+    ['rejected', 'none']
+  ] as const)(
+    'reports an explicit stop that was not proven (%s) with only the close the helper reported',
+    async (failure, processAction) => {
+      startWorker({ from: BOT_CHAT, worktreeId: 'wt-shared', createdIt: true })
+      const second = startWorker({ from: BOT_CHAT, worktreeId: 'wt-shared', createdIt: false })
+      if (failure === 'returned') {
+        mocks.close.mockResolvedValueOnce({ stopped: false, closeAttempted: true })
+      } else {
+        mocks.close.mockRejectedValueOnce(new Error('chunk_load_failed'))
+      }
+
+      const { receipt, row } = await release(second, { asCompletion: true })
+
+      expect(receipt).toMatchObject({ state: 'release_unknown', processAction })
+      expect(row.release_state).toBe('unknown')
+    }
+  )
 
   it('sleeps instead of closing, settles the release, and drops the parked mail', async () => {
     const { receipt, row } = await release(

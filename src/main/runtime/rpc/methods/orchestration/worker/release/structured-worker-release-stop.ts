@@ -20,19 +20,22 @@ import {
 import { releaseStructuredWorkerSession } from '../../structured-workers/orchestration-structured-worker-session'
 import type { StructuredAgentSessionCloseWork } from '../../../../../../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
 
-/** Use host settlement to prove structured close; unproven closes remain release_unknown. Retry with a fresh request id because replay returns the old receipt. */
-export async function stopStructuredWorkerForRelease(args: {
+/** One structured release, as completion admitted it. */
+export type StructuredReleaseContext = {
   structured: StructuredWorkerIdentity
   dispatchId: string
   resource: WorkerTerminalResourceRow
   runtime: WorkerTerminalReleaseRuntime
   db: OrchestrationDb
-  archiveSource: string | null
-  archiveStatus: string | null
   admittedAttempt: number
   /** Set by this release's own lane admission, the only evidence its automatic close was attempted. */
   lane: { admitted: boolean }
-}): Promise<WorkerReleaseReceipt> {
+}
+
+/** Use host settlement to prove structured close; unproven closes remain release_unknown. Retry with a fresh request id because replay returns the old receipt. */
+export async function stopStructuredWorkerForRelease(
+  args: StructuredReleaseContext & { archiveSource: string | null; archiveStatus: string | null }
+): Promise<WorkerReleaseReceipt> {
   const { structured, dispatchId, resource, runtime, db } = args
   // Only an automatic release can be refused; an explicit one keeps cutting through a hung start.
   const admitClose = resource.auto_release_at ? automaticReleaseAdmission(args) : undefined
@@ -65,7 +68,7 @@ export async function stopStructuredWorkerForRelease(args: {
       dispatchId
     )
     if (!unknownWriteApplied(unknown, dispatchId)) {
-      return receiptForUnchangedRelease(dispatchId, unknown)
+      return receiptForUnchangedRelease(dispatchId, unknown, processAction)
     }
     return {
       dispatchId,
@@ -80,24 +83,16 @@ export async function stopStructuredWorkerForRelease(args: {
 }
 
 /** An automatic release's last word in the session lane: still this worker's row and chat, and resting. */
-function automaticReleaseAdmission(args: {
-  structured: StructuredWorkerIdentity
-  dispatchId: string
-  resource: WorkerTerminalResourceRow
-  db: OrchestrationDb
-  admittedAttempt: number
-  lane: { admitted: boolean }
-}): (work: StructuredAgentSessionCloseWork) => boolean {
+function automaticReleaseAdmission(
+  args: StructuredReleaseContext
+): (work: StructuredAgentSessionCloseWork) => boolean {
   const { structured, resource, db } = args
   return (work) => {
     // A newer release (Keep open, Allow Auto-Close, a new claim) is never deferred or spent by this one.
     const admission = classifyReleaseRow(db, args.dispatchId, resource.id, args.admittedAttempt, {
       requireReleasing: true
     })
-    if (admission.kind !== 'current') {
-      return false
-    }
-    const current = db.getWorkerTerminalResource(resource.id)
+    const current = admission.kind === 'current' ? admission.row : undefined
     if (
       current?.owner_dispatch_id !== resource.owner_dispatch_id ||
       current.terminal_handle !== structured.handle ||
@@ -127,14 +122,9 @@ function automaticReleaseAdmission(args: {
  * A rejected Sleep or stop is no exit evidence, so it never settles. Only this release's own committed
  * row, at its revision, may be marked unknown; anything newer is answered from the row as it is.
  */
-export function answerStructuredReleaseRejection(args: {
-  db: OrchestrationDb
-  dispatchId: string
-  resource: WorkerTerminalResourceRow
-  admittedAttempt: number
-  lane: { admitted: boolean }
-  error: unknown
-}): WorkerReleaseReceipt {
+export function answerStructuredReleaseRejection(
+  args: StructuredReleaseContext & { error: unknown }
+): WorkerReleaseReceipt {
   const { db, dispatchId, resource } = args
   const processAction = args.lane.admitted ? 'closed_agent_terminal' : 'none'
   const admission = classifyReleaseRow(db, dispatchId, resource.id, args.admittedAttempt, {
@@ -166,12 +156,7 @@ export function answerStructuredReleaseRejection(args: {
   }
 }
 
-function settleStructuredRelease(args: {
-  dispatchId: string
-  resource: WorkerTerminalResourceRow
-  runtime: WorkerTerminalReleaseRuntime
-  db: OrchestrationDb
-}): WorkerReleaseReceipt {
+function settleStructuredRelease(args: StructuredReleaseContext): WorkerReleaseReceipt {
   const { dispatchId, resource, runtime, db } = args
   const settled = db.settleWorkerTerminalRelease(resource.id, dispatchId)
   if (settled.owner_dispatch_id !== dispatchId || settled.release_state !== 'released') {
