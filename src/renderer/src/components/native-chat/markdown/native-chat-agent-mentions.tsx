@@ -1,9 +1,12 @@
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
-import { visit } from 'unist-util-visit'
+import { visitParents } from 'unist-util-visit-parents'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import { AgentReferencePillContent } from '../composer/editor/native-chat-agent-reference'
-import type { SentAgentMention } from '../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+import {
+  wholeMentionIndex,
+  type SentAgentMention
+} from '../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { useTranslate } from '@/i18n/use-translate'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import { openSentAgentMention } from './open-sent-agent-mention'
@@ -19,18 +22,6 @@ type MarkdownNode = {
   children?: MarkdownNode[]
 }
 
-const WORD_END = /[\p{L}\p{N}_]$/u
-const WORD_START = /^[\p{L}\p{N}_]/u
-
-/** Where `token` first stands as a whole mention in `text`: `@Ann` is not the start of `@Annette`. */
-function mentionIndex(text: string, token: string): number {
-  let at = text.indexOf(token)
-  while (at !== -1 && WORD_END.test(token) && WORD_START.test(text.slice(at + token.length))) {
-    at = text.indexOf(token, at + 1)
-  }
-  return at
-}
-
 /** Splits each `@label` of a sent mention out of the text into a chip node. Code keeps its text. */
 function remarkNativeChatAgentMentions(mentions: readonly SentAgentMention[]) {
   // Longest first: a label that starts a longer label does not take its place.
@@ -44,7 +35,7 @@ function remarkNativeChatAgentMentions(mentions: readonly SentAgentMention[]) {
       let at = -1
       let token = ''
       for (const candidate of tokens) {
-        const index = mentionIndex(rest, candidate)
+        const index = wholeMentionIndex(rest, candidate)
         if (index !== -1 && (at === -1 || index < at)) {
           at = index
           token = candidate
@@ -90,7 +81,7 @@ export function plainNativeChatAgentMentions(
   mentions: readonly SentAgentMention[]
 ): string {
   const code: [number, number][] = []
-  visit(unified().use(remarkParse).parse(body), (node) => {
+  visitParents(unified().use(remarkParse).parse(body), (node) => {
     const { start, end } = node.position ?? {}
     if ((node.type === 'code' || node.type === 'inlineCode') && start && end) {
       code.push([start.offset ?? 0, end.offset ?? 0])

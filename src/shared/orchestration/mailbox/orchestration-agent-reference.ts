@@ -96,6 +96,18 @@ function noteMention(note: string): { framed: string; mention: SentAgentMention 
   }
 }
 
+const WORD_END = /[\p{L}\p{N}_]$/u
+const WORD_START = /^[\p{L}\p{N}_]/u
+
+/** Where `token` first stands as a whole mention in `text`: `@Ann` is not the start of `@Annette`. */
+export function wholeMentionIndex(text: string, token: string): number {
+  let at = text.indexOf(token)
+  while (at !== -1 && WORD_END.test(token) && WORD_START.test(text.slice(at + token.length))) {
+    at = text.indexOf(token, at + 1)
+  }
+  return at
+}
+
 /** A sent message is its typed text, then one routing note per mentioned agent: after a blank line
  *  and one per line, or, for a goal, on the same line after a space each. Gives the typed text and
  *  the mentions, or null when the text does not end in such notes for mentions in the text. */
@@ -123,7 +135,7 @@ export function splitAgentReferenceNotes(
   const mentions: SentAgentMention[] = []
   for (const note of notes) {
     const found = noteMention(note)
-    if (!found || !body.includes(`@${found.framed}`)) {
+    if (!found || wholeMentionIndex(body, `@${found.framed}`) === -1) {
       return null
     }
     // The send path numbers labels that would repeat; a chip finds its mention by label.

@@ -58,6 +58,8 @@ describe('splitAgentReferenceNotes', () => {
     expect(splitAgentReferenceNotes(`@A\n\n${note}\nmore`)).toBeNull()
     expect(splitAgentReferenceNotes(`@A\n\n${note.replace('--terminal', '--Terminal')}`)).toBeNull()
     expect(splitAgentReferenceNotes(`@B\n\n${note}`)).toBeNull()
+    expect(splitAgentReferenceNotes(`@Ab\n\n${note}`)).toBeNull()
+    expect(splitAgentReferenceNotes(`@A.\n\n${note}`)).not.toBeNull()
   })
 
   it('keeps text whose notes give one label two targets as it was written', () => {
