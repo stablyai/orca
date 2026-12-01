@@ -54,7 +54,10 @@ type FakeConnectionScenario = {
   reply?: (mode: PermissionMode) => Promise<void>
 }
 
+let rigCount = 0
+
 async function openRealHostRig(root: string, scenario: FakeConnectionScenario) {
+  const rigId = ++rigCount
   const store = await openTestAgentSessionRecordStore(root)
   const journalDatabase = await openTestAgentSessionDatabase(root)
   const sentMessages: Record<string, unknown>[] = []
@@ -150,10 +153,10 @@ async function openRealHostRig(root: string, scenario: FakeConnectionScenario) {
     store,
     adapter,
     journalDatabase,
-    claimKeyId: 'key-1',
-    mintSpawnToken: () => `spawn-${++spawnCount}`,
+    claimKeyId: `key-${rigId}`,
+    mintSpawnToken: () => `spawn-${rigId}-${++spawnCount}`,
     probeOwner: async () => ({ outcome: 'pid-absent' }),
-    now: () => HOST_TEST_NOW
+    now: () => HOST_TEST_NOW + rigId * 1_000
   })
 
   const existingFence = store.getRecord(HOST_TEST_SESSION)?.lease.runtimeFence ?? null
@@ -207,10 +210,8 @@ async function openRealHostRig(root: string, scenario: FakeConnectionScenario) {
   }
 
   const close = async () => {
-    await adapter.closeAll()
-    await host.collaboratorsForTests().runtimeState.stopLeaseRenewal()
-    await store.renewLeases([])
     await host.flushAllStreamedEvents()
+    await adapter.closeAll()
     await closeTestJournalHostDatabase(root)
   }
 
