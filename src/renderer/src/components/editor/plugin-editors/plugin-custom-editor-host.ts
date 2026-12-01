@@ -47,7 +47,6 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
       maxBytes: CUSTOM_EDITOR_DOCUMENT_MAX_BYTES,
       ...CUSTOM_EDITOR_EDIT_RATE_LIMIT
     })
-  const now = options.now ?? (() => Date.now())
   const flushTimeoutMs = options.flushTimeoutMs ?? CUSTOM_EDITOR_FLUSH_TIMEOUT_MS
   let ready = false
   // What the frame is known to hold, so its own edits are never echoed back.
@@ -81,7 +80,9 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
 
   const post = (message: PluginEnvelope, transfer: Transferable[] = []) => {
     // Opaque srcdoc origins require targetOrigin '*'.
-    options.getFrameWindow()?.postMessage(message, '*', transfer)
+    const frame = options.getFrameWindow()
+    frame?.postMessage(message, '*', transfer)
+    return frame !== null
   }
 
   const answer = (id: number | null, error: PluginError | null): void => {
@@ -234,7 +235,7 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
         }
         // Budget before parsing so floods cannot spend unmetered validation work.
         const refusal = budget.admit(
-          now(),
+          (options.now ?? Date.now)(),
           structuredCloneMessageBytes(data, CUSTOM_EDITOR_DOCUMENT_MAX_BYTES)
         )
         // While a save waits, the edits it asked for commit at once; the rate limit resumes after.
@@ -251,6 +252,7 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
       onReady() {
         ready = true
         pushDocument(true)
+        options.onReady?.()
       },
       onEvent(event, context) {
         // Every event is handled; announcing merge support only adds the capability.
@@ -264,6 +266,11 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
     },
     syncDocument() {
       pushDocument(false)
+    },
+    reveal(target) {
+      return (
+        ready && !options.getBinaryDocument && post(pluginEvent(FRAME_EVENTS.editorReveal, target))
+      )
     },
     mergeOutsideChange(diskText, ancestorText) {
       if (!ready || !mergesOutside || options.getBinaryDocument) {

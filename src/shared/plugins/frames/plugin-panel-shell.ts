@@ -182,7 +182,11 @@ function frameApiScript(surface: PluginFrameSurface, transport: FrameTransport):
       latest = Object.freeze(m.payload)
       waiting.splice(0).forEach(function (resolve) { resolve(latest) })
       start()
+      latestReveal = null
       emit(E.editorDocument, latest)
+    } else if (m.kind === 'evt' && m.event === E.editorReveal && C.surface === 'editor') {
+      latestReveal = Object.freeze(m.payload)
+      emit(E.editorReveal, latestReveal)
     } else if (m.kind === 'evt') {
       emit(m.event, m.payload)
     } else if (m.kind === 'req') {

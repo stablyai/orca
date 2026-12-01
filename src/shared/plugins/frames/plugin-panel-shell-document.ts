@@ -29,6 +29,7 @@ export const PLUGIN_FRAME_DOCUMENT_SCRIPT = `
     })
   }
   // Once: the editor asked for its document, so plugin shot knows it is wired.
+  var latestReveal = null
   var documentSubscribed = false
   function markDocumentSubscribed() {
     if (!documentSubscribed) { documentSubscribed = true; post({ kind: 'evt', event: E.editorSubscribed }) }
@@ -46,6 +47,13 @@ export const PLUGIN_FRAME_DOCUMENT_SCRIPT = `
         var current = latest
         var live = true
         if (current) Promise.resolve().then(function () { if (live && latest === current) fn(current) })
+        return Object.freeze({ dispose: function () { live = false; subscription.dispose() } })
+      },
+      onDidReveal: function (fn) {
+        var subscription = on(E.editorReveal, fn)
+        var current = latestReveal
+        var live = true
+        if (current) Promise.resolve().then(function () { if (live && latestReveal === current) fn(current) })
         return Object.freeze({ dispose: function () { live = false; subscription.dispose() } })
       },
       applyEdit: applyEdit,
