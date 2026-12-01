@@ -36,6 +36,7 @@ import {
   RUNTIME_METADATA_OWNERSHIP_POLL_MS
 } from './runtime-metadata-ownership-watch'
 import {
+  AGENT_WAIT_LONG_POLL_CAP,
   ASK_LONG_POLL_SHARE,
   BROWSER_HOST_LONG_POLL_SHARE,
   KEEPALIVE_INTERVAL_MS,
@@ -80,6 +81,7 @@ export class RuntimeRpcState {
   protected readonly authToken = randomBytes(24).toString('hex')
   protected readonly keepaliveIntervalMs: number
   protected readonly longPollCap: number
+  protected readonly agentWaitLongPollCap: number
   protected readonly metadataOwnershipPollMs: number
   protected readonly askLongPollCap: number
   protected readonly browserHostLongPollCap: number
@@ -127,6 +129,7 @@ export class RuntimeRpcState {
   >()
   // Count long-running dispatches separately from socket maxConnections (design §§3.1, 7).
   protected activeLongPolls = 0
+  protected activeAgentWaitLongPolls = 0
   // Why: subset of activeLongPolls held by orchestration.ask, fenced by askLongPollCap.
   protected activeAskLongPolls = 0
   protected activeBrowserHostLongPolls = 0
@@ -178,6 +181,7 @@ export class RuntimeRpcState {
     this.webClientRoot = webClientRoot
     this.keepaliveIntervalMs = keepaliveIntervalMs
     this.longPollCap = longPollCap
+    this.agentWaitLongPollCap = AGENT_WAIT_LONG_POLL_CAP
     this.metadataOwnershipPollMs = metadataOwnershipPollMs
     // Derive reservation from any caller-selected cap; do not make it independently configurable.
     this.askLongPollCap = Math.max(1, Math.floor(longPollCap * ASK_LONG_POLL_SHARE))

@@ -43,8 +43,8 @@ export type WorkerThreadChildErrorPayload = {
 export type WorkerThreadChildEvent =
   // Posted once the server listens, before it handles any request: a worker lost before it ran nothing.
   | { type: 'ready' }
-  // Posted in the same turn the process is created, so a worker lost after that still reported the pid.
-  | { type: 'spawn'; id: number; pid: number | undefined }
+  // Posted in the same turn the process is created, so a worker lost after that still reported the pid and Windows creation time.
+  | { type: 'spawn'; id: number; pid: number | undefined; creationTimeMs?: number | null }
   | { type: 'group-terminated'; id: number }
   // Emitted when a worker-owned group stop finishes without proving every member exited.
   | { type: 'group-stop-unverified'; id: number }

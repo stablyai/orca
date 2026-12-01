@@ -171,10 +171,15 @@ function inspectDocument(root: unknown): DocumentRefusal | null {
   return null
 }
 
-// Share the receiver’s size predicate so senders refuse early instead of posting frames that get dropped without reply.
-// Code-unit length is a cheap safe rejection: each unit encodes to at least one UTF-8 byte; byte length decides the rest.
+// Code-unit length bounds UTF-8 length in [raw.length, raw.length * 3], so short strings skip scanning entirely.
 export function isBridgeFrameWithinCap(raw: string): boolean {
-  return raw.length <= BRIDGE_MAX_MESSAGE_BYTES && utf8ByteLength(raw) <= BRIDGE_MAX_MESSAGE_BYTES
+  if (raw.length > BRIDGE_MAX_MESSAGE_BYTES) {
+    return false
+  }
+  if (raw.length * 3 <= BRIDGE_MAX_MESSAGE_BYTES) {
+    return true
+  }
+  return utf8ByteLength(raw) <= BRIDGE_MAX_MESSAGE_BYTES
 }
 
 // Require an explicit direction because only page-to-shell frames receive document limits.
