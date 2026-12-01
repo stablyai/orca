@@ -1,10 +1,19 @@
 // Each step of one run of "Add <bot> to Slack", as the setup hook tracks it and the dialog draws it.
+import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
+import { otherSlackTeams } from '../../../../../shared/bots/bot-slack-setup-teams'
+import {
+  slackTeamState,
+  type ConnectorBotSlackStateResponse
+} from '../../../../../shared/connector-bot-slack-contract'
 import type { SlackInstallLink } from './slack-install-link'
+import { openedKey, openedSlackPages } from './slack-opened-pages'
+import { hostBots, setupTeams } from './slack-setup-teams'
 
 export type BotSlackSetupStep =
   | { kind: 'checking' }
   /** Another workspace for a bot already in Slack: one this computer's bots are in, or a new one. */
   | { kind: 'pick'; teamIds: string[] }
+  | { kind: 'prepare'; teamId: string; update: boolean; handOff?: boolean }
   /**
    * `teamId`: the workspace whose token lapsed. `mine`: that token is this desktop's own Orca
    * account's, from a hand-off; the new one is saved there and the hand-off runs again.
@@ -48,3 +57,52 @@ export type BotSlackSetupStep =
       handOff?: boolean
       detail?: string
     }
+
+export function initialSlackSetupStep(
+  bot: Bot,
+  state: ConnectorBotSlackStateResponse,
+  teamId: string | undefined,
+  resume: string | undefined,
+  handOff: boolean | undefined
+): BotSlackSetupStep {
+  // Add a connector on a bot already in Slack means another workspace.
+  if (resume === undefined && teamId === undefined && botSlackApps(bot).length > 0) {
+    const teamIds = otherSlackTeams(hostBots(bot), bot)
+    return teamIds.length > 0
+      ? { kind: 'pick', teamIds }
+      : { kind: 'token', reconnect: false, error: null }
+  }
+  const target = resume ?? teamId
+  const slack = slackTeamState(state, target)
+  if (slack.state === 'installed' && !slack.updateNeeded && !slack.updateAvailable) {
+    return { kind: 'installed', teamId: slack.teamId }
+  }
+  switch (slack.state) {
+    case 'installed':
+    case 'created': {
+      const opened =
+        resume === undefined ? openedSlackPages.get(openedKey(bot, slack.teamId)) : undefined
+      return opened
+        ? { kind: 'waiting', teamId: slack.teamId, ...opened, copied: false }
+        : {
+            kind: 'prepare',
+            teamId: slack.teamId,
+            update: slack.state === 'installed',
+            handOff: slack.state === 'created' ? handOff : undefined
+          }
+    }
+    case 'uncertain':
+      return { kind: 'uncertain', teamId: slack.teamId }
+    case 'grant_expired':
+      return { kind: 'token', reconnect: true, error: null, teamId: slack.teamId }
+    case 'not_created': {
+      const teamIds = setupTeams(bot, target)
+      if (teamIds.length > 1) {
+        return { kind: 'pick', teamIds }
+      }
+      return teamIds[0]
+        ? { kind: 'prepare', teamId: teamIds[0], update: false, handOff }
+        : { kind: 'token', reconnect: false, error: null }
+    }
+  }
+}

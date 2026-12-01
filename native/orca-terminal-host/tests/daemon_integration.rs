@@ -133,6 +133,7 @@ mod unix_tests {
         );
         let hello_ctrl = read_json_line(&mut ctrl_r);
         assert_eq!(hello_ctrl["ok"], true);
+        assert_eq!(hello_ctrl["visibleProjectionSnapshots"], true);
         assert_eq!(hello_ctrl["daemonIdentity"]["launchNonce"], "test-nonce-1");
 
         // 2. Connect stream socket with binary-v1 framing
@@ -164,8 +165,27 @@ mod unix_tests {
         assert_eq!(hello_stream["ok"], true);
         assert_eq!(hello_stream["streamFraming"], "binary-v1");
 
-        // 3. Ping + createOrAttach (real POSIX PTY)
+        // 3. Health RPCs + History seed transfer + createOrAttach
         send_json(&mut ctrl_w, &json!({ "id": "1", "type": "ping" }));
+        assert_eq!(read_json_line(&mut ctrl_r)["payload"]["pong"], true);
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "1b", "type": "startHistorySeedTransfer" }),
+        );
+        let tid = read_json_line(&mut ctrl_r)["payload"]["transferId"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "1c", "type": "appendHistorySeedTransfer", "payload": { "transferId": tid, "chunk": "SEEDED_LINE\r\n" } }),
+        );
+        assert_eq!(read_json_line(&mut ctrl_r)["ok"], true);
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "1d", "type": "finishHistorySeedTransfer", "payload": { "transferId": tid } }),
+        );
         assert_eq!(read_json_line(&mut ctrl_r)["ok"], true);
 
         send_json(
@@ -178,16 +198,22 @@ mod unix_tests {
                     "cols": 80,
                     "rows": 24,
                     "shellOverride": "/bin/sh",
-                    "cwd": dir.to_str().unwrap()
+                    "cwd": dir.to_str().unwrap(),
+                    "historySeedTransferId": tid
                 }
             }),
         );
         let create_resp = read_json_line(&mut ctrl_r);
         assert_eq!(create_resp["ok"], true);
         assert_eq!(create_resp["payload"]["isNew"], true);
+        assert_eq!(create_resp["payload"]["historySeeded"], true);
+        let inc_id = create_resp["payload"]["incarnationId"]
+            .as_str()
+            .unwrap()
+            .to_string();
         assert!(create_resp["payload"]["pid"].as_u64().is_some());
 
-        // 4. Write command + verify binary-v1 DATA_FRAME delivery
+        // 4. Write multibyte UTF-8 + OSC 7 + verify binary-v1 DATA_FRAME UTF-16 rawLength
         send_json(
             &mut ctrl_w,
             &json!({
@@ -195,17 +221,23 @@ mod unix_tests {
                 "type": "write",
                 "payload": {
                     "sessionId": "s1",
-                    "data": "printf '\\033]7;file://localhost/tmp/rust-pty\\007\\033[32m%s%s\\033[0m\\n' ORCA_RUST _OK\n"
+                    "data": "printf '\\033]7;file://localhost/tmp/rust-pty\\007\\033[32m%s%s 🐳\\033[0m\\n' ORCA_RUST _OK\n"
                 }
             }),
         );
 
         let mut collected = String::new();
+        let mut prev_seq = 0u64;
         let deadline = Instant::now() + Duration::from_secs(5);
         while Instant::now() < deadline && !collected.contains("ORCA_RUST_OK") {
             let (kind, meta, data) = read_binary_frame(&mut stream_s);
             if kind == 2 && meta["sessionId"] == "s1" {
                 if let Some(chunk) = data {
+                    let seq = meta["payload"]["seq"].as_u64().unwrap();
+                    let raw_len = meta["payload"]["rawLength"].as_u64().unwrap() as usize;
+                    assert!(seq >= prev_seq);
+                    assert_eq!(raw_len, chunk.encode_utf16().count());
+                    prev_seq = seq;
                     collected.push_str(&chunk);
                 }
             }
@@ -215,7 +247,7 @@ mod unix_tests {
             "expected ORCA_RUST_OK in binary-v1 stream, got: {collected:?}"
         );
 
-        // 5. Reattach (isNew=false) and verify VT snapshot + OSC 7 CWD
+        // 5. Reattach (isNew=false) and verify VT snapshot + OSC 7 CWD + seeded line
         send_json(
             &mut ctrl_w,
             &json!({
@@ -228,12 +260,13 @@ mod unix_tests {
         assert_eq!(reattach["ok"], true);
         assert_eq!(reattach["payload"]["isNew"], false);
         assert_eq!(reattach["payload"]["snapshot"]["cwd"], "/tmp/rust-pty");
-        assert!(reattach["payload"]["snapshot"]["snapshotAnsi"]
+        let snap_ansi = reattach["payload"]["snapshot"]["snapshotAnsi"]
             .as_str()
-            .unwrap()
-            .contains("ORCA_RUST_OK"));
+            .unwrap();
+        assert!(snap_ansi.contains("SEEDED_LINE"));
+        assert!(snap_ansi.contains("ORCA_RUST_OK"));
 
-        // 6. Resize + getSize + listSessions + kill + shutdownIfIdle
+        // 6. Resize + getSize + listSessions + visibleProjection + process inspection
         send_json(
             &mut ctrl_w,
             &json!({ "id": "4", "type": "resize", "payload": { "sessionId": "s1", "cols": 100, "rows": 30 } }),
@@ -245,8 +278,8 @@ mod unix_tests {
             &json!({ "id": "5", "type": "getSize", "payload": { "sessionId": "s1" } }),
         );
         let size = read_json_line(&mut ctrl_r);
-        assert_eq!(size["payload"]["cols"], 100);
-        assert_eq!(size["payload"]["rows"], 30);
+        assert_eq!(size["payload"]["size"]["cols"], 100);
+        assert_eq!(size["payload"]["size"]["rows"], 30);
 
         send_json(&mut ctrl_w, &json!({ "id": "6", "type": "listSessions" }));
         let list = read_json_line(&mut ctrl_r);
@@ -254,16 +287,433 @@ mod unix_tests {
 
         send_json(
             &mut ctrl_w,
-            &json!({ "id": "7", "type": "kill", "payload": { "sessionId": "s1" } }),
+            &json!({ "id": "6b", "type": "getSnapshot", "payload": { "sessionId": "s1", "visibleProjection": true } }),
         );
-        assert_eq!(read_json_line(&mut ctrl_r)["payload"]["killed"], true);
+        let proj = read_json_line(&mut ctrl_r);
+        assert_eq!(proj["ok"], true);
+        assert!(proj["payload"]["snapshot"]["visibleProjection"]["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|l| l.as_str().unwrap_or("").contains("ORCA_RUST_OK")));
+        assert!(proj["payload"]["snapshot"]["visibleProjection"]["tailRows"].is_array());
 
-        send_json(&mut ctrl_w, &json!({ "id": "8", "type": "shutdownIfIdle" }));
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "6c", "type": "confirmShellForeground", "payload": { "sessionId": "s1" } }),
+        );
+        assert_eq!(read_json_line(&mut ctrl_r)["payload"]["confirmed"], true);
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "6c2", "type": "getForegroundProcess", "payload": { "sessionId": "s1" } }),
+        );
+        assert!(read_json_line(&mut ctrl_r)["payload"]["foregroundProcess"].is_string());
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "6c3", "type": "inspectProcess", "payload": { "sessionId": "s1" } }),
+        );
+        let insp = read_json_line(&mut ctrl_r);
+        assert_eq!(insp["payload"]["hasChildProcesses"], false);
+        assert_eq!(insp["payload"]["idleShellProven"], true);
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "6c4", "type": "closeStartupQueryAuthority", "payload": { "sessionId": "s1" } }),
+        );
+        assert!(read_json_line(&mut ctrl_r)["payload"]["appliedSeq"]
+            .as_u64()
+            .is_some());
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "6d", "type": "takePendingOutput", "payload": { "sessionId": "s1", "includeSnapshot": true } }),
+        );
+        let pending = read_json_line(&mut ctrl_r);
+        assert_eq!(pending["ok"], true);
+        assert!(pending["payload"]["drainedRecords"].is_array());
+        assert!(pending["payload"]["snapshot"].is_object());
+
+        // 7. Fenced kill: missing inc -> unsupported; attached + requireUnattached -> attached;
+        //    wrong incarnation -> refused/replaced; detach + right incarnation -> ended; repeat -> already_exited
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "7z", "type": "kill", "payload": { "sessionId": "s1", "requireUnattached": true } }),
+        );
+        let unsupported = read_json_line(&mut ctrl_r);
+        assert_eq!(unsupported["payload"]["outcome"], "refused");
+        assert_eq!(unsupported["payload"]["reason"], "unsupported");
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "7y", "type": "kill", "payload": { "sessionId": "s1", "expectedIncarnationId": inc_id, "requireUnattached": true } }),
+        );
+        let attached = read_json_line(&mut ctrl_r);
+        assert_eq!(attached["payload"]["outcome"], "refused");
+        assert_eq!(attached["payload"]["reason"], "attached");
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "7x", "type": "detach", "payload": { "sessionId": "s1" } }),
+        );
+        assert_eq!(read_json_line(&mut ctrl_r)["ok"], true);
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "7a", "type": "kill", "payload": { "sessionId": "s1", "expectedIncarnationId": "wrong-inc" } }),
+        );
+        let refused = read_json_line(&mut ctrl_r);
+        assert_eq!(refused["payload"]["outcome"], "refused");
+        assert_eq!(refused["payload"]["reason"], "replaced");
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "7b", "type": "kill", "payload": { "sessionId": "s1", "expectedIncarnationId": inc_id, "requireUnattached": true } }),
+        );
+        assert_eq!(read_json_line(&mut ctrl_r)["payload"]["outcome"], "ended");
+
+        send_json(
+            &mut ctrl_w,
+            &json!({ "id": "7c", "type": "kill", "payload": { "sessionId": "s1", "expectedIncarnationId": inc_id } }),
+        );
+        assert_eq!(
+            read_json_line(&mut ctrl_r)["payload"]["outcome"],
+            "already_exited"
+        );
+
+        // 8. Natural exit auto-prunes session from listSessions
+        send_json(
+            &mut ctrl_w,
+            &json!({
+                "id": "8a",
+                "type": "createOrAttach",
+                "payload": {
+                    "sessionId": "ephemeral",
+                    "cols": 80,
+                    "rows": 24,
+                    "command": "echo BYE && exit 0"
+                }
+            }),
+        );
+        assert_eq!(read_json_line(&mut ctrl_r)["ok"], true);
+        let prune_deadline = Instant::now() + Duration::from_secs(5);
+        let mut pruned = false;
+        while Instant::now() < prune_deadline {
+            send_json(&mut ctrl_w, &json!({ "id": "8b", "type": "listSessions" }));
+            let ls = read_json_line(&mut ctrl_r);
+            if ls["payload"]["sessions"].as_array().unwrap().is_empty() {
+                pruned = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(30));
+        }
+        assert!(pruned, "naturally exited session must be auto-pruned");
+
+        send_json(&mut ctrl_w, &json!({ "id": "9", "type": "shutdownIfIdle" }));
         let idle = read_json_line(&mut ctrl_r);
         assert_eq!(idle["payload"]["retiring"], true);
 
         let status = daemon.0.wait().expect("wait daemon exit");
         assert!(status.success());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn torture_concurrent_spawn_stalled_client_bg_jobs_and_dos_guards() {
+        let dir = unique_temp_dir("torture");
+        let sock = dir.join("d.sock");
+        let tok_path = dir.join("d.tok");
+
+        let mut daemon = GuardChild(
+            Command::new(env!("CARGO_BIN_EXE_orca-terminal-host"))
+                .args([
+                    "--socket",
+                    sock.to_str().unwrap(),
+                    "--token",
+                    tok_path.to_str().unwrap(),
+                ])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("spawn orca-terminal-host"),
+        );
+
+        let token = wait_for_file(&tok_path, Duration::from_secs(5));
+
+        // 1. Pre-auth oversized line must be rejected without crashing the daemon.
+        if let Ok(mut dos) = UnixStream::connect(&sock) {
+            let _ = dos.write_all(&vec![b'x'; 80 * 1024]);
+        }
+
+        // 2. Attach one stalled stream client (never reads) and one healthy client.
+        let mut c_bad = UnixStream::connect(&sock).unwrap();
+        let mut r_bad = BufReader::new(c_bad.try_clone().unwrap());
+        send_json(
+            &mut c_bad,
+            &json!({ "type": "hello", "version": 66, "token": token, "clientId": "stalled", "role": "control" }),
+        );
+        assert_eq!(read_json_line(&mut r_bad)["ok"], true);
+        let mut s_bad = UnixStream::connect(&sock).unwrap();
+        send_json(
+            &mut s_bad,
+            &json!({ "type": "hello", "version": 66, "token": token, "clientId": "stalled", "role": "stream", "streamFraming": "binary-v1" }),
+        );
+
+        let mut c_ok = UnixStream::connect(&sock).unwrap();
+        let mut r_ok = BufReader::new(c_ok.try_clone().unwrap());
+        send_json(
+            &mut c_ok,
+            &json!({ "type": "hello", "version": 66, "token": token, "clientId": "healthy", "role": "control" }),
+        );
+        assert_eq!(read_json_line(&mut r_ok)["ok"], true);
+        let mut s_ok = UnixStream::connect(&sock).unwrap();
+        s_ok.set_read_timeout(Some(Duration::from_secs(8))).unwrap();
+        send_json(
+            &mut s_ok,
+            &json!({ "type": "hello", "version": 66, "token": token, "clientId": "healthy", "role": "stream", "streamFraming": "binary-v1" }),
+        );
+        let mut hbuf = Vec::new();
+        loop {
+            let mut b = [0u8; 1];
+            s_ok.read_exact(&mut b).unwrap();
+            hbuf.push(b[0]);
+            if b[0] == b'\n' {
+                break;
+            }
+        }
+        assert_eq!(serde_json::from_slice::<Value>(&hbuf).unwrap()["ok"], true);
+
+        // 3. Concurrent createOrAttach race (6 threads) must spawn exactly 1 PTY.
+        let mut handles = Vec::new();
+        for idx in 0..6 {
+            let sock_c = sock.clone();
+            let tok_c = token.clone();
+            handles.push(thread::spawn(move || {
+                let mut s = UnixStream::connect(&sock_c).unwrap();
+                let mut r = BufReader::new(s.try_clone().unwrap());
+                send_json(
+                    &mut s,
+                    &json!({ "type": "hello", "version": 66, "token": tok_c, "clientId": format!("r-{idx}"), "role": "control" }),
+                );
+                let _ = read_json_line(&mut r);
+                send_json(
+                    &mut s,
+                    &json!({ "id": format!("r{idx}"), "type": "createOrAttach", "payload": { "sessionId": "race", "cols": 80, "rows": 24, "shellOverride": "/bin/sh" } }),
+                );
+                read_json_line(&mut r)
+            }));
+        }
+        let mut pids = std::collections::HashSet::new();
+        let mut new_count = 0usize;
+        for h in handles {
+            let res = h.join().unwrap();
+            assert_eq!(res["ok"], true);
+            if let Some(p) = res["payload"]["pid"].as_u64() {
+                pids.insert(p);
+            }
+            if res["payload"]["isNew"] == true {
+                new_count += 1;
+            }
+        }
+        assert_eq!(pids.len(), 1);
+        assert_eq!(new_count, 1);
+
+        // 4. Oversized dimensions rejected cleanly.
+        send_json(
+            &mut c_ok,
+            &json!({ "id": "bad", "type": "createOrAttach", "payload": { "sessionId": "bad", "cols": 65535, "rows": 65535 } }),
+        );
+        assert_eq!(read_json_line(&mut r_ok)["ok"], false);
+
+        // 5. Background job detection (`sleep 5 &`).
+        send_json(
+            &mut c_ok,
+            &json!({ "id": "notify_bg", "type": "write", "payload": { "sessionId": "race", "data": "sleep 5 &\n" } }),
+        );
+        let bg_deadline = Instant::now() + Duration::from_secs(3);
+        let mut saw_child = false;
+        while Instant::now() < bg_deadline {
+            send_json(
+                &mut c_ok,
+                &json!({ "id": "insp", "type": "inspectProcess", "payload": { "sessionId": "race" } }),
+            );
+            let insp = read_json_line(&mut r_ok);
+            if insp["payload"]["hasChildProcesses"] == true {
+                saw_child = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        assert!(saw_child, "expected sleep 5 & to be detected as child process");
+
+        send_json(
+            &mut c_ok,
+            &json!({ "id": "k", "type": "kill", "payload": { "sessionId": "race" } }),
+        );
+        assert_eq!(read_json_line(&mut r_ok)["ok"], true);
+        send_json(&mut c_ok, &json!({ "id": "sd", "type": "shutdownIfIdle" }));
+        assert_eq!(read_json_line(&mut r_ok)["payload"]["retiring"], true);
+        drop(s_bad);
+        drop(c_bad);
+        drop(s_ok);
+        drop(c_ok);
+        assert!(daemon.0.wait().unwrap().success());
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(windows)]
+mod windows_tests {
+    use interprocess::local_socket::traits::Stream as _;
+    use interprocess::local_socket::{GenericFilePath, Stream, ToFsName};
+    use serde_json::{json, Value};
+    use std::fs;
+    use std::io::{Read, Write};
+    use std::process::{Child, Command, Stdio};
+    use std::thread;
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+    struct GuardChild(Child);
+    impl Drop for GuardChild {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    fn read_line_bytes(stream: &mut Stream) -> Value {
+        let mut buf = Vec::new();
+        loop {
+            let mut b = [0u8; 1];
+            stream.read_exact(&mut b).expect("read byte");
+            buf.push(b[0]);
+            if b[0] == b'\n' {
+                break;
+            }
+        }
+        serde_json::from_slice(&buf).expect("parse json")
+    }
+
+    #[test]
+    fn windows_named_pipe_conpty_and_binary_v1_stream_no_deadlock() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .subsec_nanos();
+        let pipe_name = format!(r"\\.\pipe\orca-th-it-{}-{nanos}", std::process::id());
+        let dir = std::env::temp_dir().join(format!("orca-th-win-{}-{nanos}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let tok_path = dir.join("daemon.token");
+
+        let mut daemon = GuardChild(
+            Command::new(env!("CARGO_BIN_EXE_orca-terminal-host"))
+                .args(["--socket", &pipe_name, "--token", tok_path.to_str().unwrap()])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("spawn orca-terminal-host"),
+        );
+
+        let daemon_pid = daemon.0.id();
+        let watchdog_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let wd_flag = watchdog_done.clone();
+        thread::spawn(move || {
+            for _ in 0..200 {
+                if wd_flag.load(std::sync::atomic::Ordering::Acquire) {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+            let _ = Command::new("taskkill")
+                .args(["/F", "/PID", &daemon_pid.to_string()])
+                .status();
+            panic!("windows_named_pipe_conpty_and_binary_v1_stream_no_deadlock timed out after 20s");
+        });
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let token = loop {
+            if let Ok(t) = fs::read_to_string(&tok_path) {
+                if !t.trim().is_empty() {
+                    break t.trim().to_string();
+                }
+            }
+            assert!(Instant::now() < deadline, "timed out waiting for token");
+            thread::sleep(Duration::from_millis(25));
+        };
+
+        let mut ctrl = loop {
+            let fs_name = pipe_name.as_str().to_fs_name::<GenericFilePath>().unwrap();
+            if let Ok(s) = Stream::connect(fs_name) {
+                break s;
+            }
+            assert!(Instant::now() < deadline, "timed out connecting pipe");
+            thread::sleep(Duration::from_millis(25));
+        };
+        let hello_c = format!(
+            "{}\n",
+            json!({ "type": "hello", "version": 66, "token": token, "clientId": "win-1", "role": "control" })
+        );
+        ctrl.write_all(hello_c.as_bytes()).unwrap();
+        assert_eq!(read_line_bytes(&mut ctrl)["ok"], true);
+
+        let fs_name = pipe_name.as_str().to_fs_name::<GenericFilePath>().unwrap();
+        let mut stream = Stream::connect(fs_name).expect("connect stream pipe");
+        let hello_s = format!(
+            "{}\n",
+            json!({ "type": "hello", "version": 66, "token": token, "clientId": "win-1", "role": "stream", "streamFraming": "binary-v1" })
+        );
+        stream.write_all(hello_s.as_bytes()).unwrap();
+        assert_eq!(read_line_bytes(&mut stream)["streamFraming"], "binary-v1");
+
+        let create = format!(
+            "{}\n",
+            json!({ "id": "1", "type": "createOrAttach", "payload": { "sessionId": "w1", "cols": 80, "rows": 24, "command": "echo ORCA_WIN_OK" } })
+        );
+        ctrl.write_all(create.as_bytes()).unwrap();
+        let create_resp = read_line_bytes(&mut ctrl);
+        assert_eq!(create_resp["ok"], true, "createOrAttach failed: {create_resp}");
+
+        // Must receive binary-v1 DATA_FRAME without deadlocking on Windows synchronous named pipe.
+        let mut collected = String::new();
+        let mut hdr = [0u8; 5];
+        for _ in 0..256 {
+            stream.read_exact(&mut hdr).expect("read binary frame hdr");
+            let kind = hdr[0];
+            let body_len = u32::from_be_bytes(hdr[1..5].try_into().unwrap()) as usize;
+            let mut body = vec![0u8; body_len];
+            stream.read_exact(&mut body).expect("read binary frame body");
+            if kind == 2 {
+                let meta_len = u16::from_be_bytes(body[0..2].try_into().unwrap()) as usize;
+                let data = String::from_utf8_lossy(&body[2 + meta_len..]);
+                collected.push_str(&data);
+                if collected.contains("ORCA_WIN_OK") {
+                    break;
+                }
+            } else if kind == 1 {
+                let ev: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+                if ev["event"] == "exit" {
+                    break;
+                }
+            }
+        }
+        assert!(
+            collected.contains("ORCA_WIN_OK"),
+            "expected ORCA_WIN_OK over Windows binary-v1 pipe, got: {collected:?}"
+        );
+
+        let sd = format!(
+            "{}\n",
+            json!({ "id": "2", "type": "shutdown", "payload": { "killSessions": true } })
+        );
+        ctrl.write_all(sd.as_bytes()).unwrap();
+        assert_eq!(read_line_bytes(&mut ctrl)["ok"], true);
+        drop(stream);
+        drop(ctrl);
+        watchdog_done.store(true, std::sync::atomic::Ordering::Release);
+        assert!(daemon.0.wait().unwrap().success());
         let _ = fs::remove_dir_all(&dir);
     }
 }

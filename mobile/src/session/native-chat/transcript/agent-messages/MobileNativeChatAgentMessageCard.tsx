@@ -1,7 +1,7 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { Fragment, memo, useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ArrowUpRight, Bot, ListTodo, SquareTerminal } from 'lucide-react-native'
+import { ArrowUpRight, ListTodo } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   botItemMailOwner,
@@ -18,14 +18,17 @@ import {
   agentMessageCanCopy,
   agentMessageSenderCanOpen,
   agentMessageHeadingNamesRecipient,
-  agentMessageSenderIsSelfNamed,
   type AgentMessageHeading
 } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+import {
+  foldedMailCard,
+  foldedMailSenderLabel
+} from '../../../../../../src/shared/agent-session/view/messages/folded-mail-card'
 import { agentMessagePreviewLine } from '../../../../../../src/shared/agent-session/view/messages/agent-message-preview-line'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { MobileNativeChatMessageTime } from '../messages/MobileNativeChatMessageTime'
-import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
+import { MobileAgentMessageSenderMark } from './MobileAgentMessageSenderMark'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
@@ -40,6 +43,7 @@ import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../messages/MobileNativeChatEventRow'
+import { MobileFoldedMailCard } from './MobileFoldedMailCard'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 type Sender = AgentMessageSource['senders'][number]
@@ -128,7 +132,33 @@ type AgentMessageCardProps = {
 /** A message between agents (a start, a task, a worker's update) as one status row: the sender's agent
  *  mark with its live state, a kind word for a start or a task, the name, the message's first line, the
  *  open icon, and the whole message opening below. */
-export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAgentMessageCard({
+export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAgentMessageCard(
+  props: AgentMessageCardProps
+) {
+  const t = useMobileTranslation()
+  const folded = useMemo(
+    () => foldedMailCard(props.message.blocks, props.from, props.message.shortened),
+    [props.message.blocks, props.from, props.message.shortened]
+  )
+  if (folded) {
+    const heading = agentMessageHeading(props.from, props.message)
+    return (
+      <MobileFoldedMailCard
+        message={props.message}
+        from={props.from}
+        folded={folded}
+        lead={mobileAgentMessageLead(heading, t)}
+        unnamed={mobileAgentMessageUnnamed(heading, t)}
+        fontScale={props.fontScale}
+        onLongPress={props.onLongPress}
+        status={props.status}
+      />
+    )
+  }
+  return <MobileSingleAgentMessageCard {...props} />
+})
+
+const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard({
   message,
   from,
   fontScale,
@@ -148,7 +178,7 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
   const itemUpdateLabel = t('bots.items.chat.itemUpdate', 'Item update')
   const heading = agentMessageHeading(from, message)
   const unnamed = mobileAgentMessageUnnamed(heading, t)
-  const senderName = useMobileAgentMessageName(sender) ?? unnamed
+  const senderName = foldedMailSenderLabel(sender, useMobileAgentMessageName(sender), unnamed)
   const view = useMobileAgentMessageView(sender)
   const { shown, more } = agentMessageSendersShown(from)
   const words = mobileAgentMessageLead(heading, t)
@@ -190,7 +220,7 @@ export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAg
         isItemMail ? (
           <ListTodo size={14} color={colors.textMuted} strokeWidth={2} />
         ) : (
-          <SenderMark agentType={view.agentType} sender={sender} />
+          <MobileAgentMessageSenderMark agentType={view.agentType} sender={sender} />
         )
       }
       // The live state never marks a row failed: a restarted worker would un-fail it. Waiting mail shows no status.
@@ -369,24 +399,6 @@ function OpenSender({
       ) : null}
       <ArrowUpRight size={14} color={named ? colors.textPrimary : colors.textMuted} />
     </Pressable>
-  )
-}
-
-/** The sender's own agent mark; a script that named itself gets a command mark. */
-function SenderMark({
-  agentType,
-  sender
-}: {
-  agentType: ReturnType<typeof useMobileAgentMessageView>['agentType']
-  sender: Sender | undefined
-}) {
-  const colors = useMobileColors()
-  return agentType ? (
-    <MobileAgentIcon agentId={agentType} size={14} />
-  ) : agentMessageSenderIsSelfNamed(sender) ? (
-    <SquareTerminal size={14} color={colors.textMuted} strokeWidth={2} />
-  ) : (
-    <Bot size={14} color={colors.textMuted} strokeWidth={2} />
   )
 }
 
