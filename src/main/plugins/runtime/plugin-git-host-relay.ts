@@ -5,6 +5,16 @@ import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runt
 
 /** A git read of a paired server: long enough for a cold history walk, short enough to fail. */
 export const PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS = 15_000
+/** A git write of a paired server: a fetch or pull may transfer a repository's worth of objects. */
+export const PLUGIN_GIT_HOST_RELAY_WRITE_TIMEOUT_MS = 120_000
+
+/** The methods that change the repository; they wait as long as a write, not as a read. */
+export const PLUGIN_GIT_WRITE_METHODS: ReadonlySet<string> = new Set([
+  'git.fetch',
+  'git.pull',
+  'git.createBranch',
+  'git.switchBranch'
+])
 
 export type PluginGitHostRelayDeps = {
   userDataPath: string
@@ -55,7 +65,9 @@ export function createPluginGitHostRelay(deps: PluginGitHostRelayDeps): PluginGi
         environmentId,
         method,
         params,
-        PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
+        PLUGIN_GIT_WRITE_METHODS.has(method)
+          ? PLUGIN_GIT_HOST_RELAY_WRITE_TIMEOUT_MS
+          : PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
         pairingRevision,
         undefined,
         signal ? { signal } : {},
