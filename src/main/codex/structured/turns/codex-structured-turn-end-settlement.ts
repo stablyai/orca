@@ -8,8 +8,12 @@ import {
   type AgentJournalDispatchRejection
 } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 
+import { CODEX_SILENT_TURN_UNCONFIRMED_STEER_REASON } from './codex-silent-turn-watch'
 import type { CodexTurnEnd } from './codex-structured-dispatch-echo'
-import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
+import type {
+  CodexSession,
+  CodexStructuredSessionAdapterDeps
+} from '../session-lifecycle/codex-structured-session-state'
 import { readCodexJournalRecord } from '../journal/codex-structured-journal-translation-values'
 import {
   readCodexThreadId,
@@ -128,8 +132,9 @@ export function publishCodexTurnOpened(
 }
 
 export function settleCodexSendsInEndedTurn(
-  session: Pick<CodexSession, 'threadId' | 'dispatchEchoes' | 'account'>,
-  frame: { sessionId: string; method: string; params: unknown }
+  session: Pick<CodexSession, 'threadId' | 'dispatchEchoes' | 'account' | 'silentTurnWatch'>,
+  frame: { sessionId: string; method: string; params: unknown },
+  onDispatchSettledLate?: CodexStructuredSessionAdapterDeps['onDispatchSettledLate']
 ): void {
   const turnId = readCodexTurnId(frame.params)
   const end = turnId
@@ -143,5 +148,15 @@ export function settleCodexSendsInEndedTurn(
   ) {
     return
   }
-  session.dispatchEchoes.endTurn(session.threadId, turnId, end)
+  const settled = session.dispatchEchoes.endTurn(session.threadId, turnId, end)
+  if (session.silentTurnWatch?.takeStalledTurn(turnId)) {
+    for (const { clientMessageId } of settled) {
+      void onDispatchSettledLate?.({
+        sessionId: frame.sessionId,
+        clientMessageId,
+        state: 'unknown',
+        reason: CODEX_SILENT_TURN_UNCONFIRMED_STEER_REASON
+      })
+    }
+  }
 }

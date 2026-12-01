@@ -20,6 +20,7 @@ import {
 } from '../background-work/codex-background-task-tracker'
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
+import { attachCodexSilentTurnWatch } from '../turns/codex-silent-turn-watch'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
 import { openCodexThread } from '../threads/codex-structured-thread-open'
@@ -268,6 +269,7 @@ export async function openCodexStructuredSession(
     ...(start.unbindReadingControl ? { unbindReadingControl: start.unbindReadingControl } : {})
   }
   current()
+  attachCodexSilentTurnWatch({ sessionId, session, sessions, deps, keptTurns })
   sessions.set(sessionId, session)
   for (const event of attempt.window.drain()) {
     event()
