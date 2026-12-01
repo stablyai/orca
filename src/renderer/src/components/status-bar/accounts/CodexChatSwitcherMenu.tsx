@@ -12,7 +12,7 @@ import { AccountUsageGauge } from './AccountUsageGauge'
 import { ProviderAccountChatButton } from './ProviderAccountChatButton'
 import { buildCodexStatusSwitchGroups, scopeCodexAuthFailure } from './status-bar-codex-accounts'
 import { InlineUsageSignInAction, InlineUsageSkeleton } from '../usage/InlineProviderUsage'
-import { getCodexAccountSyncKey } from './provider-account-sync-key'
+import { getCodexAccountRosterSyncKey } from './provider-account-sync-key'
 import { useStatusBarMenuFocusHandoff } from '../usage/ProviderDetailsMenu'
 import type { CodexChatAccounts } from '../../../../../shared/agent-accounts/codex/codex-chat-account'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../../shared/agent-accounts/host-system-default-usage'
@@ -35,18 +35,18 @@ export function CodexChatSwitcherMenu({
   const [switching, setSwitching] = useState(false)
   const [signingIn, setSigningIn] = useState<string | null>(null)
   const refreshUsage = useAppStore((state) => state.fetchInactiveCodexAccountUsage)
-  const rosterKey = useAppStore((state) => getCodexAccountSyncKey(state.settings))
+  const rosterKey = useAppStore((state) => getCodexAccountRosterSyncKey(state.settings))
   const focus = useStatusBarMenuFocusHandoff()
   const loadGeneration = useRef(0)
   const checkedHistoryKey = useRef<string | undefined>(undefined)
   const load = useCallback(
-    async (checkSystemHistory = false) => {
+    async (checkSystemHistory = false, signal?: AbortSignal) => {
       const generation = ++loadGeneration.current
       const result = await callRuntimeRpc<CodexChatAccounts>(LOCAL, 'accounts.listForChat', {
         sessionId,
         ...(checkSystemHistory ? { checkSystemHistory } : {})
       }).catch(() => undefined)
-      if (result && generation === loadGeneration.current) {
+      if (result && generation === loadGeneration.current && !signal?.aborted) {
         setRoster(result)
       }
     },
@@ -54,10 +54,9 @@ export function CodexChatSwitcherMenu({
   )
 
   useEffect(() => {
-    void load()
-    return () => {
-      loadGeneration.current++
-    }
+    const controller = new AbortController()
+    void load(false, controller.signal)
+    return () => controller.abort()
   }, [load, rosterKey])
 
   const add =
@@ -189,7 +188,6 @@ function CodexChatAccountRows({
             disabled={!blocked && (busy || current || signedOut)}
             unavailableReason={blocked}
             aria-disabled={blocked ? true : undefined}
-            className={blocked ? 'opacity-50' : undefined}
             onSelect={(event) => {
               if (blocked) {
                 event.preventDefault()

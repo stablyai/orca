@@ -976,6 +976,8 @@
     "notice": {
       "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
       "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
+      "chatAccountSwitch": "This chat now uses {{to}}.",
+      "chatAccountSwitchWaiting": "This chat now uses {{to}}. It continues at {{time}}.",
       "modelFallback": "Claude switched models: {{from}} → {{to}}."
     },
     "queuedMessages": {

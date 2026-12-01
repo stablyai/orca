@@ -3706,6 +3706,8 @@
       "autoReviewDenied": "{{agent}}'s automatic review denied: {{action}}",
       "truncatedResponse": "Provider response truncated (original size: {{bytes}} bytes).",
       "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
+      "chatAccountSwitch": "This chat now uses {{to}}.",
+      "chatAccountSwitchWaiting": "This chat now uses {{to}}. It continues at {{time}}.",
       "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
       "modelFallback": "Claude switched models: {{from}} → {{to}}.",
       "forkedFrom": "Forked from",

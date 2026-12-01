@@ -3,10 +3,18 @@ import type { UsageLimitAccountVerdict } from './structured-agent-session-usage-
 
 /** A usage-limited chat's continue as the host publishes it on the status summary. */
 export function publishedUsageLimitContinue(
-  cut: { turnItemId: string; resetsAt: number },
+  cut: { turnItemId: string; resetsAt: number; resetFromSwitch?: boolean },
   hold: UsageLimitAccountVerdict,
   state: AgentSessionUsageLimitContinue['state']
-): AgentSessionUsageLimitContinue {
+): AgentSessionUsageLimitContinue | undefined {
+  // A stand-in reset for a resetless cut should not appear as “continue now” without fresh quota.
+  if (
+    hold.awaitingRoom ||
+    (cut.resetFromSwitch && hold.awaitingReading && hold.limitedAccount === undefined) ||
+    (hold.unknownReset && state === 'scheduled')
+  ) {
+    return undefined
+  }
   return {
     turnItemId: cut.turnItemId,
     resetsAt: cut.resetsAt,

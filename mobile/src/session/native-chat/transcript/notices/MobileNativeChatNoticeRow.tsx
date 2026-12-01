@@ -1,13 +1,6 @@
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
-import {
-  AGENT_ACCOUNT_NOT_MOVED_COPY,
-  AGENT_ACCOUNT_SWITCH_COPY,
-  CHAT_ACCOUNT_SWITCH_COPY,
-  CHAT_ACCOUNT_SWITCH_WAIT_COPY
-} from '../../../../../../src/shared/native-chat/transcript/notices/agent-account-switch-notice'
-import { formatUsageLimitResetClock } from '../../../../../../src/shared/agent-session/failures/agent-session-usage-limit'
-import { getUiIntlLocale } from '../../../../i18n/ui-intl-locale'
+import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useContext, useId, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { AlertCircle, AlertTriangle, CircleCheck, Info } from 'lucide-react-native'
@@ -38,12 +31,12 @@ import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inlin
 import { radii, spacing, typography, type MobilePalette } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { nativeChatNoticeCopy } from './native-chat-notice-copy'
+import { nativeChatAccountSwitchCopy, nativeChatNoticeCopy } from './native-chat-notice-copy'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
 import { noticeLineText } from './native-chat-notice-line-text'
 import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
 import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
-import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatBotCard } from '../bot-cards/mobile-native-chat-bot-cards'
 import { NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start'
 import { MONO_SIZE, TEXT_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
@@ -79,6 +72,7 @@ export function MobileNativeChatNoticeRow({
   const mobileNativeChatDividerStyles = useThemedStyles(mobileNativeChatDividerStylesSheet)
   const sheetPrimaryButtonStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
   const t = useMobileTranslation()
+  const locale = useMobileUiLocale()
   const [expanded, setExpanded] = useState(false)
   const detailId = useId()
   const copy = nativeChatNoticeCopy(t)
@@ -238,31 +232,12 @@ export function MobileNativeChatNoticeRow({
           onLongPress={onLongPress}
         />
       )
-    case 'account-switch': {
-      const locale = getUiIntlLocale()
+    case 'account-switch':
       return (
         <Text selectable={INLINE_TEXT_SELECTION} style={aside}>
-          {'scope' in look
-            ? look.resetsAt === undefined
-              ? t('chat.notice.chatAccountSwitch', CHAT_ACCOUNT_SWITCH_COPY, { to: look.to })
-              : t('chat.notice.chatAccountSwitchWaiting', CHAT_ACCOUNT_SWITCH_WAIT_COPY, {
-                  to: look.to,
-                  time: formatUsageLimitResetClock(look.resetsAt, undefined, locale, {
-                    hour24: locale.toLowerCase().startsWith('zh')
-                  })
-                })
-            : 'reason' in look
-              ? t('chat.notice.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, {
-                  to: look.to,
-                  reason: look.reason
-                })
-              : t('chat.notice.accountSwitch', AGENT_ACCOUNT_SWITCH_COPY, {
-                  from: look.from,
-                  to: look.to
-                })}
+          {nativeChatAccountSwitchCopy(look, t, intlLocaleFor(locale))}
         </Text>
       )
-    }
     case 'model-fallback':
       return (
         <Text selectable={INLINE_TEXT_SELECTION} style={aside}>

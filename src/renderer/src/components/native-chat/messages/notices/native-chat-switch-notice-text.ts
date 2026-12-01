@@ -24,12 +24,16 @@ export function nativeChatSwitchNoticeText(
         ? t('components.native-chat.notices.chatAccountSwitch', CHAT_ACCOUNT_SWITCH_COPY, {
             to: look.to
           })
-        : t(waitingKey, CHAT_ACCOUNT_SWITCH_WAIT_COPY, {
-            to: look.to,
-            time: formatUsageLimitResetClock(look.resetsAt, undefined, locale, {
-              hour24: locale.toLowerCase().startsWith('zh')
-            })
-          })
+        : t(
+            'components.native-chat.notices.chatAccountSwitchWaiting',
+            CHAT_ACCOUNT_SWITCH_WAIT_COPY,
+            {
+              to: look.to,
+              time: formatUsageLimitResetClock(look.resetsAt, undefined, locale, {
+                hour24: locale.toLowerCase().startsWith('zh')
+              })
+            }
+          )
     }
     return 'reason' in look
       ? t('components.native-chat.notices.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, {

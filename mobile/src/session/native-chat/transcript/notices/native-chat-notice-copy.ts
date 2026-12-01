@@ -1,4 +1,38 @@
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import {
+  AGENT_ACCOUNT_NOT_MOVED_COPY,
+  AGENT_ACCOUNT_SWITCH_COPY,
+  CHAT_ACCOUNT_SWITCH_COPY,
+  CHAT_ACCOUNT_SWITCH_WAIT_COPY,
+  type AgentAccountSwitchNotice
+} from '../../../../../../src/shared/native-chat/transcript/notices/agent-account-switch-notice'
+import { formatUsageLimitResetClock } from '../../../../../../src/shared/agent-session/failures/agent-session-usage-limit'
+
+export function nativeChatAccountSwitchCopy(
+  notice: AgentAccountSwitchNotice,
+  t: Translate,
+  locale: string
+): string {
+  if ('scope' in notice) {
+    return notice.resetsAt === undefined
+      ? t('chat.notice.chatAccountSwitch', CHAT_ACCOUNT_SWITCH_COPY, { to: notice.to })
+      : t('chat.notice.chatAccountSwitchWaiting', CHAT_ACCOUNT_SWITCH_WAIT_COPY, {
+          to: notice.to,
+          time: formatUsageLimitResetClock(notice.resetsAt, undefined, locale, {
+            hour24: locale.toLowerCase().startsWith('zh')
+          })
+        })
+  }
+  return 'reason' in notice
+    ? t('chat.notice.accountNotMoved', AGENT_ACCOUNT_NOT_MOVED_COPY, {
+        to: notice.to,
+        reason: notice.reason
+      })
+    : t('chat.notice.accountSwitch', AGENT_ACCOUNT_SWITCH_COPY, {
+        from: notice.from,
+        to: notice.to
+      })
+}
 
 export function nativeChatNoticeCopy(t: Translate) {
   return {
