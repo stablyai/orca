@@ -1,4 +1,4 @@
-import { isBunCompiledExecutable } from '../../orcad/host-runtime/orcad-app-paths'
+import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
 
 /** Allowlist child environments to exclude secrets and Node flags that override heap caps or load code. */
 

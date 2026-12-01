@@ -2,7 +2,7 @@ import {
   getAppEnvironment,
   hasAppEnvironment
 } from '../../../../shared/app-lifecycle/app-environment'
-import { isBunCompiledExecutable } from '../../../orcad/host-runtime/orcad-app-paths'
+import { isBunCompiledExecutable } from '../../../../shared/runtime/bun-compiled-executable'
 import { removeChromiumDisabledSessionBus } from '../../../pty/shell-startup/chromium-session-bus-env'
 
 // Allowlist worker environment to exclude shell/CI credentials from third-party code.

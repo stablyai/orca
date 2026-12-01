@@ -4,6 +4,9 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import type { AppPathName } from '../../../shared/app-lifecycle/app-environment'
+import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
+
+export { isBunCompiledExecutable }
 
 // Empty exported paths remain unset.
 function env(name: string): string | null {
@@ -28,14 +31,6 @@ function resolveAppDataPath(): string {
     return env('APPDATA') ?? join(homedir(), 'AppData', 'Roaming')
   }
   return env('XDG_CONFIG_HOME') ?? join(homedir(), '.config')
-}
-
-/** True when running inside a `bun build --compile` standalone binary (virtual `/$bunfs/` entry). */
-export function isBunCompiledExecutable(scriptPath = process.argv[1]): boolean {
-  if (!('bun' in process.versions) || !scriptPath) {
-    return false
-  }
-  return scriptPath.startsWith('/$bunfs/') || /^[A-Za-z]:\\~BUN\\/.test(scriptPath)
 }
 
 /** Resolve bundle siblings beside the real entry script; cwd and symlink locations can be unrelated. */

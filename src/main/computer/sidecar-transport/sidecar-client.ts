@@ -12,7 +12,7 @@ import {
   normalizeComputerActionResult,
   rejectContradictedComputerAction
 } from '../action-contracts/computer-action-verification-normalization'
-import { isBunCompiledExecutable } from '../../orcad/host-runtime/orcad-app-paths'
+import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import { isComputerSidecarDiagnostic, logComputerDiagnostic } from './computer-sidecar-diagnostics'
 import { validateComputerSidecarPasteText } from '../action-contracts/computer-sidecar-paste-validation'
 import { RuntimeClientError } from '../runtime-client-error'

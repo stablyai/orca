@@ -12,7 +12,7 @@ import {
   registerWatcherChildPhysicalExit,
   wasWatcherChildSignalled
 } from './parcel-watcher-child-termination'
-import { isBunCompiledExecutable } from '../../../../orcad/host-runtime/orcad-app-paths'
+import { isBunCompiledExecutable } from '../../../../../shared/runtime/bun-compiled-executable'
 import type { WatcherToHostMessage } from '../parcel-watcher-process-protocol'
 import { trackRustNativeDaemonLaunch } from '../../../../telemetry/rust-native-daemon-telemetry'
 
