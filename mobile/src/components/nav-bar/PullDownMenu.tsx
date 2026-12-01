@@ -15,7 +15,7 @@ import {
 import { Check } from 'lucide-react-native'
 import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -172,7 +172,16 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
         >
           <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
             {shown.map((group, groupIndex) => (
-              <View key={groupIndex} style={groupIndex > 0 && styles.groupGap}>
+              <View
+                key={groupIndex}
+                style={
+                  groupIndex > 0 &&
+                  // Two single items read as one list: a hairline, not the band.
+                  (group.length === 1 && shown[groupIndex - 1].length === 1
+                    ? styles.itemDivider
+                    : styles.groupGap)
+                }
+              >
                 {group.map((action, index) => {
                   const Icon = action.icon
                   const tint = action.destructive ? colors.statusRed : colors.textPrimary
@@ -246,7 +255,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     elevation: 12
   },
   groupGap: {
-    borderTopWidth: 6,
+    borderTopWidth: spacing.xsm,
     borderTopColor: colors.bgBase
   },
   item: {
@@ -259,7 +268,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   itemDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle
+    borderTopColor: colors.separator
   },
   itemPressed: {
     backgroundColor: colors.translucentFill
@@ -272,8 +281,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: 2
   },
   label: {
-    flexShrink: 1,
-    fontSize: 15.5
+    ...type.rowTitle,
+    flexShrink: 1
   },
   hint: {
     color: colors.textSecondary,

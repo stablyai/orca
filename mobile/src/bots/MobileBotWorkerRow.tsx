@@ -101,6 +101,7 @@ export function MobileBotWorkerRow({
   return (
     <View style={nested ? styles.nested : undefined}>
       <ListRow
+        emphasis="content"
         title={title}
         subtitle={resolvedSubtitle}
         subtitleLines={subtitle === undefined ? undefined : 1}
