@@ -16,7 +16,11 @@ import {
   compactJournalStoredOutputPage,
   JOURNAL_STORED_OUTPUT_CURSOR
 } from './journal-stored-output-compaction'
-import { storeJournalItemOutput } from './journal-stored-output'
+import {
+  commitPreparedStoredOutputRow,
+  prepareOversizedStoredOutputRow
+} from './journal-stored-output-oversized'
+import { hydrateJournalItemOutput, storeJournalItemOutput } from './journal-stored-output'
 
 const decompressCalls = vi.hoisted(() => ({ count: 0 }))
 vi.mock('node:zlib', async (load) => {
@@ -190,6 +194,135 @@ describe('stored-output v2 compaction slice cost contract', () => {
       const page = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
       expect(page).toEqual({ kind: 'stored-output-compaction', more: true, oversizedRowId: 1 })
       expect(parseSpy).not.toHaveBeenCalled()
+    } finally {
+      db.close()
+    }
+  })
+
+  it('hands off a tiny compressed blob whose expanded JSON exceeds 512 KiB without decompressing on the writer', () => {
+    const db = new Database(':memory:')
+    try {
+      migrateJournalDomainSchema(db)
+      db.prepare(
+        `INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+         VALUES(?,?,?,?,1)`
+      ).run(TARGET.sessionId, 'workspace-perf', TARGET.epoch, 1)
+      // 1 MiB of control chars compresses to <1 KiB but inflates to ~6 MiB of JSON.
+      const escapedDiff = '\u0001'.repeat(1024 * 1024)
+      const diffItem: AgentJournalRenderItem = {
+        itemId: 'escaped-diff',
+        revision: 1,
+        sequence: 1,
+        observedAt: 1,
+        body: {
+          kind: 'diff',
+          path: 'bin.dat',
+          patch: {
+            head: escapedDiff,
+            byteLength: Buffer.byteLength(escapedDiff, 'utf8'),
+            digest: 'd-escaped-diff',
+            truncated: false
+          }
+        }
+      }
+      const stored = storeJournalItemOutput(diffItem)!
+      expect(stored.blob.byteLength).toBeLessThan(4 * 1024)
+      const legacy: AgentJournalRenderItem = JSON.parse(JSON.stringify(stored.item))
+      if (legacy.body.kind === 'diff') {
+        legacy.body.patch.head = 'legacy preview'
+      }
+      db.prepare(
+        `INSERT INTO journal_items(
+          session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence,
+          hidden, kind, lifecycle_state, wire_version, wire_bytes, payload_json, output_blob
+        ) VALUES(?, ?, 'escaped-diff', 1, 1, 1, 0, 1, 0, 'diff', NULL, ?, ?, ?, ?)`
+      ).run(
+        TARGET.sessionId,
+        TARGET.epoch,
+        AGENT_SESSION_ITEM_WIRE_VERSION,
+        Buffer.byteLength(JSON.stringify(diffItem), 'utf8'),
+        JSON.stringify(legacy),
+        stored.blob
+      )
+
+      decompressCalls.count = 0
+      const page = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
+      expect(page).toEqual({ kind: 'stored-output-compaction', more: true, oversizedRowId: 1 })
+      expect(decompressCalls.count).toBe(0)
+
+      // Reader prepares it off-writer and strips the preview while preserving exact hydrated parity.
+      const prepared = prepareOversizedStoredOutputRow(db, 1)
+      expect(prepared.action).toBe('update')
+      runJournalTransaction(db, () => commitPreparedStoredOutputRow(db, prepared, true))
+      const row = db
+        .prepare('SELECT payload_json, output_blob FROM journal_items WHERE rowid=1')
+        .get()!
+      const raw: AgentJournalRenderItem = JSON.parse(String(row.payload_json))
+      expect(raw.body.kind === 'diff' && raw.body.patch.head).toBe('')
+      expect(
+        hydrateJournalItemOutput(
+          raw,
+          row.output_blob instanceof Uint8Array ? row.output_blob : null
+        )
+      ).toEqual(diffItem)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('skips already-stripped oversized blob rows without reading output_blob or handing off to reader', () => {
+    const db = new Database(':memory:')
+    try {
+      migrateJournalDomainSchema(db)
+      db.prepare(
+        `INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+         VALUES(?,?,?,?,1)`
+      ).run(TARGET.sessionId, 'workspace-perf', TARGET.epoch, 1)
+      const strippedItem = {
+        itemId: 'stripped-big-blob',
+        revision: 1,
+        sequence: 1,
+        observedAt: 1,
+        body: {
+          kind: 'diff',
+          path: 'large.patch',
+          patch: {
+            head: '',
+            byteLength: 1024 * 1024,
+            digest: 'd-big',
+            truncated: true,
+            stored: { truncated: false, jsonBytes: 1024 * 1024 + 2 }
+          }
+        }
+      }
+      const bigBlob = Buffer.alloc(600 * 1024, 0x42)
+      db.prepare(
+        `INSERT INTO journal_items(
+          session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence,
+          hidden, kind, lifecycle_state, wire_version, wire_bytes, payload_json, output_blob
+        ) VALUES(?, ?, 'stripped-big-blob', 1, 1, 1, 0, 1, 0, 'diff', NULL, ?, ?, ?, ?)`
+      ).run(
+        TARGET.sessionId,
+        TARGET.epoch,
+        AGENT_SESSION_ITEM_WIRE_VERSION,
+        1024 * 1024,
+        JSON.stringify(strippedItem),
+        bigBlob
+      )
+
+      decompressCalls.count = 0
+      const prepareSpy = vi.spyOn(db, 'prepare')
+      const page = runJournalTransaction(db, () => compactJournalStoredOutputPage(db, true))
+      expect(page).toEqual({ kind: 'stored-output-compaction', more: false })
+      expect(decompressCalls.count).toBe(0)
+      // Direct reader call also skips before selecting output_blob.
+      prepareSpy.mockClear()
+      const direct = prepareOversizedStoredOutputRow(db, 1)
+      expect(direct).toEqual({ kind: 'stored-output-prepared', rowid: 1, action: 'skip' })
+      const blobQueries = prepareSpy.mock.calls.filter(([sql]) =>
+        String(sql).includes('SELECT output_blob')
+      )
+      expect(blobQueries).toHaveLength(0)
     } finally {
       db.close()
     }

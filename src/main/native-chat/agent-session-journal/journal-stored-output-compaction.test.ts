@@ -584,3 +584,83 @@ it('hands oversized >512 KiB rows off the writer, slices >16 MiB rows in SQLite,
   const afterConcurrent = readRow(db, 'concurrent-2m')
   expect(afterConcurrent.output_blob).toBeNull()
 })
+
+it('does not overwrite a replacement item that reuses the same rowid and revision between prepare and commit', () => {
+  const db = openDb()
+  const oldItem = makeToolItem('old-item', 1, 'OLD'.repeat(250_000), 'failed')
+  insertRawRow(db, oldItem, { ordinal: 1 })
+  const oldRowId = Number(
+    db.prepare('SELECT rowid FROM journal_items WHERE item_id=?').get('old-item')!.rowid
+  )
+
+  const prepared = prepareOversizedStoredOutputRow(db, oldRowId)
+  expect(prepared.action).toBe('update')
+
+  // Delete old-item and insert a new rev-1 item that reuses oldRowId.
+  db.prepare('DELETE FROM journal_items WHERE rowid=?').run(oldRowId)
+  const newItem = makeToolItem('new-item', 2, 'fresh output from new item', 'completed')
+  insertRawRow(db, newItem, { ordinal: 2 })
+  const newRowId = Number(
+    db.prepare('SELECT rowid FROM journal_items WHERE item_id=?').get('new-item')!.rowid
+  )
+  expect(newRowId).toBe(oldRowId)
+
+  runJournalTransaction(db, () => commitPreparedStoredOutputRow(db, prepared, true))
+  const after = readRow(db, 'new-item')
+  expect(after.output_blob).toBeNull()
+  expect(JSON.parse(String(after.payload_json))).toEqual(newItem)
+})
+
+it('skips oversized prepared commits whose remaining payload+wire+blob exceeds 512 KiB', () => {
+  const db = openDb()
+  const hugeInput = 'i'.repeat(600 * 1024)
+  // Both <= 16 MiB and > 16 MiB paths must skip when tool input alone exceeds the 512 KiB commit cap.
+  const mediumHugeInput: AgentJournalRenderItem = {
+    itemId: 'huge-input-2m',
+    revision: 1,
+    sequence: 1,
+    observedAt: 1,
+    body: {
+      kind: 'tool-call',
+      name: 'shell',
+      callId: 'huge-input-2m',
+      input: { blob: hugeInput },
+      state: 'failed',
+      output: {
+        head: 'o'.repeat(2 * 1024 * 1024),
+        byteLength: 2 * 1024 * 1024,
+        digest: 'd-hi-2m',
+        truncated: false
+      }
+    }
+  }
+  const giantHugeInput: AgentJournalRenderItem = {
+    itemId: 'huge-input-17m',
+    revision: 1,
+    sequence: 2,
+    observedAt: 2,
+    body: {
+      kind: 'tool-call',
+      name: 'shell',
+      callId: 'huge-input-17m',
+      input: { blob: hugeInput },
+      state: 'failed',
+      output: {
+        head: 'o'.repeat(17 * 1024 * 1024),
+        byteLength: 17 * 1024 * 1024,
+        digest: 'd-hi-17m',
+        truncated: false
+      }
+    }
+  }
+  insertRawRow(db, mediumHugeInput, { ordinal: 1 })
+  insertRawRow(db, giantHugeInput, { ordinal: 2 })
+
+  for (const id of ['huge-input-2m', 'huge-input-17m']) {
+    const rowid = Number(
+      db.prepare('SELECT rowid FROM journal_items WHERE item_id=?').get(id)!.rowid
+    )
+    const prepared = prepareOversizedStoredOutputRow(db, rowid)
+    expect(prepared).toEqual({ kind: 'stored-output-prepared', rowid, action: 'skip' })
+  }
+})
