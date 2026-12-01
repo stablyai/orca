@@ -1,6 +1,8 @@
+import { Buffer } from 'node:buffer'
 import {
   BrowserScreencastOpcode,
-  encodeBrowserScreencastFrame
+  encodeBrowserScreencastFrame,
+  type BrowserScreencastFrameMetadata
 } from '../../../../shared/browser/screencast/browser-screencast-protocol'
 import type {
   BrowserScreencastOptions,
@@ -34,6 +36,39 @@ export function createBrowserScreencastFramePacer(
   let pendingFrame: PendingScreencastFrame | null = null
   let pendingFrameTimer: ReturnType<typeof setTimeout> | null = null
   let cleanMark: number | undefined
+  let lastEmittedImage: Uint8Array | null = null
+  let lastEmittedMeta: BrowserScreencastFrameMetadata | null = null
+
+  const isDuplicateFrame = (frame: PendingScreencastFrame): boolean => {
+    if (!lastEmittedImage || !lastEmittedMeta) {
+      return false
+    }
+    if (
+      lastEmittedImage.byteLength !== frame.image.byteLength ||
+      lastEmittedMeta.cleanMark !== frame.metadata.cleanMark ||
+      lastEmittedMeta.zoomFactor !== frame.metadata.zoomFactor ||
+      lastEmittedMeta.deviceWidth !== frame.metadata.deviceWidth ||
+      lastEmittedMeta.deviceHeight !== frame.metadata.deviceHeight ||
+      lastEmittedMeta.imageWidth !== frame.metadata.imageWidth ||
+      lastEmittedMeta.imageHeight !== frame.metadata.imageHeight ||
+      lastEmittedMeta.scrollOffsetX !== frame.metadata.scrollOffsetX ||
+      lastEmittedMeta.scrollOffsetY !== frame.metadata.scrollOffsetY ||
+      lastEmittedMeta.pageScaleFactor !== frame.metadata.pageScaleFactor ||
+      lastEmittedMeta.offsetTop !== frame.metadata.offsetTop
+    ) {
+      return false
+    }
+    return (
+      Buffer.compare(
+        Buffer.from(
+          lastEmittedImage.buffer,
+          lastEmittedImage.byteOffset,
+          lastEmittedImage.byteLength
+        ),
+        Buffer.from(frame.image.buffer, frame.image.byteOffset, frame.image.byteLength)
+      ) === 0
+    )
+  }
 
   const ackScreencastFrame = (sessionId: number | undefined): void => {
     if (sessionId === undefined) {
@@ -59,6 +94,11 @@ export function createBrowserScreencastFramePacer(
     if (isClosed() || isStopping()) {
       return false
     }
+    // Skip re-encoding byte-identical live CDP frames while still ACKing CDP.
+    // Never suppress snapshot captures (sessionId === undefined), which deliver the first frame to joining/reconnecting viewers on a still page.
+    if (frame.sessionId !== undefined && isDuplicateFrame(frame)) {
+      return true
+    }
     lastFrameSentAt = Date.now()
     const accepted = options.onFrame(
       encodeBrowserScreencastFrame({
@@ -69,6 +109,10 @@ export function createBrowserScreencastFramePacer(
         image: frame.image
       })
     )
+    if (accepted !== false) {
+      lastEmittedImage = frame.image
+      lastEmittedMeta = frame.metadata
+    }
     return accepted !== false
   }
 

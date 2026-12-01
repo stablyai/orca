@@ -71,7 +71,7 @@ export const manualUpdateReasons = defineFixture({
     remoteServerUpdateDialogOpen: true,
     remoteServerUpdates: new Map(entries.map((entry) => [entry.environmentId, entry])),
     // Opening the dialog refreshes against real servers; keep the fixture's entries.
-    refreshRemoteServerUpdates: async () => {}
+    refreshRemoteServerUpdates: async () => undefined
   },
   render: () => <RemoteServerUpdateDialog />
 })
@@ -81,7 +81,7 @@ const offlineStore = {
   remoteServerUpdates: new Map(
     [...offlineEntries, manual('mac-serve', null)].map((entry) => [entry.environmentId, entry])
   ),
-  refreshRemoteServerUpdates: async () => {}
+  refreshRemoteServerUpdates: async () => undefined
 }
 
 export const offlineServers = defineFixture({
