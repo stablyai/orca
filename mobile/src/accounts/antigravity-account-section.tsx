@@ -132,6 +132,7 @@ export function AntigravityAccountSection({
             <ListRow
               key={account.id}
               title={account.email ?? t('accounts.screen.antigravitySaved', 'Saved Google account')}
+              titleEllipsis="email"
               subtitle={
                 account.id === launchesUse
                   ? t('accounts.screen.antigravityLaunchesUse', 'New agy launches use this account')

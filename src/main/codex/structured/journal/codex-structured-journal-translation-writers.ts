@@ -32,7 +32,13 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
     turnScope: turnScopes.scopeFor(threadId, turnId)
   })
   const producerDeps = { ...deps, attributionFor }
-  const genericFrames = new CodexJournalGenericFrames(producerDeps, activeTurn)
+  const genericFrames = new CodexJournalGenericFrames(
+    {
+      ...producerDeps,
+      stopTurnId: (threadId, providerTurnId) => commands.journalTurnId(threadId, providerTurnId)
+    },
+    activeTurn
+  )
   const items = new CodexJournalItems(
     producerDeps,
     activeTurn,
@@ -46,8 +52,11 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
     attributionFor,
     genericFrames,
     items,
-    compactions: new CodexJournalCompactions(deps.sink, activeTurn, attributionFor, (turnId) =>
-      commands.compacted(turnId)
+    compactions: new CodexJournalCompactions(
+      deps.sink,
+      activeTurn,
+      attributionFor,
+      (threadId, turnId) => commands.compacted(threadId, turnId)
     ),
     goals: new CodexJournalGoals(deps.sink, attributionFor),
     prompts: new CodexJournalPrompts(

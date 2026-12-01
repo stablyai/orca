@@ -351,7 +351,7 @@ export type AgentJournalProducerLinkage = {
   agentId?: string
   /** The producing agent's own parent. Absent ⇒ its parent is the session root. */
   parentAgentId?: string
-  /** Provider tool-call parent reference, not agent identity: resumes announce a new call. Provenance only; producers read it to recover earlier resolved IDs, readers never join on it. */
+  /** The provider tool call that started this run, which producers and subagent views use only as an optional lookup hint, never as agent identity. */
   providerParentRef?: string
   producerKind?: AgentJournalProducerKind
   /** Which run of the agent, when past the first. Identity answers "which agent";

@@ -8,6 +8,17 @@ packages:
   - src/packages/*
 
 minimumReleaseAge: 4320
+minimumReleaseAgeExclude:
+  - '@xterm/xterm@6.1.0-beta.340'
+  - '@xterm/headless@6.1.0-beta.338'
+  - '@xterm/addon-fit@0.12.0-beta.336'
+  - '@xterm/addon-image@0.10.0-beta.335'
+  - '@xterm/addon-ligatures@0.11.0-beta.334'
+  - '@xterm/addon-search@0.17.0-beta.334'
+  - '@xterm/addon-serialize@0.15.0-beta.334'
+  - '@xterm/addon-unicode11@0.10.0-beta.334'
+  - '@xterm/addon-web-links@0.13.0-beta.334'
+  - '@xterm/addon-webgl@0.20.0-beta.333'
 shamefullyHoist: true
 
 # Enables pnpm's global virtual store outside CI; under config/ because the repo root only admits
@@ -100,16 +111,19 @@ overrides:
   dompurify@<3.4.17: 3.4.17
   # Upstream markdown/math packages still require the vulnerable 0.16 line.
   katex@>=0.11.0 <0.18.2: 0.18.10
+  # cmdk@1.1.1 pins an older react-dialog, duplicating 16 @radix-ui/* packages in the eager renderer boot graph.
+  '@radix-ui/react-dialog': 1.1.23
 
 patchedDependencies:
   '@radix-ui/react-collapsible@1.1.20': config/patches/@radix-ui__react-collapsible@1.1.20.patch
-  '@xterm/addon-image@0.10.0-beta.331': config/patches/@xterm__addon-image@0.10.0-beta.331.patch
+  '@xterm/addon-image@0.10.0-beta.335': config/patches/@xterm__addon-image@0.10.0-beta.335.patch
   node-pty@1.1.0: config/patches/node-pty@1.1.0.patch
-  '@xterm/addon-ligatures@0.11.0-beta.330': config/patches/@xterm__addon-ligatures@0.11.0-beta.330.patch
-  '@xterm/addon-webgl@0.20.0-beta.329': config/patches/@xterm__addon-webgl@0.20.0-beta.329.patch
-  '@xterm/addon-search@0.17.0-beta.330': config/patches/@xterm__addon-search@0.17.0-beta.330.patch
-  '@xterm/addon-serialize@0.15.0-beta.330': config/patches/@xterm__addon-serialize@0.15.0-beta.330.patch
-  '@xterm/xterm@6.1.0-beta.336': config/patches/@xterm__xterm@6.1.0-beta.336.patch
+  '@xterm/addon-ligatures@0.11.0-beta.334': config/patches/@xterm__addon-ligatures@0.11.0-beta.334.patch
+  '@xterm/addon-webgl@0.20.0-beta.333': config/patches/@xterm__addon-webgl@0.20.0-beta.333.patch
+  '@xterm/addon-search@0.17.0-beta.334': config/patches/@xterm__addon-search@0.17.0-beta.334.patch
+  '@xterm/addon-serialize@0.15.0-beta.334': config/patches/@xterm__addon-serialize@0.15.0-beta.334.patch
+  '@xterm/xterm@6.1.0-beta.340': config/patches/@xterm__xterm@6.1.0-beta.340.patch
+  '@xterm/headless@6.1.0-beta.338': config/patches/@xterm__headless@6.1.0-beta.338.patch
   lint-staged@16.4.0: config/patches/lint-staged@16.4.0.patch
   '@vscode/windows-process-tree@0.8.0': config/patches/@vscode__windows-process-tree@0.8.0.patch
   i18next-cli@1.74.2: config/patches/i18next-cli@1.74.2.patch
@@ -132,6 +146,7 @@ patchedDependencies:
   mermaid@11.17.2: config/patches/mermaid@11.17.2.patch
   serve-sim@0.1.47: config/patches/serve-sim@0.1.47.patch
   ssh2@1.17.0: config/patches/ssh2@1.17.0.patch
+  electron-updater@6.8.12: config/patches/electron-updater@6.8.12.patch
 permissions:
   agent-browser:
     skills: false

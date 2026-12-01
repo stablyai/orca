@@ -7,6 +7,7 @@ import {
 } from '../operations/structured-agent-session-host-mutations'
 
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
+import type { RemovedStatusSession } from '../observations/structured-agent-session-status-feed-deps'
 import type {
   StructuredAgentSessionCaller,
   StructuredAgentSessionHostDeps,
@@ -46,9 +47,13 @@ type Inputs = {
   now: () => number
 }
 
+/** What mutation operations read, plus the host-only status removal the delegates expose. */
+type HostMutationContext = StructuredAgentSessionMutationContext &
+  Pick<StructuredAgentSessionClientDelivery, 'removeStatus'>
+
 export function createStructuredAgentSessionHostMutationContext(
   input: Inputs
-): StructuredAgentSessionMutationContext {
+): HostMutationContext {
   return {
     deps: input.deps,
     sessions: input.sessions,
@@ -72,6 +77,7 @@ export function createStructuredAgentSessionHostMutationContext(
         input.runtimeState.currentEventSink(sessionId)?.sink
       ),
     publishWorkChanged: (sessionId) => input.clientDelivery.publishGenerationEnded(sessionId),
+    removeStatus: input.clientDelivery.removeStatus,
     sealEventSink: (sessionId) => input.runtimeState.sealEventSink(sessionId),
     captureChildWorkStops: input.clientDelivery.captureChildWorkStops,
     childWorkOpen: input.clientDelivery.childWorkOpen,
@@ -97,7 +103,7 @@ export function createStructuredAgentSessionHostMutationContext(
 
 /** Resolve context per call so moved maps/fences cannot become stale closures. */
 export function structuredAgentSessionMutationDelegates(
-  context: () => StructuredAgentSessionMutationContext,
+  context: () => HostMutationContext,
   attachContext: () => StructuredAgentSessionAttachContext
 ) {
   return {
@@ -129,6 +135,7 @@ export function structuredAgentSessionMutationDelegates(
       reader: StructuredAgentSessionOptionsReader = IN_PROCESS_OPTIONS_READER
     ) => readStructuredAgentSessionOptions(context(), sessionId, reader),
     settleLateDispatch: (input: Parameters<typeof settleStructuredAgentSessionLateDispatch>[1]) =>
-      settleStructuredAgentSessionLateDispatch(context(), input)
+      settleStructuredAgentSessionLateDispatch(context(), input),
+    removeStatus: (sessions: readonly RemovedStatusSession[]) => context().removeStatus(sessions)
   }
 }

@@ -88,7 +88,7 @@ export async function createDoc(
   const folder = args.folder ? await resolveFolder(api, args.folder) : undefined
   const url = allDrives(new URL(`${DRIVE_UPLOAD}/files`))
   url.searchParams.set('uploadType', 'multipart')
-  url.searchParams.set('fields', 'id,name,webViewLink')
+  url.searchParams.set('fields', 'id,name,mimeType,webViewLink')
   const file = await api.send(
     'drive',
     {

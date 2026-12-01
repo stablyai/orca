@@ -23,11 +23,7 @@ registerUpdaterService({
   isQuittingForUpdate: () => updater.isQuittingForUpdate(),
   isNativeUpdateInstallUnderWay: () => updater.isNativeUpdateInstallUnderWay(),
   applyTeamPolicyBeforeQuit: () => updater.applyTeamPolicyBeforeQuit(),
-  applyAutomaticUpdatesSetting: (enabled) => {
-    if (enabled === true) {
-      updater.applyAutomaticUpdatesSetting()
-    }
-  }
+  applyAutomaticUpdatesSetting: () => updater.applyAutomaticUpdatesSetting()
 })
 
 export function resolveUpdateInstallMode(isServeMode: boolean): UpdateInstallMode {
@@ -69,10 +65,8 @@ export function checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
   updater.checkForUpdatesFromMenu(options)
 }
 
-export function applyAutomaticUpdatesSetting(enabled: boolean | undefined): void {
-  if (enabled === true) {
-    updater.applyAutomaticUpdatesSetting()
-  }
+export function applyAutomaticUpdatesSetting(): void {
+  updater.applyAutomaticUpdatesSetting()
 }
 
 export function downloadUpdate(): void {

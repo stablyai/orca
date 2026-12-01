@@ -1,8 +1,9 @@
 // WSL-host orcad must ignore Windows CLI shims; identify mounts by type because the automount root is configurable.
 import { existsSync, readFileSync } from 'node:fs'
 import { access, readFile } from 'node:fs/promises'
-import { isAbsolute } from 'node:path'
+import { dirname, isAbsolute } from 'node:path'
 import { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 
 const WINDOWS_DRIVE_MOUNT_TYPES = new Set(['drvfs', '9p', 'virtiofs'])
 
@@ -157,12 +158,40 @@ export function resolveGuestNativeProgram(
   }
   const native = resolve(command, {
     ...options,
-    pathEnv: guestNativePathEnv(options.pathEnv, mounts)
+    pathEnv: guestNativePathEnv(options.pathEnv, mounts),
+    installDirAllowed: (dir) => !isUnderWindowsDriveMount(dir.replace(/\/+$/, ''), mounts)
   })
-  if (isAbsolute(native)) {
+  if (isAbsolute(native) && !isUnderWindowsDriveMount(dirname(native), mounts)) {
     return native
   }
   return hasWindowsDriveCopy(command, options, resolve, mounts) ? null : native
+}
+
+/** Async counterpart of {@link resolveGuestNativeProgram}; null means only a Windows copy exists. */
+export async function resolveGuestNativeProgramAsync(
+  command: string,
+  options: NonNullable<Parameters<typeof resolveCliCommand>[1]>,
+  mounts?: readonly string[]
+): Promise<string | null> {
+  const resolvedMounts = mounts ?? (await readGuestWindowsDriveMountsAsync())
+  if (resolvedMounts.length === 0) {
+    return resolveCliCommandAsync(command, options)
+  }
+  const pathValue = options.pathEnv ?? process.env.PATH ?? null
+  const filteredPath =
+    pathValue === null ? undefined : withoutWindowsDriveMountDirs(pathValue, resolvedMounts)
+  const native = await resolveCliCommandAsync(command, {
+    ...options,
+    ...(filteredPath === undefined ? {} : { pathEnv: filteredPath }),
+    installDirAllowed: (dir) => !isUnderWindowsDriveMount(dir.replace(/\/+$/, ''), resolvedMounts)
+  })
+  if (isAbsolute(native) && !isUnderWindowsDriveMount(dirname(native), resolvedMounts)) {
+    return native
+  }
+  const windows = await resolveCliCommandAsync(command, options)
+  return isAbsolute(windows) && isUnderWindowsDriveMount(dirname(windows), resolvedMounts)
+    ? null
+    : native
 }
 
 function hasWindowsDriveCopy(

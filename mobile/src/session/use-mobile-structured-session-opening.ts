@@ -1,4 +1,5 @@
 import { hostRouteWithNotice } from '../host-route-notice'
+import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
@@ -30,6 +31,8 @@ export function useMobileStructuredSessionOpening(
 ) {
   const executionHost = useWorkspaceExecutionHost()
   const router = useWorkspaceRouteHandoff()
+  // A chat only a newer Orca on this computer reopens says so as the shared update line.
+  const hostUpdate = useHostUpdateToast()
   const { hostId, worktreeId, client, connState, showToast, switchSessionTab } = scope
   const generation = client?.getGeneration?.()
   const owner = useMemo(
@@ -97,14 +100,32 @@ export function useMobileStructuredSessionOpening(
         router.replace(hostRouteWithNotice(hostId, 'worktree-missing'))
       } else if (result.kind === 'failed') {
         showToast(
-          mobileStructuredSessionOpenMessage(
-            result.failure.reason,
-            source.kind === 'sender' ? (source.displayName ?? '') : (source.agent ?? '')
-          ),
+          {
+            message: mobileStructuredSessionOpenMessage(
+              result.failure.reason,
+              source.kind === 'sender' ? (source.displayName ?? '') : (source.agent ?? ''),
+              undefined,
+              undefined,
+              hostUpdate.message
+            ),
+            // Only an update reopens it: the shared notice's Update.
+            action: result.failure.reason === 'unsupported' ? hostUpdate.action : null
+          },
           3_000
         )
       }
     },
-    [owner, client, connState, worktreeId, hostId, router, scope, showToast, switchSessionTab]
+    [
+      owner,
+      client,
+      connState,
+      worktreeId,
+      hostId,
+      hostUpdate,
+      router,
+      scope,
+      showToast,
+      switchSessionTab
+    ]
   )
 }

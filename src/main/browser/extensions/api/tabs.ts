@@ -16,12 +16,12 @@ import {
   describeBrowserExtensionTab,
   listBrowserExtensionTabs,
   mergeNativeTab,
-  openBrowserExtensionTab,
   requireCallerTab,
   resolveBrowserExtensionTab,
   resolveCallerWindowId,
   type BrowserExtensionTabEntry
 } from '../tabs-and-windows/browser-extension-tab-model'
+import { openBrowserExtensionTab } from '../tabs-and-windows/browser-extension-tab-open'
 import {
   matchesDiscardedTabNativeQuery,
   matchesOrcaTabQuery,
@@ -91,12 +91,13 @@ const updatePropertiesSchema = lazyZodSchema(() =>
 async function createTab(
   caller: BrowserExtensionCaller,
   url: string,
-  active: boolean
+  active: boolean,
+  sourceTabId?: number
 ): Promise<chrome.tabs.Tab> {
   const tabId = await openBrowserExtensionTab(
     caller.browserProfileId,
     url,
-    placeBrowserExtensionCallerTab(caller, active)
+    placeBrowserExtensionCallerTab(caller, active, sourceTabId)
   )
   return describeBrowserExtensionTab(caller.extension, requireCallerTab(caller, tabId))
 }
@@ -199,7 +200,8 @@ export function registerTabsNamespace(): void {
           createTab(
             caller,
             requireOpenableUrl(caller, properties?.url, caller.session),
-            properties?.active !== false
+            (properties?.active ?? properties?.selected) !== false,
+            properties?.openerTabId
           )
       ),
       duplicate: defineBrowserExtensionMethod(z.tuple([tabIdSchema]), (caller, tabId) => {
@@ -207,7 +209,8 @@ export function registerTabsNamespace(): void {
         return createTab(
           caller,
           requireOpenableUrl(caller, source.contents.getURL(), caller.session),
-          true
+          true,
+          tabId
         )
       }),
       remove: defineBrowserExtensionMethod(

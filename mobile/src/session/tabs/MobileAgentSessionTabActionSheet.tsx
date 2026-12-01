@@ -32,7 +32,7 @@ export function MobileAgentSessionTabActionSheet({
   return (
     <ActionSheetModal
       visible={tab != null}
-      {...mobileSessionTabMenuHeader(tab, controller.terminals, t)}
+      {...mobileSessionTabMenuHeader(tab, t)}
       groupDestructive
       title={forked ? <MobileForkMarkedName name={title} /> : title}
       titleAccessibilityLabel={forked ? mobileForkAccessibleName(title, t) : undefined}

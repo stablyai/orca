@@ -103,6 +103,18 @@ it('labels a reading taken across a switch with the account actually read, or dr
   expect(read.claude?.accountId).toBe('b')
   // Codex names no reading account, so a reading across the switch belongs to nobody.
   expect(read.codex).toBeUndefined()
+
+  // An explicit System default reading stays System default across a switch.
+  service.setClaudeAuthPreparationResolver(async () => ({
+    ...preparation,
+    readingAccount: { accountId: null, ...ubuntu }
+  }))
+  const next = [
+    { claude: null, codex: null },
+    { claude: 'a', codex: null }
+  ]
+  const res = await service.readUsageForRuntimeTarget(ubuntu, ['claude'], () => next.shift()!)
+  expect(res.claude?.accountId).toBeNull()
 })
 
 it('fails a WSL read closed off Windows but leaves a Windows distro-less target to the resolvers', async () => {

@@ -88,7 +88,8 @@ export function scheduleDeferredMaintenance(
     void import('../workspaces/removal/worktree-trash')
       .then(({ collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash }) =>
         sweepStaleWorktreeTrash(
-          collectWorktreeTrashSweepRoots(store.getRepos(), store.getSettings())
+          collectWorktreeTrashSweepRoots(store.getRepos(), store.getSettings()),
+          { signal: worktreeRemovalLifetime.signal }
         )
       )
       .catch((error) => {

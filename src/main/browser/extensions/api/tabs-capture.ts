@@ -1,3 +1,4 @@
+import { captureOffscreenPage } from '../../backends/offscreen-page-viewport-capture-gate'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
@@ -76,12 +77,14 @@ async function captureVisibleTab(
   if (!tab) {
     throw new BrowserExtensionApiError('No active web contents to capture')
   }
-  const denial = captureVisibleTabDenial(
-    caller.extension.id,
-    browserExtensionHostPatternsInSession(caller.extension, caller.session),
-    hasBrowserExtensionActiveTab(caller.extension.id, tab.contents.id),
-    tab.contents.getURL()
-  )
+  const readDenial = (): string | null =>
+    captureVisibleTabDenial(
+      caller.extension.id,
+      browserExtensionHostPatternsInSession(caller.extension, caller.session),
+      hasBrowserExtensionActiveTab(caller.extension.id, tab.contents.id),
+      tab.contents.getURL()
+    )
+  const denial = readDenial()
   if (denial) {
     throw new BrowserExtensionApiError(denial)
   }
@@ -89,7 +92,13 @@ async function captureVisibleTab(
   const releasePaint = browserManager.holdPaintForCapture(tab.contents.id)
   let image: Electron.NativeImage
   try {
-    image = await tab.contents.capturePage()
+    // A server page can navigate while its capture waits on a viewport change; judge the page it captures.
+    image = await captureOffscreenPage(tab.contents, () => {
+      const denialAtCapture = readDenial()
+      return denialAtCapture
+        ? Promise.reject(new BrowserExtensionApiError(denialAtCapture))
+        : tab.contents.capturePage()
+    })
   } finally {
     releasePaint()
   }

@@ -6,6 +6,7 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { HOST_STACK_SCREENS, type HostStackAnimation } from './host-stack-screens'
 import { isOverlayPageRoute } from '../new-workspace/overlay-page-route'
 import { runStackMotion } from './host-stack-motion.web'
+import { readReduceMotion } from '../platform/accessibility/use-reduced-motion.web'
 import { useShellOpenTarget } from './use-shell-open-target.web'
 import { useReportedPageLocation } from './use-reported-page-location.web'
 import {
@@ -53,10 +54,6 @@ const FRAMES: PageFrameScheduler = {
   cancelFrame: (handle) => {
     cancelAnimationFrame(handle)
   }
-}
-
-function prefersReducedMotion(): boolean {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 function transitionBetween(previous: Shown, next: Routes): Transition | null {
@@ -118,7 +115,7 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
       kind: transition.kind,
       moving: nodes.current.get(push ? transition.enteringKey : transition.leaving.key) ?? null,
       under: nodes.current.get((push ? transition.underKey : topKey) ?? '') ?? null,
-      reducedMotion: prefersReducedMotion(),
+      reducedMotion: readReduceMotion(),
       onSettled: settle
     })
   }, [transition, topKey, settle])

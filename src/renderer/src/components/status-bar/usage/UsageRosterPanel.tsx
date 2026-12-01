@@ -8,7 +8,11 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { ProviderIcon } from './provider-usage-panel'
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import {
+  getProviderDisplayName,
+  getUsageWindowSections
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { createPoolGroupLabelIndex } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { formatPlanLabel } from './usage-roster-formatting'
 import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster-row-state'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
@@ -30,40 +34,10 @@ import {
 import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
 import { getUsageHealthTone } from './usage-health-tone'
 import { UsageBar, UsageDisplayToggle, UsageValue } from './usage-meter'
+import { AntigravityUsageNoticeRow } from './AntigravityUsageNoticeRow'
+import { DetailMetric } from './usage-roster-metrics'
 
 type ProviderId = ProviderRateLimits['provider']
-
-function DetailMetric({
-  section,
-  label,
-  display,
-  title
-}: {
-  section: UsageSection
-  label: string
-  display: UsagePercentageDisplay
-  title?: string
-}): React.JSX.Element {
-  return (
-    <span
-      data-usage-window={section.label}
-      title={title}
-      className="flex shrink-0 items-center gap-1.5"
-    >
-      <span className="text-[10px] text-muted-foreground">{label}</span>
-      <UsageBar
-        usedPercent={section.window.usedPercent}
-        display={display}
-        className="h-[5px] w-7"
-      />
-      <UsageValue
-        usedPercent={section.window.usedPercent}
-        display={display}
-        className="text-[11px]"
-      />
-    </span>
-  )
-}
 
 function ScopedUsageFlag({
   p,
@@ -180,6 +154,12 @@ export function UsageRow({
   // Why: Detailed lists every window below, so a top-right summary would repeat one of them.
   const showDetails = hasUsage && mode === 'verbose'
   const soonestReset = showDetails ? soonestResetLabel(sections, now, intlLocale, t) : null
+  const poolContext = showDetails
+    ? {
+        poolLabels: createPoolGroupLabelIndex(p.buckets ?? []),
+        bucketNames: p.buckets?.length ? new Set(p.buckets.map((bucket) => bucket.name)) : undefined
+      }
+    : undefined
 
   return (
     <div data-usage-mode={mode} className="flex min-w-0 flex-1 flex-col gap-1">
@@ -227,7 +207,7 @@ export function UsageRow({
       {showDetails ? (
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-[30px]">
           {sections.map((section) => {
-            const label = shortUsageLabel(p, section, false)
+            const label = shortUsageLabel(p, section, false, t, poolContext)
             return (
               <DetailMetric
                 key={section.label}
@@ -258,6 +238,8 @@ export function UsageRosterPanel({
   onManageAccounts,
   onUsageDetails,
   actionsAvailable = true,
+  showAntigravityNotice = false,
+  onEnableAntigravityUsage,
   renderRow
 }: {
   providers: ProviderRateLimits[]
@@ -272,6 +254,9 @@ export function UsageRosterPanel({
   onManageAccounts: () => void
   actionsAvailable?: boolean
   onUsageDetails: () => void
+  // Why separate from providers: Antigravity has no reading while off, so it stays out of sorting and chips.
+  showAntigravityNotice?: boolean
+  onEnableAntigravityUsage?: () => void
   // Return null to use the default row instead of a host-supplied detail/account wrapper.
   renderRow?: (p: ProviderRateLimits, row: React.ReactNode) => React.ReactNode
 }): React.JSX.Element {
@@ -279,12 +264,17 @@ export function UsageRosterPanel({
   // Why: one boundary-scheduled clock keeps every open row current without per-provider timers.
   const now = useResetCountdownClock(
     providers.flatMap((provider) =>
-      usedSections(provider, t).map((section) => section.window.resetsAt)
+      getUsageWindowSections(provider).flatMap((section) =>
+        section.window ? [section.window.resetsAt] : []
+      )
     )
   )
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
+  const maxUsedByProvider = new Map(
+    providers.map((provider) => [provider, providerPrimaryMaxUsed(provider, t)])
+  )
   const sorted = [...providers].sort(
-    (a, b) => providerPrimaryMaxUsed(b, t) - providerPrimaryMaxUsed(a, t)
+    (a, b) => (maxUsedByProvider.get(b) ?? -1) - (maxUsedByProvider.get(a) ?? -1)
   )
 
   return (
@@ -344,7 +334,8 @@ export function UsageRosterPanel({
       </div>
       <div className="border-t border-border/70" />
       {sorted.map((p) => {
-        const state = getUsageRosterRowState(p, usedSections(p, t).length > 0, t)
+        const hasAnyWindow = getUsageWindowSections(p).some((section) => Boolean(section.window))
+        const state = getUsageRosterRowState(p, hasAnyWindow, t)
         const showSignInAction =
           actionsAvailable && state.kind === 'sign-in' && canSignIn(p.provider)
         const rowNode = (
@@ -383,6 +374,12 @@ export function UsageRosterPanel({
           </DropdownMenuItem>
         )
       })}
+      {showAntigravityNotice ? (
+        <AntigravityUsageNoticeRow
+          mode={statusBarUsageMode}
+          onEnable={actionsAvailable ? onEnableAntigravityUsage : undefined}
+        />
+      ) : null}
       <div className="border-t border-border/70" />
       <DropdownMenuItem
         disabled={!actionsAvailable}

@@ -152,7 +152,7 @@ export class AcpStructuredLane {
       this.backlog.push({ type: 'ownership.publish', publish })
     }
     this.drain()
-    this.agentTurn.restart()
+    this.agentTurn.observe(events)
   }
 
   onTurnOpened(notify: () => void): void {

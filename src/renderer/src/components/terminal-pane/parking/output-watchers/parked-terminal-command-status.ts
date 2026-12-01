@@ -1,5 +1,8 @@
 /** Keep store-level command status while parked; foreground confirmation and input-intent inference remain with mounted panes. */
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type {
+  AgentStatusEntry,
+  AgentType
+} from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { resolvePaneAgentOwner } from '../../../../../../shared/agent-status/identity/pane-agent-owner'
 import { parseAppSshPtyId } from '../../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { isShellProcess } from '../../../../../../shared/agent-status/process/shell-process-detection'
@@ -25,6 +28,22 @@ export type ParkedTerminalCommandStatusPolicy = {
   onCommandCodeWorking: (prompt: string) => void
   onCommandCodeDone: (prompt: string) => void
   dispose: () => void
+}
+
+export function resolveParkedPaneOwnerAgent(
+  worktreeId: string,
+  tabId: string,
+  paneKey: string
+): AgentType | undefined {
+  const state = useAppStore.getState()
+  const tab = (state.tabsByWorktree[worktreeId] ?? []).find((entry) => entry.id === tabId)
+  return (
+    resolvePaneAgentOwner({
+      launchAgent: tab?.launchAgent,
+      startupLaunchAgent: state.agentLaunchConfigByPaneKey[paneKey]?.identity.agentType,
+      hookAgent: state.agentStatusByPaneKey.get(paneKey)?.agentType
+    }) ?? undefined
+  )
 }
 
 // Only working rows prove a live Command Code turn; stale done rows could arm a recreated detector against its replacement.
@@ -66,13 +85,8 @@ export function createParkedTerminalCommandStatusPolicy(options: {
     if (hostOwnsCommandCodeStatus(state.agentStatusByPaneKey.get(paneKey))) {
       return false
     }
-    const tab = (state.tabsByWorktree[worktreeId] ?? []).find((entry) => entry.id === tabId)
     const foreground = state.paneForegroundAgentByPaneKey[paneKey]
-    const paneOwnerAgent = resolvePaneAgentOwner({
-      launchAgent: tab?.launchAgent,
-      startupLaunchAgent: state.agentLaunchConfigByPaneKey[paneKey]?.identity.agentType,
-      hookAgent: state.agentStatusByPaneKey.get(paneKey)?.agentType
-    })
+    const paneOwnerAgent = resolveParkedPaneOwnerAgent(worktreeId, tabId, paneKey) ?? null
     return canCommandCodeOutputOwnPane({
       foregroundAgent: foreground?.agent,
       shellForeground: foreground?.shellForeground,

@@ -1,12 +1,18 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import type { WorkspaceCleanupRemoveResult } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { makeFacetCandidate as makeCandidate } from '../../query/workspace-cleanup-facet.test.fixture'
 import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
 import { getWorkspaceCleanupCandidateIdentity } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { WorkspaceCleanupRunCard } from './WorkspaceCleanupRunCard'
+import {
+  WORKSPACE_CLEANUP_CHIP_FADE_MS,
+  WORKSPACE_CLEANUP_CHIP_FINISH_HOLD_MS,
+  WorkspaceCleanupStatusChip
+} from './WorkspaceCleanupStatusChip'
 import {
   createWorkspaceCleanupRunReporter,
   WORKSPACE_CLEANUP_PROVISIONAL_CEILING_MS
@@ -48,7 +54,7 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.useFakeTimers()
   useAppStore.setState(useAppStore.getInitialState(), true)
-  useWorkspaceCleanupRunStore.setState({ run: null })
+  useWorkspaceCleanupRunStore.setState({ run: null, minimized: false })
 })
 afterEach(() => {
   cleanup()
@@ -276,15 +282,143 @@ describe('WorkspaceCleanupRunCard', () => {
     expect(container.firstChild).toBeNull()
   })
 
-  it('has Show but no dismiss while running, and its status line does not tick', async () => {
+  it('has Minimize and Show (no Dismiss) while running, and its status line does not tick', async () => {
     const reporter = createWorkspaceCleanupRunReporter(store().startRun(candidates))
     await act(async () => {
       render(<WorkspaceCleanupRunCard />)
     })
-    expect(screen.getAllByRole('button')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Minimize' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Show' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull()
     const before = screen.getByRole('status').textContent
     act(() => reporter.onRowRemoved(candidates[0]))
     expect(screen.getByRole('status').textContent).toBe(before)
+  })
+
+  it('minimizes via button or Escape into the status-bar chip and restores on chip click', async () => {
+    const reporter = createWorkspaceCleanupRunReporter(store().startRun(candidates))
+    await act(async () => {
+      render(
+        <TooltipProvider>
+          <WorkspaceCleanupRunCard />
+          <WorkspaceCleanupStatusChip />
+        </TooltipProvider>
+      )
+    })
+    expect(screen.queryByRole('button', { name: /Deleting workspaces/ })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize' }))
+    expect(store().minimized).toBe(true)
+    expect(screen.queryByRole('group')).toBeNull()
+    const chip = screen.getByRole('button', { name: 'Deleting workspaces 0/3' })
+    expect(chip.textContent).toBe('0/3')
+
+    // Minimized state persists across progress updates.
+    act(() => reporter.onRowRemoved(candidates[0]))
+    expect(store().minimized).toBe(true)
+    expect(screen.queryByRole('group')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Deleting workspaces 1/3' }).textContent).toBe('1/3')
+
+    // Clicking the chip restores the card and hides the chip.
+    fireEvent.click(screen.getByRole('button', { name: 'Deleting workspaces 1/3' }))
+    expect(store().minimized).toBe(false)
+    expect(screen.getByRole('group')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Deleting workspaces 1\/3/ })).toBeNull()
+
+    // Escape outside the card (e.g. window / terminal / editor) does not minimize.
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+    })
+    expect(store().minimized).toBe(false)
+
+    // Escape inside the card minimizes.
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Show' }), { key: 'Escape' })
+    expect(store().minimized).toBe(true)
+    expect(screen.queryByRole('group')).toBeNull()
+  })
+
+  it('hides Minimize and keeps the card visible when the status bar is hidden', async () => {
+    store().startRun(candidates)
+    useAppStore.setState({ statusBarVisible: false })
+    await act(async () => {
+      render(<WorkspaceCleanupRunCard />)
+    })
+    expect(screen.queryByRole('button', { name: 'Minimize' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Show' })).toBeTruthy()
+
+    // Escape inside the card does nothing when there is no status bar to restore from.
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Show' }), { key: 'Escape' })
+    expect(store().minimized).toBe(false)
+    expect(screen.getByRole('group')).toBeTruthy()
+
+    // If minimized while the status bar was visible and the bar is then hidden, the card re-appears.
+    act(() => {
+      useAppStore.setState({ statusBarVisible: true })
+      store().setMinimized(true)
+    })
+    expect(screen.queryByRole('group')).toBeNull()
+    act(() => {
+      useAppStore.setState({ statusBarVisible: false })
+    })
+    expect(screen.getByRole('group')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Minimize' })).toBeNull()
+  })
+
+  it('announces finish via live region and fades the minimized chip after ~3s on clean finish', async () => {
+    const reporter = createWorkspaceCleanupRunReporter(store().startRun(candidates))
+    await act(async () => {
+      render(
+        <TooltipProvider>
+          <WorkspaceCleanupRunCard />
+          <WorkspaceCleanupStatusChip />
+        </TooltipProvider>
+      )
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize' }))
+    expect(screen.getByRole('status').textContent).toBe('Deleting workspaces')
+    act(() => {
+      reporter.onResult(result([0, 1, 2]))
+    })
+    expect(screen.getByRole('status').textContent).toBe('Deleted 3 of 3 workspaces')
+    const chip = screen.getByRole('button', { name: 'Deleted 3 of 3 workspaces' })
+    expect(chip.hasAttribute('data-fading')).toBe(false)
+
+    act(() => {
+      vi.advanceTimersByTime(WORKSPACE_CLEANUP_CHIP_FINISH_HOLD_MS)
+    })
+    expect(chip.hasAttribute('data-fading')).toBe(true)
+
+    act(() => {
+      vi.advanceTimersByTime(WORKSPACE_CLEANUP_CHIP_FADE_MS)
+    })
+    expect(store().run).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Deleted 3 of 3 workspaces' })).toBeNull()
+  })
+
+  it('keeps the minimized chip visible when the run finishes with failures', async () => {
+    const reporter = createWorkspaceCleanupRunReporter(store().startRun(candidates))
+    await act(async () => {
+      render(
+        <TooltipProvider>
+          <WorkspaceCleanupRunCard />
+          <WorkspaceCleanupStatusChip />
+        </TooltipProvider>
+      )
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize' }))
+    act(() => {
+      reporter.onResult(result([0, 1], [failure(2)]))
+    })
+    act(() => {
+      vi.advanceTimersByTime(
+        WORKSPACE_CLEANUP_CHIP_FINISH_HOLD_MS + WORKSPACE_CLEANUP_CHIP_FADE_MS + 1000
+      )
+    })
+    expect(store().run).not.toBeNull()
+    const chip = screen.getByRole('button', { name: 'Deleted 2 of 3 workspaces' })
+    expect(chip.hasAttribute('data-fading')).toBe(false)
+    fireEvent.click(chip)
+    expect(screen.getByRole('group')).toBeTruthy()
   })
 
   it('stays when finished until dismissed; Show reopens the dialog on the run', async () => {

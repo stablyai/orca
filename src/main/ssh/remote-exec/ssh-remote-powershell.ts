@@ -1,5 +1,7 @@
-import { gunzipSync, gzipSync } from 'node:zlib'
-import { encodePowerShellCommand } from '../../../shared/shell/launch/powershell-command-encoding'
+import {
+  encodePowerShellCommand,
+  POWERSHELL_UTF8_OUTPUT_PREAMBLE
+} from '../../../shared/shell/launch/powershell-command-encoding'
 import { CMD_EXE_COMMAND_LINE_MAX_CHARS } from '../../providers/shell-launch/windows/shell-args'
 
 // Stock sshd reparses exec through cmd.exe; budget below its 8,191-character ceiling for the added /c wrapper.
@@ -7,6 +9,24 @@ const WINDOWS_REMOTE_COMMAND_LINE_BUDGET_CHARS = 8_000
 
 /** Choose PowerShell 7 only after probing; stock Windows supplies 5.1, which mishandles redirected binary stdin. */
 type WindowsPowerShellExecutable = 'powershell.exe' | 'pwsh.exe'
+
+let selfExtractingPowerShellScript: ((script: string) => string) | undefined
+let selfExtractingPowerShellScriptLoadFailure: unknown
+
+// Antivirus heuristics delete the chunk holding the decompress-and-run bootstrap; a static import would take startup down with it (#52293).
+// Load eagerly, not on first use: it settles within microtasks, before any SSH command can be built.
+void import('./ssh-remote-powershell-self-extracting-script').then(
+  (loaded) => {
+    selfExtractingPowerShellScript = loaded.selfExtractingPowerShellScript
+  },
+  (error: unknown) => {
+    selfExtractingPowerShellScriptLoadFailure = error
+    console.warn(
+      '[ssh] PowerShell compression fallback failed to load; antivirus may have removed it from the Orca install:',
+      error
+    )
+  }
+)
 
 // Encoding protects DefaultShell reparsing; ExecutionPolicy Bypass is ineffective for inline code and adds EDR risk.
 // INVARIANT: remote payloads must not load script files (.ps1/.psm1, dot-source or -File); execution policy gates those.
@@ -19,6 +39,12 @@ export function powerShellCommand(
   if (inline.length <= WINDOWS_REMOTE_COMMAND_LINE_BUDGET_CHARS) {
     return inline
   }
+  if (!selfExtractingPowerShellScript) {
+    throw new Error(
+      `Remote Windows command needs ${inline.length} characters, over the ${WINDOWS_REMOTE_COMMAND_LINE_BUDGET_CHARS} Orca budgets for a line sshd hands to cmd.exe, and the compression fallback did not load. Antivirus software may have removed it from the Orca install.`,
+      { cause: selfExtractingPowerShellScriptLoadFailure }
+    )
+  }
   // Gzip offsets UTF-16LE/base64 expansion enough to fit repetitive scripts under cmd's limit.
   const compressed = encodedPowerShellCommand(selfExtractingPowerShellScript(script), executable)
   if (compressed.length > WINDOWS_REMOTE_COMMAND_LINE_BUDGET_CHARS) {
@@ -30,31 +56,7 @@ export function powerShellCommand(
 }
 
 function encodedPowerShellCommand(script: string, executable: WindowsPowerShellExecutable): string {
-  return `${executable} -NoProfile -NonInteractive -EncodedCommand ${encodePowerShellCommand(script)}`
-}
-
-/** Prefix bootstrap variables so payload scripts cannot shadow them. */
-function selfExtractingPowerShellScript(script: string): string {
-  const payload = gzipSync(Buffer.from(script, 'utf-8'), { level: 9 }).toString('base64')
-  return [
-    `$OrcaScriptBytes = [Convert]::FromBase64String('${payload}')`,
-    '$OrcaScriptMemory = New-Object System.IO.MemoryStream -ArgumentList (,$OrcaScriptBytes)',
-    '$OrcaScriptGzip = New-Object System.IO.Compression.GZipStream -ArgumentList $OrcaScriptMemory, ([System.IO.Compression.CompressionMode]::Decompress)',
-    '$OrcaScriptReader = New-Object System.IO.StreamReader -ArgumentList $OrcaScriptGzip, ([System.Text.Encoding]::UTF8)',
-    '$OrcaScriptText = $OrcaScriptReader.ReadToEnd()',
-    '$OrcaScriptReader.Dispose()',
-    'Invoke-Expression $OrcaScriptText'
-  ].join('\n')
-}
-
-export function decodeRemotePowerShellScript(command: string): string {
-  const encoded = command.match(/-EncodedCommand\s+([A-Za-z0-9+/=]+)/u)?.[1]
-  if (!encoded) {
-    return command
-  }
-  const script = Buffer.from(encoded, 'base64').toString('utf16le')
-  const payload = script.match(
-    /^\$OrcaScriptBytes = \[Convert\]::FromBase64String\('([A-Za-z0-9+/=]+)'\)/u
-  )?.[1]
-  return payload ? gunzipSync(Buffer.from(payload, 'base64')).toString('utf-8') : script
+  // PowerShell 7 also writes the OEM code page over sshd, garbling non-ASCII paths (#52750).
+  const command = `${POWERSHELL_UTF8_OUTPUT_PREAMBLE}${script}`
+  return `${executable} -NoProfile -NonInteractive -EncodedCommand ${encodePowerShellCommand(command)}`
 }

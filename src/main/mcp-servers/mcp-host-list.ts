@@ -195,15 +195,24 @@ export async function updateMcpServer(
   // rename (which keeps a header server's credential id) and any new sign-in fit the stored entry.
   const before = await entryById(folder, id)
   assertNotFromPlugin(before.extras)
-  const resolved = resolveBotToolInput(input, withSavedBotToolHeaders(folder, before.server))
-  // A new address with no saved values is sorted as add sorts one: it may need Orca's sign-in.
-  const newAddress =
+  const savedBefore = withSavedBotToolHeaders(folder, before.server)
+  const resolved = resolveBotToolInput(input, savedBefore)
+  const noHeaders = 'url' in resolved && Object.keys(resolved.headers ?? {}).length === 0
+  const urlChanged =
+    'url' in resolved && !('url' in before.server && before.server.url === resolved.url)
+  const clearedHeaders =
     'url' in resolved &&
-    !resolved.credential &&
-    Object.keys(resolved.headers ?? {}).length === 0 &&
-    !('url' in before.server && before.server.url === resolved.url)
-  const { server, signIn } = newAddress
-    ? await classifyAddedBotTool(resolved, signal)
+    'url' in before.server &&
+    (('url' in savedBefore && Object.keys(savedBefore.headers ?? {}).length > 0) ||
+      (Boolean(before.server.credential) && !resolved.credential))
+  // Re-classify on URL change (even from OAuth) or when all headers are removed on the same URL.
+  const reclassify = noHeaders && (urlChanged || clearedHeaders)
+  const candidate =
+    reclassify && 'url' in resolved && resolved.credential
+      ? { ...resolved, credential: undefined }
+      : resolved
+  const { server, signIn } = reclassify
+    ? await classifyAddedBotTool(candidate, signal)
     : { server: resolved, signIn: undefined }
   await changeHostEntries(
     folder,
@@ -227,7 +236,11 @@ export async function updateMcpServer(
       const next = 'url' in server ? { ...previous, server, extras } : { ...previous, server }
       return entries.map((entry) => (entry === previous ? next : entry))
     },
-    { rename: { from: before.server.name, to: input.name }, credentials: signIn }
+    {
+      rename: { from: before.server.name, to: input.name },
+      credentials: signIn,
+      replaceSignInWithHeaders: true
+    }
   )
   return storedView(folder, id)
 }
@@ -333,13 +346,4 @@ export function setMcpServerSharedProcess(
 export async function mcpServerDetails(id: string, folder = mcpHostListFolder()) {
   const { server } = await entryById(folder, id)
   return { id, ...botToolDetailsOf(folder, server, serverVersion(folder, server)) }
-}
-
-/** Each server's name to its id, for answers keyed by name (the bots' health checks). */
-export async function mcpServerIdsByName(
-  folder = mcpHostListFolder()
-): Promise<Map<string, string>> {
-  return new Map(
-    (await readHostEntries(folder)).entries.map((entry) => [entry.server.name, entry.id])
-  )
 }

@@ -136,7 +136,11 @@ export function readLastAssistantFromGrokChatHistory(
   return readLastAssistantFromTranscriptOnce(chatHistoryPath)
 }
 
-export function hasPendingAgentResultText(source: AgentHookSource, body: unknown): boolean {
+export function hasPendingAgentResultText(
+  source: AgentHookSource,
+  body: unknown,
+  state?: string
+): boolean {
   const envelope =
     typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : null
   const record = parseHookBodyPayloadRecord(body)
@@ -160,7 +164,7 @@ export function hasPendingAgentResultText(source: AgentHookSource, body: unknown
     record.hook_event_name ??
     record.hookEventName
   if (source === 'antigravity' && eventName === 'Stop') {
-    if (isAntigravityStopStillBusy(record)) {
+    if ((state !== undefined && state !== 'done') || isAntigravityStopStillBusy(record)) {
       return false
     }
     const transcriptPath = record.transcriptPath ?? record.transcript_path

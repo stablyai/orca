@@ -121,6 +121,22 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths(input)).toBe(expected)
   })
 
+  it.each([
+    [String.raw`[C:\Users\ada\proj\](https://e.test/x)`, String.raw`[proj\](https://e.test/x)`],
+    [String.raw`![C:\Users\ada\p\](https://e.test/x.png)`, String.raw`![p\](https://e.test/x.png)`],
+    [String.raw`[see /tmp/a\](https://e.test/x)`, String.raw`[see a\](https://e.test/x)`],
+    [String.raw`[see /tmp/a\](docs/x.md)`, String.raw`[see a\](docs/x.md)`],
+    [String.raw`![/tmp/a\](c.png)`, String.raw`![a\](c.png)`],
+    [String.raw`see C:\Users\ada\proj\) now`, String.raw`see proj\) now`],
+    [String.raw`[at /tmp/a\*b](https://x.test)`, String.raw`[at a\*b](https://x.test)`]
+  ])(
+    'keeps an escape of the closing bracket or delimiter after a local path %#',
+    (input, expected) => {
+      expect(redactLocalPaths(input)).toBe(expected)
+      expect(redactLocalPaths(expected)).toBe(expected)
+    }
+  )
+
   it('preserves bracketed remote URL targets beside a local report path', () => {
     expect(redactLocalPaths('https://[2001:db8::1]/Users/ada/report.html /Users/ada/a.md')).toBe(
       'https://[2001:db8::1]/Users/ada/report.html a.md'

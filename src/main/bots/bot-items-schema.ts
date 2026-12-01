@@ -129,6 +129,17 @@ export const BOT_ITEMS_MIGRATIONS: readonly string[] = [
   `
 ]
 
+// Indexes only, applied on every open rather than as a step: a step would make this file read-only
+// to the previous release. Cross-bot queries read live items of one status from the index alone.
+const BOT_ITEMS_INDEX_SQL = `
+  DROP INDEX IF EXISTS idx_items_needs_you;
+  CREATE INDEX IF NOT EXISTS idx_items_needs_you_covering
+    ON items(owner_bot_id, last_activity_at, snoozed_until, others_last_event_id)
+    WHERE status = 'needs_you';
+  CREATE INDEX IF NOT EXISTS idx_items_working ON items(uid) WHERE status = 'working';
+  CREATE INDEX IF NOT EXISTS idx_items_waiting ON items(wait_event, uid) WHERE status = 'waiting';
+`
+
 /** Runs the steps a file lacks; false when a newer Orca wrote it, so it must stay read-only. */
 export function migrateBotItems(db: SyncDatabase): boolean {
   const version = Number(db.pragma('user_version', { simple: true }) ?? 0)
@@ -146,6 +157,7 @@ export function migrateBotItems(db: SyncDatabase): boolean {
       throw error
     }
   }
+  db.exec(BOT_ITEMS_INDEX_SQL)
   return true
 }
 

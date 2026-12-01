@@ -140,11 +140,14 @@ export function updatedAutomationSchedule(
     { timezone, timezoneExplicit: updates.timezoneExplicit ?? current.timezoneExplicit },
     authority
   )
+  // Why resumed: nextRunAt stops advancing while paused, so resuming must not replay a slot it slept through.
+  const resumed = updates.enabled === true && current.enabled === false && !current.once
   // Saves always resend the zone, so only one that reads differently counts.
   const changed =
     updates.rrule !== undefined ||
     updates.dtstart !== undefined ||
-    zone !== automationScheduleZone(current, authority)
+    zone !== automationScheduleZone(current, authority) ||
+    resumed
   return {
     rrule,
     dtstart,

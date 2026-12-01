@@ -14,6 +14,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import '../../slices/agent-status/agent-status'
 import { collectSleepingAgentSessionRecordsForWorktree } from '../../slices/agent-status/sleep-recovery/agent-status-recovery-collection'
+import { clearPaneTitleAuthoritativeRevision } from '../tabs/presentation/renderer-owned-pane-title'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
 import { equalStringSets, sortedUniquePtyIds } from '../pty/terminal-pty-identities'
 import { resolveTerminalPtyOwner } from '@/lib/workspace/ownership/terminal-worktree-route'
@@ -230,6 +231,7 @@ export function createTerminalPaneHibernationActions(
               ? replaceRecordEntries<string>(s.lastKnownRelayPtyIdByTabId, [[opts.tabId, null]])
               : s.lastKnownRelayPtyIdByTabId
           let nextRuntimePaneTitlesByTabId = s.runtimePaneTitlesByTabId
+          let nextPaneTitleAuthoritativeRevisions = s.runtimePaneTitleAuthoritativeRevisionByTabId
           const numericPaneId = Number(opts.leafId)
           if (
             Number.isInteger(numericPaneId) &&
@@ -240,6 +242,12 @@ export function createTerminalPaneHibernationActions(
             nextRuntimePaneTitlesByTabId = replaceRecordEntries(s.runtimePaneTitlesByTabId, [
               [opts.tabId, Object.keys(nextByPane).length > 0 ? nextByPane : null]
             ])
+            nextPaneTitleAuthoritativeRevisions =
+              clearPaneTitleAuthoritativeRevision(
+                s.runtimePaneTitleAuthoritativeRevisionByTabId,
+                opts.tabId,
+                numericPaneId
+              ) ?? s.runtimePaneTitleAuthoritativeRevisionByTabId
           }
           const nextLastTerminalInputAtByPaneKey = { ...s.lastTerminalInputAtByPaneKey }
           delete nextLastTerminalInputAtByPaneKey[opts.paneKey]
@@ -255,6 +263,12 @@ export function createTerminalPaneHibernationActions(
             ...(nextRuntimePaneTitlesByTabId !== s.runtimePaneTitlesByTabId
               ? {
                   runtimePaneTitlesByTabId: nextRuntimePaneTitlesByTabId
+                }
+              : {}),
+            ...(nextPaneTitleAuthoritativeRevisions !==
+            s.runtimePaneTitleAuthoritativeRevisionByTabId
+              ? {
+                  runtimePaneTitleAuthoritativeRevisionByTabId: nextPaneTitleAuthoritativeRevisions
                 }
               : {}),
             lastTerminalInputAtByPaneKey: nextLastTerminalInputAtByPaneKey

@@ -6,6 +6,8 @@ import { release } from 'node:os'
 import type { SessionOptions } from './session-options'
 import { windowsPtyForOwnerBackend } from '../../../shared/terminal/pty/native-process/xterm-conpty-options'
 import { createWslGuestRootObserver } from '../../../shared/shell/wsl/wsl-guest-root-marker'
+import { agentSuppressesOscColorQueryReplies } from '../../../shared/agent-launch/catalog/tui-agent-config'
+import { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
 
 /** Couple barrier emissions and snapshot ownership so neither can lag the output plane. */
 export function createSessionOutputPipeline(
@@ -31,7 +33,15 @@ export function createSessionOutputPipeline(
     isAlive
   })
   barrier = recoveryBarrier
-  return { output, recoveryBarrier }
+  const startupIngress = new PtyStartupIngress({
+    ...(opts.startupIngress ? { intent: opts.startupIngress } : {}),
+    suppressColorQueryReplies: agentSuppressesOscColorQueryReplies(opts.launchAgent),
+    ...(opts.ownerBackend ? { ownerBackend: opts.ownerBackend } : {}),
+    readForegroundGroup: subprocess.readForegroundGroup,
+    write: (data) => subprocess.write(data),
+    onEmission: (emission) => recoveryBarrier.accept(emission)
+  })
+  return { output, recoveryBarrier, startupIngress }
 }
 
 export function createSessionShellReady(

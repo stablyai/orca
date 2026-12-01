@@ -6,6 +6,7 @@ import type {
   SessionSearchStateCounts
 } from './session-search-store-types'
 import type SyncDatabase from '../../sqlite/sync-database'
+import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type { TranscriptSessionIdentity } from '../../ai-vault/transcripts/session-transcript-consumers'
@@ -29,6 +30,7 @@ import { seedSessionSearchDeletedRows } from './session-search-index-compaction'
 export class SessionSearchStore {
   private readonly db: SyncDatabase
   private readonly writer: SessionSearchIndexWriter
+  private readonly idleShrink = new SqliteIdleShrinkTimer()
   private closed = false
   private retentionCutoffMs: number | null = null
   private readonly orphanCleanup: SessionSearchOrphanCleanup
@@ -62,11 +64,19 @@ export class SessionSearchStore {
       onMessagesChanged
     )
     this.orphanCleanup.request()
+    this.scheduleIdleShrink()
   }
 
   /** Keep reads synchronous: transactions or iterators held across awaits pin the WAL. */
   get connection(): SyncDatabase {
+    this.scheduleIdleShrink()
     return this.db
+  }
+
+  private scheduleIdleShrink(): void {
+    if (!this.closed) {
+      this.idleShrink.schedule(() => (this.closed ? null : this.db))
+    }
   }
 
   setRetentionCutoffMs(cutoffMs: number | null): void {
@@ -173,6 +183,7 @@ export class SessionSearchStore {
   /** Mark current after commit; a crash in between causes a harmless reread. */
   writeCommitted(candidate: SessionFileCandidate): void {
     this.setFileState(candidate.file.path, 'current')
+    this.scheduleIdleShrink()
   }
 
   reportWriteFailure(error: unknown): void {
@@ -271,6 +282,7 @@ export class SessionSearchStore {
     try {
       this.writer.removeFile(path)
       this.orphanCleanup.checkCompaction()
+      this.scheduleIdleShrink()
     } catch (error) {
       this.onError(error)
     }
@@ -287,6 +299,7 @@ export class SessionSearchStore {
         false
       )
       this.orphanCleanup.request()
+      this.scheduleIdleShrink()
     } catch (error) {
       if (!this.closed) {
         this.onError(error)
@@ -300,6 +313,7 @@ export class SessionSearchStore {
       return
     }
     this.closed = true
+    this.idleShrink.clear()
     this.coversTranscriptStmt = null
     this.resumableCursorStmt = null
     this.markFailedFileStmt = null

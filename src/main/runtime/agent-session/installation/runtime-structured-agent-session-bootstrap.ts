@@ -1,6 +1,9 @@
 import { crewChatStatusChange } from '../../orchestration/crew/crew-changes'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
-import { ensureStructuredAgentSessionHost as installStructuredAgentSessionHost } from './structured-agent-session-runtime'
+import {
+  ensureStructuredAgentSessionHost as installStructuredAgentSessionHost,
+  type StructuredAgentSessionHostRequest
+} from './structured-agent-session-runtime'
 import {
   createStructuredAttentionMobileDelivery,
   readStructuredAttentionWorkspaceLabels
@@ -116,7 +119,8 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
 }
 
 export async function ensureRuntimeStructuredAgentSessionHost(
-  context: RuntimeStructuredAgentSessionHostBootstrapContext
+  context: RuntimeStructuredAgentSessionHostBootstrapContext,
+  request?: StructuredAgentSessionHostRequest
 ): Promise<void> {
   // Built only when this call installs: deps run install-time work such as each bot's tool-secret sweep.
   await installStructuredAgentSessionHost(() => {
@@ -209,5 +213,5 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       hasOpenDispatch: (record) =>
         structuredWorkerOwesWork(context.getOrchestrationDbIfAvailable(), record)
     }
-  }).then(() => context.backfillBotBackgroundChats())
+  }, request).then(() => context.backfillBotBackgroundChats())
 }

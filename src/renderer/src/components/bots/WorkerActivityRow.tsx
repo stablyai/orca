@@ -12,6 +12,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { selectOrchestrationWorkerWorkspaceLabel } from '@/lib/orchestration-worker-workspace-label'
 import { stopOrchestrationWorker } from '@/lib/stop-orchestration-worker'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   sessionWorkerLook,
   sessionWorkerRestingLabel,
@@ -24,6 +25,7 @@ import {
   sessionWorkerIsRunning,
   type OrchestrationSessionWorker
 } from '../../../../shared/orchestration-session-workers'
+import { useProgressNoteAge } from '@/lib/orchestration-progress-note-label'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 
 export type WorkerActivityRowProps = {
@@ -51,8 +53,11 @@ export type WorkerActivityRowProps = {
   /** The host's own record, which carries time, agent and result; absent for an older host. */
   worker: OrchestrationSessionWorker | null
   onOpen?: () => void
-  /** Offered only where this computer can stop the worker. */
+  /** Whether this row offers Stop. The Workers island leaves it off for a paired server's chat
+   *  by choice (not yet offered there); the bot surfaces offer it for any host. */
   canStop: boolean
+  /** The host that owns the worker's Dispatch, where Stop is sent. */
+  target: RuntimeClientTarget
   onStopped?: () => void
 }
 
@@ -99,11 +104,20 @@ function Detail({
 export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Element {
   const t = useTranslate()
   const { worker } = props
-  const { stopping, stop } = useWorkerStop(props.dispatchId, props.onStopped)
+  const { stopping, stop } = useWorkerStop(
+    props.dispatchId,
+    props.target,
+    props.title,
+    props.onStopped
+  )
   const workspace = useAppStore((state) =>
     props.workspaceId ? selectOrchestrationWorkerWorkspaceLabel(state, props.workspaceId) : null
   )
   const look = worker ? sessionWorkerLook(worker) : null
+  const showsNote = Boolean(worker?.progressNote && sessionWorkerIsRunning(worker))
+  const progressNote = worker?.progressNote && showsNote ? worker.progressNote : undefined
+  const progressAge = useProgressNoteAge(worker?.progressUpdatedAt)
+  const where = workspace ?? props.origin
   const placement = useBotRowCardPlacement()
   return (
     <HoverCard openDelay={400} closeDelay={100} {...placement.root}>
@@ -143,13 +157,18 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
               props.detail !== undefined ? (
                 props.detail
               ) : (
-                <span className="block truncate text-2xs text-muted-foreground">
-                  {[
-                    worker && sessionWorkerIsRunning(worker) ? worker.progressNote : null,
-                    workspace ?? props.origin
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
+                <span className="flex min-w-0 text-2xs whitespace-pre text-muted-foreground">
+                  {/* The short time suffix never shrinks: the workspace gives way first, then the note
+                      down to a few characters. */}
+                  {progressNote ? (
+                    <span className="min-w-[4ch] shrink-[100] truncate">{progressNote}</span>
+                  ) : null}
+                  {progressNote ? <span className="shrink-0">{` ${progressAge}`}</span> : null}
+                  {where ? (
+                    <span className="min-w-0 shrink-[1000] truncate">
+                      {progressNote ? ` · ${where}` : where}
+                    </span>
+                  ) : null}
                 </span>
               )
             }
@@ -182,11 +201,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
       <HoverCardContent {...placement.content} variant="workspace-details">
         <WorkerActivityDetails
           agent={worker?.agent ?? props.agent}
-          progressNote={
-            worker && sessionWorkerIsRunning(worker)
-              ? (worker.progressNote ?? undefined)
-              : undefined
-          }
+          progressNote={progressNote ? `${progressNote} ${progressAge}` : undefined}
           summary={worker?.summary ?? props.summary}
           chat={props.chat}
           workspaceId={props.workspaceId}
@@ -197,15 +212,18 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   )
 }
 
-/** Stops the worker through its host; `stopping` while the request is out. */
+/** Stops the worker through `target`, the host that owns its Dispatch; `stopping` while the request is out.
+ *  `name` is the worker as its row shows it. */
 export function useWorkerStop(
   dispatchId: string,
+  target: RuntimeClientTarget,
+  name: string,
   onStopped?: () => void
 ): { stopping: boolean; stop: () => void } {
   const [stopping, setStopping] = useState(false)
   const stop = (): void => {
     setStopping(true)
-    void stopOrchestrationWorker(dispatchId).finally(() => {
+    void stopOrchestrationWorker(dispatchId, target, name).finally(() => {
       setStopping(false)
       onStopped?.()
     })

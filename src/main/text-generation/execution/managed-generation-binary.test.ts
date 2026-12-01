@@ -1,0 +1,82 @@
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { runGenerationRequest } from '../agent-generation-request'
+import { rememberManagedAgentRelease } from '../../managed-agent-cli/managed-agent-cli-registry'
+import { cancelLocalGeneration } from './source-control-generation-lanes'
+
+// Host install dirs are searched whatever PATH says, so the user's own install is a stub here.
+const lookup = vi.hoisted(() => vi.fn<(name: string) => Promise<string>>())
+vi.mock('../../../shared/shell/command-resolution/node-cli-command-async-resolution', () => ({
+  resolveCliCommandAsync: lookup
+}))
+
+const release = join('/managed', 'release')
+
+async function spawnedBinary(
+  agentId: 'claude' | 'opencode2',
+  agentCommandOverride?: string
+): Promise<string> {
+  const spawned: string[] = []
+  await runGenerationRequest({
+    params: { agentId, model: 'sonnet', agentCommandOverride },
+    prompt: 'Name this chat.',
+    target: { kind: 'local', cwd: '/repo', env: { PATH: '/empty', HOME: '/home' } },
+    operation: 'conversation-name',
+    spawnAgent: (input) => {
+      spawned.push(input.binary)
+      throw new Error('spawn stops here')
+    }
+  })
+  return spawned[0]
+}
+
+describe('managed agent copies in text tasks', () => {
+  afterEach(() => {
+    rememberManagedAgentRelease('claude', null)
+    rememberManagedAgentRelease('opencode2', null)
+    lookup.mockReset()
+  })
+
+  // #53795: chats ran Orca's copy while naming spawned a bare `opencode2` that PATH lacks.
+  it.each([
+    ['opencode2', process.platform === 'win32' ? 'opencode.exe' : 'opencode'],
+    ['claude', process.platform === 'win32' ? 'claude.exe' : 'claude']
+  ] as const)("runs Orca's %s when the user has none of their own", async (agent, executable) => {
+    rememberManagedAgentRelease(agent, release)
+    lookup.mockImplementation(async (name) => name)
+    expect(await spawnedBinary(agent)).toBe(join(release, executable))
+  })
+
+  it("keeps the user's own install", async () => {
+    rememberManagedAgentRelease('claude', release)
+    const own = join('/task-home', '.local', 'bin', 'claude')
+    lookup.mockResolvedValue(own)
+    expect(await spawnedBinary('claude')).toBe(own)
+  })
+
+  it('stops when canceled during the lookup', async () => {
+    rememberManagedAgentRelease('claude', release)
+    const found = Promise.withResolvers<string>()
+    lookup.mockReturnValue(found.promise)
+    const spawnAgent = vi.fn()
+    const run = runGenerationRequest({
+      params: { agentId: 'claude', model: 'sonnet' },
+      prompt: 'Write a commit message.',
+      target: { kind: 'local', cwd: '/repo', env: { PATH: '/empty', HOME: '/home' } },
+      operation: 'commit-message',
+      spawnAgent
+    })
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalled())
+    cancelLocalGeneration('commit-message', '/repo')
+    found.resolve('claude')
+    expect(await run).toMatchObject({ canceled: true })
+    expect(spawnAgent).not.toHaveBeenCalled()
+  })
+
+  it('skips the lookup for a Command setting or without a managed copy', async () => {
+    expect(await spawnedBinary('claude')).toBe('claude')
+    rememberManagedAgentRelease('claude', release)
+    expect(await spawnedBinary('claude', 'my-claude')).toBe('my-claude')
+    expect(lookup).not.toHaveBeenCalled()
+  })
+})

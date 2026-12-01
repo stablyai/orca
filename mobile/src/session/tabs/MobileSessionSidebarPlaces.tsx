@@ -4,7 +4,7 @@ import { Folder, GitBranch, ListChecks } from 'lucide-react-native'
 import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { prStateIcon } from '../../source-control/review/status/pr-state-token'
-import { spacing } from '../../theme/mobile-theme'
+import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
@@ -145,7 +145,8 @@ export function MobileSessionSidebarPlaces({
 const stylesSheet = themedStyleSheet((colors) => ({
   places: { paddingTop: spacing.md },
   icon: { width: SIDEBAR_MARK_SIZE, alignItems: 'center' },
-  label: { flex: 1, fontSize: 16, color: colors.textPrimary },
+  // The tab rows' size at the settings weight: a place to go, not a thing in the list.
+  label: { ...type.rowTitle, fontWeight: '400', flex: 1, color: colors.textPrimary },
   // In the row's trailing slot, where the tab rows' × sits.
   badge: { position: 'relative', top: 0, right: 0, marginRight: spacing.md }
 }))

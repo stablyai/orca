@@ -1,15 +1,28 @@
-import { Activity, GitCommitHorizontal, Plug, Server } from 'lucide-react'
+import { Activity, Blocks, GitCommitHorizontal, Plug, Server } from 'lucide-react'
 import React from 'react'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
+import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
+import { togglePluginsSettings } from '@/components/settings/navigation/open-plugins-settings'
+import { shouldShowPluginsStatusSegment } from '@/components/app-rail/plugins-rail-page-visibility'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { useAppStore } from '@/store/index'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import { useTranslate } from '@/i18n/use-translate'
 import { isStatusBarItemAvailable } from './status-bar-agent-gating'
+import {
+  getAntigravityStatusBarToggleAction,
+  isAntigravityStatusBarToggleChecked
+} from './status-bar-provider-visibility'
 import type { StatusBarController } from './use-status-bar-controller'
 
 export function StatusBarVisibilityMenu({
@@ -19,14 +32,27 @@ export function StatusBarVisibilityMenu({
 }): React.JSX.Element {
   const t = useTranslate()
   const {
+    antigravityUsageEnabled,
     detectedAgentIds,
+    handleDisableAntigravityUsage,
+    handleRequestEnableAntigravityUsage,
     menuOpen,
     menuPoint,
     recordFeatureInteraction,
+    remoteOwner,
     setMenuOpen,
     statusBarItems,
     toggleStatusBarItem
   } = controller
+  const antigravityToggleState = {
+    remoteOwned: remoteOwner !== null,
+    antigravityUsageEnabled,
+    itemVisible: statusBarItems.includes('antigravity')
+  }
+  // Plugins moved here from its status bar icon; with the app rail on it lives on the rail instead.
+  const showPlugins =
+    useAppStore((s) => shouldShowPluginsStatusSegment(s.settings)) && !isPairedWebClientWindow()
+  const pluginsShortcut = useShortcutKeyComboDetails('view.plugins')
 
   return (
     <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen} modal={false}>
@@ -61,6 +87,28 @@ export function StatusBarVisibilityMenu({
           >
             <OpenAIIcon size={14} />
             {t('auto.components.status.bar.StatusBar.c0909c686e', 'Codex Usage')}
+          </DropdownMenuCheckboxItem>
+        )}
+        {isStatusBarItemAvailable('antigravity', detectedAgentIds) && (
+          <DropdownMenuCheckboxItem
+            checked={isAntigravityStatusBarToggleChecked(antigravityToggleState)}
+            onCheckedChange={() => {
+              const action = getAntigravityStatusBarToggleAction(antigravityToggleState)
+              if (action === 'request-enable') {
+                handleRequestEnableAntigravityUsage()
+                return
+              }
+              if (action === 'disable-and-hide') {
+                handleDisableAntigravityUsage()
+                toggleStatusBarItem('antigravity')
+                return
+              }
+              recordFeatureInteraction('usage-tracking')
+              toggleStatusBarItem('antigravity')
+            }}
+          >
+            <AgentIcon agent="antigravity" size={14} />
+            {t('auto.components.status.bar.StatusBar.antigravityUsageMenu', 'Antigravity Usage')}
           </DropdownMenuCheckboxItem>
         )}
         <DropdownMenuCheckboxItem
@@ -178,6 +226,28 @@ export function StatusBarVisibilityMenu({
           <GitCommitHorizontal className="size-3.5" />
           {t('editor.gitBlame.statusBarItem', 'Git Blame')}
         </DropdownMenuCheckboxItem>
+        {showPlugins ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={togglePluginsSettings}>
+              <Blocks className="size-3.5" />
+              {t('auto.components.settings.PluginsSettingsSection.title', 'Plugins')}
+              {pluginsShortcut.length > 0 ? (
+                <DropdownMenuShortcut>
+                  <span className="inline-flex items-center gap-1">
+                    {pluginsShortcut.map((combo) => (
+                      <ShortcutKeyCombo
+                        key={`${combo.doubleTap}:${combo.keys.join('+')}`}
+                        keys={combo.keys}
+                        doubleTap={combo.doubleTap}
+                      />
+                    ))}
+                  </span>
+                </DropdownMenuShortcut>
+              ) : null}
+            </DropdownMenuItem>
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )

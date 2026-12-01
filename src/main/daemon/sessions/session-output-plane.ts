@@ -302,6 +302,10 @@ export class SessionOutputPlane {
   }
 
   disposeEmulator(): void {
+    this.pendingOutputRecords = []
+    this.pendingOutputBytes = 0
+    this.pendingOutputOverflowed = false
+    this.deviceAttributesQueryFilter = null
     this.emulator.dispose()
   }
 }

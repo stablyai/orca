@@ -17,6 +17,7 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 import { imeComposedSegment } from '@/lib/text-input/ime/ime-composed-segment'
 import { acceptNativeChatPromptSuggestion } from './native-chat-prompt-suggestion-accept'
+import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
 
 function noop(): void {}
 
@@ -189,6 +190,8 @@ export function NativeChatComposerField({
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
   const docked = !launch && !editSession
   const card = useRef<HTMLDivElement>(null)
+  const joined = useNativeChatDockJoinedCard('composer')
+  const joinedCard = docked ? joined : null
 
   return (
     <div
@@ -224,6 +227,7 @@ export function NativeChatComposerField({
             )}
             className="mb-1.5"
           />
+          {joinedCard}
           <div
             ref={card}
             data-native-chat-dock-pinned={launch ? undefined : ''}
@@ -232,6 +236,8 @@ export function NativeChatComposerField({
               'group/composer border p-1.5 shadow-xs',
               // Inside the queue card, no rounder than the card around it.
               editSession ? 'rounded-lg' : 'rounded-xl',
+              // A joined card above makes the two one shape.
+              joinedCard !== null && 'rounded-t-none',
               !launch && 'native-chat-composer-card',
               launch
                 ? 'border-foreground/10 bg-background dark:bg-foreground/[0.04]'
@@ -255,7 +261,6 @@ export function NativeChatComposerField({
               </div>
             ) : null}
             <NativeChatPromptEditor
-              key={draftScopeKey}
               scopeKey={draftScopeKey}
               positionTarget={positionTarget}
               imageRow={imageRow}

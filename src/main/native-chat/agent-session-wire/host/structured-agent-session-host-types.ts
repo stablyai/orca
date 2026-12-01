@@ -173,6 +173,8 @@ export type StructuredAgentSessionHostSession = {
 
 export type StructuredAgentSessionHostDeps = {
   readWorkerDockPresence?: (sessionId: string) => WorkerDockPresence | undefined
+  /** The read gate's group membership, as a non-throwing predicate; absent means every session. */
+  sessionMembershipCurrent?: (sessionId: string) => boolean
   store: AgentSessionRecordStore
   adapter: StructuredAgentSessionAdapter
   /** Capabilities come from registry declarations, never adapters. */
@@ -216,6 +218,11 @@ export type StructuredAgentSessionHostDeps = {
     /** The saved account a start of this chat would launch on now, where one home holds several
      *  (agy's); undefined when its agent names none. */
     launchAccountId?: (record: AgentSessionRecord) => string | undefined
+    /** Fallback hit identity for a pre-fix cut whose launch recorded no `accountId`. */
+    legacyHitAccountId?: (
+      record: AgentSessionRecord,
+      home: AgentSessionAccountHome
+    ) => string | undefined
     /** A saved account's name for the person, as the row shows it. */
     accountLabel?: (
       provider: AgentSessionRecord['provider'],
@@ -263,6 +270,8 @@ export type StructuredAgentSessionHostDeps = {
   statusSink?: StructuredAgentSessionStatusSink
   /** Absent catalog reads return unknown. */
   modelCatalog?: AgentModelCatalogService
+  /** A tool-free run (`toolFreeSession`) launches asking, whatever its chat chose. */
+  toolFreeSession?: (sessionId: string) => boolean
   /** The account home a start of this chat would launch under now, read without side effects;
    *  null for an agent whose chats keep the account they were created on. The default read may
    *  throw while that account's folder is missing; `identity` names it regardless. */

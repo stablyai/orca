@@ -15,6 +15,7 @@ import {
   type AgentSessionCurrentRequestsState
 } from '../../requests/agent-session-current-requests'
 import type { AgentJournalCursor } from '../../journal/agent-session-journal-identity'
+import { admitsAgentSessionBatch } from './structured-agent-session-batch-admission'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -108,7 +109,7 @@ export type StructuredAgentSessionState = AgentSessionCurrentRequestsState & {
 
 export type StructuredAgentSessionAction =
   | { type: 'loading' }
-  | { type: 'trim-history' }
+  | { type: 'trim-history'; ownLimit?: number }
   | { type: 'requests-marker'; marker: AgentSessionCurrentRequestsMarker }
   | {
       type: 'requests-complete'
@@ -148,7 +149,7 @@ export function reduceStructuredAgentSession(
   receivedAt: number = Date.now()
 ): StructuredAgentSessionState {
   if (action.type === 'trim-history') {
-    return trimStructuredAgentSessionHistory(state)
+    return trimStructuredAgentSessionHistory(state, action.ownLimit)
   }
   if (action.type === 'requests-marker') {
     return { ...state, ...applyCurrentRequestsMarker(state, action.marker) }
@@ -220,10 +221,7 @@ export function reduceStructuredAgentSession(
       ...hostClockField(event.hostNow, receivedAt, state.hostClock)
     }
   }
-  if (state.epoch !== event.batch.cursor.epoch) {
-    return state
-  }
-  if (state.cursor && event.batch.cursor.sequence < state.cursor.sequence) {
+  if (!admitsAgentSessionBatch(state, event.batch.cursor)) {
     return state
   }
   const requests = currentRequestsAfterEvent(state, event, action.opensSubscription === true)

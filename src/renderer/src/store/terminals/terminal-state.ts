@@ -41,6 +41,8 @@ export type TerminalState = {
   activeTabIdByWorktree: Record<string, string | null>
   ptyIdsByTabId: Record<string, string[]>
   runtimePaneTitlesByTabId: Record<string, Record<number, string>>
+  /** Per-tab/pane monotonic revision bumped only on renderer-owned clears (`syncRuntimeGraph: true`). */
+  runtimePaneTitleAuthoritativeRevisionByTabId: Record<string, Record<number, number>>
   /** Scoped exit suppression and reference-counted shutdown ownership prevent teardown races. */
   suppressedPtyExitIds: Record<string, true>
   pendingPtyShutdownIds: Record<string, number>

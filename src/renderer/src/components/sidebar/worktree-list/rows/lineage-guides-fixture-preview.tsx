@@ -1,0 +1,82 @@
+import React from 'react'
+import { useAppStore } from '@/store'
+import { createLineageToggleHandlerCache } from '../../workspace-card/identity/worktree-lineage-toggle-handler-cache'
+import { buildLineageRowProjection } from '../listing/lineage-row-projection'
+import type { WorktreeItemRow } from '../listing/renderable-rows'
+import { renderWorktreeItemRow, type WorktreeItemRowContext } from './item-row'
+import { LineageGuides } from './lineage-guides'
+
+const noop = (): void => {}
+const rowContext: Omit<WorktreeItemRowContext, 'settings' | 'getLineageToggleHandler'> = {
+  groupBy: 'repo',
+  groupKeyByRowKey: new Map(),
+  groupIndexByRowKey: new Map(),
+  agentSendTargetWorktreeId: null,
+  worktreeDragState: {
+    draggingWorktreeId: null,
+    sourceGroupKey: null,
+    dropIndex: null,
+    dropIndicatorY: null,
+    previewOffsetsByWorktreeId: new Map(),
+    pointerY: null,
+    lineageDropTargetIdentity: null
+  },
+  nativeLineageDropTargetIdentity: null,
+  activeWorktreeId: null,
+  activeWorkspaceExecutionHostId: null,
+  currentWorktreeId: null,
+  highlightedRevealRowKey: null,
+  selectedWorktreeIds: new Set(),
+  selectedWorktrees: [],
+  getActiveSurfaceVariant: () => 'primary',
+  onSelectionGesture: () => false,
+  onContextMenuSelect: () => [],
+  onImmediateActivate: noop,
+  onRowClickCapture: noop,
+  onRowPointerDown: noop,
+  onCardDragStart: noop,
+  onCardDragEnd: noop
+}
+
+export function LineageGuidesFixturePreview({
+  rows,
+  newCardStyle,
+  onToggleGroup
+}: {
+  rows: readonly WorktreeItemRow[]
+  newCardStyle: boolean
+  onToggleGroup?: (key: string) => void
+}): React.JSX.Element {
+  const settings = useAppStore((s) => s.settings)
+  const ctx: WorktreeItemRowContext = {
+    ...rowContext,
+    settings,
+    getLineageToggleHandler: onToggleGroup
+      ? createLineageToggleHandlerCache(onToggleGroup)
+      : () => noop
+  }
+  const projection = buildLineageRowProjection(rows, ctx.groupBy, newCardStyle)
+  return (
+    <div className="bg-worktree-sidebar py-1.5 text-worktree-sidebar-foreground">
+      {rows.map((row, index) => {
+        const frame = projection.frames[index]
+        return (
+          <div
+            key={row.rowKey}
+            className="relative"
+            data-worktree-lineage-row={frame.guides ? '' : undefined}
+            style={{
+              paddingTop: frame.before,
+              paddingBottom: frame.closing + frame.after
+            }}
+          >
+            {frame.guides && (
+              <LineageGuides guides={frame.guides} before={frame.before} hidden={false} />
+            )}
+            <div className="relative">{renderWorktreeItemRow(ctx, row, frame)}</div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
