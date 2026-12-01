@@ -1,6 +1,7 @@
 import { WslGuestProcessError } from '../../../wsl/execution/wsl-guest-node-helper'
 import { isWslUserActFor } from '../../../wsl/discovery/wsl-user-act-scope'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { TerminalSpawnDeferredError } from '../../../daemon/admission/terminal-spawn-deferred-error'
 import { CodexHistoryPassRequests } from './codex-history-pass-queue'
 import { openWslHistorySession } from './wsl-codex-history-guest'
 import { WSL_HISTORY_BUSY, type WslHistoryStore } from './wsl-codex-history-protocol'
@@ -10,6 +11,7 @@ import {
 } from './wsl-private-codex-history'
 import {
   recordPending,
+  requestHistoryImport,
   startHistoryHeal,
   startHistoryImport,
   createDistroLaunchWork,
@@ -26,8 +28,6 @@ export type WslHistoryLaunch = WslHistoryStore & {
   shared: boolean
   sourceHome: string | null
 }
-
-const IMPORT_INTERVAL_MS = 10 * 60_000
 
 /** The launched account takes priority. Copying and indexing stay off the launch path. */
 export class WslCodexAccountHistoryLaunches {
@@ -55,11 +55,17 @@ export class WslCodexAccountHistoryLaunches {
     const homes = [...new Set(target.accountHomes)]
     const launchedManaged = homes.includes(target.launchedHome)
     const privateLaunch = launchSettled !== null && !target.shared && launchedManaged
+    const intent =
+      work.sharingIntent?.shared === target.shared ? work.sharingIntent : { shared: target.shared }
+    work.sharingIntent = intent
     const verifyPrivate =
       privateLaunch && !(await this.privateEvidence.has(distro, target.launchedHome))
+    if (work.sharingIntent !== intent || this.distros.get(distro) !== work) {
+      throw new TerminalSpawnDeferredError('user_resume_required')
+    }
     const source = target.shared ? target.sourceHome : null
     if (source) {
-      this.requestImport(work, { ...work.target, sourceHome: source })
+      requestHistoryImport(work, { ...work.target, sourceHome: source })
     } else {
       delete work.requested
       work.importing?.controller.abort()
@@ -189,21 +195,6 @@ export class WslCodexAccountHistoryLaunches {
     work.liveSession = null
     work.retiring = opened.session?.retired
     deferHistoryWork(work)
-  }
-
-  private requestImport(work: DistroLaunchWork, target: WslCodexHistoryImportTarget): void {
-    if (work.importing && !work.importing.controller.signal.aborted) {
-      if (work.importing.target.sourceHome === target.sourceHome) {
-        return
-      }
-      work.importing.controller.abort()
-    }
-    if (
-      work.imported?.sourceHome !== target.sourceHome ||
-      Date.now() - work.imported.at >= IMPORT_INTERVAL_MS
-    ) {
-      work.requested = target
-    }
   }
 
   private accountKey(distro: string, home: string): string {

@@ -1,13 +1,21 @@
 import { finished } from 'node:stream/promises'
 
 /** The guest owns retirement even if Windows can only kill its wsl.exe wrapper. */
-export function watchWslHistoryOwner(): { signal: AbortSignal; release: () => void } {
+export function watchWslHistoryOwner(waitForIndexer: () => Promise<void>): {
+  signal: AbortSignal
+  release: () => void
+} {
   const controller = new AbortController()
   let released = false
   let grace: ReturnType<typeof setTimeout> | undefined
-  const stop = (): void => {
+  const stop = async (): Promise<void> => {
+    if (released) {
+      return
+    }
+    controller.abort()
+    // The indexer can still write until its supervisor reaps it. Keep the publication lock.
+    await waitForIndexer()
     if (!released) {
-      controller.abort()
       // A stuck kernel read must not keep this process's ledger and publication locks alive.
       grace = setTimeout(() => process.kill(process.pid, 'SIGKILL'), 1_500)
       grace.unref()

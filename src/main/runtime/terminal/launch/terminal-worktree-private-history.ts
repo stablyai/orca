@@ -1,6 +1,12 @@
 import { assertPrivateHistoryForLocalPtyRestore } from '../../../ipc/pty/host-env/spawn-startup-runtime'
+import { assertPrivateWslCodexHistoryForRestore } from '../../../codex/history/shared-store/wsl-private-codex-history'
 import { resolveWorktreeMetaOwner } from '../../../persistence/host-qualified-worktree-meta'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
+import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
+import { wslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { parseExactWorktreeIdSelector } from '../../workspaces/catalog/runtime-worktree-selection'
 import type { TerminalWorkspaceLaunchOptions } from './terminal-workspace-launch-target'
@@ -24,7 +30,23 @@ export function checkSavedWorktreePrivateHistory(
     return
   }
   const saved = parseExactWorktreeIdSelector(selector)
-  if (!saved || resolveWorktreeMetaOwner(store, saved.id)?.hostId !== LOCAL_EXECUTION_HOST_ID) {
+  if (!saved) {
+    return
+  }
+  const repos = createRepoRowExecutionHostLookup(store.getRepos())
+  const owner = resolveWorktreeMetaOwner(store, saved.id, repos)
+  if (owner?.hostId !== LOCAL_EXECUTION_HOST_ID) {
+    const distro = wslDistroForPath(saved.path)
+    if (
+      !owner &&
+      distro &&
+      repos
+        .rowsFor(saved.repoId)
+        .some((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+    ) {
+      // Catalog resolution could open this share before it can distinguish the local and remote rows.
+      return assertPrivateWslCodexHistoryForRestore(settings, { runtime: 'wsl', wslDistro: distro })
+    }
     return
   }
   return assertPrivateHistoryForLocalPtyRestore(

@@ -270,6 +270,42 @@ it('does not reopen the guest for a settled private home', async () => {
   expect(opens).toHaveBeenCalledTimes(1)
 })
 
+it('keeps a newer shared launch in force when an older private proof read finishes late', async () => {
+  const delayedProof = Promise.withResolvers<boolean>()
+  let verified = true
+  let lastMode: string | undefined
+  const evidence = {
+    has: vi.fn(async () => verified).mockImplementationOnce(() => delayedProof.promise),
+    invalidate: async () => {
+      verified = false
+    },
+    record: async () => {
+      verified = true
+    }
+  }
+  const history = new WslCodexAccountHistoryLaunches(
+    async () =>
+      guest((request) => {
+        if (request.op === 'pass') {
+          lastMode = request.mode
+          return { result: request.mode === 'share' ? 'shared' : 'unshared' }
+        }
+        return { result: 'pending', pending: [] }
+      }),
+    evidence
+  )
+  const older = history.prepareLaunch(
+    { ...launch, sourceHome: null, shared: false },
+    Promise.resolve()
+  )
+  const deferred = expect(older).rejects.toThrow('terminal_spawn_deferred:user_resume_required')
+  await history.prepareLaunch({ ...launch, sourceHome: null }, Promise.resolve())
+  delayedProof.resolve(true)
+  await deferred
+  expect(lastMode).toBe('share')
+  expect(verified).toBe(false)
+})
+
 it('shares registry-only default discovery across a restore burst and expires the result', async () => {
   const startedAt = performance.now()
   const clock = vi.spyOn(performance, 'now').mockReturnValue(startedAt)
@@ -299,7 +335,7 @@ const pane = {
   leafId: '22222222-2222-4222-8222-222222222222'
 }
 
-it.each(['folder', 'git'] as const)(
+it.each(['folder', 'git', 'ambiguous Git'] as const)(
   'holds a saved %s workspace pane before Git, the running list, or UNC',
   async (kind) => {
     const settings = privateWslSettings()
@@ -318,7 +354,7 @@ it.each(['folder', 'git'] as const)(
       addedAt: 1,
       kind: 'git' as const
     }
-    const worktreeId = kind === 'git' ? `${repo.id}::${repo.path}` : pane.worktreeId
+    const worktreeId = kind !== 'folder' ? `${repo.id}::${repo.path}` : pane.worktreeId
     const session = getDefaultWorkspaceSession()
     session.tabsByWorktree[worktreeId] = [
       {
@@ -356,12 +392,18 @@ it.each(['folder', 'git'] as const)(
       partialRuntimeStore({
         getFolderWorkspaces: () => [workspace],
         getFolderWorkspace: () => workspace,
-        getRepos: () => (kind === 'git' ? [repo] : []),
+        getRepos: () =>
+          kind === 'ambiguous Git'
+            ? [repo, { ...repo, path: '/srv/project', connectionId: 'remote' }]
+            : kind === 'git'
+              ? [repo]
+              : [],
         getRepo: (id) => (kind === 'git' && id === repo.id ? repo : undefined),
         getSettings: () => settings,
         getWorkspaceSession: () => session
       })
     )
+    runProcess.mockClear()
     const pathProbe = vi.spyOn(FolderPathStatus, 'getResolvedFolderWorkspacePathStatus')
     const platform = process.platform
     Object.defineProperty(process, 'platform', { value: 'win32' })
@@ -369,8 +411,8 @@ it.each(['folder', 'git'] as const)(
       await expect(
         runtime.ensureRestoredPaneStarted({ ...pane, worktreeId }, { automatic: true })
       ).rejects.toThrow('terminal_spawn_deferred:user_resume_required')
-      expect(runProcess).not.toHaveBeenCalled()
-      expect(spawnProcess).not.toHaveBeenCalled()
+      expect(runProcess.mock.calls.length).toBe(0)
+      expect(spawnProcess.mock.calls.length).toBe(0)
       expect(pathProbe).not.toHaveBeenCalled()
       expect(uncProbe).not.toHaveBeenCalled()
       expect(openWslHistorySession).not.toHaveBeenCalled()
@@ -384,6 +426,7 @@ it.each(['folder', 'git'] as const)(
 it('holds a paired pane without a ready socket and only adopts a live match proved on that socket', async () => {
   const settings = privateWslSettings()
   const runtime = new OrcaRuntimeService()
+  runProcess.mockClear()
   const server = new OrcaRuntimeRpcServer({
     runtime,
     userDataPath: getAppEnvironment().getPath('userData'),
@@ -421,9 +464,13 @@ it('holds a paired pane without a ready socket and only adopts a live match prov
     Object.defineProperty(process, 'platform', { value: 'win32' })
     const restore = () => resolvePairedCodexRestore(environment, settings, pane)
     await expect(restore()).rejects.toThrow('terminal_spawn_deferred:user_resume_required')
+    const nestedSshPane = { ...pane, nestedSshTargetId: 'nested-ssh' }
+    await expect(
+      resolvePairedCodexRestore(environment, settings, nestedSshPane)
+    ).resolves.toBeNull()
     expect(server.readClientActivity().openConnections).toBe(0)
-    expect(runProcess).not.toHaveBeenCalled()
-    expect(spawnProcess).not.toHaveBeenCalled()
+    expect(runProcess.mock.calls.length).toBe(0)
+    expect(spawnProcess.mock.calls.length).toBe(0)
     expect(uncProbe).not.toHaveBeenCalled()
     expect(openWslHistorySession).not.toHaveBeenCalled()
 

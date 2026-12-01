@@ -3646,6 +3646,7 @@ export function createRemoteRuntimePtyTransport(
           worktreeId,
           tabId,
           leafId,
+          nestedSshTargetId: opts.connectionId ?? undefined,
           expectedPairingRevision: currentPaneRevision()
         })
         if (destroyed || lifecycleEpoch !== connectLifecycleEpoch) {

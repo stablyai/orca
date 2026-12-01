@@ -2,6 +2,8 @@ import type { WslHistoryGuestSession } from './wsl-codex-history-guest'
 import type { WslHistoryResult, WslHistoryStore } from './wsl-codex-history-protocol'
 import { healWslCodexHistory } from './wsl-codex-history-heal'
 
+const IMPORT_INTERVAL_MS = 10 * 60_000
+
 export type WslCodexHistoryImportTarget = WslHistoryStore & { sourceHome: string }
 
 export type DistroHistoryWork = {
@@ -24,6 +26,7 @@ export type LaunchSession = {
 export type DistroLaunchWork = DistroHistoryWork & {
   liveSession: LaunchSession | null
   retiring?: Promise<void>
+  sharingIntent?: { shared: boolean }
   passes: number
   launches: number
 }
@@ -57,6 +60,24 @@ export function recordPending(work: DistroHistoryWork, output: WslHistoryResult)
   work.recover = output.pendingIncomplete === true
   for (const name of output.pending ?? []) {
     work.pending.add(name)
+  }
+}
+
+export function requestHistoryImport(
+  work: DistroHistoryWork,
+  target: WslCodexHistoryImportTarget
+): void {
+  if (work.importing && !work.importing.controller.signal.aborted) {
+    if (work.importing.target.sourceHome === target.sourceHome) {
+      return
+    }
+    work.importing.controller.abort()
+  }
+  if (
+    work.imported?.sourceHome !== target.sourceHome ||
+    Date.now() - work.imported.at >= IMPORT_INTERVAL_MS
+  ) {
+    work.requested = target
   }
 }
 

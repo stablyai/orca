@@ -55,10 +55,10 @@ export function installPaneTransport(session: ConnectPanePtySession): void {
         : session.runtimeEnvironmentId
           ? withLegacyRelayBridge(
               session,
-              createRemoteRuntimePtyTransport(
-                session.runtimeEnvironmentId,
-                session.transportOptions
-              )
+              createRemoteRuntimePtyTransport(session.runtimeEnvironmentId, {
+                ...session.transportOptions,
+                connectionId: session.worktreeConnectionId
+              })
             )
           : createIpcPtyTransport(session.transportOptions)
 }

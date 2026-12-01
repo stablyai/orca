@@ -15,6 +15,7 @@ export type PairedCodexRestorePane = {
   worktreeId: string
   tabId?: string
   leafId?: string
+  nestedSshTargetId?: string
   expectedPairingRevision?: number
 }
 
@@ -23,7 +24,7 @@ export async function resolvePairedCodexRestore(
   settings: GlobalSettings,
   pane: PairedCodexRestorePane
 ): Promise<RuntimeTerminalResolvePane | null> {
-  if (environment.orcadDeployment?.kind !== 'wsl') {
+  if (environment.orcadDeployment?.kind !== 'wsl' || pane.nestedSshTargetId?.trim()) {
     return null
   }
   try {

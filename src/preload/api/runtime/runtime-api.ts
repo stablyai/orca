@@ -112,6 +112,7 @@ export type RuntimeApi = {
       worktreeId: string
       tabId?: string
       leafId?: string
+      nestedSshTargetId?: string
       expectedPairingRevision?: number
     }) => Promise<RuntimeTerminalResolvePane | null>
     getStatusSnapshots: () => Promise<RuntimeHostStatusSnapshot[]>

@@ -118,9 +118,18 @@ async function runRequest(
 
 // Pinned Node keeps guest work and its kernel locks inside the live WSL session.
 async function main(): Promise<void> {
-  const owner = watchWslHistoryOwner()
   const batches = new Map<number, GuestHealBatch>()
-  const active = new Map<number, { controller: AbortController; task: Promise<void> }>()
+  const active = new Map<
+    number,
+    { controller: AbortController; task: Promise<void>; healing: boolean }
+  >()
+  const owner = watchWslHistoryOwner(async () => {
+    await Promise.allSettled(
+      Array.from(active.values())
+        .filter(({ healing }) => healing)
+        .map(({ task }) => task)
+    )
+  })
   const send = (response: WslHistoryResponse): void => {
     if (!owner.signal.aborted) {
       process.stdout.write(encodeNdjson(response, WSL_HISTORY_FRAME_BYTES))
@@ -160,7 +169,7 @@ async function main(): Promise<void> {
         }
       })
       .finally(() => active.delete(id))
-    active.set(id, { controller, task })
+    active.set(id, { controller, task, healing: command.op === 'heal-open' })
   }
   const parser = createNdjsonParser(receive, () => process.stdin.destroy(), {
     maxLineBytes: WSL_HISTORY_FRAME_BYTES
