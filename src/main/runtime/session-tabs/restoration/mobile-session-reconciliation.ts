@@ -1,8 +1,7 @@
-import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { withOwnSurfacesOnly } from '../person/teammate-workspace-surfaces'
-import { readerOfTabList, windowOwns } from '../person/person-workspace-target'
+import { windowOwns } from '../person/person-workspace-target'
 import { reconcileChatTabIdentities } from '../chat/agent-session-tab-identity'
-import { botHomeSessionId, placeBotHomeInSnapshot } from '../chat/bot-home-snapshot'
+import { placeBotHomeInSnapshot, tabListHomeSessionId } from '../chat/bot-home-snapshot'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { preserveTerminalRetirementProofs } from '../../terminal/surface/mobile-session-terminal-retirement-proof'
 import { stampMobileSnapshotVersion } from '../publication/mobile-session-snapshot-version'
@@ -34,11 +33,10 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
     snapshot = reconcileChatTabIdentities(snapshot, existing)
     // Only a windowless host places Home; an attached window's own placer already did, and main-owned layouts are not yet covered.
     // A teammate's own workspace has no window placer and places its reader's Home.
-    const { home, reader } = readerOfTabList(worktreeId)
     const homeSessionId =
       ORCA_LAYOUT_OWNER_IS_MAIN || (windowOwns(worktreeId) && this.hasAuthoritativeWindow())
         ? null
-        : botHomeSessionId(this.store, home, reader)
+        : tabListHomeSessionId(this.store, worktreeId)
     if (homeSessionId) {
       snapshot = placeBotHomeInSnapshot(
         snapshot,
@@ -60,12 +58,7 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
       snapshot = merged
     }
     // Rule 4: a list shows only its own terminals and pages, whichever projection made it.
-    const pages = getRuntimeBrowserPageRegistry(this)
-    snapshot = withOwnSurfacesOnly(
-      snapshot,
-      (ptyId) => this.ptysById.get(ptyId),
-      (pageId) => pages.getPage(pageId)
-    )
+    snapshot = withOwnSurfacesOnly(snapshot, this.ptysById, this)
     snapshot = preserveTerminalRetirementProofs(snapshot, existing)
     const stamped = stampMobileSnapshotVersion(snapshot, existing)
     this.mobileSessionTabsByWorktree.set(worktreeId, stamped)

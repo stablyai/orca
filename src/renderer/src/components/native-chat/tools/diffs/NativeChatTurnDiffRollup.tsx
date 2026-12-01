@@ -17,6 +17,7 @@ import {
   type NativeChatTurnDiff,
   type NativeChatTurnDiffFile
 } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
+import { visibleWithOverflow } from '../../../../../../shared/list-overflow'
 
 function TurnDiffFilePatches({ file }: { file: NativeChatTurnDiffFile }): React.JSX.Element {
   return (
@@ -75,8 +76,10 @@ export function NativeChatTurnDiffRollup({
     `turn-diff-files:${diff.files[0]?.edits[0]?.target.messageId}`,
     false
   )
-  const files = showAll ? diff.files : diff.files.slice(0, NATIVE_CHAT_TURN_DIFF_FILE_LIMIT)
-  const remaining = diff.files.length - files.length
+  const { visible: files, hiddenCount: remaining } = visibleWithOverflow(
+    diff.files,
+    showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_FILE_LIMIT
+  )
   return (
     <div
       className={`${NATIVE_CHAT_HIDEABLE_CARD_CLASS} rounded-lg border border-chat-code-border p-2 text-xs text-chat-foreground-faint`}

@@ -2,9 +2,9 @@ import {
   renameStructuredSessionTab,
   type SessionTabProps
 } from '../chat/structured-session-tab-rename'
-import { readerOfTabList, windowOwns } from '../person/person-workspace-target'
+import { windowOwns } from '../person/person-workspace-target'
 import { OrcaRuntimeWithHeadlessPaneMoveToNewTab } from './headless-pane-move-to-new-tab'
-import { botHomePinRefusal, botHomeSessionId } from '../chat/bot-home-snapshot'
+import { botHomePinRefusal, tabListHomeSessionId } from '../chat/bot-home-snapshot'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -56,10 +56,9 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
       ? (this.resolveMobileSessionHostTabId(snapshot, args.tabId) ?? args.tabId)
       : args.tabId
     // Every client, CLI and older Orca reaches this; Home stays pinned and side chats never pin.
-    const { home, reader } = readerOfTabList(worktreeId)
     const pinRefusal = botHomePinRefusal(
       snapshot,
-      botHomeSessionId(this.store, home, reader),
+      tabListHomeSessionId(this.store, worktreeId),
       hostTabId,
       args.isPinned
     )
