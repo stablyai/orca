@@ -4,8 +4,11 @@ import {
   LIVE_CLAUDE_INGEST_DEDUPE_MS,
   MIN_REFETCH_MS,
   normalizeClaudeConfigDir,
-  type ActiveRateLimitProvider
+  type ActiveRateLimitProvider,
+  type GatedUsageProvider,
+  type ProviderUsagePolicy
 } from './service-types'
+import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
@@ -34,13 +37,44 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     return this.claudeOAuthUsageEnabledResolver?.() ?? true
   }
 
+  protected getProviderUsagePolicy(provider: GatedUsageProvider): ProviderUsagePolicy {
+    return this.providerUsageGate.getPolicy(provider, this.usageViewers > 0)
+  }
+
+  protected isProviderUsageEnabled(provider: GatedUsageProvider): boolean {
+    return this.providerUsageGate.isEnabled(provider, this.usageViewers > 0)
+  }
+
+  protected isProviderActiveForPolling(provider: ActiveRateLimitProvider): boolean {
+    return this.providerUsageGate.isActiveForPolling(provider, this.usageViewers > 0)
+  }
+
+  protected providerUsageAbortSignal(provider: GatedUsageProvider): AbortSignal {
+    return this.providerUsageGate.signal(provider)
+  }
+
+  protected providerUsageFetchSignal(
+    provider: GatedUsageProvider,
+    cycleSignal: AbortSignal
+  ): AbortSignal {
+    return this.providerUsageGate.fetchSignal(provider, cycleSignal)
+  }
+
+  protected abortProviderUsage(provider: GatedUsageProvider): void {
+    this.providerUsageGate.abort(provider)
+  }
+
   // Off by default until the user explicitly opts in past the Antigravity risk disclaimer.
   protected isAntigravityUsageEnabled(): boolean {
     return this.antigravityUsageEnabledResolver?.() ?? false
   }
 
   protected claudeUsageFetchSignal(signal: AbortSignal): AbortSignal {
-    return AbortSignal.any([signal, this.claudeUsageAbortController.signal])
+    return AbortSignal.any([
+      signal,
+      this.claudeUsageAbortController.signal,
+      this.providerUsageAbortSignal('claude')
+    ])
   }
 
   protected claudeUsageWithoutOAuth(): ProviderRateLimits {
@@ -48,32 +82,10 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     return live?.session || live?.weekly ? live : claudeOAuthUsageDisabledResult()
   }
 
-  protected getMiniMaxCredentialError(message: string): ProviderRateLimits {
-    return {
-      provider: 'minimax',
-      session: null,
-      weekly: null,
-      updatedAt: Date.now(),
-      error: message,
-      status: 'error',
-      usageMetadata: { failureKind: 'keychain-unavailable', source: 'web' }
-    }
-  }
-
-  protected getZcodePlanCredentialError(message: string): ProviderRateLimits {
-    return {
-      provider: 'zcode',
-      session: null,
-      weekly: null,
-      monthly: null,
-      updatedAt: Date.now(),
-      error: message,
-      status: 'error',
-      usageMetadata: { failureKind: 'keychain-unavailable', source: 'web' }
-    }
-  }
-
   protected claudeStateAtCycleStart(limits: ProviderRateLimits | null): ProviderRateLimits {
+    if (!this.isProviderUsageEnabled('claude')) {
+      return limits?.updatedAt ? limits : providerDisabledUsageSnapshot('claude')
+    }
     return this.isClaudeOAuthUsageEnabled()
       ? this.withFetchingStatus(limits, 'claude')
       : this.claudeUsageWithoutOAuth()

@@ -27,22 +27,6 @@ export function hasUsageWindows(limits: ProviderRateLimits): boolean {
   )
 }
 
-// Why: a window past its reset no longer describes the account, and 0% would hide use on another device.
-export function withoutResetWindows(limits: ProviderRateLimits, now: number): ProviderRateLimits {
-  const isCurrent = (window: RateLimitWindow): boolean =>
-    typeof window.resetsAt !== 'number' || window.resetsAt > now
-  const current = (window: RateLimitWindow | null | undefined): RateLimitWindow | null =>
-    window && isCurrent(window) ? window : null
-  return {
-    ...limits,
-    session: current(limits.session),
-    weekly: current(limits.weekly),
-    ...(limits.fableWeekly ? { fableWeekly: current(limits.fableWeekly) } : {}),
-    ...(limits.monthly ? { monthly: current(limits.monthly) } : {}),
-    ...(limits.buckets ? { buckets: limits.buckets.filter(isCurrent) } : {})
-  }
-}
-
 // Another runtime's or login's last reading must not stand in for this one's failure.
 export function hasKnownProvenanceChange(
   previous: ProviderRateLimits | null,
@@ -61,6 +45,22 @@ export function hasKnownProvenanceChange(
       freshSlot !== undefined &&
       !isSameUsageSlot(previousSlot, freshSlot))
   )
+}
+
+// Why: a window past its reset no longer describes the account, and 0% would hide use on another device.
+export function withoutResetWindows(limits: ProviderRateLimits, now: number): ProviderRateLimits {
+  const isCurrent = (window: RateLimitWindow): boolean =>
+    typeof window.resetsAt !== 'number' || window.resetsAt > now
+  const current = (window: RateLimitWindow | null | undefined): RateLimitWindow | null =>
+    window && isCurrent(window) ? window : null
+  return {
+    ...limits,
+    session: current(limits.session),
+    weekly: current(limits.weekly),
+    ...(limits.fableWeekly ? { fableWeekly: current(limits.fableWeekly) } : {}),
+    ...(limits.monthly ? { monthly: current(limits.monthly) } : {}),
+    ...(limits.buckets ? { buckets: limits.buckets.filter(isCurrent) } : {})
+  }
 }
 
 export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetchControl {
