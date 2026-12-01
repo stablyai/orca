@@ -711,7 +711,7 @@ describe('full-output printer', () => {
     const print = view.printFullOrchestrationResult
     expect(typeof print).toBe('function')
     if (typeof print === 'function') {
-      Reflect.apply(print, undefined, args)
+      print(...args)
     }
   }
 
