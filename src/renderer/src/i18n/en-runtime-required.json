@@ -3666,6 +3666,13 @@
   },
   "settings": {
     "agents": {
+      "cliUpdateCheck": {
+        "keywordCheck": "check",
+        "keywordCli": "cli",
+        "keywordUpdate": "update",
+        "keywordUpdates": "updates",
+        "keywordVersion": "version"
+      },
       "defaultSurfaceKeptChat_one": "{{agents}} stays as a chat, as you set.",
       "defaultSurfaceKeptChat_other": "{{agents}} stay as chats, as you set.",
       "defaultSurfaceKeptTerminal_one": "{{agents}} stays in the terminal, as you set.",
@@ -3716,6 +3723,11 @@
         "previewOpenFailed": "could not open review file",
         "sendingDisabled": "sending diagnostics is disabled",
         "sendingNotConfigured": "sending diagnostics is not configured for this build"
+      }
+    },
+    "general": {
+      "about": {
+        "title": "Orca Updates"
       }
     },
     "mcp": {
