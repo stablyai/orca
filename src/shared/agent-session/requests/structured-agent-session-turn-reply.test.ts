@@ -17,9 +17,14 @@ const call: AgentJournalItemBody = {
   input: { command: 'orca bot reply --react :+1:' },
   state: 'completed'
 }
+const diff: AgentJournalItemBody = {
+  kind: 'diff',
+  path: 'a.ts',
+  patch: { head: '', byteLength: 0, digest: '', truncated: false }
+}
 
-function turn(bodies: AgentJournalItemBody[]): AgentJournalRenderItem[] {
-  return bodies.map((body, n) => ({
+function botReply(bodies: AgentJournalItemBody[]) {
+  const items: AgentJournalRenderItem[] = bodies.map((body, n) => ({
     itemId: `i${n}`,
     revision: 1,
     sequence: n,
@@ -27,34 +32,37 @@ function turn(bodies: AgentJournalItemBody[]): AgentJournalRenderItem[] {
     body,
     turnScope: { kind: 'turn', turnItemId: 't' }
   }))
+  const { botProse } = structuredAgentSessionTurnReply(items, 't')
+  return connectorReplyTurnOutcome({ outcome: 'success', prose: botProse, bot: true })
 }
 
-function botReply(bodies: AgentJournalItemBody[]) {
-  const { botProse } = structuredAgentSessionTurnReply(turn(bodies), 't')
-  return connectorReplyTurnOutcome({
-    outcome: 'success',
-    prose: botProse,
-    bot: true
-  })
-}
+const answered = (prose: string) => ({ outcome: 'answered', prose })
+const quiet = { outcome: 'quiet' }
 
-describe('structuredAgentSessionTurnReply quiet marker', () => {
+describe('structuredAgentSessionTurnReply bot answer', () => {
   // A bot wrote its answer, then ended with a separate message of only NO_REPLY: the thread
   // never got the answer.
-  it('keeps an answer its own next message only marked quiet', () => {
-    expect(botReply([call, say('The report.'), say('\n\nNO_REPLY')])).toEqual({
-      outcome: 'answered',
-      prose: 'The report.'
-    })
+  it.each([
+    ['one quiet message', [call, say('The report.'), say('\n\nNO_REPLY')]],
+    ['several quiet messages', [say('The report.'), say('NO_REPLY'), say('**NO_REPLY.**')]],
+    ['a dressed marker', [say('The report.'), say('> NO_REPLY')]],
+    ['a repeated marker', [say('The report.'), say('NO_REPLY NO_REPLY')]]
+  ])('keeps an answer followed by %s', (_, bodies) => {
+    expect(botReply(bodies)).toEqual(answered('The report.'))
   })
 
-  it('stays quiet when a tool call sits between the answer and the marker', () => {
-    expect(botReply([say('Reacting.'), call, say('NO_REPLY')])).toEqual({
-      outcome: 'quiet'
-    })
+  it('joins a reply written in several messages, dropping only the trailing marker', () => {
+    expect(botReply([call, say('Part one.'), say('Part two. NO_REPLY')])).toEqual(
+      answered('Part one.\n\nPart two.')
+    )
   })
 
-  it('stays quiet when the marker is the only message', () => {
-    expect(botReply([call, say('NO_REPLY')])).toEqual({ outcome: 'quiet' })
+  it.each([
+    ['the marker alone', [say('NO_REPLY')]],
+    ['the marker twice', [say('NO_REPLY'), say('NO_REPLY')]],
+    ['the marker after a tool call', [say('Reacting.'), call, say('NO_REPLY')]],
+    ['the marker after a diff', [say('Editing.'), diff, say('NO_REPLY')]]
+  ])('stays quiet for %s', (_, bodies) => {
+    expect(botReply(bodies)).toEqual(quiet)
   })
 })
