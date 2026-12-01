@@ -3,7 +3,7 @@ import type { ChildProcess } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { constants as fsConstants } from 'node:fs'
 import { access, copyFile, mkdir, readFile, rm } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import {
@@ -12,32 +12,40 @@ import {
 } from '../executable-host/windows/daemon-host-relocation'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { trackRustNativeDaemonLaunch } from '../../telemetry/rust-native-daemon-telemetry'
+import {
+  currentWorkerEntryLayout,
+  resolveDevCheckoutRoot,
+  resolveEntryScriptDir,
+  type WorkerEntryLayout
+} from '../../worker-threads/worker-thread-entry-path'
 import { buildDaemonScriptArgs } from './daemon-launched-child-spawn'
 import { terminateLaunchedDaemonChild } from './daemon-launched-child'
 
 const RUST_DAEMON_STARTUP_TIMEOUT_MS = 5_000
 const RUST_DAEMON_POLL_INTERVAL_MS = 40
 
-function rustDaemonCandidates(): string[] {
+export function rustDaemonCandidates(
+  layout: WorkerEntryLayout = currentWorkerEntryLayout(__dirname)
+): string[] {
   const binName = process.platform === 'win32' ? 'orca-terminal-host.exe' : 'orca-terminal-host'
-  const resourcesPath =
-    'resourcesPath' in process && typeof process.resourcesPath === 'string'
-      ? process.resourcesPath
-      : null
   const execDir = dirname(process.execPath)
-  const scriptArg = process.argv[1]
-  const scriptDir =
-    scriptArg && !scriptArg.startsWith('/$bunfs/') && !/^[A-Za-z]:\\~BUN\\/.test(scriptArg)
-      ? dirname(resolve(scriptArg))
-      : null
+  // Electron's argv[1] is a user argument, not a script: only plain-Node hosts (orcad) get a script dir.
+  const scriptDir = resolveEntryScriptDir()
+  // Never resolve relative to process.cwd(): a cloned repo could plant native/orca-terminal-host/... and run at startup.
+  const checkoutRoot = resolveDevCheckoutRoot(layout)
+  const devCandidates = checkoutRoot
+    ? [
+        join(checkoutRoot, 'native/orca-terminal-host/.build', process.arch, binName),
+        join(checkoutRoot, 'native/orca-terminal-host/target/release', binName)
+      ]
+    : []
   return [
     ...(process.env.ORCA_TERMINAL_HOST_BIN ? [process.env.ORCA_TERMINAL_HOST_BIN] : []),
-    ...(resourcesPath ? [join(resourcesPath, 'bin', binName)] : []),
+    ...(layout.resourcesPath ? [join(layout.resourcesPath, 'bin', binName)] : []),
     ...(scriptDir ? [join(scriptDir, 'bin', binName), join(scriptDir, binName)] : []),
     join(execDir, 'bin', binName),
     join(execDir, binName),
-    resolve(process.cwd(), 'native', 'orca-terminal-host', '.build', process.arch, binName),
-    resolve(process.cwd(), 'native', 'orca-terminal-host', 'target', 'release', binName)
+    ...devCandidates
   ]
 }
 

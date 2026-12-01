@@ -41,7 +41,9 @@ import {
   createScreencastLane,
   joinScreencastLane,
   leaveScreencastPage,
-  screencastLaneViewers
+  recordInitialScreencastPageViewport,
+  screencastLaneViewers,
+  startScreencastPageViewportUpdate
 } from './browser-screencast-page-lanes'
 
 export class RuntimeBrowserScreencasts {
@@ -240,9 +242,11 @@ export class RuntimeBrowserScreencasts {
       throw error
     }
     try {
-      if (!createdPageStream) {
+      if (createdPageStream) {
+        recordInitialScreencastPageViewport(active, subscriptionId, viewport)
+      } else {
         if (active.viewportOwnerSubscriptionId === subscriptionId) {
-          await session.updateViewport(viewport)
+          await startScreencastPageViewportUpdate(active, session, viewport, subscriptionId).done
         }
         await lane.opened
         await applyScreencastLaneFrameBudget(active, lane)

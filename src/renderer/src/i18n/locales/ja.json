@@ -186,7 +186,7 @@
         "gitBlameKeywordAuthor": "作成者",
         "gitBlameKeywordCommit": "コミット",
         "gitBlameToggleDescription": "カーソル行を最後に変更した人と、その変更からの経過時間を表示します。クリックするとコミットを開きます。",
-        "antigravityToggleDescription": "デフォルトでオフです。Antigravityでは公式サポート対象外のため、ご自身の判断でオンにしてください。"
+        "antigravityToggleDescription": "アクティブなワークスペースの Antigravity サブスクリプション使用量を表示します。"
       },
       "menuBarIcon": {
         "description": "macOS メニューバーに Orca のショートカットとアクティビティインジケーターを表示します。",
@@ -5780,10 +5780,6 @@
           "UsageDisplayToggle": {
             "showRemaining": "残りの使用量を表示",
             "showUsed": "使用済みの使用量を表示"
-          },
-          "AntigravityUsageNoticeRow": {
-            "aboutAria": "Antigravityの使用状況について",
-            "whyOptIn": "使用状況の確認はデフォルトでオフです。オフのままでも、Orca上でAntigravityは通常通り動作します。"
           }
         }
       },
@@ -10594,7 +10590,7 @@
             "e8d2710689": "Muse 使用量",
             "aff6e6afdf": "IDE フォント",
             "ba1f9d39a6": "Antigravity 使用量",
-            "antigravityUsageDescription": "ステータスバーにAntigravityの使用状況を表示します（デフォルトでオフ・任意）。",
+            "antigravityUsageDescription": "ステータスバーに Antigravity サブスクリプションの使用量を表示します。",
             "antigravityKeyword": "antigravity",
             "51b0ccd6a2": "google"
           }
@@ -25228,10 +25224,6 @@
         "settingDescription": "再起動すると、ターミナル内の各会話が切り替え後のアカウントで継続されます。Orca が会話を特定できない場合は、新規会話が始まります。処理中のセッションは現在の作業を中断します。",
         "unsavedLogin": "agy の以前のログイン",
         "freshRestarts_other": "{{count}} 件は、Orca が元の会話を特定できないため、新規会話を開始します。"
-      },
-      "usageMeter": {
-        "title": "Antigravityの使用状況を表示",
-        "description": "Antigravityでは公式サポート対象外です。ご自身の判断でオンにしてください。"
       }
     },
     "claude": {
@@ -30719,25 +30711,5 @@
     "itemNeedsYou": "要対応",
     "accessContextExpires": "アクセスリクエスト · {{source}} · 残り {{left}}",
     "toDo": "要対応"
-  },
-  "antigravity": {
-    "usage": {
-      "toast": {
-        "enabledTitle": "Antigravityの使用状況を有効にしました",
-        "enabledDescription": "使用状況メニューからいつでもオフにできます。",
-        "disabledTitle": "Antigravityの使用状況をオフにしました",
-        "disabledDescription": "Orca上でAntigravityは引き続き通常通り動作します。"
-      },
-      "disclaimer": {
-        "title": "このデバイスでAntigravityの使用状況を表示しますか？",
-        "body": "外部アプリからAntigravityの使用状況を確認する機能は公式にサポートされていないため、デフォルトでオフになっています。オンにするとこの設定がこのデバイスに保存され、ここでサインインしているagyアカウントが確認されます。リモートホストは独自の設定を保持します。",
-        "reassure": "オフのままでも、Orca上でAntigravityは通常通り動作します。",
-        "cancel": "キャンセル",
-        "confirm": "オンにする"
-      },
-      "submenuNote": "公式サポート対象外です。ご自身の判断で有効化しています。",
-      "turnOff": "使用状況をオフにする",
-      "turnOnAction": "オンにする…"
-    }
   }
 }
