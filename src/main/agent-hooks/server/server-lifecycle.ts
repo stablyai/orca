@@ -18,15 +18,13 @@ import { resolveHookSource } from '../../../shared/agent-hook-listener/source-ro
 import { HOOK_REQUEST_SLOWLORIS_MS } from '../../../shared/agent-hook-listener/listener-limits'
 import { isHookRequestTruncatedError } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
 import { clearAllListenerCaches } from '../../../shared/agent-hook-listener/listener-state'
-import { trackEmptyPaneKeyHook } from './server-transport-rules'
-import { AgentHookServerClaudeStatusLineModel } from './server-claude-statusline-model'
+import { AgentHookServerHostedIngest } from './server-hosted-ingest'
 import { OPENCODE_STARTUP_PROMPT_CLAIM_PATH } from '../../../shared/agent-launch/startup/opencode-startup-prompt'
 import { CLAUDE_AGENT_VIEW_PATH } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 
-import type { HookServerStartOptions, NormalizedLocalHook } from './server-types'
-import { withPrefetchedRolloutReads } from '../../../shared/agent-hook-listener/providers/codex/codex-rollout-prefetch-scope'
+import type { HookServerStartOptions } from './server-types'
 
-export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStatusLineModel {
+export abstract class AgentHookServerLifecycle extends AgentHookServerHostedIngest {
   private readonly startup = new AgentHookStartup()
 
   start(options?: HookServerStartOptions): Promise<void> {
@@ -37,7 +35,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     options: HookServerStartOptions | undefined,
     isCurrent: () => boolean
   ): Promise<void> {
-    if (this.server) {
+    if (this.isListenerActive()) {
       if (options?.statusHooksEnabled !== undefined) {
         this.setStatusHooksEnabled(options.statusHooksEnabled)
       }
@@ -64,6 +62,33 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     if (this.endpointDir) {
       void this.restoreClaudeAgentViews(join(this.endpointDir, 'claude-agent-views.json'))
     }
+
+    const hostedPort = await this.tryStartIngestHost(isCurrent)
+    if (!isCurrent()) {
+      return
+    }
+    if (hostedPort !== null) {
+      this.port = hostedPort
+      this.activateClaudeHelperObservations()
+      this.maybeWriteEndpointFile()
+      this.scheduleReplayTranscriptPolls()
+      if (this.statusHooksEnabled) {
+        this.startOpenCodeBinderLoop()
+      }
+      return
+    }
+
+    await this.startInProcessHttpServer(isCurrent, 0, true)
+    if (isCurrent() && this.statusHooksEnabled) {
+      this.startOpenCodeBinderLoop()
+    }
+  }
+
+  protected override async startInProcessHttpServer(
+    isCurrent: () => boolean,
+    preferredPort: number,
+    initialStartup: boolean
+  ): Promise<void> {
     const handleRequest = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
       if (req.method !== 'POST') {
         res.writeHead(404)
@@ -148,31 +173,15 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           return
         }
         const hookBody = mergeAgentHookRequestHeaders(body, req.headers)
-        trackEmptyPaneKeyHook(hookBody, this.attributionDiagnostics)
-        const aliasedBody = this.normalizeHookBodyPaneKeyAlias(hookBody)
-        if (await this.ingestTmuxHook(source, aliasedBody)) {
+        const { aliasedBody, toolCallOwner } = await this.ingestNormalizedLocalHookBody(
+          source,
+          hookBody,
+          isStatusCurrent
+        )
+        if (!isStatusCurrent()) {
           res.writeHead(204)
           res.end()
           return
-        }
-        await this.checkHookOwner(source, aliasedBody)
-        // Why: rollout reads stay off the main thread; a slow open on Windows froze the window (#43539).
-        const prefetch =
-          source === 'codex'
-            ? await this.codexRolloutPrefetcher.prefetch(this.state, aliasedBody)
-            : undefined
-        let toolCallOwner: NormalizedLocalHook['event'] = null
-        try {
-          if (!isStatusCurrent()) {
-            res.writeHead(204)
-            res.end()
-            return
-          }
-          toolCallOwner = withPrefetchedRolloutReads(prefetch?.reads, () =>
-            this.ingestLocalHook(source, aliasedBody)
-          )
-        } finally {
-          prefetch?.release()
         }
         await this.respondToHook(req, res, source, aliasedBody, toolCallOwner)
       } catch (error) {
@@ -203,29 +212,38 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     try {
       await listenForAgentHooks(
         server,
-        0,
+        preferredPort,
         isCurrent,
         () => {
           const address = server.address()
           if (address && typeof address === 'object') {
             this.port = address.port
           }
-          this.activateClaudeHelperObservations()
+          if (initialStartup) {
+            this.activateClaudeHelperObservations()
+          }
           this.maybeWriteEndpointFile()
-          this.scheduleReplayTranscriptPolls()
+          if (initialStartup) {
+            this.scheduleReplayTranscriptPolls()
+          }
         },
         (error) => console.error('[agent-hooks] server error', error)
       )
     } catch (error) {
-      this.rollbackTransportStart()
+      if (initialStartup) {
+        this.rollbackTransportStart()
+      } else {
+        if (this.server === server) {
+          this.server = null
+        }
+        server.close()
+      }
       throw error
-    }
-    if (isCurrent() && this.statusHooksEnabled) {
-      this.startOpenCodeBinderLoop()
     }
   }
 
   private rollbackTransportStart(): void {
+    this.stopIngestHostTransport()
     this.replayTranscriptPolls.clear()
     this.server?.close()
     this.server = null

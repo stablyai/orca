@@ -143,13 +143,16 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
       this.clearAllTranscriptPolls()
     }
     this.statusHooksEnabled = enabled
-    if (enabled && this.server) {
+    this.syncIngestHostStatusHooksEnabled(enabled)
+    if (enabled && this.isListenerActive()) {
       void this.initializeStatusHookOwner().catch((error: unknown) => {
         console.error('[agent-hooks] status initialization failed', error)
       })
       this.startOpenCodeBinderLoop()
     }
   }
+
+  protected syncIngestHostStatusHooksEnabled(_enabled: boolean): void {}
 
   protected initializeStatusHookOwner(): Promise<void> {
     this.statusHookInitialization ??= this.loadStatusHookOwner().finally(() => {

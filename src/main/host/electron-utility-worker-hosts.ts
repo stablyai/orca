@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain, MessageChannelMain, utilityProcess } from 'electron'
 import {
   BACKGROUND_WORKER_IS_PAUSED_CHANNEL,
   BACKGROUND_WORKER_PAUSED_CHANNEL,
@@ -23,6 +23,14 @@ import { resolveObservabilityConsent } from '../observability'
 import { getLogsDirectory } from '../observability/logs-directory'
 import { setHeavyWorkerHost } from '../utility-worker-host/heavy-worker-spawn'
 import { HEAVY_WORKER_HOST_NAME } from '../utility-worker-host/heavy-worker-host-name'
+import {
+  setAgentHookIngestHostSpawner,
+  type AgentHookIngestHostConnection
+} from '../agent-hooks/ingest-host/agent-hook-ingest-host-client'
+import type {
+  IngestHostToMainMessage,
+  MainToIngestHostMessage
+} from '../agent-hooks/ingest-host/agent-hook-ingest-protocol'
 
 const CRASH_LIMIT = 3
 const CRASH_WINDOW_MS = 5 * 60_000
@@ -109,5 +117,83 @@ export function installElectronHeavyWorkerHost(): void {
         : host.spawn({ filename, name, workerData, ...largeSendLog() }),
     retry: () => host.retry(),
     pauseMessage: () => host.pauseMessage
+  })
+}
+
+const AGENT_HOOK_INGEST_HOST_NAME = 'orca-agent-hook-ingest'
+
+/** Moves stateless hook HTTP listening, body parsing, and normalization off Electron main. */
+export function installElectronAgentHookIngestHost(): void {
+  let quitting = false
+  app.once('will-quit', () => {
+    quitting = true
+  })
+  setAgentHookIngestHostSpawner((): AgentHookIngestHostConnection => {
+    const entryPath = resolveWorkerThreadEntryPath(
+      currentWorkerEntryLayout(__dirname),
+      'agent-hook-ingest-host-entry.js'
+    )
+    const child = utilityProcess.fork(entryPath, [], {
+      serviceName: AGENT_HOOK_INGEST_HOST_NAME,
+      stdio: 'inherit'
+    })
+    const { port1, port2 } = new MessageChannelMain()
+    child.postMessage({ type: 'init' }, [port2])
+    port1.start()
+
+    let lostNotified = false
+    let killed = false
+    const lostListeners: ((reason: string) => void)[] = []
+
+    const notifyLost = (reason: string): void => {
+      if (lostNotified || killed || quitting) {
+        return
+      }
+      lostNotified = true
+      for (const listener of lostListeners.splice(0)) {
+        listener(reason)
+      }
+    }
+
+    child.once('exit', (code) => {
+      notifyLost(`exit code ${code}`)
+    })
+    port1.once('close', () => {
+      notifyLost('port closed')
+    })
+
+    return {
+      postMessage: (message: MainToIngestHostMessage) => {
+        port1.postMessage(message)
+      },
+      onMessage: (listener: (message: IngestHostToMainMessage) => void) => {
+        port1.on('message', (event) => {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MessagePortMain carries typed IngestHostToMainMessage payloads from our own ingest host entry.
+          listener(event.data as IngestHostToMainMessage)
+        })
+      },
+      onLost: (listener: (reason: string) => void) => {
+        if (lostNotified) {
+          listener('already lost')
+          return
+        }
+        lostListeners.push(listener)
+      },
+      kill: () => {
+        if (killed) {
+          return
+        }
+        killed = true
+        lostListeners.length = 0
+        try {
+          port1.close()
+        } catch {
+          // Port already closed.
+        }
+        if (!child.kill()) {
+          child.once('spawn', () => child.kill())
+        }
+      }
+    }
   })
 }

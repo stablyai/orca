@@ -34,6 +34,10 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   ),
   // Chat reader threads run here so their heaps stay out of main's V8 cage.
   'utility-worker-host-entry': resolve('src/main/utility-worker-host/utility-worker-host-entry.ts'),
+  // Stateless HTTP listener and payload parser for agent hooks, supervised by main.
+  'agent-hook-ingest-host-entry': resolve(
+    'src/main/agent-hooks/ingest-host/agent-hook-ingest-host-entry.ts'
+  ),
   'journal-sql-worker-entry': resolve(
     'src/main/native-chat/agent-session-journal/journal-sql-worker-entry.ts'
   ),

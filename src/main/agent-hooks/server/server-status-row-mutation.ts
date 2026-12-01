@@ -43,7 +43,7 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
   ): boolean {
     if (after) {
       this.claudeOwedNotificationExpiry.arm(after.paneKey, (row) => {
-        if (this.server) {
+        if (this.isListenerActive()) {
           this.applyRestatedStatus(row)
         }
       })

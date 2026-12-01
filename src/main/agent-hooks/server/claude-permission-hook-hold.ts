@@ -99,6 +99,70 @@ export function openClaudePermissionHookChannel(
   }
 }
 
+export type HostedClaudePermissionSink = {
+  reply: (body: string) => boolean
+  onAbort: (listener: () => void) => () => void
+}
+
+function openHostedClaudePermissionHookChannel(
+  sink: HostedClaudePermissionSink,
+  budgetMs = CLAUDE_PERMISSION_HOLD_BUDGET_MS
+): ClaudePermissionHookChannel & { drain: () => void; onClosed: (listener: () => void) => void } {
+  let replied = false
+  const endListeners: ((why: ClaudePermissionHoldEnd) => void)[] = []
+  const closeListeners: (() => void)[] = []
+  const notifyClosed = (): void => {
+    for (const listener of closeListeners.splice(0)) {
+      listener()
+    }
+  }
+  const end = (why: ClaudePermissionHoldEnd): void => {
+    for (const listener of endListeners.splice(0)) {
+      listener(why)
+    }
+    notifyClosed()
+  }
+  const write = (verdict: ClaudePermissionVerdict | null): Promise<boolean> => {
+    if (replied) {
+      return Promise.resolve(false)
+    }
+    replied = true
+    clearTimeout(budget)
+    detachAbort()
+    const sent = sink.reply(claudePermissionReply(verdict))
+    notifyClosed()
+    return Promise.resolve(sent)
+  }
+  const budget = setTimeout(() => {
+    void write(null)
+    end('budget')
+  }, budgetMs)
+  budget.unref?.()
+  const detachAbort = sink.onAbort(() => {
+    if (!replied) {
+      replied = true
+      clearTimeout(budget)
+      end('hook-gone')
+    }
+  })
+  return {
+    answer: (verdict) => {
+      endListeners.length = 0
+      return write(verdict)
+    },
+    onEnd: (listener) => {
+      endListeners.push(listener)
+    },
+    drain: () => {
+      void write(null)
+      end('quit')
+    },
+    onClosed: (listener) => {
+      closeListeners.push(listener)
+    }
+  }
+}
+
 /** The hook server's side: hands a worker's PermissionRequest to the runtime, and answers every waiting one `{}` at quit. */
 export class ClaudePermissionHookHolds {
   private holds: ClaudePermissionHolds | null = null
@@ -106,6 +170,10 @@ export class ClaudePermissionHookHolds {
 
   set(holds: ClaudePermissionHolds | null): void {
     this.holds = holds
+  }
+
+  observe(event: AgentHookEventPayload): void {
+    this.holds?.observe(event)
   }
 
   /** True when the runtime kept the request; otherwise the server answers as it always has. */
@@ -133,6 +201,40 @@ export class ClaudePermissionHookHolds {
     if (admitted && drain) {
       this.drains.add(drain)
       res.once('close', () => this.drains.delete(drain))
+    }
+    return admitted
+  }
+
+  /** Same permission hold, backed by the ingest utility host's open HTTP response. */
+  holdHosted(
+    decisionHeader: string | undefined,
+    sink: HostedClaudePermissionSink,
+    event: AgentHookEventPayload
+  ): boolean {
+    const holds = this.holds
+    holds?.observe(event)
+    if (
+      !holds ||
+      event.hookEventName !== 'PermissionRequest' ||
+      decisionHeader !== CLAUDE_PERMISSION_REQUEST_DECISION
+    ) {
+      return false
+    }
+    const opened: { drain?: () => void; onClosed?: (listener: () => void) => void } = {}
+    const admitted = holds.admit({
+      event,
+      promptId: event.providerPromptId,
+      openChannel: () => {
+        const channel = openHostedClaudePermissionHookChannel(sink)
+        opened.drain = channel.drain
+        opened.onClosed = channel.onClosed
+        return channel
+      }
+    })
+    const drain = opened.drain
+    if (admitted && drain) {
+      this.drains.add(drain)
+      opened.onClosed?.(() => this.drains.delete(drain))
     }
     return admitted
   }
