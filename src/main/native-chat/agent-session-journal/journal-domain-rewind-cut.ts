@@ -162,20 +162,23 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
   return { cut, membership }
 }
 
-/** The prompt texts Pi received from the target on; null unless the target is itself one of them. */
+/** The prompt texts the chat removes from the target on; null unless the target is itself one of them.
+ *  A late prompt the chat keeps with an earlier turn is left out, so Pi's branch check refuses a
+ *  fork that would drop it on Pi's side only. */
 function piRewindPrompts(
   scope: JournalSqlScope,
   membership: JournalRewindMembership,
   itemId: string
 ): string[] | null {
   const rows = scope.db
-    .prepare(`${JOURNAL_REWIND_CONTEXT}
+    .prepare(`${rewindRetainedTurns(membership.claude)}
     SELECT item.item_id,item.payload_json FROM rewind_context context
     CROSS JOIN journal_items item ${JOURNAL_REWIND_JOINS}
     WHERE item.session_id=context.session_id AND item.epoch=context.epoch AND item.hidden=0
       AND item.sequence>context.floor AND ${JOURNAL_REWIND_POSITION}>=${JOURNAL_REWIND_BOUNDARY}
       AND item.kind='message' AND item.message_role='user'
       AND (send.dispatch_state IS NULL OR (send.dispatch_state<>'rejected' AND send.queued=0))
+      AND NOT EXISTS(SELECT 1 FROM rewind_kept_turns WHERE member=(${rewindMember(membership.claude)}))
     ORDER BY item.sequence,item.sequence_index,item.ordinal`)
     .all(...rewindContextBindings(scope, membership))
   const prompts = rows.flatMap((row) => {

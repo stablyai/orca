@@ -55,3 +55,32 @@ it('names the prompts a Pi rewind removes, so Pi can check its branch ends with 
   })
   expect(cutAt('compact')).toBeNull()
 })
+
+it('leaves out a late prompt the chat keeps with an earlier turn, so Pi and the chat cut alike', () => {
+  const f = messageFixture()
+  const rows: [string, AgentJournalItemBody, string][] = [
+    [agentJournalSubmissionKey('first'), prompt('first'), 'turn-a'],
+    [agentJournalSubmissionKey('second'), prompt('second'), 'turn-b'],
+    // Recorded after the target but owned by the first turn, so the chat keeps it.
+    [agentJournalSubmissionKey('steer'), prompt('steer'), 'turn-a'],
+    [agentJournalSubmissionKey('third'), prompt('third'), 'turn-c']
+  ]
+  rows.forEach(([itemId, body, turnItemId], index) =>
+    f.seedItem({
+      itemId,
+      revision: 0,
+      sequence: index + 1,
+      observedAt: index + 1,
+      body,
+      turnScope: { kind: 'turn', turnItemId }
+    })
+  )
+  const planned = planJournalDomainRewindCut(
+    new JournalSqlScope(f.db, target.sessionId, target.epoch),
+    { itemId: agentJournalSubmissionKey('second'), provider: 'pi', nativeId: FILE }
+  )
+
+  expect(planned?.cut).toMatchObject({
+    beforeMessage: { sessionId: FILE, prompts: ['second', 'third'] }
+  })
+})
