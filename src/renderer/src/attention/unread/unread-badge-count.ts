@@ -16,6 +16,7 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { normalizeWorkspaceCreatorProvenance } from '../../../../shared/workspace/identity/workspace-creator-provenance'
 
 export type UnreadBadgeCountSources = {
   worktreeBuckets: Readonly<Record<string, readonly Worktree[]>>
@@ -40,7 +41,83 @@ export type BucketUnread = {
   ownedElsewhere: readonly Worktree[]
 }
 
-const NOT_OWNED_ELSEWHERE: readonly Worktree[] = []
+export const NOT_OWNED_ELSEWHERE: readonly Worktree[] = []
+
+type LineageRow = Worktree & { lineage?: unknown; workspaceLineage?: unknown }
+
+function sameCreatorProvenance(previous: unknown, next: unknown): boolean {
+  if (previous === next) {
+    return true
+  }
+  const left = normalizeWorkspaceCreatorProvenance(previous)
+  const right = normalizeWorkspaceCreatorProvenance(next)
+  if (left === right) {
+    return true
+  }
+  if (!left || !right || left.kind !== right.kind) {
+    return false
+  }
+  return (
+    left.kind !== 'paired-device' ||
+    (right.kind === 'paired-device' && left.deviceId === right.deviceId)
+  )
+}
+
+/** Row fields that can change lineage edges or whether a descendant is shown (isUnread and stamps cannot). */
+function sameLineageVisibilityRow(previous: LineageRow, next: LineageRow): boolean {
+  return (
+    previous === next ||
+    (previous.id === next.id &&
+      previous.repoId === next.repoId &&
+      previous.hostId === next.hostId &&
+      previous.runtimeOwnerEnvironmentId === next.runtimeOwnerEnvironmentId &&
+      previous.instanceId === next.instanceId &&
+      previous.isArchived === next.isArchived &&
+      isWorktreeRetiredByRemoval(previous) === isWorktreeRetiredByRemoval(next) &&
+      sameCreatorProvenance(previous.creatorProvenance, next.creatorProvenance) &&
+      previous.lineage === next.lineage &&
+      previous.workspaceLineage === next.workspaceLineage)
+  )
+}
+
+export function sameBucketLineageVisibility(
+  previous: readonly Worktree[] | undefined,
+  next: readonly Worktree[]
+): boolean {
+  if (previous === next) {
+    return true
+  }
+  if (!previous) {
+    return next.length === 0
+  }
+  if (previous.length !== next.length) {
+    return false
+  }
+  for (let index = 0; index < next.length; index += 1) {
+    if (!sameLineageVisibilityRow(previous[index]!, next[index]!)) {
+      return false
+    }
+  }
+  return true
+}
+
+export function sameOwnedElsewhere(
+  previous: readonly Worktree[],
+  next: readonly Worktree[]
+): boolean {
+  if (previous === next) {
+    return true
+  }
+  if (previous.length !== next.length) {
+    return false
+  }
+  for (let index = 0; index < next.length; index += 1) {
+    if (getWorktreeHostIdentity(previous[index]!) !== getWorktreeHostIdentity(next[index]!)) {
+      return false
+    }
+  }
+  return true
+}
 
 // Why: the sidebar never renders an archived worktree, nor one on a host it is not showing.
 function isListedOnVisibleHost(worktree: Worktree, sources: WorktreeCountSources): boolean {
