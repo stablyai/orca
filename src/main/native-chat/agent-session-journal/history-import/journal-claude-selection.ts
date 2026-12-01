@@ -6,17 +6,20 @@ import {
 } from '../../../ai-vault/scan-service/session-scanner-service-env'
 import type {
   ClaudeSelectedMessage,
+  ClaudeSelectionReply,
   ClaudeSelectionRequest
 } from './journal-claude-selection-entry'
+import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 
-export function selectClaudeSnapshot(
+export function projectClaudeSnapshot(
   entry: string,
   executable: string,
   root: string,
   flag: string | undefined,
   request: ClaudeSelectionRequest,
+  locate: (message: ClaudeSelectedMessage) => number | undefined,
   signal: AbortSignal
-): Promise<ClaudeSelectedMessage[]> {
+): Promise<JournalReplacementItem[]> {
   signal.throwIfAborted()
   return new Promise((resolveSelection, reject) => {
     const child = forkProcess({
@@ -32,12 +35,26 @@ export function selectClaudeSnapshot(
         CLAUDE_CODE_DISABLE_PRECOMPACT_SKIP: flag
       }
     })
-    let selection: ClaudeSelectedMessage[] | undefined
+    let items: JournalReplacementItem[] | undefined
     let failure: Error | null = null
     const abort = () => child.kill()
     signal.addEventListener('abort', abort, { once: true })
-    child.once('message', (message: ClaudeSelectedMessage[]) => {
-      selection = message
+    child.on('message', (message: ClaudeSelectionReply) => {
+      if (message.kind === 'projected') {
+        items = message.items
+        return
+      }
+      const positions: number[] = []
+      for (const selected of message.messages) {
+        const position = locate(selected)
+        if (position === undefined) {
+          failure = new Error('The saved conversation has an unreadable selected message.')
+          child.kill()
+          return
+        }
+        positions.push(position)
+      }
+      child.send(positions, onSend)
     })
     child.on('error', (error) => {
       failure = error
@@ -46,17 +63,19 @@ export function selectClaudeSnapshot(
       signal.removeEventListener('abort', abort)
       if (signal.aborted) {
         reject(signal.reason)
-      } else if (code !== 0 || failure || !selection) {
+      } else if (code !== 0 || failure || !items) {
         reject(failure ?? new Error('The saved conversation could not be read.'))
       } else {
-        resolveSelection(selection)
+        resolveSelection(items)
       }
     })
-    child.send(request, (error) => {
+    child.send(request, onSend)
+
+    function onSend(error: Error | null) {
       if (error) {
         failure = error
         child.kill()
       }
-    })
+    }
   })
 }

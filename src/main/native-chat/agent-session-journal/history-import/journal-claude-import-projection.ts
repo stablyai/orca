@@ -110,12 +110,12 @@ export async function projectClaudeImport(
   filePath: string,
   sessionId: string,
   selection: readonly ClaudeSelectedMessage[],
-  locate: (message: ClaudeSelectedMessage) => number | undefined,
-  signal: AbortSignal
+  positions: readonly number[],
+  normalize: (rank: number) => Record<string, unknown> | undefined
 ): Promise<JournalReplacementItem[]> {
   const byPosition = new Map<number, { rank: number; selected: ClaudeSelectedMessage }>()
   for (const [rank, selected] of selection.entries()) {
-    const position = locate(selected)
+    const position = positions[rank]
     if (position === undefined) {
       throw new Error('The saved conversation has an unreadable selected message.')
     }
@@ -125,7 +125,6 @@ export async function projectClaudeImport(
   let index = 0
   let compaction: JournalReplacementItem | undefined
   await readLegacyImportTranscript({ filePath, codex: false }, (line, fallbackId) => {
-    signal.throwIfAborted()
     const position = index++
     const match = byPosition.get(position)
     if (!match) {
@@ -135,7 +134,8 @@ export async function projectClaudeImport(
     if (!row) {
       return null
     }
-    const { normalized, queued, uuid } = match.selected
+    const { queued, uuid } = match.selected
+    const normalized = normalize(match.rank)
     const record =
       queued && row.type === 'attachment' && asRecord(row.attachment)?.commandMode === 'prompt'
         ? {

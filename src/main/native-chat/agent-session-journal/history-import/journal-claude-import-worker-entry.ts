@@ -2,8 +2,8 @@ import { parentPort, workerData } from 'node:worker_threads'
 import { journalSqlFailure } from '../journal-sql-failure'
 import type { ClaudeImportWorkerInput } from './journal-claude-import-worker'
 import { openClaudeImportSnapshot } from './journal-claude-import-snapshot'
-import { observeClaudeImport, projectClaudeImport } from './journal-claude-import-projection'
-import { selectClaudeSnapshot } from './journal-claude-selection'
+import { observeClaudeImport } from './journal-claude-import-projection'
+import { projectClaudeSnapshot } from './journal-claude-selection'
 
 if (!parentPort) {
   throw new Error('Claude history import requires a worker port')
@@ -44,21 +44,12 @@ async function prepare() {
     const observed = observeClaudeImport(input.path, input.source, signal)
     await snapshot.copy(observed.write, signal)
     await observed.end()
-    const selected = await selectClaudeSnapshot(
+    const items = await projectClaudeSnapshot(
       input.selectionEntry,
       input.executable,
       snapshot.root,
       input.precompactFlag,
-      { sessionId: input.sessionId, hostTools: observed.hostTools() },
-      signal
-    )
-    if (selected.length === 0) {
-      throw new Error('The saved conversation could not be read.')
-    }
-    const items = await projectClaudeImport(
-      snapshot.path,
-      input.sessionId,
-      selected,
+      { sessionId: input.sessionId, snapshotPath: snapshot.path, hostTools: observed.hostTools() },
       observed.locate,
       signal
     )
@@ -76,7 +67,7 @@ async function close() {
   const owned = snapshot
   snapshot = undefined
   try {
-    await owned?.close()
+    await owned?.close(signal)
   } finally {
     port.close()
   }

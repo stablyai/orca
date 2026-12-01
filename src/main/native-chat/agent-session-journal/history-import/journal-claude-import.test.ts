@@ -2,17 +2,24 @@ import {
   appendFile,
   mkdir,
   mkdtemp,
+  open,
   readFile,
   readdir,
   rename,
   rm,
+  truncate,
   unlink,
   utimes,
   writeFile
 } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { serialize } from 'node:v8'
+import { Worker } from 'node:worker_threads'
+import { forkProcess } from '@orca/process-host/fork-process'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { JournalSqlDatabase } from '../database/journal-sql-database'
 import { SqlAgentSessionJournal } from '../journal-sql-store'
 import {
@@ -20,11 +27,15 @@ import {
   journalSqlWorkerPath
 } from '../journal-sql-worker-bundle.test-fixture'
 import Database from '../../../sqlite/sync-database'
+import { prepareClaudeAdoption } from '../../agent-session-wire/acquisition/structured-agent-session-claude-adoption'
 import { journalDomainDatabasePath } from '../database/journal-host-database'
 import { claudeImportSnapshotDirectory } from './journal-claude-import-snapshot'
-import { prepareClaudeImport, type PreparedClaudeImport } from './journal-claude-import-worker'
+import * as importWorker from './journal-claude-import-worker'
+import type { PreparedClaudeImport } from './journal-claude-import-worker'
 import { claudeImportTestEntries } from './journal-claude-import-worker-bundle.test-fixture'
+import type { ClaudeSelectionReply } from './journal-claude-selection-entry'
 
+const { prepareClaudeImport } = importWorker
 const sessionId = '036bbe91-0be6-4ad5-b63d-b247ec7298ae'
 const timestamp = '2026-11-20T10:00:01.000Z'
 const cwd = '/workspace'
@@ -44,6 +55,7 @@ beforeEach(async () => {
   workers = []
 })
 afterEach(async () => {
+  vi.restoreAllMocks()
   await Promise.all(workers.map((worker) => worker.close()))
   await openedJournal?.close()
   await database?.close()
@@ -354,6 +366,59 @@ it('uses selected host tool blocks from the last snapshot record', async () => {
   })
 })
 
+it('sends only identities and retained bodies across IPC for a large normalized selection', async () => {
+  const project = join(root, 'projects', '-workspace')
+  const snapshotPath = join(project, `${sessionId}.jsonl`)
+  await mkdir(project, { recursive: true })
+  const blocks = Array.from({ length: 128 }, () => ({ type: 'text', text: 'x'.repeat(8192) }))
+  const uuids = Array.from({ length: 36 }, (_, index) => `tool-${index}`)
+  const rows = uuids.map((uuid, index) =>
+    row(uuid, uuids[index - 1] ?? null, 'assistant', {
+      hostHiddenToolUseIds: [uuid],
+      message: {
+        id: uuid,
+        role: 'assistant',
+        content: [...blocks, { type: 'tool_use', id: uuid, name: 'Agent', input: {} }]
+      }
+    })
+  )
+  const transcript = rows.map((entry) => JSON.stringify(entry)).join('\n')
+  expect(Buffer.byteLength(transcript)).toBeGreaterThan(36 * 1024 * 1024)
+  await writeFile(snapshotPath, transcript)
+  const child = forkProcess({
+    modulePath: claudeImportTestEntries().selection,
+    execPath: process.execPath,
+    execArgv: [],
+    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+    serialization: 'advanced',
+    env: { ...process.env, CLAUDE_CONFIG_DIR: root, CLAUDE_CODE_DISABLE_PRECOMPACT_SKIP: '1' }
+  })
+  const closed = once(child, 'close')
+  let transferred = 0
+  let projected: Extract<ClaudeSelectionReply, { kind: 'projected' }> | undefined
+  child.on('message', (reply: ClaudeSelectionReply) => {
+    transferred += serialize(reply).byteLength
+    if (reply.kind === 'selected') {
+      child.send(reply.messages.map(({ uuid }) => uuids.indexOf(uuid)))
+    } else if (reply.kind === 'projected') {
+      projected = reply
+    }
+  })
+  child.send({ sessionId, snapshotPath, hostTools: uuids })
+  expect(await closed).toEqual([0, null])
+  expect(transferred).toBeLessThanOrEqual(16 * 1024 * 1024)
+  const expected = uuids.slice(21).map((uuid) => ({
+    identity: { provider: 'claude', sessionId, uuid },
+    body: { kind: 'message', role: 'assistant', blocks },
+    observedAt: Date.parse(timestamp),
+    ownerFence: 0
+  }))
+  const digest = (value: unknown) =>
+    createHash('sha256').update(JSON.stringify(value)).digest('hex')
+  expect(projected?.items).toHaveLength(15)
+  expect(digest(projected?.items)).toBe(digest(expected))
+}, 30_000)
+
 it('keeps a validated compaction notice when selected rows have no displayable message', async () => {
   const prepared = await prepare([
     { ...compact, parentUuid: null },
@@ -387,9 +452,70 @@ it('returns unavailable for the selected empty chain and for an isolated loader 
     'could not be read'
   )
   await expect(prepare([u], { selection: 'missing.js' })).rejects.toThrow('could not be read')
-  expect(await readdir(directory)).toEqual([])
+  expect(await readdir(directory)).toHaveLength(2)
   expect(await readFile(source, 'utf8')).toBe(`${JSON.stringify(u)}\n`)
 })
+
+it.each(['empty recapture', 'reader exit', 'loader failure'] as const)(
+  'refuses unreadable Claude adoption without writing history: %s',
+  async (failure) => {
+    await writeFile(source, `${JSON.stringify(u)}\n`)
+    const adoption = {
+      providerHandle: { agent: 'claude', transport: 'claude-sdk', nativeId: sessionId } as const,
+      transcriptPath: source
+    }
+    const entries = claudeImportTestEntries(failure === 'loader failure' ? 'missing.js' : undefined)
+    if (failure === 'reader exit') {
+      const worker = join(root, 'faulted-reader.cjs')
+      await writeFile(
+        worker,
+        `const { parentPort } = require('node:worker_threads')
+parentPort.prependOnceListener('message', (message) => {
+  if (message === 'prove') process.exit(1)
+})
+require(${JSON.stringify(entries.worker)})`
+      )
+      entries.worker = worker
+    }
+    vi.spyOn(importWorker, 'prepareClaudeImport').mockImplementation((input, signal) =>
+      prepareClaudeImport(input, signal, entries)
+    )
+    const refusal = {
+      refusal: {
+        code: 'agent_session_identity_required',
+        details: { reason: 'transcriptUnreadable' }
+      }
+    }
+    const journal = await openAdoptedJournal()
+    const cursor = journal.cursor()
+    const prepared = prepareClaudeAdoption(adoption, { stateDirectory: root })
+    if (failure === 'loader failure') {
+      await expect(prepared).rejects.toMatchObject(refusal)
+    } else {
+      const importHistory = await prepared
+      try {
+        if (failure === 'empty recapture') {
+          await writeFile(source, `${JSON.stringify(hidden)}\n`)
+        }
+        await expect(
+          importHistory.apply(journal, async (items, adoptedHistory) =>
+            journal.write({
+              kind: 'epoch-replace',
+              reason: 'legacy_import',
+              fence: 1,
+              items,
+              adoptedHistory
+            })
+          )
+        ).rejects.toMatchObject(refusal)
+      } finally {
+        await importHistory.close()
+      }
+    }
+    expect(journal.cursor()).toEqual(cursor)
+  },
+  30_000
+)
 
 it.each([false, true])(
   're-hashes the same handle after a timestamp-restored rewrite (append=%s)',
@@ -434,7 +560,14 @@ it('removes redundant copies on settlement and preserves unproved crash leftover
   controller.abort()
   await expect(cancelled.prove()).rejects.toMatchObject({ name: 'AbortError' })
   await cancelled.close()
-  expect(await readdir(directory)).toEqual([])
+  const [cancelledRoot] = await readdir(directory)
+  expect(cancelledRoot).toBeDefined()
+  expect(
+    await readFile(
+      join(directory, cancelledRoot!, 'projects', '-workspace', `${sessionId}.jsonl`),
+      'utf8'
+    )
+  ).toBe(`${JSON.stringify(u)}\n`)
 
   const partial = join(directory, 'import-ABCDEF', 'projects', '-workspace', `${sessionId}.jsonl`)
   await mkdir(join(directory, 'import-ABCDEF', 'projects', '-workspace'), { recursive: true })
@@ -451,10 +584,62 @@ it('removes redundant copies on settlement and preserves unproved crash leftover
       throw error
     }
   })
-  expect((await readdir(directory)).sort()).toEqual(['import-ABCDEF', 'import-CRASH0'])
+  await vi.waitFor(async () => {
+    expect((await readdir(directory)).sort()).toEqual(
+      ['import-ABCDEF', 'import-CRASH0', cancelledRoot].sort()
+    )
+  })
   expect(await readFile(partial, 'utf8')).toBe('{"type":"user"')
   expect(await readdir(root)).toContain('import-OUTSID')
 })
+
+it('opens the writer during a blocked snapshot sweep and stops the sweep on close', async () => {
+  const empty = join(directory, 'import-EMPTY0')
+  await mkdir(empty, { recursive: true })
+  const entry = join(root, 'paused-snapshot-cleanup.cjs')
+  await writeFile(
+    entry,
+    `const { parentPort, workerData } = require('node:worker_threads')
+const fs = require('node:fs/promises')
+for (const method of ['opendir', 'readdir']) {
+  const original = fs[method]
+  fs[method] = async (path, ...args) => {
+    if (path === workerData.snapshotDirectory) {
+      parentPort.postMessage({ type: 'cleanup-started' })
+      await new Promise((resolve) => parentPort.once('message', resolve))
+    }
+    return original(path, ...args)
+  }
+}
+require(${JSON.stringify(journalSqlWorkerPath())})`
+  )
+  const writer = new Worker(entry, {
+    workerData: {
+      filename: journalDomainDatabasePath(root),
+      stateDirectory: root,
+      snapshotDirectory: directory
+    }
+  })
+  try {
+    const replies: string[] = []
+    const cleanupStarted = Promise.withResolvers<void>()
+    writer.on('message', ({ type }: { type: string }) => {
+      replies.push(type)
+      if (type === 'cleanup-started') {
+        cleanupStarted.resolve()
+      }
+    })
+    await cleanupStarted.promise
+    expect(replies).toEqual(['ready', 'cleanup-started'])
+    const exited = once(writer, 'exit')
+    writer.postMessage({ id: 1, command: { type: 'close' } })
+    expect(await exited).toEqual([0])
+    expect(replies).toEqual(['ready', 'cleanup-started', 'done'])
+    expect(await readdir(directory)).toEqual(['import-EMPTY0'])
+  } finally {
+    await writer.terminate()
+  }
+}, 30_000)
 
 // This fixture sends the full 16 MiB payload through both workers and SQLite.
 it('keeps the full oversized newest item and still refuses an oversized raw record', async () => {
@@ -520,17 +705,29 @@ it('keeps the full oversized newest item and still refuses an oversized raw reco
   await expect(prepare()).rejects.toThrow('Session transcript record exceeds 16777216 byte limit')
 }, 120_000)
 
-it.each(['replace', 'unlink', 'rewrite', 'append before proof', 'append'] as const)(
+it.each([
+  'replace',
+  'unlink',
+  'rewrite',
+  'append before proof',
+  'append',
+  'truncate after growth',
+  'rewrite after growth',
+  'append after growth'
+] as const)(
   'checks the proved pathname inside the writer: %s',
   async (mutation) => {
     const journal = await openAdoptedJournal()
-    const prepared = await prepare([u])
-    if (mutation === 'append before proof') {
+    const bytes = `${JSON.stringify(u).padEnd(999)}\n`
+    await writeFile(source, bytes)
+    const prepared = await prepare()
+    if (mutation.endsWith('after growth')) {
+      await appendFile(source, ' '.repeat(500))
+    } else if (mutation === 'append before proof') {
       await appendFile(source, `${JSON.stringify(a)}\n`)
     }
     const witness = await prepared.prove()
     const cursor = journal.cursor()
-    const bytes = `${JSON.stringify(u)}\n`
     if (mutation === 'replace') {
       await rename(source, `${source}.previous`)
       await writeFile(source, bytes)
@@ -541,6 +738,18 @@ it.each(['replace', 'unlink', 'rewrite', 'append before proof', 'append'] as con
       await utimes(source, new Date('2026-11-20'), new Date('2026-11-20'))
     } else if (mutation === 'append') {
       await appendFile(source, `${JSON.stringify(a)}\n`)
+    } else if (mutation === 'truncate after growth') {
+      await truncate(source, 1200)
+    } else if (mutation === 'rewrite after growth') {
+      const writer = await open(source, 'r+')
+      try {
+        await writer.write(bytes.replace('"text":"u"', '"text":"z"'))
+        await writer.utimes(new Date('2026-11-20'), new Date('2026-11-20'))
+      } finally {
+        await writer.close()
+      }
+    } else if (mutation === 'append after growth') {
+      await appendFile(source, '\n')
     }
     const write = journal.write({
       kind: 'epoch-replace',
@@ -549,7 +758,11 @@ it.each(['replace', 'unlink', 'rewrite', 'append before proof', 'append'] as con
       items: prepared.items,
       adoptedHistory: { witness, cursor, cancelled: new Int32Array(new SharedArrayBuffer(4)) }
     })
-    if (mutation === 'append' || mutation === 'append before proof') {
+    if (
+      mutation === 'append' ||
+      mutation === 'append before proof' ||
+      mutation === 'append after growth'
+    ) {
       await write
       const frame = await journal.history({ direction: 'tail', limit: 20 })
       expect(frame.result.page.items.map(({ itemId }) => itemId)).toEqual([`claude:${sessionId}:u`])
