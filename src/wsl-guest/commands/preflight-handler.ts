@@ -1,13 +1,9 @@
 import { execFile } from 'node:child_process'
 import { userInfo } from 'node:os'
 import { promisify } from 'node:util'
-import path, { win32 } from 'node:path'
+import path from 'node:path'
 import type { RelayDispatcher } from '../transport/publication/dispatcher'
 import { buildRelayCommandEnv } from './relay-command-env'
-import { isWindowsPwshInstalledAsync } from '../../main/providers/shell-launch/windows/powershell-launch-async'
-import { isWslAvailableAsync } from '../../main/wsl/discovery/wsl-availability'
-import { listWslDistrosAsync } from '../../main/wsl/discovery/distro-catalog'
-import { isGitBashAvailable } from '../../main/pty/shell-startup/git-bash'
 import { buildPosixCommandPathLookupScript } from '../../shared/shell/command-resolution/posix-command-path-lookup'
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import { runProcess } from '@orca/process-host'
@@ -17,7 +13,6 @@ const execFileAsync = promisify(execFile)
 type CommandLookupSpec = {
   file: string
   args: string[]
-  windowsHide?: true
 }
 
 type AgentDetectionRuntime = NodeJS.Platform | 'wsl'
@@ -41,9 +36,6 @@ export class PreflightHandler {
 
   private registerHandlers(): void {
     this.dispatcher.onRequest('preflight.detectAgents', (p) => this.detectAgents(p))
-    this.dispatcher.onRequest('preflight.detectWindowsTerminalCapabilities', () =>
-      this.detectWindowsTerminalCapabilities()
-    )
   }
 
   // Why: client-supplied commands keep the relay independent of the agent catalog.
@@ -96,47 +88,19 @@ export class PreflightHandler {
       ...(Object.keys(versions).length > 0 ? { versions } : {})
     }
   }
-
-  private async detectWindowsTerminalCapabilities(): Promise<{
-    wslAvailable: boolean
-    wslDistros: string[]
-    pwshAvailable: boolean
-    gitBashAvailable: boolean
-    hostPlatform: NodeJS.Platform | null
-  }> {
-    const [wslAvailable, pwshAvailable, gitBashAvailable] = await Promise.all([
-      isWslAvailableAsync().catch(() => false),
-      isWindowsPwshInstalledAsync().catch(() => false),
-      Promise.resolve(isGitBashAvailable()).catch(() => false)
-    ])
-    const wslDistros = wslAvailable ? await listWslDistrosAsync().catch(() => []) : []
-    return {
-      wslAvailable,
-      wslDistros,
-      pwshAvailable,
-      gitBashAvailable,
-      hostPlatform: process.platform
-    }
-  }
-
-  // SSH exec lacks shell startup env; probe the configured shell so agent lookup matches interactive terminals.
-  // Native Windows OpenSSH has no POSIX shell; use where.exe there.
 }
 
 async function probeCommandVersion(executablePath: string): Promise<string | null> {
   try {
     const env = buildRelayCommandEnv(process.env, process.platform)
-    const pathKey = process.platform === 'win32' && env.Path !== undefined ? 'Path' : 'PATH'
     const executableDir = path.dirname(executablePath)
-    const inheritedPath = env[pathKey]
+    const inheritedPath = env.PATH
     const result = await runProcess({
       program: executablePath,
       args: ['--version'],
       env: {
         ...env,
-        [pathKey]: inheritedPath
-          ? `${executableDir}${path.delimiter}${inheritedPath}`
-          : executableDir
+        PATH: inheritedPath ? `${executableDir}${path.delimiter}${inheritedPath}` : executableDir
       },
       // Why: a CLI wrapper that never exits keeps its children alive after a root-only kill.
       terminationBarrier: true,
@@ -163,9 +127,6 @@ function isDetectionUnsupportedInRuntime(
 async function resolveCommandPathsForRelay(
   commands: readonly string[]
 ): Promise<Map<string, string>> {
-  if (process.platform === 'win32') {
-    return resolveWindowsCommandPaths(commands)
-  }
   const resolvedPaths = new Map<string, string>()
   const trustedShell = pickTrustedPosixShell(process.env, resolveAccountLoginShell())
   // The inherited-PATH shell covers whatever the login shell missed or never reached.
@@ -184,44 +145,17 @@ async function resolveCommandPathsForRelay(
   return resolvedPaths
 }
 
-async function resolveWindowsCommandPaths(
-  commands: readonly string[]
-): Promise<Map<string, string>> {
-  const resolvedPaths = new Map<string, string>()
-  await Promise.all(
-    commands.map(async (command) => {
-      const output = await runCommandLookup({
-        file: 'where.exe',
-        args: [command],
-        windowsHide: true
-      })
-      const resolvedPath = output
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .find((line) => win32.isAbsolute(line))
-      if (resolvedPath) {
-        resolvedPaths.set(command, resolvedPath)
-      }
-    })
-  )
-  return resolvedPaths
-}
-
 async function runCommandLookup(spec: CommandLookupSpec): Promise<string> {
   try {
     const { stdout } = await execFileAsync(spec.file, spec.args, {
       encoding: 'utf-8',
       env: buildRelayCommandEnv(process.env, process.platform),
-      timeout: 5000,
-      ...(spec.windowsHide ? { windowsHide: true } : {})
+      timeout: 5000
     })
     return stdout
   } catch (error) {
     // Why: one slow or failing login shell must not discard the commands it already found.
-    return process.platform !== 'win32' &&
-      error instanceof Error &&
-      'stdout' in error &&
-      typeof error.stdout === 'string'
+    return error instanceof Error && 'stdout' in error && typeof error.stdout === 'string'
       ? error.stdout
       : ''
   }
