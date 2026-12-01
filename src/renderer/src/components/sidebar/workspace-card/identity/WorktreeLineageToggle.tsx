@@ -7,6 +7,7 @@ import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import { cn } from '@/lib/class-names'
 import StatusIndicator from '../surface/StatusIndicator'
+import { WorkspaceBrailleSpinner } from '../surface/WorkspaceBrailleSpinner'
 import { useWorktreeActivityStatuses } from '../activity/use-worktree-activity-statuses'
 
 const EMPTY_CHILD_IDS: readonly string[] = []
@@ -25,6 +26,7 @@ export function WorktreeLineageToggle({
   ariaLabel,
   label,
   count,
+  inline = false,
   onToggle
 }: {
   childWorktreeIds?: readonly string[]
@@ -32,6 +34,7 @@ export function WorktreeLineageToggle({
   ariaLabel: string
   label: string
   count: number
+  inline?: boolean
   onToggle?: MouseEventHandler<HTMLButtonElement>
 }) {
   const t = useTranslate()
@@ -47,12 +50,18 @@ export function WorktreeLineageToggle({
     .join(', ')
 
   return (
-    <div className="@container relative mt-1 flex min-w-0 justify-start">
+    <div
+      className={cn(
+        inline
+          ? 'relative inline-flex min-w-0 shrink-0 items-center'
+          : '@container relative mt-1 flex min-w-0 justify-start'
+      )}
+    >
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
             type="button"
-            variant="outline"
+            variant={inline ? 'secondary' : 'outline'}
             size="chip"
             className="relative z-10 h-auto min-h-4 max-w-full"
             aria-label={ariaLabel}
@@ -63,17 +72,26 @@ export function WorktreeLineageToggle({
             <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1 gap-y-0.5 py-px">
               <span className="inline-flex shrink-0 items-center gap-1">
                 <Workflow className="size-2.5" />
-                <span
-                  className={cn('tabular-nums', summary.length > 0 && 'hidden @min-[13rem]:inline')}
-                >
-                  {label}
-                </span>
-                {summary.length > 0 ? (
-                  <span className="tabular-nums @min-[13rem]:hidden">{count}</span>
-                ) : null}
+                {inline ? (
+                  <span className="tabular-nums">{count}</span>
+                ) : (
+                  <>
+                    <span
+                      className={cn(
+                        'tabular-nums',
+                        summary.length > 0 && 'hidden @min-[13rem]:inline'
+                      )}
+                    >
+                      {label}
+                    </span>
+                    {summary.length > 0 ? (
+                      <span className="tabular-nums @min-[13rem]:hidden">{count}</span>
+                    ) : null}
+                  </>
+                )}
               </span>
               <span className="inline-flex min-w-0 max-w-full items-center gap-0.5">
-                {summary.length > 0 ? (
+                {summary.length > 0 && (!inline || collapsed) ? (
                   <span className="inline-flex min-w-0 flex-wrap items-center gap-0.5 border-l border-border pl-1 text-muted-foreground @max-[13rem]:pl-0.5">
                     {summary.map((status) => (
                       <span
@@ -82,7 +100,11 @@ export function WorktreeLineageToggle({
                         data-child-worktree-status={status}
                         aria-hidden="true"
                       >
-                        <StatusIndicator status={status} showTooltip={false} />
+                        {inline && status === 'working' ? (
+                          <WorkspaceBrailleSpinner size="xs" />
+                        ) : (
+                          <StatusIndicator status={status} showTooltip={false} />
+                        )}
                         <span>{counts.get(status)}</span>
                       </span>
                     ))}

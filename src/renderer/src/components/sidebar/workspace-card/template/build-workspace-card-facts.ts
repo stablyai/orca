@@ -95,6 +95,8 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
     },
     links: {
       count: getReadonlyWorkspaceAttachments(worktree).length,
+      nonReviewCount: getReadonlyWorkspaceAttachments(worktree).filter((i) => i.type === 'issue')
+        .length,
       issue: Boolean(card.hoverIssue),
       linearIssue: Boolean(card.hoverLinearIssue),
       jiraIssue: Boolean(card.hoverJiraIssue)
@@ -105,6 +107,7 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
       bot: Boolean(card.metaBot)
     },
     ports: { count: card.workspacePorts.length },
+    agents: { count: card.inlineAgentRows.length },
     lineage: {
       childCount: card.lineageChildCount,
       collapsed: card.lineageCollapsed,

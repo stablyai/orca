@@ -74,6 +74,8 @@ export type WorkspaceCardFacts = {
   links: {
     /** Linked issues, pull requests and other attachments. */
     count: number
+    /** Linked non-review items (issues) that stay in Line 2 when PRs live on Line 1. */
+    nonReviewCount?: number
     /** A GitHub or GitLab issue is linked. */
     issue: boolean
     linearIssue: boolean
@@ -82,6 +84,7 @@ export type WorkspaceCardFacts = {
   /** `bot`: a bot made or owns this workspace. */
   provenance: { automation: boolean; cli: boolean; bot: boolean }
   ports: { count: number }
+  agents?: { count: number }
   lineage: { childCount: number; collapsed: boolean; toggleable: boolean }
   place: {
     isActive: boolean

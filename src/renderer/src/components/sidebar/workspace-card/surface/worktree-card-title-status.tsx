@@ -40,23 +40,41 @@ import {
   type SlotTarget
 } from '../slots/worktree-card-slot-targets'
 import { createWorkspaceUnreadSelector } from './worktree-card-workspace-unread-selector'
+import { useTranslate } from '@/i18n/use-translate'
+import {
+  selectEphemeralVmWorkspaceRuntime,
+  selectEphemeralVmWorkspaceWaking
+} from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
+import {
+  getEphemeralVmHostState,
+  type ExecutionHostVmState
+} from '../../../../../../shared/execution-host/execution-host-health'
+import type { EphemeralVmFailure } from '../../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { selectIsSleepingWorktree } from '../../workspace-actions/sleep/use-worktree-sleep-state'
 import {
   WorktreeCardSlot,
   WorktreeCardTitlePills,
   WorktreeCardTitleTime
 } from '../slots/WorktreeCardSlot'
+import { WorkspaceBrailleSpinner } from './WorkspaceBrailleSpinner'
+import { WorktreeCardVmStateBadge } from './WorktreeCardVmStateBadge'
 
 const NO_DESCENDANTS: readonly HostScopedWorktreeKey[] = []
 const NO_EXCEPTIONS: readonly SlotException[] = []
 
 type TitleStatus = {
   offline: boolean
+  sleeping: boolean
+  vmState: ExecutionHostVmState | null
+  vmFailure: EphemeralVmFailure | null
   /** What the title speaks for: hidden agents, collapsed child workspaces, the workspace's own unread. */
   exceptions: readonly SlotException[]
   /** Dot and bold: any unread the card holds, including a visible agent line's. */
   unread: boolean
   /** The lane status collapsed descendants claim (needs you, failed, working); null when quiet. */
   lineageStatus: WorktreeStatus | null
+  /** Live working / monitoring activity across the workspace or collapsed descendants. */
+  liveWork: 'working' | 'monitoring' | null
   at: number | null
   resolveTargets: (kind: SlotException['kind']) => SlotTarget[]
 }
@@ -84,16 +102,27 @@ export function WorktreeCardTitleStatusProvider({
   const agents = card.inlineAgentRows
   const signals = useSlotAgentSignals(agents)
   const offline = card.isRuntimeDisconnected || card.isSshDisconnected
+  const { sleeping, vmRuntime, vmWaking } = useAppStore(
+    useShallow((s) => ({
+      sleeping: selectIsSleepingWorktree(s, worktree.id),
+      vmRuntime: selectEphemeralVmWorkspaceRuntime(s, worktree.id),
+      vmWaking: selectEphemeralVmWorkspaceWaking(s, worktree.id)
+    }))
+  )
+  const vmState: ExecutionHostVmState | null = vmRuntime
+    ? getEphemeralVmHostState(vmRuntime.status, vmWaking)
+    : null
+  const vmFailure = vmRuntime?.failure ?? null
   const identity = composeWorktreeHostIdentity(worktree.hostId ?? 'local', worktree.id)
   const markedByUser = useAppStore((s) => Boolean(s.workspacesMarkedUnreadByUser[identity]))
   const pickingSendTarget = useAppStore(
     (s) => selectSendTargetControlInputs(s, worktree.id).targetMode !== null
   )
   const { compactRootListExpanded } = useWorktreeAgentExpansionState(worktree.id, worktree.hostId)
-  // Compact mode folds two or more agents behind a summary row until it is expanded.
+  // In the redesigned newStyle, agents fold behind the Line-2 AgentMarkStack until clicked or send-target mode.
   const foldedBehindSummary =
     card.agentActivityDisplayMode === 'compact' &&
-    signals.rootCount > 1 &&
+    signals.rootCount > 0 &&
     !compactRootListExpanded &&
     !pickingSendTarget
   const linesShown = showInlineAgentList && signals.rootCount > 0 && !foldedBehindSummary
@@ -164,9 +193,37 @@ export function WorktreeCardTitleStatusProvider({
   // the same dot even when the line is visible, or expanding hides where the unread came from.
   const unread = titleRowUnread({ lines: signals.allSignals, collapsedLineage, workspaceUnread })
   const lineageStatus = lineageLaneStatus(collapsedLineage)
+  const ownWorking = signals.allSignals.some((s) => s.kind === 'working' && !s.monitoring)
+  const ownMonitoring = signals.allSignals.some((s) => s.kind === 'working' && s.monitoring)
+  const childWorking = collapsedLineage.some((s) => s.kind === 'working' && !s.monitoring)
+  const childMonitoring = collapsedLineage.some((s) => s.kind === 'working' && s.monitoring)
+  const liveWork: 'working' | 'monitoring' | null =
+    ownWorking || childWorking ? 'working' : ownMonitoring || childMonitoring ? 'monitoring' : null
   const value = useMemo<TitleStatus>(
-    () => ({ offline, exceptions, unread, lineageStatus, at, resolveTargets }),
-    [at, exceptions, lineageStatus, offline, resolveTargets, unread]
+    () => ({
+      offline,
+      sleeping,
+      vmState,
+      vmFailure,
+      exceptions,
+      unread,
+      lineageStatus,
+      liveWork,
+      at,
+      resolveTargets
+    }),
+    [
+      at,
+      exceptions,
+      lineageStatus,
+      liveWork,
+      offline,
+      resolveTargets,
+      sleeping,
+      unread,
+      vmFailure,
+      vmState
+    ]
   )
   return <TitleStatusContext.Provider value={value}>{children}</TitleStatusContext.Provider>
 }
@@ -181,23 +238,64 @@ export function useWorktreeCardLineageLaneStatus(): WorktreeStatus | null {
   return useContext(TitleStatusContext)?.lineageStatus ?? null
 }
 
-/** The title row's right edge: a pill per loud status the card speaks for, then the time. */
-export function WorktreeCardTitleStatus(): React.JSX.Element | null {
-  const status = useContext(TitleStatusContext)
+/** Subscribes to the 30s clock only when a card actually mounts its time slot. */
+function LiveTitleTime({
+  exceptions,
+  at
+}: {
+  exceptions: readonly SlotException[]
+  at: number | null
+}): React.JSX.Element {
   const now = useNow(30_000)
+  return <WorktreeCardTitleTime exceptions={exceptions} at={at} now={now} />
+}
+
+/** The title row's right edge: status (Needs you / Failed / VM state / Braille spinner / offline) + optional 1-line time. */
+export function WorktreeCardTitleStatus({
+  showTime = true
+}: {
+  showTime?: boolean
+}): React.JSX.Element | null {
+  const status = useContext(TitleStatusContext)
+  const t = useTranslate()
   if (!status) {
     return null
   }
-  if (status.offline) {
-    return <WorktreeCardSlot signal={{ kind: 'offline' }} now={now} />
+  if (status.vmState) {
+    return (
+      <>
+        <WorktreeCardVmStateBadge state={status.vmState} failure={status.vmFailure} />
+        {showTime ? <LiveTitleTime exceptions={status.exceptions} at={status.at} /> : null}
+      </>
+    )
   }
+  if (status.offline) {
+    return <WorktreeCardSlot signal={{ kind: 'offline' }} now={0} />
+  }
+  const hasLoudPill = status.exceptions.some((e) => e.kind === 'needs' || e.kind === 'failed')
   return (
     <>
       <WorktreeCardTitlePills
         exceptions={status.exceptions}
         resolveTargets={status.resolveTargets}
       />
-      <WorktreeCardTitleTime exceptions={status.exceptions} at={status.at} now={now} />
+      {!hasLoudPill && !status.sleeping && status.liveWork === 'working' ? (
+        <WorkspaceBrailleSpinner size="md" title={t('sidebar.cardSlot.working', 'Working')} />
+      ) : !hasLoudPill && !status.sleeping && status.liveWork === 'monitoring' ? (
+        <span className="inline-flex h-4 shrink-0 items-center whitespace-nowrap rounded-[5px] bg-worktree-sidebar-accent px-1.5 text-3xs leading-none font-medium text-muted-foreground">
+          {t('sidebar.cardSlot.monitoring', 'Monitoring')}
+        </span>
+      ) : null}
+      {showTime ? <LiveTitleTime exceptions={status.exceptions} at={status.at} /> : null}
     </>
   )
+}
+
+/** Line-2 far-right timestamp locked across all 2-line rows so timestamps never jump between lines. */
+export function WorktreeCardMetaTime(): React.JSX.Element | null {
+  const status = useContext(TitleStatusContext)
+  if (!status || (status.offline && !status.vmState)) {
+    return null
+  }
+  return <LiveTitleTime exceptions={status.exceptions} at={status.at} />
 }

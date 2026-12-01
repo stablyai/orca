@@ -10,6 +10,7 @@ export type WorktreeAgentExpansionState = {
   expandedLineageParents: ReadonlySet<string>
   expandedIdleChildGroups: ReadonlySet<string>
   compactRootListExpanded: boolean
+  showAllRootAgents?: boolean
 }
 
 const EMPTY_PANE_KEYS: ReadonlySet<string> = new Set()
@@ -17,7 +18,8 @@ const EMPTY_PANE_KEYS: ReadonlySet<string> = new Set()
 const DEFAULT_EXPANSION_STATE: WorktreeAgentExpansionState = {
   expandedLineageParents: EMPTY_PANE_KEYS,
   expandedIdleChildGroups: EMPTY_PANE_KEYS,
-  compactRootListExpanded: false
+  compactRootListExpanded: false,
+  showAllRootAgents: false
 }
 
 // Retain disclosures across virtualizer/lineage remounts in a bounded renderer-session cache; reload resets them.
@@ -58,6 +60,7 @@ function persistExpansionState(
   expansionByKey.delete(key)
   if (
     state.compactRootListExpanded ||
+    state.showAllRootAgents ||
     state.expandedLineageParents.size > 0 ||
     state.expandedIdleChildGroups.size > 0
   ) {
@@ -115,9 +118,11 @@ export type WorktreeAgentExpansionControls = {
   expandedLineageParents: ReadonlySet<string>
   expandedIdleChildGroups: ReadonlySet<string>
   compactRootListExpanded: boolean
+  showAllRootAgents: boolean
   toggleLineageParent: (paneKey: string) => void
   toggleIdleChildGroup: (parentPaneKey: string) => void
   toggleCompactRootList: () => void
+  toggleShowAllRootAgents: () => void
 }
 
 /** Restore each worktree’s disclosures across virtualizer and sibling-lineage remounts. */
@@ -159,16 +164,32 @@ export function useWorktreeAgentExpansionState(
 
   const toggleCompactRootList = useCallback(() => {
     const base = readExpansionState(key)
-    commit({ ...base, compactRootListExpanded: !base.compactRootListExpanded })
+    const nextExpanded = !base.compactRootListExpanded
+    commit({
+      ...base,
+      compactRootListExpanded: nextExpanded,
+      showAllRootAgents: nextExpanded ? base.showAllRootAgents : false
+    })
+  }, [commit, key])
+
+  const toggleShowAllRootAgents = useCallback(() => {
+    const base = readExpansionState(key)
+    commit({
+      ...base,
+      compactRootListExpanded: true,
+      showAllRootAgents: !base.showAllRootAgents
+    })
   }, [commit, key])
 
   return {
     expandedLineageParents: current.expandedLineageParents,
     expandedIdleChildGroups: current.expandedIdleChildGroups,
     compactRootListExpanded: current.compactRootListExpanded,
+    showAllRootAgents: current.showAllRootAgents === true,
     toggleLineageParent,
     toggleIdleChildGroup,
-    toggleCompactRootList
+    toggleCompactRootList,
+    toggleShowAllRootAgents
   }
 }
 

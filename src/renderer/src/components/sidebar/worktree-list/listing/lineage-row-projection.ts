@@ -1,4 +1,3 @@
-import { useAppStore } from '@/store'
 import { useMemo } from 'react'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { buildRenderRowKeyIndex, type RenderRow } from './render-row'
@@ -308,12 +307,11 @@ export function useLineageRowProjection(args: {
   activeWorkspaceExecutionHostId: ExecutionHostId | null
 }) {
   const { rows, groupBy, newCardStyle, activeWorktreeId, activeWorkspaceExecutionHostId } = args
-  const statusLane = useAppStore((s) =>
-    newCardStyle ? s.worktreeCardProperties.includes('status') : false
-  )
+  // Redesigned newCard omits the left status lane, so lineage guides align without status-lane pullback.
+  const statusLane = false
   const projection = useMemo(
     () => buildLineageRowProjection(rows, groupBy, newCardStyle, statusLane),
-    [rows, groupBy, newCardStyle, statusLane]
+    [rows, groupBy, newCardStyle]
   )
   const firstHeaderIndex = useMemo(
     () => rows.findIndex((row) => row.type === 'header' || row.type === 'host-header'),

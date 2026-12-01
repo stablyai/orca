@@ -5,6 +5,7 @@
     "classic": "options.style == 'classic'",
     "compact": "options.style == 'compact'",
     "newStyle": "options.style == 'new'",
+    "newCard": "vars.newStyle && !place.compactLine",
     "folder": "ws.kind == 'folder'",
     "pinnedRepo": "place.inPinnedSection && repo != null && !place.showProjectName",
     "inlineRepo": "repo != null && !place.hideRepoBadge && !vars.pinnedRepo && !place.compactLine",
@@ -19,13 +20,19 @@
     "folderInMeta": "vars.newStyle ? vars.metaRow && options.show.branch && vars.folder && ws.identity != null : vars.folder",
     "conflict": "git.conflictOperation == 'cherry-pick'",
     "hasComment": "len(trim(ws.comment)) > 0",
-    "details": "links.count > 0 || (options.show.issue && links.issue) || (options.show.linearIssue && links.linearIssue) || (options.show.jiraIssue && links.jiraIssue) || (!vars.newStyle && options.show.pr && review != null) || (options.show.comment && vars.hasComment) || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot",
+    "details": "(vars.newCard ? (links.nonReviewCount != null && links.nonReviewCount > 0) : links.count > 0) || (options.show.issue && links.issue) || (options.show.linearIssue && links.linearIssue) || (options.show.jiraIssue && links.jiraIssue) || (!vars.newStyle && options.show.pr && review != null) || (options.show.comment && vars.hasComment) || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot",
     "ports": "options.show.ports && ports.count > 0",
     "indicators": "vars.details || vars.ports",
+    "line2Project": "vars.newCard && options.detailsRow && repo != null && (place.showProjectName || place.inPinnedSection)",
+    "line2Agents": "vars.newCard && options.detailsRow && options.show.inlineAgents && options.agentRows == 'compact' && agents != null && agents.count > 0",
+    "line2Children": "vars.newCard && options.detailsRow && lineage.toggleable",
+    "line2Host": "vars.newCard && options.detailsRow && vars.hostBadge",
+    "line2Indicators": "vars.newCard && options.detailsRow && vars.indicators",
     "metaLead": "vars.hostBadge || vars.folderInMeta || vars.branch || vars.identityInMeta || vars.detachedInMeta || vars.conflict || git.cacheTimerActive",
     "metaIndicators": "vars.metaRow && vars.indicators && (vars.classic || vars.metaLead)",
-    "titleIndicators": "vars.indicators && !vars.metaIndicators",
-    "hasMetaRow": "vars.metaRow ? vars.metaLead || vars.metaIndicators : vars.conflict || git.cacheTimerActive",
+    "titleIndicators": "(!vars.newCard || !options.detailsRow) && vars.indicators && !vars.metaIndicators",
+    "hasNewLine2": "vars.newCard && options.detailsRow && (vars.line2Project || vars.line2Agents || vars.line2Children || vars.line2Host || vars.line2Indicators || vars.identityInMeta || vars.folderInMeta || vars.conflict || git.cacheTimerActive)",
+    "hasMetaRow": "vars.newCard ? vars.hasNewLine2 : vars.metaRow ? vars.metaLead || vars.metaIndicators : vars.conflict || git.cacheTimerActive",
     "star": "vars.compact && ws.isMain && !vars.folder",
     "headerActions": "vars.star || place.deleteQuickAction",
     "inlineAgents": "options.show.inlineAgents && !vars.compact",
@@ -33,11 +40,11 @@
     "hoverBranch": "vars.newStyle ? ws.identity : vars.compact && vars.branch ? ws.branch : null",
     "hoverTitle": "len(vars.title) > 0 && vars.title != vars.hoverBranch ? vars.title : null",
     "hoverDetails": "place.compactLine || ws.hasRenameError || (!vars.classic && (links.count > 0 || links.issue || links.linearIssue || links.jiraIssue || review != null || vars.hasComment || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot || ports.count > 0 || vars.hoverTitle != null || vars.hoverBranch != null))",
-    "singleLine": "!(vars.hasMetaRow || git.remoteBranchConflict != null || vars.inlineAgents || lineage.toggleable)"
+    "singleLine": "vars.newCard ? !(vars.hasNewLine2 || git.remoteBranchConflict != null || ws.removalError != null || (!options.detailsRow && (lineage.toggleable || (vars.inlineAgents && agents != null && agents.count > 0))) || (options.agentRows != 'compact' && vars.inlineAgents && agents != null && agents.count > 0)) : !(vars.hasMetaRow || git.remoteBranchConflict != null || vars.inlineAgents || lineage.toggleable)"
   },
   "frame": {
     "singleLine": "=vars.singleLine",
-    "statusLane": "=vars.newStyle && options.show.status"
+    "statusLane": "=!vars.newCard && vars.newStyle && options.show.status"
   },
   "defs": {
     "IdentityBlock": {
@@ -54,7 +61,7 @@
               "children": [
                 {
                   "el": "RepoChip",
-                  "when": "vars.pinnedRepo || vars.inlineRepo",
+                  "when": "!vars.line2Project && (vars.pinnedRepo || vars.inlineRepo)",
                   "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 },
                 {
@@ -99,7 +106,7 @@
                 { "el": "NotificationsMuted" },
                 {
                   "el": "HostBadge",
-                  "when": "vars.newStyle && !vars.metaRow && vars.hostBadge",
+                  "when": "(!vars.newCard || !options.detailsRow) && vars.newStyle && !vars.metaRow && vars.hostBadge",
                   "props": { "label": "=vars.hostLabel" }
                 },
                 {
@@ -133,7 +140,16 @@
                       "el": "Row",
                       "when": "vars.newStyle",
                       "props": { "keep": true, "align": "center", "gap": "sm", "inset": "end" },
-                      "children": [{ "el": "TitleStatus" }]
+                      "children": [
+                        {
+                          "el": "TitleStatus",
+                          "props": { "showTime": "=!vars.hasNewLine2" }
+                        },
+                        {
+                          "el": "TitlePrSlot",
+                          "when": "vars.newCard && options.show.pr"
+                        }
+                      ]
                     }
                   ]
                 }
@@ -167,8 +183,21 @@
               "props": { "grow": true, "align": "center", "gap": "md", "overflow": "clip" },
               "children": [
                 {
+                  "el": "ProjectName",
+                  "when": "vars.line2Project"
+                },
+                {
+                  "el": "AgentMarkStack",
+                  "when": "vars.line2Agents"
+                },
+                {
+                  "el": "ChildToggle",
+                  "when": "vars.line2Children",
+                  "props": { "inline": true }
+                },
+                {
                   "el": "HostBadge",
-                  "when": "vars.metaRow && vars.hostBadge",
+                  "when": "!vars.newCard && vars.metaRow && vars.hostBadge",
                   "props": { "label": "=vars.hostLabel" }
                 },
                 {
@@ -195,7 +224,7 @@
             },
             {
               "el": "Row",
-              "when": "vars.metaIndicators",
+              "when": "vars.newCard ? vars.hasNewLine2 : vars.metaIndicators",
               "props": {
                 "push": true,
                 "keep": true,
@@ -205,8 +234,18 @@
               },
               "children": [
                 {
+                  "el": "HostBadge",
+                  "when": "vars.line2Host",
+                  "props": { "label": "=vars.hostLabel" }
+                },
+                {
                   "el": "Indicators",
+                  "when": "vars.line2Indicators || (!vars.newCard && vars.metaIndicators)",
                   "props": { "hover": "=vars.classic && !vars.hoverDetails ? 'meta' : null" }
+                },
+                {
+                  "el": "MetaTime",
+                  "when": "vars.hasNewLine2"
                 }
               ]
             }
@@ -226,7 +265,7 @@
     "children": [
       {
         "el": "StatusLane",
-        "when": "options.show.status",
+        "when": "!vars.newCard && options.show.status",
         "props": { "unreadAction": "=!place.affiliateList && !vars.newStyle" }
       },
       {
@@ -257,7 +296,10 @@
             "when": "vars.inlineAgents",
             "props": { "tight": "=!(vars.hasMetaRow || git.remoteBranchConflict != null)" }
           },
-          { "el": "ChildToggle", "when": "lineage.toggleable" }
+          {
+            "el": "ChildToggle",
+            "when": "(!vars.newCard || !options.detailsRow) && lineage.toggleable"
+          }
         ]
       }
     ]

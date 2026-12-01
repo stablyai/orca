@@ -39,8 +39,12 @@ import { WorktreeHostContextBadge } from '../host/WorktreeHostContextBadge'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 import {
   useWorktreeCardRolledUpUnread,
+  WorktreeCardMetaTime,
   WorktreeCardTitleStatus
 } from '../surface/worktree-card-title-status'
+import { ReviewIcon } from '../review/worktree-review-presentation'
+import { WorktreeReferenceStack } from '../review/WorktreeReferenceStack'
+import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { cardElement } from './card-template-compiler'
 
 type Card = WorktreeCardController
@@ -118,7 +122,46 @@ export const CARD_IDENTITY_PARTS = {
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
     <CardTitle props={props} card={card} />
   )),
-  TitleStatus: part([], () => <WorktreeCardTitleStatus />),
+  TitleStatus: part(['showTime'], (props) => (
+    <WorktreeCardTitleStatus showTime={props.showTime !== false} />
+  )),
+  TitlePrSlot: part([], (_props, _children, card) => {
+    const attachments = getReadonlyWorkspaceAttachments(card.worktree)
+    const reviewItems = attachments.filter((item) => item.type !== 'issue')
+    if (reviewItems.length > 1) {
+      return (
+        <span
+          data-worktree-title-pr-slot=""
+          className="inline-flex min-w-[15px] shrink-0 items-center justify-end"
+        >
+          <WorktreeReferenceStack items={reviewItems} details={card.referenceDetails} />
+        </span>
+      )
+    }
+    if (!card.statusLaneReview) {
+      return null
+    }
+    return (
+      <span
+        data-worktree-title-pr-slot=""
+        className="inline-flex w-[15px] shrink-0 items-center justify-end"
+      >
+        <ReviewIcon review={card.statusLaneReview} className="size-[13px] shrink-0" />
+      </span>
+    )
+  }),
+  MetaTime: part([], () => <WorktreeCardMetaTime />),
+  ProjectName: part([], (_props, _children, card) =>
+    card.repo ? (
+      <span
+        data-worktree-project-name=""
+        title={card.repo.displayName}
+        className="max-w-24 shrink-0 truncate text-2xs font-medium leading-none text-muted-foreground"
+      >
+        {card.repo.displayName}
+      </span>
+    ) : null
+  ),
   RepoChip: part(['hasHoverDetails'], (props, _children, card) =>
     card.repo ? (
       <WorktreeCardRepoChip

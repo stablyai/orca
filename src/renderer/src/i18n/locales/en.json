@@ -321,6 +321,12 @@
       "detailsRow": "Details row",
       "workspaceUnread": "Unread in this workspace",
       "unreadTab": "Unread tab"
+    },
+    "agentMarkStack": {
+      "toggle": "{{agents}} ({{count}})",
+      "moreAgents_one": "+{{count}} more agent",
+      "moreAgents_other": "+{{count}} more agents",
+      "showFewer": "Show fewer"
     }
   },
   "app": {

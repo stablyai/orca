@@ -22,15 +22,15 @@ export function renderWorktreeCardIndicators(
     return null
   }
   const allReferenceItems = getReadonlyWorkspaceAttachments(worktree)
+  let reviewCount = 0
   let referenceItems: readonly (typeof allReferenceItems)[number][] = EMPTY_WORKSPACE_ATTACHMENTS
   if (allReferenceItems.length > 0) {
-    let reviewCount = 0
     for (let i = 0; i < allReferenceItems.length; i += 1) {
       if (allReferenceItems[i].type !== 'issue') {
         reviewCount += 1
       }
     }
-    const showReviewsInBadges = showPR && !compactLine && (!reviewInStatusLane || reviewCount > 1)
+    const showReviewsInBadges = showPR && !compactLine && !reviewInStatusLane
     referenceItems = allReferenceItems.filter((item) =>
       item.type !== 'issue'
         ? showReviewsInBadges
@@ -41,12 +41,16 @@ export function renderWorktreeCardIndicators(
             : showIssue
     )
   }
+  const nonTitleLinkedCount =
+    reviewInStatusLane && !compactLine
+      ? Math.max(0, allReferenceItems.length - reviewCount)
+      : allReferenceItems.length
   return (
     <div className="flex shrink-0 items-center gap-1">
       {hasPorts && <WorktreeCardPortsTrigger ports={card.workspacePorts} />}
       {hasDetails && (
         <WorktreeCardMetaBadges
-          linkedItemCount={allReferenceItems.length}
+          linkedItemCount={nonTitleLinkedCount}
           referenceItems={referenceItems}
           referenceDetails={card.referenceDetails}
           issue={card.metaIssue}
