@@ -43,6 +43,7 @@ describe('deriveCloneOwnerFromUrl', () => {
       'https://contoso@dev.azure.com/contoso/WebShop/_git/storefront',
       'https://contoso.visualstudio.com/WebShop/_git/storefront',
       'https://tfs.example.com/tfs/DefaultCollection/WebShop/_git/storefront',
+      'ssh://tfs.example.com:22/tfs/DefaultCollection/WebShop/_git/storefront',
       'git@ssh.dev.azure.com:v3/contoso/WebShop/storefront'
     ]
 

@@ -47,9 +47,9 @@ export function deriveCloneOwnerFromUrl(url: string): string | null {
   const pathOps = windows ? win32 : posix
   const repoPath = windows ? path : path.replace(/^[a-z][\w+.-]*:\/\/[^/]*/i, '')
   const parentPath = pathOps.dirname(repoPath)
-  // Azure DevOps HTTPS remotes put a `_git` route marker between the project and the repository.
-  const underGitMarker =
-    /^https?:\/\//i.test(path) && posix.basename(parentPath).toLowerCase() === '_git'
+  // Azure DevOps URL remotes (https or on-prem ssh://) put a `_git` route marker between the project
+  // and the repository; a local or scp path's real `_git` folder stays the owner.
+  const underGitMarker = repoPath !== path && posix.basename(parentPath).toLowerCase() === '_git'
   const owner = pathOps.basename(underGitMarker ? posix.dirname(parentPath) : parentPath)
   return owner && owner !== '.' && owner !== '..' && !owner.includes(':') ? owner : null
 }
