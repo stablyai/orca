@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, RefreshCw, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Trans } from 'react-i18next'
 import type { AppState } from '@/store/types'
@@ -74,40 +74,32 @@ function SuggestionToastConfirmedCard({
         label={t('auto.components.sidebar.local.base.ref.suggestion.toast.dismiss', 'Dismiss')}
         onClick={onDismiss}
       />
-      <div className="flex items-start gap-2.5">
-        <span
-          aria-hidden="true"
-          className="flex size-[26px] shrink-0 items-center justify-center rounded-lg bg-status-success/15 text-status-success"
-        >
-          <Check className="size-3.5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-semibold leading-[1.3] tracking-[-0.005em] text-popover-foreground">
-            {t(
-              'auto.components.sidebar.local.base.ref.suggestion.toast.confirmedTitle',
-              '{{branch}} is up to date',
-              { branch: suggestion.localBranch }
+      <div className="min-w-0">
+        <p className="text-[15px] font-semibold leading-[1.3] tracking-[-0.005em] text-popover-foreground">
+          {t(
+            'auto.components.sidebar.local.base.ref.suggestion.toast.confirmedTitle',
+            '{{branch}} is up to date',
+            { branch: suggestion.localBranch }
+          )}
+        </p>
+        <p className="mt-0.5 text-[13px] leading-[1.45] text-[var(--notice-description)]">
+          <Trans
+            i18n={i18n}
+            defaults={t(
+              'auto.components.sidebar.local.base.ref.suggestion.toast.confirmedBody',
+              'Orca will keep it that way. <settings>Settings</settings>'
             )}
-          </p>
-          <p className="mt-0.5 text-[13px] leading-[1.45] text-[var(--notice-description)]">
-            <Trans
-              i18n={i18n}
-              defaults={t(
-                'auto.components.sidebar.local.base.ref.suggestion.toast.confirmedBody',
-                'Orca will keep it that way. <settings>Settings</settings>'
-              )}
-              components={{
-                settings: (
-                  <button
-                    type="button"
-                    onClick={onOpenSettings}
-                    className="cursor-pointer rounded-sm text-[13px] text-[var(--notice-description)] underline underline-offset-2 hover:text-popover-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                  />
-                )
-              }}
-            />
-          </p>
-        </div>
+            components={{
+              settings: (
+                <button
+                  type="button"
+                  onClick={onOpenSettings}
+                  className="cursor-pointer rounded-sm text-[13px] text-[var(--notice-description)] underline underline-offset-2 hover:text-popover-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                />
+              )
+            }}
+          />
+        </p>
       </div>
     </div>
   )
@@ -168,40 +160,32 @@ function SuggestionToastPromptCard({
         label={t('auto.components.sidebar.local.base.ref.suggestion.toast.dismiss', 'Dismiss')}
         onClick={onDismiss}
       />
-      <div className="flex items-start gap-2.5">
-        <span
-          aria-hidden="true"
-          className="flex size-[26px] shrink-0 items-center justify-center rounded-lg bg-theme-accent/12 text-theme-accent dark:bg-theme-accent/18"
-        >
-          <RefreshCw className="size-3.5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-semibold leading-[1.3] tracking-[-0.005em] text-popover-foreground">
-            {t(
-              'auto.components.sidebar.local.base.ref.suggestion.toast.promptTitle',
-              'Keep {{branch}} up to date?',
-              { branch: suggestion.localBranch }
+      <div className="min-w-0">
+        <p className="text-[15px] font-semibold leading-[1.3] tracking-[-0.005em] text-popover-foreground">
+          {t(
+            'auto.components.sidebar.local.base.ref.suggestion.toast.promptTitle',
+            'Keep {{branch}} up to date?',
+            { branch: suggestion.localBranch }
+          )}
+        </p>
+        <p className="mt-0.5 text-[13px] leading-[1.45] text-[var(--notice-description)]">
+          <Trans
+            i18n={i18n}
+            defaults={t(
+              'auto.components.sidebar.local.base.ref.suggestion.toast.promptBody',
+              'Local {{branch}} is <count>{{count}} commits behind</count>. Orca can sync it so AI diffs stay accurate.',
+              {
+                count: suggestion.behind,
+                defaultValue_one:
+                  'Local {{branch}} is <count>{{count}} commit behind</count>. Orca can sync it so AI diffs stay accurate.'
+              }
             )}
-          </p>
-          <p className="mt-0.5 text-[13px] leading-[1.45] text-[var(--notice-description)]">
-            <Trans
-              i18n={i18n}
-              defaults={t(
-                'auto.components.sidebar.local.base.ref.suggestion.toast.promptBody',
-                'Local {{branch}} is <count>{{count}} commits behind</count>. Orca can sync it so AI diffs stay accurate.',
-                {
-                  count: suggestion.behind,
-                  defaultValue_one:
-                    'Local {{branch}} is <count>{{count}} commit behind</count>. Orca can sync it so AI diffs stay accurate.'
-                }
-              )}
-              values={{ branch: suggestion.localBranch }}
-              components={{
-                count: <strong className="font-semibold text-popover-foreground" />
-              }}
-            />
-          </p>
-        </div>
+            values={{ branch: suggestion.localBranch }}
+            components={{
+              count: <strong className="font-semibold text-popover-foreground" />
+            }}
+          />
+        </p>
       </div>
       <div className="flex items-center justify-end gap-2">
         <Button
