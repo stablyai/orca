@@ -61,7 +61,11 @@ export async function readBotCatchUpCutoff(
   const needed = excludeCurrent ? 2 : 1
   const collected: number[] = []
   const stopIndex = Math.max(0, lineage.length - MAX_CATCHUP_LINEAGE_DEPTH)
-  for (let index = lineage.length - 1; index >= stopIndex && collected.length < needed; index -= 1) {
+  for (
+    let index = lineage.length - 1;
+    index >= stopIndex && collected.length < needed;
+    index -= 1
+  ) {
     const sessionId = lineage[index]!
     try {
       const times = await deps.recentPersonalInputTimes(sessionId, needed - collected.length)
