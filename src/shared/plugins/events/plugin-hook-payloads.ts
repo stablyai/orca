@@ -79,6 +79,9 @@ export const pluginHookEnvSchema = lazyZodSchema(() =>
 
 const workspaceKindSchema = lazyZodSchema(() => z.enum(['worktree', 'folder']))
 
+/** Most entries the launch event's `argv` may hold. */
+export const LAUNCH_ARGV_MAX_ENTRIES = 256
+
 export const agentLaunchBeforeHookPayloadSchema = lazyZodSchema(() =>
   z.object({
     /** The agent CLI, e.g. `claude` or `codex`. */
@@ -93,7 +96,11 @@ export const agentLaunchBeforeHookPayloadSchema = lazyZodSchema(() =>
     /** The shell that parses `command` (`posix` also covers WSL and Git Bash); `unknown` for an SSH host, whose shell Orca cannot see. */
     shell: z.enum(['posix', 'powershell', 'cmd', 'unknown']),
     /** `command` as a program and its arguments, absent when it is a script, holds an expansion, or `shell` is `unknown`; return it changed and Orca quotes it for `shell`. */
-    argv: z.array(z.string().max(TERMINAL_INPUT_MAX_BYTES)).min(1).max(256).optional(),
+    argv: z
+      .array(z.string().max(TERMINAL_INPUT_MAX_BYTES))
+      .min(1)
+      .max(LAUNCH_ARGV_MAX_ENTRIES)
+      .optional(),
     /** Starts empty: variables to add or override. Orca never shows the agent's environment. */
     env: pluginHookEnvSchema
   })
@@ -179,7 +186,7 @@ export const PLUGIN_HOOK_SPECS = {
     mutable: ['command', 'argv', 'env'],
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
-      'Orca is about to start an agent CLI in a terminal, from any launcher (new tab, workspace create, CLI, automation, orchestration). Change `command` (written for `shell`) or `argv` (Orca quotes it for `shell`, and ignores it when `shell` is `unknown`; `command` wins if both change), or add `env`, with `next`, or return `{ deny }` to refuse the launch. Restores of saved sessions are not hooked.'
+      'Orca is about to start an agent CLI in a terminal, from any launcher (new tab, workspace create, CLI, automation, orchestration). Change `command` (written for `shell`) or `argv` (Orca quotes it for `shell`, and ignores it when `shell` is `unknown` or when it is for `powershell` and an element holds a double quote; `command` wins if both change), or add `env`, with `next`, or return `{ deny }` to refuse the launch. Restores of saved sessions are not hooked.'
   },
   'agent.prompt.before': {
     payload: agentPromptBeforeHookPayloadSchema,
