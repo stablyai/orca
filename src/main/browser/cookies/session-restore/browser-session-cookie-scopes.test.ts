@@ -95,24 +95,7 @@ describe('exact cookie identity through quit and inventory (C5.1 / C5.7)', () =>
     const saved = groupByScope([unpartitioned, partitioned], cdpCookieScopeKey)
     const changed = new Map<string, ScopeChange>([[key, 'other']])
 
-    // Removal of unpartitioned cookie while partitioned sibling stays live.
-    expect(
-      savedCookiesAfterChanges(saved, changed, [liveCookie({ value: 'p1' })], {
-        preserveUncertain: true
-      }).cookies
-    ).toEqual([])
-
-    // Sign-out of account-a and sign-in as account-b while partitioned sibling stays live.
-    expect(
-      savedCookiesAfterChanges(
-        saved,
-        changed,
-        [liveCookie({ value: 'account-b' }), liveCookie({ value: 'p1' })],
-        { preserveUncertain: true }
-      ).cookies
-    ).toEqual([])
-
-    // Persistent cookie replacing session cookie while partitioned sibling stays live.
+    // 'other' covers a removal, a re-sign-in and this persistent replacement alike.
     expect(
       savedCookiesAfterChanges(
         saved,

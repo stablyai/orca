@@ -78,7 +78,8 @@ function countBySignature<T>(
 /**
  * At quit (no CDP available) for a restored scope that only saw session inserts/overwrites: keep
  * only saved rows whose exact value and protections still appear at least as many times live as
- * saved, so rotated, attribute-changed, or ambiguous equal-value siblings are never resurrected.
+ * saved, so every kept value is still live in the scope. Electron's list has no partition keys, so
+ * twins that took each other's value in this window can't be told from untouched ones.
  */
 function unchangedSavedCookies(
   savedInScope: readonly CdpCookie[],
