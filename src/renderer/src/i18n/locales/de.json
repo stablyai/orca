@@ -9628,8 +9628,7 @@
             "title": "Kartenstil",
             "copy": "Lege fest, wie Arbeitsbereichskarten in der Seitenleiste aussehen.",
             "ariaLabel": "Kartenstil",
-            "classic": "Klassisch",
-            "experimental": "Experimentell"
+            "classic": "Klassisch"
           },
           "appRail": {
             "title": "App-Leiste",

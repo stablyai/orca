@@ -8723,8 +8723,7 @@
             "title": "卡片样式",
             "copy": "选择侧边栏中工作区卡片的样式",
             "ariaLabel": "卡片样式",
-            "classic": "经典",
-            "experimental": "实验性"
+            "classic": "经典"
           },
           "appRail": {
             "title": "应用栏",

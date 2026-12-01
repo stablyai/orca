@@ -15,7 +15,16 @@ const EMPTY_ATTACHMENTS: readonly WorkspaceAttachment[] = []
 export function renderWorktreeCardIndicators(
   card: WorktreeCardController
 ): React.ReactElement | null {
-  const { worktree, hasDetails, showPR, showIssue, newCardStyle, compactLine } = card
+  const {
+    worktree,
+    hasDetails,
+    showPR,
+    showIssue,
+    newCardStyle,
+    newCardStyleV2,
+    reviewInStatusLane,
+    compactLine
+  } = card
   // A bot's worker line has no room for ports or branch/PR marks; its hover card lists them.
   const hasPorts = card.hasPorts && !compactLine
   if (!hasDetails && !hasPorts) {
@@ -23,16 +32,25 @@ export function renderWorktreeCardIndicators(
   }
   const attachments = getReadonlyWorkspaceAttachments(worktree)
   let detailItemCount = 0
+  let reviewCount = 0
+  if (reviewInStatusLane) {
+    for (let index = 0; index < attachments.length; index += 1) {
+      if (attachments[index].type !== 'issue') {
+        reviewCount += 1
+      }
+    }
+  }
+  const showReviewsInBadges = showPR && !compactLine && (!reviewInStatusLane || reviewCount > 1)
   let referenceItems: WorkspaceAttachment[] | null = null
   for (let index = 0; index < attachments.length; index += 1) {
     const item = attachments[index]
-    if (newCardStyle && item.type !== 'issue') {
+    if (newCardStyleV2 && item.type !== 'issue') {
       continue
     }
     detailItemCount += 1
     const showItem =
       item.type !== 'issue'
-        ? showPR && !compactLine
+        ? showReviewsInBadges
         : item.provider === 'linear'
           ? card.showLinearIssue
           : item.provider === 'jira'

@@ -26,7 +26,7 @@ export function WorktreeCardConflictBadge({
   const t = useTranslate()
   return (
     <span className="inline-flex shrink-0 items-center gap-1 text-2xs leading-none text-muted-foreground">
-      <AlertCircle className="size-3 shrink-0 text-destructive/85" aria-hidden="true" />
+      <AlertCircle className="size-3 shrink-0 text-status-warning-text" aria-hidden="true" />
       <span>{conflictOperationLabel(operation, t)}</span>
     </span>
   )
@@ -43,7 +43,7 @@ export function WorktreeCardRemoteBranchConflict({
   return (
     <div className="mt-0.5 flex items-start gap-1.5 text-2xs leading-snug text-muted-foreground">
       <AlertTriangle
-        className="mt-[1px] size-3 shrink-0 text-agent-question-text"
+        className="mt-[1px] size-3 shrink-0 text-status-warning-text"
         aria-hidden="true"
       />
       <span className="min-w-0 flex-1">
@@ -63,10 +63,10 @@ export function WorktreeCardDeleteFailed({ error }: { error: string }): React.JS
     <Tooltip>
       <TooltipTrigger asChild>
         <div
-          className="mt-0.5 flex items-center gap-1.5 text-2xs leading-snug text-muted-foreground"
+          className="mt-0.5 flex items-center gap-1.5 text-2xs leading-snug text-destructive"
           data-worktree-card-delete-failed=""
         >
-          <AlertCircle className="size-3 shrink-0 text-destructive/85" aria-hidden="true" />
+          <AlertCircle className="size-3 shrink-0" aria-hidden="true" />
           <span className="min-w-0 truncate">
             {t('auto.components.sidebar.WorktreeCard.deleteFailed', 'Delete failed')}
           </span>

@@ -18,7 +18,10 @@ import {
 } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store/index'
-import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
+import {
+  isWorktreeCardStyleInSettings,
+  selectDrawsNewWorktreeCards
+} from '@/store/appearance/worktree-card-style'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import {
   useChatSettingsOwnPermissions,
@@ -74,6 +77,7 @@ export function buildSettingsNavigationMetadata(
     mobileEmulatorCreationEnabled = !isWebClient,
     showWorkspaceCardLayout = true,
     floatingWorkspaceInSettings = false,
+    worktreeCardStyleInSettings = false,
     floatingWorkspaceShortcutsActive = false,
     isDev = import.meta.env.DEV,
     showAgentDashboardExperiment = false,
@@ -97,6 +101,7 @@ export function buildSettingsNavigationMetadata(
     mobileEmulatorCreationEnabled?: boolean
     showWorkspaceCardLayout?: boolean
     floatingWorkspaceInSettings?: boolean
+    worktreeCardStyleInSettings?: boolean
     floatingWorkspaceShortcutsActive?: boolean
     isDev?: boolean
     showAgentDashboardExperiment?: boolean
@@ -140,6 +145,7 @@ export function buildSettingsNavigationMetadata(
     mobileEmulatorCreationEnabled,
     showWorkspaceCardLayout,
     floatingWorkspaceInSettings,
+    worktreeCardStyleInSettings,
     floatingWorkspaceShortcutsActive,
     isDev,
     optInOnlyExperiments: {
@@ -197,6 +203,7 @@ export function useSettingsNavigationMetadata(
     }, shallow)
   const showWorkspaceCardLayout = !useAppStore(selectDrawsNewWorktreeCards)
   const floatingWorkspaceInSettings = isFloatingWorkspaceInSettings(settings)
+  const worktreeCardStyleInSettings = isWorktreeCardStyleInSettings(settings)
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const typedChatPermissions = useChatSettingsOwnPermissions()
   const hostQueuesMessages = useStructuredAgentSessionHostQueuesMessages({ kind: 'local' })
@@ -253,6 +260,7 @@ export function useSettingsNavigationMetadata(
               mobileEmulatorCreationEnabled,
               showWorkspaceCardLayout,
               floatingWorkspaceInSettings,
+              worktreeCardStyleInSettings,
               floatingWorkspaceShortcutsActive,
               isDev: import.meta.env.DEV,
               showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
@@ -284,6 +292,7 @@ export function useSettingsNavigationMetadata(
       mobileEmulatorCreationEnabled,
       showWorkspaceCardLayout,
       floatingWorkspaceInSettings,
+      worktreeCardStyleInSettings,
       floatingWorkspaceShortcutsActive,
       optInOnlyExperiments.agentDashboard,
       optInOnlyExperiments.terminalAttention,

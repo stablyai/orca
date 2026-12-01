@@ -7,72 +7,112 @@ import { PopoverArrow, PopoverContent } from '@/components/ui/popover'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { selectSavedWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { WorktreeCardsIntroChoice } from '@/store/slices/ui/ui-slice-contract-contextual'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { trackWorktreeCardsIntroAction } from './worktree-card-style-telemetry'
 import { keepNewWorktreeCards, useWorktreeCardsKeepPending } from './worktree-cards-intro-keep'
-import { WorktreeCardStyleTiles } from './WorktreeCardStyleTiles'
+import { WorktreeCardStyleTiles, type WorktreeCardStyleTilesMode } from './WorktreeCardStyleTiles'
 import { WorktreeCardsIntroPanel } from './WorktreeCardsIntroPanel'
 
 const KEPT_HINT_MS = 8000
 
-/** Opens the note once for Classic users; the open note's switch lives in the store so it survives remounts. */
-function useWorktreeCardsIntroNotice(): WorktreeCardsIntroChoice | null {
-  // Why no hydration check: the flag defaults to true until the persisted value arrives.
-  const seen = useAppStore((s) => s.worktreeCardsIntroNoticeSeen)
-  const saved = useAppStore((s) =>
-    s.settings ? s.settings.experimentalNewWorktreeCardStyle === true : null
+type IntroNoticeState = {
+  mode: WorktreeCardStyleTilesMode
+  choice: WorktreeCardsIntroChoice
+}
+
+/**
+ * Opens once for Classic users (Classic vs New) or Experimental v1 users (Experimental v1 vs v2).
+ * The open note's switch lives in the store so it survives remounts and previews live on the sidebar.
+ */
+function useWorktreeCardsIntroNotice(): IntroNoticeState | null {
+  // Why no hydration check: the flags default to true until persisted values arrive.
+  const classicSeen = useAppStore((s) => s.worktreeCardsIntroNoticeSeen)
+  const v2Seen = useAppStore((s) => s.worktreeCardsV2IntroNoticeSeen)
+  const savedStyle = useAppStore((s) =>
+    s.settings ? selectSavedWorktreeCardStyle(s.settings) : null
   )
   const hasProjects = useAppStore((s) => s.repos.length > 0 || selectFolderWorkspaces(s).length > 0)
   const choice = useAppStore((s) => s.worktreeCardsIntroChoice)
 
   useEffect(() => {
     // Why skip paired web clients: local defaults can land before the host's setting; the desktop window decides.
-    if (seen || saved === null || isPairedWebClientWindow()) {
+    if (savedStyle === null || isPairedWebClientWindow()) {
       return
     }
     const store = useAppStore.getState()
-    // A repeated effect run may still hold the stale flag.
-    if (store.worktreeCardsIntroNoticeSeen) {
+    if (savedStyle === 'v2') {
+      // Already on Experimental v2: nothing to try, even if they switch back later.
+      if (!store.worktreeCardsIntroNoticeSeen) {
+        store.markWorktreeCardsIntroNoticeSeen()
+      }
+      if (!store.worktreeCardsV2IntroNoticeSeen) {
+        store.markWorktreeCardsV2IntroNoticeSeen()
+      }
       return
     }
-    if (saved) {
-      // Why mark: people already on the new cards have nothing to try, even if they switch back later.
+    if (savedStyle === 'classic') {
+      if (!store.worktreeCardsV2IntroNoticeSeen) {
+        store.markWorktreeCardsV2IntroNoticeSeen()
+      }
+      if (store.worktreeCardsIntroNoticeSeen || !hasProjects) {
+        return
+      }
       store.markWorktreeCardsIntroNoticeSeen()
+      store.setWorktreeCardsIntroChoice('v2')
+      trackWorktreeCardsIntroAction('shown', 'v2')
       return
     }
-    // Why wait: the note previews the person's own cards, so it needs some to show.
-    if (!hasProjects) {
+    // savedStyle === 'v1'
+    if (!store.worktreeCardsIntroNoticeSeen) {
+      store.markWorktreeCardsIntroNoticeSeen()
+    }
+    if (store.worktreeCardsV2IntroNoticeSeen || !hasProjects) {
       return
     }
-    store.markWorktreeCardsIntroNoticeSeen()
-    store.setWorktreeCardsIntroChoice('new')
-    trackWorktreeCardsIntroAction('shown', 'new')
-  }, [seen, saved, hasProjects])
+    store.markWorktreeCardsV2IntroNoticeSeen()
+    store.markWorktreeCardsUpdateNoticeSeen()
+    store.setWorktreeCardsIntroChoice('v2')
+    trackWorktreeCardsIntroAction('shown', 'v2')
+  }, [classicSeen, v2Seen, savedStyle, hasProjects])
 
   useEffect(() => {
-    // Why: switching in the options menu or Settings while the note is open answers it.
-    if (saved && choice !== null) {
+    // Why: switching to v2 (or another style) in the options menu or Settings while open answers it.
+    if (
+      choice !== null &&
+      (savedStyle === 'v2' ||
+        (savedStyle === 'classic' && choice === 'v1') ||
+        (savedStyle === 'v1' && choice === 'classic'))
+    ) {
       useAppStore.getState().setWorktreeCardsIntroChoice(null)
     }
-  }, [saved, choice])
+  }, [savedStyle, choice])
 
-  return saved === false ? choice : null
+  if (choice === null || savedStyle === null || savedStyle === 'v2') {
+    return null
+  }
+  return {
+    mode: savedStyle === 'v1' ? 'v1-to-v2' : 'classic-to-v2',
+    choice
+  }
 }
 
 const HEADING_ID = 'worktree-cards-intro-notice-heading'
 
 export function WorktreeCardsIntroNotice(): React.JSX.Element | null {
   const t = useTranslate()
-  const choice = useWorktreeCardsIntroNotice()
+  const notice = useWorktreeCardsIntroNotice()
   const saving = useWorktreeCardsKeepPending()
-  if (choice === null) {
+  if (notice === null) {
     return null
   }
+  const { mode, choice } = notice
+  const isV1Upgrade = mode === 'v1-to-v2'
   const store = useAppStore.getState
   const dismiss = (withToast: boolean): void => {
-    // Why: Keep new is the commitment point; nothing may answer Classic while its write is in flight.
+    // Why: Keep is the commitment point; nothing may answer Classic/v1 while its write is in flight.
     if (saving) {
       return
     }
@@ -80,10 +120,15 @@ export function WorktreeCardsIntroNotice(): React.JSX.Element | null {
     store().setWorktreeCardsIntroChoice(null)
     if (withToast) {
       toast(
-        t(
-          'sidebar.worktreeCardsIntroNotice.laterToast',
-          'Try the new cards any time from Workspace options › Card style'
-        )
+        isV1Upgrade
+          ? t(
+              'sidebar.worktreeCardsV2IntroNotice.laterToast',
+              'Try Experimental v2 any time from Workspace options › Card style'
+            )
+          : t(
+              'sidebar.worktreeCardsIntroNotice.laterToast',
+              'Try the new cards any time from Workspace options › Card style'
+            )
       )
     }
   }
@@ -94,7 +139,9 @@ export function WorktreeCardsIntroNotice(): React.JSX.Element | null {
       <div className="flex items-center gap-2">
         <Sparkles aria-hidden="true" className="size-3.5 shrink-0 text-unread" />
         <p id={HEADING_ID} className="min-w-0 flex-1 text-sm font-semibold leading-snug">
-          {t('sidebar.worktreeCardsIntroNotice.title', 'Try the new cards')}
+          {isV1Upgrade
+            ? t('sidebar.worktreeCardsV2IntroNotice.title', 'Try Experimental v2')
+            : t('sidebar.worktreeCardsIntroNotice.title', 'Try the new cards')}
         </p>
         <Button
           variant="muted-field-icon"
@@ -108,12 +155,18 @@ export function WorktreeCardsIntroNotice(): React.JSX.Element | null {
         </Button>
       </div>
       <p className="mt-1 mb-3 leading-snug text-muted-foreground">
-        {t(
-          'sidebar.worktreeCardsIntroNotice.body',
-          'Agent status, bold unread titles and child summaries on every card.'
-        )}
+        {isV1Upgrade
+          ? t(
+              'sidebar.worktreeCardsV2IntroNotice.body',
+              'Folded agent marks, inline child chips, and bold unread titles on a cleaner card.'
+            )
+          : t(
+              'sidebar.worktreeCardsIntroNotice.body',
+              'Agent status, bold unread titles and child summaries on every card.'
+            )}
       </p>
       <WorktreeCardStyleTiles
+        mode={mode}
         value={choice}
         disabled={saving}
         onChange={(next) => {
@@ -149,7 +202,7 @@ export function WorktreeCardsIntroNotice(): React.JSX.Element | null {
         >
           {t('sidebar.worktreeCardsIntroNotice.dismiss', 'Not now')}
         </Button>
-        {choice === 'new' ? (
+        {choice === 'v2' ? (
           // Why aria-disabled, not disabled: the pressed button keeps focus while the save runs.
           <Button
             size="sm"
@@ -165,12 +218,16 @@ export function WorktreeCardsIntroNotice(): React.JSX.Element | null {
                   <LoaderCircle className="size-3 animate-spin motion-reduce:animate-none" />
                 ) : null}
               </span>
-              {t('sidebar.worktreeCardsIntroNotice.keep', 'Keep new')}
+              {isV1Upgrade
+                ? t('sidebar.worktreeCardsV2IntroNotice.keep', 'Keep v2')
+                : t('sidebar.worktreeCardsIntroNotice.keep', 'Keep new')}
             </span>
           </Button>
         ) : (
           <Button size="sm" className="h-7" onClick={() => dismiss(false)}>
-            {t('sidebar.worktreeCardsIntroNotice.useClassic', 'Use classic')}
+            {isV1Upgrade
+              ? t('sidebar.worktreeCardsV2IntroNotice.useV1', 'Keep v1')
+              : t('sidebar.worktreeCardsIntroNotice.useClassic', 'Use classic')}
           </Button>
         )}
       </div>

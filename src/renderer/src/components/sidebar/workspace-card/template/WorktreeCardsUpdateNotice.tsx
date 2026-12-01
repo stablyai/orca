@@ -1,47 +1,66 @@
 import { useEffect, useState } from 'react'
-import { Bold, ChevronRight, Folder, Workflow, X } from 'lucide-react'
+import { ChevronRight, Folder, GitBranch, Workflow, X } from 'lucide-react'
 import { Trans } from 'react-i18next'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
+import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
+import { selectSavedWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import StatusIndicator from '../surface/StatusIndicator'
+import {
+  branchStatusIconClassName,
+  overlayNewCardUnreadStatus
+} from '../surface/WorktreeCardStatusSlot'
 import { WorktreeCardStatusPill } from '../slots/WorktreeCardSlot'
 
-/** True once, for people who already had the experimental cards on when this build arrived. */
+/** True once, for people who already had Experimental v1 cards on when this build arrived. */
 function useWorktreeCardsUpdateNotice(): [visible: boolean, dismiss: () => void] {
   // Why no hydration check: the flag defaults to true until the persisted value arrives.
   const seen = useAppStore((s) => s.worktreeCardsUpdateNoticeSeen)
-  const enabled = useAppStore((s) =>
-    s.settings ? s.settings.experimentalNewWorktreeCardStyle === true : null
+  const v2IntroSeen = useAppStore((s) => s.worktreeCardsV2IntroNoticeSeen)
+  const savedStyle = useAppStore((s) =>
+    s.settings ? selectSavedWorktreeCardStyle(s.settings) : null
   )
   const [visible, setVisible] = useState(false)
 
   useEffect(() => {
     // Why skip paired web clients: local defaults can land before the host's setting; the desktop window decides.
-    if (seen || enabled === null || isPairedWebClientWindow()) {
+    // Why require v2IntroSeen: if the v2 intro notice is about to open, it owns the sidebar and marks this seen.
+    if (seen || !v2IntroSeen || savedStyle === null || isPairedWebClientWindow()) {
       return
     }
     // Why mark everyone: people who opt in later start on the updated cards, so there is no change to announce.
     useAppStore.getState().markWorktreeCardsUpdateNoticeSeen()
-    if (enabled) {
+    if (savedStyle === 'v1') {
       setVisible(true)
     }
-  }, [seen, enabled])
+  }, [seen, v2IntroSeen, savedStyle])
 
-  return [visible && enabled === true, () => setVisible(false)]
+  return [visible && savedStyle === 'v1', () => setVisible(false)]
 }
 
 const SKELETON = 'block h-2 shrink-0 rounded-full bg-foreground/[0.14]'
 
-/** Outlines one new piece of the demo card. */
-function Callout({ children }: { children: React.ReactNode }): React.JSX.Element {
+/** Outlines one new piece of the demo card; `unread` matches the outline to the dot it frames. */
+function Callout({
+  children,
+  tone
+}: {
+  children: React.ReactNode
+  tone?: 'unread'
+}): React.JSX.Element {
   return (
-    <span className="mr-2.5 inline-flex shrink-0 rounded-[6px] outline-1 outline-offset-2 outline-dashed outline-foreground/60">
+    <span
+      className={cn(
+        'mr-2.5 inline-flex shrink-0 rounded-[6px] outline-1 outline-offset-2 outline-dashed',
+        tone === 'unread' ? 'outline-unread' : 'outline-foreground/60'
+      )}
+    >
       {children}
     </span>
   )
@@ -58,31 +77,30 @@ function FolderChip(): React.JSX.Element {
 
 /** The real card's layout with placeholder text; only the new pieces are drawn for real. */
 function UpdateDemo(): React.JSX.Element {
+  const t = useTranslate()
   return (
     <div
       aria-hidden="true"
       className="space-y-1.5 rounded-md border border-border bg-worktree-sidebar px-2 py-2 text-worktree-sidebar-foreground"
     >
       <div className="flex min-w-0 items-center gap-1.5">
+        <AgentQuestionIcon className="size-3 shrink-0" />
         <FolderChip />
-        <span className={`${SKELETON} w-8`} />
-        <span className="ml-auto inline-flex items-center gap-1">
-          <Callout>
-            <WorktreeCardStatusPill signal={{ kind: 'needs', count: 1 }} />
-          </Callout>
-          <span className={`${SKELETON} w-3`} />
-        </span>
-      </div>
-      <div className="flex min-w-0 items-center gap-1.5">
+        <span className={`${SKELETON} w-7`} />
         <Callout>
-          <span
-            className={cn(
-              buttonVariants({ variant: 'secondary', size: 'chip-padded' }),
-              'gap-1 px-1.5'
-            )}
-          >
+          <WorktreeCardStatusPill signal={{ kind: 'needs', count: 1 }} />
+        </Callout>
+        <span className={`${SKELETON} ml-auto w-3`} />
+      </div>
+      <div className="flex min-w-0 items-center gap-1 pl-[18px]">
+        <AgentStateDot state="done" title={null} />
+        <span className={`${SKELETON} w-20 opacity-70`} />
+      </div>
+      <div className="pl-[18px]">
+        <Callout>
+          <span className={cn(buttonVariants({ variant: 'outline', size: 'chip' }), 'gap-1 px-1')}>
             <Workflow className="size-2.5" />
-            <span className="tabular-nums">1</span>
+            {t('sidebar.worktreeCardsUpdateNotice.exampleChildren', '1 child')}
             <span className="inline-flex items-center gap-0.5 border-l border-border pl-1 tabular-nums text-muted-foreground">
               <StatusIndicator status="working" showTooltip={false} />1
               <StatusIndicator status="done" showTooltip={false} />1
@@ -91,13 +109,22 @@ function UpdateDemo(): React.JSX.Element {
           </span>
         </Callout>
       </div>
-      {/* Second row illustrates a bold title for unread workspaces. */}
+      {/* Why a line of its own: on a card that needs you, the question icon owns the lane and hides the dot. */}
       <div className="flex min-w-0 items-center gap-1.5 border-t border-border pt-1.5 pb-0.5">
+        {/* Why negative margins: the real 20px lane, pulled toward the lines above without clipping its outline. */}
+        <span className="-my-1 -mr-2.5 -ml-0.5 inline-flex">
+          <Callout tone="unread">
+            {overlayNewCardUnreadStatus(
+              <span className="inline-flex size-5 items-center justify-center p-0.5">
+                <GitBranch className={branchStatusIconClassName} />
+              </span>,
+              true
+            )}
+          </Callout>
+        </span>
         <FolderChip />
-        <Callout>
-          <span className={`${SKELETON} w-14 bg-foreground/60`} />
-        </Callout>
-        <span className={`${SKELETON} ml-auto w-3 bg-foreground/45`} />
+        <span className={`${SKELETON} w-12 bg-foreground/[0.38]`} />
+        <span className={`${SKELETON} ml-auto w-3 bg-foreground/[0.38]`} />
       </div>
     </div>
   )
@@ -159,12 +186,16 @@ export function WorktreeCardsUpdateNotice(): React.JSX.Element | null {
       </div>
       <UpdateDemo />
       <ul className="space-y-1 text-xs leading-snug">
-        <KeyItem glyph={<Bold className="size-3" />}>
+        <KeyItem
+          glyph={
+            <span className="size-[7px] rounded-full bg-unread-inverse ring-2 ring-unread-inverse/30" />
+          }
+        >
           <Trans
             i18n={i18n}
             defaults={t(
               'sidebar.worktreeCardsUpdateNotice.unreadCaption',
-              '<label>Bold title:</label> unread'
+              '<label>Blue dot:</label> unread'
             )}
             components={{ label: <span className="font-semibold" /> }}
           />

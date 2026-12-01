@@ -46,6 +46,7 @@ export function useWorktreeCardSecondaryDetails({
   linkedAzureDevOpsPR,
   linkedGiteaPR,
   newCardStyle,
+  newCardStyleV2,
   compactCards,
   cardDetails,
   agentActivityDisplayMode,
@@ -81,8 +82,15 @@ export function useWorktreeCardSecondaryDetails({
     worktree.hostId
   )
   const { compactRootListExpanded } = useWorktreeAgentExpansionState(worktree.id, worktree.hostId)
+  const pickingSendTarget = useAppStore(
+    (s) => s.agentSendPopoverTargetMode?.worktreeId === worktree.id
+  )
+  // Why: must match WorktreeCardAgentsGate's fold, which unfolds while picking a send target.
   const foldedInNewStyle =
-    newCardStyle && agentActivityDisplayMode === 'compact' && !compactRootListExpanded
+    newCardStyleV2 &&
+    agentActivityDisplayMode === 'compact' &&
+    !pickingSendTarget &&
+    !compactRootListExpanded
   const inlineAgentRowsVisible =
     showInlineAgentList &&
     agentActivityDisplayMode === 'compact' &&
@@ -221,7 +229,9 @@ export function useWorktreeCardSecondaryDetails({
     },
     [linearIssue, openTaskPage]
   )
-  const hasDetailAttachments = newCardStyle
+  // Experimental v1 draws the PR in its status lane; v2 draws reviews beside the title; Classic lists it with details.
+  const reviewInStatusLane = newCardStyle && !newCardStyleV2
+  const hasDetailAttachments = newCardStyleV2
     ? getReadonlyWorkspaceAttachments(worktree).some((item) => item.type === 'issue')
     : hasWorkspaceAttachments(worktree)
   const hasDetails =
@@ -267,6 +277,7 @@ export function useWorktreeCardSecondaryDetails({
     hasExplicitLinkedReview,
     handleUnlinkReview,
     handleOpenLinearIssueInOrca,
+    reviewInStatusLane,
     hasDetails,
     hasPorts,
     cacheStartedAt,

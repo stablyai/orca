@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useAppStore } from '@/store'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { buildRenderRowKeyIndex, type RenderRow } from './render-row'
 import {
@@ -294,17 +295,27 @@ export function getActiveFamilyRoots(
   return roots
 }
 
-export function useLineageRowProjection(args: {
+export function useLineageRowProjection({
+  rows,
+  groupBy,
+  newCardStyle,
+  newCardStyleV2 = false,
+  activeWorktreeId,
+  activeWorkspaceExecutionHostId
+}: {
   rows: RenderRow[]
   groupBy: WorktreeGroupBy
   newCardStyle: boolean
+  newCardStyleV2?: boolean
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
 }) {
-  const { rows, groupBy, newCardStyle, activeWorktreeId, activeWorkspaceExecutionHostId } = args
+  const statusLane = useAppStore((s) =>
+    newCardStyle && !newCardStyleV2 ? s.worktreeCardProperties.includes('status') : false
+  )
   const projection = useMemo(
-    () => buildLineageRowProjection(rows, groupBy, newCardStyle, false),
-    [rows, groupBy, newCardStyle]
+    () => buildLineageRowProjection(rows, groupBy, newCardStyle, statusLane),
+    [rows, groupBy, newCardStyle, statusLane]
   )
   const firstHeaderIndex = useMemo(
     () => rows.findIndex((row) => row.type === 'header' || row.type === 'host-header'),

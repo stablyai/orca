@@ -30,7 +30,13 @@ import {
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 
 export function buildRemoteSettingsSections(
-  { isMac, isWebClient, isDev, optInOnlyExperiments }: SettingsNavigationBuildOptions,
+  {
+    isMac,
+    isWebClient,
+    isDev,
+    optInOnlyExperiments,
+    worktreeCardStyleInSettings
+  }: SettingsNavigationBuildOptions,
   runtimeEnvironmentsSearchEntry: SettingsNavSection['searchEntries'][number],
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -131,7 +137,10 @@ export function buildRemoteSettingsSections(
         'New features that are still taking shape. Give them a try.'
       ),
       icon: FlaskConical,
-      searchEntries: getExperimentalPaneSearchEntries(optInOnlyExperiments),
+      searchEntries: getExperimentalPaneSearchEntries(
+        optInOnlyExperiments,
+        worktreeCardStyleInSettings === true
+      ),
       group: 'experimental'
     },
     ...(showDesktopOnlySettings

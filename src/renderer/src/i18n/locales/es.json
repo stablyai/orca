@@ -9039,8 +9039,7 @@
             "title": "Estilo de tarjeta",
             "copy": "Elige cómo se ven las tarjetas de espacios de trabajo en la barra lateral.",
             "ariaLabel": "Estilo de tarjeta",
-            "classic": "Clásico",
-            "experimental": "Experimental"
+            "classic": "Clásico"
           },
           "appRail": {
             "title": "Barra de apps",

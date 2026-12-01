@@ -49,8 +49,14 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     contentIndent
   } = card
   const isSleeping = useIsSleepingWorktree(worktree.id)
+  const { newCardStyleV2 } = card
   const geometryFor = (statusLane: boolean) =>
-    getWorktreeCardFrameGeometry({ flushSurface, contentIndent, statusLane, newCardStyle })
+    getWorktreeCardFrameGeometry({
+      flushSurface,
+      contentIndent,
+      statusLane,
+      newCardStyle: newCardStyleV2
+    })
   const { content: templateContent, frame } = renderWorkspaceCardTemplate(
     card,
     DEFAULT_WORKSPACE_CARD_TEMPLATE,
@@ -82,10 +88,10 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
           ? card.compactLine
             ? 'py-px'
             : 'py-2'
-          : newCardStyle
+          : newCardStyleV2
             ? 'py-1.5'
             : 'pt-1.25 pb-1.5',
-        newCardStyle && !frame.statusLane && 'pr-2',
+        newCardStyleV2 && !frame.statusLane && 'pr-2',
         flushSurface && 'w-[calc(100%-0.25rem)]',
         // Navigation updates the live attribute before React; it must own the complete active style.
         isLineageDropTarget
@@ -102,6 +108,7 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         isRuntimeDisconnected && !isDeleting && 'opacity-60'
       )}
       data-worktree-card-surface="true"
+      data-worktree-card-v2={newCardStyleV2 ? '' : undefined}
       data-worktree-card-single-line={titleOnlyCard || undefined}
       data-worktree-card-active={
         isActiveSurface && !isLineageDropTarget ? activeSurfaceVariant : undefined

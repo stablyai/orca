@@ -1,7 +1,7 @@
 /** Fact model major; minors only add fields, and a missing path reads as `null`. */
 export const WORKSPACE_CARD_FACTS_VERSION = 1
 
-export type WorkspaceCardStyle = 'classic' | 'compact' | 'new'
+export type WorkspaceCardStyle = 'classic' | 'compact' | 'new' | 'v2'
 
 /** The person's card property toggles (Show properties), keyed for expressions. */
 export type WorkspaceCardShowOptions = {

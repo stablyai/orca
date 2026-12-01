@@ -105,6 +105,8 @@ export class RuntimeClientSettingsController {
         : null,
       githubProjects: settings.githubProjects,
       experimentalNewWorktreeCardStyle: settings.experimentalNewWorktreeCardStyle === true,
+      experimentalWorktreeCardV2: settings.experimentalWorktreeCardV2 === true,
+      worktreeCardStyleInSettings: settings.worktreeCardStyleInSettings === true,
       worktreeCardDetailsRow: settings.worktreeCardDetailsRow !== false,
       compactWorktreeCards: settings.compactWorktreeCards === true,
       minimaxGroupId: settings.minimaxGroupId ?? '',
@@ -276,11 +278,8 @@ export class RuntimeClientSettingsController {
   private reconcileManagedAgentHooks(): Promise<void> {
     const generation = ++this.reconciliationGeneration
     const reconciliation = this.reconciliationTail.then(async () => {
-      if (generation !== this.reconciliationGeneration) {
-        return
-      }
       const settings = this.store?.getSettings()
-      if (!settings) {
+      if (generation !== this.reconciliationGeneration || !settings) {
         return
       }
       const { applyAgentStatusHooksEnabled } =

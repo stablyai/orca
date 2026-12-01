@@ -3,10 +3,14 @@ import { webRuntimeState } from '../../runtime/client/web-runtime-session'
 
 type CardStyleSettings = Pick<
   Partial<GlobalSettings>,
-  'experimentalNewWorktreeCardStyle' | 'worktreeCardDetailsRow' | 'compactWorktreeCards'
+  | 'experimentalNewWorktreeCardStyle'
+  | 'experimentalWorktreeCardV2'
+  | 'worktreeCardStyleInSettings'
+  | 'worktreeCardDetailsRow'
+  | 'compactWorktreeCards'
 >
 
-/** Mirror card preferences and remember whether this host accepts the details-row field. */
+/** Mirror card preferences and remember whether this host accepts newer card-style fields. */
 export function read(
   host: CardStyleSettings,
   environmentId: string,
@@ -15,6 +19,8 @@ export function read(
   if (environmentStillActive) {
     webRuntimeState.worktreeCardDetailsRowRuntimeEnvironmentId =
       typeof host.worktreeCardDetailsRow === 'boolean' ? environmentId : null
+    webRuntimeState.worktreeCardV2RuntimeEnvironmentId =
+      typeof host.experimentalWorktreeCardV2 === 'boolean' ? environmentId : null
   }
   return {
     ...(environmentStillActive && typeof host.worktreeCardDetailsRow === 'boolean'
@@ -25,11 +31,17 @@ export function read(
       : {}),
     ...(typeof host.experimentalNewWorktreeCardStyle === 'boolean'
       ? { experimentalNewWorktreeCardStyle: host.experimentalNewWorktreeCardStyle }
+      : {}),
+    ...(environmentStillActive && typeof host.experimentalWorktreeCardV2 === 'boolean'
+      ? { experimentalWorktreeCardV2: host.experimentalWorktreeCardV2 }
+      : {}),
+    ...(environmentStillActive && typeof host.worktreeCardStyleInSettings === 'boolean'
+      ? { worktreeCardStyleInSettings: host.worktreeCardStyleInSettings }
       : {})
   }
 }
 
-/** Older hosts reject unknown setting keys; only send the details preference when advertised. */
+/** Older hosts reject unknown setting keys; only send newer card preferences when advertised. */
 export function updates(patch: CardStyleSettings, environmentId: string): CardStyleSettings {
   return {
     ...(typeof patch.worktreeCardDetailsRow === 'boolean' &&
@@ -41,6 +53,10 @@ export function updates(patch: CardStyleSettings, environmentId: string): CardSt
       : {}),
     ...(typeof patch.experimentalNewWorktreeCardStyle === 'boolean'
       ? { experimentalNewWorktreeCardStyle: patch.experimentalNewWorktreeCardStyle }
+      : {}),
+    ...(typeof patch.experimentalWorktreeCardV2 === 'boolean' &&
+    webRuntimeState.worktreeCardV2RuntimeEnvironmentId === environmentId
+      ? { experimentalWorktreeCardV2: patch.experimentalWorktreeCardV2 }
       : {})
   }
 }

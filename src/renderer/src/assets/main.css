@@ -2348,25 +2348,67 @@ html.native-shell .app-layout {
 
 /* Light sidebar-accent/40 disappears on the panel; lift nested hover without overpowering workspace cards. */
 .worktree-sidebar-card-hover:hover {
-  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 4.5%, transparent);
+  background: color-mix(in srgb, var(--sidebar-foreground) 4%, transparent);
 }
 
 .dark .worktree-sidebar-card-hover:hover {
-  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 5.5%, transparent);
+  background: color-mix(in srgb, var(--sidebar-accent) 40%, transparent);
 }
 
 /* Why: one multi-selected look for every list on the card surface (workspaces and
    agents); after the hover rules so it wins, and never on the active/open row. */
 [data-worktree-card-surface][data-worktree-card-selected]:not([data-worktree-card-active]) {
-  border-color: transparent;
+  border-color: color-mix(in oklab, var(--worktree-sidebar-ring) 35%, transparent);
   background-color: color-mix(in oklab, var(--worktree-sidebar-accent) 70%, transparent);
   box-shadow: 0 0 0 1px color-mix(in oklab, var(--worktree-sidebar-ring) 30%, transparent);
 }
 
-/* Borderless native list selection: neutral fill with no card border or drop shadow in light or dark mode. */
+/* Why: the brighter border carries the selected state; a translucent wash keeps
+   card text legible instead of lifting the surface toward the foreground color. */
 [data-worktree-family-segment='primary'],
 [data-worktree-card-surface][data-worktree-card-active='primary'] {
+  border-color: var(
+    --worktree-sidebar-active-border,
+    color-mix(in srgb, var(--worktree-sidebar-border) 40%, transparent)
+  );
+  background: var(
+    --worktree-sidebar-active,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 8%, transparent)
+  );
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--worktree-sidebar-foreground) 4%, transparent);
+}
+
+.dark [data-worktree-family-segment='primary'],
+.dark [data-worktree-card-surface][data-worktree-card-active='primary'] {
+  border-color: var(
+    --worktree-sidebar-active-border,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 18%, var(--worktree-sidebar-border))
+  );
+  background: var(
+    --worktree-sidebar-active,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 10%, transparent)
+  );
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--worktree-sidebar-foreground) 3%, transparent);
+}
+
+/* Experimental v2 card style: borderless native list selection (a theme's active border still wins).
+   Must stay before the family-root rule, which ties on specificity and has to keep winning. */
+[data-worktree-card-v2] .worktree-sidebar-card-hover:hover {
+  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 4.5%, transparent);
+}
+
+.dark [data-worktree-card-v2] .worktree-sidebar-card-hover:hover {
+  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 5.5%, transparent);
+}
+
+[data-worktree-card-v2]
+  [data-worktree-card-surface][data-worktree-card-selected]:not([data-worktree-card-active]) {
   border-color: transparent;
+}
+
+[data-worktree-card-v2] [data-worktree-family-segment='primary'],
+[data-worktree-card-v2] [data-worktree-card-surface][data-worktree-card-active='primary'] {
+  border-color: var(--worktree-sidebar-active-border, transparent);
   background: var(
     --worktree-sidebar-active,
     color-mix(in srgb, var(--worktree-sidebar-foreground) 7.5%, transparent)
@@ -2374,9 +2416,9 @@ html.native-shell .app-layout {
   box-shadow: none;
 }
 
-.dark [data-worktree-family-segment='primary'],
-.dark [data-worktree-card-surface][data-worktree-card-active='primary'] {
-  border-color: transparent;
+.dark [data-worktree-card-v2] [data-worktree-family-segment='primary'],
+.dark [data-worktree-card-v2] [data-worktree-card-surface][data-worktree-card-active='primary'] {
+  border-color: var(--worktree-sidebar-active-border, transparent);
   background: var(
     --worktree-sidebar-active,
     color-mix(in srgb, var(--worktree-sidebar-foreground) 9%, transparent)

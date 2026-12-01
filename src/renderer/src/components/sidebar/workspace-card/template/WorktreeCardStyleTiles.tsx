@@ -19,7 +19,28 @@ function ClassicPicture(): React.JSX.Element {
   )
 }
 
-function NewPicture(): React.JSX.Element {
+function V1Picture(): React.JSX.Element {
+  return (
+    <>
+      <span className="flex items-center gap-1">
+        <span className={cn(BAR, 'w-2')} />
+        <span className={cn(BAR, 'w-[38%]')} />
+        <span className="block h-1.5 w-3 shrink-0 rounded-[2px] bg-status-warning/70" />
+        <span className={cn(BAR, 'ml-auto w-2.5')} />
+      </span>
+      <span className="flex items-center gap-1 pl-3">
+        <span className={cn(BAR, 'w-[45%] opacity-70')} />
+      </span>
+      <span className="flex items-center gap-1">
+        <span className="block size-[5px] shrink-0 rounded-full bg-unread" />
+        <span className={cn(BAR, 'w-[44%]')} />
+        <span className={cn(BAR, 'ml-auto w-2.5')} />
+      </span>
+    </>
+  )
+}
+
+function V2Picture(): React.JSX.Element {
   return (
     <>
       <span className="flex items-center gap-1">
@@ -40,25 +61,45 @@ function NewPicture(): React.JSX.Element {
   )
 }
 
+export type WorktreeCardStyleTilesMode = 'classic-to-v2' | 'v1-to-v2'
+
 /** Picture tiles for the intro note: the whole tile is the radio, so hover and click cover all of it. */
 export function WorktreeCardStyleTiles({
+  mode = 'classic-to-v2',
   value,
   disabled = false,
   onChange
 }: {
+  mode?: WorktreeCardStyleTilesMode
   value: WorktreeCardsIntroChoice
   disabled?: boolean
   onChange: (value: WorktreeCardsIntroChoice) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const refs = useRef<Record<WorktreeCardsIntroChoice, HTMLButtonElement | null>>({
-    classic: null,
-    new: null
-  })
-  const options: { value: WorktreeCardsIntroChoice; label: string }[] = [
-    { value: 'classic', label: t('sidebar.worktreeCardsIntroNotice.classic', 'Classic') },
-    { value: 'new', label: t('sidebar.worktreeCardsIntroNotice.new', 'New') }
-  ]
+  const refs = useRef<Partial<Record<WorktreeCardsIntroChoice, HTMLButtonElement | null>>>({})
+  const firstValue: WorktreeCardsIntroChoice = mode === 'v1-to-v2' ? 'v1' : 'classic'
+  const options: { value: WorktreeCardsIntroChoice; label: string }[] =
+    mode === 'v1-to-v2'
+      ? [
+          {
+            value: 'v1',
+            label: t(
+              'auto.components.settings.ExperimentalPane.worktreeCardStyle.experimentalV1',
+              'Experimental v1'
+            )
+          },
+          {
+            value: 'v2',
+            label: t(
+              'auto.components.settings.ExperimentalPane.worktreeCardStyle.experimentalV2',
+              'Experimental v2'
+            )
+          }
+        ]
+      : [
+          { value: 'classic', label: t('sidebar.worktreeCardsIntroNotice.classic', 'Classic') },
+          { value: 'v2', label: t('sidebar.worktreeCardsIntroNotice.new', 'New') }
+        ]
   const select = (next: WorktreeCardsIntroChoice): void => {
     onChange(next)
     refs.current[next]?.focus()
@@ -74,10 +115,10 @@ export function WorktreeCardStyleTiles({
         }
         if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
           event.preventDefault()
-          select('classic')
+          select(firstValue)
         } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
           event.preventDefault()
-          select('new')
+          select('v2')
         }
       }}
     >
@@ -108,7 +149,13 @@ export function WorktreeCardStyleTiles({
               aria-hidden="true"
               className="flex h-[58px] flex-col gap-[5px] overflow-hidden rounded-md border border-border bg-background p-1.5"
             >
-              {option.value === 'new' ? <NewPicture /> : <ClassicPicture />}
+              {option.value === 'v2' ? (
+                <V2Picture />
+              ) : option.value === 'v1' ? (
+                <V1Picture />
+              ) : (
+                <ClassicPicture />
+              )}
             </span>
             <span className="mt-2 flex items-center gap-[7px] text-[13px] font-semibold">
               <span

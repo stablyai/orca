@@ -71,6 +71,7 @@ const EMPTY_WORKTREE_IDS: readonly string[] = []
 const OFFLINE_SLOT_SIGNAL = { kind: 'offline' } as const
 
 type TitleStatus = {
+  v2: boolean
   showStatus: boolean
   offline: boolean
   sleeping: boolean
@@ -144,10 +145,10 @@ export function WorktreeCardTitleStatusProvider({
     (s) => selectSendTargetControlInputs(s, worktree.id).targetMode !== null
   )
   const { compactRootListExpanded } = useWorktreeAgentExpansionState(worktree.id, worktree.hostId)
-  // Classic only folds multiple roots; the new card folds even a single root behind the mark stack.
+  // Classic and Experimental v1 fold multiple roots; Experimental v2 folds even a single root behind the mark stack.
   const foldedBehindSummary =
     card.agentActivityDisplayMode === 'compact' &&
-    (signals.rootCount > 1 || card.newCardStyle) &&
+    (signals.rootCount > 1 || card.newCardStyleV2) &&
     !compactRootListExpanded &&
     !pickingSendTarget
   const linesShown = showInlineAgentList && signals.rootCount > 0 && !foldedBehindSummary
@@ -256,8 +257,10 @@ export function WorktreeCardTitleStatusProvider({
             (childMonitoring || collapsedLineage.some((s) => s.kind === 'working')))
         ? 'monitoring'
         : null
+  const v2 = card.newCardStyleV2
   const value = useMemo<TitleStatus>(
     () => ({
+      v2,
       showStatus,
       offline,
       sleeping,
@@ -286,6 +289,7 @@ export function WorktreeCardTitleStatusProvider({
       signals,
       sleeping,
       unread,
+      v2,
       vmFailure,
       vmState
     ]
@@ -329,6 +333,19 @@ export function WorktreeCardTitleStatus(): React.JSX.Element | null {
   const t = useTranslate()
   if (!status) {
     return null
+  }
+  if (!status.v2) {
+    return status.offline ? (
+      <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
+    ) : (
+      <>
+        <WorktreeCardTitlePills
+          exceptions={status.exceptions}
+          resolveTargets={status.resolveTargets}
+        />
+        <LiveTitleTime exceptions={status.exceptions} at={status.at} />
+      </>
+    )
   }
   const hasLoudPill = status.exceptions.some((e) => e.kind === 'needs' || e.kind === 'failed')
   const showLiveWorkInTimeSlot =
@@ -382,34 +399,29 @@ export function WorktreeCardTitleStatus(): React.JSX.Element | null {
             </>
           )}
         </>
+      ) : status.offline ? (
+        // Why: a disconnected bot line hides live status but must still say it is offline.
+        <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
       ) : null}
       {showLiveWorkInTimeSlot ? (
-        status.liveWork === 'working' ? (
-          <span
-            role="img"
-            aria-label={workingLabel}
-            title={workingLabel}
-            data-worktree-card-slot="working"
-            className="inline-flex min-w-[2.5em] shrink-0 items-center justify-end text-3xs leading-none"
-          >
+        <span
+          role="img"
+          aria-label={status.liveWork === 'working' ? workingLabel : monitoringLabel}
+          title={status.liveWork === 'working' ? workingLabel : monitoringLabel}
+          data-worktree-card-slot={status.liveWork}
+          className="inline-flex min-w-[2.5em] shrink-0 items-center justify-end text-3xs leading-none"
+        >
+          {status.liveWork === 'working' ? (
             <AgentWorkingSpinner className="size-3 border-[1.75px] border-agent-working-text/25 border-t-agent-working-text motion-reduce:border-agent-working-text" />
-          </span>
-        ) : (
-          <span
-            role="img"
-            aria-label={monitoringLabel}
-            title={monitoringLabel}
-            data-worktree-card-slot="monitoring"
-            className="inline-flex min-w-[2.5em] shrink-0 items-center justify-end text-3xs leading-none"
-          >
+          ) : (
             <Activity
               className="size-3 text-agent-working-text"
               strokeWidth={2.4}
               aria-hidden="true"
             />
-          </span>
-        )
-      ) : !status.showStatus || !status.offline || status.vmState ? (
+          )}
+        </span>
+      ) : !status.offline || (status.showStatus && status.vmState) ? (
         <LiveTitleTime exceptions={status.exceptions} at={status.at} />
       ) : null}
     </>

@@ -9467,8 +9467,7 @@
             "title": "卡片樣式",
             "copy": "選擇側邊欄中工作區卡片的外觀。",
             "ariaLabel": "卡片樣式",
-            "classic": "經典",
-            "experimental": "實驗性"
+            "classic": "經典"
           },
           "appRail": {
             "title": "應用程式導覽列",

@@ -3,8 +3,13 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { WorktreeCardsUpdateNotice } from './WorktreeCardsUpdateNotice'
 
 const store = {
-  settings: { ...getDefaultSettings('/home/fixture'), experimentalNewWorktreeCardStyle: true },
-  worktreeCardsUpdateNoticeSeen: false
+  settings: {
+    ...getDefaultSettings('/home/fixture'),
+    experimentalNewWorktreeCardStyle: true,
+    experimentalWorktreeCardV2: false
+  },
+  worktreeCardsUpdateNoticeSeen: false,
+  worktreeCardsV2IntroNoticeSeen: true
 }
 
 const render = (): React.JSX.Element => (

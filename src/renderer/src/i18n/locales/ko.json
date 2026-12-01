@@ -8839,8 +8839,7 @@
             "title": "카드 스타일",
             "copy": "사이드바에서 워크스페이스 카드가 보이는 방식을 선택합니다.",
             "ariaLabel": "카드 스타일",
-            "classic": "클래식",
-            "experimental": "실험적"
+            "classic": "클래식"
           },
           "appRail": {
             "title": "앱 레일",

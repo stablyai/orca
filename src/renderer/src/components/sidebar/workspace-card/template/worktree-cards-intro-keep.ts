@@ -3,6 +3,10 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import {
+  selectSavedWorktreeCardStyle,
+  worktreeCardStyleSettingsPatch
+} from '@/store/appearance/worktree-card-style'
+import {
   trackWorktreeCardsIntroAction,
   trackWorktreeCardStyleChanged
 } from './worktree-card-style-telemetry'
@@ -24,7 +28,7 @@ function subscribe(listener: () => void): () => void {
 async function runKeep(): Promise<void> {
   const store = useAppStore.getState
   try {
-    await store().updateSettingsOrThrow({ experimentalNewWorktreeCardStyle: true })
+    await store().updateSettingsOrThrow(worktreeCardStyleSettingsPatch('v2'))
   } catch {
     toast.error(
       translate(
@@ -35,10 +39,10 @@ async function runKeep(): Promise<void> {
     return
   }
   // Why trust only the published store: it is the settings layer's latest ordered answer. Reading
-  // main or patching the store here could resurrect New over a newer Classic choice.
-  if (store().settings?.experimentalNewWorktreeCardStyle === true) {
-    trackWorktreeCardsIntroAction('kept', 'new')
-    trackWorktreeCardStyleChanged(true, 'intro_note')
+  // main or patching the store here could resurrect v2 over a newer Classic/v1 choice.
+  if (selectSavedWorktreeCardStyle(store().settings) === 'v2') {
+    trackWorktreeCardsIntroAction('kept', 'v2')
+    trackWorktreeCardStyleChanged('v2', 'intro_note')
     store().setWorktreeCardsIntroKeptHintOpen(true)
     return
   }

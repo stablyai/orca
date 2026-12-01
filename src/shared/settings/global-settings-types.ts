@@ -468,6 +468,10 @@ export type GlobalSettings = GlobalSettingsBase & {
   agentHibernationIdleMs?: number
   /** Experimental: opt-in preview of the updated worktree-card layout and metadata behavior. */
   experimentalNewWorktreeCardStyle?: boolean
+  /** Experimental v2 worktree card layout (when experimentalNewWorktreeCardStyle is on). */
+  experimentalWorktreeCardV2?: boolean
+  /** Main-owned cohort flag: existing profiles keep the Card style switcher; new profiles stay on v2. */
+  worktreeCardStyleInSettings?: boolean
   /** Plugin frames as isolated guests (default on); main-only kill switch, see plugin-frame-isolation.ts. */
   experimentalPluginIsolatedFrames?: boolean
   /** Experimental: per-workspace on-demand environment recipes and setup surface. */
