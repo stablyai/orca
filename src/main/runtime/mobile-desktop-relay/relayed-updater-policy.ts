@@ -1,6 +1,5 @@
 import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
-import type { RelayLink } from './mobile-desktop-relay-link'
-import { failure } from './mobile-desktop-relay-link'
+import { failure, type RelayLink } from './mobile-desktop-relay-link'
 
 export type RelayedUpdaterPolicyMethod = 'updater.check' | 'updater.install'
 
@@ -8,10 +7,18 @@ export function isRelayedUpdaterPolicyMethod(method: string): method is RelayedU
   return method === 'updater.check' || method === 'updater.install'
 }
 
+function isJsonRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 export async function applyRelayedPhoneUpdaterPolicy(
-  hosts: MobileDesktopRelayHosts,
-  host: MobileDesktopRelayHost,
-  link: RelayLink,
+  hosts: Pick<MobileDesktopRelayHosts, 'enforceUpdaterPolicy'>,
+  host: Pick<MobileDesktopRelayHost, 'environmentId' | 'pairingRevision'>,
+  link: {
+    abortController?: { signal: AbortSignal }
+    replies: { text: (frame: string) => string | null }
+    phone: { reply: (frame: string) => void }
+  },
   request: { id: string; method: RelayedUpdaterPolicyMethod },
   frame: string,
   isCurrent: () => boolean
@@ -24,11 +31,10 @@ export async function applyRelayedPhoneUpdaterPolicy(
     return frame
   }
   const parsed: unknown = JSON.parse(frame)
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+  if (!isJsonRecord(parsed)) {
     return frame
   }
-  const record = parsed as Record<string, unknown>
-  const gate = await hosts.enforceUpdaterPolicy(host, request.method, record.params, {
+  const gate = await hosts.enforceUpdaterPolicy(host, request.method, parsed.params, {
     signal,
     isCurrent
   })
@@ -42,7 +48,7 @@ export async function applyRelayedPhoneUpdaterPolicy(
     }
     return null
   }
-  return JSON.stringify(gate.params === undefined ? record : { ...record, params: gate.params })
+  return JSON.stringify(gate.params === undefined ? parsed : { ...parsed, params: gate.params })
 }
 
 export function replyRelayedForwardFailure(

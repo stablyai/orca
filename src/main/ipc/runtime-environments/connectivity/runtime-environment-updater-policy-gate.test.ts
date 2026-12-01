@@ -24,11 +24,7 @@ import {
 } from './runtime-environment-updater-policy-gate'
 import { applyRelayedPhoneUpdaterPolicy } from '../../../runtime/mobile-desktop-relay/relayed-updater-policy'
 import { RelayedPhoneReplies } from '../../../runtime/mobile-desktop-relay/relayed-phone-frames'
-import type {
-  MobileDesktopRelayHost,
-  MobileDesktopRelayHosts
-} from '../../../runtime/mobile-desktop-relay/mobile-desktop-relay-hosts'
-import type { RelayLink } from '../../../runtime/mobile-desktop-relay/mobile-desktop-relay-link'
+import type { MobileDesktopRelayHosts } from '../../../runtime/mobile-desktop-relay/mobile-desktop-relay-hosts'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const NOW = Date.UTC(2026, 10, 30, 12, 0, 0)
@@ -129,15 +125,18 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
     })
 
     expect(readSnapshot).not.toHaveBeenCalled()
-    expect(gate.kind).toBe('respond')
-    if (gate.kind === 'respond' && gate.response.ok) {
-      const snapshot = gate.response.result as RemoteServerUpdaterSnapshot
-      expect(snapshot.status.state).toBe('not-available')
-      if (snapshot.status.state === 'not-available') {
-        expect(snapshot.status.delayedUpdate?.version).toBe('2.1.5')
-        expect(snapshot.status.delayedUpdate?.delayDays).toBe(7)
+    expect(gate).toMatchObject({
+      kind: 'respond',
+      response: {
+        ok: true,
+        result: {
+          status: {
+            state: 'not-available',
+            delayedUpdate: { version: '2.1.5', delayDays: 7 }
+          }
+        }
       }
-    }
+    })
   })
 
   it('refuses updater.install when desktop policy changes after download', async () => {
@@ -250,7 +249,7 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
           if (!gate.response.ok) {
             throw new Error(gate.response.error.message)
           }
-          return gate.response.result as RemoteServerUpdaterSnapshot
+          throw new Error('unexpected direct check response')
         }
         forwardedCheckParams.push(gate.params)
         // Old server ignores targetTag (v2.1.0) and offers unvetted 2.2.0 instead.
@@ -286,7 +285,7 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
           if (!gate.response.ok) {
             throw new Error(gate.response.error.message)
           }
-          return gate.response.result as RemoteServerUpdateInstallResult
+          throw new Error('unexpected direct install response')
         }
         return serverInstallSpy()
       },
@@ -514,16 +513,21 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
       abortController: new AbortController(),
       replies,
       phone: { reply: (text: string) => phoneReplies.push(text) }
-    } as unknown as RelayLink
+    }
     const host = {
       environmentId: 'env_cold',
-      fence: 'f',
       pairingRevision: 1
-    } as MobileDesktopRelayHost
-    const hosts = {
+    }
+    const hosts: Pick<MobileDesktopRelayHosts, 'enforceUpdaterPolicy'> = {
       enforceUpdaterPolicy: async (_host, method, params) =>
         method === 'updater.check'
-          ? { kind: 'forward', params: { ...(params as object), targetTag: 'v2.1.0' } }
+          ? {
+              kind: 'forward',
+              params: {
+                ...(typeof params === 'object' && params !== null ? params : {}),
+                targetTag: 'v2.1.0'
+              }
+            }
           : {
               kind: 'respond',
               response: {
@@ -536,7 +540,7 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
                 _meta: { runtimeId: 'rt_1' }
               }
             }
-    } as unknown as MobileDesktopRelayHosts
+    }
 
     const forwarded = await applyRelayedPhoneUpdaterPolicy(
       hosts,
@@ -683,8 +687,8 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
       abortController,
       replies: { text: (frame: string) => frame },
       phone: { reply: (frame: string) => phoneReplies.push(frame) }
-    } as unknown as RelayLink
-    const hosts = {
+    }
+    const hosts: Pick<MobileDesktopRelayHosts, 'enforceUpdaterPolicy'> = {
       enforceUpdaterPolicy: async (
         hostArg: { environmentId: string },
         method: 'updater.check' | 'updater.install',
@@ -728,11 +732,11 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
             probeTagReadiness: READY
           }
         })
-    } as unknown as MobileDesktopRelayHosts
+    }
 
     const pending = applyRelayedPhoneUpdaterPolicy(
       hosts,
-      { environmentId: 'env_relayed_abort' } as MobileDesktopRelayHost,
+      { environmentId: 'env_relayed_abort' },
       link,
       { id: 'req-abort', method: 'updater.check' },
       JSON.stringify({ id: 'req-abort', method: 'updater.check', params: {} }),

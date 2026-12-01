@@ -71,6 +71,7 @@ export async function applyRemoteServerUpdaterPolicyGate({
       }
     }
     try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callRuntimeEnvironment returns RuntimeRpcResponse<unknown> whose payload matches the requested RPC method.
       return (await callRuntimeEnvironment(
         userDataPath,
         environment.id,
