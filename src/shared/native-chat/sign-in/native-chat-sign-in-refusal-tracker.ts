@@ -1,7 +1,7 @@
 import type { AgentJournalSubmission } from '../../agent-session/journal/agent-session-journal-types'
 import { classifyDispatchRejection } from '../../agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { QueuedMessageCard } from '../../agent-session/view/structured-agent-session-queued-cards'
-import { isNativeChatSignInFailureKind } from './native-chat-sign-in-state'
+import { isNativeChatSignInFailureKind } from './native-chat-sign-in-failure-kind'
 import {
   buildKeepCardIdSet,
   deleteFromMap,

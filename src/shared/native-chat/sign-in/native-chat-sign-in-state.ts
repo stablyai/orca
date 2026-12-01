@@ -13,22 +13,9 @@ import { classifyDispatchRejection } from '../../agent-session/requests/structur
 import { isStructuredAgentSessionCommandEntry } from '../../agent-session/requests/structured-agent-session-command-entry'
 import type { QueuedMessageCard } from '../../agent-session/view/structured-agent-session-queued-cards'
 import { agentTurnVerdict } from '../../agent-status/lifecycle/agent-turn-outcome'
+import { isNativeChatSignInFailureKind } from './native-chat-sign-in-failure-kind'
 
-const SIGN_IN_FAILURE_KINDS: ReadonlySet<string> = new Set([
-  'notSignedIn',
-  'claudeAccountFolderMissing'
-])
-
-/** Failure kinds fixable by sign-in (including `modelNotSelected` when the agent uses `/login`). */
-export function isNativeChatSignInFailureKind(
-  kind: string | undefined,
-  hasLoginCommand = false
-): boolean {
-  return (
-    kind !== undefined &&
-    (SIGN_IN_FAILURE_KINDS.has(kind) || (kind === 'modelNotSelected' && hasLoginCommand))
-  )
-}
+export { isNativeChatSignInFailureKind }
 
 function openedByCommand(
   items: readonly AgentJournalRenderItem[],
