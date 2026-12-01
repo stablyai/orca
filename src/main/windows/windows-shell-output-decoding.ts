@@ -112,10 +112,10 @@ export async function decodeWindowsShellOutputAsync(bytes: Buffer): Promise<stri
 }
 
 /**
- * `reg.exe` and `where.exe` never mix encodings, so all of their output goes through the console code page:
- * guessing per line would misread GBK bytes that are also valid UTF-8 (`d1 a7 cf b0`). UTF-8 only where the page is unknown.
+ * `reg.exe` output never mixes encodings, so all of it goes through the console code page: guessing per
+ * line would misread GBK bytes that are also valid UTF-8 (`d1 a7 cf b0`). UTF-8 only where the page is unknown.
  */
-export async function decodeWindowsOemOutputAsync(bytes: Buffer): Promise<string> {
+export async function decodeWindowsRegistryOutputAsync(bytes: Buffer): Promise<string> {
   if (process.platform !== 'win32') {
     return bytes.toString('utf8')
   }
