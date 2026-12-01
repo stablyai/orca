@@ -120,7 +120,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       // A renderer settling a close can send no snapshot; a whole-field replace must never pass
       // nullish data to the save helpers, which call Object.keys on it (#18838).
       if (!isPlainSessionPayload(args)) {
-        console.warn('[session] ignored nullish session:set payload')
+        console.warn('[session] ignored a non-plain session:set payload')
         return { status: 'skipped' }
       }
       const stored = store.getWorkspaceSession(hostId)
@@ -158,7 +158,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     const stored = store.getWorkspaceSession(hostId)
     const patch = toPatch(stored)
     if (!isPlainSessionPayload(patch)) {
-      console.warn('[session] ignored nullish session patch payload')
+      console.warn('[session] ignored a non-plain session patch payload')
       return { status: 'skipped' }
     }
     const args = windowSaveKeepingRelayOwnership(stored, patch, 'patch')
@@ -215,7 +215,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       view?: unknown
     ): WorkspaceSessionEntriesPatchResult => {
       if (!isPlainSessionPayload(args)) {
-        console.warn('[session] ignored nullish session:patch-entries payload')
+        console.warn('[session] ignored a non-plain session:patch-entries payload')
         return { status: 'skipped' }
       }
       const { unkept, ...result } = patchWindowSession(
