@@ -72,6 +72,10 @@ export function GoogleAccountRow({
   const intlLocale = useIntlLocale()
   const confirm = useConfirmationDialog()
   const [adding, setAdding] = useState(false)
+  // Sign-in gone (the host's last bot removed) closes Add a service, whose only action is a sign-in.
+  if (adding && !signIn) {
+    setAdding(false)
+  }
   const app = googleAccountApp(account, google.client)
   const choices = googleAccountChoices(account)
   const connected = account.status === 'connected'
@@ -209,17 +213,19 @@ export function GoogleAccountRow({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <GoogleAddServiceDialog
-        open={adding}
-        onOpenChange={setAdding}
-        have={choices}
-        projectId={app.projectId ?? undefined}
-        account={account.email}
-        onSignIn={(picked) => {
-          setAdding(false)
-          signIn?.(picked, account.email)
-        }}
-      />
+      {signIn ? (
+        <GoogleAddServiceDialog
+          open={adding}
+          onOpenChange={setAdding}
+          have={choices}
+          projectId={app.projectId ?? undefined}
+          account={account.email}
+          onSignIn={(picked) => {
+            setAdding(false)
+            signIn(picked, account.email)
+          }}
+        />
+      ) : null}
     </div>
   )
 }
