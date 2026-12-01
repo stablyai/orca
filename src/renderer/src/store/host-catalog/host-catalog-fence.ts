@@ -1,5 +1,7 @@
 import type { AppState } from '../types'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
 import { isRemovedRuntimeHostId } from './removed-runtime-host-rows'
 import { getEnvironmentSshStateGeneration } from '../slices/ssh/runtime-environment-ssh'
 import { getRuntimeTargetHostId } from '../../runtime/rpc/targets/runtime-client-target'
@@ -72,6 +74,21 @@ export function isHostCatalogIdentityCurrent(
     getEnvironmentSshStateGeneration(fence.target.environmentId) === fence.sshStateGeneration &&
     isHostIdentityFenceCurrent(fence.identity)
   )
+}
+
+export function withHostCatalogIdentity(
+  catalogs: Partial<Record<ExecutionHostId, HostCatalogIdentity>>,
+  hostId: ExecutionHostId,
+  fence: HostCatalogFence
+): Partial<Record<ExecutionHostId, HostCatalogIdentity>> {
+  const next: HostCatalogIdentity = {
+    target: fence.target,
+    identity: fence.identity,
+    sshStateGeneration: fence.sshStateGeneration
+  }
+  return structuralValuesEqualIgnoringUndefined(catalogs[hostId], next)
+    ? catalogs
+    : { ...catalogs, [hostId]: next }
 }
 
 async function listRuntimeEnvironmentsForAllHostLoad(): Promise<{ id: string }[] | null> {

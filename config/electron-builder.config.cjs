@@ -36,6 +36,7 @@ const {
   readPackage,
   verifyPackagedMainRuntimeDeps
 } = require('./packaged-runtime-node-modules.cjs')
+const { minifyPackagedRuntimeNodeModules } = require('./minify-packaged-runtime-node-modules.cjs')
 const { copyPackagedTranscribeCpp } = require('./packaged-transcribe-cpp.cjs')
 const {
   assertNoWindowsExecutablesInRuntimeNodeModules
@@ -57,6 +58,9 @@ const {
 const {
   writeMacBuildCompatibility
 } = require('./scripts/desktop-distribution/macos/mac-build-compatibility.cjs')
+const {
+  createUpdateManifestReleaseInfo
+} = require('./scripts/release/publication/update-manifest-release-info.cjs')
 const {
   MOBILE_WEB_BUNDLE_DIR,
   assertMobileWebBundleBuilt
@@ -117,6 +121,9 @@ const {
 const {
   buildMacNativeAddon
 } = require('./scripts/desktop-distribution/macos/build-macos-native-addon.cjs')
+const {
+  thinMacFatResourceBinaries
+} = require('./scripts/desktop-distribution/macos/thin-macos-fat-binaries.cjs')
 
 // Dev channels need release bundle ID/signature/notarization so Squirrel.Mac accepts updates and macOS retains app identity.
 const isMacHourly = process.env.ORCA_MAC_HOURLY === '1'
@@ -183,6 +190,7 @@ const emojiShortcodeDatasetResource = {
 // The native dependency rebuild runs after beforePack and replaces node-pty/build.
 const journalFileLockBuildDir = 'native/journal-file-lock/.build'
 const orcaSidecarBuildDir = 'native/orca-sidecar/.build'
+const orcaTerminalHostBuildDir = 'native/orca-terminal-host/.build'
 const commonExtraResources = [
   {
     from: `${journalFileLockBuildDir}/\${arch}`,
@@ -193,6 +201,11 @@ const commonExtraResources = [
     from: `${orcaSidecarBuildDir}/\${arch}`,
     to: 'bin',
     filter: ['orca-sidecar', 'orca-sidecar.exe']
+  },
+  {
+    from: `${orcaTerminalHostBuildDir}/\${arch}`,
+    to: 'bin',
+    filter: ['orca-terminal-host', 'orca-terminal-host.exe']
   },
   relayExtraResource,
   orcadTemplateExtraResource,
@@ -287,6 +300,7 @@ module.exports = {
   appId,
   productName: 'Orca',
   protocols: [{ name: 'Orca', schemes: ['orca'] }],
+  releaseInfo: createUpdateManifestReleaseInfo(),
   toolsets: { appimage: '1.0.3' },
   ...(devChannelBuildVersion
     ? { extraMetadata: { version: devChannelBuildVersion } }
@@ -485,7 +499,24 @@ module.exports = {
           platform: context.electronPlatformName,
           optional: true
         })
-      })
+      }),
+      import('./scripts/native-build/build-orca-terminal-host.mjs').then(
+        ({ buildOrcaTerminalHost }) => {
+          const binName =
+            context.electronPlatformName === 'win32'
+              ? 'orca-terminal-host.exe'
+              : 'orca-terminal-host'
+          const arch = normalizeElectronArchitecture(context.arch)
+          buildOrcaTerminalHost(
+            join(__dirname, '..', orcaTerminalHostBuildDir, arch, binName),
+            arch,
+            {
+              platform: context.electronPlatformName,
+              optional: true
+            }
+          )
+        }
+      )
     ])
   },
   afterPack: async (context) => {
@@ -556,6 +587,7 @@ module.exports = {
       normalizeElectronArchitecture(context.arch)
     )
     prunePackagedRuntimeNodeModules(resourcesDir, context.electronPlatformName, context.arch)
+    minifyPackagedRuntimeNodeModules(resourcesDir)
     prunePackagedUnusedSharedFiles(resourcesDir)
     // Platform-specific app icons: macOS uses -mac variants; Windows/Linux use the standard tile.
     if (context.electronPlatformName === 'darwin') {
@@ -640,11 +672,20 @@ module.exports = {
         )
       }
     }
-    await finalizePackagedOrcadTemplate(resourcesDir, {
+    const { signedDarwinRipgrep } = await finalizePackagedOrcadTemplate(resourcesDir, {
       platform: context.electronPlatformName,
       signMacBinary: (path) =>
         signMacStandaloneHelper(path, 'orcad template binary', context.packager)
     })
+    // Local builds without an orcad template still need signed darwin ripgrep (ignored by outer app signIgnore).
+    if (context.electronPlatformName === 'darwin' && !signedDarwinRipgrep) {
+      for (const rgArch of ['darwin-x64', 'darwin-arm64']) {
+        const rgPath = join(resourcesDir, 'ripgrep', rgArch, 'rg')
+        if (existsSync(rgPath)) {
+          await signMacStandaloneHelper(rgPath, `ripgrep-${rgArch}`, context.packager)
+        }
+      }
+    }
     chmodUnixCliLaunchers(resourcesDir, context.electronPlatformName)
     if (context.electronPlatformName === 'darwin') {
       await signMacStandaloneHelper(
@@ -656,6 +697,12 @@ module.exports = {
       if (existsSync(orcaSidecarBin)) {
         await signMacStandaloneHelper(orcaSidecarBin, 'orca sidecar', context.packager)
       }
+      const orcaTerminalHostBin = join(resourcesDir, 'bin', 'orca-terminal-host')
+      if (existsSync(orcaTerminalHostBin)) {
+        await signMacStandaloneHelper(orcaTerminalHostBin, 'orca terminal host', context.packager)
+      }
+      // Strip unreachable foreign CPU slices from host-macOS fat binaries before signing.
+      thinMacFatResourceBinaries(resourcesDir, macSliceArch(context.arch, 'macOS binary thinning'))
       await signMacComputerUseHelper(join(resourcesDir, 'Orca Computer Use.app'), context.packager)
       const menuBarApp = join(resourcesDir, 'Orca Menu Bar.app')
       if (!existsSync(join(menuBarApp, 'Contents', 'MacOS', 'orca-menu-bar'))) {
@@ -940,7 +987,9 @@ module.exports = {
     afterInstall: 'resources/linux/packaging/after-install.sh',
     afterRemove: 'resources/linux/packaging/after-remove.sh',
     // Why: only an AppImage's files can vanish under a running daemon (see appimage-node-runtime.cjs).
-    fpm: appImageNodeRuntimeFpmArgs
+    // Why: Electron's prebuilt ELFs share build-ids with every app on the same Electron version, so
+    // rpmbuild's /usr/lib/.build-id links conflict with those apps' RPMs (e.g. Slack) on install.
+    fpm: [...appImageNodeRuntimeFpmArgs, '--rpm-rpmbuild-define=_build_id_links none']
   },
   beforeBuild: electronBuilderNativeRebuild,
   // Dual-arch builds need target node-pty rebuilds or Intel Macs get arm64 binaries and posix_spawnp failure.

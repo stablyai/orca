@@ -2,6 +2,7 @@
 // sign-in a call can use, or its key or token server isn't there. Never a 401: either agent would
 // then start its own sign-in against the relay.
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { BOT_TOOL_LOST_LOGIN } from '../tool-oauth/bot-tool-lost-login'
 
 /** The JSON-RPC error code MCP clients read as "this server needs authorization". */
 const SIGN_IN_NEEDED_CODE = -32001
@@ -67,20 +68,23 @@ const UNREADABLE =
   'Orca can’t open this server’s saved sign-in or key on this computer. Sign in again, or enter its key again, in Orca’s MCP servers settings.'
 
 /**
- * A tool its folder no longer names gets a 404, as before. A host-list server whose saved entry
- * won't open here is answered per request, as a sign-in is, so the agent shows why and its
- * Settings row offers Sign in again.
+ * A tool its folder no longer names gets a 404, as before. One whose saved entry won't open here,
+ * or (a tools list) isn't stored here at all, is answered per request, as a sign-in is, so the
+ * agent shows why and its row offers to sign in or enter the key again.
  */
 export function answerToolGone(
   req: IncomingMessage,
   res: ServerResponse,
   body: Buffer | undefined,
   scope: 'bot' | 'host',
-  kind: 'missing' | 'unreadable'
+  kind: 'missing' | 'unreadable' | 'lost'
 ): void {
-  // A bot's Tools rows can't sign in over such an entry: it reads as missing there, as it always has.
   if (kind === 'unreadable' && scope === 'host') {
     answerEachRequest(req, res, body, UNAVAILABLE_CODE, UNREADABLE)
+    return
+  }
+  if (kind !== 'missing' && scope === 'bot') {
+    answerEachRequest(req, res, body, UNAVAILABLE_CODE, BOT_TOOL_LOST_LOGIN)
     return
   }
   res.writeHead(404, { 'content-type': 'application/json' })

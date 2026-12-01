@@ -105,7 +105,35 @@ const COPY: Record<
     return typeof bot === 'string'
       ? translate('automations.runFailures.botPaused', EN.botPaused, { bot })
       : null
-  }
+  },
+  earlierRunQueued: () =>
+    translate('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
+  precheckDidNotExit: (params) =>
+    withSeconds(params, (seconds) =>
+      translate('automations.runFailures.precheckDidNotExit', EN.precheckDidNotExit, { seconds })
+    ),
+  newWorkspaceDidNotStart: (params) =>
+    withSeconds(params, (seconds) =>
+      translate('automations.runFailures.newWorkspaceDidNotStart', EN.newWorkspaceDidNotStart, {
+        seconds
+      })
+    ),
+  chatDidNotTakeRun: (params) =>
+    withSeconds(params, (seconds) =>
+      translate('automations.runFailures.chatDidNotTakeRun', EN.chatDidNotTakeRun, { seconds })
+    ),
+  terminalDidNotStart: (params) =>
+    withSeconds(params, (seconds) =>
+      translate('automations.runFailures.terminalDidNotStart', EN.terminalDidNotStart, { seconds })
+    )
+}
+
+function withSeconds(
+  params: AutomationRun['errorParams'],
+  copy: (seconds: string) => string
+): string | null {
+  const seconds = params?.seconds
+  return typeof seconds === 'string' ? copy(seconds) : null
 }
 
 function isAutomationRunFailureCode(code: unknown): code is AutomationRunFailureCode {

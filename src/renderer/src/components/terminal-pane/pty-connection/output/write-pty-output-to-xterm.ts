@@ -50,7 +50,8 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
         ? scanSynchronizedOutput(
             data,
             session.synchronizedForegroundMarkerTail,
-            session.synchronizedForegroundOutputActive
+            session.synchronizedForegroundOutputActive,
+            session.synchronizedForegroundFrameTogglesCursor === true
           )
         : null
     const synchronizedOutputStarted = synchronizedForegroundScan?.started === true
@@ -98,6 +99,8 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
       session.synchronizedForegroundInteractivePresentPending = false
     }
     session.synchronizedForegroundOutputActive = nextSynchronizedForegroundOutputActive
+    session.synchronizedForegroundFrameTogglesCursor =
+      synchronizedForegroundScan?.activeFrameTogglesCursor === true
     session.synchronizedForegroundMarkerTail = synchronizedForegroundScan?.markerTail ?? ''
     const startupWrite =
       opts?.liveStartupBatch && data.length > 0 ? session.startupTiming?.firstWrite() : undefined
@@ -107,6 +110,11 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
           forceFullViewportPresent(session.pane.terminal)
         }
       : startupWrite?.onParsed
+    const latencySensitive =
+      !foreground ||
+      parseHiddenStartupOutput ||
+      synchronizedFrameLatencySensitive ||
+      session.isLatencySensitiveForegroundOutput(data)
     writeTerminalOutput(session.pane.terminal, data, {
       foreground: foregroundOutput,
       beforeWrite: startupWrite
@@ -133,10 +141,7 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
           )
         }
       },
-      latencySensitive:
-        !foreground || parseHiddenStartupOutput
-          ? true
-          : synchronizedFrameLatencySensitive || session.isLatencySensitiveForegroundOutput(data),
+      latencySensitive,
       forceForegroundRefresh:
         foregroundOutput &&
         (synchronizedForegroundOutput ||
@@ -146,7 +151,13 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
       // Merge repairs into xterm's queued frame except for Windows DOM compatibility.
       shouldRefreshForegroundSynchronously,
       stripTransientCursorShows: session.shouldProtectNativeWindowsSynchronizedOutput && foreground,
-      coalesceForeground: synchronizedForegroundOutput && synchronizedOutputEnded,
+      // Why: an unknown start may owe a restore, and interactive output needs the queued drain.
+      coalesceForeground:
+        synchronizedForegroundOutput &&
+        synchronizedOutputEnded &&
+        (latencySensitive ||
+          synchronizedForegroundScan.unmatchedEnd ||
+          synchronizedForegroundScan.endedFrameTogglesCursor),
       holdForeground: synchronizedForegroundOutput && nextSynchronizedForegroundOutputActive
     })
   }

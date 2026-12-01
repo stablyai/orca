@@ -112,6 +112,25 @@ export async function currentAcpLaunchAccount<
   return again ? { ...launch, preparedAccount: again } : launch
 }
 
+/** The saved account a launch's child runs on; none on a login no saved account names. */
+export function acpLaunchAccountKey(
+  launch: Pick<
+    AcpStructuredLaunch,
+    'spec' | 'antigravityChatAuth' | 'preparedAccount' | 'keptAccount'
+  >
+): string | undefined {
+  if (launch.keptAccount !== undefined) {
+    return launch.keptAccount ?? undefined
+  }
+  const account = launch.spec.launchAccount
+  const prepared = launch.preparedAccount
+  // A launch on another home or store, which no saved account names, records none.
+  if (account?.usedBy?.(launch) === false || (prepared && 'foreign' in prepared)) {
+    return undefined
+  }
+  return prepared?.key ?? account?.current() ?? undefined
+}
+
 /** Releases the launch's files once the child exits, or at once when it never spawned. */
 export function acpReleaseWithChild<
   Args extends unknown[],
@@ -135,22 +154,44 @@ export function acpReleaseWithChild<
   }
 }
 
-/** The connect function a launch spawns through: private temp folder, and its files released with the child. */
+/** The connect function a launch spawns through, and the private temp folder's environment for a
+ *  spawn the terminal host makes; the launch's files are released with the child. */
 export async function acpLaunchConnect<
   Connection extends Pick<AcpStructuredConnection, 'onExit'> = AcpStructuredConnection
 >(
-  deps: Parameters<typeof acpPrivateTempConnect<Connection>>[0],
+  deps: Parameters<typeof acpPrivateTempConnect<Connection>>[0] & {
+    spec: Pick<AcpLaunchSpec, 'agent' | 'privateTempDirectory'>
+  },
   launch: Pick<AcpStructuredLaunch, 'release'>,
-  closedBeforeSpawn: () => void
-): Promise<ConnectAcpAgent<Connection>> {
-  const connect = deps.spec.privateTempDirectory
-    ? await acpPrivateTempConnect(deps, closedBeforeSpawn).catch((error: unknown) => {
+  closedBeforeSpawn: () => void,
+  sessionId: string
+): Promise<{
+  connect: ConnectAcpAgent<Connection>
+  tempEnv: Record<string, string>
+  /** For a launch that never connects: its private temp folder goes. */
+  discardTemp: () => void
+  /** Right before the terminal host spawns a fresh agent: the chat's temp folder is emptied. */
+  beforeHostSpawn?: () => Promise<void>
+  /** Before a direct spawn: its private temp folder made ready. */
+  beforeDirectSpawn: () => Promise<void>
+}> {
+  const temp = deps.spec.privateTempDirectory
+    ? await acpPrivateTempConnect(deps, closedBeforeSpawn, sessionId).catch((error: unknown) => {
         void launch.release?.().catch(() => undefined)
         throw error
       })
-    : (...args: Parameters<ConnectAcpAgent<Connection>>) => {
-        closedBeforeSpawn()
-        return deps.connect(...args)
-      }
-  return acpReleaseWithChild(connect, launch.release)
+    : null
+  const connect =
+    temp?.connect ??
+    ((...args: Parameters<ConnectAcpAgent<Connection>>) => {
+      closedBeforeSpawn()
+      return deps.connect(...args)
+    })
+  return {
+    connect: acpReleaseWithChild(connect, launch.release),
+    tempEnv: temp?.env ?? {},
+    discardTemp: temp?.discard ?? (() => {}),
+    ...(temp ? { beforeHostSpawn: temp.beforeHostSpawn } : {}),
+    beforeDirectSpawn: temp?.beforeDirectSpawn ?? (async () => {})
+  }
 }
