@@ -275,25 +275,6 @@ export class StructuredAgentSessionHost {
     () => this.attachContext()
   )
   cancel = this.mutations.cancel
-
-  supportsTurnInterrupt = (sessionId: string): boolean => {
-    const agent = this.deps.store.getConversation(sessionId)?.provider
-    const adapter = this.deps.adapter
-    if (!adapter.interruptTurn) {
-      return false
-    }
-    return adapter.supportsTurnInterrupt?.(sessionId, agent) ?? true
-  }
-
-  interruptTurn = async (sessionId: string, turnId: string) => {
-    const session = this.sessions.get(sessionId)
-    const child = session?.child
-    const adapter = this.deps.adapter
-    if (!session || !child || child.phase !== 'ready' || child.close || !adapter.interruptTurn) {
-      return { cancelled: false, refusal: { turnNotRunning: true as const } }
-    }
-    return adapter.interruptTurn({ sessionId, turnId, fence: child.fence })
-  }
   respondToPrompt = this.mutations.respondToPrompt
   approveAutoReviewDenial = this.mutations.approveAutoReviewDenial
   setOption = this.mutations.setOption

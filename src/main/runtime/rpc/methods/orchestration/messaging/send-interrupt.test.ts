@@ -68,9 +68,16 @@ function wireStructuredDelivery(
     delivery.deliverForHandle(handle)
   })
   // Mirror terminal-pane-mail-routing's idle-edge wake on status transition.
-  const unsub = rig.host.subscribeStatus((summary) => {
-    if (summary.sessionId === HOST_TEST_SESSION && summary.status !== 'working') {
-      delivery.deliverForHandle(mailboxHandle)
+  const unsub = rig.host.subscribeStatus({
+    id: 'test-mail-wake',
+    emit: (event) => {
+      if (
+        event.type === 'status' &&
+        event.session.sessionId === HOST_TEST_SESSION &&
+        event.session.status !== 'working'
+      ) {
+        delivery.deliverForHandle(mailboxHandle)
+      }
     }
   })
   return { delivery, unsub }
@@ -116,7 +123,8 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     await eventually(async () => {
       const drafts = await rig!.drafts()
       expect(drafts).toHaveLength(1)
-      expect(drafts[0]).toMatchObject({ state: 'waiting', paused: false })
+      expect(drafts[0]).toMatchObject({ state: 'waiting' })
+      expect(drafts[0]?.paused).toBeFalsy()
     })
 
     const startsBefore = rig.starts.mock.calls.length
@@ -147,9 +155,10 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     expect(rig.closeSession).not.toHaveBeenCalled()
     expect(rig.starts.mock.calls.length).toBe(startsBefore)
     expect(await rig.queuePause()).toBeNull()
-    expect(await rig.drafts()).toEqual([
-      expect.objectContaining({ state: 'waiting', paused: false })
-    ])
+    const draftsAfter = await rig.drafts()
+    expect(draftsAfter).toHaveLength(1)
+    expect(draftsAfter[0]).toMatchObject({ state: 'waiting' })
+    expect(draftsAfter[0]?.paused).toBeFalsy()
 
     // Ending the interrupted turn wakes delivery without restarting the process.
     await providerTurn(rig, working, 'interrupted')
@@ -319,7 +328,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
       message: "interrupt isn't supported for terminal workers yet; the message was not sent"
     })
 
-    expect(db.getMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
+    expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
     expect(notifySpy).not.toHaveBeenCalled()
   })
 
@@ -349,7 +358,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
       message: 'interrupt is not supported for this agent; the message was not sent'
     })
 
-    expect(db.getMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
+    expect(db.getAllMessagesForHandle(`dispatch:${dispatch.id}`)).toHaveLength(0)
     expect(notifySpy).not.toHaveBeenCalled()
   })
 

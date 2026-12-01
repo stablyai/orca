@@ -42,6 +42,25 @@ export function interruptAcpTurn(session: AcpStoppableSession): void {
   session.lane.agentTurn.end('cancelled')
 }
 
+export function interruptAcpStructuredTurn(
+  session: AcpStructuredChild | undefined,
+  input: Parameters<NonNullable<StructuredAgentSessionAdapter['interruptTurn']>>[0]
+): ReturnType<NonNullable<StructuredAgentSessionAdapter['interruptTurn']>> {
+  if (
+    !session ||
+    !isAcpReadySession(session) ||
+    session.ended ||
+    session.journalClosed !== null ||
+    session.fence !== input.fence ||
+    session.lane.openTurnId !== input.turnId ||
+    (!session.turns.running && session.lane.agentTurn.endUnasked())
+  ) {
+    return Promise.resolve({ cancelled: false, refusal: { turnNotRunning: true } })
+  }
+  session.turns.interruptForPermissionTransition()
+  return Promise.resolve({ cancelled: true, turnId: input.turnId })
+}
+
 /** Wait for turn completion or grace expiry using the Date.now clock. */
 export async function awaitAcpTurnEnd(
   session: AcpStoppableSession,

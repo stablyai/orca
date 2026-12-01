@@ -31,7 +31,7 @@ export function assertInterruptDispatchSupported(db: OrchestrationDb, dispatchId
     chatSessionId ??
     (assignee ? (resolveStructuredWorkerIdentity(assignee, db)?.sessionId ?? null) : null)
   const host = getStructuredAgentSessionHost()
-  if (sessionId && host && !host.supportsTurnInterrupt(sessionId)) {
+  if (sessionId && host && !host.mutations.supportsTurnInterrupt(sessionId)) {
     throw new OrchestrationError(
       'unsupported_capability',
       'interrupt is not supported for this agent; the message was not sent',
@@ -58,27 +58,22 @@ export function interruptRunningChatWorkerTurnAndNudge(
   }
   const host = getStructuredAgentSessionHost()
   const sessionId = custody.sessionId
-  const turnId =
-    host?.hasSession(sessionId) && chatStatusInTurn(host.readStatusSummary(sessionId)?.status)
-      ? (host.publishedWork(sessionId)?.activeTurnId ?? null)
-      : null
-  if (!host || !turnId) {
+  const status = host?.hasSession(sessionId) ? host.readStatusSummary(sessionId)?.status : undefined
+  if (!host || !chatStatusInTurn(status)) {
     nudge()
     return
   }
-  const key = `${sessionId}:${turnId}`
+  const publishedTurnId = host.publishedWork(sessionId)?.activeTurnId ?? undefined
+  const key = `${sessionId}:${publishedTurnId ?? 'active'}`
   if (inFlightChatTurnInterrupts.has(key)) {
     return
   }
   inFlightChatTurnInterrupts.add(key)
-  void host
-    .interruptTurn(sessionId, turnId)
+  void host.mutations
+    .interruptTurn(sessionId, host.currentWork, publishedTurnId)
     .then(
       (outcome) => {
-        if (
-          !outcome.cancelled ||
-          !chatStatusInTurn(host.readStatusSummary(sessionId)?.status)
-        ) {
+        if (!outcome.cancelled || !chatStatusInTurn(host.readStatusSummary(sessionId)?.status)) {
           nudge()
         }
       },

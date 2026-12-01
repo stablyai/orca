@@ -15,6 +15,7 @@ describe('provider turn-only interruptTurn', () => {
     const request = vi.fn(async () => ({}))
     const abortedTurnIds = new Set<string>()
     const endTurn = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only the CodexSession fields interruptCodexStructuredTurn reads.
     const session = {
       sessionId: 'chat-codex',
       threadId: 'thread-1',
@@ -29,11 +30,11 @@ describe('provider turn-only interruptTurn', () => {
     } as unknown as CodexSession
     const sessions = new Map<string, CodexSession>([['chat-codex', session]])
 
-    const ok = await interruptCodexStructuredTurn({
-      request: { sessionId: 'chat-codex', turnId: 'turn-1', fence: 3 },
+    const ok = await interruptCodexStructuredTurn(
+      { sessionId: 'chat-codex', turnId: 'turn-1', fence: 3 },
       sessions,
-      requestTimeoutMs: 5_000
-    })
+      5_000
+    )
 
     expect(ok).toEqual({ cancelled: true, turnId: 'turn-1' })
     expect(request).toHaveBeenCalledExactlyOnceWith(
@@ -44,12 +45,14 @@ describe('provider turn-only interruptTurn', () => {
     expect(abortedTurnIds.has('turn-1')).toBe(true)
     expect(endTurn).toHaveBeenCalledWith('thread-1', 'turn-1', { status: 'interrupted' })
 
-    request.mockRejectedValueOnce(new CodexAppServerRequestError(-32600, 'Turn is not active'))
-    const refused = await interruptCodexStructuredTurn({
-      request: { sessionId: 'chat-codex', turnId: 'turn-2', fence: 3 },
+    request.mockRejectedValueOnce(
+      new CodexAppServerRequestError('turn/interrupt', -32600, 'Turn is not active')
+    )
+    const refused = await interruptCodexStructuredTurn(
+      { sessionId: 'chat-codex', turnId: 'turn-2', fence: 3 },
       sessions,
-      requestTimeoutMs: 5_000
-    })
+      5_000
+    )
     expect(refused).toMatchObject({ cancelled: false, refusal: { turnNotRunning: true } })
   })
 
@@ -57,6 +60,7 @@ describe('provider turn-only interruptTurn', () => {
     const interrupt = vi.fn(async () => ({ still_queued: ['queued-user-1'] }))
     const cancelAsyncMessage = vi.fn(async () => true)
     const dispatchWaiters = [{ clientMessageId: 'queued-user-1', dispatchSequence: 2 }]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only the ClaudeSession fields interruptClaudeTurnOnly reads.
     const session = {
       fence: 2,
       capabilities: ['interrupt_cancel_queued_v1'],
@@ -66,27 +70,28 @@ describe('provider turn-only interruptTurn', () => {
     } as unknown as ClaudeSession
     const sessions = new Map<string, ClaudeSession>([['chat-claude', session]])
 
-    const ok = await interruptClaudeTurnOnly({
-      request: { sessionId: 'chat-claude', turnId: 'claude-turn-1', fence: 2 },
+    const ok = await interruptClaudeTurnOnly(
+      { sessionId: 'chat-claude', turnId: 'claude-turn-1', fence: 2 },
       sessions,
-      timeoutMs: 4_000
-    })
+      2_000
+    )
 
     expect(ok).toEqual({ cancelled: true, turnId: 'claude-turn-1' })
-    expect(interrupt).toHaveBeenCalledExactlyOnceWith({ timeoutMs: 4_000 })
+    expect(interrupt).toHaveBeenCalledExactlyOnceWith({ timeoutMs: 2_000 })
     expect(cancelAsyncMessage).not.toHaveBeenCalled()
     expect(dispatchWaiters).toHaveLength(1)
 
     interrupt.mockRejectedValueOnce(new ClaudeControlRequestError('interrupt', 'not running'))
-    const refused = await interruptClaudeTurnOnly({
-      request: { sessionId: 'chat-claude', turnId: 'claude-turn-1', fence: 2 },
+    const refused = await interruptClaudeTurnOnly(
+      { sessionId: 'chat-claude', turnId: 'claude-turn-1', fence: 2 },
       sessions,
-      timeoutMs: 4_000
-    })
+      2_000
+    )
     expect(refused).toMatchObject({ cancelled: false })
   })
 
   it('ACP (Antigravity) sends session/cancel without arming recycle timeout or withdrawing queued prompts', async () => {
+    vi.useFakeTimers()
     const lane = new AcpStructuredLane({
       sink: { tryAppendTransition: () => ({ accepted: true }) },
       sessionId: 'chat-agy',
@@ -104,10 +109,11 @@ describe('provider turn-only interruptTurn', () => {
     const first = Promise.withResolvers<{ stopReason: 'cancelled' }>()
     const prompt = vi.fn(() => first.promise)
     const cancel = vi.fn(async () => {})
+    const requestExtension = vi.fn(async () => ({}))
     const onCancelTimeout = vi.fn()
     const settle = vi.fn()
     const turns = new AcpStructuredTurns({
-      connection: { prompt, cancel },
+      connection: { prompt, cancel, requestExtension },
       lane,
       withdrawRequests: () => {},
       agentName: 'Antigravity',
@@ -126,11 +132,11 @@ describe('provider turn-only interruptTurn', () => {
       )
       expect(turns.running).toBe(true)
 
-      expect(turns.interruptActiveTurn()).toBe(true)
+      turns.interruptForPermissionTransition()
       expect(cancel).toHaveBeenCalledTimes(1)
 
       // Even past cancelGraceMs, turn-only interrupt must never trigger watchdog recycle.
-      await new Promise((resolve) => setTimeout(resolve, 30))
+      await vi.advanceTimersByTimeAsync(30)
       expect(onCancelTimeout).not.toHaveBeenCalled()
 
       first.resolve({ stopReason: 'cancelled' })
@@ -138,6 +144,7 @@ describe('provider turn-only interruptTurn', () => {
       expect(turns.running).toBe(false)
     } finally {
       turns.end('test cleanup')
+      vi.useRealTimers()
     }
   })
 })

@@ -161,7 +161,10 @@ describe('remote-owned orchestration.send --interrupt', () => {
     })
     const verify = vi.fn(async () => {
       verifiedRuntimeIds.set('env_peer', 'rt_upgraded')
-      verifiedCapabilities.set('env_peer', new Set([ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY]))
+      verifiedCapabilities.set(
+        'env_peer',
+        new Set([ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY])
+      )
       return 'rt_upgraded'
     })
 

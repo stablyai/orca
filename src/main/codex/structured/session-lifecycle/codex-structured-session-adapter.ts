@@ -267,11 +267,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     })
 
   interruptTurn: NonNullable<SessionAdapter['interruptTurn']> = (request) =>
-    prompts.interruptCodexStructuredTurn({
-      request,
-      sessions: this.sessions,
-      requestTimeoutMs: this.deps.requestTimeoutMs
-    })
+    prompts.interruptCodexStructuredTurn(request, this.sessions, this.deps.requestTimeoutMs)
 
   awaitStoppedRequestEnd = requestEndWait.codexStoppedRequestEndWait(this.sessions)
 

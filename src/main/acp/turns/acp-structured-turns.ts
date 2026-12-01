@@ -125,24 +125,6 @@ export class AcpStructuredTurns {
     }
   }
 
-  /** Turn-only interrupt via ACP session/cancel without withdrawing queued prompts or recycling the child. */
-  interruptActiveTurn(): boolean {
-    if (this.ended) {
-      return false
-    }
-    if (this.active) {
-      this.cancelForSteer(false)
-      return true
-    }
-    if (this.deps.lane.openTurnId !== null && !this.deps.lane.agentTurn.endUnasked()) {
-      this.deps.withdrawRequests()
-      void this.deps.connection.cancel().catch(() => undefined)
-      this.deps.lane.agentTurn.end('cancelled')
-      return true
-    }
-    return false
-  }
-
   whenIdle(signal?: AbortSignal, scope: 'all' | 'prompt' = 'all'): Promise<void> {
     const promptOnly = scope === 'prompt'
     const idle = () =>

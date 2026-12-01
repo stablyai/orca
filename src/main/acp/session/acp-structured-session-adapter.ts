@@ -204,25 +204,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     return { cancelled: true }
   }
 
-  interruptTurn: NonNullable<SessionAdapter['interruptTurn']> = async (input) => {
-    const session = this.children.sessions.get(input.sessionId)
-    if (
-      !session ||
-      !childState.isAcpReadySession(session) ||
-      session.journalClosed !== null ||
-      session.fence !== input.fence
-    ) {
-      return { cancelled: false, refusal: { turnNotRunning: true } }
-    }
-    const liveTurnId = session.lane.openTurnId
-    if (liveTurnId === null || liveTurnId !== input.turnId) {
-      return { cancelled: false, refusal: { turnNotRunning: true } }
-    }
-    if (!session.turns.interruptActiveTurn()) {
-      return { cancelled: false, refusal: { turnNotRunning: true } }
-    }
-    return { cancelled: true, turnId: input.turnId }
-  }
+  interruptTurn: NonNullable<SessionAdapter['interruptTurn']> = (input) =>
+    stop.interruptAcpStructuredTurn(this.children.sessions.get(input.sessionId), input)
 
   private readonly graceMs = (): number => this.deps.stopGraceMs ?? ACP_STOP_GRACE_MS
 

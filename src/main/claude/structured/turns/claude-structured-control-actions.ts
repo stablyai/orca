@@ -22,12 +22,11 @@ export function supportsClaudeQueuedInterruptCancellation(session: ClaudeSession
 export type ClaudeTurnCancellationGuard = () => boolean | Promise<boolean>
 
 /** Turn-only interrupt via the Agent SDK query's own interrupt(), keeping queued sends and the process. */
-export async function interruptClaudeTurnOnly(input: {
-  request: { sessionId: string; turnId: string; fence: number }
-  sessions: Map<string, ClaudeSession>
+export async function interruptClaudeTurnOnly(
+  request: { sessionId: string; turnId: string; fence: number },
+  sessions: Map<string, ClaudeSession>,
   timeoutMs?: number
-}): Promise<AgentSessionCancelOutcome> {
-  const { request, sessions } = input
+): Promise<AgentSessionCancelOutcome> {
   const session = sessions.get(request.sessionId)
   if (!session || session.fence !== request.fence) {
     return { cancelled: false, refusal: { turnNotRunning: true } }
@@ -36,9 +35,9 @@ export async function interruptClaudeTurnOnly(input: {
   if (liveTurnId !== request.turnId && session.translator?.commandTurnId !== request.turnId) {
     return { cancelled: false, refusal: { turnNotRunning: true } }
   }
-  const timeoutMs = Math.min(input.timeoutMs ?? CLAUDE_STOP_GRACE_MS, CLAUDE_STOP_GRACE_MS)
+  const boundedTimeoutMs = Math.min(timeoutMs ?? CLAUDE_STOP_GRACE_MS, CLAUDE_STOP_GRACE_MS)
   try {
-    await session.connection.interrupt({ timeoutMs })
+    await session.connection.interrupt({ timeoutMs: boundedTimeoutMs })
     return { cancelled: true, turnId: request.turnId }
   } catch (error) {
     if (error instanceof ClaudeControlRequestError) {

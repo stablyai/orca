@@ -97,12 +97,11 @@ async function cancelCodexConversation(
 }
 
 /** Turn-only interrupt: sends threadId/turnId via turn/interrupt without retiring the process. */
-export async function interruptCodexStructuredTurn(input: {
-  request: InterruptTurnInput
-  sessions: Map<string, CodexSession>
+export async function interruptCodexStructuredTurn(
+  request: InterruptTurnInput,
+  sessions: Map<string, CodexSession>,
   requestTimeoutMs?: number
-}): Promise<AgentSessionCancelOutcome> {
-  const { request, sessions, requestTimeoutMs } = input
+): Promise<AgentSessionCancelOutcome> {
   const session = sessions.get(request.sessionId)
   if (!session || session.ended || session.fence !== request.fence) {
     return { cancelled: false, refusal: { turnNotRunning: true } }
