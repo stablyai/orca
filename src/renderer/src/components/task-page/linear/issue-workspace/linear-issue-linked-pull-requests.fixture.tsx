@@ -63,8 +63,7 @@ const rows = (
         pending: 0,
         neutral: 0
       })}
-      opensInOrca
-      onOpen={() => {}}
+      onOpenInOrca={() => {}}
     />
     <LinearIssueLinkedPullRequestRow
       pullRequest={draftPR}
@@ -76,8 +75,7 @@ const rows = (
         pending: 2,
         neutral: 0
       })}
-      opensInOrca
-      onOpen={() => {}}
+      onOpenInOrca={() => {}}
     />
     <LinearIssueLinkedPullRequestRow
       pullRequest={mergedPR}
@@ -89,21 +87,10 @@ const rows = (
         pending: 0,
         neutral: 0
       })}
-      opensInOrca
-      onOpen={() => {}}
+      onOpenInOrca={() => {}}
     />
-    <LinearIssueLinkedPullRequestRow
-      pullRequest={otherRepoPR}
-      item={null}
-      opensInOrca={false}
-      onOpen={() => {}}
-    />
-    <LinearIssueLinkedPullRequestRow
-      pullRequest={gitlabMR}
-      item={null}
-      opensInOrca={false}
-      onOpen={() => {}}
-    />
+    <LinearIssueLinkedPullRequestRow pullRequest={otherRepoPR} item={null} />
+    <LinearIssueLinkedPullRequestRow pullRequest={gitlabMR} item={null} />
   </LinearIssueLinkedPullRequestsSection>
 )
 

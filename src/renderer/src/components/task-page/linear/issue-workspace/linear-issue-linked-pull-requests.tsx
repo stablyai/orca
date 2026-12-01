@@ -6,7 +6,7 @@ import { useNativeChatHoverPreview } from '@/components/native-chat/links/previe
 import { TaskPageGitHubWorkItemStateBadge } from '@/components/task-page/github/listing/task-page-github-work-item-status-badge'
 import { PRChecksCell } from '@/components/task-page/github/pull-requests/ChecksCell'
 import { useTranslate } from '@/i18n/use-translate'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { useRepoSlugIndex } from '@/lib/workspace/catalog/repo-slug-index'
 import {
   parseGitHubIssueOrPRLink,
@@ -39,56 +39,66 @@ function getLinkedPullRequestReference(url: string): string | null {
   return gitlab ? `!${gitlab.number}` : null
 }
 
+// Why: stretched over the row, so a click anywhere but the checks pill opens the pull request.
+const ROW_CONTROL_CLASS_NAME =
+  'min-w-0 flex-1 truncate text-left outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-1 focus-visible:after:ring-ring'
+
 export function LinearIssueLinkedPullRequestRow({
   pullRequest,
   item,
-  opensInOrca,
-  onOpen,
+  onOpenInOrca,
   onOpenChecks = noop
 }: {
   pullRequest: LinearIssueLinkedPullRequest
   /** GitHub's answer for a repo Orca knows; null shows what Linear recorded. */
   item: GitHubWorkItem | null
-  opensInOrca: boolean
-  onOpen: (event?: React.MouseEvent) => void
+  /** Set when the repo is an Orca project; otherwise the row is a link to the pull request. */
+  onOpenInOrca?: () => void
   onOpenChecks?: () => void
 }): React.JSX.Element {
   const reference = getLinkedPullRequestReference(pullRequest.url)
   const showChecks = item?.checksSummary && (item.state === 'open' || item.state === 'draft')
+  const title = item?.title || pullRequest.title
   return (
-    // Why: a div, not a <button>, because the checks pill is a button of its own.
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={(event) => onOpen(event)}
-      onKeyDown={(event) => {
-        if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
-          event.preventDefault()
-          onOpen()
-        }
-      }}
-      title={pullRequest.url}
-      className="flex min-h-8 w-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm text-muted-foreground transition hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-    >
+    <div className="relative flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-sm text-muted-foreground transition hover:bg-accent hover:text-accent-foreground">
       {createElement((item && getReviewStateIcon(item.state)) ?? GitPullRequest, {
-        className: 'size-3.5 shrink-0'
+        className: 'size-3.5 shrink-0',
+        'aria-hidden': true
       })}
       {reference ? <span className="shrink-0 font-mono text-xs">{reference}</span> : null}
-      <span className="min-w-0 flex-1 truncate">{item?.title || pullRequest.title}</span>
+      {onOpenInOrca ? (
+        <button
+          type="button"
+          onClick={onOpenInOrca}
+          title={pullRequest.url}
+          className={ROW_CONTROL_CLASS_NAME}
+        >
+          {title}
+        </button>
+      ) : (
+        <a
+          href={pullRequest.url}
+          onClick={openAppHttpLinkFromAnchor}
+          title={pullRequest.url}
+          className={ROW_CONTROL_CLASS_NAME}
+        >
+          {title}
+        </a>
+      )}
       {item ? (
         <TaskPageGitHubWorkItemStateBadge item={item} className="shrink-0" />
       ) : pullRequest.subtitle ? (
         <span className="max-w-[30%] shrink-0 truncate text-xs">{pullRequest.subtitle}</span>
       ) : null}
       {showChecks ? (
-        <span className="flex shrink-0">
+        <span className="relative flex shrink-0">
           <PRChecksCell item={item} onOpen={onOpenChecks} onLoadChecks={noop} />
         </span>
       ) : null}
-      {opensInOrca ? (
-        <ArrowRight className="size-3.5 shrink-0" />
+      {onOpenInOrca ? (
+        <ArrowRight className="size-3.5 shrink-0" aria-hidden />
       ) : (
-        <ExternalLink className="size-3.5 shrink-0" />
+        <ExternalLink className="size-3.5 shrink-0" aria-hidden />
       )}
     </div>
   )
@@ -114,8 +124,7 @@ function KnownRepoLinkedPullRequestRow({
     <LinearIssueLinkedPullRequestRow
       pullRequest={pullRequest}
       item={item}
-      opensInOrca
-      onOpen={() => openLinkedPullRequestInOrca(repo, link, pullRequest, item)}
+      onOpenInOrca={() => openLinkedPullRequestInOrca(repo, link, pullRequest, item)}
       onOpenChecks={() => openLinkedPullRequestInOrca(repo, link, pullRequest, item, 'checks')}
     />
   )
@@ -148,8 +157,6 @@ function LinkedPullRequestRows({
             key={pullRequest.id}
             pullRequest={pullRequest}
             item={null}
-            opensInOrca={false}
-            onOpen={(event) => openAppHttpLink(pullRequest.url, { event })}
           />
         )
       })}
