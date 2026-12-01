@@ -6,6 +6,8 @@ import { View } from 'react-native'
 import type { BotItem } from '../../../../src/shared/bots/bot-items'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
 import { BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import { encodeAgentSessionQuestionAnswers } from '../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
+import { structuredQuestionAnswers } from '../../../../src/shared/native-chat/input/questions/structured-agent-question-card'
 import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import {
   isNewerApprovalSubject,
@@ -239,19 +241,32 @@ export function ChatAskAnswers({
     if (!question) {
       return null
     }
-    choices = question.questions
-      ? [{ ...other, label: t('bots.needs.answer', 'Answer…') }]
-      : [
-          ...question.options.map((label, index) => ({
-            label,
-            onPress: () =>
-              answer(
-                sent(t, label),
-                send(() => respondQuestion(question.optionTokens[index]!, question.prompt))
-              )
-          })),
-          other
-        ]
+    const [only, ...more] = question.questions ?? []
+    // A group of one, as Claude asks even a single question, answers as the card answers a group.
+    const picks: { label: string; token: string }[] = !question.questions
+      ? question.options.map((label, index) => ({ label, token: question.optionTokens[index]! }))
+      : only && more.length === 0 && !only.multiSelect
+        ? only.options.map((option, index) => ({
+            label: option.label,
+            token: encodeAgentSessionQuestionAnswers(
+              structuredQuestionAnswers([only], [{ indices: [index] }]) ?? []
+            )
+          }))
+        : []
+    choices =
+      picks.length > 0
+        ? [
+            ...picks.map(({ label, token }) => ({
+              label,
+              onPress: () =>
+                answer(
+                  sent(t, label),
+                  send(() => respondQuestion(token, question.prompt))
+                )
+            })),
+            other
+          ]
+        : [{ ...other, label: t('bots.needs.answer', 'Answer…') }]
   }
   return <NeedsYouChips choices={choices} title={title} disabled={disabled} />
 }
