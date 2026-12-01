@@ -5,7 +5,8 @@ import {
   type AgentSessionContextUsage,
   type AgentSessionContextUsageCategory,
   type AgentSessionContextUsed,
-  type AgentSessionContextWindow
+  type AgentSessionContextWindow,
+  type AgentSessionTokenUsage
 } from './agent-session-context-usage'
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
 import type { AgentSessionOptionsResult } from '../options/protocol/agent-session-options-result'
@@ -16,10 +17,11 @@ import {
 } from './agent-session-context-clear'
 
 export type StructuredAgentContextUsage = {
-  usedTokens: number
-  windowTokens: number
+  tokenUsage?: { scope: 'session' | 'response'; counts: AgentSessionTokenUsage }
+  usedTokens: number | null
+  windowTokens: number | null
   /** Rounded and unclamped, so an over-limit session reads above 100. */
-  percentage: number
+  percentage: number | null
   /** True when the count comes from the last response rather than a report. */
   estimated: boolean
   /** The provider's breakdown; empty for an estimate. */
@@ -96,6 +98,9 @@ function summarizeStructuredAgentContextFacts({
   if (fact?.kind === 'report') {
     return {
       usedTokens: fact.usedTokens,
+      ...(fact.totalUsage
+        ? { tokenUsage: { scope: 'session' as const, counts: fact.totalUsage } }
+        : {}),
       windowTokens: fact.windowTokens,
       percentage: fact.percentage,
       estimated: false,
@@ -104,7 +109,16 @@ function summarizeStructuredAgentContextFacts({
   }
   // `unknown`, or a kind a newer host writes that this client cannot measure.
   if (fact?.kind !== 'estimate') {
-    return null
+    return fact?.kind === 'unknown' && fact.totalUsage
+      ? {
+          tokenUsage: { scope: 'session', counts: fact.totalUsage },
+          usedTokens: null,
+          windowTokens: null,
+          percentage: null,
+          estimated: false,
+          categories: []
+        }
+      : null
   }
   // The writer holds estimates back across a model change, so the newest window is this model's.
   if (!window) {
@@ -113,6 +127,7 @@ function summarizeStructuredAgentContextFacts({
   const usedTokens = contextTokensFromUsage(fact.usage)
   return {
     usedTokens,
+    tokenUsage: { scope: 'response', counts: fact.usage },
     windowTokens: window.tokens,
     percentage: Math.round((usedTokens / window.tokens) * 100),
     estimated: true,

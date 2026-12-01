@@ -1,4 +1,6 @@
 import { useRef } from 'react'
+import { NativeChatComposerFooter } from './controls/NativeChatComposerFooter'
+import type { NativeChatContextUsageSummary } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
@@ -128,6 +130,23 @@ async function foldQuestion(frame: HTMLElement): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 100))
 }
 
+const tokenUsage: NativeChatContextUsageSummary = {
+  usedTokens: 64_000,
+  windowTokens: 256_000,
+  percentage: 25,
+  estimated: false,
+  rows: [],
+  tokenUsage: {
+    scope: 'session',
+    counts: {
+      inputTokens: 80_000,
+      cacheReadInputTokens: 240_000,
+      cacheCreationInputTokens: 0,
+      outputTokens: 12_000
+    }
+  }
+}
+
 // Scrolls a little above the end, so Jump to latest shows while the transcript's last rows stay in view.
 async function showJumpToLatest(frame: HTMLElement): Promise<void> {
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
@@ -164,7 +183,20 @@ function scene(
                   hosted: true,
                   dockTranscript: true,
                   promptReplacesComposer: true,
-                  composer: <RealComposer />,
+                  composer: (
+                    <RealComposer
+                      workspaceFooter={
+                        <NativeChatComposerFooter
+                          terminalTabId="fixture-composer"
+                          structuredTransport={{
+                            worktreeId: 'fixture-composer',
+                            runtimeEnvironmentId: null
+                          }}
+                          contextUsageSummary={tokenUsage}
+                        />
+                      }
+                    />
+                  ),
                   promptCard: prompt ? <PromptCard kind={prompt} /> : undefined
                 }
               )}

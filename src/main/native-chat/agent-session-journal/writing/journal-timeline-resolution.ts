@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import * as MessageUsage from './journal-message-usage-resolution'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
@@ -45,6 +46,7 @@ import {
 } from '../../../codex/structured/journal/codex-goal-journal-identity'
 
 type TimelineItemResolution =
+  | MessageUsage.JournalMessageUsageResolution
   | {
       kind: 'text-snapshot'
       identity: AgentJournalItemIdentity
@@ -156,6 +158,8 @@ function resolveTimelineItem(
   reservedBytes: number
 ): JournalTimelineItemResult {
   switch (resolution.kind) {
+    case 'message-usage':
+      return resolved(MessageUsage.resolveJournalMessageUsage(view, resolution))
     case 'literal':
       return resolved({ identity: resolution.identity, body: resolution.body })
     case 'literal-if-absent':

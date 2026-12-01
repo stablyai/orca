@@ -29,6 +29,8 @@ export type AgentSessionContextUsageCategory = {
 
 /** The provider's own `/context` answer. */
 export type AgentSessionContextReport = {
+  /** Cumulative provider accounting for this thread, including cached input. */
+  totalUsage?: AgentSessionTokenUsage
   /** Model the report was measured for. */
   model: string
   usedTokens: number
@@ -54,7 +56,7 @@ export type AgentSessionContextUsed =
    *  live context size. A subagent's measures its own window. */
   | { kind: 'estimate'; usage: AgentSessionTokenUsage; capturedAt: number }
   /** Compaction, a conversation reset or a model change: unknown until a response or report restates it. */
-  | { kind: 'unknown'; capturedAt: number }
+  | { kind: 'unknown'; capturedAt: number; totalUsage?: AgentSessionTokenUsage }
 
 /** Context facts on a turn row. An absent part says nothing. */
 export type AgentSessionContextUsage = {

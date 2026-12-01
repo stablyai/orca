@@ -22439,6 +22439,14 @@
         "folderUnavailable": "This computer can't open the folder {{value0}}",
         "orcaBrowserFailed": "Couldn't open {{value0}} in the Orca Browser"
       },
+      "tokenUsage": {
+        "title": "Tokens",
+        "session": "Session tokens",
+        "response": "Last response tokens",
+        "used": "Used",
+        "input": "In",
+        "output": "Out"
+      },
       "contextUsage": {
         "label": "Context {{used}} of {{window}} tokens, {{percent}}% used",
         "title": "Context",

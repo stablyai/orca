@@ -1,5 +1,8 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { summarizeContextUsage } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
+import {
+  hasMeasuredContextUsage,
+  summarizeContextUsage
+} from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 import { NativeChatContextUsageRing } from './NativeChatContextUsageRing'
 
 const usage = summarizeContextUsage({
@@ -23,7 +26,7 @@ export const deferredTools = defineFixture({
   width: 360,
   render: () => (
     <div className="flex h-96 items-end justify-end bg-background p-4">
-      <NativeChatContextUsageRing usage={usage} />
+      {hasMeasuredContextUsage(usage) ? <NativeChatContextUsageRing usage={usage} /> : null}
     </div>
   ),
   interact: (frame) => {

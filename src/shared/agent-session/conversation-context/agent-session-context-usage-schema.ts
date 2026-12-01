@@ -14,7 +14,7 @@ const WindowTokens = lazyZodSchema(() => z.number().finite().positive())
 const CapturedAt = lazyZodSchema(() => z.number().finite())
 const ModelId = lazyZodSchema(() => z.string().min(1).max(MAX_CONTEXT_MODEL_ID_CHARS))
 
-const TokenUsage = lazyZodSchema(() =>
+export const AgentSessionTokenUsageSchema = lazyZodSchema(() =>
   z.object({
     inputTokens: TokenCount,
     cacheCreationInputTokens: TokenCount,
@@ -23,10 +23,13 @@ const TokenUsage = lazyZodSchema(() =>
   })
 )
 
+const TokenUsage = AgentSessionTokenUsageSchema
+
 const Used = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({
       kind: z.literal('report'),
+      totalUsage: TokenUsage.optional(),
       model: ModelId,
       usedTokens: TokenCount,
       windowTokens: WindowTokens,
@@ -44,7 +47,11 @@ const Used = lazyZodSchema(() =>
       capturedAt: CapturedAt
     }),
     z.object({ kind: z.literal('estimate'), usage: TokenUsage, capturedAt: CapturedAt }),
-    z.object({ kind: z.literal('unknown'), capturedAt: CapturedAt })
+    z.object({
+      kind: z.literal('unknown'),
+      capturedAt: CapturedAt,
+      totalUsage: TokenUsage.optional()
+    })
   ])
 )
 

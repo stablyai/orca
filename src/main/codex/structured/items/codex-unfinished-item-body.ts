@@ -6,7 +6,8 @@ import type { AgentJournalItemBody } from '../../../../shared/agent-session/jour
 import { cancelledJournalPromptBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import {
   endedJournalReasoning,
-  withJournalReasoningLifecycle
+  withJournalReasoningLifecycle,
+  type JournalReasoningLifecycle
 } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
 import type { CodexStructuredItemStreams } from './codex-structured-item-stream-contracts'
 import {
@@ -15,6 +16,13 @@ import {
   type CodexJournalItem
 } from './codex-structured-item-translation'
 import type { CodexActiveJournalItem } from '../journal/codex-structured-journal-contracts'
+
+export function withItemLifecycle(
+  item: CodexJournalItem,
+  state: JournalReasoningLifecycle
+): CodexJournalItem {
+  return item.body ? { ...item, body: withJournalReasoningLifecycle(item.body, state) } : item
+}
 
 /** Prefer streamed text so unfinished rows retain partial output. */
 function codexActiveItemBody(

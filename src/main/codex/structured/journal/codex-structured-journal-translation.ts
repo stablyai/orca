@@ -1,7 +1,6 @@
 import { CODEX_RELAY_CONTINUATION_RETIRED } from '../../app-server/codex-relay-item-continuation'
 import { retireCodexRelayContinuation } from './codex-relay-continuation-retire'
 import { createCodexProviderActivityReader } from '../../../native-chat/agent-session-wire/providers/provider-frame-activity'
-import { recordCodexContextUsage } from './codex-context-usage'
 import { CODEX_TOKEN_USAGE_METHOD } from '../background-work/codex-subagent-activity'
 import {
   CODEX_JOURNAL_ADMITTED,
@@ -252,14 +251,15 @@ function createCodexTranslation(
         event.method === CODEX_TOKEN_USAGE_METHOD &&
         event.threadId === (deps.primaryThreadId?.() ?? null)
       ) {
-        recordCodexContextUsage({
+        const usageAdmission = items.tokenUsage.recordContext(event, {
           sink: deps.sink,
           activeTurns,
           attributionFor,
-          threadId: event.threadId,
-          params: event.params,
           capturedAt: deps.now?.() ?? Date.now()
         })
+        if (!usageAdmission.accepted) {
+          return usageAdmission
+        }
       }
       if (event.method === 'item/started' || event.method === 'item/completed') {
         const routed = routeThreadItem(event)
