@@ -2,10 +2,6 @@ import React from 'react'
 import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 
-function observeBraille(el: HTMLSpanElement): () => void {
-  return observeOffscreenAnimation(el)
-}
-
 const BRAILLE_DOTS: readonly { x: number; y: number; idx: number }[] = [
   { x: 0.7, y: 1, idx: 0 },
   { x: 4.9, y: 1, idx: 1 },
@@ -23,23 +19,20 @@ export function WorkspaceBrailleSpinner({
   className,
   title
 }: {
-  size?: 'xs' | 'sm' | 'md'
+  size?: 'xs' | 'md'
   className?: string
   title?: string
 }): React.JSX.Element {
-  const dims =
-    size === 'xs'
-      ? { box: 'h-3 w-2', w: 6, h: 10 }
-      : size === 'sm'
-        ? { box: 'h-3.5 w-2.5', w: 7, h: 11 }
-        : { box: 'h-4 w-3', w: 8, h: 13 }
+  const dims = size === 'xs' ? { box: 'h-3 w-2', w: 6, h: 10 } : { box: 'h-4 w-3', w: 8, h: 13 }
 
   return (
     <span
-      ref={observeBraille}
+      ref={observeOffscreenAnimation}
       data-workspace-braille-spinner=""
       title={title}
-      aria-hidden="true"
+      role={title ? 'img' : undefined}
+      aria-label={title}
+      aria-hidden={title ? undefined : true}
       className={cn(
         'workspace-braille-spinner inline-flex shrink-0 items-center justify-center text-muted-foreground',
         dims.box,

@@ -2420,7 +2420,7 @@ html.native-shell .app-layout {
   animation-delay: -0.11s;
 }
 
-.workspace-braille-spinner[data-offscreen-paused] .workspace-braille-dot {
+.workspace-braille-spinner[data-animation-offscreen] .workspace-braille-dot {
   animation: none;
 }
 

@@ -38,6 +38,7 @@ function showOptions(cardProps: readonly WorktreeCardProperty[]): WorkspaceCardS
 /** Projects the card controller into the documented fact model a template reads. */
 export function buildWorkspaceCardFacts(card: WorktreeCardController): WorkspaceCardFacts {
   const { worktree, repo, hoverReview } = card
+  const attachments = getReadonlyWorkspaceAttachments(worktree)
   const runtimeHost = !repo?.connectionId && card.parsedRepoHost?.kind === 'runtime'
   return {
     ws: {
@@ -94,9 +95,8 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
       pending: card.reviewChecks.pending
     },
     links: {
-      count: getReadonlyWorkspaceAttachments(worktree).length,
-      nonReviewCount: getReadonlyWorkspaceAttachments(worktree).filter((i) => i.type === 'issue')
-        .length,
+      count: attachments.length,
+      nonReviewCount: attachments.filter((item) => item.type === 'issue').length,
       issue: Boolean(card.hoverIssue),
       linearIssue: Boolean(card.hoverLinearIssue),
       jiraIssue: Boolean(card.hoverJiraIssue)

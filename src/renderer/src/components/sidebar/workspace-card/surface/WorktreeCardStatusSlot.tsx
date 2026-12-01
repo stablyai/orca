@@ -43,6 +43,8 @@ type WorktreeCardStatusSlotProps = {
   showStatus: boolean
   showUnreadAction: boolean
   isUnread: boolean
+  /** Reused from the card surface so the status lane does not re-evaluate sleep state per store write. */
+  isSleeping?: boolean
   /** A browser tab in this workspace is holding a modal prompt until shown. */
   hasHeldBrowserPrompt?: boolean
   /** A collapsed descendant's needs-you, failed or working state; replaces a quieter own status. */
@@ -139,6 +141,7 @@ export function WorktreeCardStatusSlot({
   showStatus,
   showUnreadAction,
   isUnread,
+  isSleeping: isSleepingProp,
   hasHeldBrowserPrompt = false,
   lineageStatus = null,
   unreadTooltip,
@@ -160,7 +163,7 @@ export function WorktreeCardStatusSlot({
   // One subscription per card: rows mount by the hundreds, and every listener runs on each store write.
   const { isSleeping, vmRuntime, vmWaking } = useAppStore(
     useShallow((state) => ({
-      isSleeping: selectIsSleepingWorktree(state, worktreeId),
+      isSleeping: isSleepingProp ?? selectIsSleepingWorktree(state, worktreeId),
       vmRuntime: selectEphemeralVmWorkspaceRuntime(state, worktreeId),
       vmWaking: selectEphemeralVmWorkspaceWaking(state, worktreeId)
     }))

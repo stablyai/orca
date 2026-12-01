@@ -1,62 +1,48 @@
 import React from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
-import {
-  EMPTY_WORKSPACE_ATTACHMENTS,
-  getReadonlyWorkspaceAttachments
-} from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { WorktreeCardDetailsHover } from './WorktreeCardMeta'
 import { WorktreeCardMetaBadges } from '../metadata/WorktreeCardMetaBadges'
 import { WorktreeCardPortsDetails, WorktreeCardPortsTrigger } from './WorktreeCardPorts'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import { WorktreeCardLineActivity } from './worktree-card-line-activity'
 
-/** Ports and linked-item badges; the new card style leaves the review to the status lane.
+/** Ports and linked-item badges; the new card style keeps reviews beside the title.
  *  Why an element, not a component: hover triggers merge their props onto this exact div. */
 export function renderWorktreeCardIndicators(
   card: WorktreeCardController
 ): React.ReactElement | null {
-  const { worktree, hasDetails, showPR, showIssue, reviewInStatusLane, compactLine } = card
+  const { worktree, hasDetails, showPR, showIssue, newCardStyle, compactLine } = card
   // A bot's worker line has no room for ports or branch/PR marks; its hover card lists them.
   const hasPorts = card.hasPorts && !compactLine
   if (!hasDetails && !hasPorts) {
     return null
   }
-  const allReferenceItems = getReadonlyWorkspaceAttachments(worktree)
-  let reviewCount = 0
-  let referenceItems: readonly (typeof allReferenceItems)[number][] = EMPTY_WORKSPACE_ATTACHMENTS
-  if (allReferenceItems.length > 0) {
-    for (let i = 0; i < allReferenceItems.length; i += 1) {
-      if (allReferenceItems[i].type !== 'issue') {
-        reviewCount += 1
-      }
-    }
-    const showReviewsInBadges = showPR && !compactLine && !reviewInStatusLane
-    referenceItems = allReferenceItems.filter((item) =>
-      item.type !== 'issue'
-        ? showReviewsInBadges
-        : item.provider === 'linear'
-          ? card.showLinearIssue
-          : item.provider === 'jira'
-            ? card.showJiraIssue
-            : showIssue
-    )
-  }
-  const nonTitleLinkedCount =
-    reviewInStatusLane && !compactLine
-      ? Math.max(0, allReferenceItems.length - reviewCount)
-      : allReferenceItems.length
+  const attachments = getReadonlyWorkspaceAttachments(worktree)
+  const detailItems = newCardStyle
+    ? attachments.filter((item) => item.type === 'issue')
+    : attachments
+  const referenceItems = detailItems.filter((item) =>
+    item.type !== 'issue'
+      ? showPR && !compactLine
+      : item.provider === 'linear'
+        ? card.showLinearIssue
+        : item.provider === 'jira'
+          ? card.showJiraIssue
+          : showIssue
+  )
   return (
     <div className="flex shrink-0 items-center gap-1">
       {hasPorts && <WorktreeCardPortsTrigger ports={card.workspacePorts} />}
       {hasDetails && (
         <WorktreeCardMetaBadges
-          linkedItemCount={nonTitleLinkedCount}
+          linkedItemCount={detailItems.length}
           referenceItems={referenceItems}
           referenceDetails={card.referenceDetails}
           issue={card.metaIssue}
           linearIssue={card.metaLinearIssue}
           jiraIssue={card.metaJiraIssue}
-          review={reviewInStatusLane || compactLine ? null : card.metaReview}
+          review={newCardStyle || compactLine ? null : card.metaReview}
           comment={card.metaComment}
           automationProvenance={card.metaAutomationProvenance}
           cliProvenance={card.metaCliProvenance}

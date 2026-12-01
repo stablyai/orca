@@ -63,7 +63,9 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
   )
   const parentCardContent = newCardStyle ? (
     // One roll-up per card feeds the status lane, the title and the title's right-hand slot.
-    <WorktreeCardTitleStatusProvider card={card}>{templateContent}</WorktreeCardTitleStatusProvider>
+    <WorktreeCardTitleStatusProvider card={card} sleeping={isSleeping}>
+      {templateContent}
+    </WorktreeCardTitleStatusProvider>
   ) : (
     templateContent
   )

@@ -4,6 +4,9 @@ import { useShallow } from 'zustand/react/shallow'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useAppStore } from '@/store'
+import { useHasSleepingMail } from '@/attention/sleeping-mail-worktrees'
+import { useWorktreeHasHeldBrowserPrompt } from '@/components/browser-pane/page-prompts/browser-page-prompt-held-state'
+import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import {
   selectActivityStampsFor,
   selectWorkspaceLastActivityAt
@@ -50,7 +53,6 @@ import {
   type ExecutionHostVmState
 } from '../../../../../../shared/execution-host/execution-host-health'
 import type { EphemeralVmFailure } from '../../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
-import { selectIsSleepingWorktree } from '../../workspace-actions/sleep/use-worktree-sleep-state'
 import {
   WorktreeCardSlot,
   WorktreeCardTitlePills,
@@ -71,6 +73,7 @@ type TitleStatus = {
   exceptions: readonly SlotException[]
   /** Dot and bold: any unread the card holds, including a visible agent line's. */
   unread: boolean
+  pendingBrowserPrompt: boolean
   /** The lane status collapsed descendants claim (needs you, failed, working); null when quiet. */
   lineageStatus: WorktreeStatus | null
   /** Live working / monitoring activity across the workspace or collapsed descendants. */
@@ -93,18 +96,21 @@ function useSlotAgentSignals(agents: DashboardAgentRow[]): SlotAgentSignals {
  */
 export function WorktreeCardTitleStatusProvider({
   card,
+  sleeping,
   children
 }: {
   card: WorktreeCardController
+  sleeping: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const { worktree, showInlineAgentList, lineageCollapsed, lineageDescendantIdentities } = card
   const agents = card.inlineAgentRows
   const signals = useSlotAgentSignals(agents)
+  const sleepingMail = useHasSleepingMail(worktree.id)
+  const pendingBrowserPrompt = useWorktreeHasHeldBrowserPrompt(worktree.id)
   const offline = card.isRuntimeDisconnected || card.isSshDisconnected
-  const { sleeping, vmRuntime, vmWaking } = useAppStore(
+  const { vmRuntime, vmWaking } = useAppStore(
     useShallow((s) => ({
-      sleeping: selectIsSleepingWorktree(s, worktree.id),
       vmRuntime: selectEphemeralVmWorkspaceRuntime(s, worktree.id),
       vmWaking: selectEphemeralVmWorkspaceWaking(s, worktree.id)
     }))
@@ -119,10 +125,11 @@ export function WorktreeCardTitleStatusProvider({
     (s) => selectSendTargetControlInputs(s, worktree.id).targetMode !== null
   )
   const { compactRootListExpanded } = useWorktreeAgentExpansionState(worktree.id, worktree.hostId)
-  // In the redesigned newStyle, agents fold behind the Line-2 AgentMarkStack until clicked or send-target mode.
+  // Classic only folds multiple roots; the new details row folds even a single root.
   const foldedBehindSummary =
     card.agentActivityDisplayMode === 'compact' &&
-    signals.rootCount > 0 &&
+    (signals.rootCount > 1 ||
+      (card.newCardStyle && card.settings?.worktreeCardDetailsRow !== false)) &&
     !compactRootListExpanded &&
     !pickingSendTarget
   const linesShown = showInlineAgentList && signals.rootCount > 0 && !foldedBehindSummary
@@ -191,14 +198,17 @@ export function WorktreeCardTitleStatusProvider({
   const at = slot.kind === 'status' ? slot.at : null
   // Why: a collapsed parent rolls up its children's unread agent lines, so each child must show
   // the same dot even when the line is visible, or expanding hides where the unread came from.
-  const unread = titleRowUnread({ lines: signals.allSignals, collapsedLineage, workspaceUnread })
+  const unread =
+    sleepingMail || titleRowUnread({ lines: signals.allSignals, collapsedLineage, workspaceUnread })
   const lineageStatus = lineageLaneStatus(collapsedLineage)
-  const ownWorking = signals.allSignals.some((s) => s.kind === 'working' && !s.monitoring)
-  const ownMonitoring = signals.allSignals.some((s) => s.kind === 'working' && s.monitoring)
-  const childWorking = collapsedLineage.some((s) => s.kind === 'working' && !s.monitoring)
-  const childMonitoring = collapsedLineage.some((s) => s.kind === 'working' && s.monitoring)
-  const liveWork: 'working' | 'monitoring' | null =
-    ownWorking || childWorking ? 'working' : ownMonitoring || childMonitoring ? 'monitoring' : null
+  const activitySignals = [...signals.allSignals, ...collapsedLineage]
+  const liveWork: TitleStatus['liveWork'] = activitySignals.some(
+    (s) => s.kind === 'working' && !s.monitoring
+  )
+    ? 'working'
+    : activitySignals.some((s) => s.kind === 'working')
+      ? 'monitoring'
+      : null
   const value = useMemo<TitleStatus>(
     () => ({
       offline,
@@ -207,6 +217,7 @@ export function WorktreeCardTitleStatusProvider({
       vmFailure,
       exceptions,
       unread,
+      pendingBrowserPrompt,
       lineageStatus,
       liveWork,
       at,
@@ -218,6 +229,7 @@ export function WorktreeCardTitleStatusProvider({
       lineageStatus,
       liveWork,
       offline,
+      pendingBrowserPrompt,
       resolveTargets,
       sleeping,
       unread,
@@ -236,6 +248,11 @@ export function useWorktreeCardRolledUpUnread(): boolean {
 /** What collapsed child workspaces claim for the lane, so a running child shows on its parent. */
 export function useWorktreeCardLineageLaneStatus(): WorktreeStatus | null {
   return useContext(TitleStatusContext)?.lineageStatus ?? null
+}
+
+/** Reuses the card surface's sleep-state subscription inside new-style cards. */
+export function useWorktreeCardSleeping(): boolean | undefined {
+  return useContext(TitleStatusContext)?.sleeping
 }
 
 /** Subscribes to the 30s clock only when a card actually mounts its time slot. */
@@ -261,32 +278,38 @@ export function WorktreeCardTitleStatus({
   if (!status) {
     return null
   }
-  if (status.vmState) {
-    return (
-      <>
-        <WorktreeCardVmStateBadge state={status.vmState} failure={status.vmFailure} />
-        {showTime ? <LiveTitleTime exceptions={status.exceptions} at={status.at} /> : null}
-      </>
-    )
-  }
-  if (status.offline) {
-    return <WorktreeCardSlot signal={{ kind: 'offline' }} now={0} />
-  }
   const hasLoudPill = status.exceptions.some((e) => e.kind === 'needs' || e.kind === 'failed')
+  const pendingPromptLabel = t('browserTab.pendingPrompt', 'Page is waiting for a response')
+  const showActivity = !hasLoudPill && !status.sleeping
   return (
     <>
-      <WorktreeCardTitlePills
-        exceptions={status.exceptions}
-        resolveTargets={status.resolveTargets}
-      />
-      {!hasLoudPill && !status.sleeping && status.liveWork === 'working' ? (
-        <WorkspaceBrailleSpinner size="md" title={t('sidebar.cardSlot.working', 'Working')} />
-      ) : !hasLoudPill && !status.sleeping && status.liveWork === 'monitoring' ? (
-        <span className="inline-flex h-4 shrink-0 items-center whitespace-nowrap rounded-[5px] bg-worktree-sidebar-accent px-1.5 text-3xs leading-none font-medium text-muted-foreground">
-          {t('sidebar.cardSlot.monitoring', 'Monitoring')}
+      {status.pendingBrowserPrompt ? (
+        <span role="img" aria-label={pendingPromptLabel} title={pendingPromptLabel}>
+          <AgentQuestionIcon className="size-3.5 shrink-0" />
         </span>
       ) : null}
-      {showTime ? <LiveTitleTime exceptions={status.exceptions} at={status.at} /> : null}
+      {status.vmState ? (
+        <WorktreeCardVmStateBadge state={status.vmState} failure={status.vmFailure} />
+      ) : status.offline ? (
+        <WorktreeCardSlot signal={{ kind: 'offline' }} now={0} />
+      ) : (
+        <>
+          <WorktreeCardTitlePills
+            exceptions={status.exceptions}
+            resolveTargets={status.resolveTargets}
+          />
+          {showActivity && status.liveWork === 'working' ? (
+            <WorkspaceBrailleSpinner title={t('sidebar.cardSlot.working', 'Working')} />
+          ) : showActivity && status.liveWork === 'monitoring' ? (
+            <span className="inline-flex h-4 shrink-0 items-center whitespace-nowrap rounded-sm bg-worktree-sidebar-accent px-1.5 text-3xs leading-none font-medium text-muted-foreground">
+              {t('sidebar.cardSlot.monitoring', 'Monitoring')}
+            </span>
+          ) : null}
+        </>
+      )}
+      {showTime && (!status.offline || status.vmState) ? (
+        <LiveTitleTime exceptions={status.exceptions} at={status.at} />
+      ) : null}
     </>
   )
 }

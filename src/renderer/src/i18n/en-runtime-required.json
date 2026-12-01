@@ -3957,8 +3957,7 @@
   },
   "sidebar": {
     "agentMarkStack": {
-      "moreAgents_one": "+{{count}} more agent",
-      "moreAgents_other": "+{{count}} more agents"
+      "toggle": "{{agents}} ({{count}})"
     },
     "agentSummary": {
       "agentCount_one": "{{count}} agent",

@@ -18,8 +18,10 @@ import { DetachedHeadIcon } from './worktree-card-glyphs'
 export function WorktreeCardRepoChip({
   repo,
   card,
-  hasHoverDetails = false
+  hasHoverDetails = false,
+  variant = 'mark'
 }: {
+  variant?: 'mark' | 'name'
   repo: Repo
   card?: IdentityBadgeProps['card']
   hasHoverDetails?: boolean
@@ -36,7 +38,6 @@ export function WorktreeCardRepoChip({
   }
   return (
     <ProjectPeekPopover repo={repo} onOpenChange={handleEditorOpenChange}>
-      {/* Why: the name squeezed titles out of narrow cards; the mark is kept distinct per project instead. */}
       <button
         type="button"
         aria-haspopup="dialog"
@@ -58,9 +59,18 @@ export function WorktreeCardRepoChip({
           }
         }}
         onFocus={hover?.onFocus}
-        className="inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className={cn(
+          'inline-flex shrink-0 items-center justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          variant === 'name'
+            ? 'h-4 max-w-24 text-2xs font-medium leading-none text-muted-foreground'
+            : 'size-4'
+        )}
       >
-        <RepoMark repo={repo} />
+        {variant === 'name' ? (
+          <span className="truncate">{repo.displayName}</span>
+        ) : (
+          <RepoMark repo={repo} />
+        )}
       </button>
     </ProjectPeekPopover>
   )

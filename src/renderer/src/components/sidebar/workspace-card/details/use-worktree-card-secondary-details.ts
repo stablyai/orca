@@ -213,15 +213,13 @@ export function useWorktreeCardSecondaryDetails({
     },
     [linearIssue, openTaskPage]
   )
-  // The experimental card draws the PR in its status lane; Classic lists it with the other details.
-  const reviewInStatusLane = newCardStyle
   const hasDetails =
     hasWorkspaceAttachments(worktree) ||
     hasWorktreeCardDetails({
       issue: metaIssue,
       linearIssue: metaLinearIssue,
       jiraIssue: metaJiraIssue,
-      review: reviewInStatusLane ? null : metaReview,
+      review: newCardStyle ? null : metaReview,
       comment: metaComment,
       automationProvenance: metaAutomationProvenance,
       cliProvenance: metaCliProvenance,
@@ -258,7 +256,6 @@ export function useWorktreeCardSecondaryDetails({
     hasExplicitLinkedReview,
     handleUnlinkReview,
     handleOpenLinearIssueInOrca,
-    reviewInStatusLane,
     hasDetails,
     hasPorts,
     cacheStartedAt,

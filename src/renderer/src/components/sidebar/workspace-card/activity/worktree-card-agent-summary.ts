@@ -26,6 +26,13 @@ export const SUMMARY_STATE_ORDER: readonly AgentDotState[] = [
   'idle'
 ]
 
+export function compareAgentUrgency(a: DashboardAgentRowData, b: DashboardAgentRowData): number {
+  return (
+    SUMMARY_STATE_ORDER.indexOf(getAgentDotState(a)) -
+    SUMMARY_STATE_ORDER.indexOf(getAgentDotState(b))
+  )
+}
+
 export function formatSummaryStateLabel(state: AgentDotState, t: Translate = translate): string {
   switch (state) {
     case 'waiting':

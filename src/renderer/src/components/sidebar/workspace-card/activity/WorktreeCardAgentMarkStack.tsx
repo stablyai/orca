@@ -1,43 +1,16 @@
 import React, { useCallback, useMemo } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
-import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
+import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
+import { compareAgentUrgency } from './worktree-card-agent-summary'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 
-export function sortRootKeysByUrgency(
-  keys: readonly string[],
-  getRow: (key: string) => DashboardAgentRow | null | undefined
-): readonly string[] {
-  if (keys.length <= 1) {
-    return keys
-  }
-  return [...keys].sort((a, b) => {
-    const ra = getRow(a)
-    const rb = getRow(b)
-    return (ra ? agentUrgencyRank(ra) : 3) - (rb ? agentUrgencyRank(rb) : 3)
-  })
-}
-
-export function agentUrgencyRank(row: DashboardAgentRow): number {
-  const dot = agentRowDisplayDotState(row)
-  if (dot === 'blocked') {
-    return 0
-  }
-  if (dot === 'failed') {
-    return 1
-  }
-  if (dot === 'working' || dot === 'monitoring') {
-    return 2
-  }
-  return 3
-}
-
-/** Line-2 left agent brand mark stack: up to 3 distinct providers + count; click toggles inline agent rows. */
 export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentMarkStack({
   worktreeId,
   executionHostId,
@@ -54,27 +27,13 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
   )
 
   const { kinds, totalCount, tooltip } = useMemo(() => {
-    const roots = agents.filter((row) => row.rowSource !== 'subagent')
-    const source = roots.length > 0 ? roots : agents
-    if (source.length === 0) {
-      const emptyKinds: DashboardAgentRow['agentType'][] = []
-      return { kinds: emptyKinds, totalCount: 0, tooltip: '' }
-    }
-    const sorted = [...source].sort((a, b) => agentUrgencyRank(a) - agentUrgencyRank(b))
-    const uniqueKinds: DashboardAgentRow['agentType'][] = []
-    for (const row of sorted) {
-      if (!uniqueKinds.includes(row.agentType)) {
-        uniqueKinds.push(row.agentType)
-        if (uniqueKinds.length === 3) {
-          break
-        }
-      }
-    }
-    const names = uniqueKinds.map((kind) => formatAgentTypeLabel(kind)).join(', ')
+    const source = buildAgentRowLineageTree(agents).rootRows
+    const sorted = [...source].sort(compareAgentUrgency)
+    const kinds = [...new Set(sorted.map((row) => row.agentType))].slice(0, 3)
     return {
-      kinds: uniqueKinds,
+      kinds,
       totalCount: source.length,
-      tooltip: names
+      tooltip: kinds.map((kind) => formatAgentTypeLabel(kind)).join(', ')
     }
   }, [agents])
 
@@ -102,7 +61,9 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
   }
 
   return (
-    <button
+    <Button
+      variant="ghost-inset"
+      size="chip"
       type="button"
       draggable={false}
       data-worktree-agent-mark-stack=""
@@ -117,14 +78,14 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
       onKeyDown={handleKeyDown}
       className={cn(
         'group/agent-stack -ml-1 inline-flex h-4 shrink-0 items-center gap-1 rounded-full px-1 text-muted-foreground transition-colors',
-        'hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-foreground',
+        'hover:bg-worktree-sidebar-accent dark:hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-foreground',
         'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
         compactRootListExpanded && 'bg-worktree-sidebar-accent/70 text-worktree-sidebar-foreground'
       )}
     >
       <span className="inline-flex items-center gap-0.5 opacity-80">
         {kinds.map((kind) => (
-          <AgentTypeIcon key={kind} agentType={kind} size={12} className="shrink-0" />
+          <AgentTypeIcon key={kind} agentType={kind} size={12} className="size-3 shrink-0" />
         ))}
       </span>
       {totalCount > 1 ? (
@@ -141,6 +102,6 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
             : 'hidden -rotate-90 group-hover/agent-stack:block group-focus-visible/agent-stack:block'
         )}
       />
-    </button>
+    </Button>
   )
 })

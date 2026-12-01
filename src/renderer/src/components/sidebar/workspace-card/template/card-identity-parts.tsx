@@ -128,46 +128,30 @@ export const CARD_IDENTITY_PARTS = {
   TitlePrSlot: part([], (_props, _children, card) => {
     const attachments = getReadonlyWorkspaceAttachments(card.worktree)
     const reviewItems = attachments.filter((item) => item.type !== 'issue')
-    if (reviewItems.length > 1) {
-      return (
-        <span
-          data-worktree-title-pr-slot=""
-          className="inline-flex min-w-[15px] shrink-0 items-center justify-end"
-        >
-          <WorktreeReferenceStack items={reviewItems} details={card.referenceDetails} />
-        </span>
-      )
-    }
-    if (!card.statusLaneReview) {
+    if (!reviewItems.length && !card.statusLaneReview) {
       return null
     }
     return (
       <span
         data-worktree-title-pr-slot=""
-        className="inline-flex w-[15px] shrink-0 items-center justify-end"
+        className="inline-flex min-w-4 shrink-0 items-center justify-end"
       >
-        <ReviewIcon review={card.statusLaneReview} className="size-[13px] shrink-0" />
+        {reviewItems.length > 0 ? (
+          <WorktreeReferenceStack items={reviewItems} details={card.referenceDetails} />
+        ) : card.statusLaneReview ? (
+          <ReviewIcon review={card.statusLaneReview} className="size-3.5 shrink-0" />
+        ) : null}
       </span>
     )
   }),
   MetaTime: part([], () => <WorktreeCardMetaTime />),
-  ProjectName: part([], (_props, _children, card) =>
-    card.repo ? (
-      <span
-        data-worktree-project-name=""
-        title={card.repo.displayName}
-        className="max-w-24 shrink-0 truncate text-2xs font-medium leading-none text-muted-foreground"
-      >
-        {card.repo.displayName}
-      </span>
-    ) : null
-  ),
-  RepoChip: part(['hasHoverDetails'], (props, _children, card) =>
+  RepoChip: part(['hasHoverDetails', 'variant'], (props, _children, card) =>
     card.repo ? (
       <WorktreeCardRepoChip
         repo={card.repo}
         card={card}
         hasHoverDetails={props.hasHoverDetails === true}
+        variant={props.variant === 'name' ? 'name' : 'mark'}
       />
     ) : null
   ),

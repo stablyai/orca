@@ -307,10 +307,8 @@ export function useLineageRowProjection(args: {
   activeWorkspaceExecutionHostId: ExecutionHostId | null
 }) {
   const { rows, groupBy, newCardStyle, activeWorktreeId, activeWorkspaceExecutionHostId } = args
-  // Redesigned newCard omits the left status lane, so lineage guides align without status-lane pullback.
-  const statusLane = false
   const projection = useMemo(
-    () => buildLineageRowProjection(rows, groupBy, newCardStyle, statusLane),
+    () => buildLineageRowProjection(rows, groupBy, newCardStyle, false),
     [rows, groupBy, newCardStyle]
   )
   const firstHeaderIndex = useMemo(
