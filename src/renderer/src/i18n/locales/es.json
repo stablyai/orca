@@ -23857,6 +23857,8 @@
       },
       "agentSurface": {
         "chat": {
+          "shortLabel": "Chat",
+          "shortDescription": "Mensajes y diffs con formato",
           "label": "Interfaz de chat",
           "description": "Los agentes responden en un chat, con mensajes y diffs renderizados.",
           "recommended": "Recomendado",
@@ -23864,6 +23866,7 @@
           "noneDetected": "Ninguno de los agentes detectados funciona en la interfaz de chat."
         },
         "terminal": {
+          "shortDescription": "La CLI de cada agente",
           "label": "Terminal",
           "description": "La propia CLI de cada agente, tal como se distribuye. Funciona con cualquier agente de CLI."
         },

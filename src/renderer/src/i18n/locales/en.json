@@ -21422,6 +21422,8 @@
       },
       "agentSurface": {
         "chat": {
+          "shortLabel": "Chat",
+          "shortDescription": "Rendered messages and diffs",
           "label": "Chat UI",
           "description": "Agents reply in a chat, with rendered messages and diffs.",
           "recommended": "Recommended",
@@ -21429,6 +21431,7 @@
           "noneDetected": "None of your detected agents work in Chat UI."
         },
         "terminal": {
+          "shortDescription": "Each agent’s own CLI",
           "label": "Terminal",
           "description": "Each agent's own CLI, exactly as it ships. Works with every CLI agent."
         },

@@ -20509,6 +20509,8 @@
       },
       "agentSurface": {
         "chat": {
+          "shortLabel": "채팅",
+          "shortDescription": "형식이 적용된 메시지와 변경 사항",
           "label": "채팅 UI",
           "description": "에이전트가 렌더링된 메시지와 Diff로 채팅에서 응답합니다.",
           "recommended": "권장",
@@ -20516,6 +20518,7 @@
           "noneDetected": "감지된 에이전트 중 채팅 UI에서 작동하는 에이전트가 없습니다."
         },
         "terminal": {
+          "shortDescription": "각 에이전트의 CLI",
           "label": "터미널",
           "description": "각 에이전트의 CLI를 제공되는 그대로 사용합니다. 모든 CLI 에이전트와 함께 작동합니다."
         },
