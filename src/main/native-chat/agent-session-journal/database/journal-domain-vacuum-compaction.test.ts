@@ -269,6 +269,31 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
     expect(() =>
       checkJournalVacuumDiskSpace(dbPath, dir, {
         tempDirectory: '/unreadable-tmp',
+        stat: (p) => {
+          if (p === '/unreadable-tmp') {
+            throw Object.assign(new Error('EACCES'), { code: 'EACCES' })
+          }
+          return { size, dev: 1 }
+        },
+        statfs: () => ({ bavail: required * 4, bsize: 1 })
+      })
+    ).toThrow('EACCES')
+
+    expect(() =>
+      checkJournalVacuumDiskSpace(dbPath, dir, {
+        stat: (p) => {
+          if (p.endsWith('-wal')) {
+            throw Object.assign(new Error('EACCES-wal'), { code: 'EACCES' })
+          }
+          return { size, dev: 1 }
+        },
+        statfs: () => ({ bavail: required * 4, bsize: 1 })
+      })
+    ).toThrow('EACCES-wal')
+
+    expect(() =>
+      checkJournalVacuumDiskSpace(dbPath, dir, {
+        tempDirectory: '/unreadable-tmp',
         stat: (p) => ({ size, dev: p === '/unreadable-tmp' ? 2 : 1 }),
         statfs: (p) => {
           if (p === '/unreadable-tmp') {
@@ -281,7 +306,12 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
 
     const enough = checkJournalVacuumDiskSpace(dbPath, dir, {
       statfs: () => ({ bavail: required, bsize: 1 }),
-      stat: () => ({ size, dev: 1 })
+      stat: (p) => {
+        if (p.endsWith('-wal')) {
+          throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+        }
+        return { size, dev: 1 }
+      }
     })
     expect(enough.ok).toBe(true)
   })
@@ -317,6 +347,13 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
     // Live DB is untouched during the session; pending swap sits beside it.
     expect(statSync(dbPath).size).toBe(beforeBytes)
     expect(existsSync(journalDomainPendingCompactPath(dbPath))).toBe(true)
+
+    // Calling requestSweep() while a pending swap is staged must NOT spin the event loop.
+    store.requestSweep()
+    const timerStart = performance.now()
+    await new Promise((resolve) => setTimeout(resolve, 15))
+    expect(performance.now() - timerStart).toBeLessThan(1000)
+    expect(existsSync(journalDomainPendingManifestPath(dbPath))).toBe(true)
 
     // Teardown does NOT swap; it closes immediately leaving the pending swap for next launch.
     const closeStart = performance.now()
@@ -543,29 +580,70 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
       }
     }
 
-    // 1. Dead-PID temps are removed while live-PID temps stay untouched.
+    // 1. Dead-PID temps and unmanifested pending copies are removed while live-PID temps stay.
     const deadTemp = journalDomainCompactionTempPath(dbPath, 999_999, 1)
     const liveTemp = journalDomainCompactionTempPath(dbPath, process.pid, 2)
+    const orphanedPending = journalDomainPendingCompactPath(dbPath)
     writeFileSync(deadTemp, 'abandoned')
     writeFileSync(`${deadTemp}-wal`, 'abandoned-wal')
     writeFileSync(liveTemp, 'active')
+    writeFileSync(orphanedPending, 'orphaned-pending-copy')
     recoverInterruptedVacuumCompaction(dbPath, {
       verifyBeforeRemovingBackup: hasCompactedDatabaseMarker
     })
     expect(existsSync(deadTemp)).toBe(false)
     expect(existsSync(`${deadTemp}-wal`)).toBe(false)
+    expect(existsSync(orphanedPending)).toBe(false)
     expect(existsSync(liveTemp)).toBe(true)
     rmSync(liveTemp, { force: true })
 
-    // 2. Windows second-rename failure rolls back .bak -> db leaving live DB intact.
+    // 2. Active external SQLite transaction blocks startup swap cleanly on POSIX without data loss.
     const { beforeRows } = await stageVerifiedPendingSwap(dbPath)
+    if (process.platform !== 'win32') {
+      const externalBusy = new Database(dbPath)
+      try {
+        externalBusy.exec('BEGIN IMMEDIATE')
+        externalBusy
+          .prepare('INSERT INTO agent_session_records (session_id, record_json) VALUES (?, ?)')
+          .run('chat-busy-tx', '{"title":"Held"}')
+        const busyResult = applyPendingJournalVacuumSwap(dbPath)
+        expect(busyResult).toEqual({ status: 'discarded', reason: 'database-busy' })
+        externalBusy.exec('COMMIT')
+        externalBusy.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
+        externalBusy
+          .prepare('DELETE FROM agent_session_records WHERE session_id = ?')
+          .run('chat-busy-tx')
+        externalBusy.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
+      } finally {
+        externalBusy.close()
+      }
+    }
+
+    // 3. Windows direct replace failure (EBUSY) leaves live DB untouched; EEXIST fallback rolls back .bak.
+    await stageVerifiedPendingSwap(dbPath)
     const bakPath = journalDomainCompactionBackupPath(dbPath)
     const pendingPath = journalDomainPendingCompactPath(dbPath)
+    const directBusyResult = applyPendingJournalVacuumSwap(dbPath, {
+      platform: 'win32',
+      rename: () => {
+        throw Object.assign(new Error('EBUSY simulated lock'), { code: 'EBUSY' })
+      }
+    })
+    expect(directBusyResult).toEqual({ status: 'discarded', reason: 'swap-failed' })
+    expect(existsSync(dbPath)).toBe(true)
+    expect(existsSync(bakPath)).toBe(false)
+
+    await stageVerifiedPendingSwap(dbPath)
+    let fallbackStep = 0
     const rollbackResult = applyPendingJournalVacuumSwap(dbPath, {
       platform: 'win32',
       rename: (from, to) => {
         if (from === pendingPath && to === dbPath) {
-          throw new Error('EBUSY simulated lock')
+          fallbackStep++
+          if (fallbackStep === 1) {
+            throw Object.assign(new Error('EEXIST simulated non-NTFS'), { code: 'EEXIST' })
+          }
+          throw Object.assign(new Error('EBUSY simulated second rename'), { code: 'EBUSY' })
         }
         renameSync(from, to)
       }
@@ -582,13 +660,20 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
       }
     }
 
-    // 3. Windows double-rename failure (both compact -> db AND .bak -> db fail):
-    // must throw fatally so startup never creates an empty DB over .bak; next launch restores .bak!
+    // 4. Windows EEXIST fallback double-rename failure throws fatally without creating an empty DB over .bak.
     await stageVerifiedPendingSwap(dbPath)
+    let doubleStep = 0
     expect(() =>
       applyPendingJournalVacuumSwap(dbPath, {
         platform: 'win32',
         rename: (from, to) => {
+          if (from === pendingPath && to === dbPath) {
+            doubleStep++
+            if (doubleStep === 1) {
+              throw Object.assign(new Error('EEXIST simulated non-NTFS'), { code: 'EEXIST' })
+            }
+            throw new Error('EBUSY double failure')
+          }
           if (from === dbPath && to === bakPath) {
             renameSync(from, to)
             return
@@ -608,11 +693,24 @@ describe('journal domain one-time background VACUUM INTO + startup atomic swap',
     try {
       expect(recovered.prepare('PRAGMA quick_check').all()).toEqual([{ quick_check: 'ok' }])
       expect(snapshotStoreRows(recovered)).toEqual(beforeRows)
+      // Verify all 5 O(1) logical-revision queries use B-tree seeks (no full table SCAN).
+      for (const table of [
+        'journal_items',
+        'agent_session_records',
+        'journal_chat_state',
+        'journal_events',
+        'agent_session_store_meta'
+      ]) {
+        const plan = recovered
+          .prepare(`EXPLAIN QUERY PLAN SELECT MAX(rowid) AS m FROM ${table}`)
+          .all()
+        expect(JSON.stringify(plan)).not.toContain('SCAN')
+      }
     } finally {
       recovered.close()
     }
 
-    // 4. Unverified leftover .bak is NOT deleted when dbPath lacks v1_done.
+    // 5. Unverified leftover .bak is NOT deleted when dbPath lacks v1_done.
     writeFileSync(bakPath, 'precious-backup')
     recoverInterruptedVacuumCompaction(dbPath, {
       verifyBeforeRemovingBackup: hasCompactedDatabaseMarker

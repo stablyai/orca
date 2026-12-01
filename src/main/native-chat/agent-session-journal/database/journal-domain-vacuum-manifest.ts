@@ -1,4 +1,14 @@
-import { existsSync, lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  existsSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  readSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
   fsyncDirectory,
@@ -15,13 +25,14 @@ export type JournalDatabaseFileRevision = {
   size: string
   mtimeNs: string
   ctimeNs: string
+  changeCounter: number
 }
 
 export type JournalDatabaseLogicalRevision = {
   maxItemRowId: number
   maxRecordRowId: number
   maxChatRowId: number
-  maxEventSeq: number
+  maxEventRowId: number
   maxMetaRowId: number
 }
 
@@ -43,6 +54,22 @@ export function journalDomainPendingManifestPath(dbPath: string): string {
   return join(dirname(dbPath), JOURNAL_PENDING_MANIFEST_FILE)
 }
 
+/** O(1) read of SQLite header bytes 24..27 (`file_change_counter`) without opening SQLite. */
+export function readSqliteFileChangeCounter(dbPath: string): number | null {
+  let fd: number | undefined
+  try {
+    fd = openSync(dbPath, 'r')
+    const buf = Buffer.alloc(4)
+    return readSync(fd, buf, 0, 4, 24) === 4 ? buf.readUInt32BE(0) : null
+  } catch {
+    return null
+  } finally {
+    if (fd !== undefined) {
+      closeSync(fd)
+    }
+  }
+}
+
 export function readDatabaseFileRevision(dbPath: string): {
   revision: JournalDatabaseFileRevision
   walSize: number
@@ -51,6 +78,10 @@ export function readDatabaseFileRevision(dbPath: string): {
   try {
     const st = lstatSync(dbPath, { bigint: true })
     if (!st.isFile()) {
+      return null
+    }
+    const changeCounter = readSqliteFileChangeCounter(dbPath)
+    if (changeCounter === null) {
       return null
     }
     const walPath = `${dbPath}-wal`
@@ -64,7 +95,8 @@ export function readDatabaseFileRevision(dbPath: string): {
         ino: String(st.ino),
         size: String(st.size),
         mtimeNs: String(st.mtimeNs),
-        ctimeNs: String(st.ctimeNs)
+        ctimeNs: String(st.ctimeNs),
+        changeCounter
       },
       walSize,
       hasRollbackJournal: existsSync(`${dbPath}-journal`)
@@ -83,7 +115,8 @@ export function fileRevisionsEqual(
     a.ino === b.ino &&
     a.size === b.size &&
     a.mtimeNs === b.mtimeNs &&
-    a.ctimeNs === b.ctimeNs
+    a.ctimeNs === b.ctimeNs &&
+    a.changeCounter === b.changeCounter
   )
 }
 
@@ -122,10 +155,11 @@ export function readPendingSwapManifest(dbPath: string): JournalPendingVacuumSwa
       typeof fr.size !== 'string' ||
       typeof fr.mtimeNs !== 'string' ||
       typeof fr.ctimeNs !== 'string' ||
+      typeof fr.changeCounter !== 'number' ||
       typeof lr.maxItemRowId !== 'number' ||
       typeof lr.maxRecordRowId !== 'number' ||
       typeof lr.maxChatRowId !== 'number' ||
-      typeof lr.maxEventSeq !== 'number' ||
+      typeof lr.maxEventRowId !== 'number' ||
       typeof lr.maxMetaRowId !== 'number'
     ) {
       return null

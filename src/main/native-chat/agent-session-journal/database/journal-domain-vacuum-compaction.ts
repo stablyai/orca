@@ -1,31 +1,20 @@
-import { existsSync, rmSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type Database from '../../../sqlite/sync-database'
 import { journalSqlFailure } from '../journal-sql-failure'
 import type { JournalSqlRequest, JournalSqlResponse } from '../journal-sql-protocol'
 import { tryFoldJournalTextTails } from '../journal-text-tail'
 import { JOURNAL_BUSY_TIMEOUT_MS } from './journal-database'
-import {
-  checkJournalVacuumDiskSpace,
-  journalDomainCompactionBackupPath,
-  swapCompactedJournalFile,
-  type JournalVacuumFileSwapHooks
-} from './journal-domain-vacuum-files'
+import { checkJournalVacuumDiskSpace } from './journal-domain-vacuum-files'
 import {
   fileRevisionsEqual,
-  journalDomainPendingCompactPath,
-  journalDomainPendingManifestPath,
   readDatabaseFileRevision,
-  readPendingSwapManifest,
-  removePendingSwapArtifacts,
   type JournalDatabaseFileRevision
 } from './journal-domain-vacuum-manifest'
-import {
-  JOURNAL_COMPACTION_V1_DONE,
-  hasCompactedDatabaseMarker,
-  logicalRevisionsEqual,
-  readJournalLogicalRevisionImmutable
-} from './journal-domain-vacuum-verify'
+import { JOURNAL_COMPACTION_V1_DONE } from './journal-domain-vacuum-verify'
+export {
+  applyPendingJournalVacuumSwap,
+  type JournalPendingSwapApplyResult
+} from './journal-domain-vacuum-swap'
 
 export { JOURNAL_COMPACTION_V1_DONE }
 
@@ -58,11 +47,6 @@ export type JournalVacuumSnapshotPrepareResult =
       fileRevision: JournalDatabaseFileRevision
       beforeBytes: number
     }
-
-export type JournalPendingSwapApplyResult =
-  | { status: 'none' }
-  | { status: 'swapped'; beforeBytes: number; afterBytes: number; swapMs: number }
-  | { status: 'discarded'; reason: string }
 
 function parseCursorValue(value: unknown): number | null {
   if (typeof value !== 'string' || !POSITIVE_INT_PATTERN.test(value)) {
@@ -113,7 +97,7 @@ export function readJournalVacuumCompactionEligibility(
 }
 
 /**
- * Non-blocking writer-side preparation before spawning the background read-only worker:
+ * Non-blocking writer-side preparation before spawning the background read-only process:
  * checks eligibility and disk headroom, folds tails, runs a zero-wait checkpoint(TRUNCATE),
  * and records the exact on-disk file revision and writer commit revision.
  */
@@ -246,77 +230,4 @@ export function runJournalVacuumSnapshotControl(
     }
   }
   return null
-}
-
-/**
- * Runs at startup before the live database is opened. Swaps a verified pending-swap copy only if
- * the live database's on-disk and O(1) logical revisions still match the snapshot; otherwise discards it.
- */
-export function applyPendingJournalVacuumSwap(
-  dbPath: string,
-  hooks: JournalVacuumFileSwapHooks = {}
-): JournalPendingSwapApplyResult {
-  const manifestPath = journalDomainPendingManifestPath(dbPath)
-  if (!existsSync(manifestPath)) {
-    return { status: 'none' }
-  }
-  const manifest = readPendingSwapManifest(dbPath)
-  const pendingPath = journalDomainPendingCompactPath(dbPath)
-  if (!manifest || !existsSync(pendingPath) || !existsSync(dbPath)) {
-    removePendingSwapArtifacts(dbPath)
-    return { status: 'discarded', reason: 'invalid-manifest-or-missing-file' }
-  }
-  try {
-    if (statSync(pendingPath).size !== manifest.compactSize) {
-      removePendingSwapArtifacts(dbPath)
-      return { status: 'discarded', reason: 'compact-size-mismatch' }
-    }
-  } catch {
-    removePendingSwapArtifacts(dbPath)
-    return { status: 'discarded', reason: 'compact-stat-failed' }
-  }
-
-  const currentFile = readDatabaseFileRevision(dbPath)
-  if (
-    !currentFile ||
-    currentFile.walSize !== 0 ||
-    currentFile.hasRollbackJournal ||
-    !fileRevisionsEqual(currentFile.revision, manifest.fileRevision)
-  ) {
-    removePendingSwapArtifacts(dbPath)
-    return { status: 'discarded', reason: 'file-revision-changed' }
-  }
-
-  const currentLogical = readJournalLogicalRevisionImmutable(dbPath)
-  if (!currentLogical || !logicalRevisionsEqual(currentLogical, manifest.logicalRevision)) {
-    removePendingSwapArtifacts(dbPath)
-    return { status: 'discarded', reason: 'logical-revision-changed' }
-  }
-
-  const startedAt = performance.now()
-  try {
-    swapCompactedJournalFile(pendingPath, dbPath, dirname(dbPath), {
-      ...hooks,
-      verifyBeforeRemovingBackup: hooks.verifyBeforeRemovingBackup ?? hasCompactedDatabaseMarker
-    })
-    rmSync(manifestPath, { force: true })
-    return {
-      status: 'swapped',
-      beforeBytes: manifest.beforeBytes,
-      afterBytes: statSync(dbPath).size,
-      swapMs: performance.now() - startedAt
-    }
-  } catch (error) {
-    // If Windows double-rename left dbPath missing with `.bak` holding user data, propagate fatally
-    // so initializeJournalDomainDatabase never creates an empty DB over `.bak`.
-    if (!existsSync(dbPath) && existsSync(journalDomainCompactionBackupPath(dbPath))) {
-      throw error
-    }
-    removePendingSwapArtifacts(dbPath)
-    console.warn(
-      '[agent-session-journal] pending DB compaction swap failed; keeping live DB',
-      error
-    )
-    return { status: 'discarded', reason: 'swap-failed' }
-  }
 }

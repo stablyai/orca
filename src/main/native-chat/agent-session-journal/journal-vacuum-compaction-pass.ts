@@ -30,6 +30,7 @@ export type JournalVacuumCompactionPassOptions = {
   retryBackoffMs?: number
   maxAttemptsPerLaunch?: number
   runWorker?: typeof runBackgroundJournalVacuumWorker
+  onResume?: () => void
 }
 
 type VacuumWriterPort = Pick<
@@ -58,6 +59,7 @@ export class JournalVacuumCompactionPass {
   private readonly idleQuiesceMs: number
   private readonly maxAttemptsPerLaunch: number
   private readonly runWorker: typeof runBackgroundJournalVacuumWorker
+  private readonly onResume: (() => void) | undefined
 
   constructor(
     private readonly dbPath: string,
@@ -71,6 +73,7 @@ export class JournalVacuumCompactionPass {
     this.retryDelayMs = options.retryBackoffMs ?? DEFAULT_RETRY_BACKOFF_MS
     this.maxAttemptsPerLaunch = options.maxAttemptsPerLaunch ?? DEFAULT_MAX_ATTEMPTS_PER_LAUNCH
     this.runWorker = options.runWorker ?? runBackgroundJournalVacuumWorker
+    this.onResume = options.onResume
   }
 
   get isInFlight(): boolean {
@@ -95,6 +98,7 @@ export class JournalVacuumCompactionPass {
         this.onError(error)
       }
       this.backoff()
+      this.onResume?.()
     }
   }
 
@@ -260,6 +264,13 @@ export class JournalVacuumCompactionPass {
       if (compactPath) {
         this.cleanupTemp(compactPath)
       }
+      if (!this.pendingSwap) {
+        try {
+          removePendingSwapArtifacts(this.dbPath)
+        } catch {
+          /* Best-effort cleanup; startup recovery also reaps unmanifested pending copies. */
+        }
+      }
       this.backoff()
       if (!this.stopped.aborted) {
         this.onError(error)
@@ -267,6 +278,9 @@ export class JournalVacuumCompactionPass {
     } finally {
       if (runAbort && this.inFlightAbort === runAbort) {
         this.inFlightAbort = undefined
+        if (!this.pendingSwap && !this.stopped.aborted) {
+          this.onResume?.()
+        }
       }
     }
   }
