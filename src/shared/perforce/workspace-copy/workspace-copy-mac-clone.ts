@@ -96,13 +96,17 @@ export async function macCloneTree(
   const worker = async (): Promise<void> => {
     while (index < plan.batches.length) {
       const { sources, into } = plan.batches[index++]
+      // Why caught: a rejection would let rollback start while the other workers still copy.
       const result = await runProcess({
         program: MAC_CP,
         args: ['-cpR', '--', ...sources, into],
         timeoutMs: CP_TIMEOUT_MS,
         maxOutputBytes: CP_OUTPUT_BYTES
-      })
-      if (result.timedOut) {
+      }).catch((error: unknown) => error as Error)
+      if (result instanceof Error) {
+        failures.push(`cp could not start copying into ${into}: ${result.message}`)
+        index = plan.batches.length
+      } else if (result.timedOut) {
         failures.push(`cp timed out copying into ${into}`)
       } else if (result.code !== 0) {
         const lines = result.stderr.split('\n').filter(Boolean)
