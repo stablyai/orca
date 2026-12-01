@@ -1,3 +1,5 @@
+import { englishTranslate } from '../../../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../../construction/runtime-desktop-surface'
 import { updateDispatchProgressNoteInTransaction } from '../../db/dispatch-context/dispatch-progress'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
@@ -14,8 +16,12 @@ export function recordUsageLimitNote(
   if (db.getMessageById(id)) {
     return true
   }
-  const at = new Date(continuesAt).toISOString()
-  const note = `Usage limit reached. Orca is scheduled to continue this worker at ${at}.`
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+  const note = translate(
+    'orchestration.progressNote.scheduledUsageLimit',
+    'Usage limit reached. Orca is scheduled to continue this worker at {{timestamp}}.',
+    { timestamp: new Date(continuesAt).toISOString() }
+  )
   if (
     !updateDispatchProgressNoteInTransaction(db, { dispatchId: dispatch.id, note, starting: true })
   ) {

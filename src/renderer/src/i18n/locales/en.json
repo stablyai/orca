@@ -31894,7 +31894,8 @@
   "orchestration": {
     "progressNote": {
       "earlierSuffix": "(earlier note)",
-      "fromSuffix": "(note from {{clock}})"
+      "fromSuffix": "(note from {{clock}})",
+      "scheduledUsageLimit": "Usage limit reached. Orca is scheduled to continue this worker at {{timestamp}}."
     }
   },
   "antigravity": {
