@@ -30,10 +30,13 @@ import {
   type RuntimeOwnerRole
 } from './runtime-owner-record'
 import {
+  closeOwnerDbQuietly,
   isSqliteBusyError,
   openRuntimeOwnerLock,
+  statOptionalBigInt,
   watchRuntimeOwnerLockInode,
-  type OpenedOwnerLock
+  type OpenedOwnerLock,
+  type RuntimeOwnerDirWatchFn
 } from './runtime-owner-sqlite-handle'
 
 export {
@@ -79,6 +82,7 @@ export type AcquireRuntimeOwnerLockOptions = {
   platform?: NodeJS.Platform
   now?: () => number
   sleep?: (ms: number) => Promise<void>
+  watchDir?: RuntimeOwnerDirWatchFn
 }
 
 function defaultIdentity(): string {
@@ -134,11 +138,7 @@ export async function acquireRuntimeOwnerLock(
     try {
       const candidate = await openRuntimeOwnerLock(userDataPath, lockPath)
       if (candidate.replacedDuringAcquire) {
-        try {
-          candidate.db.close()
-        } catch {
-          // Best-effort close of lock on unlinked inode before retrying.
-        }
+        closeOwnerDbQuietly(candidate.db)
         lastReplaced = true
         if (now() >= deadline) {
           break
@@ -193,11 +193,7 @@ export async function acquireRuntimeOwnerLock(
         try {
           const candidate = await openRuntimeOwnerLock(userDataPath, lockPath)
           if (candidate.replacedDuringAcquire) {
-            try {
-              candidate.db.close()
-            } catch {
-              // Best-effort close of lock on unlinked inode.
-            }
+            closeOwnerDbQuietly(candidate.db)
             lastReplaced = true
           } else {
             opened = candidate
@@ -227,6 +223,45 @@ export async function acquireRuntimeOwnerLock(
     )
   }
 
+  let released = false
+  let lostNotified = false
+  const notifyLost = (): void => {
+    if (released || lostNotified) {
+      return
+    }
+    lostNotified = true
+    console.error(
+      `[runtime-owner] Ownership lock at ${lockPath} was deleted or replaced. Disconnecting this runtime.`
+    )
+    options.onExclusivityLost?.()
+  }
+
+  // Subscribe before writing metadata so replacements during acquisition cannot miss the watcher.
+  let stopWatch: () => void
+  try {
+    stopWatch = watchRuntimeOwnerLockInode(
+      userDataPath,
+      lockPath,
+      opened.identity,
+      notifyLost,
+      options.watchDir
+    )
+  } catch (cause) {
+    closeOwnerDbQuietly(opened.db)
+    return block(
+      'failed',
+      `Could not watch the runtime owner lock at ${lockPath}: ${errorDetail(cause)}`
+    )
+  }
+
+  const cleanupOwnedLock = (nonce?: string): void => {
+    stopWatch()
+    if (nonce) {
+      removeRuntimeOwnerRecordIfOwnedSync(recordPath, nonce)
+    }
+    closeOwnerDbQuietly(opened.db)
+  }
+
   const incarnation = readIncarnation(process.pid)
   const record: RuntimeOwnerRecord = {
     pid: process.pid,
@@ -241,32 +276,22 @@ export async function acquireRuntimeOwnerLock(
   }
   try {
     await writeRuntimeOwnerRecord(recordPath, record)
-  } catch (cause) {
-    try {
-      opened.db.close()
-    } catch {
-      // Preserve write failure.
+    const verified = await statOptionalBigInt(lockPath)
+    if (
+      lostNotified ||
+      verified === undefined ||
+      verified.dev !== opened.identity.dev ||
+      verified.ino !== opened.identity.ino
+    ) {
+      throw new Error('lock file was deleted or replaced before admission')
     }
+  } catch (cause) {
+    cleanupOwnedLock(record.nonce)
     return block(
       'failed',
-      `Could not write the runtime owner record at ${recordPath}: ${errorDetail(cause)}`
+      `Could not finalize the runtime owner lock at ${lockPath}: ${errorDetail(cause)}`
     )
   }
-
-  let released = false
-  let lostNotified = false
-  const notifyLost = (): void => {
-    if (released || lostNotified) {
-      return
-    }
-    lostNotified = true
-    console.error(
-      `[runtime-owner] Ownership lock at ${lockPath} was deleted or replaced. Disconnecting this runtime.`
-    )
-    options.onExclusivityLost?.()
-  }
-
-  const stopWatch = watchRuntimeOwnerLockInode(userDataPath, lockPath, opened.identity, notifyLost)
 
   const lock: RuntimeOwnerLock = {
     path: lockPath,
@@ -278,13 +303,7 @@ export async function acquireRuntimeOwnerLock(
       }
       released = true
       process.off('exit', onProcessExit)
-      stopWatch()
-      removeRuntimeOwnerRecordIfOwnedSync(recordPath, record.nonce)
-      try {
-        opened.db.close()
-      } catch {
-        // Already closed.
-      }
+      cleanupOwnedLock(record.nonce)
     }
   }
   const onProcessExit = (): void => {

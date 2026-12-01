@@ -27,7 +27,8 @@ import {
   getDaemonProvider,
   getDaemonSpawner,
   isDaemonOwnershipLost,
-  replaceDaemonProvider
+  replaceDaemonProvider,
+  subscribeDaemonOwnershipLoss
 } from './daemon-provider-state'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
@@ -131,8 +132,12 @@ async function runRestartDaemon(
       throw new DaemonProtocolError('Daemon owner lock lost')
     }
     killedRelayCount =
-      (await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, expectedDaemonPid))
-        .killedRelayCount ?? 0
+      (
+        await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, expectedDaemonPid, {
+          isOwnershipLost: isDaemonOwnershipLost,
+          onOwnershipLost: subscribeDaemonOwnershipLoss
+        })
+      ).killedRelayCount ?? 0
     if (isDaemonOwnershipLost()) {
       throw new DaemonProtocolError('Daemon owner lock lost')
     }

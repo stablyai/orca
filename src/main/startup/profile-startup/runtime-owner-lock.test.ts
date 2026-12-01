@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { EventEmitter } from 'node:events'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -19,6 +20,8 @@ import {
   getProviderRelayHostClients,
   replaceDaemonProvider
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
+import { cleanupDaemonForProtocol } from '../../daemon/launch/daemon-protocol-cleanup'
+import { getDaemonPidPath } from '../../daemon/launch/daemon-spawner'
 import { acquireDesktopProfileInstanceLock } from './desktop-profile-instance-lock'
 import {
   acquireRuntimeOwnerLock,
@@ -374,5 +377,46 @@ describe('runtime-owner lock invariants (§11)', () => {
     })
     expect(heldAdmitted).toBe(false)
     expect(electronMocks.exit).toHaveBeenCalledWith(SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE)
+  })
+
+  it('fails closed on fs.watch setup/runtime errors and aborts daemon protocol cleanup on ownership loss', async () => {
+    const profile = makeProfileRoot()
+    const watchSetupFailed = await acquireRuntimeOwnerLock(profile, {
+      waitBudgetMs: 0,
+      write: () => {},
+      watchDir: () => {
+        throw new Error('EMFILE: watch limit reached')
+      }
+    })
+    expect(watchSetupFailed).toMatchObject({ state: 'blocked', code: 'failed' })
+
+    // Lock must be released after watch setup failure so a subsequent healthy acquire succeeds.
+    const fakeWatcher = Object.assign(new EventEmitter(), { close: vi.fn() })
+    let lostCount = 0
+    const acquired = await acquireRuntimeOwnerLock(profile, {
+      waitBudgetMs: 0,
+      write: () => {},
+      onExclusivityLost: () => {
+        lostCount += 1
+      },
+      watchDir: () => fakeWatcher
+    })
+    expect(acquired.state).toBe('acquired')
+    if (acquired.state === 'acquired') {
+      fakeWatcher.emit('error', new Error('EIO: watch failed'))
+      expect(lostCount).toBe(1)
+      acquired.lock.release()
+    }
+
+    // Destructive protocol cleanup must abort immediately when ownership is lost without unlinking pid files.
+    const runtimeDir = makeProfileRoot()
+    const pidPath = getDaemonPidPath(runtimeDir, 1)
+    writeFileSync(pidPath, '999999')
+    await expect(
+      cleanupDaemonForProtocol(runtimeDir, 1, undefined, {
+        isOwnershipLost: () => true
+      })
+    ).rejects.toThrow('Daemon owner lock lost')
+    expect(existsSync(pidPath)).toBe(true)
   })
 })

@@ -39,14 +39,34 @@ import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-s
 let spawner: DaemonSpawner | null = null
 let adapter: DaemonProvider | null = null
 let ownershipLost = false
+const ownershipLossListeners = new Set<() => void>()
 
 export function isDaemonOwnershipLost(): boolean {
   return ownershipLost
 }
 
+export function subscribeDaemonOwnershipLoss(listener: () => void): () => void {
+  if (ownershipLost) {
+    listener()
+    return () => {}
+  }
+  ownershipLossListeners.add(listener)
+  return () => {
+    ownershipLossListeners.delete(listener)
+  }
+}
+
 /** Permanently disconnect any installed daemon adapter and block future daemon connections. */
 export function fenceDaemonOwnershipLoss(): void {
   ownershipLost = true
+  for (const listener of [...ownershipLossListeners]) {
+    try {
+      listener()
+    } catch {
+      // Best-effort cancellation; continue fencing remaining daemon clients.
+    }
+  }
+  ownershipLossListeners.clear()
   fenceNewerDaemonRelayClients()
   if (adapter) {
     fenceProviderOwnershipLoss(adapter)

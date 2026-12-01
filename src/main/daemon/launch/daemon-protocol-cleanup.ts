@@ -1,5 +1,6 @@
 import { unlinkSync } from 'node:fs'
 import { DaemonClient } from '../transport/client/daemon-client'
+import { DaemonProtocolError } from '../protocol/daemon-errors'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { probeDaemonSocket as probeSocket } from './daemon-launch-paths'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
@@ -18,17 +19,31 @@ export type OrphanedDaemonCleanupResult = {
   killedRelayCount?: number
 }
 
+export type CleanupDaemonOptions = {
+  isOwnershipLost?: () => boolean
+  onOwnershipLost?: (listener: () => void) => () => void
+}
+
 export async function cleanupDaemonForProtocol(
   runtimeDir: string,
   protocolVersion: number,
   /** When set, stop only if the authenticated endpoint owner is this pid; never fall back to a pid kill. */
-  expectedOwnerPid?: number
+  expectedOwnerPid?: number,
+  options?: CleanupDaemonOptions
 ): Promise<OrphanedDaemonCleanupResult> {
+  const assertOwnershipHeld = (): void => {
+    if (options?.isOwnershipLost?.()) {
+      throw new DaemonProtocolError('Daemon owner lock lost')
+    }
+  }
+  assertOwnershipHeld()
+
   const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
   const tokenPath = getDaemonTokenPath(runtimeDir, protocolVersion)
   const pidPath = getDaemonPidPath(runtimeDir, protocolVersion)
 
   const alive = await probeSocket(socketPath)
+  assertOwnershipHeld()
   if (!alive) {
     if (protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
       // An unreachable endpoint does not identify the PID record's owner; leave cleanup to the daemon.
@@ -43,12 +58,17 @@ export async function cleanupDaemonForProtocol(
   }
 
   const client = new DaemonClient({ socketPath, tokenPath, protocolVersion })
+  const unsubscribeOwnership = options?.onOwnershipLost?.(() => {
+    client.fence()
+  })
   let killedCount = 0
   let killedRelayCount = 0
   let didRequestShutdown = false
   let didKillStaleDaemon = false
   try {
+    assertOwnershipHeld()
     await client.ensureConnected()
+    assertOwnershipHeld()
     if (expectedOwnerPid !== undefined && client.getDaemonIdentity()?.pid !== expectedOwnerPid) {
       throw new DaemonEndpointOwnershipError(
         'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
@@ -57,6 +77,7 @@ export async function cleanupDaemonForProtocol(
     const sessions: ListSessionsResult = await client
       .request<ListSessionsResult>('listSessions', undefined)
       .catch(() => ({ sessions: [] }))
+    assertOwnershipHeld()
     killedCount = sessions.sessions.filter((s) => s.isAlive).length
     // Ended relays kept for collection have no agent left to kill.
     killedRelayCount =
@@ -68,8 +89,12 @@ export async function cleanupDaemonForProtocol(
     await client.request('shutdown', { killSessions: true }).catch(() => {
       // Shutdown may close the socket before replying.
     })
+    assertOwnershipHeld()
     didRequestShutdown = true
   } catch (error) {
+    if (options?.isOwnershipLost?.()) {
+      throw new DaemonProtocolError('Daemon owner lock lost')
+    }
     if (expectedOwnerPid !== undefined) {
       // A targeted stop never kills by pid: the owner it would find may be a replacement.
       throw error instanceof DaemonEndpointOwnershipError
@@ -88,9 +113,11 @@ export async function cleanupDaemonForProtocol(
       )
     }
   } finally {
+    unsubscribeOwnership?.()
     client.disconnect()
   }
 
+  assertOwnershipHeld()
   if (didRequestShutdown && protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
     if (!(await waitForDaemonEndpointExit(socketPath))) {
       // Require endpoint shutdown before replacement; the old daemon may still be disposing terminals.
