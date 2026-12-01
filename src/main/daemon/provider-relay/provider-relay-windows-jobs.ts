@@ -11,7 +11,7 @@ import {
   descendants
 } from '../../codex/app-server/shared-servers/codex-shared-host-process-reading'
 
-/** How long an exited agent's stdout may stay open before the relay stops reading it. */
+/** How long an exited agent's stdout may stay open before what holds it is ended. */
 const EXITED_OUTPUT_GRACE_MS = 5000
 
 type HeldJob = { job: WindowsKillOnCloseJob; exited: Promise<void> }
@@ -25,7 +25,7 @@ type RelayView = {
   close(grace?: 'brief'): Promise<unknown>
 }
 
-/** Each Windows agent's kill-on-close job, held while the agent runs; the daemon's death closes
+/** Each Windows agent's kill-on-close job, held until its relay goes; the daemon's death closes
  *  them all, so no running kept agent's tree outlives the daemon that owns it. */
 export class ProviderRelayWindowsJobs {
   private readonly held = new Map<string, HeldJob>()
@@ -65,7 +65,7 @@ export class ProviderRelayWindowsJobs {
   }
 
   /**
-   * Holds a spawned agent's job until it exits. A root the job couldn't take stays the
+   * Holds a spawned agent's job until its relay is retired. A root the job couldn't take stays the
    * chat's one agent (ending it first could leave a survivor beside the app's own launch), but this
    * daemon relays no more Windows launches, which then start as today.
    */
@@ -93,44 +93,20 @@ export class ProviderRelayWindowsJobs {
     if (rootPid !== undefined && rootBorn !== null) {
       void this.catchUp(relayId, job, rootPid, rootBorn, log)
     }
-    void managed.exitPromise.then(() => this.settleExited(relayId, job, managed))
-  }
-
-  /**
-   * After the agent's exit, whether or not an app has collected it: one Orca stopped (an idle stop,
-   * the cap, a close) has its job end what it left, as its process group is on macOS. One that
-   * exited on its own has its job released once its output drains, so no later daemon crash or
-   * stop ends what it launched (a browser, a dev server). If something it started still holds its
-   * stdout past the grace, that one is left running and the relay stops reading, so the chat
-   * still hears the exit.
-   */
-  private async settleExited(
-    relayId: string,
-    job: WindowsKillOnCloseJob,
-    managed: ManagedProviderProcess
-  ): Promise<void> {
-    const stdout = managed.child.stdout
-    if (this.relays.get(relayId)?.closeRequested !== true && !stdout.readableEnded) {
-      await new Promise<void>((resolve) => {
-        stdout.once('end', resolve).once('close', resolve)
-        setTimeout(resolve, EXITED_OUTPUT_GRACE_MS).unref?.()
-      })
-    }
-    if (this.held.get(relayId)?.job !== job) {
-      return
-    }
-    this.held.delete(relayId)
-    if (this.relays.get(relayId)?.closeRequested === true) {
-      job.terminate()
-      return
-    }
-    if (!job.release()) {
-      this.unreleased.add(job)
-    }
-    if (!stdout.readableEnded && !stdout.destroyed) {
-      stdout.once('end', () => stdout.destroy())
-      stdout.push(null)
-    }
+    // Something the agent started may hold its stdout open past its exit, so the chat never
+    // hears the exit; ending the job releases it. An agent Orca stopped (an idle stop, the cap)
+    // has what it left ended then too, as its process group is on macOS, not at retirement.
+    void managed.exitPromise.then(() => {
+      setTimeout(() => {
+        const relay = this.relays.get(relayId)
+        if (
+          this.held.get(relayId)?.job === job &&
+          (relay?.stdoutEnded === false || relay?.closeRequested === true)
+        ) {
+          job.terminate()
+        }
+      }, EXITED_OUTPUT_GRACE_MS).unref?.()
+    })
   }
 
   /**
@@ -235,17 +211,10 @@ export class ProviderRelayWindowsJobs {
   /** Each agent's own close runs first (`closing`); its job then ends what it left, or the agent
    *  if it hangs past `waitMs`. */
   async dispose(closing: Promise<unknown>, waitMs: number): Promise<void> {
-    const jobs = [...this.held.entries()]
+    const jobs = [...this.held.values()]
     this.held.clear()
-    await waitAtMost(Promise.all([closing, ...jobs.map(([, { exited }]) => exited)]), waitMs)
-    for (const [relayId, { job }] of jobs) {
-      const relay = this.relays.get(relayId)
-      // One that exited on its own keeps what it launched, as a settled one already did.
-      if (!(relay && !relay.live && !relay.closeRequested && job.release())) {
-        job.terminate()
-      }
-    }
-    for (const job of this.unreleased) {
+    await waitAtMost(Promise.all([closing, ...jobs.map(({ exited }) => exited)]), waitMs)
+    for (const job of [...jobs.map((held) => held.job), ...this.unreleased]) {
       job.terminate()
     }
     this.unreleased.clear()
