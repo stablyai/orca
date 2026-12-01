@@ -16388,8 +16388,8 @@
               },
               "content": {
                 "status": {
-                  "3f425c239c": "Bu branch'te değişiklik yok",
-                  "640f6fdb36": "Bu çalışma alanı temiz ve bu branch'in {{value0}} önünde değişikliği yok",
+                  "3f425c239c": "Değişiklik yok",
+                  "640f6fdb36": "{{value0}} ile güncel",
                   "8deb86bbec": "temel",
                   "978eba351e": "Arama metni çok büyük",
                   "0bce43409f": "Daha kısa bir dosya filtresi kullanın.",

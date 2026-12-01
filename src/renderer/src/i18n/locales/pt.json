@@ -12383,8 +12383,8 @@
               },
               "content": {
                 "status": {
-                  "3f425c239c": "Nenhuma alteração nesta branch",
-                  "640f6fdb36": "Este espaço de trabalho está limpo e esta branch não tem alterações adiante de {{value0}}",
+                  "3f425c239c": "Sem alterações",
+                  "640f6fdb36": "Atualizado com {{value0}}",
                   "8deb86bbec": "base",
                   "978eba351e": "O texto de busca é muito grande",
                   "0bce43409f": "Use um filtro de arquivo mais curto.",
