@@ -1,3 +1,4 @@
+import { openPairedMarkdownFileLink } from '../../markdown/link-routing/open-paired-markdown-file-link'
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { toast } from 'sonner'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
@@ -6,6 +7,7 @@ import {
   isLocalPathOpenBlocked,
   showLocalPathOpenBlockedToast
 } from '@/lib/files/os-open/local-path-open-guard'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
 import { translate } from '@/i18n/i18n'
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
@@ -173,6 +175,17 @@ export async function handleMarkdownPreviewLinkClick({
     sourceOwner
   )
   if (!targetWorktree) {
+    if (sourceOwner.kind === 'runtime' && sourceRoutingWorktreeId) {
+      await openPairedMarkdownFileLink({
+        absolutePath,
+        worktreeId: sourceRoutingWorktreeId,
+        environmentId: sourceOwner.runtimeEnvironmentId,
+        line: lineTarget?.line,
+        column: lineTarget?.column,
+        previewAnchor: target.hash.slice(1)
+      })
+      return
+    }
     if (sourceRoutingWorktreeId && worktreeRoot) {
       void activateMarkdownLink(href, {
         sourceFilePath: filePath,
@@ -208,6 +221,7 @@ export async function handleMarkdownPreviewLinkClick({
   if (targetConnectionId === undefined) {
     return
   }
+  const isCurrent = beginLinkOpenRequest()
   try {
     const stats = await statRuntimePath(
       {
@@ -222,6 +236,9 @@ export async function handleMarkdownPreviewLinkClick({
       },
       absolutePath
     )
+    if (!isCurrent()) {
+      return
+    }
     if (stats.isDirectory) {
       toast.error(
         translate(
@@ -233,6 +250,9 @@ export async function handleMarkdownPreviewLinkClick({
       return
     }
   } catch {
+    if (!isCurrent()) {
+      return
+    }
     toast.error(
       translate('auto.components.editor.MarkdownPreview.6c043947ae', 'File not found: {{value0}}', {
         value0: relativePath
@@ -260,15 +280,17 @@ export async function handleMarkdownPreviewLinkClick({
       setMarkdownViewMode(targetFileId, 'source')
     }
     // Why: wait for the tab, then keep its reveal alive after Preview teardown.
-    afterPendingEntityTabs(targetWorktree.id, targetFileId, () =>
-      scheduleEditorLineReveal(
-        useAppStore.getState,
-        absolutePath,
-        lineTarget.line,
-        lineTarget.column,
-        targetFileId
-      )
-    )
+    afterPendingEntityTabs(targetWorktree.id, targetFileId, () => {
+      if (isCurrent()) {
+        scheduleEditorLineReveal(
+          useAppStore.getState,
+          absolutePath,
+          lineTarget.line,
+          lineTarget.column,
+          targetFileId
+        )
+      }
+    })
     return
   }
 

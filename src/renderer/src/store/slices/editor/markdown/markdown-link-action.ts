@@ -89,6 +89,20 @@ export function createMarkdownLinkAction(
       if (target.kind === 'file') {
         const { line, column } = target
         if (target.relativePath === undefined) {
+          if (sourceOwner.kind === 'runtime' && ctx.worktreeId) {
+            // The paired opener uses the initialized editor store to reveal the target tab.
+            const { openPairedMarkdownFileLink } =
+              await import('@/components/editor/markdown/link-routing/open-paired-markdown-file-link')
+            await openPairedMarkdownFileLink({
+              absolutePath: target.absolutePath,
+              worktreeId: ctx.worktreeId,
+              environmentId: sourceOwner.runtimeEnvironmentId,
+              previewAnchor: new URL(target.uri).hash.slice(1) || undefined,
+              line,
+              column
+            })
+            return
+          }
           if (
             isLocalPathOpenBlocked(
               getLinkSourceLocalOpenOwner(initialState, sourceOwner, ctx.worktreeId)
