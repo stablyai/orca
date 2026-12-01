@@ -202,6 +202,18 @@ export const itemListNarrowScrolled = defineFixture({
   }
 })
 
+export const itemListNarrowScrolledDown = defineFixture({
+  width: 340,
+  render: () => (
+    <Frame height={150}>
+      <TaskPageGitLabItemList model={makeModel()} />
+    </Frame>
+  ),
+  interact: (frame) => {
+    scrollTable(frame, 0, 120)
+  }
+})
+
 export const todoListNormal = defineFixture({
   width: 960,
   render: () => (
