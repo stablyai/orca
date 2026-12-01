@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { observedRuntimeEnvironmentRuntimeId } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import type {
   LatestRemoteBrowserInput,
@@ -68,6 +69,73 @@ export function isCoalescablePrintableKey(key: string): boolean {
   return key.length === 1 && key !== ' ' && key !== '\n' && key !== '\r' && key !== '\t'
 }
 
+// Older hosts block `browser.type` when team Browser Use is off; remember per host session and fall back to keypress.
+const browserTypeBlockedByHost = new Set<string>()
+
+function hostSessionKey(environmentId: string): string {
+  return `${environmentId}:${observedRuntimeEnvironmentRuntimeId(environmentId) ?? ''}`
+}
+
+function isBrowserUseDisabledError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false
+  }
+  if ('code' in error && error.code === 'browser_use_disabled') {
+    return true
+  }
+  return (
+    error instanceof Error && /browser_use_disabled|browser use is turned off/i.test(error.message)
+  )
+}
+
+export type RemoteTypingBatchRpcSender = (
+  target: RemoteBrowserRuntimeTarget,
+  method: string,
+  params?: Record<string, unknown>,
+  options?: { timeoutMs?: number; suppressFeatureInteraction?: boolean }
+) => Promise<unknown>
+
+export async function dispatchRemoteTypingBatch(args: {
+  batch: PendingRemoteTypingBatch
+  runtimeWorktree: string
+  isCurrentRemoteOperationToken: (token: RemoteBrowserOperationToken) => boolean
+  sendRpc?: RemoteTypingBatchRpcSender
+}): Promise<void> {
+  const { batch, runtimeWorktree, isCurrentRemoteOperationToken, sendRpc = callRuntimeRpc } = args
+  const { target, pageId, operationToken, text } = batch
+  if (!isCurrentRemoteOperationToken(operationToken) || text.length === 0) {
+    return
+  }
+  const params = { worktree: runtimeWorktree, page: pageId }
+  const rpcOptions = { timeoutMs: 15_000, suppressFeatureInteraction: true }
+  const sendPerCharKeypress = async (): Promise<void> => {
+    for (const char of text) {
+      if (!isCurrentRemoteOperationToken(operationToken)) {
+        return
+      }
+      await sendRpc(target, 'browser.keypress', { ...params, key: char }, rpcOptions)
+    }
+  }
+  if (text.length === 1) {
+    await sendRpc(target, 'browser.keypress', { ...params, key: text }, rpcOptions)
+    return
+  }
+  const hostKey = hostSessionKey(target.environmentId)
+  if (browserTypeBlockedByHost.has(hostKey)) {
+    await sendPerCharKeypress()
+    return
+  }
+  try {
+    await sendRpc(target, 'browser.type', { ...params, input: text }, rpcOptions)
+  } catch (error) {
+    if (!isBrowserUseDisabledError(error)) {
+      throw error
+    }
+    browserTypeBlockedByHost.add(hostKey)
+    await sendPerCharKeypress()
+  }
+}
+
 /** Coalesces consecutive plain printable keys queued while an earlier input RPC is in flight into one `browser.type` call. */
 export function useRemoteBrowserTypingBatch(args: {
   inputQueue?: RemoteBrowserInputQueue
@@ -86,17 +154,17 @@ export function useRemoteBrowserTypingBatch(args: {
     closeSelectPopupForPageInput
   } = args
   const sendBatch = async (batch: PendingRemoteTypingBatch): Promise<void> => {
-    const { target, pageId, operationToken, text } = batch
+    const { pageId, operationToken, text } = batch
     if (!isCurrentRemoteOperationToken(operationToken) || text.length === 0) {
       return
     }
-    const params = { worktree: runtimeWorktree, page: pageId }
-    const rpcOptions = { timeoutMs: 15_000, suppressFeatureInteraction: true }
     closeSelectPopupForPageInput()
     try {
-      await (text.length === 1
-        ? callRuntimeRpc(target, 'browser.keypress', { ...params, key: text }, rpcOptions)
-        : callRuntimeRpc(target, 'browser.type', { ...params, text }, rpcOptions))
+      await dispatchRemoteTypingBatch({
+        batch,
+        runtimeWorktree,
+        isCurrentRemoteOperationToken
+      })
     } catch (error) {
       if (isCurrentRemoteOperationToken(operationToken)) {
         if (isRemoteBrowserPageMissingError(error)) {

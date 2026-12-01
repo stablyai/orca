@@ -150,6 +150,8 @@ export class RemoteBrowserStreamLifecycle {
     }
     if (current.updateViewport?.(nextViewportSize, this.deps.getDeviceScaleFactor())) {
       this.streamViewportSize = nextViewportSize
+      // In-place updates emit no `ready`, so re-sync CSS viewport even when preset size stays identical.
+      void this.deps.syncViewport(pageId).catch(() => {})
       return true
     }
     this.retireInFlightWork()

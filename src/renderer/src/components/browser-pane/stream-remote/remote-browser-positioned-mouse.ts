@@ -1,4 +1,5 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { observedRuntimeEnvironmentRuntimeId } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import type {
   RemoteBrowserImagePoint,
   RemoteBrowserRuntimeTarget
@@ -7,9 +8,13 @@ import type { BrowserMouseModifier } from '../../../../../shared/rpc-contract/br
 
 const MOUSE_RPC_OPTIONS = { timeoutMs: 15_000, suppressFeatureInteraction: true } as const
 
-// Cache per environment whether the host honors inline x/y (echoes `positioned: true`) to halve mouse RTTs.
-const positionedButtonSupportByEnv = new Map<string, boolean>()
-const positionedWheelSupportByEnv = new Map<string, boolean>()
+// Cache per host runtime instance whether the host honors inline x/y (echoes `positioned: true`) to halve mouse RTTs.
+const positionedButtonSupportByHost = new Map<string, boolean>()
+const positionedWheelSupportByHost = new Map<string, boolean>()
+
+function hostRuntimeCacheKey(environmentId: string): string {
+  return `${environmentId}:${observedRuntimeEnvironmentRuntimeId(environmentId) ?? ''}`
+}
 
 function isPositionedResult(result: unknown): boolean {
   return (
@@ -32,8 +37,8 @@ export async function sendPositionedMouseButtonRpc(args: {
 }): Promise<void> {
   const { target, method, worktree, pageId, point, button, modifiers, onBeforeButton } = args
   const base = { worktree, page: pageId }
-  const envKey = target.environmentId
-  if (positionedButtonSupportByEnv.get(envKey) !== true) {
+  const cacheKey = hostRuntimeCacheKey(target.environmentId)
+  if (positionedButtonSupportByHost.get(cacheKey) !== true) {
     await callRuntimeRpc(target, 'browser.mouseMove', { ...base, ...point }, MOUSE_RPC_OPTIONS)
   }
   onBeforeButton?.()
@@ -43,9 +48,7 @@ export async function sendPositionedMouseButtonRpc(args: {
     { ...base, button, modifiers, ...point },
     MOUSE_RPC_OPTIONS
   )
-  if (!positionedButtonSupportByEnv.has(envKey)) {
-    positionedButtonSupportByEnv.set(envKey, isPositionedResult(result))
-  }
+  positionedButtonSupportByHost.set(cacheKey, isPositionedResult(result))
 }
 
 export async function sendPositionedMouseWheelRpc(args: {
@@ -58,8 +61,8 @@ export async function sendPositionedMouseWheelRpc(args: {
 }): Promise<void> {
   const { target, worktree, pageId, point, dx, dy } = args
   const base = { worktree, page: pageId }
-  const envKey = target.environmentId
-  if (positionedWheelSupportByEnv.get(envKey) !== true) {
+  const cacheKey = hostRuntimeCacheKey(target.environmentId)
+  if (positionedWheelSupportByHost.get(cacheKey) !== true) {
     await callRuntimeRpc(target, 'browser.mouseMove', { ...base, ...point }, MOUSE_RPC_OPTIONS)
   }
   const result = await callRuntimeRpc(
@@ -68,7 +71,5 @@ export async function sendPositionedMouseWheelRpc(args: {
     { ...base, ...point, dx, dy },
     MOUSE_RPC_OPTIONS
   )
-  if (!positionedWheelSupportByEnv.has(envKey)) {
-    positionedWheelSupportByEnv.set(envKey, isPositionedResult(result))
-  }
+  positionedWheelSupportByHost.set(cacheKey, isPositionedResult(result))
 }

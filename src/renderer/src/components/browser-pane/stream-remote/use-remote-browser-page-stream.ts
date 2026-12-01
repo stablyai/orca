@@ -207,6 +207,10 @@ export function useRemoteBrowserPageStream({
   ])
 
   const { commitDecodedFrame, pendingFrameDecodeRef } = frameState
+  const syncRemoteViewportRef = useRef(syncRemoteViewport)
+  useLayoutEffect(() => {
+    syncRemoteViewportRef.current = syncRemoteViewport
+  }, [syncRemoteViewport])
   const updateStreamFrame = useCallback(
     (token: RemoteBrowserStreamToken, bytes: Uint8Array<ArrayBufferLike>): void => {
       if (!decodePacerRef.current) {
@@ -230,7 +234,7 @@ export function useRemoteBrowserPageStream({
               remoteCssViewportSizeRef.current = null
               const pageId = lifecycle.tokens.remotePage
               if (pageId) {
-                void syncRemoteViewport(pageId).catch(() => {})
+                void syncRemoteViewportRef.current(pageId).catch(() => {})
               }
             }
             commitDecodedFrame(nextUrl, metadata)
@@ -246,14 +250,9 @@ export function useRemoteBrowserPageStream({
       lifecycle,
       pendingFrameDecodeRef,
       remoteCssViewportSizeRef,
-      setPaneBusy,
-      syncRemoteViewport
+      setPaneBusy
     ]
   )
-
-  useEffect(() => {
-    decodePacerRef.current = null
-  }, [updateStreamFrame])
 
   const clearStreamFrameWithQueue = useCallback((): void => {
     decodePacerRef.current?.clear()
