@@ -232,7 +232,7 @@ export function botRequestView(
       ? 'handoff: the job is yours now'
       : 'question: answer it; the job stays theirs'
   const item = record.itemHandoff
-  const itemWork =
+  const itemWork: Record<string, string> =
     item === undefined
       ? {}
       : {

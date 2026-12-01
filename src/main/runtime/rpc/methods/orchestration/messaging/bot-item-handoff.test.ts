@@ -262,7 +262,7 @@ describe('handing an item to a new chat', () => {
       {
         status: 'needs_you',
         askedInConversation: HOME.sessionId,
-        ask: { questions: [{ prompt: 'Which edition?' }] }
+        ask: { questions: [{ prompt: 'Which edition?', options: [] }] }
       },
       BOT
     )
