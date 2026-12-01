@@ -252,7 +252,8 @@ it('leaves a sharing-on restored account eligible before it has any private proo
 })
 
 it('does not reopen the guest for a settled private home', async () => {
-  const privateLaunch = { ...launch, shared: false }
+  const home = '/home/orca/settled-account'
+  const privateLaunch = { ...launch, launchedHome: home, accountHomes: [home], shared: false }
   const session = guest((request) => ({
     result: request.op === 'pass' ? (request.mode === 'unshare' ? 'unshared' : 'shared') : 'pending'
   }))

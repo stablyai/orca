@@ -100,7 +100,13 @@ it.each([1_000, 10_000])(
         changedFolders: new Set([folder]),
         resetFolders: false
       })
-      const checked = vi.spyOn(ledgerStorage, 'findHandled')
+      const readCandidates = ledgerStorage.findHandled.bind(ledgerStorage)
+      const batches: string[][] = []
+      vi.spyOn(ledgerStorage, 'findHandled').mockImplementation((key, names, signal) => {
+        const candidates = [...names]
+        batches.push(candidates)
+        return readCandidates(key, candidates, signal)
+      })
       const publish = vi.fn(async (): Promise<never> => {
         throw new Error('The deleted rollout must not be published again')
       })
@@ -117,12 +123,11 @@ it.each([1_000, 10_000])(
           publish
         })
       await expect(run()).resolves.toBe(0)
-      expect(checked).not.toHaveBeenCalled()
+      expect(batches).toEqual([])
       expect((await ledgerStorage.read(sourceKey)).sources[sourceKey].handled).toEqual([])
       await utimes(day, 10, 10)
       await expect(run()).resolves.toBe(0)
-      expect(checked).toHaveBeenCalledTimes(1)
-      expect(Array.from(checked.mock.calls[0][1])).toEqual([deleted])
+      expect(batches).toEqual([[deleted]])
       expect(publish).not.toHaveBeenCalled()
     } finally {
       ledgerStorage.close()
