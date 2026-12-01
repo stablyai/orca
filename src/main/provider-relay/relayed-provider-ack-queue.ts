@@ -91,7 +91,7 @@ export class RelayedProviderAckQueue {
       return this.ackNow(next.force)
     })
     this.waiting = next
-    this.running = next.done
+    this.running = next.done.catch(() => {})
     return next.done
   }
 }
@@ -196,28 +196,31 @@ export async function runRelayAck(args: {
   scheduleAck: () => void
 }): Promise<void> {
   const { force, options, cursor, deliveredSeq } = args
-  const plan = planRelayAck({
-    force,
-    ackFloor: options.ackFloor,
-    heldFirstAfter: args.heldFirstAfter,
-    takenThrough: args.takenThrough(),
-    deliveredSeq,
-    releasedThrough: cursor.releasedThrough,
-    keptFrom: cursor.keptFrom,
-    ackedSeq: cursor.ackedSeq,
-    savedSeq: cursor.savedSeq,
-    askedThrough: cursor.askedThrough,
-    pendingCut: cursor.pendingCut
-  })
-  if ((plan.idle && !plan.unsaved) || args.stopped()) {
-    return
-  }
-  await new Promise((resolve) => setImmediate(resolve))
   try {
+    const plan = planRelayAck({
+      force,
+      ackFloor: options.ackFloor,
+      heldFirstAfter: args.heldFirstAfter,
+      takenThrough: args.takenThrough(),
+      deliveredSeq,
+      releasedThrough: cursor.releasedThrough,
+      keptFrom: cursor.keptFrom,
+      ackedSeq: cursor.ackedSeq,
+      savedSeq: cursor.savedSeq,
+      askedThrough: cursor.askedThrough,
+      pendingCut: cursor.pendingCut
+    })
+    if ((plan.idle && !plan.unsaved) || args.stopped()) {
+      return
+    }
+    await new Promise((resolve) => setImmediate(resolve))
+    if (args.stopped()) {
+      return
+    }
     const owed = force || plan.unsaved || cursor.ackedSeq < cursor.askedThrough
     const taken = args.takenThrough()
     const durable = (await options.durable?.(owed)) !== false
-    if (!durable && (plan.keepFrom === null || plan.names)) {
+    if (args.stopped() || (!durable && (plan.keepFrom === null || plan.names))) {
       return
     }
     cursor.savedSeq = Math.max(cursor.savedSeq, durable && owed ? Math.min(plan.target, taken) : 0)

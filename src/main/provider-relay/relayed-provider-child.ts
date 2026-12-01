@@ -170,6 +170,9 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   releaseOutput(): void {
     this.parkedExit.markReleasing()
     void this.output.release().then(() => {
+      if (this.handedOff) {
+        return
+      }
       const parked = this.parkedExit.take()
       if (parked) {
         this.end(parked.exit, parked.lost, this.output.holding || this.output.aborted)
@@ -230,8 +233,9 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     }
     this.handingOff = true
     this.parkedExit.clear()
-    // Nothing more is read first: a line read during the last ack would be saved but not acked.
+    // Nothing more is read or pumped first: a line delivered during the last ack would be saved but not acked.
     this.unbindRelay()
+    this.output.freezeRelease()
     try {
       await this.settle(true, waitMs)
     } catch (error) {

@@ -90,6 +90,15 @@ export class RelayedProviderContinuation {
     } else if (attach.savedKeys && !this.savedKeys) {
       this.savedKeys = attach.savedKeys
     }
+    for (const key of attach.awaited) {
+      this.awaited.add(key)
+    }
+    if (attach.open) {
+      this.open ??= new Set()
+      for (const key of attach.open) {
+        this.open.add(key)
+      }
+    }
   }
 
   /** Extends this continuation across another held-output cut while retiring items completed or restarted in the dropped prefix. */

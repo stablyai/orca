@@ -57,6 +57,7 @@ export class RelayedProviderOutput {
   private readonly acks = new RelayedProviderAckQueue((force) => this.ackNow(force))
   private stopped = false
   private releaseAborted = false
+  private freezing = false
 
   constructor(private readonly options: RelayedProviderOutputOptions) {
     this.held = options.passWhileHeld
@@ -198,12 +199,25 @@ export class RelayedProviderOutput {
         this.pump = null
         if (complete) {
           this.held = null
-        } else {
+        } else if (!this.freezing) {
           this.abortHeld()
         }
       }
     })
     return this.pump?.done ?? Promise.resolve()
+  }
+
+  /** Stops an active held replay pump before a hand-off flush without aborting acks. */
+  freezeRelease(): void {
+    if (!this.pump) {
+      return
+    }
+    this.freezing = true
+    try {
+      this.pump.stop()
+    } finally {
+      this.freezing = false
+    }
   }
 
   /** Acks everything handed on now, after its durability barrier; `force` saves live text first. */
@@ -276,6 +290,9 @@ export class RelayedProviderOutput {
   }
 
   private push(seq: number | null, given: string | null): boolean {
+    if (this.stopped || this.stdoutClosed()) {
+      return false
+    }
     let line = given
     let ok = true
     // The floor reads each line as it is handed on: acks only ever cover what was.

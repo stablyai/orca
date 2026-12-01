@@ -820,4 +820,41 @@ describe('relayed provider output', () => {
     // 1 delta + 1st record of the 3-record completion expansion, then stopped before the remaining 2.
     expect(pushed).toHaveLength(2)
   })
+
+  it('mergeAttach keeps awaited cut items and open work alive across a local held cut', () => {
+    const namedKey = JSON.stringify(['t1', 'm'])
+    const delta = (itemId: string, seq: number) =>
+      JSON.stringify({
+        method: 'item/agentMessage/delta',
+        params: { threadId: 't1', itemId, delta: `${seq}:body` }
+      })
+    const localCut = attachContinuation(CODEX_RELAY_ITEM_CONTINUATION, 'r-merge', 15, {
+      ...EMPTY_RELAY_ATTACH,
+      replayThroughSeq: 15,
+      truncatedThrough: 15
+    })!
+    const attach = attachContinuation(CODEX_RELAY_ITEM_CONTINUATION, 'r-merge', 10, {
+      ...EMPTY_RELAY_ATTACH,
+      replayThroughSeq: 25,
+      truncatedThrough: 10,
+      cutKeys: [namedKey],
+      savedThrough: 20,
+      openWork: { turn: [['t1']] }
+    })!
+    localCut.mergeAttach(attach)
+
+    // Saved lines 16..20 for `m` are dropped; unrelated lines 21..25 do not close the continuation while `m` is awaited.
+    for (let seq = 16; seq <= 20; seq += 1) {
+      expect(localCut.lines(seq, delta('m', seq), undefined)).toEqual([])
+    }
+    for (let seq = 21; seq <= 25; seq += 1) {
+      localCut.lines(seq, JSON.stringify({ method: 'other/event', params: { seq } }), undefined)
+    }
+    expect(localCut.done).toBe(false)
+
+    // When `m` resumes at seq 26, it still moves onto a continuation row instead of overwriting the saved row.
+    const resumed = localCut.lines(26, delta('m', 26), undefined)
+    expect(resumed).toHaveLength(1)
+    expect(resumed[0]).toContain('relay:r-merge:26:m')
+  })
 })

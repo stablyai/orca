@@ -608,4 +608,58 @@ describe('relayed provider child', () => {
       vi.useRealTimers()
     }
   })
+
+  it('freezes the held replay pump before detach settle so resumed reads cannot outrun the final ack', async () => {
+    const acks: number[] = []
+    let resolveAck!: () => void
+    const relay = fakeProviderRelayChannel({
+      attach: async () => EMPTY_RELAY_ATTACH,
+      ack: async (_relayId: string, seq: number) => {
+        acks.push(seq)
+        await new Promise<void>((resolve) => {
+          resolveAck = resolve
+        })
+        return {}
+      },
+      detach: async () => {}
+    })
+    const child = new RelayedProviderChild({
+      channel: relay.channel,
+      relayId: 'r-detach-freeze',
+      pid: 110,
+      policy,
+      passWhileHeld: () => false
+    })
+    const seen: number[] = []
+    const reader = createProviderRecordReader({
+      stdout: child.stdout,
+      onRecord: (record) => {
+        const n = Number(jsonProperty(record, 'n'))
+        seen.push(n)
+        if (n === 1) {
+          reader.pause()
+        }
+      },
+      onRejected: () => {},
+      onFatal: () => {}
+    })
+    await child.start(0)
+    await turns()
+    relay.sink().line('relayData', 1, JSON.stringify({ n: 1 }))
+    relay.sink().line('relayData', 2, JSON.stringify({ n: 2 }))
+    child.releaseOutput()
+    await turns()
+    expect(seen).toEqual([1])
+
+    const detaching = child.detach(policy(), 100)
+    await turns()
+    // Resuming the reader while the final handoff ack is in flight must not pump seq 2.
+    reader.resume()
+    await turns()
+    resolveAck()
+    await detaching
+
+    expect(seen).toEqual([1])
+    expect(acks).toEqual([1])
+  })
 })
