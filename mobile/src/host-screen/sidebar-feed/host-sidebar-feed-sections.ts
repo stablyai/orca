@@ -98,7 +98,8 @@ function drawnRow(
     isMainWorktree: worktree.isMainWorktree,
     unread: worktree.isUnread,
     isPinned: worktree.isPinned,
-    ...(worktree.isPinnedInProject ? { isPinnedInProject: true } : {})
+    // Always set, so an unpin overrides a live row that still says pinned.
+    isPinnedInProject: worktree.isPinnedInProject === true
   }
 }
 

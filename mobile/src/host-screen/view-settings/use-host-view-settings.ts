@@ -252,7 +252,7 @@ export function useHostViewSettings(args: {
       void hostPinDefaultBranchWrite
         .request(client, { pinDefaultBranchToProject: on })
         .then((reply) => !hostPinDefaultBranchWrite.interpret(reply).accepted && refused())
-        .catch(() => {})
+        .catch(refused)
     },
     [client, persistViewSettings, refused]
   )

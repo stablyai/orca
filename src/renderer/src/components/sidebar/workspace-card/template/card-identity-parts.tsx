@@ -82,16 +82,16 @@ function CardTitle({
     />
   )
   // Why: a sidebar pin takes precedence, so its project pin stays hidden until it leaves the sidebar.
-  if (
-    !groupedByProject ||
-    card.worktree.isPinned ||
-    !isPinnedToProject(card.worktree, pinDefaultBranch)
-  ) {
-    return title
-  }
+  const showProjectPin =
+    groupedByProject &&
+    !card.worktree.isPinned &&
+    isPinnedToProject(card.worktree, pinDefaultBranch)
+  // Same shape either way, so a pin change never remounts an open rename.
   return (
     <>
-      <Pin className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+      {showProjectPin ? (
+        <Pin className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+      ) : null}
       {title}
     </>
   )
