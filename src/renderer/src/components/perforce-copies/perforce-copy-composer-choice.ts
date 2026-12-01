@@ -65,9 +65,10 @@ export function checkPerforceCopyReadiness(
     {}
   )
     .then((result) => {
+      // Why null on failure: only the host's answer says it cannot copy, so a create checks again.
       usePerforceCopyComposerChoiceStore
         .getState()
-        .setChoice(key, { ready: result.ok && result.value.ready })
+        .setChoice(key, { ready: result.ok ? result.value.ready : null })
       return result
     })
     .finally(() => readinessChecks.delete(key))
