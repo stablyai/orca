@@ -184,6 +184,14 @@ export class CodexSharedServerRouter {
   onNotification(method: string, params: unknown): void {
     if (method === 'serverRequest/resolved') {
       this.requests?.resolved(params)
+      const id = field(params, 'requestId')
+      if (typeof id === 'number' || typeof id === 'string') {
+        for (const lease of this.leases()) {
+          if (lease.recovery.resolveServerRequest(id)) {
+            lease.host.turnsChanged()
+          }
+        }
+      }
     }
     this.discover(method, params)
     this.route({ kind: 'notification', method, params })

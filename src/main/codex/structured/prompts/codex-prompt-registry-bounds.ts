@@ -3,6 +3,38 @@ import {
   digestPayload
 } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { AGENT_SESSION_ID_MAX_LENGTH } from '../../../../shared/agent-session/agent-session-wire'
+import { readRecord, readString } from '../../app-server/codex-item-field-readers'
+import { isCodexMcpToolApproval } from './codex-mcp-tool-approval'
+import {
+  CODEX_COMMAND_APPROVAL_METHOD,
+  CODEX_FILE_CHANGE_APPROVAL_METHOD,
+  CODEX_MCP_ELICITATION_METHOD,
+  CODEX_USER_INPUT_METHOD
+} from './codex-prompt-registry'
+
+export function isCodexPromptMethod(method: string): boolean {
+  return (
+    method === CODEX_COMMAND_APPROVAL_METHOD ||
+    method === CODEX_FILE_CHANGE_APPROVAL_METHOD ||
+    method === CODEX_USER_INPUT_METHOD ||
+    method === CODEX_MCP_ELICITATION_METHOD
+  )
+}
+
+/** A fresh registry id fences elicitation request ids reused after app-server restart. */
+export function readCodexPromptItemId(
+  request: { id: number | string; method: string; params: unknown },
+  registryId: string,
+  isForm: boolean
+): string | null {
+  const params = readRecord(request.params)
+  if (request.method === CODEX_MCP_ELICITATION_METHOD) {
+    return (isForm || isCodexMcpToolApproval(request.params)) && readString(params, 'turnId')
+      ? `mcp-elicitation:${registryId}:${request.id}`
+      : null
+  }
+  return readString(params, 'itemId')
+}
 
 export const CODEX_JOURNAL_PROMPT_ID_COMPONENT_MAX_BYTES = 256
 export const CODEX_JOURNAL_PROMPT_OPTION_ID_MAX_BYTES = 1024
@@ -58,6 +90,14 @@ export function codexPromptTurnIdentity(turnId: string): {
   return turnId.length <= AGENT_SESSION_ID_MAX_LENGTH
     ? { turnId }
     : { turnId: null, turnIdDigest: digestPayload(turnId) }
+}
+
+export function codexPromptMatchesRequest(
+  prompt: { requestId: number | string; threadId: string },
+  requestId: number | string,
+  threadId?: string
+): boolean {
+  return prompt.requestId === requestId && (threadId === undefined || prompt.threadId === threadId)
 }
 
 export function codexPromptMatchesTurn(

@@ -8,9 +8,11 @@ import type {
 import type { CodexSharedServerFrame } from './codex-shared-server-frames'
 import { CodexSharedLeaseQueue } from './codex-shared-lease-queue'
 import { sendCodexLeaseRequest } from './codex-shared-server-lease-requests'
+import { CodexSharedLeaseRecovery } from './codex-shared-server-safe-close'
 import {
   dispatchCodexLeaseFrame,
   endCodexLeaseQuietly,
+  codexSharedLeaseRecoveryView,
   codexSharedLeaseRelayView,
   registerCodexSharedLeaseChat,
   type CodexLeaseRelease,
@@ -37,6 +39,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   readonly interruptedTurns = new Set<string>()
   /** Interrupts Codex refused; the next Stop re-sends them, but they never wake a retry. */
   readonly refusedInterrupts = new Set<string>()
+  readonly recovery = new CodexSharedLeaseRecovery()
   readonly outstanding = new Set<(error: Error) => void>()
   /** Threads that opened after this chat left, and the server letting each go. */
   readonly abandonedThreads = new Set<string>()
@@ -94,24 +97,27 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   endQuietly(): void {
     if (this.state !== 'ended') {
       this.state = 'ended'
+      this.host.retirement.clearLease(this)
       this.workload = () => 'exited'
       endCodexLeaseQuietly(this)
     }
   }
 
+  get isClosing(): boolean {
+    return this.state === 'closing'
+  }
+  readonly sharedRecovery = codexSharedLeaseRecoveryView(this, (check) =>
+    this.recovery.setProtectedWorkload(check)
+  )
   get pid(): number | undefined {
     return this.host.pid
   }
-
   get closed(): boolean {
     return this.state !== 'open' || this.host.closed
   }
-
   get open(): boolean {
     return this.state === 'open'
   }
-
-  /** Still owns its threads' frames, including while a close waits for its turns to stop. */
   get routable(): boolean {
     return this.state !== 'ended'
   }
@@ -131,7 +137,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     params?: Record<string, unknown>,
     options: { timeoutMs?: number | null; onReply?: (result?: unknown) => void } = {}
   ): Promise<unknown> {
-    if (this.state !== 'open') {
+    if (this.state !== 'open' || this.host.retirement.isRetiring) {
       return Promise.reject(new Error(`codex app-server connection is closed (${method})`))
     }
     // The server was initialized once when it started; Codex refuses a second initialize.
@@ -151,7 +157,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   }
 
   notify(method: string, params?: Record<string, unknown>): void {
-    if (this.state !== 'open' || method === 'initialized') {
+    if (this.state !== 'open' || this.host.retirement.isRetiring || method === 'initialized') {
       return
     }
     this.host.connection.notify(method, params)
@@ -159,13 +165,17 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
 
   respond(id: number | string, result: unknown): void {
     if (this.state === 'open' && this.host.answer(id)) {
+      this.recovery.resolveServerRequest(id)
       this.host.connection.respond(id, result)
+      this.host.turnsChanged()
     }
   }
 
   respondWithError(id: number | string, code: number, message: string): void {
     if (this.state === 'open' && this.host.answer(id)) {
+      this.recovery.resolveServerRequest(id)
       this.host.connection.respondWithError(id, code, message)
+      this.host.turnsChanged()
     }
   }
 
@@ -233,6 +243,9 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
       this.host.refuse(frame)
       return
     }
+    if (frame.kind === 'request') {
+      this.recovery.addServerRequest(frame.request.id)
+    }
     dispatchCodexLeaseFrame(this.handlers, frame, (error) => this.fail(error, true))
   }
 
@@ -250,7 +263,6 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
       return Promise.resolve(true)
     }
     if (this.state === 'ended') {
-      // A lease its server's exit ended reports once that server's tree is judged.
       return this.host.afterReap().then(() => true)
     }
     if (this.closing) {
@@ -261,13 +273,11 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     this.announceClose(error)
     const closing = this.releaseOnHost(error, true).then((ended) => {
       if (!ended && this.closing === closing) {
-        // A turn still runs: report the close unproven so the caller tries again.
         this.closing = null
       }
       return ended
     })
-    this.closing = closing
-    return closing
+    return (this.closing = closing)
   }
 
   /** Ends the lease once the server proves its turns stopped; false while one still runs. */
@@ -348,6 +358,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
       return
     }
     this.state = 'ended'
+    this.host.retirement.clearLease(this)
     this.unregister()
     this.queue.drop()
     this.workload = typeof workload === 'function' ? workload : () => workload

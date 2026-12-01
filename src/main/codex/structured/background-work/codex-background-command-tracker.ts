@@ -136,6 +136,10 @@ export class CodexBackgroundCommandTracker {
     return [...this.commands.keys()].map((key): string[] => JSON.parse(key))
   }
 
+  get hasLive(): boolean {
+    return this.commands.size > 0
+  }
+
   get holdsProcess(): boolean {
     return [...this.commands.values()].some((command) => command.processId !== undefined)
   }

@@ -18,6 +18,7 @@ import {
   type CodexTurnOpenWaits
 } from '../turns/codex-structured-turn-open-wait'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
+import type { CodexSilentTurnWatch } from '../turns/codex-silent-turn-watch'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { CodexBackgroundTaskTracker } from '../background-work/codex-background-task-tracker'
 import type { CodexSkillReport } from '../catalog/codex-structured-skill-report'
@@ -121,6 +122,7 @@ export type CodexStructuredSessionAdapterDeps = {
           state: 'rejected'
           answeredInTurn?: AgentJournalAnsweredTurnIdentity
         } & AgentJournalDispatchRejection)
+      | { state: 'unknown'; reason: string }
     )
   ) => void | Promise<void>
   /** The sends Codex holds (`CodexDispatchEchoes.heldSends`) changed with no journal row. */
@@ -133,6 +135,9 @@ export type CodexStructuredSessionAdapterDeps = {
   mintAcquisitionGeneration?: () => string
   now?: () => number
   requestTimeoutMs?: number
+  silentTurnBudgetMs?: number
+  silentTurnInterruptTimeoutMs?: number
+  silentTurnConfirmMs?: number
   /** Host model catalog; sessions write their listings through and read back. */
   modelCatalog?: AgentModelCatalogStore
   readModelCatalog?: (
@@ -174,6 +179,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly'> & {
   activeTurnIds?: Set<string>
   /** Interrupt-acknowledged turns cannot accept steers while awaiting turn/completed. */
   abortedTurnIds?: Set<string>
+  silentTurnWatch?: CodexSilentTurnWatch
   turnOpenWaits: CodexTurnOpenWaits
   dispatchPending?: boolean
   prompts: CodexAcquisitionWindow['prompts']
@@ -199,6 +205,8 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly'> & {
   translator: CodexJournalTranslator | null
   /** Ephemeral compatibility roster; durable child records own runtime state. */
   backgroundTasks: CodexBackgroundTaskTracker
+  /** Kept reattach snapshot had read errors: background/child work may be unknown and is protected. */
+  keptStateUnproven?: boolean
   skillReport?: CodexSkillReport
   unbindReadingControl?: () => void
   /** Terminates this exact child as an unexpected death and enters host recovery. */

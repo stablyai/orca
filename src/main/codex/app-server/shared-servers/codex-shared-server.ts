@@ -9,6 +9,7 @@ import {
   type CodexSharedServerProcessSweep
 } from './codex-shared-server-chat-workload'
 import type { CodexSharedServerFrame } from './codex-shared-server-frames'
+import { CodexSharedServerRetirement } from './codex-shared-server-safe-close'
 import type { DescendantTreeVerdict } from '../../../pty/process-retirement/pty-descendant-exit-verification'
 import type { CodexSharedServerSpec } from './codex-shared-server-key'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
@@ -18,7 +19,10 @@ import { CodexSharedServerKeep } from './codex-shared-server-keep'
 import { codexSharedRelayAs } from './codex-shared-server-relay'
 import { startCodexSharedServer, type CodexSharedServerRelayed } from './codex-shared-server-start'
 import { CodexSharedServerTurns } from './codex-shared-server-turns'
-import { stopCodexLeaseWriter } from './codex-shared-server-writer-stop'
+import {
+  stopCodexLeaseWriter,
+  waitForCodexLeaseReleaseProof
+} from './codex-shared-server-writer-stop'
 import { CodexSharedServerRouter } from './codex-shared-server-router'
 import { retiringHungCodexServers } from './codex-shared-server-hang-watch'
 
@@ -31,7 +35,9 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   /** Not offered to new chats; stops once its last chat leaves. */
   draining = false
   private hasExited = false
+  private reapSettled = false
   private reaping: Promise<void> | null = null
+  readonly retirement = new CodexSharedServerRetirement(this)
   /** Threads a leaving chat is still cleaning up; a chat resuming one waits for that. */
   private readonly releasingThreads = new Map<string, Promise<void>>()
   private readonly releases = new WeakMap<CodexSharedServerLease, Promise<CodexLeaseRelease>>()
@@ -54,14 +60,23 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     connect: typeof spawnCodexAppServerConnection = spawnCodexAppServerConnection,
     readonly sweep?: CodexSharedServerProcessSweep,
     /** Run under the terminal daemon (a kept one's relay and chats, when it is reattached). */
-    readonly relayed?: CodexSharedServerRelayed
+    readonly relayed?: CodexSharedServerRelayed,
+    private readonly onRetire?: (server: CodexSharedServer) => Promise<boolean>
   ) {
     const opener = relayed
       ? spawnRelayedCodexAppServerConnection(
           codexSharedRelayAs(relayed.chatKey, this.keep, relayed.attach)
         )
       : connect
-    this.ready = startCodexSharedServer(this, retiringHungCodexServers(opener), relayed)
+    this.turns.onChanged(() => this.retirement.tryCloseWhenSafe())
+    this.ready = startCodexSharedServer(
+      this,
+      retiringHungCodexServers<CodexSharedServerLease>(opener, {
+        getRequestOwner: this.retirement.currentRequestLease,
+        onHung: (method, owner) => this.retirement.onHangDetected(method, owner, this.pid)
+      }),
+      relayed
+    )
   }
 
   /** The transport, once connected (startCodexSharedServer sets it). */
@@ -78,15 +93,22 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   get pid(): number | undefined {
     return this.physicalConnection?.pid
   }
-
   get exited(): boolean {
     return this.hasExited
   }
-
-  get closed(): boolean {
-    return this.hasExited || this.physicalConnection === null || this.physicalConnection.closed
+  get treeSettled(): boolean {
+    return this.hasExited && this.reapSettled && this.workloadVerdict() === 'exited'
   }
-
+  requestRetirementClose = (): Promise<boolean> =>
+    this.onRetire ? this.onRetire(this) : this.stop()
+  get closed(): boolean {
+    return (
+      this.hasExited ||
+      this.retirement.isRetiring ||
+      !this.physicalConnection ||
+      this.physicalConnection.closed
+    )
+  }
   get connection(): CodexAppServerConnection {
     if (!this.physicalConnection) {
       throw new Error('codex shared app-server is not running')
@@ -106,32 +128,17 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     [...threads].some((threadId) => this.turns.runningOn(threadId) !== undefined)
 
   releaseMayProve(lease: CodexSharedServerLease): Promise<boolean> {
-    const others = this.leases.size
-    const threads = (): string[] => [...lease.threads, ...lease.abandonedThreads]
-    const running = (): string[] => threads().flatMap((id) => this.turns.runningOn(id) ?? [])
-    // A running turn no Stop has interrupted yet (a helper that started late) wakes the retry.
-    const seen = lease.interruptedTurns
-    return this.turns.waitUntil(
-      () =>
-        this.hasExited ||
-        this.leases.size < others ||
-        running().some((turnId) => !seen.has(turnId) && !lease.refusedInterrupts.has(turnId)) ||
-        (!lease.readsFailed &&
-          lease.pendingOpens.size === 0 &&
-          !this.turns.anyStartPending(threads()) &&
-          !this.hasRunningTurn(threads())),
-      // A failed read may pass once the server recovers, unannounced: retry, 30 s backing off to 5 min.
-      lease.readsFailed ? Math.min(30_000 * 2 ** lease.readRetries++, 300_000) : null
-    )
+    return waitForCodexLeaseReleaseProof(lease, this.turns, {
+      hasExited: () => this.hasExited,
+      leaseCount: () => this.leases.size,
+      hasRunningTurn: this.hasRunningTurn
+    })
   }
 
-  trackTurnStart(threadId: string, request: Promise<unknown>): void {
+  trackTurnStart = (threadId: string, request: Promise<unknown>): void =>
     this.turns.trackStart(threadId, request)
-  }
-
-  noteTurnStarted(threadId: string, turnId: string): void {
+  noteTurnStarted = (threadId: string, turnId: string): void =>
     this.turns.noteStarted(threadId, turnId)
-  }
 
   /** Interrupts the chat's turns and waits for each to end, then stops its commands and
    *  unsubscribes the threads no later chat claimed. A turn that won't end keeps the chat on the
@@ -157,23 +164,24 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     const released = new Promise<void>((resolve) => {
       done = resolve
     })
-    // Abandoned threads too, so another chat can't resume one while this cleanup still runs.
     const fenced = [...lease.threads, ...lease.abandonedThreads]
     for (const threadId of fenced) {
       this.releasingThreads.set(threadId, released)
     }
     let result: CodexLeaseRelease = { writerStopped: false, workloadGone: false }
     try {
-      result = await this.stopLeaseWork(lease)
-      return result
+      return (result = await this.stopLeaseWork(lease))
     } finally {
       if (!result.writerStopped && !this.hasExited) {
-        // Still running here: the chat keeps its threads and its place until a retry proves it.
         this.releases.delete(lease)
       } else {
         this.leases.delete(lease)
-        if (lease.sessionId !== null && result.writerStopped && result.workloadGone) {
-          this.keep.partEnded(lease.sessionId, lease.id)
+        this.retirement.clearLease(lease)
+        if (result.writerStopped && result.workloadGone) {
+          if (lease.sessionId !== null) {
+            this.keep.partEnded(lease.sessionId, lease.id)
+          }
+          this.retirement.releaseThreads(fenced, (id) => this.router.isClaimed(id))
         }
         this.turns.changed()
         this.router.openSettled()
@@ -210,15 +218,10 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
         this.keep.limited(this.physicalConnection, { priority: -1 })
       ))
     if (!writerStopped && !this.hasExited) {
-      await this.stopIfAlone(lease)
+      await this.retirement.stopIfAlone(lease, this.pid)
     }
-    if (this.hasExited) {
-      // An exit mid-wait ends every turn waiter without a turn/completed; only the reaped tree
-      // can prove this chat's commands are gone.
-      return this.reapedVerdict()
-    }
-    if (!writerStopped) {
-      return { writerStopped: false, workloadGone: false }
+    if (this.hasExited || !writerStopped) {
+      return this.hasExited ? this.reapedVerdict() : { writerStopped: false, workloadGone: false }
     }
     // Only now do the chat's threads stop routing to it; their late frames are refused.
     this.leases.delete(lease)
@@ -237,8 +240,6 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
       ...(physical.watcherPid !== undefined ? { watcherPid: physical.watcherPid } : {}),
       timeoutMs: RELEASE_REQUEST_TIMEOUT_MS
     }).catch(() => false)
-    // A chat that resumed one of these threads here owns its subscription now; abandoned threads
-    // were already let go by abandon().
     const unsubscribed = await unsubscribeCodexThreads(
       physical,
       owned.filter((threadId) => !this.router.isClaimed(threadId)),
@@ -246,12 +247,9 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     )
     const workloadGone = abandonedGone && commandsGone && unsubscribed
     if (!workloadGone && !this.hasExited) {
-      await this.stopIfAlone(lease)
+      await this.retirement.stopIfAlone(lease, this.pid)
     }
-    if (this.hasExited) {
-      return this.reapedVerdict()
-    }
-    return { writerStopped: true, workloadGone }
+    return this.hasExited ? this.reapedVerdict() : { writerStopped: true, workloadGone }
   }
 
   private async reapedVerdict(): Promise<CodexLeaseRelease> {
@@ -260,7 +258,6 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   }
 
   abandon(threadId: string, lease: CodexSharedServerLease): Promise<boolean> {
-    // The chat's own provisional claim (a resume it gave up on) is let go; another chat's isn't.
     this.router.unclaim(threadId, lease)
     if (this.router.isClaimed(threadId)) {
       return Promise.resolve(true)
@@ -275,50 +272,24 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     return letGo
   }
 
-  threadReleased(threadId: string): Promise<void> {
-    return this.releasingThreads.get(threadId) ?? Promise.resolve()
-  }
+  threadReleased = (threadId: string): Promise<void> =>
+    this.releasingThreads.get(threadId) ?? Promise.resolve()
+  workloadVerdict = (): DescendantTreeVerdict =>
+    this.physicalConnection
+      ? (this.physicalConnection.closeResult?.tree ?? 'unverifiable')
+      : 'exited'
+  afterReap = (): Promise<void> => this.reaping ?? Promise.resolve()
 
-  /** A chat's work that its own cleanup couldn't stop or prove gone: with no other chat on the
-   *  server, stop the server (its exit reaps the tree); else drain it so it ends with the last. */
-  private async stopIfAlone(lease: CodexSharedServerLease): Promise<void> {
-    this.draining = true
-    // A reattached server may run kept work of chats not open here yet: those count as others.
-    const others =
-      [...this.leases].some((other) => other !== lease) ||
-      this.physicalConnection?.relay?.reattached === true
-    if (others || !this.physicalConnection) {
-      console.warn(`[codex-shared-server] pid ${this.pid ?? '?'}: chat work outlived cleanup`)
-      return
-    }
-    await this.physicalConnection.close()
-  }
-
-  /** Whether the process's descendants (the chats' commands) were proven gone when it closed. */
-  workloadVerdict(): DescendantTreeVerdict {
-    if (!this.physicalConnection) {
-      return 'exited'
-    }
-    return this.physicalConnection.closeResult?.tree ?? 'unverifiable'
-  }
-
-  /** Settles once an exited server's process tree has been reaped and judged. */
-  afterReap(): Promise<void> {
-    return this.reaping ?? Promise.resolve()
-  }
-
-  /** Stops the process (only the pool calls this, for a server with no chats left); resolves
-   *  whether its exit is proven. */
   async stop(): Promise<boolean> {
     this.draining = true
-    await this.ready.catch(() => {})
+    this.retirement.markRetiring()
     if (!this.physicalConnection) {
-      return true
+      await this.ready.catch(() => {})
     }
-    return (
-      (await this.physicalConnection.close()) &&
-      this.physicalConnection.closeResult?.root === 'exited'
-    )
+    return !this.physicalConnection
+      ? true
+      : (await this.physicalConnection.close()) &&
+          this.physicalConnection.closeResult?.root === 'exited'
   }
 
   refuse(frame: CodexSharedServerFrame): void {
@@ -345,12 +316,12 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     }
     this.hasExited = true
     this.draining = true
+    this.retirement.clear()
     this.turns.endAll()
     this.backlogs.dispose()
     // Root exit says nothing of the commands it ran; reap and judge the tree for every chat.
-    const physical = this.physicalConnection
-    this.reaping = physical
-      ? physical.close().then(
+    this.reaping = this.physicalConnection
+      ? this.physicalConnection.close().then(
           () => {},
           () => {}
         )
@@ -362,5 +333,9 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     this.leases.clear()
     this.router.clear()
     this.onEnded(this)
+    void this.reaping.finally(() => {
+      this.reapSettled = true
+      this.onEnded(this)
+    })
   }
 }

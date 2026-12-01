@@ -33,6 +33,7 @@ export class CodexSubagentExecutions {
   private readonly children = new Map<string, CodexExecutionChild>()
   private readonly settledTurns = new Map<string, NativeChatSubagentState>()
   private readonly working = new Map<string, CodexExecutionChild>()
+  private readonly unknownExecution = new Set<string>()
   private readonly workingOrder: CodexExecutionChild[] = []
   private readonly workingBySpawner = new Map<string, Set<CodexExecutionChild>>()
   private readonly changed = new Set<string>()
@@ -179,6 +180,10 @@ export class CodexSubagentExecutions {
     return lineage
   }
 
+  get hasWorkingOrUnknown(): boolean {
+    return this.working.size > 0 || this.unknownExecution.size > 0
+  }
+
   workingChildren(): CodexExecutionChild[] {
     return [...this.workingOrder]
   }
@@ -199,6 +204,7 @@ export class CodexSubagentExecutions {
     this.children.clear()
     this.settledTurns.clear()
     this.working.clear()
+    this.unknownExecution.clear()
     this.workingOrder.length = 0
     this.workingBySpawner.clear()
     this.changed.clear()
@@ -230,6 +236,11 @@ export class CodexSubagentExecutions {
   }
 
   private updateWorking(child: CodexExecutionChild): void {
+    if (child.registered && child.execution === null) {
+      this.unknownExecution.add(child.agentThreadId)
+    } else {
+      this.unknownExecution.delete(child.agentThreadId)
+    }
     const working = child.registered && child.execution?.state === 'working'
     if (working !== this.working.has(child.agentThreadId)) {
       this.changed.add(child.agentThreadId)

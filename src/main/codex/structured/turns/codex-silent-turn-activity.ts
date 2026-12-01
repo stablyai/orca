@@ -1,0 +1,99 @@
+import { readRecord, readString } from '../../app-server/codex-item-field-readers'
+import { readCodexThreadItem } from '../items/codex-thread-item-identity'
+
+export const CODEX_SILENT_TURN_TOOL_ITEM_TYPES: ReadonlySet<string> = new Set([
+  'commandExecution',
+  'fileChange',
+  'mcpToolCall',
+  'dynamicToolCall',
+  'webSearch',
+  'imageView',
+  'imageGeneration',
+  'collabAgentToolCall',
+  'subAgentActivity',
+  'sleep',
+  'contextCompaction'
+])
+
+const CODEX_GENUINE_TURN_ACTIVITY_METHODS: ReadonlySet<string> = new Set([
+  'item/agentMessage/delta',
+  'item/plan/delta',
+  'item/reasoning/summaryTextDelta',
+  'item/reasoning/summaryPartAdded',
+  'item/reasoning/textDelta',
+  'item/commandExecution/outputDelta',
+  'item/commandExecution/terminalInteraction',
+  'item/fileChange/outputDelta',
+  'item/fileChange/patchUpdated',
+  'item/mcpToolCall/progress',
+  'command/exec/outputDelta',
+  'process/outputDelta',
+  'process/exited',
+  'turn/diff/updated',
+  'turn/plan/updated',
+  'turn/moderationMetadata',
+  'rawResponseItem/completed',
+  'rawResponse/completed',
+  'item/autoApprovalReview/started',
+  'item/autoApprovalReview/completed',
+  'autoApprovalReview/strictReviewRequired',
+  'thread/compacted',
+  'thread/tokenUsage/updated',
+  'thread/realtime/started',
+  'thread/realtime/itemAdded',
+  'thread/realtime/item/started',
+  'thread/realtime/item/transcript/delta',
+  'thread/realtime/item/completed',
+  'thread/realtime/transcript/delta',
+  'thread/realtime/transcript/done',
+  'thread/realtime/outputAudio/delta'
+])
+
+export type CodexSilentTurnNotificationEffect =
+  | { kind: 'tool-started'; key: string }
+  | { kind: 'tool-completed'; key: string; genuine: boolean }
+  | { kind: 'genuine-activity' }
+  | { kind: 'ignore' }
+
+/** Codex names each hook run; concurrent hooks must not share one hold. */
+function readHookKey(params: unknown): string {
+  const record = readRecord(params)
+  const run = readRecord(record.run)
+  const hook = readRecord(record.hook)
+  const id =
+    readString(run, 'id') ??
+    readString(record, 'hookId') ??
+    readString(record, 'id') ??
+    readString(hook, 'id') ??
+    'active'
+  return `hook:${id}`
+}
+
+export function classifyCodexSilentTurnNotification(
+  method: string,
+  params: unknown
+): CodexSilentTurnNotificationEffect {
+  if (method === 'item/started' || method === 'item/completed') {
+    const item = readCodexThreadItem(readRecord(params).item)
+    if (!item) {
+      return { kind: 'ignore' }
+    }
+    const key = `item:${item.id}`
+    if (method === 'item/started') {
+      if (CODEX_SILENT_TURN_TOOL_ITEM_TYPES.has(item.type)) {
+        return { kind: 'tool-started', key }
+      }
+      return item.type === 'userMessage' ? { kind: 'ignore' } : { kind: 'genuine-activity' }
+    }
+    return { kind: 'tool-completed', key, genuine: item.type !== 'userMessage' }
+  }
+  if (method === 'hook/started') {
+    return { kind: 'tool-started', key: readHookKey(params) }
+  }
+  if (method === 'hook/completed') {
+    return { kind: 'tool-completed', key: readHookKey(params), genuine: true }
+  }
+  return CODEX_GENUINE_TURN_ACTIVITY_METHODS.has(method)
+    ? { kind: 'genuine-activity' }
+    : { kind: 'ignore' }
+}

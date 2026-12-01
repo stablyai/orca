@@ -3,7 +3,6 @@ import type { AcpRequestPresentation } from '../../../acp/acp-dialects/acp-diale
 import { codexMcpFormPresentation } from './codex-mcp-form-elicitation'
 import {
   codexMcpToolApprovalDecisions,
-  isCodexMcpToolApproval,
   type CodexMcpToolApprovalDecision
 } from './codex-mcp-tool-approval'
 import {
@@ -11,12 +10,17 @@ import {
   MAX_CODEX_PROMPT_REGISTRY_BYTES,
   MAX_CODEX_PROMPT_REGISTRY_ENTRIES,
   codexJournalPromptIdPart,
+  codexPromptMatchesRequest,
   codexPromptMatchesTurn,
   codexPromptRegistryEntryBytes,
   codexPromptTurnIdentity,
+  isCodexPromptMethod,
+  readCodexPromptItemId,
   readQuestionIds,
   readQuestionOptionAnswers
 } from './codex-prompt-registry-bounds'
+
+export { isCodexPromptMethod }
 import {
   readRecord,
   readString as readRecordString
@@ -60,31 +64,6 @@ function readString(params: unknown, key: string): string | null {
   return readRecordString(readRecord(params), key)
 }
 
-export function isCodexPromptMethod(method: string): boolean {
-  return (
-    method === CODEX_COMMAND_APPROVAL_METHOD ||
-    method === CODEX_FILE_CHANGE_APPROVAL_METHOD ||
-    method === CODEX_USER_INPUT_METHOD ||
-    method === CODEX_MCP_ELICITATION_METHOD
-  )
-}
-
-/** A fresh registry id fences elicitation request ids reused after app-server restart. */
-function readPromptItemId(
-  request: { id: number | string; method: string; params: unknown },
-  registryId: string,
-  isForm: boolean
-) {
-  if (request.method === CODEX_MCP_ELICITATION_METHOD) {
-    // Turn-less elicitations escape turn stop and cleanup, so they keep the safe decline.
-    return (isForm || isCodexMcpToolApproval(request.params)) &&
-      readString(request.params, 'turnId')
-      ? `mcp-elicitation:${registryId}:${request.id}`
-      : null
-  }
-  return readString(request.params, 'itemId')
-}
-
 // Callback ownership is session-local and cannot be reconstructed from the journal.
 export class CodexPromptRegistry {
   private readonly registryId = randomUUID()
@@ -111,7 +90,7 @@ export class CodexPromptRegistry {
       request.method === CODEX_MCP_ELICITATION_METHOD
         ? codexMcpFormPresentation(request.params)
         : null
-    const codexItemId = readPromptItemId(request, this.registryId, form !== null)
+    const codexItemId = readCodexPromptItemId(request, this.registryId, form !== null)
     const threadId = readString(request.params, 'threadId')
     if (!isCodexPromptMethod(request.method) || !codexItemId || !threadId) {
       return null
@@ -264,13 +243,27 @@ export class CodexPromptRegistry {
     }
   }
 
-  clearTurn(threadId: string, turnId: string): void {
-    const prompts = new Set(
+  private matchingPrompts(match: (prompt: CodexPendingPrompt) => boolean): Set<CodexPendingPrompt> {
+    return new Set(
       [...this.byAddress.values(), ...this.boundPrompts.values(), ...this.claims.keys()].filter(
-        (prompt) => prompt.threadId === threadId && codexPromptMatchesTurn(prompt, turnId)
+        match
       )
     )
+  }
+
+  /** Drops any prompt Codex resolved server-side (`serverRequest/resolved`). */
+  resolveRequest(requestId: number | string, threadId?: string): boolean {
+    const prompts = this.matchingPrompts((p) => codexPromptMatchesRequest(p, requestId, threadId))
     for (const prompt of prompts) {
+      this.forget(prompt)
+    }
+    return prompts.size > 0
+  }
+
+  clearTurn(threadId: string, turnId: string): void {
+    for (const prompt of this.matchingPrompts(
+      (p) => p.threadId === threadId && codexPromptMatchesTurn(p, turnId)
+    )) {
       this.forget(prompt)
       // Only whole-command approvals imply no execution; approvalId targets a subcommand.
       if (

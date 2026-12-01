@@ -7,6 +7,7 @@ import {
   codexTurnId
 } from './codex-shared-server-frames'
 import type { CodexSharedLeaseHost } from './codex-shared-lease-host'
+import type { CodexSharedServerLease } from './codex-shared-server-lease'
 
 const OPENS_THREAD = new Set(['thread/start', 'thread/resume', 'thread/fork'])
 const CARRIES_HISTORY = new Set(['thread/resume', 'thread/read', 'thread/turns/list'])
@@ -17,7 +18,10 @@ const METADATA_READS = new Set(['thread/read', 'thread/turns/list', 'thread/load
 /** Codex sets this on every command a chat's threads run, so its leftovers are found by lease. */
 export const CODEX_SHARED_LEASE_ENV = 'ORCA_CODEX_SHARED_LEASE'
 
-type RequestOptions = { timeoutMs?: number | null; onReply?: (result?: unknown) => void }
+type RequestOptions = {
+  timeoutMs?: number | null
+  onReply?: (result?: unknown) => void
+}
 
 /** What a lease's requests need from the lease itself. */
 export type CodexLeaseRequestOwner = {
@@ -31,6 +35,8 @@ export type CodexLeaseRequestOwner = {
   readonly pendingOpens: Set<Promise<unknown>>
   /** Rejects every caller still waiting when the lease ends. */
   readonly outstanding: Set<(error: Error) => void>
+  /** turn/interrupt RPCs awaiting Codex reply or turn/completed after timeout. */
+  readonly recovery: { readonly unsettledInterrupts: Set<string> }
   /** Threads this chat holds now. */
   readonly threads: ReadonlySet<string>
   /** Threads a resume of this chat's has reopened; a failed resume never undoes one of these. */
@@ -82,7 +88,7 @@ export async function sendCodexLeaseRequest(
   if (resumed) {
     // A chat leaving this thread finishes its cleanup first, so it can't stop this one's work.
     await host.threadReleased(resumed)
-    if (!owner.open) {
+    if (!owner.open || host.retirement.isRetiring) {
       throw new Error(`codex app-server connection is closed (${method})`)
     }
     // Separate servers refuse a second writer this way; one server would hand the thread over.
@@ -98,17 +104,27 @@ export async function sendCodexLeaseRequest(
     resumedNewly = !owner.threads.has(resumed)
     owner.claim(resumed)
   }
+  if (!owner.open || host.retirement.isRetiring) {
+    throw new Error(`codex app-server connection is closed (${method})`)
+  }
   const turnThreadId =
     method === 'turn/start' && typeof params?.threadId === 'string' ? params.threadId : null
+  const interruptTurnId =
+    method === 'turn/interrupt' && typeof params?.turnId === 'string' && params.turnId.length > 0
+      ? params.turnId
+      : null
   let callerGone = false
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sendCodexLeaseRequest is called exclusively by CodexSharedServerLease.
+  const lease = owner as CodexSharedServerLease
+  if (interruptTurnId) {
+    host.retirement.trackInterrupt(lease, interruptTurnId)
+  }
   const via =
     (METADATA_READS.has(method) &&
-      host.relay?.metadataReads(() => owner.open && !owner.handedOff)) ||
+      host.relay?.metadataReads(() => owner.open && !owner.handedOff, lease)) ||
     host.connection
-  const sent = via.request(
-    method,
-    opensThread ? withLeaseTag(params, owner.id, owner.chatEnv) : params,
-    {
+  const sent = host.retirement.withRequestLease(lease, () =>
+    via.request(method, opensThread ? withLeaseTag(params, owner.id, owner.chatEnv) : params, {
       // An open is timed here, not by the transport, so a late answer still reaches onReply.
       timeoutMs: opensThread
         ? null
@@ -143,7 +159,7 @@ export async function sendCodexLeaseRequest(
         }
         options.onReply?.(result)
       }
-    }
+    })
   )
   if (turnThreadId) {
     host.trackTurnStart(turnThreadId, sent)
@@ -185,21 +201,29 @@ export async function sendCodexLeaseRequest(
       (result) => {
         clearTimeout(timer)
         owner.outstanding.delete(giveUp)
+        if (interruptTurnId) {
+          host.retirement.clearInterrupt(lease, interruptTurnId)
+        }
         // A thread that opened after the chat began closing was let go in onReply, not handed over.
         if (opensThread && !owner.open) {
           reject(new Error(`codex app-server connection is closed (${method})`))
-          return
+        } else {
+          resolve(result)
         }
-        resolve(result)
+        host.turnsChanged()
       },
       (error: unknown) => {
         clearTimeout(timer)
         owner.outstanding.delete(giveUp)
+        if (interruptTurnId && !(error instanceof CodexAppServerTimeoutError)) {
+          host.retirement.clearInterrupt(lease, interruptTurnId)
+        }
         // Codex opened nothing, so another chat may still open this thread here.
         if (resumed && resumedNewly && !owner.resumedThreads.has(resumed)) {
           owner.unclaim(resumed)
         }
         reject(error instanceof Error ? error : new Error(String(error)))
+        host.turnsChanged()
       }
     )
   })

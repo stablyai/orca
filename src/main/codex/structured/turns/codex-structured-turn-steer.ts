@@ -10,6 +10,8 @@ import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
 
+class CodexSteerBlockedError extends Error {}
+
 /** Explicit steering avoids pre-0.148 turn/start replies naming nonexistent turns; overrides wait for a start. */
 export async function steerCodexTurn(
   host: CodexTurnHost,
@@ -32,6 +34,13 @@ export async function steerCodexTurn(
         return { kind: 'acquire' as const, reason: 'permission' as const }
       }
       checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+      if (
+        host.abortedTurnIds?.has(expectedTurnId) ||
+        host.silentTurnWatch?.blocksSteer(expectedTurnId) ||
+        host.silentTurnWatch?.holdsSteers?.()
+      ) {
+        throw new CodexSteerBlockedError()
+      }
       host.dispatchEchoes.expect(
         input.clientMessageId,
         host.threadId,
@@ -66,7 +75,11 @@ export async function steerCodexTurn(
     const answer = await admission.response
     return { turnId: readCodexTurnId(answer) ?? expectedTurnId, via: 'steer' }
   } catch (error) {
-    if (isCodexAppServerRequestError(error) || isCodexAppServerUnsupportedError(error)) {
+    if (
+      error instanceof CodexSteerBlockedError ||
+      isCodexAppServerRequestError(error) ||
+      isCodexAppServerUnsupportedError(error)
+    ) {
       return null
     }
     throw error

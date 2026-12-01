@@ -21,6 +21,9 @@ import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-ser
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { codexRunningOrOpeningTurn, codexStopTarget } from './codex-structured-turn-open-wait'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
+import { AGENT_SESSION_STALLED_TURN_SEND_REASON } from '../../../../shared/agent-session/delivery/agent-session-stalled-turn-send'
+
+class CodexSteerGateClosedError extends Error {}
 
 /** false means correlation capacity refused the send before writing; null turnId means an unnamed answer. */
 export async function startCodexTurn(
@@ -34,9 +37,12 @@ export async function startCodexTurn(
   if (!host.dispatchEchoes.arm(input.clientMessageId, input.requestedAt)) {
     return false
   }
-  // Interrupt-acknowledged turns cannot take steers while awaiting completion.
+  // Interrupt-acknowledged or silent-recovering turns cannot take steers while awaiting completion.
   const steerable = (turnId: string | null | undefined): turnId is string =>
-    typeof turnId === 'string' && turnId !== '' && !host.abortedTurnIds?.has(turnId)
+    typeof turnId === 'string' &&
+    turnId !== '' &&
+    !host.abortedTurnIds?.has(turnId) &&
+    !host.silentTurnWatch?.blocksSteer(turnId)
   let runningTurnId: string | null
   try {
     runningTurnId = await codexRunningOrOpeningTurn(host, input.signal)
@@ -54,6 +60,16 @@ export async function startCodexTurn(
   if (steered) {
     return steered
   }
+  const waitForSteerGate = async (): Promise<void> => {
+    while (host.silentTurnWatch?.holdsSteers()) {
+      await host.silentTurnWatch.waitUntilSteerGateClears(input.signal).catch((error) => {
+        host.dispatchEchoes.disarm(input.clientMessageId)
+        checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+        throw error
+      })
+      checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+    }
+  }
   let previousApplied = host.appliedTurnOptions
   let previousInput = host.appliedTurnInputOptions
   let previousOptions: Map<string, string> | null | undefined
@@ -68,6 +84,10 @@ export async function startCodexTurn(
     mode = host.permissions?.acquiredMode
   ) => {
     checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+    // Recheck at the final write boundary in case recovery started during async admission.
+    if (host.silentTurnWatch?.holdsSteers()) {
+      throw new CodexSteerGateClosedError()
+    }
     // turn/start can steer too; a refused steer must not bypass the final policy boundary.
     if (
       host.permissions &&
@@ -190,25 +210,32 @@ export async function startCodexTurn(
     }
   }
   let answer: unknown
-  try {
-    answer = await admitCodexTurnPermission(host, input.admitFreshInput, enqueue, input.signal)
-  } catch (error) {
-    if (!enqueued) {
-      host.dispatchEchoes.disarm(input.clientMessageId)
-      checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
-    }
-    if (isCodexAppServerRequestError(error) || isCodexAppServerUnsupportedError(error)) {
-      discardSettingsAttempt?.()
-      host.appliedTurnOptions = previousApplied
-      host.appliedTurnInputOptions = previousInput
-      if (previousOptions) {
-        host.options.clear()
-        for (const [key, value] of previousOptions) {
-          host.options.set(key, value)
+  for (;;) {
+    await waitForSteerGate()
+    try {
+      answer = await admitCodexTurnPermission(host, input.admitFreshInput, enqueue, input.signal)
+      break
+    } catch (error) {
+      if (error instanceof CodexSteerGateClosedError && !enqueued) {
+        continue
+      }
+      if (!enqueued) {
+        host.dispatchEchoes.disarm(input.clientMessageId)
+        checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+      }
+      if (isCodexAppServerRequestError(error) || isCodexAppServerUnsupportedError(error)) {
+        discardSettingsAttempt?.()
+        host.appliedTurnOptions = previousApplied
+        host.appliedTurnInputOptions = previousInput
+        if (previousOptions) {
+          host.options.clear()
+          for (const [key, value] of previousOptions) {
+            host.options.set(key, value)
+          }
         }
       }
+      throw error
     }
-    throw error
   }
   host.appliedTurnOptions = { ...previousApplied, ...requested }
   host.appliedTurnInputOptions = codexMessageInputOptions(
@@ -268,13 +295,20 @@ export async function dispatchCodexTurn(
   }
   // An answer read after the turn it names already ended is settled by that end.
   if (answer.turnId) {
-    session.dispatchEchoes.bindTurn(
+    const ended = session.dispatchEchoes.bindTurn(
       input.clientMessageId,
       session.threadId,
       answer.turnId,
       answer.via,
       answeredAt
     )
+    if (
+      ended &&
+      ended.status !== 'completed' &&
+      session.silentTurnWatch?.wasStalledTurn(answer.turnId)
+    ) {
+      return { state: 'unknown', reason: AGENT_SESSION_STALLED_TURN_SEND_REASON }
+    }
   } else {
     session.dispatchEchoes.answered(
       input.clientMessageId,

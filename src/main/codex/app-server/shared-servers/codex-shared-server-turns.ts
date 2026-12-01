@@ -11,6 +11,7 @@ export class CodexSharedServerTurns {
   /** Re-checked on every change; each leaves at its deadline, so retries on a turn that never
    *  ends hold nothing. */
   private readonly waiters = new Set<() => void>()
+  private readonly listeners = new Set<() => void>()
   private readonly pendingStarts = new Map<string, Set<Promise<unknown>>>()
   /** Threads whose turn/start timed out unanswered: Codex may still run it, so a Stop stays
    *  unproven until that turn is seen starting or the server exits. */
@@ -88,9 +89,19 @@ export class CodexSharedServerTurns {
     })
   }
 
+  onChanged(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
   changed(): void {
     for (const check of this.waiters) {
       check()
+    }
+    for (const listener of this.listeners) {
+      listener()
     }
   }
 
