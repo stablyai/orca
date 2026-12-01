@@ -1,5 +1,6 @@
 import { ACP_STOP_GRACE_MS } from '../session/acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from './acp-turn-dispatch-contract'
+import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 
 /** Sends one session/cancel per active prompt and bounds how long a steer waits for it. */
 export class AcpSteerCancel<TSend> {
@@ -11,6 +12,15 @@ export class AcpSteerCancel<TSend> {
 
   is = (state: 'recycling' | 'recycled'): boolean => this.state === state
   isCancelled = (send: TSend): boolean => this.active === send || this.state === 'recycling'
+
+  /** Why the prompt's end was asked for: only to take a waiting message ('steer'), else a stop.
+   *  A Stop withdraws waiting messages, so a stopped prompt is never a steer. */
+  cause(send: TSend, stopped: boolean, waiting: boolean): AcpPromptCancel | undefined {
+    if (stopped || (this.isCancelled(send) && !waiting)) {
+      return 'stop'
+    }
+    return this.isCancelled(send) ? 'steer' : undefined
+  }
 
   request(send: TSend, armDeadline: boolean, stillWaiting: () => boolean): void {
     const { onCancelTimeout, agentName, cancelGraceMs } = this.deps

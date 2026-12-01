@@ -31,9 +31,12 @@ export function connectorReplyWords(
 }
 
 /** The outcome a turn's end gives one request it answered. prose: its own root prose (empty when
- *  it wrote none). A success that wrote nothing is done without an answer, never a failure. */
+ *  it wrote none). A success that wrote nothing is done without an answer, never a failure. A
+ *  cancellation made only to take a newer message (`steered`) closes silently, answered together
+ *  with the turn that takes the newer message. */
 export function connectorReplyTurnOutcome(turn: {
   outcome: 'success' | 'failure' | 'cancellation' | 'superseded' | 'interruption'
+  steered?: boolean
   prose: string
   bot: boolean
   silencedWhole?: boolean
@@ -52,7 +55,7 @@ export function connectorReplyTurnOutcome(turn: {
     case 'failure':
       return { outcome: 'failed' }
     case 'cancellation':
-      return { outcome: 'cancelled' }
+      return { outcome: turn.steered ? 'unattributed' : 'cancelled' }
     case 'superseded':
     case 'interruption':
       return { outcome: 'interrupted' }

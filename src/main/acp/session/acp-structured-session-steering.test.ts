@@ -172,11 +172,37 @@ async function openChat(
     const journal = rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)!.journal
     return (await journal.reads.input({ kind: 'linked-to', messageId: draft })).submissions
   }
+  // The chat's turn rows, oldest first, once `count` of them have ended.
+  const endedTurns = async (count: number) => {
+    const read = async () => {
+      const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+      return (history.ok ? history.page.items : []).flatMap((item) =>
+        item.body.kind === 'turn' ? [item.body] : []
+      )
+    }
+    await eventually(async () => {
+      expect((await read()).filter((turn) => turn.state !== 'running')).toHaveLength(count)
+    })
+    return read()
+  }
   const methods = () =>
     agent.frames
       .map(({ method }) => method)
       .filter((method) => method === PROMPT || method === CANCEL || method === EXTENSION)
-  return { rig, agent, agentsList, adapter, request, finish, mail, submissions, methods, send }
+  return {
+    rig,
+    agent,
+    agentsList,
+    adapter,
+    request,
+    finish,
+    mail,
+    submissions,
+    methods,
+    send,
+    first,
+    endedTurns
+  }
 }
 
 describe('ACP orchestration mail steering', () => {
@@ -314,6 +340,42 @@ describe('ACP orchestration mail steering', () => {
       expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'accepted' }])
     })
     expect(chat.methods()).toEqual([PROMPT, CANCEL, PROMPT])
+    // Cut short only to take the waiting message: a cancellation that reports no stop.
+    const [steered, answered] = await chat.endedTurns(2)
+    expect(steered).toMatchObject({ outcome: 'cancellation', steered: true })
+    expect(answered).toMatchObject({ outcome: 'success' })
+    expect(answered).not.toHaveProperty('steered')
+  })
+
+  it('keeps a Stop while a message waits a stop', async () => {
+    const chat = await openChat(undefined)
+    const draft = await chat.mail()
+    expect(await chat.rig.sendNow(draft)).toMatchObject({ ok: true })
+    await chat.request(CANCEL)
+    const stopped = chat.rig.stop()
+    // Stop's own cancel: the agent answers the prompt only after it.
+    await chat.request(CANCEL, 1)
+    chat.agent.reply(chat.first, { stopReason: 'cancelled' })
+    expect(await stopped).toMatchObject({ ok: true })
+    const [turn] = await chat.endedTurns(1)
+    expect(turn).toMatchObject({
+      userItemId: agentJournalSubmissionKey(chat.send.id),
+      outcome: 'cancellation'
+    })
+    expect(turn).not.toHaveProperty('steered')
+  })
+
+  it("keeps a steering extension's Stop after an injected Steer a plain stop", async () => {
+    const chat = await openChat(STEERING)
+    await chat.mail()
+    chat.agent.reply(await chat.request(EXTENSION), { outcome: 'injected', queue: 'steering' })
+    const stopped = chat.rig.stop()
+    await chat.request(CANCEL)
+    chat.agent.reply(chat.first, { stopReason: 'cancelled' })
+    expect(await stopped).toMatchObject({ ok: true })
+    const [turn] = await chat.endedTurns(1)
+    expect(turn).toMatchObject({ outcome: 'cancellation' })
+    expect(turn).not.toHaveProperty('steered')
   })
 
   it('admits mail mid-turn only for OMP with initialize support', async () => {

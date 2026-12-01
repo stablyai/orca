@@ -256,9 +256,9 @@ export class AcpStructuredTurns {
         if (this.active !== send) {
           return
         }
-        const cancelled = this.stopAt !== null || this.steerCancel.isCancelled(send)
+        const cancel = this.steerCancel.cause(send, this.stopAt !== null, this.holdsSteers)
         lane.apply(
-          lane.translator.promptResult(send.clientMessageId, result, this.deps.now(), cancelled)
+          lane.translator.promptResult(send.clientMessageId, result, this.deps.now(), cancel)
         )
         this.accept(send.clientMessageId)
         this.finishAndRetireIfLost(send, lane.translator.failures.takeSessionLoss())

@@ -132,6 +132,7 @@ export function decideTurnEnd(
     state: event.state,
     completedAt: event.at,
     ...(event.outcome !== undefined ? { outcome: event.outcome } : {}),
+    ...(event.steered ? { steered: true as const } : {}),
     ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {})
   }
   return {

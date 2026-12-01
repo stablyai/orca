@@ -10,7 +10,7 @@ import { AcpThreadGoalTimeline } from './acp-thread-goal-timeline'
 import { AcpBackgroundTaskTimeline } from './acp-background-task-timeline'
 import { AcpAgentTurns } from './acp-agent-turns'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
-import type { AcpDialect, AcpTurnEnding } from '../acp-dialects/acp-dialect'
+import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import type { AcpAgentError } from '../transport/acp-errors'
 import { acpTurnEndEvents, AcpPromptTurns, type AcpPromptOpening } from './acp-prompt-turns'
 
@@ -109,10 +109,10 @@ export class AcpTimelineTranslator {
     clientMessageId: string,
     result: PromptResponse,
     at: number,
-    cancelRequested = false
+    cancel?: AcpPromptCancel
   ): ProviderTimelineEvent[] {
     const { stopReason, _meta } = result
-    const ending = { stopReason, at, hookBlock: this.dialect.hookBlock?.(_meta), cancelRequested }
+    const ending = { stopReason, at, hookBlock: this.dialect.hookBlock?.(_meta), cancel }
     return this.finishPrompt(clientMessageId, ending)
   }
 
