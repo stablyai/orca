@@ -95,7 +95,7 @@ export function MobileBotItemsTab({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { read } = items
-  useNeedsYouAnswersOwner()
+  useNeedsYouAnswersOwner(true, showToast)
   const botName = bot.name
   const failed = items.error !== null
   const all = useMemo(() => mergeBotItemsByUid(read?.items ?? [], items.items), [read, items.items])

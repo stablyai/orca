@@ -304,7 +304,17 @@ export function useNeedsYouAnswerRows<Row extends { key: string; ask?: PhoneAsk;
           showToast(message)
         }
       })
-      showToast({ message: toast, action: { label: t('bots.access.undo', 'Undo'), onPress: undo } })
+      showToast({
+        message: toast,
+        action: {
+          label: t('bots.access.undo', 'Undo'),
+          onPress: () => {
+            if (!undo()) {
+              showToast(t('bots.needs.alreadySent', 'It was already sent.'))
+            }
+          }
+        }
+      })
     }
   }
 }
@@ -318,7 +328,8 @@ export function askAnswers(
   if (sessionId !== null && (ask.approval || ask.question)) {
     return <ChatAskAnswers sessionId={sessionId} {...props} />
   }
-  if (ask.approval && ask.open && 'worker' in ask.open && ask.open.worker.dispatchId) {
+  // Whether a worker waits on an approval shows in its coordinator's stream, not always in its dot.
+  if (ask.open && 'worker' in ask.open && ask.open.worker.dispatchId) {
     return (
       <WorkerApprovalAnswers
         worker={ask.open.worker}

@@ -7137,7 +7137,8 @@
       "listSeparator": "、",
       "sent": "已发送“{{answer}}”",
       "answer": "回答…",
-      "changed": "你的回答发送前内容已变更。请再确认一次。"
+      "changed": "你的回答发送前内容已变更。请再确认一次。",
+      "alreadySent": "已经发送了。"
     },
     "chat": {
       "nothingToReport": "没有需要汇报的内容",

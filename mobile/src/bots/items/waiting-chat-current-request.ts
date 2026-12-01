@@ -135,6 +135,7 @@ export function useWaitingChatRequest(
     client,
     sessionId,
     status?.status,
+    status?.statusStartedAt,
     status?.awaitsApproval?.tool,
     status?.awaitsApproval?.input,
     status?.awaitsBlockingQuestion?.text,

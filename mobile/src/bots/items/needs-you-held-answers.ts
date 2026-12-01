@@ -31,6 +31,9 @@ const inFlight = new Set<Promise<void>>()
 let appState: { remove: () => void } | undefined
 // The latest open waiting on a flush; a newer open or leaving the list replaces it.
 let pendingOpen: (() => void) | null = null
+// Lists on screen; a failure while none is tells the next one to show.
+let owners = 0
+const missed: string[] = []
 
 function changed(): void {
   version += 1
@@ -61,7 +64,11 @@ function commit(key: string): Promise<void> {
       if (failure === null) {
         entry.timer = setTimeout(() => drop(key, entry), SENT_HIDE_MS)
       } else if (drop(key, entry) && failure) {
-        entry.onFailed(failure)
+        if (owners > 0) {
+          entry.onFailed(failure)
+        } else {
+          missed.push(failure)
+        }
       }
     })
     .finally(() => inFlight.delete(sending))
@@ -82,12 +89,13 @@ export function holdNeedsYouAnswer(
   identity: string,
   send: NeedsYouSend,
   onFailed: (message: string) => void
-): { undo: () => void } {
+): { undo: () => boolean } {
   // The toast that offered their Undo is replaced.
   void flushNeedsYouAnswers()
-  // Leaving the app sends what waits: the page may not come back to send it.
+  // Leaving the app sends what waits: the page may not come back to send it. Inactive alone (a system
+  // sheet over the app) keeps the Undo.
   appState ??= AppState.addEventListener('change', (state) => {
-    if (state !== 'active') {
+    if (state === 'background') {
       void flushNeedsYouAnswers()
     }
   })
@@ -95,7 +103,8 @@ export function holdNeedsYouAnswer(
   entry.timer = setTimeout(() => void commit(key), NEEDS_YOU_HOLD_MS)
   entries.set(key, entry)
   changed()
-  return { undo: () => void (!entry.sent && drop(key, entry)) }
+  // False once it has gone: nothing can take it back.
+  return { undo: () => !entry.sent && drop(key, entry) }
 }
 
 function subscribe(listener: () => void): () => void {
@@ -133,13 +142,25 @@ export function afterNeedsYouAnswers(open: () => void): void {
   })
 }
 
-/** For the list that owns the rows: leaving it sends what it holds and drops a waiting open. */
-export function useNeedsYouAnswersOwner(): void {
-  useEffect(
-    () => () => {
+/** For the list that owns the rows, while it shows: it tells what failed while no list showed, and
+ *  leaving it sends what it holds and drops a waiting open. */
+export function useNeedsYouAnswersOwner(
+  showing: boolean,
+  showToast: (message: string) => void
+): void {
+  useEffect(() => {
+    if (!showing) {
+      return
+    }
+    owners += 1
+    const failed = missed.splice(0)
+    if (failed.length > 0) {
+      showToast(failed.at(-1)!)
+    }
+    return () => {
+      owners -= 1
       pendingOpen = null
       void flushNeedsYouAnswers()
-    },
-    []
-  )
+    }
+  }, [showing, showToast])
 }

@@ -6830,7 +6830,8 @@
       "listSeparator": ", ",
       "sent": "Sent “{{answer}}”",
       "answer": "Answer…",
-      "changed": "It changed before your answer went. Check it again."
+      "changed": "It changed before your answer went. Check it again.",
+      "alreadySent": "It was already sent."
     },
     "chat": {
       "nothingToReport": "Nothing to report",

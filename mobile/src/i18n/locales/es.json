@@ -6950,7 +6950,8 @@
       "listSeparator": ", ",
       "sent": "Enviado «{{answer}}»",
       "answer": "Responder…",
-      "changed": "Cambió antes de que se enviara tu respuesta. Vuelve a revisarlo."
+      "changed": "Cambió antes de que se enviara tu respuesta. Vuelve a revisarlo.",
+      "alreadySent": "Ya se envió."
     },
     "access": {
       "titleOne": "¿Dar a {{person}} acceso a {{name}}?",

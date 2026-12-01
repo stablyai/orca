@@ -359,7 +359,7 @@ export function MobileBotNeedsYouGroup({
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
       />
-      {streams}
+      {folded ? null : streams}
       {folded ? null : (
         <ListGroup separatorInset={LIST_LEADING_INSET}>
           {[

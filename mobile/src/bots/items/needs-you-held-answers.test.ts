@@ -12,7 +12,7 @@ afterEach(() => {
 })
 
 describe('held Needs you answers', () => {
-  it('sends each answer exactly once unless it was undone, and reports a failed one', async () => {
+  it('sends each answer exactly once unless it was undone', async () => {
     vi.useFakeTimers()
     const sends: string[] = []
     const failed: string[] = []
@@ -36,6 +36,7 @@ describe('held Needs you answers', () => {
     await vi.advanceTimersByTimeAsync(NEEDS_YOU_HOLD_MS * 2)
 
     expect(sends).toEqual(['timed', 'replaced', 'failed'])
-    expect(failed).toEqual(['offline'])
+    // No list shows here, so the failure waits for the next one rather than a toast nobody sees.
+    expect(failed).toEqual([])
   })
 })

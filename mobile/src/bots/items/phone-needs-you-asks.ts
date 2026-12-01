@@ -262,10 +262,11 @@ export function usePhoneNeedsYouAsks({
   }, [chats, workers, items, chatPrompt, connectors, accessRequests, pairedAsks])
   // Answered here: gone from the list and its count while its answer waits and until the reads catch up.
   const answered = useNeedsYouAnswered()
-  const asks = useMemo(
-    () => all.filter((ask) => !answered(ask.key, needsYouAskIdentity(ask))),
-    [all, answered]
-  )
+  const asks = useMemo(() => {
+    const shown = all.filter((ask) => !answered(ask.key, needsYouAskIdentity(ask)))
+    // Another bot's answer leaves this list as it was.
+    return shown.length === all.length ? all : shown
+  }, [all, answered])
   return { asks, count: botNeedsYouCount(asks.length, itemCount) }
 }
 
@@ -297,10 +298,12 @@ export function usePhonePanelNeedsYouAsks({
   const { routeBot, hostName } = panel
   const answered = useNeedsYouAnswered()
   const listed = items.read?.items
-  const read = useMemo(
-    () => listed?.filter((item) => !answered(needsYouItemKey(item), needsYouItemIdentity(item))),
-    [listed, answered]
-  )
+  const read = useMemo(() => {
+    const shown = listed?.filter(
+      (item) => !answered(needsYouItemKey(item), needsYouItemIdentity(item))
+    )
+    return shown?.length === listed?.length ? listed : shown
+  }, [listed, answered])
   return usePhoneNeedsYouAsks({
     client,
     chats,

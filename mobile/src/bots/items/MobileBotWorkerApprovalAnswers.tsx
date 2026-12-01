@@ -21,7 +21,8 @@ type CoordinatorApprovals = {
 }
 
 const streams = new Map<string, CoordinatorApprovals>()
-const listeners = new Set<() => void>()
+// By coordinator: one coordinator's prompts wake only its own rows.
+const listeners = new Map<string, Set<() => void>>()
 
 function publish(sessionId: string, approvals: CoordinatorApprovals | null): void {
   if (approvals) {
@@ -29,15 +30,23 @@ function publish(sessionId: string, approvals: CoordinatorApprovals | null): voi
   } else {
     streams.delete(sessionId)
   }
-  listeners.forEach((listener) => listener())
+  listeners.get(sessionId)?.forEach((listener) => listener())
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+function subscribeTo(sessionId: string, listener: () => void): () => void {
+  const set = listeners.get(sessionId) ?? new Set()
+  set.add(listener)
+  listeners.set(sessionId, set)
+  return () => {
+    set.delete(listener)
+    if (set.size === 0) {
+      listeners.delete(sessionId)
+    }
+  }
 }
 
-/** The list's streams: one per coordinator chat that a waiting worker on it belongs to. */
+/** The list's streams: one per coordinator chat with a waiting worker on it, as a recorded worker's
+ *  dot may not say it waits on an approval. */
 export function WorkerApprovalStreams({
   asks,
   client,
@@ -49,7 +58,7 @@ export function WorkerApprovalStreams({
 }) {
   const coordinators = new Set(
     asks.flatMap((ask) =>
-      ask?.approval && ask.open && 'worker' in ask.open ? [ask.open.coordinator] : []
+      ask?.open && 'worker' in ask.open && ask.open.worker.dispatchId ? [ask.open.coordinator] : []
     )
   )
   return [...coordinators].map((id) => (
@@ -76,15 +85,21 @@ function CoordinatorApprovalStream({
       answerError.current = message
     }
   })
+  // The answer call changes with each render; the rows see a new value only when the prompts do.
+  const latest = useRef({ answer, t })
+  latest.current = { answer, t }
   useEffect(() => {
     publish(sessionId, {
       open,
       answer: async (entry, decision) => {
         answerError.current = null
-        return (await answer(entry, decision)) ? null : (answerError.current ?? somethingWrong(t))
+        const { answer: send, t: translate } = latest.current
+        return (await send(entry, decision))
+          ? null
+          : (answerError.current ?? somethingWrong(translate))
       }
     })
-  }, [sessionId, open, answer, t])
+  }, [sessionId, open])
   useEffect(() => () => publish(sessionId, null), [sessionId])
   return null
 }
@@ -103,6 +118,10 @@ export function WorkerApprovalAnswers({
   answer: NeedsYouAnswer
 }) {
   const t = useMobileTranslation()
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeTo(coordinatorSessionId, listener),
+    [coordinatorSessionId]
+  )
   const read = useCallback(() => streams.get(coordinatorSessionId), [coordinatorSessionId])
   const approvals = useSyncExternalStore(subscribe, read, read)
   const entry = approvals?.open.find(

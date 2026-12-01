@@ -6774,7 +6774,8 @@
       "listSeparator": ", ",
       "sent": "„{{answer}}“ gesendet",
       "answer": "Antworten…",
-      "changed": "Es hat sich geändert, bevor deine Antwort ankam. Sieh es dir noch einmal an."
+      "changed": "Es hat sich geändert, bevor deine Antwort ankam. Sieh es dir noch einmal an.",
+      "alreadySent": "Es wurde bereits gesendet."
     },
     "access": {
       "titleOne": "{{person}} Zugriff auf {{name}} geben?",
