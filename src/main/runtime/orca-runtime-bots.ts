@@ -2,7 +2,6 @@ import type { BotSessionHooks } from '../bots/bot-turn-ended'
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
 import type { OrcaRuntimeService } from './orca-runtime'
 import { UNSET_BOT_SESSION_HOOKS } from '../bots/bot-session-hooks-unset'
-import { sessionRepliesInSlack } from '../external-conversations/external-conversation-links'
 import { join } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import type { AgentStatusOrchestrationContext } from '../../shared/agent-status/contracts/agent-status-types'
@@ -42,7 +41,7 @@ import { BotChatTreeWorkerCache } from '../bots/bot-chat-tree-worker-cache'
 import { pairedBotRosterCache } from '../bots/paired-bot-rosters'
 import type { DispatchRowChange } from './orchestration/db/worker-status-notice'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
+import { buildBotAttentionDeliveryDeps } from './orca-runtime-bot-attention-deps'
 import { readHostBotWorkspacePlace } from '../bots/bot-workspace-place'
 import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime'
 import {
@@ -301,20 +300,14 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
 
   /** A chat's phone attention: muted by its workspace's filters or its bot's switches, with its group room. */
   protected botAttentionDeliveryDeps() {
-    const isWorkspaceMuted = (id: string) => this.isWorkspaceNotificationMuted(id)
-    type Muted = Parameters<typeof isStructuredAttentionMuted>
-    return {
-      isMuted: (scope: Muted[1], news: Muted[2]) =>
-        isStructuredAttentionMuted(
-          { isWorkspaceMuted, bots: () => this.wiredBotLookup.byHomeList(scope.workspaceId) },
-          scope,
-          news
-        ),
-      readBotWorkspacePlace: (scope: Muted[1]) =>
-        this.readBotWorkspacePlace(scope.workspaceId, scope.executionHostId),
-      readBotGroupRoom: (sessionId: string) => this.botSessions.groupRoomOf(sessionId),
-      repliesInSlack: (id: string) => !!this.store && sessionRepliesInSlack(this.store, id)
-    }
+    return buildBotAttentionDeliveryDeps({
+      getStore: () => this.store,
+      isWorkspaceNotificationMuted: (id) => this.isWorkspaceNotificationMuted(id),
+      botsByHomeList: (workspaceId) => this.wiredBotLookup.byHomeList(workspaceId),
+      readBotWorkspacePlace: (workspaceId, hostId) =>
+        this.readBotWorkspacePlace(workspaceId, hostId),
+      getBotSessions: () => this.botSessions
+    })
   }
 
   /** Gives installed bots' older background chats their rows once the chat host is up. */
