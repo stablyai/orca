@@ -45,6 +45,8 @@ export const WORKSPACE_CLEANUP_ORCHESTRATION_INDEX_SQL = `
     ON worker_terminal_resources(owner_dispatch_id);
   CREATE INDEX IF NOT EXISTS idx_messages_unread_from_handle
     ON messages(from_handle, type) WHERE read = 0;
+  CREATE INDEX IF NOT EXISTS idx_messages_unread_reports
+    ON messages(id) WHERE read = 0 AND type IN ('worker_done', 'escalation', 'merge_ready', 'handoff', 'question', 'decision_gate');
   CREATE INDEX IF NOT EXISTS idx_deliveries_run_outstanding
     ON deliveries(run_id) WHERE status = 'outstanding';
 `
@@ -144,13 +146,13 @@ export function collectOrchestrationPendingQuestionsAndReports(args: {
   if (orchestrationTableExists(db, 'messages')) {
     const hasProvenance = orchestrationTableExists(db, 'message_dispatch_provenance')
     const fromHandlesJson = JSON.stringify([...dispatchesByFromHandle.keys()])
-    // Split into UNION branches so SQLite uses idx_message_dispatch_provenance_dispatch and idx_messages_unread_from_handle.
+    // Drive from unread report messages via idx_messages_unread_reports + PK provenance(message_id) so read history is never scanned.
     const sql = hasProvenance
       ? `SELECT m.from_handle, p.dispatch_id AS provenance_dispatch_id
-           FROM message_dispatch_provenance p
-           JOIN messages m ON m.id = p.message_id
-          WHERE p.dispatch_id IN (SELECT value FROM json_each(?))
-            AND m.read = 0 AND m.type IN ${REPORT_MESSAGE_TYPES_SQL}
+           FROM messages m
+           CROSS JOIN message_dispatch_provenance p ON p.message_id = m.id
+          WHERE m.read = 0 AND m.type IN ${REPORT_MESSAGE_TYPES_SQL}
+            AND p.dispatch_id IN (SELECT value FROM json_each(?))
          UNION
          SELECT m.from_handle, NULL AS provenance_dispatch_id
            FROM messages m

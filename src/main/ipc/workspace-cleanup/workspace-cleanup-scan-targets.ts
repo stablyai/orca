@@ -1,3 +1,4 @@
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import {
   WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT,
@@ -28,4 +29,22 @@ export function getTargetWorktreeIdsByRepo(
     idsByRepo.set(parsed.repoId, repoIds)
   }
   return idsByRepo
+}
+
+/** Targets plus their direct parent worktree IDs (for coordinator-branch merge proof) so targeted scans skip unrelated worktrees. */
+export function getRelevantScanWorktreeIds(
+  store: Pick<RuntimeStore, 'getWorktreeLineage'>,
+  targetWorktreeIds: ReadonlySet<string> | undefined
+): ReadonlySet<string> | null {
+  if (!targetWorktreeIds) {
+    return null
+  }
+  const ids = new Set(targetWorktreeIds)
+  for (const id of targetWorktreeIds) {
+    const parentId = store.getWorktreeLineage?.(id)?.parentWorktreeId
+    if (parentId) {
+      ids.add(parentId)
+    }
+  }
+  return ids
 }

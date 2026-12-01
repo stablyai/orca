@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,6 +15,8 @@ import {
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { trackDispatchLinks } from '../../bots/bot-item-dispatch-link-refs'
 import type { BotItemsRemote } from '../../bots/bot-items-ops'
+import { BotItemsStore } from '../../bots/bot-items-store'
+import { hasUsageLimitWaitForWorktree } from './workspace-cleanup-bot-runtime-holds'
 import { updateSettings } from '../../persistence/applying-settings/settings-update'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
@@ -442,5 +444,159 @@ describe('Option 1: default-ON lossless auto-cleanup for dedicated bot worktrees
     expect(explicitRun.rows).toEqual([])
     expect(getWorktreePs).not.toHaveBeenCalled()
     expect(notifyFinished).toHaveBeenCalledTimes(1)
+  })
+
+  it('protects ignored build/audit.log, blocks general merged rule on retained/ignored bot worktrees, handles /pull/pull/777 URLs, fails closed on mid-read abort, and indexes unread reports', async () => {
+    // 1. Unique ignored build/audit.log in a settled bot worktree is held under strict lossless bot cleanup.
+    const buildLogFixture = makeBotCleanupGitFixture(resources)
+    writeFileSync(join(buildLogFixture.repo.path, '.git', 'info', 'exclude'), 'build/\n.env\n')
+    mkdirSync(join(buildLogFixture.worktreePath, 'build'), { recursive: true })
+    writeFileSync(join(buildLogFixture.worktreePath, 'build', 'audit.log'), 'unique log\n')
+    const db = new OrchestrationDb(':memory:')
+    resources.openDbs.push(db)
+    seedBotWorkerDispatch(db, { dispatchId: 'd-buildlog', worktreeId: buildLogFixture.worktreeId })
+    const buildLogRes = await evaluateBotCleanupHarness({
+      fixture: buildLogFixture,
+      db,
+      summaryOverrides: { bot: 'Eng Bot' }
+    })
+    expect(buildLogRes.verdict.action).toBe('keep')
+    expect(buildLogRes.workspace.input.blockers).toContain('ignored-files')
+
+    // 2. General merged rule + keepWhen=uncommitted cannot bypass lossless ignored-file protection on a bot worktree.
+    const envFixture = makeBotCleanupGitFixture(resources, {
+      withRemote: true,
+      commitFeature: true,
+      pushFeature: true,
+      mergeIntoMain: true
+    })
+    writeFileSync(join(envFixture.repo.path, '.git', 'info', 'exclude'), '.env\n')
+    writeFileSync(join(envFixture.worktreePath, '.env'), 'SECRET=1\n')
+    seedBotWorkerDispatch(db, { dispatchId: 'd-env-merged', worktreeId: envFixture.worktreeId })
+    const mergedAndBotRules = {
+      ...getDefaultWorkspaceCleanupRules(),
+      merged: { enabled: true },
+      keepWhen: 'uncommitted' as const
+    }
+    const envPr = makeBotCleanupPRInfo({
+      number: 302,
+      state: 'merged',
+      headSha: envFixture.headOid,
+      url: 'https://github.com/org/app/pull/302'
+    })
+    const envMergedRes = await evaluateBotCleanupHarness({
+      fixture: envFixture,
+      db,
+      globalRules: mergedAndBotRules,
+      prCache: {
+        [`${envFixture.repo.path}::bot/task-1`]: {
+          data: envPr,
+          fetchedAt: BOT_CLEANUP_IDLE_AT
+        }
+      },
+      summaryOverrides: {
+        bot: 'Eng Bot',
+        linkedPR: {
+          number: 302,
+          state: 'merged',
+          title: 'Merged 302',
+          url: envPr.url,
+          checksStatus: 'success'
+        }
+      }
+    })
+    expect(envMergedRes.verdict).toMatchObject({ action: 'keep', cause: 'ignored-files' })
+
+    // 3. Retained bot worker blocks general merged rule too.
+    const retainedFixture = makeBotCleanupGitFixture(resources, {
+      withRemote: true,
+      commitFeature: true,
+      pushFeature: true,
+      mergeIntoMain: true
+    })
+    seedBotWorkerDispatch(db, {
+      dispatchId: 'd-retained',
+      worktreeId: retainedFixture.worktreeId,
+      releaseState: 'retained',
+      retainedReason: 'user_kept'
+    })
+    const retainedPr = makeBotCleanupPRInfo({
+      number: 303,
+      state: 'merged',
+      headSha: retainedFixture.headOid,
+      url: 'https://github.com/org/app/pull/303'
+    })
+    const retainedRes = await evaluateBotCleanupHarness({
+      fixture: retainedFixture,
+      db,
+      globalRules: mergedAndBotRules,
+      prCache: {
+        [`${retainedFixture.repo.path}::bot/task-1`]: {
+          data: retainedPr,
+          fetchedAt: BOT_CLEANUP_IDLE_AT
+        }
+      },
+      summaryOverrides: {
+        bot: 'Eng Bot',
+        linkedPR: {
+          number: 303,
+          state: 'merged',
+          title: 'Merged 303',
+          url: retainedPr.url,
+          checksStatus: 'success'
+        }
+      }
+    })
+    expect(retainedRes.verdict).toMatchObject({ action: 'keep', cause: 'agent-running' })
+
+    // 4. Repo literally named `pull` (acme/pull/pull/777/files) matches prNumbers=[777] via idx_item_links_pr_num_v2.
+    const itemStore = BotItemsStore.open(':memory:')
+    resources.openItemStores.push(itemStore)
+    const botActor = { kind: 'bot' as const, botId: 'bot-1', chatId: 'chat-1' }
+    const pullRepoItem = itemStore.add(
+      {
+        ownerBotId: 'bot-1',
+        chatId: 'chat-1',
+        source: { kind: 'home', title: 'Home Chat' },
+        title: 'Pull repo PR',
+        status: 'working',
+        links: [{ kind: 'url', ref: 'https://github.com/acme/pull/pull/777/files' }]
+      },
+      botActor,
+      BOT_CLEANUP_IDLE_AT
+    )
+    expect(itemStore.openItemCleanupRefs({ prNumbers: [777] }).map((r) => r.uid)).toEqual([
+      pullRepoItem.uid
+    ])
+
+    // 5. Aborting signal while readColdState is pending fails closed (returns true).
+    const controller = new AbortController()
+    structuredHostMock.host = makeStructuredHostStub({
+      workspaceSessionIds: ['sess-abort'],
+      readColdUsageLimitContinue: async () => {
+        controller.abort()
+        return undefined
+      }
+    })
+    expect(
+      await hasUsageLimitWaitForWorktree({
+        summary: makeBotWorktreeSummary(buildLogFixture, { bot: 'Eng Bot' }),
+        dispatchSessions: undefined,
+        signal: controller.signal
+      })
+    ).toBe(true)
+
+    // 6. Unread report provenance query uses idx_messages_unread_reports (no full scan of read reports).
+    const reportPlan = db.db
+      .prepare(
+        `EXPLAIN QUERY PLAN
+         SELECT m.from_handle, p.dispatch_id AS provenance_dispatch_id
+           FROM messages m
+           CROSS JOIN message_dispatch_provenance p ON p.message_id = m.id
+          WHERE m.read = 0 AND m.type IN ('worker_done', 'escalation', 'merge_ready', 'handoff', 'question', 'decision_gate')
+            AND p.dispatch_id IN (SELECT value FROM json_each(?))`
+      )
+      .all('["d-1"]') as { detail: string }[]
+    expect(reportPlan.some((row) => row.detail.includes('idx_messages_unread_reports'))).toBe(true)
   })
 })

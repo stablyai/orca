@@ -1,3 +1,4 @@
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type {
   WorkspaceCleanupCandidate,
   WorkspaceCleanupScanError,
@@ -16,7 +17,9 @@ export type WorkspaceCleanupScanOptions = {
   getOrchestrationDb?: () => OrchestrationDb | null
   /** Pre-indexed released worker map (used by bot-only scans to avoid global worker-history scans). */
   precomputedReleasedWorkers?: ReadonlyMap<string, WorkerCreatedWorktree>
-  /** Worktrees requiring lossless ignored-file detection (treats unique `.log` files as at-risk). */
+  /** Pre-indexed automation runs (avoids full automation-history scans for targeted bot runs). */
+  precomputedAutomationRuns?: ReadonlyMap<string, AutomationRun>
+  /** Worktrees requiring lossless ignored-file detection (treats unique ignored files/logs as at-risk). */
   preserveLogFilesWorktreeIds?: ReadonlySet<string>
 }
 

@@ -129,6 +129,27 @@ export const BOT_ITEMS_MIGRATIONS: readonly string[] = [
   `
 ]
 
+/** SQLite expression extracting canonical PR number from `pr` and `url` item links (handles leading zeros and repos named `pull`). */
+export const BOT_ITEM_LINK_PR_NUMBER_SQL = `CASE
+    WHEN instr(lower(ref), 'github.com/') > 0 THEN
+      CAST(substr(
+        substr(
+          substr(ref, instr(lower(ref), 'github.com/') + 11),
+          instr(substr(ref, instr(lower(ref), 'github.com/') + 11), '/') + 1
+        ),
+        instr(
+          lower(substr(
+            substr(ref, instr(lower(ref), 'github.com/') + 11),
+            instr(substr(ref, instr(lower(ref), 'github.com/') + 11), '/') + 1
+          )),
+          '/pull/'
+        ) + 6
+      ) AS INTEGER)
+    WHEN instr(lower(ref), '/pull/') > 0 THEN CAST(substr(ref, instr(lower(ref), '/pull/') + 6) AS INTEGER)
+    WHEN instr(ref, '#') > 0 THEN CAST(substr(ref, instr(ref, '#') + 1) AS INTEGER)
+    ELSE CAST(ref AS INTEGER)
+  END`
+
 // Indexes only, applied on every open rather than as a step: a step would make this file read-only
 // to the previous release. Cross-bot queries read live items of one status from the index alone.
 const BOT_ITEMS_INDEX_SQL = `
@@ -141,13 +162,8 @@ const BOT_ITEMS_INDEX_SQL = `
   CREATE INDEX IF NOT EXISTS idx_items_open ON items(uid) WHERE status NOT IN ('done', 'canceled');
   CREATE INDEX IF NOT EXISTS idx_item_events_mail_owed_item ON item_events(item_uid) WHERE mail = 'owed';
   CREATE INDEX IF NOT EXISTS idx_item_links_kind_ref_nocase ON item_links(kind, ref COLLATE NOCASE);
-  CREATE INDEX IF NOT EXISTS idx_item_links_pr_number ON item_links(
-    CASE
-      WHEN instr(lower(ref), '/pull/') > 0 THEN CAST(substr(ref, instr(lower(ref), '/pull/') + 6) AS INTEGER)
-      WHEN instr(ref, '#') > 0 THEN CAST(substr(ref, instr(ref, '#') + 1) AS INTEGER)
-      ELSE CAST(ref AS INTEGER)
-    END
-  ) WHERE kind IN ('pr', 'url');
+  DROP INDEX IF EXISTS idx_item_links_pr_number;
+  CREATE INDEX IF NOT EXISTS idx_item_links_pr_num_v2 ON item_links(${BOT_ITEM_LINK_PR_NUMBER_SQL}) WHERE kind IN ('pr', 'url');
 `
 
 /** Runs the steps a file lacks; false when a newer Orca wrote it, so it must stay read-only. */

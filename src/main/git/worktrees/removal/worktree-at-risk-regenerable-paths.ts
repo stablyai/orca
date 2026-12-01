@@ -45,29 +45,34 @@ const DISPOSABLE_FILE_NAMES: ReadonlySet<string> = new Set([
 ])
 
 const DISPOSABLE_FILE_SUFFIXES = ['.pyc', '.pyo', '.tsbuildinfo', '.log']
-const LOSSLESS_DISPOSABLE_FILE_SUFFIXES = ['.pyc', '.pyo', '.tsbuildinfo']
 
-export function isRegenerablePath(relativePath: string, preserveLogFiles: boolean): boolean {
+export function isRegenerablePath(relativePath: string, strictLossless: boolean): boolean {
+  if (strictLossless) {
+    return false
+  }
   const isDirectory = relativePath.endsWith('/')
   const segments = relativePath.split('/').filter((segment) => segment.length > 0)
   const name = segments.pop() ?? ''
   return (
     segments.some((segment) => REGENERABLE_DIRECTORY_NAMES.has(segment)) ||
-    isRegenerableEntry(name, isDirectory, preserveLogFiles)
+    isRegenerableEntry(name, isDirectory, strictLossless)
   )
 }
 
 export function isRegenerableEntry(
   name: string,
   isDirectory: boolean,
-  preserveLogFiles: boolean
+  strictLossless: boolean
 ): boolean {
-  return isDirectory
-    ? REGENERABLE_DIRECTORY_NAMES.has(name)
-    : isDisposableFileName(name, preserveLogFiles)
+  if (strictLossless) {
+    return false
+  }
+  return isDirectory ? REGENERABLE_DIRECTORY_NAMES.has(name) : isDisposableFileName(name)
 }
 
-function isDisposableFileName(name: string, preserveLogFiles: boolean): boolean {
-  const suffixes = preserveLogFiles ? LOSSLESS_DISPOSABLE_FILE_SUFFIXES : DISPOSABLE_FILE_SUFFIXES
-  return DISPOSABLE_FILE_NAMES.has(name) || suffixes.some((suffix) => name.endsWith(suffix))
+function isDisposableFileName(name: string): boolean {
+  return (
+    DISPOSABLE_FILE_NAMES.has(name) ||
+    DISPOSABLE_FILE_SUFFIXES.some((suffix) => name.endsWith(suffix))
+  )
 }

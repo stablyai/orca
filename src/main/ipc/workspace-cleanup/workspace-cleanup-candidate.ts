@@ -1,3 +1,4 @@
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
@@ -202,12 +203,20 @@ export function getWorkspaceCleanupInactivityReasonsForWorkspace(
   return getWorkspaceCleanupInactivityReasons(workspace, scannedAt)
 }
 
-/** One run snapshot per scan; a store that keeps no automations finds no runs. */
+/** Lazy run snapshot per scan; worker-only scans and precomputed bot runs never materialize full automation history. */
 export function createWorkspaceCleanupAutomationRunLookup(
-  store: Pick<RuntimeStore, 'listAutomationRuns'>
+  store: Pick<RuntimeStore, 'listAutomationRuns'>,
+  precomputedRuns?: ReadonlyMap<string, AutomationRun>
 ): WorkspaceCleanupAutomationRunLookup {
-  const runsById = new Map((store.listAutomationRuns?.() ?? []).map((run) => [run.id, run]))
-  return (runId) => runsById.get(runId)
+  let runsById: Map<string, AutomationRun> | undefined
+  return (runId) => {
+    const precomputed = precomputedRuns?.get(runId)
+    if (precomputed) {
+      return precomputed
+    }
+    runsById ??= new Map((store.listAutomationRuns?.() ?? []).map((run) => [run.id, run]))
+    return runsById.get(runId)
+  }
 }
 
 function getWorkspaceCleanupWorkspaceReasons(

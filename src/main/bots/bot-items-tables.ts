@@ -7,7 +7,10 @@ import {
   type BotItemStatus
 } from '../../shared/bots/bot-items'
 import { BotItemError } from './bot-item-error'
-import { itemHasFileLink } from './bot-items-cleanup-query'
+import {
+  closedFileItemGainedFirstOwedMail,
+  statusFlipAffectsFileCache
+} from './bot-items-cleanup-query'
 import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
 import { hasKeptWaitingAsks, waitingAskOf } from './bot-item-waiting-ask-keep'
 import { eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
@@ -130,7 +133,7 @@ export class BotItemsTables {
          WHERE uid = ?`
       )
       .run(id, now, now, Number(actor.kind !== 'owner'), id, uid)
-    if (mail && itemHasFileLink(this.db, uid)) {
+    if (mail && closedFileItemGainedFirstOwedMail(this.db, uid)) {
       this.cleanupFileLinkVersion += 1
     }
     return id
@@ -200,6 +203,7 @@ export class BotItemsTables {
     if (closed || status === 'needs_you') {
       this.endSnooze(uid, actor, now)
     }
+    const affectsFileCache = statusFlipAffectsFileCache(this.db, uid, status)
     this.db
       .prepare(
         `UPDATE items SET status = ?, question_event = ?, close_note = ?, closed_at = ?,
@@ -212,7 +216,7 @@ export class BotItemsTables {
         closed ? now : null,
         uid
       )
-    if (itemHasFileLink(this.db, uid)) {
+    if (affectsFileCache) {
       this.cleanupFileLinkVersion += 1
     }
   }

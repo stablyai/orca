@@ -1,3 +1,4 @@
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { getWorkspaceCleanupBotWorkspaceReasons } from '../../../shared/workspace-cleanup/workspace-cleanup-bot-qualification'
 import type {
@@ -46,6 +47,8 @@ export type WorkspaceCleanupBotIndex = {
   ) => boolean
   /** Pre-indexed released bot workers for coordinator-branch merge proof without global worker-history scans. */
   releasedBotWorkers: () => ReadonlyMap<string, WorkerCreatedWorktree>
+  /** Pre-indexed local bot automation runs so downstream Git scans avoid materializing full automation history. */
+  automationRuns: () => ReadonlyMap<string, AutomationRun>
   /** Full per-worktree bot qualification and safety-hold evidence, resolved after Git/PR evidence. */
   evaluate: (
     summary: RuntimeWorktreePsSummary,
@@ -65,6 +68,7 @@ const EMPTY_BOT_INDEX: WorkspaceCleanupBotIndex = {
   isEligibleForPRBackfill: () => false,
   needsGitScanForBot: () => false,
   releasedBotWorkers: () => new Map(),
+  automationRuns: () => new Map(),
   evaluate: async () => ({ isBotWorkspace: false, reasons: [], blockers: [] })
 }
 
@@ -233,6 +237,7 @@ export async function collectWorkspaceCleanupBotIndex(args: {
       )
     },
     releasedBotWorkers: () => buildReleasedBotWorkersMap(orchestration, classifiedById),
+    automationRuns: () => automationRunsById,
     evaluate: async (summary, merge, localFolderKey, folderSiblings, hasHostBlocker = false) => {
       const classified = classifiedById.get(summary.worktreeId)
       if (!classified?.isBotWorkspace || isInsideSharedFolder(localFolderKey, folderSiblings)) {

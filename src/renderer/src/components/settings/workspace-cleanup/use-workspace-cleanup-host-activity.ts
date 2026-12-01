@@ -11,6 +11,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
+  hasEnabledGeneralWorkspaceCleanupRule,
   hasEnabledWorkspaceCleanupRule,
   toLegacyWorkspaceCleanupRules,
   type WorkspaceCleanupRules
@@ -49,7 +50,13 @@ export function useWorkspaceCleanupHostActivity(
   const t = useTranslate()
   const environmentId = runtimeTargetEnvironmentId(owner)
   const ownerKey = environmentId ?? 'local'
-  const rulesKey = rules ? JSON.stringify(rules) : null
+  const effectiveRulesKey = (value: WorkspaceCleanupRules): string =>
+    JSON.stringify(
+      hasEnabledGeneralWorkspaceCleanupRule(value)
+        ? value
+        : { ...value, keepWhen: 'any-local-files' }
+    )
+  const rulesKey = rules ? effectiveRulesKey(rules) : null
   const anyRuleOn = rules ? hasEnabledWorkspaceCleanupRule(rules) : false
   const [reportState, setReportState] = useState<{
     ownerKey: string
@@ -179,6 +186,6 @@ export function useWorkspaceCleanupHostActivity(
     cleanUpNow,
     previewRules,
     adoptPreview: (savedRules, preview) =>
-      setPreviewState({ ownerKey, rulesKey: JSON.stringify(savedRules), revision, preview })
+      setPreviewState({ ownerKey, rulesKey: effectiveRulesKey(savedRules), revision, preview })
   }
 }

@@ -95,6 +95,9 @@ export async function hasUsageLimitWaitForWorktree(args: {
     if (summary === undefined && readCold) {
       try {
         const persisted = await readCold(sessionId)
+        if (args.signal?.aborted) {
+          return true
+        }
         if (persisted?.state === 'scheduled') {
           return true
         }
@@ -147,6 +150,10 @@ export function collectNonPRBotBlockers(args: {
   }
   if (args.recurringTargetWorktreeIds.has(summary.worktreeId)) {
     blockers.push('recurring-automation-target')
+  }
+  // Retained, active, or paused bot workers block every cleanup rule (including general merged rules).
+  if (orchestration.workerHeld.has(summary.worktreeId)) {
+    blockers.push('live-agent')
   }
   const dispatchIds = orchestration.dispatchesByWorktree.get(summary.worktreeId) ?? new Set()
   const dispatchChain = expandOrchestrationDispatchChain(

@@ -44,6 +44,7 @@ import {
   type WorkspaceCleanupScanOptions
 } from './workspace-cleanup-progress-emitter'
 import {
+  getRelevantScanWorktreeIds,
   getTargetWorktreeIdsByRepo,
   hasTargetedWorkspaceCleanupScan
 } from './workspace-cleanup-scan-targets'
@@ -88,7 +89,10 @@ export async function scanWorkspaceCleanup(
   }
   // One snapshot per scan: merged-review evidence reads it without the network.
   const prCache = store.getGitHubCache().pr
-  const findAutomationRun = createWorkspaceCleanupAutomationRunLookup(store)
+  const findAutomationRun = createWorkspaceCleanupAutomationRunLookup(
+    store,
+    options.precomputedAutomationRuns
+  )
   const findReleasedWorker = createWorkspaceCleanupReleasedWorkerLookup(
     store,
     options.getOrchestrationDb,
@@ -211,18 +215,25 @@ async function scanRepoWorkspaces(
     return { scannedAt, candidates, errors: [] }
   }
 
+  const relevantWorktreeIds = getRelevantScanWorktreeIds(store, targetWorktreeIds)
   const mergedWorktrees =
     repoIsFolder && includeAllWorkspaces
       ? listWorkspaceCleanupFolderWorkspaces(store, repo, repoOwnerCount)
-      : gitWorktrees.map((gitWorktree) => {
-          const worktreeId = `${repo.id}::${gitWorktree.path}`
-          // Host-qualified first: the same repoId::path is a different checkout on each host.
-          const hostMeta = readWorktreeMetaForHost(store, worktreeId, route.hostId)
-          const meta = store.getWorktreeMeta(worktreeId)
-          const ownedMeta =
-            hostMeta ?? (isWorktreeMetaOwnedByRepo(repo, meta, repoOwnerCount) ? meta : undefined)
-          return mergeWorktree(repo.id, gitWorktree, ownedMeta, repo.displayName)
-        })
+      : gitWorktrees
+          .filter(
+            (gitWorktree) =>
+              relevantWorktreeIds === null ||
+              relevantWorktreeIds.has(`${repo.id}::${gitWorktree.path}`)
+          )
+          .map((gitWorktree) => {
+            const worktreeId = `${repo.id}::${gitWorktree.path}`
+            // Host-qualified first: the same repoId::path is a different checkout on each host.
+            const hostMeta = readWorktreeMetaForHost(store, worktreeId, route.hostId)
+            const meta = store.getWorktreeMeta(worktreeId)
+            const ownedMeta =
+              hostMeta ?? (isWorktreeMetaOwnedByRepo(repo, meta, repoOwnerCount) ? meta : undefined)
+            return mergeWorktree(repo.id, gitWorktree, ownedMeta, repo.displayName)
+          })
   // Full-list views filter client-side; age thresholds here would hide workspaces from every view.
   const candidateWorktrees = targetWorktreeIds
     ? mergedWorktrees.filter((worktree) => targetWorktreeIds.has(worktree.id))

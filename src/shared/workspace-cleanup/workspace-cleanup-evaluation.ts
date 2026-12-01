@@ -157,10 +157,11 @@ function protectionCause(
   reason: WorkspaceCleanupRuleReason
 ): WorkspaceCleanupKeepCause | null {
   for (const [blocker, cause] of PROTECTIONS) {
-    // Dedicated bot auto-cleanup is strictly lossless: ignored local files always stay protected.
+    // Dedicated bot auto-cleanup is strictly lossless: ignored local files stay protected even when another rule matches.
     if (
       blocker === 'ignored-files' &&
       reason !== 'bot-workspace' &&
+      input.isBotWorkspace !== true &&
       policy.rules.keepWhen !== 'any-local-files'
     ) {
       continue

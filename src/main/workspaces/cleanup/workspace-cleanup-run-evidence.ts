@@ -1,3 +1,4 @@
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { WorkerCreatedWorktree } from '../../runtime/orchestration/db/worker-dispatch/worker-created-worktrees'
@@ -39,7 +40,6 @@ import {
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import {
   hasEnabledGeneralWorkspaceCleanupRule,
-  hasEnabledWorkspaceCleanupRule,
   resolveWorkspaceCleanupPolicy,
   type ResolvedWorkspaceCleanupPolicy,
   type WorkspaceCleanupRules
@@ -103,6 +103,7 @@ async function scanTargets(
   signal: AbortSignal | undefined,
   includeOrchestrationDb: boolean,
   precomputedReleasedWorkers: ReadonlyMap<string, WorkerCreatedWorktree>,
+  precomputedAutomationRuns: ReadonlyMap<string, AutomationRun>,
   preserveLogFilesWorktreeIds: ReadonlySet<string>
 ): Promise<Map<string, WorkspaceCleanupCandidate>> {
   const candidates = new Map<string, WorkspaceCleanupCandidate>()
@@ -118,6 +119,7 @@ async function scanTargets(
         ...(includeOrchestrationDb
           ? { getOrchestrationDb: () => runtime.getExistingOrchestrationDb() }
           : { precomputedReleasedWorkers }),
+        ...(precomputedAutomationRuns.size > 0 ? { precomputedAutomationRuns } : {}),
         ...(preserveLogFilesWorktreeIds.size > 0 ? { preserveLogFilesWorktreeIds } : {})
       }
     )
@@ -194,10 +196,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     loadBotItems: true,
     signal
   })
-  if (
-    !hasGeneralRules &&
-    activePolicies.some((p) => p && hasEnabledWorkspaceCleanupRule(p.rules))
-  ) {
+  if (activePolicies.some((p) => p?.rules.botWorkspaces.enabled === true)) {
     const botBackfillIds = selectBotPRBackfillIds({
       summaries,
       policies,
@@ -232,6 +231,9 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     (p) => p?.rules.orchestrationWorkers.enabled === true
   )
   const preScanLineage = { ...store.getAllWorkspaceLineage?.() }
+  const botCandidateIds = new Set(
+    summaries.filter((s) => botIndex.isBotCandidate(s)).map((s) => s.worktreeId)
+  )
   const candidates =
     gitTargets.length > 0
       ? await scanTargets(
@@ -241,7 +243,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
           signal,
           hasOrchestrationWorkerRule,
           botIndex.releasedBotWorkers(),
-          botGitTargetIds
+          botIndex.automationRuns(),
+          botCandidateIds
         )
       : new Map()
   const postScanBotIndex = await recheckScannedBotCleanupIndex({
