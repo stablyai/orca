@@ -15,7 +15,8 @@ import {
   type HostCatalogFence,
   claimHostCatalogFence,
   isHostCatalogFenceCurrent,
-  loadRuntimeHostCatalogs
+  loadRuntimeHostCatalogs,
+  withHostCatalogIdentity
 } from '../host-catalog/host-catalog-fence'
 import {
   type FetchedFolderWorkspaceCatalog,
@@ -26,7 +27,6 @@ import {
 } from './folder-workspace-catalog'
 import { reuseEqualRecordMap } from '../../lib/catalog-reconciliation/catalog-record-reconciliation'
 import { getFolderWorkspaceUpdateCoordinator } from './folder-workspace-mutations'
-import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
 
 export function createFolderWorkspaceCatalogActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -59,19 +59,15 @@ export function createFolderWorkspaceCatalogActions(
         current.folderWorkspaces,
         current.projectGroups
       )
-      const { target, identity, sshStateGeneration } = fence
-      const catalogIdentity = { target, identity, sshStateGeneration }
-      const catalogPatch = structuralValuesEqualIgnoringUndefined(
-        current.folderWorkspaceCatalogByHost[catalog.hostId],
-        catalogIdentity
+      const folderWorkspaceCatalogByHost = withHostCatalogIdentity(
+        current.folderWorkspaceCatalogByHost,
+        catalog.hostId,
+        fence
       )
-        ? null
-        : {
-            folderWorkspaceCatalogByHost: {
-              ...current.folderWorkspaceCatalogByHost,
-              [catalog.hostId]: catalogIdentity
-            }
-          }
+      const catalogPatch =
+        folderWorkspaceCatalogByHost === current.folderWorkspaceCatalogByHost
+          ? null
+          : { folderWorkspaceCatalogByHost }
       const workspacePatch = arrayElementsUnchanged(folderWorkspaces, current.folderWorkspaces)
         ? null
         : {
