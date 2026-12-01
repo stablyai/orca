@@ -12,6 +12,10 @@ import {
   type OrcadPendingActivationIntent
 } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { ORCAD_ACTIVATION_FILENAME } from '../../managed-server/activation/orcad-activation-record'
+import {
+  ORCAD_ACTIVATION_TRANSACTION_DIRNAME,
+  ORCAD_ACTIVATION_TRANSACTION_FILENAME
+} from '../../managed-server/activation/orcad-activation-transaction'
 import type { LinuxServerArch } from './orcad-release-source'
 
 export function asLinuxServerArch(platform: NodeJS.Platform, arch: string): LinuxServerArch | null {
@@ -54,12 +58,19 @@ export async function detectStandaloneOrcadInstall(
   if (parentDir !== remoteRoot) {
     return false
   }
-  try {
-    await stat(join(remoteRoot, ORCAD_ACTIVATION_FILENAME))
-    return true
-  } catch {
-    return false
+  const markers = [
+    join(remoteRoot, ORCAD_ACTIVATION_FILENAME),
+    join(remoteRoot, ORCAD_ACTIVATION_TRANSACTION_DIRNAME, ORCAD_ACTIVATION_TRANSACTION_FILENAME)
+  ]
+  for (const marker of markers) {
+    try {
+      await stat(marker)
+      return true
+    } catch {
+      // Check next marker: first cutover boots candidate before orcad-active.json is committed.
+    }
   }
+  return false
 }
 
 export async function readInitialFailureStatus(userDataPath: string): Promise<UpdateStatus> {

@@ -104,9 +104,20 @@ describe('createOrcadRemoteUpdaterController capability gating', () => {
     })
     expect(nonTarball.advertisesCapability).toBe(false)
 
-    // Activated slot under <userDataPath>/.orca-remote/ is recognized when orcad-active.json exists.
+    // First-cutover candidate slot has transaction.json before orcad-active.json is committed.
     const activatedSlot = join(userDataPath, '.orca-remote', 'orcad-0.1.0+222222222222')
+    const txDir = join(userDataPath, '.orca-remote', '.orcad-activation-transaction')
     await mkdir(activatedSlot, { recursive: true })
+    await mkdir(txDir, { recursive: true })
+    await writeFile(join(txDir, 'transaction.json'), JSON.stringify({ schemaVersion: 1 }))
+    const fromFirstCutoverCandidate = await createOrcadRemoteUpdaterController({
+      ...baseOpts,
+      installRoot: activatedSlot
+    })
+    expect(fromFirstCutoverCandidate.advertisesCapability).toBe(true)
+
+    // Committed slot under <userDataPath>/.orca-remote/ is recognized when orcad-active.json exists.
+    await rm(txDir, { recursive: true, force: true })
     await writeFile(
       join(userDataPath, '.orca-remote', 'orcad-active.json'),
       JSON.stringify({ schemaVersion: 1, active: '0.1.0+222222222222' })
