@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 
 const STAT_TIMEOUT_MS = 1_000
+let probeInFlight = false
 
 /**
  * The folder an attachment picker opens in: the composer's workspace, when the caller knows one and it
@@ -24,10 +25,18 @@ export async function attachmentDialogDefaultPath(candidate: unknown): Promise<s
 }
 
 async function statWithTimeout(path: string): Promise<{ isDirectory(): boolean } | undefined> {
+  // A timed-out stat still owns a libuv worker until the filesystem answers.
+  if (probeInFlight) {
+    return undefined
+  }
+  probeInFlight = true
+  const probe = stat(path).finally(() => {
+    probeInFlight = false
+  })
   let timer: NodeJS.Timeout | undefined
   try {
     return await Promise.race([
-      stat(path),
+      probe,
       new Promise<undefined>((resolve) => {
         timer = setTimeout(resolve, STAT_TIMEOUT_MS, undefined)
       })

@@ -1,8 +1,11 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { attachmentDialogDefaultPath } from './attachment-dialog-default-path'
+
+vi.mock('node:fs/promises', { spy: true })
 
 describe('attachmentDialogDefaultPath', () => {
   it('answers an existing absolute directory unchanged', async () => {
@@ -28,6 +31,37 @@ describe('attachmentDialogDefaultPath', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-picker-'))
     mkdirSync(join(dir, 'src'))
     expect(await attachmentDialogDefaultPath(dir)).toBe(dir)
+  })
+
+  it('keeps a timed-out probe in flight until its filesystem operation finishes', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-picker-'))
+    let release!: () => void
+    const stalled = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const stats = await fs.stat(dir)
+    const stat = vi
+      .mocked(fs.stat)
+      .mockClear()
+      .mockImplementationOnce(async () => {
+        await stalled
+        return stats
+      })
+    vi.useFakeTimers()
+    try {
+      const first = attachmentDialogDefaultPath(dir)
+      await vi.runAllTimersAsync()
+      expect(await first).toBeUndefined()
+      expect(await attachmentDialogDefaultPath(dir)).toBeUndefined()
+      expect(stat).toHaveBeenCalledTimes(1)
+      release()
+      await stat.mock.results[0].value
+      expect(await attachmentDialogDefaultPath(dir)).toBe(dir)
+    } finally {
+      release()
+      stat.mockRestore()
+      vi.useRealTimers()
+    }
   })
 
   it('preserves a trailing space that belongs to the directory name', async () => {
