@@ -8,16 +8,12 @@ import { RelayedProviderDeliveredRequests } from './relayed-provider-delivered-r
 import { relayAckFlags, type ProviderRelayAckFlags } from './relayed-provider-cut-keys'
 import { RelayedProviderKeptLines, relayHandOffWaitMs } from './relayed-provider-kept-lines'
 import type { RelayedProviderContinuation } from './relayed-provider-continuation'
+import { startHeldReplayPump, type ReplayPumpHandle } from './relayed-provider-replay-pump'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 
 /** Acks batch this long after output; the daemon asks sooner (relayAckWanted) when it holds a lot. */
 const ACK_DELAY_MS = 1_000
 const seqOf = (value: unknown): number => (typeof value === 'number' ? value : 0)
-/**
- * A held replay is handed on in slices of about this much text, yielding between them: the
- * stream hands a slice to its reader in one run, so the slice bounds main's longest run.
- */
-const RELEASE_SLICE_CHARS = 64 * 1024
 
 /**
  * The provider's view of its open streamed items: it sees every agent line with its seq before the
@@ -66,6 +62,8 @@ type OutputOptions = {
   scheduleAck?: (run: () => void) => () => void
   /** Held output past its cap was let go through `through`: what follows may continue cut items. */
   onHeldCut?: (through: number) => void
+  /** Cap for held output before the oldest half is cut; defaults to `HELD_MAX_CHARS`. */
+  heldMaxChars?: number
 }
 
 /**
@@ -99,7 +97,7 @@ export class RelayedProviderOutput {
   private preambleArrived: (() => void) | null = null
   /** Until the slices of a held replay reach the end, it stays held. */
   private held: RelayedProviderHeldOutput | null
-  private releasing: Promise<void> | null = null
+  private pump: ReplayPumpHandle | null = null
   /** Set when a replay may start inside an open item: items cut by that move to continuation rows. */
   private continuation: RelayedProviderContinuation | null = null
   private readonly consumption = new RelayedProviderConsumption(() => {
@@ -114,7 +112,7 @@ export class RelayedProviderOutput {
   private stopped = false
 
   constructor(private readonly options: OutputOptions) {
-    this.held = options.passWhileHeld ? new RelayedProviderHeldOutput() : null
+    this.held = options.passWhileHeld ? new RelayedProviderHeldOutput(options.heldMaxChars) : null
     options.ackFloor?.wake?.(() => this.scheduleAck())
   }
 
@@ -209,29 +207,25 @@ export class RelayedProviderOutput {
     return this.held !== null
   }
 
-  /** Hands held output on in order, in slices; settles once nothing is held. */
+  /** Characters currently buffered in the held replay queue. */
+  heldChars = (): number => this.held?.retainedChars ?? 0
+
+  /** Hands held output on in order, in slices; settles once nothing is held or stopped. */
   release(): Promise<void> {
-    if (!this.held) {
+    if (!this.held || this.stopped) {
       return Promise.resolve()
     }
-    this.releasing ??= new Promise<void>((resolve) => {
-      const slice = () => {
-        let chars = 0
-        for (let entry = this.held?.next(); entry; entry = this.held?.next()) {
-          this.push(entry.seq, entry.line)
-          chars += entry.line.length + 1
-          if (chars >= RELEASE_SLICE_CHARS && this.held?.more) {
-            setImmediate(slice)
-            return
-          }
-        }
-        this.held = null
-        this.releasing = null
-        resolve()
+    this.pump ??= startHeldReplayPump({
+      stdout: this.options.stdout,
+      held: () => this.held,
+      stopped: () => this.stopped,
+      push: (entry) => this.push(entry.seq, entry.line),
+      onFinish: (complete) => {
+        this.held = complete ? null : this.held
+        this.pump = null
       }
-      slice()
     })
-    return this.releasing
+    return this.pump?.done ?? Promise.resolve()
   }
 
   /** Acks everything handed on now, after its durability barrier; `force` saves live text first. */
@@ -259,10 +253,11 @@ export class RelayedProviderOutput {
     return withTimeout(this.consumption.allTaken(), waitMs, undefined)
   }
 
-  /** No more acks: the relay was handed off. */
+  /** No more acks or held replay pushes: the relay was handed off or closed. */
   stop(): void {
     this.stopped = true
     this.clearAckTimer()
+    this.pump?.stop()
   }
 
   /** `seq` null is a held request (not a spool position); `line` null only advances the cursor. */
@@ -279,15 +274,16 @@ export class RelayedProviderOutput {
       this.push(null, line)
       this.held.hold(seq, '', false)
     } else {
-      const cutThrough = this.held.hold(seq, line ?? '', !this.releasing)
+      const cutThrough = this.held.hold(seq, line ?? '', true)
       if (cutThrough !== null) {
         this.options.onHeldCut?.(cutThrough)
       }
     }
   }
 
-  private push(seq: number | null, given: string | null): void {
+  private push(seq: number | null, given: string | null): boolean {
     let line = given
+    let ok = true
     // The floor reads each line as it is handed on: acks only ever cover what was.
     if (line && seq !== null) {
       const lines = this.continuation?.lines(seq, line, this.options.ackFloor) ?? [line]
@@ -299,7 +295,7 @@ export class RelayedProviderOutput {
         this.options.ackFloor?.observe(seq, added)
         // Counted before it is handed on: a flowing reader takes it inside push.
         this.consumption.pushed(true, this.pushedSeq)
-        this.options.stdout.push(`${added}\n`)
+        ok = this.options.stdout.push(`${added}\n`) && ok
       }
       if (line !== null) {
         this.options.ackFloor?.observe(seq, line)
@@ -312,8 +308,9 @@ export class RelayedProviderOutput {
     // The reader makes no record of a blank line, so it counts as the cursor alone.
     this.consumption.pushed(line !== null && /\S/.test(line), this.pushedSeq)
     if (line) {
-      this.options.stdout.push(`${line}\n`)
+      ok = this.options.stdout.push(`${line}\n`) && ok
     }
+    return ok
   }
 
   private scheduleAck(): void {

@@ -43,6 +43,12 @@ export class RelayedProviderHeldOutput {
   /** Requests held, not yet handed on: a reconnect that drops them must have them asked again. */
   private readonly pending = new Set<number>()
 
+  constructor(private readonly maxChars = HELD_MAX_CHARS) {}
+
+  get retainedChars(): number {
+    return this.chars
+  }
+
   holdRequest(pendingSeq: number, line: string): void {
     this.pending.add(pendingSeq)
     this.lines.push({ seq: null, line })
@@ -51,17 +57,35 @@ export class RelayedProviderHeldOutput {
   /** A line, or (`line` '') only the cursor; past the cap the oldest goes, through the seq returned. */
   hold(seq: number | null, line: string, mayCut: boolean): number | null {
     this.lines.push({ seq, line })
-    this.chars += line.length
-    const cut = mayCut ? cutHeldOutput(this.lines, this.chars) : null
+    if (seq !== null) {
+      this.chars += line.length
+    }
+    if (!mayCut || this.chars <= this.maxChars) {
+      return null
+    }
+    const unreleased = this.releasedTo > 0 ? this.lines.slice(this.releasedTo) : this.lines
+    const cut = cutHeldOutput(unreleased, this.chars, this.maxChars)
     if (cut) {
       this.lines = cut.held
+      this.releasedTo = 0
       this.chars = cut.chars
     }
     return cut?.through ?? null
   }
 
   next(): HeldOutputLine | undefined {
-    return this.lines[this.releasedTo++]
+    if (this.releasedTo >= this.lines.length) {
+      return undefined
+    }
+    const entry = this.lines[this.releasedTo++]!
+    if (entry.seq !== null) {
+      this.chars -= entry.line.length
+    }
+    if (this.releasedTo > 1_024 && this.releasedTo * 2 > this.lines.length) {
+      this.lines.splice(0, this.releasedTo)
+      this.releasedTo = 0
+    }
+    return entry
   }
 
   get more(): boolean {

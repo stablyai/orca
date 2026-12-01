@@ -484,4 +484,176 @@ describe('relayed provider output', () => {
       through: 3
     })
   })
+
+  it('pauses held replay release when the reader pauses and resumes in exact order without acking unread lines', async () => {
+    const stdout = new Readable({ read() {} })
+    const pushSpy = vi.spyOn(stdout, 'push')
+    const acks: number[] = []
+    const output = new RelayedProviderOutput({
+      stdout,
+      passWhileHeld: () => false,
+      ack: async (seq) => {
+        acks.push(seq)
+      }
+    })
+    const taken: number[] = []
+    const reader = createProviderRecordReader({
+      stdout: Object.assign(stdout, { relayRecords: output.recordTaking }),
+      onRecord: (record) => {
+        const n = Number(jsonProperty(record, 'n'))
+        taken.push(n)
+        if (n === 1) {
+          reader.pause()
+        }
+      },
+      onRejected: () => {},
+      onFatal: () => {}
+    })
+    // Wait a turn so `stdout` enters flowing mode before held replay release starts.
+    await settle()
+    output.restartAt(0)
+    const pad = 'x'.repeat(256)
+    const total = 1_000
+    for (let n = 1; n <= total; n += 1) {
+      output.line('relayData', n, JSON.stringify({ n, pad }))
+    }
+    const released = output.release()
+    for (let turn = 0; turn < 10; turn += 1) {
+      await settle()
+    }
+    expect(taken).toEqual([1])
+    expect(pushSpy).toHaveBeenCalledTimes(1)
+    expect(stdout.readableLength).toBe(0)
+    expect(output.holding).toBe(true)
+    await output.settle()
+    expect(acks).toEqual([1])
+
+    reader.resume()
+    await released
+    await settle()
+    expect(output.holding).toBe(false)
+    expect(taken).toHaveLength(total)
+    expect(taken.every((n, index) => n === index + 1)).toBe(true)
+    await output.settle()
+    expect(acks).toEqual([1, total])
+  })
+
+  it('honors stdout.push() backpressure in pull mode and resumes via _read()', async () => {
+    const stdout = new Readable({ highWaterMark: 64, read() {} })
+    const pushSpy = vi.spyOn(stdout, 'push')
+    const output = new RelayedProviderOutput({
+      stdout,
+      passWhileHeld: () => false,
+      ack: async () => {}
+    })
+    output.restartAt(0)
+    const total = 40
+    for (let n = 1; n <= total; n += 1) {
+      output.line('relayData', n, `line-${String(n).padStart(2, '0')}-${'a'.repeat(32)}`)
+    }
+    const released = output.release()
+    for (let turn = 0; turn < 5; turn += 1) {
+      await settle()
+    }
+    // Stopped as soon as highWaterMark was reached instead of pushing all 40 lines.
+    expect(pushSpy.mock.calls.length).toBeLessThan(5)
+    expect(output.holding).toBe(true)
+
+    const seen: string[] = []
+    stdout.setEncoding('utf8')
+    while (output.holding || stdout.readableLength > 0) {
+      const chunk: unknown = stdout.read()
+      if (typeof chunk === 'string') {
+        seen.push(...chunk.split('\n').filter(Boolean))
+      }
+      await settle()
+    }
+    await released
+    expect(seen).toHaveLength(total)
+    expect(
+      seen.every((line, index) => line.startsWith(`line-${String(index + 1).padStart(2, '0')}-`))
+    ).toBe(true)
+  })
+
+  it('cancels pending held replay slices immediately on stop() and stdout destroy()', async () => {
+    for (const mode of ['stop', 'destroy'] as const) {
+      const stdout = new Readable({ read() {} })
+      const pushSpy = vi.spyOn(stdout, 'push')
+      stdout.on('data', () => {})
+      const output = new RelayedProviderOutput({
+        stdout,
+        passWhileHeld: () => false,
+        ack: async () => {}
+      })
+      await settle()
+      output.restartAt(0)
+      const payload = 'y'.repeat(1_024)
+      for (let seq = 1; seq <= 300; seq += 1) {
+        output.line('relayData', seq, `${seq}:${payload}`)
+      }
+      const released = output.release()
+      const pushedAfterFirstSlice = pushSpy.mock.calls.length
+      expect(pushedAfterFirstSlice).toBeGreaterThan(0)
+      expect(pushedAfterFirstSlice).toBeLessThan(300)
+
+      if (mode === 'stop') {
+        output.stop()
+      } else {
+        stdout.destroy()
+      }
+      await released
+      for (let turn = 0; turn < 10; turn += 1) {
+        await settle()
+      }
+      expect(pushSpy.mock.calls.length).toBe(pushedAfterFirstSlice)
+    }
+  })
+
+  it('enforces the held-queue cap while release is paused without re-emitting released entries', async () => {
+    const stdout = new Readable({ read() {} })
+    const cuts: number[] = []
+    const output = new RelayedProviderOutput({
+      stdout,
+      passWhileHeld: () => false,
+      heldMaxChars: 512,
+      onHeldCut: (through) => cuts.push(through),
+      ack: async () => {}
+    })
+    const seen: string[] = []
+    const reader = createProviderRecordReader({
+      stdout: Object.assign(stdout, { relayRecords: output.recordTaking }),
+      onRecord: (record) => {
+        const id = String(jsonProperty(record, 'id'))
+        seen.push(id)
+        if (id === 'req-first') {
+          reader.pause()
+        }
+      },
+      onRejected: () => {},
+      onFatal: () => {}
+    })
+    await settle()
+    output.restartAt(0)
+    // Released before pause: must never be re-emitted when the cap cuts unreleased entries.
+    output.line('relayPending', 1, JSON.stringify({ id: 'req-first' }))
+    // Held after pause: request must survive cap cuts.
+    output.line('relayPending', 2, JSON.stringify({ id: 'req-held' }))
+    output.line('relayData', 3, JSON.stringify({ id: 'd3', pad: 'z'.repeat(120) }))
+    const released = output.release()
+    await settle()
+    expect(seen).toEqual(['req-first'])
+
+    for (let seq = 4; seq <= 25; seq += 1) {
+      output.line('relayData', seq, JSON.stringify({ id: `d${seq}`, pad: 'z'.repeat(120) }))
+    }
+    expect(cuts.length).toBeGreaterThan(0)
+    expect(output.heldChars()).toBeLessThanOrEqual(512)
+
+    reader.resume()
+    await released
+    await settle()
+    expect(seen.filter((id) => id === 'req-first')).toHaveLength(1)
+    expect(seen).toContain('req-held')
+    expect(seen.at(-1)).toBe('d25')
+  })
 })

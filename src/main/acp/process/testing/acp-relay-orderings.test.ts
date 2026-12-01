@@ -281,7 +281,6 @@ async function run(
     const from = daemon.acked
     const { turns, continuation: hook, ackFloor } = acpRelayFloors(true)
     const stdout = new Readable({ read() {} })
-    const push = stdout.push.bind(stdout)
     stdout.push = (chunk: unknown) => {
       if (typeof chunk === 'string') {
         const line = chunk.trimEnd()
@@ -301,7 +300,7 @@ async function run(
           answerPrompt?.('id' in parsed ? parsed.id : null)
         }
       }
-      return push(chunk)
+      return true
     }
     // A reopening chat holds the replay until it opens.
     const held = from > 0 && rand() < 0.4
