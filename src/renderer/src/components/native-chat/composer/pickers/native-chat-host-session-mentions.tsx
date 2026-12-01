@@ -101,12 +101,18 @@ export function hostSessionMentions(
     )
   )
   // A legacy key names the tab and a transient pane number, so it finds only a tab's sole terminal.
-  const legacyTabAgents = new Map(
-    agents.flatMap((row) => {
-      const legacy = row.kind === 'terminal' ? parseLegacyNumericPaneKey(row.paneKey) : null
-      return legacy && row.orcaSessionId ? [[legacy.tabId, row.orcaSessionId]] : []
-    })
-  )
+  // Two sessions under one tab (a stale row, or a pane closing between the two lists) name none.
+  const legacyTabAgents = new Map<string, string | null>()
+  for (const row of agents) {
+    const legacy = row.kind === 'terminal' ? parseLegacyNumericPaneKey(row.paneKey) : null
+    if (legacy && row.orcaSessionId) {
+      const known = legacyTabAgents.get(legacy.tabId)
+      legacyTabAgents.set(
+        legacy.tabId,
+        known === undefined || known === row.orcaSessionId ? row.orcaSessionId : null
+      )
+    }
+  }
   const terminalsPerTab = new Map<string, number>()
   for (const { tabId } of terminals) {
     terminalsPerTab.set(tabId, (terminalsPerTab.get(tabId) ?? 0) + 1)
@@ -123,7 +129,9 @@ export function hostSessionMentions(
     const label = terminal.paneTitle || terminal.title || terminal.handle
     const session =
       terminalAgents.get(`${terminal.tabId}:${terminal.leafId}`) ??
-      (terminalsPerTab.get(terminal.tabId) === 1 ? legacyTabAgents.get(terminal.tabId) : undefined)
+      (terminalsPerTab.get(terminal.tabId) === 1
+        ? (legacyTabAgents.get(terminal.tabId) ?? undefined)
+        : undefined)
     references.set(key, {
       label,
       address: terminal.handle,
