@@ -38,9 +38,14 @@ export class BotTidyUpSlots {
   /** `changed`: the bot's Tidy now began waiting or its run ended, so its view reads again. */
   constructor(private readonly changed: (botId: string) => void) {}
 
-  /** Records a session that was still running after Stop timed out; blocks only the same bot. */
-  markUnsettled(botId: string, sessionId: string): void {
-    this.unsettled.mark(botId, sessionId)
+  /** Marks `sessionId` unsettled if still running; otherwise calls `release`. */
+  finishUnsettled(
+    botId: string,
+    sessionId: string,
+    turnRunning: (sessionId: string) => boolean,
+    release: (sessionId: string) => void
+  ): void {
+    this.unsettled.finish(botId, sessionId, turnRunning, release)
   }
 
   /** True while `botId` still has an unsettled tidy-up session running; prunes and calls `onIdle` once settled. */
@@ -54,9 +59,10 @@ export class BotTidyUpSlots {
 
   pruneUnsettled(
     turnRunning: (sessionId: string) => boolean,
-    onIdle: (sessionId: string) => void
+    onIdle: (sessionId: string) => void,
+    stopTurn?: (sessionId: string) => Promise<unknown>
   ): void {
-    this.unsettled.prune(turnRunning, onIdle)
+    this.unsettled.prune(turnRunning, onIdle, stopTurn)
   }
 
   /** One run of the bot's at a time: held from before anything is awaited until it ends. */

@@ -106,7 +106,8 @@ export class BotLookAroundRunner {
     try {
       const now = this.deps.now()
       const bots = this.deps.bots()
-      this.unsettled.prune(this.deps.turnRunning, (id) => void this.deps.sessions.release(id))
+      const { turnRunning, sessions, stopTurn } = this.deps
+      this.unsettled.prune(turnRunning, (id) => void sessions.release(id), stopTurn)
       this.closeAbandoned(bots, now)
       // Read every tick while a bot looks around, so the awake clock keeps sampling and sees a
       // sleep even on a host with no power events.

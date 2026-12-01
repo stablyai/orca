@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
+import { LOOK_FAILURES_TO_TURN_OFF } from './bot-look-around-failures'
 import { BotLookAroundRunner, LOOK_RUN_LIMIT_MS } from './bot-look-around-runner'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
@@ -631,6 +632,116 @@ it('reconciles watermark, summary, and note when an in-flight replaceText commit
     expect(after.last).toBeDefined()
     expect(notes).toEqual([1])
     expect(runner.slots.holds('bot-0')).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('retries Stop on subsequent ticks so a bot recovers after a transient Stop failure', async () => {
+  vi.useFakeTimers()
+  try {
+    const { ends, deps } = rig(1)
+    let awake = 0
+    deps.power = { ...deps.power, awakeNow: () => awake }
+    const running = new Set<string>()
+    let stopRecovers = false
+    let stopCalls = 0
+    let sessionId = ''
+    const start = deps.sessions.startConversation
+    deps.sessions.startConversation = (bot, input) => {
+      sessionId = input.sessionId!
+      running.add(sessionId)
+      return start(bot, input)
+    }
+    deps.turnRunning = (id) => running.has(id)
+    deps.stopTurn = async (id) => {
+      stopCalls++
+      if (stopRecovers) {
+        running.delete(id)
+        return { outcome: 'accepted' }
+      }
+      return { outcome: 'refused', reason: 'agent_not_reachable' }
+    }
+    const runner = new BotTidyUpRunner(deps)
+    await runner.tick()
+    await vi.advanceTimersByTimeAsync(0)
+
+    awake = TIDY_UP_RUN_LIMIT_MS + 1
+    await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+    expect(runner.tidyNow('bot-0')).toEqual({ refused: 'busy' })
+    const callsBeforeRecovery = stopCalls
+
+    // Cancellation recovers: next scheduler tick retries Stop and clears the unsettled session.
+    stopRecovers = true
+    await runner.tick()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(stopCalls).toBe(callsBeforeRecovery + 1)
+    expect(runner.tidyNow('bot-0')).toEqual({ started: true })
+    await vi.advanceTimersByTimeAsync(0)
+    ends.get(sessionId)?.({ outcome: 'failure', message: '' })
+    running.delete(sessionId)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('defers turning off Tidy-up while a timed-out apply is still in flight and skips turnOff if it commits', async () => {
+  vi.useFakeTimers()
+  try {
+    const { states, ends, deps } = rig(1)
+    let awake = 0
+    deps.power = { ...deps.power, awakeNow: () => awake }
+    // Seed LOOK_FAILURES_TO_TURN_OFF - 1 prior failures so one more failure would turn Tidy-up off.
+    const priorRuns = Array.from({ length: LOOK_FAILURES_TO_TURN_OFF - 1 }, (_, i) => ({
+      sessionId: `prior-${i}`,
+      startedAt: NIGHT - (i + 2) * 86_400_000,
+      endedAt: NIGHT - (i + 2) * 86_400_000 + 1000,
+      error: 'failed'
+    }))
+    states.set('bot-0', { ...EMPTY_BOT_LOOK, tidyUp: { runs: priorRuns } })
+    const memoryText = new Map<string, string>([['/homes/bot-0/MEMORY.md', '']])
+    let finishReplace: (() => void) | undefined
+    const fs: TidyUpFiles = {
+      readText: async (path) => memoryText.get(path) ?? '',
+      statFile: async () => null,
+      writeText: async (path, text) => (memoryText.set(path, text), true),
+      replaceText: async (path, _before, after) =>
+        new Promise<boolean>((resolve) => {
+          finishReplace = () => {
+            memoryText.set(path, after)
+            resolve(true)
+          }
+        }),
+      makeDirectory: async () => {}
+    }
+    deps.fs = fs
+    deps.memory = createBotMemoryRecord(fs)
+    const turnOff = vi.fn(async () => {})
+    deps.turnOff = turnOff
+    let sessionId = ''
+    const start = deps.sessions.startConversation
+    deps.sessions.startConversation = (bot, input) => {
+      sessionId = input.sessionId!
+      return start(bot, input)
+    }
+    const runner = new BotTidyUpRunner(deps)
+    await runner.tick()
+    await vi.advanceTimersByTimeAsync(0)
+    ends.get(sessionId)?.({ outcome: 'success', message: VALID_DRAFT_REPLY })
+    await vi.advanceTimersByTimeAsync(0)
+
+    awake = 2 * 60 * 1000
+    await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+    expect(turnOff).not.toHaveBeenCalled()
+
+    // In-flight replaceText commits late: reconciled as success, so Tidy-up is NOT turned off.
+    finishReplace?.()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(turnOff).not.toHaveBeenCalled()
+    expect(tidyUpState(states.get('bot-0') ?? {}).through).toBeDefined()
     expect(vi.getTimerCount()).toBe(0)
   } finally {
     vi.useRealTimers()

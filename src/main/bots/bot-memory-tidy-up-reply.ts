@@ -21,7 +21,9 @@ import {
   type TidyUpApplied
 } from './bot-memory-tidy-up'
 import type { applyTidyUpDraft } from './bot-memory-tidy-up-apply'
-import { tidyUpFailureIsQuiet } from './bot-memory-tidy-up-failures'
+import { failedLooksInARow, LOOK_FAILURES_TO_TURN_OFF } from './bot-look-around-failures'
+import { tidyUpFailureIsQuiet, tidyUpRunsSinceOn } from './bot-memory-tidy-up-failures'
+import { tidyUpState } from './bot-memory-tidy-up'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { refuseWhileHostShutsDown, TIDY_UP_APPLY_LIMIT_MS, TidyUpReads } from './bot-tidy-up-slots'
 
@@ -211,4 +213,50 @@ export async function reconcileLateTidyUpApply(
   if (summary) {
     deps.noteTidied(bot, { botId: bot.id, changes: tidyUpChangeCount(summary) })
   }
+}
+
+/** Turns Tidy-up off if the bot has hit the consecutive-failure streak since it was turned on. */
+export async function turnOffIfTidyUpFailedStreak(
+  deps: Pick<BotTidyUpRunnerDeps, 'store' | 'turnOff'>,
+  bot: Bot,
+  current: Bot,
+  error: string
+): Promise<void> {
+  const runs = tidyUpRunsSinceOn(tidyUpState(deps.store.get(bot.id)), current)
+  if (failedLooksInARow(runs) >= LOOK_FAILURES_TO_TURN_OFF) {
+    await deps.turnOff(bot, error).catch((err: unknown) => {
+      console.warn('[bots] could not turn off a failing Tidy-up', err)
+    })
+  }
+}
+
+/** Settles a timed-out apply in the background, reconciling late commits, failure streak, and hold drop. */
+export function settlePendingTidyUpApply(
+  pending: Promise<TidyUpAppliedOutcome>,
+  input: {
+    bot: Bot
+    sessionId: string
+    startedAt: number
+    chatCount: number
+    readAt: number
+    fallbackError: string
+    deps: Pick<BotTidyUpRunnerDeps, 'memory' | 'noteTidied' | 'now'>
+    change: (botId: string, next: (state: BotTidyUpState) => BotTidyUpState | null) => void
+    maybeTurnOff: (error: string) => Promise<void>
+    drop: () => void
+  }
+): void {
+  void pending
+    .then(
+      async (late) => {
+        await reconcileLateTidyUpApply(late, input)
+        const lateError = 'error' in late ? input.fallbackError : late.opsFailed
+        if (lateError) {
+          await input.maybeTurnOff(lateError)
+        }
+      },
+      () => input.maybeTurnOff(input.fallbackError)
+    )
+    .catch(() => undefined)
+    .finally(input.drop)
 }

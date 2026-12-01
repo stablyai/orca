@@ -1,6 +1,7 @@
 // Tracks per-bot background sessions still reported running after Stop timed out, blocking only the same bot.
 export class UnsettledBotSessions {
   private readonly sessions = new Map<string, string>()
+  private readonly retrying = new Set<string>()
 
   mark(botId: string, sessionId: string): void {
     this.sessions.set(botId, sessionId)
@@ -23,11 +24,21 @@ export class UnsettledBotSessions {
     return true
   }
 
-  prune(turnRunning: (sessionId: string) => boolean, onIdle: (sessionId: string) => void): void {
+  prune(
+    turnRunning: (sessionId: string) => boolean,
+    onIdle: (sessionId: string) => void,
+    stopTurn?: (sessionId: string) => Promise<unknown>
+  ): void {
     for (const [botId, sessionId] of this.sessions) {
       if (!turnRunning(sessionId)) {
         this.sessions.delete(botId)
         onIdle(sessionId)
+      } else if (stopTurn && !this.retrying.has(sessionId)) {
+        this.retrying.add(sessionId)
+        void Promise.resolve()
+          .then(() => stopTurn(sessionId))
+          .catch(() => undefined)
+          .finally(() => this.retrying.delete(sessionId))
       }
     }
   }

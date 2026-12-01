@@ -12,7 +12,6 @@ import {
   type RunStart,
   watchBackgroundRun
 } from './bot-background-run'
-import { failedLooksInARow, LOOK_FAILURES_TO_TURN_OFF } from './bot-look-around-failures'
 import { withoutBackgroundRun } from './bot-look-around-state'
 import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
 import {
@@ -28,7 +27,6 @@ import {
   tidyNowRefusal,
   tidyUpState
 } from './bot-memory-tidy-up'
-import { tidyUpRunsSinceOn } from './bot-memory-tidy-up-failures'
 import { memoryFitsOps } from './bot-memory-ops-pilot'
 import { tidyUpFormat } from './bot-memory-tidy-up-format'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
@@ -40,9 +38,10 @@ import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 
 import {
   applyTidyUpReply,
-  reconcileLateTidyUpApply,
   recordTidyUpEnd,
+  settlePendingTidyUpApply,
   startTidyUpTurn,
+  turnOffIfTidyUpFailedStreak,
   type TidyUpAppliedOutcome,
   type TidyUpFailed as Failed,
   tidyUpReply
@@ -114,7 +113,8 @@ export class BotTidyUpRunner {
     try {
       const now = this.deps.now()
       const bots = this.deps.bots()
-      this.slots.pruneUnsettled(this.deps.turnRunning, (id) => void this.deps.sessions.release(id))
+      const { turnRunning, sessions, stopTurn } = this.deps
+      this.slots.pruneUnsettled(turnRunning, (id) => void sessions.release(id), stopTurn)
       this.closeAbandoned(bots, now)
       bots
         .filter((bot) => tidyUpOfferedNow(bot, tidyUpState(this.deps.store.get(bot.id)), now))
@@ -311,35 +311,37 @@ export class BotTidyUpRunner {
           (botId, next) => this.change(botId, next),
           this.deps.noteTidied
         )
-        if (this.deps.turnRunning(sessionId)) {
-          this.slots.markUnsettled(bot.id, sessionId)
-        } else {
-          void this.deps.sessions.release(sessionId)
-        }
+        const { turnRunning, sessions } = this.deps
+        this.slots.finishUnsettled(
+          bot.id,
+          sessionId,
+          turnRunning,
+          (id) => void sessions.release(id)
+        )
       }
       if (pendingApply) {
-        const ctx = { bot, sessionId, startedAt, chatCount, readAt, deps: this.deps }
-        void pendingApply
-          .then((late) =>
-            reconcileLateTidyUpApply(late, { ...ctx, change: (id, fn) => this.change(id, fn) })
-          )
-          .catch(() => undefined)
-          .finally(() => this.slots.drop(bot.id))
+        const fallbackError = 'error' in ended ? ended.error : TIDY_UP_FAILURES.timedOut
+        const ctx = { bot, sessionId, startedAt, chatCount, readAt, fallbackError, deps: this.deps }
+        const change = (id: string, fn: (state: BotTidyUpState) => BotTidyUpState | null) =>
+          this.change(id, fn)
+        settlePendingTidyUpApply(pendingApply, {
+          ...ctx,
+          change,
+          maybeTurnOff: (err) => this.maybeTurnOff(bot, err),
+          drop: () => this.slots.drop(bot.id)
+        })
       } else {
         this.slots.drop(bot.id)
       }
       this.ownSessions.delete(sessionId)
     }
-    const runs = tidyUpRunsSinceOn(tidyUpState(this.deps.store.get(bot.id)), this.current(bot))
-    if (
-      !gate.deferred() &&
-      'error' in ended &&
-      failedLooksInARow(runs) >= LOOK_FAILURES_TO_TURN_OFF
-    ) {
-      await this.deps.turnOff(bot, ended.error).catch((error: unknown) => {
-        console.warn('[bots] could not turn off a failing Tidy-up', error)
-      })
+    if (!pendingApply && !gate.deferred() && 'error' in ended) {
+      await turnOffIfTidyUpFailedStreak(this.deps, bot, this.current(bot), ended.error)
     }
+  }
+
+  private maybeTurnOff(bot: Bot, error: string): Promise<void> {
+    return turnOffIfTidyUpFailedStreak(this.deps, bot, this.current(bot), error)
   }
 
   /** The bot as its settings are now, since the owner may turn Tidy-up off and on during a run. */
