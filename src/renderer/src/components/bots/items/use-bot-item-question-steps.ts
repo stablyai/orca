@@ -47,6 +47,11 @@ import { botItemHeldAnswersScope, useBotItemHeldAnswers } from './bot-item-held-
 
 const NO_ASK: BotItemQuestionShape = { body: '', decisions: [] }
 
+type BotItemSendOverride = { index: number; words: string | BotItemHeldAnswer | null }
+
+const asHeldAnswer = (next: string | BotItemHeldAnswer): BotItemHeldAnswer =>
+  typeof next === 'string' ? botItemHeldAnswer(next) : next
+
 const useBotItemReplyTarget = createBotItemReplyTargetHook(
   { useCallback, useLayoutEffect, useRef, useSyncExternalStore },
   botItemReplyTargetDrafts
@@ -71,14 +76,13 @@ export type BotItemQuestionSteps = {
   reopen: (index: number) => void
   /** Send: the picks post as one comment, optionally applying the shown line's uncommitted answer
    *  (or clearing it when `words` is null) in the same write. `empty`: none picked; `none`: no line is open. */
-  send: (override?: {
-    index: number
-    words: string | BotItemHeldAnswer | null
-  }) => 'sent' | 'empty' | 'none'
+  send: (override?: BotItemSendOverride) => 'sent' | 'empty' | 'none'
   /** No line open, and a send of them on its way (not failed): Send reads as sending until the read. */
   sending: boolean
   /** The comment box has no words or images: a held answer can go back in without mixing. */
   boxEmpty: boolean
+  /** The line index the box's unsent draft answers (null when empty or answering no line). */
+  draftingLine: number | null
 }
 
 export type BotItemQuickReplyActions = {
@@ -154,6 +158,21 @@ export function useBotItemQuestionSteps(
     botItemWaitsOnNoQuestion(item, asked, eventsRead),
     waiting ? lines.map((index) => botItemAskLine(askId, shape, index)) : []
   )
+  const lineOf = (id: string | null | undefined): number | null => {
+    const index = shape.decisions.findIndex((_, at) => id === `${askId}:${at}`)
+    return index === -1 ? null : index
+  }
+  const draftingLine = boxEmpty ? null : lineOf(target.line?.id)
+  const singleIntent = (text: string) =>
+    asked
+      ? {
+          askId: asked.askId,
+          shape: asked.shape,
+          answers: asked.shape.decisions.map((_, index) =>
+            botItemAnswerWords(asked.shape, index, { text })
+          )
+        }
+      : undefined
   // Stored picks: a line a comment answered by name loses its pick; one on its way keeps it, to
   // recover if the host refuses it.
   const stored = (index: number, answer: BotItemHeldAnswer | null): (BotItemHeldAnswer | null)[] =>
@@ -206,9 +225,9 @@ export function useBotItemQuestionSteps(
         }
         return
       }
-      const answer = typeof next === 'string' ? botItemHeldAnswer(next) : next
+      const answer = asHeldAnswer(next)
       // Its pick again on a reopened line keeps it, and settles the line as a new answer would.
-      if (!botItemHeldAnswerIsReply(held[index], words) || index === reopened) {
+      if (!botItemHeldAnswerIsReply(held[index], answer.words) || index === reopened) {
         holdOrSend(index, answer, false, holdOnly === true)
       }
     }
@@ -222,6 +241,10 @@ export function useBotItemQuestionSteps(
     }
   })
   const bind = useLatestHandler((index: number) => {
+    // A draft already in the box for another line keeps that line; never retarget it.
+    if (draftingLine !== null && draftingLine !== index) {
+      return
+    }
     setReopenedAt(null)
     target.bind(`${askId}:${index}`)
     if (held[index]) {
@@ -229,17 +252,9 @@ export function useBotItemQuestionSteps(
     }
   })
   const sendPicks = useLatestHandler(
-    (override?: {
-      index: number
-      words: string | BotItemHeldAnswer | null
-    }): 'sent' | 'empty' | 'none' => {
+    (override?: BotItemSendOverride): 'sent' | 'empty' | 'none' => {
       const apply = override && eligible(override.index) ? override : null
-      const applied =
-        apply && apply.words
-          ? typeof apply.words === 'string'
-            ? botItemHeldAnswer(apply.words)
-            : apply.words
-          : null
+      const applied = apply?.words ? asHeldAnswer(apply.words) : null
       const posting = picks.map((pick, at) => (apply && at === apply.index ? applied : pick))
       if (posting.some(Boolean)) {
         if (reopened !== null) {
@@ -270,33 +285,25 @@ export function useBotItemQuestionSteps(
           oneLine !== null && replyingTo === oneLine.id ? oneLine.eventId : undefined
         // Answering the one question: what it answers stays with the send.
         const intent =
-          questionId !== undefined && asked
-            ? {
-                askId: asked.askId,
-                shape: asked.shape,
-                answers: asked.shape.decisions.map((_, index) =>
-                  botItemAnswerWords(asked.shape, index, { text })
-                )
-              }
-            : questionId !== undefined
-              ? { askId: questionId, shape: NO_ASK, answers: [] }
-              : undefined
+          questionId !== undefined
+            ? (singleIntent(text) ?? { askId: questionId, shape: NO_ASK, answers: [] })
+            : undefined
         send(text, paths, questionId, questionId === undefined, skills, undefined, intent)
         return null
       }
       const answer = botItemHeldAnswer(text, paths, skills)
-      const line = shape.decisions.findIndex((_, index) => replyingTo === `${askId}:${index}`)
+      const found = lineOf(replyingTo)
       // The reply target decides which line the box names; it names only open lines.
-      const answering = line !== -1 && lines.includes(line)
+      const line = found !== null && lines.includes(found) ? found : null
       // The held answers go as one comment: what one comment can't carry stays in the box.
       const over = botItemHeldAnswersOverLimit(
-        answering ? picks.map((pick, at) => (at === line ? answer : pick)) : [...picks, answer]
+        line !== null ? picks.map((pick, at) => (at === line ? answer : pick)) : [...picks, answer]
       )
       if (over) {
         return over
       }
       target.release()
-      if (answering) {
+      if (line !== null) {
         // Words, files and skills alike count as a pick: the line folds to them and the box names the
         // next open line, or, on the last open line, they all go.
         holdOrSend(line, answer, true)
@@ -335,21 +342,13 @@ export function useBotItemQuestionSteps(
         sending:
           lines.length === 0 &&
           pending.some(({ failed, intent }) => !failed && intent?.askId === askId),
-        boxEmpty
+        boxEmpty,
+        draftingLine
       }
     : null
-  const quick = useLatestHandler((text: string) => {
-    const intent = asked
-      ? {
-          askId: asked.askId,
-          shape: asked.shape,
-          answers: asked.shape.decisions.map((_, index) =>
-            botItemAnswerWords(asked.shape, index, { text })
-          )
-        }
-      : undefined
-    send(text, [], asked?.askId, undefined, undefined, undefined, intent)
-  })
+  const quick = useLatestHandler((text: string) =>
+    send(text, [], asked?.askId, undefined, undefined, undefined, singleIntent(text))
+  )
   return {
     steps,
     sent,

@@ -75,6 +75,7 @@ function steps(over: Partial<BotItemQuestionSteps> = {}): BotItemQuestionSteps {
     send: vi.fn(() => 'empty' as const),
     sending: false,
     boxEmpty: true,
+    draftingLine: null,
     ...over
   }
 }

@@ -146,7 +146,8 @@ function Card({
       return posting.some(Boolean) ? 'sent' : lines.length > 0 ? 'empty' : 'none'
     },
     sending: false,
-    boxEmpty: true
+    boxEmpty: true,
+    draftingLine: null
   }
   return (
     <div className="bg-card px-3.5 py-3">

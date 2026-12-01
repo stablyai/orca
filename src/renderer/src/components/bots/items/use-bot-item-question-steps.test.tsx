@@ -727,3 +727,37 @@ it('keeps images and skills when updating or sending a reopened pick-several ans
     skipped: [1]
   })
 })
+
+it('does not retarget another line’s occupied draft when bind is called for a different line', () => {
+  const uid = 'bind-preserves-other-draft'
+  const multiAsk = {
+    questions: [
+      { prompt: HOSTS, multi: true, options: [{ label: 'A' }, { label: 'B' }] },
+      { prompt: GO, options: [{ label: 'Yes' }, { label: 'No' }] }
+    ]
+  }
+  const own: BotItemEvent = { ...asking, data: { text: botItemAskText(multiAsk), ask: multiAsk } }
+  const { hook } = steps(uid, own, {
+    ...item,
+    uid,
+    question: { eventId: 'e2', text: botItemAskText(multiAsk) }
+  })
+  // Line 0 has a checkbox-only pick; line 1 is open and has an unsent draft in the box.
+  act(() => hook.result.current.steps!.pick(0, 'A', true))
+  act(() =>
+    updateNativeChatComposerDraft(
+      botItemCommentDraftScope(bot, uid),
+      { text: 'Draft for line 1' },
+      'immediate'
+    )
+  )
+  expect(hook.result.current.waitingLine?.id).toBe('e2:1')
+  expect(hook.result.current.steps!.draftingLine).toBe(1)
+
+  // Reopening line 0 and attempting to bind it must leave line 1's draft target and line 0's pick intact.
+  act(() => hook.result.current.steps!.reopen(0))
+  act(() => hook.result.current.steps!.bind(0))
+  expect(hook.result.current.waitingLine?.id).toBe('e2:1')
+  expect(hook.result.current.steps!.picks[0]?.words).toBe('A')
+  expect(hook.result.current.steps!.reopened).toBe(0)
+})

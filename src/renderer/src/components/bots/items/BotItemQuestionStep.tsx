@@ -314,12 +314,17 @@ export function BotItemQuestionStep({
               }
             }}
             onPick={(reply, edit) =>
-              edit ? ownWords(shown, reply.label) : hold(shown, reply.label)
+              edit
+                ? steps.boxEmpty
+                  ? ownWords(shown, reply.label)
+                  : actions.type()
+                : hold(shown, reply.label)
             }
             onAnswerInBox={(checked) => {
               // A reopened line's own words go back into an empty box, to change them. While the box
               // holds another line's words, both stay put and the box just takes focus.
               const own = ownAnswer(shown)
+              const otherLineInBox = steps.draftingLine !== null && steps.draftingLine !== shown
               if (own && steps.boxEmpty) {
                 const next =
                   shownMulti &&
@@ -334,7 +339,7 @@ export function BotItemQuestionStep({
                 ownWords(shown, next)
                 return
               }
-              if (own) {
+              if (own || otherLineInBox) {
                 actions.type()
                 return
               }
