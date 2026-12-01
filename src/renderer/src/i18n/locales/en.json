@@ -18068,7 +18068,9 @@
                 "e7a0d1897e": "Home",
                 "6bd8dff42a": "Rotate",
                 "81b3571a07": "Connect",
-                "868c0f2938": "Working…"
+                "868c0f2938": "Working…",
+                "statusConnected": "Connected",
+                "statusNotConnected": "Not connected"
               }
             },
             "screen": {
