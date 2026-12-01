@@ -299,8 +299,6 @@ Every agent, chat or terminal, has an Orca session ID (`orca_session_id:<id>`), 
 
 `agent wait <request-id>` waits, up to `--timeout` seconds (default 60, at most 600), for the turn that took that message, on the same host as the send. `done` means that turn ended, with its outcome; only `success` means it answered, and `shared` means the message joined a turn another message opened. `timed_out` means it is still queued or running; `unproven` means Orca can't tell which turn handled it; `fenced` means the chat's conversation was replaced; `refused` means the agent refused it before any turn. It exits 0 only for `done`, 2 for `timed_out` and 1 otherwise.
 
-History transport can replace an oversized item with a shortened status marker. Its `originalBytes` measures the replaced serialized item; message provenance is retained as `typedBy` when it fits, or `typedByOmitted` is set when it does not. The complete item remains available through `agentSession.item`.
-
 ## Chats
 
 ```bash
