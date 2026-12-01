@@ -13,7 +13,8 @@ import {
 import { CodexSubagentExecutions } from './codex-subagent-executions'
 import {
   CodexBackgroundCommandTracker,
-  type CodexBackgroundCommandChange
+  type CodexBackgroundCommandChange,
+  type CodexCommandLiveness
 } from './codex-background-command-tracker'
 import { CodexChildWorkEvidence } from './codex-child-work-evidence'
 import type { CodexAbandonedCommand } from '../prompts/codex-prompt-registry'
@@ -94,6 +95,31 @@ export class CodexBackgroundTaskTracker {
       turn: rootTurnRunning ? [[this.primaryThreadId], ...turns] : turns,
       command: this.commands.openKeys()
     }
+  }
+
+  /** Live commands on threads with no running turn: Codex lists each one while it still runs. */
+  idleThreadCommands(rootTurnRunning: boolean): CodexCommandLiveness[] {
+    return this.commands
+      .liveness()
+      .filter(({ threadId }) =>
+        threadId === this.primaryThreadId
+          ? !rootTurnRunning
+          : this.executions.find(threadId)?.execution?.state !== 'working'
+      )
+  }
+
+  /** Ends commands a liveness check proved gone; when any ended, callers must publish child work. */
+  endGoneCommands(keys: readonly string[]): boolean {
+    const ended = this.commands.endGone(keys)
+    if (ended.length === 0) {
+      return false
+    }
+    // Queues each ended command's removal, as a live exit does.
+    this.childWork.restateCommands(ended)
+    if (this.updateProjection([], ended)) {
+      this.refresh()
+    }
+    return true
   }
 
   backgroundProcesses(taskIds: readonly string[]): { threadId: string; processId: string }[] {
