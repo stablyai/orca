@@ -15,6 +15,7 @@ import {
   escalateUnconfirmedCodexTurn,
   isCodexTurnSilenceHeld,
   rememberStalledCodexTurn,
+  resolveCodexServerRequestPrompt,
   runCodexSilentTurnRecovery,
   type CodexSilentTurnSession,
   type CodexSilentTurnWatch,
@@ -46,7 +47,8 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
       state.timer = null
     }
   }
-  const abortRecovery = (state: WatchedCodexTurnState): void => {
+  const clearTurn = (state: WatchedCodexTurnState): void => {
+    clearTimer(state)
     state.recoveryAbort?.abort()
     state.recoveryAbort = null
   }
@@ -74,7 +76,11 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
     state.timer.unref?.()
   }
 
-  const escalate = (state: WatchedCodexTurnState, session: CodexSilentTurnSession): void => {
+  const escalate = (
+    state: WatchedCodexTurnState,
+    session: CodexSilentTurnSession,
+    allowClosed?: true
+  ): void => {
     if (closingServer || disposed || !deps.isCurrent()) {
       return
     }
@@ -82,6 +88,7 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
       session,
       turnId: state.turnId,
       hasActiveTools: hasActiveTools(),
+      ...(allowClosed ? { allowClosed } : {}),
       onDone: () => {
         closingServer = false
       }
@@ -125,46 +132,28 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
     state.expired = true
     state.recovering = true
     clearTimer(state)
-    state.recoveryAbort?.abort()
-    const recoveryAbort = new AbortController()
-    state.recoveryAbort = recoveryAbort
     rememberStalledCodexTurn(stalledTurnIds, state.turnId)
-    const { fence, acquisitionGeneration } = session
-    const stops = state.stops
-    const finishRecovery = (unconfirmed: boolean): void => {
-      if (state.recoveryAbort === recoveryAbort) {
-        state.recoveryAbort = null
-      }
-      state.recovering = false
-      if (unconfirmed) {
-        state.unconfirmed = true
-        escalate(state, session)
-      } else {
-        steerGate.flush()
-      }
-    }
     void runCodexSilentTurnRecovery({
       sessionId: deps.sessionId,
       session,
-      turnId: state.turnId,
+      state,
       interrupt,
       interruptTimeoutMs,
       confirmMs,
-      signal: recoveryAbort.signal,
       logger: deps.logger,
-      stillCurrent: () =>
+      isStillCurrent: () =>
         !disposed &&
-        !state.explicitlyStopped &&
-        state.stops === stops &&
         turns.get(state.turnId) === state &&
         deps.isCurrent() &&
-        deps.session() === session &&
-        !session.ended &&
-        session.fence === fence &&
-        session.acquisitionGeneration === acquisitionGeneration &&
-        session.activeTurnIds?.has(state.turnId) === true,
-      onSettled: () => finishRecovery(false),
-      onUnconfirmed: () => finishRecovery(true)
+        deps.session() === session,
+      onFinish: (unconfirmed) => {
+        if (unconfirmed) {
+          state.unconfirmed = true
+          escalate(state, session)
+        } else {
+          steerGate.flush()
+        }
+      }
     })
   }
 
@@ -214,14 +203,18 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
         const turnId = readCodexTurnId(params) ?? [...turns.keys()].at(-1)
         const state = turnId ? turns.get(turnId) : undefined
         if (turnId && state) {
-          clearTimer(state)
-          abortRecovery(state)
+          const finishClosing = state.unconfirmed && session.connection.closed && !session.ended
+          clearTurn(state)
           turns.delete(turnId)
           steerGate.flush()
+          if (finishClosing) {
+            escalate(state, session, true)
+          }
         }
         return
       }
       if (method === 'serverRequest/resolved') {
+        resolveCodexServerRequestPrompt(session.prompts, params)
         syncAll()
         return
       }
@@ -245,20 +238,27 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
     observeAnswer: () => syncAll(true),
     syncHolds: () => syncAll(false),
     noteExplicitStop: (turnId) => {
+      const pending = turnId !== undefined ? (turns.get(turnId)?.pendingInterrupt ?? null) : null
       for (const state of turnId === undefined ? [...turns.values()] : [turns.get(turnId)]) {
         if (!state) {
           continue
         }
         state.stops += 1
         state.explicitlyStopped = true
-        state.recovering = false
-        state.unconfirmed = false
-        state.held = false
+        state.expired = state.recovering = state.unconfirmed = state.held = false
         stalledTurnIds.delete(state.turnId)
-        abortRecovery(state)
-        clearTimer(state)
+        clearTurn(state)
       }
       steerGate.flush()
+      return pending
+    },
+    resumeAfterFailedStop: (turnId) => {
+      const session = disposed ? undefined : deps.session()
+      const state = turns.get(turnId)
+      if (session && !session.ended && deps.isCurrent() && state?.explicitlyStopped) {
+        state.explicitlyStopped = false
+        syncTurn(state, session)
+      }
     },
     wasStalledTurn: (turnId) => stalledTurnIds.has(turnId),
     holdsSteers,
@@ -270,8 +270,7 @@ export function createCodexSilentTurnWatch(deps: CodexSilentTurnWatchDeps): Code
     dispose: () => {
       disposed = true
       for (const state of turns.values()) {
-        clearTimer(state)
-        abortRecovery(state)
+        clearTurn(state)
       }
       turns.clear()
       stalledTurnIds.clear()

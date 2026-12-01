@@ -2,15 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_STALLED_TURN_SEND_REASON } from '../../../../shared/agent-session/delivery/agent-session-stalled-turn-send'
 import { structuredMessageSteeringOptionsDiffer } from '../../../../shared/agent-session/options/codex-message-compiler'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import {
-  chat,
-  fakeCodex,
-  launch,
-  startThread
-} from '../../app-server/shared-servers/codex-shared-server-pool-fixture'
 import { CodexBackgroundTaskTracker } from '../background-work/codex-background-task-tracker'
 import { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import { CodexPromptRegistry } from '../prompts/codex-prompt-registry'
+import { cancelCodexStructuredTurn } from '../prompts/codex-structured-prompt-ownership'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { isCodexSilentTurnSnapshotToolRunning } from './codex-silent-turn-activity'
 import { attachCodexSilentTurnWatch, createCodexSilentTurnWatch } from './codex-silent-turn-watch'
@@ -97,11 +92,15 @@ describe('codex silent-turn keepalive recovery', () => {
     watch.observeNotification('thread-1', 'turn/started', { turn: { id: 'turn-1' } })
     expect(vi.getTimerCount()).toBe(1)
 
-    // Bare keepalives, retries, status pings, and userMessage echoes must not reset silence.
+    // Bare keepalives, empty deltas, retries, status pings, and userMessage echoes must not reset silence.
     for (let i = 0; i < 10; i++) {
       vi.advanceTimersByTime(5_000)
       watch.observeNotification('thread-1', 'keepalive', { turnId: 'turn-1' })
       watch.observeNotification('thread-1', 'heartbeat', { turnId: 'turn-1' })
+      watch.observeNotification('thread-1', 'item/agentMessage/delta', {
+        turnId: 'turn-1',
+        delta: ''
+      })
       watch.observeNotification('thread-1', 'error', { turnId: 'turn-1', willRetry: true })
       watch.observeNotification('thread-1', 'thread/status/changed', { status: { type: 'active' } })
       watch.observeNotification('thread-1', 'item/started', {
@@ -195,10 +194,11 @@ describe('codex silent-turn keepalive recovery', () => {
       confirmMs: 5_000
     })
 
-    // Historical subagents must not hold live silence detection.
+    // Historical subagents (even if re-announced later) must not hold live silence detection.
     fake.subagentExecutions.register('child-old', 'Old helper', 'thread-1', undefined, {
       historical: true
     })
+    fake.subagentExecutions.register('child-old', 'Old helper', 'thread-1')
     expect(fake.backgroundTasks.hasWorkingChildren()).toBe(false)
 
     fake.session.activeTurnIds?.add('turn-1')
@@ -228,10 +228,17 @@ describe('codex silent-turn keepalive recovery', () => {
     await vi.advanceTimersByTimeAsync(120_000)
     expect(fake.requests).toHaveLength(0)
 
-    // Active child worker holds silence after approval resolves.
-    fake.prompts.forget(prompt)
+    // Server-resolved approvals retire from CodexPromptRegistry and re-arm silence detection.
+    watch.observeNotification('thread-1', 'serverRequest/resolved', {
+      threadId: 'thread-1',
+      requestId: prompt.requestId
+    })
+    expect(fake.prompts.sizes.prompts).toBe(0)
+    expect(vi.getTimerCount()).toBe(1)
+
+    // Active child worker pauses silence again until it closes.
     fake.subagentExecutions.register('child-live', 'Worker', 'thread-1')
-    watch.observeAnswer()
+    watch.syncHolds()
     expect(vi.getTimerCount()).toBe(0)
     await vi.advanceTimersByTimeAsync(120_000)
     expect(fake.requests).toHaveLength(0)
@@ -470,76 +477,68 @@ describe('codex silent-turn keepalive recovery', () => {
     watch.dispose()
   })
 
-  it('cleans up zero timers and listeners across N=100 and N=1,000 turn lifecycles', async () => {
-    for (const count of [100, 1_000]) {
-      const fake = createFakeSession()
-      const watch = createCodexSilentTurnWatch({
-        sessionId: `sess-${count}`,
-        session: () => fake.session,
-        isCurrent: () => !fake.session.ended,
-        budgetMs: 60_000
-      })
-
-      for (let i = 0; i < count; i++) {
-        const turnId = `turn-${i}`
-        fake.session.activeTurnIds?.add(turnId)
-        watch.observeNotification('thread-1', 'turn/started', { turn: { id: turnId } })
-        watch.observeNotification('thread-1', 'item/agentMessage/delta', { turnId, delta: 'a' })
-        if (i % 2 === 0) {
-          fake.session.activeTurnIds?.delete(turnId)
-          watch.observeNotification('thread-1', 'turn/completed', {
-            turn: { id: turnId, status: 'completed' }
-          })
-        } else {
-          watch.noteExplicitStop(turnId)
-          fake.session.activeTurnIds?.delete(turnId)
-          watch.observeNotification('thread-1', 'turn/completed', {
-            turn: { id: turnId, status: 'interrupted' }
-          })
-        }
-      }
-      expect(vi.getTimerCount()).toBe(0)
-
-      // Aborted steer-gate waiters detach cleanly without leaking.
-      fake.session.activeTurnIds?.add('turn-stall')
-      watch.observeNotification('thread-1', 'turn/started', { turn: { id: 'turn-stall' } })
-      await vi.advanceTimersByTimeAsync(60_000)
-      for (let i = 0; i < count; i++) {
-        const ac = new AbortController()
-        const wait = watch.waitUntilSteerGateClears(ac.signal)
-        ac.abort(new Error('cancelled'))
-        await expect(wait).rejects.toThrow('cancelled')
-      }
-      watch.dispose()
-      expect(vi.getTimerCount()).toBe(0)
-    }
-  })
-
-  it('retries an unconfirmed shared-lease failure automatically when its sibling leaves', async () => {
-    const { servers, pool } = fakeCodex('ignored')
-    const a = chat()
-    const b = chat()
-    const connA = await pool.open(launch(), a.handlers, { sessionId: 'a', skillRoots: [] })
-    const connB = await pool.open(launch(), b.handlers, { sessionId: 'b', skillRoots: [] })
-    const threadA = await startThread(connA)
-    await startThread(connB)
-    servers[0]!.handlers.onNotification?.('turn/started', {
-      threadId: threadA,
-      turn: { id: 'turn-stuck' }
+  it('shares an in-flight recovery interrupt with targeted Stop, releases steers, and keeps child-prompt cancels scoped', async () => {
+    const fake = createFakeSession()
+    const watch = createCodexSilentTurnWatch({
+      sessionId: 'sess-1',
+      session: () => fake.session,
+      isCurrent: () => !fake.session.ended,
+      budgetMs: 30_000,
+      interruptTimeoutMs: 5_000,
+      confirmMs: 5_000
     })
+    fake.session.silentTurnWatch = watch
+    const sessions = new Map<string, CodexSession>([['sess-1', fake.session]])
 
-    const failed = connA.failUnexpected!(new Error('stalled'))
-    await vi.advanceTimersByTimeAsync(15_000)
-    expect(await failed).toBe(false)
-    expect(a.exits).toHaveLength(0)
-    expect(connB.closed).toBe(false)
+    // Cancelling a child prompt or non-interrupt cancelTurn must not disable root silence recovery.
+    fake.session.activeTurnIds?.add('turn-root')
+    watch.observeNotification('thread-1', 'turn/started', { turn: { id: 'turn-root' } })
+    const childPrompt = fake.prompts.register({
+      id: 'child-req',
+      method: 'item/commandExecution/requestApproval',
+      params: { threadId: 'child-thread', turnId: 'child-turn', itemId: 'child-cmd' }
+    })!
+    fake.prompts.bindJournalItemId('journal-child-prompt', 'child-thread', childPrompt.promptKey)
+    const childCancel = await cancelCodexStructuredTurn({
+      request: {
+        sessionId: 'sess-1',
+        fence: 1,
+        turnId: 'turn-root',
+        prompt: { itemId: 'journal-child-prompt' }
+      },
+      sessions
+    })
+    expect(childCancel).toEqual({ cancelled: true })
+    expect(fake.requests).toEqual([
+      { method: 'turn/interrupt', params: { threadId: 'child-thread', turnId: 'child-turn' } }
+    ])
+    fake.prompts.forget(childPrompt)
+    watch.syncHolds()
 
-    // Once the sibling closes, releaseMayProve wakes and stopIfAlone retires the draining server.
-    await connB.close()
-    await vi.advanceTimersByTimeAsync(15_000)
-    expect(a.exits).toHaveLength(1)
-    expect(a.exits[0]?.expected).toBe(true)
-    await pool.open(launch(), chat().handlers, { sessionId: 'c', skillRoots: [] })
-    expect(servers).toHaveLength(2)
+    // Root turn later stalls; targeted Stop joins the pending interrupt (zero double-stop) and releases steers.
+    let resolveInterrupt!: () => void
+    fake.setRequestImpl(
+      () =>
+        new Promise((resolve) => {
+          resolveInterrupt = () => resolve({})
+        })
+    )
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(fake.requests.filter((r) => r.params?.turnId === 'turn-root')).toHaveLength(1)
+
+    const targetedStop = cancelCodexStructuredTurn({
+      request: { sessionId: 'sess-1', fence: 1, turnId: 'turn-root' },
+      sessions
+    })
+    expect(fake.requests.filter((r) => r.params?.turnId === 'turn-root')).toHaveLength(1)
+    expect(watch.holdsSteers()).toBe(false)
+    expect(watch.blocksSteer('turn-root')).toBe(false)
+
+    resolveInterrupt()
+    expect(await targetedStop).toEqual({ cancelled: true, turnId: 'turn-root' })
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(fake.forceCloseUnexpected).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+    watch.dispose()
   })
 })

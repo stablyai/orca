@@ -123,11 +123,8 @@ export async function closeCodexPublishedSession(
     requested: options?.requestedClose ?? true,
     reason: options?.unexpectedReason ?? new Error('codex session closed')
   }
-  // Keep unproven closes indexed for a safe retry; unexpected shared-lease closes retry on change.
-  const exited =
-    options?.requestedClose === false && session.connection.failUnexpected
-      ? await session.connection.failUnexpected(session.orcaClose.reason)
-      : await session.connection.close()
+  // Keep unproven closes indexed for a safe retry.
+  const exited = await session.connection.close()
   if (exited !== true) {
     return false
   }

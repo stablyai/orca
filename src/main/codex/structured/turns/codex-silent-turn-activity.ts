@@ -91,9 +91,18 @@ export function classifyCodexSilentTurnNotification(
   if (method === 'hook/completed') {
     return { kind: 'tool-completed', key: readHookKey(params), genuine: true }
   }
-  return CODEX_GENUINE_TURN_ACTIVITY_METHODS.has(method)
-    ? { kind: 'genuine-activity' }
-    : { kind: 'ignore' }
+  if (!CODEX_GENUINE_TURN_ACTIVITY_METHODS.has(method)) {
+    return { kind: 'ignore' }
+  }
+  const record = readRecord(params)
+  if (
+    (typeof record.delta === 'string' && record.delta.length === 0) ||
+    (typeof record.text === 'string' && record.text.length === 0) ||
+    (typeof record.output === 'string' && record.output.length === 0)
+  ) {
+    return { kind: 'ignore' }
+  }
+  return { kind: 'genuine-activity' }
 }
 
 export function applyCodexSilentTurnEffect(

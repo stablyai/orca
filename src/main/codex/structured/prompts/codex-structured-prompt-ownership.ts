@@ -102,14 +102,6 @@ export async function cancelCodexStructuredTurn(input: {
 }): Promise<AgentSessionCancelOutcome> {
   const { request, sessions, requestTimeoutMs } = input
   const session = requireLiveCodexSession(sessions, request.sessionId)
-  if (request.turnId === undefined) {
-    session.silentTurnWatch?.noteExplicitStop()
-  } else {
-    const stopTurnId = providerTurnId(session, request.turnId)
-    if (stopTurnId) {
-      session.silentTurnWatch?.noteExplicitStop(stopTurnId)
-    }
-  }
   if (request.stoppedAt !== undefined && !request.prompt) {
     const generation = session.acquisitionGeneration
     return stopCodexGoal({

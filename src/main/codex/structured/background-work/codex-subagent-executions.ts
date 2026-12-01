@@ -52,10 +52,8 @@ export class CodexSubagentExecutions {
     child.spawnerThreadId ??= spawnerThreadId ?? null
     child.model ??= launch?.model ?? null
     child.effort ??= launch?.effort ?? null
-    if (!options?.historical) {
-      child.historical = false
-    } else if (!child.registered) {
-      child.historical = true
+    if (!child.registered) {
+      child.historical = options?.historical === true
     }
     child.registered = true
     // Retain one overflow unit so the journal can append its per-row truncation marker.

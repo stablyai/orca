@@ -21,6 +21,11 @@ const STRUCTURED_AGENT_SESSION_DELIVERY_SENDING: NativeChatDeliveryNotice = { se
 const NO_COMMANDS: ReadonlySet<string> = new Set()
 const STALLED_TURN_SEND_FACT = agentSessionFailureFact('unconfirmed')
 
+export type NativeChatDeliveryNoticeMap = ReadonlyMap<string, NativeChatDeliveryNotice> & {
+  /** O(1) hint so transcriptTailRow skips scanning shownRows when no sending notice exists. */
+  readonly hasSending?: boolean
+}
+
 /** Show sending until host rows arrive and host-worded rejections afterward; settled uncertain input remains ordinary transcript content. */
 export function structuredAgentSessionDeliveryNotices(args: {
   pending: readonly StructuredAgentSessionPendingSend[]
@@ -28,13 +33,15 @@ export function structuredAgentSessionDeliveryNotices(args: {
   agentName: string
   startFailures: readonly AgentSessionFailureFact[]
   commandItemIds?: ReadonlySet<string>
-}): ReadonlyMap<string, NativeChatDeliveryNotice> {
+}): NativeChatDeliveryNoticeMap {
   const { agentName, submissions } = args
   const notices = new Map<string, NativeChatDeliveryNotice>()
+  let hasSending = false
   // A row under the id is the host's to describe, before the sender settles from it.
   const recorded = new Set(submissions.map((submission) => submission.clientMessageId))
   for (const entry of args.pending) {
     if (entry.phase !== 'unconfirmed' && !recorded.has(entry.clientMessageId)) {
+      hasSending = true
       notices.set(
         agentJournalSubmissionKey(entry.clientMessageId),
         STRUCTURED_AGENT_SESSION_DELIVERY_SENDING
@@ -48,6 +55,7 @@ export function structuredAgentSessionDeliveryNotices(args: {
   for (const submission of submissions) {
     const id = agentJournalSubmissionKey(submission.clientMessageId)
     if (submission.dispatchState === 'pending') {
+      hasSending = true
       notices.set(id, STRUCTURED_AGENT_SESSION_DELIVERY_SENDING)
     } else if (
       submission.dispatchState === 'unknown' &&
@@ -82,5 +90,5 @@ export function structuredAgentSessionDeliveryNotices(args: {
       })
     }
   }
-  return notices
+  return Object.assign(notices, { hasSending })
 }

@@ -1,94 +1,54 @@
 import { randomUUID } from 'node:crypto'
-import type { AcpRequestPresentation } from '../../../acp/acp-dialects/acp-dialect'
 import { codexMcpFormPresentation } from './codex-mcp-form-elicitation'
+import { codexMcpToolApprovalDecisions } from './codex-mcp-tool-approval'
 import {
-  codexMcpToolApprovalDecisions,
-  isCodexMcpToolApproval,
-  type CodexMcpToolApprovalDecision
-} from './codex-mcp-tool-approval'
-import {
+  CODEX_COMMAND_APPROVAL_METHOD,
+  CODEX_FILE_CHANGE_APPROVAL_METHOD,
+  CODEX_MCP_ELICITATION_METHOD,
+  CODEX_USER_INPUT_METHOD,
   MAX_CODEX_PROMPT_JOURNAL_BINDINGS,
   MAX_CODEX_PROMPT_REGISTRY_BYTES,
   MAX_CODEX_PROMPT_REGISTRY_ENTRIES,
   codexJournalPromptIdPart,
   codexPromptMatchesTurn,
   codexPromptRegistryEntryBytes,
+  codexPromptRequestKey,
   codexPromptTurnIdentity,
+  isCodexPromptMethod,
+  readCodexPromptItemId,
   readQuestionIds,
-  readQuestionOptionAnswers
+  readQuestionOptionAnswers,
+  type CodexAbandonedCommand,
+  type CodexPendingPrompt,
+  type CodexPromptClaim
 } from './codex-prompt-registry-bounds'
 import {
   readRecord,
   readString as readRecordString
 } from '../../app-server/codex-item-field-readers'
 
-export const CODEX_COMMAND_APPROVAL_METHOD = 'item/commandExecution/requestApproval'
-export const CODEX_FILE_CHANGE_APPROVAL_METHOD = 'item/fileChange/requestApproval'
-export const CODEX_USER_INPUT_METHOD = 'item/tool/requestUserInput'
-export const CODEX_MCP_ELICITATION_METHOD = 'mcpServer/elicitation/request'
-
-export type CodexPendingPrompt = {
-  requestId: number | string
-  method: string
-  threadId: string
-  turnId: string | null
-  /** Oversized turn IDs stay comparable within the registry byte cap. */
-  turnIdDigest?: string
-  codexItemId: string
-  /** Prefer approvalId for repeated requests from one tool item. */
-  promptKey: string
-  questionIds: readonly string[]
-  questionIdAliases: ReadonlyMap<string, string>
-  optionAnswers: ReadonlyMap<string, { questionId: string; answer: string }>
-  answers: Map<string, string>
-  /** Set when the request limits the decisions, so an unoffered one is refused. */
-  offeredDecisions?: readonly CodexMcpToolApprovalDecision[]
-  /** Set for an MCP server's form: turns the card's answers into Codex's reply. */
-  formReply?: AcpRequestPresentation['reply']
-  formBytes?: number
+export {
+  CODEX_COMMAND_APPROVAL_METHOD,
+  CODEX_FILE_CHANGE_APPROVAL_METHOD,
+  CODEX_MCP_ELICITATION_METHOD,
+  CODEX_USER_INPUT_METHOD,
+  isCodexPromptMethod,
+  type CodexAbandonedCommand,
+  type CodexPendingPrompt,
+  type CodexPromptClaim
 }
 
-export type CodexAbandonedCommand = { threadId: string; itemId: string }
 const NO_ABANDONED_COMMANDS: readonly CodexAbandonedCommand[] = []
-
-export type CodexPromptClaim = {
-  readonly itemId: string
-  readonly prompt: CodexPendingPrompt
-}
 
 function readString(params: unknown, key: string): string | null {
   return readRecordString(readRecord(params), key)
-}
-
-export function isCodexPromptMethod(method: string): boolean {
-  return (
-    method === CODEX_COMMAND_APPROVAL_METHOD ||
-    method === CODEX_FILE_CHANGE_APPROVAL_METHOD ||
-    method === CODEX_USER_INPUT_METHOD ||
-    method === CODEX_MCP_ELICITATION_METHOD
-  )
-}
-
-/** A fresh registry id fences elicitation request ids reused after app-server restart. */
-function readPromptItemId(
-  request: { id: number | string; method: string; params: unknown },
-  registryId: string,
-  isForm: boolean
-) {
-  if (request.method === CODEX_MCP_ELICITATION_METHOD) {
-    // Turn-less elicitations escape turn stop and cleanup, so they keep the safe decline.
-    return (isForm || isCodexMcpToolApproval(request.params)) &&
-      readString(request.params, 'turnId')
-      ? `mcp-elicitation:${registryId}:${request.id}`
-      : null
-  }
-  return readString(request.params, 'itemId')
 }
 
 // Callback ownership is session-local and cannot be reconstructed from the journal.
 export class CodexPromptRegistry {
   private readonly registryId = randomUUID()
   private readonly byAddress = new Map<string, CodexPendingPrompt>()
+  private readonly byRequestId = new Map<string, CodexPendingPrompt>()
   private readonly journalItemIds = new Map<string, string>()
   private readonly boundPrompts = new Map<string, CodexPendingPrompt>()
   private readonly claims = new Map<CodexPendingPrompt, CodexPromptClaim>()
@@ -111,7 +71,7 @@ export class CodexPromptRegistry {
       request.method === CODEX_MCP_ELICITATION_METHOD
         ? codexMcpFormPresentation(request.params)
         : null
-    const codexItemId = readPromptItemId(request, this.registryId, form !== null)
+    const codexItemId = readCodexPromptItemId(request, this.registryId, form !== null)
     const threadId = readString(request.params, 'threadId')
     if (!isCodexPromptMethod(request.method) || !codexItemId || !threadId) {
       return null
@@ -174,14 +134,18 @@ export class CodexPromptRegistry {
       if (!oldest) {
         break
       }
-      this.byAddress.delete(this.address(oldest.threadId, oldest.promptKey))
+      this.evictAddress(oldest)
     }
     if (this.retainedPromptBytes() + promptBytes > MAX_CODEX_PROMPT_REGISTRY_BYTES) {
       return null
     }
     const address = this.address(prompt.threadId, prompt.promptKey)
-    this.byAddress.delete(address)
+    const replaced = this.byAddress.get(address)
+    if (replaced) {
+      this.evictAddress(replaced)
+    }
     this.byAddress.set(address, prompt)
+    this.byRequestId.set(codexPromptRequestKey(prompt.requestId), prompt)
     this.trim()
     return prompt
   }
@@ -252,16 +216,22 @@ export class CodexPromptRegistry {
 
   forget(prompt: CodexPendingPrompt): void {
     this.claims.delete(prompt)
-    const address = this.address(prompt.threadId, prompt.promptKey)
-    if (this.byAddress.get(address) === prompt) {
-      this.byAddress.delete(address)
-    }
+    this.evictAddress(prompt)
     for (const [journalItemId, boundPrompt] of this.boundPrompts) {
       if (boundPrompt === prompt) {
         this.journalItemIds.delete(journalItemId)
         this.boundPrompts.delete(journalItemId)
       }
     }
+  }
+
+  resolveRequest(requestId: number | string): boolean {
+    const prompt = this.byRequestId.get(codexPromptRequestKey(requestId))
+    if (!prompt) {
+      return false
+    }
+    this.forget(prompt)
+    return true
   }
 
   clearTurn(threadId: string, turnId: string): void {
@@ -293,10 +263,22 @@ export class CodexPromptRegistry {
 
   clear(): void {
     this.byAddress.clear()
+    this.byRequestId.clear()
     this.journalItemIds.clear()
     this.boundPrompts.clear()
     this.claims.clear()
     this.abandonedCommands = []
+  }
+
+  private evictAddress(prompt: CodexPendingPrompt): void {
+    const address = this.address(prompt.threadId, prompt.promptKey)
+    if (this.byAddress.get(address) === prompt) {
+      this.byAddress.delete(address)
+    }
+    const reqKey = codexPromptRequestKey(prompt.requestId)
+    if (this.byRequestId.get(reqKey) === prompt) {
+      this.byRequestId.delete(reqKey)
+    }
   }
 
   private address(threadId: string, promptKey: string): string {
@@ -318,7 +300,7 @@ export class CodexPromptRegistry {
       if (!oldest) {
         break
       }
-      this.byAddress.delete(this.address(oldest.threadId, oldest.promptKey))
+      this.evictAddress(oldest)
     }
     while (this.journalItemIds.size > MAX_CODEX_PROMPT_JOURNAL_BINDINGS) {
       const oldest = this.journalItemIds.keys().next().value

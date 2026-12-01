@@ -1,5 +1,7 @@
 import { abortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
+import type { AgentSessionCancelOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
@@ -17,6 +19,7 @@ export type WatchedCodexTurnState = {
   activeSinceCheck: boolean
   timer: ReturnType<typeof setTimeout> | null
   recoveryAbort: AbortController | null
+  pendingInterrupt: Promise<AgentSessionCancelOutcome | undefined> | null
   held: boolean
   expired: boolean
   recovering: boolean
@@ -32,6 +35,7 @@ export function createWatchedCodexTurnState(turnId: string): WatchedCodexTurnSta
     activeSinceCheck: false,
     timer: null,
     recoveryAbort: null,
+    pendingInterrupt: null,
     held: false,
     expired: false,
     recovering: false,
@@ -54,7 +58,9 @@ export type CodexSilentTurnSession = Pick<
   | 'connection'
   | 'forceCloseUnexpected'
 > & {
-  prompts: Pick<CodexSession['prompts'], 'sizes'>
+  prompts: Pick<CodexSession['prompts'], 'sizes'> & {
+    resolveRequest?: (requestId: number | string) => boolean
+  }
   backgroundTasks?: Pick<CodexSession['backgroundTasks'], 'hasWorkingChildren' | 'hasLiveCommands'>
 }
 
@@ -63,7 +69,8 @@ export type CodexSilentTurnWatch = {
   observeNotification: (threadId: string, method: string, params: unknown) => void
   observeAnswer: () => void
   syncHolds: () => void
-  noteExplicitStop: (turnId?: string) => void
+  noteExplicitStop: (turnId?: string) => Promise<AgentSessionCancelOutcome | undefined> | null
+  resumeAfterFailedStop: (turnId: string) => void
   wasStalledTurn: (turnId: string) => boolean
   holdsSteers: () => boolean
   blocksSteer: (turnId: string) => boolean
@@ -173,12 +180,13 @@ export function escalateUnconfirmedCodexTurn(input: {
   session: CodexSilentTurnSession
   turnId: string
   hasActiveTools: boolean
+  allowClosed?: true
   onDone: () => void
 }): boolean {
-  const { session, turnId, hasActiveTools, onDone } = input
+  const { session, turnId, hasActiveTools, allowClosed, onDone } = input
   if (
     session.ended ||
-    session.connection.closed ||
+    (!allowClosed && session.connection.closed) ||
     !session.forceCloseUnexpected ||
     isCodexTurnSilenceHeld(hasActiveTools ? 1 : 0, session) ||
     hasOtherActiveCodexTurn(session, turnId)
@@ -192,46 +200,81 @@ export function escalateUnconfirmedCodexTurn(input: {
   return true
 }
 
+export function resolveCodexServerRequestPrompt(
+  prompts: CodexSilentTurnSession['prompts'],
+  params: unknown
+): boolean {
+  const requestId = readRecord(params).requestId
+  if (typeof requestId !== 'number' && typeof requestId !== 'string') {
+    return false
+  }
+  return prompts.resolveRequest?.(requestId) ?? false
+}
+
 export async function runCodexSilentTurnRecovery(input: {
   sessionId: string
   session: CodexSilentTurnSession
-  turnId: string
+  state: WatchedCodexTurnState
   interrupt: typeof interruptCodexTurn
   interruptTimeoutMs: number
   confirmMs: number
-  signal: AbortSignal
   logger?: StructuredAgentSessionLogger
-  stillCurrent: () => boolean
-  onSettled: () => void
-  onUnconfirmed: () => void
+  isStillCurrent: () => boolean
+  onFinish: (unconfirmed: boolean) => void
 }): Promise<void> {
-  await input
+  const { state, session } = input
+  state.recoveryAbort?.abort()
+  const recoveryAbort = new AbortController()
+  state.recoveryAbort = recoveryAbort
+  const { fence, acquisitionGeneration } = session
+  const stops = state.stops
+  const stillCurrent = (): boolean =>
+    !state.explicitlyStopped &&
+    state.stops === stops &&
+    input.isStillCurrent() &&
+    !session.ended &&
+    session.fence === fence &&
+    session.acquisitionGeneration === acquisitionGeneration &&
+    session.activeTurnIds?.has(state.turnId) === true
+  const finish = (unconfirmed: boolean): void => {
+    if (state.recoveryAbort === recoveryAbort) {
+      state.recoveryAbort = null
+    }
+    state.recovering = false
+    input.onFinish(unconfirmed)
+  }
+  const pending = input
     .interrupt({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: interruptCodexTurn reads only connection, threadId, abortedTurnIds, and dispatchEchoes.
-      session: input.session as CodexSession,
-      threadId: input.session.threadId,
-      turnId: input.turnId,
-      requestTimeoutMs: input.interruptTimeoutMs
+      session: session as CodexSession,
+      threadId: session.threadId,
+      turnId: state.turnId,
+      requestTimeoutMs: input.interruptTimeoutMs,
+      fromSilentTurnWatch: true
     })
     .catch((error: unknown) => {
       input.logger?.warn('silent Codex turn interrupt failed', {
         scope: 'codex-silent-turn',
         sessionId: input.sessionId,
-        turnId: input.turnId,
+        turnId: state.turnId,
         error
       })
       return undefined
     })
-  if (!input.stillCurrent()) {
-    input.onSettled()
+  state.pendingInterrupt = pending
+  try {
+    await pending
+  } finally {
+    if (state.pendingInterrupt === pending) {
+      state.pendingInterrupt = null
+    }
+  }
+  if (!stillCurrent()) {
+    finish(false)
     return
   }
-  await input.session.turnOpenWaits.wait(input.turnId, input.confirmMs, input.signal)
-  if (!input.stillCurrent()) {
-    input.onSettled()
-    return
-  }
-  input.onUnconfirmed()
+  await session.turnOpenWaits.wait(state.turnId, input.confirmMs, recoveryAbort.signal)
+  finish(stillCurrent())
 }
 
 export function observeCodexBackgroundWorkAndSync(
@@ -239,8 +282,15 @@ export function observeCodexBackgroundWorkAndSync(
   event: Parameters<CodexSession['backgroundTasks']['observe']>[0],
   hadProtectedWork: boolean
 ): void {
+  const promptResolved =
+    event.method === 'serverRequest/resolved' &&
+    resolveCodexServerRequestPrompt(session.prompts, event.params)
   const changed = session.backgroundTasks.observe(event, session.prompts.takeAbandonedCommands())
-  if (changed || session.backgroundTasks.hasProtectedWork() !== hadProtectedWork) {
+  if (
+    promptResolved ||
+    changed ||
+    session.backgroundTasks.hasProtectedWork() !== hadProtectedWork
+  ) {
     session.silentTurnWatch?.syncHolds()
   }
 }

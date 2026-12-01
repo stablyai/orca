@@ -270,11 +270,6 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     return closing
   }
 
-  failUnexpected(error: Error): Promise<boolean> {
-    this.fail(error, true)
-    return this.closing ?? Promise.resolve(this.state === 'ended')
-  }
-
   /** Ends the lease once the server proves its turns stopped; false while one still runs. */
   private releaseOnHost(error: Error, expected: boolean): Promise<boolean> {
     this.releasing = true
