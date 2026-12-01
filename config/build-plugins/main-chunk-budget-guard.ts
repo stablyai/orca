@@ -1,5 +1,6 @@
 import type { Plugin, Rollup } from 'vite'
 import {
+  LIGHTWEIGHT_WORKER_ENTRY_NAMES,
   MAX_PRE_WHEN_READY_CHUNKS,
   MAX_TOTAL_MAIN_CHUNKS,
   MAX_UNPACKED_MAIN_CHUNKS,
@@ -53,22 +54,31 @@ function isPackedLazyMainChunkFile(fileName: string): boolean {
   return fileName.startsWith(`chunks/${PACKED_LAZY_CHUNK_PREFIX}`) && fileName.endsWith('.js')
 }
 
-function assertUnpackedEntryNamesAreInputs(input: NormalizedInputOptions['input']): void {
+function assertGuardedEntryNamesAreInputs(input: NormalizedInputOptions['input']): void {
   if (typeof input === 'string' || Array.isArray(input)) {
     return
   }
   const inputNames = new Set(Object.keys(input))
-  const missing = UNPACKED_MAIN_ENTRY_NAMES.filter((name) => !inputNames.has(name))
+  const missing = [...UNPACKED_MAIN_ENTRY_NAMES, ...LIGHTWEIGHT_WORKER_ENTRY_NAMES].filter(
+    (name) => !inputNames.has(name)
+  )
   if (missing.length > 0) {
     throw new Error(
-      `[main-chunk-budget-guard] unpacked entry ${missing.map((n) => `"${n}"`).join(', ')} ` +
-        `is no longer a Rollup input. Update UNPACKED_MAIN_WORKER_ENTRY_NAMES / CLI_MAIN_ENTRY_NAMES.`
+      `[main-chunk-budget-guard] guarded entry ${missing.map((n) => `"${n}"`).join(', ')} ` +
+        `is no longer a Rollup input. Update main-chunk-groups.ts / CLI_MAIN_ENTRY_NAMES.`
     )
   }
 }
 
-const MAX_SMALL_WORKER_CLOSURE_BYTES = 64 * 1024
-const SMALL_WORKER_ENTRY_NAMES = ['command-path-directory-worker-entry'] as const
+const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
+  Record<(typeof LIGHTWEIGHT_WORKER_ENTRY_NAMES)[number], number>
+> = {
+  'command-path-directory-worker-entry': 64 * 1024,
+  'worker-thread-child-process-entry': 128 * 1024,
+  'workspace-space-scan-worker-entry': 256 * 1024,
+  'port-scan-command-worker-entry': 256 * 1024,
+  'warp-theme-parser-worker': 256 * 1024
+}
 
 /**
  * Enforces coarse main chunking and ASAR packing boundaries on every production main build:
@@ -81,7 +91,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
   return {
     name: 'orca-main-chunk-budget-guard',
     buildStart(options: NormalizedInputOptions) {
-      assertUnpackedEntryNamesAreInputs(options.input)
+      assertGuardedEntryNamesAreInputs(options.input)
     },
     generateBundle(_options, bundle: OutputBundle) {
       if (this.meta.watchMode) {
@@ -170,19 +180,20 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         }
       }
 
-      for (const workerName of SMALL_WORKER_ENTRY_NAMES) {
+      for (const workerName of LIGHTWEIGHT_WORKER_ENTRY_NAMES) {
         const workerEntry = entryByName.get(workerName)
         if (!workerEntry) {
           continue
         }
+        const budgetBytes = LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS[workerName]
         const workerBytes = collectChunkClosure(workerEntry, byFileName, false).reduce(
           (sum, chunk) => sum + Buffer.byteLength(chunk.code, 'utf8'),
           0
         )
-        if (workerBytes > MAX_SMALL_WORKER_CLOSURE_BYTES) {
+        if (workerBytes > budgetBytes) {
           throw new Error(
             `[main-chunk-budget-guard] lightweight worker "${workerName}" static closure is ` +
-              `${workerBytes} bytes (budget ${MAX_SMALL_WORKER_CLOSURE_BYTES})`
+              `${workerBytes} bytes (budget ${budgetBytes})`
           )
         }
       }

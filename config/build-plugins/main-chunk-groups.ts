@@ -8,7 +8,7 @@ export const UNPACKED_CHUNK_PREFIX = 'node-'
 export const PACKED_LAZY_CHUNK_PREFIX = 'main-lazy-'
 
 export const MAX_UNPACKED_MAIN_CHUNKS = 12
-export const MAX_PRE_WHEN_READY_CHUNKS = 10
+export const MAX_PRE_WHEN_READY_CHUNKS = 12
 export const MAX_TOTAL_MAIN_CHUNKS = 32
 
 // Explicit non-CLI entries unpacked in config/electron-builder.config.cjs.
@@ -81,19 +81,30 @@ const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }[] = [
   }
 ]
 
-// Tiny pure-Node worker entries kept separate so short-lived workers never pull in large CLI/daemon chunks.
+// Short-lived packed worker threads whose shared helpers must stay isolated from large CLI/daemon startup chunks.
 const WORKER_CORE_ENTRY_NAMES = ['command-path-directory-worker-entry'] as const
+
+export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
+  ...WORKER_CORE_ENTRY_NAMES,
+  'warp-theme-parser-worker',
+  'port-scan-command-worker-entry',
+  'workspace-space-scan-worker-entry',
+  'worker-thread-child-process-entry'
+] as const
 
 // Priority-ordered downward-closed chunk tiers so Rolldown's default recursive dependency
 // inclusion preserves every isolation boundary alongside preserveEntrySignatures: 'exports-only'.
 const CHUNK_TIERS: readonly { name: string; priority: number }[] = [
-  { name: `${UNPACKED_CHUNK_PREFIX}worker-core`, priority: 65 },
+  { name: `${UNPACKED_CHUNK_PREFIX}worker-core`, priority: 68 },
+  { name: `${UNPACKED_CHUNK_PREFIX}worker-daemon`, priority: 66 },
+  { name: `${UNPACKED_CHUNK_PREFIX}worker-shared`, priority: 64 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-startup`, priority: 60 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon`, priority: 55 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-startup`, priority: 50 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli`, priority: 45 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-startup`, priority: 40 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers`, priority: 35 },
+  { name: 'packed-worker-light', priority: 32 },
   { name: 'packed-workers-pdf', priority: 30 },
   { name: 'packed-workers-startup', priority: 28 },
   { name: 'packed-workers', priority: 25 },
@@ -230,6 +241,11 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         getModuleInfo,
         true
       )
+      const lightweightWorkerIds = collectReachableModules(
+        idsFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES),
+        getModuleInfo,
+        true
+      )
       const daemonIds = collectReachableModules(idsFor(['daemon-entry']), getModuleInfo, true)
       const cliIds = collectReachableModules(cliEntryIds, getModuleInfo, true)
       const unpackedWorkerNames = UNPACKED_MAIN_WORKER_ENTRY_NAMES.filter(
@@ -260,6 +276,10 @@ export function createMainChunkGrouping(): MainChunkGrouping {
 
         if (workerCoreIds.has(id)) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-core`)
+        } else if (lightweightWorkerIds.has(id) && daemonIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-daemon`)
+        } else if (lightweightWorkerIds.has(id) && (cliIds.has(id) || unpackedWorkerIds.has(id))) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-shared`)
         } else if (daemonIds.has(id)) {
           chunkNameByModuleId.set(
             id,
@@ -279,6 +299,8 @@ export function createMainChunkGrouping(): MainChunkGrouping {
               ? `${UNPACKED_CHUNK_PREFIX}workers-startup`
               : `${UNPACKED_CHUNK_PREFIX}workers`
           )
+        } else if (lightweightWorkerIds.has(id)) {
+          chunkNameByModuleId.set(id, 'packed-worker-light')
         } else if (packedGuardedIds.has(id)) {
           if (normalizeModulePath(id).includes('/node_modules/pdfjs-dist/')) {
             chunkNameByModuleId.set(id, 'packed-workers-pdf')
