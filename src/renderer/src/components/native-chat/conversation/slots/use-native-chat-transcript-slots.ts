@@ -3,7 +3,7 @@ import {
   nativeChatMarkdownImageSources,
   nativeChatVisualMarkdownImageSources
 } from '../../markdown/native-chat-markdown-image-sources'
-import { useContext, useLayoutEffect, useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import {
   nativeChatLiveLine,
   type NativeChatLiveLine
@@ -22,13 +22,8 @@ import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-
 import { nativeChatUsageLimitNoticeDraws } from './native-chat-usage-limit-notice-row'
 import { useNativeChatOrcaStopView } from '../../messages/notices/native-chat-orca-stop-context'
 import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
-import { openNativeChatExpandedKeys } from '../../messages/disclosure/native-chat-expanded-keys'
 import { useNativeChatExpandedTurns } from '../../messages/disclosure/use-native-chat-expanded-turns'
-import {
-  NO_HEAD_TRACK,
-  nativeChatHeadTrackStep,
-  type NativeChatHeadTrack
-} from './native-chat-head-track'
+import { useNativeChatHeadTrack, useNativeChatHeldOpenBuild } from './use-native-chat-head-track'
 import {
   NO_LEAVING_TURNS,
   useNativeChatQuietTurnLeave
@@ -204,15 +199,15 @@ export function useNativeChatTranscriptSlots({
   const [leavingTurnKeys, setLeavingTurnKeys] = useState(NO_LEAVING_TURNS)
   // Built from the saved rows, so a live window that only grows a reply rebuilds no structure.
   const saved = structureRows
-  const [head, setHead] = useState<NativeChatHeadTrack>(NO_HEAD_TRACK)
-  // A held turn draws as the reader's own expanded turn (under the same cap) until theirs hold it.
-  const drawnExpandedTurnKeys = useMemo(
-    () =>
-      head.held.size === 0
-        ? expandedTurnKeys
-        : openNativeChatExpandedKeys(expandedTurnKeys, head.held),
-    [expandedTurnKeys, head.held]
+  const track = useNativeChatHeadTrack(
+    {
+      transcript: paging === undefined ? undefined : transcriptKey,
+      generation: paging?.generation,
+      pages: paging?.pages ?? 0
+    },
+    expandedTurnKeys
   )
+  const { drawnExpandedTurnKeys } = track
   const buildInput = useMemo(
     () => ({
       imageSources,
@@ -262,36 +257,16 @@ export function useNativeChatTranscriptSlots({
     () => streamedTranscript(buildInput, saved, messages),
     [streamedTranscript, buildInput, saved, messages]
   )
-  // Only an applied older page can hold a turn; anything else keeps the window the next page
-  // lands on current. Stored during render, so the page's own commit draws the held turn.
-  const nextHead = nativeChatHeadTrackStep(head, {
-    transcript: paging === undefined ? undefined : transcriptKey,
-    generation: paging?.generation,
-    pages: paging?.pages ?? 0,
-    build: buildInput,
+  const { slots, forkPoint, quietTurnKeys } = useNativeChatHeldOpenBuild(track, {
+    built,
+    rebuild: (expanded) =>
+      streamedTranscript({ ...buildInput, expandedTurnKeys: expanded }, saved, messages),
     messages,
-    structure: saved,
+    saved,
     turnKeys,
-    expanded: expandedTurnKeys,
-    slots: built.slots
+    expandedTurnKeys,
+    setExpandedTurnKeys
   })
-  if (nextHead !== head) {
-    setHead(nextHead)
-  }
-  // React finishes this pass before it reruns with the stored head, and the virtualizer anchors a
-  // page during render: this pass already draws the turns the page holds, so the page is anchored
-  // on the reader's rows, not on a list that folded them away.
-  const { slots, forkPoint, quietTurnKeys } =
-    nextHead.held !== head.held && nextHead.held.size > 0
-      ? streamedTranscript(
-          {
-            ...buildInput,
-            expandedTurnKeys: openNativeChatExpandedKeys(expandedTurnKeys, nextHead.held)
-          },
-          saved,
-          messages
-        )
-      : built
   useNativeChatQuietTurnLeave({
     quietTurnKeys,
     liveTurnKey,
@@ -299,16 +274,5 @@ export function useNativeChatTranscriptSlots({
     leaving: leavingTurnKeys,
     setLeaving: setLeavingTurnKeys
   })
-  useLayoutEffect(() => {
-    if (head.held.size === 0) {
-      return
-    }
-    // Hands the reader the very set drawn, so taking the held turns over rebuilds nothing.
-    setExpandedTurnKeys((current) =>
-      current === expandedTurnKeys
-        ? drawnExpandedTurnKeys
-        : openNativeChatExpandedKeys(current, head.held)
-    )
-  }, [head.held, expandedTurnKeys, drawnExpandedTurnKeys, setExpandedTurnKeys])
   return { slots, forkPoint, liveLine, expandedTurnIds: expandedTurnKeys, toggleExpandedTurn }
 }

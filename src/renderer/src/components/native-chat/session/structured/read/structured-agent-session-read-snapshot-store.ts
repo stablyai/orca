@@ -21,6 +21,7 @@ export function createStructuredAgentSessionReadSnapshotStore({
   let snapshot: StructuredAgentSessionReadSnapshot = {
     state: EMPTY_STRUCTURED_AGENT_SESSION,
     loadingOlder: false,
+    olderPages: 0,
     olderHistoryGeneration: 0,
     initialHistoryAutoLoad: true,
     current: false
