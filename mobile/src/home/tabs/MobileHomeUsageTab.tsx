@@ -1,21 +1,11 @@
 import { Gauge, RefreshCw } from 'lucide-react-native'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
-import Animated, {
-  FadeIn,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming
-} from 'react-native-reanimated'
-import { formatUsageBarValue, usageBarFill } from '../../accounts/usage/UsageBar'
-import { useUsagePercentageDisplay } from '../../accounts/usage/usage-percentage-display-preference'
-import {
-  getUsageBarState,
-  getWindowResetLabel,
-  type ProviderKey
-} from '../../accounts/usage/usage-selectors'
+import Animated, { FadeIn } from 'react-native-reanimated'
+import { UsageStatusNote } from '../../accounts/usage/UsageStatusNote'
 import type { AccountsSnapshot } from '../../accounts/accounts-snapshot'
 import { ClaudeIcon, OpenAIIcon } from '../../components/icons/AgentIcons'
+import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { useNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
@@ -32,14 +22,23 @@ import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeStats } from '../MobileHomeStats'
-import { HOME_EASE_OUT } from './home-tabs'
-import { selectHomeUsageSections, type HomeUsageCard } from './home-usage-cards'
+import {
+  selectHomeUsageSections,
+  type HomeUsageCard,
+  type HomeUsageProviderKey
+} from './home-usage-cards'
 import { MobileHomeHostPill, useHomeTabHost } from './MobileHomeHostPill'
 import { MobileHomeTabHeader, MobileHomeTabHeaderButton } from './MobileHomeTabHeader'
+import { MobileHomeUsageMeter } from './MobileHomeUsageMeter'
 import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
 import { getManagedAccountPrimaryLabel } from '../../../../src/shared/agent-accounts/managed-account-display-names'
+import { formatWindowLabel } from '../../../../src/shared/agent-usage/rate-limits/rate-limit-window-label'
 
-const PROVIDER_TITLES: Record<ProviderKey, string> = { claude: 'Claude Code', codex: 'Codex' }
+const PROVIDER_TITLES: Record<HomeUsageProviderKey, string> = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  grok: 'Grok'
+}
 
 /** Usage: agent account quota on one desktop, after the totals across all of them. */
 export function MobileHomeUsageTab(props: {
@@ -211,7 +210,7 @@ function HostUsage(props: {
 }
 
 function UsageCard(props: {
-  provider: ProviderKey
+  provider: HomeUsageProviderKey
   card: HomeUsageCard
   separated: boolean
   now: number
@@ -234,10 +233,16 @@ function UsageCard(props: {
       : title === card.email
         ? card.subtitle
         : [card.email, card.subtitle].filter(Boolean).join(' · ')
-  const windows: { key: 'session' | 'weekly'; label: string }[] = [
-    { key: 'session', label: t('accounts.screen.sessionWindow', '5h') },
-    { key: 'weekly', label: t('accounts.screen.weeklyWindow', '7d') }
-  ]
+  const grok = props.provider === 'grok'
+  const monthly = card.limits?.monthly
+  const weekly = { key: 'weekly', label: t('accounts.screen.weeklyWindow', '7d') } as const
+  const windows = grok
+    ? [
+        monthly && !card.limits?.weekly
+          ? ({ key: 'monthly', label: formatWindowLabel(monthly.windowMinutes) } as const)
+          : weekly
+      ]
+    : [{ key: 'session', label: t('accounts.screen.sessionWindow', '5h') } as const, weekly]
   return (
     <Pressable
       accessibilityRole="button"
@@ -265,6 +270,8 @@ function UsageCard(props: {
           <View style={styles.tile}>
             {props.provider === 'claude' ? (
               <ClaudeIcon size={16} />
+            ) : grok ? (
+              <MobileAgentIcon agentId="grok" size={16} />
             ) : (
               <OpenAIIcon size={16} color={colors.textPrimary} />
             )}
@@ -287,7 +294,7 @@ function UsageCard(props: {
         </View>
         {card.metered
           ? windows.map((window) => (
-              <UsageMeter
+              <MobileHomeUsageMeter
                 key={window.key}
                 label={window.label}
                 card={card}
@@ -297,60 +304,9 @@ function UsageCard(props: {
               />
             ))
           : null}
+        {grok && card.limits?.error ? <UsageStatusNote limits={card.limits} /> : null}
       </Animated.View>
     </Pressable>
-  )
-}
-
-function UsageMeter(props: {
-  label: string
-  card: HomeUsageCard
-  windowKey: 'session' | 'weekly'
-  now: number
-  reducedMotion: boolean
-}) {
-  const styles = useThemedStyles(mobileHomeUsageStylesSheet)
-  const colors = useMobileColors()
-  const t = useMobileTranslation()
-  const usageWindow = props.card.limits?.[props.windowKey] ?? null
-  const bar = getUsageBarState(props.card.limits, usageWindow, props.card.fetching)
-  const display = useUsagePercentageDisplay()
-  const { shown, color } = usageBarFill(bar.usedPercent, bar.unavailable, display, colors)
-  const reset = getWindowResetLabel(usageWindow, props.now)
-  const width = useSharedValue(props.reducedMotion ? (shown ?? 0) : 0)
-
-  useEffect(() => {
-    width.value = props.reducedMotion
-      ? (shown ?? 0)
-      : withTiming(shown ?? 0, { duration: 450, easing: HOME_EASE_OUT })
-  }, [props.reducedMotion, shown, width])
-
-  const fillStyle = useAnimatedStyle(() => ({ width: `${width.value}%` }))
-  const value = formatUsageBarValue(bar.unavailable ? null : shown, display, t)
-
-  return (
-    <>
-      <View
-        style={styles.meter}
-        accessible
-        accessibilityLabel={[props.label, value, reset].filter(Boolean).join(', ')}
-      >
-        <Text style={styles.meterLabel}>{props.label}</Text>
-        <View style={styles.track}>
-          <Animated.View style={[styles.fill, { backgroundColor: color }, fillStyle]} />
-        </View>
-        {bar.loading ? (
-          <ActivityIndicator size="small" color={colors.textSecondary} style={styles.meterValue} />
-        ) : (
-          <Text style={styles.meterValue}>{value}</Text>
-        )}
-      </View>
-      {reset ? (
-        <Text style={styles.reset} numberOfLines={1}>
-          {reset}
-        </Text>
-      ) : null}
-    </>
   )
 }
 

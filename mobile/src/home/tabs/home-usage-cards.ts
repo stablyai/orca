@@ -6,7 +6,11 @@ import {
   hasRenderableUsage,
   type ProviderKey
 } from '../../accounts/usage/usage-selectors'
-import type { AccountsSnapshot, ProviderRateLimits } from '../../accounts/accounts-snapshot'
+import {
+  ProviderRateLimitsSchema,
+  type AccountsSnapshot,
+  type ProviderRateLimits
+} from '../../accounts/accounts-snapshot'
 import { getActiveCodexAccountIdForRateLimitTarget } from '../../accounts/usage/codex-reset-credit'
 import { getCodexAccountDisplayDetail } from '../../../../src/shared/agent-accounts/codex-account-display-label'
 
@@ -24,8 +28,10 @@ export type HomeUsageCard = {
   metered: boolean
 }
 
+export type HomeUsageProviderKey = ProviderKey | 'grok'
+
 export type HomeUsageSection = {
-  provider: ProviderKey
+  provider: HomeUsageProviderKey
   /** When the active login's usage was last fetched; null before the first fetch. */
   updatedAt: number | null
   cards: HomeUsageCard[]
@@ -95,9 +101,11 @@ export function selectHomeUsageCards(
   return cards.sort((left, right) => Number(right.active) - Number(left.active))
 }
 
-/** The providers with usage to show on one desktop, Claude before Codex. */
+/** The providers with usage to show on one host. */
 export function selectHomeUsageSections(snapshot: AccountsSnapshot): HomeUsageSection[] {
-  return PROVIDERS.filter((provider) => hasRenderableUsage(snapshot, provider)).map((provider) => {
+  const sections: HomeUsageSection[] = PROVIDERS.filter((provider) =>
+    hasRenderableUsage(snapshot, provider)
+  ).map((provider) => {
     const updatedAt = getActiveProviderRateLimits(snapshot, provider)?.updatedAt ?? 0
     return {
       provider,
@@ -105,4 +113,31 @@ export function selectHomeUsageSections(snapshot: AccountsSnapshot): HomeUsageSe
       cards: selectHomeUsageCards(snapshot, provider)
     }
   })
+  const parsed = ProviderRateLimitsSchema.safeParse(snapshot.rateLimits.grok)
+  const limits = parsed.success && parsed.data.provider === 'grok' ? parsed.data : null
+  const hasWindow = Boolean(limits?.weekly || limits?.monthly)
+  if (
+    snapshot.rateLimits.grokAuthConfigured === true ||
+    hasWindow ||
+    limits?.status === 'error' ||
+    limits?.status === 'fetching'
+  ) {
+    const fetching = limits == null || limits.status === 'idle' || limits.status === 'fetching'
+    sections.push({
+      provider: 'grok',
+      updatedAt: hasWindow && limits && limits.updatedAt > 0 ? limits.updatedAt : null,
+      cards: [
+        {
+          accountId: null,
+          email: null,
+          subtitle: null,
+          active: true,
+          limits,
+          fetching,
+          metered: hasWindow || fetching
+        }
+      ]
+    })
+  }
+  return sections
 }
