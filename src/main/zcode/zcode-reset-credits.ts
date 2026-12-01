@@ -187,6 +187,7 @@ export async function fetchZcodeResetCredits(options: {
     let response: Response
     try {
       response = await fetch(`${origin}${RESET_BASE_PATH}/status`, {
+        redirect: 'error',
         headers: resetHeaders(facts),
         signal: abortSignalWithTimeout(options.signal, REQUEST_TIMEOUT_MS)
       })
