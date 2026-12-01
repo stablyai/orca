@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Laptop } from 'lucide-react'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import type { RuntimeAccessGrant } from '../../../../../../shared/remote-runtime/host-catalog/runtime-access-grants'
 import { Button } from '../../../ui/button'
 import {
@@ -16,10 +15,10 @@ import {
 } from '../../../ui/dialog'
 import { MachineNameField } from '../../../machine-identity/MachineNameField'
 import { RuntimePairingUrlGenerator } from './RuntimePairingUrlGenerator'
-import { usePublishedMachineName } from '../../../machine-identity/use-published-machine-name'
+import { useThisComputerName } from '../../../machine-identity/use-published-machine-name'
 import { runtimePairingLinkCache } from './runtime-pairing-link-state'
 
-/** Desktop only: the block under the server list that lets other devices pair with this computer. */
+/** Desktop only: this computer's row, named as others see it, with Share or Manage on the right. */
 export function RuntimeShareComputerSection(): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -27,8 +26,7 @@ export function RuntimeShareComputerSection(): React.JSX.Element {
   const [runtimeAccessGrants, setRuntimeAccessGrants] = useState<RuntimeAccessGrant[] | null>()
   const mountedRef = useMountedRef()
   const accessGrantRequest = useRef(0)
-  const machineName = useAppStore((state) => state.settings?.machineName ?? '')
-  const publishedMachineName = usePublishedMachineName(machineName)
+  const publishedMachineName = useThisComputerName()
 
   const loadRuntimeAccessGrants = useCallback(async () => {
     const request = ++accessGrantRequest.current
@@ -94,28 +92,35 @@ export function RuntimeShareComputerSection(): React.JSX.Element {
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <div data-settings-section="share-computer" className="scroll-mt-8 space-y-2">
-        <h3 className="text-xs font-medium text-muted-foreground">
+        <h3 className="border-x border-transparent px-4 text-xs font-medium text-muted-foreground">
           {t('auto.components.settings.serverList.thisComputer', 'This computer')}
         </h3>
-        <div className="flex min-h-14 items-center gap-2 rounded-lg border border-border bg-card px-4 py-2.5">
+        <div className="flex min-h-12 items-center gap-2 rounded-lg border border-border bg-card px-4 py-2">
           <Laptop aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-medium">
-              {t('auto.components.settings.serverList.shareTitle', 'Share this computer')}
+              {publishedMachineName ??
+                t('auto.components.settings.serverList.thisComputer', 'This computer')}
             </div>
-            <div className="truncate text-xs text-muted-foreground">
-              {activeLinksLabel ??
-                (activeLinkCount === 0
-                  ? t(
-                      'auto.components.settings.serverList.shareRowHint',
-                      'Let another Orca connect here.'
-                    )
-                  : null)}
-            </div>
+            {/* Loading and a failed grant list show no state; the dialog offers Retry. */}
+            {activeLinkCount === null ? null : (
+              <div className="truncate text-xs text-muted-foreground">
+                {activeLinkCount === 0
+                  ? t('auto.components.settings.serverList.notShared', 'Not shared')
+                  : t(
+                      'auto.components.settings.serverList.sharedLinks',
+                      'Shared · {{count}} links',
+                      {
+                        count: activeLinkCount,
+                        defaultValue_one: 'Shared · {{count}} link'
+                      }
+                    )}
+              </div>
+            )}
           </div>
           <DialogTrigger asChild>
-            <Button type="button" variant="outline" size="xs">
-              {activeLinksLabel
+            <Button type="button" variant="outline" size="xs" className="shrink-0">
+              {activeLinkCount
                 ? t('auto.components.settings.serverList.manageShare', 'Manage')
                 : t('auto.components.settings.serverList.share', 'Share')}
             </Button>

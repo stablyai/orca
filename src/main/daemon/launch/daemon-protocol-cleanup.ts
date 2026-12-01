@@ -20,6 +20,8 @@ export type OrphanedDaemonCleanupResult = {
 }
 
 export type CleanupDaemonOptions = {
+  /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */
+  idleOnly?: boolean
   isOwnershipLost?: () => boolean
   onOwnershipLost?: (listener: () => void) => () => void
 }
@@ -41,11 +43,12 @@ export async function cleanupDaemonForProtocol(
   const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
   const tokenPath = getDaemonTokenPath(runtimeDir, protocolVersion)
   const pidPath = getDaemonPidPath(runtimeDir, protocolVersion)
+  const idleOnly = options?.idleOnly === true
 
   const alive = await probeSocket(socketPath)
   assertOwnershipHeld()
   if (!alive) {
-    if (protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
+    if (idleOnly || protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
       // An unreachable endpoint does not identify the PID record's owner; leave cleanup to the daemon.
       return { cleaned: false, killedCount: 0 }
     }
@@ -74,26 +77,38 @@ export async function cleanupDaemonForProtocol(
         'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
       )
     }
-    const sessions: ListSessionsResult = await client
-      .request<ListSessionsResult>('listSessions', undefined)
-      .catch(() => ({ sessions: [] }))
-    assertOwnershipHeld()
-    killedCount = sessions.sessions.filter((s) => s.isAlive).length
-    // Ended relays kept for collection have no agent left to kill.
-    killedRelayCount =
-      typeof sessions.runningRelays === 'number'
-        ? sessions.runningRelays
-        : countLiveDaemonSessions(sessions) - killedCount
+    if (idleOnly) {
+      const result = await client.request<{ retiring?: boolean }>('shutdownIfIdle', undefined)
+      assertOwnershipHeld()
+      if (result?.retiring !== true) {
+        return { cleaned: false, killedCount: 0 }
+      }
+      didRequestShutdown = true
+    } else {
+      const sessions: ListSessionsResult = await client
+        .request<ListSessionsResult>('listSessions', undefined)
+        .catch(() => ({ sessions: [] }))
+      assertOwnershipHeld()
+      killedCount = sessions.sessions.filter((s) => s.isAlive).length
+      // Ended relays kept for collection have no agent left to kill.
+      killedRelayCount =
+        typeof sessions.runningRelays === 'number'
+          ? sessions.runningRelays
+          : countLiveDaemonSessions(sessions) - killedCount
 
-    // One shutdown RPC avoids racing per-session kills against daemon exit.
-    await client.request('shutdown', { killSessions: true }).catch(() => {
-      // Shutdown may close the socket before replying.
-    })
-    assertOwnershipHeld()
-    didRequestShutdown = true
+      // One shutdown RPC avoids racing per-session kills against daemon exit.
+      await client.request('shutdown', { killSessions: true }).catch(() => {
+        // Shutdown may close the socket before replying.
+      })
+      assertOwnershipHeld()
+      didRequestShutdown = true
+    }
   } catch (error) {
     if (options?.isOwnershipLost?.()) {
       throw new DaemonProtocolError('Daemon owner lock lost')
+    }
+    if (idleOnly) {
+      return { cleaned: false, killedCount: 0 }
     }
     if (expectedOwnerPid !== undefined) {
       // A targeted stop never kills by pid: the owner it would find may be a replacement.
@@ -120,6 +135,9 @@ export async function cleanupDaemonForProtocol(
   assertOwnershipHeld()
   if (didRequestShutdown && protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
     if (!(await waitForDaemonEndpointExit(socketPath))) {
+      if (idleOnly) {
+        return { cleaned: false, killedCount: 0 }
+      }
       // Require endpoint shutdown before replacement; the old daemon may still be disposing terminals.
       throw new Error('Timed out waiting for daemon self-shutdown')
     }
