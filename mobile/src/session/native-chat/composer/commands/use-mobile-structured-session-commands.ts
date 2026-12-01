@@ -30,7 +30,8 @@ const sessionCommandsSchema = z.looseObject({
         kindUnspecified: z.literal(true).optional(),
         description: z.string().optional(),
         argumentHint: z.string().optional(),
-        path: z.string().optional()
+        path: z.string().optional(),
+        unavailableReason: z.string().optional()
       })
     )
     .optional()
