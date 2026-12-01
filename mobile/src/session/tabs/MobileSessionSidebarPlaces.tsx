@@ -26,7 +26,7 @@ type Place = {
   onPress: () => void
 }
 
-/** The workspace's places: a bot's Items, else Source control; then Files and Checks. */
+/** The workspace's places: a bot's Items, else Source control and Files; then Checks. */
 export function MobileSessionSidebarPlaces({
   controller,
   sidebar
@@ -70,9 +70,10 @@ export function MobileSessionSidebarPlaces({
     current: sidebar.docked && activePanel === key,
     onPress: go(() => handlePanelTap(key))
   })
+  // A bot's home isn't a repository: its Items take Source control's place, and its Files are a tab there.
+  const botItems = itemsOnPhone && routeBot
   const places: Place[] = [
-    // A bot's home isn't a repository: its Items take Source control's place.
-    ...(itemsOnPhone && routeBot
+    ...(botItems
       ? [
           {
             key: 'items',
@@ -95,7 +96,7 @@ export function MobileSessionSidebarPlaces({
             }
           ]
         : []),
-    ...(!isFloatingWorkspaceRoute
+    ...(!isFloatingWorkspaceRoute && !botItems
       ? [panel('files', t('session.sidebar.files', 'Files'), Folder)]
       : []),
     ...(showChecksAction
@@ -116,6 +117,7 @@ export function MobileSessionSidebarPlaces({
               : item.label
           }
           current={item.current}
+          opensPage
           onPress={item.onPress}
         >
           <View style={styles.icon}>
@@ -147,6 +149,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
   icon: { width: SIDEBAR_MARK_SIZE, alignItems: 'center' },
   // The tab rows' size at the settings weight: a place to go, not a thing in the list.
   label: { ...type.rowTitle, fontWeight: '400', flex: 1, color: colors.textPrimary },
-  // In the row's trailing slot, where the tab rows' × sits.
-  badge: { position: 'relative', top: 0, right: 0, marginRight: spacing.md }
+  badge: { position: 'relative', top: 0, right: 0 }
 }))

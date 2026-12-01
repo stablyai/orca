@@ -3,14 +3,14 @@ import { Text } from 'react-native'
 import { FolderGit2 } from 'lucide-react-native'
 import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { useCachedHostWorktrees } from './use-cached-host-worktrees'
-import { useRouter } from 'expo-router'
+import { useRouteHandoff } from '../../navigation/route-handoff'
 import { holdSessionLeave } from '../session-leave-guard'
 import { otherWorkspaceRows } from './mobile-session-other-workspaces'
+import type { MobileSessionSidebar } from './use-mobile-session-sidebar'
 import {
   SIDEBAR_MARK_SIZE,
   SidebarLabel,
@@ -24,16 +24,18 @@ import {
 export function MobileSessionOtherWorkspaces({
   hostId,
   worktreeId,
-  now
+  now,
+  sidebar
 }: {
   hostId: string
   worktreeId: string
   now: number
+  sidebar: MobileSessionSidebar
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const router = useRouter()
+  const router = useRouteHandoff()
   const worktrees = useCachedHostWorktrees(hostId)
   // Ranked when the catalog changes, not every minute: the clock only moves the times on the rows.
   const rows = useMemo(
@@ -50,15 +52,20 @@ export function MobileSessionOtherWorkspaces({
         <SidebarRow
           key={row.worktreeId}
           accessibilityLabel={[row.name, row.stateWord, row.ask].filter(Boolean).join(', ')}
-          // Takes this session's place over the workspace list, as the list's own rows do, so Back
-          // still goes there and the session being left unmounts (with its Back claim).
+          opensPage
           onPress={() => {
             if (holdSessionLeave()) {
               return
             }
+            // Its Back claim would otherwise outlive this session going under the pushed one.
+            if (!sidebar.docked) {
+              sidebar.close()
+            }
             const pane = row.paneKey ? `&paneKey=${encodeURIComponent(row.paneKey)}` : ''
-            router.replace(
-              `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(row.worktreeId)}?name=${encodeURIComponent(row.name)}${pane}`
+            // Pushed so Back returns here; one already on the stack comes to the top rather than twice.
+            router.push(
+              `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(row.worktreeId)}?name=${encodeURIComponent(row.name)}${pane}`,
+              { dangerouslySingular: sameSession }
             )
           }}
         >
@@ -95,11 +102,13 @@ export function MobileSessionOtherWorkspaces({
   )
 }
 
+// A session is its workspace and execution host; paneKey and name only ride on the entry.
+const sameSession = (_name: string, params: Record<string, unknown>) =>
+  JSON.stringify([params.worktreeId, params.executionHost ?? ''])
+
 const stylesSheet = themedStyleSheet((colors) => ({
-  // In the row's trailing slot, where the tab rows' × sits.
-  badge: { position: 'relative', top: 0, right: 0, marginRight: spacing.md },
+  badge: { position: 'relative', top: 0, right: 0 },
   time: {
-    marginRight: spacing.md,
     fontSize: 12,
     color: colors.textMuted,
     fontVariant: ['tabular-nums']
