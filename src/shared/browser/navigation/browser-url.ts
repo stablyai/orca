@@ -12,6 +12,8 @@ const LOOKS_LIKE_URL_PATTERN = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i
 // Single-label internal hosts with an explicit path, query, or fragment (e.g. intranet/docs?token=x, go/design) must navigate rather than leak to search.
 const SINGLE_LABEL_HOST_URL_PATTERN =
   /^(?=[a-z0-9-]{0,62}[a-z])[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\/.*|\?[^\s]+|#[^\s]*)$/i
+// host:port with an optional path (devbox:3000/a b): an address, even though URL reads `devbox:` as a scheme.
+const HOST_PORT_PATTERN = /^([^\s/\\:@?#]+):\d+(?:[/?#].*)?$/
 const WINDOWS_ABSOLUTE_PATH_PATTERN = /^[A-Za-z]:[\\/].*$/
 const WINDOWS_UNC_PATH_PATTERN = /^\\\\[^\s\\/]+[\\/][^\\/]+(?:[\\/].*)?$/
 const UNIX_ABSOLUTE_PATH_PATTERN = /^\/.*$/
@@ -74,8 +76,7 @@ function isHttpDefaultLocalHostname(hostname: string): boolean {
 
 /** Avoids parsing a dotted host and port as a scheme; .localhost and .local default to HTTP. */
 function classifySchemeLessDomainPortAddress(input: string): URL | null {
-  const match = /^([^\s/\\:@?#]+):\d+(?:[/?#].*)?$/.exec(input)
-  if (!match || !match[1].includes('.')) {
+  if (!HOST_PORT_PATTERN.exec(input)?.[1].includes('.')) {
     return null
   }
   try {
@@ -309,9 +310,10 @@ export function normalizeBrowserNavigationUrl(
     const parsed = new URL(trimmed)
     // Allow local file previews only in sandboxed guests (no Node, isolated context, web security); continue rejecting javascript/arbitrary data schemes.
     // Why search: "TypeError: x" parses as scheme `typeerror:`; spaced text is the search the address bar offers.
+    // Why not host:port: searching `intranet:8080/docs page` would send an internal address to the search engine.
     return ['http:', 'https:', 'file:'].includes(parsed.protocol)
       ? parsed.toString()
-      : searchEngine !== undefined && looksLikeSearchQuery(trimmed)
+      : searchEngine !== undefined && trimmed.includes(' ') && !HOST_PORT_PATTERN.test(trimmed)
         ? buildSearchUrl(trimmed, searchEngine ?? DEFAULT_SEARCH_ENGINE, options)
         : null
   } catch {
