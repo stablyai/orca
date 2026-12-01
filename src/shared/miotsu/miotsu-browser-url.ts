@@ -81,6 +81,7 @@ function trustedServerWebUrl(
       url.protocol !== 'https:' ||
       url.username !== '' ||
       url.password !== '' ||
+      url.search !== '' ||
       url.origin !== webBase.origin
     ) {
       return null

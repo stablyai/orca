@@ -95,6 +95,21 @@ describe('miotsu browser URL derivation', () => {
     ).toMatchObject({ ok: true, source: 'template', ignoredServerUrl: true })
   })
 
+  it('ignores a same-origin server webUrl that carries a query and derives from the template', () => {
+    expect(
+      resolveMiotsuBrowserUrl({
+        manifest: validManifest(),
+        target: { kind: 'issue', projectKey: 'MKT', teamRef: 'acme', identifier: 'MKT-42' },
+        serverWebUrl: 'https://miotsu.example.test/login?next=https://evil.example'
+      })
+    ).toEqual({
+      ok: true,
+      url: 'https://miotsu.example.test/acme/issue/MKT-42',
+      source: 'template',
+      ignoredServerUrl: true
+    })
+  })
+
   it('uses a server webUrl that is HTTPS on the web origin', () => {
     expect(
       resolveMiotsuBrowserUrl({

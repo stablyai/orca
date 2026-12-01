@@ -10,7 +10,8 @@ import type {
   MiotsuAuthenticationDecision,
   MiotsuAuthenticationPin,
   MiotsuConnection,
-  MiotsuPendingConfirmation
+  MiotsuPendingConfirmation,
+  MiotsuPinnedAddresses
 } from '../../../shared/miotsu/miotsu-connection-types'
 import type { MiotsuConnectionError } from '../../../shared/miotsu/miotsu-connection-error'
 import { isMiotsuInstallationId } from '../../../shared/miotsu/miotsu-identity'
@@ -21,6 +22,7 @@ export type MiotsuConnectionTrustOptions = {
   pinnedAuthentication?: MiotsuAuthenticationPin
   confirmedAuthentication?: boolean
   implementedCapabilities?: Readonly<Record<string, number>>
+  pinnedAddresses?: MiotsuPinnedAddresses
 }
 
 export type MiotsuConnectionTrustResult =
@@ -102,6 +104,7 @@ export function evaluateMiotsuConnectionTrust(
       capabilities,
       scopes,
       interfaces: { mcp: manifest.interfaces.mcp?.available === true ? 'ignored' : 'absent' },
+      pinnedAddresses: options.pinnedAddresses ?? {},
       pendingConfirmations: pending
     }
   }

@@ -50,7 +50,23 @@ for (const [network, prefix] of [
   RESERVED.addSubnet(network, prefix, 'ipv6')
 }
 
-const METADATA = new Set(['169.254.169.254', '169.254.170.2', '100.100.100.200', 'fd00:ec2::254'])
+const METADATA = new Set([
+  '169.254.169.254',
+  '169.254.170.2',
+  '100.100.100.200',
+  '168.63.129.16',
+  'fd00:ec2::254'
+])
+
+const NAT64 = new BlockList()
+NAT64.addSubnet('64:ff9b::', 96, 'ipv6')
+NAT64.addSubnet('64:ff9b:1::', 48, 'ipv6')
+
+const SIX_TO_FOUR = new BlockList()
+SIX_TO_FOUR.addSubnet('2002::', 16, 'ipv6')
+
+const SITE_LOCAL = new BlockList()
+SITE_LOCAL.addSubnet('fec0::', 10, 'ipv6')
 
 /** Classifies a resolved address; hostnames are never classified as loopback by resolution. */
 export function classifyMiotsuAddress(address: string): MiotsuAddressClass {
@@ -59,23 +75,41 @@ export function classifyMiotsuAddress(address: string): MiotsuAddressClass {
   if (version === 0) {
     return 'invalid'
   }
-  const v4 = version === 6 ? mappedIpv4(bare.toLowerCase()) : bare
+  const normalized = bare.toLowerCase()
+  const v4 = version === 6 ? mappedIpv4(normalized) : bare
   if (v4 !== null) {
     return classifyIpv4(v4)
   }
-  if (METADATA.has(bare.toLowerCase())) {
+  if (METADATA.has(normalized)) {
     return 'metadata'
   }
-  if (LOOPBACK.check(bare, 'ipv6')) {
+  if (NAT64.check(normalized, 'ipv6')) {
+    const embedded = embeddedIpv4(normalized)
+    if (embedded !== null) {
+      const classification = classifyIpv4(embedded)
+      if (
+        classification === 'metadata' ||
+        classification === 'link-local' ||
+        classification === 'loopback'
+      ) {
+        return classification
+      }
+    }
+    return 'reserved'
+  }
+  if (SIX_TO_FOUR.check(normalized, 'ipv6') || SITE_LOCAL.check(normalized, 'ipv6')) {
+    return 'reserved'
+  }
+  if (LOOPBACK.check(normalized, 'ipv6')) {
     return 'loopback'
   }
-  if (LINK_LOCAL.check(bare, 'ipv6')) {
+  if (LINK_LOCAL.check(normalized, 'ipv6')) {
     return 'link-local'
   }
-  if (PRIVATE.check(bare, 'ipv6')) {
+  if (PRIVATE.check(normalized, 'ipv6')) {
     return 'private'
   }
-  if (RESERVED.check(bare, 'ipv6')) {
+  if (RESERVED.check(normalized, 'ipv6')) {
     return 'reserved'
   }
   return 'public'
@@ -98,6 +132,31 @@ function classifyIpv4(address: string): MiotsuAddressClass {
     return 'reserved'
   }
   return 'public'
+}
+
+function embeddedIpv4(address: string): string | null {
+  const groups = ipv6Groups(address)
+  if (groups === null) {
+    return null
+  }
+  return [groups[6] >> 8, groups[6] & 0xff, groups[7] >> 8, groups[7] & 0xff].join('.')
+}
+
+function ipv6Groups(address: string): number[] | null {
+  const hex = address.replace(
+    /(\d+)\.(\d+)\.(\d+)\.(\d+)$/,
+    (_match, a: string, b: string, c: string, d: string) =>
+      `${((Number(a) << 8) | Number(b)).toString(16)}:${((Number(c) << 8) | Number(d)).toString(16)}`
+  )
+  const [head, tail] = hex.split('::')
+  const left = head === '' ? [] : head.split(':')
+  const right = tail === undefined || tail === '' ? [] : tail.split(':')
+  if (tail === undefined && left.length !== 8) {
+    return null
+  }
+  const gap = tail === undefined ? [] : Array<string>(8 - left.length - right.length).fill('0')
+  const groups = [...left, ...gap, ...right].map((group) => Number.parseInt(group, 16))
+  return groups.length === 8 && groups.every((group) => Number.isInteger(group)) ? groups : null
 }
 
 function mappedIpv4(address: string): string | null {

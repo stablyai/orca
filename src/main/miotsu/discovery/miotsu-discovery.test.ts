@@ -9,6 +9,7 @@ import {
   miotsuManifestCacheTtlMs
 } from './miotsu-discovery'
 import type { MiotsuDiscoveryTransport } from './miotsu-discovery-fetch'
+import { resolveMiotsuApiRequestUrl } from '../../../shared/miotsu/miotsu-api-request'
 
 const MANIFEST_ORIGIN = 'https://miotsu.example.test'
 const INSTALLATION = '3f2504e0-4f89-41d3-9a0c-0305e82c3301'
@@ -59,6 +60,7 @@ describe('miotsu manifest cache', () => {
       manifestOrigin: MANIFEST_ORIGIN,
       apiOrigin: MANIFEST_ORIGIN,
       cacheControl: 'max-age=60',
+      pinnedAddresses: { 'miotsu.example.test': ['93.184.216.34'] },
       now: 1_000
     })
     expect(
@@ -92,6 +94,9 @@ describe('discoverMiotsu', () => {
       installationId: INSTALLATION,
       apiOrigin: MANIFEST_ORIGIN
     })
+    expect(first.connection.pinnedAddresses).toEqual({
+      'miotsu.example.test': ['93.184.216.34']
+    })
     expect(cache.size).toBe(1)
 
     let networkCalls = 0
@@ -114,6 +119,60 @@ describe('discoverMiotsu', () => {
     })
     expect(second).toMatchObject({ status: 'connected', cached: true })
     expect(networkCalls).toBe(0)
+  })
+
+  it('retains discovery pins so a later resolution cannot change the API address', async () => {
+    let resolutions = 0
+    const transport: MiotsuDiscoveryTransport = {
+      async resolve() {
+        resolutions += 1
+        return resolutions === 1 ? ['93.184.216.34'] : ['10.0.0.9']
+      },
+      async request() {
+        return new Response(MANIFEST, {
+          status: 200,
+          headers: { 'content-type': 'application/json; charset=utf-8' }
+        })
+      }
+    }
+    const result = await discoverMiotsu({ baseUrl: MANIFEST_ORIGIN, transport })
+    expect(result.status).toBe('connected')
+    if (result.status !== 'connected') {
+      return
+    }
+    expect(resolutions).toBe(1)
+    expect(result.connection.pinnedAddresses['miotsu.example.test']).toEqual(['93.184.216.34'])
+    expect(
+      resolveMiotsuApiRequestUrl(
+        result.connection.apiBaseUrl,
+        '/issues',
+        result.connection.pinnedAddresses
+      )
+    ).toMatchObject({ ok: true, addresses: ['93.184.216.34'] })
+  })
+
+  it('surfaces a cross-origin redirect confirmation before a manifest exists', async () => {
+    const transport: MiotsuDiscoveryTransport = {
+      async resolve() {
+        return ['93.184.216.34']
+      },
+      async request(url) {
+        return url.startsWith(MANIFEST_ORIGIN)
+          ? new Response(null, {
+              status: 302,
+              headers: { location: 'https://api.example.test/.well-known/saelix-connect' }
+            })
+          : new Response(MANIFEST, {
+              status: 200,
+              headers: { 'content-type': 'application/json; charset=utf-8' }
+            })
+      }
+    }
+    expect(await discoverMiotsu({ baseUrl: MANIFEST_ORIGIN, transport })).toMatchObject({
+      status: 'confirmation_required',
+      connection: null,
+      pending: [{ kind: 'redirect_origin', origin: 'https://api.example.test' }]
+    })
   })
 
   it('reports a copied installation id at another origin as identity_conflict', async () => {

@@ -4,16 +4,23 @@ import {
   type DiscoveryFailure,
   type SaelixConnectManifest
 } from '../../../shared/saelix-connect/discovery-manifest'
+import { parseDiscoveryUrl, parseOrigin } from '../../../shared/saelix-connect/discovery-url'
 import { findMiotsuIdentityConflict } from '../../../shared/miotsu/miotsu-connection-key'
 import type {
   MiotsuAuthenticationPin,
   MiotsuConnection,
   MiotsuConnectionKey,
-  MiotsuDiscoveryResult
+  MiotsuDiscoveryResult,
+  MiotsuPinnedAddresses
 } from '../../../shared/miotsu/miotsu-connection-types'
 import type { MiotsuConnectionError } from '../../../shared/miotsu/miotsu-connection-error'
+import { pinnedAddressesFor } from './miotsu-discovery-address-policy'
 import type { MiotsuManifestCache } from './miotsu-discovery-cache'
-import { fetchMiotsuManifest, type MiotsuDiscoveryTransport } from './miotsu-discovery-fetch'
+import {
+  fetchMiotsuManifest,
+  systemMiotsuDiscoveryTransport,
+  type MiotsuDiscoveryTransport
+} from './miotsu-discovery-fetch'
 import { evaluateMiotsuConnectionTrust } from './miotsu-connection-trust'
 
 export type DiscoverMiotsuOptions = {
@@ -45,7 +52,18 @@ export async function discoverMiotsu(
   if (options.cache !== undefined && options.knownConnection !== undefined) {
     const cached = options.cache.get(options.knownConnection, now)
     if (cached !== null) {
-      return finalize(cached.manifest, cached.manifestOrigin, true, options, null)
+      const pinned = await pinApiOrigin(cached.manifest, cached.pinnedAddresses, options)
+      if (!pinned.ok) {
+        return { status: 'failed', error: pinned.error }
+      }
+      return finalize(
+        cached.manifest,
+        cached.manifestOrigin,
+        true,
+        options,
+        null,
+        pinned.pinnedAddresses
+      )
     }
   }
 
@@ -63,6 +81,13 @@ export async function discoverMiotsu(
       : { requestTimeoutMs: options.requestTimeoutMs })
   })
   if (!fetched.ok) {
+    if ('confirmation' in fetched) {
+      return {
+        status: 'confirmation_required',
+        connection: null,
+        pending: [fetched.confirmation]
+      }
+    }
     return { status: 'failed', error: fetched.error }
   }
 
@@ -76,11 +101,75 @@ export async function discoverMiotsu(
     return { status: 'failed', error: discoveryFailureToConnectionError(parsed.failures) }
   }
 
-  return finalize(parsed.manifest, fetched.manifestOrigin, false, options, {
-    manifest: parsed.manifest,
-    manifestOrigin: fetched.manifestOrigin,
-    cacheControl: fetched.cacheControl
+  const pinned = await pinApiOrigin(parsed.manifest, fetched.pinnedAddresses, options)
+  if (!pinned.ok) {
+    return { status: 'failed', error: pinned.error }
+  }
+
+  return finalize(
+    parsed.manifest,
+    fetched.manifestOrigin,
+    false,
+    options,
+    {
+      manifest: parsed.manifest,
+      manifestOrigin: fetched.manifestOrigin,
+      cacheControl: fetched.cacheControl
+    },
+    pinned.pinnedAddresses
+  )
+}
+
+/**
+ * Pins the API host at discovery time so a later client never resolves it again. A cross-origin API
+ * is only pinned after the user confirms its origin; an unconfirmed one stays unpinned.
+ */
+async function pinApiOrigin(
+  manifest: SaelixConnectManifest,
+  manifestPins: MiotsuPinnedAddresses,
+  options: DiscoverMiotsuOptions
+): Promise<
+  { ok: true; pinnedAddresses: MiotsuPinnedAddresses } | { ok: false; error: MiotsuConnectionError }
+> {
+  const apiOrigin = parseOrigin(manifest.api.baseUrl)
+  if (apiOrigin === null) {
+    return { ok: true, pinnedAddresses: manifestPins }
+  }
+  const base = parseDiscoveryUrl(options.baseUrl, {
+    allowLoopbackHttp: options.allowLoopbackHttp ?? false,
+    allowQueryAndFragment: false
   })
+  if (!base.ok) {
+    return { ok: false, error: { code: 'invalid_base_url', message: base.reason } }
+  }
+  if (apiOrigin !== base.url.origin && options.confirmedApiOrigin !== true) {
+    return { ok: true, pinnedAddresses: manifestPins }
+  }
+  const apiUrl = new URL(manifest.api.baseUrl)
+  if (manifestPins[apiUrl.hostname] !== undefined) {
+    return { ok: true, pinnedAddresses: manifestPins }
+  }
+  const pinnedByHost = new Map<string, readonly string[]>(Object.entries(manifestPins))
+  const confirmedOrigins = new Set(
+    (options.confirmedRedirectOrigins ?? [])
+      .map((origin) => parseOrigin(origin))
+      .filter((origin): origin is string => origin !== null)
+  )
+  if (options.confirmedApiOrigin === true) {
+    confirmedOrigins.add(apiOrigin)
+  }
+  const resolved = await pinnedAddressesFor({
+    url: apiUrl,
+    firstOrigin: base.url.origin,
+    confirmedOrigins,
+    allowLoopbackHttp: options.allowLoopbackHttp ?? false,
+    resolve: (hostname) => (options.transport ?? systemMiotsuDiscoveryTransport).resolve(hostname),
+    pinnedByHost
+  })
+  if (!resolved.ok) {
+    return resolved
+  }
+  return { ok: true, pinnedAddresses: Object.fromEntries(pinnedByHost) }
 }
 
 function finalize(
@@ -92,7 +181,8 @@ function finalize(
     manifest: SaelixConnectManifest
     manifestOrigin: string
     cacheControl: string | null
-  } | null
+  } | null,
+  pinnedAddresses: MiotsuPinnedAddresses
 ): MiotsuDiscoveryResult {
   const trust = evaluateMiotsuConnectionTrust(manifest, {
     manifestOrigin,
@@ -107,7 +197,8 @@ function finalize(
       : { confirmedAuthentication: options.confirmedAuthentication }),
     ...(options.implementedCapabilities === undefined
       ? {}
-      : { implementedCapabilities: options.implementedCapabilities })
+      : { implementedCapabilities: options.implementedCapabilities }),
+    pinnedAddresses
   })
   if (!trust.ok) {
     return { status: 'failed', error: trust.error }
@@ -129,6 +220,7 @@ function finalize(
       manifestOrigin: persist.manifestOrigin,
       apiOrigin: trust.connection.apiOrigin,
       cacheControl: persist.cacheControl,
+      pinnedAddresses,
       ...(options.now === undefined ? {} : { now: options.now })
     })
   }

@@ -3,7 +3,10 @@ import {
   miotsuConnectionKey,
   miotsuConnectionKeyId
 } from '../../../shared/miotsu/miotsu-connection-key'
-import type { MiotsuConnectionKey } from '../../../shared/miotsu/miotsu-connection-types'
+import type {
+  MiotsuConnectionKey,
+  MiotsuPinnedAddresses
+} from '../../../shared/miotsu/miotsu-connection-types'
 
 export const MIOTSU_MANIFEST_DEFAULT_TTL_MS = 15 * 60 * 1000
 export const MIOTSU_MANIFEST_MAX_TTL_MS = 24 * 60 * 60 * 1000
@@ -14,6 +17,7 @@ export type MiotsuCachedManifest = {
   manifestOrigin: string
   apiOrigin: string
   cacheControl: string | null
+  pinnedAddresses: MiotsuPinnedAddresses
   cachedAt: number
   expiresAt: number
 }
@@ -62,6 +66,7 @@ export class MiotsuManifestCache {
     manifestOrigin: string
     apiOrigin: string
     cacheControl: string | null
+    pinnedAddresses: MiotsuPinnedAddresses
     now?: number
     ttlMs?: number
   }): MiotsuCachedManifest {
@@ -74,6 +79,7 @@ export class MiotsuManifestCache {
       manifestOrigin: input.manifestOrigin,
       apiOrigin: key.apiOrigin,
       cacheControl: input.cacheControl,
+      pinnedAddresses: input.pinnedAddresses,
       cachedAt,
       expiresAt: cachedAt + ttlMs
     }

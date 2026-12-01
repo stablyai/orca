@@ -48,7 +48,11 @@ export type MiotsuScopeDecision = Readonly<{
   refused: readonly string[]
 }>
 
+/** Pinned DNS answers by URL hostname; API requests must present the pin for their host. */
+export type MiotsuPinnedAddresses = Readonly<Record<string, readonly string[]>>
+
 export type MiotsuPendingConfirmation =
+  | { kind: 'redirect_origin'; origin: string }
   | { kind: 'api_origin'; origin: string }
   | {
       kind: 'authentication'
@@ -68,6 +72,8 @@ export type MiotsuConnection = {
   capabilities: MiotsuCapabilityDecision
   scopes: MiotsuScopeDecision
   interfaces: Readonly<{ mcp: 'ignored' | 'absent' }>
+  /** Retained so a later API client cannot re-resolve and be rebound. */
+  pinnedAddresses: MiotsuPinnedAddresses
   pendingConfirmations: readonly MiotsuPendingConfirmation[]
 }
 
@@ -79,7 +85,8 @@ export type MiotsuDiscoveryResult =
   | { status: 'connected'; connection: MiotsuConnection; cached: boolean }
   | {
       status: 'confirmation_required'
-      connection: MiotsuConnection
+      /** Null when the redirect target was not fetched, so no manifest exists yet. */
+      connection: MiotsuConnection | null
       pending: readonly MiotsuPendingConfirmation[]
     }
   | { status: 'failed'; error: MiotsuConnectionError }

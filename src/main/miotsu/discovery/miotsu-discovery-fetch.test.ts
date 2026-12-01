@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MAX_DISCOVERY_MANIFEST_BYTES } from '../../../shared/saelix-connect/discovery-manifest'
 import { fetchMiotsuManifest, type MiotsuDiscoveryTransport } from './miotsu-discovery-fetch'
 
@@ -73,6 +73,8 @@ function fetchFrom(
   })
 }
 
+afterEach(() => vi.unstubAllEnvs())
+
 describe('miotsu discovery fetch', () => {
   it('fetches a valid manifest without a credential', async () => {
     const transport = fakeTransport(async () => jsonResponse())
@@ -84,6 +86,7 @@ describe('miotsu discovery fetch', () => {
     expect(result.manifestOrigin).toBe('https://miotsu.example.test')
     expect(result.text).toContain('"protocol": "saelix-connect"')
     expect(result.redirects).toEqual([])
+    expect(result.pinnedAddresses).toEqual({ 'miotsu.example.test': [PUBLIC_ADDRESS] })
     const headers = new Headers(transport.requests[0]?.init.headers)
     expect(headers.has('authorization')).toBe(false)
     expect(headers.has('x-api-key')).toBe(false)
@@ -99,19 +102,60 @@ describe('miotsu discovery fetch', () => {
     expect(transport.requests).toHaveLength(4)
   })
 
-  it('refuses an unconfirmed cross-origin redirect and accepts a confirmed one', async () => {
+  it('returns a redirect confirmation and fetches a public target only when confirmed', async () => {
     const crossOrigin = 'https://api.example.test/.well-known/saelix-connect'
     const transport = fakeTransport(async (url) =>
       url === MANIFEST_URL ? redirectResponse(crossOrigin) : jsonResponse()
     )
     expect(await fetchFrom(transport)).toMatchObject({
       ok: false,
-      error: { code: 'manifest_redirect_origin_unconfirmed', path: 'https://api.example.test' }
+      confirmation: { kind: 'redirect_origin', origin: 'https://api.example.test' }
     })
+    expect(transport.requests).toHaveLength(1)
+    expect(transport.resolveCalls).toBe(1)
     expect(
       await fetchFrom(transport, { confirmedRedirectOrigins: ['https://api.example.test'] })
     ).toMatchObject({ ok: true, manifestOrigin: 'https://api.example.test' })
   })
+
+  it('returns a redirect confirmation for a private address and connects only when confirmed', async () => {
+    const privateOrigin = 'https://192.168.1.10'
+    const transport = fakeTransport(
+      async (url) =>
+        url === MANIFEST_URL
+          ? redirectResponse(`${privateOrigin}/.well-known/saelix-connect`)
+          : jsonResponse(),
+      (hostname) => (hostname === '192.168.1.10' ? ['192.168.1.10'] : [PUBLIC_ADDRESS])
+    )
+    expect(await fetchFrom(transport)).toMatchObject({
+      ok: false,
+      confirmation: { kind: 'redirect_origin', origin: privateOrigin }
+    })
+    expect(transport.requests).toHaveLength(1)
+    expect(transport.resolveCalls).toBe(1)
+    expect(await fetchFrom(transport, { confirmedRedirectOrigins: [privateOrigin] })).toMatchObject(
+      { ok: true, manifestOrigin: privateOrigin }
+    )
+  })
+
+  it.each(['64:ff9b::a9fe:a9fe', '64:ff9b:1::1', '2002:a9fe:a9fe::1', 'fec0::1', '168.63.129.16'])(
+    'refuses %s even inside a confirmed redirect origin',
+    async (address) => {
+      const target = 'https://blocked.example.test'
+      const transport = fakeTransport(
+        async (url) =>
+          url === MANIFEST_URL
+            ? redirectResponse(`${target}/.well-known/saelix-connect`)
+            : jsonResponse(),
+        (hostname) => (hostname === 'blocked.example.test' ? [address] : [PUBLIC_ADDRESS])
+      )
+      expect(await fetchFrom(transport, { confirmedRedirectOrigins: [target] })).toMatchObject({
+        ok: false,
+        error: { code: 'manifest_redirect_address_rejected' }
+      })
+      expect(transport.requests).toHaveLength(1)
+    }
+  )
 
   it('resolves each host once and reuses the pinned address across redirects', async () => {
     const transport = fakeTransport(
@@ -124,6 +168,29 @@ describe('miotsu discovery fetch', () => {
     expect(transport.resolveCalls).toBe(1)
     expect(transport.requests).toHaveLength(2)
     expect(transport.requests[1]?.addresses).toEqual([PUBLIC_ADDRESS])
+  })
+
+  it('uses one time budget for the whole redirect chain', async () => {
+    let clock = 0
+    const transport = fakeTransport(async (url) => {
+      clock += 6_000
+      return url === MANIFEST_URL ? redirectResponse('/r1') : redirectResponse('/r2')
+    })
+    expect(
+      await fetchFrom(transport, { requestTimeoutMs: 10_000, nowMs: () => clock })
+    ).toMatchObject({ ok: false, error: { code: 'discovery_unreachable' } })
+    expect(transport.requests).toHaveLength(2)
+  })
+
+  it('refuses discovery when the process disables certificate validation', async () => {
+    vi.stubEnv('NODE_TLS_REJECT_UNAUTHORIZED', '0')
+    const transport = fakeTransport(async () => jsonResponse())
+    expect(await fetchFrom(transport)).toMatchObject({
+      ok: false,
+      error: { code: 'tls_untrusted' }
+    })
+    expect(transport.requests).toHaveLength(0)
+    expect(transport.resolveCalls).toBe(0)
   })
 
   it('refuses a public hostname that resolves to loopback', async () => {

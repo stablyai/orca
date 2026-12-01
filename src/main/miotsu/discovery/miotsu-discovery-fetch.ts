@@ -7,6 +7,10 @@ import {
   readFetchResponseBytesWithinLimit
 } from '../../../shared/network/fetch-response-body'
 import type { MiotsuConnectionError } from '../../../shared/miotsu/miotsu-connection-error'
+import type {
+  MiotsuPendingConfirmation,
+  MiotsuPinnedAddresses
+} from '../../../shared/miotsu/miotsu-connection-types'
 import { pinnedAddressesFor } from './miotsu-discovery-address-policy'
 import {
   cancelMiotsuResponseBody,
@@ -49,7 +53,14 @@ export type FetchMiotsuManifestOptions = {
   confirmedRedirectOrigins?: readonly string[]
   transport?: MiotsuDiscoveryTransport
   requestTimeoutMs?: number
+  /** Test seam for the one clock that spans every redirect hop. */
+  nowMs?: () => number
 }
+
+export type MiotsuRedirectConfirmation = Extract<
+  MiotsuPendingConfirmation,
+  { kind: 'redirect_origin' }
+>
 
 export type MiotsuManifestFetchResult =
   | {
@@ -59,7 +70,9 @@ export type MiotsuManifestFetchResult =
       manifestOrigin: string
       cacheControl: string | null
       redirects: readonly string[]
+      pinnedAddresses: MiotsuPinnedAddresses
     }
+  | { ok: false; confirmation: MiotsuRedirectConfirmation }
   | { ok: false; error: MiotsuConnectionError }
 
 /**
@@ -69,6 +82,15 @@ export type MiotsuManifestFetchResult =
 export async function fetchMiotsuManifest(
   options: FetchMiotsuManifestOptions
 ): Promise<MiotsuManifestFetchResult> {
+  if (tlsValidationDisabled()) {
+    return {
+      ok: false,
+      error: {
+        code: 'tls_untrusted',
+        message: 'certificate validation is disabled by NODE_TLS_REJECT_UNAUTHORIZED=0'
+      }
+    }
+  }
   const allowLoopbackHttp = options.allowLoopbackHttp ?? false
   const parsedBase = parseDiscoveryUrl(options.baseUrl, {
     allowLoopbackHttp,
@@ -86,12 +108,25 @@ export async function fetchMiotsuManifest(
   )
   const transport = options.transport ?? systemMiotsuDiscoveryTransport
   const timeoutMs = options.requestTimeoutMs ?? MIOTSU_MANIFEST_REQUEST_TIMEOUT_MS
+  const nowMs = options.nowMs ?? (() => performance.now())
+  // One clock spans the whole redirect chain, not one budget per hop.
+  const deadline = nowMs() + timeoutMs
   const pinnedByHost = new Map<string, readonly string[]>()
   const redirects: string[] = []
   let current = new URL(manifestUrl(base))
   let redirectCount = 0
 
   while (true) {
+    const remainingMs = deadline - nowMs()
+    if (remainingMs <= 0) {
+      return {
+        ok: false,
+        error: {
+          code: 'discovery_unreachable',
+          message: `discovery exceeded ${timeoutMs}ms before completing`
+        }
+      }
+    }
     const addresses = await pinnedAddressesFor({
       url: current,
       firstOrigin,
@@ -104,7 +139,7 @@ export async function fetchMiotsuManifest(
       return addresses
     }
     let response: Response
-    const request = requestSignal(timeoutMs)
+    const request = requestSignal(remainingMs)
     try {
       response = await transport.request(
         current.toString(),
@@ -148,11 +183,7 @@ export async function fetchMiotsuManifest(
       if (target.url.origin !== firstOrigin && !confirmedOrigins.has(target.url.origin)) {
         return {
           ok: false,
-          error: {
-            code: 'manifest_redirect_origin_unconfirmed',
-            message: 'cross-origin redirect requires explicit confirmation',
-            path: target.url.origin
-          }
+          confirmation: { kind: 'redirect_origin', origin: target.url.origin }
         }
       }
       redirectCount += 1
@@ -176,14 +207,15 @@ export async function fetchMiotsuManifest(
         }
       }
     }
-    return readManifestBody(response, current, redirects)
+    return readManifestBody(response, current, redirects, pinnedByHost)
   }
 }
 
 async function readManifestBody(
   response: Response,
   current: URL,
-  redirects: readonly string[]
+  redirects: readonly string[],
+  pinnedByHost: ReadonlyMap<string, readonly string[]>
 ): Promise<MiotsuManifestFetchResult> {
   let bytes: Uint8Array
   try {
@@ -215,7 +247,8 @@ async function readManifestBody(
     finalUrl: current.toString(),
     manifestOrigin: current.origin,
     cacheControl: response.headers.get('cache-control'),
-    redirects
+    redirects,
+    pinnedAddresses: Object.fromEntries(pinnedByHost)
   }
 }
 
@@ -245,16 +278,20 @@ function manifestUrl(base: URL): string {
   return `${base.origin}${basePath}${MANIFEST_PATH}`
 }
 
-/** Connect has its own 5 second budget; the combined signal keeps the 10 second total. */
-function requestSignal(timeoutMs: number): { signal: AbortSignal; connected: () => void } {
+/** Connect has its own 5 second cap inside the chain's remaining total budget. */
+function requestSignal(remainingMs: number): { signal: AbortSignal; connected: () => void } {
   const connect = new AbortController()
   const timer = setTimeout(
     () => connect.abort(new Error('connect timeout')),
-    Math.min(MIOTSU_MANIFEST_CONNECT_TIMEOUT_MS, timeoutMs)
+    Math.min(MIOTSU_MANIFEST_CONNECT_TIMEOUT_MS, remainingMs)
   )
   timer.unref()
   return {
-    signal: AbortSignal.any([connect.signal, AbortSignal.timeout(timeoutMs)]),
+    signal: AbortSignal.any([connect.signal, AbortSignal.timeout(remainingMs)]),
     connected: () => clearTimeout(timer)
   }
+}
+
+function tlsValidationDisabled(): boolean {
+  return process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0'
 }

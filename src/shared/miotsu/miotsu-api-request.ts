@@ -1,12 +1,18 @@
-export type MiotsuApiRequestUrlResult = { ok: true; url: string } | { ok: false; reason: string }
+import type { MiotsuPinnedAddresses } from './miotsu-connection-types'
+
+export type MiotsuApiRequestUrlResult =
+  | { ok: true; url: string; addresses: readonly string[] }
+  | { ok: false; reason: string }
 
 /**
  * Joins an operation path to `api.baseUrl` and verifies that URL normalization did not escape the
- * base path. Dot segments are rejected before the URL parser can collapse them. REQ-107.
+ * base path. The returned addresses are the discovery-time pins; an API client must connect only to
+ * them and never resolve the host again. REQ-107 and REQ-052.
  */
 export function resolveMiotsuApiRequestUrl(
   apiBaseUrl: string,
-  requestPath: string
+  requestPath: string,
+  pinnedAddresses: MiotsuPinnedAddresses
 ): MiotsuApiRequestUrlResult {
   let base: URL
   try {
@@ -53,7 +59,11 @@ export function resolveMiotsuApiRequestUrl(
   if (!pathStaysUnder(resolved.pathname, basePath)) {
     return { ok: false, reason: 'request path leaves the api.baseUrl path' }
   }
-  return { ok: true, url: resolved.toString() }
+  const addresses = pinnedAddresses[resolved.hostname]
+  if (addresses === undefined || addresses.length === 0) {
+    return { ok: false, reason: 'api host has no discovery-time pinned address' }
+  }
+  return { ok: true, url: resolved.toString(), addresses }
 }
 
 function pathStaysUnder(pathname: string, basePath: string): boolean {
