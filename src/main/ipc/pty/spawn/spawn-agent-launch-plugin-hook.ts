@@ -47,7 +47,7 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
     ? workspaceKindForWorktreeId(physicalWorkspaceOf(args.worktreeId))
     : null
   const shell = resolveShell()
-  const argv = shell === 'unknown' ? null : launchCommandArgv(command, shell)
+  const argv = shell === 'unknown' ? null : launchCommandArgv(command)
   const decided = await runPluginHook(
     'agent.launch.before',
     PLUGIN_HOOK_SPECS['agent.launch.before'].payload,
