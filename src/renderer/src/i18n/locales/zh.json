@@ -23871,6 +23871,13 @@
     "managedProfile": {
       "createFailed": "无法创建此工作区的浏览器配置文件。关闭此选项卡并打开一个新选项卡以重试"
     },
+    "popout": {
+      "openInWindow": "在单独窗口中打开",
+      "errorDescription": "请重试以重新挂载，或关闭窗口让页面回到其标签页。",
+      "errorTitle": "此浏览器窗口出现错误。",
+      "placeholderTitle": "此页面已在单独窗口中打开",
+      "return": "返回"
+    },
     "extensions": {
       "menu": "扩展程序",
       "open": "打开",
@@ -26615,6 +26622,7 @@
     "dialog": {
       "importCookies": "导入 Cookie",
       "spaceTitle": "Orca 空间测试版",
+      "browserPopoutTitle": "Orca 浏览器",
       "dashboardTitle": "Orca 智能体仪表盘",
       "cookieFiles": "Cookie 文件",
       "allFiles": "所有文件",

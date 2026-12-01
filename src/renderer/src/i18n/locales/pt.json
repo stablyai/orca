@@ -1460,6 +1460,13 @@
     "managedProfile": {
       "createFailed": "Não foi possível criar o perfil do navegador deste espaço de trabalho. Feche esta aba e abra uma nova para tentar novamente."
     },
+    "popout": {
+      "openInWindow": "Abrir em uma janela separada",
+      "errorDescription": "Tente novamente para remontá-la ou feche a janela para devolver a página à sua aba.",
+      "errorTitle": "Esta janela do navegador encontrou um erro.",
+      "placeholderTitle": "Esta página está aberta em uma janela separada",
+      "return": "Devolver"
+    },
     "newTab": {
       "emptyHint": "Pesquise ou digite um endereço acima. Os sites que você visitar, os servidores de desenvolvimento em execução neste espaço de trabalho e o PR e a issue vinculados aparecerão aqui.",
       "openServerFailed": "Não foi possível abrir {{address}}",
@@ -27378,6 +27385,7 @@
     "dialog": {
       "importCookies": "Importar Cookies",
       "spaceTitle": "Espaço Orca Beta",
+      "browserPopoutTitle": "Navegador do Orca",
       "dashboardTitle": "Painel de agentes do Orca",
       "cookieFiles": "Arquivos de cookies",
       "allFiles": "Todos os arquivos",

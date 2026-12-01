@@ -487,6 +487,13 @@
     "managedProfile": {
       "createFailed": "無法建立此工作區的瀏覽器設定檔。請關閉此分頁，再開啟新分頁以重試。"
     },
+    "popout": {
+      "openInWindow": "在獨立視窗中開啟",
+      "errorDescription": "請重試以重新掛載，或關閉視窗讓頁面回到其分頁。",
+      "errorTitle": "此瀏覽器視窗發生錯誤。",
+      "placeholderTitle": "此頁面已在獨立視窗中開啟",
+      "return": "返回"
+    },
     "extensions": {
       "menu": "擴充功能",
       "open": "開啟",
@@ -26600,6 +26607,7 @@
       "pickAppIcon": "選擇應用程式圖示",
       "appIconImage": "應用程式圖示圖片",
       "cookieFiles": "Cookie 檔案",
+      "browserPopoutTitle": "Orca 瀏覽器",
       "dashboardTitle": "Orca 代理程式儀表板",
       "images": "圖片",
       "importCookies": "匯入 Cookie",
