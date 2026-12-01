@@ -1,5 +1,6 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
+import type { HiddenProjects } from '../project/catalog/hidden-projects'
 import {
   WORKSPACE_KINDS,
   WORKSPACE_KIND_SWITCH,
@@ -197,11 +198,12 @@ export function formatActiveFilterBadge(count: number): string {
   return count > 9 ? '9+' : String(count)
 }
 
-/** Count narrowing filters plus selected known projects; stale repo IDs do not inflate the badge. */
-export function countActiveWorkspaceFilters(
+/** An effective restriction without a listed project still needs a way to clear it. */
+export function summarizeActiveWorkspaceFilters(
   filters: WorkspaceRowFilters,
-  knownRepoIds: readonly string[]
-): number {
+  knownRepoIds: readonly string[],
+  hiddenProjects: HiddenProjects
+): { activeFilterCount: number; hasUnavailableProjectFilter: boolean } {
   const counted = activeWorkspaceRowFilterKeys(filters).filter(
     (key) =>
       key !== 'filterRepoIds' &&
@@ -209,5 +211,11 @@ export function countActiveWorkspaceFilters(
       (key !== 'alwaysShowDefaultBranchWorkspace' || filters.hideSleepingWorkspaces)
   )
   const selectedRepoCount = knownRepoIds.filter((id) => filters.filterRepoIds.includes(id)).length
-  return counted.length + selectedRepoCount
+  const hasUnavailableProjectFilter =
+    selectedRepoCount === 0 &&
+    filters.filterRepoIds.some((id) => !hiddenProjects.isProjectHidden(id))
+  return {
+    activeFilterCount: counted.length + selectedRepoCount + Number(hasUnavailableProjectFilter),
+    hasUnavailableProjectFilter
+  }
 }

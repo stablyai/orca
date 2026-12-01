@@ -1,7 +1,12 @@
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
-import { countActiveWorkspaceFilters } from '../../../../../../shared/workspace-view/workspace-row-filters'
-import { withoutHiddenRepos } from '../../../../../../shared/project/catalog/hidden-projects'
+import { summarizeActiveWorkspaceFilters } from '../../../../../../shared/workspace-view/workspace-row-filters'
+import { getSettingsFocusedExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  indexHiddenProjects,
+  NO_HIDDEN_PROJECTS,
+  withoutHiddenRepos
+} from '../../../../../../shared/project/catalog/hidden-projects'
 import { selectSidebarFilterState, sidebarWorkspaceRowFilters } from './sidebar-filter-actions'
 
 const EMPTY_REPO_IDS: readonly string[] = []
@@ -9,22 +14,26 @@ const EMPTY_REPO_IDS: readonly string[] = []
 export function useWorkspaceOptionsFilterBadge(): {
   hasAnyFilter: boolean
   activeFilterCount: number
+  hasUnavailableProjectFilter: boolean
 } {
   const filterState = useAppStore(selectSidebarFilterState)
   const repos = useAppStore((s) => s.repos)
-  const activeFilterCount = useMemo(
+  const defaultHostId = useAppStore((s) => getSettingsFocusedExecutionHostId(s.settings))
+  const summary = useMemo(
     () =>
-      countActiveWorkspaceFilters(
+      summarizeActiveWorkspaceFilters(
         sidebarWorkspaceRowFilters(filterState),
-        // A filter id with no listed copy filters nothing, so it does not count.
         filterState.filterRepoIds.length === 0
           ? EMPTY_REPO_IDS
-          : withoutHiddenRepos(repos).map((repo) => repo.id)
+          : withoutHiddenRepos(repos).map((repo) => repo.id),
+        filterState.filterRepoIds.length === 0
+          ? NO_HIDDEN_PROJECTS
+          : indexHiddenProjects(repos, defaultHostId)
       ),
-    [filterState, repos]
+    [filterState, repos, defaultHostId]
   )
   return {
-    hasAnyFilter: activeFilterCount > 0,
-    activeFilterCount
+    ...summary,
+    hasAnyFilter: summary.activeFilterCount > 0
   }
 }
