@@ -1456,6 +1456,11 @@
     "authFailedBannerActions": {
       "repair": "Parear novamente"
     },
+    "desktopLinkPairing": {
+      "message": "Este telefone foi pareado com um link para outro app do Orca, por isso os chats estão ocultos. Pareie novamente com o código em Configurações → Mobile no seu computador ou execute orca pair --mobile no seu servidor.",
+      "repair": "Parear novamente",
+      "title": "Os chats estão ocultos neste telefone"
+    },
     "codexResetCredit": {
       "alreadyAppliedTitle": "Redefinição já aplicada",
       "available_many": "{{count}} redefinições disponíveis",
@@ -6334,6 +6339,7 @@
     },
     "sections": {
       "needsYou": "Precisam de você",
+      "failed": "Falhou",
       "working": "Trabalhando",
       "done": "Concluídos",
       "offline": "Offline",
