@@ -72,7 +72,7 @@ export function DefaultAgentSetting({
         {title}
       </h3>
       <Select
-        value={loading ? undefined : selectValue}
+        value={loading ? '' : selectValue}
         disabled={loading}
         onValueChange={(next) => onChange(selectValueToDefaultTuiAgent(next))}
       >
