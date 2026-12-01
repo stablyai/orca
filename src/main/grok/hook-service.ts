@@ -7,6 +7,7 @@ import type {
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { resolveGrokHomeDir } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import {
+  isBlankFileContent,
   readHooksJson,
   readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
@@ -59,7 +60,8 @@ function isSymbolicLinkSync(configPath: string): boolean {
 
 function readGrokHookConfigRawSync(configPath: string): string | null {
   try {
-    return readFileSync(configPath, 'utf8')
+    const raw = readFileSync(configPath, 'utf8')
+    return isBlankFileContent(raw) ? null : raw
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       return null
