@@ -8,7 +8,7 @@ import {
   journalStoredOutputMarker,
   journalStoredRowRestoredBytes
 } from './journal-stored-output'
-import { hydrateJournalItemOwner, hydratedItemOwnerWireBytes } from './journal-item-owner-column'
+import { hydrateJournalItemOwner } from './journal-item-owner-column'
 
 // Rows under this size carry their whole text; a larger tool output or patch streams in byte chunks.
 export const CONTINUED_ROW_BYTES = 64 * 1024
@@ -33,33 +33,9 @@ export const EXPORT_STORED_BLOB = `CASE WHEN octet_length(output_blob) IS NULL T
     .join(' ')}
   ELSE output_blob END`
 
-export type ContinuationReplyBudget = { remainingBytes: number }
-
 export type ResolvedContinuationItem = {
   item: AgentJournalRenderItem
   taken: Pick<JournalContinuedPayload, 'field' | 'bytes'> | null
-}
-
-function fitsReplyBudget(
-  budget: ContinuationReplyBudget | undefined,
-  bytes: number,
-  hasPrior: boolean
-): boolean {
-  return !budget || !hasPrior || bytes <= budget.remainingBytes
-}
-
-function consumeReplyBudget(
-  budget: ContinuationReplyBudget | undefined,
-  bytes: number,
-  hasPrior: boolean
-): boolean {
-  if (!fitsReplyBudget(budget, bytes, hasPrior)) {
-    return false
-  }
-  if (budget) {
-    budget.remainingBytes = Math.max(0, budget.remainingBytes - bytes)
-  }
-  return true
 }
 
 export function continuedPayload(item: AgentJournalRenderItem, field: 'output' | 'patch') {
@@ -76,19 +52,9 @@ export function continuedPayload(item: AgentJournalRenderItem, field: 'output' |
 export function resolveInlineContinuationItem(
   db: Database.Database,
   prefix: readonly [sessionId: string, epoch: string],
-  json: string,
   parsed: AgentJournalRenderItem,
-  row: SqliteRow,
-  budget: ContinuationReplyBudget | undefined,
-  hasPrior: boolean
-): ResolvedContinuationItem | null {
-  if (budget) {
-    const bytes =
-      Buffer.byteLength(json, 'utf8') + hydratedItemOwnerWireBytes(parsed, row.item_owner_json)
-    if (!consumeReplyBudget(budget, bytes, hasPrior)) {
-      return null
-    }
-  }
+  row: SqliteRow
+): ResolvedContinuationItem {
   const item = hydrateJournalStoredItem(db, prefix, parsed, row.output_blob, row.item_owner_json)
   return { item, taken: takeContinuedField(item) }
 }
@@ -136,22 +102,17 @@ function storedOutputExcerptItem<T extends AgentJournalRenderItem>(item: T): T {
   return { ...item, body }
 }
 
-/**
- * Resolves a stored-output row without inflating large blobs that only need an excerpt, and checks
- * any reply budget before decompressing smaller blobs.
- */
+/** Resolves a stored-output row without inflating large blobs that only need an excerpt. */
 export function resolveStoredContinuationItem(
   db: Database.Database,
   prefix: readonly [sessionId: string, epoch: string],
   json: string,
   parsed: AgentJournalRenderItem,
-  row: SqliteRow,
-  budget: ContinuationReplyBudget | undefined,
-  hasPrior: boolean
-): ResolvedContinuationItem | null {
+  row: SqliteRow
+): ResolvedContinuationItem {
   const bounds = storedOutputBounds(parsed)
   if (!bounds) {
-    return resolveInlineContinuationItem(db, prefix, json, parsed, row, budget, hasPrior)
+    return resolveInlineContinuationItem(db, prefix, parsed, row)
   }
   const restoredBytes = journalStoredRowRestoredBytes(json, parsed)
   const minRowBytes =
@@ -172,28 +133,14 @@ export function resolveStoredContinuationItem(
   // Metadata already proves the row and text exceed inline limits: use the stored preview without decoding.
   if (minRowBytes > CONTINUED_ROW_BYTES && bounds.minTextBytes > CONTINUED_TEXT_BYTES) {
     const item = hydrateJournalItemOwner(storedOutputExcerptItem(parsed), row.item_owner_json)
-    if (
-      budget &&
-      !consumeReplyBudget(budget, Buffer.byteLength(JSON.stringify(item), 'utf8'), hasPrior)
-    ) {
-      return null
-    }
     return { item, taken: { field: bounds.field, bytes: bounds.maxTextBytes } }
   }
 
-  // Metadata proves the stored text fits inline without cutting: check budget before hydrating.
+  // Metadata proves the stored text fits inline without cutting.
   if (
     (restoredBytes !== null && restoredBytes <= CONTINUED_ROW_BYTES) ||
     bounds.maxTextBytes <= CONTINUED_TEXT_BYTES
   ) {
-    if (budget) {
-      const ownerExtra = hydratedItemOwnerWireBytes(parsed, row.item_owner_json)
-      const estimatedBytes =
-        (restoredBytes ?? Buffer.byteLength(json, 'utf8') + bounds.maxTextBytes) + ownerExtra
-      if (!consumeReplyBudget(budget, estimatedBytes, hasPrior)) {
-        return null
-      }
-    }
     const item = hydrateJournalStoredItem(
       db,
       prefix,
@@ -205,15 +152,6 @@ export function resolveStoredContinuationItem(
   }
 
   // Legacy marker without jsonBytes or truncated text in the 32–192 KiB escape band: bound decompression.
-  let excerptItem: AgentJournalRenderItem | null = null
-  let excerptBytes = 0
-  if (budget) {
-    excerptItem = hydrateJournalItemOwner(storedOutputExcerptItem(parsed), row.item_owner_json)
-    excerptBytes = Buffer.byteLength(JSON.stringify(excerptItem), 'utf8')
-    if (!fitsReplyBudget(budget, excerptBytes, hasPrior)) {
-      return null
-    }
-  }
   const owned = hydrateJournalItemOwner(parsed, row.item_owner_json)
   const blob =
     row.output_blob instanceof Uint8Array
@@ -221,20 +159,11 @@ export function resolveStoredContinuationItem(
       : loadStoredOutputBlob(db, prefix, owned)
   const hydrated = hydrateJournalItemOutputBounded(owned, blob, MAX_INLINE_STORED_JSON_BYTES)
   if (hydrated.status === 'exceeds-bound') {
-    const item = excerptItem ?? storedOutputExcerptItem(owned)
-    if (budget && !consumeReplyBudget(budget, excerptBytes, hasPrior)) {
-      return null
-    }
+    const item = storedOutputExcerptItem(owned)
     return { item, taken: { field: bounds.field, bytes: bounds.maxTextBytes } }
   }
   const item = hydrated.item
   const taken = hydrated.status === 'hydrated' ? cutStoredContinuedField(item, restoredBytes) : null
-  if (
-    budget &&
-    !consumeReplyBudget(budget, Buffer.byteLength(JSON.stringify(item), 'utf8'), hasPrior)
-  ) {
-    return null
-  }
   return { item, taken }
 }
 

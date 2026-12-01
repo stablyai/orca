@@ -18,8 +18,7 @@ import {
   EXPORT_STORED_BLOB,
   continuedPayload,
   resolveInlineContinuationItem,
-  resolveStoredContinuationItem,
-  type ContinuationReplyBudget
+  resolveStoredContinuationItem
 } from './journal-stored-output-continuation'
 
 const PAGE = 256
@@ -70,7 +69,7 @@ type JournalContinuationPage = Omit<JournalContinuationContext, 'cursor'> & {
 }
 
 export type JournalContinuationRead =
-  | { kind: 'continuation-context'; maxReplyBytes?: number }
+  | { kind: 'continuation-context' }
   | { kind: 'continuation-spill'; spill: JournalContinuationSpill }
 
 export type JournalContinuationReadResult =
@@ -85,7 +84,7 @@ export function readJournalDomainContinuation(
   return operation.kind === 'continuation-context'
     ? {
         kind: 'continuation-context',
-        context: readJournalDomainContinuationContext(db, target, operation.maxReplyBytes)
+        context: readJournalDomainContinuationContext(db, target)
       }
     : spillJournalDomainContinuation(db, target, operation.spill)
 }
@@ -96,14 +95,11 @@ export function readJournalDomainContinuation(
  */
 function readJournalDomainContinuationContext(
   db: Database.Database,
-  target: { sessionId: string; epoch: string },
-  maxReplyBytes?: number
+  target: { sessionId: string; epoch: string }
 ): JournalContinuationContext {
   const items: AgentJournalRenderItem[] = []
   const submissions: JournalContinuationContext['submissions'][number][] = []
   const continued: JournalContinuedPayload[] = []
-  const budget: ContinuationReplyBudget | undefined =
-    maxReplyBytes !== undefined ? { remainingBytes: maxReplyBytes } : undefined
   // One snapshot: the head and clear boundary hold for every page.
   const cursor = journalDomainContextHead(db, target)
   const clear = Number(
@@ -113,7 +109,7 @@ function readJournalDomainContinuationContext(
       .get(target.sessionId, target.epoch)?.sequence ?? 0
   )
   const read = (from?: JournalContinuationFrom) =>
-    readJournalDomainContinuationPage(db, target, clear, from, budget, items.length)
+    readJournalDomainContinuationPage(db, target, clear, from)
   let page = read()
   for (;;) {
     for (const part of page.continued) {
@@ -133,9 +129,7 @@ function readJournalDomainContinuationPage(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
   clear: number,
-  from: JournalContinuationFrom = { part: 'items', after: [] },
-  budget?: ContinuationReplyBudget,
-  priorItems = 0
+  from: JournalContinuationFrom = { part: 'items', after: [] }
 ): JournalContinuationPage {
   const prefix = [target.sessionId, target.epoch] as const
   const continued: JournalContinuedPayload[] = []
@@ -153,21 +147,15 @@ function readJournalDomainContinuationPage(
     // Rows are read one at a time, so a page holds one blob and one restored text, not 256.
     let last: SqliteRow | undefined
     let count = 0
-    let budgeted = false
     for (const row of rows) {
       last = { sequence: row.sequence, sequence_index: row.sequence_index, ordinal: row.ordinal }
       count++
       const json = String(row.payload_json)
       const parsed: AgentJournalRenderItem = JSON.parse(json)
-      const hasPrior = priorItems + items.length > 0
       // By the row's marker, not its blob: an older build can leave a blob behind an inline row.
       const resolved = hasJournalStoredOutput(parsed)
-        ? resolveStoredContinuationItem(db, prefix, json, parsed, row, budget, hasPrior)
-        : resolveInlineContinuationItem(db, prefix, json, parsed, row, budget, hasPrior)
-      if (!resolved) {
-        budgeted = true
-        break
-      }
+        ? resolveStoredContinuationItem(db, prefix, json, parsed, row)
+        : resolveInlineContinuationItem(db, prefix, parsed, row)
       if (resolved.taken) {
         continued.push({
           index: items.length,
@@ -177,9 +165,6 @@ function readJournalDomainContinuationPage(
         })
       }
       items.push(resolved.item)
-    }
-    if (budgeted) {
-      return { ...page, items, next: null }
     }
     const tail = count === PAGE ? last : undefined
     const next: SqliteBindings = tail ? [tail.sequence, tail.sequence_index, tail.ordinal] : []

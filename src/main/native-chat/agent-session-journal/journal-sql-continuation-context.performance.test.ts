@@ -1,7 +1,6 @@
 // PR #54026 — Bounded continuation-context hydration contract: exporting a chat with N (256) or
 // 10N (2,560) compressed 1 MiB stored tool outputs must not inflate full blobs or serialize full
-// items without a reply budget, legacy markers without jsonBytes must stop decompression at the
-// inline bound, and explicit maxReplyBytes must reject over-budget stored rows before decoding.
+// items, and legacy markers without jsonBytes must stop decompression at the inline bound.
 import type * as Zlib from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from '../../sqlite/sync-database'
@@ -144,7 +143,7 @@ describe('continuation context bounded stored-blob hydration performance contrac
         }
         expect(result.context.items).toHaveLength(count)
         expect(result.context.continued).toHaveLength(count)
-        // Must not inflate 256 MiB / 2.5 GiB of compressed blobs or stringify full items without a budget.
+        // Must not inflate 256 MiB / 2.5 GiB of compressed blobs or stringify full items.
         expect(metrics.calls).toBe(0)
         expect(metrics.decompressedBytes).toBe(0)
         expect(wholeItemStringifies).toBe(0)
@@ -191,26 +190,6 @@ describe('continuation context bounded stored-blob hydration performance contrac
       expect(metrics.calls).toBe(count)
       expect(metrics.maxObservedLimit).toBeLessThanOrEqual(32 * 1024 * 6 + 2)
       expect(metrics.decompressedBytes).toBe(0)
-    } finally {
-      db.close()
-    }
-  })
-
-  it('checks maxReplyBytes before decompressing over-budget stored rows', () => {
-    const smallOutput = 'small output line\n'.repeat(600) // ~10.8 KiB
-    const db = seedCompressedOutputs(6, { output: smallOutput })
-    try {
-      metrics.calls = 0
-      const result = readJournalDomainContinuation(db, TARGET, {
-        kind: 'continuation-context',
-        maxReplyBytes: 25 * 1024
-      })
-      settleJournalLazyOutputs(result)
-      expect(result.kind).toBe('continuation-context')
-      if (result.kind === 'continuation-context') {
-        expect(result.context.items).toHaveLength(2)
-        expect(metrics.calls).toBe(2)
-      }
     } finally {
       db.close()
     }
