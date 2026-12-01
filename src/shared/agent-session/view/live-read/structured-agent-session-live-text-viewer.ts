@@ -7,7 +7,7 @@ export type StructuredAgentSessionLiveTextViewer = {
   subscribeShown: (changed: () => void) => () => void
   /** Tells the host, naming this read's viewer (one connection can carry several windows) and
    *  numbering the report, since reports can arrive out of order. */
-  setShown: (viewerId: string, shown: boolean, seq: number) => Promise<unknown>
+  setShown: (viewerId: string, shown: boolean, seq: number, restate?: true) => Promise<unknown>
 }
 
 /** Keeps the host told whether this read's viewer is shown. An open carries the state in its
@@ -82,6 +82,11 @@ export function createLiveTextViewerReport(
   const stop = viewer?.subscribeShown(() => tell())
   return {
     id,
+    restateReceipts: (): void => {
+      if (viewer && told !== null) {
+        void viewer.setShown(id, viewer.shown(), ++seq, true).catch(() => {})
+      }
+    },
     /** The `shown` state for an open that asks for the viewer, or undefined for one that doesn't. */
     opening: (asksViewer: boolean): { shown: boolean; seq: number } | undefined => {
       cancelRetry()

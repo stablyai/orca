@@ -32,6 +32,7 @@ type LaneEntry =
   | { kind: 'catch-up'; since: number; catchUp: SubscriberCatchUp }
   | { kind: 'background-tasks'; since: number }
   | { kind: 'live-text'; since: number; liveText: SubscriberLiveText }
+  | { kind: 'receipt'; since: number; run: () => void }
 
 export type SubscriberDeliveryLaneRunners = {
   catchUp: (catchUp: SubscriberCatchUp) => Promise<unknown>
@@ -62,6 +63,7 @@ export type SubscriberDeliveryRetention = {
 export class SubscriberDeliveryLane {
   private readonly pending: LaneEntry[] = []
   private active: LaneEntry | undefined
+  private waitingReceipt: Extract<LaneEntry, { kind: 'receipt' }> | undefined
   private scheduled = false
   /** Live text the running delivery holds, whether a live-text entry or sent by ordered work. */
   private delivering: readonly AgentJournalRenderItem[] | undefined
@@ -77,6 +79,21 @@ export class SubscriberDeliveryLane {
   /** Catch-ups and refreshes never merge across ordered work: it may reset what they read from. */
   ordered(run: () => Promise<unknown>): void {
     this.add({ kind: 'ordered', since: this.runners.now(), run })
+  }
+
+  receipt(run: () => void, restate = false): void {
+    if (this.waitingReceipt && restate) {
+      this.waitingReceipt.run = run
+    }
+    if (this.waitingReceipt || this.stopped.aborted) {
+      return
+    }
+    try {
+      this.waitingReceipt = { kind: 'receipt', since: this.runners.now(), run }
+      this.add(this.waitingReceipt)
+    } catch {
+      // Admission of an optional receipt cannot fail the ordered work around it.
+    }
   }
 
   catchUp(next: SubscriberCatchUp): void {
@@ -155,6 +172,7 @@ export class SubscriberDeliveryLane {
   /** Releases waiting work and withdraws queued reads; the active delivery gets no more frames. */
   clear(): void {
     this.pending.length = 0
+    this.waitingReceipt = undefined
     this.stop.abort()
   }
 
@@ -207,6 +225,9 @@ export class SubscriberDeliveryLane {
       if (!entry) {
         return
       }
+      if (entry.kind === 'receipt') {
+        this.waitingReceipt = undefined
+      }
       this.active = entry
       this.delivering = entry.kind === 'live-text' ? entry.liveText.items : undefined
       try {
@@ -214,7 +235,9 @@ export class SubscriberDeliveryLane {
           await this.run(entry)
         }
       } catch (error) {
-        this.runners.failed(error)
+        if (entry.kind !== 'receipt') {
+          this.runners.failed(error)
+        }
       } finally {
         this.active = undefined
         this.delivering = undefined
@@ -222,9 +245,10 @@ export class SubscriberDeliveryLane {
     }
   }
 
-  private run(entry: LaneEntry): Promise<unknown> {
+  private run(entry: LaneEntry): Promise<unknown> | void {
     switch (entry.kind) {
       case 'ordered':
+      case 'receipt':
         return entry.run()
       case 'catch-up':
         return this.runners.catchUp(entry.catchUp)

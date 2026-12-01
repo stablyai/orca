@@ -188,6 +188,11 @@ export type StructuredAgentSessionSetOptionInput = {
 
 type AdapterControls = StructuredAgentSessionAdapterControls
 
+export type AgentSessionProviderReceipt = {
+  arm: (active: () => boolean) => (() => void) | undefined
+  claudeUuidUsed: boolean
+}
+
 export type StructuredAgentSessionAdapter = AdapterControls & {
   readAccountUsage?(record: AgentSessionRecord, signal: AbortSignal): Promise<CodexAccountUsageRead>
   /** The `/mcp` panel's read or action on the chat's MCP servers; never enters the mutation queue. */
@@ -231,6 +236,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     onInputPreparation?: () => void
     /** Checkpoint between choice application and execution-evidence capture. */
     onExecutionSnapshot?: () => void
+    providerReceipt?: AgentSessionProviderReceipt
   }): Promise<AgentSessionDispatchOutcome>
   /** Narrow declared rewind per session; agent supplies the resting-session answer. */
   rewindSupport?(sessionId: string, agent?: string): AgentSessionRewindSupport

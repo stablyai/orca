@@ -124,8 +124,11 @@ export async function acquireClaudeSession({
     // Publish the echoed turn before settling its send to avoid transient idle status.
     const settlements: ClaudeLateDispatchOutcome[] = []
     const turnOrigin = liveSession
-      ? replay.resolveClaudeReplayTurn(liveSession, message, (settlement) =>
-          settlements.push(settlement)
+      ? replay.resolveClaudeReplayTurn(
+          liveSession,
+          message,
+          (settlement) => settlements.push(settlement),
+          sessions.get(sessionId)
         )
       : null
     const startsTurn = turnOrigin !== null

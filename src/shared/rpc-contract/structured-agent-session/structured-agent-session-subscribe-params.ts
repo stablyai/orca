@@ -39,6 +39,7 @@ export const LiveTextShownParams = lazyZodSchema(() =>
       // The viewer's own id from its subscribe: random, and on whatever connection the call takes.
       viewerId: z.string().min(16).max(64),
       shown: z.boolean(),
+      providerReceivedRestate: z.literal(true).optional(),
       // Increases with each report from this viewer; an older one arriving late is ignored.
       seq: z.number().int().nonnegative()
     })

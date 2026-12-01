@@ -4,6 +4,7 @@ import type { AgentSessionHistoryPage } from '../../../../../../../shared/agent-
 import type { AgentProviderSessionMetadata } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { NativeChatOlderPageResult } from '../../../viewport/history/native-chat-pagination'
 import type { CommandDetailAuthority } from '../../../../../../../shared/agent-session/view/live-read/command-detail-authority'
+import type { createStructuredProviderReceipts } from './structured-agent-session-provider-received'
 
 export type StructuredAgentSessionReadSnapshot = {
   state: StructuredAgentSessionState
@@ -17,6 +18,7 @@ export type StructuredAgentSessionReadSnapshot = {
 }
 
 export type StructuredAgentSessionReadOwner = {
+  providerReceived?: ReturnType<typeof createStructuredProviderReceipts>
   trackSend: (id: string) => {
     issue: () => void
     settle: (uncertain: boolean) => void

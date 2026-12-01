@@ -22407,6 +22407,7 @@
       "addSelectionToChat": "Add to chat",
       "messageNotSent": "Message not sent",
       "messageSending": "Sending…",
+      "messageReceivedBy": "Received by {{agent}}",
       "userMessage": {
         "showFull": "Show full message",
         "showLess": "Show less"

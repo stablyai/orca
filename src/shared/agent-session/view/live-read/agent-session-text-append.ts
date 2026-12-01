@@ -222,7 +222,7 @@ function textAppendStream(
 export function sendingTextAppends<R>(
   emit: (event: AgentSessionSubscribeEvent) => R,
   rules: TextAppendRules
-): ((event: AgentSessionSubscribeEvent) => R) & {
+): ((event: AgentSessionSubscribeEvent, post?: typeof emit) => R) & {
   holdsBase: (itemId: string) => boolean | null
 } {
   const send = textAppendStream(rules, (base, item) => {
@@ -236,8 +236,8 @@ export function sendingTextAppends<R>(
     } satisfies AgentSessionTextAppendItem
   })
   return Object.assign(
-    (event: AgentSessionSubscribeEvent) => {
-      const sent = emit(send(event) ?? event)
+    (event: AgentSessionSubscribeEvent, post = emit) => {
+      const sent = post(send(event) ?? event)
       // A finished turn's replies no longer grow, and a final reply carries no completion mark, so
       // the sender lets go of that turn's bases then; a later revision of an old turn (a context
       // report) leaves a newer reply's alone. Only the sender may: a row without a base goes whole,

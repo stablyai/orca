@@ -8,6 +8,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
+import type { AgentSessionProviderReceipts } from '../publication/subscribers/agent-session-provider-received'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
@@ -28,6 +29,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   deliveryOrder: StructuredAgentSessionDeliveryOrder
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   adapter: StructuredAgentSessionAdapter
+  providerReceipts?: AgentSessionProviderReceipts
   agents: StructuredAgentRegistry
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   /** Track from enqueue so quit drains any child the start may create. */

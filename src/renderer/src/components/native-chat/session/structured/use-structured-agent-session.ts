@@ -2,7 +2,7 @@ import { useQueuedMessageEditTransport } from '../../queue/editing/use-queued-me
 import { useNativeChatViewGuardRef } from '../../pane/ownership/native-chat-view-memory'
 import type { StructuredAgentSessionViewArgs } from './structured-agent-session-view-contract'
 import { useStructuredAgentSessionCommandMenu } from '../../composer/pickers/structured-agent-session-command-refresh'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useStructuredAgentSessionSendOptions } from './delivery/use-structured-agent-session-send-options'
 import { useStructuredAgentSessionSends } from './delivery/use-structured-agent-session-sends'
 import { useStructuredAgentSessionCommandWrite } from './writes/use-structured-agent-session-command-write'
@@ -59,6 +59,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   } = args
   const {
     state,
+    providerReceived,
     stateRef,
     readCurrent,
     loadingOlder,
@@ -79,6 +80,12 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     enabled: transportEnabled,
     agentName: structuredAgentLabel(agent)
   })
+  useEffect(() => {
+    if (transportEnabled && target.kind === 'local' && (agent === 'claude' || agent === 'codex')) {
+      return providerReceived?.attach(agent)
+    }
+    return undefined
+  }, [transportEnabled, providerReceived, target.kind, agent])
   const commandMenu = useStructuredAgentSessionCommandMenu(
     target,
     sessionId,
@@ -264,6 +271,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     hostWork: transportState.hostWork,
     subagentRoster: transportState.subagentRoster,
     messages,
+    providerReceived,
     status: transportEnabled ? state.status : 'ready',
     /** Last send-return reason; failed reads use readRefusal, never raw read error text. */
     error: sends.error,

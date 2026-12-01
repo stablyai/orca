@@ -1,4 +1,5 @@
 import type { AgentProviderSessionMetadata } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { createStructuredProviderReceipts } from './structured-agent-session-provider-received'
 import { startStructuredAgentSessionReadTransport } from './structured-agent-session-read-transport'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -35,6 +36,11 @@ export function createReadOwnerTransport(
     invalidateOlderPages: () => void
   }
 ) {
+  let receiptTransport: ReturnType<typeof startStructuredAgentSessionReadTransport> | undefined
+  const receipts = createStructuredProviderReceipts(
+    (id) => receiptTransport?.heldTerminal(id) === true,
+    () => receiptTransport?.restateReceipts()
+  )
   let stopActiveRun: (() => void) | null = null
   const retiredHistoryRead = (): boolean => true
   let captureActiveHistoryReadGuard = (): (() => boolean) => retiredHistoryRead
@@ -56,6 +62,14 @@ export function createReadOwnerTransport(
     const transport = startStructuredAgentSessionReadTransport({
       showsPromptSuggestions: nativeChatShowsPromptSuggestions(effects.getState().settings),
       replyText: getReplyText(),
+      clearProviderReceived: receipts.clear,
+      providerReceived: (event) => {
+        const { epoch, fence } = getSnapshot().state
+        const frameEpoch = event.type === 'batch' ? event.batch.cursor.epoch : event.page.epoch
+        if (event.sessionId === sessionId && event.fence === fence && frameEpoch === epoch) {
+          receipts.apply(event.providerReceived)
+        }
+      },
       subscribeRetryNow: effects.subscribeRetryNow,
       applyRequests: apply,
       applyEvent: (event, options) => {
@@ -85,7 +99,10 @@ export function createReadOwnerTransport(
       target
     })
     captureActiveHistoryReadGuard = transport.captureHistoryReadGuard
+    receiptTransport = target.kind === 'local' ? transport : undefined
     stopActiveRun = () => {
+      receipts.clear()
+      receiptTransport = undefined
       captureActiveHistoryReadGuard = () => retiredHistoryRead
       transport.dispose()
       stopActiveRun = null
@@ -95,6 +112,7 @@ export function createReadOwnerTransport(
 
   return {
     start,
+    receipts,
     stop: () => stopActiveRun?.(),
     captureHistoryReadGuard: () => captureActiveHistoryReadGuard()
   }

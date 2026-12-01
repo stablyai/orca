@@ -14,6 +14,7 @@ import { agentSessionFailureWords } from '../../../../shared/agent-session/failu
 import { resolveHandover } from '../operations/structured-agent-session-operation-settlement'
 import { readContextStructuredAgentSessionTurnScope } from '../observations/structured-agent-session-read-work'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
+import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   handOverStructuredAgentSessionCommand,
@@ -84,13 +85,36 @@ export async function beginSubmissionHandover(
   )
   const attempt = ctx.acquireAborts?.begin(ctx.sessionId, true, false, isBound)
   const queued = submission.queuedMessageId !== undefined
+  const { providerReceipts, sessionId, journal } = ctx
+  let handoverCursor: AgentJournalCursor | undefined
+  const providerReceipt = providerReceipts && {
+    claudeUuidUsed: submission.handedOverAt !== undefined,
+    arm: (active: () => boolean) => {
+      const cursor = handoverCursor
+      if (!cursor || !providerReceipts.hasReaders(sessionId)) {
+        return
+      }
+      const ownsChild = ctx.captureReceiptChild?.() ?? stillCurrent
+      return providerReceipts.arm(sessionId, clientMessageId, {
+        cursor,
+        fence: ctx.fence,
+        current: () => ownsChild() && journal.cursor().epoch === cursor.epoch && active()
+      })
+    }
+  }
+  const prepare = (fence: number, scope: typeof turnScope) => {
+    handoverCursor = undefined
+    return journal.prepareHandover(
+      { clientMessageId, fence, turnScope: scope, body },
+      providerReceipts?.hasReaders(sessionId)
+        ? (commit) => {
+            handoverCursor = commit.inputChanged ? commit.cursor : undefined
+          }
+        : undefined
+    )
+  }
   try {
-    carried = await ctx.journal.prepareHandover({
-      clientMessageId,
-      fence: ctx.fence,
-      turnScope,
-      body
-    })
+    carried = await prepare(ctx.fence, turnScope)
     await rideAlong.claim(ctx.fence, turnScope)
   } catch (error) {
     attempt?.end()
@@ -100,12 +124,7 @@ export async function beginSubmissionHandover(
   }
   const prepareFresh = async (fence: number): Promise<AgentJournalMessageItem> => {
     ctx.fence = fence
-    carried = await ctx.journal.prepareHandover({
-      clientMessageId,
-      fence,
-      turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-      body
-    })
+    carried = await prepare(fence, AGENT_JOURNAL_THREAD_SCOPE)
     await rideAlong.claim(fence, AGENT_JOURNAL_THREAD_SCOPE)
     return outgoing()
   }
@@ -145,7 +164,8 @@ export async function beginSubmissionHandover(
                       queued,
                       ownsChild,
                       prepareFresh,
-                      attempt?.signal
+                      attempt?.signal,
+                      providerReceipt
                     )
                   : null
               break

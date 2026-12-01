@@ -59,8 +59,14 @@ export function startStructuredAgentSessionLiveRead(args: {
   subscribeRetryNow: (retryNow: () => void) => () => void
   /** The exact-command credit latch's view of each open and frame. */
   credit?: StructuredAgentSessionLiveReadCredit
+  providerReceived?: Parameters<
+    typeof createStructuredAgentSessionFrameHandler
+  >[0]['providerReceived']
+  clearProviderReceived?: () => void
 }): {
   captureHistoryReadGuard: () => () => boolean
+  heldTerminal: (id: string) => boolean
+  restateReceipts: () => void
   dispose: () => void
 } {
   let stopped = false
@@ -88,6 +94,7 @@ export function startStructuredAgentSessionLiveRead(args: {
     connected = false
     // Flush before marking contact lost or buffered frames would appear to restore contact.
     coalescer.flush()
+    args.clearProviderReceived?.()
     requestReader.invalidate()
     args.onContactLost()
     reconnectScheduler.schedule()
@@ -161,6 +168,7 @@ export function startStructuredAgentSessionLiveRead(args: {
     }
     opening = true
     coalescer.flush()
+    args.clearProviderReceived?.()
     if (stopped) {
       opening = false
       return
@@ -258,6 +266,8 @@ export function startStructuredAgentSessionLiveRead(args: {
   }
   return {
     captureHistoryReadGuard,
+    heldTerminal: coalescer.heldTerminal,
+    restateReceipts: asks.restateReceipts,
     dispose: () => {
       stopped = true
       requestReader.invalidate()

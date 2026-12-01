@@ -64,6 +64,9 @@ export function createReadOwner(
   }
   const apply = (action: StructuredAgentSessionAction): void => {
     const state = reduceStructuredAgentSession(snapshot.state, action, Date.now())
+    if (state.fence !== snapshot.state.fence || state.epoch !== snapshot.state.epoch) {
+      transport.receipts.clear()
+    }
     if (
       state.submissions !== snapshot.state.submissions ||
       state.queuedMessages !== snapshot.state.queuedMessages
@@ -171,6 +174,7 @@ export function createReadOwner(
     }
   }
   owner = {
+    providerReceived: transport.receipts,
     retain: () => {
       adoptStructuredReadOwner(key, owner)
       retained++

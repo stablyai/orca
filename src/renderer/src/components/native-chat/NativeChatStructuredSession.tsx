@@ -10,6 +10,7 @@ import { NativeChatOrcaStopContext } from './messages/notices/native-chat-orca-s
 import { useNativeChatHandOff } from './pane/actions/use-native-chat-hand-off'
 import { useNativeChatStructuredPaneNotices } from '@/components/native-chat/messages/notices/use-native-chat-structured-pane-notices'
 import { useState } from 'react'
+import { StructuredProviderReceivedContext } from './session/structured/read/structured-agent-session-provider-received'
 import { useStructuredChatLiveSession } from './session/structured/use-structured-chat-live-session'
 import { NativeChatStructuredPromptCard } from './prompts/NativeChatStructuredPromptCard'
 import { NativeChatHistoryPlaceholder } from './host-access/NativeChatHistoryPlaceholder'
@@ -237,7 +238,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     view: continuation.view,
     dock: usageDock
   }
-  return (
+  const content = (
     <NativeChatAntigravityAuthProvider target={install.antigravityAuth}>
       <NativeChatSlackMirrorContext.Provider value={slackMirror}>
         <NativeChatCrewContext.Provider value={crew}>
@@ -377,5 +378,10 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
         </NativeChatCrewContext.Provider>
       </NativeChatSlackMirrorContext.Provider>
     </NativeChatAntigravityAuthProvider>
+  )
+  return (
+    <StructuredProviderReceivedContext.Provider value={controller.providerReceived ?? null}>
+      {content}
+    </StructuredProviderReceivedContext.Provider>
   )
 }

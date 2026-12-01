@@ -1,4 +1,11 @@
 import { defineStreamingMethod } from '../../../core'
+import {
+  providerReceivedCap,
+  type AgentSessionSubscribeEvent
+} from '../../../../../../shared/agent-session/agent-session-wire'
+import { decorateProviderReceived } from '../../../../../native-chat/agent-session-wire/publication/subscribers/agent-session-provider-received'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
 import { sendingTextAppends } from '../../../../../../shared/agent-session/view/live-read/agent-session-text-append'
 import { recordMobileViewOpened } from '../../../../../telemetry/mobile-client-telemetry'
 import { clientRequestsCommands } from '../structured-agent-session-policy'
@@ -26,10 +33,19 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
   params: SubscribeParams,
   handler: async (params, ctx, emitFrame) => {
     const { capabilities } = params
+    const host = await requireInstalledHost(ctx, params.sessionId)
+    const desktop = ctx.caller?.kind === 'desktop' && ctx.clientId === 'desktop-renderer'
+    const record =
+      desktop && !isBotGroupMemberSession(params.sessionId)
+        ? host.deps.store.getConversation(params.sessionId)
+        : undefined
+    const cap =
+      record?.location.executionHostId === LOCAL_EXECUTION_HOST_ID && !record.location.wslDistro
+        ? providerReceivedCap(record.provider)
+        : 0
     const appends =
       capabilities?.textAppend === 1 ? sendingTextAppends(emitFrame, capabilities) : null
-    const emit = appends ?? emitFrame
-    const host = await requireInstalledHost(ctx, params.sessionId)
+    const emit = appends ?? ((event: AgentSessionSubscribeEvent, post = emitFrame) => post(event))
     const subscriptionId = subscriptionIdFor(ctx, params.sessionId)
     // A stream reads; it never keeps an agent alive or starts one.
     let dispose = (): void => {}
@@ -56,7 +72,8 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
       ...queuedImages.queuedImageSubscriber(ctx),
       projectQueuePublication: (publication) =>
         queuedImages.projectQueuedImageCardPublication(publication, ctx),
-      emit: (event) =>
+      ...(cap ? { providerReceivedCap: cap, postProviderReceived: emitFrame } : {}),
+      emit: (event, providerReceived) =>
         emit(
           projectReceiptDeviceEvent(
             projectTurnItemEvent(
@@ -65,7 +82,9 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
               host.sessionAgent(params.sessionId)
             ),
             ctx
-          )
+          ),
+          providerReceived &&
+            ((encoded) => emitFrame(decorateProviderReceived(encoded, providerReceived)))
         ),
       end: (cause) => {
         if (stream.isClosed()) {
@@ -87,7 +106,7 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
         ? {
             liveTextViewer: viewer,
             liveTextShown: capabilities?.liveTextViewer?.shown === true,
-            onLiveTextShown: (set: (shown: boolean) => void) => {
+            onLiveTextShown: (set: (shown: boolean, restate?: boolean) => void) => {
               releaseViewer = registerLiveTextViewer(
                 viewer,
                 capabilities?.liveTextViewer?.seq ?? 0,

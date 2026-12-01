@@ -8,6 +8,7 @@ import { AUTOMATION_RESULT_NOTE_COPY } from '../../../../../../shared/bots/bot-a
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { useStructuredProviderReceived } from '../../session/structured/read/structured-agent-session-provider-received'
 import type { NativeChatDeliveryNotice } from './NativeChatMessageRow'
 import { NativeChatRewindAction } from '../actions/NativeChatRewindAction'
 import type { NativeChatRewindSurface } from '../actions/use-native-chat-rewind-host'
@@ -36,14 +37,19 @@ function UserMessageMeta({
   markdown,
   timestamp,
   sending,
+  itemId,
+  sequence,
   rewind
 }: {
   markdown: string
   timestamp: number | null
   sending: boolean
+  itemId: string
+  sequence?: number
   rewind?: { itemId: string; surface: NativeChatRewindSurface }
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const receivedBy = useStructuredProviderReceived(itemId, sending ? sequence : undefined)
   if (!markdown && timestamp === null && !sending && !rewind) {
     return null
   }
@@ -58,7 +64,11 @@ function UserMessageMeta({
       ) : null}
       {sending ? (
         <span className="text-xs whitespace-nowrap text-chat-foreground-faint">
-          {t('components.native-chat.messageSending', 'Sending…')}
+          {receivedBy
+            ? t('components.native-chat.messageReceivedBy', 'Received by {{agent}}', {
+                agent: receivedBy
+              })
+            : t('components.native-chat.messageSending', 'Sending…')}
         </span>
       ) : (
         <NativeChatMessageTimestamp timestamp={timestamp} focusable />
@@ -184,6 +194,8 @@ export function NativeChatUserMessageRow({
           markdown={markdown}
           timestamp={message.timestamp}
           sending={sending}
+          itemId={message.id}
+          {...(message.journalPosition ? { sequence: message.journalPosition.sequence } : {})}
           {...(rewind ? { rewind: { itemId: message.id, surface: rewind } } : {})}
         />
       ) : null}

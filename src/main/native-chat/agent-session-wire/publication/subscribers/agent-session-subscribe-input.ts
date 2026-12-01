@@ -11,14 +11,19 @@ import type { CurrentRequestsSubscriber } from '../../observations/agent-session
 import type { ForkMarker } from '../history/agent-session-fork-marker'
 import type { HistoryReader } from '../history/agent-session-history-page-bounds'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionSubscribeEvent } from '../../../../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionProviderReceived,
+  AgentSessionSubscribeEvent
+} from '../../../../../shared/agent-session/agent-session-wire'
 import type { SubscriberHostWork, SubscriberLiveRow } from './agent-session-subscriber-live-text'
 
 export type AgentSessionSubscribeInput = {
   commandsOnRequest?: boolean
   id: string
   sessionId: string
-  emit: (event: AgentSessionSubscribeEvent) => void
+  emit: AgentSessionSubscriberEmit
+  providerReceivedCap?: number
+  postProviderReceived?: (event: AgentSessionSubscribeEvent) => void
   /** Ends the subscriber's stream once the host stops delivering to it, so the client resubscribes. */
   end?: (cause: unknown) => void
   cursor?: AgentJournalCursor
@@ -41,15 +46,21 @@ export type AgentSessionSubscribeInput = {
   liveTextViewer?: string
   liveTextShown?: boolean
   /** Hands the stream a setter for when its viewer says it is shown or hidden. */
-  onLiveTextShown?: (set: (shown: boolean) => void) => void
+  onLiveTextShown?: (set: (shown: boolean, restate?: boolean) => void) => void
   /** This reader's audience projection of the roster, before fitting and comparison. */
   projectBackgroundTasks?: SubscriberFieldState['projectBackgroundTasks']
 }
 
-export type AgentSessionSubscriberEmit = (event: AgentSessionSubscribeEvent) => void
+export type AgentSessionSubscriberEmit = (
+  event: AgentSessionSubscribeEvent,
+  providerReceived?: () => AgentSessionProviderReceived | undefined
+) => void
 export type Subscriber = {
   id: string
   emit: AgentSessionSubscriberEmit
+  providerReceivedCap?: number
+  providerReceivedRemovals?: Set<number>
+  postProviderReceived?: (event: AgentSessionSubscribeEvent) => void
   end?: (cause: unknown) => void
   cursor: AgentJournalCursor
   fence: number

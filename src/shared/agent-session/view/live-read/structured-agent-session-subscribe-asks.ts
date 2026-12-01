@@ -50,6 +50,7 @@ export function createStructuredAgentSessionSubscribeAsks(asks: {
   return {
     /** The open's first frame: its stream is registered, so the viewer's changes reach it. */
     registered: viewer.registered,
+    restateReceipts: viewer.restateReceipts,
     dispose: viewer.dispose,
     refuseAppends: (): void => {
       appendsRefused = true

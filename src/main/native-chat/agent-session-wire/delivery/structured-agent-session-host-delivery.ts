@@ -95,6 +95,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     | 'publishStatus'
     | 'publishStatusAndSettlement'
     | 'publishGenerationEnded'
+    | 'subscribers'
   >
 }): StructuredAgentSessionConversationDelivery {
   const { deps, sessions } = input
@@ -132,6 +133,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     activityChanged: (id) => sessions.get(id)?.workChanged?.(),
     sessions,
     adapter: deps.adapter,
+    providerReceipts: input.clientDelivery.subscribers.providerReceipts,
     agents: deps.agents,
     serialize: input.serialize,
     trackStart: input.trackStart,

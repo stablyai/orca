@@ -72,12 +72,13 @@ export function startStructuredAgentSessionReadTransport(
     // Only a shown window takes live text; a hidden one gets saves, and the newest text on show.
     liveTextViewer: documentLiveTextViewer(
       viewer,
-      (viewerId, shown, seq) =>
+      (viewerId, shown, seq, providerReceivedRestate) =>
         callStructuredAgentSession(target, 'agentSession.liveTextShown', {
           sessionId: read.sessionId,
           viewerId,
           shown,
-          seq
+          seq,
+          ...(providerReceivedRestate ? { providerReceivedRestate } : {})
         }),
       replyText
     ),

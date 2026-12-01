@@ -11,6 +11,7 @@ import {
   type SubscriberDeliveryPort
 } from './agent-session-subscriber-catch-up'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { AgentSessionProviderReceipts } from './agent-session-provider-received'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 import { SubscriberFrameSuperseded } from './agent-session-subscriber-frame-capture'
 import { forgetEndedTurnRows } from './agent-session-subscriber-live-text'
@@ -19,6 +20,7 @@ import type { Subscriber, AgentSessionSubscribersHooks } from './agent-session-s
 
 export function createSubscriberFramePublication({
   sessions,
+  receipts,
   lanes,
   subscribers,
   now,
@@ -29,6 +31,7 @@ export function createSubscriberFramePublication({
   isActive,
   fail
 }: {
+  receipts: AgentSessionProviderReceipts
   sessions: ReadonlyMap<string, ReadonlyMap<string, Subscriber>>
   lanes: SubscriberLanes
   subscribers: (id: string) => Subscriber[]
@@ -77,6 +80,26 @@ export function createSubscriberFramePublication({
   }
 
   return {
+    receipt(subscriber: Subscriber, restate = false): void {
+      const post = subscriber.postProviderReceived
+      if (!post || !isActive(subscriber)) {
+        return
+      }
+      lanes.of(subscriber).receipt(() => {
+        const { cursor, fence, sessionId } = subscriber
+        const providerReceived = receipts.read(subscriber, cursor.epoch, fence, restate)
+        if (providerReceived) {
+          post({
+            type: 'batch',
+            sessionId,
+            batch: emptyAgentSessionBatch(cursor),
+            fence,
+            providerReceived
+          })
+        }
+      }, restate)
+    },
+
     deliverFrames(
       sessionId: string,
       journal: AgentSessionJournal,

@@ -142,6 +142,9 @@ export async function startCodexTurn(
     if (host.permissions && mode) {
       host.permissions.appliedMode = mode
     }
+    const received = input.providerReceipt?.arm(
+      () => host.dispatchEchoes.requestOrigin(input.clientMessageId) !== null
+    )
     return {
       kind: 'sent' as const,
       response: host.connection
@@ -162,6 +165,7 @@ export async function startCodexTurn(
               const turnId = readCodexTurnId(reply)
               if (turnId) {
                 host.dispatchEchoes.repliedTurn(input.clientMessageId, host.threadId, turnId)
+                received?.()
               }
               input.onReply?.()
             }

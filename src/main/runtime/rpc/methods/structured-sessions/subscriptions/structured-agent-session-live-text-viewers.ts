@@ -2,7 +2,7 @@
 // per read, so only the client that opened the streams can name them.
 // Reports can arrive out of order (a remote desktop's calls take separate sockets), so each carries
 // the viewer's sequence and an older one than a stream last took is ignored.
-type ViewerStream = { set: (shown: boolean) => void; seq: number }
+type ViewerStream = { set: (shown: boolean, restate?: boolean) => void; seq: number }
 const viewers = new Map<string, Set<ViewerStream>>()
 
 export const liveTextViewerKey = (sessionId: string, viewerId: string): string =>
@@ -13,7 +13,7 @@ export const liveTextViewerKey = (sessionId: string, viewerId: string): string =
 export function registerLiveTextViewer(
   viewer: string,
   seq: number,
-  set: (shown: boolean) => void
+  set: ViewerStream['set']
 ): () => void {
   const streams = viewers.get(viewer) ?? new Set()
   const stream = { set, seq }
@@ -28,11 +28,16 @@ export function registerLiveTextViewer(
 }
 
 /** A viewer says it is shown or hidden; a viewer with no open stream has nothing to change. */
-export function setLiveTextViewerShown(viewer: string, shown: boolean, seq: number): void {
+export function setLiveTextViewerShown(
+  viewer: string,
+  shown: boolean,
+  seq: number,
+  restate = false
+): void {
   viewers.get(viewer)?.forEach((stream) => {
-    if (seq > stream.seq) {
-      stream.seq = seq
-      stream.set(shown)
+    if (restate || seq > stream.seq) {
+      stream.seq = restate ? stream.seq : seq
+      stream.set(shown, restate)
     }
   })
 }

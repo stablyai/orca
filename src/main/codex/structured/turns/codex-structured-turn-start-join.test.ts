@@ -3,6 +3,8 @@
 // it) includes it. A start that opens its own fresh turn records no join.
 import { describe, expect, it, vi } from 'vitest'
 import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
+import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import {
   codexAcceptedSend,
   codexEchoVia
@@ -27,20 +29,27 @@ vi.mock('./codex-structured-turn-permission', () => ({
 
 import { startCodexTurn } from './codex-structured-turn-start'
 
-const body = { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] }
+const body = {
+  kind: 'message' as const,
+  role: 'user' as const,
+  blocks: [{ type: 'text' as const, text: 'go' }]
+}
 
 /** A host with one turn running that takes no steer (interrupt-acknowledged), so the send falls
  *  back to turn/start; Codex answers it with `replyTurnId`. */
 function hostWith(runningTurnId: string | null, replyTurnId: string) {
   running.turnId = runningTurnId
   const dispatchEchoes = createCodexDispatchEchoes()
-  const request = vi.fn(async () => ({ turn: { id: replyTurnId } }))
+  const request = vi.fn<CodexAppServerConnection['request']>(async () => ({
+    turn: { id: replyTurnId }
+  }))
   const host = {
     threadId: 'thread',
     activeTurnIds: new Set(runningTurnId ? [runningTurnId] : []),
     abortedTurnIds: new Set(runningTurnId ? [runningTurnId] : []),
     options: new Map<string, string>(),
     dispatchEchoes,
+    turnOpenWaits: { wait: async () => {} },
     connection: { request }
   }
   return { host, dispatchEchoes, request }
@@ -65,6 +74,29 @@ async function started(runningTurnId: string | null, replyTurnId: string) {
     )
   return { answer, echo }
 }
+
+it.each([true, false])('needs a named start after declined steer (%s)', async (named) => {
+  const { host, request } = hostWith('running', 'fresh')
+  host.abortedTurnIds.clear()
+  request.mockImplementation(async (method, _, options) => {
+    if (method === 'turn/steer') {
+      options?.onReply?.()
+      throw new CodexAppServerRequestError(method, -1, 'declined')
+    }
+    const reply = named ? { turn: { id: 'fresh' } } : {}
+    options?.onReply?.(reply)
+    return reply
+  })
+  let attempt = 16
+  const received = vi.fn()
+  await startCodexTurn(host, {
+    clientMessageId: 'c2',
+    body,
+    requestedAt: 1,
+    providerReceipt: { claudeUuidUsed: false, arm: () => received.bind(null, ++attempt) }
+  })
+  expect(received.mock.calls).toEqual(named ? [[18]] : [])
+})
 
 describe('a turn/start written while a turn runs', () => {
   it('joins the running turn when Codex steers it there', async () => {

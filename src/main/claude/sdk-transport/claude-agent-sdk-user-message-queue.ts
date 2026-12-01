@@ -10,19 +10,23 @@ type QueuedMessage = {
 type ClaudeUserMessageFailureDisposition = 'unwritten' | 'write-outcome-unknown'
 
 class ClaudeUserMessageFailure extends Error {
-  readonly disposition: ClaudeUserMessageFailureDisposition
-
-  constructor(disposition: ClaudeUserMessageFailureDisposition, cause: Error) {
+  constructor(
+    readonly disposition: ClaudeUserMessageFailureDisposition,
+    cause: Error,
+    readonly beforeWriter = false
+  ) {
     super(cause.message, { cause })
     this.name = 'ClaudeUserMessageFailure'
-    this.disposition = disposition
   }
 }
 
-export function claudeUnwrittenUserMessageError(cause: Error): Error {
-  return new ClaudeUserMessageFailure('unwritten', cause)
+export function claudeUnwrittenUserMessageError(cause: Error, beforeWriter = true): Error {
+  return new ClaudeUserMessageFailure('unwritten', cause, beforeWriter)
 }
 
+export function claudeUserMessageFailedBeforeWriter(error: unknown): boolean {
+  return error instanceof ClaudeUserMessageFailure && error.beforeWriter
+}
 export function claudeUserMessageWasProvablyUnwritten(error: unknown): boolean {
   return error instanceof ClaudeUserMessageFailure && error.disposition === 'unwritten'
 }
@@ -132,7 +136,7 @@ export function createClaudeUserMessageQueue(): ClaudeUserMessageQueue {
         if (entry && unwritten(cause)) {
           inFlight = null
           handedOff = false
-          entry.reject(claudeUnwrittenUserMessageError(cause))
+          entry.reject(claudeUnwrittenUserMessageError(cause, false))
         }
         await frames.return(undefined)
         throw cause

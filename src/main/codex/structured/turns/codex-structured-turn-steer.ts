@@ -2,7 +2,7 @@ import {
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import type { CodexTurnHost } from './codex-structured-turn-contract'
+import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { turnInputFor } from './codex-structured-message-options'
@@ -22,6 +22,7 @@ export async function steerCodexTurn(
     isCurrent?: () => boolean
     onReply?: () => void
     admitFreshInput?: StructuredAgentSessionAdmitFreshInput
+    providerReceipt?: CodexTurnInput['providerReceipt']
   }
 ): Promise<{ turnId: string; via: 'steer' } | null> {
   try {
@@ -39,6 +40,9 @@ export async function steerCodexTurn(
         turnInputFor(host, input.body),
         expectedTurnId
       )
+      const received = input.providerReceipt?.arm(
+        () => host.dispatchEchoes.requestOrigin(input.clientMessageId) !== null
+      )
       return {
         kind: 'sent' as const,
         response: host.connection.request(
@@ -49,7 +53,19 @@ export async function steerCodexTurn(
             clientUserMessageId: input.clientMessageId,
             input: turnInputFor(host, input.body)
           },
-          { timeoutMs: input.timeoutMs, onReply: input.onReply }
+          {
+            timeoutMs: input.timeoutMs,
+            onReply: (reply) => {
+              if (
+                received &&
+                reply !== undefined &&
+                (readCodexTurnId(reply) ?? expectedTurnId) === expectedTurnId
+              ) {
+                received()
+              }
+              input.onReply?.()
+            }
+          }
         )
       }
     }

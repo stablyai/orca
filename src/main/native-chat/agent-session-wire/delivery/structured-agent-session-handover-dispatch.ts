@@ -2,7 +2,10 @@ import type { AgentSessionExecutionOptions } from '../../../../shared/agent-sess
 import { isAbortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
 import { isAgentSessionOptionRejectedError } from '../options/structured-agent-session-option-error'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
-import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
+import type {
+  AgentSessionDispatchOutcome,
+  AgentSessionProviderReceipt
+} from '../providers/structured-agent-session-adapter'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -21,7 +24,8 @@ export async function dispatchSafely(
   queued: boolean,
   isCurrent: () => boolean,
   prepare: (fence: number) => Promise<AgentJournalMessageItem>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  providerReceipt?: AgentSessionProviderReceipt
 ): Promise<AgentSessionDispatchOutcome> {
   const { admitFreshInput } = ctx
   try {
@@ -41,7 +45,8 @@ export async function dispatchSafely(
       fence: ctx.fence,
       requestedAt,
       onInputPreparation: ctx.recordRanOptions?.prepareInput,
-      onExecutionSnapshot: ctx.recordRanOptions?.checkpoint
+      onExecutionSnapshot: ctx.recordRanOptions?.checkpoint,
+      providerReceipt
     })
     return outcome
   } catch (error) {

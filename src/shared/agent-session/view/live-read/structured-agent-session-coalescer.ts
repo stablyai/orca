@@ -152,6 +152,7 @@ export function createStructuredAgentSessionEventCoalescer(
   push: (event: AgentSessionSubscribeEvent) => void
   flush: () => void
   dispose: () => void
+  heldTerminal: (id: string) => boolean
 } {
   let pending: HeldBatches | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -186,6 +187,10 @@ export function createStructuredAgentSessionEventCoalescer(
     flush()
   })
   return {
+    heldTerminal: (id) => {
+      const submission = pending?.submissions.get(id)
+      return submission !== undefined && submission.dispatchState !== 'pending'
+    },
     push(event) {
       if (bypassCoalescing(event)) {
         if (awaitingTail && pending) {

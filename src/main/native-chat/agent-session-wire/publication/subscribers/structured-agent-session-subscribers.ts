@@ -1,3 +1,4 @@
+import { AgentSessionProviderReceipts } from './agent-session-provider-received'
 import { createSubscriberFramePublication } from './agent-session-subscriber-frame-publication'
 import { subscriberDeliveryPort } from './agent-session-subscriber-delivery-port'
 import type { QueuePublication } from '../../delivery/structured-agent-session-queued-publication'
@@ -58,7 +59,12 @@ export class AgentSessionSubscribers {
     onInterestChanged: (id, wanted) => this.hooks.onPromptSuggestionInterest?.(id, wanted)
   })
 
+  readonly providerReceipts = new AgentSessionProviderReceipts((subscriber) =>
+    this.frames.receipt(subscriber)
+  )
+
   private readonly frames = createSubscriberFramePublication({
+    receipts: this.providerReceipts,
     sessions: this.bySession,
     lanes: this.lanes,
     subscribers: (id) => this.subscribers(id),
@@ -92,6 +98,9 @@ export class AgentSessionSubscribers {
     const liveCursor = journal.cursor()
     const subscriber: Subscriber = {
       ...fields,
+      emit: fields.providerReceivedCap
+        ? (event) => fields.emit(event, () => this.providerReceipts.decorate(subscriber, event))
+        : fields.emit,
       readForkMarker: () => this.hooks.readForkMarker?.(fields.sessionId),
       cursor: input.cursor ?? { epoch: liveCursor.epoch, sequence: 0 },
       boundedFrames: input.boundedFrames === true,
@@ -100,14 +109,20 @@ export class AgentSessionSubscribers {
     }
     const session = this.bySession.get(input.sessionId) ?? new Map<string, Subscriber>()
     subscriber.stopped = this.lanes.of(subscriber).stopped
+    this.providerReceipts.join(subscriber)
     const replaced = session.get(input.id)
     if (replaced) {
       this.lanes.clear(replaced)
+      this.providerReceipts.leave(replaced)
     }
     session.set(input.id, subscriber)
     this.bySession.set(input.sessionId, session)
     liveText.noteLiveTextReadersChanged(session)
-    this.viewerShows.watch(subscriber, input.onLiveTextShown)
+    this.viewerShows.watch(subscriber, (set) =>
+      input.onLiveTextShown?.((shown, restate) =>
+        restate ? this.frames.receipt(subscriber, true) : set(shown)
+      )
+    )
 
     this.forkMarkers.add(subscriber)
     this.enqueue(subscriber, async () => {
@@ -117,6 +132,7 @@ export class AgentSessionSubscribers {
         await resumeSubscriber(port, subscriber, journal, hostNow, () =>
           this.forkMarkers.refresh(subscriber, journal, true)
         )
+        this.frames.receipt(subscriber, true)
       } else {
         await publishSubscriberSnapshot(port, subscriber, journal, input.fence, hostNow)
         subscriber.forkMarkerView = JSON.stringify(subscriber.readForkMarker?.())
@@ -124,8 +140,11 @@ export class AgentSessionSubscribers {
       await this.sendLiveTail(subscriber, journal, input.fence)
     })
     this.promptSuggestions.opened(subscriber)
-    const { sessionId, id } = subscriber
-    return () => this.close(sessionId, id)
+    return () => {
+      if (this.isActive(subscriber)) {
+        this.close(subscriber.sessionId, subscriber.id)
+      }
+    }
   }
 
   close(sessionId: string, id: string): void {
@@ -269,6 +288,7 @@ export class AgentSessionSubscribers {
   }
 
   private drop(subscriber: Subscriber): void {
+    this.providerReceipts.leave(subscriber)
     this.lanes.clear(subscriber)
     const session = this.bySession.get(subscriber.sessionId)
     session?.delete(subscriber.id)

@@ -22,6 +22,14 @@ export function createStructuredAgentSessionPublicationWiring(input: {
 }): StructuredAgentSessionConversations {
   return new StructuredAgentSessionConversations({
     observe: (id, journal, rows) => {
+      const publication = rows?.publication
+      if (
+        publication?.resetPrompts ||
+        publication?.promptDispatches?.length ||
+        publication?.receipts.length
+      ) {
+        input.client().subscribers.providerReceipts.committed(id, publication)
+      }
       input.client().requestFailures.observe(id, journal, rows)
       input.observeRows()?.(id, journal, rows)
       observeNativeChatPromptSubmissions(journal, rows)
