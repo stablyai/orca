@@ -102,9 +102,11 @@ export async function macCloneTree(
         args: ['-cpR', '--', ...sources, into],
         timeoutMs: CP_TIMEOUT_MS,
         maxOutputBytes: CP_OUTPUT_BYTES
-      }).catch((error: unknown) => error as Error)
-      if (result instanceof Error) {
-        failures.push(`cp could not start copying into ${into}: ${result.message}`)
+      }).catch((error: unknown) => ({
+        startError: error instanceof Error ? error.message : String(error)
+      }))
+      if ('startError' in result) {
+        failures.push(`cp could not start copying into ${into}: ${result.startError}`)
         index = plan.batches.length
       } else if (result.timedOut) {
         failures.push(`cp timed out copying into ${into}`)
