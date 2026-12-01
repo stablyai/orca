@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import type { MemorySnapshot } from '../../shared/diagnostics/process-stats-types'
 import type { Store } from '../persistence/loading-store/store'
@@ -16,6 +16,7 @@ type Contents = {
   once: (event: string, listener: () => void) => unknown
   emit: (event: string) => void
 }
+type CollectFake = Mock<(...args: unknown[]) => Promise<MemorySnapshot>>
 type FakeWindow = {
   webContents: Contents
   focused: boolean
@@ -32,8 +33,8 @@ const fakes = vi.hoisted(() => {
     surfaceVisible: boolean
     // Keyed by WebContents id: the window that contents belongs to.
     windows: Map<number, FakeWindow>
-    collectAccepted: ReturnType<typeof vi.fn> | null
-    collectShared: ReturnType<typeof vi.fn> | null
+    collectAccepted: CollectFake | null
+    collectShared: CollectFake | null
   } = { surfaceVisible: true, windows: new Map(), collectAccepted: null, collectShared: null }
   return state
 })
@@ -144,8 +145,12 @@ beforeEach(() => {
   }
   fakes.windows.clear()
   fakes.surfaceVisible = true
-  fakes.collectAccepted = vi.fn(() => Promise.resolve(completeSnapshot()))
-  fakes.collectShared = vi.fn(() => Promise.resolve(completeSnapshot()))
+  fakes.collectAccepted = vi.fn<(...args: unknown[]) => Promise<MemorySnapshot>>(() =>
+    Promise.resolve(completeSnapshot())
+  )
+  fakes.collectShared = vi.fn<(...args: unknown[]) => Promise<MemorySnapshot>>(() =>
+    Promise.resolve(completeSnapshot())
+  )
   // The collector is a double, so no handler under test reads the store.
   const store: Store = Object.create(null)
   registerMemoryHandlers(store, registrar)
@@ -232,7 +237,7 @@ describe('memory:getSnapshot routing', () => {
     'withholds the answer from a window that %s while its fresh sweep ran',
     async (_change, change) => {
       const w = window()
-      fakes.collectShared = vi.fn(() => {
+      fakes.collectShared = vi.fn<(...args: unknown[]) => Promise<MemorySnapshot>>(() => {
         change(w)
         return Promise.resolve(completeSnapshot())
       })

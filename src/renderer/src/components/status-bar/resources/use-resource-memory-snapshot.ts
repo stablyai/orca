@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef } from 'react'
 import { useAppStore } from '../../../store/index'
 import { acceptMemorySnapshot } from './accept-memory-snapshot'
 import { isResourceViewInactive } from '../../../../../shared/diagnostics/resource-view-admission'
-import { acquireResourceViewLease, callResourceViewLease } from './resource-view-lease-acquisition'
-
-// One renderer, one counter: each lease call is newer than every earlier one from this document.
-let leaseSequence = 0
+import {
+  acquireResourceViewLease,
+  callResourceViewLease,
+  nextResourceViewLeaseSequence
+} from './resource-view-lease-acquisition'
 
 export function useResourceMemorySnapshot(active: boolean): () => Promise<void> {
   const lifetime = useRef<{
@@ -67,15 +68,12 @@ export function useResourceMemorySnapshot(active: boolean): () => Promise<void> 
     }
     // The panel samples only once main confirms this opening's lease.
     const epoch = current.epoch
-    const cancelAcquisition = acquireResourceViewLease(
-      () => {
-        if (current.active && current.epoch === epoch) {
-          current.confirmedEpoch = epoch
-          void refresh()
-        }
-      },
-      () => ++leaseSequence
-    )
+    const cancelAcquisition = acquireResourceViewLease(() => {
+      if (current.active && current.epoch === epoch) {
+        current.confirmedEpoch = epoch
+        void refresh()
+      }
+    }, nextResourceViewLeaseSequence)
     const timer = window.setInterval(() => {
       void refresh()
     }, 2_000)
@@ -84,7 +82,7 @@ export function useResourceMemorySnapshot(active: boolean): () => Promise<void> 
       current.epoch++
       cancelAcquisition()
       window.clearInterval(timer)
-      void callResourceViewLease(false, ++leaseSequence).catch(() => {})
+      void callResourceViewLease(false, nextResourceViewLeaseSequence()).catch(() => {})
     }
   }, [active, refresh])
   return refresh

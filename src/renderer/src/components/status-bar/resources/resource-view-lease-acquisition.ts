@@ -1,3 +1,12 @@
+// One document, one counter: each lease call is newer than every earlier one from this document.
+// Kept here, outside any component, so hooks only call the allocator.
+let leaseSequence = 0
+
+export function nextResourceViewLeaseSequence(): number {
+  leaseSequence += 1
+  return leaseSequence
+}
+
 /** A reply not back by then counts as lost; that attempt failed. */
 export const LEASE_ACK_TIMEOUT_MS = 5_000
 /** Waits before the 2nd and 3rd attempts; after the 3rd failure the view stays unowned until reopened. */
