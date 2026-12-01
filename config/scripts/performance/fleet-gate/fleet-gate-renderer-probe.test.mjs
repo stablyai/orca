@@ -1,5 +1,7 @@
+import { EventEmitter } from 'node:events'
 import { describe, expect, it } from 'vitest'
-import { compareRuns, formatTable, METRICS } from './fleet-gate-report.mjs'
+import { installMainProbeIn, resetMainProbe, snapshotMainProbe } from './fleet-gate-main-probe.mjs'
+import { compareRuns, formatTable, METRICS, windowMetrics } from './fleet-gate-report.mjs'
 import { locateStoreNotifications } from './fleet-gate-store-notify.mjs'
 
 // Zustand factory from an Oxc-minified renderer chunk. The callback shadows the listener set name.
@@ -114,5 +116,46 @@ describe('fleet gate store probe', () => {
       notes: []
     })
     expect(exitedBackend.result).toBe('INCOMPLETE')
+  })
+
+  it('invalidates idle CPU as INCOMPLETE when a backend spawns and exits mid-window', async () => {
+    const app = Object.assign(new EventEmitter(), { getAppMetrics: () => [] })
+    const ipcMain = { _invokeHandlers: new Map() }
+    const webContents = { getAllWebContents: () => [] }
+    const electronApp = { evaluate: (fn) => Promise.resolve(fn({ app, ipcMain, webContents })) }
+    delete globalThis.__fleetGateMain
+    try {
+      await installMainProbeIn(electronApp)
+      await resetMainProbe(electronApp)
+      // Backend spawns and exits strictly between reset() and snapshot() (absent from both inventories).
+      app.emit(
+        'child-process-gone',
+        {},
+        { type: 'Utility', serviceName: 'Orca backend', reason: 'clean-exit' }
+      )
+      const snap = await snapshotMainProbe(electronApp)
+      expect(snap.backendExitedMidWindow).toBe(true)
+      expect(Number.isNaN(snap.mainBackendCpuPct)).toBe(true)
+
+      const baseMetrics = Object.fromEntries(METRICS.map(({ key }) => [key, 1]))
+      const newIdleMetrics = windowMetrics(
+        snap,
+        { pubs: 0, noop: 0, wakeups: 0, longMs: 0, heapUsedMb: 1 },
+        60_000
+      )
+      const report = formatTable({
+        rows: compareRuns(
+          [
+            { arm: 'old', storeMeasured: true, windows: { idle: { metrics: baseMetrics } } },
+            { arm: 'new', storeMeasured: true, windows: { idle: { metrics: newIdleMetrics } } }
+          ],
+          ['idle']
+        ),
+        notes: []
+      })
+      expect(report.result).toBe('INCOMPLETE')
+    } finally {
+      delete globalThis.__fleetGateMain
+    }
   })
 })

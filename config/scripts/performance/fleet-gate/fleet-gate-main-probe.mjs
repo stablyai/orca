@@ -51,11 +51,18 @@ function installMainProbe({ app, ipcMain, webContents }) {
     delay: perfHooks.monitorEventLoopDelay({ resolution: 10 }),
     mainCpu: process.cpuUsage(),
     cpuStartedAtMs: performance.now(),
-    backendBaseline: new Map()
+    backendBaseline: new Map(),
+    backendExitedDuringWindow: false
   }
+  app.on('child-process-gone', (_event, details) => {
+    if (details && isBackendMetric(details)) {
+      state.backendExitedDuringWindow = true
+    }
+  })
   const captureCpuBaseline = () => {
     state.mainCpu = process.cpuUsage()
     state.cpuStartedAtMs = performance.now()
+    state.backendExitedDuringWindow = false
     state.backendBaseline.clear()
     for (const metric of app.getAppMetrics()) {
       if (isBackendMetric(metric)) {
@@ -203,7 +210,7 @@ function installMainProbe({ app, ipcMain, webContents }) {
       const mainUsage = process.cpuUsage(state.mainCpu)
       const mainCpuPct = ((mainUsage.user + mainUsage.system) / 1_000 / elapsedMs) * 100
       let backendCpuPct = 0
-      let backendExitedMidWindow = false
+      let backendExitedMidWindow = state.backendExitedDuringWindow
       const seenBaselinePids = new Set()
       for (const metric of app.getAppMetrics()) {
         if (!isBackendMetric(metric)) {
