@@ -281,6 +281,9 @@ export type TurnSectionsMemo = Map<string, (BotActiveWorkSection | null)[]>
 
 /** Slot keys from the combined key last delivered to this chat; null when there is none. */
 function deliveredSlotKeys(deliveredKey: string | null): readonly (string | null)[] | null {
+  if (deliveredKey === null) {
+    return null
+  }
   try {
     const parsed: unknown = JSON.parse(deliveredKey)
     if (!Array.isArray(parsed)) {
@@ -313,7 +316,7 @@ export function joinedTurnSections(
   if (memo.size > FEEDS_MEMO_MAX) {
     memo.delete(memo.keys().next().value ?? '')
   }
-  const delivered = deliveredKey === null ? null : deliveredSlotKeys(deliveredKey)
+  const delivered = deliveredSlotKeys(deliveredKey)
   const said = slots.filter(
     (section, index): section is BotActiveWorkSection =>
       section !== null &&
