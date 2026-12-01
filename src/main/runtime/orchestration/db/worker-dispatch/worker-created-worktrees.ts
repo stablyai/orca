@@ -7,6 +7,7 @@ import { dispatchCompletionEpoch } from '../dispatch-context/dispatch-completion
 import type { OrchestrationDb } from '../orchestration-db'
 import { parseWorkerTerminalPriorOwnerIds } from '../pane-key-match'
 import { readWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
+import { failedWorkerOwnsNoTerminal } from './failed-worker-without-terminal'
 
 export type WorkerCreatedWorktree = {
   /** When the newest creating worker's terminal started; a workspace made later at that path is not the worker's. */
@@ -74,8 +75,10 @@ export function listWorkerCreatedWorktrees(
     // A start that failed before any terminal existed has no terminal row to release; its settle
     // time stands in for the terminal's start, since the workspace was made before the failure.
     const failedWithoutTerminal =
-      row.state === 'failed' &&
-      row.terminal_handle === null &&
+      failedWorkerOwnsNoTerminal({
+        state: row.state,
+        agent_terminal_handle: row.terminal_handle
+      }) &&
       !terminals.startedAtByOrigin.has(row.dispatch_id) &&
       !terminals.owners.has(row.dispatch_id) &&
       !terminals.handedOff.has(row.dispatch_id)
@@ -86,10 +89,13 @@ export function listWorkerCreatedWorktrees(
       use.startedAt = Math.max(use.startedAt ?? 0, startedAt)
       use.failedWithoutTerminal ||= failedWithoutTerminal
     }
-    // A terminal row speaks for its owner; a dispatch whose terminal moved on, or never existed, holds nothing once settled.
+    // A terminal row speaks for its owner; a dispatch whose terminal moved on, never existed, or was
+    // a chat its failed start discarded, holds nothing once settled.
     use.held ||=
       !terminals.owners.has(row.dispatch_id) &&
-      ((row.terminal_handle !== null && !terminals.handedOff.has(row.dispatch_id)) ||
+      ((row.terminal_handle !== null &&
+        !terminals.handedOff.has(row.dispatch_id) &&
+        !failedWithoutTerminal) ||
         !WORKER_SETTLED_STATES.includes(row.state))
     uses.set(row.worktree_id, use)
   }

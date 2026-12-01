@@ -7,7 +7,8 @@ const FAILED_AT = '2026-11-30T10:00:00.000Z'
 function failedWorkerWithoutTerminal(
   db: OrchestrationDb,
   worktreeId: string,
-  state = 'failed'
+  state = 'failed',
+  terminalHandle: string | null = null
 ): string {
   const run = db.createRun({
     objective: 'failed-start',
@@ -17,21 +18,23 @@ function failedWorkerWithoutTerminal(
   const task = db.createTask({ runId: run.id, spec: 'failed start' })
   const dispatch = db.createDispatchContext({
     taskId: task.id,
-    assigneeHandle: `worker-${state}`,
+    assigneeHandle: `worker-${state}-${terminalHandle ?? 'none'}`,
     creator: { kind: 'system' },
     maxDepth: 4
   })
   db.db
     .prepare(
-      `INSERT INTO worker_dispatches (dispatch_id, state, worktree_id, effects, start_options, updated_at)
-       VALUES (?, ?, ?, ?, '{}', ?)`
+      `INSERT INTO worker_dispatches
+         (dispatch_id, state, worktree_id, effects, start_options, updated_at, agent_terminal_handle)
+       VALUES (?, ?, ?, ?, '{}', ?, ?)`
     )
     .run(
       dispatch.id,
       state,
       worktreeId,
       JSON.stringify([{ kind: 'worktree', id: worktreeId, action: 'created_child' }]),
-      FAILED_AT
+      FAILED_AT,
+      terminalHandle
     )
   return dispatch.id
 }
@@ -83,5 +86,36 @@ describe('a worker that failed before its terminal existed', () => {
     failedWorkerWithoutTerminal(db, 'repo::/wt/shared', 'ready')
 
     expect(listWorkerCreatedWorktrees(db).get('repo::/wt/shared')?.released).toBe(false)
+  })
+
+  // The 22 stuck on X8: a chat worker failed before hand-over, so its chat was discarded unrecorded.
+  it('releases a failed chat worker whose chat never got a terminal row', () => {
+    const db = openDb()
+    const dispatchId = failedWorkerWithoutTerminal(
+      db,
+      'repo::/wt/chat',
+      'failed',
+      'structworker_abc'
+    )
+
+    expect(db.requestWorkerTerminalRelease(dispatchId)).toEqual({
+      disposition: 'already_released',
+      resource: null
+    })
+    expect(listWorkerCreatedWorktrees(db).get('repo::/wt/chat')).toEqual({
+      workerStartedAt: Date.parse(FAILED_AT),
+      released: true
+    })
+  })
+
+  it('keeps holding a failed worker in a reused plain terminal it never owned', () => {
+    const db = openDb()
+    const dispatchId = failedWorkerWithoutTerminal(db, 'repo::/wt/pty', 'failed', 'term_user')
+
+    expect(db.requestWorkerTerminalRelease(dispatchId)).toMatchObject({
+      disposition: 'retained',
+      reason: 'no_owned_resource'
+    })
+    expect(listWorkerCreatedWorktrees(db).has('repo::/wt/pty')).toBe(false)
   })
 })

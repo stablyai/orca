@@ -14,6 +14,7 @@ import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/wo
 import { parseWorkerTerminalPriorOwnerIds } from '../pane-key-match'
 import type { OrchestrationDb } from '../orchestration-db'
 import { readWorkerTerminalReleaseAttempt } from './worker-terminal-release-attempt'
+import { failedWorkerOwnsNoTerminal } from '../worker-dispatch/failed-worker-without-terminal'
 import { listSettledWorkerTerminalsStillOwned } from './worker-terminal-still-owned-listing'
 
 export function requestWorkerTerminalRelease(
@@ -21,7 +22,7 @@ export function requestWorkerTerminalRelease(
   dispatchId: string
 ):
   | { disposition: 'requested'; resource: WorkerTerminalResourceRow }
-  /** `resource` is null only for a failed worker that never had a terminal: nothing is left to release. */
+  /** `resource` is null only for a failed worker that never held a terminal: nothing is left to release. */
   | { disposition: 'already_released'; resource: WorkerTerminalResourceRow | null }
   | {
       disposition: 'retained'
@@ -63,7 +64,7 @@ export function requestWorkerTerminalRelease(
       }
       // A start that failed before its terminal existed owns nothing; reporting it retained left it
       // looking held forever. Its workspace is judged by the workspace cleanup's own evidence.
-      return worker.state === 'failed'
+      return failedWorkerOwnsNoTerminal(worker)
         ? { disposition: 'already_released', resource: null }
         : { disposition: 'retained', resource: null, reason: 'no_owned_resource' }
     }
