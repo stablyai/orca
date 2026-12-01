@@ -11,6 +11,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 
+import {
+  doesLinkedWorktreeAdminMatchPath,
+  findLinkedWorktreeGitDirectory
+} from '../../../../shared/git/worktrees/git-worktree-admin'
+import { translateWslOutputPath } from '../../command-runner/host-routing/wsl-path-translation'
+import { settleWslAutomountRoot } from '../../../wsl/filesystem/wsl-automount-root'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { removeMissingWorktreeRegistration, removeWorktree } from './worktree-removal'
 import {
@@ -359,6 +365,33 @@ describe('worktree removal against the real Git binary', () => {
 
     expect(existsSync(adminPath)).toBe(true)
     expect(await isRegistered(movedPath)).toBe(true)
+  })
+
+  it('matches and removes a missing worktree record under a custom WSL automount root', async () => {
+    const adminPath = (await readFile(join(worktreePath, '.git'), 'utf8'))
+      .trim()
+      .replace(/^gitdir: /, '')
+    await removeTree(worktreePath)
+    await writeFile(join(adminPath, 'gitdir'), '/c/feature/.git\n')
+
+    const distro = 'Ubuntu-CustomRoot-Test'
+    await settleWslAutomountRoot(distro, { read: async () => '/' })
+    const adminOptions = {
+      platform: 'win32' as const,
+      wslDistro: distro,
+      translateGuestPath: (linuxPath: string) =>
+        translateWslOutputPath(linuxPath, 'C:\\repo', { wslDistro: distro })
+    }
+
+    const found = await findLinkedWorktreeGitDirectory(repoPath, 'C:\\feature', adminOptions)
+    expect(found).toBe(adminPath)
+    expect(await doesLinkedWorktreeAdminMatchPath(adminPath, 'C:\\feature', adminOptions)).toBe(
+      true
+    )
+
+    await removeTree(found!)
+    expect(existsSync(adminPath)).toBe(false)
+    expect(await findLinkedWorktreeGitDirectory(repoPath, 'C:\\feature', adminOptions)).toBeNull()
   })
 
   it('sweeps trash an older release left behind', async () => {

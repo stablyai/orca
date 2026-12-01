@@ -25,13 +25,17 @@ type WorktreeAdminDirectory = {
   isMain?: true
 }
 
-function hostPathKey(value: string): string {
+function hostPathLib(platform: NodeJS.Platform = process.platform) {
+  return platform === 'win32' ? path.win32 : path.posix
+}
+
+function hostPathKey(value: string, platform: NodeJS.Platform = process.platform): string {
   const unc = parseWslUncPath(value)
   const drive = unc ? toWindowsWslDrivePath(unc.linuxPath) : null
-  const normalized = path.resolve(drive ?? value)
+  const normalized = hostPathLib(platform).resolve(drive ?? value)
   return (
     foldWslUncPathCaseInsensitiveParts(normalized) ??
-    (process.platform === 'win32' || drive ? normalized.toLowerCase() : normalized)
+    (platform === 'win32' || drive ? normalized.toLowerCase() : normalized)
   )
 }
 
@@ -72,7 +76,9 @@ async function readWorktreeAdminDirectories(
       const target = gitdir && resolveGitMetadataPath(gitDir, gitdir, options)
       return {
         gitDir,
-        ...(target ? { gitFilePath: target, worktreePath: path.dirname(target) } : {})
+        ...(target
+          ? { gitFilePath: target, worktreePath: hostPathLib(options.platform).dirname(target) }
+          : {})
       }
     }
   )
@@ -91,10 +97,12 @@ export async function doesLinkedWorktreeAdminMatchPath(
   }
   const gitdir = await readGitAdminFile(path.join(adminDir, 'gitdir'), options.signal)
   const target = gitdir && resolveGitMetadataPath(adminDir, gitdir, options)
+  const pathLib = hostPathLib(options.platform)
   return (
     !!target &&
-    path.basename(target) === '.git' &&
-    hostPathKey(path.dirname(target)) === hostPathKey(hostPath)
+    pathLib.basename(target) === '.git' &&
+    hostPathKey(pathLib.dirname(target), options.platform) ===
+      hostPathKey(hostPath, options.platform)
   )
 }
 
@@ -109,15 +117,20 @@ export async function findLinkedWorktreeGitDirectory(
     return null
   }
   const directories = await readWorktreeAdminDirectories(repoPath, options, true)
-  const targetKey = hostPathKey(hostPath)
+  const targetKey = hostPathKey(hostPath, options.platform)
   const matches = directories.filter(
-    (entry) => entry.worktreePath && hostPathKey(entry.worktreePath) === targetKey
+    (entry) => entry.worktreePath && hostPathKey(entry.worktreePath, options.platform) === targetKey
   )
   if (matches.length === 0) {
     return null
   }
   const entry = matches[0]
-  if (matches.length !== 1 || !entry.gitFilePath || path.basename(entry.gitFilePath) !== '.git') {
+  const pathLib = hostPathLib(options.platform)
+  if (
+    matches.length !== 1 ||
+    !entry.gitFilePath ||
+    pathLib.basename(entry.gitFilePath) !== '.git'
+  ) {
     throw new Error('Cannot verify linked worktree administration.')
   }
   const [commonDir, gitDir, backlink] = await Promise.all([
