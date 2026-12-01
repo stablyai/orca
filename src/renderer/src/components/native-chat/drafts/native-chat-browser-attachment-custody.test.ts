@@ -416,25 +416,29 @@ it('never reads or uploads a staged file a closed quoted reference only resemble
 
 it('says the message was not saved when its hand-back is back in the composer but not journaled', async () => {
   const image = 'orca-browser-file:full-storage/shot.png'
-  // Storage is full: the draft comes back in memory, but its crash journal can't be written.
-  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-    throw new DOMException('', 'QuotaExceededError')
+  // Storage is full: the draft comes back in memory, but its crash journal can't be written. The global is
+  // replaced, not Storage.prototype: happy-dom binds setItem onto the instance once any test has written.
+  vi.stubGlobal('localStorage', {
+    length: 0,
+    key: () => null,
+    getItem: () => null,
+    removeItem: () => {},
+    clear: () => {},
+    setItem: () => {
+      throw new DOMException('', 'QuotaExceededError')
+    }
   })
-  try {
-    const sent = sendStructuredAgentSessionMessage({
-      sessionId: SESSION,
-      target: { kind: 'environment', environmentId: 'paired' },
-      text: 'see [Image #1]',
-      attachments: [{ path: image, previewUri: '' }]
-    })
-    expect(await sent?.outcome).toBe('returned')
-    expect(readNativeChatComposerDraft(scope).images).toEqual([
-      expect.objectContaining({ path: '', unavailableName: 'shot.png' })
-    ])
-    expect(getStructuredAgentSessionSendNotice(SESSION)).toContain("Couldn't save your message.")
-  } finally {
-    write.mockRestore()
-  }
+  const sent = sendStructuredAgentSessionMessage({
+    sessionId: SESSION,
+    target: { kind: 'environment', environmentId: 'paired' },
+    text: 'see [Image #1]',
+    attachments: [{ path: image, previewUri: '' }]
+  })
+  expect(await sent?.outcome).toBe('returned')
+  expect(readNativeChatComposerDraft(scope).images).toEqual([
+    expect.objectContaining({ path: '', unavailableName: 'shot.png' })
+  ])
+  expect(getStructuredAgentSessionSendNotice(SESSION)).toContain("Couldn't save your message.")
 })
 
 it('leaves an unreadable send whose caller keeps the text to that caller, and the chat notice as it was', async () => {
