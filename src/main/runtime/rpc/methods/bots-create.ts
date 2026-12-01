@@ -59,7 +59,11 @@ export const BOT_CREATE_METHOD = defineMethod({
     const squadOutcome = squadId ? assignCreatedBotToSquad(runtime, bot.id, squadId) : null
     const squadNotice =
       squadOutcome && squadOutcome.status !== 'assigned'
-        ? { squadAssignmentSkipped: squadOutcome.status, warning: squadOutcome.warning }
+        ? {
+            squadAssignmentSkipped: squadOutcome.status,
+            ...(squadOutcome.status === 'squad_full' ? { squadName: squadOutcome.squadName } : {}),
+            warning: squadOutcome.warning
+          }
         : {}
     // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
     if (takingOver) {

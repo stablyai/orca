@@ -31434,7 +31434,11 @@
       "createFailedError": "Could not create squad. Check the name and limits.",
       "mixedHostChatUnsupported": "Squad Chat requires all members of “{{name}}” to be on the same host. Move bots from other hosts out of the squad or link an existing group chat.",
       "linkedChatUnavailable": "Could not load the linked Squad Chat for “{{name}}”. Check that its host is online or unlink it in Edit squad.",
-      "unavailableMembersChat": "Cannot start Squad Chat for “{{name}}” while {{count}} member bot(s) are unavailable. Reconnect their host or update squad members first."
+      "unavailableMembersChat": "Cannot start Squad Chat for “{{name}}” while {{count}} member bot(s) are unavailable. Reconnect their host or update squad members first.",
+      "createSkippedNotFound": "Created bot at top level because the selected squad no longer exists.",
+      "createSkippedFullNamed": "Created bot at top level because “{{squadName}}” already has the maximum of {{maxMembers}} bots.",
+      "createSkippedFull": "Created bot at top level because the selected squad already has the maximum of {{maxMembers}} bots.",
+      "createSkippedUnavailable": "Created bot at top level because squad state is currently unavailable."
     }
   },
   "plugins": {

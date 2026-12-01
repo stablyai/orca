@@ -50,7 +50,8 @@ export function removeDeletedBotFromSquads(runtime: RpcContext['runtime'], botId
 
 export type CreatedBotSquadOutcome =
   | { status: 'assigned' }
-  | { status: 'squad_not_found' | 'squad_full' | 'ui_unavailable'; warning: string }
+  | { status: 'squad_not_found' | 'ui_unavailable'; warning: string }
+  | { status: 'squad_full'; squadName: string; warning: string }
 
 /** Assigns a newly created local bot into a Squad and reports explicitly if assignment was skipped. */
 export function assignCreatedBotToSquad(
@@ -58,31 +59,31 @@ export function assignCreatedBotToSquad(
   botId: string,
   squadId: string
 ): CreatedBotSquadOutcome {
-  let existing: BotSquad[]
   try {
-    existing = normalizeBotSquads(runtime.getUIState().botSquads)
+    const existing = normalizeBotSquads(runtime.getUIState().botSquads)
+    const botKey = `${LOCAL_EXECUTION_HOST_ID}/${botId}`
+    const outcome = tryAssignBotToSquad(existing, botKey, squadId)
+    if (outcome.status === 'squad_not_found') {
+      return {
+        status: 'squad_not_found',
+        warning: `Created bot at top level because squad "${squadId}" no longer exists.`
+      }
+    }
+    if (outcome.status === 'squad_full') {
+      return {
+        status: 'squad_full',
+        squadName: outcome.squad.name,
+        warning: `Created bot at top level because squad "${outcome.squad.name}" already has the maximum of ${BOT_SQUAD_MAX_MEMBERS} members.`
+      }
+    }
+    runtime.updateUIState({ botSquads: outcome.squads })
+    return { status: 'assigned' }
   } catch {
     return {
       status: 'ui_unavailable',
       warning: `Created bot at top level because Squad state is currently unavailable for "${squadId}".`
     }
   }
-  const botKey = `${LOCAL_EXECUTION_HOST_ID}/${botId}`
-  const outcome = tryAssignBotToSquad(existing, botKey, squadId)
-  if (outcome.status === 'squad_not_found') {
-    return {
-      status: 'squad_not_found',
-      warning: `Created bot at top level because squad "${squadId}" no longer exists.`
-    }
-  }
-  if (outcome.status === 'squad_full') {
-    return {
-      status: 'squad_full',
-      warning: `Created bot at top level because squad "${outcome.squad.name}" already has the maximum of ${BOT_SQUAD_MAX_MEMBERS} members.`
-    }
-  }
-  runtime.updateUIState({ botSquads: outcome.squads })
-  return { status: 'assigned' }
 }
 
 function requireSquadBySelector(squads: readonly BotSquad[], selector: string): BotSquad {
