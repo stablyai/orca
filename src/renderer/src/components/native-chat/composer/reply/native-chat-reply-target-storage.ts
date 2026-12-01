@@ -103,7 +103,9 @@ export function writeStoredNativeChatReplyTargets(
     })
   try {
     const stored = new Map(decode(read(STORAGE_KEY), false))
-    const merged = new Map([...entries(scopes.fill).filter(([key]) => !stored.has(key)), ...stored])
+    // The old record already gone: another window moved it, so a chat missing now was sent or cancelled.
+    const fill = dropLegacy && read(LEGACY_STORAGE_KEY) === null ? [] : scopes.fill
+    const merged = new Map([...entries(fill).filter(([key]) => !stored.has(key)), ...stored])
     for (const scopeKey of scopes.changed) {
       merged.delete(scopeKey)
     }
@@ -120,23 +122,46 @@ export function writeStoredNativeChatReplyTargets(
   }
 }
 
+/** Whether storage holds a reply for this chat now; false when it can't be read. */
+export function isNativeChatReplyStored(scopeKey: string): boolean {
+  return readCurrentStoredNativeChatReplyTargets()?.has(scopeKey) ?? false
+}
+
 type StoredEntries = readonly (readonly [string, NativeChatReplyTarget])[]
 
-/** The chats a save in another window changed (`before` to `after`), each with its new reply or
- *  undefined when removed, kept only where `current` still holds what that save replaced: a later
- *  choice made here, or a chat that save did not touch, is left alone. */
+/** The chats a save in another window changed (`before` to `after`), each with the reply storage
+ *  holds for it now (undefined when none), kept only where `current` still holds what that save
+ *  replaced: a later choice made here, or a chat that save did not touch, is left alone. The event
+ *  may be older than a send or cancel made since, so what it wrote is taken only while storage still
+ *  holds it; `stored` null (unreadable) falls back to `after`. */
 export function adoptableNativeChatReplyChanges(
   before: StoredEntries,
   after: StoredEntries,
-  current: ReadonlyMap<string, NativeChatReplyTarget>
+  current: ReadonlyMap<string, NativeChatReplyTarget>,
+  stored: ReadonlyMap<string, NativeChatReplyTarget> | null
 ): [string, NativeChatReplyTarget | undefined][] {
   const was = new Map(before)
-  const now = new Map(after)
-  return [...new Set([...was.keys(), ...now.keys()])].flatMap((key) =>
-    sameReply(was.get(key), now.get(key)) || !sameReply(current.get(key), was.get(key))
+  const written = new Map(after)
+  const now = stored ?? written
+  return [...new Set([...was.keys(), ...written.keys()])].flatMap((key) =>
+    sameReply(was.get(key), written.get(key)) ||
+    !sameReply(current.get(key), was.get(key)) ||
+    sameReply(current.get(key), now.get(key))
       ? []
       : [[key, now.get(key)]]
   )
+}
+
+/** The replies storage holds now under the current key; null when it can't be read. */
+export function readCurrentStoredNativeChatReplyTargets(): Map<
+  string,
+  NativeChatReplyTarget
+> | null {
+  try {
+    return new Map(decode(globalThis.localStorage?.getItem(STORAGE_KEY) ?? null, false))
+  } catch {
+    return null
+  }
 }
 
 const sameReply = (a?: NativeChatReplyTarget, b?: NativeChatReplyTarget): boolean =>

@@ -6,6 +6,8 @@ import type { NativeChatComposerDraftOwner } from '../../drafts/native-chat-comp
 import { nativeChatReplyExcerpt, nativeChatReplyQuoteOf } from './native-chat-reply-quote'
 import {
   adoptableNativeChatReplyChanges,
+  isNativeChatReplyStored,
+  readCurrentStoredNativeChatReplyTargets,
   readStoredNativeChatReplyTargets,
   subscribeToStoredNativeChatReplyTargets,
   writeStoredNativeChatReplyTargets
@@ -100,8 +102,9 @@ function saveFor(scopeKeys: readonly string[]): void {
 }
 
 /** Another window saved: take its picks, cancels and sends for each chat that save changed, but only
- *  while this window still holds what that save replaced. Each change taken is a decision, so a send in
- *  flight never puts its reply back over it. `before` null: that window cleared storage. */
+ *  while this window still holds what that save replaced, and only as storage holds it now. Each change
+ *  taken is a decision, so a send in flight never puts its reply back over it. `before` null: that
+ *  window cleared storage, so every chat here follows what storage holds now. */
 function adoptStored(
   before: readonly [string, NativeChatReplyTarget][] | null,
   after: readonly [string, NativeChatReplyTarget][]
@@ -109,7 +112,8 @@ function adoptStored(
   for (const [key, next] of adoptableNativeChatReplyChanges(
     before ?? [...targets],
     after,
-    targets
+    targets,
+    readCurrentStoredNativeChatReplyTargets()
   )) {
     if (ephemeral.has(key)) {
       continue
@@ -212,13 +216,17 @@ export function cancelNativeChatReplyFrom(target: EventTarget | null): boolean {
 
 /** Puts back a reply a refused send had taken, unless its reply was decided since `takenAt`
  *  (another picked or cancelled, or the chat deleted). Without `takenAt` (words handed back to the
- *  box), only into an empty slot. True when the scope now holds this reply. */
+ *  box), only into an empty slot. Never over a reply another window saved for this chat whose event
+ *  has not arrived yet. True when the scope now holds this reply. */
 export function restoreNativeChatReplyTarget(
   scopeKey: string,
   target: NativeChatReplyTarget,
   takenAt?: number
 ): boolean {
   const current = readNativeChatReplyTarget(scopeKey)
+  if (!current && !ephemeral.has(scopeKey) && isNativeChatReplyStored(scopeKey)) {
+    return false
+  }
   if (takenAt === undefined && current) {
     // Words handed back into a box that already has a reply. Only the same quote, itself rebuilt
     // from sent text, is already there. A live Reply may be another message with the same words,

@@ -272,3 +272,24 @@ it('a retried move never writes an old-format reply over one another window save
   })
   expect(readNativeChatReplyTarget('agent-session:mine')?.messageId).toBe('m-m')
 })
+
+it('a retried move never writes back a reply another window moved and then sent', () => {
+  const real = localStorage
+  real.setItem(
+    V1,
+    JSON.stringify([
+      ['agent-session:sent', { id: 'old', messageId: 'm-old', author: 'agent', excerpt: 'Old.' }]
+    ])
+  )
+  failingCurrentWrites()
+  expect(readNativeChatReplyTarget('agent-session:sent')?.id).toBe('old')
+  // Another window, whose writes succeed, finishes the move and then sends that reply.
+  real.setItem(V2, JSON.stringify([]))
+  real.removeItem(V1)
+  vi.unstubAllGlobals()
+  // This window's next save retries the move before that window's events arrive.
+  setNativeChatReplyTarget('agent-session:mine', reply('m'))
+  resetNativeChatReplyTargetsForTests()
+  expect(readNativeChatReplyTarget('agent-session:sent')).toBeNull()
+  expect(readNativeChatReplyTarget('agent-session:mine')?.messageId).toBe('m-m')
+})
