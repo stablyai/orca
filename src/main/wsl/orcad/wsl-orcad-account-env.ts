@@ -174,6 +174,7 @@ export type WslOrcadAccountEnvCall = {
   method: string
   params: unknown
   background?: boolean
+  wslPassiveRestore?: boolean
   /** Whether the host behind `environmentId` advertises `capability`. */
   hostSupports: (capability: string) => Promise<WslOrcadHostCapabilityVerdict>
 }
@@ -205,7 +206,7 @@ export async function withWslOrcadAccountEnv(
     const explicitCodexLaunch =
       plan.agent === 'codex' &&
       !call.background &&
-      params.wslPassiveRestore !== true &&
+      !call.wslPassiveRestore &&
       params.spawnIntent !== 'automatic-restore' &&
       params.spawnIntent !== 'automation'
     env = await prepareWslOrcadAccountEnv(distro, plan.agent, dependencies, explicitCodexLaunch)

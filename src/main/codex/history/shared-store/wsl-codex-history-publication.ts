@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { setImmediate as nextIoTurn, setTimeout as delay } from 'node:timers/promises'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../../../provider-process/provider-process-supervisor'
 import { shareCodexAccountHistory, unshareCodexAccountHistory } from './codex-account-history-links'
 import { importCodexHistory } from '../import/codex-history-import'
 import { CodexHistoryGuestLock } from './codex-history-guest-lock'
@@ -15,6 +16,7 @@ export const FOREGROUND_DB = join(IMPORT_STATE, 'foreground.sqlite')
 const PENDING_DIR = join(ORCA_STATE, 'codex-index-pending')
 export const PUBLICATION_DB = join(IMPORT_STATE, 'publication.sqlite')
 const PUBLICATION_WAIT_MS = 2_000
+const FOREGROUND_PUBLICATION_WAIT_MS = PROVIDER_SUPERVISOR_MAX_STOP_MS + PUBLICATION_WAIT_MS
 // Concurrent account transitions share the launch helper's existing ten-minute budget.
 const FOREGROUND_WAIT_MS = 9 * 60_000
 const FOREGROUND_LOCK_WAIT_MS = 100
@@ -22,7 +24,8 @@ const FOREGROUND_LOCK_WAIT_MS = 100
 async function runPriorityPublication<T>(
   publication: CodexHistoryGuestLock,
   signal: AbortSignal,
-  job: () => Promise<T>
+  job: () => Promise<T>,
+  timeoutMs = PUBLICATION_WAIT_MS
 ): Promise<T | null> {
   const run = () =>
     publication.run(async () => {
@@ -38,7 +41,7 @@ async function runPriorityPublication<T>(
   // Notify the current healer only when it is in the way. The foreground lock remains authoritative.
   const now = new Date()
   await utimes(FOREGROUND_DB, now, now)
-  const deadline = performance.now() + PUBLICATION_WAIT_MS
+  const deadline = performance.now() + timeoutMs
   for (let waitMs = 10; performance.now() < deadline; waitMs = Math.min(waitMs * 2, 150)) {
     await delay(waitMs, undefined, { signal })
     const next = await run()
@@ -117,8 +120,11 @@ export async function runPublicationPass(
     do {
       const result = await foreground.run(async () => {
         return {
-          applied: await runPriorityPublication(publication, signal, () =>
-            runMetadataPass(mode, home, storeHome, signal)
+          applied: await runPriorityPublication(
+            publication,
+            signal,
+            () => runMetadataPass(mode, home, storeHome, signal),
+            Math.min(FOREGROUND_PUBLICATION_WAIT_MS, Math.max(0, expiresAt - Date.now()))
           )
         }
       })

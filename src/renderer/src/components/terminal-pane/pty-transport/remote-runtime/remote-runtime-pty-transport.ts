@@ -1389,13 +1389,15 @@ export function createRemoteRuntimePtyTransport(
     environmentId: string,
     method: string,
     params?: unknown,
-    timeoutMs = 15_000
+    timeoutMs = 15_000,
+    wslPassiveRestore = false
   ): Promise<TResult> {
     const response = await window.api.runtimeEnvironments.call({
       selector: environmentId,
       method,
       params,
       timeoutMs,
+      ...(wslPassiveRestore ? { wslPassiveRestore: true } : {}),
       expectedEnvironmentPairingRevision: currentPaneRevision()
     })
     try {
@@ -3671,6 +3673,8 @@ export function createRemoteRuntimePtyTransport(
       const launchTokenToSend = options.launchToken ?? launchToken
       const launchAgentToSend = options.launchAgent ?? launchAgent
       const restoreSpawnIntent = resumeProviderSessionToSend ? options.resumeSpawnIntent : undefined
+      const wslPassiveRestore =
+        options.wslPassiveRestore === true || options.resumeSpawnIntent === 'automatic-restore'
       // Why only for a restore: an extra await would reorder every plain create against destroy.
       const spawnIntentParams = restoreSpawnIntent
         ? await remoteRestoreSpawnIntentParams(createEnvironmentId, restoreSpawnIntent)
@@ -3766,7 +3770,8 @@ export function createRemoteRuntimePtyTransport(
                 ...legacyCreateParams,
                 ...(reconcileExisting ? { reconcileExisting: true } : {})
               },
-              timeoutMs
+              timeoutMs,
+              wslPassiveRestore
             ),
           createEnvironmentId,
           epoch
@@ -3837,7 +3842,8 @@ export function createRemoteRuntimePtyTransport(
                     presentation: 'background',
                     ...spawnIntentParams
                   },
-                  timeoutMs
+                  timeoutMs,
+                  wslPassiveRestore
                 )
               : callRuntimeForEnvironment<RuntimeCreateAgentSessionResult>(
                   createEnvironmentId,
@@ -3870,7 +3876,8 @@ export function createRemoteRuntimePtyTransport(
                     },
                     agentCreateOperation.clientOperationId
                   ),
-                  timeoutMs
+                  timeoutMs,
+                  wslPassiveRestore
                 ),
           createEnvironmentId,
           epoch

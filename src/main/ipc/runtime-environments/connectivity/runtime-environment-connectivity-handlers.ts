@@ -193,6 +193,7 @@ function registerPassiveCallHandler(
         expectedEnvironmentRuntimeId?: string
         background?: boolean
         wake?: boolean
+        wslPassiveRestore?: boolean
         /** An orchestration write's retry key, as local IPC's `orchestration.requestId`. */
         orchestrationRequestId?: string
       }
@@ -215,6 +216,7 @@ function registerPassiveCallHandler(
         method: args.method,
         params: args.params,
         background: args.background,
+        wslPassiveRestore: args.wslPassiveRestore,
         hostSupports: (capability) =>
           wslOrcadHostSupports(environment.id, capability, () =>
             callRuntimeEnvironment(
