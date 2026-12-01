@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { DatabaseSync } from 'node:sqlite'
-import { setTimeout as delay } from 'node:timers/promises'
 import { spawnProcess } from '@orca/process-host'
 import { build } from 'esbuild'
 import { expect, it } from 'vitest'
@@ -148,11 +147,10 @@ process.once('SIGTERM', () => {
         child.stdin.end()
         const result = await closed
         // A prematurely killed owner can close its pipes before the fixture indexer retires.
-        const lockAtLastWrite = await readFile(retired, 'utf8').catch(async () => {
-          await delay(1_500)
-          return readFile(retired, 'utf8')
-        })
-        expect(lockAtLastWrite).toBe('true')
+        await expect
+          .poll(() => readFile(retired, 'utf8').catch(() => ''), { timeout: 3_000 })
+          .toMatch(/^(true|false)$/)
+        expect(await readFile(retired, 'utf8')).toBe('true')
         expect(result).toEqual([0, null])
         const next = new DatabaseSync(storeDb)
         try {
