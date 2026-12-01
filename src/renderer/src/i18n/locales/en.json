@@ -14241,7 +14241,8 @@
           "keywordSignIn": "sign in",
           "keywordSignOut": "sign out",
           "keywordRelay": "relay",
-          "keywordCloud": "cloud"
+          "keywordCloud": "cloud",
+          "mdmManaged": "Sign-in is required on this device by your organization."
         },
         "automations": {
           "showButtonDescription": "Show the Automations shortcut in the sidebar.",
@@ -21274,6 +21275,23 @@
         "noWslDistros": "No WSL distros found",
         "wslDistro": "WSL distro",
         "wslDistroHint": "A Linux distro on this PC"
+      },
+      "ManagedSignInGate": {
+        "invalidTitle": "Organization policy error",
+        "invalidDescription": "This device has an invalid Orca managed configuration. Contact your IT administrator to fix the policy.",
+        "orgMismatchTitle": "Organization account required",
+        "orgMismatchDescription": "Your current account is not a member of an organization approved for this device. Sign in with an approved work account.",
+        "offlineExpiredTitle": "Refresh your organization session",
+        "offlineExpiredDescription": "Orca needs to confirm your organization session online. Connect to the internet and refresh or sign in again.",
+        "signInTitle": "Sign in to use Orca",
+        "signInDescriptionWithDomain": "This device is managed by your organization. Sign in with your {{domain}} account to continue.",
+        "signInDescription": "This device is managed by your organization. Sign in with your work account to continue.",
+        "managedBadge": "Organization managed",
+        "signedInAs": "Currently signed in as {{email}}.",
+        "refreshSession": "Refresh session",
+        "signInAgain": "Sign in again",
+        "signInAction": "Sign in with your organization",
+        "signOut": "Sign out"
       }
     },
     "i18n": {
