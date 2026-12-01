@@ -1,17 +1,43 @@
+import { redactBrowserHistorySnapshot } from '../../../shared/browser/navigation/browser-history-redaction'
 import { pages } from './browser-page-memory-state'
-import { reserveBrowserPageDiscard } from './browser-page-memory'
 
-/** Keeps a page's back/forward history across a renderer handoff: its guest is retired and the page now belongs to `rendererId`, so the old renderer's teardown cannot forget it. */
-export function handBrowserPageHistoryToRenderer(
+/**
+ * Keeps a page's back/forward history for its next guest when the page moves between renderers.
+ * Unlike an idle discard this ignores agent claims and an attached debugger: the guest is going
+ * away regardless, and refusing here is what silently dropped history for agent-driven pages.
+ * `rendererId` re-owns the page now, so the old renderer's teardown cannot forget it.
+ */
+export function captureBrowserPageHistoryForHandoff(
   pageId: string,
   guest: Electron.WebContents,
-  rendererId: number
+  rendererId?: number
 ): boolean {
-  if (!reserveBrowserPageDiscard(pageId, guest)) {
+  const page = pages.get(pageId)
+  if (!page || page.guest !== guest || guest.isDestroyed()) {
     return false
   }
-  const page = pages.get(pageId)
-  if (page) {
+  try {
+    // pageState restores scroll and form contents; it can hold typed secrets, so it stays in memory only.
+    const entries = redactBrowserHistorySnapshot(
+      guest.navigationHistory
+        .getAllEntries()
+        .map((entry) => ({ url: entry.url, title: entry.title, pageState: entry.pageState }))
+    )
+    const index = guest.navigationHistory.getActiveIndex()
+    if (
+      !entries.length ||
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= entries.length ||
+      entries.some((entry) => !entry.url)
+    ) {
+      return false
+    }
+    page.history = { entries, index }
+  } catch {
+    return false
+  }
+  if (rendererId !== undefined) {
     page.rendererId = rendererId
   }
   return true

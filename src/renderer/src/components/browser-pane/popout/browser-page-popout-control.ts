@@ -1,18 +1,10 @@
 import { useAppStore } from '@/store/index'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { discardPersistentWebview, webviewRegistry } from '../host-guest/webview-registry'
 import { replacePersistentWebview } from '../host-guest/browser-webview-disposal'
 
-/** Frees the page's main-window guest; a successful discard keeps its back/forward history for the popout. */
+/** Frees the page's main-window guest after main has kept its history for the next guest. */
 export async function releaseMainWindowGuest(pageId: string): Promise<void> {
-  const webview = webviewRegistry.get(pageId)
-  if (webview) {
-    try {
-      discardPersistentWebview(pageId, webview, webview.getWebContentsId())
-    } catch {
-      // A guest that never attached has no history to keep.
-    }
-  }
+  await window.api.browserPopout?.prepareHandoff(pageId).catch(() => undefined)
   await replacePersistentWebview(pageId)
 }
 

@@ -63,7 +63,8 @@ export const BROWSER_PAGE_POPOUT_IPC_CHANNELS = [
   'browserPopout:close',
   'browserPopout:publishState',
   'browserPopout:requestState',
-  'browserPopout:sendIntent'
+  'browserPopout:sendIntent',
+  'browserPopout:prepareHandoff'
 ] as const
 
 export function registerLazySetupIpcHandlers(

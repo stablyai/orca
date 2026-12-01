@@ -10,6 +10,7 @@ function subscribe<T>(channel: string, callback: (payload: T) => void): () => vo
 export const browserPopoutApi = {
   open: (pageId) => ipcRenderer.invoke('browserPopout:open', pageId),
   close: (pageId) => ipcRenderer.invoke('browserPopout:close', pageId),
+  prepareHandoff: (pageId) => ipcRenderer.invoke('browserPopout:prepareHandoff', pageId),
   publishState: (snapshot) => ipcRenderer.invoke('browserPopout:publishState', snapshot),
   onStateRequested: (callback) => subscribe('browserPopout:stateRequested', callback),
   onIntent: (callback) => subscribe('browserPopout:intent', callback),

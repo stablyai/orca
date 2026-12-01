@@ -11,7 +11,7 @@ import {
   onBrowserPagePopoutOpenChanged
 } from '../../window/browser-page-popout-window'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
-import { handBrowserPageHistoryToRenderer } from '../../browser/guest-lifecycle/browser-page-history-handoff'
+import { captureBrowserPageHistoryForHandoff } from '../../browser/guest-lifecycle/browser-page-history-handoff'
 import { getTrustedUIRendererWebContents, isTrustedUIRenderer } from '../ui'
 import {
   isBrowserPopoutIntent,
@@ -55,7 +55,7 @@ function handPopoutHistoryBackToMain(pageId: string): void {
     return
   }
   const guest = browserManager.getAuthorizedGuest(pageId, popout.webContents.id)
-  if (guest && handBrowserPageHistoryToRenderer(pageId, guest, mainRenderer.id)) {
+  if (guest && captureBrowserPageHistoryForHandoff(pageId, guest, mainRenderer.id)) {
     browserManager.unregisterGuest(pageId, 'guest-destroyed')
   }
 }
@@ -72,7 +72,8 @@ export function registerBrowserPagePopoutHandlers(
       'browserPopout:close',
       'browserPopout:publishState',
       'browserPopout:requestState',
-      'browserPopout:sendIntent'
+      'browserPopout:sendIntent',
+      'browserPopout:prepareHandoff'
     ]) {
       ipcMain.removeHandler(channel)
     }
@@ -97,6 +98,17 @@ export function registerBrowserPagePopoutHandlers(
   })
 
   // The main renderer closes any page's popout; a popout closes only its own window.
+  // Main renderer, before it disposes the page's guest: keep that guest's history for the popout's.
+  ipc.handle('browserPopout:prepareHandoff', (event, pageId: unknown): void => {
+    if (!isTrustedUIRenderer(event.sender) || typeof pageId !== 'string') {
+      return
+    }
+    const guest = browserManager.getAuthorizedGuest(pageId, event.sender.id)
+    if (guest) {
+      captureBrowserPageHistoryForHandoff(pageId, guest)
+    }
+  })
+
   ipc.handle('browserPopout:close', (event, pageId: unknown): void => {
     if (isTrustedUIRenderer(event.sender)) {
       if (typeof pageId === 'string') {
