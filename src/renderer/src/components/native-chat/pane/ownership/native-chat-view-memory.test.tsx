@@ -93,6 +93,7 @@ it('a restore that never reads history keeps its bookmark through the next hide'
         messageIdAt: () => null,
         waitingMessageIdAt: () => null,
         jumpTo,
+        landLoaded: () => 'unloaded',
         onGiveUp: () => {}
       }),
     { wrapper: inTab, initialProps: props }
@@ -104,10 +105,11 @@ it('a restore that never reads history keeps its bookmark through the next hide'
   view.rerender({ isVisible: true, positionKey: 't' })
   expect(jumpTo.mock.calls.length).toBe(tries)
   expect(readNativeChatViewMemory(TAB, 'reading-position:t')).toEqual(kept)
-  // Another transcript in the same view clears its own stale bookmark as usual.
+  // Another transcript switched in place restores its own bookmark, which waits too.
   writeNativeChatViewMemory(TAB, 'reading-position:u', bookmark)
   view.rerender({ isVisible: true, positionKey: 'u' })
-  expect(readNativeChatViewMemory(TAB, 'reading-position:u')).toBeUndefined()
+  expect(jumpTo.mock.calls.length).toBe(tries * 2)
+  expect(readNativeChatViewMemory(TAB, 'reading-position:u')).toEqual(kept)
   vi.unstubAllGlobals()
 })
 

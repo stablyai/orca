@@ -1,25 +1,27 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { HistoryJumpResult, NativeChatHistoryJumpBudget } from './use-native-chat-history-jump'
 import { nativeChatRowDrawnAbove } from '../virtualization/use-native-chat-viewport-align'
 import {
   KEPT_TRANSCRIPTS_PER_TAB,
   NativeChatViewTabContext,
   nativeChatViewLifeOf,
-  readNativeChatViewMemory,
-  writeNativeChatViewMemory,
-  type NativeChatViewTab
+  writeNativeChatViewMemory
 } from '../../pane/ownership/native-chat-view-memory'
+import {
+  NATIVE_CHAT_RESTORE_MAX_PAGES,
+  nativeChatRestoreIdentity,
+  nextEpoch,
+  readEntry,
+  restoreBudget,
+  updateEntry,
+  type NativeChatReadingPosition,
+  type ReadingPositionEntry
+} from './native-chat-reading-position-entry'
+import type { NativeChatItemLanding } from './native-chat-item-landing'
 
 // Why: a chat view released while hidden comes back where its reader left off, not at the end.
 // A newer read generation can supersede the first page while the chat's read owner reactivates.
 const MAX_RESTORE_ATTEMPTS = 5
-/**
- * Older pages (200 rows each) a bookmark's restores may be charged to reach it; one deeper opens at the end and keeps
- * the bookmark, so a switch never replays a long chat's history.
- */
-export const NATIVE_CHAT_RESTORE_MAX_PAGES = 3
-
-export type NativeChatReadingPosition = { messageId: string; offset: number }
 
 /**
  * The first row reaching below the viewport's top, by its message, and how far the reader is into it: a transcript
@@ -54,61 +56,6 @@ function readingPositionOf(
   return messageId ? { messageId, offset: Math.max(0, top - drawnTop) } : null
 }
 
-/**
- * The kept bookmark: `epoch` names it, `pages` counts the older pages its restores were charged, and `deferred`
- * marks one a restore left unreached, which waits for a later mount instead of being dropped.
- */
-type ReadingPositionEntry = NativeChatReadingPosition & {
-  epoch: number
-  pages: number
-  deferred: boolean
-}
-
-/** The one bookmark a restore read, in the lifetime of its tab it read it in. */
-type ReadingPositionOwner = {
-  tab: NativeChatViewTab
-  life: Map<string, unknown> | null
-  key: string
-  epoch: number
-}
-
-let lastEpoch = 0
-
-function readEntry(tab: NativeChatViewTab, key: string): ReadingPositionEntry | undefined {
-  return readNativeChatViewMemory<ReadingPositionEntry>(tab, key)
-}
-
-/** Changes the owner's bookmark only while it is still the kept one; a replaced, cleared or pruned one stays gone. */
-function updateEntry(
-  owner: ReadingPositionOwner,
-  change: (entry: ReadingPositionEntry) => ReadingPositionEntry | undefined
-): boolean {
-  const entry = readEntry(owner.tab, owner.key)
-  if (entry?.epoch !== owner.epoch) {
-    return false
-  }
-  const next = change(entry)
-  writeNativeChatViewMemory(owner.tab, owner.key, next, KEPT_TRANSCRIPTS_PER_TAB, owner.life)
-  return readEntry(owner.tab, owner.key) === next
-}
-
-/** Charged before each page is read; a page that read nothing usable is refunded, so a retry gets it back. */
-function restoreBudget(owner: ReadingPositionOwner): NativeChatHistoryJumpBudget {
-  return {
-    charge: () => {
-      const entry = readEntry(owner.tab, owner.key)
-      return (
-        entry?.epoch === owner.epoch &&
-        entry.pages < NATIVE_CHAT_RESTORE_MAX_PAGES &&
-        updateEntry(owner, (kept) => ({ ...kept, pages: kept.pages + 1 }))
-      )
-    },
-    refund: () => {
-      updateEntry(owner, (kept) => (kept.pages > 0 ? { ...kept, pages: kept.pages - 1 } : kept))
-    }
-  }
-}
-
 /** Remembers the reading position when a reader away from the end leaves; a later fresh mount jumps back to it. */
 export function useNativeChatReadingPosition({
   positionKey,
@@ -119,6 +66,7 @@ export function useNativeChatReadingPosition({
   messageIdAt,
   waitingMessageIdAt,
   jumpTo,
+  landLoaded,
   onGiveUp
 }: {
   /** One per transcript: a session's main list and each subagent's list read separately. */
@@ -136,14 +84,18 @@ export function useNativeChatReadingPosition({
     settled: (result: HistoryJumpResult) => void,
     /** Older pages this bookmark may still be charged, across retries and remounts. */
     budget: NativeChatHistoryJumpBudget,
-    /** Its pages are spent: only a row that is already loaded can be landed on. */
-    spent: boolean
+    /** The chat and transcript this restore is for (`nativeChatRestoreIdentity`). */
+    identity: string
   ) => void
+  /** A bookmark whose pages are spent: lands only on a row already loaded, never reading or holding history. */
+  landLoaded: (position: NativeChatReadingPosition) => NativeChatItemLanding
   /** History never became readable this reveal (every try superseded): the view opens as it would unbookmarked. */
   onGiveUp: () => void
 }): { restoring: () => boolean; noteReaderGesture: () => void } {
   const tab = useContext(NativeChatViewTabContext)
   const key = `reading-position:${positionKey}`
+  // This lifetime of the tab: a view that outlives its tab's close writes nothing into a reopened one.
+  const life = useMemo(() => (tab ? nativeChatViewLifeOf(tab) : null), [tab])
   // A reveal of a view that stayed mounted already holds its offset; only a fresh mount, or one whose restore
   // failed to load history, restores.
   const freshMountRef = useRef(true)
@@ -151,11 +103,20 @@ export function useNativeChatReadingPosition({
   const restoringRef = useRef<ReadingPositionEntry | null>(null)
   // A restore that never read history: its bookmark waits for a later remount unless the reader moves on.
   const gaveUpRef = useRef(false)
-  // The reader scrolled since this chat showed or its restore landed: only then may they leave an unreached bookmark.
+  // The reader scrolled since this chat showed: only then may leaving replace a bookmark a restore is still on.
   const gestureRef = useRef(false)
-  const latest = useRef({ readerAtEnd, jumpTo, messageIdAt, waitingMessageIdAt, onGiveUp })
-  // The chat and transcript now committed: a restore settling for another leaves this one's refs alone.
-  const shownRef = useRef({ tabId: tab?.tabId, key })
+  // Stops the restore's queued retry when the view leaves or swaps, before passive cleanup runs.
+  const cancelRestoreRef = useRef<() => void>(() => {})
+  const latest = useRef({
+    readerAtEnd,
+    jumpTo,
+    landLoaded,
+    messageIdAt,
+    waitingMessageIdAt,
+    onGiveUp
+  })
+  // The chat, transcript and tab lifetime now committed: a restore settling for another leaves this one's refs alone.
+  const shownRef = useRef({ tabId: tab?.tabId, key, life })
   // Cached detached position from scroll events, used if a slot swap replaces DOM rows before cleanup runs.
   const cachedDetachedRef = useRef<{
     tabId: string
@@ -164,10 +125,10 @@ export function useNativeChatReadingPosition({
   } | null>(null)
   const lastTabIdRef = useRef<string | undefined>(tab?.tabId)
   useLayoutEffect(() => {
-    latest.current = { readerAtEnd, jumpTo, messageIdAt, waitingMessageIdAt, onGiveUp }
-    shownRef.current = { tabId: tab?.tabId, key }
+    latest.current = { readerAtEnd, jumpTo, landLoaded, messageIdAt, waitingMessageIdAt, onGiveUp }
+    shownRef.current = { tabId: tab?.tabId, key, life }
   })
-  // Swapping a persistent slot to another chat tab starts a fresh restore; switching transcripts within the same tab keeps freshMountRef.
+  // Swapping a persistent slot to another chat tab starts a fresh restore.
   useLayoutEffect(() => {
     if (lastTabIdRef.current !== tab?.tabId) {
       lastTabIdRef.current = tab?.tabId
@@ -178,9 +139,11 @@ export function useNativeChatReadingPosition({
       cachedDetachedRef.current = null
     }
   }, [tab?.tabId])
-  // A given-up restore belongs to its own transcript; another one's bookmark is handled as usual.
+  // Runs after the outgoing transcript's leave: the incoming one restores its own bookmark.
   useLayoutEffect(() => {
+    freshMountRef.current = true
     gaveUpRef.current = false
+    restoringRef.current = null
     gestureRef.current = false
     cachedDetachedRef.current = null
   }, [key])
@@ -220,13 +183,19 @@ export function useNativeChatReadingPosition({
       return
     }
     return () => {
+      cancelRestoreRef.current()
+      // One gesture leaves one place: a later reveal starts without it.
+      const gesture = gestureRef.current
+      gestureRef.current = false
+      const kept = readEntry(tab, key)
       if (restoringRef.current !== null) {
         restoringRef.current = null
-        return
-      }
-      const kept = readEntry(tab, key)
-      // Why: programmatic scrolls (a landing, new rows) move the view too; only the reader's own replace this bookmark.
-      if (kept?.deferred && !gestureRef.current) {
+        // The reader took over mid-restore: their place replaces the bookmark below.
+        if (!gesture) {
+          return
+        }
+      } else if (kept?.deferred && !gesture) {
+        // Why: programmatic scrolls (a landing, new rows) move the view too; only the reader's own replace it.
         return
       }
       const cached = cachedDetachedRef.current
@@ -246,15 +215,15 @@ export function useNativeChatReadingPosition({
       freshMountRef.current = false
       gaveUpRef.current = false
       cachedDetachedRef.current = null
-      lastEpoch += 1
       writeNativeChatViewMemory(
         tab,
         key,
-        next === null ? undefined : { ...next, epoch: lastEpoch, pages: 0, deferred: false },
-        KEPT_TRANSCRIPTS_PER_TAB
+        next === null ? undefined : { ...next, epoch: nextEpoch(kept), pages: 0, deferred: false },
+        KEPT_TRANSCRIPTS_PER_TAB,
+        life
       )
     }
-  }, [isVisible, ready, tab, key, scrollRef])
+  }, [isVisible, ready, tab, key, scrollRef, life])
   // Why passive: a reveal's passive cleanups (the history jump aborts on a visibility change) run first.
   useEffect(() => {
     if (!isVisible || !ready || !tab) {
@@ -262,67 +231,83 @@ export function useNativeChatReadingPosition({
     }
     let cancelled = false
     let frame = 0
+    const cancel = (): void => {
+      cancelled = true
+      cancelAnimationFrame(frame)
+    }
+    cancelRestoreRef.current = cancel
     const stored = freshMountRef.current ? readEntry(tab, key) : undefined
     if (stored === undefined) {
       freshMountRef.current = false
       // A mounted view keeps its own offset; an unreached bookmark still waits for a later mount.
       if (!gaveUpRef.current && readEntry(tab, key)?.deferred !== true) {
-        writeNativeChatViewMemory(tab, key, undefined)
+        writeNativeChatViewMemory(tab, key, undefined, undefined, life)
       }
-    } else {
-      restoringRef.current = stored
-      const owner = { tab, life: nativeChatViewLifeOf(tab), key, epoch: stored.epoch }
-      const spent = stored.pages >= NATIVE_CHAT_RESTORE_MAX_PAGES
-      const budget = restoreBudget(owner)
-      const attempt = (tries: number): void => {
-        latest.current.jumpTo(
-          stored,
-          (result) => {
-            const shown = shownRef.current
-            const stillShown = !cancelled && shown.tabId === tab.tabId && shown.key === key
-            if (result === 'superseded' && tries < MAX_RESTORE_ATTEMPTS && stillShown) {
-              frame = requestAnimationFrame(() => attempt(tries + 1))
-              return
-            }
-            if (result === 'landed' || result === 'missing') {
-              // Landed, or definitely gone: the bookmark has done its job.
-              updateEntry(owner, () => undefined)
-            } else {
-              // Unreached (not yet loaded, out of pages, unread, or the reader took over): kept, with its charges.
-              updateEntry(owner, (kept) => (kept.deferred ? kept : { ...kept, deferred: true }))
-            }
-            if (!stillShown) {
-              return
-            }
-            restoringRef.current = null
-            if (result === 'failed') {
-              // History didn't load; the bookmark stays for the next reveal.
-              return
-            }
-            if (result === 'superseded') {
-              // Kept for a later remount; this view is past restoring, so a reveal won't pull the reader back.
-              freshMountRef.current = false
-              gaveUpRef.current = true
-              latest.current.onGiveUp()
-              return
-            }
+      return cancel
+    }
+    const owner = { tab, life, key, epoch: stored.epoch }
+    const keepUnreached = (): void => {
+      updateEntry(owner, (kept) => (kept.deferred ? kept : { ...kept, deferred: true }))
+    }
+    if (stored.pages >= NATIVE_CHAT_RESTORE_MAX_PAGES) {
+      // Spent: only a row already loaded is landed on; otherwise nothing is read, held or scrolled.
+      freshMountRef.current = false
+      if (latest.current.landLoaded(stored) === 'unloaded') {
+        keepUnreached()
+      } else {
+        updateEntry(owner, () => undefined)
+      }
+      return cancel
+    }
+    restoringRef.current = stored
+    const budget = restoreBudget(owner)
+    const identity = nativeChatRestoreIdentity(tab.tabId, positionKey)
+    const current = (): boolean => {
+      const shown = shownRef.current
+      return !cancelled && shown.tabId === tab.tabId && shown.key === key && shown.life === life
+    }
+    const attempt = (tries: number): void => {
+      latest.current.jumpTo(
+        stored,
+        (result) => {
+          if (result === 'superseded' && tries < MAX_RESTORE_ATTEMPTS && current()) {
+            frame = requestAnimationFrame(() => (current() ? attempt(tries + 1) : keepUnreached()))
+            return
+          }
+          if (result === 'landed' || result === 'missing') {
+            // Landed, or definitely gone: the bookmark has done its job.
+            updateEntry(owner, () => undefined)
+          } else {
+            // Unreached (not yet loaded, out of pages, unread, or the reader took over): kept, with its charges.
+            keepUnreached()
+          }
+          if (!current()) {
+            return
+          }
+          restoringRef.current = null
+          if (result === 'failed') {
+            // History didn't load; the bookmark stays for the next reveal.
+            return
+          }
+          if (result === 'superseded') {
+            // Kept for a later remount; this view is past restoring, so a reveal won't pull the reader back.
             freshMountRef.current = false
-            if (result === 'landed') {
-              cachedDetachedRef.current = null
-              gestureRef.current = false
-            }
-          },
-          budget,
-          spent
-        )
-      }
-      attempt(1)
+            gaveUpRef.current = true
+            latest.current.onGiveUp()
+            return
+          }
+          freshMountRef.current = false
+          if (result === 'landed') {
+            cachedDetachedRef.current = null
+          }
+        },
+        budget,
+        identity
+      )
     }
-    return () => {
-      cancelled = true
-      cancelAnimationFrame(frame)
-    }
-  }, [isVisible, ready, tab, key])
+    attempt(1)
+    return cancel
+  }, [isVisible, ready, tab, key, life, positionKey])
   const restoring = useCallback(() => restoringRef.current !== null, [])
   const noteReaderGesture = useCallback(() => {
     gestureRef.current = true

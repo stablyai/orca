@@ -62,8 +62,9 @@ it('a restore out of pages is deferred, not missing; only failed or superseded p
   })
   for (let attempt = 0; attempt < 4; attempt++) {
     act(() =>
-      jump.result.current.start({ kind: 'item', id: 'deep', offset: 0, budget }, (result) =>
-        outcomes.push(result)
+      jump.result.current.start(
+        { kind: 'item', id: 'deep', offset: 0, budget, identity: 'tab:a' },
+        (result) => outcomes.push(result)
       )
     )
     await settle()
@@ -93,7 +94,7 @@ it('a restore resumed after another chat is committed reads, holds and steps not
   })
   act(() =>
     jump.result.current.start(
-      { kind: 'item', id: 'deep', offset: 0, budget },
+      { kind: 'item', id: 'deep', offset: 0, budget, identity: 'tab-a:t' },
       (result) => (outcome = result)
     )
   )
@@ -124,7 +125,7 @@ it('a restore whose page lands after another chat committed stops, keeping the c
   // B commits in the same act as the start, before A's page settles.
   act(() => {
     jump.result.current.start(
-      { kind: 'item', id: 'deep', offset: 0, budget },
+      { kind: 'item', id: 'deep', offset: 0, budget, identity: 'tab-a:t' },
       (result) => (outcome = result)
     )
     jump.rerender({ step: stepB, loadEarlier: loadB, identity: 'tab-b:t', hold: () => {} })

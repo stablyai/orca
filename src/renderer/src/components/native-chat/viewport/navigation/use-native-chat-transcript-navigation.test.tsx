@@ -1,0 +1,221 @@
+// @vitest-environment happy-dom
+import { act, cleanup, renderHook } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { StructuredAgentSubagentRoster } from '../../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
+import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
+import type { NativeChatOlderPageResult } from '../history/native-chat-pagination'
+import {
+  NativeChatViewTabContext,
+  readNativeChatViewMemory,
+  releaseNativeChatViewTabs,
+  writeNativeChatViewMemory
+} from '../../pane/ownership/native-chat-view-memory'
+import {
+  useNativeChatNavigation,
+  useNativeChatNavigationRequest
+} from './use-native-chat-transcript-navigation'
+
+const TAB = { tabId: 'tab-a', worktreeId: 'wt' }
+const KEY = 'reading-position:t'
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: navigation reads only a message's id.
+const message = (id: string) => ({ id }) as NativeChatMessage
+const slot = (id: string) =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: slot lookups read only the kind and message id.
+  ({ kind: 'message', message: message(id) }) as NativeChatTranscriptSlot
+
+/** A chat whose bookmarked row sits `depth` pages back among `pages` older pages; a page in flight is shared. */
+function chat(depth: number, pages = depth) {
+  let loaded = 0
+  let inFlight: Promise<NativeChatOlderPageResult> | null = null
+  return {
+    reads: 0,
+    load(): Promise<NativeChatOlderPageResult> {
+      if (inFlight) {
+        return inFlight
+      }
+      this.reads += 1
+      inFlight = Promise.resolve().then(() => {
+        inFlight = null
+        if (loaded >= pages) {
+          return 'exhausted'
+        }
+        loaded += 1
+        return 'applied'
+      })
+      return inFlight
+    },
+    slots: (): NativeChatTranscriptSlot[] =>
+      loaded >= depth ? [slot('deep'), slot('end')] : [slot('end')]
+  }
+}
+
+type Chat = ReturnType<typeof chat>
+type View = {
+  chat: Chat
+  subagentId?: string | null
+  roster?: StructuredAgentSubagentRoster
+  journalItems?: AgentJournalRenderItem[]
+  conversation?: NativeChatMessage[]
+  waitingSlots?: NativeChatTranscriptSlot[]
+  container?: HTMLDivElement
+}
+
+function renderNavigation(view: View) {
+  const spies = {
+    hold: vi.fn(),
+    release: vi.fn(),
+    toBottom: vi.fn(),
+    toTop: vi.fn(),
+    leavesEnd: vi.fn()
+  }
+  const hook = renderHook(
+    () => {
+      const slots = view.chat.slots()
+      const request = useNativeChatNavigationRequest(slots)
+      return useNativeChatNavigation({
+        request,
+        rail: { items: [], onActivate: () => {} },
+        slots,
+        waitingSlots: view.waitingSlots ?? [],
+        conversation: view.conversation ?? [],
+        subagentRows: new Map(),
+        roster: view.roster,
+        journalItems: view.journalItems ?? [],
+        subagentId: view.subagentId ?? null,
+        sessionKey: 'session',
+        transcriptKey: 't',
+        sessionId: 'session',
+        isVisible: true,
+        loadEarlier: () => view.chat.load(),
+        holdHistory: spies.hold,
+        releaseHistory: spies.release,
+        scrollRef: { current: view.container ?? null },
+        scrollMessageToTop: spies.toTop,
+        readerLeavesEnd: spies.leavesEnd,
+        readerAtEnd: () => true,
+        scrollToBottom: spies.toBottom
+      })
+    },
+    {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <NativeChatViewTabContext value={TAB}>{children}</NativeChatViewTabContext>
+      )
+    }
+  )
+  return { ...hook, spies }
+}
+
+function bookmark(): void {
+  writeNativeChatViewMemory(TAB, KEY, {
+    messageId: 'deep',
+    offset: 12,
+    epoch: 1,
+    pages: 0,
+    deferred: false
+  })
+}
+
+const entry = () => readNativeChatViewMemory<{ pages: number; deferred: boolean }>(TAB, KEY)
+
+async function settle(): Promise<void> {
+  for (let tick = 0; tick < 40; tick++) {
+    await act(async () => {
+      await Promise.resolve()
+    })
+  }
+}
+
+beforeEach(() => {
+  vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => {
+    frame(0)
+    return 0
+  })
+  useAppStore.setState({
+    unifiedTabsByWorktree: {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these checks read only a tab's id.
+      wt: [{ id: TAB.tabId } as Tab]
+    }
+  })
+})
+afterEach(() => {
+  cleanup()
+  releaseNativeChatViewTabs([TAB.tabId])
+  vi.unstubAllGlobals()
+})
+
+it('keeps a bookmark deeper than three pages, and a later return with its pages spent reads nothing', async () => {
+  const deep = chat(5)
+  bookmark()
+  const first = renderNavigation({ chat: deep })
+  await settle()
+  expect(deep.reads).toBe(3)
+  expect(entry()).toMatchObject({ messageId: 'deep', offset: 12, pages: 3, deferred: true })
+  expect(first.spies.toBottom).toHaveBeenCalledTimes(1)
+  first.unmount()
+
+  const again = renderNavigation({ chat: deep })
+  await settle()
+  expect(deep.reads).toBe(3)
+  expect(again.spies.hold).not.toHaveBeenCalled()
+  expect(again.spies.release).not.toHaveBeenCalled()
+  expect(again.spies.toBottom).not.toHaveBeenCalled()
+  expect(entry()).toMatchObject({ pages: 3, deferred: true })
+})
+
+it('a subagent view still pages to its spawn after an unreached restore, as many pages as before', async () => {
+  const deep = chat(5, 8)
+  bookmark()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the history step reads only the spawn's sequence.
+  const roster = new Map([
+    ['agent', { rosterPosition: { sequence: 1 } }]
+  ]) as unknown as StructuredAgentSubagentRoster
+  renderNavigation({ chat: deep, subagentId: 'agent', roster })
+  await settle()
+  // Three restore pages, then the subagent's own paging until history runs out.
+  expect(deep.reads).toBe(9)
+})
+
+it('a page already loading when the restore starts is joined and charged once; the bookmark stays', async () => {
+  const deep = chat(5)
+  bookmark()
+  void deep.load()
+  renderNavigation({ chat: deep })
+  await settle()
+  expect(deep.reads).toBe(3)
+  expect(entry()).toMatchObject({ pages: 3, deferred: true })
+})
+
+it('lands on a pending prompt, a waiting row or a collapsed row without reading history', async () => {
+  const none = chat(9)
+  bookmark()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the jump reads only the item's id and pending state.
+  const prompt = {
+    itemId: 'deep',
+    body: { kind: 'approval', resolution: { state: 'pending' } }
+  } as unknown as AgentJournalRenderItem
+  const pending = renderNavigation({ chat: none, journalItems: [prompt] })
+  await settle()
+  expect(entry()).toBeUndefined()
+  pending.unmount()
+
+  bookmark()
+  const container = document.createElement('div')
+  container.innerHTML = '<div data-native-chat-waiting-index="0"></div>'
+  const waiting = renderNavigation({ chat: none, waitingSlots: [slot('deep')], container })
+  await settle()
+  expect(waiting.spies.toTop).toHaveBeenCalledTimes(1)
+  expect(entry()).toBeUndefined()
+  waiting.unmount()
+
+  bookmark()
+  renderNavigation({ chat: none, conversation: [message('deep')] })
+  await settle()
+  expect(entry()).toBeUndefined()
+  expect(none.reads).toBe(0)
+})

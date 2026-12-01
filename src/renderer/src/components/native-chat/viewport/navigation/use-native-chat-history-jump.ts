@@ -22,8 +22,10 @@ export type NativeChatHistoryJumpTarget =
       kind: 'item'
       id: string
       offset?: number
-      /** A restore's allowance; spent, the target is `deferred`, not `missing`. A restore also stops once another chat is committed. */
+      /** A restore's allowance; spent, the target is `deferred`, not `missing`. */
       budget?: NativeChatHistoryJumpBudget
+      /** The chat and transcript a restore started for; it stops once another is committed. */
+      identity?: string
     }
   | { kind: 'subagent'; agentId: string }
 
@@ -122,7 +124,7 @@ export function useNativeChatHistoryJump({
       signal: AbortSignal
     ): Promise<HistoryJumpResult> => {
       const budget = target.kind === 'item' ? target.budget : undefined
-      const owner = budget === undefined ? undefined : committedRef.current.identity
+      const owner = target.kind === 'item' ? target.identity : undefined
       // Why: a swapped slot commits the next chat's step and loader in layout, before passive cleanup aborts this run.
       const stale = (): boolean =>
         signal.aborted || (owner !== undefined && owner !== committedRef.current.identity)
