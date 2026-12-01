@@ -8,11 +8,8 @@ import type { AgentJournalAutomationRunNotStartedItem } from '../../../../shared
 import { readAutomationRunMessage } from '../../../../shared/automations/automation-run-message'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import {
-  requireStructuredHost,
-  runtimeBotChats,
-  type BotRunFields
-} from '../../../bots/bot-chat-session'
+import { requireStructuredHost, runtimeBotChats } from '../../../bots/bot-chat-session'
+import type { BotRunFields } from '../../../bots/bot-run-message-body'
 import { chatThatTookIt } from '../../../bots/bot-automation-sessions'
 import { automationRunMemoryLabel } from '../../../bots/bot-turn-source'
 import { ownerOnly } from './bots-caller-gates'

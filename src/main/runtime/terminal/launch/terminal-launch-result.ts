@@ -52,27 +52,8 @@ export function recordTerminalLaunchMetadata(
   pty: RuntimePtyWorktreeRecord,
   result: TerminalSpawnResult,
   launch: ReturnType<typeof resolveTerminalLaunchResult>,
-  command: string | undefined,
-  terminalIdentity?: {
-    setPtyLaunchIdentity(
-      record: RuntimePtyWorktreeRecord,
-      launchToken: string | null,
-      launchIncarnationId: string | null
-    ): void
-  }
+  command: string | undefined
 ): TuiAgent | null {
-  const writeLaunchIdentity = (
-    record: RuntimePtyWorktreeRecord,
-    token: string | null,
-    incarnation: string | null
-  ) => {
-    if (terminalIdentity) {
-      terminalIdentity.setPtyLaunchIdentity(record, token, incarnation)
-    } else {
-      record.launchToken = token
-      record.launchIncarnationId = incarnation
-    }
-  }
   // Its own spawn's count: a reattach or a remote host without one leaves none behind.
   pty.spawnHostTerminalUsage = result.hostTerminalUsage
   if (launch.adoptedStablePane) {
@@ -80,16 +61,16 @@ export function recordTerminalLaunchMetadata(
     if (!pty.launchConfig && result.launchConfig && pty.launchEvidence?.kind !== 'gone') {
       pty.launchConfig = copySleepingAgentLaunchConfig(result.launchConfig)
     }
-    const nextToken = pty.launchToken ?? result.launchToken ?? null
-    const nextIncarnation =
-      nextToken && !pty.launchIncarnationId ? pty.incarnationId : pty.launchIncarnationId
-    writeLaunchIdentity(pty, nextToken, nextIncarnation)
+    pty.launchToken ??= result.launchToken ?? null
     pty.launchAgent ??= result.launchAgent ?? null
+    if (pty.launchToken && !pty.launchIncarnationId) {
+      pty.launchIncarnationId = pty.incarnationId
+    }
     return null
   }
   pty.launchConfig = launch.launchConfig ? copySleepingAgentLaunchConfig(launch.launchConfig) : null
-  const nextToken = launch.launchToken ?? null
-  writeLaunchIdentity(pty, nextToken, nextToken ? pty.incarnationId : null)
+  pty.launchToken = launch.launchToken ?? null
+  pty.launchIncarnationId = launch.launchToken ? pty.incarnationId : null
   pty.launchAgent = launch.launchAgent ?? null
   recordFreshLaunch(pty, {
     agent: pty.launchAgent ?? undefined,

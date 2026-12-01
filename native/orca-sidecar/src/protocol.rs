@@ -72,6 +72,32 @@ pub enum WatcherToHostMessage {
     DeliveryHealth { state: &'static str },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeliveryHealthState {
+    Healthy,
+    Stalled,
+    Unknown,
+}
+
+impl DeliveryHealthState {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Healthy => "healthy",
+            Self::Stalled => "stalled",
+            Self::Unknown => "unknown",
+        }
+    }
+
+    pub fn from_str(value: &str) -> Option<Self> {
+        match value {
+            "healthy" => Some(Self::Healthy),
+            "stalled" => Some(Self::Stalled),
+            "unknown" => Some(Self::Unknown),
+            _ => None,
+        }
+    }
+}
+
 struct ControlLine {
     line: String,
     overflow_id: Option<u64>,
@@ -81,8 +107,154 @@ struct OutboundQueues {
     control: VecDeque<ControlLine>,
     events: VecDeque<(u64, String)>,
     overflow_queued: HashSet<u64>,
-    stalled: bool,
+    queue_stalled: bool,
+    canary_health: Option<DeliveryHealthState>,
+    published_health: Option<DeliveryHealthState>,
     closed: bool,
+}
+
+impl OutboundQueues {
+    fn new() -> Self {
+        Self {
+            control: VecDeque::new(),
+            events: VecDeque::new(),
+            overflow_queued: HashSet::new(),
+            queue_stalled: false,
+            canary_health: None,
+            published_health: None,
+            closed: false,
+        }
+    }
+
+    fn effective_health(&self) -> Option<DeliveryHealthState> {
+        if self.queue_stalled || self.canary_health == Some(DeliveryHealthState::Stalled) {
+            return Some(DeliveryHealthState::Stalled);
+        }
+        match self.canary_health {
+            Some(state) => Some(state),
+            None => {
+                if self.published_health == Some(DeliveryHealthState::Stalled) {
+                    // Queue backpressure cleared before the canary ever proved OS delivery.
+                    Some(DeliveryHealthState::Unknown)
+                } else {
+                    None
+                }
+            }
+        }
+    }
+
+    fn sync_delivery_health(&mut self) {
+        let next = self.effective_health();
+        if next != self.published_health {
+            self.published_health = next;
+            if let Some(state) = next {
+                if let Ok(line) = serde_json::to_string(&WatcherToHostMessage::DeliveryHealth {
+                    state: state.as_str(),
+                }) {
+                    self.control.push_back(ControlLine {
+                        line,
+                        overflow_id: None,
+                    });
+                }
+            }
+        }
+    }
+
+    fn set_canary_health(&mut self, state: DeliveryHealthState) {
+        self.canary_health = Some(state);
+        self.sync_delivery_health();
+    }
+
+    fn clear_queue_stall_if_drained(&mut self) {
+        if self.queue_stalled && self.events.is_empty() && self.overflow_queued.is_empty() {
+            self.queue_stalled = false;
+            self.sync_delivery_health();
+        }
+    }
+
+    fn enqueue(&mut self, msg: &WatcherToHostMessage) {
+        if self.closed {
+            return;
+        }
+        if let WatcherToHostMessage::DeliveryHealth { state } = msg {
+            if let Some(parsed) = DeliveryHealthState::from_str(state) {
+                self.set_canary_health(parsed);
+            }
+            return;
+        }
+        let Ok(line) = serde_json::to_string(msg) else {
+            return;
+        };
+        match msg {
+            WatcherToHostMessage::Events { id, .. } => {
+                if self.overflow_queued.contains(id) {
+                    return;
+                }
+                if self.events.len() >= MAX_PENDING_EVENT_BATCHES {
+                    // Collapse outbound pressure for this subscription into a single Overflow so
+                    // control replies stay immediate and memory stays strictly bounded.
+                    self.events.retain(|(queued_id, _)| queued_id != id);
+                    if self.overflow_queued.insert(*id) {
+                        if let Ok(ov) =
+                            serde_json::to_string(&WatcherToHostMessage::Overflow { id: *id })
+                        {
+                            self.control.push_back(ControlLine {
+                                line: ov,
+                                overflow_id: Some(*id),
+                            });
+                        }
+                    }
+                    if !self.queue_stalled {
+                        self.queue_stalled = true;
+                        self.sync_delivery_health();
+                    }
+                } else {
+                    self.events.push_back((*id, line));
+                }
+            }
+            WatcherToHostMessage::Overflow { id } => {
+                self.events.retain(|(queued_id, _)| queued_id != id);
+                if self.overflow_queued.insert(*id) {
+                    self.control.push_back(ControlLine {
+                        line,
+                        overflow_id: Some(*id),
+                    });
+                }
+            }
+            WatcherToHostMessage::Unsubscribed { id }
+            | WatcherToHostMessage::WatchError { id, .. } => {
+                self.events.retain(|(queued_id, _)| queued_id != id);
+                self.overflow_queued.remove(id);
+                self.control.push_back(ControlLine {
+                    line,
+                    overflow_id: None,
+                });
+                self.clear_queue_stall_if_drained();
+            }
+            _ => {
+                self.control.push_back(ControlLine {
+                    line,
+                    overflow_id: None,
+                });
+            }
+        }
+    }
+
+    fn pop_next(&mut self) -> Option<String> {
+        // Control replies always take priority over event batches.
+        if let Some(ctrl) = self.control.pop_front() {
+            if let Some(id) = ctrl.overflow_id {
+                self.overflow_queued.remove(&id);
+                self.clear_queue_stall_if_drained();
+            }
+            Some(ctrl.line)
+        } else if let Some((_, ev)) = self.events.pop_front() {
+            self.clear_queue_stall_if_drained();
+            Some(ev)
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -92,16 +264,7 @@ pub struct NdjsonEmitter {
 
 impl NdjsonEmitter {
     pub fn new() -> Self {
-        let inner = Arc::new((
-            Mutex::new(OutboundQueues {
-                control: VecDeque::new(),
-                events: VecDeque::new(),
-                overflow_queued: HashSet::new(),
-                stalled: false,
-                closed: false,
-            }),
-            Condvar::new(),
-        ));
+        let inner = Arc::new((Mutex::new(OutboundQueues::new()), Condvar::new()));
         let writer_inner = inner.clone();
         let _ = thread::Builder::new()
             .name("orca-stdout".into())
@@ -110,9 +273,6 @@ impl NdjsonEmitter {
     }
 
     pub fn emit(&self, msg: &WatcherToHostMessage) {
-        let Ok(line) = serde_json::to_string(msg) else {
-            return;
-        };
         let (lock, cv) = &*self.inner;
         let Ok(mut queues) = lock.lock() else {
             return;
@@ -120,65 +280,19 @@ impl NdjsonEmitter {
         if queues.closed {
             return;
         }
-        match msg {
-            WatcherToHostMessage::Events { id, .. } => {
-                if queues.overflow_queued.contains(id) {
-                    return;
-                }
-                if queues.events.len() >= MAX_PENDING_EVENT_BATCHES {
-                    // Collapse outbound pressure for this subscription into a single Overflow so
-                    // control replies stay immediate and memory stays strictly bounded.
-                    queues.events.retain(|(queued_id, _)| queued_id != id);
-                    if queues.overflow_queued.insert(*id) {
-                        if let Ok(ov) =
-                            serde_json::to_string(&WatcherToHostMessage::Overflow { id: *id })
-                        {
-                            queues.control.push_back(ControlLine {
-                                line: ov,
-                                overflow_id: Some(*id),
-                            });
-                        }
-                    }
-                    if !queues.stalled {
-                        queues.stalled = true;
-                        if let Ok(st) = serde_json::to_string(
-                            &WatcherToHostMessage::DeliveryHealth { state: "stalled" },
-                        ) {
-                            queues.control.push_back(ControlLine {
-                                line: st,
-                                overflow_id: None,
-                            });
-                        }
-                    }
-                } else {
-                    queues.events.push_back((*id, line));
-                }
-            }
-            WatcherToHostMessage::Overflow { id } => {
-                queues.events.retain(|(queued_id, _)| queued_id != id);
-                if queues.overflow_queued.insert(*id) {
-                    queues.control.push_back(ControlLine {
-                        line,
-                        overflow_id: Some(*id),
-                    });
-                }
-            }
-            WatcherToHostMessage::Unsubscribed { id }
-            | WatcherToHostMessage::WatchError { id, .. } => {
-                queues.events.retain(|(queued_id, _)| queued_id != id);
-                queues.overflow_queued.remove(id);
-                queues.control.push_back(ControlLine {
-                    line,
-                    overflow_id: None,
-                });
-            }
-            _ => {
-                queues.control.push_back(ControlLine {
-                    line,
-                    overflow_id: None,
-                });
-            }
+        queues.enqueue(msg);
+        cv.notify_one();
+    }
+
+    pub fn set_canary_health(&self, state: DeliveryHealthState) {
+        let (lock, cv) = &*self.inner;
+        let Ok(mut queues) = lock.lock() else {
+            return;
+        };
+        if queues.closed {
+            return;
         }
+        queues.set_canary_health(state);
         cv.notify_one();
     }
 
@@ -214,28 +328,7 @@ fn run_stdout_writer(inner: Arc<(Mutex<OutboundQueues>, Condvar)>) {
                     Err(_) => return,
                 };
             }
-            // Control replies always take priority over event batches.
-            if let Some(ctrl) = queues.control.pop_front() {
-                if let Some(id) = ctrl.overflow_id {
-                    queues.overflow_queued.remove(&id);
-                }
-                Some(ctrl.line)
-            } else if let Some((_, ev)) = queues.events.pop_front() {
-                if queues.stalled && queues.events.is_empty() {
-                    queues.stalled = false;
-                    if let Ok(healthy) = serde_json::to_string(
-                        &WatcherToHostMessage::DeliveryHealth { state: "healthy" },
-                    ) {
-                        queues.control.push_back(ControlLine {
-                            line: healthy,
-                            overflow_id: None,
-                        });
-                    }
-                }
-                Some(ev)
-            } else {
-                None
-            }
+            queues.pop_next()
         };
         let Some(line) = next_line else {
             continue;
@@ -249,5 +342,86 @@ fn run_stdout_writer(inner: Arc<(Mutex<OutboundQueues>, Condvar)>) {
             }
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Value;
+
+    fn drain_health_states(queues: &mut OutboundQueues) -> Vec<String> {
+        let mut states = Vec::new();
+        while let Some(line) = queues.pop_next() {
+            let parsed: Value = serde_json::from_str(&line).expect("valid json");
+            if parsed.get("op").and_then(Value::as_str) == Some("delivery-health") {
+                if let Some(state) = parsed.get("state").and_then(Value::as_str) {
+                    states.push(state.to_string());
+                }
+            }
+        }
+        states
+    }
+
+    fn saturate_queue(queues: &mut OutboundQueues, primary_id: u64, overflow_id: u64) {
+        for _ in 0..MAX_PENDING_EVENT_BATCHES {
+            queues.enqueue(&WatcherToHostMessage::Events {
+                id: primary_id,
+                events: vec![],
+            });
+        }
+        queues.enqueue(&WatcherToHostMessage::Events {
+            id: overflow_id,
+            events: vec![],
+        });
+    }
+
+    #[test]
+    fn queue_drain_does_not_clear_active_canary_stall() {
+        let mut queues = OutboundQueues::new();
+        queues.set_canary_health(DeliveryHealthState::Healthy);
+        assert_eq!(drain_health_states(&mut queues), vec!["healthy"]);
+
+        queues.set_canary_health(DeliveryHealthState::Stalled);
+        assert_eq!(drain_health_states(&mut queues), vec!["stalled"]);
+
+        // Saturate and drain the outbound queue while the canary remains stalled.
+        saturate_queue(&mut queues, 1, 2);
+        assert_eq!(drain_health_states(&mut queues), Vec::<String>::new());
+        assert!(!queues.queue_stalled);
+        assert_eq!(queues.published_health, Some(DeliveryHealthState::Stalled));
+
+        // Only when the canary recovers should healthy be published.
+        queues.set_canary_health(DeliveryHealthState::Healthy);
+        assert_eq!(drain_health_states(&mut queues), vec!["healthy"]);
+    }
+
+    #[test]
+    fn canary_healthy_does_not_clear_active_queue_stall() {
+        let mut queues = OutboundQueues::new();
+        saturate_queue(&mut queues, 1, 2);
+        assert!(queues.queue_stalled);
+
+        // Canary reports healthy while outbound queue is still backpressured.
+        queues.set_canary_health(DeliveryHealthState::Healthy);
+        assert_eq!(queues.published_health, Some(DeliveryHealthState::Stalled));
+
+        // Draining the queue publishes stalled first, then healthy once drained.
+        assert_eq!(drain_health_states(&mut queues), vec!["stalled", "healthy"]);
+        assert!(!queues.queue_stalled);
+    }
+
+    #[test]
+    fn queue_drain_before_canary_ready_emits_unknown_not_healthy() {
+        let mut queues = OutboundQueues::new();
+        saturate_queue(&mut queues, 1, 1);
+
+        // Single-subscription overflow drains events via retain; popping Overflow must still clear queue_stalled.
+        assert_eq!(drain_health_states(&mut queues), vec!["stalled", "unknown"]);
+        assert!(!queues.queue_stalled);
+        assert_eq!(queues.published_health, Some(DeliveryHealthState::Unknown));
+
+        queues.set_canary_health(DeliveryHealthState::Healthy);
+        assert_eq!(drain_health_states(&mut queues), vec!["healthy"]);
     }
 }
