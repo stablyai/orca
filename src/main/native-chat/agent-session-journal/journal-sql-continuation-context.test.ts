@@ -224,8 +224,9 @@ it('clips oversized assistant message text in SQL to fit the reply budget and pr
     }
     // The saved transcript row in SQLite remains completely intact.
     const storedLen = Number(
-      db.prepare(`SELECT octet_length(payload_json) AS len FROM journal_items WHERE item_id='assistant-huge'`).get()
-        ?.len
+      db
+        .prepare(`SELECT octet_length(payload_json) AS len FROM journal_items WHERE item_id='assistant-huge'`)
+        .get()?.len
     )
     expect(storedLen).toBeGreaterThan(17 * 1024 * 1024)
   } finally {

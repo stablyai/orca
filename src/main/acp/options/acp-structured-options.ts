@@ -1,9 +1,9 @@
 import { acpEffortOption, acpSelectChoices, acpWithCurrentMode } from './acp-select-choices'
 import {
   acpChatModel,
-  acpModelMenuModels,
+  acpConcreteModelId,
+  buildAcpOptionsMenu,
   resolveAcpOptionWrite,
-  withFastModeOption,
   type AcpOptionWrite
 } from './acp-model-menu'
 export type { AcpOptionWrite }
@@ -268,26 +268,15 @@ export class AcpStructuredOptions {
     'models' | 'current' | 'forkSupport' | 'fastModeSupport'
   > {
     const modelOption = this.select('model')
-    const effortOption = this.effortOption()
-    const currentModel = this.currentModelValue(modelOption)
-    const models = acpModelMenuModels({
+    return buildAcpOptionsMenu({
       dialect: this.dialect,
       modelOption,
-      effortOption,
+      effortOption: this.effortOption(),
+      fastOption: this.idSelect(this.dialect.fastConfigId),
       state: this.models,
-      currentModel
+      currentModel: this.currentModelValue(modelOption),
+      forkSupport: this.forkSupport
     })
-    const confirmed = [...(currentModel ? ['model'] : []), ...(effortOption ? ['effort'] : [])]
-    const menu = {
-      models,
-      forkSupport: this.forkSupport,
-      current: {
-        ...(currentModel ? { model: currentModel } : {}),
-        ...(effortOption ? { effort: effortOption.currentValue } : {}),
-        confirmed
-      }
-    }
-    return withFastModeOption(menu, this.idSelect(this.dialect.fastConfigId))
   }
 
   /** Unpicked new-session default: null if unlisted, undefined if the session cannot establish it. */
@@ -332,29 +321,8 @@ export class AcpStructuredOptions {
   // Match the mode category rather than assuming an agent's config ID.
   modeConfigId = (): string => this.select('mode')?.id ?? 'mode'
 
-  /** Concrete model id this session runs, resolving a family+effort config pair against `availableModels`. */
-  concreteModelId(): string | undefined {
-    const modelOption = this.select('model')
-    const model = this.currentModelValue(modelOption)
-    if (!model) {
-      return undefined
-    }
-    const available = this.models?.availableModels
-    if (!available || available.length === 0) {
-      return model
-    }
-    if (available.some((entry) => entry.modelId === model)) {
-      return model
-    }
-    const effort = this.effortOption()?.currentValue
-    if (effort) {
-      const variant = `${model}-${effort}`
-      if (available.some((entry) => entry.modelId === variant)) {
-        return variant
-      }
-    }
-    return model
-  }
+  concreteModelId = (): string | undefined =>
+    acpConcreteModelId(this.currentModelValue(), this.effortOption()?.currentValue, this.models)
 
   private currentModelValue(modelOption = this.select('model')): string | undefined {
     const raw = (modelOption?.currentValue ?? this.models?.currentModelId) || undefined

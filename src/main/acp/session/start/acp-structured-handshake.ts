@@ -8,7 +8,6 @@ import { observeAcpForkSupport } from '../../capabilities/acp-fork-support'
 // its history, nothing it sends is written except context usage, and afterwards the turns of it the
 // chat never saw are added once.
 
-import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionProviderOpenResult } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import {
@@ -23,7 +22,7 @@ import {
 import { acpStartWarningRows } from './acp-start-warning-rows'
 import { catchUpAcpHistory } from '../../history/acp-history-catch-up'
 import type { AcpLoadHistoryFrame } from '../../history/acp-history-replay'
-import { ACP_HANDLE_TRANSPORT, acpAgentName } from '../acp-structured-agent-definitions'
+import { acpAgentName } from '../acp-structured-agent-definitions'
 import { probeAcpChildStops } from '../../turns/acp-structured-child-stop'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
@@ -37,7 +36,7 @@ import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
 import { acpNoModelSelected } from '../../turns/acp-model-command'
 import { applyAcpHandshakePermissionMode } from '../../options/acp-live-permission-mode'
-import { syncAcpResumeCursor } from '../../options/acp-session-option-write'
+import { bindAcpResumeCursor, buildAcpHandshakeLink } from '../../options/acp-resume-cursor-sync'
 import {
   acpDeferredPermissionHooks,
   deferAcpPermissionMode
@@ -214,13 +213,12 @@ export async function initializeAcpStructuredSession(
     started.sessionId === resume?.sessionId &&
     acquire.events
   ) {
-    const identity = spec.historyCatchUp
     const sink = acquire.events
     await withStructuredHistoryInvocation(child, input.signal, (signal) =>
       catchUpAcpHistory({
         signal,
         frames: replayed,
-        identity,
+        identity: spec.historyCatchUp!,
         sink,
         sessionId,
         agent: spec.agent,
@@ -248,29 +246,17 @@ export async function initializeAcpStructuredSession(
   if (started.kind === 'new' && launch.launchModel) {
     options.adoptLaunchModel(launch.launchModel)
   }
-  const resumeCursor =
-    connection.kept && !resume?.cursor
-      ? undefined
-      : backend?.record(
-          launch,
-          started.response,
-          !takeover ? resume?.cursor : undefined,
-          connection.kept ? { kept: true, effectiveModel: options.concreteModelId() } : undefined
-        )
-  const link: AgentSessionProviderHandleLink = {
-    linkId:
-      deps.mintLinkId?.() ?? `${spec.agent}-${acquire.fence}-${started.sessionId}`.slice(0, 128),
-    handle: {
-      transport: ACP_HANDLE_TRANSPORT,
-      agent: spec.agent,
-      nativeId: started.sessionId,
-      ...(resumeCursor ? { resumeCursor } : {})
-    },
-    origin: started.kind === 'new' ? 'created' : 'resumed',
-    mintedAtFence: acquire.fence,
-    observedAt: now(),
-    ...takeover
-  }
+  const { link, resumeCursor } = buildAcpHandshakeLink({
+    backend,
+    kept: Boolean(connection.kept),
+    launch,
+    started,
+    options,
+    takeover,
+    fence: acquire.fence,
+    now: now(),
+    mintLinkId: deps.mintLinkId
+  })
   const reading = liveLane
   child.unbindReadingControl = acquire.events?.bindReadingControl?.({
     pauseReading: () => connection.pauseReading(),
@@ -290,9 +276,7 @@ export async function initializeAcpStructuredSession(
   child.resumed = started.kind !== 'new'
   child.childStops = childStops
   child.lane = liveLane
-  child.resumeCursor = resumeCursor
-  child.persistedResumeCursor = resumeCursor
-  child.syncResumeCursor = () => syncAcpResumeCursor(child, deps)
+  bindAcpResumeCursor(child, deps, resumeCursor)
   child.turns = new AcpStructuredTurns({
     steeringSessionId: spec.dialect.sessionSteering?.(initialized) ? started.sessionId : undefined,
     connection,

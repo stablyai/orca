@@ -490,9 +490,8 @@ it('withdraws queued catch-up exports before reader admission when aborted and r
       beforeFence: 2,
       submissionId: 's3'
     })
-    // Wait a microtask for all three to reach admission.
-    await Promise.resolve()
-    await Promise.resolve()
+    // Let itemBody settle so all three continuationContext reads reach admission.
+    await new Promise<void>((resolve) => setImmediate(resolve))
     expect(admission.stats().waiting).toBe(3)
 
     cancelledOne.abort(new Error('stopped'))
