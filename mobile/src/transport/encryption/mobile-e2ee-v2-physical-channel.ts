@@ -9,6 +9,25 @@ import {
 import type { PairedE2EEV2ClientSession as MobileE2EEV2ClientSession } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-v2-client-session'
 import { WsInboundMessageQueue } from '../../../../src/shared/network/websocket/ws-inbound-message-queue'
 import { inflateMobileCompressedFrame } from './compressed-frame-inflate'
+import { websocketPayloadToUint8, websocketPayloadToUint8Sync } from './websocket-payload-bytes'
+
+function utf8ByteLengthFast(value: string): number {
+  let bytes = 0
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index)
+    if (code < 0x80) {
+      bytes += 1
+    } else if (code < 0x800) {
+      bytes += 2
+    } else if (code >= 0xd800 && code <= 0xdbff && index + 1 < value.length) {
+      bytes += 4
+      index += 1
+    } else {
+      bytes += 3
+    }
+  }
+  return bytes
+}
 
 type ChannelState = 'awaiting-ready' | 'awaiting-authenticated' | 'ready'
 type OutboundItem = { kind: 'text'; plaintext: string } | { kind: 'binary'; plaintext: Uint8Array }
@@ -64,9 +83,7 @@ export class MobileE2EEV2PhysicalChannel {
         )
       },
       byteLengthOf: (item) =>
-        (item.kind === 'text'
-          ? new TextEncoder().encode(item.plaintext).length
-          : item.plaintext.length) + 82,
+        (item.kind === 'text' ? utf8ByteLengthFast(item.plaintext) : item.plaintext.length) + 82,
       getBufferedAmount: () => args.socket.bufferedAmount,
       isWritable: () => args.socket.readyState === args.socket.OPEN,
       onOverflow: () => args.onError(new Error('E2EE v2 outbound buffer overflow'))
@@ -166,7 +183,20 @@ export class MobileE2EEV2PhysicalChannel {
     })
   }
 
-  private async openBinary(raw: unknown, generation: number): Promise<Uint8Array | null> {
+  private openBinary(
+    raw: unknown,
+    generation: number
+  ): Uint8Array | null | Promise<Uint8Array | null> {
+    if (this.args.decodeBinary === websocketPayloadToUint8) {
+      const sync = websocketPayloadToUint8Sync(raw)
+      if (sync !== undefined) {
+        return sync ? this.args.session.openBinary(sync) : null
+      }
+    }
+    return this.openBinaryAsync(raw, generation)
+  }
+
+  private async openBinaryAsync(raw: unknown, generation: number): Promise<Uint8Array | null> {
     const bytes = await this.args.decodeBinary(raw)
     if (!bytes || generation !== this.generation) {
       return null

@@ -36,10 +36,12 @@ function actionLabel(action: BotCreateHostAction, t: Translate): string {
 export function BotComputerPicker({
   hostChoice,
   onAddHost,
+  onManageHosts = openManageHostsSettings,
   errorId
 }: {
   hostChoice: BotCreateHostChoice
   onAddHost?: (mode: 'ssh' | 'server') => void
+  onManageHosts?: () => void
   errorId?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -158,7 +160,7 @@ export function BotComputerPicker({
       onAddSshHost={onAddHost ? () => onAddHost('ssh') : undefined}
       onAddRemoteServer={onAddHost ? () => onAddHost('server') : undefined}
       onAddWslDistro={onAddHost ? wslSetup.start : undefined}
-      onManageHosts={openManageHostsSettings}
+      onManageHosts={onManageHosts}
       truncateMiddle
     />
   )

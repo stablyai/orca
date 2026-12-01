@@ -31,6 +31,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { RightSidebarPanelContent } from './right-sidebar-panel-content'
 import { useMeasuredWidth } from './layout/right-sidebar-measured-width'
+import { PanelDragHandleBand } from '../pane-resize/PaneSplitResizeHandle'
 import { RightSidebarGutterResizeProvider } from './layout/right-sidebar-gutter-resize'
 import { useRightSidebarSeamBand } from './layout/right-sidebar-seam-band'
 import {
@@ -351,16 +352,20 @@ function RightSidebarInner(): React.JSX.Element {
           )}
 
           {panelContent}
+        </div>
 
+        {rightSidebarOpen ? (
           <div
             ref={resizeHandleRef}
             className={cn(
-              'absolute top-0 left-0 w-1 h-full cursor-col-resize hover:bg-ring/20 data-[gutter-hover]:bg-ring/20 data-[seam-hover]:bg-ring/20 active:bg-ring/30 transition-colors z-10',
-              isResizing && 'bg-ring/30'
+              'panel-drag-handle is-vertical is-edge-left absolute top-0 left-0 z-20 h-full w-1 cursor-col-resize',
+              isResizing && 'is-dragging'
             )}
             onMouseDown={onResizeStart}
-          />
-        </div>
+          >
+            <PanelDragHandleBand />
+          </div>
+        ) : null}
 
         {activityBarPosition === 'side' && (
           <ContextMenu onOpenChange={setSideContextMenuOpen}>

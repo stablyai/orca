@@ -140,3 +140,46 @@ export function resolveAcpOptionWrite(
   }
   return null
 }
+
+/** Concrete model id this session runs, resolving a family+effort config pair against `availableModels`. */
+export function acpConcreteModelId(
+  model: string | undefined,
+  effort: string | undefined,
+  state: SessionModelState | null
+): string | undefined {
+  if (!model) {
+    return undefined
+  }
+  const available = state?.availableModels
+  if (!available || available.length === 0 || available.some((entry) => entry.modelId === model)) {
+    return model
+  }
+  const variant = effort ? `${model}-${effort}` : undefined
+  return variant && available.some((entry) => entry.modelId === variant) ? variant : model
+}
+
+export function buildAcpOptionsMenu(input: {
+  dialect: Pick<AcpDialect, 'modelEfforts' | 'familyEfforts'>
+  modelOption: SelectOption | null
+  effortOption: SelectOption | null
+  fastOption: SelectOption | null
+  state: SessionModelState | null
+  currentModel: string | undefined
+  forkSupport: AgentSessionOptionsResult['forkSupport']
+}): Pick<AgentSessionOptionsResult, 'models' | 'current' | 'forkSupport' | 'fastModeSupport'> {
+  const { dialect, modelOption, effortOption, fastOption, state, currentModel, forkSupport } = input
+  const models = acpModelMenuModels({ dialect, modelOption, effortOption, state, currentModel })
+  const confirmed = [...(currentModel ? ['model'] : []), ...(effortOption ? ['effort'] : [])]
+  return withFastModeOption(
+    {
+      models,
+      forkSupport,
+      current: {
+        ...(currentModel ? { model: currentModel } : {}),
+        ...(effortOption ? { effort: effortOption.currentValue } : {}),
+        confirmed
+      }
+    },
+    fastOption
+  )
+}

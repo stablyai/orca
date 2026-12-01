@@ -66,7 +66,7 @@ export function MobileOnboardingPage({
           {isSessionView
             ? t(
                 'onboarding.onboardingPage.sessionViewLine',
-                'You can change this any time in Settings → Chat UI.'
+                'You can change this any time in Settings → Chat.'
               )
             : t(
                 'onboarding.onboardingPage.notificationsLine',
@@ -108,7 +108,7 @@ function SessionViewChoices({
   return (
     <>
       <SheetPrimaryButton
-        label={t('onboarding.onboardingPage.useChatUi', 'Use Chat UI')}
+        label={t('onboarding.onboardingPage.useChatUi', 'Use chat')}
         busy={busyChoice === 'chat'}
         disabled={disabled}
         onPress={() => onChoice('chat')}

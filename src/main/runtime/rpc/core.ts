@@ -167,6 +167,9 @@ export type RpcContext = {
   markWorkerDoneMutationEffectFree?: () => void
   // Prompt retries stop once PTY write effects become ambiguous.
   markMutationEffectPossible?: () => void
+  // Saves the operation identity an effect will use, so a restart resumes it instead of minting anew.
+  checkpointMutationReceipt?: (checkpoint: unknown) => void
+  pendingMutationCheckpoint?: unknown
   // Commit operation identity with worker-start so crash recovery can inspect it.
   orchestrationMutation?: {
     callerFingerprint: string

@@ -110,21 +110,6 @@ function tabContent(
   }
 }
 
-export function mobileSessionTabKindLabel(tab: MobileSessionTab, t: Translate): string {
-  switch (tab.type) {
-    case 'browser':
-      return t('session.tabRows.browser', 'Browser')
-    case 'markdown':
-      return t('session.tabRows.markdown', 'Markdown note')
-    case 'file':
-      return t('session.tabRows.file', 'File')
-    case 'agent-session':
-      return t('session.tabRows.chat', 'Chat')
-    case 'terminal':
-      return t('session.tabRows.terminal', 'Terminal')
-  }
-}
-
 type HostTerminals = readonly { handle: string; agentIdentity?: string }[]
 
 function tabAgentId(tab: MobileSessionTab, hostAgentIdentity: string | undefined): string | null {
@@ -136,13 +121,6 @@ function tabAgentId(tab: MobileSessionTab, hostAgentIdentity: string | undefined
 }
 
 /** The agent whose icon marks the tab; null draws the tab kind's icon. */
-export function mobileSessionTabAgentId(
-  tab: MobileSessionTab,
-  terminals: HostTerminals
-): string | null {
-  return tabAgentId(tab, getMobileTerminalTabHostAgentIdentity(tab, terminals))
-}
-
 export function buildMobileSessionTabSummary(
   tab: MobileSessionTab,
   terminals: HostTerminals,

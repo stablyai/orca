@@ -5,7 +5,10 @@ import type {
   AutomationUpdatePreconditions
 } from '../../../../shared/automations/ownership/automation-owner-precondition'
 import type { Automation } from '../../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
+import type {
+  AutomationRun,
+  ReadonlyAutomationRun
+} from '../../../../shared/automations/history/automation-run'
 import type {
   RuntimeAutomationCreateInput,
   RuntimeAutomationUpdateInput
@@ -42,14 +45,16 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
   listAutomationRuns(
     automationId?: string,
     expectedOwner?: AutomationOwnerPrecondition
-  ): AutomationRun[] {
+  ): readonly ReadonlyAutomationRun[] {
     return this.readAutomationRuns(automationId, expectedOwner, () =>
       this.automation.listRuns(automationId)
     )
   }
 
   /** Bare reads, like the unscoped listAutomationRuns: no owner precondition to fence. */
-  listAutomationRunsByAutomation(automationIds: readonly string[]): Map<string, AutomationRun[]> {
+  listAutomationRunsByAutomation(
+    automationIds: readonly string[]
+  ): Map<string, readonly ReadonlyAutomationRun[]> {
     return this.automation.withExternalProbePriority(() =>
       this.automation.listRunsByAutomation(automationIds)
     )
@@ -178,6 +183,25 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
     return this.automation.withExternalProbePriority(() =>
       this.automation.runNow(id, expectedOwner)
     )
+  }
+
+  cancelAutomationRun(
+    id: string,
+    runId: string,
+    expectedOwner?: AutomationOwnerPrecondition
+  ): Promise<AutomationRun> {
+    return this.automation.withExternalProbePriority(async () => {
+      // Loaded first, so nothing awaits between the owner check and the write.
+      const { cancelAutomationRun } =
+        await import('../../../automations/run-history/automation-run-cancel')
+      const service = this.automation.service
+      if (!service) {
+        throw new Error('runtime_unavailable')
+      }
+      // A cancel starts nothing, so a run whose host was removed can still be cancelled.
+      this.automation.assertOwner(id, expectedOwner, 'mutate')
+      return cancelAutomationRun(service, id, runId)
+    })
   }
 
   listAutomationsForScope(params = {}): AutomationListResult {

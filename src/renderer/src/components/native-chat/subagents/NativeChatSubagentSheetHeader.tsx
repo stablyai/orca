@@ -10,8 +10,11 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatSubagentTokens } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
-import { normalizeSubagentState } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
+import {
+  normalizeSubagentState,
+  subagentWorkStartedAt
+} from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { subagentRoleLabel } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
 import type { NativeChatSubagentEntry } from '../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatSubagentRow } from '../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
@@ -158,7 +161,7 @@ export function NativeChatSubagentSheetHeader({
               >
                 {' · '}
                 <SubagentElapsed
-                  startedAt={entry.startedAt}
+                  startedAt={subagentWorkStartedAt(entry) ?? entry.startedAt}
                   settledAt={entry.settledAt ?? null}
                   counting={counting}
                 />
@@ -169,7 +172,7 @@ export function NativeChatSubagentSheetHeader({
                 aria-hidden={counting || undefined}
                 className="@max-[24rem]/subagent-sheet:hidden"
               >
-                {` · ${say('tokens', { value0: formatSubagentTokens(entry.tokens) })}`}
+                {` · ${say('tokens', { value0: formatContextTokenCount(entry.tokens) })}`}
               </span>
             ) : null}
           </div>
