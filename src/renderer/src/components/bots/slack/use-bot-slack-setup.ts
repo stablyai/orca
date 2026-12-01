@@ -1,7 +1,7 @@
 // @protected-copy: drawn inside the security-surface setup dialog
 // One run of "Add <bot> to Slack": its steps from the cloud's state, Slack's install page, and the
 // token form; the dialog draws them.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useBots } from '@/lib/bot-catalog'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
@@ -17,16 +17,11 @@ import { botSlackErrorMessage } from './bot-slack-copy'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { slackSetupShownStep, useSlackApprovalOutcome } from './slack-setup-shown-step'
 import { slackAppMadeIn } from './slack-setup-teams'
-import {
-  slackInstallLink as installLink,
-  useSlackLinkExpired,
-  type SlackInstallLink
-} from './slack-install-link'
+import { slackInstallLink as installLink, type SlackInstallLink } from './slack-install-link'
 import { initialSlackSetupStep, type BotSlackSetupStep } from './slack-setup-step'
-import { openedKey, openedSlackPages, type OpenedSlackPage } from './slack-opened-pages'
 
-/** One open of the dialog, compared by identity. */
-type SetupMount = { readonly openedAt: number; started: boolean }
+/** One authorized setup session; compared by identity. */
+type SetupMount = { started: boolean }
 
 /** `teamId`: finish or update the bot's app in that workspace; none: its first, or another one. */
 export function useBotSlackSetup(
@@ -38,7 +33,7 @@ export function useBotSlackSetup(
   step: BotSlackSetupStep
   /** Check state again, on Try again or on recovery from an outage. */
   retry: (teamId?: string, handOff?: boolean) => Promise<void>
-  setUp: (teamId: string, mount?: SetupMount | null) => Promise<void>
+  setUp: (teamId: string) => Promise<void>
   /** This desktop's own Orca account creates the app with its token for `teamId`. */
   handOff: (teamId: string) => Promise<void>
   submitToken: (token: string) => Promise<void>
@@ -60,28 +55,29 @@ export function useBotSlackSetup(
   const latestStep = useRef(step)
   useEffect(() => void (latestStep.current = step))
 
-  // A dismissed or replaced dialog never opens Slack when a slow answer lands.
+  // Invalidate pending actions as soon as the authorized session leaves or is replaced.
   const mounted = useRef<SetupMount | null>(null)
-  useEffect(() => {
-    const mount: SetupMount = { openedAt: Date.now(), started: false }
-    mounted.current = mount
+  useLayoutEffect(() => {
+    mounted.current = { started: false }
     return () => {
       mounted.current = null
     }
   }, [])
 
-  const remember = useCallback(
-    (teamId: string, link: SlackInstallLink): OpenedSlackPage => {
-      const opened = { returnUrl: slackReturnUrl(link.authorizeUrl), link }
-      openedSlackPages.set(openedKey(bot, teamId), opened)
-      return opened
-    },
-    [bot]
+  const isCurrent = useCallback(
+    (mount: SetupMount | null): boolean => mount !== null && mounted.current === mount,
+    []
   )
   const wait = useCallback(
     (teamId: string, link: SlackInstallLink, copied: boolean) =>
-      setStep({ kind: 'waiting', teamId, ...remember(teamId, link), copied }),
-    [remember]
+      setStep({
+        kind: 'waiting',
+        teamId,
+        returnUrl: slackReturnUrl(link.authorizeUrl),
+        link,
+        copied
+      }),
+    []
   )
 
   // Slack's page on the bot's computer; stays on the step when nothing there could open it.
@@ -105,24 +101,16 @@ export function useBotSlackSetup(
   // owner already asked to open it.
   const install = useCallback(
     async (teamId: string, link: SlackInstallLink, mount: SetupMount | null, openNow = false) => {
-      // The wait reads this attempt's state, never the last one's refusal.
-      const fresh = refreshBotSlack(bot)
-      const current = (): boolean => mount !== null && mounted.current === mount
-      if (!current()) {
+      if (!isCurrent(mount)) {
         return
       }
+      // The wait reads this attempt's state, never the last one's refusal.
+      const fresh = refreshBotSlack(bot)
       if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
-        // Remembered at once: stepping aside mounts the flow anew, which must not open Slack again.
-        remember(teamId, link)
-        if (
-          openBotHostPageOrSay(bot.hostId, link.authorizeUrl, { bot, local: 'system' }) ===
-          'orca-browser'
-        ) {
-          onStepAside?.()
-        }
+        openBotHostPageOrSay(bot.hostId, link.authorizeUrl, { bot, local: 'system' })
       }
       await fresh
-      if (!current()) {
+      if (!isCurrent(mount)) {
         return
       }
       if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
@@ -131,13 +119,13 @@ export function useBotSlackSetup(
         setStep({ kind: 'ready', teamId, link })
       }
     },
-    [bot, onStepAside, remember, wait, openOnHost]
+    [bot, isCurrent, wait, openOnHost]
   )
 
   const setUp = useCallback(
     // `mount` is the one the action began in.
     async (teamId: string, mount = mounted.current, openNow = false) => {
-      if (mount === null || mounted.current !== mount) {
+      if (!isCurrent(mount)) {
         return
       }
       setStep({ kind: 'setting-up' })
@@ -145,6 +133,9 @@ export function useBotSlackSetup(
         botId: bot.id,
         teamId
       })
+      if (!isCurrent(mount)) {
+        return
+      }
       if (result.ok) {
         await install(teamId, installLink(result.value), mount, openNow)
         return
@@ -158,18 +149,21 @@ export function useBotSlackSetup(
       const unsure = slackAppMadeIn(bot, teamId) ? {} : { unsure: true as const }
       setStep({ kind: 'token', reconnect: true, error: null, teamId, ...unsure })
     },
-    [bot, install]
+    [bot, install, isCurrent]
   )
 
   const handOff = useCallback(
     // `mount` is the one the action began in.
     async (teamId: string, mount: SetupMount | null) => {
-      if (mount === null || mounted.current !== mount) {
+      if (!isCurrent(mount)) {
         return
       }
       setStep({ kind: 'setting-up', handOff: true })
       const host = botSlackCalls(bot.hostId)
       const code = await host.handOff({ botId: bot.id, teamId })
+      if (!isCurrent(mount)) {
+        return
+      }
       // Spent by this desktop's own Orca account, from this window only.
       // A rejected bridge call is a plain failure, so the spinner always ends.
       const app = code.ok
@@ -181,6 +175,9 @@ export function useBotSlackSetup(
             }))
         : code
       if (!app.ok) {
+        if (!isCurrent(mount)) {
+          return
+        }
         // Installed meanwhile (by anyone): the dialog shows it, with who can ask.
         if (app.error === 'already_installed') {
           void refreshBotSlack(bot)
@@ -210,16 +207,19 @@ export function useBotSlackSetup(
       await host.adoptApp({ botId: bot.id, teamId })
       await install(teamId, installLink(app.value), mount)
     },
-    [bot, install]
+    [bot, install, isCurrent]
   )
 
   // `resume`: after an outage, that workspace's state is read again, never a fresh pick or a stale link.
   const start = useCallback(
     async (resume?: string, viaHandOff?: boolean) => {
       const mount = mounted.current
+      if (!mount) {
+        return
+      }
       setStep({ kind: 'checking' })
       const view = await refreshBotSlack(bot)
-      if (mount === null || mounted.current !== mount) {
+      if (!isCurrent(mount)) {
         return
       }
       if (view.status !== 'ready') {
@@ -228,21 +228,24 @@ export function useBotSlackSetup(
       }
       setStep(initialSlackSetupStep(bot, view.slack, teamId, resume, viaHandOff))
     },
-    [bot, teamId]
+    [bot, teamId, isCurrent]
   )
 
   const submitToken = useCallback(
     async (refreshToken: string) => {
-      if (step.kind !== 'token') {
+      const mount = mounted.current
+      if (!mount || step.kind !== 'token') {
         return
       }
       const { reconnect, mine } = step
-      const mount = mounted.current
       setStep({ kind: 'setting-up', handOff: mine })
       // This desktop's own token goes to its own account; otherwise to the bot's host's, as before.
       const grant = await botSlackCalls(mine ? LOCAL_EXECUTION_HOST_ID : bot.hostId).saveGrant({
         refreshToken
       })
+      if (!isCurrent(mount)) {
+        return
+      }
       if (!grant.ok) {
         setStep({
           kind: 'token',
@@ -256,37 +259,41 @@ export function useBotSlackSetup(
       }
       await (mine ? handOff : setUp)(grant.value.teamId, mount)
     },
-    [step, bot.hostId, hostName, setUp, handOff]
+    [step, bot.hostId, hostName, setUp, handOff, isCurrent]
   )
 
   const approve = useCallback(() => {
-    if ((step.kind === 'ready' || step.kind === 'waiting') && step.link) {
+    if (mounted.current && (step.kind === 'ready' || step.kind === 'waiting') && step.link) {
       openOnHost(step.teamId, step.link)
     }
   }, [step, openOnHost])
 
   const copyLink = useCallback(
     async (byHand = false) => {
-      if ((step.kind === 'ready' || step.kind === 'waiting') && step.link) {
+      const mount = mounted.current
+      if (mount && (step.kind === 'ready' || step.kind === 'waiting') && step.link) {
         if (!byHand) {
           await window.api.ui.writeClipboardText(step.link.authorizeUrl)
         }
         // A new link got meanwhile stays: the copied one is no longer the attempt on screen.
         const now = latestStep.current
-        if ((now.kind === 'ready' || now.kind === 'waiting') && now.link === step.link) {
+        if (
+          isCurrent(mount) &&
+          (now.kind === 'ready' || now.kind === 'waiting') &&
+          now.link === step.link
+        ) {
           wait(step.teamId, step.link, true)
         }
       }
     },
-    [step, wait]
+    [step, wait, isCurrent]
   )
 
   const linkStep = step.kind === 'waiting' || step.kind === 'ready' ? step : null
-  const expired = useSlackLinkExpired(linkStep?.link?.expiresAt ?? null)
-  const { installed, otherUser, uncertain } = useSlackApprovalOutcome(
+  const { installed, otherUser, uncertain, expired } = useSlackApprovalOutcome(
     bot,
     step.kind === 'prepare' ? step.teamId : (linkStep?.teamId ?? null),
-    linkStep !== null && !expired,
+    linkStep?.link ?? null,
     step.kind === 'waiting' ? step.returnUrl : null
   )
   // One object per outcome: callers keep the shown step across renders (the outage hook's state).

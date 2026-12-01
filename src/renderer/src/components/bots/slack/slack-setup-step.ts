@@ -6,7 +6,6 @@ import {
   type ConnectorBotSlackStateResponse
 } from '../../../../../shared/connector-bot-slack-contract'
 import type { SlackInstallLink } from './slack-install-link'
-import { openedKey, openedSlackPages } from './slack-opened-pages'
 import { hostBots, setupTeams } from './slack-setup-teams'
 
 export type BotSlackSetupStep =
@@ -79,18 +78,13 @@ export function initialSlackSetupStep(
   }
   switch (slack.state) {
     case 'installed':
-    case 'created': {
-      const opened =
-        resume === undefined ? openedSlackPages.get(openedKey(bot, slack.teamId)) : undefined
-      return opened
-        ? { kind: 'waiting', teamId: slack.teamId, ...opened, copied: false }
-        : {
-            kind: 'prepare',
-            teamId: slack.teamId,
-            update: slack.state === 'installed',
-            handOff: slack.state === 'created' ? handOff : undefined
-          }
-    }
+    case 'created':
+      return {
+        kind: 'prepare',
+        teamId: slack.teamId,
+        update: slack.state === 'installed',
+        handOff: slack.state === 'created' ? handOff : undefined
+      }
     case 'uncertain':
       return { kind: 'uncertain', teamId: slack.teamId }
     case 'grant_expired':

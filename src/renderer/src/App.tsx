@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmationDialogProvider } from './components/dismiss/confirmation/confirmation-dialog'
+import { BotSlackSetupProvider } from './components/bots/slack/BotSlackSetupProvider'
 import { BrowserWebAuthnAccountDialog } from './components/browser-pane/page-prompts/browser-webauthn-account-dialog'
 import { BrowserExtensionInstallDialog } from './components/browser-pane/page-prompts/browser-extension-install-dialog'
 import { BrowserPagePrompts } from './components/browser-pane/page-prompts/browser-page-prompts'
@@ -121,7 +122,9 @@ function App(): React.JSX.Element {
               <UnreadDockBadgeSync floatingTerminalOpen={floatingWorkspace.open} />
             )}
             <SpaceWindowStatePublisher />
-            <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+            <BotSlackSetupProvider>
+              <AppWorkspaceShell layout={layout} floatingWorkspace={floatingWorkspace} />
+            </BotSlackSetupProvider>
             <AppRootSurfaces
               floatingWorkspace={floatingWorkspace}
               onboardingGate={onboardingGate}

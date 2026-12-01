@@ -17,7 +17,7 @@ import { SlackIcon } from '@/components/icons/SlackIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
-import { openBotConnectorsTab } from '@/components/bots/bot-settings-open'
+import { useStartSlackSetup } from '@/components/bots/slack/BotSlackSetupProvider'
 import type { SlackMirrorStatus } from '../../../../../shared/connectors/connector-slack-mirror-contract'
 import {
   slackMirrorView,
@@ -40,6 +40,7 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
   const t = useTranslate()
   const say = useSlackMirrorCopy()
   const [status, setStatus] = useState<SlackMirrorStatus | null>(null)
+  const startSlackSetup = useStartSlackSetup()
   if (!mirror) {
     return null
   }
@@ -107,13 +108,13 @@ export function NativeChatSlackMirrorItem(): React.JSX.Element | null {
           <p className="text-xs leading-4 text-muted-foreground">{say(view.detail)}</p>
         </div>
         <DropdownMenuSeparator />
-        {view.updateNeeded ? (
-          <DropdownMenuItem // The bot's Slack card runs the update, as it does from Settings.
+        {view.updateNeeded && startSlackSetup ? (
+          <DropdownMenuItem
             onSelect={() => {
               const bot = mirror.bot()
-              if (bot) {
-                const place = slackPlaceOf(mirror.link.externalId)
-                openBotConnectorsTab(bot, place ? `slack:${place.teamId}` : undefined)
+              const place = slackPlaceOf(mirror.link.externalId)
+              if (bot && place) {
+                startSlackSetup(bot, place.teamId)
               }
             }}
           >
