@@ -13764,7 +13764,7 @@
           "clear": "清除",
           "removeSelected": "移除 {{count}} 个",
           "restoreRemovedCount": "恢复已移除的主机（{{count}}）…",
-          "hostCount": "{{count}} 个主机",
+          "hostCount_other": "{{count}} 个主机",
           "selectMatching": "全选 {{count}} 个匹配项",
           "testSelected": "测试",
           "clearFilter": "清除筛选",
