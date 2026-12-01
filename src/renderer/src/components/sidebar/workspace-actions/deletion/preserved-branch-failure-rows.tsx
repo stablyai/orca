@@ -228,11 +228,6 @@ export function PreservedBranchFailureList({
   // Every failure, including rows hidden past the display cap.
   const unexpected = rows.filter((row) => row.copy.detail !== undefined)
   const hiddenCount = rows.length - MAX_FAILURE_ROWS
-  const retry = (
-    <Button type="button" variant="destructive" size="sm" onClick={onRetry}>
-      {t('workspaceDeletion.branchRefusal.retry', 'Retry')}
-    </Button>
-  )
   return (
     <div className="flex w-full min-w-0 flex-col gap-3">
       <ul className="flex w-full min-w-0 flex-col gap-1 text-sm leading-5 text-popover-foreground/80">
@@ -255,19 +250,19 @@ export function PreservedBranchFailureList({
           </li>
         ) : null}
       </ul>
-      {unexpected.length > 0 ? (
-        <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center gap-2">
+        <Button type="button" variant="destructive" size="sm" onClick={onRetry}>
+          {t('workspaceDeletion.branchRefusal.retry', 'Retry')}
+        </Button>
+        {unexpected.length > 0 ? (
           <FailureDetailsToggle
             open={detailsOpen}
             controls={detailsId}
             onToggle={() => setDetailsOpen(!detailsOpen)}
           />
-          {retry}
-        </div>
-      ) : (
-        <div className="flex justify-end">{retry}</div>
-      )}
-      {/* Below the actions so it opens under Details in both reading and Tab order. */}
+        ) : null}
+      </div>
+      {/* Below the actions so Tab order is Retry, Details, then the panel. */}
       {detailsOpen && unexpected.length > 0 ? (
         <FailureDetailsBlock id={detailsId}>
           {unexpected.map(({ key, branchName, copy }) => (
