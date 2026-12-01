@@ -590,4 +590,67 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       service.stop()
     }
   })
+
+  it('supports dedicated refreshCursor/refreshOpenCodeGo, avoids no-op viewer queueing, and aborts target reads on disable', async () => {
+    const service = new RateLimitService()
+    const policyState: PolicyHarnessState = {
+      disabledTuiAgents: ['cursor', 'opencode', 'opencode2'],
+      statusBarVisible: false
+    }
+    service.setOpenCodeGoConfigResolver(
+      () => ({ sessionCookie: '', workspaceIdOverride: '' }),
+      async () => ''
+    )
+    wirePolicy(service, policyState)
+
+    try {
+      // Dedicated explicit refreshes work for disabled+hidden Cursor and OpenCode Go while global refresh skips them.
+      const cursorState = await service.refreshCursor()
+      expect(cursorState.cursor?.session?.usedPercent).toBe(77)
+      expect(fetchCursorRateLimits).toHaveBeenCalledTimes(1)
+
+      const opencodeState = await service.refreshOpenCodeGo()
+      expect(opencodeState.opencodeGo?.session?.usedPercent).toBe(33)
+      expect(fetchOpenCodeGoUsage).toHaveBeenCalledTimes(1)
+
+      // Connecting a paired viewer mid-cycle when no provider policy changes must not queue a second full cycle.
+      policyState.disabledTuiAgents = []
+      policyState.statusBarVisible = true
+      policyState.statusBarItems = [...DEFAULT_STATUS_BAR_ITEMS]
+      service.reconcileProviderUsage()
+      const holdKimi = Promise.withResolvers<ProviderRateLimits>()
+      vi.mocked(fetchKimiRateLimits).mockClear()
+      vi.mocked(fetchKimiRateLimits).mockImplementationOnce(() => holdKimi.promise)
+      const inFlight = service.refresh()
+      await vi.advanceTimersByTimeAsync(0)
+      const releaseViewer = service.addUsageViewer()
+      holdKimi.resolve(okReading('kimi', 44))
+      await inFlight
+      await vi.advanceTimersByTimeAsync(0)
+      releaseViewer()
+      expect(fetchKimiRateLimits).toHaveBeenCalledTimes(1)
+
+      // Disabling Claude while readUsageForRuntimeTarget awaits auth preparation skips the fetcher.
+      const prepGate = Promise.withResolvers<{
+        envPatch: Record<string, string>
+        provenance: string
+        configDir: string
+      }>()
+      service.setClaudeAuthPreparationResolver(() => prepGate.promise)
+      vi.mocked(fetchActiveClaudeRateLimits).mockClear()
+      const targetRead = service.readUsageForRuntimeTarget(
+        { runtime: 'host', wslDistro: null },
+        ['claude'],
+        () => ({ claude: null, codex: null })
+      )
+      await vi.advanceTimersByTimeAsync(0)
+      policyState.disabledTuiAgents = ['claude']
+      service.reconcileProviderUsage()
+      prepGate.resolve({ envPatch: {}, provenance: 'system', configDir: '/claude' })
+      expect(await targetRead).toEqual({ claude: { accountId: null, reading: null } })
+      expect(fetchActiveClaudeRateLimits).not.toHaveBeenCalled()
+    } finally {
+      service.stop()
+    }
+  })
 })

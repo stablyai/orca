@@ -102,6 +102,16 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     return this.getState()
   }
 
+  async refreshCursor(): Promise<RateLimitState> {
+    await this.fetchCursorOnly({ force: true })
+    return this.getState()
+  }
+
+  async refreshOpenCodeGo(): Promise<RateLimitState> {
+    await this.fetchOpenCodeGoOnly({ force: true })
+    return this.getState()
+  }
+
   invalidateOpenCodeGoCredentialState(options: { apiKeyCleared?: boolean } = {}): void {
     this.providerUsageGate.clearConfiguredOnlySkipped('opencode-go')
     this.providerUsageGate.clearSuspendedReading('opencode-go')

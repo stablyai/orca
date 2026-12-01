@@ -120,7 +120,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.reconcileProviderUsage()
   }
 
-  reconcileProviderUsage(options: { triggerRefresh?: boolean } = {}): void {
+  reconcileProviderUsage(options: { triggerRefresh?: boolean } = {}): boolean {
     const slots: readonly (readonly [GatedUsageProvider, keyof InternalRateLimitState])[] = [
       ['claude', 'claude'],
       ['codex', 'codex'],
@@ -177,6 +177,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
         void this.refreshIfWatched()
       }
     }
+    return reEnabled
   }
 
   setNetworkProxySettingsResolver(resolver: () => NetworkProxySettings): void {
@@ -229,9 +230,13 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     const hadViewer = this.usageViewers > 0
     this.usageViewers += 1
     if (!hadViewer) {
-      // Clear disabled snapshots so the subscriber's refreshIfStale can fetch immediately without racing.
-      this.reconcileProviderUsage({ triggerRefresh: false })
-      if (this.isFetching && this.getActiveWindowRefreshPlan(Date.now()).kind !== 'none') {
+      // Queue a follow-up cycle only if connecting this viewer actually re-enabled a provider.
+      const reEnabled = this.reconcileProviderUsage({ triggerRefresh: false })
+      if (
+        reEnabled &&
+        this.isFetching &&
+        this.getActiveWindowRefreshPlan(Date.now()).kind !== 'none'
+      ) {
         this.fullFetchQueued ??= { force: false }
       }
     }

@@ -23,6 +23,9 @@ export const rateLimitsApi = {
   fetchInactiveCodexAccounts: (): Promise<void> =>
     ipcRenderer.invoke('rateLimits:fetchInactiveCodexAccounts'),
   refreshGrok: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshGrok'),
+  refreshCursor: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshCursor'),
+  refreshOpenCodeGo: (): Promise<RateLimitState> =>
+    ipcRenderer.invoke('rateLimits:refreshOpenCodeGo'),
   readUsageForRuntimeTarget: (
     target: RateLimitRuntimeTarget,
     providers: RuntimeTargetUsageProvider[]

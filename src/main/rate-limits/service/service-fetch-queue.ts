@@ -1,8 +1,8 @@
-import { RateLimitServiceProviderCycles } from './service-provider-cycles'
+import { RateLimitServiceExplicitProviderCycles } from './service-explicit-provider-cycles'
 
 type FetchCycle = (signal: AbortSignal) => Promise<void>
 
-export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProviderCycles {
+export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplicitProviderCycles {
   protected async fetchAll(options?: { force?: boolean }): Promise<void> {
     if (this.isFetching) {
       if (options?.force) {
@@ -65,6 +65,32 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
     )
   }
 
+  protected async fetchCursorOnly(options?: { force?: boolean }): Promise<void> {
+    if (this.isFetching) {
+      if (options?.force) {
+        this.cursorOnlyFetchQueued = true
+        return this.waitForFetchIdle()
+      }
+      return
+    }
+    return this.runFetchQueue((signal) =>
+      this.runFetchCursorOnlyCycle(signal, { force: options?.force ?? false })
+    )
+  }
+
+  protected async fetchOpenCodeGoOnly(options?: { force?: boolean }): Promise<void> {
+    if (this.isFetching) {
+      if (options?.force) {
+        this.openCodeGoOnlyFetchQueued = true
+        return this.waitForFetchIdle()
+      }
+      return
+    }
+    return this.runFetchQueue((signal) =>
+      this.runFetchOpenCodeGoOnlyCycle(signal, { force: options?.force ?? false })
+    )
+  }
+
   private async runFetchQueue(first: FetchCycle): Promise<void> {
     this.isFetching = true
     try {
@@ -100,6 +126,14 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceProvide
     if (this.grokOnlyFetchQueued) {
       this.grokOnlyFetchQueued = false
       return (signal) => this.runFetchGrokOnlyCycle(signal, { force: true })
+    }
+    if (this.cursorOnlyFetchQueued) {
+      this.cursorOnlyFetchQueued = false
+      return (signal) => this.runFetchCursorOnlyCycle(signal, { force: true })
+    }
+    if (this.openCodeGoOnlyFetchQueued) {
+      this.openCodeGoOnlyFetchQueued = false
+      return (signal) => this.runFetchOpenCodeGoOnlyCycle(signal, { force: true })
     }
     return null
   }

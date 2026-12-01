@@ -11,6 +11,8 @@ export type RateLimitSlice = {
   fetchRateLimits: () => Promise<void>
   refreshRateLimits: () => Promise<void>
   refreshGrokRateLimits: () => Promise<void>
+  refreshCursorRateLimits: () => Promise<void>
+  refreshOpenCodeGoRateLimits: () => Promise<void>
   refreshClaudeRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   refreshCodexRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   consumeCodexRateLimitResetCredit: () => Promise<void>
@@ -46,6 +48,24 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       set({ rateLimits: state })
     } catch (error) {
       console.error('Failed to refresh Grok usage:', error)
+    }
+  },
+
+  refreshCursorRateLimits: async () => {
+    try {
+      const state = await window.api.rateLimits.refreshCursor()
+      set({ rateLimits: state })
+    } catch (error) {
+      console.error('Failed to refresh Cursor usage:', error)
+    }
+  },
+
+  refreshOpenCodeGoRateLimits: async () => {
+    try {
+      const state = await window.api.rateLimits.refreshOpenCodeGo()
+      set({ rateLimits: state })
+    } catch (error) {
+      console.error('Failed to refresh OpenCode Go usage:', error)
     }
   },
 
