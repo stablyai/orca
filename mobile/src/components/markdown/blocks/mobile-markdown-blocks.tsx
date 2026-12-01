@@ -330,7 +330,7 @@ function renderBlock(
           value={node.value}
           source={node.source}
           display
-          githubSizes={!ctx.chatMath}
+          githubSizes={!ctx.nativeChat}
           style={text.style}
         />
       )
