@@ -116,92 +116,73 @@ async function readSnapshot(
   }
 }
 
-const MAX_DELTA_CATCHUP_PASSES = 3
-
 async function updateSnapshot(
   reads: Reads,
   snapshot: FindSnapshot,
   query: FindQuery,
   signal: AbortSignal | undefined
 ): Promise<FindSnapshot | undefined> {
+  const changed = new Set<string>()
   let after = snapshot.revision.sequence
-  let targetSequence = query.revision.sequence
-  if (after >= targetSequence) {
+  if (after >= query.revision.sequence) {
     return undefined
   }
-  for (let pass = 0; pass < MAX_DELTA_CATCHUP_PASSES && after < targetSequence; pass++) {
-    const changed = new Set<string>()
-    // Collect all distinct changed IDs across event pages first so each final body is parsed at most once.
-    while (after < targetSequence) {
-      signal?.throwIfAborted()
-      const page = await reads.findPage(
-        {
-          ...query,
-          revision: { ...query.revision, sequence: targetSequence },
-          afterOrdinal: -1,
-          changes: { after, floor: snapshot.floor }
-        },
-        signal
-      )
-      signal?.throwIfAborted()
-      if (page.changed || page.rescan || !page.changedIds) {
-        return undefined
-      }
-      for (const id of page.changedIds) {
-        changed.add(id)
-      }
-      if (page.sequence !== undefined && page.sequence > targetSequence) {
-        targetSequence = page.sequence
-      }
-      after = page.nextChange ?? targetSequence
-    }
-    const updated = new Map<string, JournalFindPage['documents'][number]>()
-    let observedSequence = targetSequence
-    if (changed.size > 0) {
-      const distinctIds = [...changed]
-      for (let offset = 0; offset < distinctIds.length; offset += JOURNAL_FIND_PAGE_SIZE) {
-        const chunk = distinctIds.slice(offset, offset + JOURNAL_FIND_PAGE_SIZE)
-        let afterOrdinal = -1
-        for (;;) {
-          signal?.throwIfAborted()
-          const page = await reads.findPage(
-            {
-              ...query,
-              revision: { ...query.revision, sequence: targetSequence },
-              afterOrdinal,
-              changedIds: chunk
-            },
-            signal
-          )
-          signal?.throwIfAborted()
-          if (page.changed || page.rescan || page.floor !== snapshot.floor) {
-            return undefined
-          }
-          if (page.sequence !== undefined && page.sequence > observedSequence) {
-            observedSequence = page.sequence
-          }
-          for (const row of page.documents) {
-            updated.set(row.entryId, row)
-          }
-          if (page.nextOrdinal === null) {
-            break
-          }
-          afterOrdinal = page.nextOrdinal
-        }
-      }
-    }
+  // Collect all distinct changed IDs across event pages first so each final body is parsed at most once.
+  while (after < query.revision.sequence) {
     signal?.throwIfAborted()
-    try {
-      snapshot.index.apply(changed, updated)
-    } catch (error) {
-      completed.delete(snapshot.key)
-      throw error
+    const page = await reads.findPage(
+      {
+        ...query,
+        afterOrdinal: -1,
+        changes: { after, floor: snapshot.floor }
+      },
+      signal
+    )
+    signal?.throwIfAborted()
+    if (page.changed || page.rescan || !page.changedIds) {
+      return undefined
     }
-    snapshot = { ...snapshot, revision: { ...query.revision, sequence: targetSequence } }
-    if (observedSequence <= targetSequence) {
-      break
+    for (const id of page.changedIds) {
+      changed.add(id)
     }
-    targetSequence = observedSequence
+    after = page.nextChange ?? query.revision.sequence
   }
-  return snapshot
+  const updated = new Map<string, JournalFindPage['documents'][number]>()
+  if (changed.size > 0) {
+    const distinctIds = [...changed]
+    for (let offset = 0; offset < distinctIds.length; offset += JOURNAL_FIND_PAGE_SIZE) {
+      const chunk = distinctIds.slice(offset, offset + JOURNAL_FIND_PAGE_SIZE)
+      let afterOrdinal = -1
+      for (;;) {
+        signal?.throwIfAborted()
+        const page = await reads.findPage(
+          {
+            ...query,
+            afterOrdinal,
+            changedIds: chunk
+          },
+          signal
+        )
+        signal?.throwIfAborted()
+        if (page.changed || page.rescan) {
+          return undefined
+        }
+        for (const row of page.documents) {
+          updated.set(row.entryId, row)
+        }
+        if (page.nextOrdinal === null) {
+          break
+        }
+        afterOrdinal = page.nextOrdinal
+      }
+    }
+  }
+  signal?.throwIfAborted()
+  try {
+    snapshot.index.apply(changed, updated)
+  } catch (error) {
+    completed.delete(snapshot.key)
+    throw error
+  }
+  return { ...snapshot, revision: query.revision }
 }

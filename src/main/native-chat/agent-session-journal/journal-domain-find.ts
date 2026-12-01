@@ -36,7 +36,6 @@ export type JournalFindPage = {
   documents: Document[]
   changed?: true
   floor: number
-  sequence?: number
   changedIds?: string[]
   nextChange?: number
   rescan?: true
@@ -61,11 +60,11 @@ export function readJournalFindPageInScope(
     .prepare(`SELECT last_sequence, context_boundary, retained_sequence
       FROM journal_chat_state WHERE session_id=? AND epoch=?`)
     .get(...prefix)!
-  const headSequence = Number(head.last_sequence)
   const epochChanged =
     journalContextEpoch(epoch, Number(head.context_boundary)) !== request.revision.epoch
-  // Monotonic tail appends are absorbed incrementally; only epoch changes or rewinds invalidate a scan.
-  if (epochChanged || headSequence < request.revision.sequence) {
+  const sequenceChanged = Number(head.last_sequence) !== request.revision.sequence
+  // Full scans tolerate monotonic tail appends and catch up incrementally after; delta reads pin the exact sequence.
+  if (epochChanged || ((request.changes || request.changedIds) && sequenceChanged)) {
     return { kind: 'find-page', documents: [], nextOrdinal: null, floor: 0, changed: true }
   }
   const clear = db
@@ -77,7 +76,7 @@ export function readJournalFindPageInScope(
   if (request.changes) {
     return readJournalFindChanges(
       scope,
-      headSequence,
+      request,
       request.changes,
       floor,
       Number(head.retained_sequence)
@@ -97,7 +96,7 @@ export function readJournalFindPageInScope(
       )
     const chosen = headers.slice(0, PAGE_SIZE)
     const next = headers.length > PAGE_SIZE ? Number(chosen.at(-1)!.ordinal) : null
-    return { ...findPage(scope, request.query, chosen, next, floor), sequence: headSequence }
+    return findPage(scope, request.query, chosen, next, floor)
   }
   const headers = db
     .prepare(`SELECT item_id, ordinal FROM journal_items item INDEXED BY journal_items_kind
@@ -106,7 +105,7 @@ export function readJournalFindPageInScope(
     .all(...prefix, request.afterOrdinal, floor, PAGE_SIZE + 1)
   const chosen = headers.slice(0, PAGE_SIZE)
   const next = headers.length > PAGE_SIZE ? Number(chosen.at(-1)!.ordinal) : null
-  return { ...findPage(scope, request.query, chosen, next, floor), sequence: headSequence }
+  return findPage(scope, request.query, chosen, next, floor)
 }
 
 function findPage(
@@ -136,7 +135,7 @@ function findPage(
 
 function readJournalFindChanges(
   scope: JournalSqlScope,
-  headSequence: number,
+  request: JournalFindPageRequest,
   previous: NonNullable<JournalFindPageRequest['changes']>,
   floor: number,
   retained: number
@@ -154,8 +153,8 @@ function readJournalFindChanges(
   const { db, prefix } = scope
   const events = db
     .prepare(`SELECT sequence, changes_json FROM journal_events
-      WHERE session_id=? AND epoch=? AND sequence>? AND sequence<=? ORDER BY sequence LIMIT ?`)
-    .all(...prefix, previous.after, headSequence, CHANGE_EVENTS_PER_PAGE)
+      WHERE session_id=? AND epoch=? AND sequence>? ORDER BY sequence LIMIT ?`)
+    .all(...prefix, previous.after, CHANGE_EVENTS_PER_PAGE)
   const ids = new Set<string>()
   let through = previous.after
   for (const event of events) {
@@ -174,7 +173,7 @@ function readJournalFindChanges(
     }
     through++
   }
-  if (events.length < CHANGE_EVENTS_PER_PAGE && through !== headSequence) {
+  if (events.length < CHANGE_EVENTS_PER_PAGE && through !== request.revision.sequence) {
     return rescan
   }
   return {
@@ -182,8 +181,7 @@ function readJournalFindChanges(
     documents: [],
     nextOrdinal: null,
     floor,
-    sequence: headSequence,
     changedIds: [...ids],
-    ...(through < headSequence ? { nextChange: through } : {})
+    ...(through < request.revision.sequence ? { nextChange: through } : {})
   }
 }
