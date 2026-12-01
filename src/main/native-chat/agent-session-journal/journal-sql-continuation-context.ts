@@ -23,8 +23,8 @@ import {
   EXCERPT_BYTES,
   EXPORT_BOUNDED_PAYLOAD,
   EXPORT_PAYLOAD,
-  MESSAGE_CLIPPED_SQL,
-  fitOversizedMessageToBudget
+  ITEM_CLIPPED_SQL,
+  fitOversizedItemToBudget
 } from './journal-sql-continuation-payload'
 
 const PAGE = 256
@@ -160,7 +160,7 @@ function readJournalDomainContinuationItemsPage(
     : []
   const rows = db
     .prepare(`SELECT ${budget ? EXPORT_BOUNDED_PAYLOAD : EXPORT_PAYLOAD} AS payload_json,
-      ${budget ? MESSAGE_CLIPPED_SQL : '0'} AS clipped,
+      ${budget ? ITEM_CLIPPED_SQL : '0'} AS clipped,
       output_blob, item_owner_json, sequence, sequence_index, ordinal
     FROM journal_items INDEXED BY journal_items_visible_position
     WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>?
@@ -186,7 +186,7 @@ function readJournalDomainContinuationItemsPage(
     const clipped = Number(row.clipped) === 1
     let trimmed = false
     if (budget && prior + items.length === 0 && itemBytes > budget.remainingBytes) {
-      trimmed = fitOversizedMessageToBudget(item, budget.remainingBytes)
+      trimmed = fitOversizedItemToBudget(item, budget.remainingBytes)
       if (trimmed) {
         itemBytes = Buffer.byteLength(JSON.stringify(item), 'utf8')
       }

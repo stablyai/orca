@@ -235,3 +235,66 @@ it('clips oversized assistant message text in SQL to fit the reply budget and pr
     db.close()
   }
 })
+
+it('clips oversized tool-call input in SQL before admission so the first-item exemption stays bounded', () => {
+  const db = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(db)
+    db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+      VALUES('chat','workspace','epoch',2,1)`).run()
+    const hugeToolCall: AgentJournalRenderItem = {
+      itemId: 'tool-huge-input',
+      revision: 1,
+      sequence: 2,
+      observedAt: 2,
+      body: {
+        kind: 'tool-call',
+        name: 'write_file',
+        callId: 'call-1',
+        input: {
+          path: 'START-TOOL-INPUT.txt',
+          content: `${'x'.repeat(20 * 1024 * 1024)} END-TOOL-INPUT`
+        },
+        state: 'completed',
+        output: { head: 'ok', byteLength: 2, digest: 'd', truncated: false }
+      }
+    }
+    runJournalTransaction(db, () => {
+      writeJournalDomainCurrentItem(db, target, {
+        item: hugeToolCall,
+        hidden: false,
+        ownerFence: 1
+      })
+    })
+    const maxReplyBytes = 16 * 1024 * 1024
+    const result = readJournalDomainContinuation(db, target, {
+      kind: 'continuation-context',
+      boundary: { beforeFence: 2, excludeSubmission: 'current', maxReplyBytes }
+    })
+    expect(result.kind).toBe('continuation-context')
+    if (result.kind === 'continuation-context') {
+      expect(result.context.truncated).toBe(true)
+      expect(result.context.items).toHaveLength(1)
+      const replyBytes = Buffer.byteLength(JSON.stringify(result), 'utf8')
+      expect(replyBytes).toBeLessThan(64 * 1024)
+      const [exported] = result.context.items
+      expect(exported?.body.kind).toBe('tool-call')
+      if (exported?.body.kind === 'tool-call') {
+        expect(typeof exported.body.input).toBe('string')
+        expect(exported.body.input).toContain('START-TOOL-INPUT.txt')
+        expect(exported.body.input).toContain('END-TOOL-INPUT')
+        expect(exported.body.input).toContain('\n…\n')
+      }
+    }
+    const storedLen = Number(
+      db
+        .prepare(
+          `SELECT octet_length(payload_json) AS len FROM journal_items WHERE item_id='tool-huge-input'`
+        )
+        .get()?.len
+    )
+    expect(storedLen).toBeGreaterThan(20 * 1024 * 1024)
+  } finally {
+    db.close()
+  }
+})
