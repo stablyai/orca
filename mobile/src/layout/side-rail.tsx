@@ -68,6 +68,7 @@ const SideRailStripContext = createContext<SideRailStrip | null>(null)
  */
 export function SideRailProvider({ children }: { children: ReactNode }) {
   const [store] = useState(createRailStore)
+  const [keyboard, setKeyboard] = useState(0)
   const { width, height } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const { occlusions, hasFoldDivision } = useReservedRegions()
@@ -82,38 +83,30 @@ export function SideRailProvider({ children }: { children: ReactNode }) {
     () => ({ directionPadAvailable, store }),
     [directionPadAvailable, store]
   )
+  const strip = useMemo(
+    () => (unoccludedStrip ? sideRailStripAboveKeyboard(unoccludedStrip, keyboard) : null),
+    [unoccludedStrip, keyboard]
+  )
+  // Keep one stable provider element around children so fold/rotation strip toggles never remount the navigator.
   return (
     <SideRailStoreContext.Provider value={storeValue}>
-      {unoccludedStrip !== null ? (
-        <SideRailKeyboardAdjustedStrip unoccludedStrip={unoccludedStrip}>
-          {children}
-        </SideRailKeyboardAdjustedStrip>
-      ) : (
-        <SideRailStripContext.Provider value={null}>{children}</SideRailStripContext.Provider>
-      )}
+      <SideRailStripContext.Provider value={strip}>
+        {unoccludedStrip !== null ? <SideRailKeyboardObserver onChange={setKeyboard} /> : null}
+        {children}
+        <SideRailOutlet />
+      </SideRailStripContext.Provider>
     </SideRailStoreContext.Provider>
   )
 }
 
-// Subscribe to keyboard occlusion only when a side strip exists so portrait phones never re-render the root on keyboard events.
-function SideRailKeyboardAdjustedStrip({
-  unoccludedStrip,
-  children
-}: {
-  unoccludedStrip: SideRailStrip
-  children: ReactNode
-}) {
+// Subscribe to keyboard occlusion only when a side strip exists so portrait phones never re-render on keyboard events.
+function SideRailKeyboardObserver({ onChange }: { onChange: (height: number) => void }) {
   const keyboard = Math.max(0, useKeyboardOcclusion())
-  const strip = useMemo(
-    () => sideRailStripAboveKeyboard(unoccludedStrip, keyboard),
-    [unoccludedStrip, keyboard]
-  )
-  return (
-    <SideRailStripContext.Provider value={strip}>
-      {children}
-      <SideRailOutlet />
-    </SideRailStripContext.Provider>
-  )
+  useEffect(() => {
+    onChange(keyboard)
+  }, [keyboard, onChange])
+  useEffect(() => () => onChange(0), [onChange])
+  return null
 }
 
 function SideRailOutlet() {

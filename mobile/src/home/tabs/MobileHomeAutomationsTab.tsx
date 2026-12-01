@@ -128,7 +128,7 @@ function HostAutomations(props: {
   const enabled = useOptimisticEnabled(catalog)
   const reducedMotion = useReduceMotion()
   const now = useNow(60_000, props.active)
-  const projectName = useAutomationProjectNames(props.host.id, client, props.active)
+  const projectName = useAutomationProjectNames(props.host.id, client, true, props.active)
   const emptyTitle = t('home.automationsTab.emptyTitle', 'Schedule agent work')
 
   if (!catalog.loaded) {

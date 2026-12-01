@@ -15,6 +15,17 @@ export function encodeDeviceStoreValue(value: unknown): string {
   return pairedE2EENativeCodec()?.encodeBase64(gzipped) ?? encodeBase64Bytes(gzipped)
 }
 
+// Size native gunzip buffers from the 4-byte little-endian gzip ISIZE trailer instead of allocating 8 MiB per read.
+function readGzipIsize(bytes: Uint8Array): number | null {
+  if (bytes.byteLength < 18) {
+    return null
+  }
+  const n = bytes.byteLength
+  const isize =
+    (bytes[n - 4]! | (bytes[n - 3]! << 8) | (bytes[n - 2]! << 16) | (bytes[n - 1]! << 24)) >>> 0
+  return isize > 0 && isize < DEVICE_STORE_MAX_INFLATED_BYTES ? isize : null
+}
+
 /** Undefined when the value fails to decode or parse; such a value is never shown. */
 export function decodeDeviceStoreValue(raw: string): unknown {
   try {
@@ -23,10 +34,18 @@ export function decodeDeviceStoreValue(raw: string): unknown {
     if (!bytes) {
       return undefined
     }
-    const inflated = native
-      ? native.gunzip(bytes, DEVICE_STORE_MAX_INFLATED_BYTES)
-      : gunzipSync(bytes)
-    const json = native?.decodeUtf8(inflated) ?? strFromU8(inflated)
+    let inflated: Uint8Array | null = null
+    if (native) {
+      const isize = readGzipIsize(bytes)
+      if (isize !== null) {
+        const candidate = native.gunzip(bytes, isize + 1)
+        if (candidate.byteLength <= isize) {
+          inflated = candidate
+        }
+      }
+    }
+    const output = inflated ?? gunzipSync(bytes)
+    const json = native?.decodeUtf8(output) ?? strFromU8(output)
     return JSON.parse(json)
   } catch {
     return undefined

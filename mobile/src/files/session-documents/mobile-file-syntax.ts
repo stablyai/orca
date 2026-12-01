@@ -102,7 +102,7 @@ export function highlightMobileCode(
   }
 }
 
-export function highlightMobileDiffLines<TLine extends { text: string }>(
+export function highlightMobileDiffLines<TLine extends { text: string; kind?: string }>(
   lines: TLine[],
   language: string
 ): MobileHighlightedDiffLine<TLine>[] {
@@ -112,9 +112,10 @@ export function highlightMobileDiffLines<TLine extends { text: string }>(
     return lines.map((line) => plainHighlightedLine(line))
   }
 
-  // Highlight eligible diff lines in one lowlight pass instead of up to 500 separate engine invocations.
-  const eligibleIndices: number[] = []
-  const eligibleTexts: string[] = []
+  // Highlight diff lines per side (context+add and context+delete) so an edited multi-line delimiter cannot invert the opposite side.
+  const eligible: number[] = []
+  let hasDelete = false
+  let hasAdd = false
   let attemptedChars = 0
   let attemptedLines = 0
   for (let index = 0; index < lines.length; index += 1) {
@@ -131,34 +132,56 @@ export function highlightMobileDiffLines<TLine extends { text: string }>(
       line.text.trim().length > 0 &&
       line.text.length <= Math.min(MAX_FILE_HIGHLIGHT_CHARS, 8_000)
     ) {
-      eligibleIndices.push(index)
-      eligibleTexts.push(line.text)
+      eligible.push(index)
+      if (line.kind === 'delete') {
+        hasDelete = true
+      } else if (line.kind === 'add') {
+        hasAdd = true
+      }
     }
   }
 
   const output = lines.map((line) => plainHighlightedLine(line))
-  if (eligibleTexts.length === 0) {
+  if (eligible.length === 0) {
     return output
   }
 
-  try {
-    const tree = engine.highlight(normalizedLanguage, eligibleTexts.join('\n'))
-    const perLineSegments: MobileSyntaxSegment[][] = eligibleTexts.map(() => [])
-    splitLowlightNodesByLine(tree.children, 'plain', perLineSegments, { lineIndex: 0 })
-    let highlightedSegments = 0
-    for (let i = 0; i < eligibleIndices.length; i += 1) {
-      const targetIndex = eligibleIndices[i]!
+  const budget = { segments: 0 }
+  const highlightSide = (indices: number[], applyOnlyKind?: string): void => {
+    if (indices.length === 0) {
+      return
+    }
+    const tree = engine.highlight(normalizedLanguage, indices.map((i) => lines[i]!.text).join('\n'))
+    const perLine: MobileSyntaxSegment[][] = indices.map(() => [])
+    splitLowlightNodesByLine(tree.children, 'plain', perLine, { lineIndex: 0 })
+    for (let i = 0; i < indices.length; i += 1) {
+      const targetIndex = indices[i]!
       const line = lines[targetIndex]!
-      const segs = perLineSegments[i]!
+      if (applyOnlyKind && line.kind !== applyOnlyKind) {
+        continue
+      }
+      const segs = perLine[i]!
       if (
         segs.length === 0 ||
         segs.length > MAX_DIFF_LINE_HIGHLIGHT_SEGMENTS ||
-        highlightedSegments + segs.length > MAX_DIFF_HIGHLIGHT_SEGMENTS
+        budget.segments + segs.length > MAX_DIFF_HIGHLIGHT_SEGMENTS
       ) {
         break
       }
-      highlightedSegments += segs.length
+      budget.segments += segs.length
       output[targetIndex] = { ...line, segments: segs, highlighted: true }
+    }
+  }
+
+  try {
+    if (hasDelete && hasAdd) {
+      highlightSide(eligible.filter((i) => lines[i]!.kind !== 'delete'))
+      highlightSide(
+        eligible.filter((i) => lines[i]!.kind !== 'add'),
+        'delete'
+      )
+    } else {
+      highlightSide(eligible)
     }
   } catch {
     return output
