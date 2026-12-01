@@ -28438,7 +28438,6 @@
     },
     "avatar": {
       "generate": {
-        "failedFor": "Não foi possível gerar uma imagem para {{name}}.",
         "placeholder": "Descreva a aparência do seu bot…",
         "describe": "Descrição da imagem",
         "button": "Gerar",

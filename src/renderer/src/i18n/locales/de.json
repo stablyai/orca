@@ -27966,7 +27966,6 @@
         "describe": "Bildbeschreibung",
         "button": "Generieren",
         "generating": "Wird generiert…",
-        "failedFor": "Für {{name}} konnte kein Bild erzeugt werden.",
         "cancel": "Abbrechen",
         "cancelRunning": "Generieren abbrechen",
         "face": "Bild generieren",

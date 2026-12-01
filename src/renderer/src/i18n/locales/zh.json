@@ -30211,7 +30211,6 @@
         "cancelRunning": "取消生成",
         "face": "生成头像",
         "agent": "使用 {{agent}} 生成",
-        "failedFor": "无法为 {{name}} 生成头像",
         "checking": "正在查找 {{first}} 或 {{second}}…",
         "checkAgain": "重新检查",
         "rechecking": "正在检查…",

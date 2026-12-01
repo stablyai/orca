@@ -12,12 +12,56 @@ import {
   type AvatarGenerationResult
 } from '../../../../shared/avatar-generation/avatar-generation-contract'
 
-const state = vi.hoisted(() => ({
-  savedPng: null as string | null,
-  botAvatar: 'mascot:D1' as string | null,
+type TestState = {
+  savedPng: string | null
+  botAvatar: string | null
+  revision: number
+  errorToasts: string[]
+  setBot: ((next: Bot) => void) | null
+}
+
+function makeBot(avatar: string | null, avatarRevision: number): Bot {
+  return {
+    id: 'bot-1',
+    name: 'Scout',
+    hostId: 'local',
+    folder: 'scout',
+    folderWorkspaceId: 'fw-scout',
+    agent: 'claude',
+    avatar,
+    avatarRevision,
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    chatSessionId: null,
+    createdAt: 1,
+    updatedAt: 1
+  }
+}
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve: (value: T) => void = () => {}
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 10; i += 1) {
+    await Promise.resolve()
+  }
+}
+
+const state = vi.hoisted((): TestState => ({
+  savedPng: null,
+  botAvatar: 'mascot:D1',
   revision: 1,
-  errorToasts: [] as string[],
-  setBot: null as ((next: Bot) => void) | null
+  errorToasts: [],
+  setBot: null
 }))
 
 vi.mock('@/lib/bot-catalog', () => ({
@@ -26,28 +70,12 @@ vi.mock('@/lib/bot-catalog', () => ({
     revision,
     epoch
   }),
-  readHostBots: () => [
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub only needs avatar and id fields.
-    {
-      id: 'bot-1',
-      hostId: 'local',
-      name: 'Scout',
-      avatar: state.botAvatar,
-      avatarRevision: state.revision
-    } as Bot
-  ],
+  readHostBots: () => [makeBot(state.botAvatar, state.revision)],
   uploadBotAvatar: async (_ref: unknown, png: string) => {
     state.savedPng = png
     state.revision += 1
     state.botAvatar = `upload:rev-${state.revision}`
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub returns updated bot avatar fields.
-    const next = {
-      id: 'bot-1',
-      hostId: 'local',
-      name: 'Scout',
-      avatar: state.botAvatar,
-      avatarRevision: state.revision
-    } as Bot
+    const next = makeBot(state.botAvatar, state.revision)
     state.setBot?.(next)
     return next
   }
@@ -100,19 +128,8 @@ import { useBotPicturePaste } from './settings-view/use-bot-picture-paste'
 import { resetAvatarRequestsForTests } from './avatar-generation-requests'
 import { refreshAvatarCapability } from './avatar-generation-capability-store'
 
-function initialBot(): Bot {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture bot for Settings picture host.
-  return {
-    id: 'bot-1',
-    hostId: 'local',
-    name: 'Scout',
-    avatar: state.botAvatar,
-    avatarRevision: state.revision
-  } as Bot
-}
-
 function MountedSettings(): React.JSX.Element {
-  const [bot, setBot] = useState<Bot>(initialBot)
+  const [bot, setBot] = useState<Bot>(() => makeBot(state.botAvatar, state.revision))
   state.setBot = setBot
   const picture = useBotPictureSetting(bot, async () => bot)
   const onPaste = useBotPicturePaste(bot)
@@ -165,16 +182,13 @@ describe('mounted Settings picture ownership and Use contract', () => {
   })
 
   it('cancels a running generation on newer Settings paste, leaves Generate mode, and suppresses late results/errors', async () => {
-    let resolveRun: ((result: AvatarGenerationResult) => void) | null = null
+    const run = deferred<AvatarGenerationResult>()
     vi.stubGlobal('api', {
       avatarGeneration: {
         capability: async (): Promise<AvatarGenerationCapability> => ({
           agents: [{ agent: 'codex', status: 'ready' }]
         }),
-        generate: () =>
-          new Promise<AvatarGenerationResult>((resolve) => {
-            resolveRun = resolve
-          }),
+        generate: () => run.promise,
         cancel: async () => {}
       }
     })
@@ -192,8 +206,8 @@ describe('mounted Settings picture ownership and Use contract', () => {
     expect(screen.queryByRole('textbox', { name: 'Picture description' })).toBeNull()
 
     // Late generation failure must not surface an error, toast, or overwrite the saved image.
-    resolveRun?.({ ok: false, error: 'timed-out', agent: 'codex' })
-    await new Promise((done) => setTimeout(done, 20))
+    run.resolve({ ok: false, error: 'timed-out', agent: 'codex' })
+    await flushMicrotasks()
     expect(state.errorToasts).toEqual([])
     expect(state.savedPng).toBe('PASTED_PNG')
 
@@ -206,16 +220,13 @@ describe('mounted Settings picture ownership and Use contract', () => {
   })
 
   it('cancels a running generation and discards a waiting preview when the popover closes, never writing in the background', async () => {
-    let resolveRun: ((result: AvatarGenerationResult) => void) | null = null
+    const run = deferred<AvatarGenerationResult>()
     vi.stubGlobal('api', {
       avatarGeneration: {
         capability: async (): Promise<AvatarGenerationCapability> => ({
           agents: [{ agent: 'codex', status: 'ready' }]
         }),
-        generate: () =>
-          new Promise<AvatarGenerationResult>((resolve) => {
-            resolveRun = resolve
-          }),
+        generate: () => run.promise,
         cancel: async () => {}
       }
     })
@@ -227,12 +238,12 @@ describe('mounted Settings picture ownership and Use contract', () => {
     await screen.findByRole('button', { name: 'Stop' })
 
     await closePicker()
-    resolveRun?.({
+    run.resolve({
       ok: true,
       agent: 'codex',
       image: { mimeType: 'image/png', base64: btoa('LATE_GEN') }
     })
-    await new Promise((done) => setTimeout(done, 20))
+    await flushMicrotasks()
 
     // Nothing generated is applied in the background; reopening starts clean on the saved picture.
     expect(state.savedPng).toBeNull()
@@ -282,16 +293,13 @@ describe('mounted Settings picture ownership and Use contract', () => {
   })
 
   it('preserves a valid running generation across a canceled file chooser and a failed decode', async () => {
-    let resolveRun: ((result: AvatarGenerationResult) => void) | null = null
+    const run = deferred<AvatarGenerationResult>()
     vi.stubGlobal('api', {
       avatarGeneration: {
         capability: async (): Promise<AvatarGenerationCapability> => ({
           agents: [{ agent: 'codex', status: 'ready' }]
         }),
-        generate: () =>
-          new Promise<AvatarGenerationResult>((resolve) => {
-            resolveRun = resolve
-          }),
+        generate: () => run.promise,
         cancel: async () => {}
       }
     })
@@ -313,7 +321,7 @@ describe('mounted Settings picture ownership and Use contract', () => {
     expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeNull()
 
     // The preserved run still finishes and Use saves it.
-    resolveRun?.({
+    run.resolve({
       ok: true,
       agent: 'codex',
       image: { mimeType: 'image/png', base64: btoa('VALID_GEN') }
@@ -325,9 +333,10 @@ describe('mounted Settings picture ownership and Use contract', () => {
 
   it('steps Escape one level per press, guards composing Escape, and clears stale no-agent error after automatic fallback', async () => {
     const [firstAgent, secondAgent] = AVATAR_IMAGE_AGENTS
-    let resolveFresh: ((cap: AvatarGenerationCapability) => void) | null = null
+    const freshProbe = deferred<AvatarGenerationCapability>()
+    let freshRequested = false
     let runCount = 0
-    let resolveSecondRun: ((result: AvatarGenerationResult) => void) | null = null
+    const secondRun = deferred<AvatarGenerationResult>()
     const initial: AvatarGenerationCapability = {
       agents: [
         { agent: firstAgent, status: 'ready' },
@@ -338,9 +347,8 @@ describe('mounted Settings picture ownership and Use contract', () => {
       avatarGeneration: {
         capability: (options?: { fresh?: boolean }): Promise<AvatarGenerationCapability> => {
           if (options?.fresh) {
-            return new Promise((resolve) => {
-              resolveFresh = resolve
-            })
+            freshRequested = true
+            return freshProbe.promise
           }
           return Promise.resolve(initial)
         },
@@ -349,9 +357,7 @@ describe('mounted Settings picture ownership and Use contract', () => {
           if (runCount === 1) {
             return Promise.resolve({ ok: false, error: 'unavailable', agent: firstAgent })
           }
-          return new Promise((resolve) => {
-            resolveSecondRun = resolve
-          })
+          return secondRun.promise
         },
         cancel: async () => {}
       }
@@ -377,14 +383,14 @@ describe('mounted Settings picture ownership and Use contract', () => {
     fireEvent.change(input, { target: { value: 'a fox' } })
     fireEvent.click(screen.getByRole('button', { name: 'Generate picture' }))
     await screen.findByRole('alert')
-    await waitFor(() => expect(resolveFresh).not.toBeNull())
-    resolveFresh?.({ agents: [{ agent: secondAgent, status: 'ready' }] })
+    await waitFor(() => expect(freshRequested).toBe(true))
+    freshProbe.resolve({ agents: [{ agent: secondAgent, status: 'ready' }] })
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
 
     // Start a run, then resolve to preview: Esc #1 discards preview (prompt kept), Esc #2 returns to colors.
     fireEvent.click(screen.getByRole('button', { name: 'Generate picture' }))
     await screen.findByRole('button', { name: 'Stop' })
-    resolveSecondRun?.({
+    secondRun.resolve({
       ok: true,
       agent: secondAgent,
       image: { mimeType: 'image/png', base64: btoa('PREVIEW_PNG') }

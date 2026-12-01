@@ -28561,7 +28561,6 @@
         "describe": "Descripción de la imagen",
         "button": "Generar",
         "generating": "Generando…",
-        "failedFor": "No se pudo generar una imagen para {{name}}.",
         "cancel": "Cancelar",
         "cancelRunning": "Cancelar la generación",
         "face": "Generar una imagen",

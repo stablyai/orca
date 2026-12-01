@@ -30700,7 +30700,6 @@
         "describe": "Description de l’image",
         "button": "Générer",
         "generating": "Génération…",
-        "failedFor": "Impossible de générer une image pour {{name}}.",
         "cancel": "Annuler",
         "cancelRunning": "Annuler la génération",
         "face": "Générer une image",

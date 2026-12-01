@@ -27782,7 +27782,6 @@
         "describe": "画像の説明",
         "button": "生成",
         "generating": "生成中…",
-        "failedFor": "{{name}} の画像を生成できませんでした。",
         "cancel": "キャンセル",
         "cancelRunning": "生成をキャンセル",
         "face": "画像を生成",

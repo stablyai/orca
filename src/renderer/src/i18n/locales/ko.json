@@ -28078,7 +28078,6 @@
         "describe": "사진 설명",
         "button": "생성",
         "generating": "생성 중…",
-        "failedFor": "{{name}}의 사진을 생성하지 못했습니다.",
         "cancel": "취소",
         "cancelRunning": "생성 취소",
         "face": "사진 생성",
