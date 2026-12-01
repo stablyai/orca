@@ -133,6 +133,22 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   cancelTurn: Adapter['cancelTurn'] = (input) => this.owner(input.sessionId).cancelTurn(input)
 
+  supportsTurnInterrupt: NonNullable<Adapter['supportsTurnInterrupt']> = (sessionId, agent) => {
+    const adapter = this.capabilityOwner(sessionId, agent)?.adapter
+    if (!adapter?.interruptTurn) {
+      return false
+    }
+    return adapter.supportsTurnInterrupt?.(sessionId, agent) ?? true
+  }
+
+  interruptTurn: NonNullable<Adapter['interruptTurn']> = (input) => {
+    const adapter = this.liveOwnerOrNull(input.sessionId)
+    if (!adapter?.interruptTurn) {
+      return Promise.resolve({ cancelled: false, refusal: { turnNotRunning: true } })
+    }
+    return adapter.interruptTurn(input)
+  }
+
   changeThreadGoal: NonNullable<Adapter['changeThreadGoal']> = (input) =>
     this.owner(input.sessionId).changeThreadGoal?.(input) ??
     Promise.resolve({ ok: false, rejected: 'Goals are unavailable for this provider.' })

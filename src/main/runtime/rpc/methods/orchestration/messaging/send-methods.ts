@@ -41,6 +41,7 @@ import {
   passHeldWorkerMail,
   settledDispatchId
 } from './settled-worker-follow-through'
+import { assertInterruptDispatchSupported } from './worker-turn-interrupt'
 
 export const ORCHESTRATION_SEND_METHODS = [
   defineOrchestrationMethod({
@@ -205,6 +206,9 @@ export const ORCHESTRATION_SEND_METHODS = [
         assertFollowUpForItem(forItem, !federatedTarget)
         // Federated targets perform their own liveness check before relaying.
         if (addressedDispatchId && !federatedTarget) {
+          if (params.interrupt) {
+            assertInterruptDispatchSupported(db, addressedDispatchId)
+          }
           const plan = planWorkerFollowUp(db, addressedDispatchId, params.type ?? 'status')
           assertFollowUpForItem(forItem, plan?.kind === 'start')
           // Only a settled worker awaits; mail to a working one stays synchronous until it is inserted.
@@ -293,7 +297,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         // Read only once the mail is stored: an await before it could let the worker settle and miss it.
         return federatedTarget || params.type === 'worker_done' || params.type === 'heartbeat'
           ? sent
-          : withDeliveryHoldWarning(sent, runtime, db, to, takenByWaiter)
+          : withDeliveryHoldWarning(sent, runtime, db, to, takenByWaiter, params.interrupt)
       }
       return sendGroupMessage({
         params,

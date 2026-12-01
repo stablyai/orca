@@ -6,6 +6,8 @@ import {
   ClaudeControlRequestError,
   ClaudeControlRequestTimeoutError
 } from '../../sdk-transport/claude-agent-sdk-control-requests'
+import { providerDiagnosticOf } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionCancelOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import { settleCancelledClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch'
 import type { ClaudeLateDispatchSettlement } from './claude-replay-turn-resolution'
 import type { ClaudeSession } from '../claude-structured-session-state'
@@ -18,6 +20,34 @@ export function supportsClaudeQueuedInterruptCancellation(session: ClaudeSession
 }
 
 export type ClaudeTurnCancellationGuard = () => boolean | Promise<boolean>
+
+/** Turn-only interrupt via the Agent SDK query's own interrupt(), keeping queued sends and the process. */
+export async function interruptClaudeTurnOnly(input: {
+  request: { sessionId: string; turnId: string; fence: number }
+  sessions: Map<string, ClaudeSession>
+  timeoutMs?: number
+}): Promise<AgentSessionCancelOutcome> {
+  const { request, sessions } = input
+  const session = sessions.get(request.sessionId)
+  if (!session || session.fence !== request.fence) {
+    return { cancelled: false, refusal: { turnNotRunning: true } }
+  }
+  const liveTurnId = session.translator?.currentTurnId ?? null
+  if (liveTurnId !== request.turnId && session.translator?.commandTurnId !== request.turnId) {
+    return { cancelled: false, refusal: { turnNotRunning: true } }
+  }
+  const timeoutMs = Math.min(input.timeoutMs ?? CLAUDE_STOP_GRACE_MS, CLAUDE_STOP_GRACE_MS)
+  try {
+    await session.connection.interrupt({ timeoutMs })
+    return { cancelled: true, turnId: request.turnId }
+  } catch (error) {
+    if (error instanceof ClaudeControlRequestError) {
+      const detail = providerDiagnosticOf(error)
+      return { cancelled: false, refusal: detail ? { detail } : {} }
+    }
+    throw error
+  }
+}
 
 /** Cancel queued sends atomically when supported; otherwise withdraw UUIDs from the interrupt receipt. */
 export async function cancelClaudeTurn(

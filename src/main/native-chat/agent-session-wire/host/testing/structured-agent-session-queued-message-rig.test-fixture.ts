@@ -64,7 +64,7 @@ export async function createQueuedMessageTestRig(
   resetHostTestOperationIds()
   let store = await openTestAgentSessionRecordStore(root)
   const provider = createQueuedRigProvider(store, options, () => host)
-  const { dispatch, compact, cancelTurn, closeSession, setOption } = provider
+  const { dispatch, compact, cancelTurn, interruptTurn, closeSession, setOption } = provider
   const journalDatabase = await openTestAgentSessionDatabase(root)
   const makeHost = () =>
     new StructuredAgentSessionHost({
@@ -300,6 +300,7 @@ export async function createQueuedMessageTestRig(
     dispatch,
     setOption,
     cancelTurn,
+    interruptTurn,
     closeSession,
     releaseAcquisition: provider.releaseAcquisition,
     compact,
