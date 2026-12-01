@@ -290,7 +290,9 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   watchPluginGitChanged({
     runtime,
     events: pluginService,
-    resolveWorkspaceId: (worktreeId) => pluginGitChangedWorkspaceId(store, worktreeId)
+    resolveWorkspaceId: (worktreeId) => pluginGitChangedWorkspaceId(store, worktreeId),
+    // A move the watcher could not attribute still names every checkout the catalog listed.
+    resolveRepoWorktreeIds: (repoId) => runtime.repoWorktreeIds(repoId)
   })
   runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle)
 }
