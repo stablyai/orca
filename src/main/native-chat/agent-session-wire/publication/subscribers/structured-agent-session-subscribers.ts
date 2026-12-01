@@ -32,14 +32,18 @@ export class AgentSessionSubscribers {
   private readonly lanes = new SubscriberLanes({
     deliveryPort: () => this.deliveryPort(),
     emitContextUsage: (subscriber, { contextUsage, hostNow }) =>
-      this.frames.emit(subscriber, {
-        type: 'batch',
-        sessionId: subscriber.sessionId,
-        batch: emptyAgentSessionBatch(subscriber.cursor),
-        fence: subscriber.fence,
-        hostNow,
-        contextUsage
-      }),
+      this.frames.emit(
+        subscriber,
+        {
+          type: 'batch',
+          sessionId: subscriber.sessionId,
+          batch: emptyAgentSessionBatch(subscriber.cursor),
+          fence: subscriber.fence,
+          hostNow,
+          contextUsage
+        },
+        { withholdQueued: true }
+      ),
     now: () => this.now(),
     isActive: (subscriber) => this.isActive(subscriber),
     fail: (subscriber, error) => this.fail(subscriber, error)

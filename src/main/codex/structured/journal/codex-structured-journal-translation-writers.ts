@@ -3,8 +3,10 @@ import { CodexContextUsageTracker } from './codex-context-usage'
 import { createCodexProviderActivityReader } from '../../../native-chat/agent-session-wire/providers/provider-frame-activity'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import type { CodexStructuredSessionEvent } from '../session-lifecycle/codex-structured-session-state'
-import type { CodexJournalTranslationAdmission } from './codex-structured-journal-contracts'
-import type { CodexJournalTranslatorDeps } from './codex-structured-journal-contracts'
+import type {
+  CodexJournalTranslationAdmission,
+  CodexJournalTranslatorDeps
+} from './codex-structured-journal-contracts'
 import { CodexJournalGenericFrames } from './codex-structured-journal-generic-frames'
 import { CodexJournalGoals } from './codex-structured-journal-goals'
 import { CodexJournalItems } from './codex-structured-journal-items'

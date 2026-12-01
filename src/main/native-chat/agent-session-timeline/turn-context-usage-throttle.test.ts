@@ -1,10 +1,13 @@
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { selectStructuredAgentContextUsage } from '../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
+import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import {
   EMPTY_STRUCTURED_AGENT_SESSION,
   reduceStructuredAgentSession
 } from '../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { AgentSessionSubscribeEvent } from '../../../shared/agent-session/agent-session-wire'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem,
@@ -15,9 +18,17 @@ import { resolveAgentJournalTurnRowWrite } from './agent-journal-turn-row-revisi
 import type { StructuredAgentSessionEventSink } from '../agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { SubscriberDeliveryLane } from '../agent-session-wire/publication/subscribers/agent-session-subscriber-delivery-lane'
 import { AgentSessionContextUsageDelivery } from '../agent-session-wire/publication/subscribers/agent-session-context-usage-delivery'
+import { AgentSessionSubscribers } from '../agent-session-wire/publication/subscribers/structured-agent-session-subscribers'
 import type { Subscriber } from '../agent-session-wire/publication/subscribers/agent-session-subscribe-input'
+import {
+  fixture,
+  journals,
+  SESSION
+} from '../agent-session-wire/publication/subscribers/testing/structured-agent-session-subscriber-contract.test-fixture'
 import { ClaudeContextFacts } from '../../claude/context-usage/claude-context-facts'
 import { ClaudeOpenTurn } from '../../claude/structured/turns/claude-open-turn'
+import { CodexContextUsageTracker } from '../../codex/structured/journal/codex-context-usage'
+import { codexTurnLifecycleIdentity } from '../../codex/structured/journal/codex-structured-journal-translation-turns'
 import { createCodexJournalTranslator } from '../../codex/structured/journal/codex-structured-journal-translation'
 import type { CodexStructuredSessionEvent } from '../../codex/structured/session-lifecycle/codex-structured-session-state'
 
@@ -138,7 +149,8 @@ function createTurnSink() {
       }
       closed = true
     },
-    turnWrites: () => writes.filter((w) => w.body.kind === 'turn'),
+    turnWrites: (): AgentJournalTurnItem[] =>
+      writes.flatMap((w) => (w.body.kind === 'turn' ? [w.body] : [])),
     selectedUsage: () =>
       selectStructuredAgentContextUsage([...rows.values()], undefined, 0, currentLive)
   }
@@ -213,9 +225,9 @@ describe('mid-turn contextUsage throttling', () => {
     // Turn settle adds only 1 write and persists the final 153,000 usage.
     expect(tap.turnWrites()).toHaveLength(5)
     expect(tap.liveUpdates.at(-1)).toBeNull()
-    const finalTurn = tap.turnWrites().at(-1)?.body as AgentJournalTurnItem
-    expect(finalTurn.state).toBe('completed')
-    expect(finalTurn.contextUsage?.used?.kind).toBe('estimate')
+    const finalTurn = tap.turnWrites().at(-1)
+    expect(finalTurn?.state).toBe('completed')
+    expect(finalTurn?.contextUsage?.used?.kind).toBe('estimate')
     expect(tap.selectedUsage()?.usedTokens).toBe(153_000)
     facts.dispose()
   })
@@ -291,9 +303,9 @@ describe('mid-turn contextUsage throttling', () => {
     translator.handle(notify('turn/completed', { turn: { id: 'turn-1', status: 'completed' } }))
     expect(tap.turnWrites()).toHaveLength(5)
     expect(tap.liveUpdates.at(-1)).toBeNull()
-    const settled = tap.turnWrites().at(-1)?.body as AgentJournalTurnItem
-    expect(settled.state).toBe('completed')
-    expect(settled.contextUsage?.used?.kind).toBe('report')
+    const settled = tap.turnWrites().at(-1)
+    expect(settled?.state).toBe('completed')
+    expect(settled?.contextUsage?.used?.kind).toBe('report')
     expect(tap.selectedUsage()?.usedTokens).toBe(32_500)
 
     // Second turn: mid-turn dispose (normal restart) flushes pending contextUsage.
@@ -344,9 +356,9 @@ describe('mid-turn contextUsage throttling', () => {
     facts.observeResponse(msg(102_000, 500), 17_000)
     expect(tap.turnWrites()).toHaveLength(3)
     expect(tap.order).toEqual(['write:turn', 'live:clear'])
-    const persisted = tap.turnWrites().at(-1)?.body as AgentJournalTurnItem
+    const persisted = tap.turnWrites().at(-1)
     expect(
-      persisted.contextUsage?.used?.kind === 'estimate' &&
+      persisted?.contextUsage?.used?.kind === 'estimate' &&
         persisted.contextUsage.used.usage.outputTokens
     ).toBe(500)
 
@@ -442,7 +454,16 @@ describe('mid-turn contextUsage throttling', () => {
 
     // Delivery opened() restates null when no live reading is active.
     const openedValues: (AgentSessionContextUsage | null)[] = []
-    const subscriber = { sessionId: 's1', id: 'sub-1' } as Subscriber
+    const subscriber: Subscriber = {
+      sessionId: 's1',
+      id: 'sub-1',
+      emit: () => {},
+      cursor: { epoch: 'ep-1', sequence: 1 },
+      fence: 1,
+      boundedFrames: false,
+      readsCurrentRequests: false,
+      snapshotCatchUp: true
+    }
     const delivery = new AgentSessionContextUsageDelivery({
       subscribers: () => [subscriber],
       send: (_sub, usage) => openedValues.push(usage),
@@ -523,5 +544,142 @@ describe('mid-turn contextUsage throttling', () => {
       }
     })
     expect(state.liveContextUsage).toBeNull()
+  })
+
+  it('caps Codex latestByTurn retention at 64 on both unknown-window and report branches and clears on settle/dispose', () => {
+    const tap = createTurnSink()
+    const tracker = new CodexContextUsageTracker(tap.sink)
+    let currentTurnId: string | null = null
+    const activeTurns = {
+      current: () => currentTurnId,
+      has: () => true
+    }
+    const sessionId = 'codex-cap'
+    const threadId = 'thr-cap'
+    const attributionFor = (_threadId: string, turnId: string | null) => ({
+      turnScope: turnId
+        ? {
+            kind: 'turn' as const,
+            turnItemId: agentJournalItemKey(codexTurnLifecycleIdentity(sessionId, turnId))
+          }
+        : { kind: 'thread' as const }
+    })
+
+    // 100 unsettled turns on the unknown-window branch (no modelContextWindow).
+    for (let i = 0; i < 100; i += 1) {
+      const turnId = `unk-${i}`
+      currentTurnId = turnId
+      tracker.record({
+        activeTurns,
+        attributionFor,
+        threadId,
+        params: { turnId, tokenUsage: { last: { totalTokens: 10_000 + i } } },
+        capturedAt: 1_000 + i
+      })
+    }
+    let retainedUnknown = 0
+    for (let i = 0; i < 100; i += 1) {
+      if (tracker.forTurn(sessionId, `unk-${i}`) !== undefined) {
+        retainedUnknown += 1
+      }
+    }
+    expect(retainedUnknown).toBe(64)
+    expect(tracker.forTurn(sessionId, 'unk-0')).toBeUndefined()
+    expect(tracker.forTurn(sessionId, 'unk-99')?.used?.kind).toBe('unknown')
+
+    // Settling removes retained turns; report branch also caps at 64.
+    for (let i = 36; i < 100; i += 1) {
+      tracker.turnSettled(
+        agentJournalItemKey(codexTurnLifecycleIdentity(sessionId, `unk-${i}`)),
+        true
+      )
+    }
+    expect(tracker.forTurn(sessionId, 'unk-99')).toBeUndefined()
+
+    for (let i = 0; i < 100; i += 1) {
+      const turnId = `rep-${i}`
+      currentTurnId = turnId
+      tracker.record({
+        activeTurns,
+        attributionFor,
+        threadId,
+        params: {
+          turnId,
+          tokenUsage: { last: { totalTokens: 20_000 + i }, modelContextWindow: 200_000 }
+        },
+        capturedAt: 2_000 + i
+      })
+    }
+    let retainedReport = 0
+    for (let i = 0; i < 100; i += 1) {
+      if (tracker.forTurn(sessionId, `rep-${i}`) !== undefined) {
+        retainedReport += 1
+      }
+    }
+    expect(retainedReport).toBe(64)
+    expect(tracker.forTurn(sessionId, 'rep-0')).toBeUndefined()
+    expect(tracker.forTurn(sessionId, 'rep-99')?.used?.kind).toBe('report')
+    tracker.dispose()
+    expect(tracker.forTurn(sessionId, 'rep-99')).toBeUndefined()
+  })
+
+  it('delivers context-only updates and clears across subscribers with zero queue/work reads', async () => {
+    const journal = await journals.open({
+      identity: {
+        sessionId: SESSION,
+        workspaceId: 'workspace-1',
+        hostId: 'local',
+        agent: 'claude',
+        providerHandle: claudeProviderHandle('provider-ctx-fanout', null)
+      },
+      stateDirectory: join(fixture.root, `${SESSION}-ctx-fanout`)
+    })
+    let queueReads = 0
+    const subscribers = new AgentSessionSubscribers({
+      readQueuePublication: async () => {
+        queueReads += 1
+        return { queuedMessages: [], queuePause: null, nextQueuedMessageId: null }
+      }
+    })
+    const received: AgentSessionSubscribeEvent[][] = [[], [], []]
+    const closers = received.map((bucket, index) =>
+      subscribers.open({
+        id: `sub-${index}`,
+        sessionId: SESSION,
+        journal,
+        fence: 1,
+        emit: (event) => bucket.push(event)
+      })
+    )
+    await new Promise((resolve) => setTimeout(resolve, 25))
+    const queueReadsAfterOpen = queueReads
+
+    const reading: AgentSessionContextUsage = {
+      used: {
+        kind: 'report',
+        model: 'unknown',
+        usedTokens: 45_000,
+        windowTokens: 200_000,
+        percentage: 23,
+        categories: [],
+        capturedAt: 5_000
+      }
+    }
+    subscribers.contextUsage.publish(SESSION, reading)
+    await new Promise((resolve) => setTimeout(resolve, 25))
+    subscribers.contextUsage.publish(SESSION, null)
+    await new Promise((resolve) => setTimeout(resolve, 25))
+
+    expect(queueReads - queueReadsAfterOpen).toBe(0)
+    for (const bucket of received) {
+      const ctxValues = bucket
+        .filter((ev) => ev.type === 'batch' && ev.contextUsage !== undefined)
+        .map((ev) => (ev.type === 'batch' ? ev.contextUsage : undefined))
+      expect(ctxValues).toContainEqual(reading)
+      expect(ctxValues.at(-1)).toBeNull()
+    }
+    for (const close of closers) {
+      close()
+    }
   })
 })

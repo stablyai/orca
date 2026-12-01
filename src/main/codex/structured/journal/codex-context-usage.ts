@@ -101,7 +101,7 @@ export class CodexContextUsageTracker {
       if (identity) {
         const turnKey = agentJournalItemKey(identity)
         this.throttle.forget(turnKey)
-        this.latestByTurn.set(turnKey, contextUsage)
+        this.rememberTurnUsage(turnKey, contextUsage)
       } else {
         this.throttle.clear()
       }
@@ -122,15 +122,7 @@ export class CodexContextUsageTracker {
       at: input.capturedAt,
       payload: { identity, contextUsage }
     })
-    this.latestByTurn.delete(turnKey)
-    this.latestByTurn.set(turnKey, contextUsage)
-    while (this.latestByTurn.size > 64) {
-      const oldest = this.latestByTurn.keys().next()
-      if (oldest.done) {
-        break
-      }
-      this.latestByTurn.delete(oldest.value)
-    }
+    this.rememberTurnUsage(turnKey, contextUsage)
     if (decision === 'unchanged') {
       return
     }
@@ -251,6 +243,18 @@ export class CodexContextUsageTracker {
     this.releaseFlush?.()
     this.throttle.clear()
     this.latestByTurn.clear()
+  }
+
+  private rememberTurnUsage(turnKey: string, contextUsage: AgentSessionContextUsage): void {
+    this.latestByTurn.delete(turnKey)
+    this.latestByTurn.set(turnKey, contextUsage)
+    while (this.latestByTurn.size > 64) {
+      const oldest = this.latestByTurn.keys().next()
+      if (oldest.done) {
+        break
+      }
+      this.latestByTurn.delete(oldest.value)
+    }
   }
 
   private publishLiveContextUsage(contextUsage: AgentSessionContextUsage): void {
