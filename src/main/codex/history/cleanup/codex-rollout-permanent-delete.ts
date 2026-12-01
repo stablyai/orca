@@ -224,10 +224,7 @@ export async function deleteCodexRolloutsPermanently(
         return []
       })
     if (initialHomes.length > 0) {
-      const sweepIds =
-        referenceScope === 'workspace'
-          ? targets.flatMap((target) => extractCodexLockIds(target.filePath))
-          : []
+      const sweepIds = targets.flatMap((target) => extractCodexLockIds(target.filePath))
       await writerLocks.prepare(initialHomes, sweepIds, options.signal)
     }
     const resolved = await resolveCodexSweepReferences({

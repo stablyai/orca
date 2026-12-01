@@ -52,7 +52,8 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     folderKey: string,
     chats: T[],
     stillGone: () => Promise<boolean>
-  ) => Promise<ChatHistorySweepResult>
+  ) => Promise<ChatHistorySweepResult>,
+  onGroupsReady?: (groups: readonly T[][]) => Promise<void> | void
 ): Promise<ChatHistorySweepResult> {
   const result: ChatHistorySweepResult = { deleted: 0, failed: 0, freedBytes: 0 }
   const goneByPath = new Map<string, Promise<GoneFolder | null>>()
@@ -133,6 +134,9 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     scope.isEnabled() &&
     (await isUnclaimed(key, folder)) &&
     (await isStillGone(folder, siblings))
+  if (byFolder.size > 0 && !scope.signal?.aborted) {
+    await onGroupsReady?.([...byFolder.values()].map((group) => group.chats))
+  }
   for (const [key, { folder, chats: group }] of byFolder) {
     if (!(await stillGone(key, folder))) {
       if (scope.kept) {

@@ -88,7 +88,7 @@ describe('createCodexWriterLockSession', () => {
 
       const sweepLockFolder = vi.fn(async () => outcome)
       const session = createCodexWriterLockSession({ sweepLockFolder })
-      await session.prepare([home1, home2])
+      await session.prepare([home1, home2], [lockedId])
 
       let openCount = 0
       let closedCount = 0
@@ -110,7 +110,9 @@ describe('createCodexWriterLockSession', () => {
 
   it('keeps everything fail-safe when no home has a thread-writer-locks directory', async () => {
     const home = makeTempHome()
-    const sweepLockFolder = vi.fn(async () => 'swept' as const)
+    const sweepLockFolder = vi.fn(
+      async (_locksDir: string, _sweepIds: readonly string[]) => 'swept' as const
+    )
     const session = createCodexWriterLockSession({ sweepLockFolder })
     await session.prepare([home])
     expect(await session.isOpen([home], STEM)).toBe(true)
@@ -122,7 +124,9 @@ describe('createCodexWriterLockSession', () => {
     const homeInitiallyAbsent = makeTempHome()
     mkdirSync(join(homeWithLocks, 'thread-writer-locks'), { recursive: true })
 
-    const sweepLockFolder = vi.fn(async () => 'swept' as const)
+    const sweepLockFolder = vi.fn(
+      async (_locksDir: string, _sweepIds: readonly string[]) => 'swept' as const
+    )
     const session = createCodexWriterLockSession({ sweepLockFolder })
     await session.prepare([homeWithLocks, homeInitiallyAbsent])
     expect(await session.isOpen([homeWithLocks, homeInitiallyAbsent], STEM)).toBe(false)
@@ -147,12 +151,32 @@ describe('createCodexWriterLockSession', () => {
         aliases.push(alias)
       }
 
-      const sweepLockFolder = vi.fn(async () => 'swept' as const)
+      const sweepLockFolder = vi.fn(
+        async (_locksDir: string, _sweepIds: readonly string[]) => 'swept' as const
+      )
       const session = createCodexWriterLockSession({ sweepLockFolder })
-      await session.prepare(aliases)
+      await session.prepare(aliases, [THREAD_ID])
       expect(sweepLockFolder).toHaveBeenCalledTimes(1)
     }
   )
+
+  it('sweeps >200 candidate IDs in one scoped call and skips already-swept IDs on later folders', async () => {
+    const home = makeTempHome()
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+    const allIds = Array.from(
+      { length: 250 },
+      (_, i) => `0199a1b2-c3d4-7e5f-8a9b-${(i + 1).toString(16).padStart(12, '0')}`
+    )
+    const sweepLockFolder = vi.fn(
+      async (_locksDir: string, _sweepIds: readonly string[]) => 'swept' as const
+    )
+    const session = createCodexWriterLockSession({ sweepLockFolder })
+
+    await session.prepare([home], allIds)
+    await session.prepare([home], allIds.slice(0, 50))
+    expect(sweepLockFolder).toHaveBeenCalledTimes(1)
+    expect(sweepLockFolder.mock.calls[0]?.[1]).toHaveLength(250)
+  })
 
   it('stops admitting later home probes immediately when AbortSignal fires during preparation', async () => {
     const homes = Array.from({ length: 5 }, () => {
@@ -166,7 +190,7 @@ describe('createCodexWriterLockSession', () => {
       return 'swept' as const
     })
     const session = createCodexWriterLockSession({ sweepLockFolder })
-    await expect(session.prepare(homes, [], controller.signal)).rejects.toThrow()
+    await expect(session.prepare(homes, [THREAD_ID], controller.signal)).rejects.toThrow()
     expect(sweepLockFolder).toHaveBeenCalledTimes(1)
   })
 
@@ -178,7 +202,7 @@ describe('createCodexWriterLockSession', () => {
       mkdirSync(locks, { recursive: true })
       writeFileSync(join(locks, `${THREAD_ID}.lock`), '')
 
-      const result = await sweepCodexThreadLockFolder(locks, [], {
+      const result = await sweepCodexThreadLockFolder(locks, [THREAD_ID], {
         perlPath: join(home, 'nonexistent-perl-binary')
       })
       expect(result).toBe('unavailable')
@@ -199,7 +223,7 @@ describe('createCodexWriterLockSession', () => {
       const release = await holdRealFlock(join(locks, `${heldId}.lock`))
       try {
         const session = createCodexWriterLockSession()
-        await session.prepare([home])
+        await session.prepare([home], [staleId, heldId])
         expect(
           await session.isOpen(
             [home],

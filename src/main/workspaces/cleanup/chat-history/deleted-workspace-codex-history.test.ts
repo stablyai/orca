@@ -25,7 +25,10 @@ import {
   deleteWorkspaceCodexRollouts
 } from '../../../codex/history/cleanup/codex-rollout-permanent-delete'
 import { createCodexRolloutHistoryReferences } from '../../../codex/history/cleanup/codex-rollout-history-references'
-import { createCodexWriterLockSession } from '../../../codex/history/cleanup/codex-rollout-writer-lock'
+import {
+  createCodexWriterLockSession,
+  prepareCodexRolloutWriterLocks
+} from '../../../codex/history/cleanup/codex-rollout-writer-lock'
 import {
   sweepDeletedWorkspaceChatHistory,
   type ChatHistorySweepKeptCounts
@@ -442,6 +445,8 @@ describe('Brennan shape: thousands of old rollouts + fresh, vanishing, stale-loc
         }
       )
       const writerLocks = createCodexWriterLockSession()
+      const unrelatedLockPath = join(home, 'thread-writer-locks', `${uuid(99999)}.lock`)
+      writeFileSync(unrelatedLockPath, '')
       const codexKept = createCodexRolloutDeleteKeptCounts()
       let capturedSummary:
         | {
@@ -458,6 +463,8 @@ describe('Brennan shape: thousands of old rollouts + fresh, vanishing, stale-loc
           store,
           now: NOW,
           codexKept,
+          prepareTargets: (targets) =>
+            prepareCodexRolloutWriterLocks(writerLocks, targets, async () => ({ homes: [home] })),
           onSummary: (summary) => {
             capturedSummary = summary
           },
@@ -475,6 +482,7 @@ describe('Brennan shape: thousands of old rollouts + fresh, vanishing, stale-loc
         })
 
         expect(vanishedDuringScan).toBe(true)
+        expect(exists(unrelatedLockPath)).toBe(true)
         expect(result.transcripts.deleted).toBe(2499)
         expect(result.transcripts.failed).toBe(0)
         expect(result.transcripts.freedBytes).toBeGreaterThan(0)

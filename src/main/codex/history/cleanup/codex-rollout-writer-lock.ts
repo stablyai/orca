@@ -10,13 +10,12 @@ import {
 } from '../shared-store/codex-thread-writer-locks'
 
 const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
-// Windows env vars cap at 32 KB: above this count, let the helper list the lock folder instead.
-const MAX_SCOPED_SWEEP_IDS = 200
 
 type HomeLockState = ThreadLockSweepResult | 'absent' | 'unreadable'
+type ResolvedHomeLocks = { state: HomeLockState; locksDir: string; dirKey?: string }
 
 export type CodexWriterLockSession = {
-  /** Sweeps stale locks once per canonical lock folder; respects `signal` between and during probes. */
+  /** Sweeps stale locks for the given candidate IDs per canonical lock folder. */
   prepare(
     homes: readonly string[],
     sweepThreadIds?: readonly string[],
@@ -32,7 +31,7 @@ export type CodexWriterLockSession = {
 export type CodexWriterLockSessionDeps = {
   sweepLockFolder?: (
     locksDir: string,
-    sweepIds?: readonly string[],
+    sweepIds: readonly string[],
     options?: { signal?: AbortSignal }
   ) => Promise<ThreadLockSweepResult>
 }
@@ -74,17 +73,13 @@ export function createCodexWriterLockSession(
   deps: CodexWriterLockSessionDeps = {}
 ): CodexWriterLockSession {
   const sweepLockFolder = deps.sweepLockFolder ?? sweepCodexThreadLockFolder
-  // Keyed by normalized canonical locksDir path so aliased homes share a single sweep.
+  // Keyed by normalized canonical locksDir path so aliased homes share swept IDs and status.
   const dirStates = new Map<string, ThreadLockSweepResult>()
-  const homeDirKeys = new Map<string, { state: HomeLockState; locksDir: string }>()
+  const sweptIdsByDir = new Map<string, Set<string>>()
+  const homeDirKeys = new Map<string, ResolvedHomeLocks>()
   let helperUnavailable = false
 
-  const prepareHome = async (
-    home: string,
-    sweepIds: readonly string[],
-    signal?: AbortSignal
-  ): Promise<{ state: HomeLockState; locksDir: string }> => {
-    signal?.throwIfAborted()
+  const resolveHome = async (home: string): Promise<ResolvedHomeLocks> => {
     const homeKey = normalizeRuntimePathForComparison(home)
     const cached = homeDirKeys.get(homeKey)
     if (cached) {
@@ -92,7 +87,7 @@ export function createCodexWriterLockSession(
     }
     const locksDir = join(home, WRITER_LOCKS)
     if (await pathCrossesIntoWsl(locksDir)) {
-      const result = { state: 'unreadable' as const, locksDir }
+      const result: ResolvedHomeLocks = { state: 'unreadable', locksDir }
       homeDirKeys.set(homeKey, result)
       return result
     }
@@ -101,12 +96,12 @@ export function createCodexWriterLockSession(
       entry = await lstat(locksDir)
     } catch (error) {
       const state: HomeLockState = isDefinitiveAbsence(error) ? 'absent' : 'unreadable'
-      const result = { state, locksDir }
+      const result: ResolvedHomeLocks = { state, locksDir }
       homeDirKeys.set(homeKey, result)
       return result
     }
     if (!entry.isDirectory() && !entry.isSymbolicLink()) {
-      const result = { state: 'unreadable' as const, locksDir }
+      const result: ResolvedHomeLocks = { state: 'unreadable', locksDir }
       homeDirKeys.set(homeKey, result)
       return result
     }
@@ -114,34 +109,57 @@ export function createCodexWriterLockSession(
     try {
       realLocksDir = await realpath(locksDir)
     } catch {
-      const result = { state: 'unreadable' as const, locksDir }
+      const result: ResolvedHomeLocks = { state: 'unreadable', locksDir }
       homeDirKeys.set(homeKey, result)
       return result
     }
     const dirKey = normalizeRuntimePathForComparison(realLocksDir)
+    const result: ResolvedHomeLocks = { state: 'swept', locksDir: realLocksDir, dirKey }
+    homeDirKeys.set(homeKey, result)
+    return result
+  }
+
+  const prepareHome = async (
+    home: string,
+    sweepIds: readonly string[],
+    signal?: AbortSignal
+  ): Promise<ResolvedHomeLocks> => {
+    signal?.throwIfAborted()
+    const resolved = await resolveHome(home)
+    if (!resolved.dirKey) {
+      return resolved
+    }
+    const { dirKey, locksDir } = resolved
     let state = dirStates.get(dirKey)
-    if (!state) {
+    if (state === 'unavailable' || state === 'unknown') {
+      return { state, locksDir, dirKey }
+    }
+    const alreadySwept = sweptIdsByDir.get(dirKey)
+    const unsweptIds = alreadySwept ? sweepIds.filter((id) => !alreadySwept.has(id)) : sweepIds
+    if (unsweptIds.length > 0) {
       if (helperUnavailable) {
         state = 'unavailable'
       } else {
-        state = await sweepLockFolder(realLocksDir, sweepIds, { signal })
+        state = await sweepLockFolder(locksDir, unsweptIds, { signal })
         if (state === 'unavailable') {
           helperUnavailable = true
         }
       }
       dirStates.set(dirKey, state)
+      if (state === 'swept') {
+        const swept = alreadySwept ?? new Set<string>()
+        for (const id of unsweptIds) {
+          swept.add(id)
+        }
+        sweptIdsByDir.set(dirKey, swept)
+      }
     }
-    const result = { state, locksDir: realLocksDir }
-    homeDirKeys.set(homeKey, result)
-    return result
+    return { state: state ?? 'swept', locksDir, dirKey }
   }
 
   return {
     prepare: async (homes, sweepThreadIds = [], signal) => {
-      const uniqueIds =
-        sweepThreadIds.length > 0 && sweepThreadIds.length <= MAX_SCOPED_SWEEP_IDS
-          ? [...new Set(sweepThreadIds.map((id) => id.toLowerCase()))]
-          : []
+      const uniqueIds = [...new Set(sweepThreadIds.map((id) => id.toLowerCase()))]
       for (const home of homes) {
         signal?.throwIfAborted()
         await prepareHome(home, uniqueIds, signal)
@@ -178,6 +196,32 @@ export function createCodexWriterLockSession(
       // Fail-safe for pre-lock Codex versions: delete only if some home has `thread-writer-locks/`.
       return !keepsLocks
     }
+  }
+}
+
+/** Prepares writer-lock sweeps for candidate Codex targets, ignoring non-Abort home listing errors. */
+export async function prepareCodexRolloutWriterLocks(
+  writerLocks: CodexWriterLockSession,
+  targets: readonly { agent: string; filePath: string }[],
+  listHomes: () => Promise<{ homes: readonly string[] }>,
+  signal?: AbortSignal
+): Promise<void> {
+  const sweepIds = targets.flatMap((target) =>
+    target.agent === 'codex' ? extractCodexLockIds(target.filePath) : []
+  )
+  if (sweepIds.length === 0) {
+    return
+  }
+  const homes = await listHomes()
+    .then((listed) => listed.homes)
+    .catch((error: unknown) => {
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw error
+      }
+      return []
+    })
+  if (homes.length > 0) {
+    await writerLocks.prepare(homes, sweepIds, signal)
   }
 }
 

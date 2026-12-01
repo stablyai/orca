@@ -33,7 +33,10 @@ import {
 } from '../../../codex/history/cleanup/codex-rollout-permanent-delete'
 import { listHostCodexRolloutHomes } from '../../../codex/history/cleanup/codex-host-rollout-homes'
 import { createCodexRolloutHistoryReferencesClient } from '../../../codex/history/cleanup/codex-rollout-history-references-client'
-import { createCodexWriterLockSession } from '../../../codex/history/cleanup/codex-rollout-writer-lock'
+import {
+  createCodexWriterLockSession,
+  prepareCodexRolloutWriterLocks
+} from '../../../codex/history/cleanup/codex-rollout-writer-lock'
 import {
   buildChatHistorySweepSummary,
   logChatHistorySweepSummary,
@@ -71,6 +74,7 @@ export type ChatHistorySweepDeps = {
   isEnabled: () => boolean
   isOrcaChatsEnabled?: () => boolean
   codexKept?: CodexRolloutDeleteKeptCounts
+  prepareTargets?: (targets: readonly ChatHistoryTarget[]) => Promise<void>
   onSummary?: (summary: ChatHistorySweepSummary) => void
 }
 
@@ -187,7 +191,8 @@ export async function sweepDeletedWorkspaceChatHistory(
           )
         },
         stillGone
-      )
+      ),
+    deps.prepareTargets ? (groups) => deps.prepareTargets?.(groups.flat()) : undefined
   )
   if (deps.isEnabled()) {
     const summary = buildChatHistorySweepSummary({
@@ -235,11 +240,14 @@ export function deleteChatHistoryOfDeletedWorkspaces(
   const references = createCodexRolloutHistoryReferencesClient(signal)
   const writerLocks = createCodexWriterLockSession()
   const codexKept = createCodexRolloutDeleteKeptCounts()
+  const listCodexHomes = () => listHostCodexRolloutHomes(store.getSettings())
   return sweepDeletedWorkspaceChatHistory({
     store,
     now: Date.now(),
     signal,
     codexKept,
+    prepareTargets: (targets) =>
+      prepareCodexRolloutWriterLocks(writerLocks, targets, listCodexHomes, signal),
     listSessions: async (scopePaths, scanSignal) =>
       (
         await listAiVaultSessions(
@@ -259,7 +267,7 @@ export function deleteChatHistoryOfDeletedWorkspaces(
           ? await deleteCodexRolloutsPermanently(
               codex,
               shouldDelete,
-              () => listHostCodexRolloutHomes(store.getSettings()),
+              listCodexHomes,
               references,
               stillGone,
               { referenceScope: 'backfill', writerLocks, kept: codexKept, signal }
