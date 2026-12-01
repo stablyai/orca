@@ -2616,6 +2616,7 @@
           "grokAuthUnreadable": "无法读取 Grok 认证文件",
           "grokBillingConfigMissing": "Grok 账单响应未包含配置",
           "grokBillingUsageMissing": "Grok 账单响应未包含额度用量",
+          "grokBuild2UsageUnsupported": "使用 Grok Build 2.0 登录时暂时无法查看 Grok 用量",
           "grokNotSignedIn": "未登录 Grok — 请运行 grok login",
           "grokSignInExpired": "Grok 登录已过期 — 请在运行 Orca 的电脑上运行 grok，如有提示请完成登录，无需发送聊天消息",
           "grokUsageFailedHttp": "Grok 用量请求失败 (HTTP {{status}})",
@@ -5115,7 +5116,6 @@
             "searchProvider": "使用 {{value0}} 搜索"
           },
           "TabBarQuickCommandsButton": {
-            "a2c7a33831": "命令",
             "20bbd75896": "无命令",
             "196593b6a9": "删除 {{value0}}",
             "15529ede69": "编辑 {{value0}}",
@@ -5127,7 +5127,13 @@
             "53b17a4b1b": "无法复制",
             "a9a564b7e7": "复制 {{value0}}",
             "69a1441a21": "无可复制内容",
-            "192a4616a5": "快捷命令操作"
+            "192a4616a5": "快捷命令操作",
+            "b82e237a4b": "更快捷的命令",
+            "85482c57bc": "运行快捷命令",
+            "b775303755": "运行快捷命令：{{value0}}",
+            "37e1bb90ce": "运行：{{value0}}",
+            "77ac113df0": "开始 {{value0}}: {{value1}}",
+            "7b1c9d6ae1": "执行"
           },
           "shell": {
             "icons": {

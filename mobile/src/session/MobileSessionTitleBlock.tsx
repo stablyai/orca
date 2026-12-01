@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import type { ReactNode, Ref } from 'react'
+import { Pressable, Text, View, type HostInstance } from 'react-native'
 import { TailClippedText } from '../components/list/TailClippedText'
 import { StatusDot } from '../components/feedback/StatusDot'
 import type { ConnectionState } from '../transport/connection/connection-state'
@@ -12,6 +12,7 @@ import { isPathTitle } from './tabs/mobile-session-tab-rows'
 
 /** The top bar's title: the open tab with its mark, and the workspace (or what's wrong with the connection) under it. */
 export function MobileSessionTitleBlock({
+  ref,
   title,
   forked = false,
   leading,
@@ -22,6 +23,7 @@ export function MobileSessionTitleBlock({
   showConnectionRetry,
   onRetry
 }: {
+  ref?: Ref<HostInstance>
   title: string
   /** The title names a forked chat, drawn after the fork mark. */
   forked?: boolean
@@ -48,7 +50,7 @@ export function MobileSessionTitleBlock({
   )
   // Reconnect is a sibling of the title action: screen readers drop a control nested in another.
   return (
-    <View style={styles.block}>
+    <View ref={ref} style={styles.block}>
       <Pressable
         style={({ pressed }) => [
           styles.titleAction,
