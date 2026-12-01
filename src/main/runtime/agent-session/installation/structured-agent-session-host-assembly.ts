@@ -126,7 +126,12 @@ export async function installOnJournal(
     force ? host.flushStreamedEvents(sessionId) : host.flushStreamedEvents(sessionId, true)
   )
   // A kept shared agent reads which chats' runs it still carries.
-  installProviderRelayRecords({ get: store.getRecord, list: store.listRecords })
+  installProviderRelayRecords({
+    get: store.getRecord,
+    list: store.listRecords,
+    endPooledRunPart: (sessionId, workload) =>
+      store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload })
+  })
   if (deps.attentionDelivery) {
     const installed = host
     const delivery = deps.attentionDelivery

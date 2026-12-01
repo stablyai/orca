@@ -193,6 +193,8 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       /** Run now is the user's act; a scheduled run is background and a stopped WSL distro holds it. */
       wslUserAct?: true
       surfaceOwner?: false
+      /** Its caller gave up: no terminal spawns and no prompt is delivered after this aborts. */
+      signal?: AbortSignal
     },
     resolvedTarget?: { worktree: ResolvedWorktree; repo: Repo; folderWorkspace?: FolderWorkspace }
   ): Promise<RuntimeTerminalCreate> {
@@ -222,6 +224,7 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
         ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
         title: opts.title,
         ...(opts.wslUserAct ? { wslUserAct: true } : {}),
+        ...(opts.signal ? { signal: opts.signal } : {}),
         ...ownerSurfacing(opts.surfaceOwner !== false)
       },
       undefined,
@@ -232,9 +235,7 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       void this.deliverStartupFollowup(
         terminal.handle,
         { agent: opts.agent, prompt },
-        {
-          terminalCreation: terminal
-        }
+        { terminalCreation: terminal, ...(opts.signal ? { signal: opts.signal } : {}) }
       )
     }
     return terminal

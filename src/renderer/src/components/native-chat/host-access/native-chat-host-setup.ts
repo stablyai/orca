@@ -155,11 +155,10 @@ function useNativeChatSignIn(
         null)
       : null
   )
-  const managed = useManagedClaudeSignIn(
-    accountId,
-    input.failure,
-    input.startFailures.filter((fact) => isNativeChatSignInFailureKind(fact.kind)).length
-  )
+  const signInFailureRows = input.startFailures.filter((fact) =>
+    isNativeChatSignInFailureKind(fact.kind)
+  ).length
+  const managed = useManagedClaudeSignIn(accountId, input.failure, signInFailureRows)
   const shell = useAppStoreWithHostStatuses((s, statuses) => {
     const status =
       input.target.kind === 'environment'
@@ -181,7 +180,13 @@ function useNativeChatSignIn(
     )
   })
   // agy signs in from Orca, so its terminal command (`system`) never runs from here.
-  const antigravity = useNativeChatAgySignIn(input.agent, input.account, input.target)
+  const antigravity = useNativeChatAgySignIn(
+    input.agent,
+    input.account,
+    input.target,
+    input.failure,
+    signInFailureRows
+  )
   const command = agentSessionSignInCommand(input.agent, {
     account: input.account,
     remote: input.target.kind !== 'local',
