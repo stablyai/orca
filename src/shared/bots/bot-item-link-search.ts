@@ -37,6 +37,7 @@ function searchFields(row: BotItemLinkRow): (string | null | undefined)[] {
         row.link.title,
         row.link.ref,
         row.link.state,
+        row.link.rest,
         botItemWorkerState(row.link),
         row.link.report?.subject
       ]

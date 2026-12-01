@@ -201,7 +201,7 @@ function WorkerChip({
             className="flex h-full min-w-0 items-center gap-1.5 rounded-md px-1.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 disabled:text-muted-foreground disabled:hover:bg-transparent"
           >
             <span className="flex size-3.5 shrink-0 items-center justify-center">
-              <WorkerStateIcon state={worker.state} />
+              <WorkerStateIcon state={worker.state} unreported={worker.unreported} />
             </span>
             <span className="min-w-0 truncate">{worker.title}</span>
           </button>

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { sessionWorkerRest } from '../orchestration-session-workers'
-import { botItemWorkerState } from './bot-item-link-rows'
+import { botItemWorkerRow } from './bot-item-link-rows'
 import { BotItemSchema } from './bot-item-schema'
 
-function parsedWorkerState(link: Record<string, unknown>) {
+function parsedWorker(link: Record<string, unknown>) {
   const item = BotItemSchema.parse({
     uid: 'u',
     number: 1,
@@ -42,19 +42,24 @@ function parsedWorkerState(link: Record<string, unknown>) {
   if (parsed?.kind !== 'dispatch') {
     throw new Error('dispatch link dropped')
   }
-  return botItemWorkerState(parsed)
+  const { state, unreported } = botItemWorkerRow(parsed)
+  return unreported ? `${state}+unreported` : state
 }
 
 describe('an item worker whose turn is over', () => {
   it('reads as the chats tree reads it, across the host wire', () => {
-    const rest = sessionWorkerRest({ state: 'working', activity: 'done' })
-    expect(rest).toBe('asking-bot')
-    expect(parsedWorkerState({ state: 'working', rest })).toBe('asking-bot')
-    expect(parsedWorkerState({ state: 'working', rest: 'needs-you' })).toBe('needs-you')
+    // No report and no open ask (#53968): never a spinner, and never "Asking" its bot.
+    const ended = sessionWorkerRest({ state: 'working', activity: 'done' })
+    expect(ended).toBe('unreported')
+    expect(parsedWorker({ state: 'working', rest: ended })).toBe('running+unreported')
+    const asking = sessionWorkerRest({ state: 'working', activity: 'done', pendingQuestion: true })
+    expect(asking).toBe('asking-bot')
+    expect(parsedWorker({ state: 'working', rest: asking })).toBe('asking-bot')
+    expect(parsedWorker({ state: 'working', rest: 'needs-you' })).toBe('needs-you')
     // An older host sends no rest; a newer one's unknown rest is dropped, not the link.
-    expect(parsedWorkerState({ state: 'working' })).toBe('running')
-    expect(parsedWorkerState({ state: 'working', rest: 'later-kind' })).toBe('running')
+    expect(parsedWorker({ state: 'working' })).toBe('running')
+    expect(parsedWorker({ state: 'working', rest: 'later-kind' })).toBe('running')
     // A settled worker never shows a rest it had while open.
-    expect(parsedWorkerState({ state: 'completed', rest: 'asking-bot' })).toBe('done')
+    expect(parsedWorker({ state: 'completed', rest: 'unreported' })).toBe('done')
   })
 })

@@ -223,7 +223,8 @@ function workerState(worker: OrchestrationSessionWorker): BotChatTreeWorker['sta
   if (worker.state === 'unverifiable') {
     return 'unreachable'
   }
-  return sessionWorkerRest(worker) ?? 'running'
+  const rest = sessionWorkerRest(worker)
+  return rest === 'needs-you' || rest === 'asking-bot' ? rest : 'running'
 }
 
 /** A Dispatch's row; a record that could not be read still shows, so the totals stay true. */
@@ -263,6 +264,9 @@ export function botChatTreeDispatchWorker(
     title: clipActivityTitle(worker.title),
     state,
     ...(state === 'running' && worker.backgroundWait ? { waitsOnBackground: true as const } : {}),
+    ...(state === 'running' && sessionWorkerRest(worker) === 'unreported'
+      ? { unreported: true as const }
+      : {}),
     startedAt: worker.startedAt,
     // The list's own order and cursor read this time.
     ...(dispatch.settled ? { settledAt: dispatch.at } : {}),

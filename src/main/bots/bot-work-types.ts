@@ -15,7 +15,7 @@ export type BotWorkWorker = {
   /** Its Dispatch is open but its agent waits, on its coordinator or an answer. */
   idle?: boolean
   /** Why its open Dispatch's agent rests, as the chats tree shows it. */
-  rest?: 'needs-you' | 'asking-bot' | null
+  rest?: 'needs-you' | 'asking-bot' | 'unreported' | null
   progressNote?: string | null
   progressUpdatedAt?: number | null
   /** Its durable record says it was stopped or abandoned. */

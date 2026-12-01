@@ -6548,7 +6548,8 @@
       "runningCount": "{{count}} running",
       "needsYouCount": "{{count}} needs you",
       "open": "Open",
-      "delete": "Delete chat"
+      "delete": "Delete chat",
+      "unreported": "Stopped without reporting"
     },
     "row": {
       "replyingIn": "Replying in {{place}}",
