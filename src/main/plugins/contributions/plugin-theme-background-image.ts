@@ -1,3 +1,5 @@
+import { stat } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import { parsePluginAppThemeArtifact } from '../../../shared/plugins/artifacts/plugin-theme-artifact'
 import type {
   PluginThemeBackground,
@@ -6,33 +8,43 @@ import type {
 import { pluginInstalledImageUrl } from '../../../shared/plugins/images/plugin-image-url'
 import { PLUGIN_THEME_MAX_BYTES } from '../artifacts/plugin-artifact-validation'
 import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
-import { pluginDevRevision } from '../development/plugin-dev-revision'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 
 const THEME_BACKGROUND_SLOT = /^theme-(0|[1-9]\d{0,2})(-video)?$/
 
 /** The renderer-facing image and video. Bytes are checked when served, not here: registering every
  *  theme of every plugin would otherwise read megabytes per theme that nobody may select. */
-export function resolvePluginThemeBackground(
+export async function resolvePluginThemeBackground(
   plugin: Pick<ValidDiscoveredPlugin, 'isDev' | 'pluginKey' | 'rootDir' | 'contentHash'>,
   themeIndex: number,
   background: PluginThemeBackgroundArtifact | undefined
-): PluginThemeBackground | undefined {
+): Promise<PluginThemeBackground | undefined> {
   const contentHash = plugin.isDev ? 'dev' : plugin.contentHash
   if (!background || !contentHash || themeIndex < 0) {
     return undefined
   }
-  // Why: a dev URL is otherwise fixed, so the renderer would keep the image it already decoded.
-  const version = plugin.isDev ? `?v=${pluginDevRevision(plugin.rootDir)}` : ''
-  const url = (slot: string) =>
-    `${pluginInstalledImageUrl(plugin.pluginKey, contentHash, slot)}${version}`
+  const url = async (slot: string, path: string) =>
+    `${pluginInstalledImageUrl(plugin.pluginKey, contentHash, slot)}${
+      plugin.isDev ? `?v=${await devFileVersion(plugin.rootDir, path)}` : ''
+    }`
+  const [imageUrl, videoUrl] = await Promise.all([
+    url(`theme-${themeIndex}`, background.path),
+    background.videoPath ? url(`theme-${themeIndex}-video`, background.videoPath) : undefined
+  ])
   return {
-    url: url(`theme-${themeIndex}`),
-    ...(background.videoPath ? { videoUrl: url(`theme-${themeIndex}-video`) } : {}),
+    url: imageUrl,
+    ...(videoUrl ? { videoUrl } : {}),
     opacity: background.opacity,
     size: background.size,
     position: background.position
   }
+}
+
+// Why per file: a dev URL is otherwise fixed, so the renderer keeps the image it decoded before an
+// edit; keying on the folder's edit count would also refetch it, and restart a video, on unrelated saves.
+async function devFileVersion(rootDir: string, path: string): Promise<string> {
+  const file = await stat(resolve(rootDir, ...path.split(/[\\/]/))).catch(() => null)
+  return file ? `${file.ino}-${file.size}-${file.mtimeMs}-${file.ctimeMs}` : 'missing'
 }
 
 /** The file behind a `theme-<index>` (image) or `theme-<index>-video` URL slot, re-read from the
