@@ -116,8 +116,11 @@ async function runInstaller(
 }
 
 // Refresh owned scripts before CLI presence gating; user-wide configs may still invoke them.
-async function refreshExistingManagedScripts(options: InstallOptions): Promise<void> {
+async function refreshExistingManagedScripts(
+  options: InstallOptions
+): Promise<Map<AgentHookTarget, AgentHookInstallStatus>> {
   const allowed = options.agents ? new Set(options.agents) : null
+  const failures = new Map<AgentHookTarget, AgentHookInstallStatus>()
   for (const [agent, refresh] of MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS) {
     if (allowed !== null && !allowed.has(agent)) {
       continue
@@ -126,18 +129,22 @@ async function refreshExistingManagedScripts(options: InstallOptions): Promise<v
       await refresh()
     } catch (error) {
       console.error(`[agent-hooks] Failed to refresh ${agent} managed script:`, error)
+      failures.set(agent, errorStatus(agent, error))
     }
   }
+  return failures
 }
 
 export async function installManagedAgentHooks(
   settings: ManagedHookSettings = null,
   options: InstallOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
-  await refreshExistingManagedScripts(options)
+  const refreshFailures = await refreshExistingManagedScripts(options)
   const installers = selectedInstallers(options)
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
-  const enabledInstallers = installers.filter(([agent]) => !disabled.has(agent))
+  const enabledInstallers = installers.filter(
+    ([agent]) => !disabled.has(agent) && !refreshFailures.has(agent)
+  )
   const targets = enabledInstallers.flatMap(([agent]) => {
     const target = getManagedAgentHookTarget(agent)
     return target ? [target] : []
@@ -152,7 +159,7 @@ export async function installManagedAgentHooks(
     return installers.map(([agent]) =>
       disabled.has(agent)
         ? skippedStatus(agent, 'agent_disabled', 'Agent is disabled in Settings.')
-        : skippedStatus(agent, 'cli_presence_unknown', detail)
+        : (refreshFailures.get(agent) ?? skippedStatus(agent, 'cli_presence_unknown', detail))
     )
   }
 
@@ -162,6 +169,12 @@ export async function installManagedAgentHooks(
     const [agent] = entry
     if (disabled.has(agent)) {
       results.push(skippedStatus(agent, 'agent_disabled', 'Agent is disabled in Settings.'))
+      continue
+    }
+    const refreshFailure = refreshFailures.get(agent)
+    if (refreshFailure) {
+      // Reinstall could overwrite the script a failed refresh left in place.
+      results.push(refreshFailure)
       continue
     }
     if (shouldContinue && !shouldContinue(agent)) {

@@ -9,7 +9,6 @@ import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/
 import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
-import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
 import {
   readHooksJsonRemote,
@@ -165,7 +164,6 @@ export class AntigravityHookService {
   }
 
   async install(options?: { shouldContinue?: () => boolean }): Promise<AgentHookInstallStatus> {
-    // Resolve before reading hooks.json so the read-modify-write below stays synchronous.
     const runtimePath =
       process.platform === 'win32' ? await this.getWindowsRuntimePath() : undefined
     // A disable that removed the hooks during the await must not be undone by this write.
@@ -174,24 +172,12 @@ export class AntigravityHookService {
     }
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
-    if (!config) {
-      return {
-        agent: 'antigravity',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Antigravity hooks.json'
-      }
+    if (!readHooksJson(configPath)) {
+      return this.getStatus()
     }
 
-    buildInstalledConfig(
-      config,
-      (event) => getManagedCommand(scriptPath, event),
-      createAntigravityManagedCommandMatcher()
-    )
     if (process.platform === 'win32') {
-      writeManagedScript(
+      await restoreManagedScript(
         getSharedManagedScriptPath('antigravity-hook-post.cjs'),
         WINDOWS_ANTIGRAVITY_JSON_POST_SCRIPT
       )
@@ -201,16 +187,30 @@ export class AntigravityHookService {
         { createMissing: true }
       )
     }
-    writeManagedScript(scriptPath, getManagedScript('local', runtimePath))
+    await restoreManagedScript(scriptPath, getManagedScript('local', runtimePath))
     if (process.platform === 'win32') {
       // Event wrappers avoid nested quoting in cmd.exe hook commands.
       for (const event of ANTIGRAVITY_EVENTS) {
-        writeManagedScript(
+        await restoreManagedScript(
           getWindowsWrapperScriptPath(event),
           getWindowsWrapperScript(event.eventName)
         )
       }
     }
+
+    // Hooks may have been disabled or edited while the script files were being written.
+    if (options?.shouldContinue && !options.shouldContinue()) {
+      return this.getStatus()
+    }
+    const config = readHooksJson(configPath)
+    if (!config) {
+      return this.getStatus()
+    }
+    buildInstalledConfig(
+      config,
+      (event) => getManagedCommand(scriptPath, event),
+      createAntigravityManagedCommandMatcher()
+    )
     writeHooksJson(configPath, config)
     return this.getStatus()
   }

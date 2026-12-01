@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { chmod, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { ConcurrentFileEditError } from '../../../filesystem/concurrent-file-edit-guard'
+import { durableWriteTempPath, writeFileDurable } from '../../../filesystem/durable-file-write'
 import { grantDirAclAsync } from '../../../windows/windows-directory-acl'
 import { isPermissionError } from '../../../filesystem/permission-errors'
 import { renameOverLockedTargetAsync } from './locked-executable-rename'
+import { getManagedHookScriptBackupPath } from './managed-hook-script-path'
 
 type ExistingScript = { exists: false } | { exists: true; content: Buffer | null }
 
@@ -98,10 +101,11 @@ async function writeManagedScriptAtomically(
   moveLockedTargetAside = false
 ): Promise<boolean> {
   const existing = await readExistingScript(scriptPath)
+  const replacement = Buffer.from(content)
   if (!existing.exists && !allowMissing) {
     return false
   }
-  if (existing.exists && existing.content?.equals(Buffer.from(content))) {
+  if (existing.exists && existing.content?.equals(replacement)) {
     if (process.platform !== 'win32') {
       await chmod(scriptPath, 0o755)
     }
@@ -114,7 +118,28 @@ async function writeManagedScriptAtomically(
     if (process.platform !== 'win32') {
       await chmod(tmpPath, 0o755)
     }
-    if (!allowMissing && !(await scriptStillExists(scriptPath))) {
+    const backupPath = getManagedHookScriptBackupPath(scriptPath, content)
+    if (backupPath) {
+      const current = await readExistingScript(scriptPath)
+      if (current.exists) {
+        if (!current.content) {
+          throw new Error(`Cannot back up unreadable managed hook: ${scriptPath}`)
+        }
+        if (!current.content.equals(replacement)) {
+          await writeFileDurable(
+            durableWriteTempPath(backupPath),
+            backupPath,
+            current.content,
+            0o600
+          )
+          if (!(await readFile(scriptPath)).equals(current.content)) {
+            throw new ConcurrentFileEditError(scriptPath)
+          }
+        }
+      } else if (!allowMissing) {
+        return false
+      }
+    } else if (!allowMissing && !(await scriptStillExists(scriptPath))) {
       return false
     }
     await renameOverLockedTargetAsync(tmpPath, scriptPath, moveLockedTargetAside)

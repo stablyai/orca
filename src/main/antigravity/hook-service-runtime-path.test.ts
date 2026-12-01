@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -52,6 +60,35 @@ describe('AntigravityHookService Windows runtime path', () => {
       'set "ORCA_AGENT_HOOK_NODE=C:\\relocated\\Orca.exe"'
     )
   })
+
+  it.each(['refresh', 'install'] as const)(
+    'backs up a customized Windows hook wrapper before %s replaces it',
+    async (operation) => {
+      const hookDir = join(home.dir, '.orca', 'agent-hooks')
+      mkdirSync(hookDir, { recursive: true })
+      writeFileSync(scriptPath(), '@echo off\r\n')
+      const wrapperName = 'antigravity-pre-invocation.cmd'
+      const wrapperPath = join(hookDir, wrapperName)
+      writeFileSync(wrapperPath, '@echo off\r\nrem my customization\r\n')
+      const service = new AntigravityHookService()
+      service.setWindowsRuntimePathProvider(async () => 'C:\\relocated\\Orca.exe')
+
+      if (operation === 'refresh') {
+        await service.refreshManagedScripts()
+        await service.refreshManagedScripts()
+      } else {
+        await service.install()
+        await service.install()
+      }
+
+      const backups = readdirSync(hookDir).filter((name) => name.startsWith(`${wrapperName}.bak-`))
+      expect(backups).toHaveLength(1)
+      expect(readFileSync(join(hookDir, backups[0]), 'utf8')).toBe(
+        '@echo off\r\nrem my customization\r\n'
+      )
+      expect(readFileSync(wrapperPath, 'utf8')).not.toContain('rem my customization')
+    }
+  )
 
   // A disable that lands while the runtime path resolves must not be undone by the install's write.
   it('does not write hooks.json when hooks are disabled while the runtime path resolves', async () => {
