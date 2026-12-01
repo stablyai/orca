@@ -90,7 +90,7 @@ export class CodexAccountSelection {
     if ((account.autoUseExpiringReset === true) !== enabled) {
       const { store } = this.dependencies
       const { codexManagedAccounts } = store.getSettings()
-      store.updateSettings({
+      this.saveSettings({
         codexManagedAccounts: codexManagedAccounts.map((candidate) =>
           candidate.id === accountId ? { ...candidate, autoUseExpiringReset: enabled } : candidate
         )
@@ -102,6 +102,12 @@ export class CodexAccountSelection {
   }
 
   recordExpiringResetStatus(account: CodexManagedAccount, status: CodexExpiringResetStatus): void {
+    const current = this.dependencies.store
+      .getSettings()
+      .codexManagedAccounts.find((entry) => entry.id === account.id)
+    if (current?.autoUseExpiringReset !== true || current.updatedAt !== account.updatedAt) {
+      return
+    }
     const previous = this.expiringResetStatuses.get(account.id)
     if (previous?.revision === account.updatedAt && previous.status === status) {
       return

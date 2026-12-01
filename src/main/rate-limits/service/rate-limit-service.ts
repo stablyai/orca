@@ -64,7 +64,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   async refreshCodexForExpiringReset(target: RateLimitRuntimeTarget): Promise<RateLimitState> {
     if (this.isSameCodexTarget(this.codexFetchTarget, target)) {
-      await this.fetchCodexOnly()
+      await this.fetchCodexOnly({ force: true })
     }
     return this.getState()
   }

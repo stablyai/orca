@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { parseCodexResetCreditAttemptLedger } from '../../../shared/agent-accounts/codex/codex-reset-credit-attempt-ledger'
+import { CodexResetCreditLedger } from './codex-reset-credit-ledger'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
@@ -122,4 +124,44 @@ it('discards a response if the account changed during refresh or the quota belon
   await harness.check()
   await harness.check()
   expect(harness.consume).not.toHaveBeenCalled()
+})
+
+it('leaves an unresolved manual attempt protected but lets a later offer replace an expired automatic attempt', async () => {
+  const harness = setup()
+  const expiresAt = NOW + 60_000
+  harness.refresh.mockResolvedValue(reading(expiresAt))
+  await harness.check()
+  const automatic = harness.consume.mock.calls.at(0)
+  if (!automatic) {
+    throw new Error('Expected an automatic attempt')
+  }
+  const [oldKey, scope] = automatic
+  const manualKey = '8ddddddd-dddd-4ddd-8ddd-dddddddddddd'
+  const initialLedger = (idempotencyKey: string) =>
+    parseCodexResetCreditAttemptLedger({
+      version: 1,
+      attempts: [{ idempotencyKey, expectedScope: scope, state: 'providerPending' }]
+    })
+  vi.mocked(Date.now).mockReturnValue(expiresAt + 1)
+  const manual = new CodexResetCreditLedger({
+    getCodexResetCreditAttemptLedger: () => initialLedger(manualKey),
+    replaceCodexResetCreditAttemptLedgerAndFlush: async () => {}
+  })
+  expect(manual.getPendingForAccount(scope.target, ACCOUNT)?.idempotencyKey).toBe(manualKey)
+
+  let persisted = initialLedger(oldKey)
+  const automaticLedger = new CodexResetCreditLedger({
+    getCodexResetCreditAttemptLedger: () => persisted,
+    replaceCodexResetCreditAttemptLedgerAndFlush: async (next) => {
+      persisted = parseCodexResetCreditAttemptLedger(next)
+    }
+  })
+  expect(automaticLedger.getPendingForAccount(scope.target, ACCOUNT)).toBeNull()
+  const nextScope = { ...scope, offerRevision: 'v1:[1,1,1767226000000]' }
+  const nextKey = '8bbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  await automaticLedger.markProviderPending(
+    nextKey,
+    automaticLedger.createFresh(nextKey, nextScope)
+  )
+  expect(persisted.attempts.map((attempt) => attempt.idempotencyKey)).toEqual([nextKey])
 })

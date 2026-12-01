@@ -25,7 +25,7 @@ export function CodexExpiringResetSetting({
     return null
   }
   const title = t('accounts.screen.autoUseExpiringReset', 'Use expiring free resets automatically')
-  const status = account.expiringResetStatus
+  const status = account.autoUseExpiringReset ? account.expiringResetStatus : undefined
   const result =
     status === 'retrying'
       ? t(

@@ -50,6 +50,19 @@ function buildOfferRevision(limits: ProviderRateLimits): string {
   ])}`
 }
 
+export function codexResetCreditScopeExpiry(scope: CodexResetCreditExpectedScope): number | null {
+  if (!scope.offerRevision.startsWith('v1:')) {
+    return null
+  }
+  try {
+    const revision: unknown = JSON.parse(scope.offerRevision.slice(3))
+    const expiry: unknown = Array.isArray(revision) ? revision[2] : null
+    return typeof expiry === 'number' && Number.isSafeInteger(expiry) && expiry > 0 ? expiry : null
+  } catch {
+    return null
+  }
+}
+
 export function buildCodexResetCreditExpectedScope({
   target,
   account,

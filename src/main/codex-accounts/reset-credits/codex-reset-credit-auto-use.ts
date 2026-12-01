@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto'
-import { buildCodexResetCreditExpectedScope } from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
+import {
+  buildCodexResetCreditExpectedScope,
+  codexResetCreditScopeExpiry,
+  type CodexResetCreditExpectedScope
+} from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type {
   CodexExpiringResetStatus,
@@ -9,7 +13,6 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { getSelectedCodexAccountIdForTarget } from '../account-management/runtime-selection'
 import type { CodexResetCreditConsumeResult } from '../account-management/codex-account-service-types'
-import type { CodexResetCreditExpectedScope } from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type { CodexResetCreditLedger } from './codex-reset-credit-ledger'
 
 export const CODEX_EXPIRING_RESET_WINDOW_MS = 30 * 60_000
@@ -42,6 +45,14 @@ function expiringResetKey(scope: CodexResetCreditExpectedScope, expiresAt: numbe
     )
     .digest('hex')
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`
+}
+
+export function isExpiredAutomaticCodexReset(
+  key: string,
+  scope: CodexResetCreditExpectedScope
+): boolean {
+  const expiry = codexResetCreditScopeExpiry(scope)
+  return expiry !== null && expiry <= Date.now() && key === expiringResetKey(scope, expiry)
 }
 
 export function createExpiringCodexResetCheck(deps: AutoUseDependencies): () => Promise<void> {

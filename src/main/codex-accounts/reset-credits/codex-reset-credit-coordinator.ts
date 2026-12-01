@@ -36,7 +36,10 @@ import {
   type CodexResetCreditScopeValidation
 } from './codex-reset-credit-scope-validation'
 
-import { createExpiringCodexResetCheck } from './codex-reset-credit-auto-use'
+import {
+  createExpiringCodexResetCheck,
+  isExpiredAutomaticCodexReset
+} from './codex-reset-credit-auto-use'
 
 function sameTarget(left: RateLimitRuntimeTarget, right: RateLimitRuntimeTarget): boolean {
   return left.runtime === right.runtime && left.wslDistro === right.wslDistro
@@ -107,6 +110,11 @@ export class CodexResetCreditCoordinator {
           rateLimits
         }
       })
+    }
+    if (isExpiredAutomaticCodexReset(attemptKey, existing.expectedScope)) {
+      return Promise.reject(
+        new Error('The automatic Codex reset expired before it could be verified.')
+      )
     }
     if (existing.promise) {
       return existing.promise as Promise<CodexResetCreditConsumeResult>
@@ -219,6 +227,9 @@ export class CodexResetCreditCoordinator {
         }
         if (isFresh) {
           await this.ledger.markProviderPending(idempotencyKey, attempt)
+        }
+        if (automaticExpiresAt !== undefined && automaticExpiresAt <= Date.now()) {
+          throw new Error('The automatic Codex reset expired before it could be sent.')
         }
         const { outcome, state } =
           await this.dependencies.rateLimits.consumeCodexRateLimitResetCredit({
