@@ -1457,6 +1457,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.upNext.seen': BotUpNextSeen,
   'bots.upNext.unseen': null,
   'bots.update': BotUpdate,
+  'bots.validateWorktreeChat': WorktreeSetBotChat,
   'bots.work.forget': BotWorkForget,
   'bots.work.list': BotWorkList,
   'bots.worktreeChat': BotWorktreeChat,

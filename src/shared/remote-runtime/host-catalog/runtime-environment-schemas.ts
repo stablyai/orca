@@ -6,6 +6,7 @@ import {
   type OrcadWslDeploymentLink
 } from './wsl-host-deployment-link'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { RuntimeHostDescriptorSchema } from '../host-status/runtime-host-descriptor'
 
 export const RuntimeAccessEndpointSchema = lazyZodSchema(() =>
   z.object({
@@ -14,14 +15,17 @@ export const RuntimeAccessEndpointSchema = lazyZodSchema(() =>
     label: z.string().min(1),
     endpoint: z.string().min(1),
     deviceToken: z.string().min(1),
-    publicKeyB64: z.string().min(1)
+    publicKeyB64: z.string().min(1),
+    // An installation pin belongs to the same locally enrolled endpoint as its key.
+    hostDescriptor: RuntimeHostDescriptorSchema.optional()
   })
 )
 
 export const PublicRuntimeAccessEndpointSchema = lazyZodSchema(() =>
   RuntimeAccessEndpointSchema.omit({
     deviceToken: true,
-    publicKeyB64: true
+    publicKeyB64: true,
+    hostDescriptor: true
   })
 )
 

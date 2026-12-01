@@ -1,10 +1,41 @@
 import { BotWorktreeChat } from '../../../../shared/rpc-contract/bots-params'
+import { WorktreeSetBotChat } from '../../../../shared/rpc-contract/workspaces/worktree-params'
+import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import type { RuntimeWorktreeRecord } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { botChatTakingMail } from './bots-chats'
 import { defineMethod, InvalidArgumentError } from '../core'
+import type { OrcaRuntimeService } from '../../orca-runtime'
+
+export async function isOpenBotHomeChat(
+  runtime: Pick<
+    OrcaRuntimeService,
+    'bots' | 'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
+  >,
+  homeWorkspaceId: string,
+  chatId: string
+): Promise<boolean> {
+  const bot = botOfHomeWorkspace(runtime.bots.list(), homeWorkspaceId)
+  return !!bot && (await botChatTakingMail(runtime, bot, chatId)) !== null
+}
 
 export const BOT_WORKTREE_CHAT_METHODS = [
+  defineMethod({
+    name: 'bots.validateWorktreeChat',
+    permission: 'workspace',
+    params: WorktreeSetBotChat,
+    handler: async ({ worktree, botChat }, { runtime, callerScope }) => {
+      if (
+        callerScope?.kind !== 'runtime-paired' ||
+        !worktree.startsWith('identity:') ||
+        botChat.chatId === null ||
+        (await runtime.readStoreInstallationId()) !== botChat.homeInstallationId
+      ) {
+        throw new InvalidArgumentError('This pairing does not serve the requested bot home.')
+      }
+      return { open: await isOpenBotHomeChat(runtime, botChat.homeWorkspaceId, botChat.chatId) }
+    }
+  }),
   defineMethod({
     name: 'bots.worktreeChat',
     permission: 'workspace',

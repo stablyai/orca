@@ -66,7 +66,8 @@ export function redactRuntimeEnvironment(
   return {
     ...environment,
     endpoints: environment.endpoints.map(
-      ({ deviceToken: _deviceToken, publicKeyB64: _key, ...rest }) => rest
+      ({ deviceToken: _deviceToken, publicKeyB64: _key, hostDescriptor: _descriptor, ...rest }) =>
+        rest
     )
   }
 }
@@ -99,7 +100,8 @@ export function createEnvironmentFromPairingOffer(args: {
         label: 'WebSocket',
         endpoint: args.offer.endpoint,
         deviceToken: args.offer.deviceToken,
-        publicKeyB64: args.offer.publicKeyB64
+        publicKeyB64: args.offer.publicKeyB64,
+        ...(args.offer.hostDescriptor ? { hostDescriptor: args.offer.hostDescriptor } : {})
       }
     ],
     preferredEndpointId: endpointId
@@ -188,6 +190,7 @@ export function getPreferredPairingOffer(environment: PreferredEndpointSource): 
     endpoint: endpoint.endpoint,
     deviceToken: endpoint.deviceToken,
     publicKeyB64: endpoint.publicKeyB64,
+    ...(endpoint.hostDescriptor ? { hostDescriptor: endpoint.hostDescriptor } : {}),
     ...(environment.pairedDeviceId ? { pairedDeviceId: environment.pairedDeviceId } : {})
   }
 }

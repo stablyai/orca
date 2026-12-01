@@ -1,7 +1,7 @@
 import { WorktreeSetBotChat } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { defineMethod, InvalidArgumentError } from '../../core'
-import { botChatTakingMail } from '../bots-chats'
+import { isOpenBotHomeChat } from '../bots-worktree-chat'
+import { validatePairedBotChat } from './worktree-paired-bot-chat'
 
 export const WORKTREE_SET_BOT_CHAT_METHOD = defineMethod({
   name: 'worktree.setBotChat',
@@ -15,17 +15,14 @@ export const WORKTREE_SET_BOT_CHAT_METHOD = defineMethod({
     if (chatId !== null) {
       const installationId = await runtime.readStoreInstallationId()
       if (installationId === homeInstallationId) {
-        const bot = runtime.bots
-          .list()
-          .find((entry) => folderWorkspaceKey(entry.folderWorkspaceId) === homeWorkspaceId)
-        if (!bot || !(await botChatTakingMail(runtime, bot, chatId))) {
+        if (!(await isOpenBotHomeChat(runtime, homeWorkspaceId, chatId))) {
           throw new InvalidArgumentError('Name an open chat of this bot from `orca bot chats`.')
         }
-      } else if (!installationId || callerScope?.kind !== 'runtime-paired') {
-        // The bot host validates the destination before forwarding over its authenticated runtime pairing.
-        throw new InvalidArgumentError(
-          'Only a paired bot host can assign a chat in another installation.'
-        )
+      } else {
+        if (!installationId || callerScope?.kind !== 'runtime-paired') {
+          throw new InvalidArgumentError('Use Move to Chat from the paired bot host.')
+        }
+        await validatePairedBotChat(runtime, params)
       }
     }
     return {
