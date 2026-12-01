@@ -49,7 +49,6 @@ import {
 } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import { placedWorkerParty, type WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
-import { resolveWorkerDispatchCreator } from '../../runs/dispatch-creator'
 
 export async function startLocalWorker(args: {
   params: WorkerStartInput
@@ -136,13 +135,7 @@ export async function startLocalWorker(args: {
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }
-  const creator = await resolveWorkerDispatchCreator(
-    runtime,
-    params.from,
-    callerSession,
-    Boolean(followUp || params.retryOf)
-  )
-  const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
+  const { run, started, retained, effects } = await createLocalWorkerStartDispatch(args, {
     params,
     requestedWorktree,
     createsWorktree,
@@ -150,8 +143,7 @@ export async function startLocalWorker(args: {
     resolvedWorktreeId: resolvedWorktree?.id,
     repoSelector: creationTarget?.repoSelector,
     agent,
-    launchReceipt: launch.receipt,
-    creator
+    launchReceipt: launch.receipt
   })
   releaseRetriedWorkerTerminal(runtime, db, params)
   const task = started.task

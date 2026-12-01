@@ -1,7 +1,7 @@
 import { AgentSessionConversationKeyIndexes } from './agent-session-conversation-key-index'
 import { AgentSessionRecordsChanged } from './agent-session-records-changed'
 import { AgentSessionLeaseHolderIndex } from './agent-session-lease-holder-index'
-import { AgentSessionClearIndex } from './agent-session-record-lineage'
+import type { AgentSessionClearIndex } from './agent-session-record-lineage'
 import {
   applyAgentSessionStoreCommand,
   type AgentSessionStoreCommand,
@@ -15,10 +15,7 @@ import type {
   JournalStagedReceipt
 } from '../../../native-chat/agent-session-journal/writing/journal-row-writer'
 import { assertJournalChatReadable } from '../../../native-chat/agent-session-journal/replay/journal-open-failure'
-import type {
-  AgentSessionStoreState,
-  LoadedAgentSessionStoreState
-} from './agent-session-store-state'
+import type { AgentSessionStoreState } from './agent-session-store-state'
 import type { CommandReceiptScope } from '../../../native-chat/agent-session-journal/writing/command-receipt-schema'
 import {
   agentSessionRuntimeIncarnation,
@@ -64,7 +61,6 @@ export class AgentSessionStoreTransactions {
   private lineage: object = {}
   readonly keyIndexes = new AgentSessionConversationKeyIndexes()
   readonly leaseHolders: AgentSessionLeaseHolderIndex
-  readonly clearIndex: AgentSessionClearIndex
   private readonly receiptCommits = new WeakMap<
     JournalReceiptStage,
     { remaining: number; results: (readonly JournalWriterEffectResult[])[]; failed: boolean }
@@ -73,17 +69,16 @@ export class AgentSessionStoreTransactions {
 
   constructor(
     private readonly journalDatabase: JournalSqlDatabase,
-    loaded: LoadedAgentSessionStoreState,
+    loaded: AgentSessionStoreState,
     hostId: string,
-    readonly legacySessionTabIds: readonly string[]
+    readonly legacySessionTabIds: readonly string[],
+    readonly clearIndex: AgentSessionClearIndex
   ) {
-    const { clearPredecessors, ...state } = loaded
     this.published = {
-      ...state,
+      ...loaded,
       runtimeEnds: readAgentSessionRuntimeEnds(journalDatabase.stateDirectory)
     }
     this.leaseHolders = new AgentSessionLeaseHolderIndex(this.published)
-    this.clearIndex = new AgentSessionClearIndex(clearPredecessors)
     this.replacedRuntimes = agentSessionReplacedRuntimes(this.published, {
       hostId,
       incarnation: agentSessionRuntimeIncarnation()

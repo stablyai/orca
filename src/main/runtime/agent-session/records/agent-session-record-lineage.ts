@@ -52,7 +52,7 @@ export class AgentSessionClearIndex {
   }
 }
 
-export function addClearPredecessor(
+function addClearPredecessor(
   predecessors: Map<string, Set<string>>,
   sessionId: string,
   successor: string | null
@@ -61,5 +61,26 @@ export function addClearPredecessor(
     const ids = predecessors.get(successor) ?? new Set<string>()
     ids.add(sessionId)
     predecessors.set(successor, ids)
+  }
+}
+
+/** Collect as journal rows are decoded, with unreadable observations after readable rows. */
+export function collectClearPredecessors() {
+  const readable = new Map<string, Set<string>>()
+  const unreadable = new Map<string, string>()
+  return {
+    add(state: AgentSessionStoreState, id: string) {
+      addClearPredecessor(readable, id, clearSuccessor(state.records.get(id)))
+      const successor = clearSuccessor(state.unreadableRecords.get(id)?.conversation)
+      if (successor !== null) {
+        unreadable.set(id, successor)
+      }
+    },
+    finish() {
+      for (const [id, successor] of unreadable) {
+        addClearPredecessor(readable, id, successor)
+      }
+      return readable
+    }
   }
 }

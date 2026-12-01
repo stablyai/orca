@@ -1,4 +1,5 @@
 import type * as usageLimitContinue from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import { AgentSessionClearIndex } from './agent-session-record-lineage'
 import type { createAgentSessionOwnerProof } from '../ownership/agent-session-owner-proof'
 import { backfillAgentSessionPermissionModes } from '../ownership/agent-session-permission-backfill'
 import { createAgentSessionConversationReceipts } from './agent-session-conversation-receipts'
@@ -48,7 +49,8 @@ import {
   listAgentSessionWorkspaceSessions,
   requireWritableAgentSessionRecord,
   heldAgentSessionIds,
-  type LoadedAgentSessionStoreState
+  type LoadedAgentSessionStoreState,
+  type AgentSessionStoreState
 } from './agent-session-store-state'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import type { JournalOperationReceipt } from '../../../native-chat/agent-session-journal/writing/journal-row-writer'
@@ -103,11 +105,13 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     legacySessionTabIds: readonly string[]
     deletedChats?: readonly DeletedChat[]
   }): AgentSessionRecordStore {
+    const { clearPredecessors, ...records } = args.records
     const transactions = new AgentSessionStoreTransactions(
       args.journalDatabase,
-      args.records,
+      records,
       args.hostId,
-      args.legacySessionTabIds
+      args.legacySessionTabIds,
+      new AgentSessionClearIndex(clearPredecessors)
     )
     return new AgentSessionRecordStore(
       transactions,

@@ -20,7 +20,7 @@ import {
 import { callRemoteStartWithRetryLaunchFallback } from '../../rpc/methods/orchestration/worker/start/worker-retry-launch-defaults'
 import { validateFederatedWorkerStartPlacement } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-validation'
 import { resolveFederatedWorkerStartBudgets } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-budgets'
-import { resolveWorkerDispatchCreator } from '../../rpc/methods/orchestration/runs/dispatch-creator'
+import { workerDispatchCreator } from '../../rpc/methods/orchestration/runs/dispatch-creator'
 import {
   isReadyRemoteFederatedWorkerStartReceipt,
   parseRemoteFederatedWorkerStartReceipt
@@ -122,12 +122,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
 
   const setupDecision = createsWorktree ? (params.setup ?? 'inherit') : 'not_applicable'
   const creationSetupSource = params.setup ? 'explicit_request' : 'orchestration_default'
-  const creator = await resolveWorkerDispatchCreator(
-    runtime,
-    params.from,
-    args.callerSession,
-    Boolean(params.retryOf)
-  )
+  const creator = await workerDispatchCreator(runtime, params, args.callerSession)
   const runId = args.bindRunId()
   const started = db.createStartingWorkerDispatch({
     creator,

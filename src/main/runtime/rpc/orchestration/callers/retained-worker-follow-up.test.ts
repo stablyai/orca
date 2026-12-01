@@ -319,15 +319,10 @@ describe('follow-up custody for retained worker chats', () => {
     h.db.db
       .prepare("UPDATE dispatch_contexts SET creator_turn_source = 'connector' WHERE id = ?")
       .run(dispatchId)
+    const origin = automatic ? 'automation-run' : undefined
     Object.assign(hostRef.current!, {
       currentWork: async () => ({
-        activeTurnOpener: () => ({
-          body: {
-            kind: 'message',
-            role: 'user',
-            ...(automatic ? { origin: 'automation-run' } : {})
-          }
-        })
+        activeTurnOpener: () => ({ body: { kind: 'message', role: 'user', origin } })
       })
     })
     const continued = resultOf(

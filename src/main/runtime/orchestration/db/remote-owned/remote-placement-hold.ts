@@ -1,7 +1,12 @@
 import { OrchestrationError } from '../../orchestration-error'
 import type { DispatchContextRow, TaskStatus } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
-import { recordedCreatorIdentity, type DispatchCreator } from '../dispatch-depth'
+import {
+  continuedCreatorIdentity,
+  recordedCreatorIdentity,
+  type DispatchCreator
+} from '../dispatch-depth'
+import { getRemoteDispatch } from './remote-dispatch-records'
 
 export type RemotePlacementRow = {
   task_id: string
@@ -71,6 +76,27 @@ export function resendRemoteReservation(
   db.db
     .prepare('UPDATE remote_placements SET never_sent_at = NULL WHERE task_id = ?')
     .run(existing.task_id)
+}
+
+export function remotePlacementCreator(
+  db: OrchestrationDb,
+  runId: string,
+  {
+    creator,
+    retryOf,
+    retriesAttemptHere
+  }: {
+    creator: DispatchCreator
+    retryOf?: string
+    retriesAttemptHere?: boolean
+  }
+): ReturnType<typeof recordedCreatorIdentity> {
+  const here = retryOf && retriesAttemptHere ? db.getDispatchContextById(retryOf) : undefined
+  const remote = retryOf && !retriesAttemptHere ? getRemoteDispatch(db, retryOf) : undefined
+  return continuedCreatorIdentity(creator, [
+    here?.run_id === runId ? here : undefined,
+    remote?.asker_proven === 1 && remote.run_id === runId ? remote : undefined
+  ])
 }
 
 /**

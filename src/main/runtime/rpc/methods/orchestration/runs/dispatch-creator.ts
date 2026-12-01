@@ -57,14 +57,18 @@ export function resolveDispatchCreator(
 }
 
 /** An automatic wake may continue a prior report route. Private or unverified turns cannot. */
-export async function resolveWorkerDispatchCreator(
+export async function workerDispatchCreator(
   runtime: OrcaRuntimeService,
-  from: string | undefined,
+  params: { from?: string; retryOf?: string },
   caller: OrchestrationEntryCaller | undefined,
-  continuation: boolean
+  followUp = false
 ): Promise<DispatchCreator> {
-  const creator = resolveDispatchCreator(runtime, from, caller)
-  if (!continuation || creator.kind === 'system' || creator.turnSource === 'connector') {
+  const creator = resolveDispatchCreator(runtime, params.from, caller)
+  if (
+    !(followUp || params.retryOf) ||
+    creator.kind === 'system' ||
+    creator.turnSource === 'connector'
+  ) {
     return creator
   }
   const session = sessionCallerOf(caller)

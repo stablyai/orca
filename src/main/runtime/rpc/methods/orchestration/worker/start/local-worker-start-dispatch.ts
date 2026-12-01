@@ -7,14 +7,14 @@ import {
 import { resolveDispatchAssigneeParty } from '../../../../../orchestration/addressing/orchestration-party'
 import type { WorkerStartInput } from './worker-start-input'
 import type { startLocalWorker } from './local-worker-start'
-import type { DispatchCreator } from '../../../../../orchestration/db/dispatch-depth'
+import { workerDispatchCreator } from '../../runs/dispatch-creator'
 import { refuseClaimedWorkerTerminal } from '../../../../../orchestration/db/worker-dispatch/worker-terminal-claim'
 import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
 import { assertWorkerFollowUpUnclaimed } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { WorkerEffect } from './placement/worker-placement-topology'
 
-export function createLocalWorkerStartDispatch(
+export async function createLocalWorkerStartDispatch(
   {
     runtime,
     db,
@@ -36,8 +36,7 @@ export function createLocalWorkerStartDispatch(
     resolvedWorktreeId,
     repoSelector,
     agent,
-    launchReceipt,
-    creator
+    launchReceipt
   }: {
     params: WorkerStartInput
     requestedWorktree: string
@@ -47,9 +46,9 @@ export function createLocalWorkerStartDispatch(
     repoSelector: string | undefined
     agent: TuiAgent | undefined
     launchReceipt: OrchestrationWorkerLaunchReceipt
-    creator: DispatchCreator
   }
 ) {
+  const creator = await workerDispatchCreator(runtime, params, callerSession, Boolean(followUp))
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
   if (retainedRun && followUp) {
     qualifyLiveWorkerFollowUp(
