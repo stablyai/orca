@@ -24,6 +24,8 @@ import type {
 import type { applyEmergencyUpdateFloor } from '../releases/updater-release-policy'
 
 const UPDATER_SETUP_FALLBACK_MS = 15_000
+// The cold electron-updater load must not compete with the first window's other deferred startup work.
+const UPDATER_SETUP_AFTER_PAINT_MS = 3_000
 
 // Manual checks may precede deferred setup; entry points must configure first.
 let pendingAutoUpdaterSetup: (() => Promise<void>) | null = null
@@ -228,13 +230,13 @@ export function scheduleMainWindowAutoUpdaterSetup(
     return updaterSetupPromise
   }
   pendingAutoUpdaterSetup = setupAutoUpdaterDeferred
-  mainWindow.once('ready-to-show', () =>
-    setImmediate(() => {
+  mainWindow.once('ready-to-show', () => {
+    setTimeout(() => {
       void setupAutoUpdaterDeferred().catch((error: unknown) => {
         console.warn('[updater] deferred setup failed:', error)
       })
-    })
-  )
+    }, UPDATER_SETUP_AFTER_PAINT_MS).unref?.()
+  })
   updaterSetupFallback = setTimeout(() => {
     updaterSetupFallback = null
     void setupAutoUpdaterDeferred().catch((error: unknown) => {

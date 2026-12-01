@@ -43,11 +43,9 @@ const PACKAGED_RUNTIME_PACKAGE_ROOTS = [
   '@linear/sdk',
   '@orca/process-host',
   '@parcel/watcher',
-  'electron-updater',
   'i18next',
   'jsonc-parser',
   'node-pty',
-  'posthog-node',
   'proper-lockfile',
   'smol-toml',
   'ssh2',
@@ -672,10 +670,6 @@ function prunePackagedBuildOnlyArtifacts(resourcesDir) {
       rmSync(join(i18nextDir, entry), { recursive: true, force: true })
     }
   }
-  // PostHog packages ship compiled JS in dist/lib; src/ contains TypeScript sources and *.spec.ts tests.
-  rmSync(join(nodeModulesDir, 'posthog-node', 'src'), { recursive: true, force: true })
-  rmSync(join(nodeModulesDir, '@posthog', 'core', 'src'), { recursive: true, force: true })
-  rmSync(join(nodeModulesDir, '@posthog', 'types', 'src'), { recursive: true, force: true })
   // serve-sim Swift/Obj-C build sources and tests are compile-only (keep src/ for ./state export).
   const serveSimDir = join(nodeModulesDir, 'serve-sim')
   if (existsSync(serveSimDir)) {
