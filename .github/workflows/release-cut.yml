@@ -1883,7 +1883,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs config/scripts/release/operations/run-release-mac-build-workflow.mjs config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs .github/actions/install-signpath-module .github/actions/wait-for-run-artifact
+          git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs config/scripts/release/operations/run-release-mac-build-workflow.mjs config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs .github/actions/install-signpath-module .github/actions/wait-for-run-artifact
 
       - name: Setup pnpm
         if: steps.rerun-gate.outputs.run_signing == 'true'
@@ -1947,28 +1947,17 @@ jobs:
         if: steps.rerun-gate.outputs.run_signing == 'true'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path 'combined-inner-stage' | Out-Null
-          foreach ($arch in @('x64', 'arm64')) {
-            $listPath = "inner-in/$arch/inner-signing-list.txt"
-            $stageDir = "inner-in/$arch/signing-stage"
-            if (-not (Test-Path -LiteralPath $listPath -PathType Leaf)) {
-              throw "Missing staged inner signing list for $arch at $listPath"
+          if (Test-Path -LiteralPath 'combined-inner-stage') {
+            Remove-Item -LiteralPath 'combined-inner-stage' -Recurse -Force
+          }
+          node config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs combine inner-in combined-inner-stage inner-signing-manifest.json .
+          if ($LASTEXITCODE -ne 0) {
+            throw "Combining unsigned inner binaries failed with exit code $LASTEXITCODE."
+          }
+          foreach ($required in @('inner-signing-manifest.json', 'combined-inner-stage/x64/Orca.exe', 'combined-inner-stage/arm64/Orca.exe', 'combined-inner-stage/x64/uninstaller/orca-uninstaller.exe', 'combined-inner-stage/arm64/uninstaller/orca-uninstaller.exe')) {
+            if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
+              throw "Expected combined inner signing output missing: $required"
             }
-            if (-not (Test-Path -LiteralPath $stageDir -PathType Container)) {
-              throw "Missing staged inner binaries directory for $arch at $stageDir"
-            }
-            Copy-Item -LiteralPath $listPath -Destination "inner-signing-list-$arch.txt" -Force
-            $destDir = "combined-inner-stage/$arch"
-            New-Item -ItemType Directory -Force -Path $destDir | Out-Null
-            Copy-Item -Path "$stageDir/*" -Destination $destDir -Recurse -Force
-            if (-not (Test-Path -LiteralPath "$destDir/Orca.exe" -PathType Leaf)) {
-              throw "Missing $destDir/Orca.exe in combined inner stage."
-            }
-            if (-not (Test-Path -LiteralPath "$destDir/uninstaller/orca-uninstaller.exe" -PathType Leaf)) {
-              throw "Missing $destDir/uninstaller/orca-uninstaller.exe in combined inner stage."
-            }
-            $count = (Get-Content -LiteralPath "inner-signing-list-$arch.txt").Count
-            Write-Host "Combined $count staged inner PE files (+ uninstaller) for Windows $arch."
           }
 
       - name: Upload combined unsigned inner binaries for SignPath
@@ -2132,6 +2121,11 @@ jobs:
             }
           }
 
+          $innerManifest = Get-Content -LiteralPath 'inner-signing-manifest.json' -Raw | ConvertFrom-Json -AsHashtable
+          if ($null -eq $innerManifest -or $null -eq $innerManifest.entries) {
+            throw 'Missing or invalid inner-signing-manifest.json.'
+          }
+
           $targets = @(
             @{ Arch = 'x64'; Unpacked = 'dist/win-unpacked'; Installer = 'orca-windows-setup.exe'; Arm64Env = ''; BuilderArgs = @() },
             @{ Arch = 'arm64'; Unpacked = 'dist/win-arm64-unpacked'; Installer = 'orca-windows-setup-arm64.exe'; Arm64Env = '1'; BuilderArgs = @('--arm64') }
@@ -2142,15 +2136,26 @@ jobs:
             Write-Host "=== Restoring signed inner binaries and rebuilding NSIS for Windows $arch ==="
             $root = Resolve-Path $t.Unpacked
             $listFile = "inner-signing-list-$arch.txt"
+            $archEntries = $innerManifest.entries[$arch]
+            if ($null -eq $archEntries) {
+              throw "Missing inner-signing-manifest.json entries for $arch."
+            }
             $failures = New-Object System.Collections.Generic.List[string]
 
             foreach ($relative in Get-Content $listFile) {
+              $normalizedRel = $relative.Trim() -replace '\\', '/'
+              if ([string]::IsNullOrWhiteSpace($normalizedRel)) { continue }
+              $stagedPath = $archEntries[$normalizedRel]
+              if ([string]::IsNullOrWhiteSpace($stagedPath)) {
+                $failures.Add("[$arch] missing inner-signing-manifest mapping for: $relative")
+                continue
+              }
               $candidates = @(
-                (Join-Path "signed-inner/$arch" $relative),
-                (Join-Path "signed-inner/combined-inner-stage/$arch" $relative)
+                (Join-Path 'signed-inner' $stagedPath),
+                (Join-Path 'signed-inner/combined-inner-stage' $stagedPath)
               ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
               if (@($candidates).Count -ne 1) {
-                $failures.Add("[$arch] missing or ambiguous signed artifact path: $relative")
+                $failures.Add("[$arch] missing or ambiguous signed artifact path: $relative (staged: $stagedPath)")
                 continue
               }
               $signed = Get-Item -LiteralPath @($candidates)[0]
@@ -2177,9 +2182,13 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw "Resealing orcad template for $arch failed with exit code $LASTEXITCODE" }
             }
 
+            $uStagedPath = $archEntries['uninstaller/orca-uninstaller.exe']
+            if ([string]::IsNullOrWhiteSpace($uStagedPath)) {
+              throw "Missing inner-signing-manifest mapping for $arch uninstaller/orca-uninstaller.exe."
+            }
             $uninstallerCandidates = @(
-              (Join-Path "signed-inner/$arch" 'uninstaller\orca-uninstaller.exe'),
-              (Join-Path "signed-inner/combined-inner-stage/$arch" 'uninstaller\orca-uninstaller.exe')
+              (Join-Path 'signed-inner' $uStagedPath),
+              (Join-Path 'signed-inner/combined-inner-stage' $uStagedPath)
             ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
             if (@($uninstallerCandidates).Count -ne 1) {
               throw "Missing or ambiguous $arch/uninstaller/orca-uninstaller.exe in the signed artifact; check the windows-inner-binaries-zip configuration."
