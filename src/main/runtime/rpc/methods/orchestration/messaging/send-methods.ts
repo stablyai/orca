@@ -192,14 +192,12 @@ export const ORCHESTRATION_SEND_METHODS = [
         sendWarnings.length > 0 ? { ...receipt, warnings: sendWarnings } : receipt
 
       if (!isGroupAddress(to)) {
-        if (forItem === undefined) {
-          const passiveNote = recordWorkerStatusNoteIfOwnCoordinator(
-            { db, dispatchId: routing.dispatchId, finished: Boolean(finished), from, senderPaneKey },
-            { to, params, recordMutationReceipt, withSendWarnings }
-          )
-          if (passiveNote) {
-            return passiveNote
-          }
+        const passiveNote = recordWorkerStatusNoteIfOwnCoordinator(
+          { db, dispatchId: routing.dispatchId, finished: Boolean(finished), from, senderPaneKey },
+          { to, params, forItem, recordMutationReceipt, withSendWarnings }
+        )
+        if (passiveNote) {
+          return passiveNote
         }
         let addressedDispatchId = to.startsWith('dispatch:')
           ? to.slice('dispatch:'.length)

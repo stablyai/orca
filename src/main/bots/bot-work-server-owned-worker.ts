@@ -68,7 +68,7 @@ export async function readServerOwnedWorker(
     ...(record.progress_note
       ? {
           progressNote: record.progress_note,
-          progressUpdatedAt: exposeUtcTimestamp(record.progress_updated_at)
+          progressUpdatedAt: record.progress_updated_at ? epochMs(record.progress_updated_at) : null
         }
       : {}),
     stopped: record.worker_state === 'stopped' || record.worker_state === 'abandoned',

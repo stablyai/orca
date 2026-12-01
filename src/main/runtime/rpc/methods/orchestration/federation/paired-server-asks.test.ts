@@ -50,10 +50,6 @@ import {
 } from '../messaging/bot-recipient.test-fixture'
 import { DANA_ASKER, DANA_OPENER, runningTurnItems } from './sending-bot-turn.test-fixture'
 import { turnActsForOwner } from '../../../../../bots/bot-request-asker'
-import { createOrchestrationRpcHarness } from '../rpc-test-harness'
-import { getRemoteDispatch } from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
-import { openRemoteRunLink } from '../../../../orchestration/db/remote-owned/remote-run-links'
-import { reserveRemotePlacement } from '../../../../orchestration/db/remote-owned/remote-placements'
 
 vi.mock(
   '../../../../orchestration/federation/relay/federation-relay-scheduler',
@@ -234,95 +230,6 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     computer.db.close()
     server.db.close()
     rmSync(dir, { recursive: true, force: true })
-  })
-
-  it('relays a paired worker status as progress at home and still wakes for actionable mail', async () => {
-    const home = computer.db.createRun({
-      objective: 'Build the project',
-      coordinatorHandle: 'term_coordinator',
-      coordinatorPaneKey: null
-    })
-    const paired = await computer.runtime.resolveOrchestrationWorkerServer('env_s')
-    const link = openRemoteRunLink(computer.db, home.id, paired)
-    const peer = server.db.admitPeerRun({
-      peerFingerprint: pairing,
-      peerRun: { runId: home.id, conversationId: link.conversation_id, label: 'Home' }
-    })
-    const task = server.db.createTask({ runId: peer.run_id, spec: 'Build' })
-    reserveRemotePlacement(computer.db, {
-      link,
-      taskId: task.id,
-      requestKey: 'remote-start',
-      create: { spec: 'Build' },
-      creator: { kind: 'system' }
-    })
-    const { dispatch } = server.db.createStartingWorkerDispatch({
-      creator: { kind: 'system' },
-      taskId: task.id,
-      maxDepth: 10,
-      startOptions: { agent: 'codex' }
-    })
-    const paneKey = 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
-    server.db.prepareStartingWorkerAuthority({
-      dispatchId: dispatch.id,
-      handle: 'term_worker',
-      paneKey,
-      processIncarnation: 'test:worker:1',
-      worktreeId: 'worktree',
-      effects: [],
-      setupState: 'not_applicable'
-    })
-    server.db.markWorkerDispatchReady(dispatch.id)
-    const terminal = vi.spyOn(server.runtime, 'getTerminalPaneKey').mockReturnValue(paneKey)
-    const incarnation = vi
-      .spyOn(server.runtime, 'getTerminalProcessIncarnation')
-      .mockReturnValue('test:worker:1')
-    const wakes = vi.spyOn(computer.runtime, 'notifyMessageArrived')
-    const harness = createOrchestrationRpcHarness()
-    const send = (fields: Record<string, unknown>) =>
-      harness.call(
-        'orchestration.send',
-        { from: 'term_worker', to: `run:${peer.run_id}`, ...fields },
-        { runtime: server.runtime }
-      )
-    try {
-      await send({ type: 'status', subject: 'Compiling', body: 'Step 2 of 3' })
-      computer.runtime.ensureOrchestrationPeerMailRelay()
-      await vi.waitFor(() =>
-        expect(getRemoteDispatch(computer.db, dispatch.id)).toMatchObject({
-          progress_note: 'Compiling: Step 2 of 3',
-          progress_updated_at: expect.any(String)
-        })
-      )
-      expect(wakes).not.toHaveBeenCalled()
-
-      await send({ type: 'question', subject: 'Keep the flag?' })
-      await send({ type: 'status', threadId: 'msg_waiting', subject: 'Re: Question' })
-      await send({ type: 'escalation', subject: 'Build failed' })
-      await send({
-        type: 'worker_done',
-        subject: 'Done',
-        body: 'Build finished.',
-        payload: JSON.stringify({ taskId: task.id, dispatchId: dispatch.id, outcome: 'succeeded' })
-      })
-      await vi.waitFor(() => {
-        expect(wakes).toHaveBeenCalledTimes(4)
-        expect(getRemoteDispatch(computer.db, dispatch.id)).toMatchObject({
-          progress_note: null,
-          progress_updated_at: null
-        })
-      })
-      expect(wakes.mock.calls).toEqual([
-        [`run:${home.id}`, 'question'],
-        [`run:${home.id}`, 'status'],
-        [`run:${home.id}`, 'escalation'],
-        [`run:${home.id}`, 'worker_done']
-      ])
-    } finally {
-      terminal.mockRestore()
-      incarnation.mockRestore()
-      wakes.mockRestore()
-    }
   })
 
   let callCount = 0

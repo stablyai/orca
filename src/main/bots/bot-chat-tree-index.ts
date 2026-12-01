@@ -30,8 +30,7 @@ import {
 } from './bot-chat-tree-entry'
 import { BotHomeRecords, type RecordWorkspaceChange } from './bot-home-records'
 import { BotDispatchChanges } from './bot-dispatch-changes'
-
-const NO_DISPATCH_OWNERS: ReadonlySet<string> = new Set()
+import { BotDispatchOwners } from './bot-dispatch-owners'
 
 export type BotChatTreeIndexDeps = {
   bots: () => readonly Bot[]
@@ -48,18 +47,17 @@ export type BotChatTreeIndexDeps = {
 
 export class BotChatTreeIndex {
   private readonly entries = new Map<string, BotChatTreeEntry>()
-  private readonly dispatchOwners = new Map<string, Set<string>>()
+  private readonly dispatchOwners = new BotDispatchOwners()
   private readonly records = new BotHomeRecords((changes, tabsChanged) =>
     this.recordsChanged(changes, tabsChanged)
   )
   private readonly fullChecks: BotChatTreeFullChecks
   private db: OrchestrationDb | null = null
-  private botCount: number | undefined
   private readonly dispatchChanges = new BotDispatchChanges({
     db: () => this.deps.db(),
     placements: () =>
       [...this.entries].map(([botId, entry]) => [botId, entry.build.placement] as const),
-    placed: (botId, dispatchId) => this.rememberDispatchOwner(botId, dispatchId),
+    placed: (botId, dispatchId) => this.dispatchOwners.add(botId, dispatchId),
     applied: (botIds, unplaced) => this.dispatchesApplied(botIds, unplaced),
     removed: () => this.dispatchesRemoved(),
     unreadable: () => this.dispatchesRemoved()
@@ -98,7 +96,7 @@ export class BotChatTreeIndex {
       this.db = db
       this.markAllFull()
     }
-    this.prune()
+    this.dispatchOwners.prune(this.entries, this.deps.bots(), (id) => this.fullChecks.forget(id))
     const entry = this.entries.get(bot.id)
     if (!entry || entry.full || entry.build.inputsKey !== botChatInputsKey(inputs)) {
       return this.rebuild(bot, inputs, reader).build
@@ -128,34 +126,9 @@ export class BotChatTreeIndex {
       reader,
       this.records
     )
-    const prior = this.entries.get(bot.id)?.build.placement
-    for (const id of prior?.dispatchIds() ?? []) {
-      if (!entry.build.placement.has(id)) {
-        this.forgetDispatchOwner(bot.id, id)
-      }
-    }
-    for (const id of entry.build.placement.dispatchIds()) {
-      this.rememberDispatchOwner(bot.id, id)
-    }
-    this.entries.set(bot.id, entry)
+    this.dispatchOwners.replace(bot.id, this.entries, entry)
     this.fullChecks.track(bot.id)
     return entry
-  }
-
-  private rememberDispatchOwner(botId: string, dispatchId: string): void {
-    let owners = this.dispatchOwners.get(dispatchId)
-    if (!owners) {
-      owners = new Set()
-      this.dispatchOwners.set(dispatchId, owners)
-    }
-    owners.add(botId)
-  }
-
-  private forgetDispatchOwner(botId: string, dispatchId: string): void {
-    const owners = this.dispatchOwners.get(dispatchId)
-    if (owners?.delete(botId) && owners.size === 0) {
-      this.dispatchOwners.delete(dispatchId)
-    }
   }
 
   private context() {
@@ -191,22 +164,8 @@ export class BotChatTreeIndex {
     return botChatTreeStampsMissed(entry, reader, this.records) ? 'record' : null
   }
 
-  private prune(): void {
-    const ids = new Set(this.deps.bots().map((bot) => bot.id))
-    this.botCount = ids.size
-    for (const [id, entry] of this.entries) {
-      if (!ids.has(id)) {
-        for (const dispatchId of entry.build.placement.dispatchIds()) {
-          this.forgetDispatchOwner(id, dispatchId)
-        }
-        this.entries.delete(id)
-        this.fullChecks.forget(id)
-      }
-    }
-  }
-
   botCatalogChanged(): void {
-    this.botCount = undefined
+    this.dispatchOwners.catalogSize = undefined
   }
 
   /** A store opened again or a database swapped: every base rebuilds, and every bot is due a full check. */
@@ -326,10 +285,7 @@ export class BotChatTreeIndex {
 
   /** Known owners without reading unrelated bots. Undefined when an unread bot could own it. */
   knownDispatchOwners(dispatchId: string): ReadonlySet<string> | undefined {
-    return (
-      this.dispatchOwners.get(dispatchId) ??
-      (this.entries.size === this.botCount && this.records.following ? NO_DISPATCH_OWNERS : undefined)
-    )
+    return this.dispatchOwners.get(dispatchId, this.entries.size, this.records.following)
   }
 
   botOfWorktree(worktreeId: string): string | null {
