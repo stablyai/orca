@@ -100,9 +100,13 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
           if (scan.ok) {
             return { kind: 'rows', worktrees: scan.worktrees }
           }
+          // Publish Git's own error, as a desktop-started flight does; joined readers classify it.
           return scan.trueEmpty
             ? { kind: 'true-empty' }
-            : { kind: 'failed', error: new Error(`worktree list failed for ${repo.path}`) }
+            : {
+                kind: 'failed',
+                error: scan.error ?? new Error(`worktree list failed for ${repo.path}`)
+              }
         },
         ...(store
           ? worktreeCatalogHygienePlan(store as unknown as Store, repo, gitOptions, claimsHygiene)
@@ -110,6 +114,15 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       }
     )
     if (!observation) {
+      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
+    }
+    if (observation.outcome.kind === 'failed') {
+      // Transient scan failures (e.g. git timeout) must not wipe known rows; keep current last-good or stored rows as non-authoritative.
+      const fallback = peekWorktreeCatalog(repo, runtimeKey)
+      if (fallback?.current) {
+        const lastGood = runtimeResultForObservation(fallback.observation)
+        return lastGood.ok ? { ok: false, worktrees: lastGood.worktrees } : lastGood
+      }
       return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
     }
     const result = runtimeResultForObservation(observation)

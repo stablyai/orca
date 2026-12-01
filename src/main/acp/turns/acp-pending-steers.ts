@@ -108,9 +108,14 @@ export class AcpPendingSteers {
     return this.withdraw(agentSessionFailureFact('cancelled', { neverReachedAgent: true }))
   }
 
-  end(reason: string): void {
+  end(reason: string, recycled = false): void {
     this.ended = true
-    this.withdraw(agentSessionFailureFact('providerExited'))
+    this.withdraw(
+      agentSessionFailureFact(
+        recycled ? 'notDelivered' : 'providerExited',
+        recycled ? { neverReachedAgent: true } : undefined
+      )
+    )
     if (this.inFlight) {
       this.unknown(this.inFlight.clientMessageId, reason)
       this.inFlight = null

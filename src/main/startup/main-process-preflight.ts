@@ -29,7 +29,6 @@ import {
   getDevInstanceIdentity,
   shouldApplyPreReadyAppName
 } from './profile-startup/dev-instance-identity'
-import { enableRendererHeapHeadroom } from './chromium-policy/renderer-heap-headroom'
 import { configureLinuxDevShmUsage } from './linux-runtime/linux-dev-shm-policy'
 import {
   isStartupDiagnosticsEnabled,
@@ -161,15 +160,19 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   installUnhandledRejectionLogging()
   // Expose version without Electron imports for main/daemon TERM_PROGRAM_VERSION.
   process.env.ORCA_APP_VERSION = app.getVersion()
-  configureRemoteServerUpdater({
-    getSnapshot: async (runtimeId) =>
-      (await loadUpdaterService()).getRemoteServerUpdaterSnapshot(runtimeId),
-    check: async (runtimeId, options) =>
-      (await loadUpdaterService()).checkForRemoteServerUpdate(runtimeId, options),
-    download: async (runtimeId) =>
-      (await loadUpdaterService()).downloadRemoteServerUpdate(runtimeId),
-    install: async (runtimeId) => (await loadUpdaterService()).installRemoteServerUpdate(runtimeId)
-  })
+  configureRemoteServerUpdater(
+    {
+      getSnapshot: async (runtimeId) =>
+        (await loadUpdaterService()).getRemoteServerUpdaterSnapshot(runtimeId),
+      check: async (runtimeId, options) =>
+        (await loadUpdaterService()).checkForRemoteServerUpdate(runtimeId, options),
+      download: async (runtimeId) =>
+        (await loadUpdaterService()).downloadRemoteServerUpdate(runtimeId),
+      install: async (runtimeId) =>
+        (await loadUpdaterService()).installRemoteServerUpdate(runtimeId)
+    },
+    state.isServeMode ? 'unsupported-headless-serve' : 'interactive'
+  )
   patchPackagedProcessPath()
   // The synchronous seed covers early IPC; packaged login-shell hydration adds rc PATH later.
   if (app.isPackaged && process.platform !== 'win32') {
@@ -312,7 +315,6 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   // Keep unconditional because GPU-fallback launches skip feature setup.
   optOutOfHiddenPageWakeUpThrottling()
   configureElectronNetworkCompatibility()
-  enableRendererHeapHeadroom()
   configureLinuxDevShmUsage()
   maybeApplyGpuFallbackForThisLaunch()
   if (!state.gpuFallbackActiveThisLaunch) {

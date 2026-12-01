@@ -19,8 +19,8 @@ import {
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { ClaudeStructuredAuthPolicy } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
 import {
-  claudeChildEnv,
-  claudeProbeEnv,
+  claudeChildEnvAsync,
+  claudeProbeEnvAsync,
   resolveClaudeChildEnvSources,
   type ClaudeChildEnvSources,
   type ClaudeEnvDeps
@@ -141,7 +141,7 @@ export async function resolveClaudeStructuredInvocation(
   decorateEnv: (env: Record<string, string>) => Record<string, string> = (env) => env,
   /** Already resolved by a caller that needed them earlier; read again otherwise. */
   resolvedSources?: ClaudeChildEnvSources,
-  options?: Parameters<typeof claudeChildEnv>[2]
+  options?: Parameters<typeof claudeChildEnvAsync>[2]
 ): Promise<ClaudeStructuredInvocation> {
   const sources = resolvedSources ?? (await resolveClaudeChildEnvSources(deps))
   assertStructuredAgentResolutionCurrent(deps.operation)
@@ -150,12 +150,10 @@ export async function resolveClaudeStructuredInvocation(
   assertStructuredAgentResolutionCurrent(deps.operation)
   deps.signal?.throwIfAborted()
   // Preserve proxy credentials alongside ANTHROPIC_BASE_URL for every account.
-  return {
-    command: sources.command,
-    prefixArgs: sources.prefixArgs,
-    env: claudeChildEnv(sources, decorateEnv, options),
-    account: auth.account
-  }
+  const env = await claudeChildEnvAsync(sources, decorateEnv, options)
+  assertStructuredAgentResolutionCurrent(deps.operation)
+  deps.signal?.throwIfAborted()
+  return { command: sources.command, prefixArgs: sources.prefixArgs, env, account: auth.account }
 }
 
 export function claudeStructuredLaunchPart(
@@ -197,11 +195,12 @@ export function claudeStructuredLaunchPart(
     }
     const sources = await resolveClaudeChildEnvSources(envDeps)
     // Overlap the version probe with remaining launch preparation.
+    const probeEnv = await claudeProbeEnvAsync(sources)
     const probeLaunch = {
       command: sources.command,
       prefixArgs: sources.prefixArgs,
       cwd,
-      env: await withClaudeLaunchAccountPin(router, claudeProbeEnv(sources), accountHome.path)
+      env: await withClaudeLaunchAccountPin(router, probeEnv, accountHome.path)
     }
     const launchFlags = resolveClaudeLaunchFlags(
       { ...deps, prepareVisuals: basis.visuals },
@@ -242,30 +241,29 @@ export function claudeStructuredLaunchPart(
     // Resolve auth after awaited launch preparation; account routing is rechecked below.
     // Claude's agent runs under the terminal daemon wherever it can.
     const tools = await basis.toolServers(true)
-    const { command, prefixArgs, env } = await resolveClaudeStructuredInvocation(
+    const {
+      command,
+      prefixArgs,
+      env: baseEnv
+    } = await resolveClaudeStructuredInvocation(
       envDeps,
       (base) =>
         withNativeChatVisualsEnv(
-          withSessionMcpToolsEnv(
-            {
-              ...withClaudeArtifactDefault(base),
-              // The turn translator relies on Claude's authoritative idle frame when no result arrives.
-              [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1'
-            },
-            tools
-          ),
+          {
+            ...withClaudeArtifactDefault(base),
+            // The turn translator relies on Claude's authoritative idle frame when no result arrives.
+            [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1'
+          },
           visuals?.visuals ?? null
         ),
       sources,
       { runtimeOnPath: false }
     )
-    const accountRecipe = await prepareClaudeLaunchAccount(router, env, accountHome.path)
+    const accountRecipe = await prepareClaudeLaunchAccount(router, baseEnv, accountHome.path)
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
-    const chromeArgs = await claudeInChromeDefaultArgs(
-      { ...env, ...claudeConfigDirEnvPatch(launchHome, { env }) },
-      [...prefixArgs, ...launchArgs]
-    )
+    const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
+    const chromeArgs = await claudeInChromeDefaultArgs(launchEnv, [...prefixArgs, ...launchArgs])
     const resumesTranscript = resumedWithoutRouter ?? (await resumes(launchHome))
     if (fork?.throughEntryId && !resumesTranscript) {
       // Fork sources must pass the same account-history check as resumes.
@@ -279,11 +277,13 @@ export function claudeStructuredLaunchPart(
         hasTranscript: deps.hasTranscript
       })
     }
+    // Refused, no host server reaches Claude, so none is recorded as Orca's or leaks its token.
+    const offered = refused.mcpConfig ? tools.beside(tools.hostNames).tools : tools
     // The host list's servers the launch account's own Claude config doesn't already name.
-    const launchEnv = { ...env, ...claudeConfigDirEnvPatch(launchHome, { env }) }
-    const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', tools, () =>
+    const delivered = await deliverHostMcpServers(record.sessionId, 'Claude Code', offered, () =>
       claudeOwnServerNames(launchEnv.CLAUDE_CONFIG_DIR?.trim() || null, cwd)
     )
+    const env = withSessionMcpToolsEnv(baseEnv, delivered)
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
@@ -316,7 +316,7 @@ export function claudeStructuredLaunchPart(
           deps.cliFlags ? deps.cliFlags.check(flag, probeLaunch, ...budget) : 'unknown',
         continuesChain,
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
-        ...(tools.appBound ? { appBoundGrants: true as const } : {}),
+        ...(delivered.appBound ? { appBoundGrants: true as const } : {}),
         ...(sources.configuredProgram ? { configuredProgram: sources.configuredProgram } : {}),
         ...(fork && head && !continuesChain
           ? { forkedFromKey: agentSessionProviderHandleKey(head) }

@@ -34,7 +34,8 @@ import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inlin
 import { radii, spacing, typography, type MobilePalette } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { nativeChatHostStatusCopy, nativeChatNoticeCopy } from './native-chat-notice-copy'
+import { nativeChatNoticeCopy } from './native-chat-notice-copy'
+import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
 import { noticeLineText } from './native-chat-notice-line-text'
 import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
 import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
@@ -225,12 +226,13 @@ export function MobileNativeChatNoticeRow({
       )
     case 'host-status':
       return (
-        <Text
-          selectable={INLINE_TEXT_SELECTION}
-          style={[styles.faint, scaledType(TEXT_SIZE, fontScale)]}
-        >
-          {nativeChatHostStatusCopy(t)[look.presentation]}
-        </Text>
+        <MobileNativeChatHostStatusRow
+          presentation={look.presentation}
+          tone={notice.tone}
+          fontScale={fontScale}
+          names={names}
+          onLongPress={onLongPress}
+        />
       )
     case 'account-switch':
       return (

@@ -24,12 +24,8 @@ export function sanitizeRendererSettingsUpdate(
   // Main-owned: the frozen Floating Workspace cohort and its one-shot stamp are written only on load.
   delete sanitizedArgs.floatingWorkspaceInSettings
   delete sanitizedArgs.floatingTerminalDefaultedForAllUsers
-  // Only main's assignment writes this; other telemetry fields keep their existing handling.
-  if (sanitizedArgs.telemetry && 'browserExtensionsBanner' in sanitizedArgs.telemetry) {
-    const { browserExtensionsBanner: _mainOwned, ...telemetry } = sanitizedArgs.telemetry
-    void _mainOwned
-    sanitizedArgs.telemetry = telemetry
-  }
+  // Telemetry identity, consent, and cohorts are main-owned.
+  delete sanitizedArgs.telemetry
   if (
     'browserPasswordsFillRequiresReauth' in sanitizedArgs &&
     typeof sanitizedArgs.browserPasswordsFillRequiresReauth !== 'boolean'

@@ -14,6 +14,8 @@ export type Host = {
   workers: Map<number, HostedWorker>
   readyTimer: ReturnType<typeof setTimeout>
   idleTimer?: ReturnType<typeof setTimeout>
+  pendingAcks: number[]
+  ackImmediate?: ReturnType<typeof setImmediate>
   retired: boolean
   /** Its loss is counted once, by whichever of port close or process exit main hears first. */
   lossCounted: boolean
@@ -30,5 +32,32 @@ export function asError(error: unknown): Error {
 export function stopChild(host: Host): void {
   if (!host.child.kill()) {
     host.child.once('spawn', () => host.child.kill())
+  }
+}
+
+/** Coalesce reply acks per event-loop turn on the process channel. */
+export function queueHostAck(host: Host, seq: number): void {
+  if (host.retired) {
+    return
+  }
+  host.pendingAcks.push(seq)
+  if (!host.ackImmediate) {
+    host.ackImmediate = setImmediate(() => flushHostAcks(host))
+  }
+}
+
+export function flushHostAcks(host: Host): void {
+  if (host.ackImmediate) {
+    clearImmediate(host.ackImmediate)
+    host.ackImmediate = undefined
+  }
+  if (host.pendingAcks.length === 0) {
+    return
+  }
+  const seqs = host.pendingAcks.splice(0)
+  try {
+    host.child.postMessage({ type: 'ack', seqs } satisfies UtilityWorkerHostRequest)
+  } catch {
+    // The host is exiting; its budget goes with it.
   }
 }

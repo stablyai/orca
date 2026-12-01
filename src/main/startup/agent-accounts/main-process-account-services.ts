@@ -1,6 +1,7 @@
 import { installProviderAccountCatalogWarmup } from '../../providers/accounts/provider-account-catalog-warmup'
 import { createDesktopCodexSessionMigration } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { KeybindingService } from '../../keybindings/keybinding-service'
+import { getUnavailableKeybindingActionIds } from '../../keybindings/keybinding-feature-gates'
 import { createProviderAccountServices } from '../../providers/accounts/provider-account-services'
 import {
   hasOpenCodeGoApiKey,
@@ -85,7 +86,8 @@ export async function initializeMainProcessAccountServices(
         ? store.getSettings().searchKeybindingSeed
         : store.getSettings().nonMacSearchKeybindingSeed) === 'legacy',
     getFloatingWorkspaceShortcutsActive: () =>
-      areFloatingWorkspaceShortcutsActive(store.getSettings())
+      areFloatingWorkspaceShortcutsActive(store.getSettings()),
+    getUnavailableActionIds: () => getUnavailableKeybindingActionIds(store.getSettings())
   })
   // Map first, then the predicate committed with it, so guests never pair a stale map with it.
   browserManager.setSettingsResolver(() => ({
