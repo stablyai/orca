@@ -29,9 +29,10 @@ const LIST = defineMethod({
     const { runtime } = context
     runtime.bots.assertEnabled()
     const bot = itemsReader(params, context)
+    const effectiveCatchUp = Boolean(params.catchUp || params.since !== undefined)
     const statuses: readonly BotItemStatus[] = params.statuses?.length
       ? botItemStatusesForClient(params.statuses, context)
-      : params.all || params.catchUp
+      : params.all || effectiveCatchUp
         ? BOT_ITEM_STATUSES
         : BOT_ITEM_OPEN_STATUSES
     // `--here` is the calling chat, which only a bot's own chat has.
@@ -41,6 +42,9 @@ const LIST = defineMethod({
     const limit = pageSize(params.limit, BOT_ITEM_LIMITS.listPage, BOT_ITEM_LIMITS.listPageMax)
     const cursor = parseCursor(params.cursor)
     const link = params.link !== undefined ? parseItemLink(params.link) : undefined
+    const cutoffAt = effectiveCatchUp
+      ? (params.since ?? Date.now() - 24 * 60 * 60 * 1000)
+      : undefined
     const store = runtime.botItems.store()
     const page = await store.list({
       botId: bot.id,
@@ -48,14 +52,17 @@ const LIST = defineMethod({
       ...(chatId !== undefined ? { chatIds: [chatId] } : {}),
       ...(link ? { link } : {}),
       limit: limit + 1,
-      ...(cursor ? { cursor } : {})
+      ...(cursor ? { cursor } : {}),
+      ...(cutoffAt !== undefined && !params.statuses?.length ? { since: cutoffAt } : {}),
+      ...(effectiveCatchUp ? { includeCounts: false } : {})
     })
-    const catchUp = params.catchUp
-      ? {
-          cutoffAt: params.since ?? Date.now() - 24 * 60 * 60 * 1000,
-          ...(params.since !== undefined ? { explicit: true as const } : {})
-        }
-      : undefined
+    const catchUp =
+      cutoffAt !== undefined
+        ? {
+            cutoffAt,
+            ...(params.since !== undefined ? { explicit: true as const } : {})
+          }
+        : undefined
     const rows = page.items.slice(0, limit)
     const last = rows.at(-1)
     const more = page.items.length > limit && last

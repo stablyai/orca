@@ -32,6 +32,10 @@ export type BotItemListQuery = {
   limit: number
   /** The last row of the previous page. */
   cursor?: { at: number; number: number }
+  /** Only items with `last_activity_at > since` (epoch ms), using the `(owner_bot_id, status, last_activity_at DESC)` index. */
+  since?: number
+  /** Skip the full-scope `GROUP BY status` count query when false (e.g. catch-up reads). */
+  includeCounts?: boolean
 }
 
 export type BotItemClose = { actor: BotItemActor; actsFor: readonly BotRequestAsker[] | null }
@@ -130,28 +134,32 @@ export class BotItemsReads extends BotItemsTables {
       ...(query.link ? [query.link.kind, query.link.ref] : [])
     ]
     const counts: Partial<Record<BotItemStatus, number>> = {}
-    for (const row of this.db
-      .prepare(`SELECT status, COUNT(*) AS count FROM items WHERE ${scope} GROUP BY status`)
-      .all(...scopeArgs)) {
-      counts[statusOf(row.status)] = Number(row.count ?? 0)
+    if (query.includeCounts !== false) {
+      for (const row of this.db
+        .prepare(`SELECT status, COUNT(*) AS count FROM items WHERE ${scope} GROUP BY status`)
+        .all(...scopeArgs)) {
+        counts[statusOf(row.status)] = Number(row.count ?? 0)
+      }
     }
     // Named items are looked up by uid (CROSS JOIN keeps that order), not found in the bot's scan.
     const from = query.uids
       ? 'json_each(?) AS named CROSS JOIN items WHERE items.uid = named.value AND'
       : 'items WHERE'
+    const since = query.since !== undefined ? ' AND last_activity_at > ?' : ''
     const cursor = query.cursor
       ? ' AND (last_activity_at < ? OR (last_activity_at = ? AND number < ?))'
       : ''
     const items = this.db
       .prepare(
         `SELECT items.* FROM ${from} ${scope}
-           AND status IN (SELECT value FROM json_each(?))${cursor}
+           AND status IN (SELECT value FROM json_each(?))${since}${cursor}
          ORDER BY last_activity_at DESC, number DESC LIMIT ?`
       )
       .all(
         ...(query.uids ? [JSON.stringify(query.uids)] : []),
         ...scopeArgs,
         JSON.stringify(query.statuses),
+        ...(query.since !== undefined ? [query.since] : []),
         ...(query.cursor ? [query.cursor.at, query.cursor.at, query.cursor.number] : []),
         query.limit
       )

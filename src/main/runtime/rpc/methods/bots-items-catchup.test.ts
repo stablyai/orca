@@ -13,7 +13,7 @@ describe('bots.items.list catchUp', () => {
     stores.splice(0).forEach((store) => store.dispose())
   })
 
-  it('includes closed items, respects limit, and uses explicit --since across pages without journal reads', async () => {
+  it('filters window items in SQL, skips full counts, keeps older Needs you on status read, and honors since alone', async () => {
     const store = BotItemsStore.open(':memory:')
     stores.push(store)
 
@@ -119,36 +119,36 @@ describe('bots.items.list catchUp', () => {
     }
     type ListResult = {
       items: { uid: string; status: string }[]
+      counts: Record<string, number>
       catchUp?: { cutoffAt: number; explicit?: true }
       nextCursor?: string
     }
 
     const since = 4_000
-    const rawPage1 = await listMethod.handler(
-      { botId: BOT.botId, catchUp: true, since, limit: 2 },
+    // `since` alone implies catch-up, excludes items <= since in SQL, and skips GROUP BY counts.
+    const rawWindow = await listMethod.handler(
+      { botId: BOT.botId, since, limit: 10 },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub provides only the runtime fields bots.items.list reads.
       rpcContext as never
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
-    const page1 = rawPage1 as ListResult
+    const windowResult = rawWindow as ListResult
+    expect(windowResult.catchUp).toEqual({ cutoffAt: since, explicit: true })
+    expect(windowResult.counts).toEqual({})
+    expect(windowResult.items.map((item) => item.uid)).toEqual([doneItem.uid, newerWorking.uid])
 
-    const workingRecord = store.get(newerWorking.uid)!
-    expect(page1.catchUp).toEqual({ cutoffAt: since, explicit: true })
-    expect(page1.items.map((item) => item.uid)).toEqual([doneItem.uid, newerWorking.uid])
-    expect(page1.nextCursor).toBe(`${workingRecord.lastActivityAt}:${workingRecord.number}`)
-
-    const rawPage2 = await listMethod.handler(
-      { botId: BOT.botId, catchUp: true, since, limit: 2, cursor: page1.nextCursor },
+    // Explicit status read keeps older Needs you items regardless of cutoff while skipping counts.
+    const rawNeedsYou = await listMethod.handler(
+      { botId: BOT.botId, catchUp: true, since, statuses: ['needs_you'], limit: 10 },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub provides only the runtime fields bots.items.list reads.
       rpcContext as never
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
-    const page2 = rawPage2 as ListResult
+    const needsYouResult = rawNeedsYou as ListResult
+    expect(needsYouResult.counts).toEqual({})
+    expect(needsYouResult.items.map((item) => item.uid)).toEqual([oldAsk.uid])
 
-    expect(page2.catchUp).toEqual({ cutoffAt: since, explicit: true })
-    expect(page2.items.map((item) => item.uid)).toEqual([oldAsk.uid])
-    expect(page2.nextCursor).toBeUndefined()
-
+    // Default 24h window uses fake clock cleanly.
     const fixedNow = 1_700_000_000_000
     vi.useFakeTimers()
     vi.setSystemTime(fixedNow)
@@ -160,5 +160,6 @@ describe('bots.items.list catchUp', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.items.list returns BotItemListView shape.
     const defaultResult = rawDefault as ListResult
     expect(defaultResult.catchUp).toEqual({ cutoffAt: fixedNow - 24 * 60 * 60 * 1000 })
+    expect(defaultResult.counts).toEqual({})
   })
 })

@@ -154,4 +154,25 @@ describe('formatBotItemList catch-up', () => {
       '53  Done  Restore export totals  Home Chat  0m  (changed after cutoff)'
     )
   })
+
+  it('prints uncached manual PR links in text rows so PR discovery does not drop them', () => {
+    const manualPrItem: BotItem = {
+      ...item,
+      uid: 'i-pr',
+      number: 37,
+      title: 'Search fix',
+      status: 'waiting',
+      links: [{ kind: 'pr', ref: 'example/repo#42', pr: null }]
+    }
+    const rendered = formatBotItemList(
+      {
+        botId: 'b1',
+        botName: 'Helper',
+        items: [manualPrItem],
+        counts: {}
+      },
+      10_000
+    )
+    expect(rendered).toContain('37  Waiting  Search fix · pr:example/repo#42')
+  })
 })

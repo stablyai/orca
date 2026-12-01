@@ -89,6 +89,8 @@ function linkSummary(links: readonly BotItemLinkView[]): string[] {
     const pr = link.kind === 'pr' || link.kind === 'dispatch' ? link.pr : null
     if (pr?.shown) {
       prs.push(`#${pr.number}`)
+    } else if (link.kind === 'pr') {
+      prs.push(`pr:${link.ref}`)
     } else if (pr) {
       serverPr = true
     }
@@ -131,8 +133,8 @@ function snoozedUntil(item: BotItem, now: number): string | null {
 
 function catchUpHeader(catchUp: NonNullable<BotItemListView['catchUp']>): string {
   return catchUp.explicit
-    ? `Catch-up window: since ${formatLocalTime(catchUp.cutoffAt)}`
-    : `Catch-up window: last 24h (since ${formatLocalTime(catchUp.cutoffAt)})`
+    ? `Catch-up window: since ${formatLocalTime(catchUp.cutoffAt, true)}`
+    : `Catch-up window: last 24h (since ${formatLocalTime(catchUp.cutoffAt, true)})`
 }
 
 export function formatBotItemRow(

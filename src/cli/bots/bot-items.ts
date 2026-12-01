@@ -185,20 +185,44 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     const status = getOptionalStringFlag(flags, 'status')
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
     const catchUp = flags.has('catch-up')
+    const hasSince = flags.has('since')
     const sinceRaw = getOptionalStringFlag(flags, 'since')
-    const since =
-      sinceRaw === undefined
-        ? undefined
-        : (() => {
-            const parsed = Date.parse(sinceRaw)
-            if (!Number.isFinite(parsed) || parsed <= 0) {
-              throw new RuntimeClientError(
-                'invalid_argument',
-                '--since takes an ISO-8601 timestamp, e.g. 2026-12-01T09:00:00-08:00.'
-              )
-            }
-            return Math.trunc(parsed)
-          })()
+    const since = !hasSince
+      ? undefined
+      : (() => {
+          const raw = (sinceRaw ?? '').trim()
+          const match = raw.match(
+            /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?(Z|[+-]\d{2}:\d{2}))?$/
+          )
+          if (!match) {
+            throw new RuntimeClientError(
+              'invalid_argument',
+              '--since takes an ISO-8601 timestamp, e.g. 2026-12-01T09:00:00-08:00.'
+            )
+          }
+          const year = Number(match[1])
+          const month = Number(match[2])
+          const day = Number(match[3])
+          const check = new Date(Date.UTC(year, month - 1, day))
+          if (
+            check.getUTCFullYear() !== year ||
+            check.getUTCMonth() + 1 !== month ||
+            check.getUTCDate() !== day
+          ) {
+            throw new RuntimeClientError(
+              'invalid_argument',
+              '--since has an invalid calendar date.'
+            )
+          }
+          const parsed = Date.parse(raw)
+          if (!Number.isFinite(parsed) || parsed <= 0) {
+            throw new RuntimeClientError(
+              'invalid_argument',
+              '--since takes an ISO-8601 timestamp, e.g. 2026-12-01T09:00:00-08:00.'
+            )
+          }
+          return Math.trunc(parsed)
+        })()
     const effectiveCatchUp = catchUp || since !== undefined
     const result = await callBots<BotItemListView>(client, 'bots.items.list', {
       ...callerChat(),
