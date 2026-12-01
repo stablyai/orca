@@ -28,7 +28,7 @@ export function resolveDispatchCreator(
     chatSession &&
     runtime
       .getExternalConversationSeam()
-      ?.conversationTurnSource(runtimeChatHost(runtime), chatSession.sessionId)
+      ?.conversationTurnSource(runtimeChatHost(runtime), chatSession.sessionId, true)
   const turnSource = source ? { turnSource: source } : {}
   if (caller.terminalHandle === null) {
     // A handle-less session: its Orca session id is its whole identity.

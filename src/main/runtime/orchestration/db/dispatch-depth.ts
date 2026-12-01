@@ -76,14 +76,15 @@ type PriorCreator = {
 /** Connector creators are recorded with their resolved party key at start. */
 export function continuedCreatorIdentity(
   creator: DispatchCreator,
-  retry: PriorCreator | undefined,
-  followUp?: PriorCreator
+  retry: PriorCreator | null | undefined,
+  followUp?: PriorCreator | null
 ): ReturnType<typeof recordedCreatorIdentity> {
   const identity = recordedCreatorIdentity(creator)
   if (
-    creator.kind !== 'system' &&
-    identity.creatorTurnSource === null &&
-    [retry, followUp].some(
+    identity.creatorTurnSource !== 'connector' &&
+    (retry !== undefined || followUp !== undefined)
+  ) {
+    const inherits = [retry, followUp].some(
       (prior) =>
         prior &&
         connectorCreatorTurn(prior.creator_turn_source) &&
@@ -92,8 +93,7 @@ export function continuedCreatorIdentity(
           { terminalHandle: prior.creator_handle, orcaSessionId: prior.creator_orca_session_id }
         )
     )
-  ) {
-    identity.creatorTurnSource = 'connector-inherited'
+    identity.creatorTurnSource = inherits ? 'connector-inherited' : null
   }
   return identity
 }

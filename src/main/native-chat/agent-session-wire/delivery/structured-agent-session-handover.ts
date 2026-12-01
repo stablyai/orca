@@ -63,6 +63,14 @@ export async function beginSubmissionHandover(
   }
   // Join only current turns; persist stopped-history carry before writing to the provider.
   const turnScope = await readContextStructuredAgentSessionTurnScope(ctx)
+  let forgetOpener: (() => void) | undefined
+  const noteOpener = () => {
+    forgetOpener = ctx.noteTurnOpening?.(
+      agentJournalSubmissionKey(clientMessageId),
+      ctx.fence,
+      body
+    )
+  }
   let carried: StoppedHistoryDelivery | null = null
   const rideAlong = structuredAgentSessionRideAlong(ctx, submission, body)
   const outgoing = (): AgentJournalMessageItem =>
@@ -107,6 +115,7 @@ export async function beginSubmissionHandover(
       body
     })
     await rideAlong.claim(fence, AGENT_JOURNAL_THREAD_SCOPE)
+    noteOpener()
     return outgoing()
   }
   // Preserve handover time so turn-open cannot re-anchor elapsed work.
@@ -122,6 +131,9 @@ export async function beginSubmissionHandover(
   return {
     run: async (commit) => {
       try {
+        if (turnScope.kind === 'thread') {
+          noteOpener()
+        }
         let outcome: AgentSessionDispatchOutcome | null
         try {
           for (;;) {
@@ -193,6 +205,9 @@ export async function beginSubmissionHandover(
         } finally {
           markStructuredAgentSessionInputUnadmitted(ctx.journal, clientMessageId, released, false)
           attempt?.end()
+        }
+        if (!outcome || outcome.state === 'rejected') {
+          forgetOpener?.()
         }
         // Provider proof must precede the host tail that may be closing its child.
         if (outcome?.state !== 'unknown' && (!unwritten || !closing)) {

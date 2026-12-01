@@ -82,6 +82,19 @@ export async function beginStructuredAgentSessionInputHandover(
       failureTextContext: failureTextContext,
       record: () => deps.record(sessionId),
       turnContext: deps.turnContext,
+      noteTurnOpening: (itemId, fence, { kind, origin, from, automationRun, connectorClaim }) => {
+        const opener = {
+          itemId,
+          fence,
+          body: { kind, origin, from, automationRun, connectorClaim }
+        }
+        session.unpublishedTurnOpener = opener
+        return () => {
+          if (session.unpublishedTurnOpener === opener) {
+            delete session.unpublishedTurnOpener
+          }
+        }
+      },
 
       admitFreshInput: createFreshInputAdmission(
         deps,

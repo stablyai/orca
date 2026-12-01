@@ -27,12 +27,13 @@ import {
   getLiveRemotePlacement,
   getRemotePlacement,
   noteRemoteRunLinkPeerRun,
+  remotePlacementCreator,
   resendRemoteReservation,
   type RemotePlacementRow
 } from './remote-placement-hold'
 import { writtenRow } from './written-row'
 import { ensureRemoteDispatchRecord, type RemoteDispatchIdentity } from './remote-dispatch-identity'
-import { continuedCreatorIdentity, type DispatchCreator } from '../dispatch-depth'
+import type { DispatchCreator } from '../dispatch-depth'
 
 type TaskCreation = Omit<Parameters<OrchestrationDb['createTask']>[0], 'id' | 'runId'>
 
@@ -68,19 +69,7 @@ export function reserveRemotePlacement(
     }
     const existing = getRemotePlacement(db, params.taskId)
     const { retryOf, retriesAttemptHere } = params
-    const localPrior =
-      retryOf && retriesAttemptHere ? db.getDispatchContextById(retryOf) : undefined
-    const remotePrior = retryOf && !retriesAttemptHere ? getRemoteDispatch(db, retryOf) : undefined
-    const creator = continuedCreatorIdentity(
-      params.creator,
-      localPrior?.task_id === params.taskId
-        ? localPrior
-        : remotePrior?.task_id === params.taskId &&
-            remotePrior.conversation_id === link.conversation_id &&
-            remotePrior.asker_proven === 1
-          ? remotePrior
-          : undefined
-    )
+    const creator = remotePlacementCreator(db, link, params)
     // Only this link's own reservation answers a retry; one under a link a re-pair closed holds nothing.
     if (
       existing?.request_key === params.requestKey &&

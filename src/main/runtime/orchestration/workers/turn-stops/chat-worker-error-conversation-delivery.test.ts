@@ -1,6 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ExternalConversationLink } from '../../../../../shared/connectors/external-conversation-link'
-import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalMessageItem
+} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
@@ -27,7 +30,7 @@ import type { DispatchCreatorTurnSource } from '../../db/dispatch-depth'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { createQueuedMessageTestRig } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 
 // A request-linked worker errors without reporting: the bot's reopened turn answers where it was asked.
 
@@ -217,19 +220,9 @@ it('keeps a Run report’s follow-on workers routed to Slack without enrolling a
     onAgentPaneChange: () => () => {}
   })
   vi.spyOn(runtime, 'getExternalConversationSeam').mockReturnValue(seam)
-  const currentWork = vi.fn()
-  const published = { activeTurnOpener: { itemId: 'mail', sequence: 1, body: opener } }
-  let journalSequence = 1
-  // Model a held status publication between appends. The active opener belongs to the turn.
-  const host = {
-    currentWork,
-    publishedWork: (_id: string, requireCurrentCursor?: true) =>
-      !requireCurrentCursor || published.activeTurnOpener.sequence === journalSequence
-        ? published
-        : undefined
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Creator resolution only consumes the in-memory handoff from this host.
-  setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+  const rig = await createQueuedMessageTestRig({ sessionId: BOT, agent: 'claude' })
+  setStructuredAgentSessionHost(rig.host)
+  const currentWork = vi.spyOn(rig.host, 'currentWork')
   const linked = { link: THREAD, workspace: { worktreeId: 'wt', sshHostId: null } }
   const setTimer = vi.fn(() => ({ cancel: () => {} }))
   const workers = new ConversationWorkers({
@@ -267,36 +260,63 @@ it('keeps a Run report’s follow-on workers routed to Slack without enrolling a
     terminalHandle: null,
     paneKey: null
   }
-  try {
-    for (const sequence of [1, 2]) {
-      journalSequence = sequence
-      const { dispatch } = database.createStartingWorkerDispatch({
-        taskSpec: 'Continue the repair',
-        taskRunId: runId,
-        creator: resolveDispatchCreator(runtime, address, caller),
-        maxDepth: 3,
-        startOptions: {}
-      })
-      expect(dispatch.creator_turn_source).toBe('connector-inherited')
-      database.prepareStartingWorkerAuthority({
-        dispatchId: dispatch.id,
-        handle: `term_follow_on_${sequence}`,
-        paneKey: `pane-follow-on-${sequence}`,
-        processIncarnation: `follow-on-${sequence}`,
-        hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
-        worktreeId: 'wt',
-        setupState: 'not_applicable',
-        effects: [],
-        terminalOwnership: 'created'
-      })
-      database.markWorkerDispatchReady(dispatch.id)
+  const entered = Promise.withResolvers<void>()
+  rig.dispatch.mockImplementationOnce(async () => {
+    try {
+      const { journal, child } = rig.host.collaboratorsForTests().sessions.get(BOT)!
+      const before = journal.cursor().sequence
+      expect(rig.host.publishedWork(BOT)?.activeTurnOpener).toBeFalsy()
+      const create = (suffix: string) => {
+        const reads = currentWork.mock.calls.length
+        const creator = resolveDispatchCreator(runtime, address, caller)
+        expect(currentWork.mock.calls).toHaveLength(reads)
+        const { dispatch } = database.createStartingWorkerDispatch({
+          taskSpec: 'Continue the repair',
+          taskRunId: runId,
+          creator,
+          maxDepth: 3,
+          startOptions: {}
+        })
+        expect(dispatch.creator_turn_source).toBe('connector-inherited')
+        database.prepareStartingWorkerAuthority({
+          dispatchId: dispatch.id,
+          handle: `term_follow_on_${suffix}`,
+          paneKey: `pane-follow-on-${suffix}`,
+          processIncarnation: `follow-on-${suffix}`,
+          hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
+          worktreeId: 'wt',
+          setupState: 'not_applicable',
+          effects: [],
+          terminalOwnership: 'created'
+        })
+        database.markWorkerDispatchReady(dispatch.id)
+      }
+      create('early')
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'output' },
+        { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Still working' }] },
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE, fence: child!.fence }
+      )
+      expect(journal.cursor().sequence).toBeGreaterThan(before)
+      create('after-append')
+      entered.resolve()
+    } catch (error) {
+      entered.reject(error)
     }
+    return { state: 'admitted' }
+  })
+  try {
+    const offered = rig.send('Worker failed', undefined, { internal: true, from: opener.from })
+    await Promise.all([
+      entered.promise,
+      expect(offered.result).resolves.toMatchObject({ ok: true })
+    ])
     await workers.check(THREAD.paneKey, 'turn-ended')
     expect(setTimer).not.toHaveBeenCalled()
-    expect(currentWork).not.toHaveBeenCalled()
   } finally {
     workers.clear()
     seam.dispose('connectors_disabled')
     setStructuredAgentSessionHost(null)
+    await rig.dispose()
   }
 })

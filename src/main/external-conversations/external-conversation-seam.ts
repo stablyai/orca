@@ -23,6 +23,7 @@ import { resumeRefusal } from './external-conversation-resume'
 import { ConversationChain, type QueuedWork } from './external-conversation-chain'
 import { GoneChats } from './external-conversation-gone-chats'
 import { ConversationEvents, type ConversationWatchListener } from './external-conversation-events'
+import { linkedConversationTurnSource } from './external-conversation-turn-state'
 import { conversationWorkerActivities } from './external-conversation-workers'
 import { chatPromptReads } from './external-conversation-prompt-standing'
 import type { DeliveryReceipts } from './external-conversation-delivery-receipts'
@@ -138,27 +139,16 @@ export class ExternalConversationSeam {
     return this.conversationTurnSource(chats, sessionId) !== undefined
   }
 
-  conversationTurnSource(
-    chats: ConversationChatHost | undefined,
-    sessionId: string
-  ): 'connector' | 'connector-inherited' | undefined {
-    const linked = findLinkForSession(this.deps.store, sessionId)
-    if (!linked) {
-      return undefined
-    }
-    const facts = this.turnFacts(chats)
-    if (facts.delivered(sessionId)) {
-      return 'connector'
-    }
-    if (linked.link.bot?.kind !== 'bot-chat' && facts.reported(sessionId)) {
-      // A report turns toward the thread again without starting a new status watch.
-      return 'connector-inherited'
-    }
-    return this.deps.slackMirror?.()?.turnPosted(sessionId) ? 'connector' : undefined
+  conversationTurnSource(chats: ConversationChatHost | undefined, sessionId: string, live?: true) {
+    return linkedConversationTurnSource(
+      findLinkForSession(this.deps.store, sessionId)?.link,
+      this.turnFacts(chats, live),
+      (id) => this.deps.slackMirror?.()?.turnPosted(id)
+    )
   }
 
-  private turnFacts(chats: ConversationChatHost | undefined) {
-    return chatTurnFacts(chats, this.deps.store, (id) => this.chatDeliveries.pending(id))
+  private turnFacts(chats: ConversationChatHost | undefined, live?: true) {
+    return chatTurnFacts(chats, this.deps.store, (id) => this.deliveredTurn(id), live)
   }
 
   /** Null unless a watch runs (replies need the connector) and the chat is linked. */

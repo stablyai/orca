@@ -154,6 +154,15 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
 /** Conversation state outlives its provider children. */
 export type StructuredAgentSessionHostSession = {
   workChanged?: () => void
+  /** The provider may act on this opener before its turn is published. */
+  unpublishedTurnOpener?: {
+    itemId: string
+    fence: number
+    body: Pick<
+      AgentJournalMessageItem,
+      'kind' | 'origin' | 'from' | 'automationRun' | 'connectorClaim'
+    >
+  }
   activityRead?: Promise<void>
   switchCommand?: {
     invocationId: string
@@ -333,6 +342,7 @@ export type StructuredAgentSessionConversationNaming = {
 }
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {
+  noteTurnOpening?: (itemId: string, fence: number, body: AgentJournalMessageItem) => () => void
   admitFreshInput?: StructuredAgentSessionAdmitHostInput
   continueInput?: StructuredAgentSessionContinueInput
   acquireAborts?: Pick<StructuredAgentSessionAcquireAborts, 'begin'>

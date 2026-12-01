@@ -313,100 +313,14 @@ describe('follow-up custody for retained worker chats', () => {
     })
   })
 
-  it('continues an existing native chat without taking ownership or creating a new chat', async () => {
-    const { dispatchId, taskId } = await settledNativeChat()
-    const continued = resultOf(
-      await h.dispatch(
-        orchestrationRequest(
-          'orchestration.send',
-          {
-            from: ADDRESS_X,
-            to: `dispatch:${dispatchId}`,
-            subject: 'Review follow-up',
-            body: 'Continue in the existing engineer chat'
-          },
-          { sessionId: SESSION_X }
-        )
-      )
-    )
-    expect(continued).toMatchObject({ delivery: 'follow_up', followUpOf: dispatchId })
-    const successor = String(continued.dispatchId)
-    expect(h.db.getDispatchContextById(dispatchId)).toMatchObject({ status: 'completed' })
-    expect(h.db.getTask(taskId)).toMatchObject({ status: 'completed' })
-    expect(h.db.getDispatchContextById(successor)).toMatchObject({
-      status: 'dispatched',
-      assignee_handle: NATIVE_ADDRESS,
-      assignee_orca_session_id: NATIVE_SESSION,
-      follow_up_of_dispatch_id: dispatchId
-    })
-    expect(h.db.getTask(String(continued.taskId))).toMatchObject({ status: 'dispatched' })
-    expect(h.db.getWorkerDispatch(successor)).toMatchObject({
-      state: 'ready',
-      agent_terminal_handle: NATIVE_ADDRESS
-    })
-    resultOf(
-      await h.dispatch(
-        orchestrationRequest(
-          'orchestration.send',
-          {
-            from: NATIVE_ADDRESS,
-            type: 'worker_done',
-            subject: 'Follow-up finished',
-            payload: JSON.stringify({
-              taskId: continued.taskId,
-              dispatchId: successor,
-              outcome: 'succeeded'
-            })
-          },
-          { sessionId: NATIVE_SESSION }
-        )
-      )
-    )
-    expect(h.db.getDispatchContextById(successor)).toMatchObject({ status: 'completed' })
-    expect(h.db.getTask(String(continued.taskId))).toMatchObject({ status: 'completed' })
-    const nativeResources = h.db.db
-      .prepare(
-        `SELECT owner_dispatch_id, ownership_state, auto_release_at
-           FROM worker_terminal_resources WHERE terminal_handle = ? ORDER BY created_at, id`
-      )
-      .all(NATIVE_ADDRESS)
-    expect(nativeResources).toHaveLength(2)
-    expect(nativeResources).toEqual(
-      expect.arrayContaining([
-        {
-          owner_dispatch_id: dispatchId,
-          ownership_state: 'external',
-          auto_release_at: null
-        },
-        {
-          owner_dispatch_id: successor,
-          ownership_state: 'external',
-          auto_release_at: null
-        }
-      ])
-    )
-    expect(h.db.requestWorkerTerminalRelease(dispatchId)).toMatchObject({
-      disposition: 'retained',
-      reason: 'external_terminal'
-    })
-    expect(h.db.requestWorkerTerminalRelease(successor)).toMatchObject({
-      disposition: 'retained',
-      reason: 'external_terminal'
-    })
-    expect(deliveredTo.filter(({ sessionId }) => sessionId === NATIVE_SESSION)).toEqual([
-      { sessionId: NATIVE_SESSION, expectedRuntimeFence: 7 },
-      { sessionId: NATIVE_SESSION, expectedRuntimeFence: 7 }
-    ])
-  })
-
   it.each([
-    ['the thread’s worker', SESSION_X, 'connector', 'connector-inherited', true],
-    ['another creator’s worker', SESSION_Y, 'connector', null, undefined],
-    ['an Orca-only worker', SESSION_X, null, null, undefined]
+    [SESSION_X, 'connector', 'connector-inherited', true],
+    [SESSION_Y, 'connector', null, undefined],
+    [SESSION_X, null, null, undefined]
   ] as const)(
-    'routes a follow-up for %s to its creator',
-    async (_, creator, source, stored, routed) => {
-      const { dispatchId } = await settledNativeChat()
+    'continues an existing native chat and preserves eligible report routing',
+    async (creator, source, inherited, routed) => {
+      const { dispatchId, taskId } = await settledNativeChat()
       h.db.db
         .prepare(
           'UPDATE dispatch_contexts SET creator_orca_session_id = ?, creator_turn_source = ? WHERE id = ?'
@@ -414,24 +328,33 @@ describe('follow-up custody for retained worker chats', () => {
         .run(creator, source, dispatchId)
       const currentWork = vi.fn()
       Object.assign(hostRef.current!, { currentWork })
-      const successor = resultOf(
+      const continued = resultOf(
         await h.dispatch(
           orchestrationRequest(
             'orchestration.send',
             {
               from: ADDRESS_X,
               to: `dispatch:${dispatchId}`,
-              subject: 'Continue the work',
-              body: 'Continue in the chat.'
+              subject: 'Review follow-up',
+              body: 'Continue in the existing engineer chat'
             },
             { sessionId: SESSION_X }
           )
         )
       )
-      const id = String(successor.dispatchId)
-      expect(h.db.getDispatchContextById(id)?.creator_turn_source).toBe(stored)
+      expect(continued).toMatchObject({ delivery: 'follow_up', followUpOf: dispatchId })
+      const successor = String(continued.dispatchId)
+      expect(h.db.getDispatchContextById(dispatchId)).toMatchObject({ status: 'completed' })
+      expect(h.db.getTask(taskId)).toMatchObject({ status: 'completed' })
+      expect(h.db.getDispatchContextById(successor)).toMatchObject({
+        status: 'dispatched',
+        assignee_handle: NATIVE_ADDRESS,
+        assignee_orca_session_id: NATIVE_SESSION,
+        follow_up_of_dispatch_id: dispatchId,
+        creator_turn_source: inherited
+      })
       expect(currentWork).not.toHaveBeenCalled()
-
+      expect(h.db.getTask(String(continued.taskId))).toMatchObject({ status: 'dispatched' })
       resultOf(
         await h.dispatch(
           orchestrationRequest(
@@ -441,8 +364,8 @@ describe('follow-up custody for retained worker chats', () => {
               type: 'worker_done',
               subject: 'Follow-up finished',
               payload: JSON.stringify({
-                taskId: successor.taskId,
-                dispatchId: id,
+                taskId: continued.taskId,
+                dispatchId: successor,
                 outcome: 'succeeded'
               })
             },
@@ -450,19 +373,54 @@ describe('follow-up custody for retained worker chats', () => {
           )
         )
       )
+      expect(h.db.getDispatchContextById(successor)).toMatchObject({ status: 'completed' })
+      expect(h.db.getTask(String(continued.taskId))).toMatchObject({ status: 'completed' })
       const mailboxHandle = `run:${runId}`
-      const batch = h.db
+      const report = h.db
         .getAllMessagesForHandle(mailboxHandle)
-        .filter((mail) => mail.subject === 'Follow-up finished')
-      expect(batch).toHaveLength(1)
-      const from = structuredMailSource({
-        db: h.db,
-        mailboxHandle,
-        dispatchId: null,
-        batch,
-        senderSnapshot: () => ({ name: 'worker', agent: null })
+        .find((mail) => mail.subject === 'Follow-up finished')!
+      expect(
+        structuredMailSource({
+          db: h.db,
+          mailboxHandle,
+          dispatchId: null,
+          batch: [report],
+          senderSnapshot: () => ({ name: 'worker', agent: null })
+        }).senders?.[0]?.toConversation
+      ).toBe(routed)
+      const nativeResources = h.db.db
+        .prepare(
+          `SELECT owner_dispatch_id, ownership_state, auto_release_at
+           FROM worker_terminal_resources WHERE terminal_handle = ? ORDER BY created_at, id`
+        )
+        .all(NATIVE_ADDRESS)
+      expect(nativeResources).toHaveLength(2)
+      expect(nativeResources).toEqual(
+        expect.arrayContaining([
+          {
+            owner_dispatch_id: dispatchId,
+            ownership_state: 'external',
+            auto_release_at: null
+          },
+          {
+            owner_dispatch_id: successor,
+            ownership_state: 'external',
+            auto_release_at: null
+          }
+        ])
+      )
+      expect(h.db.requestWorkerTerminalRelease(dispatchId)).toMatchObject({
+        disposition: 'retained',
+        reason: 'external_terminal'
       })
-      expect(from.senders?.[0]?.toConversation).toBe(routed)
+      expect(h.db.requestWorkerTerminalRelease(successor)).toMatchObject({
+        disposition: 'retained',
+        reason: 'external_terminal'
+      })
+      expect(deliveredTo.filter(({ sessionId }) => sessionId === NATIVE_SESSION)).toEqual([
+        { sessionId: NATIVE_SESSION, expectedRuntimeFence: 7 },
+        { sessionId: NATIVE_SESSION, expectedRuntimeFence: 7 }
+      ])
     }
   )
 

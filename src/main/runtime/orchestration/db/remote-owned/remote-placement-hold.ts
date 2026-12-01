@@ -1,7 +1,14 @@
 import { OrchestrationError } from '../../orchestration-error'
 import type { DispatchContextRow, TaskStatus } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
-import type { recordedCreatorIdentity } from '../dispatch-depth'
+import {
+  connectorCreatorTurn,
+  continuedCreatorIdentity,
+  recordedCreatorIdentity,
+  type DispatchCreator
+} from '../dispatch-depth'
+import { getRemoteDispatch } from './remote-dispatch-records'
+import type { RemoteRunLinkRow } from './remote-run-links'
 
 export type RemotePlacementRow = {
   task_id: string
@@ -24,6 +31,33 @@ export type RemoteCreatorColumns = {
   creator_pane_key: string | null
   creator_handle: string | null
   creator_turn_source: DispatchContextRow['creator_turn_source']
+}
+
+export function remotePlacementCreator(
+  db: OrchestrationDb,
+  link: RemoteRunLinkRow,
+  params: {
+    taskId: string
+    retryOf?: string
+    retriesAttemptHere?: boolean
+    creator: DispatchCreator
+  }
+): ReturnType<typeof recordedCreatorIdentity> {
+  const { creator, retryOf, retriesAttemptHere } = params
+  if (!retryOf || (creator.kind !== 'system' && creator.turnSource === 'connector')) {
+    return recordedCreatorIdentity(creator)
+  }
+  const localPrior = retriesAttemptHere ? db.getDispatchContextById(retryOf) : undefined
+  const remotePrior = retriesAttemptHere ? undefined : getRemoteDispatch(db, retryOf)
+  const prior =
+    localPrior?.task_id === params.taskId
+      ? localPrior
+      : remotePrior?.task_id === params.taskId &&
+          remotePrior.conversation_id === link.conversation_id &&
+          remotePrior.asker_proven === 1
+        ? remotePrior
+        : null
+  return continuedCreatorIdentity(creator, prior)
 }
 
 export function getRemotePlacement(
@@ -59,7 +93,8 @@ export function resendRemoteReservation(
   if (
     asker.creatorOrcaSessionId !== existing.creator_orca_session_id ||
     asker.creatorHandle !== existing.creator_handle ||
-    asker.creatorTurnSource !== existing.creator_turn_source
+    connectorCreatorTurn(asker.creatorTurnSource) !==
+      connectorCreatorTurn(existing.creator_turn_source)
   ) {
     db.db
       .prepare('UPDATE remote_placements SET asker_unproven = 1 WHERE task_id = ?')

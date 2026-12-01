@@ -1,5 +1,8 @@
 import { orchestrationMailNotice } from '../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalRenderItem
+} from '../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalTurnOpener,
   type AgentJournalTurnOpenerRows
@@ -59,7 +62,11 @@ export async function readEndedChatTurnOpener(
  *  those turns sent other bots, the owner's answers to item questions those turns asked, and the runs
  *  of waits those turns made. Any other mail (another bot's own mail, other item mail, a worker an
  *  Orca-raised turn started) answers in Orca. */
-export function isConversationReport(body: AgentJournalRenderItem['body']): boolean {
+type ConversationReportBody =
+  | Pick<AgentJournalMessageItem, 'kind' | 'origin' | 'from' | 'automationRun'>
+  | { kind: Exclude<AgentJournalRenderItem['body']['kind'], 'message'> }
+
+export function isConversationReport<Body extends ConversationReportBody>(body: Body): boolean {
   if (body.kind !== 'message') {
     return false
   }

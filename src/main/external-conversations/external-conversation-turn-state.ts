@@ -24,15 +24,30 @@ export function leadOf(row: AgentStatusIpcPayload): {
  */
 export function conversationOwnsTurn(
   link: Pick<ExternalConversationLink, 'sessionId' | 'bot'>,
+  facts: Parameters<typeof linkedConversationTurnSource>[1]
+): boolean {
+  return linkedConversationTurnSource(link, facts) !== undefined
+}
+
+export function linkedConversationTurnSource(
+  link: Pick<ExternalConversationLink, 'sessionId' | 'bot'> | undefined,
   facts: {
     delivered: (sessionId: string) => boolean
     reported: (sessionId: string) => boolean
+  },
+  mirrored?: (sessionId: string) => boolean | undefined
+) {
+  if (!link) {
+    return undefined
   }
-): boolean {
-  return (
-    facts.delivered(link.sessionId) ||
-    (link.bot?.kind !== 'bot-chat' && facts.reported(link.sessionId))
-  )
+  if (facts.delivered(link.sessionId)) {
+    return 'connector' as const
+  }
+  if (link.bot?.kind !== 'bot-chat' && facts.reported(link.sessionId)) {
+    // A report turns toward the thread again without starting a new status watch.
+    return 'connector-inherited' as const
+  }
+  return mirrored?.(link.sessionId) ? ('connector' as const) : undefined
 }
 
 /** A chat's turn is its lead's; background work alone is no turn. */

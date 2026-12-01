@@ -11,6 +11,7 @@ import {
 import { SessionWorkersParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-release-schemas-params'
 import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecycle/chat-assignee'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { connectorCreatorTurn } from '../../../../orchestration/db/dispatch-depth'
 import type { FederatedDispatchRow } from '../../../../orchestration/db/orchestration-records'
 import {
   batchReadDispatchWorkerRows,
@@ -92,7 +93,7 @@ export async function readSessionWorkers(
   return readDispatchWorkers(
     runtime,
     options.connectorOnly
-      ? ids.filter((id) => db.getDispatchContextById(id)?.creator_turn_source === 'connector')
+      ? ids.filter((id) => connectorCreatorTurn(db.getDispatchContextById(id)?.creator_turn_source))
       : ids,
     options
   )

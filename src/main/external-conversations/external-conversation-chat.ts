@@ -136,10 +136,12 @@ export function watchChatNews(
  *  read from its journal, so it holds across watches and restarts. */
 export function runningTurnOpenedByConversationReport(
   chats: ConversationChatHost | undefined,
-  sessionId: string
+  sessionId: string,
+  openerOf: (id: string) => Parameters<typeof isConversationReport>[0] | undefined = (id) =>
+    currentChat(chats)?.publishedWork(id)?.activeTurnOpener?.body
 ): boolean {
-  const opener = currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener
-  return opener ? isConversationReport(opener.body) : false
+  const body = openerOf(sessionId)
+  return body ? isConversationReport(body) : false
 }
 
 /** Whether a chat's running turn is its conversation's (conversationOwnsTurn): a delivery it took
@@ -147,19 +149,27 @@ export function runningTurnOpenedByConversationReport(
 export function chatTurnFacts(
   chats: ConversationChatHost | undefined,
   store: ExternalConversationLinkStore,
-  pending: (sessionId: string) => boolean
+  pending: (sessionId: string) => boolean,
+  live?: true
 ) {
+  const openerOf = (id: string) => {
+    const chat = currentChat(chats)
+    return live
+      ? chat?.publishedWork(id, 'dispatch-opener')
+      : chat?.publishedWork(id)?.activeTurnOpener?.body
+  }
   // A continuation answering this link's requests a restart or usage limit cut: durable, unlike a
   // delivery's mark. One claiming another conversation's (the chat moved since) is not this one's.
   const claimed = (sessionId: string): boolean => {
-    const opener = currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener
-    const claim = opener?.body.kind === 'message' ? opener.body.connectorClaim : undefined
+    const opener = openerOf(sessionId)
+    const claim = opener?.kind === 'message' ? opener.connectorClaim : undefined
     const link = claim && findLinkForSession(store, sessionId)?.link
     return !!link && claim.origin.some((stamp) => sameConversation(link, stamp.conversation))
   }
   return {
     delivered: (sessionId: string) => pending(sessionId) || claimed(sessionId),
-    reported: (sessionId: string) => runningTurnOpenedByConversationReport(chats, sessionId)
+    reported: (sessionId: string) =>
+      runningTurnOpenedByConversationReport(chats, sessionId, openerOf)
   }
 }
 

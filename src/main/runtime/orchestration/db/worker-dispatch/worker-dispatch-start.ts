@@ -197,8 +197,10 @@ export function createStartingWorkerDispatch(
         followUp?.chat_lineage === 1,
       ...continuedCreatorIdentity(
         params.creator,
-        localPrior ?? (remotePrior?.asker_proven === 1 ? remotePrior : undefined),
-        followUp
+        params.retryOf
+          ? (localPrior ?? (remotePrior?.asker_proven === 1 ? remotePrior : null))
+          : undefined,
+        params.followUpOf ? (followUp ?? null) : undefined
       )
     })
     if (params.takesMailOf) {

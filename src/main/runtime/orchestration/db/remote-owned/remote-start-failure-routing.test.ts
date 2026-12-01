@@ -40,6 +40,7 @@ const THREAD_TURN: DispatchCreator = {
   turnSource: 'connector'
 }
 const ORCA_TURN: DispatchCreator = { kind: 'terminal', handle: COORDINATOR }
+const REPORT_TURN: DispatchCreator = { ...ORCA_TURN, turnSource: 'connector-inherited' }
 const BOT_SESSION = '7d3c1e52-9a4b-4f0e-8c21-5b6a7f8e9d01'
 if (!isOrcaSessionId(BOT_SESSION)) {
   throw new Error('fixture needs an Orca session id')
@@ -386,28 +387,35 @@ describe("a paired server's start outcome reaches its asker as a local one does"
 })
 
 describe('the asker a paired-server attempt reports for', () => {
-  it('routes a local retry after its creator leaves the thread turn', () => {
-    const db = newDb()
-    const { id: runId } = createRun(db, THREAD_TURN)
-    const first = db.createStartingWorkerDispatch({
-      taskRunId: runId,
-      taskSpec: 'work',
-      creator: THREAD_TURN,
-      maxDepth: Number.MAX_SAFE_INTEGER,
-      startOptions: {}
-    }).dispatch
-    db.failWorkerStart(first.id, 'dispatch_input', 'could not start')
-    const retry = db.createStartingWorkerDispatch({
-      taskId: first.task_id,
-      retryOf: first.id,
-      creator: ORCA_TURN,
-      maxDepth: Number.MAX_SAFE_INTEGER,
-      startOptions: {}
-    }).dispatch
-    fail(db, retry.id, 'never-ready', 'this-computer')
-    expect(retry.creator_turn_source).toBe('connector-inherited')
-    expect(answersThread(db, runId).toThread).toBe(true)
-  })
+  it.each([
+    [THREAD_TURN, ORCA_TURN, true],
+    [ORCA_TURN, REPORT_TURN, false],
+    [{ ...THREAD_TURN, handle: 'term_other' }, REPORT_TURN, false]
+  ] as const)(
+    'routes a local retry only for the thread’s own worker',
+    (firstCreator, creator, routed) => {
+      const db = newDb()
+      const { id: runId } = createRun(db, THREAD_TURN)
+      const first = db.createStartingWorkerDispatch({
+        taskRunId: runId,
+        taskSpec: 'work',
+        creator: firstCreator,
+        maxDepth: Number.MAX_SAFE_INTEGER,
+        startOptions: {}
+      }).dispatch
+      db.failWorkerStart(first.id, 'dispatch_input', 'could not start')
+      const retry = db.createStartingWorkerDispatch({
+        taskId: first.task_id,
+        retryOf: first.id,
+        creator,
+        maxDepth: Number.MAX_SAFE_INTEGER,
+        startOptions: {}
+      }).dispatch
+      fail(db, retry.id, 'never-ready', 'this-computer')
+      expect(retry.creator_turn_source).toBe(routed ? 'connector-inherited' : null)
+      expect(answersThread(db, runId).toThread).toBe(routed)
+    }
+  )
 
   it('inherits a proven paired attempt’s thread through a retry and a same-key resend', () => {
     const run = pairedRun()
@@ -418,7 +426,7 @@ describe('the asker a paired-server attempt reports for', () => {
     run.pull()
 
     run.reserve(ORCA_TURN, 'retry-key', first)
-    run.reserve(ORCA_TURN, 'retry-key', first)
+    run.reserve(THREAD_TURN, 'retry-key', first)
     const second = run.start(first)
     run.receive(second, 'retry-key')
     run.fail(second, 'never-ready')
@@ -431,10 +439,12 @@ describe('the asker a paired-server attempt reports for', () => {
   // A retry by someone else may be what started the work the server answers for: it proves no one.
   it.each([
     [THREAD_TURN, THREAD_TURN, true],
+    [THREAD_TURN, REPORT_TURN, true],
+    [REPORT_TURN, THREAD_TURN, true],
     [ORCA_TURN, THREAD_TURN, false],
     [THREAD_TURN, ORCA_TURN, false]
   ] as const)(
-    'proves the asker of a sent start only when the same turn source retries it',
+    'proves the asker of a sent start only when the same destination retries it',
     (first, retry, toThread) => {
       const run = pairedRun()
       run.reserve(first)

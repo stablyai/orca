@@ -95,6 +95,7 @@ export class StructuredAgentSessionClientDelivery {
       onChildWorkChanged,
       readUsageLimitContinue
     })
+    this.readPublishedWork = this.statusFeed.readPublishedWork
     this.turnCompletionFeed = new StructuredAgentSessionTurnCompletionFeed({
       sessions,
       now,
@@ -274,7 +275,7 @@ export class StructuredAgentSessionClientDelivery {
     this.statusFeed.readPublished(sessionId)
 
   /** A live chat's current work as of its last status publish; sync, for bot readers. */
-  readPublishedWork = (sessionId: string) => this.statusFeed.readPublishedWork(sessionId)
+  readonly readPublishedWork
 
   subscribeTurnCompletions = (subscriber: TurnCompletionSubscriber): (() => void) =>
     this.turnCompletionFeed.subscribe(subscriber)

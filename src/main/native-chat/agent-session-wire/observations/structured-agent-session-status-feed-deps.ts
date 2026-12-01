@@ -10,6 +10,7 @@ import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal
 import type {
   StructuredChatNamingFailure,
   StructuredAgentSessionEndedChild,
+  StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChild,
   QuietTurnEnd
 } from '../host/structured-agent-session-host-types'
@@ -27,11 +28,58 @@ export type StatusFeedSession = {
   }
   child?: Pick<
     StructuredAgentSessionProviderChild,
-    'phase' | 'generation' | 'fence' | 'heldSends'
+    'phase' | 'generation' | 'fence' | 'heldSends' | 'close'
   > | null
   lastEndedChild?: Pick<StructuredAgentSessionEndedChild, 'fence' | 'rootGone' | 'cause'>
   operationalRevision?: number
+  unpublishedTurnOpener?: StructuredAgentSessionHostSession['unpublishedTurnOpener']
   restartResume?: AgentSessionStatusSummary['restartResume']
+}
+
+/** The published frame can own this opener once it names the turn or its settlement. */
+export function adoptPublishedTurnOpener(
+  session: StatusFeedSession,
+  work?: JournalObserverResult['work']
+): void {
+  const opener = session.unpublishedTurnOpener
+  if (
+    opener &&
+    (session.child?.fence !== opener.fence ||
+      (work?.liveFence === opener.fence &&
+        (work.activeTurnOpener?.itemId === opener.itemId ||
+          (work.latestTurn?.turn.userItemId === opener.itemId &&
+            work.latestTurn.turn.state !== 'running'))))
+  ) {
+    delete session.unpublishedTurnOpener
+  }
+}
+
+function dispatchTurnOpener(
+  session: StatusFeedSession | undefined,
+  published?: JournalObserverResult['work']
+) {
+  if (!session?.child || session.child.close) {
+    return undefined
+  }
+  const { fence } = session.child
+  const opener = session.unpublishedTurnOpener
+  if (opener?.fence === fence) {
+    return opener.body
+  }
+  return published?.liveFence === fence ? published.activeTurnOpener?.body : undefined
+}
+
+export function publishedChatWork(
+  sessionOf: (id: string) => StatusFeedSession | undefined,
+  published: ReadonlyMap<string, StatusPublication>
+) {
+  function read(id: string): JournalObserverResult['work'] | undefined
+  function read(id: string, kind: 'dispatch-opener'): ReturnType<typeof dispatchTurnOpener>
+  function read(id: string, kind?: 'dispatch-opener') {
+    const work = published.get(id)?.work
+    return kind ? dispatchTurnOpener(sessionOf(id), work) : work
+  }
+  return read
 }
 
 export type StructuredAgentSessionStatusFeedDeps = {

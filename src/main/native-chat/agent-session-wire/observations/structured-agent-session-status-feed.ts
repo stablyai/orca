@@ -7,6 +7,8 @@ import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal
 import { createStructuredAgentSessionStatusReader } from './structured-agent-session-status-reader'
 import { StructuredAgentSessionStatusSubscriptions } from './structured-agent-session-status-subscriptions'
 import {
+  adoptPublishedTurnOpener,
+  publishedChatWork,
   structuredAgentSessionNamingSnapshot,
   notifyStructuredStatusObservers,
   notifyStructuredStatusPublication,
@@ -36,7 +38,6 @@ import {
 export class StructuredAgentSessionStatusFeed {
   private readonly ownership = new StructuredAgentSessionStatusOwnership(() => this.deps)
   private readonly subscriptions = new StructuredAgentSessionStatusSubscriptions()
-  private readonly broadcast = this.subscriptions.broadcast
   // Live chats and shown tabs (all closed chats on stores that can't list tabs); names come from records.
   private readonly published = new Map<string, StatusPublication>()
   private readonly acceptedSends = new Map<string, string>()
@@ -102,7 +103,7 @@ export class StructuredAgentSessionStatusFeed {
       summary: retained,
       firstInputSubmissionKey: publication?.firstInputSubmissionKey ?? null
     })
-    this.broadcast({ type: 'status', session: retained })
+    this.subscriptions.broadcast({ type: 'status', session: retained })
   }
 
   /** Retain history but clear live authority/Stopping; this host no longer ends that work. */
@@ -118,12 +119,12 @@ export class StructuredAgentSessionStatusFeed {
       firstInputSubmissionKey: publication?.firstInputSubmissionKey ?? null
     })
     this.sink(retained)
-    this.broadcast({ type: 'status', session: retained })
+    this.subscriptions.broadcast({ type: 'status', session: retained })
   }
 
   /** Naming activity is published even when the chat has no retained status row. */
   publishConversationName(sessionId: string): void {
-    this.broadcast(structuredAgentSessionNamingSnapshot(this.deps, sessionId))
+    this.subscriptions.broadcast(structuredAgentSessionNamingSnapshot(this.deps, sessionId))
     this.publishRecordNotes(sessionId)
   }
 
@@ -137,20 +138,20 @@ export class StructuredAgentSessionStatusFeed {
       publication && renamedStructuredStatusSummary(publication.summary, this.deps, sessionId)
     if (publication && summary) {
       this.published.set(sessionId, { ...publication, summary })
-      this.broadcast({ type: 'status', session: summary })
+      this.subscriptions.broadcast({ type: 'status', session: summary })
     }
   }
 
   readPublished = (sessionId: string) => this.published.get(sessionId)?.summary
   /** The current work the published summary was read with; a live chat's, as of its last publish. */
-  readPublishedWork = (sessionId: string) => this.published.get(sessionId)?.work
+  readPublishedWork = publishedChatWork((id) => this.deps.sessions.get(id), this.published)
 
   /** Seed unopened lists and the phone sink without reactions or saved-status writes. */
   publishSavedGroup = createSavedStructuredStatusGroup(
     (id) => this.deps.sessions.has(id),
     this.published,
     this.sink.bind(this),
-    this.broadcast.bind(this),
+    this.subscriptions.broadcast,
     () => this.deps.statusSink?.()
   )
 
@@ -201,14 +202,13 @@ export class StructuredAgentSessionStatusFeed {
     projection: StructuredAgentSessionJournalProjection,
     options?: { replay?: boolean }
   ): void {
-    const record = this.deps.getConversation(sessionId)
     this.retireSettledChildrenOnNewTurn(sessionId, session, projection.acceptedSendKey)
     const summary = structuredAgentSessionStatusSummary({
       sessionId,
       session,
       starting: this.deps.starting?.(sessionId),
       lastActivityAt: projection.lastActivityAt,
-      record,
+      record: this.deps.getConversation(sessionId),
       state: projection.state,
       stopping: projection.stopping,
       usageLimitContinue: this.deps.readUsageLimitContinue?.(sessionId, projection.usageLimitCut),
@@ -218,6 +218,7 @@ export class StructuredAgentSessionStatusFeed {
       now: this.deps.now
     })
     notifyStructuredStatusPublication(this.deps, summary)
+    adoptPublishedTurnOpener(session, projection.work)
     const publication = this.published.get(sessionId)
     const previous = publication?.summary
     const summaryChanged = !previous || !structuredStatusSummariesEqual(previous, summary)
@@ -241,7 +242,7 @@ export class StructuredAgentSessionStatusFeed {
       if (!reportOnly || !this.ownership.matchesLocation(sessionId, session.params.location)) {
         this.sink(summary, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
       }
-      this.broadcast({ type: 'status', session: summary })
+      this.subscriptions.broadcast({ type: 'status', session: summary })
     }
     notifyStructuredStatusObservers(this.deps, summary, previous, {
       reportOnly,
