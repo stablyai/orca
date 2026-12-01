@@ -109,8 +109,8 @@ export function createBrowserScreencastFrameHandler(
         return
       }
       const decoded = Buffer.from(data, 'base64')
-      const image =
-        decoded.buffer.byteLength === decoded.byteLength ? decoded : new Uint8Array(decoded)
+      // Zero-copy Uint8Array view avoids copying the entire 100-400 KB JPEG per frame.
+      const image = new Uint8Array(decoded.buffer, decoded.byteOffset, decoded.byteLength)
       const imageSize = readBrowserScreencastImageSize(image, options.format)
       if (!isLiveFrameCompatibleWithViewport(imageSize, options)) {
         // Tab switches and navigation can briefly stream the host surface instead of the client viewport.

@@ -11,9 +11,16 @@ import { useSheetPageTop } from './sheet-page-scroll'
 type SheetTextAction = { label: string; onPress: () => void; disabled?: boolean; busy?: boolean }
 
 type SheetHeaderProps = {
-  title: string
+  /** Text, or Text-compatible nodes such as a fork's marked name. */
+  title: ReactNode
+  /** What a screen reader hears for a title that is not plain text. */
+  titleAccessibilityLabel?: string
+  /** A small mark before the title, e.g. a group's faces, as NavBar's. */
+  titleLeading?: ReactNode
   titleAboveActions?: boolean
   subtitle?: string
+  /** What a screen reader hears for the subtitle, e.g. a time in full. */
+  subtitleAccessibilityLabel?: string
   /** "Cancel" or "Reset"; omit for a plain list sheet. */
   leading?: SheetTextAction
   /** A back chevron instead of a leading text action, on a page pushed inside the sheet. */
@@ -36,7 +43,10 @@ function oneButton(node: ReactNode): boolean {
 // The one sheet header: a centred title, with a text action or a round button on either side.
 export function SheetHeader({
   title,
+  titleLeading,
+  titleAccessibilityLabel,
   subtitle,
+  subtitleAccessibilityLabel,
   leading,
   onBack,
   leadingButton,
@@ -47,7 +57,7 @@ export function SheetHeader({
 }: SheetHeaderProps) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  useSheetPageTop(title)
+  useSheetPageTop(typeof title === 'string' ? title : (titleAccessibilityLabel ?? ''))
   // Sides as narrow as one round button when that's all either holds, so the title gets the room.
   const narrow =
     !leading &&
@@ -60,11 +70,20 @@ export function SheetHeader({
       <View>
         {titleAboveActions ? (
           <View style={styles.heading}>
-            <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
+            <Text
+              style={styles.title}
+              numberOfLines={1}
+              accessibilityRole="header"
+              accessibilityLabel={titleAccessibilityLabel}
+            >
               {title}
             </Text>
             {subtitle !== undefined ? (
-              <Text style={styles.subtitle} numberOfLines={1}>
+              <Text
+                style={styles.subtitle}
+                numberOfLines={1}
+                accessibilityLabel={subtitleAccessibilityLabel}
+              >
                 {subtitle}
               </Text>
             ) : null}
@@ -88,13 +107,34 @@ export function SheetHeader({
           </View>
           {!titleAboveActions ? (
             <View style={styles.center}>
-              {title ? (
-                <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
+              {title && titleLeading ? (
+                <View style={styles.titleRow}>
+                  {titleLeading}
+                  <Text
+                    style={[styles.title, styles.titleShrink]}
+                    numberOfLines={1}
+                    accessibilityRole="header"
+                    accessibilityLabel={titleAccessibilityLabel}
+                  >
+                    {title}
+                  </Text>
+                </View>
+              ) : title ? (
+                <Text
+                  style={styles.title}
+                  numberOfLines={1}
+                  accessibilityRole="header"
+                  accessibilityLabel={titleAccessibilityLabel}
+                >
                   {title}
                 </Text>
               ) : null}
               {subtitle !== undefined ? (
-                <Text style={styles.subtitle} numberOfLines={1}>
+                <Text
+                  style={styles.subtitle}
+                  numberOfLines={1}
+                  accessibilityLabel={subtitleAccessibilityLabel}
+                >
                   {subtitle}
                 </Text>
               ) : null}
@@ -172,6 +212,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
     ...type.navTitle,
     color: colors.textPrimary
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    maxWidth: '100%'
+  },
+  titleShrink: { flexShrink: 1 },
   subtitle: {
     ...type.navSubtitle,
     color: colors.textSecondary

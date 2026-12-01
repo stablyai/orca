@@ -29,6 +29,8 @@ type NavBarButtonProps = {
   /** The screen or panel this button opens is showing. */
   active?: boolean
   disabled?: boolean
+  /** Work it started is still running, e.g. a refresh; screen readers say so. */
+  busy?: boolean
   /** The icon's colour while not active, e.g. a PR state's. */
   iconColor?: string
   /** A count on the button's corner, e.g. items that need you; nothing at 0. */
@@ -45,6 +47,7 @@ export function NavBarButton({
   size = NAV_BAR_BUTTON_SIZE,
   active = false,
   disabled = false,
+  busy = false,
   iconColor,
   badge
 }: NavBarButtonProps) {
@@ -58,7 +61,7 @@ export function NavBarButton({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled, selected: active }}
+      accessibilityState={{ disabled, selected: active, busy }}
     >
       {({ pressed }) => (
         <View

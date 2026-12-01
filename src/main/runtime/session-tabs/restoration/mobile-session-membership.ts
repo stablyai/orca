@@ -43,9 +43,7 @@ export abstract class OrcaRuntimeWithTouchMobileSessionTabsForWorktree extends O
 
   /** Republish only worktrees whose sender scope differs from the one their last frame carried. */
   async refreshAgentSenderAssociations(): Promise<void> {
-    const listeners = this.selectMobileSessionTabsListeners().filter(
-      (subscription) => subscription.clientKind !== 'mobile'
-    )
+    const listeners = this.selectMobileSessionTabsListeners()
     if (listeners.length === 0) {
       return
     }
