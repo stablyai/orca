@@ -51,7 +51,10 @@ describe('worktree-trash legacy sweep linear scaling contract', () => {
   ): Promise<number> {
     const scratchDir = await mkdtemp(join(tmpdir(), 'orca-worktree-trash-perf-'))
     createdDirs.push(scratchDir)
-    const workspaceRoot = join(scratchDir, 'workspaces')
+    const workspaceRoot = join(
+      scratchDir,
+      options.aliasedCase ? 'caf\u00e9-workspaces' : 'workspaces'
+    )
     await mkdir(workspaceRoot, { recursive: true })
     const repos: Repo[] = []
     await Promise.all(

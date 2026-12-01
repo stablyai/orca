@@ -6,15 +6,6 @@ import { getPathOps } from './worktree-removal-home-guard'
 // `/iu` applies full Unicode case folding so names like `.orca-worktree-traſh` or `.orca-worKtree-trash` match too.
 const RESERVED_TRASH_LEAF_PATTERN = /^(?:\.orca-worktree-trash|wt-\d+-[0-9a-f]{8})$/iu
 
-function hasNonAscii(value: string): boolean {
-  for (let i = 0; i < value.length; i += 1) {
-    if (value.charCodeAt(i) > 0x7f) {
-      return true
-    }
-  }
-  return false
-}
-
 export type VerifiedDirectoryStep = {
   path: string
   /** `dev:ino` observed when this directory was admitted. */
@@ -33,10 +24,8 @@ export type WorktreeTrashSweepRootInput = string | WorktreeTrashSweepRoot
 
 export type PinnedDirectoryIdentities = {
   exact: Map<string, string | null>
-  /** Case- and NFC-folded index for O(1) live alias checks on ASCII/common Unicode case spellings. */
+  /** NFC + Unicode case-folded index for O(1) live alias checks across ASCII and Unicode spellings (`ſ`/`s`, `K`/`k`, NFD/NFC). */
   byFolded: Map<string, Map<string, string | null>>
-  /** Subset of pinned paths containing non-ASCII characters (e.g. `ſ`, `K`) for Unicode-folded filesystem aliases. */
-  nonAsciiPins: Map<string, string | null>
   /** Current inodes observed at pinned paths whose identity changed or conflicted; O(1) alias rejection. */
   revokedIdentities: Set<string>
   /** True only if an admitted root itself has a basename matching `.orca-worktree-trash` or `wt-*` (Unicode case-insensitively). */
@@ -47,7 +36,6 @@ export function createPinnedDirectoryIdentities(): PinnedDirectoryIdentities {
   return {
     exact: new Map(),
     byFolded: new Map(),
-    nonAsciiPins: new Map(),
     revokedIdentities: new Set(),
     hasReservedLeafPin: false
   }
@@ -62,7 +50,8 @@ export function normalizeSweepPath(targetPath: string): string {
 }
 
 function foldSweepPath(normalizedPath: string): string {
-  return normalizedPath.normalize('NFC').toLowerCase()
+  // Upper-then-lower after NFC folds Unicode case pairs like `ſ` -> `S` -> `s` and `K` -> `K` -> `k` in O(1).
+  return normalizedPath.normalize('NFC').toUpperCase().toLowerCase()
 }
 
 export function makeVerifiedStep(path: string, identity: string): VerifiedDirectoryStep {
@@ -107,9 +96,6 @@ export function recordPinnedIdentity(
   }
   foldedBucket.set(key, next)
 
-  if (hasNonAscii(key)) {
-    pins.nonAsciiPins.set(key, next)
-  }
   if (RESERVED_TRASH_LEAF_PATTERN.test(getPathOps(key).basename(key))) {
     pins.hasReservedLeafPin = true
   }
@@ -159,26 +145,16 @@ async function hasConflictingLiveAlias(
   identity: string,
   pins: PinnedDirectoryIdentities
 ): Promise<boolean> {
-  const checked = new Set<string>([normalized])
-  const probePin = async (pinnedPath: string, pinnedIdentity: string | null): Promise<boolean> => {
-    if (checked.has(pinnedPath)) {
-      return false
-    }
-    checked.add(pinnedPath)
-    const aliasCurrent = await readRealDirectoryIdentity(pinnedPath)
-    return aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)
-  }
-
   const foldedBucket = pins.byFolded.get(foldSweepPath(normalized))
-  if (foldedBucket) {
-    for (const [pinnedPath, pinnedIdentity] of foldedBucket) {
-      if (await probePin(pinnedPath, pinnedIdentity)) {
-        return true
-      }
-    }
+  if (!foldedBucket) {
+    return false
   }
-  for (const [pinnedPath, pinnedIdentity] of pins.nonAsciiPins) {
-    if (await probePin(pinnedPath, pinnedIdentity)) {
+  for (const [pinnedPath, pinnedIdentity] of foldedBucket) {
+    if (pinnedPath === normalized) {
+      continue
+    }
+    const aliasCurrent = await readRealDirectoryIdentity(pinnedPath)
+    if (aliasCurrent === identity && (pinnedIdentity === null || identity !== pinnedIdentity)) {
       return true
     }
   }
