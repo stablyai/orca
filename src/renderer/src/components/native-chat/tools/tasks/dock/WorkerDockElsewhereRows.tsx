@@ -28,21 +28,19 @@ export function workerDockElsewhereRunning(entries: readonly WorkerDockElsewhere
   return entries.reduce((sum, entry) => sum + entry.running, 0)
 }
 
-/** The delegated chat rows the card draws, every one in the card's scrolling list: their ids in
- * keyboard order, how many run, and how many list lines they take. */
+/** The delegated chat rows the card draws, every one after this chat's own in the card's one
+ *  windowed list: each row's list id, the ids that take focus, how many run, and how many lines. */
 export function useWorkerDockElsewhere(
   entries: readonly WorkerDockElsewhereEntry[] = NO_ELSEWHERE
 ) {
-  // Only rows that can open their chat take focus; the rest are read-only text.
-  const ids = useMemo(
-    () =>
-      entries
-        .filter(workerDockElsewhereOpenable)
-        .map((entry) => ({ id: workerDockElsewhereRowId(entry) })),
+  const order = useMemo(
+    () => entries.map((entry) => ({ id: workerDockElsewhereRowId(entry), entry })),
     [entries]
   )
+  // Only rows that can open their chat take focus; the rest are read-only text.
+  const ids = useMemo(() => order.filter((row) => workerDockElsewhereOpenable(row.entry)), [order])
   return {
-    entries,
+    order,
     ids,
     running: workerDockElsewhereRunning(entries),
     lines: entries.length
@@ -80,88 +78,68 @@ export function workerDockElsewhereChip<Chip extends { label: string; spoken: st
   return { ...own, label, spoken: elsewhereSpoken, elsewhereSpoken }
 }
 
-/** Work running in chats this chat handed work to: one read-only row per chat, which opens that
- *  chat. Stop, Clear and approvals stay in the chat that started the workers. `divided` draws the
- *  line that sets them apart from this chat's background commands above. */
-export function WorkerDockElsewhereRows({
-  entries,
-  divided,
+/** One chat this chat handed work to, with work running there: a read-only row that opens that
+ *  chat. Stop, Clear and approvals stay in the chat that started the workers. */
+export function WorkerDockElsewhereRow({
+  entry,
   onOpen
 }: {
-  entries: readonly WorkerDockElsewhereEntry[]
-  divided: boolean
+  entry: WorkerDockElsewhereEntry
   onOpen: (entry: WorkerDockElsewhereEntry, opener: HTMLElement) => void
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const t = useTranslate()
-  if (!entries.length) {
-    return null
-  }
+  const id = workerDockElsewhereRowId(entry)
+  const title = workerDockElsewhereTitle(t, entry)
+  const openable = workerDockElsewhereOpenable(entry)
+  const workers = workerDockWorkerCount(t, entry.running)
   return (
     <div
-      data-worker-dock-elsewhere=""
-      role="group"
-      aria-label={t('components.native-chat.workerDock.otherChats', 'Other chats')}
-      className={cn(divided && 'mt-0.5 border-t border-border pt-1')}
+      data-worker-dock-row={id}
+      className={cn(
+        'relative flex min-w-0 rounded-md',
+        openable && 'group/worker hover:bg-accent has-focus-visible:bg-accent'
+      )}
     >
-      {entries.map((entry) => {
-        const id = workerDockElsewhereRowId(entry)
-        const title = workerDockElsewhereTitle(t, entry)
-        const openable = workerDockElsewhereOpenable(entry)
-        const workers = workerDockWorkerCount(t, entry.running)
-        return (
-          <div
-            key={id}
-            data-worker-dock-row={id}
-            className={cn(
-              'relative flex min-w-0 rounded-md',
-              openable && 'group/worker hover:bg-accent has-focus-visible:bg-accent'
-            )}
-          >
-            {/* Its chat's place unknown here, a row that can't be opened is shown, not offered. */}
-            <ActivityRowButton
-              data-worker-dock-open={openable ? id : undefined}
-              disabled={!openable}
-              aria-label={
-                openable
-                  ? t(
-                      'components.native-chat.workerDock.elsewhereRow',
-                      '{{chat}}, {{count}} workers running, opens chat',
-                      {
-                        chat: title,
-                        count: entry.running,
-                        defaultValue_one: '{{chat}}, {{count}} worker running, opens chat'
-                      }
-                    )
-                  : t(
-                      'components.native-chat.workerDock.elsewhereRowStatic',
-                      '{{chat}}, {{count}} workers running',
-                      {
-                        chat: title,
-                        count: entry.running,
-                        defaultValue_one: '{{chat}}, {{count}} worker running'
-                      }
-                    )
-              }
-              className="py-2 after:absolute after:inset-0 after:rounded-md focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
-              onClick={(event) => onOpen(entry, event.currentTarget)}
-              icon={<WorkerDockGlyph glyph="running" />}
-              title={
-                <span data-worker-dock-elsewhere-title="" title={title}>
-                  {title}
-                </span>
-              }
-              meta={
-                openable ? (
-                  <ChevronRight aria-hidden="true" className="size-3.5 translate-y-0.5" />
-                ) : undefined
-              }
-              detail={
-                <span className="block truncate text-2xs text-muted-foreground">{workers}</span>
-              }
-            />
-          </div>
-        )
-      })}
+      {/* Its chat's place unknown here, a row that can't be opened is shown, not offered. */}
+      <ActivityRowButton
+        data-worker-dock-open={openable ? id : undefined}
+        disabled={!openable}
+        aria-label={
+          openable
+            ? t(
+                'components.native-chat.workerDock.elsewhereRow',
+                '{{chat}}, {{count}} workers running, opens chat',
+                {
+                  chat: title,
+                  count: entry.running,
+                  defaultValue_one: '{{chat}}, {{count}} worker running, opens chat'
+                }
+              )
+            : t(
+                'components.native-chat.workerDock.elsewhereRowStatic',
+                '{{chat}}, {{count}} workers running',
+                {
+                  chat: title,
+                  count: entry.running,
+                  defaultValue_one: '{{chat}}, {{count}} worker running'
+                }
+              )
+        }
+        className="py-2 after:absolute after:inset-0 after:rounded-md focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+        onClick={(event) => onOpen(entry, event.currentTarget)}
+        icon={<WorkerDockGlyph glyph="running" />}
+        title={
+          <span data-worker-dock-elsewhere-title="" title={title}>
+            {title}
+          </span>
+        }
+        meta={
+          openable ? (
+            <ChevronRight aria-hidden="true" className="size-3.5 translate-y-0.5" />
+          ) : undefined
+        }
+        detail={<span className="block truncate text-2xs text-muted-foreground">{workers}</span>}
+      />
     </div>
   )
 }
