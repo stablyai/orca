@@ -24,6 +24,7 @@ export function admitRuntimeBrowserPageInitialization(input: {
   previous?: BrowserClientHostedPageInventory
   pageHostGeneration?: number
   url: string
+  deferred?: boolean
   replace?: boolean
   creationTimeoutMs?: number
   closeTimeoutMs?: number
@@ -54,6 +55,7 @@ export function admitRuntimeBrowserPageInitialization(input: {
     workspaceId: page.workspaceId,
     expected: page.placement,
     url: input.url,
+    ...(input.deferred ? { deferred: true } : {}),
     replace: input.replace,
     changed: () => input.notifyWorkspace(page.workspaceId),
     ...(input.previous ? { previous: input.previous } : {}),

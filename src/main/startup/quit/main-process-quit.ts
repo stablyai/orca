@@ -8,7 +8,9 @@ import {
   type NamedQuitTeardown
 } from './quit-teardown-deadline'
 import { quitTeardownStartGate } from './quit-teardown-start-gate'
+import { setUnreadDockBadgeCount } from '../../dock/unread-badge'
 import { destroySystemTray } from '../../tray/system-tray'
+import { waitForMacMenuBarRetirement } from '../../tray/mac-menu-bar-tray'
 import { applyTeamPolicyBeforeQuit, isQuittingForUpdate } from '../../updater/updater-service-slot'
 import { recordUpdaterLifecycle } from '../../updater/updater-lifecycle-diagnostics'
 import { stopTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-notice'
@@ -59,6 +61,7 @@ function stopNativeObserversAndTray(updateQuitInProgress: boolean): void {
   }
   // Remove the Windows tray icon only after renderer vetoes are past.
   destroySystemTray()
+  setUnreadDockBadgeCount(0)
 }
 
 function retireBrowsers(): NamedQuitTeardown[] {
@@ -145,6 +148,8 @@ function installWillQuitHandler(): void {
         const { teardownsFulfilled } = await finishQuitTeardown({
           teardowns: [
             ...coreTeardowns,
+            // Set by afterPushStopped above; quit observes the helper's exit.
+            { name: 'menu-bar-helper', promise: waitForMacMenuBarRetirement() },
             {
               name: 'install-park',
               promise: import('../../updater/lifecycle/serve-supervisor-install-park').then(
@@ -182,17 +187,15 @@ function installWillQuitHandler(): void {
             await shutdownObservability()
           }
         })
-        // Last: nothing can reach the orchestration database again. Renames only, capped. Desktop quits
-        // whose teardowns all fulfilled; not Windows updates, whose exit watchdog leaves no room for it.
-        if (
-          teardownsFulfilled &&
-          !state.isServeMode &&
-          !isDevParentShutdownRequested() &&
-          !(updateQuitInProgress && process.platform === 'win32')
-        ) {
-          const { swapCompactedOrchestrationDbAtQuit } =
-            await import('../../runtime/orchestration/db/maintenance/orchestration-db-compaction-quit')
-          await swapCompactedOrchestrationDbAtQuit(state.core.runtime)
+        // Last: nothing reads the orchestration database again. Returns free pages (about 0.1 s), and on a
+        // desktop quit converts a small legacy file (2.5 s at most, 3 tries per file); not on Windows updates, whose exit
+        // watchdog leaves no room for it. Only after teardowns all fulfilled.
+        if (teardownsFulfilled && !isDevParentShutdownRequested()) {
+          const { maintainOrchestrationDbAtQuit } =
+            await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
+          await maintainOrchestrationDbAtQuit(state.core.runtime, {
+            convert: !state.isServeMode && !(updateQuitInProgress && process.platform === 'win32')
+          })
         }
       } catch (error) {
         console.error('[quit] Desktop core shutdown failed:', error)

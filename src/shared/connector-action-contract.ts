@@ -127,8 +127,9 @@ export const ConnectorActionArgs = lazyZodSchema(() =>
       // read, with download: answer a link the CLI streams the bytes from. Sent only to a cloud listing
       // `files.direct`.
       stream: z.literal(true).optional(),
-      // find: each match as what a rule or result names; sent only to a cloud listing `refs`.
-      of: z.enum(['place', 'subject']).optional(),
+      // find: each match as what a rule or result names; sent only to a cloud listing `refs`, and
+      // `project` only to one listing `triggers.project`.
+      of: z.enum(['place', 'subject', 'project']).optional(),
       // find: the workspace (a ref from `orca bot connectors`) to look a person up in.
       workspace: z.string().min(1).max(2048).optional(),
       // find: what in a place matches words and filters; sent only to a cloud listing `find.search`.

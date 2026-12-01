@@ -27,7 +27,7 @@ import {
   getCommitPressureToneClass,
   getResourceMemoryMetricCopy
 } from './popover/resource-memory-metric-copy'
-import { formatMemory, formatMemoryCompact } from './popover/resource-usage-metrics'
+import { formatMemoryCompact } from './popover/resource-usage-metrics'
 import {
   readAgentPaneKeys,
   sharedAgentProcessUsage,
@@ -55,8 +55,7 @@ export function useResourceUsageDerivedModel({
   sessionsRereading,
   memorySnapshotError,
   snapshot,
-  spaceScanReady,
-  appMemoryBytes
+  spaceScanReady
 }: {
   open: boolean
   resourceSnapshot: MemorySnapshot | null
@@ -75,7 +74,6 @@ export function useResourceUsageDerivedModel({
   memorySnapshotError: string | null
   snapshot: MemorySnapshot | null
   spaceScanReady: boolean
-  appMemoryBytes: number | null
 }) {
   const t = useTranslate()
   const repoDisplayNameById = useMemo(() => {
@@ -228,27 +226,24 @@ export function useResourceUsageDerivedModel({
   // Missing commit support on Unix/older hosts means unknown, not zero committed bytes.
   const commitBadgeLabel =
     resourceSnapshot?.processCommitMetric && totalPrivateMemory !== undefined
-      ? formatMemory(totalPrivateMemory)
+      ? formatMemoryCompact(totalPrivateMemory)
       : null
 
   // Why: memorySnapshotError null means "succeeded" OR "never fetched"; a sessions failure before any snapshot still counts as daemon-unreachable.
   const daemonUnreachable = sessionsError && (memorySnapshotError !== null || snapshot === null)
   // Why: sessions IPC can fail while snapshot IPC works; flag it so the empty session list isn't mistaken for healthy.
   const sessionsOnlyError = sessionsError && memorySnapshotError === null
-  const appMemoryLabel = appMemoryBytes === null ? null : formatMemoryCompact(appMemoryBytes)
   const resourceManagerTooltipLines = getResourceManagerTooltipLines(
     {
       sessionCount: triggerSessionCount,
-      spaceScanReady,
-      appMemoryLabel
+      spaceScanReady
     },
     t
   )
   const resourceManagerAriaLabel = getResourceManagerAriaLabel(
     {
       sessionCount: triggerSessionCount,
-      spaceScanReady,
-      appMemoryLabel
+      spaceScanReady
     },
     t
   )
@@ -265,7 +260,6 @@ export function useResourceUsageDerivedModel({
     daemonUnreachable,
     sessionsOnlyError,
     resourceManagerTooltipLines,
-    resourceManagerAriaLabel,
-    appMemoryLabel
+    resourceManagerAriaLabel
   }
 }

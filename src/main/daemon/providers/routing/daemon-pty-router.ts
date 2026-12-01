@@ -95,6 +95,7 @@ export class DaemonPtyRouter implements IPtyProvider {
     this.retirement.spawnInFlight++
     try {
       if (opts.attachOnly && opts.sessionId) {
+        this.drainedLegacy.dropAlreadyRetired()
         return await this.ownerResolver.spawnAttachOnly({ ...opts, sessionId: opts.sessionId })
       }
       const adapter =
@@ -108,9 +109,8 @@ export class DaemonPtyRouter implements IPtyProvider {
       return result
     } finally {
       this.retirement.spawnInFlight--
-      if (this.retirement.spawnInFlight === 0) {
-        this.drainedLegacy.noteSpawnsDrained()
-      }
+      // A no-op while other spawns are still in flight.
+      this.drainedLegacy.noteSpawnsDrained()
     }
   }
 
@@ -140,9 +140,8 @@ export class DaemonPtyRouter implements IPtyProvider {
     )
   }
 
-  supportsFencedTermination(id: string): boolean {
-    return this.ownerResolver.getVerifiedRoute(id)?.supportsFencedTermination?.(id) === true
-  }
+  supportsFencedTermination = (id: string, requireIdle?: true): boolean =>
+    this.ownerResolver.getVerifiedRoute(id)?.supportsFencedTermination?.(id, requireIdle) === true
 
   killFenced = (request: PtyFencedTerminationRequest) =>
     terminateResolvedDaemonSession(request, () =>

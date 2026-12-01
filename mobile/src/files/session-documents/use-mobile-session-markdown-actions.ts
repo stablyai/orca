@@ -8,7 +8,7 @@ import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-
 import { useSessionLeaveGuard } from '../../session/session-leave-guard'
 import { markdownTabSave } from './mobile-markdown-tab-operations'
 import { dropDocumentEditDraft, markdownTabDraftKey } from '../../drafts/document-edit-draft-rows'
-import { triggerSuccess, triggerError } from '../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useMarkdownSessionLeave } from './use-markdown-session-leave'
 import type { DirtyMarkdownDraft } from './session-document-state'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
@@ -97,7 +97,6 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
         showToast(translate('session.useMarkdownActions.copyFailed', "Couldn't copy"), 1500)
         return
       }
-      triggerSuccess()
       showToast(translate('common.copied', 'Copied'))
     },
     [clipboard, showToast]
@@ -215,6 +214,7 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
           saveError: undefined
         })
       })
+      triggerSelection()
       try {
         const response = await markdownTabSave.request(client, {
           worktree: `id:${worktreeId}`,
@@ -250,7 +250,6 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
         }
         // The reader may be gone by now (another tab is showing), so the saved edits leave the store here.
         dropDocumentEditDraft(markdownTabDraftKey(draftScope, tab.id))
-        triggerSuccess()
         showToast(translate('session.useMarkdownActions.saved', 'Saved'))
         return true
       } catch (error) {

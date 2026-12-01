@@ -7,7 +7,7 @@ import type {
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
-import { triggerSuccess } from '../../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import { formatDiffComments } from '../../../../../src/shared/file-review/diff-comments-format'
 import {
   clearSentMobileDiffComments,
@@ -19,6 +19,8 @@ import {
 } from '../terminal-delivery/mobile-review-terminal-operations'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import { launchAgentWithPrompt } from '../agent-launch/pr-ai-triage-launch'
+import { diffReviewLaunchFeedback } from './diff-review-launch-feedback'
+import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refusal-message'
 import { healMobileNativeChatStaleInput } from '../../../session/native-chat/composer/delivery/mobile-native-chat-stale-input'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
@@ -44,6 +46,8 @@ type SendActionsInput = {
 }
 
 export function useMobileDiffReviewSendActions(input: SendActionsInput) {
+  // The review's computer: one too old to start an agent from a phone says so as the shared line.
+  const hostUpdateLine = useHostUpdateToast().message
   // Use the clipboard seam: iOS custom-scheme pages lack the secure context their own clipboard needs.
   const clipboard = useClipboardWriter()
   const {
@@ -69,6 +73,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       try {
         await clipboard.writeText(formatDiffComments(comments))
       } catch (err) {
+        triggerError()
         setActionError(
           err instanceof Error
             ? err.message
@@ -79,7 +84,6 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
         )
         return
       }
-      triggerSuccess()
       setActionError(
         translate('session.useDiffReviewSendActions.notesCopied', 'Review notes copied')
       )
@@ -119,32 +123,37 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
   // From the picker, a send closes it; a direct send has no picker and must not close one opened meanwhile.
   const sendPromptToTerminal = useCallback(
     async (terminal: string, comments: readonly DiffComment[], fromPicker = true) => {
-      if (!client || connState !== 'connected') {
-        throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
-      }
-      // Heal by terminal handle so native-chat image leftovers cannot join review notes.
-      if (!(await healMobileNativeChatStaleInput({ client, terminal, deviceToken: null }))) {
-        throw new Error(
+      try {
+        if (!client || connState !== 'connected') {
+          throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+        }
+        triggerSelection()
+        // Heal by terminal handle so native-chat image leftovers cannot join review notes.
+        if (!(await healMobileNativeChatStaleInput({ client, terminal, deviceToken: null }))) {
+          throw new Error(
+            translate('session.useDiffReviewSendActions.sendFailed', 'Failed to send notes')
+          )
+        }
+        const response = await reviewTerminalSendRun.request(client, {
+          terminal,
+          text: formatDiffComments(comments),
+          enter: true
+        })
+        const accepted = interpretOrThrowRefusalMessage(
+          () => reviewTerminalSendRun.interpret(response),
           translate('session.useDiffReviewSendActions.sendFailed', 'Failed to send notes')
         )
+        if (!accepted) {
+          throw new Error(
+            translate('session.useDiffReviewSendActions.inputLocked', 'Terminal input is locked')
+          )
+        }
+      } catch (err) {
+        triggerError()
+        throw err
       }
-      const response = await reviewTerminalSendRun.request(client, {
-        terminal,
-        text: formatDiffComments(comments),
-        enter: true
-      })
-      let accepted
-      accepted = interpretOrThrowRefusalMessage(
-        () => reviewTerminalSendRun.interpret(response),
-        translate('session.useDiffReviewSendActions.sendFailed', 'Failed to send notes')
-      )
-      if (!accepted) {
-        throw new Error(
-          translate('session.useDiffReviewSendActions.inputLocked', 'Terminal input is locked')
-        )
-      }
+      // Outside the catch: the save buzzes its own failure.
       await markNotesSent(comments)
-      triggerSuccess()
       setActionError(translate('session.useDiffReviewSendActions.notesSent', 'Review notes sent'))
       if (fromPicker) {
         closeSheet('send')
@@ -158,6 +167,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       // Report instead of throwing because the sheet drops the promise.
       if (!client || connState !== 'connected') {
         closeSheet('send')
+        triggerError()
         setActionError(translate('common.waitingForHost', 'Waiting for host…'))
         return
       }
@@ -165,6 +175,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
         return
       }
       agentLaunchInFlightRef.current = true
+      triggerSelection()
       // Close the sheet before a long launch so progress stays visible.
       closeSheet('send')
       setActionError(
@@ -184,36 +195,24 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       } finally {
         agentLaunchInFlightRef.current = false
       }
-      if (result.kind === 'not-started' || result.kind === 'unconfirmed') {
-        setActionError(result.message)
-        return
+      const feedback = diffReviewLaunchFeedback(result, hostUpdateLine)
+      if (feedback.sent) {
+        await markNotesSent(comments)
+      } else {
+        triggerError()
       }
-      if (result.kind === 'prompt-not-sent') {
-        // Notes stay unsent so Copy Notes and a later send still carry them.
-        setActionError(
-          translate(
-            'session.useDiffReviewSendActions.promptNotSent',
-            "The agent started, but the notes weren't sent. Use Copy Notes to paste them."
-          )
-        )
-        return
-      }
-      await markNotesSent(comments)
-      triggerSuccess()
-      // Warnings describe successful launches, so append them to success feedback.
-      setActionError(
-        result.warning
-          ? translate(
-              'session.useDiffReviewSendActions.notesSentWithWarning',
-              'Review notes sent. {{warning}}',
-              {
-                warning: result.warning
-              }
-            )
-          : translate('session.useDiffReviewSendActions.notesSent', 'Review notes sent')
-      )
+      setActionError(feedback.message)
     },
-    [client, closeSheet, connState, hostCapabilities, markNotesSent, setActionError, worktreeId]
+    [
+      client,
+      closeSheet,
+      connState,
+      hostCapabilities,
+      hostUpdateLine,
+      markNotesSent,
+      setActionError,
+      worktreeId
+    ]
   )
 
   const openSendSheet = useCallback(async () => {
@@ -273,6 +272,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       try {
         terminals = listed ?? (await loadTerminals())
       } catch (err) {
+        triggerError()
         setActionError(
           err instanceof Error
             ? err.message

@@ -29,7 +29,7 @@ type JournalSqlDatabaseOptions = {
 
 export class JournalSqlDatabase {
   readonly readers: JournalSqlReaderPool
-  private readonly conversions: JournalSqlConversions
+  readonly conversions: JournalSqlConversions
   private readonly activity = new JournalSqlActivity()
   private readonly maintenance: JournalSqlBackgroundMaintenance
   private readonly sessions = new Map<string, Promise<unknown>>()
@@ -74,7 +74,7 @@ export class JournalSqlDatabase {
     options: JournalSqlDatabaseOptions & { writerPath?: string }
   ): Promise<JournalSqlDatabase> {
     const filename = journalDomainDatabasePath(stateDirectory)
-    const writer = new JournalSqlOwner(filename, stateDirectory, options.writerPath)
+    const writer = await JournalSqlOwner.start(filename, stateDirectory, options.writerPath)
     try {
       return new JournalSqlDatabase(writer, stateDirectory, await writer.opened(), options)
     } catch (error) {
@@ -246,12 +246,10 @@ export class JournalSqlDatabase {
       }
       const target = { sessionId: identity.sessionId, epoch, ownerToken: randomUUID() }
       try {
-        const commit = await this.writer.write({
+        return {
           target,
-          operation: { kind: 'open', recover },
-          savedAt
-        })
-        return { target, commit }
+          commit: await this.writer.write({ target, operation: { kind: 'open', recover }, savedAt })
+        }
       } catch (error) {
         if (!this.writer.recordsPending) {
           throw error
@@ -264,17 +262,9 @@ export class JournalSqlDatabase {
       if (head.kind !== 'metadata') {
         throw new Error('journal reader returned no opening head')
       }
-      const commit: JournalWriterCommit = {
-        cursor: head.cursor,
-        queueRevision: head.queueRevision,
-        value: head.physicalCursor,
-        inputChanged: false,
-        items: [],
-        keys: [],
-        inputKeys: [],
-        effects: []
-      }
-      return { target, commit }
+      const { cursor, queueRevision, queueWaitingCount, physicalCursor: value } = head
+      const empty = { inputChanged: false, items: [], keys: [], inputKeys: [], effects: [] }
+      return { target, commit: { cursor, queueRevision, queueWaitingCount, value, ...empty } }
     })
   }
 

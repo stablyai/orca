@@ -1,5 +1,6 @@
 import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-preparation'
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
+import { hasKnownProvenanceChange } from './service-result-policy'
 import {
   settleSiblingProviderResult,
   type SettledProviderResult
@@ -7,19 +8,6 @@ import {
 import { disabledUsageSnapshot } from './disabled-usage-snapshot'
 import { prepareMuseUsageFetch } from './service-muse-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-
-function hasKnownProvenanceChange(
-  previous: ProviderRateLimits | null,
-  fresh: ProviderRateLimits
-): boolean {
-  const previousProvenance = previous?.usageMetadata?.authProvenance
-  const freshProvenance = fresh.usageMetadata?.authProvenance
-  return (
-    previousProvenance !== undefined &&
-    freshProvenance !== undefined &&
-    previousProvenance !== freshProvenance
-  )
-}
 
 export abstract class RateLimitServiceFullCycleApplication extends RateLimitServiceFullCyclePreparation {
   protected async runFetchAllCycle(
@@ -243,7 +231,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             : this.applyStalePolicy(zcode, previousState.zcode)
     })
 
-    // Published separately so a slow Muse CLI never delays the sibling batch above.
+    // Published separately so slow CLI probes never delay the sibling batch above.
     const museSettled = await museResultPromise
     if (signal.aborted) {
       return

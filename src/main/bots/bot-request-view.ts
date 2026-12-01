@@ -12,11 +12,14 @@ import {
   pairedSenderName,
   savedPairedSender
 } from '../../shared/orchestration/mailbox/paired-sender-name'
+import { selfNamedSenderName } from '../../shared/orchestration/mailbox/sender-address-name'
 import { AUTOMATION_EVENT_SOURCE_NAMES } from '../automations/automation-event-prompt'
 
 /** What Orca keeps beside the mail: never written from the sender's own fields. */
 export type BotRequestRecord = {
   group?: BotGroupPeerScope
+  /** The uid of the item `send --item` named: an ask about it stops waiting once it is closed or gone. */
+  item?: string
   fromBotId: string | null
   fromBotName: string | null
   /** Sent by an agent on a computer paired with this one, either side of the pairing ('' when
@@ -90,19 +93,21 @@ export function botRequestAskerLabel(asker: BotRequestAsker): string {
 const askersOf = (record: BotRequestRecord): string =>
   askedByOf(record).map(botRequestAskerLabel).join(', ')
 
-/** Who sent it, as the receiving bot reads it. */
+/** Who sent it, as the receiving bot reads it; `from` is the mail's sender address, which names a
+ *  sender that is no bot or agent (a script's `--from qa-gate`, here or on a paired computer). */
 export function botRequestSenderName(
   record: Pick<
     BotRequestRecord,
     'fromBotName' | 'fromWorker' | 'fromPairedComputer' | 'fromPairedServer' | 'fromComputer'
-  >
+  >,
+  from: string
 ): string {
   const paired = savedPairedSender(record)
   if (paired) {
-    return pairedSenderName(paired)
+    return pairedSenderName(paired, from)
   }
   if (!record.fromBotName) {
-    return "your owner's agent"
+    return selfNamedSenderName(from) ?? "your owner's agent"
   }
   return record.fromWorker ? `${record.fromBotName}'s worker` : record.fromBotName
 }
@@ -181,22 +186,24 @@ export function botRequestChatTitle(
     | 'fromPairedServer'
     | 'fromComputer'
   >,
+  from: string,
   botId: string,
   subject: string
 ): string {
   if (record.fromBotId === botId) {
     return clipAtWord(subject, TITLE_MAX)
   }
-  const sender = `${clipAtWord(senderOf(record), TITLE_SENDER_MAX)}: `
+  const sender = `${clipAtWord(senderOf(record, from), TITLE_SENDER_MAX)}: `
   return `${sender}${clipAtWord(subject, TITLE_MAX - sender.length)}`
 }
 
 /** What the receiving bot reads beside the message. */
 export function botRequestView(
   record: BotRequestRecord,
-  messageId: string
+  messageId: string,
+  from: string
 ): Record<string, string> {
-  const sender = senderOf(record)
+  const sender = senderOf(record, from)
   const askers = askersOf(record)
   if (record.purpose === 'status') {
     return {
@@ -351,10 +358,11 @@ export function botRequestUnansweredText(
 export function botRequestPayload(
   record: BotRequestRecord,
   messageId: string,
+  from: string,
   images: readonly string[] = []
 ): string {
   return JSON.stringify({
-    botRequest: botRequestView(record, messageId),
+    botRequest: botRequestView(record, messageId, from),
     ...(images.length > 0 ? { images } : {})
   })
 }

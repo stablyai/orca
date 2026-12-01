@@ -89,8 +89,7 @@ export function getWindowResetLabel(window: RateLimitWindow | null, now: number)
 export function getOtherUsageProviders(snapshot: AccountsSnapshot): ProviderRateLimits[] {
   const providers: ProviderRateLimits[] = []
   for (const [slot, value] of Object.entries(snapshot.rateLimits)) {
-    // Older hosts still publish Antigravity usage, which Orca no longer shows.
-    if (slot === 'claude' || slot === 'codex' || slot === 'antigravity') {
+    if (slot === 'claude' || slot === 'codex') {
       continue
     }
     const parsed = ProviderRateLimitsSchema.safeParse(value)
