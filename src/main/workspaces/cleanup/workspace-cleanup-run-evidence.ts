@@ -111,6 +111,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
   runtime: OrcaRuntimeService
   globalRules: WorkspaceCleanupRules
   now: number
+  /** Wall-clock reader evaluated after Git/bot-item reads so closed-review TTL checks use decision time. */
+  reviewNow?: () => number
   worktreeId?: string
   withFolderSiblings?: boolean
   /** Narrows a full listing to every owned member of one local folder for a group recheck. */
@@ -214,6 +216,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
 
     const dirtyEditors = dirtyEditorWorktreeIds(store, runtime)
     const scanned = new Set(gitTargets)
+    const reviewAt = args.reviewNow ? args.reviewNow() : now
     return summaries.map((summary) => {
       const repo = repos.get(summary.repoId)!
       const candidate = candidates.get(summary.worktreeId)
@@ -238,7 +241,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         repo,
         store,
         runtime,
-        now,
+        now: reviewAt,
         hostInput,
         botCtx,
         isSharedFolderMember: localFolderKey !== null || folderSiblings.length > 0

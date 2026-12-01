@@ -36,7 +36,6 @@ export {
   normalizePathForContainment,
   parseGitHubPrUrl
 } from './workspace-cleanup-bot-review-holds'
-export { readBotItemsCleanupHolds } from './workspace-cleanup-bot-evidence-collection'
 
 export type BotItemsCleanupHolds =
   | { status: 'absent' }

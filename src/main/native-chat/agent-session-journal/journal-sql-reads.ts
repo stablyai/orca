@@ -97,10 +97,7 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   projectedStopNotes(
     afterOrdinal?: number,
     limit?: number
-  ): Promise<{
-    items: AgentJournalRenderItem[]
-    nextOrdinal: number | null
-  }>
+  ): Promise<{ items: AgentJournalRenderItem[]; nextOrdinal: number | null }>
   generation(input?: JournalGenerationRead): Promise<JournalGenerationResult>
   observer(input: JournalObserverRead): Promise<JournalObserverResult>
   work(input: JournalSqlWorkRead, options?: { signal?: AbortSignal }): Promise<JournalSqlWorkResult>
@@ -192,14 +189,8 @@ export function journalSqlReads(
     historySourceItems: async (clientMessageIds) => {
       const items: AgentJournalRenderItem[] = []
       for (let offset = 0; offset < clientMessageIds.length; offset += 128) {
-        items.push(
-          ...(
-            await read({
-              kind: 'history-source-items',
-              clientMessageIds: clientMessageIds.slice(offset, offset + 128)
-            })
-          ).items
-        )
+        const chunk = clientMessageIds.slice(offset, offset + 128)
+        items.push(...(await read({ kind: 'history-source-items', clientMessageIds: chunk })).items)
       }
       return items
     },

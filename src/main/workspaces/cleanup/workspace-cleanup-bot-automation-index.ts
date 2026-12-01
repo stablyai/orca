@@ -30,10 +30,11 @@ export function buildBotAutomationIndex(store: RuntimeStore): BotAutomationIndex
     automationsById,
     getRun: (runId) => {
       if (!runsById) {
-        runsById = new Map<string, AutomationRun>()
+        const loaded = new Map<string, AutomationRun>()
         for (const run of store.listAutomationRuns?.() ?? []) {
-          runsById.set(run.id, run)
+          loaded.set(run.id, run)
         }
+        runsById = loaded
       }
       return runsById.get(runId)
     },

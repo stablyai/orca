@@ -2,7 +2,6 @@
 // Runs ONLY for workspaces that have already passed all cheaper checks and would otherwise be removed.
 import type { Repo } from '../../../shared/repository/repo-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import {
@@ -96,31 +95,7 @@ export function createBotUsageLimitHoldChecker(args: {
     args.hasPersistedChatDb ??
     (() => hasPersistedStructuredAgentSessionDatabaseFile(getProfileUserDataPath()))
   let coldReads = 0
-  let openByWorkspace: Map<string, AgentSessionRecord[]> | null = null
   let persistedChatDbKnown: boolean | 'unreadable' | null = null
-
-  const getOpenChatsByWorkspace = (
-    recordStore: BotUsageLimitHoldHost['deps']['store']
-  ): Map<string, AgentSessionRecord[]> => {
-    if (openByWorkspace) {
-      return openByWorkspace
-    }
-    const indexed = new Map<string, AgentSessionRecord[]>()
-    for (const sessionId of openUsageLimitChats(recordStore)) {
-      const record = recordStore.getRecord(sessionId)
-      if (!record || record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
-        continue
-      }
-      const list = indexed.get(record.location.workspaceId)
-      if (list) {
-        list.push(record)
-      } else {
-        indexed.set(record.location.workspaceId, [record])
-      }
-    }
-    openByWorkspace = indexed
-    return indexed
-  }
 
   return {
     coldReadsUsed: () => coldReads,
@@ -162,9 +137,16 @@ export function createBotUsageLimitHoldChecker(args: {
             }
           }
         }
-        // 2. Also include any open/background chat in this worktree regardless of distro (survives runtime setting changes).
-        for (const record of getOpenChatsByWorkspace(recordStore).get(worktreeId) ?? []) {
-          openSessionIds.add(record.sessionId)
+        // 2. Scan currently open/background chats live so chats opened mid-pass under any WSL distro are never missed.
+        for (const sessionId of openUsageLimitChats(recordStore)) {
+          const record = recordStore.getRecord(sessionId)
+          if (
+            record &&
+            record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+            record.location.workspaceId === worktreeId
+          ) {
+            openSessionIds.add(sessionId)
+          }
         }
       } catch {
         return 'unverified'

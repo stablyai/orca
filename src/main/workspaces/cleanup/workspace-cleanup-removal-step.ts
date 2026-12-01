@@ -230,7 +230,7 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
       }
     }
     const folderRechecks = new Map<string, FolderRecheckResult>()
-    // Share one usage-limit checker across the removal batch so open-chat indexing stays O(openChats), not O(removals * openChats).
+    // Share one usage-limit checker across the removal batch so the cold-read budget applies globally.
     const usageLimitChecker = createBotUsageLimitHoldChecker({ store, signal })
     const results: {
       ref: TRef
@@ -250,6 +250,7 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
             runtime,
             globalRules: args.globalRules(),
             now: args.now(),
+            reviewNow: args.now,
             ...(folderKey
               ? { folderKey }
               : { worktreeId: workspace.ref.worktreeId, withFolderSiblings: false }),

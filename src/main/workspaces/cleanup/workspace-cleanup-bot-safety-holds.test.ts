@@ -29,13 +29,13 @@ import {
   buildHeldFileWorktreeIds,
   collectWorktreePrItemRefs,
   hasOpenOrUnverifiedReviewHold,
-  normalizePathForContainment,
-  readBotItemsCleanupHolds
+  normalizePathForContainment
 } from './workspace-cleanup-bot-holds'
+import { readBotItemsCleanupHolds } from './workspace-cleanup-bot-evidence-collection'
 import {
   readCleanupUsageLimitWaitForController,
   resolvePublishedUsageLimitState
-} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
 import {
   createBotUsageLimitHoldChecker,
@@ -56,17 +56,28 @@ function makeTempDir(prefix: string): string {
   return dir
 }
 
+function testGitEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    GIT_AUTHOR_NAME: 'Test',
+    GIT_AUTHOR_EMAIL: 'test@example.com',
+    GIT_COMMITTER_NAME: 'Test',
+    GIT_COMMITTER_EMAIL: 'test@example.com'
+  }
+  delete env.GIT_DIR
+  delete env.GIT_WORK_TREE
+  delete env.GIT_INDEX_FILE
+  delete env.GIT_COMMON_DIR
+  delete env.GIT_OBJECT_DIRECTORY
+  delete env.GIT_ALTERNATE_OBJECT_DIRECTORIES
+  return env
+}
+
 function git(cwd: string, args: string[]): string {
   return execFileSync('git', args, {
     cwd,
     encoding: 'utf8',
-    env: {
-      ...process.env,
-      GIT_AUTHOR_NAME: 'Test',
-      GIT_AUTHOR_EMAIL: 'test@example.com',
-      GIT_COMMITTER_NAME: 'Test',
-      GIT_COMMITTER_EMAIL: 'test@example.com'
-    }
+    env: testGitEnv()
   }).trim()
 }
 
@@ -79,7 +90,7 @@ function createFeatureWorktree(branch: string): {
   const root = makeTempDir('orca-bot-safety-')
   const repoPath = join(root, 'repo')
   const worktreePath = join(root, 'wt-bot')
-  execFileSync('git', ['init', '-b', 'main', repoPath], { encoding: 'utf8' })
+  execFileSync('git', ['init', '-b', 'main', repoPath], { encoding: 'utf8', env: testGitEnv() })
   writeFileSync(join(repoPath, 'README.md'), 'init\n')
   git(repoPath, ['add', 'README.md'])
   git(repoPath, ['commit', '-m', 'init'])

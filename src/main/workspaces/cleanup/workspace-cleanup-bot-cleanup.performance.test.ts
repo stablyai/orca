@@ -18,7 +18,6 @@ import { buildBotAutomationIndex, isPotentialBotSummary } from './workspace-clea
 import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
 import {
   createBotUsageLimitHoldChecker,
-  MAX_CLEANUP_COLD_USAGE_LIMIT_READS,
   type BotUsageLimitHoldHost
 } from './workspace-cleanup-bot-usage-limit'
 import { decideWorkspaceCleanups } from './workspace-cleanup-removal-step'
@@ -36,17 +35,34 @@ afterEach(() => {
   }
 })
 
-function explainDetails(
-  db: { prepare: (sql: string) => { all: (...args: never[]) => unknown[] } },
-  sql: string,
-  ...params: unknown[]
-): string[] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
-  const rows = (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all as (...args: unknown[]) => unknown[])(
-    ...params
-  )
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
-  return rows.map((row) => String((row as Record<string, unknown>).detail ?? ''))
+function captureExecutedPlans<T>(
+  db: Database,
+  fn: () => T
+): { result: T; plans: { sql: string; details: string[] }[] } {
+  const plans: { sql: string; details: string[] }[] = []
+  const origPrepare = db.prepare.bind(db)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture wraps prepare to capture EXPLAIN QUERY PLAN for executed production SELECT statements.
+  const spy = vi.spyOn(db, 'prepare').mockImplementation(((sql: string) => {
+    const stmt = origPrepare(sql)
+    if (/^\s*SELECT\b/i.test(sql)) {
+      const origAll = stmt.all.bind(stmt)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture wraps stmt.all to explain the exact query parameters.
+      stmt.all = ((...args: Parameters<typeof origAll>) => {
+        const rows = origPrepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args)
+        plans.push({
+          sql,
+          details: rows.map((row) => String(row.detail ?? ''))
+        })
+        return origAll(...args)
+      }) as typeof stmt.all
+    }
+    return stmt
+  }) as typeof db.prepare)
+  try {
+    return { result: fn(), plans }
+  } finally {
+    spy.mockRestore()
+  }
 }
 
 function seedBotItemsPerfDb(args: {
@@ -138,54 +154,35 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
     const automations = Array.from({ length: 256 }, (_, i) => `auto-${i}`)
 
     const smallRes = small.activeCleanupHolds({ dispatches, prs, automations, includeFiles: false })
-    const largeRes = large.activeCleanupHolds({ dispatches, prs, automations, includeFiles: false })
+    // Verify active_item_links never retains closed history or unrelated owed items without links,
+    // and capture EXPLAIN QUERY PLAN for the exact SQL executed by activeCleanupHolds.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture reads internal SQLite db handle from BotItemsStore.
+    const largeDb = (large as unknown as { db: Database }).db
+    const { result: largeRes, plans: largePlans } = captureExecutedPlans(largeDb, () =>
+      large.activeCleanupHolds({ dispatches, prs, automations, includeFiles: false })
+    )
     expect(smallRes.verified).toBe(true)
     expect(smallRes.dispatches).toHaveLength(256)
     expect(largeRes.dispatches).toHaveLength(256)
     expect(largeRes.prs).toHaveLength(256)
     expect(largeRes.automations).toHaveLength(256)
 
-    // Verify active_item_links never retains closed history or unrelated owed items without links.
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture reads internal SQLite db handle from BotItemsStore.
-    const largeWithDb = large as unknown as {
-      db: {
-        prepare: (sql: string) => {
-          get: () => Record<string, unknown>
-          all: (...args: unknown[]) => unknown[]
-        }
-      }
-    }
-    const largeDb = largeWithDb.db
     const activeRows = Number(
-      largeDb.prepare('SELECT COUNT(*) AS c FROM active_item_links').get().c
+      largeDb.prepare('SELECT COUNT(*) AS c FROM active_item_links').get()?.c
     )
     expect(activeRows).toBe(256 * 3)
 
-    // Verify query plans seek active_item_links directly without touching item_links, items, or item_events.
-    const dispatchPlan = explainDetails(
-      largeDb,
-      `SELECT DISTINCT l.ref
-         FROM json_each(?) AS target
-         CROSS JOIN active_item_links AS l
-           ON l.kind = 'dispatch' AND l.ref = target.value`,
-      JSON.stringify(dispatches)
-    )
-    expect(dispatchPlan.some((line) => line.includes('SEARCH l USING PRIMARY KEY'))).toBe(true)
+    const allPlanLines = largePlans.flatMap((entry) => entry.details)
+    expect(largePlans.length).toBeGreaterThanOrEqual(4)
+    expect(allPlanLines.some((line) => line.includes('SEARCH l USING PRIMARY KEY'))).toBe(true)
+    expect(allPlanLines.some((line) => line.includes('idx_active_item_links_pr_nocase'))).toBe(true)
     expect(
-      dispatchPlan.some(
-        (line) => line.includes('item_links') && !line.includes('active_item_links')
+      allPlanLines.some(
+        (line) =>
+          (line.includes('item_links') && !line.includes('active_item_links')) ||
+          /\bSCAN (items|item_events|item_links|active_item_links|l)\b/.test(line)
       )
     ).toBe(false)
-
-    const prPlan = explainDetails(
-      largeDb,
-      `SELECT DISTINCT l.ref
-         FROM json_each(?) AS target
-         CROSS JOIN active_item_links AS l INDEXED BY idx_active_item_links_pr_nocase
-           ON l.kind = 'pr' AND l.ref = target.value COLLATE NOCASE`,
-      JSON.stringify(prs)
-    )
-    expect(prPlan.some((line) => line.includes('idx_active_item_links_pr_nocase'))).toBe(true)
   })
 
   it('Perf #2: file-link cleanup reads never scan unrelated active items across 750 vs 7,500 open items', () => {
@@ -207,30 +204,22 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
       small.activeCleanupHolds({ dispatches: [], prs: [], automations: [], includeFiles: true })
         .files
     ).toEqual([])
-    expect(
-      large.activeCleanupHolds({ dispatches: [], prs: [], automations: [], includeFiles: true })
-        .files
-    ).toEqual([])
-
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture reads internal SQLite db handle from BotItemsStore.
-    const largeWithDb = large as unknown as {
-      db: {
-        prepare: (sql: string) => {
-          get: () => Record<string, unknown>
-          all: (...args: unknown[]) => unknown[]
-        }
-      }
-    }
-    const largeDb = largeWithDb.db
-    expect(Number(largeDb.prepare('SELECT COUNT(*) AS c FROM active_item_links').get().c)).toBe(0)
-    const filePlan = explainDetails(
-      largeDb,
-      `SELECT DISTINCT ref FROM active_item_links WHERE kind = 'file'`
+    const largeDb = (large as unknown as { db: Database }).db
+    const { result: largeFileRes, plans: filePlans } = captureExecutedPlans(largeDb, () =>
+      large.activeCleanupHolds({ dispatches: [], prs: [], automations: [], includeFiles: true })
     )
+    expect(largeFileRes.files).toEqual([])
+    expect(Number(largeDb.prepare('SELECT COUNT(*) AS c FROM active_item_links').get()?.c)).toBe(0)
+    const filePlanLines = filePlans.flatMap((entry) => entry.details)
     expect(
-      filePlan.some((line) => line.includes('SEARCH active_item_links USING PRIMARY KEY (kind=?)'))
+      filePlanLines.some((line) =>
+        line.includes('SEARCH active_item_links USING PRIMARY KEY (kind=?)')
+      )
     ).toBe(true)
-    expect(filePlan.some((line) => line.includes('SCAN items'))).toBe(false)
+    expect(filePlanLines.some((line) => /\bSCAN (items|active_item_links)\b/.test(line))).toBe(
+      false
+    )
   })
 
   it('Perf #3: orchestration unread-report queries pin idx_messages_unread_worker_reports and skip 10k unrelated unread status rows', () => {
@@ -268,28 +257,21 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
     }
     db.db.exec('COMMIT')
 
-    // Unanalyzed schema: EXPLAIN QUERY PLAN must pin idx_messages_unread_worker_reports (0 status rows in index).
-    const plan = explainDetails(
-      db.db,
-      `SELECT DISTINCT m.from_handle
-         FROM json_each(?) AS target
-         CROSS JOIN messages AS m INDEXED BY idx_messages_unread_worker_reports
-           ON m.from_handle = target.value
-        WHERE m.read = 0
-          AND m.delivery_contract <> 'audit_only'
-          AND m.type IN ('worker_done', 'escalation', 'merge_ready', 'handoff', 'decision_gate', 'question')`,
-      JSON.stringify(['worker:target'])
+    // Unanalyzed schema: capture EXPLAIN QUERY PLAN on the exact queries executed by readBotOrchestrationSnapshot
+    // and assert idx_messages_unread_worker_reports is used (0 status rows in index).
+    const { result: before, plans: orchPlans } = captureExecutedPlans(db.db, () =>
+      readBotOrchestrationSnapshot({
+        getOrchestrationDb: () => db,
+        worktreeIds: ['repo-1::/tmp/wt-target'],
+        bots: []
+      })
     )
+    const orchPlanLines = orchPlans.flatMap((entry) => entry.details)
     expect(
-      plan.some((line) => line.includes('SEARCH m USING INDEX idx_messages_unread_worker_reports'))
+      orchPlanLines.some((line) =>
+        line.includes('SEARCH m USING INDEX idx_messages_unread_worker_reports')
+      )
     ).toBe(true)
-
-    // With 10k unread status messages and 0 reports, hasUnreadReport must be false.
-    const before = readBotOrchestrationSnapshot({
-      getOrchestrationDb: () => db,
-      worktreeIds: ['repo-1::/tmp/wt-target'],
-      bots: []
-    })
     expect(before.status).toBe('ok')
     if (before.status === 'ok') {
       expect(before.byWorktreeId.get('repo-1::/tmp/wt-target')?.hasUnreadReport).toBe(false)
@@ -433,17 +415,15 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
       usageLimitChecker: cappedChecker
     })
     expect(maxInFlight).toBe(1)
-    expect(readCalls).toBe(MAX_CLEANUP_COLD_USAGE_LIMIT_READS)
-    expect(cappedChecker.coldReadsUsed()).toBe(MAX_CLEANUP_COLD_USAGE_LIMIT_READS)
+    expect(readCalls).toBe(16)
+    expect(cappedChecker.coldReadsUsed()).toBe(16)
+    const deletedSlice = eligibleResults.slice(0, 16)
+    const heldSlice = eligibleResults.slice(16)
+    expect(deletedSlice).toHaveLength(16)
+    expect(deletedSlice.every((r) => r.action === 'delete')).toBe(true)
+    expect(heldSlice).toHaveLength(34)
     expect(
-      eligibleResults
-        .slice(0, MAX_CLEANUP_COLD_USAGE_LIMIT_READS)
-        .every((r) => r.action === 'delete')
-    ).toBe(true)
-    expect(
-      eligibleResults
-        .slice(MAX_CLEANUP_COLD_USAGE_LIMIT_READS)
-        .every((r) => r.action === 'keep' && r.cause === 'bot-storage-unverified')
+      heldSlice.every((r) => r.action === 'keep' && r.cause === 'bot-storage-unverified')
     ).toBe(true)
 
     // 4. Abort before admission -> ZERO cold reads and fail-closed.
@@ -549,15 +529,6 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
     }
     orchDb.db.exec('COMMIT')
 
-    const provPlan = explainDetails(
-      orchDb.db,
-      `SELECT DISTINCT u.dispatch_id
-         FROM json_each(?) AS target
-         CROSS JOIN unread_worker_report_dispatches AS u
-           ON u.dispatch_id = target.value`,
-      JSON.stringify(['disp-p'])
-    )
-    expect(provPlan.some((l) => l.includes('SEARCH u USING PRIMARY KEY'))).toBe(true)
     expect(
       Number(
         orchDb.db.prepare(`SELECT COUNT(*) AS n FROM unread_worker_report_dispatches`).get()?.n
@@ -571,11 +542,18 @@ describe('bot worktree cleanup N/10N performance contracts', () => {
       )
       .run()
     insProv.run('msg-done-real')
-    const heldSnap = readBotOrchestrationSnapshot({
-      getOrchestrationDb: () => orchDb,
-      worktreeIds: ['repo-1::/tmp/wt-p'],
-      bots: []
-    })
+    const { result: heldSnap, plans: provPlans } = captureExecutedPlans(orchDb.db, () =>
+      readBotOrchestrationSnapshot({
+        getOrchestrationDb: () => orchDb,
+        worktreeIds: ['repo-1::/tmp/wt-p'],
+        bots: []
+      })
+    )
+    expect(
+      provPlans
+        .flatMap((entry) => entry.details)
+        .some((l) => l.includes('SEARCH u USING PRIMARY KEY'))
+    ).toBe(true)
     expect(heldSnap.status).toBe('ok')
     if (heldSnap.status === 'ok') {
       expect(heldSnap.byWorktreeId.get('repo-1::/tmp/wt-p')?.hasUnreadReport).toBe(true)

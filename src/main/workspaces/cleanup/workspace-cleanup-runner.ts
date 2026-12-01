@@ -52,6 +52,7 @@ export type WorkspaceCleanupRunnerDeps = {
 export class WorkspaceCleanupRunner {
   private readonly deps: WorkspaceCleanupRunnerDeps
   private current: Promise<WorkspaceCleanupRun> | null = null
+  private reportedRunning = false
   // Every caller asking for the same rules while one evaluation runs shares it: reopened pages, several clients.
   private readonly previews = new Map<string, Promise<WorkspaceCleanupPreview>>()
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -139,9 +140,13 @@ export class WorkspaceCleanupRunner {
   }
 
   async report(): Promise<WorkspaceCleanupReport> {
+    const running = this.isRunning()
+    if (running) {
+      this.reportedRunning = true
+    }
     return {
       runs: await readWorkspaceCleanupRunHistory(this.deps.historyDirectory),
-      running: this.isRunning(),
+      running,
       nextRunAt: this.reportedNextRunAt()
     }
   }
@@ -215,9 +220,11 @@ export class WorkspaceCleanupRunner {
 
   private track(run: Promise<WorkspaceCleanupRun>): Promise<WorkspaceCleanupRun> {
     this.current = run
+    this.reportedRunning = false
     void run.finally(() => {
       if (this.current === run) {
         this.current = null
+        this.reportedRunning = false
       }
     })
     return run
@@ -234,6 +241,7 @@ export class WorkspaceCleanupRunner {
       historyDirectory: this.deps.historyDirectory,
       globalRules,
       now,
+      reviewNow: () => Date.now(),
       readAutomationIndex,
       signal: this.abort.signal
     })
@@ -289,16 +297,20 @@ export class WorkspaceCleanupRunner {
       ...(error ? { error } : {})
     })
     if (shouldRecordWorkspaceCleanupRun(this.deps.store, run)) {
-      await this.record(run)
+      await this.record(run, true)
+    } else if (this.reportedRunning) {
+      await this.record(run, false)
     }
     return run
   }
 
-  private async record(run: WorkspaceCleanupRun): Promise<void> {
-    try {
-      await appendWorkspaceCleanupRun(this.deps.historyDirectory, run)
-    } catch (error) {
-      console.error('[workspace-cleanup] Could not save the run report', error)
+  private async record(run: WorkspaceCleanupRun, persist: boolean): Promise<void> {
+    if (persist) {
+      try {
+        await appendWorkspaceCleanupRun(this.deps.historyDirectory, run)
+      } catch (error) {
+        console.error('[workspace-cleanup] Could not save the run report', error)
+      }
     }
     const { rows: _rows, ...summary } = run
     this.deps.runtime.notifyWorkspaceCleanupRunFinished(summary)

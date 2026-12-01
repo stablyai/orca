@@ -1,9 +1,10 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type Database from '../../sqlite/sync-database'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
@@ -34,6 +35,10 @@ import {
   createBotUsageLimitHoldChecker,
   type BotUsageLimitHoldHost
 } from './workspace-cleanup-bot-usage-limit'
+import { evaluateCleanupUsageLimitWait } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
+import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'
 
 const NOW = 1_800_000_000_000
 const OLD_ACTIVITY = NOW - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
@@ -325,11 +330,12 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
   })
 
   it('preserves full ancestor chains beyond 64 path segments and never caches a partial open-chat map after enumeration throws', async () => {
-    // 1. Deep (>64 segment) active file link followed by a shallow sibling must still hold /wt.
-    const deepPath = `/wt/common/${'a/'.repeat(62)}file.ts`
-    const shallowPath = '/wt/common/z.ts'
+    // 1. Deep (>64 segment) and shallow active file links under distinct worktrees must BOTH hold their worktrees.
+    const deepPath = `/wt-deep/common/${'a/'.repeat(65)}file.ts`
+    const shallowPath = '/wt-shallow/common/z.ts'
     const ancestorKeys = buildHeldFileAncestorKeySet([deepPath, shallowPath], 'linux')
-    expect(ancestorKeys.has('/wt')).toBe(true)
+    expect(ancestorKeys.has('/wt-deep')).toBe(true)
+    expect(ancestorKeys.has('/wt-shallow')).toBe(true)
 
     const dir = mkdtempSync(join(tmpdir(), 'orca-deep-file-hold-'))
     const botItemsStore = BotItemsStore.open(join(dir, 'bot-items.sqlite'))
@@ -355,10 +361,10 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
       dispatches: [],
       prs: [],
       automations: [],
-      worktreePaths: ['/wt']
+      worktreePaths: ['/wt-deep', '/wt-shallow']
     })
     expect(holds.verified).toBe(true)
-    expect(holds.heldWorktreePaths).toEqual(['/wt'])
+    expect(holds.heldWorktreePaths).toEqual(['/wt-deep', '/wt-shallow'])
 
     // 2. Mid-enumeration throw in getOpenChatsByWorkspace must not cache an incomplete map for later workspaces.
     const repo: Repo = {
@@ -410,5 +416,127 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
     expect(
       await checker.checkWorkspace({ worktreeId: 'repo-1::/tmp/wt-2', path: '/tmp/wt-2', repo })
     ).toBe('waiting')
+  })
+
+  it('fails closed on mid-read abort, retries failed automation run loads, detects mid-pass opened chats, and notifies observed unrecorded runs', async () => {
+    // 1. Mid-read abort during evaluateCleanupUsageLimitWait must return 'unavailable', never 'none'.
+    const abortCtrl = new AbortController()
+    const waitResult = await evaluateCleanupUsageLimitWait({
+      id: 'sess-abort',
+      options: { signal: abortCtrl.signal },
+      isCachedOrLoaded: true,
+      readCachedOrLoaded: async () => {
+        abortCtrl.abort()
+        return null
+      },
+      withSwitchReset: (cut) => cut,
+      isCancelled: () => false,
+      isScheduledOrEligible: () => false
+    })
+    expect(waitResult).toBe('unavailable')
+
+    // 2. Failed listAutomationRuns must not poison getRun cache for subsequent calls.
+    let failRuns = true
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
+    const runStub = { id: 'run-1', status: 'completed' } as unknown as AutomationRun
+    const autoIndex = buildBotAutomationIndex(
+      partialRuntimeStore({
+        listAutomations: () => [],
+        listAutomationRuns: () => {
+          if (failRuns) {
+            throw new Error('transient read error')
+          }
+          return [runStub]
+        }
+      })
+    )
+    expect(() => autoIndex.getRun('run-1')).toThrow('transient read error')
+    failRuns = false
+    expect(autoIndex.getRun('run-1')).toBe(runStub)
+
+    // 3. A usage-limit chat opened after the first check under a different WSL distro must still hold workspace B.
+    const repo: Repo = {
+      id: 'repo-1',
+      path: '/tmp/repo-1',
+      displayName: 'app',
+      badgeColor: '#000',
+      addedAt: 0
+    }
+    const store = partialRuntimeStore({ getRepos: () => [repo], getSettings: () => ({}) })
+    let openIds: string[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
+    const debianRecord = {
+      sessionId: 'sess-debian',
+      location: {
+        executionHostId: LOCAL_EXECUTION_HOST_ID,
+        workspaceId: 'repo-1::/tmp/wt-b',
+        wslDistro: 'Debian'
+      }
+    } as unknown as AgentSessionRecord
+    const host: BotUsageLimitHoldHost = {
+      deps: {
+        store: {
+          listWorkspaceSessions: () => ({ sessionIds: [], hasUnreadable: false }),
+          listVisibleSessionIds: () => openIds,
+          listBackgroundSessionIds: () => [],
+          isSessionTabVisible: (id) => openIds.includes(id),
+          isSessionInBackground: () => false,
+          getRecord: (id) => (id === 'sess-debian' ? debianRecord : null)
+        }
+      },
+      usageLimitContinue: {
+        isSessionCachedOrLoaded: () => true,
+        readCleanupUsageLimitWait: async (id) => (id === 'sess-debian' ? 'waiting' : 'none')
+      }
+    }
+    const checker = createBotUsageLimitHoldChecker({ store, getHost: () => host })
+    expect(
+      await checker.checkWorkspace({ worktreeId: 'repo-1::/tmp/wt-a', path: '/tmp/wt-a', repo })
+    ).toBe('none')
+    openIds = ['sess-debian']
+    expect(
+      await checker.checkWorkspace({ worktreeId: 'repo-1::/tmp/wt-b', path: '/tmp/wt-b', repo })
+    ).toBe('waiting')
+
+    // 4. An unrecorded scheduled pass still notifies when report() observed running: true, without persisting history.
+    const historyDir = mkdtempSync(join(tmpdir(), 'orca-unrecorded-notify-'))
+    openDbs.push({ close: () => rmSync(historyDir, { recursive: true, force: true }) })
+    let releasePs!: () => void
+    const psGate = new Promise<void>((resolve) => {
+      releasePs = resolve
+    })
+    const notifySpy = vi.fn()
+    const runner = new WorkspaceCleanupRunner({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
+      runtime: {
+        onClientEvent: () => () => {},
+        getWorktreePs: async () => {
+          await psGate
+          return { truncated: false, worktrees: [] }
+        },
+        getExistingOrchestrationDb: () => null,
+        listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] }),
+        notifyWorkspaceCleanupRunFinished: notifySpy
+      } as unknown as OrcaRuntimeService,
+      store: partialRuntimeStore({
+        getRepos: () => [repo],
+        getSettings: () => ({ workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules() }),
+        getGitHubCache: () => ({ pr: {}, issue: {} })
+      }),
+      historyDirectory: historyDir
+    })
+    type PrivateRunner = {
+      track: (p: Promise<unknown>) => Promise<unknown>
+      execute: (trigger: 'startup') => Promise<unknown>
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test invokes private scheduler entry for an observed startup pass.
+    const privateRunner = runner as unknown as PrivateRunner
+    const runPromise = privateRunner.track(privateRunner.execute('startup'))
+    const duringRun = await runner.report()
+    expect(duringRun.running).toBe(true)
+    releasePs()
+    await runPromise
+    expect(notifySpy).toHaveBeenCalledTimes(1)
+    expect(await readWorkspaceCleanupRunHistory(historyDir)).toEqual([])
   })
 })

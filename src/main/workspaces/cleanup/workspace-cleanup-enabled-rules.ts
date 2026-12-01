@@ -36,6 +36,7 @@ export async function evaluateWorkspaceCleanupPass(args: {
   historyDirectory: string
   globalRules: WorkspaceCleanupRules
   now: number
+  reviewNow?: () => number
   readAutomationIndex?: () => BotAutomationIndex
   signal?: AbortSignal
 }): Promise<DecidedCleanupWorkspace[]> {
@@ -45,6 +46,7 @@ export async function evaluateWorkspaceCleanupPass(args: {
       runtime: args.runtime,
       globalRules: args.globalRules,
       now: args.now,
+      reviewNow: args.reviewNow,
       readAutomationIndex: args.readAutomationIndex,
       signal: args.signal
     }),

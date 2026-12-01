@@ -8,13 +8,11 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { BotItemsStore } from '../../bots/bot-items-store'
 import { readActiveBotItemCleanupHolds } from '../../bots/bot-items-cleanup-holds-read'
+import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import { scanWorkspaceCleanup } from '../../ipc/workspace-cleanup/workspace-cleanup-scan'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import {
-  listWorkerCreatedWorktrees,
-  WORKER_DISPATCH_WORKTREE_EXPR
-} from '../../runtime/orchestration/db/worker-dispatch/worker-created-worktrees'
+import { listWorkerCreatedWorktrees } from '../../runtime/orchestration/db/worker-dispatch/worker-created-worktrees'
 
 const NOW = 1_800_000_000_000
 const OLD_ACTIVITY = NOW - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
@@ -137,13 +135,19 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
     cleanups.push(() => rmSync(root, { recursive: true, force: true }))
     const repoPath = join(root, 'repo')
     const worktreePath = join(root, 'wt-target')
-    const gitEnv = {
+    const gitEnv: NodeJS.ProcessEnv = {
       ...process.env,
       GIT_AUTHOR_NAME: 'Test',
       GIT_AUTHOR_EMAIL: 'test@example.com',
       GIT_COMMITTER_NAME: 'Test',
       GIT_COMMITTER_EMAIL: 'test@example.com'
     }
+    delete gitEnv.GIT_DIR
+    delete gitEnv.GIT_WORK_TREE
+    delete gitEnv.GIT_INDEX_FILE
+    delete gitEnv.GIT_COMMON_DIR
+    delete gitEnv.GIT_OBJECT_DIRECTORY
+    delete gitEnv.GIT_ALTERNATE_OBJECT_DIRECTORIES
     execFileSync('git', ['init', '-b', 'main', repoPath], { env: gitEnv })
     writeFileSync(join(repoPath, 'README.md'), 'init\n')
     execFileSync('git', ['add', 'README.md'], { cwd: repoPath, env: gitEnv })
@@ -152,6 +156,10 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
       cwd: repoPath,
       env: gitEnv
     })
+    const listedTarget = (await listWorktreesStrict(repoPath)).find(
+      (worktree) => !worktree.isMainWorktree
+    )
+    expect(listedTarget).toBeDefined()
     const repo: Repo = {
       id: 'repo-1',
       path: repoPath,
@@ -159,7 +167,7 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
       badgeColor: '#000',
       addedAt: 0
     }
-    const targetWorktreeId = `${repo.id}::${worktreePath}`
+    const targetWorktreeId = `${repo.id}::${listedTarget!.path}`
     const targetEffects = JSON.stringify([
       { kind: 'worktree', id: targetWorktreeId, action: 'created_child' }
     ])
@@ -199,56 +207,10 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
       )
       db.db.exec('COMMIT')
 
-      // Verify EXPLAIN QUERY PLAN uses indexed SEARCH (zero full table SCANs).
-      const targetJson = JSON.stringify([targetWorktreeId])
-      const dispatchPlan = db.db
-        .prepare(
-          `EXPLAIN QUERY PLAN
-           SELECT w.dispatch_id, w.state, w.effects, w.agent_terminal_handle AS terminal_handle,
-                  (${WORKER_DISPATCH_WORKTREE_EXPR}) AS worktree_id
-             FROM json_each(?) AS target
-             CROSS JOIN worker_dispatches AS w
-               ON (${WORKER_DISPATCH_WORKTREE_EXPR}) = target.value
-           UNION ALL
-           SELECT r.dispatch_id, r.state, r.effects, r.terminal_handle, r.worktree_id
-             FROM json_each(?) AS target
-             CROSS JOIN remote_dispatch_attachments AS r
-               ON r.worktree_id = target.value`
-        )
-        .all(targetJson, targetJson)
-        .map((row) => String(row.detail))
-      for (const line of dispatchPlan) {
-        expect(line).not.toMatch(/\bSCAN (worker_dispatches|remote_dispatch_attachments)\b/)
-      }
-      const terminalPlan = db.db
-        .prepare(
-          `EXPLAIN QUERY PLAN
-           SELECT t.origin_dispatch_id, t.owner_dispatch_id, t.prior_owner_dispatch_ids, t.created_at,
-                  t.host_scope, t.worktree_id, t.release_state
-             FROM json_each(?) AS target
-             CROSS JOIN worker_terminal_resources AS t
-               ON t.worktree_id = target.value
-           UNION
-           SELECT t.origin_dispatch_id, t.owner_dispatch_id, t.prior_owner_dispatch_ids, t.created_at,
-                  t.host_scope, t.worktree_id, t.release_state
-             FROM json_each(?) AS target
-             CROSS JOIN worker_terminal_resources AS t
-               ON t.origin_dispatch_id = target.value
-           UNION
-           SELECT t.origin_dispatch_id, t.owner_dispatch_id, t.prior_owner_dispatch_ids, t.created_at,
-                  t.host_scope, t.worktree_id, t.release_state
-             FROM json_each(?) AS target
-             CROSS JOIN worker_terminal_resources AS t
-               ON t.owner_dispatch_id = target.value`
-        )
-        .all(targetJson, JSON.stringify(['disp-target']), JSON.stringify(['disp-target']))
-        .map((row) => String(row.detail))
-      for (const line of terminalPlan) {
-        expect(line).not.toMatch(/\bSCAN worker_terminal_resources\b/)
-      }
-
-      // Count actual rows materialized during real scanWorkspaceCleanup AND repeated scoped lookups.
+      // Count actual rows materialized and verify EXPLAIN QUERY PLAN on every SELECT executed by
+      // real scanWorkspaceCleanup and listWorkerCreatedWorktrees (indexed SEARCH, zero table/alias SCANs).
       let rowsReadDuringScan = 0
+      const executedPlans: string[][] = []
       const wrappedStmts = new WeakSet<object>()
       const origPrepare = db.db.prepare.bind(db.db)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
@@ -259,6 +221,12 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
           const origAll = stmt.all.bind(stmt)
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
           stmt.all = ((...args: Parameters<typeof origAll>) => {
+            if (/^\s*SELECT\b/i.test(sql)) {
+              const details = origPrepare(`EXPLAIN QUERY PLAN ${sql}`)
+                .all(...args)
+                .map((row) => String(row.detail))
+              executedPlans.push(details)
+            }
             const rows = origAll(...args)
             rowsReadDuringScan += rows.length
             return rows
@@ -297,6 +265,21 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
         expect(scanResult.candidates[0]!.reasons).toContain('orchestration-worker')
 
         const rowsForOneScan = rowsReadDuringScan
+        expect(executedPlans.length).toBeGreaterThanOrEqual(2)
+        for (const plan of executedPlans) {
+          for (const line of plan) {
+            expect(line).not.toMatch(
+              /\bSCAN (worker_dispatches|remote_dispatch_attachments|worker_terminal_resources|w|r|t)\b/
+            )
+          }
+          expect(
+            plan.some((line) =>
+              /\bSEARCH (worker_dispatches|remote_dispatch_attachments|worker_terminal_resources|w|r|t)\b/.test(
+                line
+              )
+            )
+          ).toBe(true)
+        }
         rowsReadDuringScan = 0
         for (let i = 0; i < 75; i++) {
           const found = listWorkerCreatedWorktrees(db, [targetWorktreeId])

@@ -1,8 +1,6 @@
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import {
-  readCleanupUsageLimitWaitForController,
-  resolvePublishedUsageLimitState,
   switchFreeIdentity as attemptIdentity,
   usageLimitContinueIdentity as identity,
   type HostUsageLimitCut
@@ -13,9 +11,11 @@ import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-a
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
 import {
-  usageLimitCutContinuable,
   isUsageLimitChatOpen,
   openUsageLimitChats,
+  readCleanupUsageLimitWaitForController,
+  resolvePublishedUsageLimitState,
+  usageLimitCutContinuable,
   usageLimitCutDisposition,
   type UsageLimitCutDisposition
 } from './structured-agent-session-usage-limit-disposition'
@@ -148,7 +148,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.holds,
       this.attempts,
       this.readState,
-      (s, c) => this.eligible(s, c)
+      this.eligible
     )
 
   /** See usageLimitCutDisposition; the cut read as the journal stands now. */
@@ -170,9 +170,8 @@ export class StructuredAgentSessionUsageLimitContinue {
     })
   }
 
-  private eligible(id: string, cut: HostUsageLimitCut): cut is Cut {
-    return this.continuable(id, cut) && this.holds.schedulable(id, cut, this.deps.now())
-  }
+  private eligible = (id: string, cut: HostUsageLimitCut): cut is Cut =>
+    this.continuable(id, cut) && this.holds.schedulable(id, cut, this.deps.now())
 
   private continuable = (id: string, cut: HostUsageLimitCut): boolean =>
     !this.disposed && usageLimitCutContinuable(this.deps.host, id, cut)
@@ -183,11 +182,9 @@ export class StructuredAgentSessionUsageLimitContinue {
       if (!cut || identity(cut) !== identity(input)) {
         return
       }
-      await this.deps.host.store.cancelUsageLimitContinue(input.sessionId, {
-        turnItemId: input.turnItemId,
-        resetsAt: input.resetsAt
-      })
-      this.deps.publish(input.sessionId)
+      const { sessionId, turnItemId, resetsAt } = input
+      await this.deps.host.store.cancelUsageLimitContinue(sessionId, { turnItemId, resetsAt })
+      this.deps.publish(sessionId)
     })
 
   tick = async (): Promise<void> => {
