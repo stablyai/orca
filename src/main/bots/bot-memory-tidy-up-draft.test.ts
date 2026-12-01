@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyBotMemoryChange } from '../../shared/bot-memory-lines'
-import {
-  TIDY_UP_FAILURES,
-  TIDY_UP_MAX_FILED,
-  TIDY_UP_MAX_NEW_FACTS,
-  tidyUpPrompt
-} from './bot-memory-tidy-up'
+import { TIDY_UP_FAILURES, TIDY_UP_MAX_NEW_FACTS } from './bot-memory-tidy-up'
 import { applyTidyUpDraft } from './bot-memory-tidy-up-apply'
 
 const fact = (n: number): string => `- 2026-01-${String((n % 28) + 1).padStart(2, '0')} fact ${n}`
@@ -78,25 +73,6 @@ describe('nightly memory tidy-up over the line cap', () => {
     const { outcome, file } = await tidy(twice, memoryOf(range(0, 140)))
     expect(outcome).not.toHaveProperty('error')
     expect(file.trimEnd().split('\n')).toHaveLength(140)
-  })
-})
-
-describe('what a tidy-up is told about the limits it is checked against', () => {
-  const prompt = (): string =>
-    tidyUpPrompt({ memory: fact(0), files: [], chats: [], today: '2026-11-28' })
-
-  it('states the new lines a run may add, which the draft check enforces', () => {
-    expect(prompt()).toContain(`at most ${TIDY_UP_MAX_NEW_FACTS} new lines`)
-  })
-
-  it('states the lines a run may file, which the draft check enforces', () => {
-    expect(prompt()).toContain(`At most ${TIDY_UP_MAX_FILED} lines a night`)
-  })
-
-  it('says a deferred fact is not read again, since through moves past its chat', () => {
-    // A run that applies sets through to its start, so a fact it did not add is not offered
-    // again by next night's read.
-    expect(prompt()).toContain('add the newest facts first')
   })
 })
 

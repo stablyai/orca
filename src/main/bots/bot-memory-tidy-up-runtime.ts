@@ -108,11 +108,15 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
   const runner = new BotTidyUpRunner({
     bots: () => (runtime.bots.enabled() ? runtime.bots.list() : []),
     store,
-    newChats: async (bot, since) => {
+    newChats: async (bot, since, until, sessionIds) => {
       const reads = botChatReads(runtime)
-      const chats: TidyUpChat[] = []
-      // Newest first, and no more than the prompt reads.
-      for (const record of chatsSpokenInSince(botSessions(bot), since)) {
+      const chats: (TidyUpChat & { sessionId: string })[] = []
+      const records = botSessions(bot)
+      const bySession = new Map(records.map((record) => [record.sessionId, record]))
+      const selected = sessionIds
+        ? sessionIds.flatMap((id) => bySession.get(id) ?? [])
+        : chatsSpokenInSince(records, since)
+      for (const record of selected) {
         if (chats.length === TIDY_UP_CHATS.max) {
           break
         }
@@ -120,9 +124,9 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
         if (isBotBackgroundRun(store, record)) {
           continue
         }
-        const lines = ownerChatLines(await reads.messagesSince(sessionId, since), since)
+        const lines = ownerChatLines(await reads.messagesSince(sessionId, since), since, until)
         if (lines.some(({ by }) => by === 'owner')) {
-          chats.push({ title: record.conversationName ?? null, lines })
+          chats.push({ sessionId, title: record.conversationName ?? null, lines })
         }
       }
       return chats

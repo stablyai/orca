@@ -21,9 +21,7 @@ import { failedLooksInARow, LOOK_FAILURES_TO_TURN_OFF } from './bot-look-around-
 import { withoutBackgroundRun } from './bot-look-around-state'
 import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
 import {
-  beginTidyUp,
   type BotTidyUpState,
-  endTidyUp,
   TIDY_UP_FAILURES,
   TIDY_UP_FIRST_LOOKBACK_MS,
   TIDY_UP_RUN_LIMIT_MS,
@@ -34,6 +32,12 @@ import {
   tidyNowRefusal,
   tidyUpState
 } from './bot-memory-tidy-up'
+import {
+  beginTidyUp,
+  endTidyUp,
+  tidyUpProgress,
+  type TidyUpProgress
+} from './bot-memory-tidy-up-progress'
 import { tidyUpFailureIsQuiet, tidyUpRunsSinceOn } from './bot-memory-tidy-up-failures'
 import { memoryFitsOps, TIDY_UP_OPS_PILOT_FILE } from './bot-memory-ops-pilot'
 import { tidyUpFormat } from './bot-memory-tidy-up-format'
@@ -41,7 +45,7 @@ import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { salvageCandidateTest } from './bot-memory-salvage'
 
 type Failed = { error: string; alerted: boolean; asleep?: boolean }
-type Ended = Failed | { through: number }
+type Ended = Failed | TidyUpProgress
 const TIDY_UP_ASLEEP: Failed = { error: TIDY_UP_FAILURES.asleep, alerted: false, asleep: true }
 
 export class BotTidyUpRunner {
@@ -168,10 +172,13 @@ export class BotTidyUpRunner {
       if (at.through === undefined && at.firstFrom === undefined) {
         this.change(bot.id, (state) => ({ ...state, firstFrom: readFrom }))
       }
-      const chats = await this.deps.newChats(bot, readFrom).catch((error: unknown) => {
-        console.warn('[bots] tidy-up could not read its chats', error)
-        return null
-      })
+      const readUntil = at.pendingChats?.until ?? startedAt
+      const chats = await this.deps
+        .newChats(bot, readFrom, readUntil, at.pendingChats?.sessionIds)
+        .catch((error: unknown) => {
+          console.warn('[bots] tidy-up could not read its chats', error)
+          return null
+        })
       // Unread chats are never skipped: the watermark stays, and a scheduled run tries again on a
       // later tick. Tidy now says why it stopped.
       if (chats === null) {
@@ -182,7 +189,7 @@ export class BotTidyUpRunner {
         }
         return
       }
-      if (chats.length === 0 && by === 'scheduled') {
+      if (chats.length === 0 && by === 'scheduled' && !at.pendingChats) {
         this.change(bot.id, (state) => ({ ...state, checkedAt: startedAt }))
         return
       }
@@ -245,11 +252,17 @@ export class BotTidyUpRunner {
       if ('error' in outcome) {
         ended = outcome
       } else {
-        applied = outcome
+        const { rereadChats, ...summary } = outcome
+        applied = summary
         // The status move applied but the ops failed: kept as a failure, its chats read again.
         ended = outcome.opsFailed
           ? { error: outcome.opsFailed, alerted: false }
-          : { through: startedAt }
+          : tidyUpProgress(
+              readFrom,
+              readUntil,
+              chats.map((chat) => chat.sessionId),
+              rereadChats === true || (pilot && at.pendingChats !== undefined)
+            )
         // Its own row, read now: a summary without it only loses its Undo link.
         historyRows = await this.deps.memory.history(bot.id).catch(() => [])
       }
