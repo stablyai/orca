@@ -26,7 +26,9 @@ async function isRunning(target: HostProcess): Promise<boolean> {
  * the exact process the user was shown: a reused pid, or Orca itself, is never ended.
  */
 export async function endWorkspaceCopyHolder(target: HostProcess): Promise<boolean> {
-  if (target.pid === process.pid || readOrcaChromiumProcessPids().has(target.pid)) {
+  // Unreadable Chromium metrics fail closed, as upstream's PID-based kills do.
+  const orcaChromiumPids = readOrcaChromiumProcessPids()
+  if (target.pid === process.pid || !orcaChromiumPids || orcaChromiumPids.has(target.pid)) {
     return false
   }
   if (!(await isRunning(target))) {
