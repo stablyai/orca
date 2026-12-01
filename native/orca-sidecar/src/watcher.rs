@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 
 const COALESCE_WINDOW_MS: u64 = 50;
 const DEFAULT_MAX_EVENTS_PER_BATCH: usize = 5000;
-#[cfg(any(target_os = "macos", test))]
+#[cfg(target_os = "macos")]
 const MAX_TRACKED_CREATED_PATHS: usize = 16_384;
 
 /// Bounded FIFO cache for macOS sticky FSEvents `ItemCreated` suppression.
