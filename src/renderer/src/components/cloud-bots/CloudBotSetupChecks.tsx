@@ -100,7 +100,7 @@ export function CloudBotSetupChecks({
             sha: checks.baseline.pinnedSha.slice(0, 7)
           })}
           {checks.baseline.toolVersions.claude
-            ? ` · ${t('cloudBots.setup.claudeVersion', 'Claude Code {{version}}', {
+            ? ` · ${t('cloudBots.setup.claudeVersion', 'Claude {{version}}', {
                 version: checks.baseline.toolVersions.claude
               })}`
             : ''}
