@@ -2,6 +2,7 @@ import { ipcMain, type WebContents } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import { relaunchApp, type AppRelaunchReason } from '../../startup/quit/app-relaunch'
 import { quitProcess } from '../../startup/quit/process-quit-request'
+import { swapActiveProfile } from '../../startup/profile-startup/swap-active-profile'
 import type {
   CreateLocalOrcaProfileArgs,
   CreateLocalOrcaProfileResult,
@@ -29,10 +30,7 @@ import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-path
 import { transferOrcaProfileProject } from '../../orca-profiles/project-transfer/profile-project-transfer'
 import { transferActiveProfileProject } from '../../orca-profiles/project-transfer/profile-active-transfer'
 import { findOrcaProfileProjectsByPath } from '../../orca-profiles/catalog/profile-project-presence'
-import {
-  flushActiveProfileBeforeFileMutation,
-  flushActiveProfileBeforeRelaunch
-} from '../../orca-profiles/storage/profile-persistence-deadline'
+import { flushActiveProfileBeforeFileMutation } from '../../orca-profiles/storage/profile-persistence-deadline'
 import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import {
@@ -146,21 +144,17 @@ export function registerOrcaProfileActionHandlers(
 
   ipc.handle(
     'orcaProfiles:switch',
-    async (event, args: SwitchOrcaProfileArgs): Promise<SwitchOrcaProfileResult> => {
+    async (_event, args: SwitchOrcaProfileArgs): Promise<SwitchOrcaProfileResult> => {
       const profileId = profileIdFromArgs(args)
       const current = getOrcaProfileListState()
       if (profileId === current.activeProfileId) {
         return { status: 'already-active' }
       }
-
-      // Flush the source profile before switching the startup index; keep its writer alive through relaunch cleanup.
-      await flushActiveProfileBeforeRelaunch(store)
-      setActiveOrcaProfile(profileId)
-      await runBeforeProfileRelaunch(options.onBeforeRelaunch)
-
-      scheduleProfileRelaunch('profile-switch', event.sender)
-
-      return { status: 'relaunching' }
+      // Unlike relaunch, the process stays alive after this: do not pass
+      // onBeforeRelaunch (it sets isQuitting and fences cloud services for a
+      // real shutdown). swapActiveProfile already flushes the outgoing store.
+      await swapActiveProfile(profileId)
+      return { status: 'switched' }
     }
   )
 

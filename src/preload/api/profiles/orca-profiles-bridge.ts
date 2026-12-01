@@ -3,6 +3,7 @@ import type { PreloadApi } from '../../api-types'
 import {
   ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
   ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL,
+  ORCA_PROFILE_SWITCHED_CHANNEL,
   type OrcaCloudSignInProgress,
   type OrcaProfileListResult,
   type SwitchOrcaProfileResult,
@@ -29,13 +30,29 @@ export const orcaProfilesApi = {
   },
   createLocal: (args) => ipcRenderer.invoke('orcaProfiles:createLocal', args),
   createCloudLinked: (args) => ipcRenderer.invoke('orcaProfiles:createCloudLinked', args),
-  switchProfile: (args) =>
-    prepareAndInvokeAppRestart(
+  switchProfile: async (args) => {
+    // Prep (beforeunload save + durability checkpoint) must complete BEFORE
+    // invoking the switch: main commits the store swap inside invoke(), so
+    // prep has to land in the OUTGOING profile's store, not the incoming one.
+    // A failed checkpoint throws here and the switch never starts.
+    const result = await prepareAndInvokeAppRestart(
       window,
       (): Promise<SwitchOrcaProfileResult> => ipcRenderer.invoke('orcaProfiles:switch', args),
       awaitBeforeUnloadCheckpoint,
-      (result) => result.status === 'relaunching'
-    ),
+      // Both 'relaunching' and 'switched' commit a profile change; only
+      // 'already-active' should dispatch the restart-aborted event.
+      (r) => r.status === 'relaunching' || r.status === 'switched'
+    )
+    // Reload is driven by ORCA_PROFILE_SWITCHED_CHANNEL (below), not here:
+    // main broadcasts it to every window, this one included, so one listener
+    // covers every window instead of only the one that requested the switch.
+    return result
+  },
+  onProfileSwitched: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
+    ipcRenderer.on(ORCA_PROFILE_SWITCHED_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(ORCA_PROFILE_SWITCHED_CHANNEL, listener)
+  },
   transferProject: async (args) => {
     const invoke = (): Promise<TransferOrcaProfileProjectResult> =>
       ipcRenderer.invoke('orcaProfiles:transferProject', args)

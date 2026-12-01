@@ -9,6 +9,8 @@ export const DEFAULT_LOCAL_ORCA_PROFILE_NAME = 'Personal'
 /** Main -> renderer push when the stored auth status changed without the renderer asking. */
 export const ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL = 'orcaProfiles:authStatusChanged'
 export const ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL = 'orcaProfiles:signInProgressChanged'
+/** Main -> renderer push when an in-process profile swap completed; renderer should reload. */
+export const ORCA_PROFILE_SWITCHED_CHANNEL = 'orcaProfiles:switched'
 const LEGACY_ORCA_BROWSER_SESSION_PARTITION_PREFIX = 'persist:orca-browser-session-'
 
 export type OrcaProfileAvatar = {
@@ -98,7 +100,7 @@ export type SwitchOrcaProfileArgs = {
 }
 
 export type SwitchOrcaProfileResult = {
-  status: 'already-active' | 'relaunching'
+  status: 'already-active' | 'relaunching' | 'switched'
 }
 
 export type TransferOrcaProfileProjectMode = 'move' | 'copy'

@@ -47,6 +47,10 @@ export type AppApi = {
     ui: Partial<PersistedUIState>
     /** Relay ids that left `sessions`, applied by main to the keys the window owns. */
     desktopRelays?: DesktopRelayWrite['hosts']
+    /** The Orca profile this window believed was active when it captured this snapshot; main
+     * drops a capture whose profile no longer matches the actually active one (a stale capture
+     * from a window reloading after a profile switch it did not itself request). */
+    activeOrcaProfileId?: string
   }) => void
   /** Waits for durable persistence; rejection lets reload/restart abort without losing state. */
   awaitBeforeUnloadCheckpoint: () => Promise<void>

@@ -31796,6 +31796,13 @@
     "activity": "Activity",
     "activityNew": "New activity"
   },
+  "orcaProfiles": {
+    "switcher": {
+      "menu": "Profiles",
+      "new": "New profile",
+      "switching": "Switching…"
+    }
+  },
   "chats": {
     "delete": {
       "updateHost": "Update {{host}} to delete chats",

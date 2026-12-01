@@ -15,6 +15,7 @@ import {
   type HelpMenuController,
   type SetupMilestones
 } from '@/components/sidebar/chrome/help-menu-controller'
+import { ProfileSwitcherMenuItems } from '@/components/orca-profiles/ProfileSwitcherMenuItems'
 import { refocusTriggerIfFocusLost } from './app-rail-menu-focus'
 import type { AppRailAccount } from './AppRailAccountMenu'
 
@@ -46,6 +47,7 @@ export function AppRailAccountMenuContent({
   const reconnect = useAppStore((s) => s.orcaProfileAuthStatus?.state === 'reconnect-required')
   const signingIn = useAppStore((s) => Boolean(s.orcaProfileSignInProgress))
   const settingsShortcut = useOptionalShortcutLabel('app.settings')
+  const multiProfileUi = useAppStore((s) => s.orcaProfilesMultiProfileUi)
 
   return (
     <DropdownMenuContent
@@ -107,6 +109,12 @@ export function AppRailAccountMenuContent({
         </DropdownMenuItem>
       ) : null}
       {account || canSignIn ? <DropdownMenuSeparator /> : null}
+      {multiProfileUi ? (
+        <>
+          <ProfileSwitcherMenuItems />
+          <DropdownMenuSeparator />
+        </>
+      ) : null}
       {milestones ? <MilestonesMenuItem milestones={milestones} progress="badge" /> : null}
       <DropdownMenuItem
         onSelect={onOpenSettings}
