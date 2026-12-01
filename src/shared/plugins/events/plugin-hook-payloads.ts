@@ -90,9 +90,9 @@ export const agentLaunchBeforeHookPayloadSchema = lazyZodSchema(() =>
     terminalId: z.string().min(1).max(PLUGIN_TERMINAL_ID_MAX_LENGTH).optional(),
     /** The command line Orca runs in the terminal's shell; a prompt given at launch is part of it. */
     command: z.string().min(1).max(TERMINAL_INPUT_MAX_BYTES),
-    /** The shell that parses `command`; `posix` also covers WSL, Git Bash and every SSH host. */
-    shell: z.enum(['posix', 'powershell', 'cmd']),
-    /** `command` as a program and its arguments, absent when it is a script; return it changed and Orca quotes it for `shell`. */
+    /** The shell that parses `command` (`posix` also covers WSL and Git Bash); `unknown` for an SSH host, whose shell Orca cannot see. */
+    shell: z.enum(['posix', 'powershell', 'cmd', 'unknown']),
+    /** `command` as a program and its arguments, absent when it is a script, holds an expansion, or `shell` is `unknown`; return it changed and Orca quotes it for `shell`. */
     argv: z.array(z.string().max(TERMINAL_INPUT_MAX_BYTES)).min(1).max(256).optional(),
     /** Starts empty: variables to add or override. Orca never shows the agent's environment. */
     env: pluginHookEnvSchema
@@ -179,7 +179,7 @@ export const PLUGIN_HOOK_SPECS = {
     mutable: ['command', 'argv', 'env'],
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
-      'Orca is about to start an agent CLI in a terminal, from any launcher (new tab, workspace create, CLI, automation, orchestration). Change `command` (written for `shell`) or `argv` (Orca quotes it for `shell`; `command` wins if both change), or add `env`, with `next`, or return `{ deny }` to refuse the launch. Restores of saved sessions are not hooked.'
+      'Orca is about to start an agent CLI in a terminal, from any launcher (new tab, workspace create, CLI, automation, orchestration). Change `command` (written for `shell`) or `argv` (Orca quotes it for `shell`, and ignores it when `shell` is `unknown`; `command` wins if both change), or add `env`, with `next`, or return `{ deny }` to refuse the launch. Restores of saved sessions are not hooked.'
   },
   'agent.prompt.before': {
     payload: agentPromptBeforeHookPayloadSchema,

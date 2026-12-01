@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { z } from 'zod'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setPluginHookRunner } from '../../../plugins/hooks/plugin-hook-dispatch'
+import { resolveLaunchHookShell } from './agent-launch-hook-shell'
 import { applyAgentLaunchPluginHook } from './spawn-agent-launch-plugin-hook'
 
 vi.mock('../../../ai-vault/structured-sessions/structured-session-ownership', () => ({
@@ -63,5 +64,32 @@ describe('agent.launch.before argv', () => {
     expect(seen[0]).toMatchObject({ shell: 'powershell', argv: ['claude', '--model', 'a b'] })
     expect(seen[1]).toMatchObject({ shell: 'posix' })
     expect(seen[1]).not.toHaveProperty('argv')
+  })
+
+  it('offers no argv when the command holds an expansion, so the hook cannot freeze it', async () => {
+    const seen = runnerReturning((payload) => payload)
+    for (const command of ['claude "$HOME"', 'claude "$(pwd)"', 'claude *.md']) {
+      await applyAgentLaunchPluginHook({ launchAgent: 'claude', command }, undefined, () => 'posix')
+    }
+    await applyAgentLaunchPluginHook(
+      { launchAgent: 'claude', command: "claude '$HOME'" },
+      undefined,
+      () => 'posix'
+    )
+    expect(seen.slice(0, 3).map((payload) => 'argv' in payload)).toEqual([false, false, false])
+    expect(seen[3]).toMatchObject({ argv: ['claude', '$HOME'] })
+  })
+
+  it('reports shell unknown for an SSH launch and never requotes a returned argv', async () => {
+    expect(resolveLaunchHookShell({ connectionId: 'ssh-host' })).toBe('unknown')
+    const seen = runnerReturning((payload) => ({ ...payload, argv: ['other', 'x y'] }))
+    const launched = await applyAgentLaunchPluginHook(
+      { launchAgent: 'claude', command: 'claude --x', connectionId: 'ssh-host' },
+      undefined,
+      () => 'unknown'
+    )
+    expect(seen[0]).toMatchObject({ shell: 'unknown' })
+    expect(seen[0]).not.toHaveProperty('argv')
+    expect(launched.command).toBe('claude --x')
   })
 })
