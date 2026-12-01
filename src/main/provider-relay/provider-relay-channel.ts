@@ -2,6 +2,7 @@ import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { jsonProperty } from '../../shared/json-stream/json-value-property'
 import type { ProviderRelayAckFlags } from './relayed-provider-cut-keys'
 import { ProviderRelayAckBatch } from './provider-relay-ack-batch'
+import type { ToolRelayFrontKept } from '../daemon/protocol/daemon-tool-relay-front-protocol'
 import type {
   ProviderRelayAckWantedEvent,
   ProviderRelayAttachResult,
@@ -60,6 +61,10 @@ export class ProviderRelayChannel {
     this.acks = new ProviderRelayAckBatch(client)
   }
 
+  get bound(): boolean {
+    return this.sinks.size > 0
+  }
+
   get daemonPid(): number | null {
     return this.rememberDaemon()
   }
@@ -87,16 +92,35 @@ export class ProviderRelayChannel {
     }
   }
 
+  /** Forgets an attach nobody took (it failed, or its agent had ended): its child and held output
+   *  are no longer reachable from here. */
+  release(relayId: string): void {
+    this.sinks.delete(relayId)
+    this.partial.delete(relayId)
+    if (this.sinks.size === 0) {
+      this.stopListening()
+    }
+  }
+
   spawn(
     spec: ProviderRelaySpawnSpec,
     chatKey: string,
     policy: ProviderRelayDetachPolicy,
     agent: string,
-    keep?: ProviderRelayKeepSpec
+    keep?: ProviderRelayKeepSpec,
+    /** The agent's tool grants, for a daemon start whose front its tools were given. */
+    toolGrants?: ToolRelayFrontKept
   ): Promise<ProviderRelaySpawnResult> {
     return this.client.request(
       'relaySpawn',
-      keep ? { spec, chatKey, agent, policy, keep } : { spec, chatKey, agent, policy },
+      {
+        spec,
+        chatKey,
+        agent,
+        policy,
+        ...(keep ? { keep } : {}),
+        ...(toolGrants ? { toolGrants } : {})
+      },
       RELAY_SPAWN_TIMEOUT_MS
     )
   }
@@ -157,8 +181,21 @@ export class ProviderRelayChannel {
     )
   }
 
-  list(timeoutMs = RELAY_REQUEST_TIMEOUT_MS): Promise<ProviderRelayListResult> {
-    return this.client.request('relayList', undefined, timeoutMs)
+  /** `relayIds` asks for those relays alone; a daemon from before the filter lists all of them. */
+  list(
+    timeoutMs = RELAY_REQUEST_TIMEOUT_MS,
+    relayIds?: readonly string[]
+  ): Promise<ProviderRelayListResult> {
+    return this.client.request('relayList', relayIds ? { relayIds } : undefined, timeoutMs)
+  }
+
+  /** Those chats' relays alone; a daemon from before the filter lists all of them, so a caller
+   *  still picks its chats out of the answer. */
+  listChats(
+    chatKeys: readonly string[],
+    timeoutMs = RELAY_REQUEST_TIMEOUT_MS
+  ): Promise<ProviderRelayListResult> {
+    return this.client.request('relayList', { chatKeys }, timeoutMs)
   }
 
   private listen(): void {
@@ -221,6 +258,11 @@ export class ProviderRelayChannel {
 }
 
 const channels = new WeakMap<DaemonClient, ProviderRelayChannel>()
+
+/** Some relay is bound on this client's channel: an attached agent reads through it. */
+export function providerRelayChannelBound(client: DaemonClient): boolean {
+  return channels.get(client)?.bound === true
+}
 
 export function providerRelayChannel(client: DaemonClient): ProviderRelayChannel {
   let channel = channels.get(client)

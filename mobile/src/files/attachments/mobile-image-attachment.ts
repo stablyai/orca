@@ -22,6 +22,7 @@ export type AttachMobileImageDeps = {
   readonly onUploadStart?: () => void
   readonly fitImage?: (image: PickedMobileImage) => Promise<PickedMobileImage>
   readonly beforeTerminalSend?: (terminal: string) => Promise<boolean>
+  readonly isCurrent?: () => boolean
 }
 
 export async function attachMobileImageToTerminal(
@@ -35,16 +36,20 @@ export async function attachMobileImageToTerminal(
     pickImage,
     onUploadStart,
     fitImage,
-    beforeTerminalSend
+    beforeTerminalSend,
+    isCurrent = () => true
   }: AttachMobileImageDeps
 ): Promise<boolean> {
   const pickedImage = await pickImage(source)
-  if (!pickedImage) {
+  if (!pickedImage || !isCurrent()) {
     return false
   }
   onUploadStart?.()
   const picked = fitImage ? await fitImage(pickedImage) : pickedImage
   const connectionId = await getConnectionId()
+  if (!isCurrent()) {
+    return false
+  }
   const imagePath = await saveMobileClipboardImageAsTempFile(client, picked.base64, {
     connectionId,
     fileName: picked.fileName
@@ -54,7 +59,11 @@ export async function attachMobileImageToTerminal(
     buildMobileTerminalImagePastePayload(imagePath, agent),
     true
   )
-  if (beforeTerminalSend && !(await beforeTerminalSend(terminal))) {
+  if (
+    !isCurrent() ||
+    (beforeTerminalSend && !(await beforeTerminalSend(terminal))) ||
+    !isCurrent()
+  ) {
     return false
   }
   const response = await nativeChatTerminalWrite.request(client, {
@@ -63,5 +72,8 @@ export async function attachMobileImageToTerminal(
     enter: false,
     ...(deviceToken ? { client: { id: deviceToken, type: 'mobile' as const } } : {})
   })
-  return nativeChatTerminalWrite.interpret(response) === true
+  if (nativeChatTerminalWrite.interpret(response) !== true) {
+    throw new Error('Terminal input was not accepted')
+  }
+  return true
 }

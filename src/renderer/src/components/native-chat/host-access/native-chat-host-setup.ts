@@ -1,10 +1,10 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { useManagedClaudeSignIn } from './native-chat-managed-claude-sign-in'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { signInToClaudeAccount } from '@/lib/provider-accounts/claude-account-sign-in'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { readAgentInventoryForTarget } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { runtimeHostPlatform } from '@/components/terminal-pane/pty-transport/host-ownership/pty-owner-machine-platform'
@@ -130,42 +130,6 @@ export function nativeChatSetupAction(
   return undefined
 }
 
-/** Offer selected-account sign-in until successful, then report signed in until the failure or failure-row count changes. */
-function useManagedClaudeSignIn(
-  accountId: string | null,
-  failure: unknown,
-  failureRows: number
-): NativeChatSignIn | null {
-  const [signingIn, setSigningIn] = useState(false)
-  // Why a ref: the notice and a transcript row both sign in, and state lags a double press.
-  const signingInRef = useRef(false)
-  const [signedInFor, setSignedInFor] = useState<{ failure: unknown; rows: number } | null>(null)
-  const signIn = useCallback(() => {
-    if (!accountId || signingInRef.current) {
-      return
-    }
-    signingInRef.current = true
-    setSigningIn(true)
-    void signInToClaudeAccount(accountId)
-      .then((signedIn) => {
-        if (signedIn) {
-          setSignedInFor({ failure, rows: failureRows })
-        }
-      })
-      .finally(() => {
-        signingInRef.current = false
-        setSigningIn(false)
-      })
-  }, [accountId, failure, failureRows])
-  const signedInSinceFailure =
-    signedInFor !== null && signedInFor.failure === failure && signedInFor.rows === failureRows
-  // Why memoized: rows read it through context, and a chat re-renders on every streamed token.
-  return useMemo(
-    () => (accountId ? { signingIn, signedIn: signedInSinceFailure, signIn } : null),
-    [accountId, signedInSinceFailure, signingIn, signIn]
-  )
-}
-
 type NativeChatHostSetupInput = {
   agent: string
   target: RuntimeClientTarget
@@ -191,11 +155,10 @@ function useNativeChatSignIn(
         null)
       : null
   )
-  const managed = useManagedClaudeSignIn(
-    accountId,
-    input.failure,
-    input.startFailures.filter((fact) => isNativeChatSignInFailureKind(fact.kind)).length
-  )
+  const signInFailureRows = input.startFailures.filter((fact) =>
+    isNativeChatSignInFailureKind(fact.kind)
+  ).length
+  const managed = useManagedClaudeSignIn(accountId, input.failure, signInFailureRows)
   const shell = useAppStoreWithHostStatuses((s, statuses) => {
     const status =
       input.target.kind === 'environment'
@@ -217,7 +180,13 @@ function useNativeChatSignIn(
     )
   })
   // agy signs in from Orca, so its terminal command (`system`) never runs from here.
-  const antigravity = useNativeChatAgySignIn(input.agent, input.account, input.target)
+  const antigravity = useNativeChatAgySignIn(
+    input.agent,
+    input.account,
+    input.target,
+    input.failure,
+    signInFailureRows
+  )
   const command = agentSessionSignInCommand(input.agent, {
     account: input.account,
     remote: input.target.kind !== 'local',

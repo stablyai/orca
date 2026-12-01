@@ -57,7 +57,7 @@ export function WorkerDockGroupedRows({
           <div
             aria-hidden="true"
             data-worker-dock-group-label=""
-            className="mt-1 flex h-6 items-center border-t border-border pl-2 pt-1 text-xs text-muted-foreground"
+            className="mt-1 flex h-6 items-center border-t border-border pl-8 pt-1 text-xs text-muted-foreground"
           >
             <span className="min-w-0 truncate">{commandsLabel}</span>
           </div>

@@ -5,6 +5,7 @@ import type { NativeChatMessage } from '../../../../../src/shared/native-chat/na
 import { MobileNativeChatPinchZoom } from './viewport/mobile-native-chat-pinch-zoom'
 import type { MobileNativeChatRowKeys } from './projection/mobile-native-chat-row-keys'
 import { MobileNativeChatPageList } from './viewport/MobileNativeChatPageList'
+import { MobileNativeChatPromptCardStateContext } from './messages/mobile-native-chat-prompt-card-state'
 import {
   NativeJumpContext,
   PreviousMessageCell,
@@ -51,9 +52,19 @@ type Props = Pick<
     index: number,
     message: NativeChatMessage
   ) => { joinsWorkRun?: boolean; foldedAway?: boolean }
+  /** The answer card's state, for the rows that would repeat its question. */
+  promptCardState: 'shown' | 'folded' | null
 }
 
 export function MobileNativeChatRowList(props: Props): ReactElement {
+  return (
+    <MobileNativeChatPromptCardStateContext value={props.promptCardState}>
+      <MobileNativeChatRows {...props} />
+    </MobileNativeChatPromptCardStateContext>
+  )
+}
+
+function MobileNativeChatRows(props: Props): ReactElement {
   useMobileNativeChatPreviousStops(
     props.tail,
     { listMessages: props.rows, resolveRow: props.resolveRow },

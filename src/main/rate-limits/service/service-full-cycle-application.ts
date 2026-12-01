@@ -1,5 +1,6 @@
 import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-preparation'
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
+import { hasKnownProvenanceChange } from './service-result-policy'
 import {
   settleSiblingProviderResult,
   type SettledProviderResult
@@ -8,26 +9,14 @@ import { disabledUsageSnapshot } from './disabled-usage-snapshot'
 import { prepareMuseUsageFetch } from './service-muse-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
-function hasKnownProvenanceChange(
-  previous: ProviderRateLimits | null,
-  fresh: ProviderRateLimits
-): boolean {
-  const previousProvenance = previous?.usageMetadata?.authProvenance
-  const freshProvenance = fresh.usageMetadata?.authProvenance
-  return (
-    previousProvenance !== undefined &&
-    freshProvenance !== undefined &&
-    previousProvenance !== freshProvenance
-  )
-}
-
 export abstract class RateLimitServiceFullCycleApplication extends RateLimitServiceFullCyclePreparation {
   protected async runFetchAllCycle(
     signal: AbortSignal,
     options?: { force?: boolean }
   ): Promise<void> {
     const museBeforeFetch = this.state.muse
-    const museResultPromise = this.startMuseUsageFetch(signal)
+    const museEnabled = this.museUsageEnabledResolver?.() ?? true
+    const museResultPromise = this.startMuseUsageFetch(signal, museEnabled)
     const prepared = await this.prepareFetchAllCycle(signal, options)
     if (!prepared) {
       return
@@ -192,6 +181,8 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         : this.state.minimax
     })
 
+    // Bind the gate to the Codex reading this cycle published before other providers settle.
+    const codexReading = this.state.codex
     const [grokSettled, cursorSettled, zcodeSettled] = await Promise.all([
       grokResultPromise,
       cursorResultPromise,
@@ -240,13 +231,23 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             : this.applyStalePolicy(zcode, previousState.zcode)
     })
 
-    // Published separately so a slow Muse CLI never delays the sibling batch above.
+    // Published separately so slow CLI probes never delay the sibling batch above.
     const museSettled = await museResultPromise
     if (signal.aborted) {
       return
     }
     const muse = settleSiblingProviderResult('muse', museSettled)
-    this.trackActiveFailureStreak('muse', muse)
+    if (museEnabled) {
+      this.trackActiveFailureStreak('muse', muse)
+    }
+    this.lastCodexFullGate = latestCodexHome.skip
+      ? {
+          at: Date.now(),
+          generation: codexGeneration,
+          target: codexTarget,
+          reading: codexReading
+        }
+      : null
     this.updateState({
       ...this.state,
       muse: this.applyStalePolicy(muse, museBeforeFetch)
@@ -254,8 +255,10 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
   }
 
   // Started before the shared preparation awaits; hidden meters skip the CLI spawn entirely.
-  private startMuseUsageFetch(signal: AbortSignal): Promise<SettledProviderResult> {
-    const enabled = this.museUsageEnabledResolver?.() ?? true
+  private startMuseUsageFetch(
+    signal: AbortSignal,
+    enabled: boolean
+  ): Promise<SettledProviderResult> {
     const previous = this.state.muse
     const beforeFetch = enabled
       ? this.withFetchingStatus(previous, 'muse')

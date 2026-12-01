@@ -3,7 +3,8 @@
 // panel keeps each item's draft, photos too, for the session. Offline, Comment waits. While the agent's
 // question waits, "Replying to" names it, as on the desktop; its × sends the comment as one of its own.
 // The chat's field and mic: the session's dictation lands here while the box is its target. Photos
-// attach with the chat's + and thumbnails, each named [Image #N] in the words.
+// attach with the chat's + and thumbnails, each named [Image #N] in the words. Idle it is a 44 pt pill, one
+// line between + and Send; in use, a card whose field takes its width above them (MobileBotItemCommentBoxRow).
 import { useCallback, useContext, useEffect, useRef, useState, type RefObject } from 'react'
 import { Pressable, Text, View, type HostInstance, type TextInputInstance } from 'react-native'
 import { WifiOff, X } from 'lucide-react-native'
@@ -24,22 +25,31 @@ import { useRouteCapability } from '../../worktree/execution-hosts/use-route-cap
 import { ComposerSendButton } from '../../components/composer-input/ComposerSendButton'
 import { MobileNativeChatComposerAttachButton } from '../../session/native-chat/composer/attachments/MobileNativeChatComposerAttachButton'
 import { MobileNativeChatComposerAttachments } from '../../session/native-chat/composer/attachments/MobileNativeChatComposerAttachments'
-import { COMPOSER_COMPACT_CONTROL_SIZE } from '../../components/composer-input/composer-input-styles'
+import {
+  MESSAGE_MAX_HEIGHT,
+  MESSAGE_MIN_HEIGHT
+} from '../../components/composer-input/composer-input-styles'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileNativeChatComposerField } from '../../session/native-chat/composer/field/MobileNativeChatComposerField'
 import { MobileNativeChatComposerMic } from '../../session/native-chat/composer/dictation/MobileNativeChatComposerMic'
 import { MobileNativeChatDictationLeading } from '../../session/native-chat/composer/dictation/MobileNativeChatDictationLeading'
 import { useMobileNativeChatComposerDictation } from '../../session/native-chat/composer/dictation/use-mobile-native-chat-composer-dictation'
-import {
-  blurMobileNativeChatTextDestination,
-  focusMobileNativeChatTextDestination
-} from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
+import { useMobileComposerFocus } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BotItemCommentMicContext } from './bot-item-comment-mic'
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
+import {
+  MobileBotItemCommentBoxRow,
+  MobileBotItemCommentBoxSlot
+} from './MobileBotItemCommentBoxRow'
+import {
+  clearCompactTextHeight,
+  isCommentBoxExpanded,
+  ZERO_COMPACT_TEXT_MEASUREMENT
+} from './bot-item-comment-box-expansion'
 import { useBotDraftImages } from '../use-bot-draft-images'
 import {
   botItemCommentDraftKey,
@@ -47,6 +57,10 @@ import {
   writeBotItemCommentDraft,
   shownBotItemCommentDrafts as shownDrafts
 } from './bot-item-comment-drafts'
+import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
+
+// The idle box: one touch target tall.
+const PILL_HEIGHT = 44
 
 // Skills picked into each item's draft, by the file the comment's mail names.
 const pickedSkills = new Map<string, readonly BotItemCommentSkill[]>()
@@ -92,7 +106,7 @@ export function MobileBotItemCommentBox({
   question?: BotItemWaitingQuestion | null
   /** Its "Replying to" closed (×) on that question, kept with the draft as on the desktop. */
   replyMark: BotItemReplyMarkState
-  /** The field, which the page focuses for a quote. */
+  /** The field, held by the page. */
   fieldRef: RefObject<TextInputInstance | null>
 }) {
   const colors = useMobileColors()
@@ -105,11 +119,15 @@ export function MobileBotItemCommentBox({
   const [error, setError] = useState<string | null>(null)
   const cancelRef = useRef<HostInstance>(null)
   const { uid } = item
+  const [compactMeasure, setCompactMeasure] = useState(ZERO_COMPACT_TEXT_MEASUREMENT)
   const setText = useCallback(
     (next: string) => {
       setTextState(next)
       setError(null)
       writeBotItemCommentDraft(key, next)
+      if (next === '') {
+        setCompactMeasure(clearCompactTextHeight)
+      }
     },
     [key]
   )
@@ -162,20 +180,13 @@ export function MobileBotItemCommentBox({
   })
   const placeCaret = menu.placeCaret
   const scope = `bot-item-comment:${uid}`
-  useEffect(() => () => blurMobileNativeChatTextDestination(scope), [scope])
+  const { fieldFocusProps } = useMobileComposerFocus(scope)
   const dictation = useMobileNativeChatComposerDictation({
     draftScopeKey: scope,
     value: text,
     insertDictation,
     placeCaret
   })
-  // The mic makes this box the dictation's target before it starts, as focusing it does.
-  const target = (run: (() => void) | undefined) =>
-    run &&
-    (() => {
-      focusMobileNativeChatTextDestination(scope)
-      run()
-    })
   const photos = useBotDraftImages({
     client,
     draftKey: uid,
@@ -184,12 +195,13 @@ export function MobileBotItemCommentBox({
     showToast
   })
   const micActive = mic?.micActive ?? false
+  const micLive = micActive || Boolean(mic?.micStarting || mic?.micProcessing)
+  const displayedText = menu.display.text
+  const forceOpen = photos.images.length > 0 || micLive
+  const open = isCommentBoxExpanded({ forceOpen, text: displayedText, ...compactMeasure })
   // Send waits for every photo's upload, as on the desktop.
   const canSend =
-    online &&
-    (text.trim().length > 0 || photos.images.length > 0) &&
-    !photos.uploading &&
-    !micActive
+    online && (text.trim().length > 0 || photos.images.length > 0) && !photos.uploading && !micLive
   const send = () => {
     if (canSend) {
       let skills: BotItemCommentSkill[]
@@ -217,19 +229,7 @@ export function MobileBotItemCommentBox({
       )
       // Refused, the comment stays in the box, saying why.
       if (limit) {
-        setError(
-          limit.kind === 'images'
-            ? t(
-                'bots.items.ask.heldImagesLimit',
-                'Your answers go as one comment, which takes up to {{max}} photos. Remove some and try again.',
-                { max: limit.max }
-              )
-            : t(
-                'bots.items.ask.heldSkillsLimit',
-                'Your answers go as one comment, which takes up to {{max}} skills. Remove some and try again.',
-                { max: limit.max }
-              )
-        )
+        setError(botItemHeldAnswersLimitNotice(t, limit))
         return
       }
       pickedSkills.delete(key)
@@ -244,8 +244,10 @@ export function MobileBotItemCommentBox({
         { host: hostName }
       )
     : null
+  // Only the bare line is a pill: anything above or below it makes the box a card.
+  const pill = !open && !quote && !error && !notice
   return (
-    <View ref={boxRef} style={styles.box}>
+    <View ref={boxRef} style={[styles.box, pill ? styles.pill : styles.card]}>
       <MobileNativeChatComposerSuggestions anchorRef={boxRef} rows={menu.rows} onPick={menu.pick} />
       <MobileNativeChatComposerAttachments
         images={photos.images}
@@ -269,26 +271,20 @@ export function MobileBotItemCommentBox({
           </Pressable>
         </View>
       ) : null}
-      <View style={styles.row}>
-        {attachTo ? (
-          <View style={styles.micSlot}>
-            <MobileNativeChatComposerAttachButton
-              onAttachImage={() => void photos.attach()}
-              onAttachFiles={undefined}
-              structured={false}
-              isAttaching={false}
-              disabled={!online}
-            />
-          </View>
-        ) : null}
-        <View style={styles.field}>
+      <MobileBotItemCommentBoxRow
+        open={open}
+        inputRef={input}
+        text={displayedText}
+        onCompactMeasure={setCompactMeasure}
+        field={
           <MobileNativeChatComposerField
             ref={input}
-            value={menu.display.text}
+            value={displayedText}
             skillToken={menu.skillToken}
             dictationPreview={shownDictationPreview(dictation.preview)}
+            maxHeight={MESSAGE_MAX_HEIGHT}
             onChangeText={menu.onFieldChange}
-            onFocus={() => focusMobileNativeChatTextDestination(scope)}
+            {...fieldFocusProps}
             // Controlled only transiently right after an autocomplete insert.
             selection={menu.pendingSelection ?? undefined}
             onSelectionChange={(event) => {
@@ -315,27 +311,42 @@ export function MobileBotItemCommentBox({
             placeholderTextColor={colors.textMuted}
             selectionColor={colors.textPrimary}
           />
-        </View>
-        {mic?.onMicPress ? (
-          // Centred on the compact send button's row, so the two sit level.
-          <View style={styles.micSlot}>
-            <MobileNativeChatComposerMic
-              {...mic}
-              onMicPress={target(mic.onMicPress)}
-              onMicPressIn={target(mic.onMicPressIn)}
-              cancelRef={cancelRef}
-              disabled={!online}
+        }
+        lead={
+          attachTo ? (
+            <MobileBotItemCommentBoxSlot>
+              <MobileNativeChatComposerAttachButton
+                onAttachImage={() => void photos.attach()}
+                onAttachFiles={undefined}
+                structured={false}
+                isAttaching={false}
+                disabled={!online}
+              />
+            </MobileBotItemCommentBoxSlot>
+          ) : null
+        }
+        trail={
+          <>
+            {mic?.onMicPress ? (
+              <MobileBotItemCommentBoxSlot>
+                <MobileNativeChatComposerMic
+                  {...mic}
+                  targetScope={scope}
+                  cancelRef={cancelRef}
+                  disabled={!online}
+                />
+              </MobileBotItemCommentBoxSlot>
+            ) : null}
+            <ComposerSendButton
+              size="compact"
+              onPress={send}
+              canSend={canSend}
+              sending={false}
+              label={t('bots.items.comment.submit', 'Comment')}
             />
-          </View>
-        ) : null}
-        <ComposerSendButton
-          size="compact"
-          onPress={send}
-          canSend={canSend}
-          sending={false}
-          label={t('bots.items.comment.submit', 'Comment')}
-        />
-      </View>
+          </>
+        }
+      />
       {mic ? (
         <View style={styles.dictation}>
           <MobileNativeChatDictationLeading
@@ -360,22 +371,27 @@ export function MobileBotItemCommentBox({
   )
 }
 
+// The pill's + and Send sit an even inset from its edge all round, its 1 pt edge counted; in the card the
+// words start a little further in than its controls, as chat's composer sets them.
+const PILL_INSET = (PILL_HEIGHT - MESSAGE_MIN_HEIGHT) / 2 - 1
+
 const stylesSheet = themedStyleSheet((colors) => ({
   box: {
     marginTop: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.sm,
-    borderRadius: radii.surface,
+    paddingHorizontal: spacing.sm,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     backgroundColor: colors.sheetGroup
   },
-  row: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
+  pill: {
+    minHeight: PILL_HEIGHT,
+    paddingVertical: PILL_INSET,
+    borderRadius: radii.pill,
+    backgroundColor: colors.translucentFill
+  },
+  card: { paddingVertical: spacing.sm, borderRadius: radii.surface },
   quote: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   quoteText: { flex: 1, minWidth: 0 },
-  field: { flex: 1 },
-  micSlot: { height: COMPOSER_COMPACT_CONTROL_SIZE, justifyContent: 'center' },
   dictation: { flexDirection: 'row', alignItems: 'center' },
   notice: {
     flexDirection: 'row',

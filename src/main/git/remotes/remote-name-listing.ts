@@ -3,6 +3,7 @@ import { runCoalescedProbe, type CoalescedProbes } from './coalesced-probe'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { REMOTE_URL_PROBE_TIMEOUT_MS } from './remote-git-probe-timeout'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
+import { withRepositoryGitCause } from '../repository-git-cause'
 
 export type RemoteNameListingGitOptions = {
   wslDistro?: string
@@ -95,7 +96,9 @@ export async function listCachedRemoteNames(
     }
   }
 
-  return runCoalescedProbe(remoteNameListingInFlight, cacheKey, async (ownsKey) => {
+  // Interactive callers never join a background-tier probe.
+  const inFlightKey = `${cacheKey}\0${localGitOptions.admissionTier ?? ''}`
+  return runCoalescedProbe(remoteNameListingInFlight, inFlightKey, async (ownsKey) => {
     const configContext = listingGitConfigContext(repoPath, localGitOptions)
     const configSignatureBefore = await readLocalGitConfigSignature(configContext)
     const remotes = await listUncachedRemoteNames(repoPath, localGitOptions)
@@ -128,12 +131,18 @@ async function listUncachedRemoteNames(
   localGitOptions: RemoteNameListingGitOptions = {}
 ): Promise<string[] | null> {
   try {
-    const { stdout } = await gitExecFileAsync(['remote'], {
-      cwd: repoPath,
-      timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
-      ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {}),
-      ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
-    })
+    const { stdout } = await withRepositoryGitCause(
+      repoPath,
+      localGitOptions,
+      { family: 'refs', reason: 'remote-probe', cache: 'miss' },
+      () =>
+        gitExecFileAsync(['remote'], {
+          cwd: repoPath,
+          timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
+          ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {}),
+          ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
+        })
+    )
     return parseRemoteNames(stdout)
   } catch {
     return null

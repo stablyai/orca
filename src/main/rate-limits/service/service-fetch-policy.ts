@@ -34,6 +34,11 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     return this.claudeOAuthUsageEnabledResolver?.() ?? true
   }
 
+  // Off by default until the user explicitly opts in past the Antigravity risk disclaimer.
+  protected isAntigravityUsageEnabled(): boolean {
+    return this.antigravityUsageEnabledResolver?.() ?? false
+  }
+
   protected claudeUsageFetchSignal(signal: AbortSignal): AbortSignal {
     return AbortSignal.any([signal, this.claudeUsageAbortController.signal])
   }
@@ -88,12 +93,12 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     )
   }
 
-  // Claude's Retry-After binds automated checks; user refreshes may pass.
+  // Claude's Retry-After and Antigravity's interactive sign-in hold bind automated checks; user refreshes may pass.
   protected shouldSkipAutomatedFetch(
     provider: ActiveRateLimitProvider,
     limits: ProviderRateLimits | null
   ): boolean {
-    return provider === 'claude' && this.isRetryAfterActive(limits)
+    return (provider === 'claude' || provider === 'antigravity') && this.isRetryAfterActive(limits)
   }
 
   protected resolveClaudeFetchApply(
@@ -135,7 +140,8 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
           readUserClaudeConfigDir(process.env)
       ),
       home: authPreparation?.configDir,
-      provenance: authPreparation?.provenance ?? 'system'
+      provenance: authPreparation?.provenance ?? 'system',
+      readingAccount: authPreparation?.readingAccount
     }
     if (
       snapshot.configDir !== this.lastClaudeAuthSnapshot?.configDir ||
@@ -166,7 +172,12 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     const previous = this.state.claude
     const now = Date.now()
     const configDir = snapshot.configDir
-    const sessionId = event.sessionId ?? null
+    // Pair paneKey with sessionId so a conversation resumed in two panes cannot interleave into a fake reset.
+    const reporterKey = event.sessionId
+      ? event.paneKey
+        ? JSON.stringify([event.paneKey, event.sessionId])
+        : event.sessionId
+      : null
     const sessionReports = this.claudeSessionReports
     // An idle session's older snapshot must not roll back newer account usage.
     const keepIfNewer = (
@@ -177,10 +188,10 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
       if (!incoming) {
         return null
       }
-      const reset = sessionReports.recordReset(sessionId, configDir, kind, incoming)
+      const reset = sessionReports.recordReset(reporterKey, configDir, kind, incoming, now)
       if (
         current &&
-        !sessionReports.hasChanged(sessionId, configDir, kind, incoming) &&
+        sessionReports.isUnchanged(reporterKey, configDir, kind, incoming) &&
         !isSameClaudeUsageWindow(current, incoming) &&
         sessionReports.isResetWindow(configDir, kind, incoming, now)
       ) {
@@ -198,11 +209,16 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
     const incomingWeekly = mapClaudeUsageWindow(event.sevenDay ?? undefined, 10080)
     const freshSession = keepIfNewer('session', incomingSession, previous?.session)
     const freshWeekly = keepIfNewer('weekly', incomingWeekly, previous?.weekly)
-    if (sessionId !== null) {
-      sessionReports.remember(sessionId, configDir, {
-        session: incomingSession,
-        weekly: incomingWeekly
-      })
+    if (reporterKey !== null) {
+      sessionReports.remember(
+        reporterKey,
+        configDir,
+        {
+          session: incomingSession,
+          weekly: incomingWeekly
+        },
+        now
+      )
     }
     if (!freshSession && !freshWeekly) {
       return
@@ -224,6 +240,8 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
       return
     }
     const priorLive = this.liveClaudeUsage ? withoutResetWindows(this.liveClaudeUsage, now) : null
+    const readingAccount =
+      snapshot.readingAccount ?? (sameLogin ? inherited.usageMetadata?.readingAccount : undefined)
     this.liveClaudeUsage = {
       provider: 'claude',
       session: freshSession ?? priorLive?.session ?? null,
@@ -234,7 +252,8 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
       usageMetadata: {
         source: 'live-session',
         lastSuccessfulSource: 'live-session',
-        authProvenance: snapshot.provenance
+        authProvenance: snapshot.provenance,
+        ...(snapshot.readingAccount ? { readingAccount: snapshot.readingAccount } : {})
       }
     }
     this.rememberUsageReadingAccount(
@@ -259,9 +278,9 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
         provider: 'claude',
         session,
         weekly,
-        // Statusline lacks Fable scope and credits; retain the latest OAuth values.
-        fableWeekly: inherited?.fableWeekly ?? null,
-        extraUsage: inherited?.extraUsage ?? null,
+        // Statusline lacks Fable scope and credits; retain the latest OAuth values for this same login.
+        fableWeekly: sameLogin ? (inherited.fableWeekly ?? null) : null,
+        extraUsage: sameLogin ? (inherited.extraUsage ?? null) : null,
         ...(sameLogin && inherited.planType ? { planType: inherited.planType } : {}),
         updatedAt: Date.now(),
         error: null,
@@ -272,9 +291,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceFetchT
           credentialSource: previous?.usageMetadata?.credentialSource,
           retryAtMs: previous?.usageMetadata?.retryAtMs,
           authProvenance: snapshot.provenance,
-          ...(sameLogin && inherited.usageMetadata?.readingAccount
-            ? { readingAccount: inherited.usageMetadata.readingAccount }
-            : {})
+          ...(readingAccount ? { readingAccount } : {})
         }
       }
     })
