@@ -57,6 +57,10 @@ function outlineBlocks(blocks: readonly NativeChatBlock[]): NativeChatBlock[] {
 /** Classify originals once, before clipping: noise and tool-only rows must not become prompts. */
 export function journalDomainOutlineSource(item: AgentJournalRenderItem): string | null {
   const { body, ...placement } = item
+  // Tool calls and diffs never contribute prompts, turn boundaries or assistant prose to the outline.
+  if (body.kind === 'tool-call' || body.kind === 'diff') {
+    return null
+  }
   const turn = readAgentJournalTurn(body)
   const compact: AgentJournalRenderItem = {
     ...placement,
