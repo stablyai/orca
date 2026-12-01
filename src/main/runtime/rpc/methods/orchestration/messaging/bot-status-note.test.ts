@@ -108,7 +108,9 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
   it('refuses, naming the items, when the chat has several open items or none', async () => {
     await expect(
       mail.send(RANGER_THREAD, { to: 'bot:Docs', type: 'status', body: 'b' })
-    ).rejects.toThrow(/No open item.*--type question or --type handoff/)
+    ).rejects.toThrow(
+      /No open item.*--type question or --type handoff.*orchestration reply --id <msg>.*--item <n>.*orca bot item comment/
+    )
     const first = items.get(addItem('One').uid)!.number
     const second = items.get(addItem('Two').uid)!.number
     await expect(
@@ -117,6 +119,33 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
       new RegExp(
         `${second} \\(Two\\), ${first} \\(One\\).*orchestration reply --id <msg>.*send it again once, with --item <n>`
       )
+    )
+    expect(messageCount()).toEqual({ n: 0 })
+    expect(mail.runtime.notifyMessageArrived).not.toHaveBeenCalled()
+  })
+
+  it('refuses paired remote bot status with no open item instead of waking the recipient', async () => {
+    const { sendToBot } = await import('./bot-request-send')
+    await expect(
+      sendToBot(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: statusNoteInstead reads only runtime and recordMutationReceipt.
+        {
+          runtime: mail.runtime,
+          orchestrationCaller: undefined,
+          recordMutationReceipt: undefined
+        } as unknown as RpcContext,
+        {
+          params: { subject: 'FYI', body: 'remote status', type: 'status' },
+          from: 'M4Air:Devex',
+          to: 'bot:Docs',
+          sender: { address: 'M4Air:Devex', terminalHandle: null, paneKey: null, orcaSessionId: null },
+          routing: { run: undefined },
+          messageId: 'msg_remote_status_1',
+          pairedSender: { computer: 'M4Air', botName: 'Devex' }
+        }
+      )
+    ).rejects.toThrow(
+      /No open item.*--type question or --type handoff.*orchestration reply --id <msg>.*orca bot item comment/
     )
     expect(messageCount()).toEqual({ n: 0 })
     expect(mail.runtime.notifyMessageArrived).not.toHaveBeenCalled()

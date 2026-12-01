@@ -46,7 +46,7 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
     return { task, dispatch }
   }
 
-  it('records passive worker notes on dispatch_contexts without inserting mail or waking, while send --type status still wakes', async () => {
+  it('records passive worker notes via task-update --note and worker send --type status without inserting mail or waking, while questions, replies, escalations, and worker_done still wake', async () => {
     const state = harness.setup()
     const { db, runtime, ctx, activeRunId } = state
     vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
@@ -94,7 +94,8 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
       { dispatchId: dispatch.id, progressNote: 'round 2 running on PR #49416' }
     ])
 
-    await harness.call(
+    // Worker `send --type status` to its own coordinator records passively on the dispatch and does not wake.
+    const statusReceipt = await harness.call(
       'orchestration.send',
       {
         from: WORKER_HANDLE,
@@ -105,8 +106,106 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
       },
       ctx
     )
-    expect(wakes).toEqual([{ to: `run:${activeRunId}`, type: 'status' }])
-    expect(db.db.prepare('SELECT COUNT(*) AS count FROM messages').get()).toEqual({ count: 1 })
+    expect(statusReceipt).toMatchObject({
+      recorded: {
+        taskId: task.id,
+        dispatchId: dispatch.id,
+        progressNote: 'PR #49416 ready: All required checks passed.',
+        progressUpdatedAt: expect.any(String)
+      },
+      messages: [],
+      recipients: 0
+    })
+    expect(wakes).toEqual([])
+    expect(db.db.prepare('SELECT COUNT(*) AS count FROM messages').get()).toEqual({ count: 0 })
+    expect(readWorkerDock(db, { party: CREATOR_PARTY, direction: 'around' }).rows).toMatchObject([
+      { dispatchId: dispatch.id, progressNote: 'PR #49416 ready: All required checks passed.' }
+    ])
+
+    // Negative control: a question wakes the coordinator, and reply --id wakes the worker.
+    const asked = await harness.call(
+      'orchestration.send',
+      {
+        from: WORKER_HANDLE,
+        to: `run:${activeRunId}`,
+        type: 'question',
+        subject: 'Need decision',
+        body: 'Keep the old flag?'
+      },
+      ctx
+    )
+    const askedId =
+      asked &&
+      typeof asked === 'object' &&
+      'message' in asked &&
+      asked.message &&
+      typeof asked.message === 'object' &&
+      'id' in asked.message &&
+      typeof asked.message.id === 'string'
+        ? asked.message.id
+        : ''
+    expect(askedId).toBeTruthy()
+    expect(wakes).toEqual([{ to: `run:${activeRunId}`, type: 'question' }])
+    await harness.call(
+      'orchestration.reply',
+      {
+        id: askedId,
+        from: 'term_coord',
+        body: 'Drop the old flag.'
+      },
+      ctx
+    )
+    expect(wakes.at(-1)).toMatchObject({ to: `dispatch:${dispatch.id}` })
+
+    // Negative control: an escalation wakes the coordinator.
+    await harness.call(
+      'orchestration.send',
+      {
+        from: WORKER_HANDLE,
+        to: `run:${activeRunId}`,
+        type: 'escalation',
+        subject: 'Blocked on credentials',
+        body: 'Cannot access staging.'
+      },
+      ctx
+    )
+    expect(wakes.at(-1)).toEqual({ to: `run:${activeRunId}`, type: 'escalation' })
+
+    // Negative control: coordinator -> worker status still delivers as mail and wakes the worker.
+    await harness.call(
+      'orchestration.send',
+      {
+        from: 'term_coord',
+        to: `dispatch:${dispatch.id}`,
+        type: 'status',
+        subject: 'Update',
+        body: 'Credentials rotated.'
+      },
+      ctx
+    )
+    expect(wakes.at(-1)).toEqual({ to: `dispatch:${dispatch.id}`, type: 'status' })
+
+    // Negative control: worker_done wakes the coordinator and clears the passive progress note.
+    await harness.call(
+      'orchestration.send',
+      {
+        from: WORKER_HANDLE,
+        type: 'worker_done',
+        subject: 'Done',
+        body: 'Finished cleanly.',
+        payload: JSON.stringify({
+          taskId: task.id,
+          dispatchId: dispatch.id,
+          outcome: 'succeeded'
+        })
+      },
+      ctx
+    )
+    expect(wakes.at(-1)).toEqual({ to: `run:${activeRunId}`, type: 'worker_done' })
+    expect(db.getDispatchContextById(dispatch.id)).toMatchObject({
+      progress_note: null,
+      progress_updated_at: null
+    })
   })
 
   it('clears the note when the dispatch settles, by worker_done or by failure', async () => {

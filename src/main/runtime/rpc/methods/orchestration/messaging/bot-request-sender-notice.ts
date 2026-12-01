@@ -5,7 +5,7 @@ import type { MessageRow } from '../../../../orchestration/db/orchestration-reco
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { BotRequestOutcome } from '../../../../orchestration/db/bot-requests/bot-request-outcomes'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { botRequestUnansweredText } from '../../../../../bots/bot-request-view'
+import { answeredOnCard, botRequestUnansweredText } from '../../../../../bots/bot-request-view'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
 import { botRequestRecord } from './bot-request-record'
@@ -56,6 +56,19 @@ export function tellSender(
   const record = botRequestRecord(db, request.id)
   if (!record || !awaitsAnswer(record.purpose)) {
     settled()
+    return true
+  }
+  // A handoff the recipient read and ended its turn on is still its job; record the outcome
+  // passively on the sender's card/room instead of waking the sender with mail.
+  if (
+    why === 'ended' &&
+    record.purpose === 'handoff' &&
+    (Boolean(record.group) || answeredOnCard(record))
+  ) {
+    runLifecycleWriteTransaction(db.db, 'bot_request_passive_outcome', () => {
+      settled()
+      db.recordBotRequestOutcome(request.id, outcome)
+    })
     return true
   }
   const body = botRequestUnansweredText(record, why, reason)

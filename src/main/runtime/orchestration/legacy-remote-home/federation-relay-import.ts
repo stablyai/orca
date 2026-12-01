@@ -7,6 +7,7 @@ import type {
 } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
 import type { OrchestrationDb } from '../db/orchestration-db'
+import { formatWorkerStatusNote } from '../../rpc/methods/orchestration/messaging/worker-status-note'
 
 export function importFederatedRelayItem(
   this: OrchestrationDb,
@@ -65,9 +66,24 @@ export function importFederatedRelayItem(
       )
     }
 
+    let progressUpdated = false
     let message = this.getMessageById(params.message.id)
     if (!message) {
       message = this.insertMessage({ ...params.message, senderDispatchId: params.dispatchId })
+      // A worker's non-reply status to its Run home records a passive progress note instead of waking.
+      if (message.type === 'status' && !params.message.replyTo) {
+        const note = formatWorkerStatusNote(params.message.subject, params.message.body)
+        const updated = this.db
+          .prepare(
+            `UPDATE dispatch_contexts
+                SET progress_note = ?, progress_updated_at = ?
+              WHERE id = ? AND status = 'dispatched'`
+          )
+          .run(note, new Date().toISOString(), params.dispatchId)
+        progressUpdated = updated.changes === 1
+        this.markAsRead([message.id], { kind: 'orca' })
+        message = { ...message, read: 1 }
+      }
     } else if (
       message.run_id !== params.message.runId ||
       message.to_handle !== params.message.to ||
@@ -123,6 +139,9 @@ export function importFederatedRelayItem(
       this.setFederatedHomeImportSequence(params.dispatchId, params.sequence)
     }
     this.db.exec('COMMIT')
+    if (progressUpdated) {
+      this.workerDockSources?.changedDispatchProgress(params.dispatchId)
+    }
     return { message, duplicate, ...(lifecycle ? { lifecycle } : {}) }
   } catch (error) {
     this.db.exec('ROLLBACK')
