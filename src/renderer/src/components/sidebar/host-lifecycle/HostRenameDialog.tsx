@@ -8,6 +8,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { ResetWithUndoButton } from '@/components/reset-with-undo/ResetWithUndoButton'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAppStore } from '@/store'
@@ -49,10 +50,15 @@ export function HostRenameDialog({
     onOpenChange(false)
   }
 
-  const reset = (): void => {
+  const reset = (): (() => void) | undefined => {
+    const previous = currentOverride
     setValue('')
     void updateSettings({ hostSettingOverrides: applyHostRename(settings, hostId, '') })
     onOpenChange(false)
+    return previous
+      ? () =>
+          void updateSettings({ hostSettingOverrides: applyHostRename(settings, hostId, previous) })
+      : undefined
   }
 
   return (
@@ -88,9 +94,14 @@ export function HostRenameDialog({
           />
         </div>
         <DialogFooter className="sm:justify-between">
-          <Button type="button" variant="ghost" disabled={!currentOverride} onClick={reset}>
+          <ResetWithUndoButton
+            variant="ghost"
+            disabled={!currentOverride}
+            undoLabel={t('auto.components.sidebar.HostRenameDialog.3c4d5e6f7a', 'Display name')}
+            onReset={reset}
+          >
             {t('auto.components.sidebar.HostRenameDialog.4d5e6f7a8b', 'Reset to default')}
-          </Button>
+          </ResetWithUndoButton>
           <div className="flex gap-2">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               {t('auto.components.sidebar.HostRenameDialog.5e6f7a8b9c', 'Cancel')}

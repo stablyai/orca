@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
 import { Input } from '../../ui/input'
 import { Textarea } from '../../ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
@@ -65,21 +65,26 @@ export function AgentCommandOverrideInput({
           className="h-7 flex-1"
         />
         {cmdOverride && (
-          <Button
-            type="button"
+          <ResetWithUndoButton
             variant="ghost"
             size="xs"
-            onClick={() => {
+            undoLabel={t('auto.components.settings.AgentsPane.2e45ca29b6', 'Command')}
+            onReset={() => {
+              const previous = cmdDraft.trim()
               write(
                 '',
                 () => onSaveOverride(''),
                 () => setCmdDraft(defaultCmd)
               )
+              // The saved override re-keys this input, which reseeds the draft.
+              return previous && previous !== defaultCmd
+                ? () => write(previous, () => onSaveOverride(previous))
+                : undefined
             }}
             className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
           >
             {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
-          </Button>
+          </ResetWithUndoButton>
         )}
       </div>
     </div>
@@ -252,12 +257,12 @@ export function AgentDefaultArgsInput({
         {(argsOverride !== defaultArgs ||
           argsDraft !== defaultArgs ||
           Boolean(onResetArgs && choiceChips?.length)) && (
-          <Button
-            type="button"
+          <ResetWithUndoButton
             variant="ghost"
             size="xs"
             disabled={disabled}
-            onClick={() => {
+            undoLabel={t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')}
+            onReset={() => {
               if (!onDraftChange) {
                 setDraft(argsDraft)
               }
@@ -266,11 +271,16 @@ export function AgentDefaultArgsInput({
                 () => (onResetArgs ? onResetArgs() : onSaveArgs?.(defaultArgs)),
                 () => setDraft((current) => (current === argsDraft ? null : current))
               )
+              const previous = argsDraft.trim()
+              // A custom onResetArgs may change more than the text, so only a plain save can be undone.
+              return onResetArgs || !onSaveArgs || previous === defaultArgs
+                ? undefined
+                : () => write(previous, () => onSaveArgs(previous))
             }}
             className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
           >
             {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
-          </Button>
+          </ResetWithUndoButton>
         )}
       </div>
       {note ? <p className="text-[11px] text-muted-foreground">{note}</p> : null}
@@ -352,11 +362,11 @@ export function AgentDefaultEnvInput({
           className="h-7 flex-1"
         />
         {(draftSeed !== defaultEnvText || envDraft !== defaultEnvText) && (
-          <Button
-            type="button"
+          <ResetWithUndoButton
             variant="ghost"
             size="xs"
-            onClick={() => {
+            undoLabel={t('auto.components.settings.AgentsPane.8fbe1f37c1', 'Environment')}
+            onReset={() => {
               setDraft(envDraft)
               write(
                 defaultEnvText,
@@ -366,11 +376,18 @@ export function AgentDefaultEnvInput({
                   setEnvDraftError(null)
                 }
               )
+              // An unparseable draft was never saved, so Undo returns to the saved environment.
+              const parsed = parseAgentDefaultEnvDraft(envDraft)
+              const previous = parsed.invalidReason ? envOverride : parsed.env
+              const previousText = stringifyAgentDefaultEnvDraft(previous)
+              return previousText === defaultEnvText
+                ? undefined
+                : () => write(previousText, () => onSaveEnv(previous))
             }}
             className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
           >
             {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
-          </Button>
+          </ResetWithUndoButton>
         )}
       </div>
       {envDraftError && (

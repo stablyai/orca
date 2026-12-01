@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
@@ -129,9 +129,17 @@ function SettingRow({
         <div className="flex shrink-0 items-center gap-2">
           <SettingControl id={id} setting={setting} value={value} onCommit={onWrite} />
           {changed && setting.default !== undefined ? (
-            <Button variant="ghost" size="xs" onClick={() => onWrite(null)}>
+            <ResetWithUndoButton
+              variant="ghost"
+              size="xs"
+              undoLabel={setting.title}
+              onReset={() => {
+                onWrite(null)
+                return value === undefined ? undefined : () => onWrite(value)
+              }}
+            >
               {t('auto.components.settings.PluginSettingsSection.reset', 'Reset')}
-            </Button>
+            </ResetWithUndoButton>
           ) : null}
         </div>
       </div>

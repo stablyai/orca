@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Info } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
 import { Input } from '../../ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -90,18 +90,26 @@ export function AgentSessionSourceHomeInput({
           className="h-7 flex-1"
         />
         {value.trim() && (
-          <Button
-            type="button"
+          <ResetWithUndoButton
             variant="ghost"
             size="xs"
-            onClick={() => {
+            undoLabel={t(
+              'auto.components.settings.AgentsPane.codexSessionSourceUndoLabel',
+              'Codex conversation folder'
+            )}
+            onReset={() => {
+              const previous = value
               onSave('')
               setDraft('')
+              return () => {
+                onSave(previous)
+                setDraft(previous)
+              }
             }}
             className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
           >
             {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
-          </Button>
+          </ResetWithUndoButton>
         )}
       </div>
     </div>

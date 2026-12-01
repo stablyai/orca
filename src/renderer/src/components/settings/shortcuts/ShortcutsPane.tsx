@@ -247,8 +247,10 @@ export function ShortcutsPane(): React.JSX.Element {
               void removeBinding(actionId, index)
             }}
             onResetAction={(actionId, button) => {
+              const previous = effectiveBindingsForAction(actionId)
               clearRecordingForAction(actionId)
               void resetBinding(actionId, button)
+              return () => void saveBindings(actionId, previous)
             }}
             onDisableAction={(actionId) => {
               const current = effectiveBindingsForAction(actionId)

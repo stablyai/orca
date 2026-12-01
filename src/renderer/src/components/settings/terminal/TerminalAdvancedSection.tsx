@@ -9,14 +9,10 @@ import {
   normalizeDesktopTerminalScrollbackRows,
   DESKTOP_TERMINAL_SCROLLBACK_ROW_PRESETS as SCROLLBACK_PRESETS_ROWS
 } from '../../../../../shared/terminal/replay/terminal-scrollback-policy'
-import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
 import { Input } from '../../ui/input'
 import { ToggleGroup, ToggleGroupItem } from '../../ui/toggle-group'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
-import {
-  dismissSettingResetUndoToast,
-  showSettingResetUndoToast
-} from '../form-controls/setting-reset-undo-toast'
 
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
@@ -223,31 +219,24 @@ export function TerminalAdvancedSection({
                 <Input
                   aria-label={wordSeparatorsLabel}
                   value={wordSeparatorDraft}
-                  onChange={(e) => {
-                    dismissSettingResetUndoToast('terminalWordSeparator')
-                    commitWordSeparatorDraft(e.target.value)
-                  }}
+                  onChange={(e) => commitWordSeparatorDraft(e.target.value)}
                   variant="code"
                   spellCheck={false}
                   className="min-w-0 flex-1"
                 />
                 {wordSeparatorDraft !== TERMINAL_DEFAULT_WORD_SEPARATOR ? (
-                  <Button
-                    type="button"
+                  <ResetWithUndoButton
                     variant="ghost"
                     size="xs"
-                    onClick={() => {
+                    undoLabel={wordSeparatorsLabel}
+                    onReset={() => {
                       const previousDraft = wordSeparatorDraft
                       commitWordSeparatorDraft(TERMINAL_DEFAULT_WORD_SEPARATOR)
-                      showSettingResetUndoToast({
-                        settingId: 'terminalWordSeparator',
-                        settingLabel: wordSeparatorsLabel,
-                        onUndo: () => commitWordSeparatorDraft(previousDraft)
-                      })
+                      return () => commitWordSeparatorDraft(previousDraft)
                     }}
                   >
                     {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
-                  </Button>
+                  </ResetWithUndoButton>
                 ) : null}
               </div>
               {wordSeparatorDraft && !wordSeparatorDraft.includes(' ') ? (

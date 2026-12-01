@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
 import {
   Dialog,
   DialogContent,
@@ -73,14 +74,20 @@ export function AccountRenameDialog({
           />
         </div>
         <DialogFooter className="sm:justify-between">
-          <Button
-            type="button"
+          <ResetWithUndoButton
             variant="ghost"
             disabled={!target?.displayName}
-            onClick={() => save('')}
+            undoLabel={t('accounts.rename.label', 'Display name')}
+            onReset={() => {
+              const previous = target?.displayName
+              save('')
+              return target && previous
+                ? () => void model.renameAccount(target, previous)
+                : undefined
+            }}
           >
             {t('accounts.rename.reset', 'Reset to default')}
-          </Button>
+          </ResetWithUndoButton>
           <div className="flex gap-2">
             <Button type="button" variant="outline" onClick={() => setRenameTarget(null)}>
               {t('accounts.rename.cancel', 'Cancel')}

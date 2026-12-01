@@ -1,7 +1,7 @@
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { RepoIcon } from '../../../../../../shared/repository/appearance/repo-icon'
 import { RotateCcw } from 'lucide-react'
-import { Button } from '../../../ui/button'
+import { ResetWithUndoButton } from '../../../reset-with-undo/ResetWithUndoButton'
 import { Label } from '../../../ui/label'
 import { getRepoLucideIconOptions } from '../../../repo/repo-icon'
 import { RepoMarkTile, useRepoMarkAppearance } from '../../../repo/RepoMark'
@@ -84,16 +84,16 @@ export function RepositoryIconPicker({
           </Label>
           <div className="mt-1 truncate text-xs text-muted-foreground">{currentIconLabel}</div>
         </div>
-        <Button
-          type="button"
+        <ResetWithUndoButton
           variant="outline"
           size="sm"
           className="gap-2"
-          onClick={actions.resetToDefault}
+          undoLabel={t('auto.components.settings.RepositoryIconPicker.43bf3709dd', 'Repo icon')}
+          onReset={actions.resetToDefault}
         >
           <RotateCcw className="size-3.5" />
           {t('auto.components.settings.RepositoryIconPicker.549d126081', 'Reset')}
-        </Button>
+        </ResetWithUndoButton>
       </div>
 
       <RepositoryIconColorSection badgeColor={repo.badgeColor} onBadgeColorChange={setBadgeColor} />

@@ -1,6 +1,6 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { RotateCcw } from 'lucide-react'
-import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
 import { Label } from '../../ui/label'
 import { ScrollSpeedSlider } from './TerminalScrollSpeedSlider'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
@@ -97,21 +97,31 @@ export function TerminalInteractionSection({
                 )}
               </p>
             </div>
-            <Button
+            <ResetWithUndoButton
               variant="outline"
               size="sm"
               className="gap-1.5"
-              onClick={() =>
+              undoLabel={t(
+                'auto.components.settings.TerminalPane.scrollSpeed.f7b030e015',
+                'Scroll speed'
+              )}
+              onReset={() => {
+                const previous = {
+                  terminalScrollSensitivity: settings.terminalScrollSensitivity,
+                  terminalFastScrollSensitivity: settings.terminalFastScrollSensitivity,
+                  terminalTuiScrollSensitivity: settings.terminalTuiScrollSensitivity
+                }
                 updateSettings({
                   terminalScrollSensitivity: DEFAULT_TERMINAL_SCROLL_SENSITIVITY,
                   terminalFastScrollSensitivity: DEFAULT_TERMINAL_FAST_SCROLL_SENSITIVITY,
                   terminalTuiScrollSensitivity: TERMINAL_TUI_MOUSE_WHEEL_MULTIPLIER
                 })
-              }
+                return () => updateSettings(previous)
+              }}
             >
               <RotateCcw className="size-3.5" />
               {t('auto.components.settings.TerminalPane.scrollSpeed.reset', 'Reset')}
-            </Button>
+            </ResetWithUndoButton>
           </div>
           <div className="grid gap-3 md:grid-cols-3">
             <ScrollSpeedSlider

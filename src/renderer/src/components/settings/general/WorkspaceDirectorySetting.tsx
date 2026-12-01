@@ -12,6 +12,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import { normalizeWorkspaceDirInput } from '../../../../../shared/worktree/paths/workspace-dir-input'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { HostCombobox } from '../../host-picker/HostCombobox'
@@ -114,9 +115,9 @@ export function WorkspaceDirectorySetting({
     setDraft(value)
   }
 
-  const resetOverride = (): void => {
-    if (!editingHost) {
-      return
+  const resetOverride = (): (() => void) | undefined => {
+    if (!editingHost || hostOverride === undefined) {
+      return undefined
     }
     updateSettings({
       hostSettingOverrides: clearHostSettingOverride(
@@ -125,6 +126,15 @@ export function WorkspaceDirectorySetting({
         'defaultWorktreeLocation'
       )
     })
+    return () =>
+      updateSettings({
+        hostSettingOverrides: setHostSettingOverride(
+          settings,
+          activeScope,
+          'defaultWorktreeLocation',
+          hostOverride
+        )
+      })
   }
 
   const handleBrowse = async (): Promise<void> => {
@@ -239,16 +249,19 @@ export function WorkspaceDirectorySetting({
                 )}
           </p>
           {hasOverride && (
-            <Button
-              type="button"
+            <ResetWithUndoButton
               variant="ghost"
               size="sm"
               className="h-7 gap-1.5 text-xs"
-              onClick={resetOverride}
+              undoLabel={t(
+                'auto.components.settings.GeneralWorkspaceSettingsSection.9d0ef6a2a6',
+                'Workspace directory'
+              )}
+              onReset={resetOverride}
             >
               <RotateCcw className="size-3.5" />
               {t('auto.components.settings.WorkspaceDirectorySetting.5e6f7a8b9c', 'Reset')}
-            </Button>
+            </ResetWithUndoButton>
           )}
         </div>
       )}

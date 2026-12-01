@@ -5,7 +5,7 @@ import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/stat
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '../../../store/index'
-import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
 import { Input } from '../../ui/input'
 import {
   buildUsageFormatValues,
@@ -130,13 +130,17 @@ export function StatusBarUsageFormatSetting({
         description={entry.description}
         control={
           hasTemplate ? (
-            <Button
+            <ResetWithUndoButton
               variant="outline"
               size="sm"
-              onClick={() => onChange({ ...format, template: '' })}
+              undoLabel={entry.title}
+              onReset={() => {
+                onChange({ ...format, template: '' })
+                return () => onChange(format)
+              }}
             >
               {t('auto.components.settings.StatusBarUsageFormatSetting.reset', 'Reset')}
-            </Button>
+            </ResetWithUndoButton>
           ) : null
         }
       />

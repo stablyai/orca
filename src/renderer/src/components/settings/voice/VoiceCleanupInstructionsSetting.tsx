@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS } from '../../../../../shared/speech/dictation/dictation-cleanup'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
+import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
 import { Label } from '../../ui/label'
 import { Textarea } from '../../ui/textarea'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
@@ -67,13 +68,19 @@ export function VoiceCleanupInstructionsSetting({
         onChange={(event) => setDraft(event.target.value)}
       />
       <div className="flex justify-end gap-2">
-        <Button
+        <ResetWithUndoButton
           variant="ghost"
           size="sm"
-          onClick={() => setDraft(BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS)}
+          undoLabel={label}
+          onReset={() => {
+            const previous = draft
+            setDraft(BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS)
+            // Only an open editor holds the reset text; after Save or Cancel there is nothing to restore.
+            return () => setDraft((current) => (current === null ? null : previous))
+          }}
         >
           {t('components.settings.voice.cleanup.instructions.reset', 'Reset')}
-        </Button>
+        </ResetWithUndoButton>
         <Button variant="outline" size="sm" onClick={() => setDraft(null)}>
           {t('components.settings.voice.cleanup.instructions.cancel', 'Cancel')}
         </Button>

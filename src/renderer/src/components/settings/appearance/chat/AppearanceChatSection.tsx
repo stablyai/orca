@@ -10,7 +10,7 @@ import { formatPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { AppearanceChatContrastControls } from './AppearanceChatContrastControls'
 import { ChatFontFamilySetting } from './ChatFontFamilySetting'
-import { Button } from '../../../ui/button'
+import { ResetWithUndoButton } from '../../../reset-with-undo/ResetWithUndoButton'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import {
   NumberField,
@@ -133,15 +133,22 @@ export function AppearanceChatSection({
           label={entries.reset.title}
           description={entries.reset.description}
           control={
-            <Button
+            <ResetWithUndoButton
               variant="outline"
               size="sm"
-              onClick={() =>
-                void writeNativeChatAppearance(resetNativeChatAppearanceSettings, updateSettings)
-              }
+              undoLabel={t('settings.appearance.chat.resetUndoLabel', 'Chat appearance')}
+              onReset={() => {
+                let previous: NativeChatAppearanceSettings | undefined
+                void writeNativeChatAppearance((current) => {
+                  previous = current
+                  return resetNativeChatAppearanceSettings(current)
+                }, updateSettings)
+                // Queued behind the reset, so `previous` is set by the time this runs.
+                return () => void writeNativeChatAppearance(() => previous, updateSettings)
+              }}
             >
               {t('settings.appearance.chat.reset', 'Reset')}
-            </Button>
+            </ResetWithUndoButton>
           }
         />
       </SearchableSetting>

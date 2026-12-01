@@ -18,7 +18,7 @@ export type RepoAppearanceUpdate = Partial<Pick<Repo, 'repoIcon' | 'badgeColor' 
 export type RepositoryIconActions = {
   loadingGitHub: boolean
   applyGitHubAvatar: () => Promise<void>
-  resetToDefault: () => void
+  resetToDefault: () => (() => void) | undefined
 }
 
 export function useRepositoryIconActions(
@@ -75,8 +75,10 @@ export function useRepositoryIconActions(
   }
 
   // The default mark is the project's letters, so resetting just clears the chosen icon.
-  const resetToDefault = (): void => {
+  const resetToDefault = (): (() => void) | undefined => {
+    const previous = repo.repoIcon ?? null
     updateRepo(repo.id, { repoIcon: null })
+    return previous === null ? undefined : () => updateRepo(repo.id, { repoIcon: previous })
   }
 
   return { loadingGitHub, applyGitHubAvatar, resetToDefault }
