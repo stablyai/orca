@@ -24,7 +24,7 @@ import {
 } from '../../../codex/history/index/codex-state-db-backfill-recovery'
 import { spawnProcessOnWorkerThread } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
-import { getMainHttpClient } from '../../../network/http-client'
+import { requestCodexBackend } from './codex-backend-auth'
 import { probeCodexAuthPresence } from './codex-auth-presence'
 import { classifyCodexApiKeyUsageRejection } from './codex-api-key-usage-rejection'
 import {
@@ -108,11 +108,6 @@ function processEnvWithoutCodexHome(): NodeJS.ProcessEnv {
   return env
 }
 
-function requestCodexBackend(url: string, init: RequestInit): Promise<Response> {
-  // Keep account authentication explicit; the desktop session may hold unrelated cookies.
-  return getMainHttpClient().fetch(url, { ...init, credentials: 'omit' })
-}
-
 async function fetchViaRpc(options?: CodexRateLimitFetchOptions): Promise<ProviderRateLimits> {
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
@@ -168,6 +163,7 @@ async function fetchViaRpc(options?: CodexRateLimitFetchOptions): Promise<Provid
 export function consumeCodexRateLimitResetCredit(options: {
   codexHomePath?: string | null
   idempotencyKey: string
+  beforeDispatch?: () => void
 }): Promise<CodexRateLimitResetOutcome> {
   return consumeCodexRateLimitResetCreditFromBackend(options, requestCodexBackend)
 }

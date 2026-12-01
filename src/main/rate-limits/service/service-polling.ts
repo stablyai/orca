@@ -13,29 +13,67 @@ import {
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue {
+  private nextWatchedPollAt = Infinity
+  private nextCodexAutoResetAt = Infinity
+  private codexAutoResetPoller: (() => Promise<void>) | null = null
+
   setPollingInterval(ms: number): void {
     this.pollInterval = normalizePollingInterval(ms)
     if (this.timer) {
-      this.stopTimer()
-      this.startTimer()
+      this.nextWatchedPollAt = performance.now() + this.pollInterval
+      this.schedulePoll()
+    }
+  }
+
+  setCodexAutoResetPoller(poller: (() => Promise<void>) | null): void {
+    if (this.codexAutoResetPoller === poller) {
+      return
+    }
+    this.codexAutoResetPoller = poller
+    if (this.timer) {
+      this.nextCodexAutoResetAt = poller ? performance.now() : Infinity
+      this.schedulePoll()
     }
   }
 
   protected startTimer(): void {
+    const now = performance.now()
+    this.nextWatchedPollAt = now + this.pollInterval
+    this.nextCodexAutoResetAt = this.codexAutoResetPoller ? now : Infinity
+    this.schedulePoll()
+  }
+
+  private schedulePoll(): void {
+    // Opt-in checks share the timer without changing the watched providers’ cadence.
     this.stopTimer()
-    this.timer = setInterval(() => {
-      if (!this.shouldBackgroundPoll()) {
-        return
-      }
+    const next = Math.min(this.nextWatchedPollAt, this.nextCodexAutoResetAt)
+    this.timer = setTimeout(() => this.poll(), Math.max(1, Math.ceil(next - performance.now())))
+  }
+
+  private poll(): void {
+    const now = performance.now()
+    const updateWatchedUsage = this.nextWatchedPollAt <= now
+    const checkCodexReset = this.nextCodexAutoResetAt <= now ? this.codexAutoResetPoller : null
+    if (updateWatchedUsage) {
+      this.nextWatchedPollAt = now + this.pollInterval
+    }
+    if (checkCodexReset) {
+      this.nextCodexAutoResetAt = now + MIN_REFETCH_MS
+    }
+    this.schedulePoll()
+    if (updateWatchedUsage && this.shouldBackgroundPoll()) {
       void this.fetchAll()
-    }, this.pollInterval)
+    }
+    if (checkCodexReset) {
+      void checkCodexReset().catch((error: unknown) => {
+        console.warn('[codex-accounts] Could not check the expiring reset credit:', error)
+      })
+    }
   }
 
   protected stopTimer(): void {
-    if (this.timer) {
-      clearInterval(this.timer)
-      this.timer = null
-    }
+    clearTimeout(this.timer ?? undefined)
+    this.timer = null
   }
 
   protected scheduleDeferredStartupRefresh(): void {

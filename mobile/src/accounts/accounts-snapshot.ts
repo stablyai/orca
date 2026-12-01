@@ -152,7 +152,11 @@ const CodexAccountSummarySchema = z
     workspaceAccountId: z.string().nullable().optional(),
     createdAt: TimestampSchema.optional(),
     updatedAt: TimestampSchema,
-    lastAuthenticatedAt: TimestampSchema.optional()
+    lastAuthenticatedAt: TimestampSchema.optional(),
+    autoUseExpiringReset: z.boolean().optional(),
+    expiringResetStatus: z
+      .enum(['reset', 'nothingToReset', 'noCredit', 'alreadyRedeemed', 'retrying', 'offerChanged'])
+      .optional()
   })
   .passthrough()
   .superRefine((account, context) => {

@@ -15,6 +15,10 @@ import type { ZcodePlanCredentialsStatus } from '../../../shared/agent-accounts/
 import type { MiniMaxCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
 
 export type CodexAccountsApi = {
+  setAutoUseExpiringReset: (args: {
+    accountId: string
+    enabled: boolean
+  }) => Promise<CodexRateLimitAccountsState>
   list: () => Promise<CodexRateLimitAccountsState>
   add: (args?: {
     runtime?: 'host' | 'wsl'

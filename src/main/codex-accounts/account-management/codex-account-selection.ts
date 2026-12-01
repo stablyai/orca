@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type {
+  CodexExpiringResetStatus,
   CodexManagedAccount,
   CodexRateLimitAccountsState,
   CodexSystemDefaultIdentity
@@ -49,6 +50,12 @@ type CodexAccountSelectionDependencies = {
 }
 
 export class CodexAccountSelection {
+  private readonly changeListeners = new Set<() => void>()
+  private readonly expiringResetStatuses = new Map<
+    string,
+    { revision: number; status: CodexExpiringResetStatus }
+  >()
+
   constructor(private readonly dependencies: CodexAccountSelectionDependencies) {}
 
   async list(): Promise<CodexRateLimitAccountsState> {
@@ -61,14 +68,63 @@ export class CodexAccountSelection {
     const settings = this.dependencies.store.getSettings()
     return {
       accounts: settings.codexManagedAccounts
-        .map((account) =>
-          toCodexManagedAccountSummary(account, settings.managedAccountDisplayNames)
-        )
+        .map((account) => {
+          const summary = toCodexManagedAccountSummary(account, settings.managedAccountDisplayNames)
+          const result = this.expiringResetStatuses.get(account.id)
+          return result?.revision === account.updatedAt
+            ? { ...summary, expiringResetStatus: result.status }
+            : summary
+        })
         .sort((a, b) => b.updatedAt - a.updatedAt),
       activeAccountId: normalizeCodexRuntimeSelection(settings).host,
       activeAccountIdsByRuntime: normalizeCodexRuntimeSelection(settings),
       systemDefault: await this.dependencies.resolveSystemDefault()
     }
+  }
+
+  setAutoUseExpiringReset(
+    accountId: string,
+    enabled: boolean
+  ): Promise<CodexRateLimitAccountsState> {
+    const account = this.requireAccount(accountId)
+    if ((account.autoUseExpiringReset === true) !== enabled) {
+      const { store } = this.dependencies
+      const { codexManagedAccounts } = store.getSettings()
+      this.saveSettings({
+        codexManagedAccounts: codexManagedAccounts.map((candidate) =>
+          candidate.id === accountId ? { ...candidate, autoUseExpiringReset: enabled } : candidate
+        )
+      })
+      this.expiringResetStatuses.delete(accountId)
+      this.publishAccountDetails()
+    }
+    return this.snapshot()
+  }
+
+  recordExpiringResetStatus(account: CodexManagedAccount, status: CodexExpiringResetStatus): void {
+    const current = this.dependencies.store
+      .getSettings()
+      .codexManagedAccounts.find((entry) => entry.id === account.id)
+    if (current?.autoUseExpiringReset !== true || current.updatedAt !== account.updatedAt) {
+      return
+    }
+    const previous = this.expiringResetStatuses.get(account.id)
+    if (previous?.revision === account.updatedAt && previous.status === status) {
+      return
+    }
+    this.expiringResetStatuses.set(account.id, { revision: account.updatedAt, status })
+    this.publishAccountDetails()
+  }
+
+  onAccountDetailsChanged(listener: () => void): () => void {
+    this.changeListeners.add(listener)
+    return () => {
+      this.changeListeners.delete(listener)
+    }
+  }
+
+  private publishAccountDetails(): void {
+    this.changeListeners.forEach((listener) => listener())
   }
 
   requireAccount(accountId: string): CodexManagedAccount {
@@ -146,6 +202,7 @@ export class CodexAccountSelection {
     )
     if (names) {
       this.saveSettings({ managedAccountDisplayNames: names })
+      this.publishAccountDetails()
     }
     return this.snapshot()
   }

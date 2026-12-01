@@ -85,6 +85,15 @@ export const RenameAccountParams = lazyZodSchema(() =>
   })
 )
 
+export const SetCodexAutoUseExpiringResetParams = lazyZodSchema(() =>
+  z
+    .object({
+      accountId: z.string().min(1).max(512),
+      enabled: z.boolean()
+    })
+    .strict()
+)
+
 export const CodexResetExpectedScope = lazyZodSchema(() =>
   z
     .object({

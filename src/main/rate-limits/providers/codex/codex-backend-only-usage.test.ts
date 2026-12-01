@@ -9,7 +9,7 @@ vi.mock('../../../worker-thread-child-process/worker-thread-child-process', () =
   spawnProcessOnWorkerThread: spawn
 }))
 
-import { fetchCodexRateLimits } from './codex-fetcher'
+import { consumeCodexRateLimitResetCredit, fetchCodexRateLimits } from './codex-fetcher'
 
 const homes: string[] = []
 afterAll(() => homes.forEach((home) => rmSync(home, { recursive: true, force: true })))
@@ -90,4 +90,49 @@ describe('backend-only Codex usage (unselected System default)', () => {
     expect(httpFetch).not.toHaveBeenCalled()
     expect(spawn).not.toHaveBeenCalled()
   })
+})
+
+it('refuses automatic redemption if consent changes before the HTTP request', async () => {
+  const refusal = new Error('Automatic reset disabled')
+  let allowed = true
+  const beforeDispatch = vi.fn(() => {
+    if (!allowed) {
+      throw refusal
+    }
+  })
+  const consuming = consumeCodexRateLimitResetCredit({
+    codexHomePath: homeWithAuth(chatgptAuth(NOW_SECONDS + 3600)),
+    idempotencyKey: 'one-reset',
+    beforeDispatch
+  })
+  allowed = false
+
+  await expect(consuming).rejects.toBe(refusal)
+  expect(beforeDispatch).toHaveBeenCalledTimes(1)
+  expect(httpFetch).not.toHaveBeenCalled()
+})
+
+it('propagates the consent guard through transport preparation', async () => {
+  const refusal = new Error('Automatic reset disabled after auth')
+  let allowed = true
+  const send = vi.fn()
+  httpFetch.mockImplementation(async (_url, _init, beforeDispatch: () => void) => {
+    await Promise.resolve()
+    allowed = false
+    beforeDispatch()
+    return send()
+  })
+
+  await expect(
+    consumeCodexRateLimitResetCredit({
+      codexHomePath: homeWithAuth(chatgptAuth(NOW_SECONDS + 3600)),
+      idempotencyKey: 'one-reset',
+      beforeDispatch: () => {
+        if (!allowed) {
+          throw refusal
+        }
+      }
+    })
+  ).rejects.toBe(refusal)
+  expect(send).not.toHaveBeenCalled()
 })

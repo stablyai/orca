@@ -44,6 +44,31 @@ export function useMobileAccountsSnapshot({
     },
     [hostId, queryClient]
   )
+  const acceptCodexAutoResetSetting = useCallback(
+    (accountId: string, accountRevision: number, enabled: boolean) => {
+      const key = accountsSnapshotKey(hostId)
+      const state = queryClient.getQueryState(key)
+      queryClient.setQueryData<AccountsSnapshot | null>(
+        key,
+        (current) =>
+          current && {
+            ...current,
+            codex: {
+              ...current.codex,
+              accounts: current.codex.accounts.map((account) =>
+                account.id === accountId &&
+                account.updatedAt === accountRevision &&
+                account.autoUseExpiringReset !== enabled
+                  ? { ...account, autoUseExpiringReset: enabled, expiringResetStatus: undefined }
+                  : account
+              )
+            }
+          },
+        { updatedAt: state?.dataUpdatedAt }
+      )
+    },
+    [hostId, queryClient]
+  )
   const rejectInvalidSnapshot = useCallback(
     (readAt = Date.now()) => {
       // Fail closed on unrecognized snapshot: stale data can expose finite reset for wrong account.
@@ -123,6 +148,7 @@ export function useMobileAccountsSnapshot({
     error,
     refreshing,
     refresh,
-    acceptSnapshot
+    acceptSnapshot,
+    acceptCodexAutoResetSetting
   }
 }
