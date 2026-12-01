@@ -25779,7 +25779,26 @@
     "moreActions": "更多强制删除选项",
     "alwaysForceDeleteBranchesDescription": "适用于将来删除工作区后保留的分支",
     "moreBranchActions": "更多分支删除选项",
-    "alwaysForceDeleteBranches": "始终删除保留的分支"
+    "alwaysForceDeleteBranches": "始终删除保留的分支",
+    "branchRefusal": {
+      "batchNoneDeleted_other": "无法删除 {{count}} 个分支",
+      "batchRow": "<branch/>：<reason/>",
+      "moreCount_other": "另外 {{count}} 个",
+      "notPending": "已不再等待删除",
+      "checkedOut": "已在另一个工作树中检出",
+      "moved": "自工作区删除后已有更改",
+      "hostAmbiguous": "匹配多个主机",
+      "projectUnavailable": "未找到项目",
+      "runtimeUnavailable": "主机不可用",
+      "folderWorkspace": "文件夹工作区没有 Git 分支",
+      "missingCommit": "没有可供比较的已保存提交",
+      "invalidName": "分支名称无效",
+      "singleTitle": "无法删除“{{branch}}”",
+      "hostMultiplePending": "在多个主机上待处理",
+      "unknown": "意外错误",
+      "details": "详细信息",
+      "retry": "重试"
+    }
   },
   "workspace": {
     "branchChoice": {

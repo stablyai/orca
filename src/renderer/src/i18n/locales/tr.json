@@ -25944,7 +25944,28 @@
     "moreActions": "Diğer zorla silme seçenekleri",
     "moreBranchActions": "Diğer branch silme seçenekleri",
     "alwaysForceDeleteBranches": "Korunan branch'leri her zaman sil",
-    "alwaysForceDeleteBranchesDescription": "Bundan sonraki çalışma alanı silme işlemlerinde korunan branch'lere uygulanır."
+    "alwaysForceDeleteBranchesDescription": "Bundan sonraki çalışma alanı silme işlemlerinde korunan branch'lere uygulanır.",
+    "branchRefusal": {
+      "batchNoneDeleted_one": "{{count}} branch silinemedi",
+      "batchNoneDeleted_other": "{{count}} branch silinemedi",
+      "batchRow": "<branch/>: <reason/>",
+      "moreCount_one": "+{{count}} daha",
+      "moreCount_other": "+{{count}} daha",
+      "notPending": "Artık silinmeyi beklemiyor.",
+      "checkedOut": "Başka bir worktree'de checkout edilmiş.",
+      "moved": "Çalışma alanı silindikten sonra değişti.",
+      "hostAmbiguous": "Birden fazla ana bilgisayarla eşleşiyor.",
+      "projectUnavailable": "Proje bulunamadı.",
+      "runtimeUnavailable": "Ana bilgisayar kullanılamıyor.",
+      "folderWorkspace": "Klasör çalışma alanlarında Git branch'i yoktur.",
+      "missingCommit": "Karşılaştırılacak kayıtlı commit yok.",
+      "invalidName": "Geçersiz branch adı.",
+      "singleTitle": "\"{{branch}}\" silinemedi",
+      "hostMultiplePending": "Birden fazla ana bilgisayarda bekliyor.",
+      "unknown": "Beklenmeyen hata.",
+      "details": "Ayrıntılar",
+      "retry": "Yeniden dene"
+    }
   },
   "worktree": {
     "nestedRemoval": {

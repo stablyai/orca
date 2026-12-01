@@ -26625,7 +26625,30 @@
     "moreActions": "Más opciones de eliminación forzada",
     "moreBranchActions": "Más opciones para eliminar ramas",
     "alwaysForceDeleteBranchesDescription": "Se aplica a las ramas conservadas tras futuras eliminaciones de espacios de trabajo.",
-    "alwaysForceDeleteBranches": "Eliminar siempre las ramas conservadas"
+    "alwaysForceDeleteBranches": "Eliminar siempre las ramas conservadas",
+    "branchRefusal": {
+      "batchNoneDeleted_one": "No se pudo eliminar {{count}} rama",
+      "batchNoneDeleted_many": "No se pudieron eliminar {{count}} ramas",
+      "batchNoneDeleted_other": "No se pudieron eliminar {{count}} ramas",
+      "batchRow": "<branch/>: <reason/>",
+      "moreCount_one": "+{{count}} más",
+      "moreCount_many": "+{{count}} más",
+      "moreCount_other": "+{{count}} más",
+      "notPending": "Ya no está pendiente de eliminación.",
+      "checkedOut": "En uso en otro worktree.",
+      "moved": "Cambió desde que se eliminó el espacio de trabajo.",
+      "hostAmbiguous": "Coincide con más de un anfitrión.",
+      "projectUnavailable": "No se encontró el proyecto.",
+      "runtimeUnavailable": "Anfitrión no disponible.",
+      "folderWorkspace": "Los espacios de trabajo de carpeta no tienen ramas de Git.",
+      "missingCommit": "No hay un commit guardado para comparar.",
+      "invalidName": "Nombre de rama no válido.",
+      "singleTitle": "No se pudo eliminar «{{branch}}»",
+      "hostMultiplePending": "Pendiente en más de un anfitrión.",
+      "unknown": "Error inesperado.",
+      "details": "Detalles",
+      "retry": "Reintentar"
+    }
   },
   "workspace": {
     "branchChoice": {

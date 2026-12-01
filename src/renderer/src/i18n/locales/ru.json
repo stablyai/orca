@@ -26822,7 +26822,32 @@
     "moreActions": "Другие параметры принудительного удаления",
     "moreBranchActions": "Другие параметры удаления веток",
     "alwaysForceDeleteBranches": "Всегда удалять сохранённые ветки",
-    "alwaysForceDeleteBranchesDescription": "Применяется к веткам, сохранённым после последующих удалений рабочих пространств."
+    "alwaysForceDeleteBranchesDescription": "Применяется к веткам, сохранённым после последующих удалений рабочих пространств.",
+    "branchRefusal": {
+      "batchNoneDeleted_one": "Не удалось удалить {{count}} ветку",
+      "batchNoneDeleted_few": "Не удалось удалить {{count}} ветки",
+      "batchNoneDeleted_many": "Не удалось удалить {{count}} веток",
+      "batchNoneDeleted_other": "Не удалось удалить {{count}} ветки",
+      "batchRow": "<branch/>: <reason/>",
+      "moreCount_one": "ещё {{count}}",
+      "moreCount_few": "ещё {{count}}",
+      "moreCount_many": "ещё {{count}}",
+      "moreCount_other": "ещё {{count}}",
+      "notPending": "Удаление больше не ожидается.",
+      "checkedOut": "Извлечена в другом рабочем дереве.",
+      "moved": "Изменена после удаления рабочего пространства.",
+      "hostAmbiguous": "Соответствует нескольким серверам.",
+      "projectUnavailable": "Проект не найден.",
+      "runtimeUnavailable": "Сервер недоступен.",
+      "folderWorkspace": "У рабочих пространств папок нет веток Git.",
+      "missingCommit": "Нет сохранённого коммита для сравнения.",
+      "invalidName": "Недопустимое имя ветки.",
+      "singleTitle": "Не удалось удалить «{{branch}}»",
+      "hostMultiplePending": "Ожидает на нескольких серверах.",
+      "unknown": "Непредвиденная ошибка.",
+      "details": "Подробнее",
+      "retry": "Повторить"
+    }
   },
   "worktree": {
     "nestedRemoval": {

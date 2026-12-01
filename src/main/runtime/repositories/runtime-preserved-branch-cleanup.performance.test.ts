@@ -24,6 +24,7 @@ it('loads the force-delete chunk once, on the first force-delete', async () => {
     return importOriginal()
   })
   const { RuntimePreservedBranchCleanup } = await import('./runtime-preserved-branch-cleanup')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refusal path reads only getRepos and getRepo.
   const store = { getRepos: () => [], getRepo: () => undefined } as unknown as RuntimeStore
   const cleanup = new RuntimePreservedBranchCleanup(() => store)
 

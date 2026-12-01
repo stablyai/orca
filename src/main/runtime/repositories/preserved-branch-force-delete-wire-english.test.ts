@@ -41,7 +41,19 @@ async function rejection(run: () => unknown): Promise<string> {
   throw new Error('expected a refusal')
 }
 
+function makeRepo(overrides: Partial<Repo> = {}): Repo {
+  return {
+    id: 'repo1',
+    path: '/a',
+    displayName: 'repo',
+    badgeColor: '#fff',
+    addedAt: 1,
+    ...overrides
+  }
+}
+
 function storeWith(repos: Repo[]): RuntimeStore {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refusals under test read only getRepos and getRepo.
   return {
     getRepos: () => repos,
     getRepo: (id: string) => repos.find((repo) => repo.id === id)
@@ -62,9 +74,11 @@ function lazyChunkRefusal(repos: Repo[]): Promise<string> {
 
 async function ipcHandlerRefusal(repos: Repo[]): Promise<string> {
   const handlers = new Map<string, IpcHandleListener>()
-  registerWorktreeForgetHandlers({ store: storeWith(repos) } as unknown as WorktreeIpcContext, {
-    handle: (channel, listener) => handlers.set(channel, listener)
-  })
+  registerWorktreeForgetHandlers(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refusals under test read only store.getRepos and store.getRepo.
+    { store: storeWith(repos) } as unknown as WorktreeIpcContext,
+    { handle: (channel, listener) => handlers.set(channel, listener) }
+  )
   rememberPreservedBranchCleanupTarget(
     WORKTREE_ID,
     'local',
@@ -74,6 +88,7 @@ async function ipcHandlerRefusal(repos: Repo[]): Promise<string> {
   )
   try {
     return await rejection(() =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler never reads its event.
       handlers.get('worktrees:forceDeletePreservedBranch')?.({} as IpcMainInvokeEvent, {
         worktreeId: WORKTREE_ID,
         branchName: 'b',
@@ -86,7 +101,7 @@ async function ipcHandlerRefusal(repos: Repo[]): Promise<string> {
   }
 }
 
-const folderRepo = { id: 'repo1', path: '/tmp/repo', kind: 'folder' } as Repo
+const folderRepo = makeRepo({ path: '/tmp/repo', kind: 'folder' })
 
 describe('force-delete refusal wire English', () => {
   it.each([
@@ -129,8 +144,8 @@ describe('force-delete refusal wire English', () => {
       'S2 lazy chunk',
       () =>
         lazyChunkRefusal([
-          { id: 'repo1', path: '/a' } as Repo,
-          { id: 'repo1', path: '/b', executionHostId: 'runtime:env1' } as Repo
+          makeRepo({ path: '/a' }),
+          makeRepo({ path: '/b', executionHostId: 'runtime:env1' })
         ]),
       `Workspace identity is ambiguous across hosts: ${WORKTREE_ID}. Retry with an explicit host.`,
       'host_ambiguous'
@@ -141,8 +156,8 @@ describe('force-delete refusal wire English', () => {
         rejection(() =>
           resolvePairedCallerHostId(
             () => [
-              { id: 'repo1', path: '/a' } as Repo,
-              { id: 'repo1', path: '/b', executionHostId: 'runtime:env1' } as Repo
+              makeRepo({ path: '/a' }),
+              makeRepo({ path: '/b', executionHostId: 'runtime:env1' })
             ],
             SELECTOR,
             'runtime:env1'

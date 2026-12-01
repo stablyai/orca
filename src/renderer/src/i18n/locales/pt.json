@@ -26383,7 +26383,30 @@
     "moreActions": "Mais opções de exclusão forçada",
     "moreBranchActions": "Mais opções de exclusão de branches",
     "alwaysForceDeleteBranches": "Sempre excluir branches preservadas",
-    "alwaysForceDeleteBranchesDescription": "Aplica-se às branches mantidas após futuras exclusões de espaços de trabalho."
+    "alwaysForceDeleteBranchesDescription": "Aplica-se às branches mantidas após futuras exclusões de espaços de trabalho.",
+    "branchRefusal": {
+      "batchNoneDeleted_one": "Não foi possível excluir {{count}} branch",
+      "batchNoneDeleted_many": "Não foi possível excluir {{count}} branches",
+      "batchNoneDeleted_other": "Não foi possível excluir {{count}} branches",
+      "batchRow": "<branch/>: <reason/>",
+      "moreCount_one": "+{{count}} mais",
+      "moreCount_many": "+{{count}} mais",
+      "moreCount_other": "+{{count}} mais",
+      "notPending": "Não está mais pendente de exclusão.",
+      "checkedOut": "Com checkout em outra worktree.",
+      "moved": "Alterada desde a exclusão do espaço de trabalho.",
+      "hostAmbiguous": "Corresponde a mais de um host.",
+      "projectUnavailable": "Projeto não encontrado.",
+      "runtimeUnavailable": "Host indisponível.",
+      "folderWorkspace": "Espaços de trabalho de pasta não têm branches do Git.",
+      "missingCommit": "Nenhum commit salvo para comparar.",
+      "invalidName": "Nome de branch inválido.",
+      "singleTitle": "Não foi possível excluir \"{{branch}}\"",
+      "hostMultiplePending": "Pendente em mais de um host.",
+      "unknown": "Erro inesperado.",
+      "details": "Detalhes",
+      "retry": "Tentar novamente"
+    }
   },
   "worktree": {
     "nestedRemoval": {

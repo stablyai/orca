@@ -25583,7 +25583,26 @@
     "moreActions": "更多強制刪除選項",
     "moreBranchActions": "更多分支刪除選項",
     "alwaysForceDeleteBranches": "始終刪除保留的分支",
-    "alwaysForceDeleteBranchesDescription": "適用於日後刪除工作區後保留的分支。"
+    "alwaysForceDeleteBranchesDescription": "適用於日後刪除工作區後保留的分支。",
+    "branchRefusal": {
+      "batchNoneDeleted_other": "無法刪除 {{count}} 個分支",
+      "batchRow": "<branch/>：<reason/>",
+      "moreCount_other": "另有 {{count}} 個",
+      "notPending": "已不再等待刪除。",
+      "checkedOut": "已在另一個工作樹中檢出。",
+      "moved": "自工作區刪除後已有變更。",
+      "hostAmbiguous": "符合多個主機。",
+      "projectUnavailable": "找不到專案。",
+      "runtimeUnavailable": "主機不可用。",
+      "folderWorkspace": "資料夾工作區沒有 Git 分支。",
+      "missingCommit": "沒有可供比較的已儲存提交。",
+      "invalidName": "分支名稱無效。",
+      "singleTitle": "無法刪除「{{branch}}」",
+      "hostMultiplePending": "在多個主機上等待處理。",
+      "unknown": "發生未預期的錯誤。",
+      "details": "詳細資料",
+      "retry": "重試"
+    }
   },
   "worktree": {
     "setupTrust": {

@@ -25757,7 +25757,26 @@
     "moreActions": "その他の強制削除オプション",
     "alwaysForceDeleteBranches": "保持したブランチを常に削除する",
     "moreBranchActions": "その他のブランチ削除オプション",
-    "alwaysForceDeleteBranchesDescription": "将来のワークスペースの削除後に保持されるブランチに適用されます。"
+    "alwaysForceDeleteBranchesDescription": "将来のワークスペースの削除後に保持されるブランチに適用されます。",
+    "branchRefusal": {
+      "batchNoneDeleted_other": "{{count}} 個のブランチを削除できませんでした",
+      "batchRow": "<branch/>：<reason/>",
+      "moreCount_other": "他 {{count}} 件",
+      "notPending": "削除待ちではなくなりました。",
+      "checkedOut": "別のワークツリーでチェックアウトされています。",
+      "moved": "ワークスペースの削除後に変更されています。",
+      "hostAmbiguous": "複数のホストに一致します。",
+      "projectUnavailable": "プロジェクトが見つかりません。",
+      "runtimeUnavailable": "ホストを利用できません。",
+      "folderWorkspace": "フォルダーワークスペースには Git ブランチがありません。",
+      "missingCommit": "比較対象の保存済みコミットがありません。",
+      "invalidName": "無効なブランチ名です。",
+      "singleTitle": "「{{branch}}」を削除できませんでした",
+      "hostMultiplePending": "複数のホストで保留中です。",
+      "unknown": "予期しないエラーです。",
+      "details": "詳細",
+      "retry": "再試行"
+    }
   },
   "workspace": {
     "branchChoice": {

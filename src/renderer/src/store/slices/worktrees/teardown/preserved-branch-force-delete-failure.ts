@@ -1,8 +1,10 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { RuntimeRpcCallError } from '../../../../runtime/rpc/calls/runtime-rpc-result'
-import { readStructuredRuntimeRpcErrorCodes } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { toSafeDisplayLine } from '../../../../../../shared/text/display-text-safety'
+import { readOutermostSpecificRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import {
+  toSafeDisplayBlock,
+  toSafeDisplayLine
+} from '../../../../../../shared/text/display-text-safety'
 import {
   classifyPreservedBranchForceDeleteRefusal,
   type PreservedBranchForceDeleteFailure,
@@ -44,23 +46,18 @@ function refusalCodeForStructuredCode(code: string): PreservedBranchForceDeleteR
 
 export function toPreservedBranchForceDeleteFailure(
   err: unknown,
-  branchName: string
+  branchName: string,
+  { fromElectronIpc = false }: { fromElectronIpc?: boolean } = {}
 ): PreservedBranchForceDeleteFailure {
   const error = err instanceof Error ? err.message : String(err)
   if (err instanceof PreservedBranchRendererRefusal) {
     return { ok: false, error, detail: error.trim(), refusalCode: err.refusalCode }
   }
-  // RPC failures never carry an Electron wrapper, so their host text is left exactly as sent.
-  const detail = (
-    err instanceof Error && !(err instanceof RuntimeRpcCallError)
-      ? unwrapElectronIpcMessage(error)
-      : error
-  ).trim()
+  // Only a rejected local IPC invoke carries Electron's wrapper; any other text is left exactly as sent.
+  const detail = (fromElectronIpc ? unwrapElectronIpcMessage(error) : error).trim()
   // Infers display copy only: codes and text come from the host and prove nothing about origin.
   // The outermost specific code wins, so a timeout or forbidden envelope is never read as its message.
-  const specificCode = readStructuredRuntimeRpcErrorCodes(err).find(
-    (code) => code !== 'runtime_error'
-  )
+  const specificCode = readOutermostSpecificRuntimeRpcErrorCode(err)
   const refusalCode =
     specificCode === undefined
       ? classifyPreservedBranchForceDeleteRefusal(detail, branchName)
@@ -74,33 +71,13 @@ export function isolateBidi(text: string): string {
   return `\u2068${toSafeDisplayLine(text)}\u2069`
 }
 
-export type PreservedBranchFailureCopy =
-  | { kind: 'reason'; reason: string; fullText?: string }
-  | { kind: 'standalone'; text: string }
+/** Display copy only. `detail` is the unclassified host/Git text behind "Unexpected error.". */
+export type PreservedBranchFailureCopy = { reason: string; detail?: string }
 
-const LINE_BREAK = /\r\n|[\r\n\u2028\u2029\u0085]/
-const MAX_REASON_CODE_POINTS = 200
-
-export function compactFailureDetail(
-  detail: string,
-  t: Translate = translate
-): { reason: string; fullText?: string } {
-  const lines = detail.split(LINE_BREAK).map(toSafeDisplayLine)
-  const firstLine = lines.find(Boolean)
-  if (!firstLine) {
-    return { reason: t('auto.store.slices.worktrees.0216895fb5', 'Failed to delete branch') }
-  }
-  // Code points, so the cap never leaves a lone surrogate.
-  const codePoints = Array.from(firstLine)
-  const reason =
-    codePoints.length > MAX_REASON_CODE_POINTS
-      ? `${codePoints.slice(0, MAX_REASON_CODE_POINTS).join('')}\u2026`
-      : firstLine
-  const fullText = lines.join('\n').trim()
-  return fullText === reason ? { reason } : { reason, fullText }
-}
-
-function refusalReason(code: PreservedBranchForceDeleteRefusalCode, t: Translate): string {
+function refusalReason(
+  code: PreservedBranchForceDeleteRefusalCode | 'host_multiple_pending',
+  t: Translate
+): string {
   switch (code) {
     case 'cleanup_not_pending':
       return t('workspaceDeletion.branchRefusal.notPending', 'No longer pending deletion.')
@@ -110,6 +87,11 @@ function refusalReason(code: PreservedBranchForceDeleteRefusalCode, t: Translate
       return t('workspaceDeletion.branchRefusal.moved', 'Changed since the workspace was deleted.')
     case 'host_ambiguous':
       return t('workspaceDeletion.branchRefusal.hostAmbiguous', 'Matches more than one host.')
+    case 'host_multiple_pending':
+      return t(
+        'workspaceDeletion.branchRefusal.hostMultiplePending',
+        'Pending on more than one host.'
+      )
     case 'project_unavailable':
       return t('workspaceDeletion.branchRefusal.projectUnavailable', 'Project not found.')
     case 'runtime_unavailable':
@@ -134,33 +116,21 @@ export function hostMultiplePendingMessage(branchName: string, t: Translate = tr
   )
 }
 
-/** Display copy only. Reasons never name the branch; standalone text already does. */
+/** Reasons never name the branch; unclassified text keeps its lines for the Details block. */
 export function preservedBranchFailureCopy(
   failure: PreservedBranchForceDeleteFailure,
-  branchName: string,
   t: Translate = translate
 ): PreservedBranchFailureCopy {
-  switch (failure.refusalCode) {
-    case null:
-      return { kind: 'reason', ...compactFailureDetail(failure.detail, t) }
-    case 'host_multiple_pending':
-      return {
-        kind: 'standalone',
-        text: hostMultiplePendingMessage(isolateBidi(branchName), t)
-      }
-    default:
-      return { kind: 'reason', reason: refusalReason(failure.refusalCode, t) }
+  if (failure.refusalCode !== null) {
+    return { reason: refusalReason(failure.refusalCode, t) }
   }
+  const reason = t('workspaceDeletion.branchRefusal.unknown', 'Unexpected error.')
+  const detail = toSafeDisplayBlock(failure.detail)
+  return detail ? { reason, detail } : { reason }
 }
 
-export function preservedBranchFailureTitle(
-  copy: PreservedBranchFailureCopy,
-  branchName: string,
-  t: Translate = translate
-): string {
-  return copy.kind === 'standalone'
-    ? t('auto.store.slices.worktrees.0216895fb5', 'Failed to delete branch')
-    : t('workspaceDeletion.branchRefusal.singleTitle', 'Couldn\'t delete "{{branch}}"', {
-        branch: isolateBidi(branchName)
-      })
+export function preservedBranchFailureTitle(branchName: string, t: Translate = translate): string {
+  return t('workspaceDeletion.branchRefusal.singleTitle', 'Couldn\'t delete "{{branch}}"', {
+    branch: isolateBidi(branchName)
+  })
 }

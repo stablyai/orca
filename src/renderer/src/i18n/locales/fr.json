@@ -26615,7 +26615,30 @@
     "moreActions": "Plus d'options de suppression forcée",
     "alwaysForceDeleteBranchesDescription": "S'applique aux branches conservées après les suppressions futures de l'espace de travail.",
     "alwaysForceDeleteBranches": "Toujours supprimer les branches conservées",
-    "moreBranchActions": "Plus d'options de suppression de branche"
+    "moreBranchActions": "Plus d'options de suppression de branche",
+    "branchRefusal": {
+      "batchNoneDeleted_one": "Impossible de supprimer {{count}} branche",
+      "batchNoneDeleted_many": "Impossible de supprimer {{count}} branches",
+      "batchNoneDeleted_other": "Impossible de supprimer {{count}} branches",
+      "batchRow": "<branch/> : <reason/>",
+      "moreCount_one": "+{{count}} autre",
+      "moreCount_many": "+{{count}} autres",
+      "moreCount_other": "+{{count}} autres",
+      "notPending": "La suppression n'est plus en attente.",
+      "checkedOut": "Extraite dans un autre worktree.",
+      "moved": "Modifiée depuis la suppression de l'espace de travail.",
+      "hostAmbiguous": "Correspond à plusieurs hôtes.",
+      "projectUnavailable": "Projet introuvable.",
+      "runtimeUnavailable": "Hôte indisponible.",
+      "folderWorkspace": "Les espaces de travail de type dossier n'ont pas de branches Git.",
+      "missingCommit": "Aucun commit enregistré à comparer.",
+      "invalidName": "Nom de branche non valide.",
+      "singleTitle": "Impossible de supprimer « {{branch}} »",
+      "hostMultiplePending": "En attente sur plusieurs hôtes.",
+      "unknown": "Erreur inattendue.",
+      "details": "Détails",
+      "retry": "Réessayer"
+    }
   },
   "workspace": {
     "branchChoice": {

@@ -26272,7 +26272,11 @@
       "folderWorkspace": "Folder workspaces have no Git branches.",
       "missingCommit": "No saved commit to compare.",
       "invalidName": "Invalid branch name.",
-      "singleTitle": "Couldn't delete \"{{branch}}\""
+      "singleTitle": "Couldn't delete \"{{branch}}\"",
+      "hostMultiplePending": "Pending on more than one host.",
+      "unknown": "Unexpected error.",
+      "details": "Details",
+      "retry": "Retry"
     }
   },
   "worktree": {

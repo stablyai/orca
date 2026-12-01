@@ -25944,7 +25944,28 @@
     "moreActions": "Weitere Optionen zum erzwungenen Löschen",
     "moreBranchActions": "Weitere Optionen zum Löschen von Branches",
     "alwaysForceDeleteBranches": "Beibehaltene Branches immer löschen",
-    "alwaysForceDeleteBranchesDescription": "Gilt für Branches, die nach zukünftigen Löschvorgängen von Arbeitsbereichen beibehalten werden."
+    "alwaysForceDeleteBranchesDescription": "Gilt für Branches, die nach zukünftigen Löschvorgängen von Arbeitsbereichen beibehalten werden.",
+    "branchRefusal": {
+      "batchNoneDeleted_one": "{{count}} Branch konnte nicht gelöscht werden",
+      "batchNoneDeleted_other": "{{count}} Branches konnten nicht gelöscht werden",
+      "batchRow": "<branch/>: <reason/>",
+      "moreCount_one": "+{{count}} weiterer",
+      "moreCount_other": "+{{count}} weitere",
+      "notPending": "Löschung steht nicht mehr aus.",
+      "checkedOut": "In einem anderen Worktree ausgecheckt.",
+      "moved": "Seit dem Löschen des Arbeitsbereichs geändert.",
+      "hostAmbiguous": "Passt zu mehr als einem Host.",
+      "projectUnavailable": "Projekt nicht gefunden.",
+      "runtimeUnavailable": "Host nicht verfügbar.",
+      "folderWorkspace": "Ordner-Arbeitsbereiche haben keine Git-Branches.",
+      "missingCommit": "Kein gespeicherter Commit zum Vergleichen.",
+      "invalidName": "Ungültiger Branch-Name.",
+      "singleTitle": "„{{branch}}“ konnte nicht gelöscht werden",
+      "hostMultiplePending": "Auf mehr als einem Host ausstehend.",
+      "unknown": "Unerwarteter Fehler.",
+      "details": "Details",
+      "retry": "Erneut versuchen"
+    }
   },
   "worktree": {
     "nestedRemoval": {

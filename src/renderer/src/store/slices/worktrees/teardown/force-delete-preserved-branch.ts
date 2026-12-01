@@ -28,6 +28,8 @@ export function createForceDeletePreservedBranch(
   get: WorktreeSliceGet
 ): WorktreeSlice['forceDeletePreservedBranch'] {
   return async (worktreeId, branchName, expectedHead, options) => {
+    // Set only around the local invoke, so no other throw is read as Electron-wrapped.
+    let awaitingElectronIpc = false
     try {
       const requestedCleanup: PreservedBranchCleanup = {
         worktreeId,
@@ -80,34 +82,44 @@ export function createForceDeletePreservedBranch(
         parsedCleanupHost.environmentId === target.environmentId
           ? undefined
           : cleanupHostId
-      const result = await (target.kind === 'local'
-        ? window.api.worktrees.forceDeletePreservedBranch({
-            worktreeId,
+      let result: ForceDeleteWorktreeBranchResult
+      if (target.kind === 'local') {
+        awaitingElectronIpc = true
+        result = await window.api.worktrees.forceDeletePreservedBranch({
+          worktreeId,
+          branchName,
+          expectedHead,
+          ...(effectiveHostId ? { hostId: effectiveHostId } : {})
+        })
+        awaitingElectronIpc = false
+      } else {
+        result = await callRuntimeRpc<ForceDeleteWorktreeBranchResult>(
+          target,
+          'worktree.forceDeleteBranch',
+          {
+            worktree: toRuntimeWorktreeSelector(worktreeId),
             branchName,
             expectedHead,
             ...(effectiveHostId ? { hostId: effectiveHostId } : {})
-          })
-        : callRuntimeRpc<ForceDeleteWorktreeBranchResult>(
-            target,
-            'worktree.forceDeleteBranch',
-            {
-              worktree: toRuntimeWorktreeSelector(worktreeId),
-              branchName,
-              expectedHead,
-              ...(effectiveHostId ? { hostId: effectiveHostId } : {})
-            },
-            { timeoutMs: 15_000 }
-          ))
+          },
+          { timeoutMs: 15_000 }
+        )
+      }
       preservedBranchRuntimeTargetByCleanupKey.delete(
         retainedTarget ? preservedBranchCleanupKey(retainedTarget.cleanup) : requestedCleanupKey
       )
       return { ok: true as const, ...result }
     } catch (err) {
-      const failure = toPreservedBranchForceDeleteFailure(err, branchName)
+      const failure = toPreservedBranchForceDeleteFailure(err, branchName, {
+        fromElectronIpc: awaitingElectronIpc
+      })
       if (options?.suppressToast !== true) {
-        const copy = preservedBranchFailureCopy(failure, branchName)
-        toast.error(preservedBranchFailureTitle(copy, branchName), {
-          description: preservedBranchFailureDescription(copy)
+        toast.error(preservedBranchFailureTitle(branchName), {
+          description: preservedBranchFailureDescription(failure),
+          // Stays until dismissed so keyboard and screen reader users can reach Details.
+          ...(preservedBranchFailureCopy(failure).detail !== undefined
+            ? { duration: Infinity, dismissible: true }
+            : {})
         })
       }
       return failure
