@@ -74,8 +74,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
       this,
       retiringHungCodexServers<CodexSharedServerLease>(opener, {
         getRequestOwner: this.retirement.currentRequestLease,
-        onHung: (method, owner, request) =>
-          this.retirement.onHangDetected(method, owner, this.pid, request)
+        onHung: (method, owner) => this.retirement.onHangDetected(method, owner, this.pid)
       }),
       relayed
     )
@@ -108,8 +107,12 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     this.onRetire ? this.onRetire(this) : this.stop()
   onRecoveryCleared = (): void => this.onEnded(this)
   get closed(): boolean {
-    const p = this.physicalConnection
-    return this.hasExited || this.retirement.isRetiring || !p || p.closed
+    return (
+      this.hasExited ||
+      this.retirement.isRetiring ||
+      !this.physicalConnection ||
+      this.physicalConnection.closed
+    )
   }
   get connection(): CodexAppServerConnection {
     if (!this.physicalConnection) {
@@ -290,18 +293,15 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   }
 
   refuse(frame: CodexSharedServerFrame): void {
-    if (frame.kind !== 'request') {
+    if (
+      frame.kind !== 'request' ||
+      this.closed ||
+      this.keep.toDaemon ||
+      this.relay?.requests.unclaim(frame, (id) => this.router.isRetired(id))
+    ) {
       return
     }
-    if (this.retirement.resolveServerRequest(frame.request.id)) {
-      this.turns.changed()
-    }
-    if (
-      !this.closed &&
-      !this.keep.toDaemon &&
-      !this.relay?.requests.unclaim(frame, (id) => this.router.isRetired(id)) &&
-      this.answer(frame.request.id)
-    ) {
+    if (this.answer(frame.request.id)) {
       this.physicalConnection?.respondWithError(
         frame.request.id,
         NO_OWNER_ERROR_CODE,
@@ -319,8 +319,11 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     this.retirement.clear()
     this.turns.endAll()
     this.backlogs.dispose()
-    const noop = (): void => {}
-    this.reaping = this.physicalConnection?.close().then(noop, noop) ?? Promise.resolve()
+    this.reaping =
+      this.physicalConnection?.close().then(
+        () => {},
+        () => {}
+      ) ?? Promise.resolve()
     for (const lease of this.leases) {
       lease.fail(error, false)
     }

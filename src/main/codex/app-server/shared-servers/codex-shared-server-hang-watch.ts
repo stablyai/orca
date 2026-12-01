@@ -12,7 +12,7 @@ export function retiringHungCodexServers<Owner = unknown>(
   connect: typeof spawnCodexAppServerConnection,
   watchOptions?: {
     getRequestOwner?: () => Owner | undefined
-    onHung?: (method: string, owner: Owner | undefined, request: Promise<unknown>) => void
+    onHung?: (method: string, owner: Owner | undefined) => void
   }
 ): typeof spawnCodexAppServerConnection {
   return async (launch, handlers = {}, spawnImpl) => {
@@ -37,11 +37,10 @@ export function retiringHungCodexServers<Owner = unknown>(
     connection.request = (method, params, options = {}) => {
       const owner = watchOptions?.getRequestOwner?.()
       const framesBefore = frames
-      const sent = send(method, params, options)
       const timer = setTimeout(() => {
         if (frames === framesBefore && !connection.closed) {
           if (watchOptions?.onHung) {
-            watchOptions.onHung(method, owner, sent)
+            watchOptions.onHung(method, owner)
           } else {
             console.warn(
               `[codex-shared-server] pid ${connection.pid ?? '?'} answered nothing for ${CODEX_SHARED_SERVER_HUNG_MS} ms after ${method}; retiring it`
@@ -51,6 +50,7 @@ export function retiringHungCodexServers<Owner = unknown>(
         }
       }, CODEX_SHARED_SERVER_HUNG_MS)
       timer.unref?.()
+      const sent = send(method, params, options)
       // A reply settles the request; the transport's own timeout is no frame (it also calls onReply).
       sent.then(
         () => {

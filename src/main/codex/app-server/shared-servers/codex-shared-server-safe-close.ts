@@ -28,7 +28,6 @@ export class CodexSharedServerRetirement {
   private readonly unsettledInterruptOwners = new Map<string, Set<CodexSharedServerLease>>()
   private readonly pendingRequestOwners = new Map<string, CodexSharedServerLease>()
   private readonly pendingRetirements = new Map<CodexSharedServerLease, () => boolean>()
-  private readonly hungRequestsByLease = new Map<CodexSharedServerLease, Set<Promise<unknown>>>()
   private pendingHang: { lease: CodexSharedServerLease | undefined } | null = null
 
   constructor(private readonly server: RetirementServer) {}
@@ -98,12 +97,17 @@ export class CodexSharedServerRetirement {
       }
     }
     this.pendingRetirements.delete(lease)
-    this.hungRequestsByLease.delete(lease)
     lease.recovery.clear()
   }
 
   releaseThreads(threads: readonly string[], isClaimed: (threadId: string) => boolean): void {
-    if (threads.filter((id) => !isClaimed(id) && this.liveItemsByThread.delete(id)).length > 0) {
+    let changed = false
+    for (const threadId of threads) {
+      if (!isClaimed(threadId) && this.liveItemsByThread.delete(threadId)) {
+        changed = true
+      }
+    }
+    if (changed) {
       this.server.turns.changed()
     }
   }
@@ -115,18 +119,26 @@ export class CodexSharedServerRetirement {
       let changed = false
       const turnId = codexTurnId(params)
       if (turnId) {
-        for (const lease of this.unsettledInterruptOwners.get(turnId) ?? []) {
-          changed = lease.recovery.unsettledInterrupts.delete(turnId) || changed
-        }
-        this.unsettledInterruptOwners.delete(turnId)
-        const items = threadId ? this.liveItemsByThread.get(threadId) : undefined
-        for (const [key, itemTurnId] of items ?? []) {
-          if (itemTurnId === turnId || itemTurnId === null) {
-            changed = (items?.delete(key) ?? false) || changed
+        const owners = this.unsettledInterruptOwners.get(turnId)
+        if (owners) {
+          this.unsettledInterruptOwners.delete(turnId)
+          for (const lease of owners) {
+            if (lease.recovery.unsettledInterrupts.delete(turnId)) {
+              changed = true
+            }
           }
         }
-        if (items?.size === 0 && threadId) {
-          this.liveItemsByThread.delete(threadId)
+        const items = threadId ? this.liveItemsByThread.get(threadId) : undefined
+        if (items) {
+          for (const [key, itemTurnId] of items) {
+            if (itemTurnId === turnId || itemTurnId === null) {
+              items.delete(key)
+              changed = true
+            }
+          }
+          if (items.size === 0 && threadId) {
+            this.liveItemsByThread.delete(threadId)
+          }
         }
       }
       if (changed) {
@@ -159,7 +171,10 @@ export class CodexSharedServerRetirement {
     }
   }
 
-  private canCloseQuarantinedLease(lease: CodexSharedServerLease, canCloseSelf: () => boolean) {
+  private canCloseQuarantinedLease(
+    lease: CodexSharedServerLease,
+    canCloseSelf: () => boolean
+  ): boolean {
     return (
       canCloseSelf() &&
       !this.leaseHasProtectedWork(lease) &&
@@ -204,11 +219,10 @@ export class CodexSharedServerRetirement {
         continue
       }
       const otherConsent = this.pendingRetirements.get(other)
-      if (
-        !(otherConsent
-          ? this.canCloseQuarantinedLease(other, otherConsent)
-          : this.isSiblingSafeToClose(other))
-      ) {
+      const safe = otherConsent
+        ? this.canCloseQuarantinedLease(other, otherConsent)
+        : this.isSiblingSafeToClose(other)
+      if (!safe) {
         return false
       }
     }
@@ -239,26 +253,11 @@ export class CodexSharedServerRetirement {
     }
   }
 
-  onHangDetected(
-    method: string,
-    owner?: CodexSharedServerLease,
-    pid?: number,
-    request?: Promise<unknown>
-  ): void {
+  onHangDetected(method: string, owner: CodexSharedServerLease | undefined, pid?: number): void {
     this.server.draining = true
     console.warn(
       `[codex-shared-server] pid ${pid ?? '?'} answered nothing after ${method}; draining for safe retirement`
     )
-    if (owner && request) {
-      const hung = this.hungRequestsByLease.get(owner) ?? new Set<Promise<unknown>>()
-      hung.add(request)
-      this.hungRequestsByLease.set(owner, hung)
-      const prune = () =>
-        hung.delete(request) && hung.size === 0 && this.hungRequestsByLease.get(owner) === hung
-          ? this.hungRequestsByLease.delete(owner)
-          : false
-      request.then(prune, prune)
-    }
     this.pendingHang = { lease: owner }
     this.tryCloseWhenSafe()
   }
@@ -280,12 +279,11 @@ export class CodexSharedServerRetirement {
     if (this.pendingHang) {
       const { lease } = this.pendingHang
       const activeOwner = lease && this.server.leases.has(lease) ? lease : undefined
-      const hungOpens = activeOwner ? this.hungRequestsByLease.get(activeOwner) : undefined
       const ownerSafe =
         !activeOwner ||
         (!this.leaseHasProtectedWork(activeOwner) &&
           activeOwner.queue.pending === 0 &&
-          [...activeOwner.pendingOpens].every((open) => hungOpens?.has(open) ?? false) &&
+          activeOwner.pendingOpens.size === 0 &&
           activeOwner.recovery.unsettledInterrupts.size === 0 &&
           !this.server.hasRunningTurn([...activeOwner.threads, ...activeOwner.abandonedThreads]))
       if (ownerSafe && this.canCloseSafely(activeOwner)) {
@@ -321,7 +319,6 @@ export class CodexSharedServerRetirement {
 
   clear(): void {
     this.pendingRetirements.clear()
-    this.hungRequestsByLease.clear()
     this.pendingHang = null
     this.liveItemsByThread.clear()
     this.unsettledInterruptOwners.clear()

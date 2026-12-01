@@ -215,9 +215,6 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     if (this.state === 'ended' || this.shedding || this.handedOff) {
       return
     }
-    if (frame.kind === 'request') {
-      this.host.retirement.trackServerRequest(this, frame.request.id)
-    }
     if (this.paused || this.queue.pending > 0) {
       if (this.queue.push(frame) > CODEX_SHARED_LEASE_MAX_QUEUED_FRAMES) {
         this.shed()
@@ -239,6 +236,9 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     if (frame.kind === 'request' && (this.state !== 'open' || this.shedding)) {
       this.host.refuse(frame)
       return
+    }
+    if (frame.kind === 'request') {
+      this.host.retirement.trackServerRequest(this, frame.request.id)
     }
     dispatchCodexLeaseFrame(this.handlers, frame, (error) => this.fail(error, true))
   }
