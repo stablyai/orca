@@ -2,11 +2,13 @@ import React, { createContext, useCallback, useContext, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useAppStore } from '@/store'
 import { useHasSleepingMail } from '@/attention/sleeping-mail-worktrees'
 import { useWorktreeHasHeldBrowserPrompt } from '@/components/browser-pane/page-prompts/browser-page-prompt-held-state'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
+import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import {
   selectActivityStampsFor,
   selectWorkspaceLastActivityAt
@@ -58,7 +60,6 @@ import {
   WorktreeCardTitlePills,
   WorktreeCardTitleTime
 } from '../slots/WorktreeCardSlot'
-import { WorkspaceBrailleSpinner } from './WorkspaceBrailleSpinner'
 import { WorktreeCardVmStateBadge } from './WorktreeCardVmStateBadge'
 
 const NO_DESCENDANTS: readonly HostScopedWorktreeKey[] = []
@@ -80,6 +81,8 @@ type TitleStatus = {
   liveWork: 'working' | 'monitoring' | null
   at: number | null
   resolveTargets: (kind: SlotException['kind']) => SlotTarget[]
+  agentRows: readonly DashboardAgentRow[]
+  rootAgentRows: readonly DashboardAgentRow[]
 }
 
 const TitleStatusContext = createContext<TitleStatus | null>(null)
@@ -87,7 +90,8 @@ const TitleStatusContext = createContext<TitleStatus | null>(null)
 function useSlotAgentSignals(agents: DashboardAgentRow[]): SlotAgentSignals {
   // Same acknowledgement records the agent rows read, so unread means the same in both places.
   const unread = useAppStore(useShallow((s) => selectAgentRowsUnread(s, agents)))
-  return useMemo(() => buildSlotAgentSignals(agents, unread), [agents, unread])
+  const rootRows = useMemo(() => buildAgentRowLineageTree(agents).rootRows, [agents])
+  return useMemo(() => buildSlotAgentSignals(agents, unread, rootRows), [agents, unread, rootRows])
 }
 
 /**
@@ -221,9 +225,12 @@ export function WorktreeCardTitleStatusProvider({
       lineageStatus,
       liveWork,
       at,
-      resolveTargets
+      resolveTargets,
+      agentRows: agents,
+      rootAgentRows: signals.rootRows
     }),
     [
+      agents,
       at,
       exceptions,
       lineageStatus,
@@ -231,6 +238,7 @@ export function WorktreeCardTitleStatusProvider({
       offline,
       pendingBrowserPrompt,
       resolveTargets,
+      signals.rootRows,
       sleeping,
       unread,
       vmFailure,
@@ -253,6 +261,14 @@ export function useWorktreeCardLineageLaneStatus(): WorktreeStatus | null {
 /** Reuses the card surface's sleep-state subscription inside new-style cards. */
 export function useWorktreeCardSleeping(): boolean | undefined {
   return useContext(TitleStatusContext)?.sleeping
+}
+
+/** Reuses the card surface's lineage root rows when the caller reads the same agent row list. */
+export function useWorktreeCardRootAgentRows(
+  agents: readonly DashboardAgentRow[]
+): readonly DashboardAgentRow[] | undefined {
+  const status = useContext(TitleStatusContext)
+  return status && status.agentRows === agents ? status.rootAgentRows : undefined
 }
 
 /** Subscribes to the 30s clock only when a card actually mounts its time slot. */
@@ -299,7 +315,13 @@ export function WorktreeCardTitleStatus({
             resolveTargets={status.resolveTargets}
           />
           {showActivity && status.liveWork === 'working' ? (
-            <WorkspaceBrailleSpinner title={t('sidebar.cardSlot.working', 'Working')} />
+            <span
+              title={t('sidebar.cardSlot.working', 'Working')}
+              aria-hidden="true"
+              className="inline-flex size-3.5 shrink-0 items-center justify-center"
+            >
+              <AgentWorkingSpinner className="size-2.5 border-[1.5px]" />
+            </span>
           ) : showActivity && status.liveWork === 'monitoring' ? (
             <span className="inline-flex h-4 shrink-0 items-center whitespace-nowrap rounded-sm bg-worktree-sidebar-accent px-1.5 text-3xs leading-none font-medium text-muted-foreground">
               {t('sidebar.cardSlot.monitoring', 'Monitoring')}

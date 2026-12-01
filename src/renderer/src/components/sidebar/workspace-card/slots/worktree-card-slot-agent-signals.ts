@@ -12,6 +12,7 @@ export type SlotAgentLine = {
 }
 
 export type SlotAgentSignals = {
+  rootRows: readonly DashboardAgentRow[]
   rootCount: number
   lines: SlotAgentLine[]
   allSignals: SlotLineSignal[]
@@ -41,7 +42,8 @@ function projectSlotAgentLine(
 /** `unread[i]` is the acknowledgement-based unread flag for `agents[i]` (`selectAgentRowsUnread`). */
 export function buildSlotAgentSignals(
   agents: readonly DashboardAgentRow[],
-  unread: readonly boolean[]
+  unread: readonly boolean[],
+  rootRows: readonly DashboardAgentRow[] = buildAgentRowLineageTree(agents).rootRows
 ): SlotAgentSignals {
   const lines = agents.map((agent, index): SlotAgentLine => {
     const { dotState, kind } = projectSlotAgentLine(agent, unread[index] ?? false)
@@ -51,7 +53,8 @@ export function buildSlotAgentSignals(
     }
   })
   return {
-    rootCount: buildAgentRowLineageTree([...agents]).rootRows.length,
+    rootRows,
+    rootCount: rootRows.length,
     lines,
     allSignals: lines.map((line) => line.signal)
   }

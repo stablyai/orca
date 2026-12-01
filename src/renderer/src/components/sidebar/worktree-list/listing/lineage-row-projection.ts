@@ -15,6 +15,7 @@ import {
   FLUSH_CARD_CONTENT_PULLBACK,
   NEW_CARD_STYLE_STATUS_LANE_EXTRA_PULLBACK,
   FLUSH_CARD_MIN_CONTENT_INSET,
+  NEW_CARD_MIN_CONTENT_INSET,
   WORKTREE_CARD_SURFACE_LEFT_INSET,
   LINEAGE_CHILDREN_INLINE_OFFSET,
   LEGACY_STATUS_LANE_CENTER
@@ -99,20 +100,19 @@ export function buildLineageRowProjection(
       if (parent !== null) {
         hasNestedLineage = true
         const ancestor = frames[parent]
+        const minPadding =
+          newCardStyle && !statusLane ? NEW_CARD_MIN_CONTENT_INSET : FLUSH_CARD_MIN_CONTENT_INSET
         const padding = Math.max(
-          FLUSH_CARD_MIN_CONTENT_INSET,
+          minPadding,
           ancestor.contentIndent -
             FLUSH_CARD_CONTENT_PULLBACK -
             (statusLane ? NEW_CARD_STYLE_STATUS_LANE_EXTRA_PULLBACK : 0)
         )
-        left =
-          ancestor.left +
-          WORKTREE_CARD_SURFACE_LEFT_INSET +
-          padding +
-          LINEAGE_CHILDREN_INLINE_OFFSET
+        const childInlineOffset = newCardStyle && !statusLane ? 10 : LINEAGE_CHILDREN_INLINE_OFFSET
+        left = ancestor.left + WORKTREE_CARD_SURFACE_LEFT_INSET + padding + childInlineOffset
         right = ancestor.right
-        // Why: the parent card already carries pb-1.5 + 1px border below the children toggle; avoid double-counting.
-        before = compactLine ? 0 : parent === index - 1 ? (newCardStyle ? 0 : 6) : 4
+        // Why: lane-less new cards start the tree line below the parent card, so keep a 4px gap.
+        before = compactLine ? 0 : parent === index - 1 ? (newCardStyle ? (statusLane ? 0 : 4) : 6) : 4
       } else if (row.type === 'folder-workspace') {
         const geometry = getFolderWorkspaceRowGeometry({
           experimentalNewWorktreeCardStyle: newCardStyle,
@@ -161,7 +161,7 @@ export function buildLineageRowProjection(
       const next = frames[index + 1]
       frame.after = next?.root === frame.root ? 0 : rowGap
     }
-    const guideOffset = statusLane ? NEW_STYLE_GUIDE_OFFSET : LEGACY_GUIDE_OFFSET
+    const guideOffset = newCardStyle ? NEW_STYLE_GUIDE_OFFSET : LEGACY_GUIDE_OFFSET
     const guideX = (index: number) => frames[index].left - guideOffset
     for (let index = 0; index < frames.length; index += 1) {
       const frame = frames[index]
@@ -190,7 +190,8 @@ export function buildLineageRowProjection(
       frame.guides = {
         rails,
         branch,
-        stem: hasChildren ? guideX(index + 1) : null
+        // Why: without a leading status lane, a parent stem would slice through line 2 text.
+        stem: hasChildren && (statusLane || !newCardStyle) ? guideX(index + 1) : null
       }
     }
   }

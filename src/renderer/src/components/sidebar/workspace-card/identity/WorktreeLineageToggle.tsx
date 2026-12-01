@@ -7,7 +7,6 @@ import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import { cn } from '@/lib/class-names'
 import StatusIndicator from '../surface/StatusIndicator'
-import { WorkspaceBrailleSpinner } from '../surface/WorkspaceBrailleSpinner'
 import { useWorktreeActivityStatuses } from '../activity/use-worktree-activity-statuses'
 
 const EMPTY_CHILD_IDS: readonly string[] = []
@@ -62,7 +61,7 @@ export function WorktreeLineageToggle({
           <Button
             type="button"
             variant={inline ? 'secondary' : 'outline'}
-            size="chip"
+            size={inline ? 'chip-padded' : 'chip'}
             className="relative z-10 h-auto min-h-4 max-w-full"
             aria-label={ariaLabel}
             aria-describedby={description ? descriptionId : undefined}
@@ -100,11 +99,7 @@ export function WorktreeLineageToggle({
                         data-child-worktree-status={status}
                         aria-hidden="true"
                       >
-                        {inline && status === 'working' ? (
-                          <WorkspaceBrailleSpinner size="xs" />
-                        ) : (
-                          <StatusIndicator status={status} showTooltip={false} />
-                        )}
+                        <StatusIndicator status={status} showTooltip={false} />
                         <span>{counts.get(status)}</span>
                       </span>
                     ))}

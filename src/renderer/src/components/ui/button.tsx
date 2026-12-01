@@ -90,7 +90,10 @@ const buttonVariants = cva(
         merge: 'bg-workspace-status-review text-white hover:bg-workspace-status-review/90',
         // A small red failure chip the user can open, e.g. a failed rebase.
         'destructive-chip':
-          'border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive'
+          'border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive',
+        // A sidebar card details-row chip (e.g. agent mark stack): muted secondary fill that brightens on hover or while expanded.
+        'sidebar-chip':
+          'bg-secondary text-muted-foreground hover:bg-secondary/80 hover:text-worktree-sidebar-foreground aria-expanded:bg-secondary/80 aria-expanded:text-worktree-sidebar-foreground focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring'
       },
       size: {
         default: 'h-9 px-4 py-2 has-[>svg]:px-3',
@@ -135,7 +138,10 @@ const buttonVariants = cva(
         'icon-round': 'size-8 rounded-full pointer-coarse:size-10',
         'icon-round-compact': 'size-6 rounded-full pointer-coarse:size-8',
         'icon-lg': 'size-10',
-        chip: "h-4 gap-0.5 rounded px-0.5 text-[10px] leading-none has-[>svg]:px-0.5 [&_svg:not([class*='size-'])]:size-2.5"
+        chip: "h-4 gap-0.5 rounded px-0.5 text-[10px] leading-none has-[>svg]:px-0.5 [&_svg:not([class*='size-'])]:size-2.5",
+        // A sidebar card details-row chip (agent mark stack, inline child toggle): `chip`'s height with 6px horizontal padding and 4px gap.
+        'chip-padded':
+          "h-4 gap-1 rounded px-1.5 text-[10px] leading-none has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-2.5"
       }
     },
     defaultVariants: {

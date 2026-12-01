@@ -83,7 +83,9 @@ function WorktreeCardAgentsBody({
     [send]
   )
   const { toggleLineageParent: toggleLineage, toggleIdleChildGroup: toggleIdle } = expansion
-  const now = useNow(30_000)
+  const compact = display.agentActivityDisplayMode === 'compact'
+  const foldedInNewStyle = newCardStyle && compact && !targets && !expansion.compactRootListExpanded
+  const now = useNow(30_000, !foldedInNewStyle)
   const context = useMemo(
     () => ({
       worktreeId,
@@ -114,8 +116,6 @@ function WorktreeCardAgentsBody({
       now
     ]
   )
-  const compact = display.agentActivityDisplayMode === 'compact'
-  const foldedInNewStyle = newCardStyle && compact && !targets && !expansion.compactRootListExpanded
   const shouldOrderRoots = newCardStyle && roots.length > 1 && !foldedInNewStyle
   const groupSignal = useAgentPresentation(
     `groups\0${worktreeId}`,

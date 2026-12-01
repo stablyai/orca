@@ -10,6 +10,7 @@ import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-
 import { compareAgentUrgency } from './worktree-card-agent-summary'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
+import { useWorktreeCardRootAgentRows } from '../surface/worktree-card-title-status'
 
 export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentMarkStack({
   worktreeId,
@@ -25,17 +26,21 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
     worktreeId,
     executionHostId
   )
+  const sharedRootRows = useWorktreeCardRootAgentRows(agents)
+  const rootRows = useMemo(
+    () => sharedRootRows ?? buildAgentRowLineageTree(agents).rootRows,
+    [sharedRootRows, agents]
+  )
 
   const { kinds, totalCount, tooltip } = useMemo(() => {
-    const source = buildAgentRowLineageTree(agents).rootRows
-    const sorted = [...source].sort(compareAgentUrgency)
+    const sorted = [...rootRows].sort(compareAgentUrgency)
     const kinds = [...new Set(sorted.map((row) => row.agentType))].slice(0, 3)
     return {
       kinds,
-      totalCount: source.length,
+      totalCount: rootRows.length,
       tooltip: kinds.map((kind) => formatAgentTypeLabel(kind)).join(', ')
     }
-  }, [agents])
+  }, [rootRows])
 
   const handleClick = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -62,8 +67,8 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
 
   return (
     <Button
-      variant="ghost-inset"
-      size="chip"
+      variant="sidebar-chip"
+      size="chip-padded"
       type="button"
       draggable={false}
       data-worktree-agent-mark-stack=""
@@ -76,12 +81,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
       onClick={handleClick}
       onPointerDown={handlePointerDown}
       onKeyDown={handleKeyDown}
-      className={cn(
-        'group/agent-stack -ml-1 inline-flex h-4 shrink-0 items-center gap-1 rounded-full px-1 text-muted-foreground transition-colors',
-        'hover:bg-worktree-sidebar-accent dark:hover:bg-worktree-sidebar-accent hover:text-worktree-sidebar-foreground',
-        'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
-        compactRootListExpanded && 'bg-worktree-sidebar-accent/70 text-worktree-sidebar-foreground'
-      )}
+      className="group/agent-stack"
     >
       <span className="inline-flex items-center gap-0.5 opacity-80">
         {kinds.map((kind) => (
@@ -96,10 +96,10 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
       <ChevronDown
         aria-hidden="true"
         className={cn(
-          'size-2.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
+          'size-2.5 shrink-0 text-muted-foreground transition-[opacity,transform] motion-reduce:transition-none',
           compactRootListExpanded
-            ? 'block'
-            : 'hidden -rotate-90 group-hover/agent-stack:block group-focus-visible/agent-stack:block'
+            ? 'opacity-100'
+            : 'opacity-0 -rotate-90 group-hover/agent-stack:opacity-100 group-focus-visible/agent-stack:opacity-100'
         )}
       />
     </Button>

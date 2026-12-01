@@ -39,7 +39,8 @@ function showOptions(cardProps: readonly WorktreeCardProperty[]): WorkspaceCardS
 export function buildWorkspaceCardFacts(card: WorktreeCardController): WorkspaceCardFacts {
   const { worktree, repo, hoverReview } = card
   const attachments = getReadonlyWorkspaceAttachments(worktree)
-  const runtimeHost = !repo?.connectionId && card.parsedRepoHost?.kind === 'runtime'
+  const runtimeHost =
+    !repo?.connectionId && (card.parsedRepoHost?.kind === 'runtime' || Boolean(card.runtimeHostId))
   return {
     ws: {
       id: worktree.id,
