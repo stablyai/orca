@@ -299,6 +299,56 @@ describe('worker release stays within its own custody', () => {
     }
   )
 
+  it.each(['killed', 'unconfirmed', 'failed'] as const)(
+    'reports Keep open then Allow Auto-Close during a held automatic close (%s) as retained with no reason',
+    async (outcome) => {
+      setup()
+      vi.spyOn(runtime, 'isWorkerAgentInTurn').mockReturnValue(false)
+      const { dispatchId } = await startSettledWorker()
+      db.db
+        .prepare(
+          `UPDATE worker_terminal_resources SET auto_release_at = datetime('now', '-1 minute'),
+             auto_release_dispatch_id = owner_dispatch_id WHERE owner_dispatch_id = ?`
+        )
+        .run(dispatchId)
+      expect(db.claimDueWorkerTerminalAutoReleases(Date.now())).toBe(1)
+      const closing = deferred<{ handle: string; tabId: string; ptyKilled: boolean }>()
+      vi.mocked(runtime.closeTerminal).mockImplementationOnce(() => closing.promise)
+      const held = completeWorkerTerminalRelease({
+        runtime,
+        db,
+        dispatchId,
+        resource: db.getWorkerTerminalResourceByOwner(dispatchId)!,
+        admittedAttempt: 0,
+        mode: 'recovery'
+      })
+      await vi.waitFor(() => expect(runtime.closeTerminal).toHaveBeenCalledTimes(1))
+      await call('orchestration.workerKeepOpen', { paneKey: workerPaneKey, keep: true })
+      await call('orchestration.workerKeepOpen', { paneKey: workerPaneKey, keep: false })
+      const allowed = db.getWorkerTerminalResourceByOwner(dispatchId)
+      expect(allowed).toMatchObject({ release_state: 'not_requested', retained_reason: null })
+      if (outcome === 'failed') {
+        closing.reject(new Error('close exploded'))
+      } else {
+        closing.resolve({
+          handle: 'term_worker',
+          tabId: 'tab-worker',
+          ptyKilled: outcome === 'killed'
+        })
+      }
+
+      const receipt = await held
+      // A close that ran is reported; a rejected one proves nothing. Keep open dropped the output record.
+      expect(receipt).toEqual({
+        dispatchId,
+        state: 'retained',
+        processAction: outcome === 'failed' ? 'none' : 'closed_agent_terminal',
+        archive: null
+      })
+      expect(db.getWorkerTerminalResourceByOwner(dispatchId)).toEqual(allowed)
+    }
+  )
+
   it("never lets a release's settle reach a successor's row through the installed database", async () => {
     setup()
     const { dispatchId } = await startSettledWorker()
@@ -343,6 +393,7 @@ describe('worker release stays within its own custody', () => {
         db,
         dispatchId,
         resource: db.getWorkerTerminalResourceByOwner(dispatchId)!,
+        admittedAttempt: 0,
         mode: 'recovery'
       })
       await vi.waitFor(() => expect(runtime.closeTerminal).toHaveBeenCalledTimes(1))
@@ -410,6 +461,7 @@ describe('worker release stays within its own custody', () => {
         db,
         dispatchId,
         resource: db.getWorkerTerminalResourceByOwner(dispatchId)!,
+        admittedAttempt: 0,
         mode: 'recovery'
       })
       await vi.waitFor(() => expect(runtime.closeTerminal).toHaveBeenCalledTimes(1))

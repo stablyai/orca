@@ -5,6 +5,7 @@ import {
   type WorkerTerminalRetainedReason
 } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { WorkerReleaseReceipt } from './worker-release-completion'
+import { releaseUnknownRecovery } from './worker-release-unknown-recovery'
 import { parseWorkerTerminalPriorOwnerIds } from '../../../../../orchestration/db/pane-key-match'
 
 export function exposeWorkerTerminalResource(resource: WorkerTerminalResourceRow): {
@@ -133,15 +134,20 @@ export function receiptForUnchangedRelease(
       archive: null
     }
   }
-  return row.release_state === 'released'
-    ? { dispatchId, state: 'already_released', processAction, archive: archiveSummary(row) }
-    : {
-        dispatchId,
-        state: 'retained',
-        reason: retainedReason(row),
-        processAction,
-        archive: archiveSummary(row)
-      }
+  const archive = archiveSummary(row)
+  if (row.release_state === 'released') {
+    return { dispatchId, state: 'already_released', processAction, archive }
+  }
+  if (row.release_state === 'unknown') {
+    const lastError = row.release_error ?? undefined
+    const recovery = releaseUnknownRecovery(dispatchId)
+    return { dispatchId, state: 'release_unknown', processAction, archive, lastError, recovery }
+  }
+  if (row.ownership_state === 'owned' && row.release_state === 'not_requested') {
+    // Keep open, then Allow Auto-Close, with no new request: nothing is pending and no hold is recorded.
+    return { dispatchId, state: 'retained', processAction, archive }
+  }
+  return { dispatchId, state: 'retained', reason: retainedReason(row), processAction, archive }
 }
 
 /**
@@ -150,4 +156,12 @@ export function receiptForUnchangedRelease(
  */
 export function unknownWriteApplied(row: WorkerTerminalResourceRow, dispatchId: string): boolean {
   return row.owner_dispatch_id === dispatchId && row.release_state === 'unknown'
+}
+
+/**
+ * A keep-open moved the revision after this release was admitted, and a newer release is durable. That
+ * newer release may be an automatic one after Allow Auto-Close, so the text never claims a request.
+ */
+export function supersededReleaseRecovery(dispatchId: string): string {
+  return `A newer release replaced this one and is pending. Inspect with: orca orchestration worker-show --dispatch ${dispatchId} --json`
 }

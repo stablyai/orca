@@ -24,11 +24,18 @@ import { stopStructuredWorkerForRelease } from './structured-worker-release-stop
 import { structuredWorkerSessionForgotten } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-session-forgotten'
 import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
 import { captureWorkerReleaseArchive } from './worker-release-archive-capture'
+import { settleProvenExitedWorkerTerminal } from './worker-release-proven-exit'
 import {
-  readRequestedWorkerReleaseState,
-  settleProvenExitedWorkerTerminal
-} from './worker-release-proven-exit'
-import { WorkerTerminalReleaseSingleFlight } from './worker-terminal-release-single-flight'
+  WorkerTerminalReleaseSingleFlight,
+  type WorkerTerminalReleaseFlight
+} from './worker-terminal-release-single-flight'
+import {
+  classifyReleaseRow,
+  holdsReleaseIntent,
+  isStillReleasing,
+  receiptForReleaseRow,
+  retainUnproven
+} from './worker-release-admission'
 import { releaseUnknownRecovery } from './worker-release-unknown-recovery'
 import { yieldAutoReleaseToWorkingAgent } from '../../../../../orchestration/terminal-authority/release/worker-terminal-auto-release-working-yield'
 import { closeWorkerBoundTerminals } from './worker-bound-terminal-close'
@@ -48,6 +55,8 @@ type WorkerTerminalReleaseArgs = {
   db: OrchestrationDb
   dispatchId: string
   resource: WorkerTerminalResourceRow
+  /** The keep-open revision read with `resource`; a keep-open since then supersedes this release. */
+  admittedAttempt: number
   mode?: 'interactive' | 'recovery'
   /** Set when the worker reopens right after, so what it opened stays. */
   keepBound?: boolean
@@ -61,35 +70,51 @@ export function completeWorkerTerminalRelease(
 ): Promise<WorkerReleaseReceipt> {
   // Keyed by custody too: a successor's release never joins, or answers for, its predecessor's.
   const key = `${args.resource.id}\u0000${args.dispatchId}`
-  let leads = false
-  const shared = localReleases.run(args.runtime, key, args.mode, (active) => {
-    leads = true
-    return completeWorkerTerminalReleaseOnce(args).then(async (receipt) => {
-      if (active.recoveryRequested) {
-        // Bookkeeping for this custody only: a transfer during the proof leaves the new owner's row alone.
-        args.db.recordWorkerTerminalRecoveryAttempt(args.resource.id, args.dispatchId)
-      }
-      if (receipt.state === 'released' && !args.keepBound) {
-        await closeWorkerBoundTerminals(args.runtime, args.db, args.resource.origin_dispatch_id)
-      }
-      return receipt
-    })
-  })
-  if (leads) {
-    return shared
+  const start = (flight: WorkerTerminalReleaseFlight) => startRelease(args, flight)
+  const shared = localReleases.enqueue(args.runtime, key, args.admittedAttempt, args.mode, start)
+  if (shared.role === 'leader') {
+    return shared.promise
   }
   // A joined call shares the one proof and completion, but only the call that made the transition reports it.
-  return shared.then((receipt) =>
+  return shared.promise.then((receipt) =>
     receipt.state === 'released'
       ? { ...receipt, state: 'already_released', processAction: 'none' }
       : receipt
   )
 }
 
-async function completeWorkerTerminalReleaseOnce(
-  args: WorkerTerminalReleaseArgs
+async function startRelease(
+  args: WorkerTerminalReleaseArgs,
+  flight: WorkerTerminalReleaseFlight
 ): Promise<WorkerReleaseReceipt> {
-  const { runtime, db, dispatchId, resource } = args
+  const { db, dispatchId, resource, admittedAttempt } = args
+  // Queued behind an older generation: start only if no keep-open overtook this request meanwhile.
+  const gate = flight.queued
+    ? classifyReleaseRow(db, dispatchId, resource.id, admittedAttempt)
+    : undefined
+  if (gate?.kind === 'answered') {
+    return gate.receipt
+  }
+  const receipt = await completeWorkerTerminalReleaseOnce(
+    gate ? { ...args, resource: gate.row } : args,
+    flight
+  )
+  if (flight.recoveryRequested) {
+    // This custody only, and only while the revision it served holds; its own settle is final.
+    const served = receipt.state === 'released' ? undefined : flight.servedGeneration
+    db.recordWorkerTerminalRecoveryAttempt(resource.id, dispatchId, served)
+  }
+  if (receipt.state === 'released' && !args.keepBound) {
+    await closeWorkerBoundTerminals(args.runtime, db, resource.origin_dispatch_id)
+  }
+  return receipt
+}
+
+async function completeWorkerTerminalReleaseOnce(
+  args: WorkerTerminalReleaseArgs,
+  flight: WorkerTerminalReleaseFlight
+): Promise<WorkerReleaseReceipt> {
+  const { runtime, db, dispatchId, resource, admittedAttempt } = args
   if (isStructuredWorkerHandle(resource.terminal_handle)) {
     // Install the structured host after restart before observation/archive reads.
     // Follow-up: restore redrive subscriptions too; until then parked mail waits for its next arrival.
@@ -103,13 +128,13 @@ async function completeWorkerTerminalReleaseOnce(
   }
   const worker = db.getWorkerDispatch(dispatchId)
   if (!worker || worker.agent_terminal_handle !== resource.terminal_handle) {
-    return retainUnproven(db, dispatchId, resource.id)
+    return retainUnproven(db, dispatchId, resource.id, admittedAttempt)
   }
   const observation = await inspectWorkerTerminal(runtime, db, dispatchId)
   // Use inspectWorkerTerminal's proven live handle, including incarnation-fenced remints.
   const terminalHandle = observation.terminalHandle ?? resource.terminal_handle
   if (observation.status === 'identity_changed') {
-    return retainUnproven(db, dispatchId, resource.id)
+    return retainUnproven(db, dispatchId, resource.id, admittedAttempt)
   }
   const chatForgotten = await structuredWorkerSessionForgotten(resource.process_incarnation)
   if (observation.status === 'missing' || observation.status === 'unattached' || chatForgotten) {
@@ -129,10 +154,10 @@ async function completeWorkerTerminalReleaseOnce(
         archive: archiveSummary(exited)
       }
     }
-    // A keep-open, transfer or another release that landed during the proof wins; report it rather than an unresolved release.
-    const settled = readRequestedWorkerReleaseState(db, dispatchId, resource.id)
-    if (settled) {
-      return settled
+    // A keep-open, transfer or newer release that landed during the proof wins; report it rather than an unresolved release.
+    const admission = classifyReleaseRow(db, dispatchId, resource.id, admittedAttempt)
+    if (admission.kind === 'answered') {
+      return admission.receipt
     }
     if (args.mode === 'recovery') {
       // Incomplete startup/reconnect inventory proves no death; defer.
@@ -140,7 +165,7 @@ async function completeWorkerTerminalReleaseOnce(
         dispatchId,
         state: 'release_pending',
         processAction: 'none',
-        archive: archiveSummary(resource),
+        archive: archiveSummary(admission.row),
         recovery:
           'The recorded terminal has not been rediscovered yet; recovery will retry after the next terminal inventory.'
       }
@@ -164,14 +189,14 @@ async function completeWorkerTerminalReleaseOnce(
     }
   }
 
-  // The observation awaited: a retain and reuse may have handed the row on. Nothing below, from the resume
-  // capture to the close, may act on another dispatch's custody.
-  const current = db.getWorkerTerminalResource(resource.id)
-  if (current?.owner_dispatch_id !== dispatchId) {
-    return receiptForUnchangedRelease(dispatchId, current)
+  // The observation awaited: a keep-open, transfer or newer release may have landed. Nothing below, from
+  // the resume capture to the close, may act on any release but the one admitted.
+  const admission = classifyReleaseRow(db, dispatchId, resource.id, admittedAttempt)
+  if (admission.kind === 'answered') {
+    return admission.receipt
   }
   if (!workerTerminalLeaseIsCurrent(runtime, db, dispatchId, resource, terminalHandle)) {
-    return retainUnproven(db, dispatchId, resource.id)
+    return retainUnproven(db, dispatchId, resource.id, admittedAttempt)
   }
   const archive = db.getWorkerTerminalArchive(dispatchId)
   const structured = resolveStructuredWorkerForDispatch(db, dispatchId)
@@ -196,20 +221,25 @@ async function completeWorkerTerminalReleaseOnce(
   }
   const archiveSource = stored.archiveSource
   const archiveStatus = stored.archiveStatus
-  const committed = db.commitWorkerTerminalArchiveForRelease({
+  const commit = db.commitAdmittedWorkerTerminalRelease({
     dispatchId,
     resourceId: resource.id,
     ...recorded,
     archiveSource,
-    archiveStatus
+    archiveStatus,
+    expectedAttempt: admittedAttempt
   })
+  if (commit.outcome === 'refused') {
+    return receiptForReleaseRow(db, dispatchId, resource.id, admittedAttempt)
+  }
+  const committed = commit.resource
   const releasing = !isStillReleasing(committed, dispatchId)
     ? committed
     : !workerTerminalLeaseIsCurrent(runtime, db, dispatchId, committed, terminalHandle)
       ? db.revertWorkerTerminalReleaseToRetained(resource.id, 'identity_unproven', dispatchId)
       : yieldAutoReleaseToWorkingAgent(runtime, committed)
   if (!isStillReleasing(releasing, dispatchId)) {
-    return receiptForUnchangedRelease(dispatchId, releasing)
+    return receiptForReleaseRow(db, dispatchId, resource.id, admittedAttempt)
   }
   try {
     if (structured) {
@@ -223,6 +253,8 @@ async function completeWorkerTerminalReleaseOnce(
         archiveStatus
       })
     }
+    // Nothing awaited since the commit: from here a newer request shares this close.
+    flight.markAccepted()
     const close = await runtime.closeTerminal(terminalHandle)
     if (!close.ptyKilled) {
       const reason = describeUnconfirmedAgentStop(close)
@@ -286,32 +318,4 @@ async function completeWorkerTerminalReleaseOnce(
   }
   runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   return { dispatchId, state: 'released', processAction: closed, archive: archiveSummary(released) }
-}
-
-function retainUnproven(
-  db: OrchestrationDb,
-  dispatchId: string,
-  resourceId: string
-): WorkerReleaseReceipt {
-  return receiptForUnchangedRelease(
-    dispatchId,
-    db.revertWorkerTerminalReleaseToRetained(resourceId, 'identity_unproven', dispatchId)
-  )
-}
-
-/** This dispatch still owns the row and a release of it is under way: requested or closing. */
-function holdsReleaseIntent(resource: WorkerTerminalResourceRow, dispatchId: string): boolean {
-  return (
-    resource.owner_dispatch_id === dispatchId &&
-    resource.ownership_state === 'owned' &&
-    (resource.release_state === 'requested' || resource.release_state === 'releasing')
-  )
-}
-
-function isStillReleasing(resource: WorkerTerminalResourceRow, dispatchId: string): boolean {
-  return (
-    resource.owner_dispatch_id === dispatchId &&
-    resource.ownership_state === 'owned' &&
-    resource.release_state === 'releasing'
-  )
 }
