@@ -114,6 +114,21 @@ export function useTaskPageRuntimeHosts(model: TaskPageRepoSelectionModel) {
     }
     return [...hostIds].sort()
   }, [hostRegistryById, taskSource, taskSourceRepoContexts])
+  const requestRuntimePreflightStatus = useCallback(
+    async (hostId: TaskSourceContext['hostId'], force = false): Promise<PreflightStatus | null> => {
+      const parsed = parseExecutionHostId(hostId)
+      if (parsed?.kind !== 'runtime') {
+        return null
+      }
+      return callRuntimeRpc<PreflightStatus>(
+        { kind: 'environment', environmentId: parsed.environmentId },
+        'preflight.check',
+        force ? { force: true } : undefined,
+        { timeoutMs: 15_000 }
+      )
+    },
+    []
+  )
   useEffect(() => {
     const unrequestedHostIds = runtimeTaskSourceHostIds.filter(
       (hostId) => !runtimePreflightRequestedHostIdsRef.current.has(hostId)
@@ -133,22 +148,8 @@ export function useTaskPageRuntimeHosts(model: TaskPageRepoSelectionModel) {
     })
     for (const hostId of unrequestedHostIds) {
       runtimePreflightRequestedHostIdsRef.current.add(hostId)
-      const parsed = parseExecutionHostId(hostId)
-      if (parsed?.kind !== 'runtime') {
-        continue
-      }
       // Why: task sources can span multiple runtime hosts; each runtime owns its own gh/glab install and auth state.
-      void callRuntimeRpc<PreflightStatus>(
-        {
-          kind: 'environment',
-          environmentId: parsed.environmentId
-        },
-        'preflight.check',
-        undefined,
-        {
-          timeoutMs: 15_000
-        }
-      )
+      void requestRuntimePreflightStatus(hostId)
         .then((status) => {
           if (!runtimePreflightMountedRef.current) {
             return
@@ -176,23 +177,14 @@ export function useTaskPageRuntimeHosts(model: TaskPageRepoSelectionModel) {
           })
         })
     }
-  }, [runtimeTaskSourceHostIds])
+  }, [runtimeTaskSourceHostIds, requestRuntimePreflightStatus])
   const refreshRuntimePreflightHosts = useCallback(
     async (hostIds: readonly TaskSourceContext['hostId'][]): Promise<void> => {
       await Promise.all(
         hostIds.map(async (hostId) => {
-          const parsed = parseExecutionHostId(hostId)
-          if (parsed?.kind !== 'runtime') {
-            return
-          }
           try {
-            const status = await callRuntimeRpc<PreflightStatus>(
-              { kind: 'environment', environmentId: parsed.environmentId },
-              'preflight.check',
-              { force: true },
-              { timeoutMs: 15_000 }
-            )
-            if (!runtimePreflightMountedRef.current) {
+            const status = await requestRuntimePreflightStatus(hostId, true)
+            if (!runtimePreflightMountedRef.current || status === null) {
               return
             }
             setRuntimePreflightStatusByHostId((current) => {
@@ -206,7 +198,7 @@ export function useTaskPageRuntimeHosts(model: TaskPageRepoSelectionModel) {
         })
       )
     },
-    []
+    [requestRuntimePreflightStatus]
   )
   return Object.assign(model, {
     defaultTaskViewPreset,

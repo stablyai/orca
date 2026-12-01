@@ -26,7 +26,11 @@ export function localPreflightContextKey(context: LocalPreflightContextKeyInput)
 
 /** A WSL preflight wakes a stopped distro, so idle opens must not force it. */
 export function isWslPreflightContextKey(contextKey: string): boolean {
-  return contextKey.startsWith('wsl:') || contextKey.includes(':wsl:')
+  return (
+    contextKey.startsWith('wsl:') ||
+    contextKey.includes(':wsl:') ||
+    contextKey.includes(':repair:wsl-')
+  )
 }
 
 const ALL_AGENTS_SUFFIX = '\u0000all-agents'
