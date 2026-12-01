@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { AgentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecordReader } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
@@ -10,7 +11,7 @@ const HOME_NEXT = testOrcaSessionId('11111111-1111-4111-8111-222222222222')
 const THREAD_ROOT = testOrcaSessionId('22222222-2222-4222-8222-111111111111')
 const THREAD_NEXT = testOrcaSessionId('22222222-2222-4222-8222-222222222222')
 const CLOSED_CHAT = testOrcaSessionId('33333333-3333-4333-8333-111111111111')
-const BOT_HOME = 'folder::/bots/bot-1'
+const BOT_HOME = 'bot-1-home'
 
 function fakeRecord(
   sessionId: string,
@@ -22,7 +23,7 @@ function fakeRecord(
     location: {
       executionHostId: 'local',
       wslDistro: null,
-      workspaceId: BOT_HOME,
+      workspaceId: folderWorkspaceKey(BOT_HOME),
       workspaceKind: 'folder'
     },
     ...(replacementSessionId
