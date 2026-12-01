@@ -12181,7 +12181,7 @@
               "powerline": "línea eléctrica",
               "statusline": "línea de estado",
               "dim": "oscuro",
-              "colors": "bandera",
+              "colors": "colores",
               "26ffe2edb6": "Contraste de color"
             },
             "3de504994c": "Shell y argumentos que se usan en los nuevos paneles de terminal interactivos locales",
