@@ -61,6 +61,20 @@ export function decompressJournalWireBlob(
   }
 }
 
+/** Computes the bounded detail item without deriving or compressing a client wire form. */
+export function journalDomainItemDetail(
+  item: AgentJournalRenderItem,
+  payloadJson?: string,
+  displayed = item
+): AgentJournalRenderItem | null {
+  const projected = displayed !== item
+  const displayJson = projected ? JSON.stringify(displayed) : (payloadJson ?? JSON.stringify(item))
+  const bytes = Buffer.byteLength(displayJson, 'utf8')
+  return bytes > JOURNAL_ITEM_DETAIL_MAX_BYTES
+    ? shortenedAgentJournalItem(displayed, JOURNAL_ITEM_DETAIL_MAX_BYTES, bytes)
+    : displayed
+}
+
 export function journalDomainItemWire(
   item: AgentJournalRenderItem,
   payloadJson?: string,

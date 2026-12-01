@@ -11,7 +11,7 @@ import type { HistoryItemForm } from '../agent-session-wire/publication/history/
 import {
   decompressJournalWireBlob,
   JOURNAL_COMPRESSED_WIRE_VERSION,
-  journalDomainItemWire
+  journalDomainItemDetail
 } from './journal-domain-item-wire'
 import { hydrateJournalStoredItem, readJournalStoredItem } from './journal-stored-output-rows'
 import { hydrateJournalItemOwner, hydratedItemOwnerWireBytes } from './journal-item-owner-column'
@@ -192,10 +192,9 @@ export function readJournalDomainItemDetail(
     null,
     journalDomainDisplayTurnState(item, states)
   )
-  const wire = journalDomainItemWire(
+  return journalDomainItemDetail(
     item,
     item === parsed ? String(row.detail_json) : undefined,
     displayed
   )
-  return wire.detailJson === null ? displayed : JSON.parse(wire.detailJson)
 }
