@@ -236,9 +236,10 @@ export async function getPerforceStatus(
   ])
   const { entries: openedEntries, outside } = parseOpenedFiles(cwd, detected.info.root, opened)
   const openedPaths = new Set(openedEntries.map((entry) => entry.path))
+  const scanned = reconcile !== null && reconcile !== 'sparse-stream' ? reconcile : null
   const pendingEntries =
-    reconcile !== null && reconcile !== 'sparse-stream' && reconcile.code === 0
-      ? parseReconcilePreview(cwd, reconcile.stdout).filter((entry) => !openedPaths.has(entry.path))
+    scanned?.code === 0
+      ? parseReconcilePreview(cwd, scanned.stdout).filter((entry) => !openedPaths.has(entry.path))
       : []
   return {
     info: {
@@ -250,7 +251,8 @@ export async function getPerforceStatus(
     changelists,
     openedOutside: outside,
     ...(reconcile === null ? { unopenedPending: true } : {}),
-    ...(reconcile === 'sparse-stream' ? { unopenedSkipped: 'sparse-stream' as const } : {})
+    ...(reconcile === 'sparse-stream' ? { unopenedSkipped: 'sparse-stream' as const } : {}),
+    ...(scanned && scanned.code !== 0 ? { unopenedFailed: true } : {})
   }
 }
 

@@ -176,7 +176,8 @@ export function PerforcePanel({
   const nothingPending =
     defaultCount + groups.modified.length + groups.fresh.length === 0 &&
     groups.numbered.length === 0 &&
-    !status.unopenedPending
+    !status.unopenedPending &&
+    !status.unopenedFailed
   const canSubmit = message.trim().length > 0 && defaultCount > 0
   const createFilePaths = (files: PerforceEntry[]): string[] =>
     settings.newChangelistMode === 'empty' ? [] : paths(files)

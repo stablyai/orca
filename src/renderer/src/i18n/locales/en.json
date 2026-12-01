@@ -26399,7 +26399,8 @@
       "submitShelvedKeepCopyConfirm": "Submit the shelved files of changelist {{id}}? They are unshelved first and the shelf is copied to a new changelist, then removed.",
       "submitShelvedConfirm": "Submit the shelved files of changelist {{id}}? They are unshelved first and the shelf is deleted.",
       "submitChangelistConfirm": "Submit changelist {{id}}?",
-      "submittedChangelist": "Submitted changelist {{id}}"
+      "submittedChangelist": "Submitted changelist {{id}}",
+      "unopenedScanFailed": "Could not scan for files changed but not opened. Only opened files are listed; refresh to try again."
     },
     "settings": {
       "test-connection": {

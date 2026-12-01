@@ -1,9 +1,9 @@
 import type { PerforceStatusResult } from '../../../../../shared/perforce/perforce-types'
 import { translate } from '@/i18n/i18n'
 
-/** Says why the unopened sections are missing: the first scan is running, or a sparse stream skips it. */
+/** Says why the unopened sections are missing: the first scan is running or failed, or a sparse stream skips it. */
 export function PerforceUnopenedNote({ status }: { status: PerforceStatusResult }) {
-  if (!status.unopenedPending && !status.unopenedSkipped) {
+  if (!status.unopenedPending && !status.unopenedSkipped && !status.unopenedFailed) {
     return null
   }
   return (
@@ -13,7 +13,12 @@ export function PerforceUnopenedNote({ status }: { status: PerforceStatusResult 
             'perforce.ui.sparseStreamOpenedOnly',
             'Sparse stream: only opened files are listed. Open files for edit before changing them.'
           )
-        : translate('perforce.ui.scanningUnopened', 'Scanning for files changed but not opened…')}
+        : status.unopenedFailed
+          ? translate(
+              'perforce.ui.unopenedScanFailed',
+              'Could not scan for files changed but not opened. Only opened files are listed; refresh to try again.'
+            )
+          : translate('perforce.ui.scanningUnopened', 'Scanning for files changed but not opened…')}
     </div>
   )
 }

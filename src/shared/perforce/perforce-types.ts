@@ -68,6 +68,8 @@ export type PerforceStatusResult = {
   unopenedPending?: boolean
   /** Unopened files were not looked for: a sparse stream only lists what is opened. */
   unopenedSkipped?: 'sparse-stream'
+  /** The unopened-files scan failed or timed out, so only opened files are listed. */
+  unopenedFailed?: boolean
 }
 
 export type PerforceHistoryEntry = {
