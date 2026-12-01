@@ -10,6 +10,7 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 
 export abstract class RateLimitServiceInactiveAccounts extends RateLimitServicePolling {
   private readonly chatCodexReadAt = new Map<string, number>()
+  private chatCodexReadInFlight = false
 
   readInactiveCodexUsage(accountId: string): ProviderRateLimits | null {
     return this.inactiveCodexCache.get(accountId) ?? null
@@ -19,6 +20,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     const reading = this.readInactiveCodexUsage(accountId)
     const now = Date.now()
     if (
+      this.chatCodexReadInFlight ||
+      this.inactiveCodexFetchInFlight ||
       this.inactiveCodexFetching.has(accountId) ||
       this.isRetryAfterActive(reading) ||
       now - Math.max(this.chatCodexReadAt.get(accountId) ?? 0, reading?.updatedAt ?? 0) <
@@ -31,6 +34,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       return false
     }
     this.chatCodexReadAt.set(accountId, now)
+    this.chatCodexReadInFlight = true
     const generation = this.inactiveCodexAccountsGeneration
     const controller = this.beginFetchCycle()
     void Promise.resolve()
@@ -45,7 +49,10 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         }
       })
       .catch(() => {})
-      .finally(() => this.finishFetchCycle(controller))
+      .finally(() => {
+        this.chatCodexReadInFlight = false
+        this.finishFetchCycle(controller)
+      })
     return true
   }
 

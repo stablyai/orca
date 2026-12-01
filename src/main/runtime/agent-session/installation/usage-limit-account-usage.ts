@@ -162,7 +162,8 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
               key: JSON.stringify([home, cacheId, managed?.email, managed?.providerAccountId]),
               read: () => {
                 const limits = service.readInactiveCodexUsage?.(cacheId)
-                const owner = limits?.usageMetadata?.readingAccount
+                const owner =
+                  limits?.usageMetadata?.readingAccount ?? limits?.usageMetadata?.attemptedAccount
                 return owner?.runtime === 'host' && owner.accountId === (managed?.id ?? null)
                   ? (limits ?? null)
                   : null

@@ -44,7 +44,11 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       throw new ManagedCodexHomeTemporarilyUnavailableError(undefined, { cause: error })
     })
     const identity = contents ? readCodexAuthIdentity(contents) : null
-    if (!identity || codexAuthIdentityContradictsAccount(identity, account)) {
+    if (
+      !identity ||
+      (!identity.email && !identity.providerAccountId) ||
+      codexAuthIdentityContradictsAccount(identity, account)
+    ) {
       throw new Error('This Codex account needs to sign in again.')
     }
   }
