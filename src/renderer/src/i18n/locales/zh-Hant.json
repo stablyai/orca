@@ -23961,7 +23961,9 @@
           "systemBrowser": "系統瀏覽器",
           "ask": "每次詢問",
           "openDirectlyIn": "直接開啟方式",
-          "openDirectlyInDescription": "{{modifier}}-點按以及 Orca 詢問時的第一個選項。",
+          "openDirectlyInDescription": "{{modifier}}+點按以及 Orca 詢問時的第一個選項。",
+          "askModifierOrca": "啟用後，{{chord}}+點選會改在 Orca 中開啟連結。",
+          "askModifierSystem": "{{chord}}+點選會改在系統瀏覽器中開啟連結。",
           "title": "開啟連結",
           "description": "聊天、終端機和按鈕中的連結。這部電腦上的 localhost 連結會在 Orca 瀏覽器中開啟。",
           "search": {

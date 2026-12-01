@@ -210,6 +210,7 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
           side="top"
           sideOffset={6}
           collisionPadding={8}
+          tone="lifted"
           className="w-max min-w-52 max-w-[min(21rem,calc(100vw-1rem))]"
           data-link-action-popover
           data-link-discovery
@@ -217,9 +218,14 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
           aria-describedby={discoveryHelperId}
           onOpenAutoFocus={(event) => {
             event.preventDefault()
-            if (event.currentTarget instanceof HTMLElement) {
-              event.currentTarget.focus({ preventScroll: true })
+            if (!(event.currentTarget instanceof HTMLElement)) {
+              return
             }
+            // Keyboard opens land on the first row, as the keyboard-hosted chooser does, so Tab can't skip the choices.
+            const firstRow = discovery.openedFromKeyboard
+              ? event.currentTarget.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)
+              : null
+            ;(firstRow ?? event.currentTarget).focus({ preventScroll: true })
           }}
           onCloseAutoFocus={(event) => event.preventDefault()}
           onInteractOutside={(event) => event.preventDefault()}
@@ -278,6 +284,7 @@ export function LinkActionPopover<TRequest extends LinkActionRequest>({
           side="top"
           sideOffset={6}
           collisionPadding={8}
+          tone="lifted"
           className="w-max min-w-52 max-w-[min(21rem,calc(100vw-1rem))] p-1"
           data-link-action-popover
           data-terminal-link-action-popover

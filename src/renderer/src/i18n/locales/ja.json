@@ -23290,7 +23290,9 @@
           "systemBrowser": "システムのブラウザ",
           "ask": "毎回確認する",
           "openDirectlyIn": "直接開く場所",
-          "openDirectlyInDescription": "{{modifier}}-クリックと、Orca が確認するときの最初の選択肢。",
+          "openDirectlyInDescription": "{{modifier}}+クリックと、Orca が確認するときの最初の選択肢。",
+          "askModifierOrca": "有効にすると、{{chord}}+クリックでリンクを Orca で開きます。",
+          "askModifierSystem": "{{chord}}+クリックでリンクをシステムのブラウザで開きます。",
           "title": "リンクを開く",
           "description": "チャット、ターミナル、ボタンのリンク。このコンピュータの localhost のリンクは Orca ブラウザで開きます。",
           "search": {

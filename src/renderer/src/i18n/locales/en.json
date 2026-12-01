@@ -25427,7 +25427,9 @@
           "systemBrowser": "System browser",
           "ask": "Ask each time",
           "openDirectlyIn": "Open directly in",
-          "openDirectlyInDescription": "{{modifier}}-click and the first choice when Orca asks.",
+          "openDirectlyInDescription": "{{modifier}}+click and the first choice when Orca asks.",
+          "askModifierOrca": "When enabled, {{chord}}+click opens a link in Orca instead.",
+          "askModifierSystem": "{{chord}}+click opens a link in your system browser instead.",
           "title": "Open links",
           "description": "Links in chat, terminals and buttons. Localhost links on this computer open in the Orca browser.",
           "search": {

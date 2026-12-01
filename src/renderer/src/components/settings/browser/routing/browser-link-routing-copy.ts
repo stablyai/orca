@@ -106,14 +106,30 @@ export function getLinkRoutingModifierTitle(
 export function getLinkRoutingModifierDescription(
   {
     openLinksInApp,
-    isMac
+    isMac,
+    asks = false
   }: {
     openLinksInApp: boolean
     isMac: boolean
+    /** Ask each time: plain clicks ask, so only the chord's destination is described. */
+    asks?: boolean
   },
   t: Translate = translate
 ): string {
   const chord = isMac ? '⇧⌘' : 'Shift+Ctrl'
+  if (asks) {
+    return openLinksInApp
+      ? t(
+          'components.settings.browser.openLinks.askModifierSystem',
+          '{{chord}}+click opens a link in your system browser instead.',
+          { chord }
+        )
+      : t(
+          'components.settings.browser.openLinks.askModifierOrca',
+          'When enabled, {{chord}}+click opens a link in Orca instead.',
+          { chord }
+        )
+  }
   return openLinksInApp
     ? t(
         'auto.components.settings.BrowserLinkRoutingModifierSetting.descriptionSystem',

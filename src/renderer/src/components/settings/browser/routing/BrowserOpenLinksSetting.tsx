@@ -117,8 +117,8 @@ export function BrowserOpenLinksSetting({
           label={t('components.settings.browser.openLinks.openDirectlyIn', 'Open directly in')}
           description={t(
             'components.settings.browser.openLinks.openDirectlyInDescription',
-            '{{modifier}}-click and the first choice when Orca asks.',
-            { modifier: isMac ? 'Cmd' : 'Ctrl' }
+            '{{modifier}}+click and the first choice when Orca asks.',
+            { modifier: isMac ? '⌘' : 'Ctrl' }
           )}
         >
           {(labelId, descriptionId) => (

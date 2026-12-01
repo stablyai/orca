@@ -10,6 +10,8 @@ export type LinkDiscoveryTrigger = {
 }
 
 export type LinkDiscoveryInteraction = {
+  /** Enter or Space on the link (click detail 0), so the chooser opens onto its first row. */
+  openedFromKeyboard: boolean
   attach: (content: HTMLElement | null) => void
   select: (event: MouseEvent, row: HTMLElement) => boolean
   claimSelection: () => boolean
@@ -221,6 +223,7 @@ export function startLinkDiscoveryInteraction(
   )
 
   const interaction: LinkDiscoveryInteraction = {
+    openedFromKeyboard: opening.detail === 0,
     attach: (element) => {
       content = element
     },

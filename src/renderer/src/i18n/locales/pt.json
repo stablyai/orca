@@ -25533,7 +25533,9 @@
           "systemBrowser": "Navegador do sistema",
           "ask": "Perguntar sempre",
           "openDirectlyIn": "Abrir diretamente em",
-          "openDirectlyInDescription": "{{modifier}}-clique e a primeira opção quando o Orca pergunta.",
+          "openDirectlyInDescription": "{{modifier}}+clique e a primeira opção quando o Orca pergunta.",
+          "askModifierOrca": "Quando ativado, {{chord}}+clique abre um link no Orca.",
+          "askModifierSystem": "{{chord}}+clique abre um link no seu navegador do sistema.",
           "title": "Abrir links",
           "description": "Links no chat, nos terminais e nos botões. Links de localhost deste computador abrem no navegador do Orca.",
           "search": {

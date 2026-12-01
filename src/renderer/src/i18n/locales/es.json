@@ -23844,6 +23844,8 @@
           "ask": "Preguntar cada vez",
           "openDirectlyIn": "Abrir directamente en",
           "openDirectlyInDescription": "{{modifier}}+clic y la primera opción cuando Orca pregunta.",
+          "askModifierOrca": "Cuando está habilitado, {{chord}}+clic abre un enlace en Orca.",
+          "askModifierSystem": "{{chord}}+clic abre un enlace en el navegador de su sistema.",
           "title": "Abrir enlaces",
           "description": "Enlaces en el chat, las terminales y los botones. Los enlaces de localhost de este equipo se abren en el navegador de Orca.",
           "search": {

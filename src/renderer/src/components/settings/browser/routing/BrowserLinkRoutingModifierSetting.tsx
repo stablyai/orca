@@ -7,10 +7,17 @@ import {
   linkRoutingSubRowClass
 } from './browser-link-routing-copy'
 import { useTranslate } from '../../../../i18n/use-translate'
-import { usesHttpLinkMode } from '@/lib/links/preferences/http-link-mode'
+import { httpLinkModeFor, usesHttpLinkMode } from '@/lib/links/preferences/http-link-mode'
 
 type BrowserLinkRoutingModifierSettingProps = {
-  settings: Pick<GlobalSettings, 'openLinksInApp' | 'openLinksInAppModifierInverts'>
+  settings: Pick<
+    GlobalSettings,
+    | 'openLinksInApp'
+    | 'openLinksInAppModifierInverts'
+    | 'httpLinkClickBehavior'
+    | 'terminalLinkClickBehavior'
+    | 'terminalLinkActionPopoverEnabled'
+  >
   isMac: boolean
   updateSettings: (updates: Partial<GlobalSettings>) => void
 }
@@ -23,7 +30,9 @@ export function BrowserLinkRoutingModifierSetting({
   const t = useTranslate()
   const openLinksInApp = settings.openLinksInApp === true
   const title = getLinkRoutingModifierTitle(openLinksInApp, t)
-  const description = getLinkRoutingModifierDescription({ openLinksInApp, isMac }, t)
+  const desktopLinkMode = usesHttpLinkMode()
+  const asks = desktopLinkMode && httpLinkModeFor(settings) === 'ask'
+  const description = getLinkRoutingModifierDescription({ openLinksInApp, isMac, asks }, t)
 
   return (
     <SearchableSetting
@@ -40,7 +49,7 @@ export function BrowserLinkRoutingModifierSetting({
         isMac ? 'cmd' : 'ctrl'
       ]}
     >
-      <div className={linkRoutingSubRowClass(usesHttpLinkMode())}>
+      <div className={linkRoutingSubRowClass(desktopLinkMode)}>
         <SettingsSwitchRow
           label={title}
           description={description}
