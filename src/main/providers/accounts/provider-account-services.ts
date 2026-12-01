@@ -233,6 +233,12 @@ export function createProviderAccountServices(
       codexRuntimeHome.resolveCodexManagedAccountHomeForInactiveFetch(account)
     )
   )
+  const zcodeResetCredits = new ZcodeResetCreditCoordinator({
+    store,
+    rateLimits,
+    onAttemptsChanged: () => rateLimits.publishZcodeResetRecovery()
+  })
+  rateLimits.setZcodeResetRecoveryResolver(() => zcodeResetCredits.getRecovery())
   // Every host runs the poll timer; ticks fetch only while a window or remote reader watches.
   rateLimits.start({ fetchImmediately: false })
   return {
@@ -241,6 +247,6 @@ export function createProviderAccountServices(
     codexAccounts,
     claudeRuntimeAuth,
     claudeAccounts,
-    zcodeResetCredits: new ZcodeResetCreditCoordinator({ store, rateLimits })
+    zcodeResetCredits
   }
 }

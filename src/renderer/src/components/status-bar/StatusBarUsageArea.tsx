@@ -241,7 +241,13 @@ export function StatusBarUsageArea({
                           'Open usage details'
                         )}
                       >
-                        {p.provider === 'zcode' ? <ZcodeResetCreditAction zcode={p} /> : null}
+                        {p.provider === 'zcode' ? (
+                          <ZcodeResetCreditAction
+                            zcode={p}
+                            remoteOwner={remoteOwner}
+                            remoteUnreachable={ownerUsage.remoteUnreachable}
+                          />
+                        ) : null}
                       </ProviderDetailsMenu>
                     )
                   }}

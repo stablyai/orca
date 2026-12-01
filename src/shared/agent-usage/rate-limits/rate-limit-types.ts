@@ -138,6 +138,8 @@ export type ProviderRateLimits = {
     weekAvailableCount?: number
     weekNextExpiresAt?: number | null
   } | null
+  /** Only unresolved reset types for the host's current CLI account; never contains ledger keys. */
+  zcodeResetRecovery?: { confirmationScope: string; pendingTypes: ('FIVE_HOUR' | 'WEEK')[] }
   /** Subscription plan tier for the active account (Codex `plan_type`, e.g. "plus"). */
   planType?: string | null
   /** Unix ms timestamp of the last successful data update. */

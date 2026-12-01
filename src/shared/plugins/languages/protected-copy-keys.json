@@ -1792,6 +1792,7 @@
     "sourceControl.discard.unstagedFilesIncludingUntrackedDescription",
     "sourceControl.discard.unstagedSelectionIncludingUntrackedDescription",
     "startupFailure.finishFailed",
+    "statusBar.attention.retry",
     "terminal.codexSharedServerBanner.alsoStop",
     "terminal.codexSharedServerBanner.cancel",
     "terminal.codexSharedServerBanner.copied",

@@ -187,6 +187,7 @@ export async function fetchZcodeResetCredits(options: {
     let response: Response
     try {
       response = await fetch(`${origin}${RESET_BASE_PATH}/status`, {
+        redirect: 'error',
         headers: resetHeaders(facts),
         signal: abortSignalWithTimeout(options.signal, REQUEST_TIMEOUT_MS)
       })
@@ -257,6 +258,7 @@ export async function requestZcodeResetOpportunity(options: {
       `${requireZcodeResetOrigin(facts.accountId)}${RESET_BASE_PATH}/opportunity`,
       {
         method: 'POST',
+        redirect: 'error',
         headers: resetHeaders(facts),
         body: JSON.stringify({ idempotency_key: idempotencyKey }),
         signal: abortSignalWithTimeout(options.signal, REQUEST_TIMEOUT_MS)
@@ -313,6 +315,7 @@ export async function redeemZcodeResetCredit(options: {
   try {
     response = await fetch(`${requireZcodeResetOrigin(facts.accountId)}${RESET_BASE_PATH}/use`, {
       method: 'POST',
+      redirect: 'error',
       headers: resetHeaders(facts),
       body: JSON.stringify({ idempotency_key: idempotencyKey, reset_type: options.resetType }),
       signal: abortSignalWithTimeout(options.signal, REQUEST_TIMEOUT_MS)
