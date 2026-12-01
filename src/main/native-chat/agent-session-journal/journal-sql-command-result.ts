@@ -1,4 +1,4 @@
-import { journalDomainPublicCursor } from './journal-domain-context-replacement'
+import { journalDomainPublicCursor } from './journal-domain-context-head'
 import { claimJournalSqlItemInputs } from './journal-sql-item-claims'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'

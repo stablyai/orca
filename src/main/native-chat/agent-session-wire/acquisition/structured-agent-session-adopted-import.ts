@@ -12,25 +12,59 @@ import type { JournalReplacementItem } from '../../agent-session-journal/context
 import { prepareLegacyTranscriptImport } from '../../agent-session-journal/history-import/journal-legacy-import'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
+import type { JournalOperationReceipt } from '../../agent-session-journal/writing/journal-row-writer'
+import {
+  prepareClaudeAdoption,
+  type ClaudeAdoption,
+  type TranscriptPreparationOptions
+} from './structured-agent-session-claude-adoption'
+
+export type PreparedAdoptedTranscript = JournalReplacementItem[] | ClaudeAdoption | null
 
 export async function prepareCreateTranscript(
   context: StructuredAgentSessionAttachContext,
-  params: AgentSessionAttachParams
+  params: AgentSessionAttachParams,
+  launchEnv: NodeJS.ProcessEnv | undefined
 ) {
+  if (!params.adopt || params.fork) {
+    return { ok: true as const, items: null, close: undefined }
+  }
+  const database = context.deps.journalDatabase
+  const sessionId = params.envelope.sessionId
+  if (params.agent === 'claude' && params.adopt && (await database.sessionEpoch(sessionId))) {
+    const head = await database.readers.point({ sessionId, operation: { kind: 'metadata' } })
+    if (head.kind === 'metadata' && head.cursor.sequence > 1) {
+      return { ok: true as const, items: null, close: undefined }
+    }
+  }
   const acquisition = context.runtimeState.acquireAborts.begin(params.envelope.sessionId)
-  try {
-    return await prepareAdoptedTranscript(params, acquisition.signal)
-  } finally {
+  const prepared = await prepareAdoptedTranscript(params, {
+    signal: acquisition.signal,
+    stateDirectory: database.stateDirectory,
+    launchEnv,
+    resolveClaudeLaunchEnvironment: context.deps.resolveClaudeLaunchEnvironment
+  })
+  if (!prepared.ok) {
     acquisition.end()
+    return prepared
+  }
+  return {
+    ...prepared,
+    async close() {
+      try {
+        await closeAdoptedTranscript(prepared.items)
+      } finally {
+        acquisition.end()
+      }
+    }
   }
 }
 
 export async function prepareAdoptedTranscript(
   params: AgentSessionAttachParams,
-  signal?: AbortSignal
+  options: TranscriptPreparationOptions
 ): Promise<
-  | { ok: true; items: JournalReplacementItem[] | null }
-  | { ok: false; refusal: AgentSessionWireRefusal }
+  { ok: true; items: PreparedAdoptedTranscript } | { ok: false; refusal: AgentSessionWireRefusal }
 > {
   if (params.fork) {
     return { ok: true, items: null }
@@ -38,8 +72,12 @@ export async function prepareAdoptedTranscript(
   if (!params.adopt) {
     return { ok: true, items: null }
   }
+  const { signal } = options
   try {
     throwIfSignalAborted(signal)
+    if (params.agent === 'claude') {
+      return { ok: true, items: await prepareClaudeAdoption(params.adopt, options) }
+    }
     const items = await readAdoptedTranscript(params, signal)
     throwIfSignalAborted(signal)
     return { ok: true, items }
@@ -54,6 +92,12 @@ export async function prepareAdoptedTranscript(
             error instanceof Error ? error.message : String(error)
           )
     }
+  }
+}
+
+export async function closeAdoptedTranscript(prepared: PreparedAdoptedTranscript): Promise<void> {
+  if (prepared && !Array.isArray(prepared)) {
+    await prepared.close()
   }
 }
 
@@ -92,8 +136,13 @@ export async function importAdoptedTranscript(
   params: AgentSessionAttachParams,
   attached: AttachedJournal,
   record: AgentSessionRecord,
-  prepared: JournalReplacementItem[] | null,
-  options: { uncommittedCreate?: true; store?: AgentSessionRecordStore } = {}
+  prepared: PreparedAdoptedTranscript,
+  options: {
+    uncommittedCreate?: true
+    store?: AgentSessionRecordStore
+    receipt?: JournalOperationReceipt
+    preparation?: TranscriptPreparationOptions
+  } = {}
 ): Promise<JournalForkInstall | undefined> {
   if (params.fork) {
     const installation = await attached.journal.stageFork(params.fork.prepared, {
@@ -128,6 +177,40 @@ export async function importAdoptedTranscript(
       }
     }
     return
+  }
+  if (params.agent === 'claude' && params.adopt) {
+    // Claude commits imported history atomically with founding; never overwrite committed rows.
+    if (attached.journal.cursor().sequence > 1) {
+      return
+    }
+    let owned = prepared && !Array.isArray(prepared) ? prepared : undefined
+    if (!owned) {
+      if (!options.preparation) {
+        throw new Error('Adopted Claude history requires host preparation.')
+      }
+      owned = await prepareClaudeAdoption(params.adopt, options.preparation)
+    }
+    try {
+      await owned.apply(attached.journal, (encodedItems, adoptedHistory) =>
+        attached.journal.write(
+          {
+            kind: 'epoch-replace',
+            reason: 'legacy_import',
+            fence: record.lease.runtimeFence,
+            items: [],
+            encodedItems,
+            adoptedHistory
+          },
+          options.receipt && (() => ({ receipt: options.receipt }))
+        )
+      )
+    } finally {
+      await owned.close()
+    }
+    return
+  }
+  if (prepared && !Array.isArray(prepared)) {
+    throw new Error('Claude history cannot be imported into another provider.')
   }
   if (options.uncommittedCreate) {
     // Rolled-back creates may leave unowned imported history.

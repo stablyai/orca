@@ -3,6 +3,7 @@ import { agentSessionJournalProviderHandle } from '../../../shared/agent-session
 import type { JournalWriterCommand } from './journal-writer-command'
 import { applyJournalDomainContextCommand } from './journal-domain-context-command'
 import { finishJournalSqlCommand } from './journal-sql-command-result'
+import { assertAdoptedImportActive } from './history-import/journal-adopted-source-witness'
 
 export function applyJournalSqlContextCommand(
   db: Database.Database,
@@ -34,7 +35,7 @@ export function applyJournalSqlContextCommand(
     savedAt,
     command.facts?.stopSettle
   )
-  return finishJournalSqlCommand(
+  const commit = finishJournalSqlCommand(
     db,
     stateDirectory,
     command,
@@ -50,4 +51,8 @@ export function applyJournalSqlContextCommand(
     })),
     [...result.items.map((item) => item.itemId), ...result.removedItemIds]
   )
+  if (operation.kind === 'epoch-replace') {
+    assertAdoptedImportActive(operation.adoptedHistory)
+  }
+  return commit
 }

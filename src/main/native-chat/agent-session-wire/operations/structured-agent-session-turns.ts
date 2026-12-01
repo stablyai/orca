@@ -1,4 +1,9 @@
 import type { JournalForkInstall } from '../../agent-session-journal/journal-fork-stages'
+import type { JournalWriterInputOperation } from '../../agent-session-journal/journal-writer-command'
+import {
+  ADOPTED_DESTINATION_CHANGED,
+  ADOPTED_SOURCE_CHANGED
+} from '../../agent-session-journal/history-import/journal-adopted-source-witness'
 // Admission already passed; journal before adapter effects so a crash leaves recoverable unknown work.
 // Calling the adapter first could lose a turn it accepted.
 
@@ -42,6 +47,10 @@ import './structured-agent-session-turns-cancel'
 
 export type AgentSessionTurnContext = {
   forkInstall?: JournalForkInstall
+  adoptedReplacement?: Extract<
+    JournalWriterInputOperation,
+    { kind: 'submission' }
+  >['adoptedReplacement']
   sessionId: string
   journal: AgentSessionJournal
   fence: number
@@ -175,17 +184,32 @@ export async function performSend(
     }
     const sending = ctx.journal.holdSending()
     try {
-      await (ctx.forkInstall
-        ? ctx.journal.write({ kind: 'submission', input: submission }, () => ({
-            receipt: ctx.operationReceipt,
-            forkInstall: ctx.forkInstall
-          }))
+      await (ctx.forkInstall || ctx.adoptedReplacement
+        ? ctx.journal.write(
+            {
+              kind: 'submission',
+              input: submission,
+              adoptedReplacement: ctx.adoptedReplacement
+            },
+            () => ({
+              receipt: ctx.operationReceipt,
+              forkInstall: ctx.forkInstall
+            })
+          )
         : ctx.journal.appendSubmission(submission, undefined, ctx.operationReceipt))
     } finally {
       sending()
     }
   } catch (error) {
     forgetNativeChatPrompt(ctx.journal, input.clientMessageId)
+    if (
+      ctx.adoptedReplacement &&
+      error instanceof Error &&
+      'code' in error &&
+      (error.code === ADOPTED_DESTINATION_CHANGED || error.code === ADOPTED_SOURCE_CHANGED)
+    ) {
+      throw error
+    }
     return agentSessionAdmissionWriteRefusal(ctx, error)
   }
   return {

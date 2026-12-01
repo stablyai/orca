@@ -37,6 +37,12 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'journal-sql-worker-entry': resolve(
     'src/main/native-chat/agent-session-journal/journal-sql-worker-entry.ts'
   ),
+  'journal-claude-import-child-entry': resolve(
+    'src/main/native-chat/agent-session-journal/history-import/journal-claude-import-child-entry.ts'
+  ),
+  'journal-claude-selection-entry': resolve(
+    'src/main/native-chat/agent-session-journal/history-import/journal-claude-selection-entry.ts'
+  ),
   'agent-identity-worker-entry': resolve(
     'src/main/agent-hooks/identity/agent-identity-worker-entry.ts'
   ),

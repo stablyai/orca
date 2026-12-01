@@ -172,6 +172,7 @@ async function runAttachUnderAbort(
     const attached = await performAttach({
       models: priorRecord ? undefined : options.catalogModels,
       store: context.deps.store,
+      stateDirectory: context.deps.journalDatabase.stateDirectory,
       adapter: context.deps.adapter,
       agents: context.deps.agents,
       logger: context.deps.logger,
@@ -214,6 +215,7 @@ async function runAttachUnderAbort(
       now: () => context.now(),
       recordPhase,
       acquireSignal: lock.signal,
+      resolveClaudeLaunchEnvironment: context.deps.resolveClaudeLaunchEnvironment,
       lock,
       ...(options.startupAttemptId ? { startupAttemptId: options.startupAttemptId } : {}),
       onStartupAttempt: (startup) => {

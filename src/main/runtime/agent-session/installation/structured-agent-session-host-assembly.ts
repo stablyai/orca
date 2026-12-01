@@ -89,6 +89,7 @@ export async function installOnJournal(
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    resolveClaudeLaunchEnvironment: () => envResolvers.resolveAgentEnvironment('claude'),
     ...(deps.canSwitchAntigravityAccount
       ? { canSwitchAntigravityAccount: deps.canSwitchAntigravityAccount }
       : {}),

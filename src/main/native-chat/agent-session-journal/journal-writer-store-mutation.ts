@@ -3,7 +3,7 @@ import { journalChatBusy } from './journal-forgotten-chats'
 import { clearSuccessor } from '../../runtime/agent-session/records/agent-session-sender-identity-revision'
 import { pruneJournalWriterOperations } from './journal-writer-operation-expiry'
 import { copyAgentSessionStoreCache } from '../../runtime/agent-session/records/agent-session-store-cache'
-import { journalDomainPublicCursor } from './journal-domain-context-replacement'
+import { journalDomainPublicCursor } from './journal-domain-context-head'
 import {
   loadAgentSessionStoreTabs,
   loadAgentSessionStoreRecordRow

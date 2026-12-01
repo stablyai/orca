@@ -6,8 +6,7 @@ import type {
 } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   journalHistoryOrigin,
-  sameJournalConversation,
-  type JournalHistoryOrigin
+  sameJournalConversation
 } from './context-epochs/journal-history-origin'
 import { journalRowBase } from './writing/journal-row-builders'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -33,6 +32,17 @@ import { queueClearRestatement, writeJournalDomainQueueClear } from './journal-d
 import { restoreRetainedFailures, retainedFailures } from './journal-domain-retained-failures'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
 import { readJournalStoredItem } from './journal-stored-output-rows'
+import {
+  journalDomainPublicCursor,
+  readJournalDomainContextHead
+} from './journal-domain-context-head'
+import { assertAdoptedSourceWitness } from './journal-domain-adopted-witness'
+import {
+  ADOPTED_DESTINATION_CHANGED,
+  assertAdoptedImportActive,
+  decodeAdoptedReplacementItems,
+  type AdoptedHistoryInstall
+} from './history-import/journal-adopted-source-witness'
 
 type Target = { sessionId: string; epoch: string }
 
@@ -50,6 +60,8 @@ export type JournalDomainContextReplacement =
       providerHandle?: AgentSessionJournalProviderHandle
       fence: number
       items: readonly JournalReplacementItem[]
+      encodedItems?: Uint8Array
+      adoptedHistory?: AdoptedHistoryInstall
     }
 
 import type {
@@ -57,26 +69,6 @@ import type {
   JournalDomainContextCoordinate
 } from './journal-domain-context-command'
 export type { JournalDomainContextCommit } from './journal-domain-context-command'
-
-export function readJournalDomainContextHead(db: Database.Database, target: Target) {
-  const head = db
-    .prepare(`SELECT last_sequence, highest_fence, context_boundary, queue_clear_operation_id,
-      queue_failure_boundary, history_origin_json FROM journal_chat_state WHERE session_id=? AND epoch=? AND epoch IS NOT NULL`)
-    .get(target.sessionId, target.epoch)
-  if (!head) {
-    throw new Error('journal context command targets a retired chat epoch')
-  }
-  const historyOrigin: JournalHistoryOrigin | null =
-    head.history_origin_json === null ? null : JSON.parse(String(head.history_origin_json))
-  return {
-    lastSequence: Number(head.last_sequence),
-    highestFence: Number(head.highest_fence),
-    contextBoundary: Number(head.context_boundary),
-    cleared: head.queue_clear_operation_id !== null,
-    failureBoundary: Number(head.queue_failure_boundary),
-    historyOrigin
-  }
-}
 
 export function replaceJournalDomainContext(
   db: Database.Database,
@@ -95,8 +87,24 @@ export function replaceJournalDomainContext(
     throw new Error('agent_session_rewind:stale-context')
   }
   assertJournalFence(operation.fence, head.highestFence)
+  const adoptedHistory = operation.kind === 'epoch-replace' ? operation.adoptedHistory : undefined
+  assertAdoptedImportActive(adoptedHistory)
+  if (
+    adoptedHistory &&
+    (head.lastSequence > 1 ||
+      head.lastSequence !== adoptedHistory.cursor.sequence ||
+      journalContextEpoch(target.epoch, head.contextBoundary) !== adoptedHistory.cursor.epoch)
+  ) {
+    throw Object.assign(new Error('The journal changed while its history was being imported.'), {
+      code: ADOPTED_DESTINATION_CHANGED
+    })
+  }
   const { fence } = operation
-  const itemIds = operation.items.map((item) => agentJournalItemKey(item.identity))
+  const items =
+    operation.kind === 'epoch-replace'
+      ? decodeAdoptedReplacementItems(operation.items, operation.encodedItems)
+      : operation.items
+  const itemIds = items.map((item) => agentJournalItemKey(item.identity))
   const current =
     db.prepare(`SELECT payload_json, item_owner_json, ordinal, hidden, sequence, owner_fence,
     execution_owner FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?`)
@@ -109,6 +117,9 @@ export function replaceJournalDomainContext(
   const restatement = head.cleared ? queueClearRestatement(db, target) : null
   const retained = retainedFailures(db, target, itemIds, head.failureBoundary)
   const removalSequence = head.lastSequence + 1
+  if (adoptedHistory) {
+    assertAdoptedSourceWitness(adoptedHistory.witness)
+  }
   invalidateJournalDomainQueue(db, target, removalSequence)
   const coordinate = (
     kind: JournalDomainContextCoordinate['kind'],
@@ -160,7 +171,7 @@ export function replaceJournalDomainContext(
       kind: 'epoch',
       ...journalRowBase(target.epoch, removalSequence, fence, savedAt),
       reason:
-        operation.reason === 'legacy_import' && !operation.items.length
+        operation.reason === 'legacy_import' && !items.length
           ? 'session_created'
           : operation.reason,
       providerHandle,
@@ -197,7 +208,7 @@ export function replaceJournalDomainContext(
   let sequence = removalSequence
   const alias = db.prepare(`SELECT echo_declared FROM journal_item_aliases
     WHERE session_id=? AND epoch=? AND provider_item_id=?`)
-  for (const [index, item] of operation.items.entries()) {
+  for (const [index, item] of items.entries()) {
     sequence += 1
     const itemId = itemIds[index]!
     const stored = current.get(...prefix, itemId)
@@ -290,18 +301,4 @@ export function replaceJournalDomainContext(
   commit.physicalCursor = { epoch: target.epoch, sequence }
   commit.cursor = journalDomainPublicCursor(db, target, sequence)
   return commit
-}
-
-export function journalDomainPublicCursor(
-  db: Database.Database,
-  target: Target,
-  sequence: number
-): AgentJournalCursor {
-  return {
-    epoch: journalContextEpoch(
-      target.epoch,
-      readJournalDomainContextHead(db, target).contextBoundary
-    ),
-    sequence
-  }
 }

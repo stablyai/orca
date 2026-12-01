@@ -41,6 +41,9 @@ import { applyJournalSqlEditLeaseCommand } from './journal-sql-edit-lease-comman
 import { applyJournalSqlAutomaticSubmissionCommand } from './journal-sql-automatic-submission-command'
 
 import { applyJournalSqlRewindCommand } from './journal-sql-rewind-command'
+import { assertAdoptedImportActive } from './history-import/journal-adopted-source-witness'
+import { applyJournalDomainContextCommand } from './journal-domain-context-command'
+import { agentSessionJournalProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 export async function runJournalSqlCommand(
   db: Database.Database,
@@ -93,6 +96,22 @@ export async function runJournalSqlCommand(
       if (!command.facts) {
         throw new Error('journal submission omitted its identity facts')
       }
+      const replacement = operation.adoptedReplacement
+      const imported =
+        replacement &&
+        applyJournalDomainContextCommand(
+          db,
+          target,
+          {
+            kind: 'epoch-replace',
+            reason: 'legacy_import',
+            fence: operation.input.fence,
+            providerHandle: agentSessionJournalProviderHandle(command.facts.identity),
+            ...replacement
+          },
+          savedAt,
+          command.facts.stopSettle
+        )
       const result = applyJournalDomainSubmission(
         db,
         stateDirectory,
@@ -101,15 +120,23 @@ export async function runJournalSqlCommand(
         command.facts,
         savedAt
       )
-      return finishJournalSqlCommand(
+      const commit = finishJournalSqlCommand(
         db,
         stateDirectory,
         command,
-        result,
+        imported
+          ? {
+              ...result,
+              items: [...imported.items, ...result.items],
+              resetPrompts: true
+            }
+          : result,
         result.value,
         journalSqlInputCoordinates(target.epoch, result.coordinates),
         result.items.map((item) => item.itemId)
       )
+      assertAdoptedImportActive(replacement?.adoptedHistory)
+      return commit
     }
     case 'handover':
     case 'dispatch':

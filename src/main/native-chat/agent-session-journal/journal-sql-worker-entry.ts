@@ -28,6 +28,10 @@ import { JournalSqlWriterQueue } from './journal-sql-writer-queue'
 import { JournalSqlWalParking } from './journal-sql-wal-parking'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { setJournalStoredOutputWrites, settleJournalLazyOutputs } from './journal-stored-output'
+import {
+  claudeImportSnapshotDirectory,
+  reclaimClaudeImportSnapshots
+} from './history-import/journal-claude-import-snapshot'
 
 installWorkerSendLedger('orca-journal-sql-writer')
 
@@ -49,6 +53,9 @@ if (
 }
 const port = parentPort
 const stateDirectory: string = workerData.stateDirectory
+const startupTime = Date.now()
+const stopSnapshotCleanup = new AbortController()
+port.once('close', () => stopSnapshotCleanup.abort())
 setJournalStoredOutputWrites(workerData.storedOutputWrites !== false)
 const CONTROL_COMMANDS = new Set(['close', 'promote', 'stored-output-writes'])
 let db: Database.Database | undefined
@@ -71,7 +78,8 @@ const gate = { ms: 0 }
 async function open(): Promise<void> {
   try {
     mkdirSync(dirname(workerData.filename), { recursive: true })
-    if (workerData.filename === journalDomainDatabasePath(stateDirectory)) {
+    const isDomainWriter = workerData.filename === journalDomainDatabasePath(stateDirectory)
+    if (isDomainWriter) {
       await initializeJournalDomainDatabase(stateDirectory)
     }
     const opened = openJournalDomainDatabase(workerData.filename)
@@ -98,6 +106,13 @@ async function open(): Promise<void> {
     }
     batch = new JournalSqlBatch(db, checkpoint && journalSqlTimedGate(checkpoint, gate))
     reply({ type: 'ready', readOnly })
+    if (isDomainWriter) {
+      void reclaimClaudeImportSnapshots(
+        claudeImportSnapshotDirectory(stateDirectory),
+        startupTime,
+        stopSnapshotCleanup.signal
+      ).catch(() => {})
+    }
     scheduleIdleShrink()
   } catch (error) {
     fault = error
@@ -136,6 +151,7 @@ port.on('message', (request: JournalSqlRequest) => {
   if (request.command.type === 'close') {
     idleShrink.clear()
     closing = true
+    stopSnapshotCleanup.abort()
     checkpointClosing = checkpoint?.close()
     void checkpointClosing?.catch(() => undefined)
   } else {
