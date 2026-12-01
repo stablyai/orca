@@ -30,7 +30,9 @@ const MAX_TIMEOUT_SHARE = 0.2
 const STREAM_LOAD_PROMPT = 'fleet gate stream-load'
 const STREAMER_MAX_MS = 180_000
 const STREAM_START_BATCH = 5
+const STREAM_MOUNT_SETTLE_MS = 120
 const STREAM_SETTLE_MS = 2_000
+const MIN_ACTIVE_TITLE_STREAMS = 20
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const shellQuote = (value) => `'${String(value).replaceAll("'", `'\\''`)}'`
@@ -79,7 +81,7 @@ async function listFleetWorktrees(page) {
 }
 
 async function startStreamingTerminals(page, worktrees, scriptPath, stopFile) {
-  const handles = []
+  const terminals = []
   const errors = []
   for (let start = 0; start < worktrees.length; start += STREAM_START_BATCH) {
     const batch = worktrees.slice(start, start + STREAM_START_BATCH)
@@ -101,8 +103,9 @@ async function startStreamingTerminals(page, worktrees, scriptPath, stopFile) {
               })
               .catch((error) => ({ ok: false, error: String(error?.message ?? error) }))
             const handle = reply.result?.terminal?.handle ?? null
+            const tabId = reply.result?.terminal?.tabId ?? null
             return reply.ok && handle
-              ? { handle }
+              ? { worktreeId: worktree.id, handle, tabId }
               : { error: JSON.stringify(reply.error ?? reply.result ?? reply).slice(0, 160) }
           })
         ),
@@ -115,13 +118,63 @@ async function startStreamingTerminals(page, worktrees, scriptPath, stopFile) {
     )
     for (const reply of replies) {
       if (reply.handle) {
-        handles.push(reply.handle)
+        terminals.push(reply)
       } else if (reply.error) {
         errors.push(reply.error)
       }
     }
   }
-  return { requested: worktrees.length, created: handles.length, handles, errors }
+  return {
+    requested: worktrees.length,
+    created: terminals.length,
+    terminals,
+    handles: terminals.map((item) => item.handle),
+    errors
+  }
+}
+
+/**
+ * Visits each streaming terminal workspace briefly so the renderer mounts and attaches a live
+ * or parked-watched side-effect consumer for every PTY (background-only tabs stay unconsumed).
+ */
+async function attachStreamingTerminalWatchers(page, terminals) {
+  for (const terminal of terminals) {
+    await page.evaluate(
+      ({ worktreeId, tabId }) => {
+        const state = window.__store.getState()
+        if (state.activeView !== 'terminal') {
+          state.setActiveView('terminal')
+        }
+        if (state.activeWorktreeId !== worktreeId) {
+          state.setActiveWorktree(worktreeId)
+        }
+        if (tabId) {
+          window.__store.getState().setActiveTab?.(tabId)
+          window.__store.getState().setActiveTabType?.('terminal', worktreeId)
+        }
+      },
+      { worktreeId: terminal.worktreeId, tabId: terminal.tabId }
+    )
+    await sleep(STREAM_MOUNT_SETTLE_MS)
+  }
+}
+
+async function countActiveTitleStreams(page, terminals) {
+  return page.evaluate((entries) => {
+    const state = window.__store.getState()
+    let active = 0
+    for (const { worktreeId, tabId } of entries) {
+      const paneTitles = tabId ? Object.values(state.runtimePaneTitlesByTabId?.[tabId] ?? {}) : []
+      const tabTitle = (state.tabsByWorktree?.[worktreeId] ?? []).find(
+        (tab) => tab.id === tabId
+      )?.title
+      const all = [...paneTitles, tabTitle].filter((value) => typeof value === 'string')
+      if (all.some((title) => title.includes('Claude Code') || title.includes('step '))) {
+        active += 1
+      }
+    }
+    return active
+  }, terminals)
 }
 
 /** Runs one measured segment with main + renderer probes reset before and snapshotted after. */
@@ -135,6 +188,17 @@ export async function measureCombinedLoadWindow({
   resetMainProbe,
   snapshotMainProbe
 }) {
+  const previousThrottling = await app
+    .evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows()[0]
+      if (!win || win.isDestroyed()) {
+        return null
+      }
+      const prev = win.webContents.getBackgroundThrottling()
+      win.webContents.setBackgroundThrottling(false)
+      return prev
+    })
+    .catch(() => null)
   const measureSegment = async (probeOptions, fn) => {
     await resetMainProbe(app)
     await renderer.reset(probeOptions)
@@ -150,7 +214,20 @@ export async function measureCombinedLoadWindow({
       renderer: segmentRenderer
     }
   }
-  return runCombinedLoad({ page, windowMs, runDir, stub, measureSegment })
+  try {
+    return await runCombinedLoad({ page, windowMs, runDir, stub, measureSegment })
+  } finally {
+    if (typeof previousThrottling === 'boolean') {
+      await app
+        .evaluate(({ BrowserWindow }, prev) => {
+          const win = BrowserWindow.getAllWindows()[0]
+          if (win && !win.isDestroyed()) {
+            win.webContents.setBackgroundThrottling(prev)
+          }
+        }, previousThrottling)
+        .catch(() => {})
+    }
+  }
 }
 
 /**
@@ -207,6 +284,7 @@ export async function runCombinedLoad({ page, windowMs, runDir, stub, measureSeg
         `only ${String(startedTerminals.created)} of ${String(COMBINED_TERMINALS)} streaming terminals started`
       )
     }
+    await attachStreamingTerminalWatchers(page, startedTerminals.terminals)
 
     const launchesBefore = countLaunches(stub.launchLog)
     const chatBurst = await createChatBurst(page, COMBINED_CHATS, chatOffset, STREAM_LOAD_PROMPT)
@@ -219,6 +297,12 @@ export async function runCombinedLoad({ page, windowMs, runDir, stub, measureSeg
       )
     }
     await sleep(STREAM_SETTLE_MS)
+    const activeTitleStreams = await countActiveTitleStreams(page, startedTerminals.terminals)
+    if (activeTitleStreams < MIN_ACTIVE_TITLE_STREAMS) {
+      problems.push(
+        `only ${String(activeTitleStreams)} of ${String(COMBINED_TERMINALS)} streaming terminals reached renderer title consumers`
+      )
+    }
 
     const halfMs = Math.max(5_000, Math.floor(windowMs / 2))
     const mainSnapshots = []
@@ -308,8 +392,9 @@ export async function runCombinedLoad({ page, windowMs, runDir, stub, measureSeg
 
     return {
       driven: {
-        note: `${String(startedTerminals.created)} terminals + ${String(launchedChats)} chats streaming; terminal p99 ${String(terminalStats.p99)} ms (${String(terminalStats.count)} keys), composer p99 ${String(composerStats.p99)} ms (${String(composerStats.count)} keys)`,
+        note: `${String(startedTerminals.created)} terminals (${String(activeTitleStreams)} watched) + ${String(launchedChats)} chats streaming; terminal p99 ${String(terminalStats.p99)} ms (${String(terminalStats.count)} keys), composer p99 ${String(composerStats.p99)} ms (${String(composerStats.count)} keys)`,
         streamingTerminals: startedTerminals.created,
+        activeTitleStreams,
         streamingChats: launchedChats,
         terminal: terminalStats,
         composer: composerStats,

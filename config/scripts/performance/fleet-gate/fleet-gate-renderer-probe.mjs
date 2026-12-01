@@ -17,33 +17,48 @@ function installPageCounters() {
     frameCount: 0
   }
   let frameRafId = null
-  let lastFrameTs = null
+  let trackingFrames = false
   const stopFrames = () => {
+    trackingFrames = false
     if (frameRafId !== null) {
       cancelAnimationFrame(frameRafId)
       frameRafId = null
     }
-    lastFrameTs = null
   }
   const startFrames = () => {
     stopFrames()
-    const tick = (now) => {
-      if (lastFrameTs !== null) {
-        state.frameCount += 1
-        if (now - lastFrameTs > 50) {
-          state.framesOver50 += 1
-        }
-      }
-      lastFrameTs = now
+    trackingFrames = true
+    const tick = () => {
+      state.frameCount += 1
       frameRafId = requestAnimationFrame(tick)
     }
     frameRafId = requestAnimationFrame(tick)
+  }
+  const supportsLoaf =
+    typeof PerformanceObserver !== 'undefined' &&
+    Array.isArray(PerformanceObserver.supportedEntryTypes) &&
+    PerformanceObserver.supportedEntryTypes.includes('long-animation-frame')
+  if (supportsLoaf) {
+    const loafObserver = new PerformanceObserver((list) => {
+      if (!trackingFrames) {
+        return
+      }
+      for (const entry of list.getEntries()) {
+        if (entry.duration > 50) {
+          state.framesOver50 += 1
+        }
+      }
+    })
+    loafObserver.observe({ type: 'long-animation-frame', buffered: false })
   }
   const observer = new PerformanceObserver((list) => {
     for (const entry of list.getEntries()) {
       state.longN += 1
       state.longMs += entry.duration
       state.longMax = Math.max(state.longMax, entry.duration)
+      if (!supportsLoaf && trackingFrames && entry.duration > 50) {
+        state.framesOver50 += 1
+      }
     }
   })
   observer.observe({ type: 'longtask', buffered: false })
