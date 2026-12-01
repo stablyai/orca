@@ -311,8 +311,6 @@ export type ProviderRelayInfo = {
   nextSeq: number
   ackedSeq: number
   pendingCount: number
-  /** Its agent's output has all reached the spool; an older daemon never says so. */
-  outputEnded?: true
   /** Its agent's tool grants are held by this start's front (a newer daemon only). */
   toolGrants?: true
   /**
@@ -346,8 +344,6 @@ export function providerRelayRequirementsMet(
 export type ProviderRelayListResult = {
   relays: ProviderRelayInfo[]
   daemonInstance?: string
-  /** Its relays carry `outputEnded`; an older daemon's exited relays may still be draining. */
-  reportsOutputEnded?: true
 }
 
 /** A line longer than one frame piece arrives as consecutive pieces of one seq; `more` marks all but the last. */
