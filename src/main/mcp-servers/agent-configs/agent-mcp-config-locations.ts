@@ -34,6 +34,8 @@ export type AgentMcpConfigContext = {
   homeDir: string
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
+  /** `env` is one session's launch environment, not Orca's own. */
+  forLaunch?: boolean
 }
 
 const envDir = (env: NodeJS.ProcessEnv, name: string): string | undefined =>
@@ -102,11 +104,11 @@ async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext):
       return [join(envDir(env, 'FACTORY_HOME_OVERRIDE') ?? homeDir, '.factory', 'mcp.json')]
     case 'amp':
       return [join(xdgConfigHome(context), 'amp', 'settings.json')]
-    case 'antigravity':
-      // agy ignores GEMINI_HOME; Orca's chats set it beside `--gemini-dir`, which moves this file.
-      return [
-        join(envDir(env, 'GEMINI_HOME') ?? join(homeDir, '.gemini'), 'config', 'mcp_config.json')
-      ]
+    case 'antigravity': {
+      // Only a chat launch's GEMINI_HOME counts: Orca sets it with `--gemini-dir`; agy ignores it.
+      const chatHome = context.forLaunch ? envDir(env, 'GEMINI_HOME') : undefined
+      return [join(chatHome ?? join(homeDir, '.gemini'), 'config', 'mcp_config.json')]
+    }
   }
 }
 

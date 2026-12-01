@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { parse } from 'jsonc-parser'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { agentOwnMcpServerNames } from '../agent-own-mcp-server-names'
 import { setMcpAgentFileAllowed } from '../mcp-host-list'
 import { addMcpServers } from '../mcp-host-list-add'
 import { mcpAgentFileHeldPath } from './mcp-agent-file-entry'
@@ -152,15 +153,27 @@ describe("Orca's servers in agents' own MCP files", () => {
   })
 
   // agy leaves an empty file behind, which must read as no servers rather than as unparseable.
+  // Terminal agy ignores GEMINI_HOME; a chat Orca runs with `--gemini-dir` reads that home's file.
   it('fills Antigravity’s empty MCP file and empties it again on withdrawal', async () => {
     const { homeDir, folder } = await setUp()
     const path = join(homeDir, '.gemini', 'config', 'mcp_config.json')
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, '')
-    const app = instance(folder, homeDir, join(homeDir, 'orca'))
+    const chatHome = join(homeDir, 'antigravity-agy-chat')
+    const chatFile = '{ "mcpServers": { "mine": { "command": "my-mcp" } } }\n'
+    mkdirSync(join(chatHome, 'config'), { recursive: true })
+    writeFileSync(join(chatHome, 'config', 'mcp_config.json'), chatFile)
+    const app = {
+      ...instance(folder, homeDir, join(homeDir, 'orca')),
+      context: { homeDir, env: { GEMINI_HOME: chatHome }, platform: 'darwin' as const }
+    }
     await setMcpAgentFileAllowed('antigravity', true, folder)
     await syncMcpAgentFiles(app)
 
+    expect(read(join(chatHome, 'config', 'mcp_config.json'))).toBe(chatFile)
+    expect(
+      await agentOwnMcpServerNames('antigravity', { GEMINI_HOME: chatHome }, join(homeDir, 'repo'))
+    ).toEqual(['mine'])
     const agy = JSON.parse(read(path))
     const [name] = serverKeys(agy, 'postgres')
     expect(agy.mcpServers[name!]).toEqual({
