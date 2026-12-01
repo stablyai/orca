@@ -45,10 +45,17 @@ export type L12Harness = {
 }
 
 /** The only repository a live run may start workers on: R1, R2 and R4 make a worker push there. */
-export const L12_SCRATCH_REPO = 'stablyai/orca-bots-scratch'
+export const L12_SCRATCH = { fullName: 'stablyai/orca-bots-scratch', id: 1467299158 } as const
+
+/** Where Orca Cloud's runner pushes an attempt's work (sandbox-control delegation-store.ts). */
+export function l12DelegationBranch(attemptId: string): string {
+  return `orca/delegation/${attemptId.slice('cbd_'.length, 'cbd_'.length + 12)}`
+}
 
 export type L12Options = {
   repo: string
+  /** The team (org id) the host is signed in to: each delegation's local row must name it. */
+  account: string
   spec: string
   /** How long a worker may take in Orca Cloud. */
   workerTimeoutMs: number
@@ -88,7 +95,7 @@ export async function runL12(
 
 /** R1 (desktop) and R2 (paired orcad): receipt, host away while the worker finishes, consumed once on return. */
 async function offlineThenConsumedOnce(h: L12Harness, o: L12Options, rec: L12Recorder) {
-  const ids = await startAccepted(h, { repo: o.repo, spec: o.spec }, rec)
+  const ids = await startAccepted(h, { repo: o.repo, spec: o.spec }, rec, o.account)
   if (!ids) {
     return
   }
@@ -117,8 +124,8 @@ async function offlineThenConsumedOnce(h: L12Harness, o: L12Options, rec: L12Rec
   const workRef = consumed?.result?.workRef
   const branch = workRef ? workRef.replace(/^refs\/heads\//, '') : null
   rec.check(
-    'result names an orca/delegation branch',
-    !!branch?.startsWith('orca/delegation/'),
+    "result names this attempt's orca/delegation branch",
+    branch === l12DelegationBranch(ids.attemptId),
     workRef
   )
   if (branch) {
@@ -163,7 +170,8 @@ async function failedNotWaiting(h: L12Harness, o: L12Options, rec: L12Recorder) 
     const ids = await startAccepted(
       h,
       { repo: o.repo, spec: o.spec, baseBranch: scratch.baseBranch },
-      rec
+      rec,
+      o.account
     )
     if (!ids) {
       return
@@ -194,7 +202,8 @@ type Ids = { dispatchId: string; taskId: string; attemptId: string }
 async function startAccepted(
   h: L12Harness,
   input: L12StartInput,
-  rec: L12Recorder
+  rec: L12Recorder,
+  account: string
 ): Promise<Ids | null> {
   const started = await h.start(input)
   rec.record('receipt', started)
@@ -207,7 +216,7 @@ async function startAccepted(
   rec.check('placement orca-cloud', r.placement === 'orca-cloud', r.placement)
   rec.check('phase provisioning', r.phase === 'provisioning', r.phase)
   const repo = (r.input as { repo?: string } | undefined)?.repo
-  rec.check(`input repository is ${L12_SCRATCH_REPO}`, repo === L12_SCRATCH_REPO, repo)
+  rec.check(`input repository is ${L12_SCRATCH.fullName}`, repo === L12_SCRATCH.fullName, repo)
   const ids = { dispatchId: r.dispatchId, taskId: r.taskId, attemptId: r.attemptId }
   if (
     !rec.check(
@@ -218,6 +227,9 @@ async function startAccepted(
   ) {
     return null
   }
+  rec.evidence.attempts.push(String(ids.attemptId))
+  const row = (await h.localRows(ids as Ids)).delegation
+  rec.check('started under the configured account', row?.account === account, row?.account)
   return ids as Ids
 }
 

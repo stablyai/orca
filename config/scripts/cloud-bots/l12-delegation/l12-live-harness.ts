@@ -2,19 +2,17 @@
 // Control's C1d GET as the delegating user, and the host's orchestration database read-only through
 // sqlite3 (query-only). The token comes from an operator command and is never printed or stored.
 // The operator's shell commands (token, host stop and start) are trusted input and run as given.
-// Workers push to GitHub, so the clone must be the scratch repository's (assertL12Scratch).
+// Workers push to GitHub, so l12-live.ts pins the target first (l12-scratch-pin.ts).
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
 import { DelegationAttemptResponse } from '../../../../src/shared/cloud-bots/bot-delegation-wire'
-import { githubSlugOfUrl } from '../../../../src/main/cloud-bots/delegation/cloud-delegation-environment'
-import {
-  L12_SCRATCH_REPO,
-  type L12Harness,
-  type L12LocalRows,
-  type L12ScAnswer,
-  type L12Scratch,
-  type L12StartInput,
-  type L12StartResult
+import type {
+  L12Harness,
+  L12LocalRows,
+  L12ScAnswer,
+  L12Scratch,
+  L12StartInput,
+  L12StartResult
 } from './l12-driver'
 import { L12_LOCAL_ROW_SQL } from './l12-local-rows'
 
@@ -41,38 +39,24 @@ export type L12LiveConfig = {
   hostTimeoutMs: number
 }
 
-const SCRATCH_PREFIXES = ['l12-unpushed-', 'l12-unreachable-']
-
-/**
- * Refuses a clone whose origin isn't the scratch repository, then removes R3/R4 scratch refs an
- * interrupted earlier run left behind (local branches and fake remote-tracking refs only).
- */
-export async function assertL12Scratch(clone: string): Promise<{ swept: string[] }> {
-  const git = async (...args: string[]) =>
-    (await run('git', args, { cwd: clone, timeout: 60_000 })).stdout.trim()
-  const origin = githubSlugOfUrl(await git('remote', 'get-url', 'origin'))
-  if (origin !== L12_SCRATCH_REPO) {
-    throw new Error(
-      `--clone's origin is ${origin ?? 'not GitHub'}; L12 runs only on ${L12_SCRATCH_REPO}.`
-    )
-  }
-  const refs = (
-    await git('for-each-ref', '--format=%(refname)', 'refs/heads/', 'refs/remotes/origin/')
+/** The local path a `--repo` selector resolves to on the host under test. */
+export async function resolveL12RepoPath(
+  config: Pick<L12LiveConfig, 'orca' | 'environment'>,
+  selector: string
+): Promise<string> {
+  const target = config.environment ? ['--environment', config.environment] : []
+  const { stdout } = await run(
+    config.orca,
+    ['repo', 'show', '--repo', selector, ...target, '--json'],
+    {
+      timeout: 60_000
+    }
   )
-    .split('\n')
-    .filter((ref) => SCRATCH_PREFIXES.some((p) => ref.split('/').at(-1)?.startsWith(p)))
-  for (const ref of refs) {
-    await git('update-ref', '-d', ref)
+  const path = (JSON.parse(stdout) as { result?: { repo?: { path?: unknown } } }).result?.repo?.path
+  if (typeof path !== 'string') {
+    throw new Error(`--repo ${selector} does not resolve to a local clone on this host.`)
   }
-  return { swept: refs }
-}
-
-/** Deletes branches workers pushed during these runs; only `orca/delegation/*` on the scratch repository. */
-export async function deleteL12PushedBranches(clone: string, branches: string[]): Promise<void> {
-  const ours = branches.filter((b) => b.startsWith('orca/delegation/'))
-  if (ours.length > 0) {
-    await run('git', ['push', 'origin', '--delete', ...ours], { cwd: clone, timeout: 120_000 })
-  }
+  return path
 }
 
 export function createLiveL12Harness(config: L12LiveConfig): L12Harness {

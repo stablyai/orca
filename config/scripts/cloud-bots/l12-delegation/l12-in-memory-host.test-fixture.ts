@@ -19,12 +19,13 @@ import {
   type CloudDelegationService
 } from '../../../../src/main/cloud-bots/delegation/cloud-delegation-service'
 import { PutDelegationAttemptRequest } from '../../../../src/shared/cloud-bots/bot-delegation-wire'
-import type {
-  L12Harness,
-  L12LocalRows,
-  L12ScAnswer,
-  L12StartInput,
-  L12StartResult
+import {
+  l12DelegationBranch,
+  type L12Harness,
+  type L12LocalRows,
+  type L12ScAnswer,
+  type L12StartInput,
+  type L12StartResult
 } from './l12-driver'
 import { L12_LOCAL_ROW_SQL } from './l12-local-rows'
 
@@ -246,7 +247,7 @@ export class InMemoryL12Host implements L12Harness {
       })
       return
     }
-    const branch = `orca/delegation/${attemptId}`
+    const branch = l12DelegationBranch(attemptId)
     const sha = this.git('commit-tree', `${input}^{tree}`, '-p', input, '-m', 'add pilot/l12.txt')
     this.git('push', '-q', 'origin', `${sha}:refs/heads/${branch}`)
     this.sc.finish(attemptId, 'succeeded', {
