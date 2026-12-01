@@ -95,8 +95,7 @@ function toTarget(
     botEntryKey: entry.entryKey,
     activate: () => {
       if (entry.open()) {
-        // The Bots section's own reveal of what is in front: unlike a preview's one-frame jump, it
-        // waits for a row the virtual list is still mounting.
+        // Reveal the opened bot even if the virtual list still needs to mount its row.
         requestScrollToCurrentWorkspaceReveal({ highlight: false })
         return
       }

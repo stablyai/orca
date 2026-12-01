@@ -112,6 +112,13 @@ export type SidebarCycleOrigin = {
   executionHostId: ExecutionHostId | null
 }
 
+export function shouldDropSidebarKeyboardPreview(args: {
+  hasTarget: boolean
+  isRepeat: boolean
+}): boolean {
+  return !args.hasTarget || !args.isRepeat
+}
+
 /** A hold's preview stands only while the workspace it started from is still in front: another
  *  input opening anything else mid-hold, the same id on another computer included, voids it, so
  *  the hold's commit can't take that choice back. */

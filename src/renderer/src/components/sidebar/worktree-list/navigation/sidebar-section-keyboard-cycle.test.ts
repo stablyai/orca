@@ -6,6 +6,7 @@ import type { BotsKeyboardCycleEntry } from './bots-keyboard-cycle-entries'
 import {
   isSidebarCycleOriginCurrent,
   resolveCycledSidebarStop,
+  shouldDropSidebarKeyboardPreview,
   type SidebarCycleStop
 } from './sidebar-section-keyboard-cycle'
 
@@ -187,4 +188,18 @@ describe('isSidebarCycleOriginCurrent', () => {
       false
     )
   })
+})
+
+it('drops a held preview when the last eligible sidebar row disappears', () => {
+  const origin = { id: 'folder:a', host: LOCAL }
+  const sidebar = { bots: [botRow('folder:a')], projects: [], botsFirst: true }
+  const preview = step(sidebar, origin, 'down')
+  const noStop = step({ ...sidebar, bots: [] }, origin, 'down')
+
+  expect(shouldDropSidebarKeyboardPreview({ hasTarget: preview !== null, isRepeat: true })).toBe(
+    false
+  )
+  expect(shouldDropSidebarKeyboardPreview({ hasTarget: noStop !== null, isRepeat: true })).toBe(
+    true
+  )
 })

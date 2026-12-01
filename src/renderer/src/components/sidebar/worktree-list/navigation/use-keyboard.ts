@@ -12,6 +12,7 @@ import type { LastActiveCycleWorkspace } from './worktree-keyboard-cycle'
 import { stepSidebarWorkspace, type SidebarStepTarget } from './sidebar-shortcut-step'
 import {
   isSidebarCycleOriginCurrent,
+  shouldDropSidebarKeyboardPreview,
   type SidebarCycleOrigin
 } from './sidebar-section-keyboard-cycle'
 import {
@@ -139,11 +140,14 @@ export function useWorktreeListKeyboardNavigation(args: {
         navHistoryIndex: worktreeNavHistoryIndex,
         direction
       })
+      if (selectInList && next?.row) {
+        onKeyboardSelect?.(next.row.worktree)
+      }
+      if (shouldDropSidebarKeyboardPreview({ hasTarget: next !== null, isRepeat })) {
+        dropPreview()
+      }
       if (!next) {
         return
-      }
-      if (selectInList && next.row) {
-        onKeyboardSelect?.(next.row.worktree)
       }
       if (isRepeat) {
         previewRef.current = { target: next, from }
@@ -166,7 +170,6 @@ export function useWorktreeListKeyboardNavigation(args: {
         )
         next.reveal?.()
       } else {
-        dropPreview()
         next.activate()
       }
     },
