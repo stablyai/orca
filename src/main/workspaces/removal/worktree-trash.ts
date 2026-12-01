@@ -83,6 +83,7 @@ export async function sweepStaleWorktreeTrash(
     } catch {
       continue
     }
+    let removedFromCandidate = 0
     for (const entry of entries) {
       if (signal?.aborted) {
         break
@@ -91,7 +92,7 @@ export async function sweepStaleWorktreeTrash(
         continue
       }
       const entryPath = join(candidate.trashRoot, entry)
-      const entryChain = [...verifiedChain, { path: entryPath }]
+      const entryChain = [...verifiedChain, { path: entryPath, skipAliasScan: true }]
       let verified = false
       try {
         await removeHostTree(entryPath, {
@@ -107,6 +108,7 @@ export async function sweepStaleWorktreeTrash(
         })
         if (verified) {
           removed += 1
+          removedFromCandidate += 1
         }
       } catch (error) {
         if (!signal?.aborted) {
@@ -119,6 +121,7 @@ export async function sweepStaleWorktreeTrash(
     }
     if (
       !signal?.aborted &&
+      removedFromCandidate === entries.length &&
       (await verifyDirectoryChain(verifiedChain, pinnedIdentities, { checkAllAliases: true })) !==
         null &&
       !signal?.aborted
@@ -202,7 +205,7 @@ async function collectLegacyTrashRoots(
       continue
     }
     const directTrashRoot = join(root.path, WORKTREE_TRASH_DIR_NAME)
-    addCandidate(directTrashRoot, [...rootChain, { path: directTrashRoot }])
+    addCandidate(directTrashRoot, [...rootChain, { path: directTrashRoot, skipAliasScan: true }])
 
     let entries
     try {
@@ -229,7 +232,7 @@ async function collectLegacyTrashRoots(
       addCandidate(containerTrashRoot, [
         ...rootChain,
         { path: containerPath },
-        { path: containerTrashRoot }
+        { path: containerTrashRoot, skipAliasScan: true }
       ])
     }
   }

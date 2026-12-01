@@ -20,7 +20,11 @@ vi.mock('../../filesystem/asar-transparent-fs', async (importOriginal) => {
   }
 })
 
-import { collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash } from './worktree-trash'
+import {
+  collectWorktreeTrashSweepRoots,
+  sweepStaleWorktreeTrash,
+  WORKTREE_TRASH_DIR_NAME
+} from './worktree-trash'
 
 function makeLocalRepo(index: number, repoPath: string): Repo {
   return {
@@ -41,7 +45,10 @@ describe('worktree-trash legacy sweep linear scaling contract', () => {
     }
   })
 
-  async function measureLstatsForRepoCount(repoCount: number): Promise<number> {
+  async function measureLstatsForRepoCount(
+    repoCount: number,
+    withLegacyTrash: boolean
+  ): Promise<number> {
     const scratchDir = await mkdtemp(join(tmpdir(), 'orca-worktree-trash-perf-'))
     createdDirs.push(scratchDir)
     const workspaceRoot = join(scratchDir, 'workspaces')
@@ -52,7 +59,15 @@ describe('worktree-trash legacy sweep linear scaling contract', () => {
         const name = `repo-${String(i).padStart(3, '0')}`
         const repoPath = join(scratchDir, 'repos', name)
         repos.push(makeLocalRepo(i, repoPath))
-        await mkdir(join(workspaceRoot, name), { recursive: true })
+        const target = withLegacyTrash
+          ? join(
+              workspaceRoot,
+              name,
+              WORKTREE_TRASH_DIR_NAME,
+              `wt-1700000000000-${String(i).padStart(8, '0')}`
+            )
+          : join(workspaceRoot, name)
+        await mkdir(target, { recursive: true })
       })
     )
 
@@ -66,11 +81,19 @@ describe('worktree-trash legacy sweep linear scaling contract', () => {
   }
 
   it('scales lstatBigInt probes linearly from 12 to 120 nested repos when no legacy trash exists', async () => {
-    const probes12 = await measureLstatsForRepoCount(12)
-    const probes120 = await measureLstatsForRepoCount(120)
+    const probes12 = await measureLstatsForRepoCount(12, false)
+    const probes120 = await measureLstatsForRepoCount(120, false)
 
     expect(probes12).toBeGreaterThan(0)
     // Linear O(R) bound: 10x repos must stay within ~12x probes (quadratic would exceed 50x).
+    expect(probes120).toBeLessThanOrEqual(probes12 * 12)
+  })
+
+  it('scales lstatBigInt probes linearly from 12 to 120 nested repos when legacy trash exists in every repo', async () => {
+    const probes12 = await measureLstatsForRepoCount(12, true)
+    const probes120 = await measureLstatsForRepoCount(120, true)
+
+    expect(probes12).toBeGreaterThan(0)
     expect(probes120).toBeLessThanOrEqual(probes12 * 12)
   })
 })

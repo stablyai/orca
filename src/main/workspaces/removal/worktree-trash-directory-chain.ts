@@ -7,6 +7,8 @@ export type VerifiedDirectoryStep = {
   path: string
   /** `dev:ino` observed when this directory was admitted. */
   identity?: string
+  /** Trash container/entry leaves are never admitted roots, so they need no root-alias scan. */
+  skipAliasScan?: boolean
 }
 
 export type WorktreeTrashSweepRoot = {
@@ -104,7 +106,11 @@ export function applyPinnedIdentities(
       return null
     }
     const identity = step.identity ?? known
-    pinned.push(identity ? { path: step.path, identity } : { path: step.path })
+    pinned.push({
+      path: step.path,
+      ...(identity ? { identity } : {}),
+      ...(step.skipAliasScan ? { skipAliasScan: true } : {})
+    })
   }
   return pinned
 }
@@ -119,7 +125,7 @@ export async function verifyDirectoryChain(
     return null
   }
   const bound: VerifiedDirectoryStep[] = []
-  const verifiedSteps: { normalized: string; identity: string }[] = []
+  const unpinnedAliasCandidates: { normalized: string; identity: string }[] = []
   for (const step of steps) {
     const identity = await readRealDirectoryIdentity(step.path)
     if (identity === null) {
@@ -130,8 +136,10 @@ export async function verifyDirectoryChain(
     }
     const normalized = normalizeSweepPath(step.path)
     let nextIdentity = step.identity
+    let hasExactPin = false
     if (pins) {
       const exactPin = pins.exact.get(normalized)
+      hasExactPin = exactPin !== undefined
       if (exactPin === null || (exactPin && identity !== exactPin)) {
         return null
       }
@@ -142,14 +150,20 @@ export async function verifyDirectoryChain(
         nextIdentity = identity
       }
     }
-    verifiedSteps.push({ normalized, identity })
-    bound.push(nextIdentity ? { path: step.path, identity: nextIdentity } : { path: step.path })
+    if (!step.skipAliasScan && !nextIdentity && !hasExactPin) {
+      unpinnedAliasCandidates.push({ normalized, identity })
+    }
+    bound.push({
+      path: step.path,
+      ...(nextIdentity ? { identity: nextIdentity } : {}),
+      ...(step.skipAliasScan ? { skipAliasScan: true } : {})
+    })
   }
-  if (options?.checkAllAliases && pins && pins.exact.size > 0) {
-    // Re-check live alias pins right before deletion/rmdir so replacements after the O(R) pre-pass cannot slip through.
+  if (options?.checkAllAliases && pins && unpinnedAliasCandidates.length > 0) {
+    // Re-check live alias pins only when an unpinned ancestor (e.g. a case alias) is present, keeping normal pinned repos O(R).
     for (const [pinnedPath, pinnedIdentity] of pins.exact) {
       let aliasCurrent: string | null | undefined
-      for (const { normalized, identity } of verifiedSteps) {
+      for (const { normalized, identity } of unpinnedAliasCandidates) {
         if (pinnedPath === normalized) {
           continue
         }
