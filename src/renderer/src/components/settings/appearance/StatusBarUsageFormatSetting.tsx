@@ -129,19 +129,19 @@ export function StatusBarUsageFormatSetting({
         label={entry.title}
         description={entry.description}
         control={
-          hasTemplate ? (
-            <ResetWithUndoButton
-              variant="outline"
-              size="sm"
-              undoLabel={entry.title}
-              onReset={() => {
-                onChange({ ...format, template: '' })
-                return () => onChange(format)
-              }}
-            >
-              {t('auto.components.settings.StatusBarUsageFormatSetting.reset', 'Reset')}
-            </ResetWithUndoButton>
-          ) : null
+          <ResetWithUndoButton
+            variant="outline"
+            size="sm"
+            hidden={!hasTemplate}
+            resetKey="status-bar-usage-format"
+            undoLabel={entry.title}
+            onReset={() => {
+              onChange({ ...format, template: '' })
+              return () => onChange(format)
+            }}
+          >
+            {t('auto.components.settings.StatusBarUsageFormatSetting.reset', 'Reset')}
+          </ResetWithUndoButton>
         }
       />
       {/* Why full-width: templates run long, and the row's control slot would truncate them. */}

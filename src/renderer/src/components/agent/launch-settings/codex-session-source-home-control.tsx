@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Info } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
+import { dismissResetUndo } from '../../reset-with-undo/reset-undo-toast'
 import { Input } from '../../ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -36,6 +37,7 @@ export function AgentSessionSourceHomeInput({
 }: AgentSessionSourceHomeControl): React.JSX.Element {
   const t = useTranslate()
   const [draft, setDraft] = useState(value)
+  const resetKey = `session-source-home:${runtimeLabel}`
 
   const commit = (): void => {
     onSave(draft.trim())
@@ -72,7 +74,10 @@ export function AgentSessionSourceHomeInput({
       <div className="flex items-center gap-2">
         <Input
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            dismissResetUndo(resetKey)
+            setDraft(e.target.value)
+          }}
           onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -93,6 +98,7 @@ export function AgentSessionSourceHomeInput({
           <ResetWithUndoButton
             variant="ghost"
             size="xs"
+            resetKey={resetKey}
             undoLabel={t(
               'auto.components.settings.AgentsPane.codexSessionSourceUndoLabel',
               'Codex conversation folder'

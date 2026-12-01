@@ -3,9 +3,12 @@ import { BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS } from '../../../../../shared/s
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
+import { dismissResetUndo } from '../../reset-with-undo/reset-undo-toast'
 import { Label } from '../../ui/label'
 import { Textarea } from '../../ui/textarea'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
+
+const VOICE_INSTRUCTIONS_RESET_KEY = 'voice-cleanup-instructions'
 
 /** Collapsed to a summary; Edit opens the built-in or saved text to change in place. */
 export function VoiceCleanupInstructionsSetting({
@@ -65,18 +68,25 @@ export function VoiceCleanupInstructionsSetting({
         id={fieldId}
         value={draft}
         rows={4}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => {
+          dismissResetUndo(VOICE_INSTRUCTIONS_RESET_KEY)
+          setDraft(event.target.value)
+        }}
       />
       <div className="flex justify-end gap-2">
         <ResetWithUndoButton
           variant="ghost"
           size="sm"
+          resetKey={VOICE_INSTRUCTIONS_RESET_KEY}
           undoLabel={label}
           onReset={() => {
             const previous = draft
             setDraft(BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS)
-            // Only an open editor holds the reset text; after Save or Cancel there is nothing to restore.
-            return () => setDraft((current) => (current === null ? null : previous))
+            // Only an unedited, still-open draft holds the reset text.
+            return () =>
+              setDraft((current) =>
+                current === BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS ? previous : current
+              )
           }}
         >
           {t('components.settings.voice.cleanup.instructions.reset', 'Reset')}

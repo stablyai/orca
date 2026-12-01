@@ -54,6 +54,7 @@ export function UIZoomControl(): React.JSX.Element {
       <ResetWithUndoButton
         variant="outline"
         size="sm"
+        resetKey="ui-zoom"
         undoLabel={t('auto.components.settings.AppearancePane.173edfb768', 'UI zoom')}
         onReset={() => {
           const previous = zoomLevel

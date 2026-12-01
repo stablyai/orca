@@ -72,6 +72,10 @@ export function WorkspaceDirectorySetting({
     setDraftValue(value)
     draftValueRef.current = value
   }, [value])
+  const latestSettingsRef = useRef(settings)
+  useEffect(() => {
+    latestSettingsRef.current = settings
+  }, [settings])
 
   const setDraft = (next: string): void => {
     draftValueRef.current = next
@@ -126,15 +130,21 @@ export function WorkspaceDirectorySetting({
         'defaultWorktreeLocation'
       )
     })
-    return () =>
+    return () => {
+      // Rebuild from the latest settings so other hosts' overrides changed meanwhile survive.
+      const latest = latestSettingsRef.current
+      if (getHostSettingOverride(latest, activeScope, 'defaultWorktreeLocation') !== undefined) {
+        return
+      }
       updateSettings({
         hostSettingOverrides: setHostSettingOverride(
-          settings,
+          latest,
           activeScope,
           'defaultWorktreeLocation',
           hostOverride
         )
       })
+    }
   }
 
   const handleBrowse = async (): Promise<void> => {
@@ -248,21 +258,21 @@ export function WorkspaceDirectorySetting({
                   'Inherits the client default'
                 )}
           </p>
-          {hasOverride && (
-            <ResetWithUndoButton
-              variant="ghost"
-              size="sm"
-              className="h-7 gap-1.5 text-xs"
-              undoLabel={t(
-                'auto.components.settings.GeneralWorkspaceSettingsSection.9d0ef6a2a6',
-                'Workspace directory'
-              )}
-              onReset={resetOverride}
-            >
-              <RotateCcw className="size-3.5" />
-              {t('auto.components.settings.WorkspaceDirectorySetting.5e6f7a8b9c', 'Reset')}
-            </ResetWithUndoButton>
-          )}
+          <ResetWithUndoButton
+            variant="ghost"
+            size="sm"
+            className="h-7 gap-1.5 text-xs"
+            hidden={!hasOverride}
+            resetKey={`workspace-directory:${activeScope}`}
+            undoLabel={t(
+              'auto.components.settings.GeneralWorkspaceSettingsSection.9d0ef6a2a6',
+              'Workspace directory'
+            )}
+            onReset={resetOverride}
+          >
+            <RotateCcw className="size-3.5" />
+            {t('auto.components.settings.WorkspaceDirectorySetting.5e6f7a8b9c', 'Reset')}
+          </ResetWithUndoButton>
         </div>
       )}
       {/* Describe only the client-default resolver; host creation semantics differ. */}

@@ -24,8 +24,8 @@ import {
   AgentRowPermissionControl,
   type AgentRowPermission
 } from '../permissions/AgentRowPermissions'
+import { AgentCommandOverrideInput } from '../../../agent/launch-settings/AgentCommandOverrideInput'
 import {
-  AgentCommandOverrideInput,
   AgentDefaultArgsInput,
   AgentDefaultEnvInput
 } from '../../../agent/launch-settings/AgentLaunchDefaultsEditor'

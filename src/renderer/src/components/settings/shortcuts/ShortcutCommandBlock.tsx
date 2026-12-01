@@ -12,6 +12,7 @@ import { cn } from '../../../lib/class-names'
 import { Badge } from '../../ui/badge'
 import { Button } from '../../ui/button'
 import { ResetWithUndoButton } from '../../reset-with-undo/ResetWithUndoButton'
+import { shortcutResetUndoKey } from './shortcut-reset-undo-key'
 import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { TruncatedSidebarLabel } from '../../ui/truncated-sidebar-label'
@@ -45,7 +46,7 @@ type ShortcutCommandBlockProps = {
   onResetAction: (
     actionId: KeybindingActionId,
     button: HTMLButtonElement
-  ) => (() => void) | undefined
+  ) => Promise<(() => void) | undefined>
   onDisableAction: (actionId: KeybindingActionId) => void
   onEnableAction: (actionId: KeybindingActionId) => void
 }
@@ -218,6 +219,7 @@ export function ShortcutCommandBlock({
                       'Reset {{value0}} to default',
                       { value0: item.title }
                     )}
+                    resetKey={shortcutResetUndoKey(item.id)}
                     undoLabel={item.title}
                     onReset={(event) => onResetAction(item.id, event.currentTarget)}
                   >

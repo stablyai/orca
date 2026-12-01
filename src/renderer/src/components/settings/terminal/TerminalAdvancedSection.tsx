@@ -224,20 +224,20 @@ export function TerminalAdvancedSection({
                   spellCheck={false}
                   className="min-w-0 flex-1"
                 />
-                {wordSeparatorDraft !== TERMINAL_DEFAULT_WORD_SEPARATOR ? (
-                  <ResetWithUndoButton
-                    variant="ghost"
-                    size="xs"
-                    undoLabel={wordSeparatorsLabel}
-                    onReset={() => {
-                      const previousDraft = wordSeparatorDraft
-                      commitWordSeparatorDraft(TERMINAL_DEFAULT_WORD_SEPARATOR)
-                      return () => commitWordSeparatorDraft(previousDraft)
-                    }}
-                  >
-                    {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
-                  </ResetWithUndoButton>
-                ) : null}
+                <ResetWithUndoButton
+                  variant="ghost"
+                  size="xs"
+                  hidden={wordSeparatorDraft === TERMINAL_DEFAULT_WORD_SEPARATOR}
+                  resetKey="terminal-word-separator"
+                  undoLabel={wordSeparatorsLabel}
+                  onReset={() => {
+                    const previousDraft = wordSeparatorDraft
+                    commitWordSeparatorDraft(TERMINAL_DEFAULT_WORD_SEPARATOR)
+                    return () => commitWordSeparatorDraft(previousDraft)
+                  }}
+                >
+                  {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
+                </ResetWithUndoButton>
               </div>
               {wordSeparatorDraft && !wordSeparatorDraft.includes(' ') ? (
                 <p className="text-xs text-status-warning">

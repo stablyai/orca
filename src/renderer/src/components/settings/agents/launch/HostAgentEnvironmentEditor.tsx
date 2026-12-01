@@ -72,7 +72,7 @@ function EnvironmentValueRow({
   const [changed, setChanged] = useState(false)
   const { pending, write } = useAgentLaunchFieldWrite()
   const save = (): void =>
-    write(
+    void write(
       'save',
       () => mutate({ type: 'environment-set', agent, name, value }),
       () => {

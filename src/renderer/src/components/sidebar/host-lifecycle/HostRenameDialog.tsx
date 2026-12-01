@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { ResetWithUndoButton } from '@/components/reset-with-undo/ResetWithUndoButton'
+import { dismissResetUndo } from '@/components/reset-with-undo/reset-undo-toast'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAppStore } from '@/store'
@@ -34,6 +35,7 @@ export function HostRenameDialog({
   const settings = useAppStore((s) => s.settings)
   const updateSettings = useAppStore((s) => s.updateSettings)
   const currentOverride = getHostDisplayLabelOverride(settings, hostId)
+  const resetKey = `host-name:${hostId}`
   const [value, setValue] = useState(currentOverride ?? '')
 
   // Seed persisted names on every open so canceled drafts cannot reappear.
@@ -55,10 +57,16 @@ export function HostRenameDialog({
     setValue('')
     void updateSettings({ hostSettingOverrides: applyHostRename(settings, hostId, '') })
     onOpenChange(false)
-    return previous
-      ? () =>
-          void updateSettings({ hostSettingOverrides: applyHostRename(settings, hostId, previous) })
-      : undefined
+    if (!previous) {
+      return undefined
+    }
+    return () => {
+      // Rebuild from live settings so other hosts' overrides changed meanwhile survive.
+      const latest = useAppStore.getState().settings
+      if (getHostDisplayLabelOverride(latest, hostId) === undefined) {
+        void updateSettings({ hostSettingOverrides: applyHostRename(latest, hostId, previous) })
+      }
+    }
   }
 
   return (
@@ -84,7 +92,10 @@ export function HostRenameDialog({
             autoFocus
             value={value}
             placeholder={derivedLabel}
-            onChange={(e) => setValue(e.target.value)}
+            onChange={(e) => {
+              dismissResetUndo(resetKey)
+              setValue(e.target.value)
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
@@ -97,6 +108,7 @@ export function HostRenameDialog({
           <ResetWithUndoButton
             variant="ghost"
             disabled={!currentOverride}
+            resetKey={resetKey}
             undoLabel={t('auto.components.sidebar.HostRenameDialog.3c4d5e6f7a', 'Display name')}
             onReset={reset}
           >

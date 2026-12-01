@@ -2,6 +2,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { RepoIcon } from '../../../../../../shared/repository/appearance/repo-icon'
 import { RotateCcw } from 'lucide-react'
 import { ResetWithUndoButton } from '../../../reset-with-undo/ResetWithUndoButton'
+import { dismissResetUndo } from '../../../reset-with-undo/reset-undo-toast'
 import { Label } from '../../../ui/label'
 import { getRepoLucideIconOptions } from '../../../repo/repo-icon'
 import { RepoMarkTile, useRepoMarkAppearance } from '../../../repo/RepoMark'
@@ -56,7 +57,15 @@ export function RepositoryIconPicker({
   updateRepo: (repoId: string, updates: RepoAppearanceUpdate) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const actions = useRepositoryIconActions(repo, updateRepo)
+  const resetKey = `repo-icon:${repo.id}`
+  // Every icon write (pick, avatar, reset, undo) retires an older reset's Undo.
+  const writeIcon = (repoId: string, updates: RepoAppearanceUpdate): void => {
+    if ('repoIcon' in updates) {
+      dismissResetUndo(resetKey)
+    }
+    updateRepo(repoId, updates)
+  }
+  const actions = useRepositoryIconActions(repo, writeIcon)
   const appearance = useRepoMarkAppearance(repo)
   const selectedLucideName = repo.repoIcon?.type === 'lucide' ? repo.repoIcon.name : null
   const selectedEmoji = repo.repoIcon?.type === 'emoji' ? repo.repoIcon.emoji : ''
@@ -70,7 +79,7 @@ export function RepositoryIconPicker({
           : 'avatar'
   const currentIconLabel = getRepositoryIconLabel(appearance.icon, t)
 
-  const setIcon = (repoIcon: RepoIcon | null) => updateRepo(repo.id, { repoIcon })
+  const setIcon = (repoIcon: RepoIcon | null) => writeIcon(repo.id, { repoIcon })
   const setBadgeColor = (badgeColor: string) => updateRepo(repo.id, { badgeColor })
 
   return (
@@ -88,6 +97,7 @@ export function RepositoryIconPicker({
           variant="outline"
           size="sm"
           className="gap-2"
+          resetKey={resetKey}
           undoLabel={t('auto.components.settings.RepositoryIconPicker.43bf3709dd', 'Repo icon')}
           onReset={actions.resetToDefault}
         >

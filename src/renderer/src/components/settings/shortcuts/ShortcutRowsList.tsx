@@ -43,7 +43,7 @@ export function ShortcutRowsList({
   onResetAction: (
     actionId: KeybindingActionId,
     button: HTMLButtonElement
-  ) => (() => void) | undefined
+  ) => Promise<(() => void) | undefined>
   onDisableAction: (actionId: KeybindingActionId) => void
   onEnableAction: (actionId: KeybindingActionId) => void
 }): React.JSX.Element {

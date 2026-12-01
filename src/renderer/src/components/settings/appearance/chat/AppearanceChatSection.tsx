@@ -23,8 +23,14 @@ import {
   getChatAppearanceEntriesByKey,
   getChatWidthOptions
 } from './chat-appearance-search'
-import { writeNativeChatAppearance } from '../../../native-chat/appearance/native-chat-appearance-write'
+import {
+  sameNativeChatAppearance,
+  writeNativeChatAppearance
+} from '../../../native-chat/appearance/native-chat-appearance-write'
+import { dismissResetUndo } from '../../../reset-with-undo/reset-undo-toast'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+
+const CHAT_APPEARANCE_RESET_KEY = 'chat-appearance'
 
 export type AppearanceChatSectionProps = {
   settings: GlobalSettings
@@ -49,6 +55,7 @@ export function AppearanceChatSection({
   const decrease = formatPrimaryShortcutLabel('zoom.out', keybindings)
   const entries = getChatAppearanceEntriesByKey({ increase, decrease }, t)
   const update = (updates: NativeChatAppearanceSettings): void => {
+    dismissResetUndo(CHAT_APPEARANCE_RESET_KEY)
     void writeNativeChatAppearance(
       (current) => normalizeNativeChatAppearanceSettings({ ...current, ...updates }),
       updateSettings
@@ -136,15 +143,23 @@ export function AppearanceChatSection({
             <ResetWithUndoButton
               variant="outline"
               size="sm"
+              resetKey={CHAT_APPEARANCE_RESET_KEY}
               undoLabel={t('settings.appearance.chat.resetUndoLabel', 'Chat appearance')}
               onReset={() => {
                 let previous: NativeChatAppearanceSettings | undefined
+                let afterReset: NativeChatAppearanceSettings | undefined
                 void writeNativeChatAppearance((current) => {
                   previous = current
-                  return resetNativeChatAppearanceSettings(current)
+                  afterReset = resetNativeChatAppearanceSettings(current)
+                  return afterReset
                 }, updateSettings)
-                // Queued behind the reset, so `previous` is set by the time this runs.
-                return () => void writeNativeChatAppearance(() => previous, updateSettings)
+                // Queued behind the reset; chat shortcuts also write here, so a later edit wins.
+                return () =>
+                  void writeNativeChatAppearance(
+                    (current) =>
+                      sameNativeChatAppearance(current, afterReset) ? previous : current,
+                    updateSettings
+                  )
               }}
             >
               {t('settings.appearance.chat.reset', 'Reset')}

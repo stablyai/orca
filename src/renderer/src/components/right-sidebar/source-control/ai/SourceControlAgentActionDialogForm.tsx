@@ -120,6 +120,10 @@ export function SourceControlAgentActionDialogForm({
   onStart
 }: SourceControlAgentActionDialogFormProps): React.JSX.Element {
   const t = useTranslate()
+  const promptTemplateLabel = t(
+    'auto.components.right.sidebar.SourceControlAgentActionDialogForm.f4f3c9ca4a',
+    'Prompt template'
+  )
   const defaultCommandTemplate = savedCommandInputTemplate ?? '{basePrompt}'
   const commandTemplateIncludesBasePrompt = commandTemplate.includes('{basePrompt}')
   const selectedRecipe = recipe
@@ -234,10 +238,7 @@ export function SourceControlAgentActionDialogForm({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <Label htmlFor="source-control-agent-command-input" className="text-xs">
-                {t(
-                  'auto.components.right.sidebar.SourceControlAgentActionDialogForm.f4f3c9ca4a',
-                  'Prompt template'
-                )}
+                {promptTemplateLabel}
               </Label>
               <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
                 {t(
@@ -250,10 +251,8 @@ export function SourceControlAgentActionDialogForm({
               variant="ghost"
               size="xs"
               disabled={commandTemplate === defaultCommandTemplate}
-              undoLabel={t(
-                'auto.components.right.sidebar.SourceControlAgentActionDialogForm.f4f3c9ca4a',
-                'Prompt template'
-              )}
+              resetKey="source-control-prompt-template"
+              undoLabel={promptTemplateLabel}
               onReset={() => {
                 onCommandTemplateChange(defaultCommandTemplate)
                 return () => onCommandTemplateChange(commandTemplate)

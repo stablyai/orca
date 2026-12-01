@@ -10,7 +10,7 @@ type AppearanceChange = (
 ) => NativeChatAppearanceSettings | undefined
 type PersistAppearance = (updates: Partial<GlobalSettings>) => void | Promise<void>
 
-function sameAppearance(
+export function sameNativeChatAppearance(
   left: NativeChatAppearanceSettings | undefined,
   right: NativeChatAppearanceSettings | undefined
 ): boolean {
@@ -39,7 +39,7 @@ export function writeNativeChatAppearance(
       }
       const current = normalizeNativeChatAppearanceSettings(settings.nativeChatAppearance)
       const next = normalizeNativeChatAppearanceSettings(change(current))
-      if (sameAppearance(current, next)) {
+      if (sameNativeChatAppearance(current, next)) {
         return
       }
       await (persist ?? updateSettings)({ nativeChatAppearance: next })
