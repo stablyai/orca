@@ -11,7 +11,14 @@ export type FakeClient = {
   stream: string
   have: Map<string, FileRev>
   opened: Map<string, { rel: string; action: string }>
-  pending: { change: number; desc: string; shelvedFiles: number }[]
+  pending: FakePendingChange[]
+}
+
+export type FakePendingChange = {
+  change: number
+  desc: string
+  shelvedFiles: number
+  jobs?: string[]
 }
 
 export const ok = (stdout = '', stderr = ''): P4CommandResult => ({ code: 0, stdout, stderr })
@@ -115,5 +122,24 @@ export function openedCommand(client: FakeClient): P4CommandResult {
     [...client.opened.values()]
       .map((o) => tag({ clientFile: `//${client.name}/${o.rel}`, action: o.action }))
       .join('')
+  )
+}
+
+/** `describe -S -s`: one depotFile per shelved file of a pending change. */
+export function describeCommand(
+  change: number,
+  pending: FakePendingChange | undefined
+): P4CommandResult {
+  const files = Array.from({ length: pending?.shelvedFiles ?? 0 }, (_, i) => [
+    `depotFile${i}`,
+    `//s/f${i}`
+  ])
+  return ok(tag({ change, ...Object.fromEntries(files) }))
+}
+
+/** `fixes -c`: the jobs linked to a pending change. */
+export function fixesCommand(pending: FakePendingChange | undefined): P4CommandResult {
+  return ok(
+    (pending?.jobs ?? []).map((job) => tag({ Job: job, Change: pending?.change ?? 0 })).join('')
   )
 }

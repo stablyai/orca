@@ -5,6 +5,7 @@ import {
   findClient,
   findStream,
   openedRecords,
+  p4Tagged,
   pendingChanges,
   shelvedFileCount,
   streamIntegrationState,
@@ -27,6 +28,11 @@ import type {
 } from './workspace-copy-types'
 
 const OPEN_FILE_SAMPLE = 20
+
+async function linkedJobs(host: WorkspaceCopyHost, change: number, cwd: string): Promise<string[]> {
+  const records = await p4Tagged(host, ['fixes', '-c', String(change)], cwd)
+  return records.map((record) => record.Job ?? '').filter(Boolean)
+}
 
 export type RemovalPlan = WorkspaceCopyRemovalPreview & {
   source: CopySource
@@ -66,7 +72,8 @@ export async function planWorkspaceCopyRemoval(
   for (const change of pending) {
     changes.push({
       ...change,
-      shelvedFiles: await shelvedFileCount(host, change.change, source.root)
+      shelvedFiles: await shelvedFileCount(host, change.change, source.root),
+      jobs: await linkedJobs(host, change.change, source.root)
     })
   }
   const stream = record?.Stream || null

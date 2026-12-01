@@ -135,6 +135,8 @@ export type WorkspaceCopyPendingChange = {
   change: number
   description: string
   shelvedFiles: number
+  /** Jobs linked to the changelist: Perforce will not delete it until they are unlinked. Absent from older hosts. */
+  jobs?: string[]
 }
 
 /** A program with the copy open: a handle in its folder, or a path inside it on its command line. */

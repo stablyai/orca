@@ -38,6 +38,12 @@ export function copyRemovalRefusal(
     const shelved = plan.pendingChanges.filter((c) => c.shelvedFiles > 0).map((c) => c.change)
     return `Changelist(s) ${shelved.join(', ')} in ${plan.client} hold shelved files. Unshelve what you need, then choose to delete the shelves.`
   }
+  // Why before anything changes: Perforce refuses `change -d` only after the shelves are already gone.
+  const linked = plan.pendingChanges.filter((change) => (change.jobs ?? []).length > 0)
+  if (linked.length > 0) {
+    const jobs = linked.map((c) => `${c.change} (${(c.jobs ?? []).join(', ')})`).join('; ')
+    return `Changelist(s) ${jobs} in ${plan.client} have jobs linked, and Perforce will not delete a changelist with jobs. Unlink them in P4V or with p4 fix -d -c <changelist> <job>, then try again.`
+  }
   const closeYourself = (plan.holders ?? []).filter((holder) => holder.canEnd === false)
   if (closeYourself.length > 0) {
     return `${closeYourself.map(processLabel).join(', ')} ha${closeYourself.length === 1 ? 's' : 've'} ${plan.copyRoot} open, and Orca will not end ${closeYourself.length === 1 ? 'it' : 'them'}. Close ${closeYourself.length === 1 ? 'that window' : 'those windows'} yourself and check again.`

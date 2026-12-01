@@ -359,6 +359,20 @@ describe('removeWorkspaceCopy', () => {
     expect(server.client('src_wt_one')).toBeUndefined()
   })
 
+  it('refuses a changelist with linked jobs before deleting its shelves', async () => {
+    const host = createFakeCopyHost(server, base)
+    await createWorkspaceCopy(host, ws, { name: 'one' })
+    const change = server.addPending('src_wt_one', 'fixes a job', 2, ['JOB-1'])
+
+    await expect(removeWorkspaceCopy(host, ws, 'one', { deleteShelves: true })).rejects.toThrow(
+      `${change} (JOB-1)`
+    )
+    expect(server.client('src_wt_one')?.pending).toEqual([
+      expect.objectContaining({ change, shelvedFiles: 2 })
+    ])
+    expect(existsSync(join(base, 'ws.wt', 'one'))).toBe(true)
+  })
+
   it('deletes an unused child stream and keeps one with submitted work', async () => {
     const host = createFakeCopyHost(server, base)
     await createWorkspaceCopy(host, ws, {

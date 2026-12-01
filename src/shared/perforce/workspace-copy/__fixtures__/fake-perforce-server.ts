@@ -3,7 +3,9 @@ import { dirname, join, resolve } from 'node:path'
 import type { P4CommandResult, P4RunOptions } from '../../p4-command'
 import { formatP4Spec, parseP4Spec } from '../p4-spec'
 import {
+  describeCommand,
   fail,
+  fixesCommand,
   flushCommand,
   haveCommand,
   missingFilesCommand,
@@ -14,6 +16,7 @@ import {
   unopenedChangesCommand,
   writeRev,
   type FakeClient,
+  type FakePendingChange,
   type FileRev
 } from './fake-perforce-files'
 
@@ -58,10 +61,14 @@ export class FakePerforceServer {
     return client
   }
 
-  addPending(clientName: string, desc: string, shelvedFiles = 0): number {
+  addPending(clientName: string, desc: string, shelvedFiles = 0, jobs: string[] = []): number {
     const change = (this.nextChange += 1)
-    this.client(clientName)?.pending.push({ change, desc, shelvedFiles })
+    this.client(clientName)?.pending.push({ change, desc, shelvedFiles, jobs })
     return change
+  }
+
+  private pendingOf(change: number): FakePendingChange | undefined {
+    return [...this.clients.values()].flatMap((c) => c.pending).find((p) => p.change === change)
   }
 
   client(name: string): FakeClient | undefined {
@@ -156,19 +163,10 @@ export class FakePerforceServer {
         return client ? openedCommand(client) : fail('no client')
       case 'changes':
         return this.changesCommand(rest)
-      case 'describe': {
-        const change = Number(rest.at(-1))
-        const pending = [...this.clients.values()]
-          .flatMap((c) => c.pending)
-          .find((p) => p.change === change)
-        const files = Object.fromEntries(
-          Array.from({ length: pending?.shelvedFiles ?? 0 }, (_, i) => [
-            `depotFile${i}`,
-            `//s/f${i}`
-          ])
-        )
-        return ok(tag({ change, ...files }))
-      }
+      case 'describe':
+        return describeCommand(Number(rest.at(-1)), this.pendingOf(Number(rest.at(-1))))
+      case 'fixes':
+        return fixesCommand(this.pendingOf(Number(rest.at(-1))))
       case 'have':
       case 'fstat':
         return client ? haveCommand(client, format ?? '', cmd === 'fstat') : fail('no client')
@@ -200,7 +198,7 @@ export class FakePerforceServer {
       case 'change': {
         const change = Number(rest.at(-1))
         const pending = client?.pending.find((p) => p.change === change)
-        if (!client || !pending || pending.shelvedFiles > 0) {
+        if (!client || !pending || pending.shelvedFiles > 0 || pending.jobs?.length) {
           return fail(`Change ${change} cannot be deleted.`)
         }
         client.pending = client.pending.filter((p) => p !== pending)
