@@ -305,7 +305,9 @@ export function useNativeChatHostFind({
         : null,
     [entryId, occurrence, sequence, navigationId, restoreOnly]
   )
-  if (!active || (searchQuery && failed?.run === run && failed.query === searchQuery)) {
+  const failedForQuery =
+    Boolean(searchQuery) && failed?.run === run && failed?.query === searchQuery
+  if (!active || failedForQuery) {
     return { mode: 'dom' }
   }
   return {

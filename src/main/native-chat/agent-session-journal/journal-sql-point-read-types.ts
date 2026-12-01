@@ -37,7 +37,7 @@ import type {
 import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
 import type { JournalSqlQueueRead, JournalSqlQueueReadResult } from './journal-sql-queued-messages'
 import type { JournalSqlItemRead, JournalSqlItemReadResult } from './journal-sql-item-reads'
-import type { JournalFindPage, JournalFindPageRequest } from './journal-domain-find'
+import type { JournalFindPage, JournalFindPageRequest } from './journal-find-contract'
 import type {
   JournalAcpHistory,
   JournalAcpHistoryItems,

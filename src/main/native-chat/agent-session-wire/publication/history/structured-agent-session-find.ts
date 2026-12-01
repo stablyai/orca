@@ -8,7 +8,7 @@ import {
   JOURNAL_FIND_PAGE_SIZE,
   type JournalFindPage,
   type JournalFindPosition
-} from '../../../agent-session-journal/journal-domain-find'
+} from '../../../agent-session-journal/journal-find-contract'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { withNativeChatFindAdmission } from '../../../transcript-find/native-chat-find-admission'
 import { NativeChatFindIndex } from '../../../transcript-find/native-chat-find-index'

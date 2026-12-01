@@ -218,10 +218,9 @@ it('withdraws a canceled queued Find point read from reader admission and releas
     await Promise.resolve()
 
     abort.abort()
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    await canceled
     const rejectedWhileBlocked = canceledRejected
     blocker.consumed()
-    await canceled
     expect(await successor).toMatchObject({ totalMatches: 1 })
     expect(rejectedWhileBlocked).toBe(true)
     expect(admittedKinds).toEqual(['metadata', 'find-page'])

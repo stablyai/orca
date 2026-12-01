@@ -1,65 +1,29 @@
 import type Database from '../../sqlite/sync-database'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import { projectStructuredItemToNativeChat } from '../../../shared/agent-session/view/structured-agent-session-projection'
-import type { NativeChatFindDocument } from '../../../shared/native-chat/find/native-chat-session-find'
 import {
   countNativeChatFindText,
   foldNativeChatFindQuery
 } from '../../../shared/native-chat/find/native-chat-find-text'
+import {
+  JOURNAL_FIND_PAGE_SIZE,
+  type JournalFindDocument,
+  type JournalFindPage,
+  type JournalFindPageRequest,
+  type JournalFindPosition
+} from './journal-find-contract'
 import { readJournalSqlProjection } from './journal-sql-read-transaction'
 import { readItemsByKindPage } from './journal-items-by-kind-page'
 import { journalContextEpoch } from './context-epochs/journal-context-epoch'
 import { readJournalEventChanges } from './journal-event-changes'
 import type { JournalSqlScope } from './journal-sql-scope'
 
-export const JOURNAL_FIND_PAGE_SIZE = 128
 const PAGE_SIZE = JOURNAL_FIND_PAGE_SIZE
 const CHANGE_EVENTS_PER_PAGE = 64
 const SEARCHABLE_VISIBLE = `item.kind='message' AND item.root=1 AND item.subagent_row=0
   AND item.message_role IN ('user', 'assistant')`
 const SEARCHABLE = `item.hidden=0 AND ${SEARCHABLE_VISIBLE}`
-type Document = NativeChatFindDocument & { sequence: number; sequenceIndex: number }
-
-export type JournalFindPosition = {
-  sequence: number
-  sequenceIndex: number
-  ordinal: number
-}
-
-export type JournalFindPageRequest = {
-  kind: 'find-page'
-  query: string
-  afterOrdinal: number
-  /** Keyset cursor for cold scans over `journal_items_visible_position` starting at context floor. */
-  afterPosition?: JournalFindPosition
-  revision: AgentJournalCursor
-  changes?: { after: number; floor: number }
-  /** Paginate body search over a deduplicated set of changed item IDs without rescanning history. */
-  changedIds?: readonly string[]
-}
-
-export type JournalFindPage = {
-  kind: 'find-page'
-  nextOrdinal: number | null
-  nextPosition?: JournalFindPosition | null
-  documents: Document[]
-  changed?: true
-  floor: number
-  /** Latest observed journal sequence in this epoch; monotonic tail appends do not abort scans. */
-  sequence?: number
-  changedIds?: string[]
-  nextChange?: number
-  rescan?: true
-}
-
-export type JournalSqlFindReads = {
-  findCursor(signal?: AbortSignal): Promise<AgentJournalCursor>
-  findPage(
-    input: Omit<JournalFindPageRequest, 'kind'>,
-    signal?: AbortSignal
-  ): Promise<JournalFindPage>
-}
+type Document = JournalFindDocument
 
 export function readJournalFindPage(
   db: Database.Database,

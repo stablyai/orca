@@ -98,7 +98,7 @@ export function splitStableMarkdownBlocks(source: string): string[] {
     if (fence) {
       const marker = fence[1]!
       if (fenceChar === null && !inDollarMath && !inBracketMath) {
-        fenceChar = marker[0] as '`' | '~'
+        fenceChar = marker[0] === '~' ? '~' : '`'
         fenceLen = marker.length
       } else if (fenceChar === marker[0] && marker.length >= fenceLen && trimmed === marker) {
         fenceChar = null

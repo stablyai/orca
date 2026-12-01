@@ -157,7 +157,7 @@ async function readStructuredFindHistory({
       return 'applied'
     }
     if (find.returnToLive) {
-      return applyCaughtUpReturnToLive(response.page)
+      return await applyCaughtUpReturnToLive(response.page)
     }
     if (!response.page.items.some((item) => item.itemId === find.entryId)) {
       // A dense batch or byte budget cut above the target; retry anchored right after its sequence.
@@ -179,7 +179,7 @@ async function readStructuredFindHistory({
       apply({ type: 'history-window', page: response.page })
       return 'applied'
     }
-    return applyCaughtUpReturnToLive(response.page)
+    return await applyCaughtUpReturnToLive(response.page)
   } catch {
     return superseded() ? 'superseded' : 'failed'
   }
