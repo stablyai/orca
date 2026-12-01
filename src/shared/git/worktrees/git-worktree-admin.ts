@@ -25,12 +25,6 @@ type WorktreeAdminDirectory = {
   isMain?: true
 }
 
-function isUnreadableSiblingError(error: unknown): boolean {
-  return (
-    error instanceof Error && 'code' in error && (error.code === 'EACCES' || error.code === 'EPERM')
-  )
-}
-
 function hostPathKey(value: string): string {
   const unc = parseWslUncPath(value)
   const drive = unc ? toWindowsWslDrivePath(unc.linuxPath) : null
@@ -74,16 +68,7 @@ async function readWorktreeAdminDirectories(
     ADMIN_READ_CONCURRENCY,
     async (entry): Promise<WorktreeAdminDirectory> => {
       const gitDir = path.join(adminDir, entry.name)
-      let gitdir: string | null
-      try {
-        gitdir = await readGitAdminFile(path.join(gitDir, 'gitdir'), options.signal)
-      } catch (error) {
-        // Shared repositories may contain another user's unreadable admin entry; skip it like Git does.
-        if (isUnreadableSiblingError(error)) {
-          return { gitDir }
-        }
-        throw error
-      }
+      const gitdir = await readGitAdminFile(path.join(gitDir, 'gitdir'), options.signal)
       const target = gitdir && resolveGitMetadataPath(gitDir, gitdir, options)
       return {
         gitDir,
