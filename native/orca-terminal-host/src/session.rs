@@ -468,6 +468,11 @@ impl PtySession {
             code_slot
         };
 
+        #[cfg(windows)]
+        let win_ready = Arc::new((Mutex::new(false), Condvar::new()));
+        #[cfg(windows)]
+        let win_ready_reader = win_ready.clone();
+
         let session_ref = session.clone();
         let session_id = req.session_id.clone();
         let spawn_res = thread::Builder::new()
@@ -553,6 +558,16 @@ impl PtySession {
                                 query_carry.clear();
                                 query_carry.shrink_to_fit();
                             }
+                            #[cfg(windows)]
+                            {
+                                let (lock, cv) = &*win_ready_reader;
+                                if let Ok(mut ready) = lock.lock() {
+                                    if !*ready {
+                                        *ready = true;
+                                        cv.notify_all();
+                                    }
+                                }
+                            }
                             let text = decode_utf8_stream(&mut utf8_carry, chunk);
                             let utf16_len = text.encode_utf16().count();
                             let seq = if let Ok(mut out) = session_ref.output.lock() {
@@ -602,6 +617,16 @@ impl PtySession {
                     .map(|status| status.exit_code() as i32)
                     .unwrap_or(0);
                 #[cfg(windows)]
+                {
+                    let (lock, cv) = &*win_ready_reader;
+                    if let Ok(mut ready) = lock.lock() {
+                        if !*ready {
+                            *ready = true;
+                            cv.notify_all();
+                        }
+                    }
+                }
+                #[cfg(windows)]
                 let exit_code = win_exit_code
                     .lock()
                     .ok()
@@ -622,6 +647,29 @@ impl PtySession {
         if let Err(err) = spawn_res {
             session.kill();
             return Err(format!("spawn PTY reader thread failed: {err}"));
+        }
+
+        // Wait briefly for ConPTY's first output / startup DA1 announcement so the input reader
+        // is initialized before createOrAttach returns and the first typed keystroke is never lost.
+        #[cfg(windows)]
+        {
+            let (lock, cv) = &*win_ready;
+            let deadline = Instant::now() + Duration::from_secs(4);
+            if let Ok(mut ready) = lock.lock() {
+                while !*ready {
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    if remaining.is_zero() {
+                        break;
+                    }
+                    let (guard, timeout) = cv
+                        .wait_timeout(ready, remaining)
+                        .unwrap_or_else(|e| e.into_inner());
+                    ready = guard;
+                    if timeout.timed_out() {
+                        break;
+                    }
+                }
+            }
         }
 
         Ok(session)
@@ -1550,7 +1598,18 @@ fn resolve_windows_shell_command_args(
         return (chosen, args);
     }
 
-    (chosen, extra_args.map(<[String]>::to_vec).unwrap_or_default())
+    let args = match extra_args {
+        Some(extra) if !extra.is_empty() => extra.to_vec(),
+        _ if matches!(
+            final_base.as_str(),
+            "powershell.exe" | "powershell" | "pwsh.exe" | "pwsh"
+        ) =>
+        {
+            vec!["-NoLogo".into()]
+        }
+        _ => Vec::new(),
+    };
+    (chosen, args)
 }
 
 fn resolve_shell(req: &CreateOrAttachPayload, wsl_distro: Option<&str>) -> (String, Vec<String>) {
