@@ -1,7 +1,7 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { notifyNativeChatComposerState } from '../focus/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
@@ -85,6 +85,9 @@ export function NativeChatComposerField({
   sideChat
 }: NativeChatComposerFieldProps): React.JSX.Element {
   const t = useTranslate()
+  // Save is disabled and so never focused: the box names why too, so Enter doing nothing is explained.
+  const saveReasonId = useId()
+  const saveReason = editSession && sendButtonDisabled ? editSession.saveBlockedReason : undefined
   const draftNotSaved = useNativeChatComposerDraftUnsaved(draftScopeKey)
   const glowing = useNativeChatComposerGlow(draftScopeKey)
   const optionCount =
@@ -280,6 +283,7 @@ export function NativeChatComposerField({
               onSelect={editorSelect}
               aria-expanded={autocomplete.mode !== 'none'}
               aria-controls={autocomplete.mode !== 'none' ? pickerListboxId : undefined}
+              aria-describedby={saveReason ? saveReasonId : undefined}
               aria-activedescendant={
                 optionCount > 0
                   ? `${pickerListboxId}-option-${Math.min(activeSuggestion, optionCount - 1)}`
@@ -332,6 +336,7 @@ export function NativeChatComposerField({
                 attachDisabled={attachDisabled}
                 dictationDisabled={dictationDisabled}
                 sendDisabled={sendButtonDisabled}
+                saveReasonId={saveReasonId}
                 sendBlockedReason={sendBlockedReason}
                 draftNotSaved={draftNotSaved}
                 isWorking={isWorking}

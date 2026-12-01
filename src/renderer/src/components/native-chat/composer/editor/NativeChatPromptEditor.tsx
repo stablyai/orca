@@ -121,7 +121,12 @@ function NativePromptEditor({
         // Chromium on macOS still applies system text replacements under spellcheck=false; autocorrect=off stops them.
         ...(spellcheck ? {} : { autocorrect: 'off', autocapitalize: 'off' }),
         class: `${className ?? ''} whitespace-pre-wrap break-words [&_p]:m-0 [&_p.is-editor-empty:only-child]:before:content-[attr(data-placeholder)] [&_p.is-editor-empty:only-child]:before:text-chat-foreground-faint [&_p.is-editor-empty:only-child]:before:float-start [&_p.is-editor-empty:only-child]:before:h-0 [&_p.is-editor-empty:only-child]:before:pointer-events-none`,
-        ...Object.fromEntries(Object.entries(events).filter(([key]) => key.startsWith('aria-')))
+        // An absent value drops the attribute; ProseMirror would write "undefined".
+        ...Object.fromEntries(
+          Object.entries(events).filter(
+            ([key, value]) => key.startsWith('aria-') && value !== undefined
+          )
+        )
       },
       // Clipboard input is read as plain text, as a draft is: a bot's token in it becomes its pill.
       handlePaste: (view, event) => {

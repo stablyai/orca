@@ -1,6 +1,6 @@
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
-import { memo, useContext, useId } from 'react'
+import { memo, useContext } from 'react'
 import { ArrowUp, CornerDownRight, ListEnd, Save, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -33,6 +33,8 @@ export type NativeChatComposerActionsProps = {
   attachDisabled: boolean
   dictationDisabled: boolean
   sendDisabled: boolean
+  /** The id of the line saying why Save is disabled, which the message box also points to. */
+  saveReasonId?: string
   /** Shown on the disabled send button: what the user can do to send. */
   sendBlockedReason?: string | null
   /** Storage refused this draft; it is held in memory only. */
@@ -75,6 +77,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   attachDisabled,
   dictationDisabled,
   sendDisabled,
+  saveReasonId,
   sendBlockedReason,
   draftNotSaved,
   isWorking,
@@ -102,8 +105,8 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
 }: NativeChatComposerActionsProps): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
-  const saveReasonId = useId()
-  const saveReason = editSession && sendDisabled ? editSession.saveBlockedReason : undefined
+  const saveReason =
+    editSession && sendDisabled && saveReasonId ? editSession.saveBlockedReason : undefined
   const roomReplies = useContext(NativeChatRoomContext)?.replies
   const mode = useNativeChatPlanMode({
     surface: sessionOptionsSurface,

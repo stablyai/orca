@@ -21162,8 +21162,8 @@
         "moreRows": "还有 {{value0}} 条",
         "editReturned": "你编辑的内容已放入聊天输入框",
         "commandsUnsupported": "排队的消息中无法保存命令",
-        "tooLongToSave": "内容太长，无法保存。请缩短内容",
-        "tooLongToSaveQuoted": "内容太长，无法保存。请缩短内容或移除引用"
+        "tooLongToSave": "内容太长，无法保存。请缩短内容。",
+        "tooLongToSaveQuoted": "内容太长，无法保存。请缩短内容或移除引用。"
       },
       "thought": "已思考",
       "thoughtForDuration": "思考了 {{duration}}",
