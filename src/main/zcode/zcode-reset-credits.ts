@@ -12,6 +12,7 @@ import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
 import { abortSignalWithTimeout } from '../lib/abort-signal-with-timeout'
 import { readZcodeResetEnvelope } from './zcode-reset-response'
+import { retireZcodeResetCreditConfirmations } from './zcode-reset-credit-scope'
 import {
   decryptZcodeV2CredentialValue,
   localZcodeCredentialHost,
@@ -329,5 +330,6 @@ export async function redeemZcodeResetCredit(options: {
   if (!data.success) {
     throw new Error('zcode rate-limit reset use was not confirmed')
   }
+  retireZcodeResetCreditConfirmations()
   return { used: true }
 }
