@@ -35,7 +35,16 @@ export function observeFailedWorkerTurn(
     presence: 'resting',
     fence,
     report: JSON.stringify({
-      failedTurn: { processIncarnation: incarnation(target), error: failure }
+      failedTurn: { processIncarnation: incarnation(target), error: failure },
+      // An older build can still send its normal error escalation after a downgrade.
+      from: failure.from,
+      reason: 'errored',
+      legacyStopKey: fence,
+      requestError: {
+        text: failure.text,
+        kind: failure.kind,
+        facts: { turnOutcome: 'failure', failureKind: failure.kind }
+      }
     })
   })
   const stored = (): void =>
