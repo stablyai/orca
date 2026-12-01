@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zstdDecompressSync } from 'node:zlib'
-import { afterEach, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { openJournalDomainDatabase } from './database/journal-domain-database'
 import { runJournalTransaction } from './database/journal-database'
@@ -29,6 +29,13 @@ import {
 //    decompress only the bounded ~16 KiB wire_blob regardless of full output size (32 KiB vs 1 MiB).
 
 const directories: string[] = []
+// Freeze performance.now() so the cooperative 5 ms slice cutoff cannot skew N vs 10N comparisons on busy runners.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['performance'] })
+})
+afterAll(() => {
+  vi.useRealTimers()
+})
 afterEach(() => {
   for (const dir of directories.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
@@ -248,14 +255,14 @@ it('bounds single-page cleanup work to a constant across N and 10N rows and does
 
   expect(small.result.more).toBe(true)
   expect(large.result.more).toBe(true)
-  // Both N and 10N stop at the same bounded page limits (<= 64 rows updated, <= 512 scanned).
-  expect(small.clearedOutline).toBeGreaterThan(0)
-  expect(small.clearedOutline).toBeLessThanOrEqual(64)
-  expect(large.clearedOutline).toBeGreaterThan(0)
-  expect(large.clearedOutline).toBeLessThanOrEqual(64)
-  expect(large.cursor).toBeLessThanOrEqual(512)
-  // WAL frames written per page stay O(1) — not scaling with 10x table size.
-  expect(large.walFrames).toBeLessThanOrEqual(Math.ceil(small.walFrames * 1.5) + 4)
+  // With performance.now() frozen, both N and 10N hit the exact deterministic 64-row cap
+  // (cursor 71, 64 updated, 23 WAL frames) rather than varying with wall-clock jitter.
+  expect(small.clearedOutline).toBe(64)
+  expect(large.clearedOutline).toBe(64)
+  expect(small.cursor).toBe(71)
+  expect(large.cursor).toBe(71)
+  expect(large.walFrames).toBe(small.walFrames)
+  expect(small.walFrames).toBeLessThanOrEqual(28)
 
   // Once the cursor reaches the end of a 600-row table, a follow-up call writes zero WAL frames.
   const db = buildLegacyTable(600)
