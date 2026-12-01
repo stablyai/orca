@@ -36,15 +36,16 @@ function closingQuote(text: string, from: number, quote: string): number {
  * bare or unclosed one at the next whitespace, every character kept. One linear pass: the search resumes
  * past each reference, and a token inside another already makes the outer one count.
  */
-function browserTokenReferences(text: string): string[] {
-  const found: string[] = []
+function browserTokenReferences(text: string): { start: number; end: number; token: string }[] {
+  const found: { start: number; end: number; token: string }[] = []
   // A quote with no close after one reference has none after any later one: never scan for it twice.
   const unclosed = new Set<string>()
   let from = 0
   for (let at = text.indexOf(TOKEN_PREFIX); at !== -1; at = text.indexOf(TOKEN_PREFIX, from)) {
     const quote = text[at - 1] === '"' || text[at - 1] === "'" ? text[at - 1] : ''
     from = at + TOKEN_PREFIX.length
-    if (text[at - 1 - quote.length] !== '@') {
+    const start = at - 1 - quote.length
+    if (text[start] !== '@') {
       continue
     }
     const closed = quote && !unclosed.has(quote) ? closingQuote(text, at, quote) : -1
@@ -53,17 +54,33 @@ function browserTokenReferences(text: string): string[] {
     }
     if (closed !== -1) {
       const path = text.slice(at, closed)
-      found.push(quote === '"' ? path.replace(/\\"/g, '"') : path)
       from = closed + 1
+      found.push({ start, end: from, token: quote === '"' ? path.replace(/\\"/g, '"') : path })
       continue
     }
     const whitespace = /\s/g
     whitespace.lastIndex = at
-    const end = whitespace.exec(text)?.index ?? text.length
-    found.push(text.slice(at, end))
-    from = end
+    from = whitespace.exec(text)?.index ?? text.length
+    found.push({ start, end: from, token: text.slice(at, from) })
   }
   return found
+}
+
+/** `text` with each browser reference `replacement` answers for written as that instead; others stay. */
+export function replaceBrowserAttachmentReferences(
+  text: string,
+  replacement: (token: string) => string | undefined
+): string {
+  let out = ''
+  let kept = 0
+  for (const { start, end, token } of browserTokenReferences(text)) {
+    const replaced = replacement(token)
+    if (replaced !== undefined) {
+      out += text.slice(kept, start) + replaced
+      kept = end
+    }
+  }
+  return out + text.slice(kept)
 }
 
 /**
@@ -77,7 +94,7 @@ export function browserAttachmentTokensIn(input: {
   const images = (input.attachments ?? []).map(({ path }) => path).filter(isBrowserAttachmentToken)
   return {
     images: [...new Set(images)],
-    references: [...new Set(browserTokenReferences(input.text))]
+    references: [...new Set(browserTokenReferences(input.text).map(({ token }) => token))]
   }
 }
 

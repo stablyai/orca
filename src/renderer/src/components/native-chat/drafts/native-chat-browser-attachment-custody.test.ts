@@ -367,3 +367,20 @@ it.each(['refuses', 'is too old'])(
     expect(getStructuredAgentSessionSendNotice(SESSION)).toBeNull()
   }
 )
+
+it.each([
+  ["an earlier @'s", (reference: string) => `@'s note @${reference} isn't ready`],
+  ['an earlier @"…" span', (reference: string) => `@"draft @${reference} later" and more`]
+])(
+  'keeps a browser file named after %s: staged, uploaded and rewritten, never called unreadable',
+  async (_, around) => {
+    const notes = heldFile('notes.pdf')
+    stageNativeChatDraftFile(scope, notes)
+    // The draft names it only where the ordinary parser reads one longer span instead.
+    reconcileNativeChatStagedDraft(scope, { text: around(notes), images: [] })
+    expect(readBrowserAttachmentFile(notes)).not.toBeNull()
+    pairedChat()
+    const sent = await attempt(scope, { text: around(notes) })
+    expect(sent.text).toBe(around('/paired/notes.pdf'))
+  }
+)

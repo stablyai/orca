@@ -115,7 +115,11 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   // Like Enter, a typed draft sends while the agent works; Esc still stops.
   const stops = isWorking && !hasDraft
   const sendReason = stops ? null : (sendBlockedReason ?? null)
-  const { ref: sendRef, pressed: sendPressed } = useNativeChatSendFocusReturn({
+  const {
+    ref: sendRef,
+    pressed: sendPressed,
+    blurred: sendBlurred
+  } = useNativeChatSendFocusReturn({
     // Stop in Send's place means the send went through: nothing to return focus for.
     disabled: sendDisabled && !stops,
     held: sendDisabled && sendReason !== null,
@@ -130,10 +134,8 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     if (stops) {
       onStop?.()
     } else {
-      // Keyboard activation clicks with detail 0; a mouse click on a focused Send must not arm it.
-      if (event.detail === 0) {
-        sendPressed(event.currentTarget)
-      }
+      // Keyboard activation clicks with detail 0; a mouse click drops any claim instead of arming one.
+      sendPressed(event.currentTarget, event.detail === 0)
       onSend()
     }
   }
@@ -184,6 +186,8 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       }
       disabled={sendDisabled || (stops && isStopping)}
       ref={sendRef}
+      // Leaving Send before it disabled (a press refused without sending) drops a keyboard claim.
+      onBlur={sendBlurred}
       onClick={handleCriticalAction}
       variant={stops ? 'secondary' : 'default'}
     >

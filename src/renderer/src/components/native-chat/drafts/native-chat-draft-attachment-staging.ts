@@ -3,10 +3,12 @@ import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat
 import type { NativeChatComposerDraft } from './native-chat-composer-draft-storage'
 import {
   browserAttachmentTokensIn,
-  releaseBrowserAttachmentFiles
+  releaseBrowserAttachmentFiles,
+  replaceBrowserAttachmentReferences
 } from '@/lib/files/drop/browser-attachment-files'
 import {
   browserTokenAttempt,
+  stagedTextReferences,
   findDeadBrowserTokens,
   indexStagedUploadResult,
   settleStagedUploads,
@@ -40,11 +42,7 @@ function currentFiles(files: StagedFiles): StagedFiles {
 }
 
 function inputPaths(files: StagedFiles, input: NativeChatStagedInput): string[] {
-  const referenced = new Set(
-    nativeChatTextAttachmentParts(input.text, true, (path) => files.paths.has(path)).flatMap(
-      (part) => (part.path ? [part.path] : [])
-    )
-  )
+  const referenced = new Set(stagedTextReferences(input.text, (path) => files.paths.has(path)))
   return [...files.paths].filter(
     (path) => input.attachments?.some((image) => image.path === path) || referenced.has(path)
   )
@@ -133,11 +131,7 @@ export function reconcileNativeChatStagedDraft(
   }
   if (files.referenceText !== draft?.text) {
     files.referenceText = draft?.text
-    files.textReferences = new Set(
-      nativeChatTextAttachmentParts(draft?.text ?? '', true, () => true).flatMap((part) =>
-        part.path ? [part.path] : []
-      )
-    )
+    files.textReferences = new Set(stagedTextReferences(draft?.text ?? '', () => true))
   }
   const images = new Set(draft?.images.map(({ path }) => path))
   const pasted = new Set(Object.values(draft?.pastedTextFiles ?? {}))
@@ -299,11 +293,17 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
       if (hostFailure) {
         throw hostFailure.error
       }
-      const text = nativeChatTextAttachmentParts(input.text, true, (path) => uploaded.has(path))
-        .map((part) =>
-          part.path ? formatNativeChatFileReference(uploaded.get(part.path)!) : part.text
-        )
-        .join('')
+      const stored = (path: string): string | undefined => {
+        const saved = uploaded.get(path)
+        return saved === undefined ? undefined : formatNativeChatFileReference(saved)
+      }
+      // Browser files a quote or `@` span hides from the ordinary parser are rewritten by the guards' scan.
+      const text = replaceBrowserAttachmentReferences(
+        nativeChatTextAttachmentParts(input.text, true, (path) => uploaded.has(path))
+          .map((part) => (part.path ? stored(part.path)! : part.text))
+          .join(''),
+        stored
+      )
       return {
         ...input,
         text,

@@ -47,3 +47,14 @@ it.each(
     expect(browserAttachmentTokensIn({ text: text(reference) }).references).toEqual([reference])
   }
 )
+
+it('reads an escaped quote inside a quoted name as part of it, and a token without "@" as plain text', () => {
+  expect(
+    browserAttachmentTokensIn({ text: 'see @"orca-browser-file:q/my \\"draft\\".pdf" now' })
+      .references
+  ).toEqual(['orca-browser-file:q/my "draft".pdf'])
+  expect(
+    browserAttachmentTokensIn({ text: 'orca-browser-file:q/a.pdf and "orca-browser-file:q/b.pdf"' })
+      .references
+  ).toEqual([])
+})

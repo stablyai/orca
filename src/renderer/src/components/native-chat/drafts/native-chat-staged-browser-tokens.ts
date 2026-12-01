@@ -1,5 +1,9 @@
 import type { AgentSessionAttachmentPathUploadResult } from '../../../../../shared/agent-session/agent-session-attachments'
-import { readBrowserAttachmentFile } from '@/lib/files/drop/browser-attachment-files'
+import {
+  browserAttachmentTokensIn,
+  readBrowserAttachmentFile
+} from '@/lib/files/drop/browser-attachment-files'
+import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 
 /** These browser attachments can't be read here: the send is refused and given back with them marked. */
 export class NativeChatUnreadableStagedFiles extends Error {
@@ -19,6 +23,16 @@ class StagedUploadUnreadable extends Error {
   constructor(readonly token: string) {
     super('')
   }
+}
+
+/** Paths `text` names: ordinary `@` references, and browser files by the outbound guards' own scan. */
+export function stagedTextReferences(text: string, accept: (path: string) => boolean): string[] {
+  return [
+    ...nativeChatTextAttachmentParts(text, true, accept).flatMap((part) =>
+      part.path ? [part.path] : []
+    ),
+    ...browserAttachmentTokensIn({ text }).references.filter(accept)
+  ]
 }
 
 type StagedTokenOwner = { paths: ReadonlySet<string>; unreadable: Set<string>; revoked?: true }
