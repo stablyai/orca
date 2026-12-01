@@ -1,0 +1,45 @@
+{
+  "protocol": "saelix-connect",
+  "protocolVersion": "1.0",
+  "application": {
+    "id": "miotsu",
+    "name": "Miotsu",
+    "version": "0.1.0",
+    "vendor": "Studio Saelix"
+  },
+  "installation": {
+    "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+    "createdAt": "2026-01-15T09:30:00Z"
+  },
+  "api": {
+    "baseUrl": "https://miotsu.example.test/api/integrations/saelix-connect/v1",
+    "contractVersion": "1"
+  },
+  "web": {
+    "baseUrl": "https://miotsu.example.test"
+  },
+  "interfaces": {
+    "rest": {
+      "available": true,
+      "openapiUrl": null
+    }
+  },
+  "capabilities": [],
+  "limits": {
+    "defaultPageSize": 50,
+    "maxPageSize": 200,
+    "issueDescriptionMaxChars": 50000,
+    "commentMaxChars": 50000,
+    "attachmentMaxBytes": 26214400,
+    "requestTimeoutSeconds": 30,
+    "requestsPerMinute": 1200,
+    "cursorMaxLength": 2048,
+    "idempotencyRetentionHours": 24
+  },
+  "compatibility": {
+    "supportedMajors": [1],
+    "minimumProtocolVersion": "1.0",
+    "deprecationNoticeDays": 90,
+    "additiveFields": true
+  }
+}
