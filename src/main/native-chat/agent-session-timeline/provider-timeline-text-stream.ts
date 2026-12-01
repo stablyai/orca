@@ -142,9 +142,9 @@ export function noteProviderTimelineQueued(
   length: number,
   final: boolean
 ): void {
-  if (final) {
+  if (final || !JOURNAL_TEXT_TAIL_WRITES) {
     stream.mayHaveTail = false
-  } else if (JOURNAL_TEXT_TAIL_WRITES && (stream.queuedLength > 0 || stream.named)) {
+  } else if (stream.queuedLength > 0 || stream.named) {
     stream.mayHaveTail = true
   }
   stream.queuedLength = length

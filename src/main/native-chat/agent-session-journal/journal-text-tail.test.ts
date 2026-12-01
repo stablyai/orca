@@ -526,3 +526,54 @@ it('never appends a tail for a queued save admitted while disabled, even when cl
   expect(row.text).toBe(`${base}tail`)
   db.close()
 })
+
+it('skips a redundant close save after a mid-stream on-to-off flip folds the tail', async () => {
+  setJournalTextTailWrites(true)
+  const db = new Database(store())
+  const { assembler, drain, counts } = assemblerFixture(db)
+  const base = 'alpha '.repeat(100)
+  assembler.apply({
+    type: 'text.delta',
+    channel: 'assistant',
+    item: { id: 'm-flip' },
+    text: base
+  })
+  assembler.apply({
+    type: 'text.delta',
+    channel: 'assistant',
+    item: { id: 'm-flip' },
+    text: 'tail'
+  })
+  assembler.flush()
+  await drain()
+  expect(tailRows(db)).toBe(1)
+
+  setJournalTextTailWrites(false)
+  assembler.apply({
+    type: 'text.delta',
+    channel: 'assistant',
+    item: { id: 'm-flip' },
+    text: 'after'
+  })
+  assembler.flush()
+  await drain()
+  expect(tailRows(db)).toBe(0)
+
+  const beforeClose = counts().writes
+  const revisionBeforeClose = Number(
+    db.prepare(`SELECT revision FROM journal_items WHERE message_role='assistant'`).get()!.revision
+  )
+  assembler.apply({ type: 'text.close', item: { id: 'm-flip' } })
+  await drain()
+
+  expect(counts().writes).toBe(beforeClose)
+  const row = db
+    .prepare(
+      `SELECT revision, json_extract(payload_json,'$.body.blocks[0].text') AS text
+       FROM journal_items WHERE message_role='assistant'`
+    )
+    .get()!
+  expect(Number(row.revision)).toBe(revisionBeforeClose)
+  expect(row.text).toBe(`${base}tailafter`)
+  db.close()
+})
