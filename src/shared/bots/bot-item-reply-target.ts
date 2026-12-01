@@ -21,6 +21,9 @@ export type BotItemReplyTarget = {
   release: () => void
   /** The owner closed "Replying to" on `line` (its ×): the box sends a comment of its own. */
   hidden: boolean
+  /** The box's words answered an older question (a refused reply put back, or a draft whose line
+   *  went): they name no line, and only the owner's own choice of a line takes them up again. */
+  stale: boolean
   hide: () => void
   /** "Replying to" back on, as Type your answer does. */
   show: () => void
@@ -28,9 +31,10 @@ export type BotItemReplyTarget = {
 
 type Bound = { id: string; explicit: boolean } | 'none' | null
 
-/** What one box's target keeps: the line its draft started on, whether the box was empty then, and
- *  the question whose "Replying to" the owner closed (×). */
-type Kept = { bound: Bound; wasEmpty: boolean; hidden: string | null }
+/** What one box's target keeps: the line its draft started on, whether the box was empty then, the
+ *  question whose "Replying to" the owner closed (×), and whether its words answered an older question
+ *  (`stale`, kept until the box empties or the owner names a line). */
+type Kept = { bound: Bound; wasEmpty: boolean; hidden: string | null; stale: boolean }
 
 /** Where a box's target is kept, beside its draft: text under `botItemReplyTargetKey(scope)`, '' for
  *  none. The desktop keeps it in chat's draft store, so it outlives a restart as the draft does. */
@@ -72,7 +76,7 @@ export const sessionBotItemReplyTargets: BotItemReplyTargetStore = {
 export function putBackBotItemReplyTarget(store: BotItemReplyTargetStore, scope: string): void {
   const key = botItemReplyTargetKey(scope)
   const hidden = parseKept(store.read(key))?.hidden ?? null
-  store.write(key, serializeKept({ bound: 'none', wasEmpty: false, hidden }))
+  store.write(key, serializeKept({ bound: 'none', wasEmpty: false, hidden, stale: true }))
 }
 
 /** The item is read (with its Activity) and waits on no question, so the box's kept lines are gone. */
@@ -88,10 +92,12 @@ export function botItemReplyTargetKey(scope: string): string {
   return `bot-item-reply:${scope}`
 }
 
-function serializeKept({ bound, wasEmpty, hidden }: Kept): string {
-  return bound === null && wasEmpty && hidden === null
-    ? ''
-    : JSON.stringify({ bound, wasEmpty, hidden })
+function serializeKept({ bound, wasEmpty, hidden, stale }: Kept): string {
+  if (bound === null && wasEmpty && hidden === null && !stale) {
+    return ''
+  }
+  // `stale` only when set, so what an older build kept reads the same.
+  return JSON.stringify({ bound, wasEmpty, hidden, ...(stale ? { stale } : {}) })
 }
 
 function isBound(value: unknown): value is Bound {
@@ -123,7 +129,8 @@ function parseKept(text: string): Kept | null {
     'hidden' in value &&
     (value.hidden === null || typeof value.hidden === 'string')
   ) {
-    return { bound: value.bound, wasEmpty: value.wasEmpty, hidden: value.hidden }
+    const stale = 'stale' in value && value.stale === true
+    return { bound: value.bound, wasEmpty: value.wasEmpty, hidden: value.hidden, stale }
   }
   return null
 }
@@ -154,7 +161,12 @@ function settleKept(
   // way. A kept line goes once no draft holds it.
   const gone = (id: string): boolean =>
     !asked(id) && (keepable(id) ? boxEmpty : open.length > 0 || noQuestion)
-  let { bound, wasEmpty, hidden } = stored ?? { bound: null, wasEmpty: seenEmpty, hidden: null }
+  let { bound, wasEmpty, hidden, stale } = stored ?? {
+    bound: null,
+    wasEmpty: seenEmpty,
+    hidden: null,
+    stale: false
+  }
   if (wasEmpty !== boxEmpty) {
     if (!boxEmpty && !live) {
       bound = 'none'
@@ -163,15 +175,19 @@ function settleKept(
     } else if (boxEmpty && (bound === 'none' || (bound && !bound.explicit))) {
       bound = null
     }
+    // An emptied box starts afresh.
+    stale = stale && !boxEmpty
     wasEmpty = boxEmpty
   }
   if (prune && hidden !== null && gone(hidden)) {
     hidden = null
   }
   if (prune && bound !== null && bound !== 'none' && gone(bound.id)) {
+    // Words for a line no longer asked answered an older question.
+    stale = !boxEmpty
     bound = boxEmpty ? null : 'none'
   }
-  return { bound, wasEmpty, hidden }
+  return { bound, wasEmpty, hidden, stale: stale && bound === 'none' }
 }
 
 /** What the comment box replies to, desktop and phone alike: the line named when its draft's first
@@ -233,9 +249,10 @@ export function createBotItemReplyTargetHook(
     return {
       line,
       hidden: line !== null && current.hidden === line.id,
-      bind: (id) => update(() => ({ bound: { id, explicit: true } })),
-      none: () => update(() => ({ bound: 'none' })),
-      release: () => update(() => ({ bound: null })),
+      stale: !boxEmpty && current.stale,
+      bind: (id) => update(() => ({ bound: { id, explicit: true }, stale: false })),
+      none: () => update(() => ({ bound: 'none', stale: false })),
+      release: () => update(() => ({ bound: null, stale: false })),
       hide: () => update((kept) => ({ hidden: lineOf(kept)?.id ?? null })),
       show: () => update(() => ({ hidden: null }))
     }

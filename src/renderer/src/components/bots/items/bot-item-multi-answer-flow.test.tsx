@@ -2,7 +2,7 @@
 // The card and the comment box together, through the real steps hook, reply target, draft store and
 // send path: what each click, key and box Enter leaves in the box and posts to the host.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   botItemAskText,
@@ -26,7 +26,7 @@ import {
 } from '../../native-chat/drafts/native-chat-composer-draft-store'
 import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
 import { imageReferencesToPromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import { botItemCommentDraftScope } from './bot-item-comment-draft'
+import { botItemCommentDraftScope, returnBotItemCommentDraft } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope, returnBotItemHeldAnswer } from './bot-item-held-answers'
 import { BotItemQuestionLines } from './BotItemQuestionLines'
 import {
@@ -145,7 +145,7 @@ function flow(uid: string, ask: BotItemAsk) {
     const actions: BotItemQuickReplyActions = {
       send: hook.quick,
       edit: (text) => {
-        hook.answerWaiting()
+        hook.answerWaiting(true)
         updateNativeChatComposerDraft(scope, { text: `${text} ` }, 'immediate')
       },
       restore: (answer, plain) => {
@@ -153,10 +153,14 @@ function flow(uid: string, ask: BotItemAsk) {
         hook.replyMark.show()
         return returnBotItemHeldAnswer(scope, answer)
       },
+      // As the item view: a comment of its own, or an older question's words, only take focus.
       type: () => {
-        hook.answerWaiting()
-        hook.replyMark.show()
-        box.glowed++
+        if (hook.answerWaiting()) {
+          hook.replyMark.show()
+          box.glowed++
+        } else {
+          box.focused++
+        }
       },
       focus: () => {
         box.focused++
@@ -415,3 +419,129 @@ it('several questions: Type your answer… puts a reopened line’s own words ba
   fireEvent.click(row('Yes'))
   expect(card.posted.map(({ text }) => text)).toEqual([`${HOSTS} → A, B, weekdays\n${GO} → Yes`])
 })
+
+it('several questions: Next with every row unchecked keeps the own words, image and skill, and they post once', () => {
+  const card = flow('zero-check-next', SEVERAL)
+  fireEvent.click(row('A'))
+  fireEvent.click(typeYourAnswer())
+  act(() => {
+    returnBotItemHeldAnswer(botItemCommentDraftScope(bot, 'zero-check-next'), {
+      words: 'see [Image #1]',
+      images: [SHOT],
+      skills: []
+    })
+  })
+  card.enter([SKILL])
+  // Line 2 drafted, so Change on line 1 reopens it in place; its only row unchecked.
+  fireEvent.click(typeYourAnswer())
+  card.type('later')
+  fireEvent.click(screen.getByRole('button', { name: /Change answer/ }))
+  fireEvent.click(row('A'))
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+  expect(card.hook().steps!.picks[0]).toEqual({
+    words: 'see [Image #1]',
+    images: [SHOT],
+    skills: [SKILL]
+  })
+  expect(card.posted).toEqual([])
+  // Line 2's Enter fills the last open line: one comment, the image and skill with it.
+  card.enter()
+  expect(
+    card.posted.map(({ text, paths, skills, questionId, skipped }) => ({
+      text,
+      paths,
+      skills,
+      questionId,
+      skipped
+    }))
+  ).toEqual([
+    {
+      text: `${HOSTS} → see [Image #1]\n${GO} → later`,
+      paths: [SHOT],
+      skills: [SKILL],
+      questionId: 'e2',
+      skipped: undefined
+    }
+  ])
+})
+
+it('several questions: a held answer the box cannot save stays held, and the box answers its own line', () => {
+  const card = flow('restore-refused', SEVERAL)
+  fireEvent.click(row('A'))
+  fireEvent.click(typeYourAnswer())
+  card.type('weekdays')
+  card.enter()
+  expect(card.hook().steps!.picks[0]?.words).toBe('A, weekdays')
+  // A full localStorage: the words reach the box in memory only, so the held copy must stay.
+  const setItem = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new DOMException('full', 'QuotaExceededError')
+  })
+  try {
+    fireEvent.click(screen.getByRole('button', { name: /Change answer/ }))
+  } finally {
+    setItem.mockRestore()
+  }
+  expect(card.hook().steps!.picks[0]).toEqual({ words: 'A, weekdays', images: [], skills: [] })
+  // The box names line 1, not the next open line, so its Enter can't answer line 2.
+  expect(card.line()).toBe('e2:0')
+  fireEvent.click(row('B'))
+  card.enter()
+  expect(card.posted).toEqual([])
+  expect(card.hook().steps!.picks[0]?.words).toBe('A, B, weekdays')
+  fireEvent.click(row('Yes'))
+  expect(card.posted.map(({ text, questionId }) => ({ text, questionId }))).toEqual([
+    { text: `${HOSTS} → A, B, weekdays\n${GO} → Yes`, questionId: 'e2' }
+  ])
+})
+
+it.each(['click', 'key'] as const)(
+  'one question: a comment of its own (×) stays one when Type your answer… is used (%s)',
+  (how) => {
+    const card = flow(`one-plain-${how}`, ONE)
+    fireEvent.click(row('A'))
+    card.type('just a note')
+    act(() => card.hook().replyMark.hide())
+    if (how === 'click') {
+      fireEvent.click(typeYourAnswer())
+    } else {
+      fireEvent.keyDown(card.pane(), { key: '4' })
+    }
+    expect(card.box.focused).toBe(1)
+    expect(card.hook().replyMark.hidden).toBe(true)
+    card.enter()
+    // A comment answering nothing, the checked row not mixed in.
+    expect(
+      card.posted.map(({ text, questionId, intent }) => ({ text, questionId, intent }))
+    ).toEqual([{ text: 'just a note', questionId: undefined, intent: undefined }])
+  }
+)
+
+it.each([
+  ['one question', ONE, 'click'],
+  ['one question', ONE, 'key'],
+  ['several questions', SEVERAL, 'click'],
+  ['several questions', SEVERAL, 'key']
+] as const)(
+  '%s: a refused reply put back in the box is not taken up as an answer (%s)',
+  (_, ask, how) => {
+    const uid = `put-back-${ask.questions.length}-${how}`
+    const card = flow(uid, ask)
+    act(() => returnBotItemCommentDraft(bot, uid, 'an older answer'))
+    expect(card.line()).toBeNull()
+    if (how === 'click') {
+      fireEvent.click(typeYourAnswer())
+    } else {
+      fireEvent.keyDown(card.pane(), { key: '4' })
+    }
+    expect(card.box.focused).toBe(1)
+    expect(card.line()).toBeNull()
+    expect(card.text()).toBe('an older answer')
+    card.enter()
+    expect(card.posted.map(({ text, questionId }) => ({ text, questionId }))).toEqual([
+      { text: 'an older answer', questionId: undefined }
+    ])
+    // Emptied, the box answers the question again.
+    fireEvent.click(typeYourAnswer())
+    expect(card.line()).toBe('e2:0')
+  }
+)

@@ -84,7 +84,9 @@ export type BotItemQuestionSteps = {
   boxEmpty: boolean
   /** The line index the box's unsent draft answers (null when empty or answering no line). */
   draftingLine: number | null
-  /** The box holds a comment of its own (its "Replying to" closed with ×). */
+  /** The box holds a comment of its own (its "Replying to" closed with ×), or words that answered an
+   *  older question (a refused reply put back, or a draft whose line went): Type your answer… only
+   *  focuses it, never naming a line for them. */
   boxPlain: boolean
 }
 
@@ -256,9 +258,7 @@ export function useBotItemQuestionSteps(
         .shown(picks, lines)
         .map((pick, at) => (apply && at === apply.index ? applied : pick))
       if (posting.some(Boolean)) {
-        if (reopened !== null) {
-          setReopenedAt(null)
-        }
+        setReopenedAt(null)
         if (posting.some((answer, at) => answer !== picks[at])) {
           const base = stored(-1, null)
           hold(base.map((entry, at) => (lines.includes(at) ? posting[at]! : entry)))
@@ -328,11 +328,16 @@ export function useBotItemQuestionSteps(
     }
   )
   const answerNone = useLatestHandler(() => target.none())
-  // Several questions: the line's own edit or Type your answer already bound its line (`steps.bind`).
-  const answerWaiting = useLatestHandler(() => {
-    if (!waiting && open[0]) {
+  /** Answer the waiting question in the box: false, and nothing changes, when the box holds a
+   *  comment of its own or an older question's words, which only take focus (`replacing`: its words
+   *  are about to be replaced, so it names the line anyway). Several questions: the line's own edit
+   *  or Type your answer already bound its line (`steps.bind`). */
+  const answerWaiting = useLatestHandler((replacing = false): boolean => {
+    const takes = replacing || boxEmpty || !(target.hidden || target.stale)
+    if (takes && !waiting && open[0]) {
       target.bind(open[0].id)
     }
+    return takes
   })
   // Read fresh each render, as the waiting ask is.
   const steps: BotItemQuestionSteps | null = waiting
@@ -351,7 +356,8 @@ export function useBotItemQuestionSteps(
           pending.some(({ failed, intent }) => !failed && intent?.askId === askId),
         boxEmpty,
         draftingLine,
-        boxPlain: !boxEmpty && target.hidden
+        // Words in the box that are a comment of their own, or answered an older question.
+        boxPlain: !boxEmpty && (target.hidden || target.stale)
       }
     : null
   const quick = useLatestHandler((text: string) =>

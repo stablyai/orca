@@ -726,3 +726,59 @@ it('does not retarget another line’s occupied draft when bind is called, unles
   expect(hook.result.current.waitingLine?.id).toBe('e2:0')
   expect(hook.result.current.steps!.picks[0]).toBeNull()
 })
+
+it('keeps images and skills when updating or sending a reopened pick-several answer', () => {
+  const uid = 'reopened-multi-attachments'
+  const multiAsk = {
+    questions: [
+      { prompt: HOSTS, multi: true, options: [{ label: 'A' }, { label: 'B' }] },
+      { prompt: GO, options: [{ label: 'Yes' }, { label: 'No' }] }
+    ]
+  }
+  const own: BotItemEvent = { ...asking, data: { text: botItemAskText(multiAsk), ask: multiAsk } }
+  const { hook, posted } = steps(uid, own, {
+    ...item,
+    uid,
+    question: { eventId: 'e2', text: botItemAskText(multiAsk) }
+  })
+  const skill = { name: 'deploy', path: '/skills/deploy/SKILL.md' }
+  const image = '/tmp/screenshot.png'
+  // As the box sends: its image chip already the [Image #1] of the images it sends.
+  act(() => hook.result.current.fromBox('A, my note [Image #1]', [image], 'e2:0', [skill]))
+  expect(hook.result.current.steps!.picks[0]).toEqual({
+    words: 'A, my note [Image #1]',
+    images: [image],
+    skills: [skill]
+  })
+  act(() => hook.result.current.steps!.reopen(0))
+  const updated = botItemHeldAnswer('A, B, my note [Image #1]', [image], [skill])
+  act(() => hook.result.current.steps!.pick(0, updated, true))
+  expect(hook.result.current.steps!.picks[0]).toEqual(updated)
+  expect(posted).toEqual([])
+
+  act(() => hook.result.current.steps!.reopen(0))
+  act(() => {
+    expect(hook.result.current.steps!.send({ index: 0, words: updated })).toBe('sent')
+  })
+  expect(posted).toHaveLength(1)
+  expect(posted[0]).toMatchObject({
+    text: `${HOSTS} → A, B, my note [Image #1]`,
+    paths: [image],
+    skills: [skill],
+    skipped: [1]
+  })
+
+  // Every row unchecked on an answer of an image only: the image and skill still go.
+  posted.length = 0
+  const attachmentsOnly = botItemHeldAnswer('', [image], [skill])
+  act(() => hook.result.current.steps!.reopen(0))
+  act(() => {
+    expect(hook.result.current.steps!.send({ index: 0, words: attachmentsOnly })).toBe('sent')
+  })
+  expect(posted[0]).toMatchObject({
+    text: `${HOSTS} → [Image #1]`,
+    paths: [image],
+    skills: [skill],
+    skipped: [1]
+  })
+})

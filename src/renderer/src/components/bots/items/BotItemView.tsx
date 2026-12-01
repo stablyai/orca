@@ -258,7 +258,7 @@ export function BotItemBody({
         : {
             send: quick,
             edit: (text: string) => {
-              answerWaiting()
+              answerWaiting(true)
               comment.current?.fill(text)
             },
             restore: (answer: BotItemHeldAnswer, plain?: boolean) => {
@@ -266,10 +266,9 @@ export function BotItemBody({
               ;(plain ? answerNone : answerWaiting)()
               return comment.current?.restore(answer, plain) ?? false
             },
-            type: (words?: string) => {
-              answerWaiting()
-              comment.current?.answer(words)
-            },
+            // A comment of its own, or an older question's words, keep what they answer.
+            type: (words?: string) =>
+              answerWaiting() ? comment.current?.answer(words) : comment.current?.focusEnd(),
             focus: () => comment.current?.focusEnd(),
             checks,
             steps,

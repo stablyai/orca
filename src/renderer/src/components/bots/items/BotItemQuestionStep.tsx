@@ -192,6 +192,10 @@ export function BotItemQuestionStep({
       const back = shape.decisions[index]!.multi ? split(index).rest : words
       if (actions.restore({ words: back.words, images: back.images, skills: back.skills })) {
         steps.bind(index)
+      } else {
+        // Not saved: the words may be in the box for now only, so the box names this line, never
+        // the next open one, and the held copy stays for a reload.
+        steps.reopen(index)
       }
       return
     }

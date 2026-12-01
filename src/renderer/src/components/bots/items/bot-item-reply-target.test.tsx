@@ -550,3 +550,16 @@ it("editing a picked line's answer keeps that line named", () => {
   })
   expect(hook.result.current.waitingLine?.id).toBe(`${PAIR.id}:1`)
 })
+
+it('Type your answer leaves a draft whose question was replaced a comment of its own', () => {
+  const box = desktop('superseded-draft', { item: needsYou(A), events: [A] })
+  box.type('words')
+  expect(box.line()?.eventId).toBe(A.id)
+  // A newer question: the words answered the old one, and the box names none.
+  box.show({ item: needsYou(B), events: [A, B] })
+  expect(box.line()).toBeNull()
+  box.bind!()
+  expect(box.line()).toBeNull()
+  box.send()
+  expect(box.posted).toEqual([{ questionId: undefined, plain: true }])
+})
