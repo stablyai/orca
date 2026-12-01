@@ -1,4 +1,5 @@
 import { withTimeout } from '../../concurrency/promise-timeout-fallback'
+import { compareAppVersions, isValidAppVersion } from '../../app-lifecycle/identity/app-version'
 import {
   AGENT_CLI_UPDATE_AGENTS,
   type AgentCliUpdate,
@@ -134,6 +135,23 @@ export function agentCliUpdateRunsAfterCheck(
   const next = { ...runs }
   settled.forEach((agent) => delete next[agent])
   return next
+}
+
+/**
+ * Whether `update` starts from a version a failed attempt already aimed for: the host offers a newer
+ * release, so the attempt has nothing left to retry, though its own outcome may still be open.
+ */
+export function agentCliUpdatePastFailedAttempt(
+  run: AgentCliUpdateRun | null | undefined,
+  update: AgentCliUpdate | null | undefined
+): boolean {
+  return (
+    run?.phase === 'failed' &&
+    !!run.targetVersion &&
+    !!update &&
+    isValidAppVersion(update.installedVersion) &&
+    compareAppVersions(update.installedVersion, run.targetVersion) >= 0
+  )
 }
 
 /** Every update offered or run on a host, in the agent list's order. */

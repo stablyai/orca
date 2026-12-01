@@ -23,6 +23,8 @@ vi.mock('./agent-cli-latest-release', () => ({ latestAgentCliRelease }))
 vi.mock('./agent-cli-model-requirements', () => ({ readModelsNeedingCliUpdate: async () => [] }))
 
 import { checkAgentCliUpdates, runAgentCliUpdate } from './agent-cli-update-service'
+import { blockedInstalls } from './agent-cli-install-lock'
+import { installKey } from './agent-cli-install-version'
 
 const cliAt = (program: string) => ({
   program,
@@ -239,6 +241,30 @@ describe('runAgentCliUpdate', () => {
     expect(updates.map((update) => update.agent).sort()).toEqual(['claude', 'opencode'])
     expect(verify.versions).toEqual({})
     warn.mockRestore()
+  })
+
+  it('withholds current from an install whose updater may still be running', async () => {
+    found = '/blocked-current/bin/claude'
+    onDisk = new Map([[found, '2.0.0']])
+    const verify = { agents: new Set(['claude'] as const), versions: {} }
+    blockedInstalls.add(installKey(cliAt(found)))
+    try {
+      // The version already reached the target, but the earlier updater was not seen to stop.
+      expect(await checkAgentCliUpdates({}, ['claude'], verify)).toEqual({
+        updates: [],
+        current: []
+      })
+      expect(verify.versions).toEqual({})
+    } finally {
+      blockedInstalls.delete(installKey(cliAt(found)))
+    }
+
+    // Once the host confirms cleanup (here, a fresh host process), the same read is current.
+    expect(await checkAgentCliUpdates({}, ['claude'], verify)).toEqual({
+      updates: [],
+      current: ['claude']
+    })
+    expect(verify.versions).toEqual({ claude: '2.0.0' })
   })
 
   it('names the CLI Orca reads when the update landed in a copy shadowed by it', async () => {

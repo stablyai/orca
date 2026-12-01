@@ -41,8 +41,11 @@ export async function readAgentCliUpdate(
   if (release && release !== 'current' && agentCliUpdateDefinition(agent).updatesOutsideLauncher) {
     release = await readReleaseState(agent, cli, true)
   }
+  const blocked = blockedInstalls.has(installKey(cli))
   if (release === null || release === 'current') {
-    return release
+    // An updater that may still be running leaves its outcome open, so the version it reached does
+    // not settle the run a client lost the blocked reply of.
+    return release === 'current' && blocked ? null : release
   }
   const { version, latest } = release
   const plan = updatePlan(agent, cli, version)
@@ -51,8 +54,8 @@ export async function readAgentCliUpdate(
     agent,
     installedVersion: version,
     latestVersion: latest,
-    command: blockedInstalls.has(installKey(cli)) ? '' : planCommand(cli, plan),
-    runnable: plan.runnable && !blockedInstalls.has(installKey(cli)),
+    command: blocked ? '' : planCommand(cli, plan),
+    runnable: plan.runnable && !blocked,
     ...(models.length > 0 ? { models } : {})
   }
 }

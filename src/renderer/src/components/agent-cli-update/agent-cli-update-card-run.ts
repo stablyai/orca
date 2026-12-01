@@ -1,7 +1,10 @@
 import type { AgentCliUpdateToastItem } from './AgentCliUpdateToastList'
 import type { AgentCliUpdateAgent } from '../../../../shared/agent-launch/installation/agent-cli-update'
 import type { AgentCliUpdateRow } from '../status-bar/updates/AgentCliUpdateList'
-import type { AgentCliUpdateHost } from '../../../../shared/agent-launch/installation/agent-cli-update-runs'
+import {
+  agentCliUpdatePastFailedAttempt,
+  type AgentCliUpdateHost
+} from '../../../../shared/agent-launch/installation/agent-cli-update-runs'
 import {
   getRuntimeEnvironmentRegistration,
   type RuntimeEnvironmentRegistration
@@ -122,8 +125,13 @@ export function buildAgentCliUpdateToastItems(
             ...target,
             key: agentCliUpdateRowKey(target),
             status: phases[index] ?? 'unknown',
+            // A newer Manual release keeps its Copy beside an attempt whose outcome stays open.
             manualCommand:
-              phases[index] === 'failed' && row?.update?.runnable === false
+              row?.update?.runnable === false &&
+              (phases[index] === 'failed' ||
+                (phases[index] === 'unknown' &&
+                  row.run?.attempt === target.attempt &&
+                  agentCliUpdatePastFailedAttempt(row.run, row.update)))
                 ? row.update.command || null
                 : null,
             onOpenFailure: failure(target)

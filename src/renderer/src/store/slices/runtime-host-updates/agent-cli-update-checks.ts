@@ -50,7 +50,8 @@ export function createAgentCliUpdateChecks(
       promise: Promise<void>
       explicit: boolean
       registration: ReturnType<typeof getRuntimeEnvironmentRegistration>
-      verify: Partial<Record<AgentCliUpdateAgent, AgentCliUpdateRun>>
+      /** The runs this check was sent after; its answer only reconciles failures among them. */
+      runs: Partial<Record<AgentCliUpdateAgent, AgentCliUpdateRun>>
     }
   >()
   const checkedAt = new Map<string, number>()
@@ -104,18 +105,23 @@ export function createAgentCliUpdateChecks(
     }
     const initialRuns = state.agentCliUpdates.get(key)?.runs ?? {}
     const verifies = agentCliUpdateHostVerifies(state, key)
-    const verify = verifies
-      ? AGENT_CLI_UPDATE_AGENTS.filter((agent) => {
-          const run = initialRuns[agent]
-          return run?.phase === 'failed' && !!run.targetVersion
-        })
-      : []
+    // Failures this check may reconcile: those a verifying host verifies, or on a host that
+    // cannot verify, a lost reply only a user's Check resolves.
+    const reconciles = AGENT_CLI_UPDATE_AGENTS.filter((agent) => {
+      const run = initialRuns[agent]
+      return (
+        run?.phase === 'failed' &&
+        (verifies ? !!run.targetVersion : explicit && !!run.unknown && !run.blocked)
+      )
+    })
+    const verify = verifies ? reconciles : []
     const pending = checks.get(key)
     if (
       pending?.registration === registration &&
       pending &&
       (!explicit ||
-        (pending.explicit && verify.every((agent) => pending.verify[agent] === initialRuns[agent])))
+        (pending.explicit &&
+          reconciles.every((agent) => pending.runs[agent] === initialRuns[agent])))
     ) {
       return pending.promise
     }
@@ -162,9 +168,18 @@ export function createAgentCliUpdateChecks(
         writeHost(key, (host) => {
           // A failure from before this check is settled when the host read that CLI at its latest
           // release; a run that changed while the check was out is not this answer's to settle.
+          // A verified version for the same CLI settles it below instead. Without one, `current`
+          // does not confirm a lost reply's cleanup: the host withholds a blocked install's version.
           const settled = agentCliUpdateRunsAfterCheck(
             host.runs,
-            atLatest.filter((agent) => host.runs[agent] === initialRuns[agent]),
+            atLatest.filter((agent) => {
+              const run = initialRuns[agent]
+              const verifying = verify.includes(agent) && run?.phase === 'failed'
+              return (
+                host.runs[agent] === run &&
+                !(verifying && (run.unknown || verifiedVersions?.[agent]))
+              )
+            }),
             sentAt
           )
           const runs = { ...settled }
@@ -195,14 +210,12 @@ export function createAgentCliUpdateChecks(
             }
           }
           // A user's Check is the only way out of a lost reply on a host that cannot verify.
-          if (explicit && !verifies) {
-            for (const agent of AGENT_CLI_UPDATE_AGENTS) {
+          if (!verifies) {
+            for (const agent of reconciles) {
               const run = runs[agent]
               if (
                 run === initialRuns[agent] &&
                 run?.phase === 'failed' &&
-                run.unknown &&
-                !run.blocked &&
                 !atLatest.includes(agent)
               ) {
                 const next = legacyLostReplyRun(
@@ -260,7 +273,7 @@ export function createAgentCliUpdateChecks(
       promise: check,
       explicit,
       registration,
-      verify: Object.fromEntries(verify.map((agent) => [agent, initialRuns[agent]]))
+      runs: initialRuns
     })
     return check
   }

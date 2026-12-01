@@ -9,7 +9,18 @@ import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-e
 import { createTestStore } from '../../testing/app-store-test-fixture'
 import { agentCliUpdateHostTarget } from './agent-cli-updates'
 import { agentCliUpdateHostCheckable } from './agent-cli-update-target'
-import { agentCliUpdateStartable } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
+import {
+  agentCliUpdateStartable,
+  type AgentCliUpdateRun
+} from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
+import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import {
+  agentCliUpdateRowsByKey,
+  buildAgentCliUpdateToastItems,
+  targetPhase,
+  type RunTarget
+} from '@/components/agent-cli-update/agent-cli-update-card-run'
+import { agentCliUpdateRows } from '@/components/status-bar/updates/AgentCliUpdateList'
 
 const { callRuntimeRpc } = vi.hoisted(() => ({ callRuntimeRpc: vi.fn() }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc }))
@@ -577,5 +588,174 @@ describe('reconciling update results', () => {
       expect.anything(),
       expect.objectContaining({ wake: true })
     )
+  })
+
+  const lostAt = (attempt: number): AgentCliUpdateRun => ({
+    phase: 'failed',
+    attempt,
+    unknown: true,
+    targetVersion: '2.0.0',
+    output: '',
+    finishedAt: 1
+  })
+  const cardTarget = (hostKey: string, attempt: number | undefined): RunTarget => ({
+    hostKey,
+    hostLabel: null,
+    agent: 'claude',
+    from: '1.0.0',
+    to: '2.0.0',
+    attempt,
+    registration: hostKey ? getRuntimeEnvironmentRegistration(hostKey) : undefined
+  })
+
+  it('settles a verified Check whose answer also reads the CLI current', async () => {
+    const store = createTestStore()
+    const blocked: AgentCliUpdateRun = {
+      phase: 'failed',
+      attempt: 3,
+      blocked: true,
+      targetVersion: '2.0.0',
+      output: '',
+      finishedAt: 1
+    }
+    const newer: AgentCliUpdate = {
+      ...stale,
+      agent: 'codex',
+      installedVersion: '2.0.0',
+      latestVersion: '3.0.0'
+    }
+    store.setState({
+      agentCliUpdates: new Map([
+        [
+          '',
+          {
+            updates: [stale, { ...stale, agent: 'codex' }],
+            runs: { claude: lostAt(1), codex: lostAt(2), opencode: blocked }
+          }
+        ]
+      ])
+    })
+    // The host's own answer: each verified CLI is also at its latest release, or past this target.
+    callRuntimeRpc.mockResolvedValueOnce({
+      updates: [newer],
+      current: ['claude', 'opencode'],
+      verifiedVersions: { claude: '2.0.0', codex: '2.0.0' }
+    })
+    await store.getState().checkAgentCliUpdatesOnOpen(LOCAL, true)
+
+    const host = store.getState().agentCliUpdates.get('')
+    expect(host?.runs).toEqual({
+      claude: { phase: 'verified', attempt: 1, version: '2.0.0' },
+      codex: { phase: 'verified', attempt: 2, version: '2.0.0' },
+      opencode: blocked
+    })
+    // The completed offer goes; the newer release stays offered.
+    expect(host?.updates).toEqual([newer])
+    expect(targetPhase(cardTarget('', 1), store.getState().agentCliUpdates, () => true)).toBe(
+      'done'
+    )
+  })
+
+  it('keeps a lost blocked reply open when the CLI already reads at its target', async () => {
+    const store = createTestStore()
+    store.setState({
+      agentCliUpdates: new Map([['', { updates: [], runs: { claude: lostAt(1) } }]])
+    })
+    // The host withholds the version of an install whose updater may still run; `current` alone
+    // does not confirm its cleanup.
+    callRuntimeRpc.mockResolvedValueOnce({ updates: [], current: ['claude'] })
+    await store.getState().checkAgentCliUpdatesOnOpen(LOCAL, true)
+
+    const run = store.getState().agentCliUpdates.get('')?.runs.claude
+    expect(run).toEqual(lostAt(1))
+    expect(agentCliUpdateStartable({ agent: 'claude', update: stale, run: run ?? null })).toBe(
+      false
+    )
+    expect(callRuntimeRpc.mock.calls.some(([, method]) => method === 'agentCliUpdate.run')).toBe(
+      false
+    )
+
+    // Confirmed cleanup: the host verifies the version again, which settles the attempt.
+    callRuntimeRpc.mockResolvedValueOnce({
+      updates: [],
+      current: ['claude'],
+      verifiedVersions: { claude: '2.0.0' }
+    })
+    await store.getState().checkAgentCliUpdatesOnOpen(LOCAL, true)
+    expect(store.getState().agentCliUpdates.get('')?.runs.claude).toEqual({
+      phase: 'verified',
+      attempt: 1,
+      version: '2.0.0'
+    })
+  })
+
+  it("reads a v1 host's lost reply afresh instead of joining a Check sent before it", async () => {
+    const store = legacyPeer('held')
+    const target = agentCliUpdateHostTarget('held')
+    const held = Promise.withResolvers<unknown>()
+    callRuntimeRpc.mockReturnValueOnce(held.promise)
+    const first = store.getState().checkAgentCliUpdatesOnOpen(target, true)
+    await loseReply(store, 'held')
+    callRuntimeRpc.mockResolvedValue({ updates: [stale] })
+
+    const second = store.getState().checkAgentCliUpdatesOnOpen(target, true)
+    await vi.waitFor(() => expect(callRuntimeRpc).toHaveBeenCalledTimes(3))
+    await second
+    // The earlier answer predates the lost reply; it must not overwrite the newer read.
+    held.resolve({ updates: [] })
+    await first
+
+    const host = store.getState().agentCliUpdates.get('held')
+    expect(host?.updates).toEqual([stale])
+    expect(host?.runs.claude).toMatchObject({ phase: 'failed', targetVersion: '2.0.0' })
+    expect(host?.runs.claude).not.toHaveProperty('unknown')
+    expect(runs()).toBe(1)
+  })
+
+  const newerRunnable: AgentCliUpdate = {
+    ...stale,
+    installedVersion: '2.0.0',
+    latestVersion: '3.0.0'
+  }
+  const newerManual: AgentCliUpdate = { ...newerRunnable, command: 'npm i -g x', runnable: false }
+  it.each([
+    { name: 'still behind', offer: stale, unknown: false, retry: true },
+    { name: 'a newer runnable release', offer: newerRunnable, unknown: true, retry: false },
+    { name: 'a newer Manual release', offer: newerManual, unknown: true, retry: false },
+    { name: 'a missing install', offer: undefined, unknown: true, retry: false },
+    {
+      name: 'an unreadable install',
+      offer: { ...stale, installedVersion: 'unreadable' },
+      unknown: true,
+      retry: false
+    }
+  ])("presents a v1 host's lost reply truthfully for $name", async ({ offer, unknown, retry }) => {
+    const id = 'lost-legacy'
+    const store = legacyPeer(id)
+    await loseReply(store, id)
+    callRuntimeRpc.mockResolvedValueOnce({ updates: offer ? [offer] : [] })
+    await store.getState().checkAgentCliUpdatesOnOpen(agentCliUpdateHostTarget(id), true)
+
+    const host = store.getState().agentCliUpdates.get(id)
+    const run = host?.runs.claude
+    expect(run?.phase).toBe('failed')
+    expect(run?.phase === 'failed' && run.unknown === true).toBe(unknown)
+    expect(
+      agentCliUpdateStartable({ agent: 'claude', update: offer ?? null, run: run ?? null })
+    ).toBe(retry)
+    // The card shows Copy for a Manual release however the earlier attempt ended.
+    const rows = host ? agentCliUpdateRows(id, host) : []
+    const target = cardTarget(id, run?.attempt)
+    const phase = targetPhase(target, store.getState().agentCliUpdates, () => true)
+    const [item] = buildAgentCliUpdateToastItems(
+      [],
+      [target],
+      [phase],
+      agentCliUpdateRowsByKey(rows),
+      new Map(),
+      () => () => {}
+    )
+    expect(item?.manualCommand ?? null).toBe(offer?.runnable === false ? offer.command : null)
+    expect(runs()).toBe(1)
   })
 })

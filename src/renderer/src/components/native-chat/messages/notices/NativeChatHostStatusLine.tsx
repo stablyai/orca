@@ -100,13 +100,20 @@ function NativeChatWarningHostStatusCard({
       {update ? (
         <div className="flex flex-wrap items-center gap-2">
           {failed ? <AgentCliUpdateFailedChip onOpen={() => update.openFailure()} /> : null}
-          <NativeChatActionButton disabled={running} onClick={() => void update.start()}>
+          {/* Same contract as the composer's update action: Check while the outcome is open, and
+              Update or Try again only when the host can start one. */}
+          <NativeChatActionButton
+            disabled={running || (!update.canStart && !update.check)}
+            onClick={() => void (update.check ?? update.start)()}
+          >
             {running ? <Loader2 className="animate-spin" /> : null}
             {running
               ? t('agentCliUpdate.updating', 'Updating…')
-              : failed
-                ? t('agentCliUpdate.tryAgain', 'Try again')
-                : t('agentCliUpdate.update', 'Update')}
+              : update.check
+                ? t('agentCliUpdate.check', 'Check')
+                : failed
+                  ? t('agentCliUpdate.tryAgain', 'Try again')
+                  : t('agentCliUpdate.update', 'Update')}
           </NativeChatActionButton>
         </div>
       ) : null}
