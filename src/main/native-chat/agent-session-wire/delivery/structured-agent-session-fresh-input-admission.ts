@@ -16,7 +16,8 @@ export function createFreshInputAdmission(
   next: AgentJournalSubmission,
   getBinding: () => StructuredAgentSessionProviderChild,
   validate: (signal?: AbortSignal) => Promise<void>,
-  toolsRefresh: () => Promise<LaunchToolsRefresh>
+  toolsRefresh: () => Promise<LaunchToolsRefresh>,
+  accountChanged: () => boolean
 ): StructuredAgentSessionAdmitHostInput {
   return async (enqueue, signal, prepare, kind = 'fresh') => {
     let admission: StructuredAgentSessionInputAdmission | undefined
@@ -40,6 +41,9 @@ export function createFreshInputAdmission(
       }
       const retained = await deps.retainedWork?.(sessionId, next.clientMessageId)
       await validate(signal)
+      if (kind === 'fresh' && accountChanged()) {
+        return { kind: 'acquire' as const, reason: 'account' as const }
+      }
       admission = enqueue(mode ?? 'own', retained === true, body)
       return admission
     })

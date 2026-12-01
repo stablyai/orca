@@ -51,7 +51,10 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
                   ? null
                   : this.accounts
                       .codexChatAccountService()
-                      .runtimeHomeService.resolveCodexAccountHomeForChat(chatAccount.id)
+                      .runtimeHomeService.resolveCodexAccountHomeForChat(
+                        chatAccount.id,
+                        purpose === 'identity' ? purpose : undefined
+                      )
             : this.resolveCodexStructuredLaunchHomeFn,
           workspaceTrustSettings: () => this.requireStore().getSettings(),
           workspaceTrustRepoDecision: (launchLocation) =>
@@ -98,7 +101,7 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     const read = this.structuredAgentAccountHomeResolver(
       provider,
       '',
-      beforeFirstTurn ? 'catalog' : purpose,
+      beforeFirstTurn && purpose === 'read' ? 'catalog' : purpose,
       undefined,
       provider === 'codex' ? requestedAgentSessionAccount(record) : undefined
     )

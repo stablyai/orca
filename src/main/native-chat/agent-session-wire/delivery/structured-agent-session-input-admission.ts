@@ -4,7 +4,12 @@ import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/
 
 /** Why an unwritten input needs a new child: its permission mode, or tools changed since launch. */
 /** `replaced`: the agent ended under this message, which a fresh agent takes as is. */
-export type StructuredAgentSessionAcquireReason = 'permission' | 'auto' | 'tools' | 'replaced'
+export type StructuredAgentSessionAcquireReason =
+  | 'permission'
+  | 'auto'
+  | 'tools'
+  | 'replaced'
+  | 'account'
 
 export type StructuredAgentSessionInputAdmission =
   | { kind: 'prepare' }

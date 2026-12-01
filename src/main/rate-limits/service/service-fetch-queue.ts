@@ -25,6 +25,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   protected async fetchCodexOnly(options?: {
     force?: boolean
     allowDisabled?: boolean
+    backendUsageOnly?: boolean
   }): Promise<void> {
     if (this.isFetching) {
       if (options?.force) {
@@ -36,7 +37,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       return
     }
     return this.runFetchQueue((signal) =>
-      this.runFetchCodexOnlyCycle(signal, { allowDisabled: options?.allowDisabled ?? false })
+      this.runFetchCodexOnlyCycle(signal, {
+        allowDisabled: options?.allowDisabled ?? false,
+        backendUsageOnly: options?.backendUsageOnly
+      })
     )
   }
 

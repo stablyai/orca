@@ -69,9 +69,12 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
    *  Returns whether it started a read. */
   requestUsageReading(
     provider: 'claude' | 'codex',
-    options: { notWithinMs?: number } = {}
+    options: { notWithinMs?: number; codexHostBackendOnly?: true } = {}
   ): boolean {
     if (provider === 'claude' && !this.isClaudeOAuthUsageEnabled()) {
+      return false
+    }
+    if (options.codexHostBackendOnly && this.codexFetchTarget.runtime !== 'host') {
       return false
     }
     const current = this.state[provider]
@@ -106,7 +109,10 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
     void (
       provider === 'claude'
         ? this.fetchClaudeOnly({ allowDisabled: true })
-        : this.fetchCodexOnly({ allowDisabled: true })
+        : this.fetchCodexOnly({
+            allowDisabled: true,
+            backendUsageOnly: options.codexHostBackendOnly
+          })
     ).catch(() => {})
     return true
   }

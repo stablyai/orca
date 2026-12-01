@@ -45,6 +45,7 @@ type AttributionHost = Pick<
 
 const GRACE_MS = 15_000
 const UNKNOWN_RESET_ASK_MS = 10 * 60_000
+const SCOPED_READING_RETRY_MS = 60_000
 
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
@@ -312,7 +313,9 @@ export class UsageLimitAccountHolds {
       return false
     }
     const refresh = scope?.account?.refresh ?? scope?.bootstrap
-    if (hold.awaitingReading && record && refresh && record.refreshedFor !== hold.resetsAt) {
+    if (hold.awaitingReading && scope?.requireFreshReading && refresh) {
+      refresh(SCOPED_READING_RETRY_MS)
+    } else if (hold.awaitingReading && record && refresh && record.refreshedFor !== hold.resetsAt) {
       if (refresh()) {
         record.refreshedFor = hold.resetsAt
       }

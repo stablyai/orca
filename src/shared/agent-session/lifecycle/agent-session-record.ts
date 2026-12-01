@@ -45,6 +45,7 @@ import {
 } from './accounts/agent-session-account-override'
 
 export const AGENT_SESSION_RECORD_SCHEMA_VERSION = 2 as const
+export const AGENT_SESSION_SCOPED_ACCOUNT_SCHEMA_VERSION = 3 as const
 
 export type AgentSessionWorkspaceKind = 'git-worktree' | 'folder'
 
@@ -303,12 +304,15 @@ export function isPersistedAgentSessionObservationRecord(
   const record = value
   if (
     !(
-      record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
+      ((record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
+        record.accountOverride === undefined) ||
+        (record.schemaVersion === AGENT_SESSION_SCOPED_ACCOUNT_SCHEMA_VERSION &&
+          (record.accountOverride === null ||
+            isAgentSessionAccountOverride(record.accountOverride)))) &&
       isAgentSessionId(record.sessionId) &&
       isAgentSessionExecutionLocation(record.location) &&
       isStructuredAgentId(record.provider) &&
       isAgentSessionAccountHome(record.accountHome) &&
-      (record.accountOverride == null || isAgentSessionAccountOverride(record.accountOverride)) &&
       isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&
       (record.launchDirectory === undefined ||
         isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&

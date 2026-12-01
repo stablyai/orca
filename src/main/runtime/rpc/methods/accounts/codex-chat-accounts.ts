@@ -13,10 +13,10 @@ import type { AgentSessionAccountOverride } from '../../../../../shared/agent-se
 import { agentSessionAccountHomePath } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { getManagedAccountInlineLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
-import { getSystemCodexHomePath } from '../../../../codex/configuration/homes/codex-home-paths'
-import { assertCodexThreadAlreadyInHome } from '../../../../codex/history/resume/codex-thread-account-move'
+import { assertCodexThreadAccountDestination } from '../../../../codex/history/resume/codex-thread-account-move'
 import { rateLimitSpentUntil } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
+import { resolveLineageRunningSession } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
 
 function accountId(
   accounts: CodexRateLimitAccountsState,
@@ -42,7 +42,9 @@ async function requireCodexChat(ctx: RpcContext, sessionId: string) {
     throw new Error('Chat account selection is available on the chat’s own computer.')
   }
   const host = await requireInstalledStructuredHost(ctx, sessionId)
-  const record = host.deps.store.getRecord(sessionId)
+  const store = host.deps.store
+  const live = resolveLineageRunningSession({ getRecord: store.getConversation }, sessionId)
+  const record = live.kind !== 'unverifiable' && store.getRecord(live.sessionId)
   if (!record) {
     throw new Error(`No chat found for "${sessionId}". Pass a copied chat tab ID or a bot chat ID.`)
   }
@@ -67,7 +69,7 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
       const { record } = await requireCodexChat(ctx, sessionId)
       const accounts = await ctx.runtime.readCodexChatAccountRoster()
       return {
-        sessionId,
+        sessionId: record.sessionId,
         accounts: {
           ...accounts,
           accounts: accounts.accounts.filter((account) => account.managedHomeRuntime !== 'wsl')
@@ -81,9 +83,13 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
     name: 'accounts.selectForChat',
     permission: 'accounts-admin',
     params: SelectChatAccountParams,
-    handler: async ({ sessionId, account }, ctx): Promise<CodexChatAccountSelection> => {
-      const { host } = await requireCodexChat(ctx, sessionId)
+    handler: async (
+      { sessionId: requestedSessionId, account },
+      ctx
+    ): Promise<CodexChatAccountSelection> => {
+      const { host, record: resolved } = await requireCodexChat(ctx, requestedSessionId)
       const store = host.deps.store
+      const sessionId = resolved.sessionId
       const record = store.requireWritableRecord(sessionId)
       const settings = ctx.runtime.requireStore().getSettings()
       const roster = await ctx.runtime.readCodexChatAccountRoster()
@@ -101,17 +107,23 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
         accountOverride: override
       })
       const destinationPath = agentSessionAccountHomePath(destination)
-      const system = getSystemCodexHomePath()
       const head = record.providerHandleChain.at(-1)?.handle.nativeId
+      const sourcePath = agentSessionAccountHomePath(
+        record.launchedAccount?.accountHome ?? record.accountHome
+      )
       if (
         head &&
+        sourcePath &&
         destinationPath &&
-        normalizeRuntimePathForComparison(destinationPath) ===
-          normalizeRuntimePathForComparison(system) &&
-        normalizeRuntimePathForComparison(agentSessionAccountHomePath(record.accountHome) ?? '') !==
-          normalizeRuntimePathForComparison(system)
+        normalizeRuntimePathForComparison(sourcePath) !==
+          normalizeRuntimePathForComparison(destinationPath)
       ) {
-        await assertCodexThreadAlreadyInHome(head, system)
+        await assertCodexThreadAccountDestination({
+          threadId: head,
+          fromHome: sourcePath,
+          toHome: destinationPath,
+          requireSource: record.lastTurn !== undefined && record.lastTurn.state !== 'open'
+        })
       }
       const usage =
         destination &&
@@ -131,7 +143,10 @@ export const CODEX_CHAT_ACCOUNT_METHODS = [
             const current = store.getRecord(sessionId)
             if (
               !current ||
+              (current.conversationCommand?.command === 'clear' &&
+                current.conversationCommand.phase === 'committed') ||
               current.accountOverride !== record.accountOverride ||
+              current.launchedAccount !== record.launchedAccount ||
               current.providerHandleChain.at(-1)?.handle.nativeId !== head ||
               ctx.runtime.requireStore().getSettings() !== settings
             ) {

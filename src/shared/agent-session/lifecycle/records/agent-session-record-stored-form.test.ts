@@ -81,6 +81,20 @@ const STORED_CODEX_ROW = JSON.stringify({
 })
 
 describe('a record row older builds wrote', () => {
+  it('marks a chat-specific choice as unreadable to older builds and restores it on load', () => {
+    const stored: unknown = JSON.parse(STORED_CODEX_ROW)
+    if (!isPersistedAgentSessionRecord(stored)) {
+      throw new Error('Invalid Codex row')
+    }
+    const { record } = decodePersistedAgentSessionRecord(stored)
+    const choice = { kind: 'managed' as const, id: 'work' }
+    const scoped = encodeAgentSessionRecord({ ...record, accountOverride: choice })
+    expect(scoped.schemaVersion).toBe(3)
+    expect(isPersistedAgentSessionRecord(scoped)).toBe(true)
+    expect(isPersistedAgentSessionRecord({ ...scoped, schemaVersion: 2 })).toBe(false)
+    expect(decodePersistedAgentSessionRecord(scoped).record.accountOverride).toEqual(choice)
+  })
+
   it.each([
     ['Claude', STORED_CLAUDE_ROW],
     ['Codex', STORED_CODEX_ROW]

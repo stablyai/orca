@@ -12,7 +12,11 @@ import {
 } from '../provider-handles/agent-session-provider-handle'
 import { isAgentSessionLastTurn } from './agent-session-last-turn'
 import type { AgentSessionDeathEvidence } from '../leases/agent-session-death-evidence'
-import type { AgentSessionRecord } from '../agent-session-record'
+import {
+  AGENT_SESSION_RECORD_SCHEMA_VERSION,
+  AGENT_SESSION_SCOPED_ACCOUNT_SCHEMA_VERSION,
+  type AgentSessionRecord
+} from '../agent-session-record'
 
 // Older builds accept only exit-observed, pid-absent and identity-mismatch and set aside any other
 // row, so a delivered kill is stored as the absent pid their restart probe would itself record.
@@ -67,6 +71,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
   return {
     record: {
       ...rest,
+      schemaVersion: AGENT_SESSION_RECORD_SCHEMA_VERSION,
       ...(validSleep ? { sleptAt } : {}),
       ...(validKey ? { instructionsKey } : {}),
       ...(isAgentSessionLastTurn(lastTurn) ? { lastTurn } : {}),
@@ -85,6 +90,11 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
 export function encodeAgentSessionRecord(record: AgentSessionRecord): PersistedAgentSessionRecord {
   return {
     ...record,
+    // Older builds must set the row aside instead of silently using a different login.
+    schemaVersion:
+      record.accountOverride === undefined
+        ? AGENT_SESSION_RECORD_SCHEMA_VERSION
+        : AGENT_SESSION_SCOPED_ACCOUNT_SCHEMA_VERSION,
     lease: { ...record.lease, deathEvidence: encodeDeathEvidence(record.lease.deathEvidence) },
     providerHandleChain: encodePersistedAgentSessionProviderHandleChain(record.providerHandleChain)
   }

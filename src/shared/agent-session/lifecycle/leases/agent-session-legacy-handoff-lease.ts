@@ -4,7 +4,8 @@ import type {
   AgentSessionHandoffStage,
   AgentSessionLease,
   AgentSessionOwnerRuntimeKind,
-  AgentSessionRecord
+  AgentSessionRecord,
+  AGENT_SESSION_SCOPED_ACCOUNT_SCHEMA_VERSION
 } from '../agent-session-record'
 import type { PersistedAgentSessionProviderHandleLink } from '../provider-handles/agent-session-provider-handle'
 
@@ -25,8 +26,11 @@ export type PersistedAgentSessionLease = Omit<AgentSessionLease, 'runtimeKind' |
 /** A record as a row stores it. Decode through `decodePersistedAgentSessionRecord`. */
 export type PersistedAgentSessionRecord = Omit<
   AgentSessionRecord,
-  'lease' | 'providerHandleChain' | 'sleptAt' | 'lastTurn'
+  'lease' | 'providerHandleChain' | 'sleptAt' | 'lastTurn' | 'schemaVersion'
 > & {
+  schemaVersion:
+    | AgentSessionRecord['schemaVersion']
+    | typeof AGENT_SESSION_SCOPED_ACCOUNT_SCHEMA_VERSION
   lease: PersistedAgentSessionLease
   sleptAt?: unknown
   lastTurn?: unknown

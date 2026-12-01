@@ -11,6 +11,7 @@ import type { RateLimitService } from '../../../rate-limits/service/rate-limit-s
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../shared/agent-accounts/host-system-default-usage'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
+import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 
 type AccountUsageReader = NonNullable<
   NonNullable<StructuredAgentSessionHostDeps['usageLimitAutoContinue']>['accountUsage']
@@ -139,7 +140,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
         }
       }
       const scope = JSON.stringify([home, 'subscription'])
-      if (provider === 'codex' && scopedAccount && service.readInactiveCodexUsage) {
+      if (provider === 'codex' && scopedAccount) {
         const managed =
           scopedAccount.kind === 'managed'
             ? settings.codexManagedAccounts?.find(
@@ -151,17 +152,23 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
         if (
           expectedPath &&
           normalizeRuntimePathForComparison(expectedPath) ===
-            normalizeRuntimePathForComparison(path) &&
-          (!reading || (await canonicalHome(reading.home)) !== home)
+            normalizeRuntimePathForComparison(path)
         ) {
+          const selected = normalizeCodexRuntimeSelection(settings).host === (managed?.id ?? null)
           const cacheId = managed?.id ?? HOST_SYSTEM_DEFAULT_USAGE_IDS.codex
+          const activeReadingMatches =
+            selected && reading !== null && (await canonicalHome(reading.home)) === home
           return {
             scope,
             requireFreshReading: true,
             account: {
               key: JSON.stringify([home, cacheId, managed?.email, managed?.providerAccountId]),
               read: () => {
-                const limits = service.readInactiveCodexUsage?.(cacheId)
+                const limits = selected
+                  ? activeReadingMatches && service.usageReadingAccount('codex') === reading
+                    ? service.usageReading('codex')
+                    : null
+                  : service.readInactiveCodexUsage?.(cacheId)
                 const owner =
                   limits?.usageMetadata?.readingAccount ?? limits?.usageMetadata?.attemptedAccount
                 return owner?.runtime === 'host' && owner.accountId === (managed?.id ?? null)
@@ -169,10 +176,16 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
                   : null
               },
               refresh: (notWithinMs) =>
-                service.requestInactiveCodexUsage?.(cacheId, notWithinMs) ?? false
+                selected
+                  ? service.requestUsageReading('codex', {
+                      notWithinMs,
+                      codexHostBackendOnly: true
+                    })
+                  : (service.requestInactiveCodexUsage?.(cacheId, notWithinMs) ?? false)
             }
           }
         }
+        return { scope, requireFreshReading: true }
       }
       if (!reading) {
         // No reading has said where it was taken yet (a headless start polls nothing on its own).

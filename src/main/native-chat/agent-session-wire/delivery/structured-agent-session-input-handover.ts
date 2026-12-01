@@ -41,6 +41,8 @@ export async function beginStructuredAgentSessionInputHandover(
   isDisposed: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
   let binding = awaitedChild
+  const readAccount = () => deps.record(sessionId)?.accountOverride
+  let accountOverride = readAccount()
   let recorder = deps.recordRanOptions?.(sessionId, binding.fence)
   const ownsInput = () => deps.sessions.get(sessionId) === session
   const isBound = () => deps.sessions.get(sessionId) === session && session.child === binding
@@ -89,7 +91,8 @@ export async function beginStructuredAgentSessionInputHandover(
         next,
         () => binding,
         validate,
-        toolsRefresh
+        toolsRefresh,
+        () => readAccount() !== accountOverride
       ),
       continueInput: async (signal, rebind, reason = 'auto') => {
         const failed = (
@@ -111,7 +114,7 @@ export async function beginStructuredAgentSessionInputHandover(
           const mode = await waitForPromiseWithSignal(
             deps.serialize(sessionId, async () => {
               await validate(signal)
-              return reason === 'tools' || reason === 'replaced'
+              return reason === 'tools' || reason === 'replaced' || reason === 'account'
                 ? null
                 : deps.immediatePermission?.(sessionId)
             }),
@@ -161,9 +164,17 @@ export async function beginStructuredAgentSessionInputHandover(
                     latest !== binding.permissionMode))
               // Past the hold a replay stays acked, so only 'due' (never 'pending') replaces a child.
               const acquire =
-                reason === 'tools' ? await toolsDue() : reason === 'replaced' || permissionAcquire
+                reason === 'tools'
+                  ? await toolsDue()
+                  : reason === 'replaced' || reason === 'account' || permissionAcquire
               if (!acquire) {
                 return null
+              }
+              if (
+                reason === 'account' &&
+                (await deps.retainedWork?.(sessionId, next.clientMessageId))
+              ) {
+                throw new Error('This chat is still finishing work on its previous account.')
               }
               await (deps.stopPermissionTransitionChild
                 ? deps.stopPermissionTransitionChild(sessionId)
@@ -180,6 +191,7 @@ export async function beginStructuredAgentSessionInputHandover(
               ) {
                 throw new Error('input continuation lost its provider binding')
               }
+              accountOverride = readAccount()
               return deps.startProviderChild(sessionId, next.clientMessageId)
             }),
             signal

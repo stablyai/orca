@@ -31,12 +31,16 @@ import {
 } from '../../credentials/codex-auth-identity'
 
 export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
-  resolveCodexAccountHomeForChat(accountId: string): string {
-    return this.scopedCodexAccountHome(accountId).home
+  resolveCodexAccountHomeForChat(accountId: string, purpose?: 'identity'): string {
+    const account = this.savedNativeChatAccount(accountId)
+    return purpose === 'identity'
+      ? account.managedHomePath
+      : this.scopedCodexAccountHome(account).home
   }
 
   async assertCodexChatAccountSignedIn(accountId: string): Promise<void> {
-    const { account, home } = this.scopedCodexAccountHome(accountId)
+    const account = this.savedNativeChatAccount(accountId)
+    const { home } = this.scopedCodexAccountHome(account)
     const contents = await readFile(join(home, 'auth.json'), 'utf-8').catch((error: unknown) => {
       if (isDefinitiveAbsence(error)) {
         return null
@@ -53,13 +57,19 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     }
   }
 
-  private scopedCodexAccountHome(accountId: string) {
+  private savedNativeChatAccount(accountId: string) {
     const account = this.store
       .getSettings()
       .codexManagedAccounts.find((candidate) => candidate.id === accountId)
     if (!account || this.getWslManagedHomePath(account)) {
       throw new Error('This Codex account is unavailable on this computer.')
     }
+    return account
+  }
+
+  private scopedCodexAccountHome(
+    account: ReturnType<CodexRuntimeHomeLaunch['savedNativeChatAccount']>
+  ) {
     const resolved = this.resolveSelfContainedManagedHome(account)
     if (resolved.kind === 'indeterminate') {
       throw new ManagedCodexHomeTemporarilyUnavailableError()
@@ -67,7 +77,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     if (resolved.kind !== 'owned') {
       throw new Error('This Codex account needs to sign in again.')
     }
-    return { account, home: resolved.homePath }
+    return { home: resolved.homePath }
   }
 
   protected initializeLastSyncedState(): void {

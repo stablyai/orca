@@ -61,12 +61,20 @@ it('uses the scoped destination’s quota while the host selection stays on the 
     ]
   }
   const activeSource = { home: from.path, provenance: 'a' }
+  let refreshes = 0
   const sources = usageLimitAccountSources({
     rateLimits: () => ({
       usageReadingAccount: () => activeSource,
       usageReading: () => reading(100, clock),
       requestUsageReading: () => false,
-      readInactiveCodexUsage: (id) => (id === 'b' ? destinationReading : null)
+      readInactiveCodexUsage: (id) => (id === 'b' ? destinationReading : null),
+      requestInactiveCodexUsage: (id, notWithinMs) => {
+        if (id !== 'b' || notWithinMs !== 60_000) {
+          return false
+        }
+        refreshes++
+        return true
+      }
     }),
     settings: () => settings,
     shellEnvironment: async () => ({}),
@@ -113,9 +121,47 @@ it('uses the scoped destination’s quota while the host selection stays on the 
   expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({ continueAt: destinationReset })
   expect(await continued()).toEqual([])
   clock = destinationReset + 20_000
+  await host.usageLimitContinue.tick()
+  expect(await continued()).toEqual([])
+  expect(refreshes).toBe(1)
+  clock += 60_000
+  await host.usageLimitContinue.tick()
+  expect(refreshes).toBe(2)
   destinationReading = { ...destinationReading, ...reading(0, clock) }
   await host.usageLimitContinue.tick()
   expect(await continued()).toHaveLength(1)
+})
+
+it('bootstraps quota on the scoped host account before any reading has been taken', async () => {
+  const home = { variable: 'CODEX_HOME' as const, path: join(tmpdir(), 'codex-host-b') }
+  const settings = {
+    activeCodexManagedAccountId: 'b',
+    codexManagedAccounts: [
+      {
+        id: 'b',
+        email: 'b@example.test',
+        managedHomePath: home.path,
+        createdAt: NOW,
+        updatedAt: NOW,
+        lastAuthenticatedAt: NOW
+      }
+    ]
+  }
+  const readHostQuota = usageLimitAccountSources({
+    rateLimits: () => ({
+      usageReadingAccount: () => null,
+      usageReading: () => null,
+      requestUsageReading: (_provider, options) => options?.codexHostBackendOnly === true,
+      readInactiveCodexUsage: () => null,
+      requestInactiveCodexUsage: () => false
+    }),
+    settings: () => settings,
+    shellEnvironment: async () => ({}),
+    shellEnvironmentRevision: () => 1,
+    claudeLaunchEnv: () => ({})
+  })
+  const scope = await readHostQuota.accountUsage('codex', home, { kind: 'managed', id: 'b' })
+  expect(scope?.account?.refresh()).toBe(true)
 })
 
 async function relaunchedChat(reset: number | null = RESET) {

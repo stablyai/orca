@@ -26,11 +26,7 @@ import {
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import {
-  assertCodexThreadAlreadyInHome,
-  moveCodexThreadIntoAccountHome
-} from '../../history/resume/codex-thread-account-move'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { moveCodexThreadIntoAccountHome } from '../../history/resume/codex-thread-account-move'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { resolveCodexCommand } from '../../../codex-cli/command'
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
@@ -145,7 +141,10 @@ export function codexStructuredLaunchPart(
 ): StructuredAgentLaunchPartResolver<CodexStructuredLaunch> {
   return async (basis) => {
     const { record } = basis
-    const recordHome = requireLegacyAgentSessionAccountHome(record.accountHome)
+    const scoped = record.accountOverride !== undefined
+    const sourceHome =
+      (scoped ? record.launchedAccount?.accountHome : undefined) ?? record.accountHome
+    const recordHome = requireLegacyAgentSessionAccountHome(sourceHome)
     const { command, prefixArgs, configuredProgram } = await resolveCodexStructuredInvocation({
       ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
@@ -164,22 +163,28 @@ export function codexStructuredLaunchPart(
     const accountHome = selectedHome
       ? requireLegacyAgentSessionAccountHome(selectedHome)
       : recordHome
+    // Codex saves a thread at its first turn; exchanged turns must resume saved history.
+    const supersedeIfUnsaved =
+      resumeThreadId !== null &&
+      head?.origin === 'created' &&
+      (await nothingExchangedOn(
+        deps.savedSession,
+        record.sessionId,
+        resumeThreadId,
+        head.mintedAtFence
+      ))
     if (
       resumeThreadId &&
       selectedHome &&
-      !agentSessionAccountHomesEqual(selectedHome, record.accountHome)
+      !agentSessionAccountHomesEqual(selectedHome, sourceHome)
     ) {
-      const requireExisting =
-        record.accountOverride !== undefined &&
-        normalizeRuntimePathForComparison(accountHome.path) ===
-          normalizeRuntimePathForComparison(getSystemCodexHomePath())
-      await (requireExisting
-        ? assertCodexThreadAlreadyInHome(resumeThreadId, accountHome.path)
-        : moveCodexThreadIntoAccountHome({
-            threadId: resumeThreadId,
-            fromHome: recordHome.path,
-            toHome: accountHome.path
-          }))
+      await moveCodexThreadIntoAccountHome({
+        threadId: resumeThreadId,
+        fromHome: recordHome.path,
+        toHome: accountHome.path,
+        scoped,
+        supersedeIfUnsaved
+      })
     }
     const linkedSkills = await basis.linkedSkills()
     const developerInstructions = await basis.instructions(
@@ -213,17 +218,6 @@ export function codexStructuredLaunchPart(
               codexBotToolsThreadConfig(tools, await readCodexStdioToolNames(codexHome))
           )
         : null
-    // Codex saves a thread at its first turn; one that exchanged a turn lost its history, not nothing.
-    // Turns written since this thread's creation fence ran on it, even before Codex echoed the send.
-    const supersedeIfUnsaved =
-      resumeThreadId !== null &&
-      head?.origin === 'created' &&
-      (await nothingExchangedOn(
-        deps.savedSession,
-        record.sessionId,
-        resumeThreadId,
-        head.mintedAtFence
-      ))
     return {
       launch: {
         command,

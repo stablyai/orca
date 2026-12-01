@@ -45,7 +45,12 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
           !controller.signal.aborted &&
           generation === this.inactiveCodexAccountsGeneration
         ) {
-          await this.readInactiveCodexAccount(account, home, generation, controller.signal)
+          await this.readInactiveCodexAccount(
+            account,
+            { ...home, backendUsageOnly: true },
+            generation,
+            controller.signal
+          )
         }
       })
       .catch(() => {})

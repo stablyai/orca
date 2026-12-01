@@ -115,13 +115,10 @@ export async function grantCodexProjectTrustOffMain(
   }))
 }
 
-/** Refresh a scoped managed home without promoting settings to the computer's account. */
-export async function prepareCodexChatAccountOffMain(
-  home: string,
-  systemHome: string
-): Promise<void> {
+/** Refresh resources while preserving the managed home's own settings. */
+export async function prepareCodexChatAccountOffMain(home: string): Promise<void> {
   await runExclusivelyForCodexTrustConfig(join(home, 'config.toml'), () =>
-    request((id) => ({ id, kind: 'prepareChatAccount', home, systemHome }))
+    request((id) => ({ id, kind: 'prepareChatAccount', home }))
   )
 }
 

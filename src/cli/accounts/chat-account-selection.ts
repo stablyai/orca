@@ -6,6 +6,7 @@ import { formatAccountsBlock } from './account-list-format'
 import { resolveSavedAccountId } from './saved-account-choice'
 import { chatSessionForTabId } from '../tab-reference/copied-tab-reference'
 import { parseOrcaSessionAddress } from '../../shared/agent-session/identity/orca-session-address'
+import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
 import type {
   CodexChatAccounts,
   CodexChatAccountSelection
@@ -19,7 +20,10 @@ function readChatFlag(ctx: HandlerContext): string {
       'Pass a copied chat tab ID or a bot chat ID with --chat.'
     )
   }
-  const id = chatSessionForTabId(chat) ?? chat.trim()
+  const address = chat.trim()
+  const id =
+    chatSessionForTabId(address) ??
+    (address.startsWith(BOT_CHAT_ID_PREFIX) ? address.slice(BOT_CHAT_ID_PREFIX.length) : address)
   return parseOrcaSessionAddress(id) ?? id
 }
 
