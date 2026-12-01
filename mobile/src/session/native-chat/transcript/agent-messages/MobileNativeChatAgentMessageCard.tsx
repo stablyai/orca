@@ -1,7 +1,7 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { Fragment, memo, useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ArrowUpRight, Bot, ListTodo, SquareTerminal } from 'lucide-react-native'
+import { ArrowUpRight, ListTodo } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   botItemMailOwner,
@@ -18,7 +18,6 @@ import {
   agentMessageCanCopy,
   agentMessageSenderCanOpen,
   agentMessageHeadingNamesRecipient,
-  agentMessageSenderIsSelfNamed,
   type AgentMessageHeading
 } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
 import {
@@ -29,7 +28,7 @@ import { agentMessagePreviewLine } from '../../../../../../src/shared/agent-sess
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { MobileNativeChatMessageTime } from '../messages/MobileNativeChatMessageTime'
-import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
+import { MobileAgentMessageSenderMark } from './MobileAgentMessageSenderMark'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
@@ -221,7 +220,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
         isItemMail ? (
           <ListTodo size={14} color={colors.textMuted} strokeWidth={2} />
         ) : (
-          <SenderMark agentType={view.agentType} sender={sender} />
+          <MobileAgentMessageSenderMark agentType={view.agentType} sender={sender} />
         )
       }
       // The live state never marks a row failed: a restarted worker would un-fail it. Waiting mail shows no status.
@@ -400,24 +399,6 @@ function OpenSender({
       ) : null}
       <ArrowUpRight size={14} color={named ? colors.textPrimary : colors.textMuted} />
     </Pressable>
-  )
-}
-
-/** The sender's own agent mark; a script that named itself gets a command mark. */
-function SenderMark({
-  agentType,
-  sender
-}: {
-  agentType: ReturnType<typeof useMobileAgentMessageView>['agentType']
-  sender: Sender | undefined
-}) {
-  const colors = useMobileColors()
-  return agentType ? (
-    <MobileAgentIcon agentId={agentType} size={14} />
-  ) : agentMessageSenderIsSelfNamed(sender) ? (
-    <SquareTerminal size={14} color={colors.textMuted} strokeWidth={2} />
-  ) : (
-    <Bot size={14} color={colors.textMuted} strokeWidth={2} />
   )
 }
 
