@@ -6,6 +6,7 @@ import {
 } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
 import {
   hostPRCacheKey,
+  type HostPRCacheRepo,
   type HostPRCacheStore
 } from '../../github/pull-requests/refresh/host-pr-cache-recording'
 import { noteMainRecordedPREntry } from '../../github/pull-requests/refresh/main-recorded-pr-entries'
@@ -94,4 +95,25 @@ export async function backfillWorkspaceCleanupPRCache(args: {
     desktopBackfills.set(store, entry)
   }
   await entry.cache.backfill({ wait: true, signal, worktreeIds: targetIds })
+}
+
+/** Timestamp of the last answered backfill read for a PR, even when unchanged state skipped disk write. */
+export function readWorkspaceCleanupPRVerifiedAt(args: {
+  store: OptionalPRCacheStore
+  runtime?: WorkspaceCleanupPRBackfillRuntime | null
+  repo: HostPRCacheRepo
+  branch: string
+  prNumber: number
+}): number | undefined {
+  const { store, runtime, repo, branch, prNumber } = args
+  if (runtime?.hostPRCache?.verifiedAt) {
+    return runtime.hostPRCache.verifiedAt(repo, branch, prNumber)
+  }
+  if (isWritablePRCacheStore(store)) {
+    const entry = desktopBackfills.get(store)
+    return entry && (!runtime || entry.runtime === runtime)
+      ? entry.cache.verifiedAt?.(repo, branch, prNumber)
+      : undefined
+  }
+  return undefined
 }

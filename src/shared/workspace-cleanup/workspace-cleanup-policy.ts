@@ -153,7 +153,11 @@ export function mergeWorkspaceCleanupRulesInput(
   incoming: unknown
 ): WorkspaceCleanupRules {
   const normalized = normalizeWorkspaceCleanupRules(incoming)
-  if (existing !== undefined && isRecord(incoming) && !Object.hasOwn(incoming, 'botWorkspaces')) {
+  if (
+    existing !== undefined &&
+    isRecord(incoming) &&
+    (!Object.hasOwn(incoming, 'botWorkspaces') || incoming.botWorkspaces === undefined)
+  ) {
     return { ...normalized, botWorkspaces: { enabled: existing.botWorkspaces.enabled } }
   }
   return normalized

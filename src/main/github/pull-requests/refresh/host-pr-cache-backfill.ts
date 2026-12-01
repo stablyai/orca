@@ -9,6 +9,7 @@ import {
 import {
   hostPRCacheKey,
   recordHostPROutcome,
+  type HostPRCacheRepo,
   type HostPRCacheStore,
   type HostPRReadRequest
 } from './host-pr-cache-recording'
@@ -41,6 +42,8 @@ export type HostPRCacheBackfillOptions = {
 export type HostPRCache = {
   record: HostPROutcomeRecorder
   backfill(options?: HostPRCacheBackfillOptions): Promise<void>
+  /** Timestamp of the last answered GitHub read confirming this PR, even when unchanged on disk. */
+  verifiedAt?(repo: HostPRCacheRepo, branch: string, prNumber: number): number | undefined
 }
 
 type BackfillTarget = {
@@ -226,6 +229,10 @@ export function createHostPRCache(deps: {
       if ('kind' in outcome && outcome.kind === 'found') {
         noteBoundedBackfillTime(checkedAt, linkedPRAttemptKey(key, outcome.pr.number), at)
       }
+    },
+    verifiedAt: (repo, branch, prNumber) => {
+      const key = hostPRCacheKey(repo, branch)
+      return key ? checkedAt.get(linkedPRAttemptKey(key, prNumber)) : undefined
     },
     async backfill(options = {}) {
       if (options.signal?.aborted) {

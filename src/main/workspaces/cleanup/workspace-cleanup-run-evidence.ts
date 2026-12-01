@@ -237,6 +237,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         summary,
         repo,
         store,
+        runtime,
+        now,
         hostInput,
         botCtx,
         isSharedFolderMember: localFolderKey !== null || folderSiblings.length > 0

@@ -347,6 +347,15 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       path: '/tmp/human-wt',
       branch: 'refs/heads/feat/human'
     })
+    const pinnedHumanSummary = {
+      ...makeSummary({
+        worktreeId: 'repo-human::/tmp/human-pinned',
+        repoId: repo.id,
+        path: '/tmp/human-pinned',
+        branch: 'refs/heads/feat/pinned'
+      }),
+      isPinned: true
+    }
     const backfillSpy = vi.fn(async () => ({ worktrees: [], repos: [] }))
     const notifySpy = vi.fn()
     const store = partialRuntimeStore({
@@ -357,7 +366,10 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     const runner = new WorkspaceCleanupRunner({
       runtime: {
         onClientEvent: () => () => {},
-        getWorktreePs: async () => ({ truncated: false, worktrees: [humanSummary] }),
+        getWorktreePs: async () => ({
+          truncated: false,
+          worktrees: [humanSummary, pinnedHumanSummary]
+        }),
         getExistingOrchestrationDb: () => null,
         listHostPRCacheWorktrees: backfillSpy,
         getRepoPRForBranch: vi.fn(),

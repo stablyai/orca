@@ -173,18 +173,20 @@ function aggregateBotOrchestrationRows(
       !isRemote &&
       startedAt !== undefined &&
       workerEffectsCreatedWorktree(row.effects, row.worktree_id)
-    if (createdThis) {
-      entry.createdWorkerStartedAt = Math.max(entry.createdWorkerStartedAt ?? 0, startedAt)
-    }
     const meta = raw.dispatchMetaById.get(row.dispatch_id)
-    if (
-      createdThis &&
-      meta &&
+    const isBotCreator =
+      meta !== undefined &&
       (meta.origin_ref?.startsWith('bot-item:') ||
         isBotSession(meta.creator_orca_session_id) ||
         isBotSession(meta.coordinator_orca_session_id))
-    ) {
-      entry.botOwnedDispatch = true
+    if (createdThis) {
+      if (entry.createdWorkerStartedAt === null || startedAt > entry.createdWorkerStartedAt) {
+        entry.createdWorkerStartedAt = startedAt
+        entry.botOwnedDispatch = isBotCreator
+      } else if (startedAt === entry.createdWorkerStartedAt) {
+        // Tie within the same second: fail closed if any newest creating dispatch is non-bot.
+        entry.botOwnedDispatch &&= isBotCreator
+      }
     }
     const dispatchHeld =
       heldDispatches.has(row.dispatch_id) ||

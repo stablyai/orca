@@ -120,7 +120,7 @@ export function shouldRecordWorkspaceCleanupRun(
     run.counts.removed === 0 &&
     run.counts.archived === 0 &&
     run.counts.failed === 0 &&
-    run.rows.every((row) => row.keepCause === 'no-rule-matched')
+    run.rows.every((row) => row.outcome === 'kept' && row.reason === undefined)
   return (
     !isScheduled ||
     run.error !== undefined ||

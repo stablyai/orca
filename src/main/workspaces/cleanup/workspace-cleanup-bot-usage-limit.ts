@@ -143,26 +143,30 @@ export function createBotUsageLimitHoldChecker(args: {
       }
       const recordStore = host.deps.store
       const openSessionIds = new Set<string>()
-      // 1. Check workspace sessions across host + path WSL + project-runtime WSL distros (catches unreadable records too).
-      for (const wslDistro of resolveCandidateChatWslDistros(args.store, repo, path)) {
-        const listed = recordStore.listWorkspaceSessions({
-          executionHostId: LOCAL_EXECUTION_HOST_ID,
-          workspaceKind: 'git-worktree',
-          workspaceId: worktreeId,
-          wslDistro
-        })
-        if (listed.hasUnreadable) {
-          return 'unverified'
-        }
-        for (const sessionId of listed.sessionIds) {
-          if (isUsageLimitChatOpen(recordStore, sessionId)) {
-            openSessionIds.add(sessionId)
+      try {
+        // 1. Check workspace sessions across host + path WSL + project-runtime WSL distros (catches unreadable records too).
+        for (const wslDistro of resolveCandidateChatWslDistros(args.store, repo, path)) {
+          const listed = recordStore.listWorkspaceSessions({
+            executionHostId: LOCAL_EXECUTION_HOST_ID,
+            workspaceKind: 'git-worktree',
+            workspaceId: worktreeId,
+            wslDistro
+          })
+          if (listed.hasUnreadable) {
+            return 'unverified'
+          }
+          for (const sessionId of listed.sessionIds) {
+            if (isUsageLimitChatOpen(recordStore, sessionId)) {
+              openSessionIds.add(sessionId)
+            }
           }
         }
-      }
-      // 2. Also include any open/background chat in this worktree regardless of distro (survives runtime setting changes).
-      for (const record of getOpenChatsByWorkspace(recordStore).get(worktreeId) ?? []) {
-        openSessionIds.add(record.sessionId)
+        // 2. Also include any open/background chat in this worktree regardless of distro (survives runtime setting changes).
+        for (const record of getOpenChatsByWorkspace(recordStore).get(worktreeId) ?? []) {
+          openSessionIds.add(record.sessionId)
+        }
+      } catch {
+        return 'unverified'
       }
       if (openSessionIds.size === 0) {
         return 'none'

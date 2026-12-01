@@ -19,24 +19,26 @@ export type WorkspaceCleanupReleasedWorkerLookup = (
   repoWorktrees: readonly Worktree[]
 ) => WorkspaceCleanupReleasedWorker | undefined
 
-/** Reads the host's workers at most once per scan; a host that never ran orchestration has none. */
+/** Reads only the scoped worktrees' workers at most once per scan; a host that never ran orchestration has none. */
 export function createWorkspaceCleanupReleasedWorkerLookup(
   store: RuntimeStore,
-  getOrchestrationDb: (() => OrchestrationDb | null) | undefined
+  getOrchestrationDb: (() => OrchestrationDb | null) | undefined,
+  worktreeIds?: readonly string[]
 ): WorkspaceCleanupReleasedWorkerLookup {
   let workerCreatedWorktrees: ReadonlyMap<string, WorkerCreatedWorktree> | undefined
   return (worktree, repoWorktrees) => {
-    workerCreatedWorktrees ??= readWorkerCreatedWorktrees(getOrchestrationDb)
+    workerCreatedWorktrees ??= readWorkerCreatedWorktrees(getOrchestrationDb, worktreeIds)
     return resolveReleasedWorker(worktree, repoWorktrees, workerCreatedWorktrees, store)
   }
 }
 
 function readWorkerCreatedWorktrees(
-  getOrchestrationDb: (() => OrchestrationDb | null) | undefined
+  getOrchestrationDb: (() => OrchestrationDb | null) | undefined,
+  worktreeIds?: readonly string[]
 ): ReadonlyMap<string, WorkerCreatedWorktree> {
   try {
     const db = getOrchestrationDb?.()
-    return db ? listWorkerCreatedWorktrees(db) : new Map()
+    return db ? listWorkerCreatedWorktrees(db, worktreeIds) : new Map()
   } catch (error) {
     console.warn('Workspace cleanup could not read orchestration workers', error)
     return new Map()

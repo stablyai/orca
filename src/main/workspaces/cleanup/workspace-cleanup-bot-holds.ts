@@ -18,7 +18,8 @@ import type {
 } from './workspace-cleanup-bot-orchestration'
 import {
   collectWorktreePrItemRefs,
-  hasOpenOrUnverifiedReviewHold
+  hasOpenOrUnverifiedReviewHold,
+  toWorktreeReviewView
 } from './workspace-cleanup-bot-review-holds'
 import type { BotAutomationIndex } from './workspace-cleanup-bot-automation-index'
 
@@ -45,6 +46,7 @@ export type BotItemsCleanupHolds =
       dispatches: ReadonlySet<string>
       prsLower: ReadonlySet<string>
       automations: ReadonlySet<string>
+      heldWorktreePaths: ReadonlySet<string>
       filePaths: readonly string[]
     }
 
@@ -176,6 +178,12 @@ export function evaluateBotWorkspaceEvidence(args: {
   botItemsHolds: BotItemsCleanupHolds
   heldFileWorktreeIds: ReadonlySet<string>
   isSharedFolderMember: boolean
+  now?: number
+  readPrVerifiedAt?: (
+    repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,
+    branch: string,
+    prNumber: number
+  ) => number | undefined
 }): BotWorkspaceEvaluationResult {
   const {
     summary,
@@ -233,18 +241,7 @@ export function evaluateBotWorkspaceEvidence(args: {
     blockers.push('bot-work-active')
   }
 
-  const worktreeView = {
-    branch: summary.branch,
-    linkedPR: meta?.linkedPR ?? null,
-    suppressedGitHubPR: meta?.suppressedGitHubPR,
-    linkedItems: meta?.linkedItems,
-    linkedWorkItem: meta?.linkedWorkItem,
-    linkedTaskSourceContext: meta?.linkedTaskSourceContext,
-    linkedGitLabMR: meta?.linkedGitLabMR,
-    linkedBitbucketPR: meta?.linkedBitbucketPR,
-    linkedAzureDevOpsPR: meta?.linkedAzureDevOpsPR,
-    linkedGiteaPR: meta?.linkedGiteaPR
-  }
+  const worktreeView = toWorktreeReviewView(summary.branch, meta)
   const prItemRefs = collectWorktreePrItemRefs(worktreeView, repo, prCache)
   if (botItemsHolds.status === 'ok') {
     const heldByDispatch = orch?.dispatchIds.some((id) => botItemsHolds.dispatches.has(id)) ?? false
@@ -266,7 +263,13 @@ export function evaluateBotWorkspaceEvidence(args: {
     Boolean(provenance && automationIndex.automationsById.get(provenance.automationId)?.bot)
   if (
     hasBotAssociation &&
-    hasOpenOrUnverifiedReviewHold({ worktree: worktreeView, repo, prCache })
+    hasOpenOrUnverifiedReviewHold({
+      worktree: worktreeView,
+      repo,
+      prCache,
+      now: args.now,
+      readPrVerifiedAt: args.readPrVerifiedAt
+    })
   ) {
     blockers.push('open-pr')
   }

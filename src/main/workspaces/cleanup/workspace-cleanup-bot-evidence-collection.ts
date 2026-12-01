@@ -27,9 +27,11 @@ import {
   type BotAutomationIndex,
   type BotItemsCleanupHolds
 } from './workspace-cleanup-bot-holds'
+import { readWorkspaceCleanupPRVerifiedAt } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
 import {
   buildHeldFileWorktreeIds,
-  collectWorktreePrItemRefs
+  collectWorktreePrItemRefs,
+  toWorktreeReviewView
 } from './workspace-cleanup-bot-review-holds'
 
 /** Queries bot-items active holds strictly from `active_item_links`; fails closed on error or missing table. */
@@ -38,7 +40,8 @@ export async function readBotItemsCleanupHolds(args: {
   dispatches: readonly string[]
   prs: readonly string[]
   automations: readonly string[]
-  includeFiles: boolean
+  worktreePaths?: readonly string[]
+  includeFiles?: boolean
 }): Promise<BotItemsCleanupHolds> {
   if (!args.existingStore) {
     return { status: 'absent' }
@@ -53,10 +56,12 @@ export async function readBotItemsCleanupHolds(args: {
   if (!store) {
     return { status: 'absent' }
   }
+  const hasWorktreePaths = (args.worktreePaths?.length ?? 0) > 0
   if (
     args.dispatches.length === 0 &&
     args.prs.length === 0 &&
     args.automations.length === 0 &&
+    !hasWorktreePaths &&
     !args.includeFiles
   ) {
     return {
@@ -64,6 +69,7 @@ export async function readBotItemsCleanupHolds(args: {
       dispatches: new Set(),
       prsLower: new Set(),
       automations: new Set(),
+      heldWorktreePaths: new Set(),
       filePaths: []
     }
   }
@@ -72,7 +78,8 @@ export async function readBotItemsCleanupHolds(args: {
       dispatches: args.dispatches,
       prs: args.prs,
       automations: args.automations,
-      includeFiles: args.includeFiles
+      ...(hasWorktreePaths ? { worktreePaths: args.worktreePaths } : {}),
+      ...(args.includeFiles ? { includeFiles: true } : {})
     })
     if (!result.verified) {
       return { status: 'unverified' }
@@ -82,6 +89,7 @@ export async function readBotItemsCleanupHolds(args: {
       dispatches: new Set(result.dispatches),
       prsLower: new Set(result.prs.map((pr) => pr.toLowerCase())),
       automations: new Set(result.automations),
+      heldWorktreePaths: new Set(result.heldWorktreePaths ?? []),
       filePaths: result.files
     }
   } catch (error) {
@@ -143,11 +151,13 @@ export function applyBotWorkspaceEvidence(args: {
   summary: RuntimeWorktreePsSummary
   repo: Repo
   store: RuntimeStore
+  runtime: OrcaRuntimeService
+  now: number
   hostInput: WorkspaceCleanupEvaluationInput
   botCtx: BotCleanupPostGitContext
   isSharedFolderMember: boolean
 }): WorkspaceCleanupEvaluationInput {
-  const { summary, repo, store, hostInput, botCtx, isSharedFolderMember } = args
+  const { summary, repo, store, runtime, now, hostInput, botCtx, isSharedFolderMember } = args
   const botEvidence = evaluateBotWorkspaceEvidence({
     summary,
     repo,
@@ -159,7 +169,10 @@ export function applyBotWorkspaceEvidence(args: {
     orchestrationSnapshot: botCtx.orchestrationSnapshot,
     botItemsHolds: botCtx.botItemsHolds,
     heldFileWorktreeIds: botCtx.heldFileWorktreeIds,
-    isSharedFolderMember
+    isSharedFolderMember,
+    now,
+    readPrVerifiedAt: (targetRepo, branch, prNumber) =>
+      readWorkspaceCleanupPRVerifiedAt({ store, runtime, repo: targetRepo, branch, prNumber })
   })
   return {
     ...hostInput,
@@ -261,18 +274,7 @@ export async function collectBotCleanupPostGitContext(args: {
       automations.add(meta.automationProvenance.automationId)
     }
     for (const prRef of collectWorktreePrItemRefs(
-      {
-        branch: summary.branch,
-        linkedPR: meta?.linkedPR ?? null,
-        suppressedGitHubPR: meta?.suppressedGitHubPR,
-        linkedItems: meta?.linkedItems,
-        linkedWorkItem: meta?.linkedWorkItem,
-        linkedTaskSourceContext: meta?.linkedTaskSourceContext,
-        linkedGitLabMR: meta?.linkedGitLabMR,
-        linkedBitbucketPR: meta?.linkedBitbucketPR,
-        linkedAzureDevOpsPR: meta?.linkedAzureDevOpsPR,
-        linkedGiteaPR: meta?.linkedGiteaPR
-      },
+      toWorktreeReviewView(summary.branch, meta),
       repo,
       prCache
     )) {
@@ -285,11 +287,20 @@ export async function collectBotCleanupPostGitContext(args: {
     dispatches: [...dispatches],
     prs: [...prs],
     automations: [...automations],
-    includeFiles: summaries.length > 0
+    worktreePaths: summaries.map((summary) => summary.path)
   })
-  const heldFileWorktreeIds =
-    botItemsHolds.status === 'ok'
-      ? buildHeldFileWorktreeIds(summaries, botItemsHolds.filePaths)
-      : new Set<string>()
+  const heldFileWorktreeIds = new Set<string>()
+  if (botItemsHolds.status === 'ok') {
+    for (const summary of summaries) {
+      if (botItemsHolds.heldWorktreePaths.has(summary.path)) {
+        heldFileWorktreeIds.add(summary.worktreeId)
+      }
+    }
+    if (botItemsHolds.filePaths.length > 0) {
+      for (const id of buildHeldFileWorktreeIds(summaries, botItemsHolds.filePaths)) {
+        heldFileWorktreeIds.add(id)
+      }
+    }
+  }
   return { ...preGit, prCache, botItemsHolds, heldFileWorktreeIds }
 }

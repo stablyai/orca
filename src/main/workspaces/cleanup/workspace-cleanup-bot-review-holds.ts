@@ -1,7 +1,7 @@
 // Cross-repo review attachment holds and cross-platform file-link path containment for bot cleanup.
-import { posix as posixPath } from 'node:path'
 import { botItemPrRefOfUrl } from '../../../shared/bots/bot-items'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { getGitHubPRCacheKeyCandidates } from '../../../shared/github/cache/github-cache-key'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
@@ -11,6 +11,13 @@ import {
 import { getReadonlyWorkspaceAttachments } from '../../../shared/workspace-attachments/workspace-attachments'
 import { isGitHubPRSuppressed } from '../../../shared/worktree/hosted-review/github-pr-suppression'
 import type { WorkspaceAttachment, Worktree } from '../../../shared/worktree/types'
+import { HOST_PR_BACKFILL_TTL_MS } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
+import {
+  buildHeldFileAncestorKeySet,
+  normalizePathForContainment
+} from '../../bots/bot-item-file-path-containment'
+
+export { normalizePathForContainment } from '../../bots/bot-item-file-path-containment'
 
 export type WorktreeReviewView = Pick<
   Worktree,
@@ -25,6 +32,24 @@ export type WorktreeReviewView = Pick<
   | 'linkedAzureDevOpsPR'
   | 'linkedGiteaPR'
 >
+
+export function toWorktreeReviewView(
+  branch: string,
+  meta: Partial<Omit<WorktreeReviewView, 'branch'>> | undefined
+): WorktreeReviewView {
+  return {
+    branch,
+    linkedPR: meta?.linkedPR ?? null,
+    suppressedGitHubPR: meta?.suppressedGitHubPR,
+    linkedItems: meta?.linkedItems,
+    linkedWorkItem: meta?.linkedWorkItem,
+    linkedTaskSourceContext: meta?.linkedTaskSourceContext,
+    linkedGitLabMR: meta?.linkedGitLabMR,
+    linkedBitbucketPR: meta?.linkedBitbucketPR,
+    linkedAzureDevOpsPR: meta?.linkedAzureDevOpsPR,
+    linkedGiteaPR: meta?.linkedGiteaPR
+  }
+}
 
 type GitHubPrIdentity = { host: string; owner: string; repo: string; number: number }
 
@@ -74,24 +99,66 @@ function attachmentSourceContextRepo(
   return { host, owner, repo }
 }
 
+function readCachedReviewPREntry(
+  worktree: WorktreeReviewView,
+  repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,
+  prCache: PRCacheView<PRInfo>
+): { pr: PRInfo; fetchedAt?: number } | null {
+  const pr = readWorkspaceReviewPR(worktree, repo, prCache)
+  if (!pr) {
+    return null
+  }
+  const branch = worktree.branch.replace(/^refs\/heads\//, '')
+  const keys = getGitHubPRCacheKeyCandidates(repo, branch)
+  const lookup = !repo.connectionId && !repo.executionHostId ? keys : keys.slice(0, 1)
+  const entry = lookup.map((key) => prCache[key]).find((candidate) => candidate != null) as
+    | { data: PRInfo | null; fetchedAt?: number }
+    | undefined
+  return { pr, fetchedAt: entry?.fetchedAt }
+}
+
 /**
- * Fail-closed check for open, draft, uncached, non-GitHub, or cross-repo review holds.
+ * Fail-closed check for open, draft, stale-closed, uncached, non-GitHub, or cross-repo review holds.
  * A secondary review attachment is considered settled ONLY when every present identity field
  * (`provider`, `number`, `repoId`, `taskSourceContext`, `url`) proves it is the exact same
- * verified merged/closed GitHub PR as the branch's cached PR.
+ * verified merged or freshly-confirmed closed GitHub PR as the branch's cached PR.
  */
 export function hasOpenOrUnverifiedReviewHold(args: {
   worktree: WorktreeReviewView
   repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>
   prCache: PRCacheView<PRInfo>
+  now?: number
+  readPrVerifiedAt?: (
+    repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,
+    branch: string,
+    prNumber: number
+  ) => number | undefined
 }): boolean {
   const { worktree, repo, prCache } = args
-  const cachedPr = readWorkspaceReviewPR(worktree, repo, prCache)
+  const cachedEntry = readCachedReviewPREntry(worktree, repo, prCache)
+  const cachedPr = cachedEntry?.pr ?? null
   if (cachedPr && cachedPr.state !== 'merged' && cachedPr.state !== 'closed') {
     return true
   }
+  // A merged PR cannot reopen; a closed PR can reopen remotely and must be freshly verified within TTL.
+  let closedFresh = false
+  if (cachedPr?.state === 'closed') {
+    const fetchedAt =
+      typeof cachedEntry?.fetchedAt === 'number' && Number.isFinite(cachedEntry.fetchedAt)
+        ? cachedEntry.fetchedAt
+        : -Infinity
+    const verifiedAt = args.readPrVerifiedAt?.(repo, worktree.branch, cachedPr.number) ?? -Infinity
+    const freshestAt = Math.max(fetchedAt, verifiedAt)
+    const now = args.now ?? Date.now()
+    closedFresh = Number.isFinite(freshestAt) && now - freshestAt < HOST_PR_BACKFILL_TTL_MS
+    if (!closedFresh) {
+      return true
+    }
+  }
   const verifiedPr =
-    cachedPr && (cachedPr.state === 'merged' || cachedPr.state === 'closed') ? cachedPr : null
+    cachedPr && (cachedPr.state === 'merged' || (cachedPr.state === 'closed' && closedFresh))
+      ? cachedPr
+      : null
   const verifiedPrUrl = parseGitHubPrUrl(verifiedPr?.url)
 
   if (
@@ -198,39 +265,6 @@ export function collectWorktreePrItemRefs(
   return [...refs]
 }
 
-const WSL_UNC_PREFIX_RE = /^\/\/wsl(?:\$|\.localhost)\/([^/]+)(\/.*)?$/i
-
-/** Normalizes a filesystem path for cross-platform containment checks (POSIX, macOS, Windows, UNC/WSL). */
-export function normalizePathForContainment(
-  rawPath: string,
-  platform: NodeJS.Platform = process.platform
-): string {
-  const unified = rawPath.trim().replaceAll('\\', '/')
-  if (!unified) {
-    return ''
-  }
-  const wslMatch = WSL_UNC_PREFIX_RE.exec(unified)
-  if (wslMatch) {
-    const distro = wslMatch[1]!.toLowerCase()
-    const sub = posixPath.normalize(wslMatch[2] || '/').replace(/\/$/, '')
-    return `//wsl/${distro}${sub === '/' ? '' : sub}`.toLowerCase()
-  }
-  const uncMatch = /^(\/\/[^/]+\/[^/]+)(\/.*)?$/.exec(unified)
-  if (uncMatch) {
-    const share = uncMatch[1]!
-    const sub = posixPath.normalize(uncMatch[2] || '/').replace(/\/$/, '')
-    return `${share}${sub === '/' ? '' : sub}`.toLowerCase()
-  }
-  const driveMatch = /^([a-zA-Z]:)(\/.*)?$/.exec(unified)
-  if (driveMatch) {
-    const drive = driveMatch[1]!.toLowerCase()
-    const sub = posixPath.normalize(driveMatch[2] || '/').replace(/\/$/, '')
-    return `${drive}${sub === '/' ? '' : sub}`.toLowerCase()
-  }
-  const normalized = posixPath.normalize(unified).replace(/\/$/, '')
-  return platform === 'darwin' ? normalized.toLowerCase() : normalized
-}
-
 /** O(worktrees + fileLinks × pathDepth) containment index: which worktrees contain an active bot-item file link. */
 export function buildHeldFileWorktreeIds(
   worktrees: readonly { worktreeId: string; path: string }[],
@@ -239,37 +273,12 @@ export function buildHeldFileWorktreeIds(
   if (worktrees.length === 0 || filePaths.length === 0) {
     return new Set()
   }
-  const byNormalizedPath = new Map<string, string[]>()
+  const ancestorKeys = buildHeldFileAncestorKeySet(filePaths)
+  const held = new Set<string>()
   for (const wt of worktrees) {
     const key = normalizePathForContainment(wt.path)
-    if (!key) {
-      continue
-    }
-    const ids = byNormalizedPath.get(key)
-    if (ids) {
-      ids.push(wt.worktreeId)
-    } else {
-      byNormalizedPath.set(key, [wt.worktreeId])
-    }
-  }
-  const held = new Set<string>()
-  for (const rawFile of filePaths) {
-    let current = normalizePathForContainment(rawFile)
-    if (!current) {
-      continue
-    }
-    for (let depth = 0; depth < 64 && current.length > 0; depth++) {
-      const matched = byNormalizedPath.get(current)
-      if (matched) {
-        for (const id of matched) {
-          held.add(id)
-        }
-      }
-      const slash = current.lastIndexOf('/')
-      if (slash <= 0) {
-        break
-      }
-      current = current.slice(0, slash)
+    if (key && ancestorKeys.has(key)) {
+      held.add(wt.worktreeId)
     }
   }
   return held
