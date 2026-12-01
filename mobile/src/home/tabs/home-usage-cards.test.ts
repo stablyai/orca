@@ -40,6 +40,34 @@ const sessionOf = (cards: ReturnType<typeof selectHomeUsageCards>, accountId: st
   cards.find((card) => card.accountId === accountId)?.limits?.session?.usedPercent ?? null
 
 describe('selectHomeUsageCards', () => {
+  it('shows an older host’s cached System default usage alongside saved accounts', () => {
+    const cards = selectHomeUsageCards(
+      snapshot(claudeReading(60), 'a', {
+        inactive: [
+          {
+            accountId: 'claude-system-default',
+            rateLimits: claudeReading(12),
+            updatedAt: 1,
+            isFetching: false
+          }
+        ]
+      }),
+      'claude'
+    )
+
+    expect(sessionOf(cards, null)).toBe(12)
+    expect(sessionOf(cards, 'a')).toBeNull()
+  })
+
+  it('shows an older host’s live Claude usage when its provenance names System default', () => {
+    const cards = selectHomeUsageCards(
+      snapshot({ ...claudeReading(24), usageMetadata: { authProvenance: 'system' } }, null),
+      'claude'
+    )
+
+    expect(sessionOf(cards, null)).toBe(24)
+  })
+
   it('keeps a snapshot with a malformed account stamp, attributing nothing', () => {
     const cards = selectHomeUsageCards(
       snapshot(claudeReading(60, { accountId: 'a', runtime: 'moon' })),
