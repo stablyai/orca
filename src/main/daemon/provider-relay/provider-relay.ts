@@ -256,7 +256,8 @@ export class ProviderRelay {
       exit: this.exitStatus,
       nextSeq: this.spool.nextSeq,
       ackedSeq: this.spool.ackedSeq,
-      pendingCount: this.pending.size
+      pendingCount: this.pending.size,
+      ...(this.stdoutEnded ? { outputEnded: true as const } : {})
     }
   }
 

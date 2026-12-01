@@ -9,6 +9,7 @@ import { sameOrcadActivationRecord } from '../activation/orcad-activation-transa
 import { writeOrcadActivationTransaction } from '../activation/orcad-activation-transaction-store'
 import { withOrcadActivationLock } from '../activation/orcad-activation-lock'
 import { orcadActivationFenceRefusal } from '../activation/orcad-activation-fence-hold'
+import { runFencedStop } from '../activation/orcad-fenced-stop'
 import {
   committedOrcadDecommissionRecord,
   createOrcadDecommissionTransaction,
@@ -19,13 +20,21 @@ import { readRemoteOrcadManagedStopTarget } from '../lifecycle/orcad-managed-rem
 import { settleOrcadDecommissionStop } from '../lifecycle/orcad-decommission-stop'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import type { OrcadDecommissionResult } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-decommission'
-import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import {
+  describeOrcadLiveWork,
+  type OrcadTerminalCensus
+} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 
 type OrcadDecommissionOptions = OrcadSlotOptions & {
   /** Refuse if the host record changed since caller review. */
   record: OrcadActivationRecord
   /** Fresh census must prove no live or uncounted terminals. */
   census: OrcadTerminalCensus
+  /** Optional locked recount/release hooks so SSH decommission fences admission inside the activation lock. */
+  fencedCensus?: {
+    recountCensus: () => Promise<OrcadTerminalCensus>
+    releaseIncumbentAdmission: () => Promise<void>
+  }
   now?: () => Date
 }
 
@@ -48,8 +57,8 @@ function censusRefusal(census: OrcadTerminalCensus): Refusal | null {
     return refuse(
       'live',
       'orcad_decommission_terminals_running',
-      `${census.liveSessions} terminal${census.liveSessions === 1 ? ' is' : 's are'} still ` +
-        'running on this host. Close them before decommissioning the server.'
+      `This host has ${describeOrcadLiveWork(census.liveSessions, census.liveRelays)}. ` +
+        'Close them before decommissioning the server.'
     )
   }
   return null
@@ -92,8 +101,6 @@ export async function decommissionRemoteOrcad(
         recordBefore: { ...record, active: activeVersion },
         now: now()
       })
-      await writeOrcadActivationTransaction(options, transaction)
-      lock.retainOnError()
       const request = {
         schemaVersion: 1 as const,
         transactionId: transaction.transactionId,
@@ -101,11 +108,50 @@ export async function decommissionRemoteOrcad(
         // Idle daemon retirement is best-effort; busy daemons retain their terminals.
         retireIdleDaemon: true as const
       }
-      // Journal exact stop intent before dispatch so recovery can settle the same request.
-      transaction = withOrcadDecommissionStopDispatched(transaction, request, now())
-      await writeOrcadActivationTransaction(options, transaction)
-
-      const settlement = await settleOrcadDecommissionStop(options, request)
+      const dispatchStop = async (stillFenced?: () => boolean) => {
+        lock.retainOnError()
+        const preparedTransaction = transaction
+        // Journal exact stop intent before dispatch so recovery can settle the same request.
+        transaction = withOrcadDecommissionStopDispatched(transaction, request, now())
+        await writeOrcadActivationTransaction(options, transaction)
+        if (stillFenced && !stillFenced()) {
+          // Stop was never dispatched; restore `prepared` so recovery keeps serving instead of resuming stop.
+          transaction = preparedTransaction
+          await writeOrcadActivationTransaction(options, preparedTransaction)
+          return {
+            state: 'withdrawn' as const,
+            verdict: 'unverifiable' as const,
+            reason:
+              'The terminal count may have gone stale before stopping the server. Retry when ready.'
+          }
+        }
+        return settleOrcadDecommissionStop(options, request)
+      }
+      let settlement: Awaited<ReturnType<typeof settleOrcadDecommissionStop>>
+      if (options.fencedCensus) {
+        const fenced = await runFencedStop({
+          recountCensus: options.fencedCensus.recountCensus,
+          releaseIncumbentAdmission: options.fencedCensus.releaseIncumbentAdmission,
+          now: () => now().getTime(),
+          refuse: censusRefusal,
+          prepare: () => writeOrcadActivationTransaction(options, transaction),
+          stale: () =>
+            refuse(
+              'unverifiable',
+              'orcad_decommission_census_stale',
+              'The terminal count may have gone stale before stopping the server. Retry when ready.'
+            ),
+          stop: dispatchStop,
+          stopMayHaveBeenSent: (stopped) => stopped.state !== 'withdrawn'
+        })
+        if ('refused' in fenced) {
+          return fenced.refused
+        }
+        settlement = fenced.stopped
+      } else {
+        await writeOrcadActivationTransaction(options, transaction)
+        settlement = await dispatchStop()
+      }
       if (settlement.state === 'withdrawn') {
         return refuse(settlement.verdict, 'orcad_decommission_stop_withdrawn', settlement.reason)
       }

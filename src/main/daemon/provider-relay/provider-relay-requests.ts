@@ -87,7 +87,8 @@ export function answerProviderRelayRequest(
     case 'relayList':
       return Promise.resolve({
         ...relays.list(namedRelays(payload.relayIds)),
-        ...instance
+        ...instance,
+        reportsOutputEnded: true
       })
     case 'relayDetach':
       return relays.detach(clientId, relayId, payload.policy).then(() => ({}))

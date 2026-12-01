@@ -425,10 +425,7 @@ for (const { label, smoke } of workerSmokes) {
 
 // Remote install directories key by content hash; version alone would reuse install-complete directories with stale bytes.
 if (process.exitCode !== 1) {
-  const fullVersion = computeOrcadFullVersion(OUT_DIR, {
-    target: BUILD_TARGET,
-    agentBrowserFilename: AGENT_BROWSER_NAME
-  })
+  const fullVersion = computeOrcadFullVersion(OUT_DIR, { target: BUILD_TARGET })
   writeFileSync(join(OUT_DIR, ORCAD_VERSION_FILENAME), fullVersion)
   console.log(
     `[build-orcad] ok — ${fullVersion}, ${(output.bytes / 1024 / 1024).toFixed(2)} MB, ${Object.keys(output.inputs).length} modules, zero electron and node:sqlite imports, Node ${NODE_RUNTIME_PIN.version} referenced.`
