@@ -170,7 +170,12 @@ export function MobileSessionSidebar({
             onStopTabs={onStopTabs}
             onCurrentLayout={revealCurrent}
           />
-          <MobileSessionOtherWorkspaces hostId={hostId} worktreeId={worktreeId} now={now} />
+          <MobileSessionOtherWorkspaces
+            hostId={hostId}
+            worktreeId={worktreeId}
+            now={now}
+            sidebar={sidebar}
+          />
         </View>
       </ScrollView>
       <SidebarFade height={pillBottom + PILL_HEIGHT + spacing.xl} />
