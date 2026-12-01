@@ -127,7 +127,7 @@ export function LocalBaseRefNotUpdatedCard({
       </div>
       <div className="flex items-center gap-2 pl-6">
         <p
-          className="flex min-w-0 flex-1 items-baseline text-popover-foreground/80"
+          className="flex min-w-0 flex-1 items-baseline overflow-hidden text-popover-foreground/80"
           title={reasonText}
         >
           {reason}
@@ -163,9 +163,20 @@ const NAME_TAIL_LENGTH = 8
  * Words beside a name that truncate, or wrap out of sight when fewer than 3 characters fit, so a
  * line never shows a lone "N" or "ha". `fill` takes whatever width the line has left.
  */
-function CrampedWords({ text, fill = false }: { text: string; fill?: boolean }): React.JSX.Element {
+function CrampedWords({
+  text,
+  fill = false,
+  yieldFirst = false
+}: {
+  text: string
+  fill?: boolean
+  /** Gives way before the name beside it does. */
+  yieldFirst?: boolean
+}): React.JSX.Element {
   return (
-    <span className={`flex h-5 min-w-0 flex-wrap overflow-hidden ${fill ? 'flex-1 basis-0' : ''}`}>
+    <span
+      className={`flex h-5 min-w-0 flex-wrap overflow-hidden ${fill ? 'flex-1 basis-0' : ''} ${yieldFirst ? 'shrink-[1000]' : ''}`}
+    >
       {/* Why a zero-width first item: a lone flex item never wraps, so the words need a partner. */}
       <span className="w-0 overflow-hidden" aria-hidden="true">
         {'\u200b'}
@@ -187,7 +198,7 @@ export function MiddleTruncatedName({
 }: {
   name: string
   code?: boolean
-  /** Characters kept at the end: always for a code chip, until the name is at its minimum otherwise. */
+  /** Characters kept at the end: always for a code chip, while there is room otherwise. */
   tailLength?: number
 }): React.JSX.Element {
   const chars = Array.from(name)
@@ -195,11 +206,11 @@ export function MiddleTruncatedName({
   const tail = chars.slice(-tailLength).join('')
   // Why a large shrink: beside other words in a flex line, the name gives way first.
   if (!code) {
-    // Down to about 6ch ("rel…xes"): the head shortens first, then the tail loses its start.
+    // Takes whatever the line leaves: the head shortens first, then the tail loses its start.
     return (
-      <span className="flex min-w-[6ch] shrink-[1000] whitespace-pre">
-        <span className="min-w-[3ch] shrink-[1000] truncate">{head}</span>
-        <span className="flex min-w-[3ch] justify-end overflow-hidden">{tail}</span>
+      <span className="flex min-w-0 overflow-hidden whitespace-pre">
+        <span className="min-w-0 shrink-[1000] truncate">{head}</span>
+        <span className="flex min-w-0 justify-end overflow-hidden">{tail}</span>
       </span>
     )
   }
@@ -238,11 +249,25 @@ export function TextAroundName({
   tailLength?: number
 }): React.JSX.Element {
   const parts = format(NAME_SLOT).split(NAME_SLOT)
-  // A short plain name reads as one line of text; only a long one, or a code chip, needs the split.
-  if (parts.length !== 2 || (!code && Array.from(name).length <= NAME_TAIL_LENGTH * 2)) {
+  if (parts.length !== 2) {
     return <TruncatedLine text={format(name)} />
   }
   const [before, after] = parts
+  if (!code) {
+    // A title's state words ("not updated", "synced") stay whole at every width; only the name gives way.
+    const short = Array.from(name).length <= NAME_TAIL_LENGTH * 2
+    return (
+      <>
+        {before ? <span className="flex-none whitespace-pre">{before}</span> : null}
+        {short ? (
+          <span className="min-w-0 truncate whitespace-pre">{name}</span>
+        ) : (
+          <MiddleTruncatedName name={name} tailLength={tailLength} />
+        )}
+        {after ? <span className="flex-none whitespace-pre">{after}</span> : null}
+      </>
+    )
+  }
   // The words shrink only once the name is at its minimum (it shrinks 1000x faster).
   return (
     <>
@@ -278,7 +303,8 @@ export function branchTitle(
 
 /**
  * Copy that leads with a code-styled name, e.g. "New branch main-backup has your 2 commits".
- * The name never shrinks below its full width up to 120px (it shortens in the middle only past that).
+ * The name keeps its full width up to 120px (it shortens in the middle only past that, or when even
+ * the words before it are gone and the line is still too narrow).
  * The words after it fill what is left and truncate, or drop out entirely when not even 3 characters
  * fit; the words before it give way last, the same way.
  */
@@ -300,8 +326,8 @@ export function NameLedLine({
   const split = chars.length > tailLength + 2
   return (
     <>
-      {before ? <CrampedWords text={before} /> : null}
-      <span className="flex max-w-[120px] flex-none whitespace-pre rounded bg-accent px-[3px] font-mono text-[12px] text-popover-foreground">
+      {before ? <CrampedWords text={before} yieldFirst /> : null}
+      <span className="flex min-w-0 max-w-[120px] overflow-hidden whitespace-pre rounded bg-accent px-[3px] font-mono text-[12px] text-popover-foreground">
         {split ? (
           <>
             <span className="min-w-0 truncate">{chars.slice(0, -tailLength).join('')}</span>

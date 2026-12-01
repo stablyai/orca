@@ -41,9 +41,11 @@ function settle(): void {
 }
 
 function shownTitles(): string[] {
-  return [REFRESH_TITLE, SHALLOW_TITLE].flatMap((title) =>
-    screen.queryAllByText(title).map(() => title)
-  )
+  // The card lays its title out in parts and names the whole title on hover; sonner's info toast is plain text.
+  return [
+    ...screen.queryAllByTitle(REFRESH_TITLE).map(() => REFRESH_TITLE),
+    ...screen.queryAllByText(SHALLOW_TITLE).map(() => SHALLOW_TITLE)
+  ]
 }
 
 let resizeCallbacks: (() => void)[] = []
