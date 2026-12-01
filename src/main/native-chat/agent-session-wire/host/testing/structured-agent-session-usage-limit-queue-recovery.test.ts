@@ -43,11 +43,12 @@ it('uses the scoped destination’s quota while the host selection stays on the 
   const from = { variable: 'CODEX_HOME' as const, path: join(tmpdir(), 'codex-chat-a') }
   const to = { variable: 'CODEX_HOME' as const, path: join(tmpdir(), 'codex-chat-b') }
   const destinationReset = RESET + 60_000
-  let destinationReading: ProviderRateLimits = {
+  const spentReading: ProviderRateLimits = {
     ...reading(100, NOW),
     weekly: { ...reading(100, NOW).weekly!, resetsAt: destinationReset },
     usageMetadata: { readingAccount: { accountId: 'b', runtime: 'host', wslDistro: null } }
   }
+  let destinationReading: ProviderRateLimits | null = spentReading
   const settings = {
     codexManagedAccounts: [
       {
@@ -66,7 +67,13 @@ it('uses the scoped destination’s quota while the host selection stays on the 
       usageReadingAccount: () => activeSource,
       usageReading: () => reading(100, clock),
       requestUsageReading: () => false,
-      readInactiveCodexUsage: (id) => (id === 'b' ? destinationReading : null)
+      readInactiveCodexUsage: (id) => (id === 'b' ? destinationReading : null),
+      requestScopedCodexUsage: () => {
+        if (destinationReading === null) {
+          destinationReading = { ...spentReading, status: 'error', error: 'offline' }
+        }
+        return true
+      }
     }),
     settings: () => settings,
     shellEnvironment: async () => ({}),
@@ -109,45 +116,22 @@ it('uses the scoped destination’s quota while the host selection stays on the 
   const continued = async () =>
     (await journal.reads.pendingSubmissions()).filter(({ origin }) => origin === 'host')
   clock = NOW + 20_000
-  await host.usageLimitContinue.tick()
-  expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({ continueAt: destinationReset })
+  await eventually(async () => {
+    await host.usageLimitContinue.tick()
+    expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({
+      continueAt: destinationReset
+    })
+  })
   expect(await continued()).toEqual([])
+  destinationReading = null
   clock = destinationReset + 20_000
-  destinationReading = { ...destinationReading, ...reading(0, clock) }
+  await host.usageLimitContinue.tick()
+  expect(destinationReading).toMatchObject({ status: 'error' })
+  expect(await continued()).toEqual([])
+  clock += 60_000
+  destinationReading = { ...spentReading, ...reading(0, clock) }
   await host.usageLimitContinue.tick()
   expect(await continued()).toHaveLength(1)
-})
-
-it('bootstraps quota on the scoped host account before any reading has been taken', async () => {
-  const home = { variable: 'CODEX_HOME' as const, path: join(tmpdir(), 'codex-host-b') }
-  const settings = {
-    activeCodexManagedAccountId: 'b',
-    codexManagedAccounts: [
-      {
-        id: 'b',
-        email: 'b@example.test',
-        managedHomePath: home.path,
-        createdAt: NOW,
-        updatedAt: NOW,
-        lastAuthenticatedAt: NOW
-      }
-    ]
-  }
-  const readHostQuota = usageLimitAccountSources({
-    rateLimits: () => ({
-      usageReadingAccount: () => null,
-      usageReading: () => null,
-      requestUsageReading: (_provider, options) => options?.codexHostBackendOnly === true,
-      readInactiveCodexUsage: () => null,
-      requestInactiveCodexUsage: () => false
-    }),
-    settings: () => settings,
-    shellEnvironment: async () => ({}),
-    shellEnvironmentRevision: () => 1,
-    claudeLaunchEnv: () => ({})
-  })
-  const scope = await readHostQuota.accountUsage('codex', home, { kind: 'managed', id: 'b' })
-  expect(scope?.account?.refresh()).toBe(true)
 })
 
 async function relaunchedChat(reset: number | null = RESET) {

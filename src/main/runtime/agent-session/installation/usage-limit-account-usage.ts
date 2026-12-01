@@ -78,7 +78,12 @@ type WitnessedSource =
 export type UsageLimitAccountSourceDeps = {
   rateLimits: () =>
     | (Pick<RateLimitService, 'usageReadingAccount' | 'usageReading' | 'requestUsageReading'> &
-        Partial<Pick<RateLimitService, 'readInactiveCodexUsage' | 'requestInactiveCodexUsage'>>)
+        Partial<
+          Pick<
+            RateLimitService,
+            'readInactiveCodexUsage' | 'readScopedCodexUsage' | 'requestScopedCodexUsage'
+          >
+        >)
     | null
   /** Replaced, never mutated, on every write, so its identity names the settings it holds. */
   settings: () => AccountSettings
@@ -158,32 +163,68 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
         ) {
           const selected = normalizeCodexRuntimeSelection(settings).host === (managed?.id ?? null)
           const cacheId = managed?.id ?? HOST_SYSTEM_DEFAULT_USAGE_IDS.codex
+          const key = JSON.stringify([
+            home,
+            cacheId,
+            managed?.email,
+            managed?.providerAccountId,
+            managed?.lastAuthenticatedAt
+          ])
+          const isCurrent = () => {
+            const roster = deps.settings().codexManagedAccounts
+            return (
+              managed === undefined ||
+              roster === settings.codexManagedAccounts ||
+              roster?.includes(managed) === true
+            )
+          }
           const activeReadingMatches =
             selected && reading !== null && (await canonicalHome(reading.home)) === home
+          const owned = (limits: ReturnType<RateLimitService['usageReading']>) => {
+            const owner =
+              limits?.usageMetadata?.readingAccount ?? limits?.usageMetadata?.attemptedAccount
+            return owner?.runtime === 'host' && owner.accountId === (managed?.id ?? null)
+              ? (limits ?? null)
+              : null
+          }
+          const cachedReading = () => {
+            const cached = selected
+              ? activeReadingMatches && service.usageReadingAccount('codex') === reading
+                ? service.usageReading('codex')
+                : null
+              : service.readInactiveCodexUsage?.(cacheId)
+            return owned(cached ?? null)
+          }
           return {
             scope,
             requireFreshReading: true,
             account: {
-              key: JSON.stringify([home, cacheId, managed?.email, managed?.providerAccountId]),
+              key,
               read: () => {
-                const limits = selected
-                  ? activeReadingMatches && service.usageReadingAccount('codex') === reading
-                    ? service.usageReading('codex')
-                    : null
-                  : service.readInactiveCodexUsage?.(cacheId)
-                const owner =
-                  limits?.usageMetadata?.readingAccount ?? limits?.usageMetadata?.attemptedAccount
-                return owner?.runtime === 'host' && owner.accountId === (managed?.id ?? null)
-                  ? (limits ?? null)
-                  : null
+                if (!isCurrent()) {
+                  return null
+                }
+                const attributed = cachedReading()
+                const scoped = owned(service.readScopedCodexUsage?.(cacheId, key) ?? null)
+                return scoped && scoped.updatedAt >= (attributed?.updatedAt ?? 0)
+                  ? scoped
+                  : (attributed ?? null)
               },
-              refresh: (notWithinMs) =>
-                selected
-                  ? service.requestUsageReading('codex', {
-                      notWithinMs,
-                      codexHostBackendOnly: true
-                    })
-                  : (service.requestInactiveCodexUsage?.(cacheId, notWithinMs) ?? false)
+              refresh: (notWithinMs, since) =>
+                since !== undefined &&
+                (service.requestScopedCodexUsage?.(
+                  {
+                    id: cacheId,
+                    accountId: managed?.id ?? null,
+                    key,
+                    home: expectedPath,
+                    isCurrent,
+                    cachedReading
+                  },
+                  since,
+                  notWithinMs
+                ) ??
+                  false)
             }
           }
         }

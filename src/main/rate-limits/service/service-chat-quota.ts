@@ -2,57 +2,105 @@ import { RateLimitServiceInactiveAccounts } from './service-inactive-accounts'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
+type ChatQuotaTarget = {
+  id: string
+  accountId: string | null
+  key: string
+  home: string
+  isCurrent: () => boolean
+  cachedReading: () => ProviderRateLimits | null
+}
+
+const CHAT_QUOTA_ATTEMPTS = 3
+const CHAT_QUOTA_BACKOFF_MS = 60_000
+
 export abstract class RateLimitServiceChatQuota extends RateLimitServiceInactiveAccounts {
-  private readonly chatCodexReadAt = new Map<string, number>()
-  private chatCodexReadInFlight = false
+  private readonly chatCodexReads = new Map<
+    string,
+    { key: string; at: number; count: number; reading: ProviderRateLimits | null }
+  >()
+  private readonly pendingChatCodexReads = new Map<string, ChatQuotaTarget & { count: number }>()
+  private readingChatCodexId: string | null = null
 
   readInactiveCodexUsage(accountId: string): ProviderRateLimits | null {
     return this.inactiveCodexCache.get(accountId) ?? null
   }
 
-  requestInactiveCodexUsage(accountId: string, notWithinMs = 60_000): boolean {
-    const reading = this.readInactiveCodexUsage(accountId)
-    const now = Date.now()
+  readScopedCodexUsage(id: string, key: string): ProviderRateLimits | null {
+    const last = this.chatCodexReads.get(id)
+    return last?.key === key ? last.reading : null
+  }
+
+  requestScopedCodexUsage(
+    target: ChatQuotaTarget,
+    since: number,
+    notWithinMs = CHAT_QUOTA_BACKOFF_MS
+  ): boolean {
     if (
-      this.chatCodexReadInFlight ||
-      this.inactiveCodexFetchInFlight ||
-      this.inactiveCodexFetching.has(accountId) ||
-      this.isRetryAfterActive(reading) ||
-      now - Math.max(this.chatCodexReadAt.get(accountId) ?? 0, reading?.updatedAt ?? 0) <
-        notWithinMs
+      this.publicationStopped ||
+      this.readingChatCodexId === target.id ||
+      this.pendingChatCodexReads.has(target.id)
     ) {
       return false
     }
-    const account = this.inactiveCodexAccountsResolver?.().find((entry) => entry.id === accountId)
-    if (!account) {
+    const last = this.chatCodexReads.get(target.id)
+    const count = last?.key === target.key && last.at >= since ? last.count : 0
+    if (
+      count >= CHAT_QUOTA_ATTEMPTS ||
+      this.isRetryAfterActive(target.cachedReading()) ||
+      (last?.key === target.key &&
+        (this.isRetryAfterActive(last.reading) ||
+          Date.now() - last.at <
+            Math.max(notWithinMs, CHAT_QUOTA_BACKOFF_MS * 2 ** Math.max(0, count - 1))))
+    ) {
       return false
     }
-    this.chatCodexReadAt.set(accountId, now)
-    this.chatCodexReadInFlight = true
-    const generation = this.inactiveCodexAccountsGeneration
-    const controller = this.beginFetchCycle()
-    void Promise.resolve()
-      .then(() => account.resolveHome())
-      .then(async (home) => {
-        if (
-          home.kind === 'ready' &&
-          !controller.signal.aborted &&
-          generation === this.inactiveCodexAccountsGeneration
-        ) {
-          await this.readInactiveCodexAccount(
-            account,
-            { ...home, backendUsageOnly: true },
-            generation,
-            controller.signal
-          )
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        this.chatCodexReadInFlight = false
-        this.finishFetchCycle(controller)
-      })
+    this.pendingChatCodexReads.set(target.id, { ...target, count: count + 1 })
+    if (this.readingChatCodexId === null) {
+      void this.drainChatCodexReads()
+    }
     return true
+  }
+
+  private async drainChatCodexReads(): Promise<void> {
+    try {
+      // New asks join the tail even when an earlier account has another attempt left.
+      for (const target of this.pendingChatCodexReads.values()) {
+        this.pendingChatCodexReads.delete(target.id)
+        if (
+          this.publicationStopped ||
+          !target.isCurrent() ||
+          this.isRetryAfterActive(target.cachedReading())
+        ) {
+          continue
+        }
+        this.readingChatCodexId = target.id
+        const attempt = { key: target.key, at: Date.now(), count: target.count, reading: null }
+        this.chatCodexReads.set(target.id, attempt)
+        await this.runWithFetchAbortSignal(async (signal) => {
+          const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
+          if (signal.aborted) {
+            return
+          }
+          const reading = await fetchCodexRateLimits({
+            codexHomePath: target.home,
+            readingAccount: { accountId: target.accountId, runtime: 'host', wslDistro: null },
+            backendUsageOnly: true,
+            networkProxySettings: this.networkProxySettingsResolver?.(),
+            signal
+          })
+          if (
+            !signal.aborted &&
+            target.isCurrent() &&
+            this.chatCodexReads.get(target.id) === attempt
+          ) {
+            this.chatCodexReads.set(target.id, { ...attempt, reading })
+          }
+        }).catch(() => {})
+      }
+    } finally {
+      this.readingChatCodexId = null
+    }
   }
 
   /** When an automatic read of each provider was last admitted, and which account's reading
@@ -70,12 +118,9 @@ export abstract class RateLimitServiceChatQuota extends RateLimitServiceInactive
    *  Returns whether it started a read. */
   requestUsageReading(
     provider: 'claude' | 'codex',
-    options: { notWithinMs?: number; codexHostBackendOnly?: true } = {}
+    options: { notWithinMs?: number } = {}
   ): boolean {
     if (provider === 'claude' && !this.isClaudeOAuthUsageEnabled()) {
-      return false
-    }
-    if (options.codexHostBackendOnly && this.codexFetchTarget.runtime !== 'host') {
       return false
     }
     const current = this.state[provider]
@@ -110,16 +155,14 @@ export abstract class RateLimitServiceChatQuota extends RateLimitServiceInactive
     void (
       provider === 'claude'
         ? this.fetchClaudeOnly({ allowDisabled: true })
-        : this.fetchCodexOnly({
-            allowDisabled: true,
-            backendUsageOnly: options.codexHostBackendOnly
-          })
+        : this.fetchCodexOnly({ allowDisabled: true })
     ).catch(() => {})
     return true
   }
 
   override evictInactiveCodexCache(accountId: string): void {
-    this.chatCodexReadAt.delete(accountId)
+    this.pendingChatCodexReads.delete(accountId)
+    this.chatCodexReads.delete(accountId)
     super.evictInactiveCodexCache(accountId)
   }
 }

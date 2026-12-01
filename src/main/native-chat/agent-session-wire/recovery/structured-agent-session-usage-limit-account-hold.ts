@@ -26,7 +26,9 @@ import {
 } from './structured-agent-session-usage-limit-saved-accounts'
 import {
   accountSwitchReset,
-  accountSwitchRoom,
+  createAccountQuotaRequest,
+  UNKNOWN_RESET_ASK_MS,
+  unattributedCodexQuotaScope,
   noteAccountMove,
   type UsageLimitAccountMove
 } from './structured-agent-session-usage-limit-account-cache'
@@ -44,7 +46,6 @@ type AttributionHost = Pick<
 > & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
 
 const GRACE_MS = 15_000
-const UNKNOWN_RESET_ASK_MS = 10 * 60_000
 
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
@@ -145,6 +146,7 @@ export class UsageLimitAccountHolds {
     } catch {
       // No attributable account this pass: the cut's own reset and any hold already seen decide.
     }
+    scope ??= unattributedCodexQuotaScope(record)
     if (record && !this.bindingHolds(id, host, binding)) {
       return
     }
@@ -227,11 +229,12 @@ export class UsageLimitAccountHolds {
     return accountSwitchReset(id, cut, this.movedSince, this.relaunched)
   }
 
-  askForRelaunchRoom = (
-    id: string,
-    cut: NativeChatUsageLimitCut & SwitchReset,
-    now = Date.now()
-  ): void => accountSwitchRoom(id, cut, this.providers, this.scopes, this.relaunched, now)
+  askForQuota = createAccountQuotaRequest(
+    this.providers,
+    this.scopes,
+    this.relaunched,
+    (id, cut, now) => this.verdict(id, cut, now)
+  )
   verdict(
     id: string,
     limited: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset,

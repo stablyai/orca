@@ -220,17 +220,14 @@ export class StructuredAgentSessionUsageLimitContinue {
         if (!cut || this.attempts.get(id)?.identity !== attemptIdentity(cut)) {
           this.attempts.delete(id)
         }
-        const attempt = this.attempts.get(id)
-        if (
-          !cut ||
-          !this.continuable(id, cut) ||
-          attempt?.unconfirmed ||
-          (attempt?.count ?? 0) >= 5
-        ) {
+        if (!cut) {
           continue
         }
-        this.holds.askForRelaunchRoom(id, cut, this.deps.now())
-        if (!this.eligible(id, cut)) {
+        const attempt = this.attempts.get(id)
+        const continuable =
+          !attempt?.unconfirmed && (attempt?.count ?? 0) < 5 && this.continuable(id, cut)
+        this.holds.askForQuota(id, cut, this.deps.now(), continuable)
+        if (!continuable || !this.eligible(id, cut)) {
           continue
         }
         const retryAt = attempt ? attempt.at + 60_000 * 2 ** Math.max(0, attempt.count - 1) : 0

@@ -3,7 +3,7 @@ import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-lim
 export type UsageLimitAccountUsage = {
   key: string
   read: () => ProviderRateLimits | null
-  refresh: (notWithinMs?: number) => boolean
+  refresh: (notWithinMs?: number, since?: number) => boolean
 }
 
 export type UsageLimitAccountScope = {

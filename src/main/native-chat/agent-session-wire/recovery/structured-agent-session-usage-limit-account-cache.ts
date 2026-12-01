@@ -2,13 +2,32 @@ import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/tra
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { switchFreeIdentity } from './structured-agent-session-usage-limit-chain'
 import type { SwitchReset } from './structured-agent-session-usage-limit-chain'
-import { withMovedCutReset } from './structured-agent-session-usage-limit-account-schedule'
-import type { UsageLimitAccountScope } from './structured-agent-session-usage-limit-account-types'
+import {
+  isAccountHoldSchedulable,
+  withMovedCutReset
+} from './structured-agent-session-usage-limit-account-schedule'
+import type {
+  UsageLimitAccountScope,
+  UsageLimitAccountVerdict
+} from './structured-agent-session-usage-limit-account-types'
 import {
   sameAccountHome,
   type UsageLimitRelaunchedCuts
 } from './structured-agent-session-usage-limit-relaunch'
 import type { UsageLimitSavedAccountMove } from './structured-agent-session-usage-limit-saved-accounts'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+
+export const UNKNOWN_RESET_ASK_MS = 10 * 60_000
+
+export function unattributedCodexQuotaScope(
+  record: AgentSessionRecord | null
+): UsageLimitAccountScope | undefined {
+  return record?.provider === 'codex' &&
+    record.location.wslDistro === null &&
+    record.accountOverride
+    ? { scope: JSON.stringify(record.accountOverride), requireFreshReading: true }
+    : undefined
+}
 
 export type UsageLimitAccountMove = {
   cut: string
@@ -54,19 +73,51 @@ export function accountSwitchReset<T extends NativeChatUsageLimitCut>(
   )
 }
 
-export function accountSwitchRoom(
-  id: string,
-  cut: NativeChatUsageLimitCut & SwitchReset,
+export function createAccountQuotaRequest(
   providers: ReadonlyMap<string, string>,
   scopes: ReadonlyMap<string, UsageLimitAccountScope | undefined>,
   relaunched: UsageLimitRelaunchedCuts,
-  now: number
-): void {
-  relaunched.askForRoom({
-    id,
-    cut,
-    provider: providers.get(id),
-    scope: scopes.get(id),
-    now
-  })
+  verdict: (
+    id: string,
+    cut: NativeChatUsageLimitCut & { resetsAt: number } & SwitchReset,
+    now: number
+  ) => UsageLimitAccountVerdict
+): (
+  id: string,
+  cut: NativeChatUsageLimitCut & SwitchReset,
+  now: number,
+  automatic: boolean
+) => void {
+  return (id, cut, now, automatic) => {
+    const scope = scopes.get(id)
+    if (scope?.requireFreshReading) {
+      const reset = cut.resetsAt ?? cut.turnEndedAt
+      if (reset !== undefined) {
+        const limited = { ...cut, resetsAt: reset }
+        const hold = verdict(id, limited, now)
+        if (
+          isAccountHoldSchedulable(limited, now, () => hold) &&
+          (hold.unknownReset ||
+            hold.awaitingRoom ||
+            (hold.awaitingReading && now >= hold.resetsAt + 15_000))
+        ) {
+          scope.account?.refresh(
+            hold.unknownReset ? UNKNOWN_RESET_ASK_MS : undefined,
+            hold.unknownReset ? (cut.turnEndedAt ?? reset) : hold.resetsAt
+          )
+        }
+      }
+      return
+    }
+    if (!automatic) {
+      return
+    }
+    relaunched.askForRoom({
+      id,
+      cut,
+      provider: providers.get(id),
+      scope,
+      now
+    })
+  }
 }

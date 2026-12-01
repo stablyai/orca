@@ -8,7 +8,7 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFullCycleApplication {
   protected async runFetchCodexOnlyCycle(
     signal: AbortSignal,
-    options?: { allowDisabled?: boolean; backendUsageOnly?: boolean }
+    options?: { allowDisabled?: boolean }
   ): Promise<void> {
     if (signal.aborted) {
       return
@@ -57,7 +57,6 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
               : fetchCodexRateLimits({
                   codexHomePath,
                   readingAccount: codexHome.readingAccount,
-                  backendUsageOnly: options?.backendUsageOnly,
                   networkProxySettings: this.networkProxySettingsResolver?.(),
                   signal: codexSignal
                 })
