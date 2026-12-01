@@ -79,12 +79,16 @@ function canCloseHungActorLease(
     return false
   }
   const threads = [...lease.threads, ...lease.abandonedThreads]
-  return !(ctx.hasRunningTurn(threads) || ctx.turns.anyStartPending(threads, hung))
+  return !(
+    ctx.hasRunningTurn(threads) ||
+    ctx.turns.anyStartPending(threads, { exclude: hung, ignoreTimedOut: true })
+  )
 }
 
 function isSiblingSafeToClose(
   ctx: SafeClosePredicateContext,
-  other: CodexSharedServerLease
+  other: CodexSharedServerLease,
+  ignoreTimedOut: boolean
 ): boolean {
   if (
     other.restored ||
@@ -104,7 +108,7 @@ function isSiblingSafeToClose(
   const threads = [...other.threads, ...other.abandonedThreads]
   return !(
     ctx.hasRunningTurn(threads) ||
-    ctx.turns.anyStartPending(threads) ||
+    ctx.turns.anyStartPending(threads, { ignoreTimedOut }) ||
     threads.some((id) => (ctx.liveItemsByThread.get(id)?.size ?? 0) > 0)
   )
 }
@@ -127,7 +131,7 @@ export function canCloseAllSharedServerLeases(
       if (!canCloseHungActorLease(ctx, lease)) {
         return false
       }
-    } else if (!isSiblingSafeToClose(ctx, lease)) {
+    } else if (!isSiblingSafeToClose(ctx, lease, allowHungActors)) {
       return false
     }
   }

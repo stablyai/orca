@@ -75,6 +75,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
       retiringHungCodexServers<CodexSharedServerLease>(opener, {
         getRequestOwner: this.retirement.currentRequestLease,
         getRequestPromise: this.retirement.currentRequestPromise,
+        onSilence: () => this.retirement.onSilenceDetected(),
         onHung: (method, entries) => this.retirement.onHangDetected(method, entries, this.pid)
       }),
       relayed

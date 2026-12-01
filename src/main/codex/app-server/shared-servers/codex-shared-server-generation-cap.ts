@@ -3,29 +3,75 @@ import type { CodexSharedServer } from './codex-shared-server'
 /** At most two recovery, stopping, or unproven generations may exist per launch key. */
 export const MAX_CODEX_SHARED_SERVER_GENERATIONS = 2
 
+type UnsettledGeneration = {
+  readonly spec: { readonly key: string }
+  readonly treeSettled: boolean
+}
+
+type RecoveryGeneration = UnsettledGeneration & {
+  readonly retirement: Pick<CodexSharedServer['retirement'], 'isRecoveryGeneration'>
+}
+
 type GenerationCollections = {
-  servers: ReadonlyMap<string, readonly CodexSharedServer[]>
-  stopping: ReadonlySet<CodexSharedServer>
-  unproven: ReadonlySet<CodexSharedServer>
+  servers: ReadonlyMap<string, readonly RecoveryGeneration[]>
+  stopping: Pick<CodexSharedServerGenerationsByKey<UnsettledGeneration>, 'get'>
+  unproven: Pick<CodexSharedServerGenerationsByKey<UnsettledGeneration>, 'get'>
+}
+
+export class CodexSharedServerGenerationsByKey<
+  Server extends UnsettledGeneration
+> implements Iterable<Server> {
+  private readonly groups = new Map<string, Set<Server>>()
+
+  get(key: string): ReadonlySet<Server> | undefined {
+    return this.groups.get(key)
+  }
+
+  add(server: Server): void {
+    const key = server.spec.key
+    const group = this.groups.get(key) ?? new Set<Server>()
+    group.add(server)
+    this.groups.set(key, group)
+  }
+
+  delete(server: Server): void {
+    const key = server.spec.key
+    const group = this.groups.get(key)
+    if (group?.delete(server) && group.size === 0) {
+      this.groups.delete(key)
+    }
+  }
+
+  forEach(visit: (server: Server) => void): void {
+    for (const server of this) {
+      visit(server)
+    }
+  }
+
+  *[Symbol.iterator](): IterableIterator<Server> {
+    for (const group of this.groups.values()) {
+      yield* group
+    }
+  }
 }
 
 export function countCodexSharedServerGenerations(
   collections: GenerationCollections,
   key: string
 ): number {
-  const seen = new Set<CodexSharedServer>()
+  const seen = new Set<UnsettledGeneration>()
   for (const server of collections.servers.get(key) ?? []) {
     if (!server.treeSettled && server.retirement.isRecoveryGeneration) {
       seen.add(server)
     }
   }
-  for (const server of collections.stopping) {
-    if (server.spec.key === key && !server.treeSettled) {
+  for (const server of collections.stopping.get(key) ?? []) {
+    if (!server.treeSettled) {
       seen.add(server)
     }
   }
-  for (const server of collections.unproven) {
-    if (server.spec.key === key && !server.treeSettled) {
+  for (const server of collections.unproven.get(key) ?? []) {
+    if (!server.treeSettled) {
       seen.add(server)
     }
   }

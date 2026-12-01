@@ -417,10 +417,10 @@ describe('CodexSharedServer watchdog retention, batching, timeout exemption, and
       for (let i = 0; i < count; i += 1) {
         timedOut.push(connection.request('turn/start', { timeout: true }).catch(() => {}))
       }
-      // Intervening traffic ensures frames !== framesBefore when the 120s timers expire.
       connHandlers.onNotification?.('item/agentMessage/delta', { delta: 'hi' })
-      await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS)
+      await vi.advanceTimersByTimeAsync(30_000)
       await Promise.all(timedOut)
+      expect(vi.getTimerCount()).toBe(0)
       expect(hungBatches).toEqual([])
 
       // A single subsequent hung request must report batch size 1 (0 retained prior entries).
@@ -492,6 +492,93 @@ describe('CodexSharedServer watchdog retention, batching, timeout exemption, and
 
     // At t=130s: B's hang timer fires; A's timeout-rejected exemption must still be intact -> closes once.
     await vi.advanceTimersByTimeAsync(10_000)
+    expect(fake.closeCalls).toBe(1)
+  })
+
+  it('retires after a later open hangs when intervening traffic cleared a prior turn/start from the watchdog', async () => {
+    vi.useFakeTimers()
+    const h = createHangHarness()
+    const leaseA = await h.pool.open(launch(), chat().handlers, openOpts('prior-timeout'))
+    const leaseB = await h.pool.open(launch(), chat().handlers, openOpts('later-open'))
+    const threadA = await startThread(leaseA)
+    const server = h.getServer()
+    const fake = h.servers[0]!
+
+    const turn = leaseA
+      .request('turn/start', { threadId: threadA, transportTimeoutMs: 30_000 })
+      .catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(10_000)
+    fake.handlers.onNotification?.('item/agentMessage/delta', { delta: 'alive' })
+    await vi.advanceTimersByTimeAsync(10_000)
+    const open = leaseB.request('thread/start', { hang: true }, { timeoutMs: null }).catch(() => {})
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await turn).toBeInstanceOf(CodexAppServerTimeoutError)
+
+    await vi.advanceTimersByTimeAsync(109_999)
+    expect(fake.closeCalls).toBe(0)
+    expect(server.draining).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await open
+    expect(fake.closeCalls).toBe(1)
+  })
+
+  it('uses a reply during batching to release a younger open without waiting out its deadline', async () => {
+    vi.useFakeTimers()
+    const h = createHangHarness()
+    const older = await h.pool.open(launch(), chat().handlers, openOpts('older'))
+    const younger = await h.pool.open(launch(), chat().handlers, openOpts('younger'))
+    const server = h.getServer()
+    const fake = h.servers[0]!
+
+    const hung = older.request('thread/start', { hang: true }, { timeoutMs: null }).catch(() => {})
+    await vi.advanceTimersByTimeAsync(10_000)
+    const open = younger.request('thread/start', { hang: true }, { timeoutMs: null })
+    await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS - 10_000)
+    expect(server.draining).toBe(true)
+    expect(fake.closeCalls).toBe(0)
+
+    fake.releaseHung(1)
+    await open
+    await hung
+    expect(fake.closeCalls).toBe(1)
+  })
+
+  it('keeps a timed-out sibling start protected during a quarantine on a responsive server', async () => {
+    vi.useFakeTimers()
+    const h = createHangHarness()
+    const actor = await h.pool.open(launch(), chat().handlers, openOpts('quarantined'))
+    const sibling = await h.pool.open(launch(), chat().handlers, openOpts('sibling-timeout'))
+    const threadId = await startThread(sibling)
+    const fake = h.servers[0]!
+
+    const start = sibling.request('turn/start', { threadId, transportTimeoutMs: 30_000 })
+    const timeout = expect(start).rejects.toBeInstanceOf(CodexAppServerTimeoutError)
+    await vi.advanceTimersByTimeAsync(10_000)
+    fake.handlers.onNotification?.('item/agentMessage/delta', { delta: 'alive' })
+    await vi.advanceTimersByTimeAsync(20_000)
+    await timeout
+    actor.sharedRecovery?.quarantine(() => true)
+    expect(fake.closeCalls).toBe(0)
+
+    const turn = { threadId, turn: { id: 'late-turn' } }
+    fake.handlers.onNotification?.('turn/started', turn)
+    fake.handlers.onNotification?.('turn/completed', turn)
+    expect(fake.closeCalls).toBe(1)
+  })
+
+  it('keeps an unanswered open under watch after traffic and retires it after the next silence window', async () => {
+    vi.useFakeTimers()
+    const h = createHangHarness()
+    const lease = await h.pool.open(launch(), chat().handlers, openOpts('open-through-traffic'))
+    const fake = h.servers[0]!
+
+    const open = lease.request('thread/start', { hang: true }, { timeoutMs: null }).catch(() => {})
+    await vi.advanceTimersByTimeAsync(10_000)
+    fake.handlers.onNotification?.('item/agentMessage/delta', { delta: 'alive' })
+    await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS - 1)
+    expect(fake.closeCalls).toBe(0)
+    await vi.advanceTimersByTimeAsync(1)
+    await open
     expect(fake.closeCalls).toBe(1)
   })
 

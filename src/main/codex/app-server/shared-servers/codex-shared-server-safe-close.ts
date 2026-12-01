@@ -34,7 +34,7 @@ export class CodexSharedServerRetirement {
   private readonly unsettledInterruptOwners = new Map<string, Set<CodexSharedServerLease>>()
   private readonly pendingRequestOwners = new Map<string, CodexSharedServerLease>()
   private readonly pendingRetirements = new Map<CodexSharedServerLease, () => boolean>()
-  private hasPendingHang = false
+  private hang: 'batching' | 'pending' | undefined
   private readonly hungRequestsByLease = new Map<CodexSharedServerLease, Set<Promise<unknown>>>()
 
   constructor(private readonly server: RetirementServer) {}
@@ -44,7 +44,7 @@ export class CodexSharedServerRetirement {
   }
 
   get isRecoveryGeneration(): boolean {
-    return this.pendingRetirements.size > 0 || this.hasPendingHang || this.retiring
+    return this.pendingRetirements.size > 0 || this.hang !== undefined || this.retiring
   }
 
   markRetiring(): void {
@@ -214,16 +214,21 @@ export class CodexSharedServerRetirement {
     }
   }
 
+  onSilenceDetected(): void {
+    this.server.draining = true
+    this.hang = 'batching'
+  }
+
   onHangDetected(
     method: string,
     entries: readonly CodexHungRequestEntry<CodexSharedServerLease>[],
     pid?: number
   ): void {
     this.server.draining = true
+    this.hang = 'pending'
     console.warn(
       `[codex-shared-server] pid ${pid ?? '?'} answered nothing after ${method}; draining for safe retirement`
     )
-    this.hasPendingHang = true
     for (const { owner, request } of entries) {
       if (!owner || !this.server.leases.has(owner)) {
         continue
@@ -250,7 +255,13 @@ export class CodexSharedServerRetirement {
 
   tryCloseWhenSafe(): void {
     const physical = this.server.physicalConnection
-    if (this.server.exited || this.closing || !physical || physical.closed) {
+    if (
+      this.server.exited ||
+      this.closing ||
+      this.hang === 'batching' ||
+      !physical ||
+      physical.closed
+    ) {
       return
     }
     for (const lease of this.pendingRetirements.keys()) {
@@ -258,13 +269,8 @@ export class CodexSharedServerRetirement {
         this.pendingRetirements.delete(lease)
       }
     }
-    for (const lease of this.hungRequestsByLease.keys()) {
-      if (!this.server.leases.has(lease)) {
-        this.hungRequestsByLease.delete(lease)
-      }
-    }
     if (
-      (this.pendingRetirements.size > 0 || this.hasPendingHang) &&
+      (this.pendingRetirements.size > 0 || this.hang === 'pending') &&
       canCloseAllSharedServerLeases(
         {
           leases: this.server.leases,
@@ -275,7 +281,7 @@ export class CodexSharedServerRetirement {
           liveItemsByThread: this.liveItemsByThread,
           hasRunningTurn: this.server.hasRunningTurn
         },
-        this.hasPendingHang
+        this.hang === 'pending'
       )
     ) {
       this.beginRetirementClose()
@@ -310,7 +316,7 @@ export class CodexSharedServerRetirement {
 
   clear(): void {
     this.pendingRetirements.clear()
-    this.hasPendingHang = false
+    this.hang = undefined
     this.hungRequestsByLease.clear()
     this.liveItemsByThread.clear()
     this.unsettledInterruptOwners.clear()

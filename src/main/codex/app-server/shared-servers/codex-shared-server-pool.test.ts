@@ -163,7 +163,7 @@ describe('shared Codex app-servers', () => {
     void connA.request('turn/start', { threadId: threadA, hang: true }).catch(() => {})
     await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS - 1)
     servers[0]!.handlers.onNotification?.('item/agentMessage/delta', { threadId: threadA })
-    await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS)
+    await vi.advanceTimersByTimeAsync(CODEX_SHARED_SERVER_HUNG_MS - 1)
     expect(a.exits).toEqual([])
     // A silent one is retired, even after the transport timed the request out: every chat on it
     // ends as an unexpected exit.

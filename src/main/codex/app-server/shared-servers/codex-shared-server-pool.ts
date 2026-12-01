@@ -30,6 +30,7 @@ import { CodexKeptServers } from './codex-shared-server-kept-servers'
 import {
   abortError,
   CodexSharedServerGenerationCredits,
+  CodexSharedServerGenerationsByKey,
   countCodexSharedServerGenerations,
   MAX_CODEX_SHARED_SERVER_GENERATIONS
 } from './codex-shared-server-generation-cap'
@@ -56,9 +57,9 @@ export class CodexSharedServerPool {
   private readonly servers = new Map<string, CodexSharedServer[]>()
   private readonly idleTimers = new Map<CodexSharedServer, ReturnType<typeof setTimeout>>()
   /** Out of selection, kept until their exit is proven so none is orphaned. */
-  private readonly stopping = new Set<CodexSharedServer>()
+  private readonly stopping = new CodexSharedServerGenerationsByKey<CodexSharedServer>()
   /** Stops that couldn't prove an exit, retried when the next chat opens. */
-  private readonly unproven = new Set<CodexSharedServer>()
+  private readonly unproven = new CodexSharedServerGenerationsByKey<CodexSharedServer>()
   /** Waiters blocked on the two-generation cap per launch key; woken on physical settlement. */
   private readonly credits = new CodexSharedServerGenerationCredits()
   /** Windows: settles once the server's tree is proven held in its job, after it is ready. */

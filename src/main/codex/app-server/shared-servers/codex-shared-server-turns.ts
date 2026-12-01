@@ -15,7 +15,7 @@ export class CodexSharedServerTurns {
   private readonly pendingStarts = new Map<string, Set<Promise<unknown>>>()
   /** Threads whose turn/start timed out unanswered: Codex may still run it, so a Stop stays
    *  unproven until that turn is seen starting or the server exits. */
-  private readonly unansweredStarts = new Map<string, Set<Promise<unknown>>>()
+  private readonly unansweredStarts = new Set<string>()
 
   trackStart(threadId: string, request: Promise<unknown>): void {
     const pending = this.pendingStarts.get(threadId) ?? new Set()
@@ -30,9 +30,7 @@ export class CodexSharedServerTurns {
     }
     request.then(settle, (error: unknown) => {
       if (error instanceof CodexAppServerTimeoutError) {
-        const unanswered = this.unansweredStarts.get(threadId) ?? new Set()
-        unanswered.add(request)
-        this.unansweredStarts.set(threadId, unanswered)
+        this.unansweredStarts.add(threadId)
       }
       settle()
     })
@@ -63,25 +61,21 @@ export class CodexSharedServerTurns {
     return this.running.get(threadId)
   }
 
-  anyStartPending(threads: readonly string[], exclude?: ReadonlySet<Promise<unknown>>): boolean {
+  anyStartPending(
+    threads: readonly string[],
+    options?: { exclude?: ReadonlySet<Promise<unknown>>; ignoreTimedOut?: boolean }
+  ): boolean {
+    const exclude = options?.exclude
     for (const threadId of threads) {
+      if (!options?.ignoreTimedOut && this.unansweredStarts.has(threadId)) {
+        return true
+      }
       const pending = this.pendingStarts.get(threadId)
       if (pending) {
         if (!exclude) {
           return true
         }
         for (const req of pending) {
-          if (!exclude.has(req)) {
-            return true
-          }
-        }
-      }
-      const unanswered = this.unansweredStarts.get(threadId)
-      if (unanswered) {
-        if (!exclude) {
-          return true
-        }
-        for (const req of unanswered) {
           if (!exclude.has(req)) {
             return true
           }
