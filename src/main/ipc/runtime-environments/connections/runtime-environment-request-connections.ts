@@ -92,23 +92,15 @@ export function sendRemoteRuntimeConnectionRequest<TResult>(
       pairingKey,
       connection: new RemoteRuntimeRequestConnection(
         pairedConnection,
-        ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+        ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+        // Work that waits on a ready connection starts when the socket is, whatever opened it.
+        () => noteRemoteRuntimeConnectionReady(environmentId)
       )
     }
     requestConnections.set(environmentId, cached)
   }
   const { connection } = cached
-  const wasReady = connection.isReady()
-  const response = connection.request<TResult>(method, params, timeoutMs, signal)
-  // A request that opened the socket leaves it ready for work that waits on a ready connection.
-  // Noted however the request ends: one aborted after the socket opened still left it ready.
-  const noteIfOpened = (): void => {
-    if (!wasReady && connection.isReady()) {
-      noteRemoteRuntimeConnectionReady(environmentId)
-    }
-  }
-  void response.then(noteIfOpened, noteIfOpened)
-  return response
+  return connection.request<TResult>(method, params, timeoutMs, signal)
 }
 
 export function closeRemoteRuntimeRequestConnection(environmentId: string): void {

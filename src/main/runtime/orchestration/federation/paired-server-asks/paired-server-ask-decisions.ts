@@ -19,6 +19,18 @@ export type PairedServerDecision = 'allow' | 'not_now' | 'once' | 'always' | 'de
 
 export type PairedServerRoute = { serverKey: string; environmentId: string }
 
+// Pairings removed from this database; a new pairing gets a new environment id.
+const retiredRoutes = new WeakMap<object, Set<string>>()
+
+/** The pairing is gone: a switch change still on its way never writes for it again. */
+export function retirePairedServerAccess(
+  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  environmentId: string
+): void {
+  const db = runtime.getOrchestrationDb()
+  retiredRoutes.set(db, (retiredRoutes.get(db) ?? new Set()).add(environmentId))
+}
+
 const allows = (decision: PairedServerDecision): boolean =>
   decision === 'allow' || decision === 'always' || decision === 'once'
 
@@ -45,7 +57,7 @@ function applyAccess(
 ): boolean {
   const db = runtime.getOrchestrationDb()
   const applied = runLifecycleWriteTransaction(db.db, 'paired_server_decision', () => {
-    if (stillWaiting && !stillWaiting()) {
+    if (retiredRoutes.get(db)?.has(route.environmentId) || (stillWaiting && !stillWaiting())) {
       return false
     }
     setPairedServerAccess(db, { ...route, state: allowed ? 'allowed' : 'dismissed' })
@@ -75,13 +87,13 @@ function applyAccess(
   return true
 }
 
-/** The server's switch in Settings or a pairing dialog. */
+/** The server's switch in Settings or a pairing dialog; false when the pairing was removed first. */
 export async function setPairedServerAgentAccess(
   runtime: OrcaRuntimeService,
   route: PairedServerRoute,
   allowed: boolean
-): Promise<void> {
-  applyAccess(runtime, route, allowed, await pairedServerName(runtime, route.environmentId))
+): Promise<boolean> {
+  return applyAccess(runtime, route, allowed, await pairedServerName(runtime, route.environmentId))
 }
 
 /** A person's answer to a server's prompt; false when another answer got there first. */

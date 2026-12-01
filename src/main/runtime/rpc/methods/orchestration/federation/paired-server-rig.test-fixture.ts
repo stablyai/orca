@@ -55,6 +55,8 @@ type RigState = {
   refused: number
   capable: boolean
   connected: boolean
+  /** Holds a refused ready-only call until it settles. */
+  refusing?: Promise<void>
   pulls: Record<string, unknown>[]
 }
 
@@ -124,6 +126,7 @@ export function usePairedServerRig() {
     call: async (_selector, method, rawParams, _timeout, _envelope, _revision, send) => {
       if (send?.readyOnly && !state.connected) {
         state.refused += 1
+        await state.refusing
         return {
           id: '',
           ok: false,

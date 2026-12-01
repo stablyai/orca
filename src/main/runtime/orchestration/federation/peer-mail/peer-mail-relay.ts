@@ -48,6 +48,8 @@ type Loop = asksLoop.PairedServerAsksHolder & {
   stopped: boolean
   resending: boolean
   held: HeldPeerConversations
+  /** Asked for while its pull was out: a loop that then retires as unreachable starts again. */
+  restart?: boolean
 }
 
 /** One pull loop per paired server this Orca opened conversations with or coordinates Runs on. The
@@ -85,6 +87,7 @@ export class PeerMailRelay {
         // A running loop announces on its next pull, under what the server says now.
         current.forceOnce ||= options.forceOnce
         current.asksStale ||= options.forceOnce
+        current.restart = true
         continue
       }
       const loop: Loop = {
@@ -142,6 +145,7 @@ export class PeerMailRelay {
       this.isCurrent(environmentId, loop) &&
       peerMailLoopWants(this.runtime, loop, environmentId)
     ) {
+      loop.restart = false
       try {
         await this.pullOnce(environmentId, loop)
         if (!this.isCurrent(environmentId, loop)) {
@@ -183,6 +187,10 @@ export class PeerMailRelay {
     asksLoop.endPairedServerAsks(this.runtime, loop.asks, { unreachable })
     if (this.loops.get(environmentId) === loop) {
       this.loops.delete(environmentId)
+      // A connection that became ready while this pull was refused: listen on it now.
+      if (unreachable && loop.restart && !loop.stopped) {
+        this.ensure(environmentId, { forceOnce: loop.forceOnce })
+      }
     }
   }
 

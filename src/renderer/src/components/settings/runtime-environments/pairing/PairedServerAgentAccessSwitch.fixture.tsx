@@ -40,6 +40,20 @@ export const settingsUnsupported = defineFixture({
   )
 })
 
+// Allowed before the server's Orca stopped reporting support: shown on, and can still be turned off.
+export const settingsUnsupportedSaved = defineFixture({
+  width: 720,
+  render: () => (
+    <PairedServerAgentAccessSwitch
+      variant="settings"
+      serverName="old-box"
+      checked
+      unsupported
+      onCheckedChange={ignore}
+    />
+  )
+})
+
 export const pairing = defineFixture({
   width: 520,
   render: () => (

@@ -6,6 +6,7 @@ import {
   listPairedServerAsks
 } from '../../db/federation/paired-server-asks-store'
 import { declineHeldPairedServerAsk } from './paired-server-ask-import'
+import { retirePairedServerAccess } from './paired-server-ask-decisions'
 import { activePairedServerAsks, leavePairedServer } from './paired-server-asks-loop'
 import { flushPairedServerReturns } from './paired-server-ask-returns'
 import { pairedServerAsksFor } from './paired-server-asks-pull'
@@ -85,6 +86,7 @@ export async function settlePairedServerAsksOnRemoval(
  *  removed by a path that ran no settle step. */
 export function retirePairedServerRoute(runtime: OrcaRuntimeService, environmentId: string): void {
   const db = runtime.getOrchestrationDb()
+  retirePairedServerAccess(runtime, environmentId)
   forgetServerRoute(db, environmentId)
   notifyPairedServerCardsChanged(runtime)
   // Replies to a server this computer no longer reaches can never go out.

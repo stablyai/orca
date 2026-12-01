@@ -8,6 +8,7 @@ import { peerMailSenderSnapshot } from '../peer-mail/peer-mail-sender-snapshot'
 import {
   dropPairedServerAsk,
   getPairedServerAccess,
+  getPairedServerAsk,
   listPairedServerAsks,
   type PairedServerAskRow
 } from '../../db/federation/paired-server-asks-store'
@@ -44,6 +45,10 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
     .resolveOrchestrationWorkerServer(row.environment_id)
     .then((server) => toSafeDisplayLine(server.name))
     .catch(() => '')
+  // Settled while the name was read (declined, or delivered by another pass): nothing to deliver.
+  if (getPairedServerAsk(db, row.message_id)?.state !== 'admit') {
+    return
+  }
   // Turned off since it was admitted: checked after the last await, so nothing lands after a revoke.
   if (getPairedServerAccess(db, row.server_key)?.state === 'dismissed') {
     declineHeldPairedServerAsk(runtime, row, {

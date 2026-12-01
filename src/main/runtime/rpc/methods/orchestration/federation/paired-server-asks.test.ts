@@ -245,6 +245,33 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     expect(await cards()).toEqual([])
   })
 
+  it('delivers no ask a revoke declined while an admission pass was on its way to it', async () => {
+    await listening()
+    await ask()
+    await ask({ subject: 'Second' })
+    await vi.waitFor(() =>
+      expect(rig.computer.db.db.prepare('SELECT 1 FROM paired_server_asks').all()).toHaveLength(2)
+    )
+    const runtime = rig.computer.runtime
+    rig.computer.db.db.prepare("UPDATE paired_server_asks SET state = 'admit'").run()
+    // The pass's first admission waits on the server's name; the revoke and re-allow land meanwhile.
+    let release = () => {}
+    const named = new Promise<void>((resolve) => (release = resolve))
+    const resolveServer = runtime.resolveOrchestrationWorkerServer.bind(runtime)
+    vi.spyOn(runtime, 'resolveOrchestrationWorkerServer').mockImplementationOnce(async (s) => {
+      await named
+      return resolveServer(s)
+    })
+    const pass = admitPairedServerAsks(runtime)
+    await setAccess(false)
+    await setAccess(true)
+    release()
+    await pass
+
+    await vi.waitFor(() => expect(askerMail()).toEqual([BLOCKED]))
+    expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1)
+  })
+
   it('turning the switch off declines admitted asks not yet delivered, and none is delivered later', async () => {
     await listening()
     const sent = await ask()
@@ -375,6 +402,10 @@ describe('agents on a paired server messaging an agent on this computer', () => 
     )
 
     await settlePairedServerAsksOnRemoval(rig.computer.runtime, 'env_s')
+    // A switch change still on its way when the pairing went writes nothing.
+    await expect(
+      call('pairedServerAsks.setServerAccess', { environmentId: 'env_s', allowed: true })
+    ).rejects.toThrow('no longer paired')
 
     expect(access()).toBeNull()
     expect(listeningClients(rig.server.runtime, 'install_a')).toEqual([])

@@ -19,7 +19,8 @@ export function PairedServerAgentAccessSwitch({
   checked: boolean
   onCheckedChange: (allowed: boolean) => void
   disabled?: boolean
-  /** The server's Orca can't send these messages: the switch waits for its update. */
+  /** The server's Orca can't send these messages: the switch can't turn on until its update, but a
+   *  saved allowance still shows on and can be turned off. */
   unsupported?: boolean
   variant: 'settings' | 'pairing'
 }): React.JSX.Element {
@@ -63,9 +64,9 @@ export function PairedServerAgentAccessSwitch({
         }
         ariaLabel={title}
         description={description}
-        checked={checked && !unsupported}
+        checked={checked}
         onChange={() => onCheckedChange(!checked)}
-        disabled={disabled || unsupported}
+        disabled={disabled || (unsupported && !checked)}
       />
     </div>
   )

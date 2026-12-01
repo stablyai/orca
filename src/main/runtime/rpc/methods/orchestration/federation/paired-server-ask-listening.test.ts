@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type * as RecipientRouting from '../messaging/recipient-routing'
 import { listeningClients } from '../../../../orchestration/federation/client-asks/client-ask-listeners'
 import { activePairedServerAsks } from '../../../../orchestration/federation/paired-server-asks/paired-server-asks-loop'
+import { PeerMailRelay } from '../../../../orchestration/federation/peer-mail/peer-mail-relay'
 import type { RpcContext } from '../../../core'
 import { ORCHESTRATION_REPLY_METHOD } from '../messaging/reply-method'
 import { DOCS_HOME, sessionCaller, usePairedServerRig } from './paired-server-rig.test-fixture'
@@ -155,5 +156,34 @@ describe('listening to a paired server for its agents asks', () => {
       expect(listeningClients(rig.server.runtime, 'install_a')).toHaveLength(1)
     )
     expect(readyOnlyPulls.at(-1)).toBe(true)
+  })
+
+  it('starts listening again when a connection becomes ready while its refused pull is still out', async () => {
+    await listening()
+    await vi.waitFor(() =>
+      expect(rig.computer.db.db.prepare('SELECT 1 FROM paired_server_announced').get()).toBeTruthy()
+    )
+    rig.computer.runtime.stopOrchestrationFederationRelay()
+    await vi.waitFor(() => expect(listeningClients(rig.server.runtime, 'install_a')).toEqual([]))
+
+    let release = () => {}
+    state.refusing = new Promise<void>((resolve) => (release = resolve))
+    state.connected = false
+    const ensure = vi.spyOn(PeerMailRelay.prototype, 'ensure')
+    rig.computer.runtime.ensureOrchestrationFederationRelay()
+    await vi.waitFor(() => expect(state.refused).toBe(1))
+    ensure.mockClear()
+
+    // Ready while the loop's pull is still being refused: the loop is running, so it takes the call.
+    state.connected = true
+    for (const listener of ready) {
+      listener('env_s')
+    }
+    await vi.waitFor(() => expect(ensure).toHaveBeenCalledWith('env_s', { forceOnce: false }))
+    release()
+
+    await vi.waitFor(() =>
+      expect(listeningClients(rig.server.runtime, 'install_a')).toHaveLength(1)
+    )
   })
 })

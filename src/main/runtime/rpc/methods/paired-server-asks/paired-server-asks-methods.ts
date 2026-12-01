@@ -158,18 +158,20 @@ export const PAIRED_SERVER_ASKS_METHODS = [
       const server = await ctx.runtime
         .resolveOrchestrationWorkerServer(params.environmentId)
         .catch(() => null)
-      if (!server) {
+      const applied =
+        server &&
+        (await setPairedServerAgentAccess(
+          ctx.runtime,
+          { serverKey: server.peerFingerprint, environmentId: params.environmentId },
+          params.allowed
+        ))
+      if (!applied) {
         throw new OrchestrationError(
           'remote_runtime_unavailable',
           'That server is no longer paired with this computer. Nothing was changed.',
           { effectsApplied: false }
         )
       }
-      await setPairedServerAgentAccess(
-        ctx.runtime,
-        { serverKey: server.peerFingerprint, environmentId: params.environmentId },
-        params.allowed
-      )
       return { allowed: params.allowed }
     }
   }),
