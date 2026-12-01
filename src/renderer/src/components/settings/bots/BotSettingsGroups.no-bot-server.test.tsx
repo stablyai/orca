@@ -12,19 +12,27 @@ import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { refreshBotHost } from '@/lib/bot-catalog'
 import { BotAccountGroup, BotComputerGroup } from './BotSettingsGroups'
 
 const SERVER: ExecutionHostId = 'runtime:g16'
 const LOCAL: ExecutionHostId = 'local'
 const SERVER_BOTS: Bot[] = []
 const GOOGLE_ACCOUNTS: unknown[] = []
+// Holds the server's list read until a test lets it answer.
+let serverListed: Promise<void> = Promise.resolve()
 
 // The paired server and this computer, as their runtimes answer.
 const answers: Record<string, (target: unknown) => unknown> = {
-  'bots.list': (target) => ({
-    bots: isServer(target) ? SERVER_BOTS : [botOn(LOCAL, 'local-bot', { slack: SLACK })],
-    threadReplies: true
-  }),
+  'bots.list': async (target) => {
+    if (isServer(target)) {
+      await serverListed
+    }
+    return {
+      bots: isServer(target) ? SERVER_BOTS : [botOn(LOCAL, 'local-bot', { slack: SLACK })],
+      threadReplies: true
+    }
+  },
   'bots.linear.state': () => ({
     ok: true,
     value: {
@@ -132,6 +140,10 @@ afterEach(() => {
   container.remove()
   SERVER_BOTS.length = 0
   GOOGLE_ACCOUNTS.length = 0
+  serverListed = Promise.resolve()
+  // The server's kept list is emptied, then it comes back unread, as in a fresh session.
+  publishBots([], { threadReplies: true, webhooks: undefined }, SERVER)
+  setBotHostListing({ hosts: [], updateNeeded: [] })
   useAppStore.setState(useAppStore.getInitialState(), true)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -151,8 +163,10 @@ async function serverBotsBecome(bots: Bot[]): Promise<void> {
   await settle()
 }
 
-async function showServer(): Promise<void> {
-  publishBots(SERVER_BOTS, { threadReplies: true, webhooks: undefined }, SERVER)
+async function showServer({ listed = true } = {}): Promise<void> {
+  if (listed) {
+    publishBots(SERVER_BOTS, { threadReplies: true, webhooks: undefined }, SERVER)
+  }
   publishBots(
     [botOn(LOCAL, 'local-bot', { slack: SLACK })],
     { threadReplies: true, webhooks: undefined },
@@ -236,6 +250,24 @@ describe('Settings › Bots for a paired server', () => {
     await serverBotsBecome([botOn(SERVER, 'server-bot')])
     // Slack, Linear, both GitHub users, and the Google account.
     expect(count('Reconnect', buttonLabels())).toBe(5)
+  })
+
+  it('says nothing about a missing bot until the server’s list has answered', async () => {
+    let answer = (): void => {}
+    serverListed = new Promise((resolve) => {
+      answer = resolve
+    })
+    await showServer({ listed: false })
+    // The server's list read, as the catalog sends it when the server comes up.
+    const read = refreshBotHost(SERVER)
+    expect(container.textContent).not.toContain(LINE)
+    expect(buttonLabels()).not.toContain('Connect Google')
+
+    await act(async () => {
+      answer()
+      await read
+    })
+    expect(container.textContent).toContain(LINE)
   })
 
   it('with a bot whose workspace can’t be reached, still says to reconnect the server', async () => {
