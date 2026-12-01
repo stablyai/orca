@@ -160,7 +160,7 @@ declare module 'orca/host' {
       result: { revision: string; themeId: string; mode: "dark" | "light"; delivery: "published" }
       surfaces: "worker"
     }
-    /** Lists every workspace, Git worktrees and folders, on every host Orca reaches, then (host API 1.11) the workspaces of each paired Orca server, with `skippedHosts` naming servers that could not be read; `includeStatus` (host API 1.7) adds the agent status of this Orca's rows (paired servers' rows carry none). `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine. Since host API 1.3; `skippedHosts` extended in 1.11. */
+    /** Lists every workspace, Git worktrees and folders, on every host Orca reaches, then (host API 1.11) the workspaces of each paired Orca server, with `skippedHosts` naming servers that could not be read (a WSL host registered as a runtime environment is listed the same way, as `runtime:<environmentId>`, and skipped when WSL hosts are turned off for that launch); `includeStatus` (host API 1.7) adds the agent status of this Orca's rows (paired servers' rows carry none). `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine. Since host API 1.3; `skippedHosts` extended in 1.11. */
     "workspace.list": {
       params: { includeStatus?: boolean } | undefined
       result: { workspaces: { id: string; kind: "worktree" | "folder"; name: string; project?: string | null; projectId?: string | null; path: string; branch: string | null; hostId: string | null; status?: { state: "working" | "permission" | "done" | "active" | "inactive"; unread: boolean; terminalCount: number; lastActivityAt: number | null } }[]; truncated: boolean; statusTruncated?: boolean; skippedHosts?: { hostId: string; reason: "offline" | "timeout" | "error" }[] }
@@ -172,7 +172,7 @@ declare module 'orca/host' {
       result: { projects: { id: string; name: string; kind: "git" | "folder"; hostId: string | null; path: string; hidden?: boolean }[]; truncated: boolean }
       surfaces: "worker"
     }
-    /** Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) a paired Orca server's workspace, needs the desktop app. Since host API 1.3; `workspaceId` extended in 1.11. */
+    /** Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) a paired Orca server's workspace (or a WSL host's, listed the same way), needs the desktop app. Since host API 1.3; `workspaceId` extended in 1.11. */
     "workspace.open": {
       params: { workspaceId: string }
       result: { opened: true }

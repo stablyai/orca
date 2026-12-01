@@ -45,4 +45,15 @@ describe('projectPluginWorkspaceContext workspace id', () => {
     ).toBe(pluginRuntimeWorkspaceId('env 1', 'repo::/srv/wt'))
     expect(projectPluginWorkspaceContext(context, [])?.workspaceId).toBe('repo::/srv/wt')
   })
+
+  it('gives a WSL host workspace its listed runtime: id, not the raw repo::path id', () => {
+    const rawId = 'repo-uuid::/home/me/proj'
+    const wslContext = { worktreeId: rawId, branch: 'main', displayName: 'proj' }
+    const workspaceId = projectPluginWorkspaceContext(
+      { ...wslContext, runtimeEnvironmentId: 'wsl-env' },
+      []
+    )?.workspaceId
+    expect(workspaceId).toBe(pluginRuntimeWorkspaceId('wsl-env', rawId))
+    expect(workspaceId).not.toBe(rawId)
+  })
 })

@@ -33,9 +33,9 @@ Methods whose capability is `none` need no capability but still need the plugin 
 | [`statusBar.update`](#statusbarupdate) | none | worker | no | 1.2 | Changes one of the plugin's `contributes.statusBarItems` (named by `id`): fields given replace their current value, `visible: false` hides it. Desktop app only; lasts until Orca restarts, and is hidden while the plugin is disabled. A plugin with `main` and status bar items has its worker started when it is enabled and kept running while it stays enabled, so a worker can poll and update its items without an event or a hook. |
 | [`appearance.read`](#appearanceread) | `appearance:write` | worker | no | 1.4 | Reads the current desktop appearance revision for a conditional update. |
 | [`appearance.apply`](#appearanceapply) | `appearance:write` | worker | yes | 1.4 | Publishes owned app/editor and terminal colors and selects them in the desktop. Returns publication, not renderer acknowledgement. |
-| [`workspace.list`](#workspacelist) | `workspace:read` | worker | no | 1.3 (`skippedHosts` extended: 1.11) | Lists every workspace, Git worktrees and folders, on every host Orca reaches, then (host API 1.11) the workspaces of each paired Orca server, with `skippedHosts` naming servers that could not be read; `includeStatus` (host API 1.7) adds the agent status of this Orca's rows (paired servers' rows carry none). `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine. |
+| [`workspace.list`](#workspacelist) | `workspace:read` | worker | no | 1.3 (`skippedHosts` extended: 1.11) | Lists every workspace, Git worktrees and folders, on every host Orca reaches, then (host API 1.11) the workspaces of each paired Orca server, with `skippedHosts` naming servers that could not be read (a WSL host registered as a runtime environment is listed the same way, as `runtime:<environmentId>`, and skipped when WSL hosts are turned off for that launch); `includeStatus` (host API 1.7) adds the agent status of this Orca's rows (paired servers' rows carry none). `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine. |
 | [`project.list`](#projectlist) | `workspace:read` | worker | no | 1.7 | Lists your projects (repositories and folders) on every host; `id` is what `workspace.list` rows name as `projectId`. `hostId` is always named: `local`, `ssh:…` or `runtime:…`. |
-| [`workspace.open`](#workspaceopen) | `workspace:write` | worker | yes | 1.3 (`workspaceId` extended: 1.11) | Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) a paired Orca server's workspace, needs the desktop app. |
+| [`workspace.open`](#workspaceopen) | `workspace:write` | worker | yes | 1.3 (`workspaceId` extended: 1.11) | Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) a paired Orca server's workspace (or a WSL host's, listed the same way), needs the desktop app. |
 | [`workspace.rename`](#workspacerename) | `workspace:write` | worker | yes | 1.5 | Renames a workspace in Orca's sidebar, as renaming it by hand does; the name stays until it is renamed again. |
 | [`terminal.create`](#terminalcreate) | `terminal:send` | worker | yes | 1.3 | Opens a terminal in a workspace, optionally running a command, in the background. |
 | [`terminal.read`](#terminalread) | `terminal:read` | worker | no | 1.3 | Reads a terminal's newest output as plain text, at most 2000 lines. |
@@ -225,7 +225,7 @@ Publishes owned app/editor and terminal colors and selects them in the desktop. 
 
 ### `workspace.list`
 
-Lists every workspace, Git worktrees and folders, on every host Orca reaches, then (host API 1.11) the workspaces of each paired Orca server, with `skippedHosts` naming servers that could not be read; `includeStatus` (host API 1.7) adds the agent status of this Orca's rows (paired servers' rows carry none). `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine.
+Lists every workspace, Git worktrees and folders, on every host Orca reaches, then (host API 1.11) the workspaces of each paired Orca server, with `skippedHosts` naming servers that could not be read (a WSL host registered as a runtime environment is listed the same way, as `runtime:<environmentId>`, and skipped when WSL hosts are turned off for that launch); `includeStatus` (host API 1.7) adds the agent status of this Orca's rows (paired servers' rows carry none). `hostId` is the host a row records (`local`, `ssh:…`, `runtime:…`), or null when it records none, as for a project-group folder on this machine.
 
 ```ts
 (params?: { includeStatus?: boolean }) => { workspaces: { id: string; kind: "worktree" | "folder"; name: string; project?: string | null; projectId?: string | null; path: string; branch: string | null; hostId: string | null; status?: { state: "working" | "permission" | "done" | "active" | "inactive"; unread: boolean; terminalCount: number; lastActivityAt: number | null } }[]; truncated: boolean; statusTruncated?: boolean; skippedHosts?: { hostId: string; reason: "offline" | "timeout" | "error" }[] }
@@ -241,7 +241,7 @@ Lists your projects (repositories and folders) on every host; `id` is what `work
 
 ### `workspace.open`
 
-Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) a paired Orca server's workspace, needs the desktop app.
+Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace, or (host API 1.11) a paired Orca server's workspace (or a WSL host's, listed the same way), needs the desktop app.
 
 ```ts
 (params: { workspaceId: string }) => { opened: true }
@@ -463,4 +463,4 @@ The first Orca release with each minor, which is what `engines.orca` must reach 
 | 1.8 | 1.4.259 |
 | 1.9 | 1.4.259 |
 | 1.10 | 1.4.260 |
-| 1.11 | 1.4.282 |
+| 1.11 | 1.4.286 |
