@@ -18,6 +18,7 @@ const PAGE_ROWS = 32
 const PAGE_BYTES = 512 * 1024
 const PAGE_MS = 5
 const MIN_ROW_BYTES = 512
+const WIRE_VERSION = JOURNAL_DOMAIN_ITEM_COLUMNS.indexOf('wire_version')
 const WIRE_BYTES = JOURNAL_DOMAIN_ITEM_COLUMNS.indexOf('wire_bytes')
 
 export type JournalStoredOutputCompaction = { kind: 'stored-output-compaction'; more: boolean }
@@ -33,11 +34,14 @@ function payloadText(item: AgentJournalRenderItem): string | undefined {
 
 function compactRow(db: Database.Database, rowid: number, writes: boolean): void {
   const row = db
-    .prepare('SELECT session_id, epoch, payload_json, wire_bytes FROM journal_items WHERE rowid=?')
+    .prepare(
+      'SELECT session_id, epoch, payload_json, wire_version, wire_bytes FROM journal_items WHERE rowid=?'
+    )
     .get(rowid)!
   const payload = String(row.payload_json)
   const item: AgentJournalRenderItem = JSON.parse(payload)
   const values: (number | null)[] = JOURNAL_DOMAIN_ITEM_COLUMNS.map(() => null)
+  values[WIRE_VERSION] = row.wire_version === null ? null : Number(row.wire_version)
   values[WIRE_BYTES] = row.wire_bytes === null ? null : Number(row.wire_bytes)
   const prefix = [String(row.session_id), String(row.epoch)] as const
   const stored = journalStoredItemRow(db, prefix, item, payload, values, writes)
@@ -91,7 +95,7 @@ export function compactJournalStoredOutputPage(
     cursor = Number(header.rowid)
     if (
       (header.kind !== 'tool-call' && header.kind !== 'diff') ||
-      header.wire_version !== AGENT_SESSION_ITEM_WIRE_VERSION ||
+      (header.wire_version !== null && header.wire_version !== AGENT_SESSION_ITEM_WIRE_VERSION) ||
       !header.inline ||
       size < MIN_ROW_BYTES ||
       // Judged from the record header: a row this large is never loaded inside a page.

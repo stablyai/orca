@@ -41,7 +41,7 @@ export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: nu
   }
   const sources = db
     .prepare(`SELECT outline_source_json FROM journal_items
-    INDEXED BY journal_items_visible_position WHERE session_id=? AND epoch=? AND hidden=0
+    INDEXED BY journal_items_root_position WHERE session_id=? AND epoch=? AND hidden=0 AND root=1
     AND outline_source_json IS NOT NULL ORDER BY sequence,sequence_index,ordinal`)
     .all(...prefix)
     .map((row) => scope.decode<JournalOutlineSource>(row.outline_source_json))
