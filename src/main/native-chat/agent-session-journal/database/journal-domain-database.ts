@@ -29,6 +29,7 @@ import {
 import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './journal-legacy-source-receipt'
 import { captureJournalLegacySourceReceipt } from './journal-legacy-source-capture'
 import { isProcessDead, recoverInterruptedVacuumCompaction } from './journal-domain-vacuum-files'
+import { applyPendingJournalVacuumSwap } from './journal-domain-vacuum-compaction'
 import { hasCompactedDatabaseMarker } from './journal-domain-vacuum-verify'
 
 /** Run once on the writer worker, before opening its steady-state writable connection. */
@@ -38,6 +39,7 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
   recoverInterruptedVacuumCompaction(destination, {
     verifyBeforeRemovingBackup: hasCompactedDatabaseMarker
   })
+  applyPendingJournalVacuumSwap(destination)
   try {
     removeAbandonedInitializers(stateDirectory)
   } catch (error) {

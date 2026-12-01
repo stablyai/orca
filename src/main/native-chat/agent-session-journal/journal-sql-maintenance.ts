@@ -251,6 +251,9 @@ export function applyJournalSqlMaintenance(
     case 'stored-output-compaction':
       return compactJournalStoredOutputPage(db)
     case 'vacuum-compaction-state':
-      return { kind: 'vacuum-compaction-state', ...readJournalVacuumCompactionEligibility(db) }
+      return {
+        kind: 'vacuum-compaction-state',
+        eligibility: readJournalVacuumCompactionEligibility(db)
+      }
   }
 }

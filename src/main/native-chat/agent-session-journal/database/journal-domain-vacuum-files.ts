@@ -18,7 +18,9 @@ import { dirname, join } from 'node:path'
 /** Minimum free disk headroom required relative to current live DB + WAL bytes. */
 export const JOURNAL_VACUUM_COMPACTION_FREE_RATIO = 1.25
 
-const COMPACT_FILE_PATTERN = /^\.journal-domain-compact-([1-9][0-9]*)\.db(?:-wal|-shm|-journal)?$/
+const COMPACT_FILE_PATTERN =
+  /^\.journal-domain-compact-([1-9][0-9]*)(?:-[0-9]+)?\.db(?:-wal|-shm|-journal)?$/
+const PENDING_MANIFEST_TMP = '.journal-domain-compact-pending.json.tmp'
 const MAX_VALID_PID = 2_147_483_647
 
 export type JournalVacuumDiskSpaceCheck =
@@ -35,6 +37,7 @@ export type JournalVacuumFileSwapHooks = {
   platform?: NodeJS.Platform
   rename?: (from: string, to: string) => void
   unlink?: (path: string) => void
+  verifyBeforeRemovingBackup?: (dbPath: string) => boolean
   onAfterWindowsBackup?: (bakPath: string, compactPath: string, dbPath: string) => void
 }
 
@@ -51,8 +54,13 @@ export function isProcessDead(pid: number): boolean {
   }
 }
 
-export function journalDomainCompactionTempPath(dbPath: string, pid = process.pid): string {
-  return join(dirname(dbPath), `.journal-domain-compact-${pid}.db`)
+export function journalDomainCompactionTempPath(
+  dbPath: string,
+  pid = process.pid,
+  runId?: number
+): string {
+  const suffix = runId === undefined ? '' : `-${runId}`
+  return join(dirname(dbPath), `.journal-domain-compact-${pid}${suffix}.db`)
 }
 
 export function journalDomainCompactionBackupPath(dbPath: string): string {
@@ -96,7 +104,6 @@ export function fsyncDirectory(directory: string, platform = process.platform): 
     fd = openSync(directory, 'r')
     fsyncSync(fd)
   } catch (error) {
-    // Some network/virtual filesystems reject directory fsync with EINVAL/EPERM/EBADF.
     const code = error instanceof Error && 'code' in error ? String(error.code) : ''
     if (code !== 'EINVAL' && code !== 'EPERM' && code !== 'EBADF' && code !== 'EROFS') {
       throw error
@@ -112,17 +119,21 @@ function resolveSqliteTempDirectory(platform = process.platform): string {
   if (platform === 'win32') {
     return tmpdir()
   }
-  const candidates = [process.env.SQLITE_TMPDIR, process.env.TMPDIR, '/var/tmp', '/usr/tmp', '/tmp']
-  for (const candidate of candidates) {
+  for (const candidate of [
+    process.env.SQLITE_TMPDIR,
+    process.env.TMPDIR,
+    '/var/tmp',
+    '/usr/tmp',
+    '/tmp'
+  ]) {
     if (!candidate) {
       continue
     }
     try {
-      if (!statSync(candidate).isDirectory()) {
-        continue
+      if (statSync(candidate).isDirectory()) {
+        accessSync(candidate, fsConstants.W_OK | fsConstants.X_OK)
+        return candidate
       }
-      accessSync(candidate, fsConstants.W_OK | fsConstants.X_OK)
-      return candidate
     } catch {
       continue
     }
@@ -130,7 +141,7 @@ function resolveSqliteTempDirectory(platform = process.platform): string {
   return tmpdir()
 }
 
-/** Removes `.journal-domain-compact-<deadPid>.db` (and sidecars) left by crashed compaction runs. */
+/** Removes `.journal-domain-compact-<deadPid>*.db` (and sidecars) left by crashed runs. */
 export function removeAbandonedCompactionFiles(
   directory: string,
   options: { includeCurrentPid?: boolean; currentPid?: number } = {}
@@ -138,6 +149,10 @@ export function removeAbandonedCompactionFiles(
   const currentPid = options.currentPid ?? process.pid
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     if (!entry.isFile()) {
+      continue
+    }
+    if (entry.name === PENDING_MANIFEST_TMP) {
+      rmSync(join(directory, entry.name), { force: true })
       continue
     }
     const match = COMPACT_FILE_PATTERN.exec(entry.name)
@@ -151,10 +166,7 @@ export function removeAbandonedCompactionFiles(
   }
 }
 
-/**
- * Restores a Windows `.bak` database if a crash interrupted the two-step swap, then best-effort
- * cleans any leftover `.bak` (when the live DB is present and non-empty) and dead-PID temp files.
- */
+/** Restores a Windows `.bak` database if a crash interrupted the two-step swap, then cleans dead temps. */
 export function recoverInterruptedVacuumCompaction(
   dbPath: string,
   options: {
@@ -171,7 +183,6 @@ export function recoverInterruptedVacuumCompaction(
   const bakExists = existsSync(bakPath)
 
   if (!dbExists && bakExists) {
-    // Must not swallow restore errors: falling through would initialize an empty DB over user data.
     rename(bakPath, dbPath)
     fsyncDirectory(dbDir, platform)
     console.warn('[agent-session-journal] restored journal database from interrupted swap backup')
@@ -187,7 +198,6 @@ export function recoverInterruptedVacuumCompaction(
       console.warn('[agent-session-journal] removing leftover swap backup failed', error)
     }
   }
-
   try {
     removeAbandonedCompactionFiles(dbDir)
   } catch (error) {
@@ -195,7 +205,7 @@ export function recoverInterruptedVacuumCompaction(
   }
 }
 
-/** Verifies `stateDirectory` (and temp dir if on a different filesystem) has >= 1.25x DB size free. */
+/** Verifies `stateDirectory` (and any distinct temp volume, fail-closed) has >= 1.25x DB size free. */
 export function checkJournalVacuumDiskSpace(
   dbPath: string,
   stateDirectory: string,
@@ -209,11 +219,10 @@ export function checkJournalVacuumDiskSpace(
   const stat = options.stat ?? ((path: string) => statSync(path))
   const statfs = options.statfs ?? ((path: string) => statfsSync(path))
   const dbSize = stat(dbPath).size
-  const walPath = `${dbPath}-wal`
   let walSize = 0
-  if (existsSync(walPath)) {
+  if (existsSync(`${dbPath}-wal`)) {
     try {
-      walSize = stat(walPath).size
+      walSize = stat(`${dbPath}-wal`).size
     } catch {
       walSize = 0
     }
@@ -231,16 +240,14 @@ export function checkJournalVacuumDiskSpace(
       freeBytes: dbFreeBytes
     }
   }
-
   const tempDirectory = options.tempDirectory ?? resolveSqliteTempDirectory(options.platform)
   let separateTempDevice = false
   try {
     separateTempDevice = stat(tempDirectory).dev !== stat(stateDirectory).dev
   } catch {
-    // If temp directory cannot be statted, do not falsely block same-volume VACUUM INTO.
+    /* Cannot stat tempDirectory; avoid falsely blocking same-volume VACUUM INTO. */
   }
   if (separateTempDevice) {
-    // Once a distinct volume is established, statfs failure must fail closed rather than bypass headroom.
     const tempFs = statfs(tempDirectory)
     const tempFreeBytes = Number(tempFs.bavail) * Number(tempFs.bsize)
     if (tempFreeBytes < requiredBytes) {
@@ -253,19 +260,7 @@ export function checkJournalVacuumDiskSpace(
       }
     }
   }
-
   return { ok: true, currentDbBytes, requiredBytes, freeBytes: dbFreeBytes }
-}
-
-function assertWalEmptyBeforeUnlink(dbPath: string): void {
-  const walPath = `${dbPath}-wal`
-  if (!existsSync(walPath)) {
-    return
-  }
-  const size = statSync(walPath).size
-  if (size !== 0) {
-    throw new Error(`refusing to swap journal while uncheckpointed WAL has ${size} bytes`)
-  }
 }
 
 export function swapCompactedJournalFile(
@@ -278,13 +273,19 @@ export function swapCompactedJournalFile(
   const rename = hooks.rename ?? renameSync
   const unlink = hooks.unlink ?? unlinkSync
 
-  assertWalEmptyBeforeUnlink(dbPath)
-  unlinkIfPresent(`${dbPath}-wal`, unlink)
+  const walPath = `${dbPath}-wal`
+  if (existsSync(walPath) && statSync(walPath).size !== 0) {
+    throw new Error('refusing to swap journal while uncheckpointed WAL is non-empty')
+  }
+  unlinkIfPresent(walPath, unlink)
   unlinkIfPresent(`${dbPath}-shm`, unlink)
 
   if (platform === 'win32') {
     const bakPath = journalDomainCompactionBackupPath(dbPath)
-    if (existsSync(dbPath) && existsSync(bakPath)) {
+    if (existsSync(bakPath)) {
+      if (!hooks.verifyBeforeRemovingBackup?.(dbPath)) {
+        throw new Error('refusing to overwrite unverified existing swap backup')
+      }
       unlinkIfPresent(bakPath, unlink)
     }
     rename(dbPath, bakPath)

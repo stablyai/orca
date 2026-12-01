@@ -1,5 +1,6 @@
 import { JournalSqlForkCopy } from '../journal-sql-fork-copy'
 import type { JournalForkPreparationInput } from '../journal-fork-preparation'
+import { randomUUID } from 'node:crypto'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentSessionTabTableFromStored } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import type { AgentSessionStoreState } from '../../../runtime/agent-session/records/agent-session-store-state'
@@ -9,6 +10,7 @@ import { JournalSqlConversions } from '../journal-sql-conversions'
 import { JournalSqlActivity, JournalSqlSendingChats } from '../journal-sql-activity'
 import { createJournalSqlMaintenance } from '../journal-sql-maintenance-owner'
 import type { JournalSqlBackgroundMaintenance } from '../journal-sql-background-maintenance'
+import type { JournalVacuumCompactionPassOptions } from '../journal-vacuum-compaction-pass'
 import type { JournalOpenRecovery, JournalWriterCommand } from '../journal-writer-command'
 import type { JournalWriterCommit } from '../journal-writer-changes'
 import type { JournalWriterEffect, JournalWriterEffectResult } from '../journal-writer-effects'
@@ -17,12 +19,6 @@ import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import { assertJournalChatReadable } from '../replay/journal-open-failure'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
 import type { JournalSqlStoredRecords } from '../journal-sql-database-read'
-import type { JournalVacuumCompactionResult } from './journal-domain-vacuum-compaction'
-import {
-  runQuiescedJournalVacuumCompaction,
-  runShutdownJournalVacuumCompaction
-} from '../journal-vacuum-compaction-pass'
-import { openJournalSqlSession } from './journal-sql-session-open'
 
 /** The runtime owns workers, never a writable connection or a retained chat projection. */
 type JournalSqlDatabaseOptions = {
@@ -30,8 +26,8 @@ type JournalSqlDatabaseOptions = {
   onMaintenanceError: (error: unknown, sessionId?: string) => void
   /** Each periodic maintenance pass, for owners that recover their own work on it. */
   onMaintenanceTick?: () => void
-  /** Uninterrupted idle dwell before running one-time DB compaction (defaults to 45 s). */
-  vacuumIdleQuiesceMs?: number
+  /** Optional overrides for the idle background compaction pass (primarily tests). */
+  vacuumCompaction?: JournalVacuumCompactionPassOptions
 }
 
 export class JournalSqlDatabase {
@@ -40,9 +36,7 @@ export class JournalSqlDatabase {
   private readonly activity = new JournalSqlActivity()
   private readonly maintenance: JournalSqlBackgroundMaintenance
   private readonly sessions = new Map<string, Promise<unknown>>()
-  private readonly onMaintenanceError: (error: unknown, sessionId?: string) => void
   readonly sending = new JournalSqlSendingChats((sessionId) => this.writer.promote(sessionId))
-  private compacting = false
   private closing: Promise<void> | undefined
   private closed = false
 
@@ -52,7 +46,6 @@ export class JournalSqlDatabase {
     readonly readOnly: boolean,
     options: JournalSqlDatabaseOptions
   ) {
-    this.onMaintenanceError = options.onMaintenanceError
     this.readers = new JournalSqlReaderPool(
       journalDomainDatabasePath(stateDirectory),
       journalDatabasePath(stateDirectory),
@@ -74,11 +67,7 @@ export class JournalSqlDatabase {
       this.readers,
       this.conversions,
       this.activity,
-      {
-        ...options,
-        idleQuiesceMs: options.vacuumIdleQuiesceMs,
-        runVacuumCompaction: (compactionOptions) => this.runVacuumCompaction(compactionOptions)
-      },
+      options,
       this.readOnly ? null : stateDirectory
     )
   }
@@ -234,19 +223,56 @@ export class JournalSqlDatabase {
     savedAt = Date.now(),
     recover?: JournalOpenRecovery
   ) {
-    return this.serialize(identity.sessionId, () =>
-      openJournalSqlSession(
-        {
-          readOnly: this.readOnly,
-          writer: this.writer,
-          readers: this.readers,
-          conversions: this.conversions
-        },
-        identity,
-        savedAt,
-        recover
-      )
-    )
+    return this.serialize(identity.sessionId, async () => {
+      assertJournalChatReadable(this.readOnly)
+      let epoch = await this.conversions.ensure(identity.sessionId)
+      if (epoch === null) {
+        const founded = await this.writer.maintain({
+          kind: 'import-finish',
+          header: {
+            sessionId: identity.sessionId,
+            workspaceId: identity.workspaceId,
+            epoch: randomUUID(),
+            head: {
+              lastSequence: 0,
+              highestFence: 0,
+              contextBoundary: 0,
+              lastActivityAt: 0,
+              derivedTurnItemId: null,
+              historyOrigin: null,
+              queueFailureBoundary: 0,
+              queuePauseMarks: { latestStop: null, resumedSequence: 0, reopenedSequence: 0 }
+            }
+          }
+        })
+        if (typeof founded !== 'string') {
+          throw new Error('founded journal has no physical epoch')
+        }
+        epoch = founded
+        this.conversions.rememberReady(identity.sessionId, epoch)
+      }
+      const target = { sessionId: identity.sessionId, epoch, ownerToken: randomUUID() }
+      try {
+        return {
+          target,
+          commit: await this.writer.write({ target, operation: { kind: 'open', recover }, savedAt })
+        }
+      } catch (error) {
+        if (!this.writer.recordsPending) {
+          throw error
+        }
+      }
+      const head = await this.readers.point({
+        sessionId: identity.sessionId,
+        operation: { kind: 'metadata' }
+      })
+      if (head.kind !== 'metadata') {
+        throw new Error('journal reader returned no opening head')
+      }
+      const { cursor, queueRevision, queueWaitingCount, physicalCursor: value } = head
+      const empty = { inputChanged: false, items: [], keys: [], inputKeys: [], effects: [] }
+      return { target, commit: { cursor, queueRevision, queueWaitingCount, value, ...empty } }
+    })
   }
 
   /** In the chat's lane after any conversion. Its epoch stays remembered as ready, so a conversion
@@ -285,30 +311,6 @@ export class JournalSqlDatabase {
     return result
   }
 
-  async runVacuumCompaction(
-    options: { allowTrailingNewRows?: boolean; minCursorRowId?: number; now?: number } = {}
-  ): Promise<JournalVacuumCompactionResult> {
-    if (this.compacting) {
-      return { status: 'busy', reason: 'closed-or-compacting' }
-    }
-    this.compacting = true
-    try {
-      const host = {
-        readOnly: this.readOnly,
-        isClosed: () => this.closed,
-        isActive: () => this.activity.isActive,
-        drainSessions: () => Promise.allSettled(this.sessions.values()).then(() => {}),
-        hasSessions: () => this.sessions.size > 0,
-        suspendReaders: () => this.readers.suspendForSwap(),
-        compactVacuum: (opts?: Parameters<JournalSqlOwner['compactVacuum']>[0]) =>
-          this.writer.compactVacuum(opts)
-      }
-      return await runQuiescedJournalVacuumCompaction(host, options)
-    } finally {
-      this.compacting = false
-    }
-  }
-
   close(): Promise<void> {
     this.closing ??= this.finishClose().catch((error: unknown) => {
       this.closing = undefined
@@ -330,13 +332,6 @@ export class JournalSqlDatabase {
     await this.conversions.close()
     await this.maintenance.settled()
     await this.readers.close()
-    if (!this.readOnly) {
-      await runShutdownJournalVacuumCompaction(
-        this.maintenance.vacuumCompaction,
-        (opts) => this.writer.compactVacuum(opts),
-        (error) => this.onMaintenanceError(error)
-      )
-    }
     await this.writer.close()
   }
 }

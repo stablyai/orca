@@ -3,7 +3,8 @@ import type { JournalWriterCommit } from './journal-writer-changes'
 import type { JournalWriterEffect, JournalWriterEffectResult } from './journal-writer-effects'
 import type { JournalSqlFailure } from './journal-sql-failure'
 import type { JournalSqlMaintenance, JournalSqlMaintenanceResult } from './journal-sql-maintenance'
-import type { JournalVacuumCompactionResult } from './database/journal-domain-vacuum-compaction'
+import type { JournalVacuumSnapshotPrepareResult } from './database/journal-domain-vacuum-compaction'
+import type { JournalDatabaseFileRevision } from './database/journal-domain-vacuum-manifest'
 
 export type JournalSqlRequest = {
   id: number
@@ -14,11 +15,11 @@ export type JournalSqlRequest = {
     | { type: 'write'; command: JournalWriterCommand }
     | { type: 'effects'; effects: readonly JournalWriterEffect[] }
     | { type: 'maintenance'; operation: JournalSqlMaintenance }
+    | { type: 'vacuum-snapshot-prepare' }
     | {
-        type: 'compact-vacuum'
-        now: number
-        allowTrailingNewRows?: boolean
-        minCursorRowId?: number
+        type: 'vacuum-snapshot-verify'
+        commitRevision: number
+        fileRevision: JournalDatabaseFileRevision
       }
     | { type: 'close' }
     /** Mark a chat's already queued writes urgent; no reply. */
@@ -49,7 +50,8 @@ export type JournalSqlResponse =
       timing?: JournalSqlTiming
     }
   | { type: 'done'; id: number }
-  | { type: 'compact-vacuum'; id: number; result: JournalVacuumCompactionResult }
+  | { type: 'vacuum-snapshot-prepared'; id: number; result: JournalVacuumSnapshotPrepareResult }
+  | { type: 'vacuum-snapshot-verified'; id: number; valid: boolean }
   | {
       type: 'maintenance'
       id: number
@@ -64,3 +66,26 @@ export type JournalSqlResponse =
       error: JournalSqlFailure
       timing?: JournalSqlTiming
     }
+
+export const READ_ONLY_JOURNAL_MAINTENANCE_KINDS = new Set([
+  'projection-state',
+  'compaction-state',
+  'legacy-retirement-state',
+  'vacuum-compaction-state'
+])
+
+export function isMutatingJournalSqlCommand(command: JournalSqlRequest['command']): boolean {
+  if (
+    command.type === 'close' ||
+    command.type === 'promote' ||
+    command.type === 'stored-output-writes' ||
+    command.type === 'vacuum-snapshot-prepare' ||
+    command.type === 'vacuum-snapshot-verify'
+  ) {
+    return false
+  }
+  return !(
+    command.type === 'maintenance' &&
+    READ_ONLY_JOURNAL_MAINTENANCE_KINDS.has(command.operation.kind)
+  )
+}

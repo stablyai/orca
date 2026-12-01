@@ -1,26 +1,11 @@
+import { pathToFileURL } from 'node:url'
 import Database from '../../../sqlite/sync-database'
 import { journalPragmaNumber } from './journal-database'
 import { JOURNAL_DOMAIN_SCHEMA_VERSION } from './journal-domain-migrations'
+import type { JournalDatabaseLogicalRevision } from './journal-domain-vacuum-manifest'
 
 /** Meta stamp written inside the compacted copy once verified so compaction runs at most once. */
 export const JOURNAL_COMPACTION_V1_DONE = 'journal.compaction.v1_done'
-
-/** Defense-in-depth check before deleting a leftover Windows `.bak` on startup. */
-export function hasCompactedDatabaseMarker(dbPath: string): boolean {
-  try {
-    const db = new Database(dbPath, { readonly: true, fileMustExist: true })
-    try {
-      const row = db
-        .prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
-        .get(JOURNAL_COMPACTION_V1_DONE)
-      return typeof row?.value === 'string' && row.value.length > 0
-    } finally {
-      db.close()
-    }
-  } catch {
-    return false
-  }
-}
 
 export type ExpectedParityCounts = { journalItems: number; records: number; chatState: number }
 
@@ -34,12 +19,74 @@ export function readJournalParityCounts(db: Database.Database): ExpectedParityCo
   }
 }
 
+/** O(1) B-tree rightmost-leaf revision summary used to detect any commit between snapshot and swap. */
+export function readJournalLogicalRevision(db: Database.Database): JournalDatabaseLogicalRevision {
+  const max = (sql: string) => Number(db.prepare(sql).get()?.m ?? 0)
+  return {
+    maxItemRowId: max('SELECT MAX(rowid) AS m FROM journal_items'),
+    maxRecordRowId: max('SELECT MAX(rowid) AS m FROM agent_session_records'),
+    maxChatRowId: max('SELECT MAX(rowid) AS m FROM journal_chat_state'),
+    maxEventSeq: max('SELECT MAX(sequence) AS m FROM journal_events'),
+    maxMetaRowId: max('SELECT MAX(rowid) AS m FROM agent_session_store_meta')
+  }
+}
+
+export function logicalRevisionsEqual(
+  a: JournalDatabaseLogicalRevision,
+  b: JournalDatabaseLogicalRevision
+): boolean {
+  return (
+    a.maxItemRowId === b.maxItemRowId &&
+    a.maxRecordRowId === b.maxRecordRowId &&
+    a.maxChatRowId === b.maxChatRowId &&
+    a.maxEventSeq === b.maxEventSeq &&
+    a.maxMetaRowId === b.maxMetaRowId
+  )
+}
+
+function openImmutableReadOnly(dbPath: string): Database.Database {
+  const uri = `${pathToFileURL(dbPath).href}?mode=ro&immutable=1`
+  return new Database(uri, { readonly: true })
+}
+
+/** Reads the logical revision without creating `-wal`/`-shm` sidecars or mutating file mtimes. */
+export function readJournalLogicalRevisionImmutable(
+  dbPath: string
+): JournalDatabaseLogicalRevision | null {
+  try {
+    const db = openImmutableReadOnly(dbPath)
+    try {
+      return readJournalLogicalRevision(db)
+    } finally {
+      db.close()
+    }
+  } catch {
+    return null
+  }
+}
+
+/** Defense-in-depth check before deleting a leftover Windows `.bak` on startup (zero sidecars). */
+export function hasCompactedDatabaseMarker(dbPath: string): boolean {
+  try {
+    const db = openImmutableReadOnly(dbPath)
+    try {
+      const row = db
+        .prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
+        .get(JOURNAL_COMPACTION_V1_DONE)
+      return typeof row?.value === 'string' && row.value.length > 0
+    } finally {
+      db.close()
+    }
+  } catch {
+    return false
+  }
+}
+
 export function stampAndVerifyCompactedCopy(
   compactPath: string,
   expected: ExpectedParityCounts,
   doneStamp: string
 ): void {
-  // Stamp in DELETE journal mode with FULL sync so no -wal/-shm sidecars remain on the copy.
   const writable = new Database(compactPath)
   try {
     writable.pragma('synchronous = FULL')

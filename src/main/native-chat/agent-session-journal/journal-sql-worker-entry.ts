@@ -13,7 +13,6 @@ import {
   initializeJournalDomainDatabase,
   openJournalDomainDatabase
 } from './database/journal-domain-database'
-import { runJournalSqlWorkerVacuum } from './journal-sql-worker-vacuum'
 import { JournalCheckpointOwner } from './database/journal-checkpoint-owner'
 import { journalWalWriterRelief } from './database/journal-wal-writer-relief'
 import { JournalSqlBatch } from './journal-sql-batch'
@@ -21,13 +20,18 @@ import { JournalSqlCommand } from './journal-sql-command'
 import type { JournalSqlWriteContext, JournalSqlWriteRequest } from './journal-sql-write-request'
 import { runJournalSqlWorkerWrites } from './journal-sql-worker-writes'
 import { journalSqlFailure } from './journal-sql-failure'
-import type { JournalSqlRequest, JournalSqlResponse } from './journal-sql-protocol'
+import {
+  isMutatingJournalSqlCommand,
+  type JournalSqlRequest,
+  type JournalSqlResponse
+} from './journal-sql-protocol'
 import { tryFoldJournalTextTails } from './journal-text-tail'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
 import { JournalSqlQueueClock, journalSqlTimedGate } from './journal-sql-writer-timing'
 import { JournalSqlWriterQueue } from './journal-sql-writer-queue'
 import { JournalSqlWalParking } from './journal-sql-wal-parking'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
+import { runJournalVacuumSnapshotControl } from './database/journal-domain-vacuum-compaction'
 import { setJournalStoredOutputWrites, settleJournalLazyOutputs } from './journal-stored-output'
 
 installWorkerSendLedger('orca-journal-sql-writer')
@@ -51,7 +55,14 @@ if (
 const port = parentPort
 const stateDirectory: string = workerData.stateDirectory
 setJournalStoredOutputWrites(workerData.storedOutputWrites !== false)
-const CONTROL_COMMANDS = new Set(['close', 'compact-vacuum', 'promote', 'stored-output-writes'])
+const CONTROL_COMMANDS = new Set([
+  'close',
+  'promote',
+  'stored-output-writes',
+  'vacuum-snapshot-prepare',
+  'vacuum-snapshot-verify'
+])
+let commitRevision = 0
 let db: Database.Database | undefined
 let batch: JournalSqlBatch | undefined
 let commands: JournalSqlCommand | undefined
@@ -68,63 +79,6 @@ const queue = new JournalSqlWriterQueue()
 let parking: JournalSqlWalParking | undefined
 const clock = new JournalSqlQueueClock(() => parking?.mark() ?? { bulk: 0, urgent: 0 })
 const gate = { ms: 0 }
-const vacuumHost = {
-  filename: workerData.filename,
-  getDb: () => db,
-  getReadOnly: () => readOnly,
-  getFault: () => fault,
-  setFault: (error: unknown) => {
-    fault = error
-  },
-  isClosing: () => closing,
-  hasActiveWork: () => Boolean(forks?.hasActiveLeases() || queue.size > 0),
-  closeCheckpoint: async () => {
-    idleShrink.clear()
-    const active = checkpoint
-    checkpoint = parking = undefined
-    await active?.close()
-  },
-  closeLiveDb: () => {
-    db?.close()
-    db = undefined
-  },
-  restoreCheckpoint: attachCheckpointOwner,
-  reopenWriter: attachWriterConnection,
-  closePort: () => port.close(),
-  reply
-}
-
-function attachCheckpointOwner(database: Database.Database): void {
-  if (readOnly) {
-    checkpoint = undefined
-    parking = undefined
-  } else {
-    checkpoint = new JournalCheckpointOwner(database, workerData.filename, {
-      relief: journalWalWriterRelief(database, workerData.filename)
-    })
-    parking = new JournalSqlWalParking(checkpoint)
-  }
-  batch = new JournalSqlBatch(database, checkpoint && journalSqlTimedGate(checkpoint, gate))
-}
-
-function attachWriterConnection(opened: { db: Database.Database; readOnly: boolean }): void {
-  db = opened.db
-  try {
-    destinationMain = legacyDestinationMain(workerData.filename)
-  } catch {
-    /* Cleanup eligibility never gates opening a chat. */
-  }
-  readOnly = opened.readOnly
-  if (!readOnly) {
-    // Keep hot B-tree index pages warm on the single writer; idleShrinkTimer trims via shrink_memory.
-    db.pragma('cache_size = -16384')
-    db.exec(`${JOURNAL_ASYNC_QUESTION_INDEXES};${JOURNAL_PRODUCER_ORDINAL_INDEX}`)
-    runJournalTransaction(db, (writer) => writer.exec(JOURNAL_ENDED_TURN_COUNTS_SCHEMA))
-  }
-  forks = new JournalForkStages(db, stateDirectory)
-  commands = new JournalSqlCommand(db, stateDirectory, forks)
-  attachCheckpointOwner(db)
-}
 
 async function open(): Promise<void> {
   try {
@@ -132,7 +86,29 @@ async function open(): Promise<void> {
     if (workerData.filename === journalDomainDatabasePath(stateDirectory)) {
       await initializeJournalDomainDatabase(stateDirectory)
     }
-    attachWriterConnection(openJournalDomainDatabase(workerData.filename))
+    const opened = openJournalDomainDatabase(workerData.filename)
+    db = opened.db
+    try {
+      destinationMain = legacyDestinationMain(workerData.filename)
+    } catch {
+      /* Cleanup eligibility never gates opening a chat. */
+    }
+    readOnly = opened.readOnly
+    if (!readOnly) {
+      // Keep hot B-tree index pages warm on the single writer; idleShrinkTimer trims via shrink_memory.
+      db.pragma('cache_size = -16384')
+      db.exec(`${JOURNAL_ASYNC_QUESTION_INDEXES};${JOURNAL_PRODUCER_ORDINAL_INDEX}`)
+      runJournalTransaction(db, (writer) => writer.exec(JOURNAL_ENDED_TURN_COUNTS_SCHEMA))
+    }
+    forks = new JournalForkStages(db, stateDirectory)
+    commands = new JournalSqlCommand(db, stateDirectory, forks)
+    if (!readOnly) {
+      checkpoint = new JournalCheckpointOwner(db, workerData.filename, {
+        relief: journalWalWriterRelief(db, workerData.filename)
+      })
+      parking = new JournalSqlWalParking(checkpoint)
+    }
+    batch = new JournalSqlBatch(db, checkpoint && journalSqlTimedGate(checkpoint, gate))
     reply({ type: 'ready', readOnly })
     scheduleIdleShrink()
   } catch (error) {
@@ -197,13 +173,7 @@ function reply(response: JournalSqlResponse): void {
 /** Bound ready work before opening a transaction, then yield after its acknowledgements. */
 async function drain(): Promise<void> {
   const head = queue.peek()
-  if (
-    head &&
-    head.command.type !== 'close' &&
-    head.command.type !== 'compact-vacuum' &&
-    parking &&
-    !checkpoint!.admits(!!head.urgent)
-  ) {
+  if (head && head.command.type !== 'close' && parking && !checkpoint!.admits(!!head.urgent)) {
     // Waiting for WAL room must not hold the writer while a send's urgent write queues behind it.
     await parking.park(!!head.urgent)
     scheduleNextDrain()
@@ -216,7 +186,6 @@ async function drain(): Promise<void> {
   const writes = pending.filter(
     (request): request is JournalSqlWriteRequest => !CONTROL_COMMANDS.has(request.command.type)
   )
-  const compact = pending.find((request) => request.command.type === 'compact-vacuum')
   const close = pending.find((request) => request.command.type === 'close')
   const database = db
   let retried = false
@@ -251,6 +220,14 @@ async function drain(): Promise<void> {
       responses = []
     }
     const walFrames = checkpoint?.log ?? 0
+    if (
+      !rolledBack &&
+      responses.some(
+        (r, i) => r.type !== 'failed' && isMutatingJournalSqlCommand(writes[i]!.command)
+      )
+    ) {
+      commitRevision++
+    }
     // A transfer failure after COMMIT must surface as a lost acknowledgement, never a rollback.
     for (const [index, response] of responses.entries()) {
       const request = writes[index]!
@@ -273,8 +250,17 @@ async function drain(): Promise<void> {
     // A send that promoted every bulk write must not leave its old WAL wait rechecking.
     parking.release(false)
   }
-  if (compact && compact.command.type === 'compact-vacuum') {
-    await runJournalSqlWorkerVacuum(vacuumHost, compact.id, compact.command)
+  for (const request of pending) {
+    const response = runJournalVacuumSnapshotControl(request, {
+      db,
+      dbPath: workerData.filename,
+      readOnly,
+      fault,
+      commitRevision
+    })
+    if (response) {
+      reply(response)
+    }
   }
   if (close) {
     try {

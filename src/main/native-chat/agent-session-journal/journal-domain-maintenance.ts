@@ -16,8 +16,8 @@ export type JournalDomainMaintenanceResult =
   | { kind: 'domain-retired'; deleted: number; more: boolean }
   | { kind: 'page-reclaim'; more: boolean }
   | { kind: 'compaction-state'; completedAt: number | null }
-  | ({ kind: 'vacuum-compaction-state' } & JournalVacuumCompactionEligibility)
   | JournalStoredOutputCompaction
+  | { kind: 'vacuum-compaction-state'; eligibility: JournalVacuumCompactionEligibility }
 
 const RETIRED_PAGE_BYTES = 1024 * 1024
 // Only a ready head naming another epoch proves retirement; import shells have no epoch.

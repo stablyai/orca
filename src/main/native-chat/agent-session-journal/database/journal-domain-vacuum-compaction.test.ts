@@ -1,10 +1,10 @@
 import {
   existsSync,
   mkdtempSync,
-  readdirSync,
   renameSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -20,7 +20,8 @@ import {
   JOURNAL_COMPACTION_V1_DONE,
   JOURNAL_DERIVED_JSON_CLEANUP_CURSOR,
   JOURNAL_STORED_OUTPUT_V2_CURSOR,
-  compactAndSwapJournalDomainDatabase,
+  applyPendingJournalVacuumSwap,
+  prepareJournalVacuumSnapshot,
   readJournalVacuumCompactionEligibility
 } from './journal-domain-vacuum-compaction'
 import {
@@ -29,10 +30,17 @@ import {
   journalDomainCompactionTempPath,
   recoverInterruptedVacuumCompaction
 } from './journal-domain-vacuum-files'
+import {
+  journalDomainPendingCompactPath,
+  journalDomainPendingManifestPath,
+  readDatabaseFileRevision,
+  readPendingSwapManifest,
+  writePendingSwapManifest
+} from './journal-domain-vacuum-manifest'
+import { hasCompactedDatabaseMarker } from './journal-domain-vacuum-verify'
 import { JournalSqlActivity } from '../journal-sql-activity'
 import { JournalVacuumCompactionPass } from '../journal-vacuum-compaction-pass'
-import { runJournalSqlWorkerVacuum } from '../journal-sql-worker-vacuum'
-import type { JournalSqlResponse } from '../journal-sql-protocol'
+import { runBackgroundJournalVacuumWorker } from '../journal-vacuum-worker-runner'
 import { writeJournalDomainCurrentItem } from '../journal-domain-current-item'
 import {
   journalSqlReaderPath,
@@ -84,7 +92,6 @@ function seedBloatedStore(db: Database.Database, rowCount = 120): number {
   }
   db.exec('COMMIT')
 
-  // Simulate post-PR1/PR2 in-place shrinkage leaving internal B-tree fragmentation.
   db.exec('BEGIN')
   db.prepare(
     `UPDATE journal_items
@@ -105,533 +112,512 @@ function setBackfillCursors(
   const upsert = db.prepare(
     'INSERT OR REPLACE INTO agent_session_store_meta (key, value) VALUES (?, ?)'
   )
-  if (derivedCursor !== null) {
+  const del = db.prepare('DELETE FROM agent_session_store_meta WHERE key = ?')
+  if (derivedCursor === null) {
+    del.run(JOURNAL_DERIVED_JSON_CLEANUP_CURSOR)
+  } else {
     upsert.run(JOURNAL_DERIVED_JSON_CLEANUP_CURSOR, String(derivedCursor))
   }
-  if (storedOutputCursor !== null) {
+  if (storedOutputCursor === null) {
+    del.run(JOURNAL_STORED_OUTPUT_V2_CURSOR)
+  } else {
     upsert.run(JOURNAL_STORED_OUTPUT_V2_CURSOR, String(storedOutputCursor))
   }
 }
 
-function snapshotStore(db: Database.Database) {
+function snapshotStoreRows(db: Database.Database) {
   return {
     items: db
-      .prepare(
-        'SELECT session_id, epoch, item_id, revision, sequence, payload_json, outline_source_json FROM journal_items ORDER BY rowid'
-      )
+      .prepare('SELECT item_id, sequence, payload_json FROM journal_items ORDER BY sequence')
       .all(),
     records: db
       .prepare('SELECT session_id, record_json FROM agent_session_records ORDER BY session_id')
       .all(),
-    chatState: db
+    chats: db
       .prepare(
-        'SELECT workspace_id, session_id, epoch, last_sequence, highest_fence FROM journal_chat_state ORDER BY session_id'
+        'SELECT session_id, epoch, last_sequence FROM journal_chat_state ORDER BY session_id'
       )
       .all()
   }
 }
 
-describe('journal domain one-time VACUUM INTO compaction and atomic swap', () => {
-  it('requires both PR 1 and PR 2 backfill cursors at MAX(rowid), shrinks the file, preserves all data, and runs once only', async () => {
-    const stateDirectory = tempStateDir()
-    const dbPath = await initializeJournalDomainDatabase(stateDirectory)
-    const { db } = openJournalDomainDatabase(dbPath)
-    let closed = false
-    cleanups.push(() => {
-      if (!closed) {
-        db.close()
-      }
-    })
-
-    const maxRowId = seedBloatedStore(db, 160)
-    db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
-
-    // Neither cursor present -> waiting.
-    expect(readJournalVacuumCompactionEligibility(db)).toEqual({ status: 'waiting' })
-
-    // Only PR 1 cursor present -> still waiting.
-    setBackfillCursors(db, maxRowId, null)
-    expect(readJournalVacuumCompactionEligibility(db)).toEqual({ status: 'waiting' })
-
-    // PR 2 cursor behind MAX(rowid) -> still waiting.
-    setBackfillCursors(db, maxRowId, maxRowId - 1)
-    expect(readJournalVacuumCompactionEligibility(db)).toEqual({ status: 'waiting' })
-
-    // Both cursors at MAX(rowid) -> ready.
-    setBackfillCursors(db, maxRowId, maxRowId)
-    expect(readJournalVacuumCompactionEligibility(db)).toEqual({ status: 'ready', maxRowId })
-
-    const beforeData = snapshotStore(db)
-    const beforeSize = statSync(dbPath).size
-
-    const first = compactAndSwapJournalDomainDatabase({
-      db,
-      dbPath,
-      closeLiveDb: () => {
-        db.close()
-        closed = true
-      },
-      hooks: { now: 1_700_000_000_000 }
-    })
-
-    expect(first.status).toBe('compacted')
-    if (first.status !== 'compacted') {
-      throw new Error('expected compacted result')
+async function waitForCondition(predicate: () => boolean, timeoutMs = 15_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (predicate()) {
+      return
     }
-    expect(first.beforeBytes).toBe(beforeSize)
-    expect(first.afterBytes).toBeLessThan(beforeSize / 2)
-    expect(existsSync(journalDomainCompactionTempPath(dbPath))).toBe(false)
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  throw new Error(`condition not met within ${timeoutMs}ms`)
+}
 
-    // Reopen and verify exact data parity, pragmas, done marker, and one-time-only behavior.
-    const reopened = openJournalDomainDatabase(dbPath)
-    cleanups.push(() => reopened.db.close())
-    expect(reopened.readOnly).toBe(false)
-    expect(reopened.db.prepare('PRAGMA quick_check').all()).toEqual([{ quick_check: 'ok' }])
-    expect(reopened.db.prepare('PRAGMA integrity_check').all()).toEqual([{ integrity_check: 'ok' }])
-    expect(reopened.db.pragma('user_version', { simple: true })).toBe(2)
-    expect(reopened.db.pragma('auto_vacuum', { simple: true })).toBe(2)
-    expect(
-      reopened.db
-        .prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
-        .get(JOURNAL_COMPACTION_V1_DONE)
-    ).toEqual({ value: '1700000000000' })
-    expect(snapshotStore(reopened.db)).toEqual(beforeData)
-
-    // Second run must skip immediately as already-done without touching the DB.
-    const second = compactAndSwapJournalDomainDatabase({
-      db: reopened.db,
-      dbPath,
-      closeLiveDb: () => {
-        throw new Error('must not close live DB when already compacted')
-      }
-    })
-    expect(second).toEqual({ status: 'already-done' })
+/** Stages a valid pending swap directly against a closed DB for startup/crash tests. */
+async function stageVerifiedPendingSwap(dbPath: string): Promise<{
+  beforeBytes: number
+  beforeRows: ReturnType<typeof snapshotStoreRows>
+}> {
+  const { db } = openJournalDomainDatabase(dbPath)
+  const beforeRows = snapshotStoreRows(db)
+  const prepared = prepareJournalVacuumSnapshot({ db, dbPath, commitRevision: 0 })
+  db.close()
+  if (prepared.status !== 'prepared') {
+    throw new Error(`expected prepared snapshot, got ${prepared.status}`)
+  }
+  const compactPath = journalDomainCompactionTempPath(dbPath, process.pid, 99)
+  const doneStamp = new Date().toISOString()
+  const outcome = await runBackgroundJournalVacuumWorker({
+    sourcePath: dbPath,
+    compactPath,
+    doneStamp,
+    expectedFileRevision: prepared.fileRevision,
+    signal: new AbortController().signal
   })
+  if (outcome.status !== 'done') {
+    throw new Error(`expected worker done, got ${outcome.status}`)
+  }
+  renameSync(compactPath, journalDomainPendingCompactPath(dbPath))
+  writePendingSwapManifest(dbPath, {
+    version: 1,
+    compactFile: '.journal-domain-compact-pending.db',
+    doneStamp,
+    compactSize: outcome.compactSize,
+    beforeBytes: prepared.beforeBytes,
+    fileRevision: prepared.fileRevision,
+    logicalRevision: outcome.logicalRevision
+  })
+  return { beforeBytes: prepared.beforeBytes, beforeRows }
+}
 
-  it('skips cleanly on low disk (< 1.25x DB size) on either stateDirectory or separate temp volume', async () => {
-    const stateDirectory = tempStateDir()
-    const dbPath = await initializeJournalDomainDatabase(stateDirectory)
+describe('journal domain one-time background VACUUM INTO + startup atomic swap', () => {
+  it('gates on both backfill cursors and stops polling when cursors are absent', async () => {
+    const dir = tempStateDir()
+    const dbPath = await initializeJournalDomainDatabase(dir)
     const { db } = openJournalDomainDatabase(dbPath)
-    cleanups.push(() => db.close())
+    try {
+      const maxRowId = seedBloatedStore(db, 10)
+      expect(readJournalVacuumCompactionEligibility(db)).toEqual({ status: 'missing-cursors' })
 
-    const maxRowId = seedBloatedStore(db, 80)
-    setBackfillCursors(db, maxRowId, maxRowId)
-    db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
-    const dbBytes = statSync(dbPath).size
+      setBackfillCursors(db, maxRowId, null)
+      expect(readJournalVacuumCompactionEligibility(db)).toEqual({ status: 'missing-cursors' })
 
-    // 1.20x free on stateDirectory -> below 1.25x threshold -> clean skip.
-    const lowStateDir = compactAndSwapJournalDomainDatabase({
-      db,
-      dbPath,
-      closeLiveDb: () => {
-        throw new Error('must not close live DB on low disk')
-      },
-      hooks: {
-        statfs: () => ({ bavail: Math.floor(dbBytes * 1.2), bsize: 1 })
-      }
-    })
-    expect(lowStateDir.status).toBe('low-disk')
-    expect(existsSync(journalDomainCompactionTempPath(dbPath))).toBe(false)
-    expect(
-      db
-        .prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
-        .get(JOURNAL_COMPACTION_V1_DONE)
-    ).toBeUndefined()
+      setBackfillCursors(db, maxRowId, maxRowId - 1)
+      expect(readJournalVacuumCompactionEligibility(db)).toEqual({ status: 'waiting' })
 
-    // Enough space on stateDirectory, but separate temp device has < 1.25x -> clean skip.
-    const lowTempDir = compactAndSwapJournalDomainDatabase({
-      db,
-      dbPath,
-      closeLiveDb: () => {
-        throw new Error('must not close live DB on low temp disk')
-      },
-      hooks: {
-        tempDirectory: '/fake-separate-tmp',
-        stat: (target) =>
-          target === '/fake-separate-tmp'
-            ? { size: 0, dev: 999_999 }
-            : { size: statSync(target).size, dev: 1 },
-        statfs: (target) =>
-          target === '/fake-separate-tmp'
-            ? { bavail: Math.floor(dbBytes * 1.1), bsize: 1 }
-            : { bavail: Math.floor(dbBytes * 10), bsize: 1 }
-      }
-    })
-    expect(lowTempDir.status).toBe('low-disk')
-    if (lowTempDir.status === 'low-disk') {
-      expect(lowTempDir.directory).toBe('/fake-separate-tmp')
+      setBackfillCursors(db, maxRowId, maxRowId)
+      expect(readJournalVacuumCompactionEligibility(db)).toEqual({ status: 'ready', maxRowId })
+
+      db.prepare('INSERT OR REPLACE INTO agent_session_store_meta (key, value) VALUES (?, ?)').run(
+        JOURNAL_COMPACTION_V1_DONE,
+        '2026-01-01T00:00:00.000Z'
+      )
+      expect(readJournalVacuumCompactionEligibility(db)).toEqual({ status: 'done' })
+    } finally {
+      db.close()
     }
 
-    // Separate temp-volume statfs error must fail closed rather than bypass the headroom gate.
-    expect(() =>
-      checkJournalVacuumDiskSpace(dbPath, stateDirectory, {
-        tempDirectory: '/fake-unreadable-tmp',
-        stat: (target) =>
-          target === '/fake-unreadable-tmp'
-            ? { size: 0, dev: 999_999 }
-            : { size: statSync(target).size, dev: 1 },
-        statfs: (target) => {
-          if (target === '/fake-unreadable-tmp') {
-            throw Object.assign(new Error('EIO'), { code: 'EIO' })
-          }
-          return { bavail: Math.floor(dbBytes * 10), bsize: 1 }
-        }
-      })
-    ).toThrow('EIO')
-  })
-
-  it('recovers from crash before swap, dead-PID temp files, Windows mid-swap crash, and Windows swap failure', async () => {
-    // 1. Crash before swap: abandoned dead-PID temp file cleaned, live-PID temp file preserved.
-    const dir1 = tempStateDir()
-    const dbPath1 = await initializeJournalDomainDatabase(dir1)
-    const { db: db1 } = openJournalDomainDatabase(dbPath1)
-    const maxRowId1 = seedBloatedStore(db1, 40)
-    setBackfillCursors(db1, maxRowId1, maxRowId1)
-    const before1 = snapshotStore(db1)
-
-    expect(() =>
-      compactAndSwapJournalDomainDatabase({
-        db: db1,
-        dbPath: dbPath1,
-        closeLiveDb: () => {
-          throw new Error('must not close before hook')
+    let queries = 0
+    const pass = new JournalVacuumCompactionPass(
+      dbPath,
+      {
+        maintain: async () => {
+          queries++
+          return { kind: 'vacuum-compaction-state', eligibility: { status: 'missing-cursors' } }
         },
-        hooks: {
-          onBeforeSwap: () => {
-            throw new Error('simulated crash before swap')
+        prepareVacuumSnapshot: async () => ({ status: 'not-ready' }),
+        verifyVacuumSnapshot: async () => false
+      },
+      new JournalSqlActivity(),
+      new AbortController().signal,
+      () => {}
+    )
+    expect(await pass.checkEligibility()).toBe(false)
+    expect(await pass.checkEligibility()).toBe(false)
+    expect(await pass.checkEligibility()).toBe(false)
+    expect(queries).toBe(2)
+  })
+
+  it('enforces the 1.25x free-disk gate on DB and separate temp volumes (fail-closed)', async () => {
+    const dir = tempStateDir()
+    const dbPath = await initializeJournalDomainDatabase(dir)
+    const { db } = openJournalDomainDatabase(dbPath)
+    try {
+      seedBloatedStore(db, 15)
+      db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
+    } finally {
+      db.close()
+    }
+    const size = statSync(dbPath).size
+    const required = Math.ceil(size * 1.25)
+
+    const lowDb = checkJournalVacuumDiskSpace(dbPath, dir, {
+      statfs: () => ({ bavail: required - 1, bsize: 1 }),
+      stat: () => ({ size, dev: 1 })
+    })
+    expect(lowDb.ok).toBe(false)
+
+    const lowTemp = checkJournalVacuumDiskSpace(dbPath, dir, {
+      tempDirectory: '/separate-tmp',
+      stat: (p) => ({ size, dev: p === '/separate-tmp' ? 2 : 1 }),
+      statfs: (p) => ({ bavail: p === '/separate-tmp' ? required - 1 : required * 4, bsize: 1 })
+    })
+    expect(lowTemp.ok).toBe(false)
+    if (!lowTemp.ok) {
+      expect(lowTemp.directory).toBe('/separate-tmp')
+    }
+
+    expect(() =>
+      checkJournalVacuumDiskSpace(dbPath, dir, {
+        tempDirectory: '/unreadable-tmp',
+        stat: (p) => ({ size, dev: p === '/unreadable-tmp' ? 2 : 1 }),
+        statfs: (p) => {
+          if (p === '/unreadable-tmp') {
+            throw new Error('EACCES')
           }
+          return { bavail: required * 4, bsize: 1 }
         }
       })
-    ).toThrow('simulated crash before swap')
+    ).toThrow('EACCES')
 
-    // Temp copy deleted, exclusive lock released, live DB still intact & readable by another handle.
-    expect(existsSync(journalDomainCompactionTempPath(dbPath1))).toBe(false)
-    const externalReader = new Database(dbPath1, { readonly: true, timeout: 0 })
-    expect(snapshotStore(externalReader)).toEqual(before1)
-    externalReader.close()
-    db1.close()
+    const enough = checkJournalVacuumDiskSpace(dbPath, dir, {
+      statfs: () => ({ bavail: required, bsize: 1 }),
+      stat: () => ({ size, dev: 1 })
+    })
+    expect(enough.ok).toBe(true)
+  })
 
-    // Dead-PID leftover temp files removed on init; live-PID file left untouched.
-    const deadTemp = journalDomainCompactionTempPath(dbPath1, 999_999_999)
-    const liveTemp = journalDomainCompactionTempPath(dbPath1, process.pid)
+  it('stages a pending swap in a background read-only worker while idle, never swaps in teardown, and swaps atomically on next launch', async () => {
+    const dir = tempStateDir()
+    const dbPath = await initializeJournalDomainDatabase(dir)
+    let beforeRows: ReturnType<typeof snapshotStoreRows>
+    let beforeBytes: number
+    {
+      const { db } = openJournalDomainDatabase(dbPath)
+      try {
+        const maxRowId = seedBloatedStore(db, 140)
+        setBackfillCursors(db, maxRowId, maxRowId)
+        db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
+        beforeRows = snapshotStoreRows(db)
+      } finally {
+        db.close()
+      }
+      beforeBytes = statSync(dbPath).size
+    }
+
+    const errors: unknown[] = []
+    const store = await JournalSqlDatabase.open(dir, {
+      writerPath: journalSqlWorkerPath(),
+      readerPath: journalSqlReaderPath(),
+      onMaintenanceError: (error) => errors.push(error),
+      vacuumCompaction: { idleQuiesceMs: 10 }
+    })
+    await store.startMaintenance()
+    await waitForCondition(() => existsSync(journalDomainPendingManifestPath(dbPath)))
+
+    // Live DB is untouched during the session; pending swap sits beside it.
+    expect(statSync(dbPath).size).toBe(beforeBytes)
+    expect(existsSync(journalDomainPendingCompactPath(dbPath))).toBe(true)
+
+    // Teardown does NOT swap; it closes immediately leaving the pending swap for next launch.
+    const closeStart = performance.now()
+    await store.close()
+    expect(performance.now() - closeStart).toBeLessThan(5000)
+    expect(statSync(dbPath).size).toBe(beforeBytes)
+    expect(existsSync(journalDomainPendingManifestPath(dbPath))).toBe(true)
+    expect(errors).toEqual([])
+
+    // Next launch swaps atomically BEFORE opening the live DB.
+    await initializeJournalDomainDatabase(dir)
+    const afterBytes = statSync(dbPath).size
+    expect(afterBytes).toBeLessThan(beforeBytes * 0.5)
+    expect(existsSync(journalDomainPendingManifestPath(dbPath))).toBe(false)
+    expect(existsSync(journalDomainPendingCompactPath(dbPath))).toBe(false)
+
+    // Verify swapped DB integrity, row parity, and v1.4.265 read-write compatibility.
+    const v14265 = new Database(dbPath)
+    try {
+      expect(v14265.prepare('PRAGMA quick_check').all()).toEqual([{ quick_check: 'ok' }])
+      expect(Number(v14265.pragma('user_version', { simple: true }))).toBe(2)
+      expect(Number(v14265.pragma('auto_vacuum', { simple: true }))).toBe(2)
+      expect(snapshotStoreRows(v14265)).toEqual(beforeRows)
+      expect(hasCompactedDatabaseMarker(dbPath)).toBe(true)
+      v14265
+        .prepare('INSERT INTO agent_session_records (session_id, record_json) VALUES (?, ?)')
+        .run('chat-after-downgrade', '{"title":"v1.4.265"}')
+      expect(
+        v14265
+          .prepare('SELECT record_json FROM agent_session_records WHERE session_id = ?')
+          .get('chat-after-downgrade')
+      ).toEqual({ record_json: '{"title":"v1.4.265"}' })
+    } finally {
+      v14265.close()
+    }
+
+    // Runs at most once: a subsequent launch does not re-stage any pending swap.
+    const secondLaunch = await JournalSqlDatabase.open(dir, {
+      writerPath: journalSqlWorkerPath(),
+      readerPath: journalSqlReaderPath(),
+      onMaintenanceError: (error) => errors.push(error),
+      vacuumCompaction: { idleQuiesceMs: 10 }
+    })
+    await secondLaunch.startMaintenance()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    await secondLaunch.close()
+    expect(existsSync(journalDomainPendingManifestPath(dbPath))).toBe(false)
+    expect(errors).toEqual([])
+  })
+
+  it('aborts in-flight worker on live write, discards copy, and bounds retries per launch', async () => {
+    const dir = tempStateDir()
+    const dbPath = await initializeJournalDomainDatabase(dir)
+    const { db } = openJournalDomainDatabase(dbPath)
+    try {
+      const maxRowId = seedBloatedStore(db, 30)
+      setBackfillCursors(db, maxRowId, maxRowId)
+      db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
+    } finally {
+      db.close()
+    }
+    const rev = readDatabaseFileRevision(dbPath)!.revision
+
+    let workerCalls = 0
+    let abortedCalls = 0
+    const activity = new JournalSqlActivity()
+    const pass = new JournalVacuumCompactionPass(
+      dbPath,
+      {
+        maintain: async () => ({
+          kind: 'vacuum-compaction-state',
+          eligibility: { status: 'ready', maxRowId: 30 }
+        }),
+        prepareVacuumSnapshot: async () => ({
+          status: 'prepared',
+          commitRevision: workerCalls,
+          fileRevision: rev,
+          beforeBytes: Number(rev.size)
+        }),
+        verifyVacuumSnapshot: async () => false
+      },
+      activity,
+      new AbortController().signal,
+      () => {},
+      {
+        idleQuiesceMs: 0,
+        retryBackoffMs: 20,
+        maxAttemptsPerLaunch: 2,
+        runWorker: ({ compactPath, signal }) => {
+          workerCalls++
+          writeFileSync(compactPath, 'partial-copy')
+          return new Promise((resolve) => {
+            signal.addEventListener(
+              'abort',
+              () => {
+                abortedCalls++
+                resolve({ status: 'aborted' })
+              },
+              { once: true }
+            )
+            // Simulate a live writer mutation arriving mid-VACUUM.
+            setTimeout(() => pass.noteWriterMutation(), 5)
+          })
+        }
+      }
+    )
+
+    await pass.runWhenIdle()
+    expect(workerCalls).toBe(1)
+    expect(abortedCalls).toBe(1)
+    expect(pass.hasPendingSwap).toBe(false)
+    expect(existsSync(journalDomainPendingManifestPath(dbPath))).toBe(false)
+
+    // Backoff prevents immediate retry; after backoff, allows 1 bounded retry then caps for this launch.
+    await pass.runWhenIdle()
+    expect(workerCalls).toBe(1)
+
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    await pass.runWhenIdle()
+    expect(workerCalls).toBe(2)
+    expect(abortedCalls).toBe(2)
+
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    await pass.runWhenIdle()
+    expect(workerCalls).toBe(2)
+  })
+
+  it('discards pending swap on late live write or external write before next launch', async () => {
+    const dir = tempStateDir()
+    const dbPath = await initializeJournalDomainDatabase(dir)
+    {
+      const { db } = openJournalDomainDatabase(dbPath)
+      try {
+        const maxRowId = seedBloatedStore(db, 60)
+        setBackfillCursors(db, maxRowId, maxRowId)
+        db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
+      } finally {
+        db.close()
+      }
+    }
+
+    // Part A: Live write after pending swap was staged discards it immediately.
+    const store = await JournalSqlDatabase.open(dir, {
+      writerPath: journalSqlWorkerPath(),
+      readerPath: journalSqlReaderPath(),
+      onMaintenanceError: () => {},
+      vacuumCompaction: { idleQuiesceMs: 10, maxAttemptsPerLaunch: 1 }
+    })
+    await store.startMaintenance()
+    await waitForCondition(() => existsSync(journalDomainPendingManifestPath(dbPath)))
+
+    await store.openSession({
+      sessionId: 'chat-late',
+      workspaceId: 'ws-1',
+      hostId: 'local',
+      agent: 'codex',
+      providerHandle: null
+    })
+    expect(existsSync(journalDomainPendingManifestPath(dbPath))).toBe(false)
+    expect(existsSync(journalDomainPendingCompactPath(dbPath))).toBe(false)
+    await store.close()
+
+    await initializeJournalDomainDatabase(dir)
+    {
+      const { db } = openJournalDomainDatabase(dbPath)
+      try {
+        expect(
+          db
+            .prepare('SELECT session_id FROM journal_chat_state WHERE session_id=?')
+            .get('chat-late')
+        ).toEqual({ session_id: 'chat-late' })
+      } finally {
+        db.close()
+      }
+    }
+
+    // Part B: External writer modifies DB after shutdown; even if mtime/size are forged back,
+    // startup detects the logical revision change (via immutable=1) and discards the pending swap.
+    await stageVerifiedPendingSwap(dbPath)
+    const manifestBefore = readPendingSwapManifest(dbPath)!
+    const origStat = statSync(dbPath)
+
+    const external = new Database(dbPath)
+    try {
+      external
+        .prepare('INSERT INTO agent_session_records (session_id, record_json) VALUES (?, ?)')
+        .run('chat-external', '{"title":"External"}')
+      external.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
+    } finally {
+      external.close()
+    }
+    // Restore mtime to prove logicalRevision catches even a coarse-mtime / same-size write.
+    utimesSync(dbPath, origStat.atime, origStat.mtime)
+    expect(readPendingSwapManifest(dbPath)).toEqual(manifestBefore)
+
+    const applyResult = applyPendingJournalVacuumSwap(dbPath)
+    expect(applyResult.status).toBe('discarded')
+    expect(existsSync(journalDomainPendingManifestPath(dbPath))).toBe(false)
+    expect(existsSync(journalDomainPendingCompactPath(dbPath))).toBe(false)
+
+    const verify = new Database(dbPath, { readonly: true })
+    try {
+      expect(
+        verify
+          .prepare('SELECT record_json FROM agent_session_records WHERE session_id=?')
+          .get('chat-external')
+      ).toEqual({ record_json: '{"title":"External"}' })
+    } finally {
+      verify.close()
+    }
+  })
+
+  it('recovers dead-PID temps and Windows mid-swap crashes without risking .bak data loss', async () => {
+    const dir = tempStateDir()
+    const dbPath = await initializeJournalDomainDatabase(dir)
+    {
+      const { db } = openJournalDomainDatabase(dbPath)
+      try {
+        const maxRowId = seedBloatedStore(db, 40)
+        setBackfillCursors(db, maxRowId, maxRowId)
+        db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
+      } finally {
+        db.close()
+      }
+    }
+
+    // 1. Dead-PID temps are removed while live-PID temps stay untouched.
+    const deadTemp = journalDomainCompactionTempPath(dbPath, 999_999, 1)
+    const liveTemp = journalDomainCompactionTempPath(dbPath, process.pid, 2)
     writeFileSync(deadTemp, 'abandoned')
     writeFileSync(`${deadTemp}-wal`, 'abandoned-wal')
-    writeFileSync(liveTemp, 'live-owner')
-    await initializeJournalDomainDatabase(dir1)
+    writeFileSync(liveTemp, 'active')
+    recoverInterruptedVacuumCompaction(dbPath, {
+      verifyBeforeRemovingBackup: hasCompactedDatabaseMarker
+    })
     expect(existsSync(deadTemp)).toBe(false)
     expect(existsSync(`${deadTemp}-wal`)).toBe(false)
     expect(existsSync(liveTemp)).toBe(true)
+    rmSync(liveTemp, { force: true })
 
-    // 2. Crash mid-swap on Windows (after dbPath -> dbPath.bak, before compactPath -> dbPath).
-    const dir2 = tempStateDir()
-    const dbPath2 = await initializeJournalDomainDatabase(dir2)
-    const { db: db2 } = openJournalDomainDatabase(dbPath2)
-    const maxRowId2 = seedBloatedStore(db2, 50)
-    setBackfillCursors(db2, maxRowId2, maxRowId2)
-    const before2 = snapshotStore(db2)
-
-    expect(() =>
-      compactAndSwapJournalDomainDatabase({
-        db: db2,
-        dbPath: dbPath2,
-        closeLiveDb: () => db2.close(),
-        hooks: {
-          platform: 'win32',
-          onAfterWindowsBackup: () => {
-            throw new Error('simulated hard crash mid-Windows swap')
-          }
+    // 2. Windows second-rename failure rolls back .bak -> db leaving live DB intact.
+    const { beforeRows } = await stageVerifiedPendingSwap(dbPath)
+    const bakPath = journalDomainCompactionBackupPath(dbPath)
+    const pendingPath = journalDomainPendingCompactPath(dbPath)
+    const rollbackResult = applyPendingJournalVacuumSwap(dbPath, {
+      platform: 'win32',
+      rename: (from, to) => {
+        if (from === pendingPath && to === dbPath) {
+          throw new Error('EBUSY simulated lock')
         }
-      })
-    ).toThrow('simulated hard crash mid-Windows swap')
-
-    expect(existsSync(dbPath2)).toBe(false)
-    expect(existsSync(journalDomainCompactionBackupPath(dbPath2))).toBe(true)
-
-    // Startup recovery restores .bak -> dbPath with 100% intact data.
-    await initializeJournalDomainDatabase(dir2)
-    expect(existsSync(dbPath2)).toBe(true)
-    expect(existsSync(journalDomainCompactionBackupPath(dbPath2))).toBe(false)
-    const restored2 = openJournalDomainDatabase(dbPath2)
-    cleanups.push(() => restored2.db.close())
-    expect(snapshotStore(restored2.db)).toEqual(before2)
-
-    // 3. Synchronous rename failure on Windows second rename rolls back .bak -> dbPath immediately.
-    const dir3 = tempStateDir()
-    const dbPath3 = await initializeJournalDomainDatabase(dir3)
-    const { db: db3 } = openJournalDomainDatabase(dbPath3)
-    const maxRowId3 = seedBloatedStore(db3, 30)
-    setBackfillCursors(db3, maxRowId3, maxRowId3)
-    const before3 = snapshotStore(db3)
-
-    let renameCalls = 0
-    expect(() =>
-      compactAndSwapJournalDomainDatabase({
-        db: db3,
-        dbPath: dbPath3,
-        closeLiveDb: () => db3.close(),
-        hooks: {
-          platform: 'win32',
-          rename: (from, to) => {
-            renameCalls++
-            if (renameCalls === 2) {
-              const err = Object.assign(new Error('EBUSY'), { code: 'EBUSY' })
-              throw err
-            }
-            renameSync(from, to)
-          }
-        }
-      })
-    ).toThrow('EBUSY')
-
-    expect(existsSync(dbPath3)).toBe(true)
-    expect(existsSync(journalDomainCompactionBackupPath(dbPath3))).toBe(false)
-    const rolledBack3 = openJournalDomainDatabase(dbPath3)
-    cleanups.push(() => rolledBack3.db.close())
-    expect(snapshotStore(rolledBack3.db)).toEqual(before3)
-
-    // 4. Crash after Windows commit before .bak unlink: init keeps new DB and removes stale .bak.
-    const bakPath3 = journalDomainCompactionBackupPath(dbPath3)
-    writeFileSync(bakPath3, 'stale-pre-swap-copy')
-    recoverInterruptedVacuumCompaction(dbPath3, { platform: 'win32' })
-    expect(existsSync(bakPath3)).toBe(false)
-    expect(existsSync(dbPath3)).toBe(true)
-
-    // 5. Windows double-rename failure: db -> .bak succeeds, compact -> db AND .bak -> db both fail.
-    // Worker must fault without creating an empty DB over `.bak`, preserving user history for next boot.
-    const dir4 = tempStateDir()
-    const dbPath4 = await initializeJournalDomainDatabase(dir4)
-    const opened4 = openJournalDomainDatabase(dbPath4)
-    let liveDb4: Database.Database | undefined = opened4.db
-    const maxRowId4 = seedBloatedStore(liveDb4, 25)
-    setBackfillCursors(liveDb4, maxRowId4, maxRowId4)
-    const before4 = snapshotStore(liveDb4)
-
-    let workerFault: unknown
-    let reopenCalls = 0
-    const replies: JournalSqlResponse[] = []
-    let renameAttempt = 0
-    await runJournalSqlWorkerVacuum(
-      {
-        filename: dbPath4,
-        getDb: () => liveDb4,
-        getReadOnly: () => false,
-        getFault: () => workerFault,
-        setFault: (error) => {
-          workerFault = error
-        },
-        isClosing: () => false,
-        hasActiveWork: () => false,
-        closeCheckpoint: async () => {},
-        closeLiveDb: () => {
-          liveDb4?.close()
-          liveDb4 = undefined
-        },
-        restoreCheckpoint: () => {},
-        reopenWriter: () => {
-          reopenCalls++
-        },
-        closePort: () => {},
-        reply: (response) => {
-          replies.push(response)
-        }
-      },
-      1,
-      { type: 'compact-vacuum', now: 1_700_000_002_000 },
-      {
-        hooks: {
-          platform: 'win32',
-          rename: (from, to) => {
-            renameAttempt++
-            if (renameAttempt >= 2) {
-              throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
-            }
-            renameSync(from, to)
-          }
-        },
-        recover: () => {
-          // Simulate backup remaining locked during immediate worker reopen attempt.
-        }
-      }
-    )
-
-    expect(reopenCalls).toBe(0)
-    expect(workerFault).toBeInstanceOf(Error)
-    expect(replies[0]?.type === 'failed' && replies[0].fatal).toBe(true)
-    expect(existsSync(dbPath4)).toBe(false)
-    expect(existsSync(journalDomainCompactionBackupPath(dbPath4))).toBe(true)
-
-    // Next boot restores `.bak` cleanly with zero data loss.
-    await initializeJournalDomainDatabase(dir4)
-    expect(existsSync(dbPath4)).toBe(true)
-    expect(existsSync(journalDomainCompactionBackupPath(dbPath4))).toBe(false)
-    const restored4 = openJournalDomainDatabase(dbPath4)
-    cleanups.push(() => restored4.db.close())
-    expect(snapshotStore(restored4.db)).toEqual(before4)
-  })
-
-  it('aborts cleanly as busy when another SQLite connection holds the database open', async () => {
-    const stateDirectory = tempStateDir()
-    const dbPath = await initializeJournalDomainDatabase(stateDirectory)
-    const { db } = openJournalDomainDatabase(dbPath)
-    cleanups.push(() => db.close())
-
-    const maxRowId = seedBloatedStore(db, 30)
-    setBackfillCursors(db, maxRowId, maxRowId)
-
-    const other = new Database(dbPath, { readonly: true })
-    cleanups.push(() => other.close())
-    other.prepare('SELECT COUNT(*) FROM journal_items').get()
-
-    const result = compactAndSwapJournalDomainDatabase({
-      db,
-      dbPath,
-      closeLiveDb: () => {
-        throw new Error('must not close live DB when external connection is open')
+        renameSync(from, to)
       }
     })
-    expect(result).toEqual({ status: 'busy', reason: 'external-connection-open' })
-    expect(existsSync(journalDomainCompactionTempPath(dbPath))).toBe(false)
-  })
-
-  it('swaps cleanly through JournalSqlDatabase worker + reader pool, respects active sessions, and defers to shutdown', async () => {
-    const stateDirectory = tempStateDir()
-    const dbPath = await initializeJournalDomainDatabase(stateDirectory)
+    expect(rollbackResult).toEqual({ status: 'discarded', reason: 'swap-failed' })
+    expect(existsSync(dbPath)).toBe(true)
+    expect(existsSync(bakPath)).toBe(false)
     {
       const { db } = openJournalDomainDatabase(dbPath)
-      const maxRowId = seedBloatedStore(db, 140)
-      setBackfillCursors(db, maxRowId, maxRowId)
-      db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
-      db.close()
-    }
-    const beforeSize = statSync(dbPath).size
-
-    const database = await JournalSqlDatabase.open(stateDirectory, {
-      writerPath: journalSqlWorkerPath(),
-      readerPath: journalSqlReaderPath(),
-      onMaintenanceError: (error) => {
-        throw error
-      },
-      vacuumIdleQuiesceMs: 0
-    })
-    cleanups.push(() => database.close())
-
-    // Warm a reader worker so swap must suspend & recycle readers cleanly.
-    expect(await database.sessionEpoch('chat-1')).toBe('epoch-1')
-    expect(await database.sessionEpoch('chat-2')).toBe('epoch-2')
-
-    // Active session blocks compaction (never runs during typing or streaming).
-    database.setSessionActive('chat-1', true)
-    expect(await database.runVacuumCompaction()).toEqual({
-      status: 'busy',
-      reason: 'active-session'
-    })
-
-    // Once idle, compaction runs in the serialized writer, swaps atomically, and reopens cleanly.
-    database.setSessionActive('chat-1', false)
-    const compacted = await database.runVacuumCompaction({ now: 1_700_000_001_000 })
-    expect(compacted.status).toBe('compacted')
-    if (compacted.status === 'compacted') {
-      expect(compacted.afterBytes).toBeLessThan(beforeSize / 2)
+      try {
+        expect(snapshotStoreRows(db)).toEqual(beforeRows)
+      } finally {
+        db.close()
+      }
     }
 
-    // Readers and writers continue working transparently against the swapped DB.
-    expect(await database.sessionEpoch('chat-1')).toBe('epoch-1')
-    expect(await database.sessionEpoch('chat-2')).toBe('epoch-2')
-    // Synchronous admission check: a read started right before suspendForSwap blocks suspension atomically.
-    const inFlightRead = database.sessionEpoch('chat-1')
-    expect(await database.readers.suspendForSwap()).toBeNull()
-    expect(await inFlightRead).toBe('epoch-1')
-    const reopenedSession = await database.openSession({
-      sessionId: 'chat-3',
-      workspaceId: 'ws-1',
-      hostId: 'local',
-      agent: 'claude',
-      providerHandle: null
-    })
-    expect(reopenedSession.target.sessionId).toBe('chat-3')
-    expect(await database.sessionEpoch('chat-3')).toBe(reopenedSession.target.epoch)
-    expect(await database.runVacuumCompaction()).toEqual({ status: 'already-done' })
+    // 3. Windows double-rename failure (both compact -> db AND .bak -> db fail):
+    // must throw fatally so startup never creates an empty DB over .bak; next launch restores .bak!
+    await stageVerifiedPendingSwap(dbPath)
+    expect(() =>
+      applyPendingJournalVacuumSwap(dbPath, {
+        platform: 'win32',
+        rename: (from, to) => {
+          if (from === dbPath && to === bakPath) {
+            renameSync(from, to)
+            return
+          }
+          throw new Error('EBUSY double failure')
+        }
+      })
+    ).toThrow('EBUSY double failure')
+    expect(existsSync(dbPath)).toBe(false)
+    expect(existsSync(bakPath)).toBe(true)
 
-    // Verify no temp/backup files left behind in stateDirectory.
-    const leftovers = readdirSync(stateDirectory).filter(
-      (name) => name.startsWith('.journal-domain-compact-') || name.endsWith('.bak')
-    )
-    expect(leftovers).toEqual([])
-  })
-
-  it('defers compaction to shutdown when kept active during runtime', async () => {
-    const stateDirectory = tempStateDir()
-    const dbPath = await initializeJournalDomainDatabase(stateDirectory)
-    {
-      const { db } = openJournalDomainDatabase(dbPath)
-      const maxRowId = seedBloatedStore(db, 100)
-      setBackfillCursors(db, maxRowId, maxRowId)
-      db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
-      db.close()
+    // Next launch recovers .bak -> db cleanly and v1.4.265 opens it with all original data.
+    await initializeJournalDomainDatabase(dir)
+    expect(existsSync(dbPath)).toBe(true)
+    expect(existsSync(bakPath)).toBe(false)
+    const recovered = new Database(dbPath)
+    try {
+      expect(recovered.prepare('PRAGMA quick_check').all()).toEqual([{ quick_check: 'ok' }])
+      expect(snapshotStoreRows(recovered)).toEqual(beforeRows)
+    } finally {
+      recovered.close()
     }
-    const beforeSize = statSync(dbPath).size
 
-    // Verify pass gates on idle: active session skips runWhenIdle, leaving pendingShutdown=true.
-    const activity = new JournalSqlActivity()
-    activity.setSessionActive('chat-1', true)
-    let compactCalls = 0
-    const pass = new JournalVacuumCompactionPass(
-      {
-        maintain: async () => ({
-          kind: 'vacuum-compaction-state' as const,
-          status: 'ready' as const,
-          maxRowId: 100
-        })
-      },
-      activity,
-      async () => {
-        compactCalls++
-        return { status: 'compacted', beforeBytes: 100, afterBytes: 50, durationMs: 1, swapMs: 1 }
-      },
-      new AbortController().signal,
-      () => {},
-      0
-    )
-    expect(await pass.checkEligibility()).toBe(true)
-    await pass.runWhenIdle()
-    expect(compactCalls).toBe(0)
-    expect(pass.pendingShutdown).toBe(true)
-
-    // Verify finishClose() itself compacts the store at shutdown when never manually compacted.
-    const database = await JournalSqlDatabase.open(stateDirectory, {
-      writerPath: journalSqlWorkerPath(),
-      readerPath: journalSqlReaderPath(),
-      onMaintenanceError: (error) => {
-        throw error
-      },
-      vacuumIdleQuiesceMs: 0
+    // 4. Unverified leftover .bak is NOT deleted when dbPath lacks v1_done.
+    writeFileSync(bakPath, 'precious-backup')
+    recoverInterruptedVacuumCompaction(dbPath, {
+      verifyBeforeRemovingBackup: hasCompactedDatabaseMarker
     })
-    database.setSessionActive('chat-1', true)
-    expect(await database.sessionEpoch('chat-1')).toBe('epoch-1')
-    await database.close()
-
-    expect(statSync(dbPath).size).toBeLessThan(beforeSize / 2)
-    // v1.4.265 open sequence: user_version <= 2, WAL mode, ignores extra meta keys, read-write OK.
-    const v265Db = new Database(dbPath)
-    cleanups.push(() => v265Db.close())
-    expect(v265Db.pragma('user_version', { simple: true })).toBe(2)
-    expect(v265Db.pragma('auto_vacuum', { simple: true })).toBe(2)
-    expect(
-      v265Db
-        .prepare('SELECT value FROM agent_session_store_meta WHERE key=?')
-        .get(JOURNAL_COMPACTION_V1_DONE)
-    ).toBeDefined()
-    v265Db.pragma('foreign_keys = ON')
-    v265Db.pragma('journal_mode = WAL')
-    expect(v265Db.prepare('PRAGMA quick_check').all()).toEqual([{ quick_check: 'ok' }])
-    expect(v265Db.prepare('SELECT COUNT(*) AS c FROM journal_items').get()).toEqual({ c: 100 })
-    v265Db
-      .prepare('INSERT INTO agent_session_records (session_id, record_json) VALUES (?, ?)')
-      .run('v265-chat', '{"title":"downgrade-write"}')
-    expect(
-      v265Db
-        .prepare('SELECT record_json FROM agent_session_records WHERE session_id=?')
-        .get('v265-chat')
-    ).toEqual({ record_json: '{"title":"downgrade-write"}' })
+    expect(existsSync(bakPath)).toBe(true)
+    rmSync(bakPath, { force: true })
   })
 })

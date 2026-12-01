@@ -1,23 +1,30 @@
-import { statSync } from 'node:fs'
+import { existsSync, rmSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type Database from '../../../sqlite/sync-database'
-import { hardenSqliteDatabaseFiles } from '../../../sqlite/harden-database-files'
+import { journalSqlFailure } from '../journal-sql-failure'
+import type { JournalSqlRequest, JournalSqlResponse } from '../journal-sql-protocol'
 import { tryFoldJournalTextTails } from '../journal-text-tail'
 import { JOURNAL_BUSY_TIMEOUT_MS } from './journal-database'
 import {
   checkJournalVacuumDiskSpace,
-  fsyncDirectory,
-  fsyncFile,
-  journalDomainCompactionTempPath,
-  removeAbandonedCompactionFiles,
-  removeDatabaseWithSidecars,
+  journalDomainCompactionBackupPath,
   swapCompactedJournalFile,
   type JournalVacuumFileSwapHooks
 } from './journal-domain-vacuum-files'
 import {
+  fileRevisionsEqual,
+  journalDomainPendingCompactPath,
+  journalDomainPendingManifestPath,
+  readDatabaseFileRevision,
+  readPendingSwapManifest,
+  removePendingSwapArtifacts,
+  type JournalDatabaseFileRevision
+} from './journal-domain-vacuum-manifest'
+import {
   JOURNAL_COMPACTION_V1_DONE,
-  readJournalParityCounts,
-  stampAndVerifyCompactedCopy
+  hasCompactedDatabaseMarker,
+  logicalRevisionsEqual,
+  readJournalLogicalRevisionImmutable
 } from './journal-domain-vacuum-verify'
 
 export { JOURNAL_COMPACTION_V1_DONE }
@@ -30,17 +37,11 @@ const POSITIVE_INT_PATTERN = /^\d+$/
 
 export type JournalVacuumCompactionEligibility =
   | { status: 'done' }
+  | { status: 'missing-cursors' }
   | { status: 'waiting' }
   | { status: 'ready'; maxRowId: number }
 
-export type JournalVacuumCompactionResult =
-  | {
-      status: 'compacted'
-      beforeBytes: number
-      afterBytes: number
-      durationMs: number
-      swapMs: number
-    }
+export type JournalVacuumSnapshotPrepareResult =
   | { status: 'already-done' }
   | { status: 'not-ready' }
   | { status: 'busy'; reason: string }
@@ -51,16 +52,17 @@ export type JournalVacuumCompactionResult =
       requiredBytes: number
       freeBytes: number
     }
+  | {
+      status: 'prepared'
+      commitRevision: number
+      fileRevision: JournalDatabaseFileRevision
+      beforeBytes: number
+    }
 
-export type JournalVacuumSwapHooks = JournalVacuumFileSwapHooks & {
-  pid?: number
-  now?: number
-  statfs?: (path: string) => { bavail: number | bigint; bsize: number | bigint }
-  stat?: (path: string) => { size: number; dev: number }
-  tempDirectory?: string
-  onAfterVacuum?: (compactPath: string) => void
-  onBeforeSwap?: (compactPath: string, dbPath: string) => void
-}
+export type JournalPendingSwapApplyResult =
+  | { status: 'none' }
+  | { status: 'swapped'; beforeBytes: number; afterBytes: number; swapMs: number }
+  | { status: 'discarded'; reason: string }
 
 function parseCursorValue(value: unknown): number | null {
   if (typeof value !== 'string' || !POSITIVE_INT_PATTERN.test(value)) {
@@ -75,8 +77,7 @@ function parseCursorValue(value: unknown): number | null {
  * (`derived-json-cleanup` and `stored-output.v2`) have reached the end of `journal_items`.
  */
 export function readJournalVacuumCompactionEligibility(
-  db: Database.Database,
-  options: { allowTrailingNewRows?: boolean; minCursorRowId?: number } = {}
+  db: Database.Database
 ): JournalVacuumCompactionEligibility {
   const rows = db
     .prepare('SELECT key, value FROM agent_session_store_meta WHERE key IN (?, ?, ?)')
@@ -98,7 +99,7 @@ export function readJournalVacuumCompactionEligibility(
   const derivedCursor = parseCursorValue(meta.get(JOURNAL_DERIVED_JSON_CLEANUP_CURSOR))
   const storedOutputCursor = parseCursorValue(meta.get(JOURNAL_STORED_OUTPUT_V2_CURSOR))
   if (derivedCursor === null || storedOutputCursor === null) {
-    return { status: 'waiting' }
+    return { status: 'missing-cursors' }
   }
   const maxRow = db.prepare('SELECT MAX(rowid) AS max_rowid FROM journal_items').get()
   const maxRowId =
@@ -106,87 +107,33 @@ export function readJournalVacuumCompactionEligibility(
   if (maxRowId === 0 && (derivedCursor === 0 || storedOutputCursor === 0)) {
     return { status: 'waiting' }
   }
-  const requiredRowId =
-    options.allowTrailingNewRows &&
-    typeof options.minCursorRowId === 'number' &&
-    options.minCursorRowId > 0
-      ? options.minCursorRowId
-      : maxRowId
-  return derivedCursor >= requiredRowId && storedOutputCursor >= requiredRowId
+  return derivedCursor >= maxRowId && storedOutputCursor >= maxRowId
     ? { status: 'ready', maxRowId }
     : { status: 'waiting' }
 }
 
-function isBusySqliteError(error: unknown): boolean {
-  if (!(error instanceof Error)) {
-    return false
-  }
-  const code = 'errcode' in error ? Number(error.errcode) : undefined
-  return (
-    code === 5 || code === 6 || /database is locked|SQLITE_BUSY|SQLITE_LOCKED/i.test(error.message)
-  )
-}
-
-function restoreLiveConnectionLockingMode(db: Database.Database): void {
-  try {
-    if (db.isTransaction) {
-      db.exec('ROLLBACK')
-    }
-  } catch {
-    /* best effort */
-  }
-  try {
-    db.pragma('main.locking_mode = NORMAL')
-    db.exec('BEGIN IMMEDIATE; COMMIT')
-  } catch {
-    /* next transaction releases exclusive lock */
-  }
-  try {
-    db.pragma(`busy_timeout = ${JOURNAL_BUSY_TIMEOUT_MS}`)
-  } catch {
-    /* best effort */
-  }
-}
-
-/** Serialized one-time `VACUUM INTO` + verification + atomic swap executed on the writer worker. */
-export function compactAndSwapJournalDomainDatabase(params: {
+/**
+ * Non-blocking writer-side preparation before spawning the background read-only worker:
+ * checks eligibility and disk headroom, folds tails, runs a zero-wait checkpoint(TRUNCATE),
+ * and records the exact on-disk file revision and writer commit revision.
+ */
+export function prepareJournalVacuumSnapshot(params: {
   db: Database.Database
   dbPath: string
-  closeLiveDb: () => void
-  allowTrailingNewRows?: boolean
-  minCursorRowId?: number
-  hooks?: JournalVacuumSwapHooks
-}): JournalVacuumCompactionResult {
-  const { db, dbPath, closeLiveDb, hooks = {} } = params
-  const dbDir = dirname(dbPath)
-  const startedAt = performance.now()
-  const platform = hooks.platform ?? process.platform
-  const pid = hooks.pid ?? process.pid
-  const now = hooks.now ?? Date.now()
-
-  const eligibility = readJournalVacuumCompactionEligibility(db, {
-    allowTrailingNewRows: params.allowTrailingNewRows,
-    minCursorRowId: params.minCursorRowId
-  })
+  commitRevision: number
+  diskOptions?: Parameters<typeof checkJournalVacuumDiskSpace>[2]
+}): JournalVacuumSnapshotPrepareResult {
+  const { db, dbPath, commitRevision, diskOptions } = params
+  const eligibility = readJournalVacuumCompactionEligibility(db)
   if (eligibility.status === 'done') {
     return { status: 'already-done' }
   }
-  if (eligibility.status === 'waiting') {
+  if (eligibility.status !== 'ready') {
     return { status: 'not-ready' }
   }
 
-  try {
-    removeAbandonedCompactionFiles(dbDir, { includeCurrentPid: true, currentPid: pid })
-  } catch (error) {
-    console.warn('[agent-session-journal] cleaning stale compaction files failed', error)
-  }
-
-  const disk = checkJournalVacuumDiskSpace(dbPath, dbDir, {
-    platform,
-    statfs: hooks.statfs,
-    stat: hooks.stat,
-    tempDirectory: hooks.tempDirectory
-  })
+  const dbDir = dirname(dbPath)
+  const disk = checkJournalVacuumDiskSpace(dbPath, dbDir, diskOptions)
   if (!disk.ok) {
     console.warn(
       `[agent-session-journal] skipping one-time DB compaction: low disk space on ${disk.directory} ` +
@@ -201,72 +148,175 @@ export function compactAndSwapJournalDomainDatabase(params: {
     }
   }
 
-  const compactPath = journalDomainCompactionTempPath(dbPath, pid)
-  let exclusiveAcquired = false
-  let liveDbClosed = false
-
-  try {
-    tryFoldJournalTextTails(db)
+  tryFoldJournalTextTails(db)
+  const journalMode = String(db.pragma('journal_mode', { simple: true })).toLowerCase()
+  if (journalMode === 'wal') {
     db.pragma('busy_timeout = 0')
-    db.pragma('main.locking_mode = EXCLUSIVE')
     try {
-      db.exec('BEGIN EXCLUSIVE')
-      db.exec('COMMIT')
-      exclusiveAcquired = true
-    } catch (error) {
-      restoreLiveConnectionLockingMode(db)
-      if (isBusySqliteError(error)) {
-        return { status: 'busy', reason: 'external-connection-open' }
+      const ckpt = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
+      const busy = Number(ckpt?.busy ?? 1)
+      const log = Number(ckpt?.log ?? -1)
+      const checkpointed = Number(ckpt?.checkpointed ?? -1)
+      if (busy !== 0 || log < 0 || log !== checkpointed) {
+        return { status: 'busy', reason: 'wal-checkpoint-busy' }
       }
-      throw error
+    } finally {
+      db.pragma(`busy_timeout = ${JOURNAL_BUSY_TIMEOUT_MS}`)
     }
+  }
 
-    const journalMode = String(db.pragma('journal_mode', { simple: true })).toLowerCase()
-    const checkpoint = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
-    const busy = Number(checkpoint?.busy ?? 1)
-    const logFrames = Number(checkpoint?.log ?? -1)
-    const checkpointedFrames = Number(checkpoint?.checkpointed ?? -1)
-    if (
-      busy !== 0 ||
-      (journalMode === 'wal' && (logFrames < 0 || logFrames !== checkpointedFrames))
-    ) {
-      restoreLiveConnectionLockingMode(db)
-      exclusiveAcquired = false
-      return { status: 'busy', reason: 'wal-checkpoint-incomplete' }
+  const current = readDatabaseFileRevision(dbPath)
+  if (!current || current.walSize !== 0 || current.hasRollbackJournal) {
+    return { status: 'busy', reason: 'wal-not-empty' }
+  }
+  return {
+    status: 'prepared',
+    commitRevision,
+    fileRevision: current.revision,
+    beforeBytes: Number(current.revision.size)
+  }
+}
+
+export function verifyJournalVacuumSnapshot(params: {
+  dbPath: string
+  currentCommitRevision: number
+  expectedCommitRevision: number
+  expectedFileRevision: JournalDatabaseFileRevision
+}): boolean {
+  if (params.currentCommitRevision !== params.expectedCommitRevision) {
+    return false
+  }
+  const current = readDatabaseFileRevision(params.dbPath)
+  return (
+    current !== null &&
+    current.walSize === 0 &&
+    !current.hasRollbackJournal &&
+    fileRevisionsEqual(current.revision, params.expectedFileRevision)
+  )
+}
+
+/** Handles non-transactional vacuum snapshot prepare/verify control messages inside the writer worker. */
+export function runJournalVacuumSnapshotControl(
+  request: JournalSqlRequest,
+  state: {
+    db: Database.Database | undefined
+    dbPath: string
+    readOnly: boolean
+    fault: unknown
+    commitRevision: number
+  }
+): JournalSqlResponse | null {
+  if (request.command.type === 'vacuum-snapshot-prepare') {
+    try {
+      return {
+        type: 'vacuum-snapshot-prepared',
+        id: request.id,
+        result:
+          state.readOnly || state.fault || !state.db
+            ? { status: 'busy', reason: 'read-only-or-fault' }
+            : prepareJournalVacuumSnapshot({
+                db: state.db,
+                dbPath: state.dbPath,
+                commitRevision: state.commitRevision
+              })
+      }
+    } catch (error) {
+      return {
+        type: 'failed',
+        id: request.id,
+        outcome: 'not-dispatched',
+        error: journalSqlFailure(error)
+      }
     }
-
-    const beforeBytes = statSync(dbPath).size
-    const expectedCounts = readJournalParityCounts(db)
-    removeDatabaseWithSidecars(compactPath)
-    db.pragma('auto_vacuum = INCREMENTAL')
-    db.prepare('VACUUM INTO ?').run(compactPath)
-    hooks.onAfterVacuum?.(compactPath)
-    stampAndVerifyCompactedCopy(compactPath, expectedCounts, String(now))
-    hardenSqliteDatabaseFiles(compactPath)
-    fsyncFile(compactPath)
-    fsyncDirectory(dbDir, platform)
-    hooks.onBeforeSwap?.(compactPath, dbPath)
-    const swapStartedAt = performance.now()
-    closeLiveDb()
-    liveDbClosed = true
-    exclusiveAcquired = false
-    swapCompactedJournalFile(compactPath, dbPath, dbDir, hooks)
+  }
+  if (request.command.type === 'vacuum-snapshot-verify') {
     return {
-      status: 'compacted',
-      beforeBytes,
+      type: 'vacuum-snapshot-verified',
+      id: request.id,
+      valid:
+        !state.readOnly &&
+        !state.fault &&
+        Boolean(state.db) &&
+        verifyJournalVacuumSnapshot({
+          dbPath: state.dbPath,
+          currentCommitRevision: state.commitRevision,
+          expectedCommitRevision: request.command.commitRevision,
+          expectedFileRevision: request.command.fileRevision
+        })
+    }
+  }
+  return null
+}
+
+/**
+ * Runs at startup before the live database is opened. Swaps a verified pending-swap copy only if
+ * the live database's on-disk and O(1) logical revisions still match the snapshot; otherwise discards it.
+ */
+export function applyPendingJournalVacuumSwap(
+  dbPath: string,
+  hooks: JournalVacuumFileSwapHooks = {}
+): JournalPendingSwapApplyResult {
+  const manifestPath = journalDomainPendingManifestPath(dbPath)
+  if (!existsSync(manifestPath)) {
+    return { status: 'none' }
+  }
+  const manifest = readPendingSwapManifest(dbPath)
+  const pendingPath = journalDomainPendingCompactPath(dbPath)
+  if (!manifest || !existsSync(pendingPath) || !existsSync(dbPath)) {
+    removePendingSwapArtifacts(dbPath)
+    return { status: 'discarded', reason: 'invalid-manifest-or-missing-file' }
+  }
+  try {
+    if (statSync(pendingPath).size !== manifest.compactSize) {
+      removePendingSwapArtifacts(dbPath)
+      return { status: 'discarded', reason: 'compact-size-mismatch' }
+    }
+  } catch {
+    removePendingSwapArtifacts(dbPath)
+    return { status: 'discarded', reason: 'compact-stat-failed' }
+  }
+
+  const currentFile = readDatabaseFileRevision(dbPath)
+  if (
+    !currentFile ||
+    currentFile.walSize !== 0 ||
+    currentFile.hasRollbackJournal ||
+    !fileRevisionsEqual(currentFile.revision, manifest.fileRevision)
+  ) {
+    removePendingSwapArtifacts(dbPath)
+    return { status: 'discarded', reason: 'file-revision-changed' }
+  }
+
+  const currentLogical = readJournalLogicalRevisionImmutable(dbPath)
+  if (!currentLogical || !logicalRevisionsEqual(currentLogical, manifest.logicalRevision)) {
+    removePendingSwapArtifacts(dbPath)
+    return { status: 'discarded', reason: 'logical-revision-changed' }
+  }
+
+  const startedAt = performance.now()
+  try {
+    swapCompactedJournalFile(pendingPath, dbPath, dirname(dbPath), {
+      ...hooks,
+      verifyBeforeRemovingBackup: hooks.verifyBeforeRemovingBackup ?? hasCompactedDatabaseMarker
+    })
+    rmSync(manifestPath, { force: true })
+    return {
+      status: 'swapped',
+      beforeBytes: manifest.beforeBytes,
       afterBytes: statSync(dbPath).size,
-      durationMs: performance.now() - startedAt,
-      swapMs: performance.now() - swapStartedAt
+      swapMs: performance.now() - startedAt
     }
   } catch (error) {
-    if (!liveDbClosed && exclusiveAcquired) {
-      restoreLiveConnectionLockingMode(db)
+    // If Windows double-rename left dbPath missing with `.bak` holding user data, propagate fatally
+    // so initializeJournalDomainDatabase never creates an empty DB over `.bak`.
+    if (!existsSync(dbPath) && existsSync(journalDomainCompactionBackupPath(dbPath))) {
+      throw error
     }
-    try {
-      removeDatabaseWithSidecars(compactPath)
-    } catch (cleanupError) {
-      console.warn('[agent-session-journal] removing failed compaction copy failed', cleanupError)
-    }
-    throw error
+    removePendingSwapArtifacts(dbPath)
+    console.warn(
+      '[agent-session-journal] pending DB compaction swap failed; keeping live DB',
+      error
+    )
+    return { status: 'discarded', reason: 'swap-failed' }
   }
 }

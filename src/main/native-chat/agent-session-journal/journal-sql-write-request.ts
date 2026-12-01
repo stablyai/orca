@@ -11,9 +11,10 @@ export type JournalSqlWriteRequest = {
   command: Exclude<
     JournalSqlRequest['command'],
     | { type: 'close' }
-    | { type: 'compact-vacuum' }
     | { type: 'promote' }
     | { type: 'stored-output-writes' }
+    | { type: 'vacuum-snapshot-prepare' }
+    | { type: 'vacuum-snapshot-verify' }
   >
 }
 export type JournalSqlCommitResponse = Extract<

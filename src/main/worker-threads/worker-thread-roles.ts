@@ -16,6 +16,7 @@ export type WorkerThreadRole =
   | 'orca-journal-checkpoint'
   | 'orca-journal-sql-reader'
   | 'orca-journal-sql-writer'
+  | 'orca-journal-vacuum'
   | 'orca-main-thread-hang-watchdog'
   | 'orca-opencode-sqlite-reader'
   | 'orca-orchestration-checkpoint'

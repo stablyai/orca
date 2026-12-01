@@ -103,6 +103,7 @@ export class JournalSqlBackgroundMaintenance {
 
   stop(): void {
     this.stopped.abort()
+    this.vacuumCompaction?.stop()
     clearTimeout(this.timer)
     this.timer = undefined
   }
@@ -132,51 +133,55 @@ export class JournalSqlBackgroundMaintenance {
       if (this.discover || this.resume) {
         const compare = this.discover
         this.discover = this.resume = false
-        try {
-          if (compare) {
-            await this.conversions.compareLegacyChats(() => this.boundary())
-          }
-          await this.savedChats.run()
-        } catch (error) {
-          this.report(error)
-        }
+        await (
+          compare ? this.conversions.compareLegacyChats(() => this.boundary()) : Promise.resolve()
+        )
+          .then(() => this.savedChats.run())
+          .catch((error: unknown) => this.report(error))
       }
+    }
+    if (!this.stopped.signal.aborted) {
+      await this.vacuumCompaction?.runWhenIdle()
     }
   }
 
   private async runOrdinaryWork(): Promise<void> {
+    if (this.vacuumCompaction?.isInFlight || this.vacuumCompaction?.hasPendingSwap) {
+      this.periodic = false
+      return
+    }
     if (this.periodic && !this.stopped.signal.aborted) {
       this.periodic = false
       this.sweep = true
-      try {
-        const state = await this.writer.maintain({ kind: 'compaction-state' })
-        if (
-          !state ||
-          typeof state !== 'object' ||
-          !('kind' in state) ||
-          state.kind !== 'compaction-state'
-        ) {
-          throw new Error('journal writer returned no compaction state')
-        }
-        const now = Date.now()
-        if (state.completedAt === null || now - state.completedAt >= COMPACTION_INTERVAL) {
-          await this.pages({ kind: 'event-tail-prune', now })
-          if (!this.stopped.signal.aborted) {
-            await this.writer.maintain({ kind: 'compaction-complete', now: Date.now() })
-          }
-        }
-        await this.pages({ kind: 'page-reclaim' }, this.reclaim)
-        await this.storedOutput.tick((page, limit) => this.pages(page, limit))
-        await this.vacuumCompaction?.checkEligibility()
-      } catch (error) {
-        this.report(error)
-      }
+      await this.runPeriodic().catch((error: unknown) => this.report(error))
     }
     if (this.sweep && !this.stopped.signal.aborted) {
       this.sweep = false
-      await this.retiredPages().catch((error) => this.report(error))
-      await this.forgottenChats().catch((error) => this.report(error))
+      await this.retiredPages().catch((error: unknown) => this.report(error))
+      await this.forgottenChats().catch((error: unknown) => this.report(error))
     }
+  }
+
+  private async runPeriodic(): Promise<void> {
+    const state = await this.writer.maintain({ kind: 'compaction-state' })
+    if (
+      !state ||
+      typeof state !== 'object' ||
+      !('kind' in state) ||
+      state.kind !== 'compaction-state'
+    ) {
+      throw new Error('journal writer returned no compaction state')
+    }
+    const now = Date.now()
+    if (state.completedAt === null || now - state.completedAt >= COMPACTION_INTERVAL) {
+      await this.pages({ kind: 'event-tail-prune', now })
+      if (!this.stopped.signal.aborted) {
+        await this.writer.maintain({ kind: 'compaction-complete', now: Date.now() })
+      }
+    }
+    await this.pages({ kind: 'page-reclaim' }, this.reclaim)
+    await this.storedOutput.tick((page, limit) => this.pages(page, limit))
+    await this.vacuumCompaction?.checkEligibility()
   }
 
   /** Rows of chats the record store deleted, page by page like retired epochs. */

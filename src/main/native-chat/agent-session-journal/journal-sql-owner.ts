@@ -4,10 +4,11 @@ import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
 } from '../../worker-threads/worker-thread-entry-path'
-import type {
-  JournalSqlRequest,
-  JournalSqlResponse,
-  JournalSqlTiming
+import {
+  isMutatingJournalSqlCommand,
+  type JournalSqlRequest,
+  type JournalSqlResponse,
+  type JournalSqlTiming
 } from './journal-sql-protocol'
 import { JournalSqlWriterStallReport } from './journal-sql-writer-stall-report'
 import { restoreJournalSqlFailure } from './journal-sql-failure'
@@ -16,7 +17,8 @@ import type { JournalWriterCommand } from './journal-writer-command'
 import type { JournalWriterCommit } from './journal-writer-changes'
 import type { JournalWriterEffect, JournalWriterEffectResult } from './journal-writer-effects'
 import type { JournalSqlMaintenance, JournalSqlMaintenanceResult } from './journal-sql-maintenance'
-import type { JournalVacuumCompactionResult } from './database/journal-domain-vacuum-compaction'
+import type { JournalVacuumSnapshotPrepareResult } from './database/journal-domain-vacuum-compaction'
+import type { JournalDatabaseFileRevision } from './database/journal-domain-vacuum-manifest'
 import type { JournalSqlStoredRecords } from './journal-sql-database-read'
 import {
   journalStoredOutputWritesForLaunch,
@@ -53,6 +55,8 @@ export class JournalSqlOwner {
   onFault: (error: Error) => void = () => {}
   /** Each mid-run change of compressed tool-output writes, after the writer has it. */
   onStoredOutputWrites: (enabled: boolean) => void = () => {}
+  /** Fired synchronously when a mutating request is submitted to the writer. */
+  onWriterMutation: () => void = () => {}
   private readonly stalls = new JournalSqlWriterStallReport()
   /** Every acknowledged request's round trip, for benchmarks. */
   onTiming: ((roundTripMs: number, timing: JournalSqlTiming | undefined) => void) | undefined
@@ -168,19 +172,27 @@ export class JournalSqlOwner {
     return response.result
   }
 
-  async compactVacuum(
-    options: { now?: number; allowTrailingNewRows?: boolean; minCursorRowId?: number } = {}
-  ): Promise<JournalVacuumCompactionResult> {
-    const response = await this.request({
-      type: 'compact-vacuum',
-      now: options.now ?? Date.now(),
-      ...(options.allowTrailingNewRows ? { allowTrailingNewRows: true } : {}),
-      ...(options.minCursorRowId !== undefined ? { minCursorRowId: options.minCursorRowId } : {})
-    })
-    if (response.type !== 'compact-vacuum') {
-      throw new Error('journal writer returned no compaction result')
+  async prepareVacuumSnapshot(): Promise<JournalVacuumSnapshotPrepareResult> {
+    const response = await this.request({ type: 'vacuum-snapshot-prepare' })
+    if (response.type !== 'vacuum-snapshot-prepared') {
+      throw new Error('journal writer returned no vacuum snapshot preparation result')
     }
     return response.result
+  }
+
+  async verifyVacuumSnapshot(
+    commitRevision: number,
+    fileRevision: JournalDatabaseFileRevision
+  ): Promise<boolean> {
+    const response = await this.request({
+      type: 'vacuum-snapshot-verify',
+      commitRevision,
+      fileRevision
+    })
+    if (response.type !== 'vacuum-snapshot-verified') {
+      throw new Error('journal writer returned no vacuum snapshot verification result')
+    }
+    return response.valid
   }
 
   /** Lift a chat's writes already queued as bulk once it starts sending. */
@@ -214,15 +226,16 @@ export class JournalSqlOwner {
     if (this.failure || this.didExit) {
       throw this.failure ?? new Error('journal SQL owner exited')
     }
+    const mutating = isMutatingJournalSqlCommand(command)
+    if (mutating) {
+      this.onWriterMutation()
+    }
     const id = ++this.nextId
     return new Promise((resolve, reject) => {
       this.pending.set(id, {
         resolve,
         reject,
-        write:
-          command.type !== 'close' &&
-          command.type !== 'compact-vacuum' &&
-          !(command.type === 'maintenance' && command.operation.kind === 'projection-state'),
+        write: mutating,
         postedAt: performance.now()
       })
       try {
