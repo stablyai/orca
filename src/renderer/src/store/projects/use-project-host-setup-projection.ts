@@ -1,5 +1,5 @@
-import { useAppStore } from '../index'
+import { useAppStateValue } from '../retained-views/app-state-view'
 import { getProjectHostSetupProjectionFromState } from './project-host-setup-selector'
 
 export const useProjectHostSetupProjection = () =>
-  useAppStore((s) => getProjectHostSetupProjectionFromState(s))
+  useAppStateValue((s) => getProjectHostSetupProjectionFromState(s))

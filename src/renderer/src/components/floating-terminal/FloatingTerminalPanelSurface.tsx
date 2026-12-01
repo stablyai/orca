@@ -214,18 +214,20 @@ export function renderFloatingTerminalPanelSurface(
                   className={`absolute inset-y-0 left-0 flex ${maximized ? 'right-0' : 'right-1'}`}
                   data-floating-workspace-surface-frame
                 >
-                  <TabGroupSplitNodeTree
-                    layout={surface.layout}
-                    worktreeId={FLOATING_TERMINAL_WORKTREE_ID}
-                    focusedGroupId={surface.focusedGroupId}
-                    isWorktreeActive={open}
-                    isTabDragActive={isTabDragActive}
-                    hoveredTabInsertion={hoveredTabInsertion}
-                    // Why external: the titlebar strip above is the panel's one tab row.
-                    tabStrip="external"
-                    // Floating scratch Markdown is local context rather than a repository review surface.
-                    markdownAnnotationsEnabled={false}
-                  />
+                  <RetainedAppStateView active={open}>
+                    <TabGroupSplitNodeTree
+                      layout={surface.layout}
+                      worktreeId={FLOATING_TERMINAL_WORKTREE_ID}
+                      focusedGroupId={surface.focusedGroupId}
+                      isWorktreeActive={open}
+                      isTabDragActive={isTabDragActive}
+                      hoveredTabInsertion={hoveredTabInsertion}
+                      // Why external: the titlebar strip above is the panel's one tab row.
+                      tabStrip="external"
+                      // Floating scratch Markdown is local context rather than a repository review surface.
+                      markdownAnnotationsEnabled={false}
+                    />
+                  </RetainedAppStateView>
                   {/* Wait for viewport settling before fitting terminals; a post-maximize fit can damage live TUI scrollback. */}
                   <WorkspacePaneOverlayLayers
                     worktreeId={FLOATING_TERMINAL_WORKTREE_ID}

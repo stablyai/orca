@@ -11,7 +11,8 @@ import {
 import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
 import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
+import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type {
   RuntimeTerminalQuickCommands,
   TerminalQuickCommandHostsSlice
@@ -118,6 +119,7 @@ export function useTerminalQuickCommandHosts(
   remoteHostLoadFailed: boolean
   remoteHostPending: boolean
 } {
+  const viewActive = useAppStateViewActive()
   const { i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? i18n.language
   const {
@@ -129,7 +131,7 @@ export function useTerminalQuickCommandHosts(
     remoteState,
     runtimeEnvironments,
     settings
-  } = useAppStoreWithHostStatuses((state, statuses): TerminalQuickCommandHostState => {
+  } = useAppStateValueWithHostStatuses((state, statuses): TerminalQuickCommandHostState => {
     if (!enabled) {
       return DISABLED_TERMINAL_QUICK_COMMAND_HOST_STATE
     }
@@ -154,10 +156,10 @@ export function useTerminalQuickCommandHosts(
   }, shallow)
 
   useEffect(() => {
-    if (loadRemote && remoteEnvironmentId) {
+    if (viewActive && loadRemote && remoteEnvironmentId) {
       void loadRemote(remoteEnvironmentId)
     }
-  }, [loadRemote, remoteConnectionGeneration, remoteEnvironmentId])
+  }, [loadRemote, remoteConnectionGeneration, remoteEnvironmentId, viewActive])
 
   const refreshRemoteHost = useCallback((): void => {
     if (loadRemote && remoteEnvironmentId) {

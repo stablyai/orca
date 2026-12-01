@@ -114,6 +114,15 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
   )
 
   useEffect(() => {
+    if (viewActive) {
+      return
+    }
+    pendingNewTabMenuFocusRef.current = null
+    clearPendingNewTabMenuFocusAnimation()
+    clearPendingNewTabMenuFocusRetry()
+  }, [clearPendingNewTabMenuFocusAnimation, clearPendingNewTabMenuFocusRetry, viewActive])
+
+  useEffect(() => {
     if (!newTabMenuOpen) {
       return
     }

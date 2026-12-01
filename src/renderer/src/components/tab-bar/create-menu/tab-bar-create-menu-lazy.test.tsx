@@ -9,6 +9,7 @@ import * as agentMenuLaunchFacts from '@/components/agent/launch-menu/agent-menu
 import * as agentLaunchPickerRows from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import * as stringFingerprint from '../../../../../shared/text/string-fingerprint'
 import * as tabBarItemModel from '../model/tab-bar-item-model'
+import * as workspaceEditorFiles from '@/store/slices/editor/tabs/workspace-editor-files'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { useAppStore } from '@/store'
@@ -203,10 +204,55 @@ describe('TabBar lazy create-menu and hidden tab-bar isolation', () => {
   })
 
   it('detaches a hidden TabGroupSplitLayout from title batches and resumes live updates when shown', () => {
-    const { worktree, groupId, terminalId } = seedWorkspace('Hidden initial')
+    const { worktree, groupId, terminalId, tabId } = seedWorkspace('Hidden initial')
+    const editorTabId = 'unified-editor-1'
+    const editorFileId = 'editor-file-1'
+    useAppStore.setState((state) => ({
+      openFiles: [
+        {
+          id: editorFileId,
+          worktreeId: worktree.id,
+          filePath: '/sample/notes.md',
+          relativePath: 'notes.md',
+          language: 'markdown',
+          isDirty: false,
+          mode: 'edit'
+        }
+      ],
+      unifiedTabsByWorktree: {
+        ...state.unifiedTabsByWorktree,
+        [worktree.id]: [
+          ...(state.unifiedTabsByWorktree[worktree.id] ?? []),
+          {
+            id: editorTabId,
+            entityId: editorFileId,
+            contentType: 'editor',
+            worktreeId: worktree.id,
+            groupId,
+            label: 'notes.md',
+            customLabel: null,
+            color: null,
+            sortOrder: 1,
+            createdAt: 2
+          }
+        ]
+      },
+      groupsByWorktree: {
+        ...state.groupsByWorktree,
+        [worktree.id]: [
+          {
+            id: groupId,
+            worktreeId: worktree.id,
+            activeTabId: tabId,
+            tabOrder: [tabId, editorTabId]
+          }
+        ]
+      }
+    }))
     const factsSpy = vi.spyOn(agentMenuLaunchFacts, 'readAgentMenuLaunchFacts')
     const rowsSpy = vi.spyOn(agentLaunchPickerRows, 'buildNewTabAgentMenuRows')
     const tabLookupSpy = vi.spyOn(tabBarItemModel, 'createUnifiedTabLookup')
+    const editorPlacementSpy = vi.spyOn(workspaceEditorFiles, 'editorTabWorkspace')
     const layout = { type: 'leaf' as const, groupId }
 
     const rendered = render(
@@ -223,14 +269,17 @@ describe('TabBar lazy create-menu and hidden tab-bar isolation', () => {
     )
 
     expect(screen.getByText('Hidden initial')).toBeTruthy()
+    expect(screen.getByText('notes.md')).toBeTruthy()
     tabLookupSpy.mockClear()
+    editorPlacementSpy.mockClear()
 
     pushTitleBatches(worktree.id, terminalId, 25, 'Background')
 
-    // Hidden tab strip remains on its frozen snapshot: zero tab-strip rebuilds and zero picker work.
+    // Hidden tab strip remains on its frozen snapshot: zero tab-strip, editor-tab, or picker work.
     expect(screen.getByText('Hidden initial')).toBeTruthy()
     expect(screen.queryByText('Background 25')).toBeNull()
     expect(tabLookupSpy).toHaveBeenCalledTimes(0)
+    expect(editorPlacementSpy).toHaveBeenCalledTimes(0)
     expect(factsSpy).toHaveBeenCalledTimes(0)
     expect(rowsSpy).toHaveBeenCalledTimes(0)
 
