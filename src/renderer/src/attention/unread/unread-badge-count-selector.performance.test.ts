@@ -609,182 +609,179 @@ it('refreshes kept hidden parent counts when ownLineageInstallationId hydrates',
   expect(select(store.getState())).toBe(2)
 })
 
-it(
-  'refreshes kept hidden parent counts on remote installationId hydration, revocation, and folder lineage changes',
-  () => {
-    const store = createTestStore()
-    const remoteInstallId = '11111111-1111-4111-8111-111111111111'
-    const desktopInstallId = '22222222-2222-4222-8222-222222222222'
-    const envId = 'env-lineage'
-    store.getState().setRuntimeEnvironments([environment(envId, 'dev-0')])
-    store.getState().applyRuntimeHostStatusSnapshot({
-      environmentId: envId,
-      pairingRevision: 1,
-      sequence: 1,
-      checkedAt: (checkedAt += 1),
-      status: { ...status(envId), pairedDeviceId: 'dev-0' },
-      verification: 'verified',
-      transport: 'ready'
-    })
-    const remoteParent = makeWorktree({
-      id: 'repo-remote::/wt-parent',
-      repoId: 'repo-remote',
-      hostId: `runtime:${envId}`,
-      runtimeOwnerEnvironmentId: envId,
-      instanceId: 'inst-remote-parent',
-      isUnread: true,
-      creatorProvenance: { kind: 'host' }
-    })
-    const localChild = makeWorktree({
-      id: 'repo-local::/wt-child',
-      repoId: 'repo-local',
-      hostId: 'local',
-      instanceId: 'inst-local-child',
-      isUnread: false
-    })
-    const localFolder = { ...folder(0), isUnread: false, executionHostId: 'local' as const }
-    store.setState({
-      hideWorkspacesFromOtherDevices: true,
-      ownLineageInstallationId: desktopInstallId,
-      worktreesByRepo: {
-        'repo-remote': [remoteParent],
-        'repo-local': [localChild]
-      },
-      folderWorkspaces: [localFolder],
-      crossStoreLineageByStoreKey: {
-        '': {
-          'worktree:repo-local::/wt-child': {
-            childWorkspaceKey: 'worktree:repo-local::/wt-child',
-            childInstanceId: 'inst-local-child',
-            parent: {
-              installationId: remoteInstallId,
-              workspaceKey: 'worktree:repo-remote::/wt-parent',
-              instanceId: 'inst-remote-parent'
-            },
-            origin: 'manual',
-            capture: { source: 'manual-action', confidence: 'explicit' },
-            createdAt: 1
-          }
+it('refreshes kept hidden parent counts on remote installationId hydration, revocation, and folder lineage changes', () => {
+  const store = createTestStore()
+  const remoteInstallId = '11111111-1111-4111-8111-111111111111'
+  const desktopInstallId = '22222222-2222-4222-8222-222222222222'
+  const envId = 'env-lineage'
+  store.getState().setRuntimeEnvironments([environment(envId, 'dev-0')])
+  store.getState().applyRuntimeHostStatusSnapshot({
+    environmentId: envId,
+    pairingRevision: 1,
+    sequence: 1,
+    checkedAt: (checkedAt += 1),
+    status: { ...status(envId), pairedDeviceId: 'dev-0' },
+    verification: 'verified',
+    transport: 'ready'
+  })
+  const remoteParent = makeWorktree({
+    id: 'repo-remote::/wt-parent',
+    repoId: 'repo-remote',
+    hostId: `runtime:${envId}`,
+    runtimeOwnerEnvironmentId: envId,
+    instanceId: 'inst-remote-parent',
+    isUnread: true,
+    creatorProvenance: { kind: 'host' }
+  })
+  const localChild = makeWorktree({
+    id: 'repo-local::/wt-child',
+    repoId: 'repo-local',
+    hostId: 'local',
+    instanceId: 'inst-local-child',
+    isUnread: false
+  })
+  const localFolder = { ...folder(0), isUnread: false, executionHostId: 'local' as const }
+  store.setState({
+    hideWorkspacesFromOtherDevices: true,
+    ownLineageInstallationId: desktopInstallId,
+    worktreesByRepo: {
+      'repo-remote': [remoteParent],
+      'repo-local': [localChild]
+    },
+    folderWorkspaces: [localFolder],
+    crossStoreLineageByStoreKey: {
+      '': {
+        'worktree:repo-local::/wt-child': {
+          childWorkspaceKey: 'worktree:repo-local::/wt-child',
+          childInstanceId: 'inst-local-child',
+          parent: {
+            installationId: remoteInstallId,
+            workspaceKey: 'worktree:repo-remote::/wt-parent',
+            instanceId: 'inst-remote-parent'
+          },
+          origin: 'manual',
+          capture: { source: 'manual-action', confidence: 'explicit' },
+          createdAt: 1
         }
       }
-    })
-
-    const select = createUnreadBadgeCountSelector()
-    const flipUnread = (id: string, isUnread: boolean): void => {
-      store.setState({
-        worktreesByRepo: applyWorktreeUpdates(store.getState().worktreesByRepo, id, { isUnread })
-      })
     }
-    expect(select(store.getState())).toBe(0)
+  })
 
-    // Hydrating remote hostDescriptor.installationId with unchanged pairedDeviceId must update kept count.
-    store.getState().applyRuntimeHostStatusSnapshot({
-      environmentId: envId,
-      pairingRevision: 1,
-      sequence: 2,
-      checkedAt: (checkedAt += 1),
-      status: {
-        ...status(envId),
-        pairedDeviceId: 'dev-0',
-        hostDescriptor: { installationId: remoteInstallId }
-      },
-      verification: 'verified',
-      transport: 'ready'
-    })
-    expect(select(store.getState())).toBe(1)
-
-    // Flipping the remote parent read and unread preserves the hydrated count.
-    flipUnread(remoteParent.id, false)
-    expect(select(store.getState())).toBe(0)
-    flipUnread(remoteParent.id, true)
-    expect(select(store.getState())).toBe(1)
-
-    // Revoking contact drops the kept parent immediately and across subsequent unread flips.
-    store.getState().applyRuntimeHostStatusSnapshot({
-      environmentId: envId,
-      pairingRevision: 1,
-      sequence: 3,
-      checkedAt: (checkedAt += 1),
-      status: null,
-      verification: 'blocked',
-      blockedReason: 'access-revoked',
-      transport: 'disconnected'
-    })
-    expect(select(store.getState())).toBe(0)
-    flipUnread(remoteParent.id, false)
-    flipUnread(remoteParent.id, true)
-    expect(select(store.getState())).toBe(0)
-
-    // Now test folder-parented hidden unread worktree invalidation (archive, ownership, removal).
-    const remoteFolderParent = makeWorktree({
-      id: 'repo-remote::/wt-folder-parent',
-      repoId: 'repo-remote',
-      hostId: `runtime:${envId}`,
-      runtimeOwnerEnvironmentId: envId,
-      instanceId: 'inst-folder-parent',
-      isUnread: true,
-      creatorProvenance: { kind: 'host' }
-    })
-    store.getState().applyRuntimeHostStatusSnapshot({
-      environmentId: envId,
-      pairingRevision: 1,
-      sequence: 4,
-      checkedAt: (checkedAt += 1),
-      status: {
-        ...status(envId),
-        pairedDeviceId: 'dev-0',
-        hostDescriptor: { installationId: remoteInstallId }
-      },
-      verification: 'verified',
-      transport: 'ready'
-    })
+  const select = createUnreadBadgeCountSelector()
+  const flipUnread = (id: string, isUnread: boolean): void => {
     store.setState({
-      worktreesByRepo: {
-        'repo-remote': [remoteFolderParent]
-      },
-      crossStoreLineageByStoreKey: {
-        '': {
-          [folderWorkspaceKey(localFolder.id)]: {
-            childWorkspaceKey: folderWorkspaceKey(localFolder.id),
-            childInstanceId: localFolder.id,
-            parent: {
-              installationId: remoteInstallId,
-              workspaceKey: 'worktree:repo-remote::/wt-folder-parent',
-              instanceId: 'inst-folder-parent'
-            },
-            origin: 'manual',
-            capture: { source: 'manual-action', confidence: 'explicit' },
-            createdAt: 1
-          }
+      worktreesByRepo: applyWorktreeUpdates(store.getState().worktreesByRepo, id, { isUnread })
+    })
+  }
+  expect(select(store.getState())).toBe(0)
+
+  // Hydrating remote hostDescriptor.installationId with unchanged pairedDeviceId must update kept count.
+  store.getState().applyRuntimeHostStatusSnapshot({
+    environmentId: envId,
+    pairingRevision: 1,
+    sequence: 2,
+    checkedAt: (checkedAt += 1),
+    status: {
+      ...status(envId),
+      pairedDeviceId: 'dev-0',
+      hostDescriptor: { installationId: remoteInstallId }
+    },
+    verification: 'verified',
+    transport: 'ready'
+  })
+  expect(select(store.getState())).toBe(1)
+
+  // Flipping the remote parent read and unread preserves the hydrated count.
+  flipUnread(remoteParent.id, false)
+  expect(select(store.getState())).toBe(0)
+  flipUnread(remoteParent.id, true)
+  expect(select(store.getState())).toBe(1)
+
+  // Revoking contact drops the kept parent immediately and across subsequent unread flips.
+  store.getState().applyRuntimeHostStatusSnapshot({
+    environmentId: envId,
+    pairingRevision: 1,
+    sequence: 3,
+    checkedAt: (checkedAt += 1),
+    status: null,
+    verification: 'blocked',
+    blockedReason: 'access-revoked',
+    transport: 'disconnected'
+  })
+  expect(select(store.getState())).toBe(0)
+  flipUnread(remoteParent.id, false)
+  flipUnread(remoteParent.id, true)
+  expect(select(store.getState())).toBe(0)
+
+  // Now test folder-parented hidden unread worktree invalidation (archive, ownership, removal).
+  const remoteFolderParent = makeWorktree({
+    id: 'repo-remote::/wt-folder-parent',
+    repoId: 'repo-remote',
+    hostId: `runtime:${envId}`,
+    runtimeOwnerEnvironmentId: envId,
+    instanceId: 'inst-folder-parent',
+    isUnread: true,
+    creatorProvenance: { kind: 'host' }
+  })
+  store.getState().applyRuntimeHostStatusSnapshot({
+    environmentId: envId,
+    pairingRevision: 1,
+    sequence: 4,
+    checkedAt: (checkedAt += 1),
+    status: {
+      ...status(envId),
+      pairedDeviceId: 'dev-0',
+      hostDescriptor: { installationId: remoteInstallId }
+    },
+    verification: 'verified',
+    transport: 'ready'
+  })
+  store.setState({
+    worktreesByRepo: {
+      'repo-remote': [remoteFolderParent]
+    },
+    crossStoreLineageByStoreKey: {
+      '': {
+        [folderWorkspaceKey(localFolder.id)]: {
+          childWorkspaceKey: folderWorkspaceKey(localFolder.id),
+          childInstanceId: localFolder.id,
+          parent: {
+            installationId: remoteInstallId,
+            workspaceKey: 'worktree:repo-remote::/wt-folder-parent',
+            instanceId: 'inst-folder-parent'
+          },
+          origin: 'manual',
+          capture: { source: 'manual-action', confidence: 'explicit' },
+          createdAt: 1
         }
       }
-    })
-    expect(select(store.getState())).toBe(1)
+    }
+  })
+  expect(select(store.getState())).toBe(1)
 
-    // Archiving the keeping folder drops the parent even after subsequent parent unread flips.
-    store.setState({ folderWorkspaces: [{ ...localFolder, isArchived: true }] })
-    expect(select(store.getState())).toBe(0)
-    flipUnread(remoteFolderParent.id, false)
-    flipUnread(remoteFolderParent.id, true)
-    expect(select(store.getState())).toBe(0)
+  // Archiving the keeping folder drops the parent even after subsequent parent unread flips.
+  store.setState({ folderWorkspaces: [{ ...localFolder, isArchived: true }] })
+  expect(select(store.getState())).toBe(0)
+  flipUnread(remoteFolderParent.id, false)
+  flipUnread(remoteFolderParent.id, true)
+  expect(select(store.getState())).toBe(0)
 
-    // Unarchiving restores it; changing ownership to another device hides it.
-    store.setState({ folderWorkspaces: [localFolder] })
-    expect(select(store.getState())).toBe(1)
-    store.setState({
-      folderWorkspaces: [
-        { ...localFolder, creatorProvenance: { kind: 'paired-device', deviceId: 'other-device' } }
-      ]
-    })
-    expect(select(store.getState())).toBe(0)
+  // Unarchiving restores it; changing ownership to another device hides it.
+  store.setState({ folderWorkspaces: [localFolder] })
+  expect(select(store.getState())).toBe(1)
+  store.setState({
+    folderWorkspaces: [
+      { ...localFolder, creatorProvenance: { kind: 'paired-device', deviceId: 'other-device' } }
+    ]
+  })
+  expect(select(store.getState())).toBe(0)
 
-    // Restoring and then removing the folder drops the kept parent across subsequent unread flips.
-    store.setState({ folderWorkspaces: [localFolder] })
-    expect(select(store.getState())).toBe(1)
-    store.setState({ folderWorkspaces: [] })
-    expect(select(store.getState())).toBe(0)
-    flipUnread(remoteFolderParent.id, false)
-    flipUnread(remoteFolderParent.id, true)
-    expect(select(store.getState())).toBe(0)
-  }
-)
+  // Restoring and then removing the folder drops the kept parent across subsequent unread flips.
+  store.setState({ folderWorkspaces: [localFolder] })
+  expect(select(store.getState())).toBe(1)
+  store.setState({ folderWorkspaces: [] })
+  expect(select(store.getState())).toBe(0)
+  flipUnread(remoteFolderParent.id, false)
+  flipUnread(remoteFolderParent.id, true)
+  expect(select(store.getState())).toBe(0)
+})
