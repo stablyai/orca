@@ -1,4 +1,5 @@
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
+import { parseAgentJournalItemKey } from '../journal/agent-session-journal-item-key'
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat/native-chat-types'
 import { agentJournalToolCallLifecycle } from '../journal/agent-journal-tool-call-lifecycle'
 import { connectorMessageShown } from '../../connector-asker-prompt'
@@ -7,6 +8,8 @@ import {
   isStructuredAgentSessionToolAction,
   structuredAgentSessionToolCallBlock
 } from './messages/structured-agent-session-tool-call-block'
+
+const CODEX_BROWSER_COMPLETION = /^::browser-complete\{title="(?:[^"\\\r\n]|\\["\\])+"\}\s*$/
 
 /** Only transport-clipped output has a fetchable remainder; older saved truncations have none. */
 function toolResult(
@@ -29,6 +32,17 @@ export function itemBlocks(item: AgentJournalRenderItem): {
 } | null {
   const body = item.body
   if (body.kind === 'message') {
+    const first = body.blocks[0]
+    // Codex carries browser activity completion through the assistant message stream.
+    if (
+      body.role === 'assistant' &&
+      body.blocks.length === 1 &&
+      first?.type === 'text' &&
+      CODEX_BROWSER_COMPLETION.test(first.text) &&
+      parseAgentJournalItemKey(item.itemId)?.provider === 'codex'
+    ) {
+      return null
+    }
     return { role: body.role, ...connectorMessageShown(body) }
   }
   if (isStructuredAgentSessionToolAction(body)) {
