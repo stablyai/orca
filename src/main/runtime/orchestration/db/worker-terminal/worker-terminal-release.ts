@@ -21,7 +21,8 @@ export function requestWorkerTerminalRelease(
   dispatchId: string
 ):
   | { disposition: 'requested'; resource: WorkerTerminalResourceRow }
-  | { disposition: 'already_released'; resource: WorkerTerminalResourceRow }
+  /** `resource` is null only for a failed worker that never had a terminal: nothing is left to release. */
+  | { disposition: 'already_released'; resource: WorkerTerminalResourceRow | null }
   | {
       disposition: 'retained'
       resource: WorkerTerminalResourceRow | null
@@ -57,8 +58,13 @@ export function requestWorkerTerminalRelease(
     if (!resource) {
       const transferred = this.getWorkerTerminalResourceFormerlyOwnedBy(dispatchId)
       this.db.exec('COMMIT')
-      return transferred
-        ? { disposition: 'retained', resource: transferred, reason: 'ownership_transferred' }
+      if (transferred) {
+        return { disposition: 'retained', resource: transferred, reason: 'ownership_transferred' }
+      }
+      // A start that failed before its terminal existed owns nothing; reporting it retained left it
+      // looking held forever. Its workspace is judged by the workspace cleanup's own evidence.
+      return worker.state === 'failed'
+        ? { disposition: 'already_released', resource: null }
         : { disposition: 'retained', resource: null, reason: 'no_owned_resource' }
     }
     const decision = decideWorkerTerminalRelease(resource)

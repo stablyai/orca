@@ -21,6 +21,7 @@ type WorkerWorktreeUseRow = {
   state: WorkerDispatchState
   effects: string
   terminal_handle: string | null
+  updated_at: string
 }
 
 type WorkerTerminalRow = {
@@ -50,22 +51,40 @@ export function listWorkerCreatedWorktrees(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects exactly these columns.
   const rows = db.db
     .prepare(
-      `SELECT dispatch_id, state, effects, agent_terminal_handle AS terminal_handle,
+      `SELECT dispatch_id, state, effects, agent_terminal_handle AS terminal_handle, updated_at,
               ${WORKER_DISPATCH_WORKTREE_EXPR} AS worktree_id
          FROM worker_dispatches
         WHERE (${WORKER_DISPATCH_WORKTREE_EXPR}) IS NOT NULL
        UNION ALL
-       SELECT dispatch_id, state, effects, terminal_handle, worktree_id
+       SELECT dispatch_id, state, effects, terminal_handle, updated_at, worktree_id
          FROM remote_dispatch_attachments WHERE worktree_id IS NOT NULL`
     )
     .all() as WorkerWorktreeUseRow[]
   const terminals = readWorkerTerminals(db)
-  const uses = new Map<string, { startedAt: number | null; held: boolean }>()
+  const uses = new Map<
+    string,
+    { startedAt: number | null; held: boolean; failedWithoutTerminal: boolean }
+  >()
   for (const row of rows) {
-    const use = uses.get(row.worktree_id) ?? { startedAt: null, held: false }
-    const startedAt = terminals.startedAtByOrigin.get(row.dispatch_id)
+    const use = uses.get(row.worktree_id) ?? {
+      startedAt: null,
+      held: false,
+      failedWithoutTerminal: false
+    }
+    // A start that failed before any terminal existed has no terminal row to release; its settle
+    // time stands in for the terminal's start, since the workspace was made before the failure.
+    const failedWithoutTerminal =
+      row.state === 'failed' &&
+      row.terminal_handle === null &&
+      !terminals.startedAtByOrigin.has(row.dispatch_id) &&
+      !terminals.owners.has(row.dispatch_id) &&
+      !terminals.handedOff.has(row.dispatch_id)
+    const startedAt = failedWithoutTerminal
+      ? (dispatchCompletionEpoch(row.updated_at) ?? undefined)
+      : terminals.startedAtByOrigin.get(row.dispatch_id)
     if (startedAt !== undefined && workerEffectsCreatedWorktree(row.effects, row.worktree_id)) {
       use.startedAt = Math.max(use.startedAt ?? 0, startedAt)
+      use.failedWithoutTerminal ||= failedWithoutTerminal
     }
     // A terminal row speaks for its owner; a dispatch whose terminal moved on, or never existed, holds nothing once settled.
     use.held ||=
@@ -81,7 +100,7 @@ export function listWorkerCreatedWorktrees(
         workerStartedAt: use.startedAt,
         released:
           !use.held &&
-          terminals.releasedWorktreeIds.has(worktreeId) &&
+          (terminals.releasedWorktreeIds.has(worktreeId) || use.failedWithoutTerminal) &&
           !terminals.heldWorktreeIds.has(worktreeId)
       })
     }
