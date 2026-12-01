@@ -1,4 +1,3 @@
-import { clearSuccessor } from './agent-session-sender-identity-revision'
 import type * as usageLimitContinue from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { createAgentSessionOwnerProof } from '../ownership/agent-session-owner-proof'
 import { backfillAgentSessionPermissionModes } from '../ownership/agent-session-permission-backfill'
@@ -70,7 +69,6 @@ export const AGENT_SESSION_LEASE_TTL_MS = 30_000,
 
 export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   readonly conversationReceipts: ReturnType<typeof createAgentSessionConversationReceipts>
-  private clearedFrom: { lineage: object; predecessors: Map<string, string[]> } | undefined
 
   private constructor(
     transactions: AgentSessionStoreTransactions,
@@ -145,25 +143,9 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     this.transactions.keyIndexes.conversations(this.state, keys, key)
   senderIdentityRevision = (): number => this.transactions.senderIdentityRevision
   connectorReplies = () => new JournalSqlConnectorReplies(this.journalDatabase)
-  /** Sessions a committed /clear continued into this one, derived from every held conversation
-   *  (unreadable leases still count) and rebuilt only when lineage changes. */
-  listClearedFrom = (sessionId: string): string[] => {
-    const lineage = this.transactions.lineageRevision()
-    if (this.clearedFrom?.lineage !== lineage) {
-      const predecessors = new Map<string, string[]>()
-      for (const conversation of this.listConversations()) {
-        const successor = clearSuccessor(conversation)
-        if (successor !== null) {
-          predecessors.set(successor, [
-            ...(predecessors.get(successor) ?? []),
-            conversation.sessionId
-          ])
-        }
-      }
-      this.clearedFrom = { lineage, predecessors }
-    }
-    return [...(this.clearedFrom.predecessors.get(sessionId) ?? [])]
-  }
+  /** Sessions a committed /clear continued into this one, kept incrementally by key index. */
+  listClearedFrom = (sessionId: string): string[] =>
+    this.transactions.keyIndexes.clearedFrom(this.state, sessionId)
   lineageRevision = (): object => this.transactions.lineageRevision()
   providerAliasOwner = (nativeId: string): string | null =>
     this.transactions.keyIndexes.providerAliasOwner(this.state, nativeId)

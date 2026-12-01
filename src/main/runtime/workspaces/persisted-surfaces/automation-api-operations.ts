@@ -5,7 +5,10 @@ import type {
   AutomationUpdatePreconditions
 } from '../../../../shared/automations/ownership/automation-owner-precondition'
 import type { Automation } from '../../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
+import type {
+  AutomationRun,
+  ReadonlyAutomationRun
+} from '../../../../shared/automations/history/automation-run'
 import type {
   RuntimeAutomationCreateInput,
   RuntimeAutomationUpdateInput
@@ -42,14 +45,16 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
   listAutomationRuns(
     automationId?: string,
     expectedOwner?: AutomationOwnerPrecondition
-  ): AutomationRun[] {
+  ): readonly ReadonlyAutomationRun[] {
     return this.readAutomationRuns(automationId, expectedOwner, () =>
       this.automation.listRuns(automationId)
     )
   }
 
   /** Bare reads, like the unscoped listAutomationRuns: no owner precondition to fence. */
-  listAutomationRunsByAutomation(automationIds: readonly string[]): Map<string, AutomationRun[]> {
+  listAutomationRunsByAutomation(
+    automationIds: readonly string[]
+  ): Map<string, readonly ReadonlyAutomationRun[]> {
     return this.automation.withExternalProbePriority(() =>
       this.automation.listRunsByAutomation(automationIds)
     )

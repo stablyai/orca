@@ -13,16 +13,21 @@ export type ConnectorReplyStamp = AgentJournalConnectorDelivery & { ownerAsked?:
 
 /** A bot's final words for a request: none when its quiet marker silences them. A reply that is
  *  nothing but the marker is a deliberate silence; otherwise only the trailing marker goes
- *  (addressedBotWords), unless `silencedWhole`: a row admitted under the older rule, where the
- *  marker silenced the whole reply. */
+ *  (addressedBotWords), unless `silencedWhole`: a row admitted under the older rule whose turn's
+ *  last message ended with the marker, which silenced the whole reply. */
 export function connectorReplyWords(
   prose: string,
   { bot, silencedWhole }: { bot: boolean; silencedWhole?: boolean }
 ): string | null {
-  if (!bot || !isQuietBotResult(prose)) {
+  if (!bot) {
     return prose
   }
-  return silencedWhole ? null : addressedBotWords(prose)
+  // The older rule's reader decides from the turn's last message, which a quiet-only message
+  // leaves out of the answer (structuredAgentSessionTurnReply).
+  if (silencedWhole) {
+    return null
+  }
+  return isQuietBotResult(prose) ? addressedBotWords(prose) : prose
 }
 
 /** The outcome a turn's end gives one request it answered. prose: its own root prose (empty when
@@ -66,6 +71,14 @@ export function connectorReplyTurnStamps(
   opener: AgentJournalRenderItem | null | undefined,
   turnItemId: string
 ): ConnectorReplyStamp[] {
+  return connectorReplyStampsOf(opener, journalTurnAnsweredMessages(journal, opener, turnItemId))
+}
+
+/** connectorReplyTurnStamps from the turn's already-read journalTurnAnsweredMessages. */
+export function connectorReplyStampsOf(
+  opener: AgentJournalRenderItem | null | undefined,
+  answered: readonly AgentJournalRenderItem[]
+): ConnectorReplyStamp[] {
   const stamps: ConnectorReplyStamp[] = []
   const seen = new Map<string, ConnectorReplyStamp>()
   // Copies, never the journal's own objects; the same delivery seen again keeps any owner proof.
@@ -84,7 +97,7 @@ export function connectorReplyTurnStamps(
   if (opener?.body.kind === 'message') {
     opener.body.connectorClaim?.origin.forEach(addStamp)
   }
-  for (const item of journalTurnAnsweredMessages(journal, opener, turnItemId)) {
+  for (const item of answered) {
     const body = item.body.kind === 'message' ? item.body : null
     if (body?.connectorDelivery) {
       const ownerAsked = body.asker?.role === 'owner'

@@ -1,6 +1,10 @@
 import { containsTerminalVerticalLineControl } from '../terminal-ansi-normalization'
 import { ownRetainedString } from '../../../../../shared/text/own-retained-string'
-import { carryTerminalTailSentinelMatches } from './terminal-tail-sentinel-index'
+import {
+  createTerminalLineRing,
+  type TerminalLineRing,
+  type TerminalLineRingOwner
+} from './terminal-line-ring'
 import {
   applyTerminalLineControls,
   processTerminalTailCompleteSegments,
@@ -14,127 +18,34 @@ import {
   type RetainedTailRedrawCursor
 } from './terminal-tail-redraw-buffer'
 
-type RetainedTailLineStats = {
-  totalChars: number
-  /** Whether every line is already right-trimmed, so the redraw prefix trim is a no-op. */
-  rightTrimmed: boolean
-}
-
-// Append replaces arrays; weak array keys let stats die with each tail while avoiding a full character re-sum per chunk.
-const tailLineStatsByLines = new WeakMap<readonly string[], RetainedTailLineStats>()
-
-function getRetainedTailLineStats(lines: readonly string[]): RetainedTailLineStats {
-  const cached = tailLineStatsByLines.get(lines)
-  if (cached) {
-    return cached
-  }
-  let totalChars = 0
-  let rightTrimmed = true
-  for (const line of lines) {
-    totalChars += line.length
-    if (rightTrimmed && trimTerminalLineRight(line) !== line) {
-      rightTrimmed = false
-    }
-  }
-  const stats = { totalChars, rightTrimmed }
-  tailLineStatsByLines.set(lines, stats)
-  return stats
-}
-
-type CarriedTailBuild = {
-  lines: string[]
-  /** Whether a retention cap dropped a row. */
-  truncated: boolean
-}
-
-/** Derive array, character total and sentinel carry window from the same capped keep bounds; callers must right-trim appended rows. */
-function buildCarriedTailLines(
-  previousLines: string[],
-  keepStart: number,
-  keepEnd: number,
-  appended: readonly string[],
-  charCapPartialChars: number | null
-): CarriedTailBuild {
-  const keptCount = keepEnd > keepStart ? keepEnd - keepStart : 0
-  let totalChars = 0
-  let carriedRightTrimmed = true
-  if (keptCount > 0) {
-    const previousStats = getRetainedTailLineStats(previousLines)
-    totalChars = previousStats.totalChars
-    carriedRightTrimmed = previousStats.rightTrimmed
-    for (let index = 0; index < keepStart; index += 1) {
-      totalChars -= previousLines[index]!.length
-    }
-    for (let index = keepEnd; index < previousLines.length; index += 1) {
-      totalChars -= previousLines[index]!.length
-    }
-  }
-  for (const line of appended) {
-    totalChars += line.length
-  }
-
-  // Both caps only ever drop from the front, so resolve them against the virtual concatenation
-  // before the array exists; the surviving keep bounds then define the carried window exactly.
-  const combinedLength = keptCount + appended.length
-  let dropCount = combinedLength > MAX_TAIL_LINES ? combinedLength - MAX_TAIL_LINES : 0
-  for (let index = 0; index < dropCount; index += 1) {
-    totalChars -= (
-      index < keptCount ? previousLines[keepStart + index]! : appended[index - keptCount]!
-    ).length
-  }
-  if (charCapPartialChars !== null) {
-    const charBudget = MAX_TAIL_CHARS - charCapPartialChars
-    while (dropCount < combinedLength && totalChars > charBudget) {
-      totalChars -= (
-        dropCount < keptCount
-          ? previousLines[keepStart + dropCount]!
-          : appended[dropCount - keptCount]!
-      ).length
-      dropCount += 1
-    }
-  }
-
-  if (
-    dropCount === 0 &&
-    appended.length === 0 &&
-    keepStart === 0 &&
-    keepEnd === previousLines.length
-  ) {
-    return { lines: previousLines, truncated: false }
-  }
-
-  const droppedFromCarried = dropCount < keptCount ? dropCount : keptCount
-  const carriedSourceStart = keepStart + droppedFromCarried
-  const carriedCount = keptCount - droppedFromCarried
-  const lines = previousLines.slice(carriedSourceStart, keepEnd)
-  for (let index = dropCount - droppedFromCarried; index < appended.length; index += 1) {
-    lines.push(appended[index]!)
-  }
-
-  tailLineStatsByLines.set(lines, {
-    totalChars,
-    rightTrimmed: carriedCount === 0 || carriedRightTrimmed
-  })
-  carryTerminalTailSentinelMatches(previousLines, lines, carriedSourceStart, carriedCount)
-  return { lines, truncated: dropCount > 0 }
-}
-
+/**
+ * Append a normalized chunk into `previousLines`, mutating the ring in place unless it is the
+ * shared readonly empty ring (in which case a fresh mutable ring is returned).
+ *
+ * Aliasing contract: callers sharing a ring across records (e.g. PTY + mirrored leaf) must detach
+ * any diverged record via `detachSharedTailRings` before mutating. Passing `owner` throws in
+ * test/e2e/dev builds and safely clones + logs a rate-limited warning in production.
+ */
 export function appendNormalizedToTailBuffer(
-  previousLines: string[],
+  previousLines: TerminalLineRing,
   previousPartialLine: string,
   normalizedChunk: string,
-  previousRedrawCursor: RetainedTailRedrawCursor | null = null
+  previousRedrawCursor: RetainedTailRedrawCursor | null = null,
+  normalizedHasVerticalControl?: boolean,
+  owner?: TerminalLineRingOwner
 ): {
-  lines: string[]
+  lines: TerminalLineRing
   partialLine: string
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
   newCompleteLines: number
   newlyCompletedLines: string[]
 } {
+  const targetLines =
+    owner !== undefined ? previousLines.ensureWritableForOwner(owner) : previousLines
   if (normalizedChunk.length === 0) {
     return {
-      lines: previousLines,
+      lines: targetLines,
       partialLine: previousPartialLine,
       redrawCursor: previousRedrawCursor,
       truncated: false,
@@ -145,15 +56,23 @@ export function appendNormalizedToTailBuffer(
 
   // Why: fullscreen TUIs emit long newline-free redraw streams; keep the line transcript for pagination but bound partial-line work.
   const previousPartialWasCapped = previousPartialLine.length > MAX_TAIL_PARTIAL_CHARS
-  const boundedPreviousPartialLine = previousPartialLine.slice(-MAX_TAIL_PARTIAL_CHARS)
-  const combinedChunk = `${boundedPreviousPartialLine}${normalizedChunk}`
-  if (previousRedrawCursor || containsTerminalVerticalLineControl(combinedChunk)) {
+  const boundedPreviousPartialLine = previousPartialWasCapped
+    ? previousPartialLine.slice(-MAX_TAIL_PARTIAL_CHARS)
+    : previousPartialLine
+  const combinedChunk =
+    boundedPreviousPartialLine.length > 0
+      ? `${boundedPreviousPartialLine}${normalizedChunk}`
+      : normalizedChunk
+  const hasVerticalControl =
+    normalizedHasVerticalControl ?? containsTerminalVerticalLineControl(combinedChunk)
+  if (previousRedrawCursor || hasVerticalControl) {
     return appendNormalizedToMultilineTailBuffer(
-      previousLines,
+      targetLines,
       boundedPreviousPartialLine,
       normalizedChunk,
       previousPartialWasCapped,
-      previousRedrawCursor
+      previousRedrawCursor,
+      owner
     )
   }
 
@@ -161,36 +80,68 @@ export function appendNormalizedToTailBuffer(
   const segments = splitRetainedTerminalTailSegments(combinedChunk)
   const pieces = processTerminalTailCompleteSegments(segments.completeSegments)
   const newlyCompletedLines: string[] = []
-  for (const piece of pieces) {
+  for (let index = 0; index < pieces.length; index += 1) {
     // Why own: every retained row is sliced from this chunk but outlives it by up to
-    // MAX_TAIL_LINES chunks, so an un-owned row pins its whole 64 KiB chunk.
-    newlyCompletedLines.push(ownRetainedString(trimTerminalLineRight(piece)))
+    // MAX_TAIL_LINES chunks, so an un-owned row would pin its parent chunk.
+    newlyCompletedLines.push(ownRetainedString(trimTerminalLineRight(pieces[index]!)))
   }
   const partialResult = applyTerminalLineControls(segments.partialSegment)
   const nextPartialLine = trimTerminalLineRight(partialResult.text)
-  const retainedPartialLine = ownRetainedString(nextPartialLine.slice(-MAX_TAIL_PARTIAL_CHARS))
+  const boundedNextPartial =
+    nextPartialLine.length > MAX_TAIL_PARTIAL_CHARS
+      ? nextPartialLine.slice(-MAX_TAIL_PARTIAL_CHARS)
+      : nextPartialLine
+  const retainedPartialLine = ownRetainedString(boundedNextPartial)
   const newCompleteLines = segments.completeLineCount
   const omittedNewCompleteLines = newCompleteLines - pieces.length
 
   // The plain path only ever appends, so the whole previous tail carries unless it was discarded.
   const carriesPreviousLines = newCompleteLines === 0 || omittedNewCompleteLines === 0
-  const built = buildCarriedTailLines(
-    previousLines,
-    carriesPreviousLines ? 0 : previousLines.length,
-    previousLines.length,
-    newlyCompletedLines,
-    // Why gated: a chunk that neither completes a line nor grows the partial cannot breach the
-    // character cap, and re-checking it would evict on a tail that has not changed size.
+  // Why gated: a chunk that neither completes a line nor grows the partial cannot breach the
+  // character cap, and re-checking it would evict on a tail that has not changed size.
+  const charCapPartialChars =
     newCompleteLines > 0 || retainedPartialLine.length > previousPartialLine.length
       ? retainedPartialLine.length
       : null
-  )
-  const nextLines = built.lines
+
+  let nextLines = targetLines
+  let builtTruncated = false
+  if (carriesPreviousLines) {
+    if (newlyCompletedLines.length > 0) {
+      if (nextLines.isReadonlyEmpty) {
+        nextLines = createTerminalLineRing({ trackSentinels: true, owner })
+      }
+      builtTruncated = nextLines.append(
+        newlyCompletedLines,
+        MAX_TAIL_LINES,
+        MAX_TAIL_CHARS,
+        charCapPartialChars
+      )
+    } else if (charCapPartialChars !== null && nextLines.length > 0) {
+      builtTruncated = nextLines.append(
+        newlyCompletedLines,
+        MAX_TAIL_LINES,
+        MAX_TAIL_CHARS,
+        charCapPartialChars
+      )
+    }
+  } else {
+    if (nextLines.isReadonlyEmpty) {
+      nextLines = createTerminalLineRing({ trackSentinels: true, owner })
+    }
+    builtTruncated = nextLines.replaceAll(
+      newlyCompletedLines,
+      MAX_TAIL_LINES,
+      MAX_TAIL_CHARS,
+      charCapPartialChars
+    )
+  }
+
   const truncated =
     previousPartialWasCapped ||
     omittedNewCompleteLines > 0 ||
     nextPartialLine.length > MAX_TAIL_PARTIAL_CHARS ||
-    built.truncated
+    builtTruncated
 
   const redrawCursor =
     !partialResult.hadControl || partialResult.cursorColumn === nextPartialLine.length
@@ -210,17 +161,18 @@ export function appendNormalizedToTailBuffer(
   }
 }
 
-// Redraw reaches only a suffix; window it and share untouched rows to avoid O(tail) work per TUI chunk (retained-tail-redraw-window.equivalence.test.ts).
+// Redraw reaches only a suffix; window it and share untouched rows to avoid O(tail) work per TUI chunk.
 const REDRAW_WINDOW_SAFETY_ROWS = 8
 
 function appendNormalizedToMultilineTailBuffer(
-  previousLines: string[],
+  previousLines: TerminalLineRing,
   boundedPreviousPartialLine: string,
   normalizedChunk: string,
   previousPartialWasCapped: boolean,
-  previousRedrawCursor: RetainedTailRedrawCursor | null
+  previousRedrawCursor: RetainedTailRedrawCursor | null,
+  owner?: TerminalLineRingOwner
 ): {
-  lines: string[]
+  lines: TerminalLineRing
   partialLine: string
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
@@ -235,24 +187,28 @@ function appendNormalizedToMultilineTailBuffer(
     ) + REDRAW_WINDOW_SAFETY_ROWS
   if (windowRows >= previousLines.length) {
     const unwindowed = appendNormalizedToMultilineTailBufferUnwindowed(
-      previousLines,
+      previousLines.toArray(),
       boundedPreviousPartialLine,
       normalizedChunk,
       previousPartialWasCapped,
       previousRedrawCursor
     )
-    if (unwindowed.lines === previousLines) {
-      return unwindowed
+    let nextLines = previousLines
+    if (unwindowed.lines.length > 0 || nextLines.length > 0) {
+      if (nextLines.isReadonlyEmpty) {
+        nextLines = createTerminalLineRing({ trackSentinels: true, owner })
+      }
+      // Why nothing carries: an unwindowed redraw may rewrite any retained row. Both caps were
+      // already applied inside the unwindowed builder.
+      nextLines.replaceAll(unwindowed.lines, MAX_TAIL_LINES, MAX_TAIL_CHARS, null)
     }
-    // Why nothing carries: an unwindowed redraw may rewrite any retained row. Both caps were
-    // already applied inside the unwindowed builder, so the constructor only registers here.
     return {
       ...unwindowed,
-      lines: buildCarriedTailLines(previousLines, 0, 0, unwindowed.lines, null).lines
+      lines: nextLines
     }
   }
   const prefixLength = previousLines.length - windowRows
-  const suffix = previousLines.slice(prefixLength)
+  const suffix = previousLines.sliceTail(windowRows)
   const windowed = appendNormalizedToMultilineTailBufferUnwindowed(
     suffix,
     boundedPreviousPartialLine,
@@ -260,37 +216,21 @@ function appendNormalizedToMultilineTailBuffer(
     previousPartialWasCapped,
     previousRedrawCursor
   )
-  // Carry the unreachable prefix only when already right-trimmed; otherwise rewrite it to match unwindowed finalization.
-  const previousStats = getRetainedTailLineStats(previousLines)
-  let keepEnd = prefixLength
-  let appended: readonly string[] = windowed.lines
-  if (!previousStats.rightTrimmed) {
-    const rewritten = previousLines.slice(0, prefixLength)
-    for (let index = 0; index < rewritten.length; index += 1) {
-      const line = rewritten[index]!
-      const lastChar = line.charCodeAt(line.length - 1)
-      if (lastChar === 32 || lastChar === 9) {
-        rewritten[index] = trimTerminalLineRight(line)
-      }
-    }
-    for (const line of windowed.lines) {
-      rewritten.push(line)
-    }
-    keepEnd = 0
-    appended = rewritten
-  }
-  const built = buildCarriedTailLines(
-    previousLines,
-    0,
-    keepEnd,
-    appended,
+  const nextLines = previousLines.isReadonlyEmpty
+    ? createTerminalLineRing({ trackSentinels: true, owner })
+    : previousLines
+  const builtTruncated = nextLines.replaceSuffix(
+    prefixLength,
+    windowed.lines,
+    MAX_TAIL_LINES,
+    MAX_TAIL_CHARS,
     windowed.partialLine.length
   )
   return {
-    lines: built.lines,
+    lines: nextLines,
     partialLine: windowed.partialLine,
     redrawCursor: windowed.redrawCursor,
-    truncated: windowed.truncated || built.truncated,
+    truncated: windowed.truncated || builtTruncated,
     newCompleteLines: windowed.newCompleteLines,
     newlyCompletedLines: windowed.newlyCompletedLines
   }

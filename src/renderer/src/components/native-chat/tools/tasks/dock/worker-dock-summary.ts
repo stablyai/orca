@@ -1,6 +1,37 @@
 import type { Translate } from '@/i18n/use-translate'
-import { workerDockWorkerCount } from './worker-dock-labels'
+import {
+  workerDockBackgroundCommandCount,
+  workerDockCommandCount,
+  workerDockIsAgentKind,
+  workerDockMixedCount,
+  workerDockWorkerCount
+} from './worker-dock-labels'
 import type { WorkerDockRowView } from './WorkerDockRow'
+
+/** The tray's count in words. `chip` is the short form ("2 workers · 1 command", "1 background
+ *  command"); `spoken` always names both in full ("2 workers, 1 background command"). */
+export function workerDockCountText(
+  t: Translate,
+  workers: number,
+  commands: number
+): { chip: string; spoken: string } {
+  if (!workers && !commands) {
+    return { chip: '', spoken: '' }
+  }
+  if (!commands) {
+    const text = workerDockWorkerCount(t, workers)
+    return { chip: text, spoken: text }
+  }
+  const background = workerDockBackgroundCommandCount(t, commands)
+  if (!workers) {
+    return { chip: background, spoken: background }
+  }
+  const worker = workerDockWorkerCount(t, workers)
+  return {
+    chip: workerDockMixedCount(t, worker, workerDockCommandCount(t, commands), false),
+    spoken: workerDockMixedCount(t, worker, background, true)
+  }
+}
 
 export function workerDockSummary(
   identities: readonly { id: string; state: WorkerDockRowView['state']; kind?: string }[],
@@ -10,10 +41,15 @@ export function workerDockSummary(
   let failures = 0
   let needsYou = 0
   let running = 0
-  const kinds = new Map<string, number>()
+  let workers = 0
+  const kinds = new Set<string>()
   for (const row of identities) {
     const kind = row.kind ?? rows.get(row.id)?.kind ?? 'worker'
-    kinds.set(kind, (kinds.get(kind) ?? 0) + 1)
+    kinds.add(kind)
+    // Only agents count as workers; background commands are counted apart.
+    if (workerDockIsAgentKind(kind)) {
+      workers++
+    }
     if (row.state === 'failed' || row.state === 'unexpected') {
       failures++
     } else if (row.state === 'needs-you') {
@@ -22,9 +58,10 @@ export function workerDockSummary(
       running++
     }
   }
+  // Every listed row, for the all-failed check and whether anything is shown at all.
   const total = identities.length
-  // One count for everything listed: workers, subagents and background tasks alike.
-  const countLabel = total ? workerDockWorkerCount(t, total) : ''
+  const commands = total - workers
+  const { chip, spoken } = workerDockCountText(t, workers, commands)
   const status = failures
     ? t('components.native-chat.workerDock.failedCount', '{{count}} failed', { count: failures })
     : needsYou
@@ -39,15 +76,21 @@ export function workerDockSummary(
   return {
     failures,
     needsYou,
+    running,
     mixed: kinds.size > 1,
     total,
-    label: countLabel,
-    count: [countLabel, status].filter(Boolean).join(' · ')
+    workers,
+    commands,
+    label: chip,
+    spoken,
+    count: [spoken, status].filter(Boolean).join(' · ')
   }
 }
 
-/** The folded chip's text, never empty: "3 workers", "2 failed" once only failures remain, or the
- *  empty copy with no rows. A held roster can outlive its live count by a gesture, so it then
+/** The chip's text, never empty, and never a worker's own title (its row names it): what needs the
+ *  user ("1 needs you · 4 workers", or "2 needs you" when all do), what runs among workers alone
+ *  ("3 running"), or the count ("3 workers", "2 workers · 1 command", "1 background command"), or
+ *  the empty copy with no rows. A held roster can outlive its live count by a gesture, so it then
  *  counts its own rows. */
 export function workerDockChipLabel(
   t: Translate,
@@ -56,8 +99,15 @@ export function workerDockChipLabel(
     rows,
     empty
   }: {
-    summary: { total: number; failures: number; label: string }
-    rows: number
+    summary: {
+      total: number
+      failures: number
+      needsYou: number
+      running: number
+      commands: number
+      label: string
+    }
+    rows: { workers: number; commands: number }
     empty: string | null
   }
 ): string {
@@ -65,11 +115,65 @@ export function workerDockChipLabel(
     return empty
   }
   if (!summary.total) {
-    return workerDockWorkerCount(t, rows)
+    return workerDockCountText(t, rows.workers, rows.commands).chip
   }
-  return summary.failures === summary.total
-    ? t('components.native-chat.workerDock.failedCount', '{{count}} failed', {
-        count: summary.failures
+  if (summary.failures === summary.total) {
+    return t('components.native-chat.workerDock.failedCount', '{{count}} failed', {
+      count: summary.failures
+    })
+  }
+  const attention = summary.failures + summary.needsYou
+  if (attention) {
+    const needsYou = t('components.native-chat.workerDock.needsYouCount', '{{count}} needs you', {
+      count: attention
+    })
+    // Every listed worker needs you: the count after it would only repeat the number.
+    return attention === summary.total && !summary.commands
+      ? needsYou
+      : [needsYou, summary.label].join(' · ')
+  }
+  // With background commands listed, the count names them apart from the workers instead.
+  return summary.running && !summary.commands
+    ? t('components.native-chat.workerDock.runningCount', '{{count}} running', {
+        count: summary.running
       })
     : summary.label
+}
+
+/** The counts that name the card (header, region, chip glyph, spoken chip, pill total). A held
+ *  roster can outlive its live count by a gesture; they then read the rows it still shows, while
+ *  live failure and status words stay as reported. */
+export function workerDockNamedCounts(
+  t: Translate,
+  summary: ReturnType<typeof workerDockSummary>,
+  held: { workers: number; commands: number }
+): ReturnType<typeof workerDockSummary> {
+  if (summary.total) {
+    return summary
+  }
+  const text = workerDockCountText(t, held.workers, held.commands)
+  return {
+    ...summary,
+    ...held,
+    total: held.workers + held.commands,
+    label: text.chip,
+    spoken: text.spoken
+  }
+}
+
+/** The chip's text, its spoken form (the counts at its end name both groups in full: "2 workers, 1
+ *  background command"), and the counts that name the card. */
+export function workerDockChip(
+  t: Translate,
+  input: Omit<Parameters<typeof workerDockChipLabel>[1], 'summary'> & {
+    summary: ReturnType<typeof workerDockSummary>
+  }
+): { label: string; spoken: string; named: ReturnType<typeof workerDockSummary> } {
+  const label = workerDockChipLabel(t, input)
+  const named = workerDockNamedCounts(t, input.summary, input.rows)
+  const spoken =
+    named.spoken && label.endsWith(named.label)
+      ? label.slice(0, label.length - named.label.length) + named.spoken
+      : label
+  return { label, spoken, named }
 }

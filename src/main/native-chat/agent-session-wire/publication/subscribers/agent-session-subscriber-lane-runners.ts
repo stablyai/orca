@@ -2,10 +2,8 @@ import {
   deliverToSubscriber,
   type SubscriberDeliveryPort
 } from './agent-session-subscriber-catch-up'
-import {
-  publishSubscriberLiveText,
-  republishSubscriberBackgroundTasks
-} from './agent-session-live-publications'
+import { republishSubscriberBackgroundTasks } from './agent-session-live-publications'
+import { publishSubscriberLiveText } from './agent-session-subscriber-live-text'
 import { SubscriberFrameSuperseded } from './agent-session-subscriber-frame-capture'
 import {
   SubscriberDeliveryLane,
@@ -31,14 +29,8 @@ export function subscriberLaneRunners(
   return {
     catchUp: ({ journal, port, hostNow, activity }) =>
       deliverToSubscriber(port, { subscriber, journal, hostNow, emitCheckpoint: false, activity }),
-    backgroundTasks: (fence) =>
-      republishSubscriberBackgroundTasks(
-        owner.deliveryPort(),
-        [subscriber],
-        sessionId,
-        fence,
-        owner.now()
-      ),
+    backgroundTasks: () =>
+      republishSubscriberBackgroundTasks(owner.deliveryPort(), subscriber, sessionId, owner.now()),
     liveText: ({ journal, fence, items, hostNow }) =>
       publishSubscriberLiveText(owner.deliveryPort(), {
         sessionId,

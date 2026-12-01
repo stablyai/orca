@@ -20,6 +20,9 @@ export type PairedE2EEV2ClientSessionArgs = {
   clientKeyPair?: PairedE2EEKeyPair
 }
 
+const TEXT_ENCODER = new TextEncoder()
+const TEXT_DECODER = new TextDecoder()
+
 export class PairedE2EEV2ClientSession {
   readonly hello: MobileE2EEV2Hello
   private inboundCounter = 0n
@@ -104,7 +107,7 @@ export class PairedE2EEV2ClientSession {
     }
     return this.primitives.decodeUtf8
       ? this.primitives.decodeUtf8(plaintext)
-      : new TextDecoder().decode(plaintext)
+      : TEXT_DECODER.decode(plaintext)
   }
 
   openBinary(frame: Uint8Array): Uint8Array | null {
@@ -112,7 +115,7 @@ export class PairedE2EEV2ClientSession {
   }
 
   sealText(plaintext: string): string {
-    return this.primitives.encodeBase64(this.seal(new TextEncoder().encode(plaintext), 'text'))
+    return this.primitives.encodeBase64(this.seal(TEXT_ENCODER.encode(plaintext), 'text'))
   }
 
   sealBinary(plaintext: Uint8Array): Uint8Array<ArrayBuffer> {

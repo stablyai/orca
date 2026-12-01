@@ -4,13 +4,12 @@ import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type { JournalBackgroundConversions } from './journal-sql-conversions'
 import type { JournalSqlActivity } from './journal-sql-activity'
 import type { JournalPagedMaintenanceKind, JournalSqlMaintenance } from './journal-sql-maintenance'
-import { JOURNAL_STORED_OUTPUT_WRITES } from './journal-stored-output'
 import { JournalSavedChatConversion } from './journal-saved-chat-conversion'
+import { DeletedChatsDiscardPass } from '../../telemetry/deleted-chats-telemetry'
+import { JournalStoredOutputPass } from './journal-stored-output-pass'
 
 const MINUTE = 60_000
 const COMPACTION_INTERVAL = 6 * 60 * MINUTE
-// About 8k saved outputs a minute at the shared 10% duty cycle; none while writes are off.
-const STORED_OUTPUT_PAGES_PER_TICK = JOURNAL_STORED_OUTPUT_WRITES ? 256 : 0
 
 /** Idle conversion and periodic pruning share one owner; activity never blocks retired cleanup. */
 export class JournalSqlBackgroundMaintenance {
@@ -20,6 +19,8 @@ export class JournalSqlBackgroundMaintenance {
   private sweep = false
   private periodic = false
   private reclaim = 0
+  /** Resumed when compressed writes turn back on. */
+  readonly storedOutput = new JournalStoredOutputPass()
   private retiredAfter: string | null = null
   private retiredThrough: string | null = null
   private resume = false
@@ -163,7 +164,7 @@ export class JournalSqlBackgroundMaintenance {
           }
         }
         await this.pages({ kind: 'page-reclaim' }, this.reclaim)
-        await this.pages({ kind: 'stored-output-compaction' }, STORED_OUTPUT_PAGES_PER_TICK)
+        await this.storedOutput.tick((page, limit) => this.pages(page, limit))
       } catch (error) {
         this.report(error)
       }
@@ -185,23 +186,31 @@ export class JournalSqlBackgroundMaintenance {
 
   /** Rows of chats the record store deleted, page by page like retired epochs. */
   private async forgottenChats(): Promise<void> {
-    let after: string | null = null
-    while (!this.stopped.signal.aborted) {
-      await setImmediate()
-      const page = await this.readers.database({ kind: 'forgotten-chats', after })
-      if (page.kind !== 'forgotten-chats') {
-        throw new Error('journal reader returned no forgotten chats')
-      }
-      for (const sessionId of page.sessionIds) {
-        await this.pages({ kind: 'chat-discard', sessionId })
-        if (this.stopped.signal.aborted) {
+    const pass = new DeletedChatsDiscardPass()
+    try {
+      for (let after: string | null = null; !this.stopped.signal.aborted;) {
+        await setImmediate()
+        const page = await this.readers.database({ kind: 'forgotten-chats', after })
+        if (page.kind !== 'forgotten-chats') {
+          throw new Error('journal reader returned no forgotten chats')
+        }
+        for (const sessionId of page.sessionIds) {
+          // Each page counts as it lands, so a later page's failure still reports what was freed.
+          await this.pages({ kind: 'chat-discard', sessionId }, Infinity, (done) => pass.note(done))
+          if (this.stopped.signal.aborted) {
+            return
+          }
+        }
+        after = page.sessionIds.at(-1) ?? null
+        if (after === null) {
           return
         }
       }
-      if (page.sessionIds.length === 0) {
-        return
-      }
-      after = page.sessionIds.at(-1)!
+    } catch (error) {
+      pass.failed = true
+      throw error
+    } finally {
+      pass.report()
     }
   }
 
@@ -239,29 +248,33 @@ export class JournalSqlBackgroundMaintenance {
 
   private async pages(
     operation: Extract<JournalSqlMaintenance, { kind: JournalPagedMaintenanceKind }>,
-    limit = Infinity
-  ): Promise<void> {
+    limit = Infinity,
+    onPage?: (page: { more: unknown }) => void
+  ): Promise<boolean> {
+    // True while pages remain past `limit` or a stop cut the run short.
     for (let unit = 0; unit < limit && !this.stopped.signal.aborted; unit++) {
       if (operation.kind !== 'page-reclaim' && this.reclaim > 0) {
         await this.pages({ kind: 'page-reclaim' }, 1)
       }
       await setImmediate()
       if (this.stopped.signal.aborted) {
-        return
+        return true
       }
       const started = performance.now()
       const result = await this.writer.maintain(operation)
       if (!result || typeof result !== 'object' || !('more' in result)) {
         throw new Error('journal writer returned no maintenance page')
       }
+      onPage?.(result)
       if (operation.kind === 'page-reclaim') {
         this.reclaim = result.more ? Math.max(0, this.reclaim - 1) : 0
       }
       await this.rest(started)
       if (!result.more) {
-        return
+        return false
       }
     }
+    return true
   }
 
   async rest(started: number): Promise<void> {

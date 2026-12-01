@@ -21,6 +21,7 @@ import {
   readAgentSessionRefusalReference,
   type AgentSessionRefusalReference
 } from './agent-session-wire-refusals'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 // Write typed facts with legacy text/reason sentences that released clients print directly. Set provider detail only at composition; later strings cannot prove authorship.
 
 /** One per situation with its own honest next step; a new one needs copy before it compiles. */
@@ -59,6 +60,7 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'providerUnavailable',
   'providerSafetyStopped',
   'providerResponseFailed',
+  'contextFull',
   'pluginInputRequired',
   'modelUnavailable',
   /** The agent had no model when the message reached it; why (selection, sign-in) is unknown. */
@@ -214,7 +216,7 @@ export function providerDiagnostic(
   text: string,
   audience: ProviderDiagnosticAudience
 ): ProviderDiagnostic | undefined {
-  const bounded = text.trim().slice(0, MAX_PROVIDER_DIAGNOSTIC_CHARS).trim()
+  const bounded = sliceAtCodeUnitLimit(text.trim(), MAX_PROVIDER_DIAGNOSTIC_CHARS).trim()
   return bounded ? { text: bounded, audience } : undefined
 }
 

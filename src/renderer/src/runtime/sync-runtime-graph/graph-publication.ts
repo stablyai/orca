@@ -1,4 +1,5 @@
 import { rendererStatusGraphAccepted } from '../agent-status/renderer-status-publication'
+import { syncedPaneTitleFields } from '@/store/terminals/tabs/presentation/renderer-owned-pane-title'
 import { getEagerPtyBufferHandle } from '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
 import { warnTerminalLifecycleAnomaly } from '@/components/terminal-pane/layout/reconciliation/terminal-lifecycle-diagnostics'
 import {
@@ -14,7 +15,7 @@ import { buildMobileSessionTabSnapshots } from './mobile-session-snapshots'
 import { withAcknowledgedBrowserPageInventory } from './browser-page-inventory'
 import { isWebOnlyMirroredTerminalTab } from './mobile-session-surfaces'
 import { resolveRuntimeTerminalTitle } from './sync-projections'
-import { measureTerminalGroupGridSizes } from './terminal-group-grid-sizes'
+import { getCachedTerminalGroupGridSizes } from './terminal-group-grid-sizes'
 import { deliveredAgentSenderRevision } from '../native-chat/agent-senders/agent-sender-publication-patch'
 import { getProjectSectionCatalogFromState } from './project-section-catalog'
 import {
@@ -63,7 +64,10 @@ export async function syncRuntimeGraph(): Promise<void> {
     ambiguousTerminalTabIds
   )
   const publication = partitionMobileSessionPublication(mobileSessionTabs)
-  const gridSizes = measureTerminalGroupGridSizes(state.settings?.terminalFontSize ?? 14)
+  const gridSizes = getCachedTerminalGroupGridSizes(
+    state.settings?.terminalFontSize ?? 14,
+    state.settings
+  )
   // Switch point: main answers mobileRelay.projectSections from its own catalog.
   const projectSectionCatalog = ORCA_SIDEBAR_INPUTS_IS_MAIN
     ? null
@@ -139,13 +143,15 @@ export async function syncRuntimeGraph(): Promise<void> {
         })
       }
       const paneTitles = state.runtimePaneTitlesByTabId[registeredTab.tabId] ?? {}
+      const paneTitleRevs =
+        state.runtimePaneTitleAuthoritativeRevisionByTabId?.[registeredTab.tabId]
       graph.leaves.push({
         tabId: registeredTab.tabId,
         worktreeId: registeredTab.worktreeId,
         leafId,
         paneRuntimeId: pane.id,
         ptyId,
-        paneTitle: paneTitles[pane.id] ?? null,
+        ...syncedPaneTitleFields(paneTitles, paneTitleRevs, pane.id),
         title: resolveRuntimeTerminalTitle(
           tab,
           generatedTitlesEnabled,
@@ -193,6 +199,7 @@ export async function syncRuntimeGraph(): Promise<void> {
       const savedActiveLeafId = layout?.activeLeafId
       const parkedPaneIdsByPtyId = getParkedTerminalWatcherPaneIdsByPtyId(tab.id)
       const parkedPaneTitles = state.runtimePaneTitlesByTabId[tab.id] ?? {}
+      const parkedPaneTitleRevs = state.runtimePaneTitleAuthoritativeRevisionByTabId?.[tab.id]
       graph.tabs.push({
         tabId: tab.id,
         worktreeId,
@@ -219,7 +226,7 @@ export async function syncRuntimeGraph(): Promise<void> {
           paneRuntimeId: parkedPaneId ?? index + 1,
           ptyId,
           parked: true,
-          paneTitle: (parkedPaneId === undefined ? null : parkedPaneTitles[parkedPaneId]) ?? null,
+          ...syncedPaneTitleFields(parkedPaneTitles, parkedPaneTitleRevs, parkedPaneId),
           title
         })
       })

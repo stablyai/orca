@@ -12,7 +12,10 @@ import {
 } from '../../../../../shared/remote-runtime/e2ee/mobile-e2ee-v2-framing'
 import { deriveSharedKey } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
 import { deriveMobileE2EEV2KeySchedule } from '../../../../../shared/remote-runtime/e2ee/node/mobile-e2ee-v2-node-key-schedule'
+import { decodeNodeCanonicalBase64 } from '../../../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
+
+const TEXT_DECODER = new TextDecoder()
 
 const MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES = 82
 export const MAX_MOBILE_E2EE_V2_TEXT_FRAME_BASE64_CHARACTERS =
@@ -82,7 +85,7 @@ export class DesktopMobileE2EEV2Session {
       return null
     }
     const plaintext = this.open(frame, 'text')
-    return plaintext ? new TextDecoder().decode(plaintext) : null
+    return plaintext ? TEXT_DECODER.decode(plaintext) : null
   }
 
   openBinary(frame: Uint8Array): Uint8Array | null {
@@ -90,7 +93,8 @@ export class DesktopMobileE2EEV2Session {
   }
 
   sealText(plaintext: string): string {
-    return Buffer.from(this.seal(new TextEncoder().encode(plaintext), 'text')).toString('base64')
+    const sealed = this.seal(Buffer.from(plaintext, 'utf8'), 'text')
+    return Buffer.from(sealed.buffer, sealed.byteOffset, sealed.byteLength).toString('base64')
   }
 
   sealBinary(plaintext: Uint8Array): Uint8Array {
@@ -144,12 +148,5 @@ function hasExpectedContext(
 }
 
 function decodeCanonicalBase64(value: string, maxEncodedCharacters: number): Uint8Array | null {
-  if (
-    value.length > maxEncodedCharacters ||
-    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)
-  ) {
-    return null
-  }
-  const bytes = Buffer.from(value, 'base64')
-  return bytes.toString('base64') === value ? bytes : null
+  return decodeNodeCanonicalBase64(value, maxEncodedCharacters)
 }

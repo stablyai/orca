@@ -218,14 +218,25 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     dy: number,
     dx?: number,
     worktreeId?: string,
-    browserPageId?: string
+    browserPageId?: string,
+    x?: number,
+    y?: number
   ): Promise<unknown> {
     return this.enqueueInertAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) =>
         this.dispatchPointerEvent(sessionName, target, 'scroll', (state) => {
-          assertFinitePointerValues({ dy, ...(dx == null ? {} : { dx }) })
+          const positioned = x !== undefined && y !== undefined
+          assertFinitePointerValues({
+            dy,
+            ...(dx == null ? {} : { dx }),
+            ...(positioned ? { x, y } : {})
+          })
+          if (positioned) {
+            state.x = x
+            state.y = y
+          }
           const deltaX = dx ?? 0
           return {
             // Wheel events must target the scrollable under the tracked cursor.
@@ -237,7 +248,12 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
               deltaY: dy,
               buttons: state.buttons
             },
-            result: { scrolled: true, deltaX, deltaY: dy }
+            result: {
+              scrolled: true,
+              deltaX,
+              deltaY: dy,
+              ...(positioned ? { positioned: true } : {})
+            }
           }
         }),
       { ensureSession: false }

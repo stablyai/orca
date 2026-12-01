@@ -1,4 +1,9 @@
 import {
+  createTerminalLineRing,
+  TerminalLineRing,
+  type TerminalLineRingOwner
+} from './terminal-line-ring'
+import {
   MAX_PREVIEW_CHARS,
   MAX_PREVIEW_LINES,
   MAX_TAIL_CHARS,
@@ -6,7 +11,21 @@ import {
 } from './terminal-tail-limits'
 import type { RetainedTailRedrawCursor } from './terminal-tail-redraw-buffer'
 
-export function buildPreview(lines: string[], partialLine: string): string {
+export type TerminalTailLineSource = TerminalLineRing | readonly string[]
+
+export function tailLineAt(source: TerminalTailLineSource, index: number): string {
+  return source instanceof TerminalLineRing ? source.at(index) : source[index]!
+}
+
+export function sliceTailLines(
+  source: TerminalTailLineSource,
+  start?: number,
+  end?: number
+): string[] {
+  return source instanceof TerminalLineRing ? source.slice(start, end) : source.slice(start, end)
+}
+
+export function buildPreview(lines: TerminalTailLineSource, partialLine: string): string {
   const previewLines: string[] = []
   const collectVisibleLine = (line: string): void => {
     const trimmed = line.trim()
@@ -23,7 +42,7 @@ export function buildPreview(lines: string[], partialLine: string): string {
     index >= 0 && previewLines.length < MAX_PREVIEW_LINES;
     index--
   ) {
-    collectVisibleLine(lines[index])
+    collectVisibleLine(tailLineAt(lines, index))
   }
   previewLines.reverse()
 
@@ -33,64 +52,66 @@ export function buildPreview(lines: string[], partialLine: string): string {
     : preview
 }
 
+export function readTerminalTailPreview(record: {
+  tailBuffer: TerminalTailLineSource
+  tailPartialLine: string
+  tailPreview: string | null
+}): string {
+  if (record.tailPreview === null) {
+    record.tailPreview = buildPreview(record.tailBuffer, record.tailPartialLine)
+  }
+  return record.tailPreview
+}
+
+/**
+ * Append completed lines into `previousLines`, mutating the ring in place unless it is the shared
+ * readonly empty ring. Callers sharing a ring across records must detach diverged records first;
+ * passing `owner` throws in test/e2e/dev builds and safely clones + warns in production.
+ */
 export function appendCompletedTerminalTranscript(
-  previousLines: string[],
+  previousLines: TerminalLineRing,
   previousCharacters: number,
-  newlyCompletedLines: string[],
-  newCompleteLineCount: number
-): { lines: string[]; characters: number; truncated: boolean } {
+  newlyCompletedLines: readonly string[],
+  newCompleteLineCount: number,
+  owner?: TerminalLineRingOwner
+): { lines: TerminalLineRing; characters: number; truncated: boolean } {
+  let lines = owner !== undefined ? previousLines.ensureWritableForOwner(owner) : previousLines
   if (newCompleteLineCount === 0) {
-    return { lines: previousLines, characters: previousCharacters, truncated: false }
+    return { lines, characters: previousCharacters, truncated: false }
   }
 
   const omittedNewLineCount = Math.max(0, newCompleteLineCount - newlyCompletedLines.length)
-  // Resolve both caps against the virtual concatenation so the kept window is copied once.
-  const keptPrevious = omittedNewLineCount > 0 ? 0 : previousLines.length
-  const combinedLength = keptPrevious + newlyCompletedLines.length
-  const lineAt = (index: number): string =>
-    index < keptPrevious ? previousLines[index]! : newlyCompletedLines[index - keptPrevious]!
-  let characters = omittedNewLineCount > 0 ? 0 : previousCharacters
-  for (const line of newlyCompletedLines) {
-    characters += line.length
+  if (lines.isReadonlyEmpty && (newlyCompletedLines.length > 0 || omittedNewLineCount > 0)) {
+    lines = createTerminalLineRing({ trackSentinels: false, owner })
   }
 
-  let dropCount = Math.max(0, combinedLength - MAX_TAIL_LINES)
-  for (let index = 0; index < dropCount; index += 1) {
-    characters -= lineAt(index).length
-  }
-  while (dropCount < combinedLength && characters > MAX_TAIL_CHARS) {
-    characters -= lineAt(dropCount).length
-    dropCount += 1
-  }
-
-  const lines: string[] =
-    dropCount < keptPrevious ? previousLines.slice(dropCount, keptPrevious) : []
-  for (
-    let index = Math.max(0, dropCount - keptPrevious);
-    index < newlyCompletedLines.length;
-    index += 1
-  ) {
-    lines.push(newlyCompletedLines[index]!)
+  let evicted = false
+  if (omittedNewLineCount > 0) {
+    if (!lines.isReadonlyEmpty) {
+      evicted = lines.replaceAll(newlyCompletedLines, MAX_TAIL_LINES, MAX_TAIL_CHARS, 0)
+    }
+  } else if (newlyCompletedLines.length > 0) {
+    evicted = lines.append(newlyCompletedLines, MAX_TAIL_LINES, MAX_TAIL_CHARS, 0)
   }
 
   return {
     lines,
-    characters,
-    truncated: omittedNewLineCount > 0 || dropCount > 0
+    characters: lines.totalChars,
+    truncated: omittedNewLineCount > 0 || evicted
   }
 }
 
 export function tailStateMatches(
-  lines: string[],
-  transcriptLines: string[],
+  lines: TerminalLineRing,
+  transcriptLines: TerminalLineRing,
   partialLine: string,
   pendingAnsi: string,
   redrawCursor: RetainedTailRedrawCursor | null,
   truncated: boolean,
   linesTotal: number,
   snapshot: {
-    lines: string[]
-    transcriptLines: string[]
+    lines: TerminalLineRing
+    transcriptLines: TerminalLineRing
     partialLine: string
     pendingAnsi: string
     redrawCursor: RetainedTailRedrawCursor | null
@@ -109,20 +130,14 @@ export function tailStateMatches(
   ) {
     return false
   }
-  if (lines === snapshot.lines) {
+  if (lines === snapshot.lines && transcriptLines === snapshot.transcriptLines) {
     return true
   }
-  for (let index = 0; index < lines.length; index++) {
-    if (lines[index] !== snapshot.lines[index]) {
-      return false
-    }
+  if (!lines.equals(snapshot.lines)) {
+    return false
   }
-  if (transcriptLines !== snapshot.transcriptLines) {
-    for (let index = 0; index < transcriptLines.length; index++) {
-      if (transcriptLines[index] !== snapshot.transcriptLines[index]) {
-        return false
-      }
-    }
+  if (!transcriptLines.equals(snapshot.transcriptLines)) {
+    return false
   }
   return true
 }
@@ -140,6 +155,108 @@ function tailRedrawCursorsMatch(
   return left.rowFromEnd === right.rowFromEnd && left.column === right.column
 }
 
-export function buildTailLines(lines: string[], partialLine: string): string[] {
-  return partialLine.length > 0 ? [...lines, partialLine] : lines
+export function buildTailLines(lines: TerminalTailLineSource, partialLine: string): string[] {
+  const array = lines instanceof TerminalLineRing ? lines.toArray() : lines
+  return partialLine.length > 0 ? [...array, partialLine] : [...array]
+}
+
+type TailMirrorRecord = {
+  tailBuffer: TerminalLineRing
+  tailTranscriptBuffer: TerminalLineRing
+  tailPartialLine: string
+  tailPendingAnsi: string
+  tailRedrawCursor: RetainedTailRedrawCursor | null
+  tailTruncated: boolean
+  tailLinesTotal: number
+}
+
+/**
+ * Determine which leaves mirror `pty` before `pty` mutates its rings in place, and clone any
+ * shared ring on a diverged leaf so in-place PTY writes cannot alias it.
+ */
+export function prepareLeafTailMirrorMatches(
+  pty: TailMirrorRecord,
+  leaves: readonly TailMirrorRecord[]
+): boolean[] {
+  const snapshot = {
+    lines: pty.tailBuffer,
+    transcriptLines: pty.tailTranscriptBuffer,
+    partialLine: pty.tailPartialLine,
+    pendingAnsi: pty.tailPendingAnsi,
+    redrawCursor: pty.tailRedrawCursor,
+    truncated: pty.tailTruncated,
+    linesTotal: pty.tailLinesTotal
+  }
+  const matches: boolean[] = []
+  for (let index = 0; index < leaves.length; index += 1) {
+    const leaf = leaves[index]!
+    const matched = tailStateMatches(
+      leaf.tailBuffer,
+      leaf.tailTranscriptBuffer,
+      leaf.tailPartialLine,
+      leaf.tailPendingAnsi,
+      leaf.tailRedrawCursor,
+      leaf.tailTruncated,
+      leaf.tailLinesTotal,
+      snapshot
+    )
+    matches.push(matched)
+    if (!matched) {
+      detachSharedTailRings(leaf, pty)
+    }
+  }
+  return matches
+}
+
+/** Clone any mutable ring `target` shares with `other` before `target` or `other` mutates in place. */
+export function detachSharedTailRings(
+  target: Pick<TailMirrorRecord, 'tailBuffer' | 'tailTranscriptBuffer'>,
+  other: Pick<TailMirrorRecord, 'tailBuffer' | 'tailTranscriptBuffer'>
+): void {
+  if (target.tailBuffer === other.tailBuffer && !target.tailBuffer.isReadonlyEmpty) {
+    target.tailBuffer = other.tailBuffer.clone()
+  }
+  if (
+    target.tailTranscriptBuffer === other.tailTranscriptBuffer &&
+    !target.tailTranscriptBuffer.isReadonlyEmpty
+  ) {
+    target.tailTranscriptBuffer = other.tailTranscriptBuffer.clone()
+  }
+}
+
+/** Build a populated ring from an existing line array (preserves untrimmed flag for redraw tests). */
+export function createLineRingFromLines(
+  lines: readonly string[],
+  options: { trackSentinels?: boolean; rightTrimmed?: boolean; owner?: TerminalLineRingOwner } = {}
+): TerminalLineRing {
+  const ring = createTerminalLineRing(options)
+  if (lines.length === 0) {
+    return ring
+  }
+  const rightTrimmed =
+    options.rightTrimmed ??
+    lines.every(
+      (line) =>
+        line.charCodeAt(line.length - 1) !== 0x20 && line.charCodeAt(line.length - 1) !== 0x09
+    )
+  ring.append(
+    lines,
+    Math.max(MAX_TAIL_LINES, lines.length),
+    Number.MAX_SAFE_INTEGER,
+    null,
+    rightTrimmed
+  )
+  return ring
+}
+
+/** Ensure `record` exclusively owns its mutable tail rings before in-place mutation. */
+export function ensureOwnedTailRings(
+  record: Pick<TailMirrorRecord, 'tailBuffer' | 'tailTranscriptBuffer'>
+): void {
+  if (!record.tailBuffer.isOwnedBy(record)) {
+    record.tailBuffer = record.tailBuffer.clone()
+  }
+  if (!record.tailTranscriptBuffer.isOwnedBy(record)) {
+    record.tailTranscriptBuffer = record.tailTranscriptBuffer.clone()
+  }
 }

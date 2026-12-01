@@ -7,7 +7,7 @@ import {
   readSavedCursorRegister,
   serializeWithAbsoluteCursor
 } from '../../../shared/terminal/replay/terminal-serialize-absolute-cursor'
-import { advancePartialEscapeTail } from '../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import { advancePreScannedPartialEscapeTail } from '../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import { CONPTY_DA1_RESPONSE } from '../../../shared/terminal/protocol/queries/conpty-device-attributes'
 import { resizeLikeOwnPty } from './conpty-reflow-viewport'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../shared/terminal/replay/terminal-scrollback-policy'
@@ -29,7 +29,9 @@ import { readTerminalCursorLineContext } from '../../../shared/terminal/input/te
 import type { TerminalGridReadOptions } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
 import {
   readHeadlessTerminalRows,
+  readHeadlessTerminalBottomLines,
   readHeadlessTerminalLines,
+  readHeadlessTerminalVisibleRange,
   type HeadlessTerminalRow
 } from './headless-terminal-rows'
 
@@ -48,16 +50,13 @@ export type HeadlessEmulatorOptions = Pick<ITerminalOptions, 'windowsPty'> & {
 export type HeadlessEmulatorWriteOptions = {
   /** Opt in only for live chunks; seed, hydration and snapshot writes must never reply. */
   forwardQueryReplies?: boolean
+  /** Pre-computed partial escape tail for this chunk; reused only when `before` matches current state. */
+  preScannedEscapeTail?: { before: string; after: string }
+  /** Pre-extracted OSC title from live ingestion; reused only when the chunk has no OSC 7 and ends cleanly. */
+  preScannedOscTitle?: { title: string | null; cleanTail: boolean }
 }
 
-type TerminalWithSynchronousWrite = Terminal & {
-  _core?: {
-    writeSync?: (data: string) => void
-    coreService?: {
-      kittyKeyboard?: { flags?: number }
-    }
-  }
-}
+type TerminalWithSynchronousWrite = Terminal & { _core?: { writeSync?: (data: string) => void } }
 
 export class HeadlessEmulator {
   protected terminal: Terminal
@@ -169,15 +168,12 @@ export class HeadlessEmulator {
   }
 
   write(data: string, opts: HeadlessEmulatorWriteOptions = {}): Promise<void> {
-    if (this.disposed) {
+    if (this.disposed || this.tryWriteSync(data, opts)) {
       return Promise.resolve()
     }
-
     const forwardQueryReplies = opts.forwardQueryReplies === true
-    if (this.tryWriteSync(data, { forwardQueryReplies })) {
-      return Promise.resolve()
-    }
-    this.oscText.scan(data)
+    const { preScannedEscapeTail, preScannedOscTitle } = opts
+    this.oscText.scanOrApplyPreScanned(data, preScannedOscTitle)
     // The empty-write callback opens forwarding at this chunk’s position in xterm’s async FIFO.
     if (forwardQueryReplies) {
       this.terminal.write('', () => {
@@ -189,7 +185,11 @@ export class HeadlessEmulator {
         if (forwardQueryReplies) {
           this.queryReplyForwardingDepth -= 1
         }
-        this.partialEscapeTail = advancePartialEscapeTail(this.partialEscapeTail, data)
+        this.partialEscapeTail = advancePreScannedPartialEscapeTail(
+          this.partialEscapeTail,
+          data,
+          preScannedEscapeTail
+        )
         resolve()
       })
     })
@@ -197,31 +197,32 @@ export class HeadlessEmulator {
 
   /** Apply cold-restore bytes before snapshotting; return false if the private sync API is unavailable. */
   writeSync(data: string): boolean {
-    if (this.disposed) {
-      return false
-    }
-    return this.tryWriteSync(data)
+    return !this.disposed && this.tryWriteSync(data)
   }
 
   private tryWriteSync(data: string, opts: HeadlessEmulatorWriteOptions = {}): boolean {
-    const writeSync = (this.terminal as TerminalWithSynchronousWrite)._core?.writeSync
-    if (typeof writeSync !== 'function') {
+    const core = (this.terminal as TerminalWithSynchronousWrite)._core
+    if (typeof core?.writeSync !== 'function') {
       return false
     }
-    this.oscText.scan(data)
+    this.oscText.scanOrApplyPreScanned(data, opts.preScannedOscTitle)
     const forwardQueryReplies = opts.forwardQueryReplies === true
     if (forwardQueryReplies) {
       this.queryReplyForwardingDepth += 1
     }
     // Queued PTY writes could leave a snapshot with half-cleared TUI rows.
     try {
-      writeSync.call((this.terminal as TerminalWithSynchronousWrite)._core, data)
+      core.writeSync(data)
     } finally {
       if (forwardQueryReplies) {
         this.queryReplyForwardingDepth -= 1
       }
     }
-    this.partialEscapeTail = advancePartialEscapeTail(this.partialEscapeTail, data)
+    this.partialEscapeTail = advancePreScannedPartialEscapeTail(
+      this.partialEscapeTail,
+      data,
+      opts.preScannedEscapeTail
+    )
     return true
   }
 
@@ -304,6 +305,10 @@ export class HeadlessEmulator {
     return readHeadlessTerminalLines(this.terminal)
   }
 
+  getBottomVisibleLines(maxNonBlank: number, maxRows: number): string[] {
+    return readHeadlessTerminalBottomLines(this.terminal, maxNonBlank, maxRows)
+  }
+
   getVisibleRows(options?: TerminalGridReadOptions): HeadlessTerminalRow[] {
     return readHeadlessTerminalRows(this.terminal, undefined, options)
   }
@@ -316,14 +321,8 @@ export class HeadlessEmulator {
     return this.terminal.modes.synchronizedOutputMode
   }
 
-  getVisibleBufferRange(): { start: number; endExclusive: number; totalLength: number } {
-    const buffer = this.terminal.buffer.active
-    const start = buffer.viewportY
-    return {
-      start,
-      endExclusive: Math.min(buffer.length, start + this.terminal.rows),
-      totalLength: buffer.length
-    }
+  getVisibleBufferRange() {
+    return readHeadlessTerminalVisibleRange(this.terminal)
   }
 
   getCursorLineContext(rowsAbove = this.terminal.rows, options?: TerminalGridReadOptions) {

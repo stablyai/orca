@@ -1,4 +1,6 @@
 import type { HostedProviderRequest } from './daemon-provider-process-protocol'
+import type { ProviderRelayRequest } from './daemon-provider-relay-protocol'
+import type { ToolRelayFrontRequest } from './daemon-tool-relay-front-protocol'
 import type { TerminalStartFailure } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type {
   AsyncIoHealthRequest,
@@ -10,6 +12,7 @@ import type {
 import type { SpawnIntent } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { SessionInfo } from './daemon-session-info'
 import type {
+  CancelProcessInspectionRequest,
   ConfirmForegroundProcessRequest,
   ConfirmShellForegroundRequest,
   GetForegroundProcessRequest,
@@ -43,6 +46,8 @@ export type CreateOrAttachRequest = {
     env?: Record<string, string>
     envToDelete?: string[]
     command?: string
+    /** Optional; an old daemon ignores it. */
+    startupNotice?: string
     startupCommandDelivery?: StartupCommandDelivery
     launchAgent?: TuiAgent
     /** Rejects an absent session instead of interpreting mount uncertainty as create permission. */
@@ -129,6 +134,8 @@ export type KillRequest = {
     expectedIncarnationId?: string
     requireNoAgentOwner?: boolean
     requireUnattached?: boolean
+    requireIdle?: true
+    idleCheckSinceMs?: number
   }
 }
 
@@ -186,6 +193,16 @@ export type SessionNoticeRequest = {
   }
 }
 
+export type ExportSessionsRequest = {
+  id: string
+  type: 'exportSessions'
+  payload: {
+    targetSocketPath: string
+    targetToken: string
+    senderBinPath?: string
+  }
+}
+
 export type ShutdownRequest = {
   id: string
   type: 'shutdown'
@@ -240,6 +257,8 @@ export type TakePendingOutputResult = {
 
 export type DaemonRequest =
   | HostedProviderRequest
+  | ProviderRelayRequest
+  | ToolRelayFrontRequest
   | CreateOrAttachRequest
   | HistorySeedProtocol.TerminalHistorySeedTransferRequest
   | CancelCreateOrAttachRequest
@@ -256,10 +275,12 @@ export type DaemonRequest =
   | GetCwdRequest
   | GetForegroundProcessRequest
   | InspectProcessRequest
+  | CancelProcessInspectionRequest
   | ConfirmForegroundProcessRequest
   | ConfirmShellForegroundRequest
   | TerminalBufferActionRequest
   | SessionNoticeRequest
+  | ExportSessionsRequest
   | ShutdownRequest
   | PingRequest
   | SystemResolverHealthRequest
@@ -294,6 +315,19 @@ export type GetSnapshotResult<Snapshot = TerminalSnapshot> = {
 
 export type ListSessionsResult = {
   sessions: SessionInfo[]
+  /** Daemon-owned chat agents still held, running or with output not yet collected (v63+). */
+  liveRelays?: number
+  /** Of those, the agents still running; only these end if the daemon stops (v63+). */
+  runningRelays?: number
+}
+
+/** Everything that would end if this daemon stopped: live PTYs plus live chat relays. */
+export function countLiveDaemonSessions(result: ListSessionsResult): number {
+  const relays = typeof result.liveRelays === 'number' ? result.liveRelays : 0
+  return (
+    result.sessions.filter((session) => session.isAlive).length +
+    (Number.isSafeInteger(relays) && relays > 0 ? relays : 0)
+  )
 }
 
 export type ShutdownIfIdleResult = {

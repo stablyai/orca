@@ -13,9 +13,20 @@ export function canonicalOrcaSessionId(
   orcaSessionId: OrcaSessionId,
   store: Pick<
     AgentSessionRecordReader,
-    'listRecords' | 'lineageRevision'
+    'listRecords' | 'lineageRevision' | 'listClearedFrom'
   > | null = readAgentSessionRecordStore()
 ): OrcaSessionId {
+  if (store?.listClearedFrom) {
+    let root: string = orcaSessionId
+    const earlier = new Set([root])
+    let prior = store.listClearedFrom(root).at(-1)
+    while (prior && !earlier.has(prior)) {
+      earlier.add(prior)
+      root = prior
+      prior = store.listClearedFrom(root).at(-1)
+    }
+    return isOrcaSessionId(root) ? root : orcaSessionId
+  }
   return createCanonicalOrcaSessionResolver(store)(orcaSessionId)
 }
 

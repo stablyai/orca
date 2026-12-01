@@ -18,7 +18,8 @@ const METADATA_KEYS = [
   'scrollOffsetX',
   'scrollOffsetY',
   'timestamp',
-  'zoomFactor'
+  'zoomFactor',
+  'cleanMark'
 ] as const
 
 export enum BrowserScreencastOpcode {
@@ -39,6 +40,8 @@ export type BrowserScreencastFrameMetadata = {
   timestamp?: number
   /** The page's zoom; it shrinks the CSS viewport without changing the painted size, so pointer mapping needs it. Older hosts omit it. */
   zoomFactor?: number
+  /** Set from the first frame captured after a picker teardown that returned this mark; frames before it may still show the picker. */
+  cleanMark?: number
 }
 
 export type BrowserScreencastFrame = {
@@ -63,8 +66,11 @@ function byteToFormat(value: number): BrowserScreencastFormat | null {
   return null
 }
 
+const TEXT_ENCODER = new TextEncoder()
+const TEXT_DECODER = new TextDecoder()
+
 function encodeJson(value: unknown): Uint8Array {
-  return new TextEncoder().encode(JSON.stringify(value))
+  return TEXT_ENCODER.encode(JSON.stringify(value))
 }
 
 function decodeJson(bytes: Uint8Array): unknown {
@@ -72,7 +78,7 @@ function decodeJson(bytes: Uint8Array): unknown {
     return null
   }
   try {
-    const content = new TextDecoder().decode(bytes)
+    const content = TEXT_DECODER.decode(bytes)
     assertJsonTextStructureWithinLimits(content, BROWSER_SCREENCAST_METADATA_JSON_STRUCTURE_LIMITS)
     return JSON.parse(content) as unknown
   } catch {

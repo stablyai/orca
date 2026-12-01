@@ -1,11 +1,13 @@
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { worktreeIdentityKey } from '../../../shared/worktree/id'
+import { splitWorktreeId, worktreeIdentityKey } from '../../../shared/worktree/id'
 import {
+  buildFolderMembership,
+  folderGroupByKey,
   folderGroupOf,
-  folderSiblingsByWorktree,
   summaryHostId,
-  summaryIdentity
+  summaryIdentity,
+  type FolderMembershipIndex
 } from './workspace-cleanup-folder-membership'
 import {
   pairedFolderChildrenOnce,
@@ -14,6 +16,7 @@ import {
 import { listClientUnsavedEditorWorktreeIds } from './workspace-cleanup-client-unsaved-editors'
 import { runtimeVisibleRepos } from '../../runtime/workspaces/catalog/runtime-visible-catalog'
 import { scanWorkspaceCleanup } from '../../ipc/workspace-cleanup/workspace-cleanup-scan'
+import { backfillWorkspaceCleanupPRCache } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
@@ -29,6 +32,7 @@ import {
   type WorkspaceCleanupCandidate
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import {
+  hasEnabledWorkspaceCleanupRule,
   resolveWorkspaceCleanupPolicy,
   type ResolvedWorkspaceCleanupPolicy,
   type WorkspaceCleanupRules
@@ -51,8 +55,11 @@ export type WorkspaceCleanupWorkspace = {
   removing: boolean
   /** Its host identity; every workspace here is this host's. */
   identity: string
-  /** The host identities of the other worktrees its folder workspace lists, on any host. */
-  folderSiblings: string[]
+  /** The host identities of the worktrees its folder workspace lists, on any host. */
+  folderSiblings: readonly string[]
+  /** Local folder key (`folder:<id>`) when this workspace belongs to a folder on this host. */
+  localFolderKey: string | null
+  findPairedHeldFolders: FolderMembershipIndex['findPairedHeldFolders']
   readPairedFolderChildren: () => Promise<PairedFolderChildren>
 }
 
@@ -122,7 +129,7 @@ function inputWithoutGit(summary: RuntimeWorktreePsSummary): WorkspaceCleanupEva
   }
 }
 
-/** This host's own window persists its unsaved drafts in the session; remote clients report theirs. Keyed by identity so path spellings match. */
+/** Every connected window, this host's own included, reports its unsaved buffers; the session adds drafts no window holds open. Keyed by identity so path spellings match. */
 function dirtyEditorWorktreeIds(store: RuntimeStore, runtime: OrcaRuntimeService): Set<string> {
   const session = store.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
   const ids = new Set([...listClientUnsavedEditorWorktreeIds(runtime)].map(worktreeIdentityKey))
@@ -193,47 +200,46 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
   now: number
   worktreeId?: string
   withFolderSiblings?: boolean
-  /** The scan's read of paired servers, so a re-check never asks them again. */
+  /** Narrows a full listing to every owned member of one local folder for a group recheck. */
+  folderKey?: string
+  /** The scan's read of paired servers, or a fresh reader for pre-removal rechecks. */
   readPairedFolderChildren?: () => Promise<PairedFolderChildren>
   signal?: AbortSignal
 }): Promise<WorkspaceCleanupWorkspace[]> {
-  const { store, runtime, globalRules, now, worktreeId, signal } = args
+  const { store, runtime, globalRules, now, worktreeId, folderKey, signal } = args
   const repos = listWorkspaceCleanupOwnedRepos(store)
-  // A re-check projects only its target, so M removals don't rebuild the whole host's listing M times;
-  // a folder member needs the whole listing to see who is in its folder now.
-  const ps = await runtime.getWorktreePs(
-    WORKTREE_PS_LIMIT,
-    true,
-    false,
-    args.withFolderSiblings ? undefined : worktreeId
-  )
+  // A targeted re-check projects only its worktree; a folder re-check projects once for the group.
+  const policies = new Map<string, ResolvedWorkspaceCleanupPolicy>()
+  for (const repo of repos.values()) {
+    policies.set(
+      repo.id,
+      resolveWorkspaceCleanupPolicy({ workspaceCleanupPolicy: globalRules }, repo)
+    )
+  }
+  const needsFullListing = Boolean(args.withFolderSiblings || folderKey)
+  const scopedWorktreeId = needsFullListing ? undefined : worktreeId
+  const scopedRepoId = scopedWorktreeId ? splitWorktreeId(scopedWorktreeId)?.repoId : undefined
+  const activePolicies = scopedRepoId
+    ? [policies.get(scopedRepoId)].filter(Boolean)
+    : [...policies.values()]
+  // Backfill before getWorktreePs so active-workspace and live-agent blockers reflect post-backfill state.
+  if (activePolicies.some((policy) => policy && hasEnabledWorkspaceCleanupRule(policy.rules))) {
+    await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeId: scopedWorktreeId, signal })
+  }
+  const ps = await runtime.getWorktreePs(WORKTREE_PS_LIMIT, true, false, scopedWorktreeId)
   if (ps.truncated) {
     throw new Error('Could not list every workspace on this host.')
   }
   const readPairedFolderChildren =
     args.readPairedFolderChildren ?? pairedFolderChildrenOnce(runtime)
-  const folderSiblingsOf = await folderSiblingsByWorktree(
-    store,
-    ps.worktrees,
-    readPairedFolderChildren
-  )
+  const membership = buildFolderMembership(store, ps.worktrees)
   const owned = ps.worktrees.filter((summary) => isOwnedSummary(summary, repos))
   const summaries =
-    args.withFolderSiblings && worktreeId !== undefined
-      ? folderGroupOf(owned, worktreeId, folderSiblingsOf)
-      : owned
-  const policies = new Map<string, ResolvedWorkspaceCleanupPolicy>()
-  for (const summary of summaries) {
-    if (!policies.has(summary.repoId)) {
-      policies.set(
-        summary.repoId,
-        resolveWorkspaceCleanupPolicy(
-          { workspaceCleanupPolicy: globalRules },
-          repos.get(summary.repoId)!
-        )
-      )
-    }
-  }
+    folderKey !== undefined
+      ? folderGroupByKey(owned, folderKey, membership.localFolderKeyOf)
+      : args.withFolderSiblings && worktreeId !== undefined
+        ? folderGroupOf(owned, worktreeId, membership.siblingsOf)
+        : owned
   const gitTargets = summaries
     .filter((summary) => {
       const rules = policies.get(summary.repoId)!.rules
@@ -275,7 +281,9 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       paneAgentStates,
       removing: summary.removing === true,
       identity: summaryIdentity(summary),
-      folderSiblings: folderSiblingsOf(summary),
+      folderSiblings: membership.siblingsOf(summary),
+      localFolderKey: membership.localFolderKeyOf(summary),
+      findPairedHeldFolders: membership.findPairedHeldFolders,
       readPairedFolderChildren
     }
   })

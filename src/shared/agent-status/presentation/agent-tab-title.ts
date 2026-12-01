@@ -1,4 +1,5 @@
 import { getAgentPromptLabel } from './agent-row-primary-text'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 export const GENERATED_TAB_TITLE_MAX_LENGTH = 40
 export const GENERATED_TAB_TITLE_SOURCE_SCAN_LIMIT = 512
@@ -22,7 +23,7 @@ function truncateAtWordBoundary(value: string, maxLength: number): string {
   if (value.length <= maxLength) {
     return value
   }
-  const rawSlice = value.slice(0, maxLength)
+  const rawSlice = sliceAtCodeUnitLimit(value, maxLength)
   const sliced = rawSlice.trim()
   if (sliced.length < rawSlice.length) {
     return sliced
@@ -71,7 +72,7 @@ function isGeneratedTabTitleWhitespace(code: number): boolean {
 
 export function deriveGeneratedTabTitle(prompt: string): string | null {
   // Bound renderer title cleanup before scanning paste-sized prompts.
-  const promptPreview = prompt.slice(0, GENERATED_TAB_TITLE_SOURCE_SCAN_LIMIT)
+  const promptPreview = sliceAtCodeUnitLimit(prompt, GENERATED_TAB_TITLE_SOURCE_SCAN_LIMIT)
   const firstClause = getAgentPromptLabel(promptPreview)
     // Strip URLs before punctuation: underscores in /merge_requests would leak fragments. Avoid a word boundary so _https://…_ also matches.
     .replace(/https?:\/\/\S+/gi, ' ')

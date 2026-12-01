@@ -1,3 +1,4 @@
+import { assertAgentPromptRequestActive } from '../../terminal/input/agent-prompt-signals'
 import type { TerminalReadinessCreation } from '../../terminal/wait/launched-agent-composer-readiness'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import { isAgentForegroundProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
@@ -51,6 +52,7 @@ export async function deliverStartupFollowupPrompt(
 ): Promise<boolean> {
   const { signal } = options
   try {
+    assertAgentPromptRequestActive(signal)
     const ptyId = host.getPtyId(handle)
     // Where no read proves the agent in front (Windows), its process must be seen first: a lone shell's prompt also reads as ready.
     if (ptyId && runtime.launchedAgentHostProvesAgent?.(ptyId) === false) {
@@ -62,6 +64,7 @@ export async function deliverStartupFollowupPrompt(
       }
       // WSL and SSH-to-Windows cannot prove a lone shell either: keep their typed follow-up; agent.launch refused there.
       if (!options.agentLaunch && runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true) {
+        assertAgentPromptRequestActive(signal)
         host.write(ptyId, `${prompt}\r`, 'launch')
         return true
       }

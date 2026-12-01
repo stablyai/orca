@@ -103,8 +103,12 @@ export class AgentSessionStoreTransactions {
 
   admittedSendCount = (sessionId: string): number => this.admittedSends.get(sessionId) ?? 0
 
-  readCommandReceipt(scope: CommandReceiptScope, operationId: string) {
-    return this.journalDatabase.readCommandReceipt(scope, operationId)
+  readCommandReceipt(
+    scope: CommandReceiptScope,
+    operationId: string,
+    options?: { signal?: AbortSignal }
+  ) {
+    return this.journalDatabase.readCommandReceipt(scope, operationId, options)
   }
 
   record<C extends AgentSessionRecordCommand>(

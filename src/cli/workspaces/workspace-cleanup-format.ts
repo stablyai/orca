@@ -1,4 +1,8 @@
 import { formatBytes } from '../../shared/text/format-bytes'
+import {
+  padEndToTerminalWidth,
+  terminalDisplayWidth
+} from '../../shared/terminal/display-width/terminal-display-width'
 import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
 import type {
   WorkspaceCleanupEvaluation,
@@ -26,13 +30,18 @@ export const NO_WORKSPACE_CLEANUP_RULE_ON = `${NO_RULE_APPLIES}, so nothing was 
 // Names and errors come from the host; strip terminal controls so a label can't rewrite the screen.
 function formatTable(header: string[], unsafeRows: string[][]): string {
   const rows = unsafeRows.map((row) => row.map(terminalSafeLine))
-  const widths = header.map((cell, column) =>
-    Math.max(cell.length, ...rows.map((row) => row[column].length))
-  )
+  // The last column is never padded, so long error text there is not measured.
+  const widths = header
+    .slice(0, -1)
+    .map((cell, column) =>
+      Math.max(terminalDisplayWidth(cell), ...rows.map((row) => terminalDisplayWidth(row[column])))
+    )
   return [header, ...rows]
     .map((row) =>
       row
-        .map((cell, column) => (column === row.length - 1 ? cell : cell.padEnd(widths[column])))
+        .map((cell, column) =>
+          column === row.length - 1 ? cell : padEndToTerminalWidth(cell, widths[column])
+        )
         .join('  ')
     )
     .join('\n')

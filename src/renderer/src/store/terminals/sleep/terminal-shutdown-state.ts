@@ -105,7 +105,10 @@ export function commitTerminalShutdownState({
           }
         }
         if (!keepIdentifiers) {
-          if (tab.id in state.runtimePaneTitlesByTabId) {
+          if (
+            tab.id in state.runtimePaneTitlesByTabId ||
+            tab.id in state.runtimePaneTitleAuthoritativeRevisionByTabId
+          ) {
             titleDeletions.push([tab.id, null])
           }
           if (tab.id in state.lastKnownRelayPtyIdByTabId) {
@@ -137,6 +140,13 @@ export function commitTerminalShutdownState({
                 titleDeletions
               )
             : state.runtimePaneTitlesByTabId,
+        runtimePaneTitleAuthoritativeRevisionByTabId:
+          titleDeletions.length > 0
+            ? replaceRecordEntries<Record<number, number>>(
+                state.runtimePaneTitleAuthoritativeRevisionByTabId,
+                titleDeletions
+              )
+            : state.runtimePaneTitleAuthoritativeRevisionByTabId,
         suppressedPtyExitIds: suppressedPtyExitIds.read(),
         pendingPtyShutdownIds: pendingPtyShutdownIds.read(),
         pendingPaneAccountRestarts: pendingPaneAccountRestarts.read(),

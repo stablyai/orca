@@ -1,9 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import {
-  Animated,
-  Easing,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject
+} from 'react'
+import {
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,23 +18,22 @@ import {
   type HostInstance
 } from 'react-native'
 import { Check } from 'lucide-react-native'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { radii, spacing, type, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { ActionSheetAction } from '../sheets/ActionSheetModal'
+import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
+import { placePullDownMenu, type PullDownMenuPlacement } from './pull-down-menu-placement'
+import { useMotionState } from '../motion/page-motion'
+import { MotionView } from '../motion/css-transition'
+import { EASE_OUT } from '../motion/sheet-motion-values'
+import { MOTION_ROLES } from '../motion/motion-roles'
+import { pressFeedbackStyle } from '../controls/press-feedback'
 
-const MENU_WIDTH = 252
-const ANCHOR_GAP = 6
-const EDGE_INSET = 8
-// About 250 ms to rest with a hint of overshoot, like an iOS menu growing out of its button.
-const OPEN_SPRING = { stiffness: 420, damping: 32, mass: 1 }
-const CLOSE_FADE_MS = 150
-
-// Below the button, or above it when the button sits in the lower half, so the menu never runs off-screen.
-type Anchor = { top: number; right: number } | { bottom: number; right: number }
+const { menuOpen, menuClose } = MOTION_ROLES
 
 type PullDownMenuProps = {
   visible: boolean
@@ -42,72 +46,40 @@ type PullDownMenuProps = {
 
 // The iOS pull-down: a small menu dropping from the button that opened it, instead of a sheet from the bottom.
 export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMenuProps) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const window = useWindowDimensions()
-  const reducedMotion = useReducedMotionEnabled()
-  const [anchor, setAnchor] = useState<Anchor | null>(null)
+  const insets = useWindowSafeAreaInsets()
+  const reduceMotion = useReduceMotion()
+  const [placement, setPlacement] = useState<PullDownMenuPlacement | null>(null)
   // The Modal outlives `visible` by the exit fade, so the menu fades out instead of vanishing.
   const [presented, setPresented] = useState(visible)
   if (visible && !presented) {
     setPresented(true)
   }
   const pendingRef = useRef<(() => void) | null>(null)
-  const appear = useRef(new Animated.Value(0)).current
 
   useLayoutEffect(() => {
     if (!visible) {
       return
     }
     anchorRef.current?.measureInWindow((x, y, width, height) => {
-      const right = Math.max(EDGE_INSET, window.width - (x + width))
-      setAnchor(
-        y + height / 2 > window.height / 2
-          ? { bottom: window.height - y + ANCHOR_GAP, right }
-          : { top: y + height + ANCHOR_GAP, right }
-      )
+      setPlacement(placePullDownMenu({ anchor: { x, y, width, height }, window, insets }))
     })
-  }, [anchorRef, visible, window.width, window.height])
+  }, [anchorRef, visible, window.width, window.height, insets])
 
-  useEffect(() => {
-    if (!visible || anchor === null) {
-      return
-    }
-    appear.setValue(0)
-    const open =
-      reducedMotion === true
-        ? Animated.timing(appear, {
-            toValue: 1,
-            duration: CLOSE_FADE_MS,
-            useNativeDriver: Platform.OS !== 'web'
-          })
-        : Animated.spring(appear, {
-            toValue: 1,
-            ...OPEN_SPRING,
-            useNativeDriver: Platform.OS !== 'web'
-          })
-    open.start()
-    return () => open.stop()
-  }, [anchor, appear, reducedMotion, visible])
-
+  // The modal goes once the close has played; reopening mid-close keeps it and grows back from there.
   useEffect(() => {
     if (visible || !presented) {
       return
     }
-    const close = Animated.timing(appear, {
-      toValue: 0,
-      duration: CLOSE_FADE_MS,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: Platform.OS !== 'web'
-    })
-    close.start(({ finished }) => {
-      if (finished) {
-        setPresented(false)
-        setAnchor(null)
-      }
-    })
-    return () => close.stop()
-  }, [appear, presented, visible])
+    const timer = setTimeout(() => {
+      setPresented(false)
+      setPlacement(null)
+    }, menuClose.opacityMs)
+    return () => clearTimeout(timer)
+  }, [presented, visible])
 
   // An action that opens its own sheet runs once the menu's modal is gone; iOS can't present over it.
   useEffect(() => {
@@ -150,114 +122,160 @@ export function PullDownMenu({ visible, anchorRef, groups, onClose }: PullDownMe
         disabled={!visible}
         accessibilityLabel={t('components.pullDownMenu.close', 'Close menu')}
       />
-      {anchor ? (
-        <Animated.View
-          style={[
-            styles.menu,
-            anchor,
-            // Long menus scroll instead of running off a short (landscape) screen.
-            {
-              maxHeight: window.height - ('top' in anchor ? anchor.top : anchor.bottom) - EDGE_INSET
-            },
-            {
-              opacity: appear.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0, 1],
-                extrapolate: 'clamp'
-              }),
-              // Grows out of the button it hangs from rather than from its own middle.
-              transformOrigin: 'top' in anchor ? 'top right' : 'bottom right',
-              transform: [
-                {
-                  scale: appear.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [reducedMotion === true ? 1 : 0.9, 1]
-                  })
-                }
-              ]
-            }
-          ]}
-          accessibilityRole="menu"
-        >
-          <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
-            {shown.map((group, groupIndex) => (
-              <View key={groupIndex} style={groupIndex > 0 && styles.groupGap}>
-                {group.map((action, index) => {
-                  const Icon = action.icon
-                  const tint = action.destructive ? colors.statusRed : colors.textPrimary
-                  return (
-                    <Pressable
-                      key={action.id ?? action.label}
-                      style={({ pressed }) => [
-                        styles.item,
-                        index > 0 && styles.itemDivider,
-                        pressed && styles.itemPressed,
-                        action.disabled && styles.itemDisabled
-                      ]}
-                      disabled={action.disabled || action.loading}
-                      onPress={() => press(action)}
-                      accessibilityRole="menuitem"
-                      accessibilityLabel={
-                        action.status ? `${action.label}, ${action.status}` : action.label
-                      }
-                      accessibilityHint={action.hint}
-                      accessibilityState={
-                        action.checked === undefined ? undefined : { checked: action.checked }
-                      }
-                    >
-                      <View style={styles.labelBlock}>
-                        <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
-                          {action.label}
-                        </Text>
-                        {/* No tooltips on a phone: a disabled item says why, a destructive one what it replaces. */}
-                        {(action.disabled || action.destructive) && action.hint ? (
-                          <Text style={styles.hint} numberOfLines={2}>
-                            {action.hint}
-                          </Text>
-                        ) : null}
-                      </View>
-                      {action.status ? (
-                        <Text style={styles.status} numberOfLines={1}>
-                          {action.status}
-                        </Text>
-                      ) : null}
-                      {action.checked ? (
-                        <Check size={17} color={tint} strokeWidth={2.2} />
-                      ) : action.renderIcon ? (
-                        action.renderIcon()
-                      ) : (
-                        Icon && <Icon size={17} color={tint} strokeWidth={2} />
-                      )}
-                    </Pressable>
-                  )
-                })}
-              </View>
-            ))}
-          </ScrollView>
-        </Animated.View>
+      {placement ? (
+        <PullDownMenuPanel visible={visible} placement={placement}>
+          <View style={styles.menuClip}>
+            <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
+              {shown.map((group, groupIndex) => (
+                <View
+                  key={groupIndex}
+                  style={
+                    groupIndex > 0 &&
+                    // Two single items read as one list: a hairline, not the band.
+                    (group.length === 1 && shown[groupIndex - 1].length === 1
+                      ? styles.itemDivider
+                      : styles.groupGap)
+                  }
+                >
+                  {group.map((action, index) => {
+                    const Icon = action.icon
+                    const tint = action.destructive ? colors.statusRed : colors.textPrimary
+                    return (
+                      <Pressable
+                        key={action.id ?? action.label}
+                        disabled={action.disabled || action.loading}
+                        onPress={() => press(action)}
+                        accessibilityRole="menuitem"
+                        accessibilityLabel={
+                          action.status ? `${action.label}, ${action.status}` : action.label
+                        }
+                        accessibilityHint={action.hint}
+                        accessibilityState={
+                          action.checked === undefined ? undefined : { checked: action.checked }
+                        }
+                      >
+                        {({ pressed }) => (
+                          <MotionView
+                            style={[
+                              styles.item,
+                              index > 0 && styles.itemDivider,
+                              pressFeedbackStyle('row', pressed, {
+                                fill: colors.translucentFill,
+                                reduceMotion
+                              }),
+                              action.disabled && styles.itemDisabled
+                            ]}
+                          >
+                            <View style={styles.labelBlock}>
+                              <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
+                                {action.label}
+                              </Text>
+                              {/* No tooltips on a phone: a disabled item says why, a destructive one what it replaces. */}
+                              {(action.disabled || action.destructive) && action.hint ? (
+                                <Text style={styles.hint} numberOfLines={2}>
+                                  {action.hint}
+                                </Text>
+                              ) : null}
+                            </View>
+                            {action.status ? (
+                              <Text style={styles.status} numberOfLines={1}>
+                                {action.status}
+                              </Text>
+                            ) : null}
+                            {action.checked ? (
+                              <Check size={17} color={tint} strokeWidth={2.2} />
+                            ) : action.renderIcon ? (
+                              action.renderIcon()
+                            ) : (
+                              Icon && <Icon size={17} color={tint} strokeWidth={2} />
+                            )}
+                          </MotionView>
+                        )}
+                      </Pressable>
+                    )
+                  })}
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        </PullDownMenuPanel>
       ) : null}
     </Modal>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+// Mounted only while placed, so a closed menu in every row of a list carries no motion state.
+function PullDownMenuPanel({
+  visible,
+  placement,
+  children
+}: {
+  visible: boolean
+  placement: PullDownMenuPlacement
+  children: ReactNode
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  // Drawn small and clear first, then grows: its motion needs a drawn element to start from.
+  const [drawn, setDrawn] = useState(false)
+  const open = visible && drawn
+  const fade = useMotionState(
+    { opacity: open ? 1 : 0 },
+    { duration: open ? menuOpen.opacityMs : menuClose.opacityMs, curve: EASE_OUT }
+  )
+  const grow = useMotionState(
+    { scale: open ? 1 : visible ? menuOpen.fromScale : menuClose.toScale },
+    { duration: open ? menuOpen.scaleMs : menuClose.opacityMs, curve: EASE_OUT }
+  )
+  const fadeRef = fade.ref
+  const outerRef = useCallback(
+    (node: unknown) => {
+      fadeRef(node)
+      setDrawn(node != null)
+    },
+    [fadeRef]
+  )
+  return (
+    <MotionView ref={outerRef} style={[styles.placed, placement, fade.style]}>
+      <MotionView
+        ref={grow.ref}
+        style={[
+          styles.menu,
+          { maxHeight: placement.maxHeight },
+          // Grows out of the button it hangs from rather than from its own middle.
+          { transformOrigin: 'top' in placement ? 'top right' : 'bottom right' },
+          grow.style
+        ]}
+        accessibilityRole="menu"
+      >
+        {children}
+      </MotionView>
+    </MotionView>
+  )
+}
+
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
+  placed: { position: 'absolute' },
+  // Casts the shadow without overflow: 'hidden', which clips CALayer shadows on iOS.
   menu: {
-    position: 'absolute',
-    width: MENU_WIDTH,
     borderRadius: radii.surface,
-    overflow: 'hidden',
-    backgroundColor: colors.bgRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
+    backgroundColor: colors.sheetGroup,
     shadowColor: '#000',
-    shadowOpacity: 0.45,
+    shadowOpacity: scheme === 'dark' ? 0.45 : 0.18,
     shadowRadius: 24,
-    shadowOffset: { width: 0, height: 12 },
+    shadowOffset: { width: 0, height: 10 },
     elevation: 12
   },
+  // Clips pressed-row highlights and scroll content to the continuous rounded border.
+  menuClip: {
+    flexShrink: 1,
+    borderRadius: radii.surface,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.floatingCardBorder
+  },
   groupGap: {
-    borderTopWidth: 6,
-    borderTopColor: colors.bgBase
+    borderTopWidth: spacing.xsm,
+    borderTopColor: colors.sheetSurface
   },
   item: {
     minHeight: 44,
@@ -269,10 +287,7 @@ const styles = themedStyleSheet(() => ({
   },
   itemDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle
-  },
-  itemPressed: {
-    backgroundColor: colors.translucentFill
+    borderTopColor: colors.separator
   },
   itemDisabled: {
     opacity: 0.4
@@ -282,8 +297,8 @@ const styles = themedStyleSheet(() => ({
     gap: 2
   },
   label: {
-    flexShrink: 1,
-    fontSize: 15.5
+    ...type.rowTitle,
+    flexShrink: 1
   },
   hint: {
     color: colors.textSecondary,

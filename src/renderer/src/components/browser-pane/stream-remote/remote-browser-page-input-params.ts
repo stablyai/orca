@@ -14,6 +14,8 @@ import type {
 /** The keyboard proxy's handlers: keys, pastes, and text the input method or layout produced. */
 export type RemoteBrowserKeyboardProxyHandlers = {
   onKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void
+  onKeyUp: () => void
+  onBlur: () => void
   onPaste: (event: React.ClipboardEvent<HTMLTextAreaElement>) => void
   onText: React.ReactEventHandler<HTMLTextAreaElement>
 }

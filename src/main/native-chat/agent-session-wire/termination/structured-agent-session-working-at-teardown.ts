@@ -28,6 +28,7 @@ import { isLiveChildWork } from '../../../../shared/agent-status/child-work/agen
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import {
   isStructuredAgentSessionCommandEntry,
   isStructuredAgentSessionCommandTurn
@@ -118,7 +119,7 @@ function structuredAgentSessionResumeWork(
 function boundedLabel(text: string | undefined): string {
   const trimmed = text?.trim() ?? ''
   return trimmed.length > AGENT_SESSION_RESTART_ACTIVITY_MAX_LABEL_LENGTH
-    ? `${trimmed.slice(0, AGENT_SESSION_RESTART_ACTIVITY_MAX_LABEL_LENGTH - 1)}…`
+    ? `${sliceAtCodeUnitLimit(trimmed, AGENT_SESSION_RESTART_ACTIVITY_MAX_LABEL_LENGTH - 1)}…`
     : trimmed
 }
 

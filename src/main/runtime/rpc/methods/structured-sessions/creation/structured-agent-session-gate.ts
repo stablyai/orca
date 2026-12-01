@@ -40,10 +40,16 @@ export function requireStructuredAgentAudience(ctx: RpcContext, agent: string): 
   }
 }
 
-/** Only createSupport consults launch preference for legacy mode pickers, preserving their terminal-fallback refusal. */
-export function requireStructuredCreateSupportAdmission(ctx: RpcContext, agent?: string): void {
+/** Only createSupport consults launch preference for legacy mode pickers, preserving their terminal-fallback refusal.
+ *  A resume preflight already asks for a chat, so the host's launch default has no say in it. */
+export function requireStructuredCreateSupportAdmission(
+  ctx: RpcContext,
+  agent?: string,
+  explicitChat = false
+): void {
   requireStructuredAgentAudience(ctx, agent ?? '')
   if (
+    !explicitChat &&
     createSupportFollowsHostSetting(ctx) &&
     !isStructuredNativeChatDefaultFor(ctx.runtime, agent ?? '')
   ) {
@@ -67,6 +73,22 @@ export function requireStructuredSessionHost(
     assertBotGroupSessionAccess(ctx.runtime, sessionId)
   }
   const host = requireStructuredHost(ctx)
+  requireStructuredAgentAudience(ctx, host.sessionAgent(sessionId) ?? '')
+  return host
+}
+
+/** The same session gates as requireStructuredSessionHost, for a read that must never build or
+ *  rebuild a host: null when none is installed (cold, stopping, or refused at open). */
+export function installedStructuredSessionHost(
+  ctx: RpcContext,
+  sessionId: string
+): StructuredAgentSessionHost | null {
+  assertBotGroupSessionAccess(ctx.runtime, sessionId)
+  requireStructuredAgentAudience(ctx, '')
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return null
+  }
   requireStructuredAgentAudience(ctx, host.sessionAgent(sessionId) ?? '')
   return host
 }

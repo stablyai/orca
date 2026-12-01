@@ -20,6 +20,11 @@ CREATE INDEX IF NOT EXISTS journal_submission_provider_item
 CREATE INDEX IF NOT EXISTS journal_items_send_place
   ON journal_items(session_id, epoch, sequence, item_id) WHERE ${SEND_PLACE_ROW_SQL};`
 
-export function ensureJournalSubmissionWindowIndexes(db: Database.Database): void {
-  db.exec(JOURNAL_SUBMISSION_WINDOW_INDEXES)
+// Same terms: deleting a chat finds its one tab without scanning every tab.
+const AGENT_SESSION_TAB_LOOKUP_INDEX = `
+CREATE INDEX IF NOT EXISTS agent_session_tabs_session ON agent_session_tabs(session_id);`
+
+/** Lookup indexes added without a user_version change. */
+export function ensureJournalLookupIndexes(db: Database.Database): void {
+  db.exec(`${JOURNAL_SUBMISSION_WINDOW_INDEXES}${AGENT_SESSION_TAB_LOOKUP_INDEX}`)
 }

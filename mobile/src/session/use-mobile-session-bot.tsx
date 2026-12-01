@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import {
   BOTS_ITEMS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY
@@ -7,7 +8,7 @@ import { botItemUidOfPaneKey } from '../../../src/shared/bots/bot-notification-p
 import type { BotPanelOpen } from '../bots/MobileBotPanel'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { botHomeChatReset, botSessionStart } from '../bots/bot-sheet-operations'
-import { mobileBotRefusalText } from '../bots/mobile-bot-refusal-text'
+import { mobileAgentSessionRefusalText } from './native-chat/agent-session/mobile-agent-session-refusal-text'
 import { readAgentSessionErrorRefusal } from '../../../src/shared/agent-session/failures/agent-session-write-failure'
 import { readBotAgentChoices } from '../bots/new-bot-host-reads'
 import type { BotAgent } from '../../../src/shared/bot-types'
@@ -63,6 +64,8 @@ export function useMobileSessionBot(
   // The bot panel opens behind an Items button, on a host that serves items to phones.
   const itemsOnPhone = useRouteCapability(BOTS_ITEMS_RUNTIME_CAPABILITY) && routeBot !== null
   const t = useMobileTranslation()
+  // A bot chat refused by a computer too old for it names that computer.
+  const hostUpdateLine = useHostUpdateToast().message
   const [botPanel, setBotPanel] = useState<BotPanelOpen | null>(null)
   const refreshRouteBot = routeBot?.refresh
   const openBotPanel = useCallback(
@@ -108,7 +111,10 @@ export function useMobileSessionBot(
         (routeBot.activity?.workers ?? []).map((row) => row.dot),
         routeBot.bot.paused
       )
-    return { status, line: botStatusLine(status, routeBot.bot.paused, t) }
+    // The Allow/Deny card above the composer is the one approval surface; the header keeps its connection line.
+    return status === 'permission' && !routeBot.bot.paused
+      ? null
+      : { status, line: botStatusLine(status, routeBot.bot.paused, t) }
   }, [routeBot, visibleTabs, now, t])
 
   // The agents the host can start a side chat on, read as + opens; only the bot's own until then.
@@ -146,7 +152,7 @@ export function useMobileSessionBot(
       // A refused chat says why in chat's words; other host errors are codes, not sentences for the owner.
       const refusal = readAgentSessionErrorRefusal(error)
       if (refusal) {
-        showToast(mobileBotRefusalText(refusal), 2400)
+        showToast(mobileAgentSessionRefusalText(refusal, t, hostUpdateLine), 2400)
       } else {
         showToast(t('bots.chatStartFailed', 'Couldn’t start the chat'), 1800)
       }

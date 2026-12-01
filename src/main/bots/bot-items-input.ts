@@ -34,9 +34,12 @@ export type BotItemAddInput = {
   links: BotItemLinkInput[]
   /** The thread, issue or pull request the adding turn's work started in, kept on its `made` event. */
   startedIn?: string
+  /** Whom the adding turn acted for, when its read was firm; a close keeps it (see `madeActsFor`). */
+  actsFor?: readonly BotRequestAsker[]
 }
 
 export type BotItemSetInput = {
+  expectedVersion?: number
   title?: string
   description?: string
   doneMeans?: string
@@ -147,7 +150,12 @@ export function assertBotItemAddable(input: {
   if (!input.title.trim()) {
     throw new BotItemError('invalid_argument', 'An item needs a title.')
   }
-  if (input.links.length > BOT_ITEM_LIMITS.links) {
+  assertBotItemLinkRoom(0, input.links.length)
+}
+
+/** The one link bound, on every path that adds links: `held` on the item now, `adding` new ones. */
+export function assertBotItemLinkRoom(held: number, adding = 1): void {
+  if (held + adding > BOT_ITEM_LIMITS.links) {
     throw new BotItemError(
       'invalid_argument',
       `An item takes up to ${BOT_ITEM_LIMITS.links} links.`

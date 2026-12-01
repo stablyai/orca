@@ -7,8 +7,14 @@ import type { BotSlackSetupStep } from './slack-setup-step'
 
 export function slackSetupShownStep(
   step: BotSlackSetupStep,
-  outcome: { installed: boolean; otherUser: boolean; expired: boolean }
+  outcome: { installed: boolean; otherUser: boolean; uncertain: boolean; expired: boolean }
 ): BotSlackSetupStep {
+  if (step.kind === 'prepare') {
+    if (outcome.installed) {
+      return { kind: 'installed', teamId: step.teamId }
+    }
+    return outcome.uncertain ? { kind: 'uncertain', teamId: step.teamId } : step
+  }
   if (step.kind !== 'waiting' && step.kind !== 'ready') {
     return step
   }
@@ -26,12 +32,13 @@ export function slackSetupShownStep(
 export function slackApprovalOutcome(
   view: BotSlackView,
   teamId: string
-): { installed: boolean; otherUser: boolean } {
+): { installed: boolean; otherUser: boolean; uncertain: boolean } {
   const team = view.status === 'ready' ? slackTeamState(view.slack, teamId) : null
   return {
     // Still behind, on required or optional permissions: the approval this flow waits for isn't in.
     installed: team?.state === 'installed' && !team.updateNeeded && !team.updateAvailable,
-    otherUser: team?.state === 'created' && team.oauthFailure === 'other_user'
+    otherUser: team?.state === 'created' && team.oauthFailure === 'other_user',
+    uncertain: team?.state === 'uncertain'
   }
 }
 
@@ -45,10 +52,10 @@ export function useSlackApprovalOutcome(
   teamId: string | null,
   follow: boolean,
   returnUrl: string | null
-): { installed: boolean; otherUser: boolean } {
+): { installed: boolean; otherUser: boolean; uncertain: boolean } {
   const outcome = teamId
     ? slackApprovalOutcome(readBotSlack(bot), teamId)
-    : { installed: false, otherUser: false }
+    : { installed: false, otherUser: false, uncertain: false }
   useBotSlack(bot, teamId !== null && follow && !outcome.installed && !outcome.otherUser, returnUrl)
   return outcome
 }

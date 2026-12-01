@@ -18,6 +18,7 @@ import type {
   NativeChatBlock,
   NativeChatMessage
 } from '../../../shared/native-chat/native-chat-types'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 export type JournalOutlineSource = {
   item: AgentJournalRenderItem
@@ -34,7 +35,7 @@ function outlineBlocks(blocks: readonly NativeChatBlock[]): NativeChatBlock[] {
         return [
           {
             type: 'text',
-            text: block.text.trimStart().slice(0, 320),
+            text: sliceAtCodeUnitLimit(block.text.trimStart(), 320),
             ...(block.contextClear ? { contextClear: block.contextClear } : {}),
             ...(block.failure?.kind === 'providerRetrying' ? { failure: block.failure } : {})
           }

@@ -2,127 +2,28 @@ import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { SlackIcon } from '@/components/icons/SlackIcon'
-import type { IntegrationCardStatusTone } from '@/components/integrations/presentation/integration-card-shell'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  type BotSlackView,
-  refreshBotSlack,
-  slackTeamState,
-  useBotSlack
-} from '@/lib/bot-slack-state'
+import { refreshBotSlack, slackTeamState, useBotSlack } from '@/lib/bot-slack-state'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
+import { useBotHostHas } from '@/lib/bot-host-status'
 import { openBotHostPageOrSay } from '@/lib/bot-host-page'
 import type { Bot } from '../../../../../shared/bot-types'
+import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import { connectorAddAccessLabel } from '../bot-connectors'
 import { useConnectorSetup } from '../ConnectorSetupDialogs'
 import { BotConnectorRow, type BotConnectorFix } from '../BotConnectorRow'
 import type { BotConnectorTitle } from '../bot-connector-titles'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
 import { botSlackErrorMessage, slackHowToAsk } from './bot-slack-copy'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { BotSlackSetupDialog } from './BotSlackSetupDialog'
 import { BotSlackSection } from './BotSlackSection'
-import { signedOutConnectorFace } from '../orca-cloud-sign-in'
 import { useSlackWhoCanAsk } from './use-slack-who-can-ask'
+import { slackCardFace, type SlackCardFace } from './bot-slack-card-face'
+
+export { slackCardFace }
 
 function slackAppSettingsUrl(appId: string): string {
   return `https://api.slack.com/apps/${encodeURIComponent(appId)}`
-}
-
-type SlackCardFace = {
-  /** The workspace's name once Slack says it. */
-  workspace: string | null
-  description: string
-  status: { label: string; tone: IntegrationCardStatusTone } | null
-  // The one thing to do next, if anything.
-  next: 'retry' | 'add' | 'finish' | 'update' | null
-}
-
-export function slackCardFace(
-  view: BotSlackView,
-  teamId: string | undefined,
-  hostName: string | null
-): SlackCardFace {
-  const face = slackStateFace(view, teamId, hostName)
-  const slack = view.status === 'ready' ? slackTeamState(view.slack, teamId) : null
-  return {
-    ...face,
-    workspace: slack?.state === 'installed' ? (slack.teamName ?? slack.teamId) : null
-  }
-}
-
-function slackStateFace(
-  view: BotSlackView,
-  teamId: string | undefined,
-  hostName: string | null
-): Omit<SlackCardFace, 'workspace'> {
-  const notInstalled = {
-    label: translate('settings.bots.slackStatus.notInstalled', 'Not installed'),
-    tone: 'attention' as const
-  }
-  if (view.status === 'loading') {
-    return {
-      description: translate('bots.slack.setup.checking', 'Checking Slack…'),
-      status: notInstalled,
-      next: null
-    }
-  }
-  // An installed Slack is still installed; only the cloud's answer waits on sign-in.
-  if (view.status === 'failed' && view.error === BOT_SLACK_DESKTOP_ERRORS.signedOut) {
-    return { ...signedOutConnectorFace(), next: null }
-  }
-  if (view.status === 'failed') {
-    return {
-      description: botSlackErrorMessage(view.error, hostName),
-      status: {
-        label: translate('settings.bots.slackStatus.unknown', 'Can’t check'),
-        tone: 'neutral'
-      },
-      next: 'retry'
-    }
-  }
-  const slack = slackTeamState(view.slack, teamId)
-  switch (slack.state) {
-    case 'installed':
-      return {
-        description: translate('bots.slack.connection.installedBy', 'installed by {{installer}}', {
-          installer: slack.installerName ?? slack.installerUserId
-        }),
-        status: slack.updateNeeded
-          ? {
-              label: translate('settings.bots.slackStatus.updateNeeded', 'Update needed'),
-              tone: 'attention'
-            }
-          : null,
-        next: slack.updateNeeded ? 'update' : null
-      }
-    case 'created':
-      return {
-        description: translate(
-          'bots.slack.connection.waiting',
-          'Waiting for the install in Slack.'
-        ),
-        status: {
-          label: translate('settings.bots.slackStatus.waiting', 'Waiting for install'),
-          tone: 'attention'
-        },
-        next: 'finish'
-      }
-    case 'not_created':
-      return {
-        description: translate('bots.slack.connection.none', 'Not in Slack yet.'),
-        status: notInstalled,
-        next: 'add'
-      }
-    case 'uncertain':
-    case 'grant_expired':
-      return {
-        description: translate('bots.slack.connection.unfinished', 'Slack setup did not finish.'),
-        status: notInstalled,
-        next: 'finish'
-      }
-  }
 }
 
 /**
@@ -153,14 +54,19 @@ export function BotSlackCard({
   const people = useSlackWhoCanAsk(bot, teamId)
   const team = view.status === 'ready' ? slackTeamState(view.slack, teamId) : null
   const installed = team?.state === 'installed' ? team : null
-  // A workspace's row can also remove an app that was never installed.
-  const removable = installed ?? (teamId !== undefined && team && 'teamId' in team ? team : null)
+  const legacyTeam = installed ?? (teamId !== undefined && team && 'teamId' in team ? team : null)
+  const scopedRemove = useBotHostHas(bot.hostId, BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY)
+  const removeTeamId = legacyTeam?.teamId ?? (scopedRemove ? teamId : undefined)
+  const removePlace = face.workspace ?? removeTeamId ?? 'Slack'
 
   const remove = async (): Promise<void> => {
+    if (removeTeamId === undefined) {
+      return
+    }
     const confirmed = await confirm({
       title: t('bots.slack.connection.removeFromTitle', 'Remove {{name}} from {{place}}?', {
         name: bot.name,
-        place: face.workspace ?? 'Slack'
+        place: removePlace
       }),
       description: t(
         'bots.slack.connection.removeNote',
@@ -173,10 +79,10 @@ export function BotSlackCard({
       return
     }
     setRemoving(true)
-    const result = await botSlackCalls(bot.hostId).remove({
-      botId: bot.id,
-      teamId: removable?.teamId
-    })
+    const result = await botSlackCalls(bot.hostId).remove(
+      { botId: bot.id, teamId: removeTeamId },
+      legacyTeam === null
+    )
     setRemoving(false)
     if (!result.ok) {
       toast.error(botSlackErrorMessage(result.error, hostName))
@@ -240,7 +146,7 @@ export function BotSlackCard({
           : null
       }
       remove={
-        removable
+        removeTeamId !== undefined
           ? {
               label: t('bots.connector.removeFrom', 'Remove from {{place}}…', {
                 place: face.workspace ?? 'Slack'

@@ -241,6 +241,8 @@ export class DesktopPushService {
     if (this.stopped) {
       return
     }
+    // Badges reach only a phone's newest row, so a removed row hands them to another one.
+    this.badgeSync.request()
     this.flushRequested = true
     this.flushLoop ??= this.runFlushLoop()
     await this.flushLoop

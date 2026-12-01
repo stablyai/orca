@@ -38,7 +38,7 @@ export function readJournalDomainReturnedCards(
   now: number
 ): JournalReturnedCard[] {
   return db
-    .prepare(`SELECT card.message_id, card.revision, card.state, card.position, card.payload_json,
+    .prepare(`SELECT card.message_id, card.revision, card.state, card.position, card.payload_json, card.item_owner_json,
       EXISTS(SELECT 1 FROM journal_edit_leases AS lease
         WHERE lease.session_id=card.session_id AND lease.epoch=card.epoch
           AND lease.message_id=card.message_id AND lease.card_revision=card.revision
@@ -46,8 +46,9 @@ export function readJournalDomainReturnedCards(
       (SELECT attempt.submitted_at FROM journal_submission_attempts AS attempt
         WHERE attempt.session_id=card.session_id AND attempt.epoch=card.epoch
           AND attempt.message_id=card.message_id AND attempt.current=1) AS submitted_at
-    FROM journal_queue_cards AS card
-    WHERE card.session_id=? AND card.epoch=? AND card.state='returned'
+    FROM journal_queue_cards AS card INDEXED BY journal_queue_order
+    WHERE card.session_id=? AND card.epoch=? AND card.state IN ('waiting','returned')
+      AND card.state='returned'
     ORDER BY card.position, card.message_id`)
     .all(now, target.sessionId, target.epoch)
     .map((row) => ({
@@ -64,7 +65,7 @@ function owedDispatchedCards(
   owed: (submission: AgentJournalSubmission) => boolean
 ): QueuedMessageRow[] {
   return db
-    .prepare(`SELECT card.message_id, card.revision, card.state, card.position, card.payload_json,
+    .prepare(`SELECT card.message_id, card.revision, card.state, card.position, card.payload_json, card.item_owner_json,
       attempt.message_id AS attempt_id, attempt.payload_json AS attempt_json
     FROM journal_submission_attempts AS attempt INDEXED BY journal_submission_recovery
     JOIN journal_queue_cards AS card ON card.session_id=attempt.session_id

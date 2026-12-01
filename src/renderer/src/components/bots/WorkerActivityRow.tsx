@@ -12,6 +12,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { selectOrchestrationWorkerWorkspaceLabel } from '@/lib/orchestration-worker-workspace-label'
 import { stopOrchestrationWorker } from '@/lib/stop-orchestration-worker'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   sessionWorkerLook,
   sessionWorkerRestingLabel,
@@ -24,6 +25,7 @@ import {
   sessionWorkerIsRunning,
   type OrchestrationSessionWorker
 } from '../../../../shared/orchestration-session-workers'
+import { useProgressNoteAge } from '@/lib/orchestration-progress-note-label'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 
 export type WorkerActivityRowProps = {
@@ -51,8 +53,11 @@ export type WorkerActivityRowProps = {
   /** The host's own record, which carries time, agent and result; absent for an older host. */
   worker: OrchestrationSessionWorker | null
   onOpen?: () => void
-  /** Offered only where this computer can stop the worker. */
+  /** Whether this row offers Stop. The Workers island leaves it off for a paired server's chat
+   *  by choice (not yet offered there); the bot surfaces offer it for any host. */
   canStop: boolean
+  /** The host that owns the worker's Dispatch, where Stop is sent. */
+  target: RuntimeClientTarget
   onStopped?: () => void
 }
 
@@ -78,11 +83,19 @@ function Elapsed({
   )
 }
 
-function Detail({ label, value }: { label: string; value: string }): React.JSX.Element {
+function Detail({
+  label,
+  value,
+  wrap
+}: {
+  label: string
+  value: string
+  wrap?: boolean
+}): React.JSX.Element {
   return (
     <>
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 truncate">{value}</dd>
+      <dd className={cn('min-w-0', wrap ? 'break-words' : 'truncate')}>{value}</dd>
     </>
   )
 }
@@ -91,11 +104,20 @@ function Detail({ label, value }: { label: string; value: string }): React.JSX.E
 export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Element {
   const t = useTranslate()
   const { worker } = props
-  const { stopping, stop } = useWorkerStop(props.dispatchId, props.onStopped)
+  const { stopping, stop } = useWorkerStop(
+    props.dispatchId,
+    props.target,
+    props.title,
+    props.onStopped
+  )
   const workspace = useAppStore((state) =>
     props.workspaceId ? selectOrchestrationWorkerWorkspaceLabel(state, props.workspaceId) : null
   )
   const look = worker ? sessionWorkerLook(worker) : null
+  const showsNote = Boolean(worker?.progressNote && sessionWorkerIsRunning(worker))
+  const progressNote = worker?.progressNote && showsNote ? worker.progressNote : undefined
+  const progressAge = useProgressNoteAge(worker?.progressUpdatedAt)
+  const where = workspace ?? props.origin
   const placement = useBotRowCardPlacement()
   return (
     <HoverCard openDelay={400} closeDelay={100} {...placement.root}>
@@ -135,20 +157,30 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
               props.detail !== undefined ? (
                 props.detail
               ) : (
-                <span className="block truncate text-2xs text-muted-foreground">
-                  {workspace ?? props.origin}
+                <span className="flex min-w-0 text-2xs whitespace-pre text-muted-foreground">
+                  {/* The short time suffix never shrinks: the workspace gives way first, then the note
+                      down to a few characters. */}
+                  {progressNote ? (
+                    <span className="min-w-[4ch] shrink-[100] truncate">{progressNote}</span>
+                  ) : null}
+                  {progressNote ? <span className="shrink-0">{` ${progressAge}`}</span> : null}
+                  {where ? (
+                    <span className="min-w-0 shrink-[1000] truncate">
+                      {progressNote ? ` · ${where}` : where}
+                    </span>
+                  ) : null}
                 </span>
               )
             }
           />
         </HoverCardTrigger>
         {props.running && props.canStop ? (
-          // Shown on hover, as the row's other actions are.
+          // Shown on hover, as the row's other actions are; centered on the title's line box.
           <span
             className={cn(
-              'mt-1.5 mr-1 opacity-0 transition-opacity group-hover/worker:opacity-100 focus-within:opacity-100',
+              'mr-1 flex items-center opacity-0 transition-opacity group-hover/worker:opacity-100 focus-within:opacity-100',
               // Nested rows are narrow: Stop covers the time on hover rather than taking width from the title.
-              props.nested && 'absolute top-0 right-0 rounded-sm bg-accent'
+              props.nested ? 'absolute top-1.5 right-0 h-4 rounded-sm bg-accent' : 'mt-1.5 h-5'
             )}
           >
             <Button
@@ -169,6 +201,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
       <HoverCardContent {...placement.content} variant="workspace-details">
         <WorkerActivityDetails
           agent={worker?.agent ?? props.agent}
+          progressNote={progressNote ? `${progressNote} ${progressAge}` : undefined}
           summary={worker?.summary ?? props.summary}
           chat={props.chat}
           workspaceId={props.workspaceId}
@@ -179,15 +212,18 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   )
 }
 
-/** Stops the worker through its host; `stopping` while the request is out. */
+/** Stops the worker through `target`, the host that owns its Dispatch; `stopping` while the request is out.
+ *  `name` is the worker as its row shows it. */
 export function useWorkerStop(
   dispatchId: string,
+  target: RuntimeClientTarget,
+  name: string,
   onStopped?: () => void
 ): { stopping: boolean; stop: () => void } {
   const [stopping, setStopping] = useState(false)
   const stop = (): void => {
     setStopping(true)
-    void stopOrchestrationWorker(dispatchId).finally(() => {
+    void stopOrchestrationWorker(dispatchId, target, name).finally(() => {
       setStopping(false)
       onStopped?.()
     })
@@ -200,6 +236,7 @@ export function useWorkerStop(
 export function WorkerActivityDetails({
   title,
   agent: agentId,
+  progressNote,
   summary,
   chat,
   workspaceId,
@@ -207,6 +244,7 @@ export function WorkerActivityDetails({
 }: {
   title?: string
   agent?: string
+  progressNote?: string
   summary?: string
   chat?: string
   workspaceId: string | null
@@ -224,6 +262,9 @@ export function WorkerActivityDetails({
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
       {title ? <dd className="col-span-2 break-words font-medium">{title}</dd> : null}
       {agent ? <Detail label={t('bots.activity.agent', 'Agent')} value={agent} /> : null}
+      {progressNote ? (
+        <Detail label={t('bots.activity.progress', 'Progress')} value={progressNote} wrap />
+      ) : null}
       {summary ? <Detail label={t('bots.activity.result', 'Result')} value={summary} /> : null}
       {chat ? <Detail label={t('bots.activity.chat', 'Chat')} value={chat} /> : null}
       {workspace ? (

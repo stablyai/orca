@@ -164,7 +164,7 @@ export function useMobileAllowAutoCloseActions(
   return [
     {
       id: 'allowAutoClose',
-      label: t('session.sheets.allowAutoClose', 'Allow Auto-Close'),
+      label: t('session.sheets.allowAutoClose', 'Allow auto-close'),
       icon: Timer,
       onPress: () => void setMobileWorkerKeptOpen(client, kept, false).catch(() => {})
     }
