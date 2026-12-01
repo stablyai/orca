@@ -114,6 +114,44 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
       ]
     ],
     [
+      'the marker after an explicit bot reply, intervening Read, commentary, and task teardown',
+      [
+        tool('Bash', { command: 'orca bot reply --react :thumbsup:' }),
+        tool('Read', { file_path: 'a.ts' }),
+        say('Stopping the background watcher now.'),
+        tool('manage_task', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'the marker after an explicit bot reply, deferred ToolSearch, commentary, and TaskStop',
+      [
+        tool('Bash', { command: 'orca bot reply --text "Done"' }),
+        tool('ToolSearch', { query: 'select:TaskStop', max_results: 5 }),
+        say('Stopping the watcher.'),
+        tool('TaskStop', { task_id: 'bldvwpquq' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'the marker after a PowerShell explicit bot reply, commentary, and task teardown',
+      [
+        tool('PowerShell', { command: "& 'C:\\Orca\\orca.exe' bot reply --react ':thumbsup:'" }),
+        say('Stopping the background watcher now.'),
+        tool('manage_task', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'the marker after an env-wrapped explicit bot reply, commentary, and task teardown',
+      [
+        tool('Bash', { command: 'env FOO=1 /usr/local/bin/orca bot reply --text "Done"' }),
+        say('Stopping the background watcher now.'),
+        tool('manage_task', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
       'the marker after standalone ToolSearch for TaskStop',
       [
         say('Checking tools.'),
@@ -217,6 +255,15 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
       'read-only rg mentioning orca bot reply before answer and teardown',
       [
         tool('execute', { command: 'rg "orca bot reply" src/' }),
+        say('The report.'),
+        tool('manage_task', { Action: 'kill', TaskId: 'conv/task-36' }),
+        say('NO_REPLY')
+      ]
+    ],
+    [
+      'quoted shell pattern containing semicolon and orca bot reply before answer and teardown',
+      [
+        tool('Bash', { command: "rg 'foo; orca bot reply --text Done; bar' src/" }),
         say('The report.'),
         tool('manage_task', { Action: 'kill', TaskId: 'conv/task-36' }),
         say('NO_REPLY')

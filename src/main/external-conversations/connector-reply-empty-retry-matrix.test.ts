@@ -258,13 +258,15 @@ describe('an empty turn is asked once more, from its live end only', () => {
       ANTIGRAVITY_ACP_DIALECT,
       { thread: 'chat-1', turn: 'item:t1' }
     )
-    expect(killEvent && 'body' in killEvent && killEvent.body.kind).toBe('tool-call')
+    if (!killEvent || !('body' in killEvent) || killEvent.body.kind !== 'tool-call') {
+      throw new Error('expected tool-call event from AcpToolTimeline.translate')
+    }
     const killItem: AgentJournalRenderItem = {
       itemId: 'tool-kill-36',
       revision: 1,
       sequence: 60,
       observedAt: 60,
-      body: (killEvent as { body: AgentJournalRenderItem['body'] }).body,
+      body: killEvent.body,
       turnScope: { kind: 'turn', turnItemId: 'item:t1' }
     }
 
