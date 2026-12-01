@@ -84,7 +84,9 @@ export function useFileExplorerKeys(opts: {
   const moveSelectionRef = useRef(opts.moveSelection)
   moveSelectionRef.current = opts.moveSelection
   const insertPathsRef = useRef(opts.insertPaths)
-  insertPathsRef.current = opts.insertPaths
+  useLayoutEffect(() => {
+    insertPathsRef.current = opts.insertPaths
+  }, [opts.insertPaths])
   const toggleDirRef = useRef(opts.toggleDir)
   toggleDirRef.current = opts.toggleDir
   const scrollToIndexRef = useRef(opts.scrollToIndex)
