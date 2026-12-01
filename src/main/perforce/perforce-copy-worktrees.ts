@@ -39,7 +39,8 @@ export type CopyWorktreeStore = Pick<Store, 'setWorktreeMeta' | 'getAllWorktreeM
 export function copyWorktreePath(repo: Repo, sourceRoot: string, copyRoot: string): string {
   const path = isWindowsAbsolutePathLike(sourceRoot) ? win32 : posix
   const inside = path.relative(sourceRoot, repo.path)
-  return inside && !inside.startsWith('..') ? path.join(copyRoot, inside) : copyRoot
+  const outside = inside === '..' || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside)
+  return inside && !outside ? path.join(copyRoot, inside) : copyRoot
 }
 
 /** Records a copy as a worktree of `repo`; creation metadata makes it a visible Orca workspace. */

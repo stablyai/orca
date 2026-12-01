@@ -86,6 +86,10 @@ describe('syncCopyWorktrees', () => {
       join(COPIES, 'copy-1', 'Game')
     )
     expect(copyWorktreePath(REPO, ROOT, join(COPIES, 'copy-1'))).toBe(join(COPIES, 'copy-1'))
+    const dotted = { ...REPO, path: join(ROOT, '..Game') }
+    expect(copyWorktreePath(dotted, ROOT, join(COPIES, 'copy-1'))).toBe(
+      join(COPIES, 'copy-1', '..Game')
+    )
   })
 
   it('follows macOS path rules for a copy on a Mac host', () => {
