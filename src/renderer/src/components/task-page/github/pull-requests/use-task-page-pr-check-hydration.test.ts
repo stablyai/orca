@@ -93,3 +93,20 @@ it('re-reads instead of replaying a stored summary older than the checks TTL', a
   await waitFor(() => expect(result.current.row?.checksSummary?.state).toBe('failure'))
   expect(fetchPRChecks).toHaveBeenCalledTimes(2)
 })
+
+// An empty detail list means checks may not have started; replays honor its shorter 10s TTL.
+it('re-reads an empty summary after the empty-list TTL instead of the full checks TTL', async () => {
+  const realNow = Date.now.bind(Date)
+  let clockSkewMs = 0
+  vi.spyOn(Date, 'now').mockImplementation(() => realNow() + clockSkewMs)
+  const fetchPRChecks = vi
+    .fn(async () => [{ name: 'ci', status: 'completed', conclusion: 'success', url: null }])
+    .mockResolvedValueOnce([])
+  const { result } = renderHydrationHook(fetchPRChecks)
+
+  await waitFor(() => expect(result.current.row?.checksSummary?.state).toBe('none'))
+  clockSkewMs = 11_000
+  act(() => result.current.setPages([[searchRow()]]))
+  await waitFor(() => expect(result.current.row?.checksSummary?.state).toBe('success'))
+  expect(fetchPRChecks).toHaveBeenCalledTimes(2)
+})

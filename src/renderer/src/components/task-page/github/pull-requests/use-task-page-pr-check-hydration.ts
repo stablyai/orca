@@ -48,6 +48,7 @@ type PRCheckRead = {
   contract: PRCheckContract
   patch?: Partial<GitHubWorkItem>
   observedAt?: number
+  ttlMs?: number
 }
 
 export function useTaskPagePRCheckHydration(
@@ -166,7 +167,8 @@ export function useTaskPagePRCheckHydration(
             return
           }
           // Replays stay TTL-bounded like demand reads; same-head CI status can still change.
-          if (Date.now() - (priorRead.observedAt ?? 0) <= getPRChecksCacheTtl(undefined)) {
+          const replayTtl = priorRead.ttlMs ?? getPRChecksCacheTtl(undefined)
+          if (Date.now() - (priorRead.observedAt ?? 0) <= replayTtl) {
             patchChecks(priorRead.patch)
             return
           }
@@ -235,6 +237,10 @@ export function useTaskPagePRCheckHydration(
             if (hasChecks(patch, contract)) {
               entry.patch = patch
               entry.observedAt = Date.now()
+              // An empty detail list gets the demand path's shorter TTL; checks may start late.
+              entry.ttlMs = getPRChecksCacheTtl(
+                Array.isArray(result) ? { data: result, fetchedAt: entry.observedAt } : undefined
+              )
             }
             patchChecks(patch)
           })
