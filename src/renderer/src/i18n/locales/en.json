@@ -1245,6 +1245,15 @@
         "title": "Warn when a Codex tab shares a server",
         "description": "Shows a notice on a Codex you started yourself when it shares a server with other tabs, because its agent status may be wrong."
       },
+      "cliUpdateCheck": {
+        "title": "Check for agent CLI updates",
+        "description": "Periodically check whether installed coding agent CLIs have newer releases available.",
+        "keywordCli": "cli",
+        "keywordUpdate": "update",
+        "keywordUpdates": "updates",
+        "keywordCheck": "check",
+        "keywordVersion": "version"
+      },
       "environmentName": "Environment variable name",
       "environmentValue": "Value for {{name}}",
       "savedEnvironment": "Saved value · enter to replace",
@@ -1572,7 +1581,7 @@
         "title": "Tabs"
       },
       "about": {
-        "title": "About",
+        "title": "Orca Updates",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Inline git blame",
@@ -1933,7 +1942,7 @@
     },
     "updateDelay": {
       "description": "Wait this many days after a release is published before Orca offers it.",
-      "none": "None",
+      "none": "No delay",
       "availableSoon": "Available to you {{relative}}",
       "availableOn": "Available to you {{date}} ({{relative}})",
       "clearedTitle": "Orca {{version}} is ready",
@@ -2123,9 +2132,21 @@
     },
     "automaticUpdates": {
       "saveFailed": "Could not save automatic updates.",
-      "title": "Automatic updates",
-      "description": "On supported desktop installs, Orca downloads eligible updates on its regular check schedule and restarts to install them automatically.",
-      "info": "About automatic updates"
+      "title": "Update behavior",
+      "description": "Choose whether Orca stays off, checks in the background, or installs eligible updates automatically.",
+      "info": "About automatic updates",
+      "modeOff": "Off",
+      "modeNotify": "Check",
+      "modeAuto": "Install",
+      "modeOffDescription": "No background checks. Check manually anytime.",
+      "modeNotifyDescription": "Checks in the background and notifies you when an update is ready.",
+      "modeAutoDescription": "Downloads eligible updates and restarts to install them automatically.",
+      "teamDisabled": "Disabled by your team",
+      "teamRequired": "Required by your team",
+      "teamRequiredDescription": "Your team requires eligible Orca updates to be installed.",
+      "idleOff": "Automatic update checks are off.",
+      "idleAuto": "Updates are checked and installed automatically.",
+      "idleTeamDisabled": "Updates are disabled by your team."
     },
     "cloudConsole": {
       "manageInBrowser": "Manage in browser",
@@ -4796,7 +4817,6 @@
         "f58b5c57a6": "New:",
         "ec8fe71cfc": "Update",
         "44324ef542": "Release notes",
-        "fdd4a364fa": "Sessions won't be interrupted.",
         "05ad78a6d1": "Orca v{{value0}} is ready.",
         "318d3b4bc7": "Dismiss update",
         "9abc59f814": "Update Available",
@@ -7504,13 +7524,16 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "670864ab52": "Keeping local {{value0}} up to date",
                   "84c62e4d7f": "Could not turn on {{value0}}",
                   "442552c656": "Open Settings and try again.",
-                  "34a03a6565": "Keep {{value0}} up to date",
-                  "4a18052018": "Local {{value0}} is behind {{value1}}",
-                  "staleLocalBranch_one": "Your new worktree is current, but local {{branch}} is {{count}} commit behind, so AI diffs may compare to stale history. Let Orca keep it up to date automatically. Change this anytime in <settings>Settings › {{setting}}</settings>",
-                  "staleLocalBranch_other": "Your new worktree is current, but local {{branch}} is {{count}} commits behind, so AI diffs may compare to stale history. Let Orca keep it up to date automatically. Change this anytime in <settings>Settings › {{setting}}</settings>"
+                  "dismiss": "Dismiss",
+                  "confirmedTitle": "Auto-sync is on",
+                  "confirmedBody": "Orca updates {{branch}} when you create a workspace. <settings>Settings</settings>",
+                  "promptTitle": "Keep {{branch}} up to date?",
+                  "promptBody_one": "Local {{branch}} is <count>{{count}} commit behind</count>. Orca can sync it so AI diffs stay accurate.",
+                  "promptBody_other": "Local {{branch}} is <count>{{count}} commits behind</count>. Orca can sync it so AI diffs stay accurate.",
+                  "notNow": "Not now",
+                  "keepUpToDate": "Keep up to date"
                 }
               }
             }
@@ -31898,8 +31921,8 @@
         "disabledDescription": "Antigravity still works normally in Orca."
       },
       "disclaimer": {
-        "title": "Show Antigravity usage?",
-        "body": "Checking Antigravity usage from outside apps isn't officially supported, so this is off by default. Turn it on only if you're comfortable with that.",
+        "title": "Show Antigravity usage on this device?",
+        "body": "Checking Antigravity usage from outside apps isn't officially supported, so this is off by default. Turning it on saves this choice on this device and checks the agy account signed in here; remote hosts keep their own setting.",
         "reassure": "Antigravity still works normally in Orca with this off.",
         "cancel": "Cancel",
         "confirm": "Turn on"

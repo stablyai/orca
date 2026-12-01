@@ -23,6 +23,10 @@ let probedRoot: { appPath: string; root: string } | undefined
 // Once a manifest validates for this appPath, getStatus() advertises it with zero fs calls until an async load observes it gone/invalid.
 let validatedRoot: { appPath: string; root: string } | undefined
 
+// Avoid repeated sync ENOENT probes in dev builds while still picking up a bundle built later.
+const MISSING_BUNDLE_REPROBE_MS = 5_000
+let missingBundleCheck: { appPath: string; checkedAt: number } | undefined
+
 // Linux package managers replace the install under a running app, so the cache holds only while manifest.json's bytes do.
 let cached: { root: string; raw: Buffer; bundle: BundledMobileWebBundle | null } | undefined
 
@@ -60,6 +64,7 @@ export async function loadBundledMobileWebBundle(): Promise<BundledMobileWebBund
     const bundle = parseAndCacheBundledMobileWebBundle(root, manifestPath, raw)
     if (bundle) {
       validatedRoot = { appPath, root }
+      missingBundleCheck = undefined
     } else if (validatedRoot?.appPath === appPath) {
       validatedRoot = undefined
     }
@@ -68,6 +73,7 @@ export async function loadBundledMobileWebBundle(): Promise<BundledMobileWebBund
   if (validatedRoot?.appPath === appPath) {
     validatedRoot = undefined
   }
+  missingBundleCheck = { appPath, checkedAt: Date.now() }
   return null
 }
 
@@ -80,6 +86,13 @@ export function hasValidBundledMobileWebBundle(): boolean {
   if (validatedRoot?.appPath === appPath) {
     return true
   }
+  const now = Date.now()
+  if (
+    missingBundleCheck?.appPath === appPath &&
+    now - missingBundleCheck.checkedAt < MISSING_BUNDLE_REPROBE_MS
+  ) {
+    return false
+  }
   for (const root of candidateBundleRoots(appPath)) {
     const manifestPath = join(root, MANIFEST_FILENAME)
     let raw: Buffer
@@ -89,12 +102,14 @@ export function hasValidBundledMobileWebBundle(): boolean {
       continue
     }
     probedRoot = { appPath, root }
+    missingBundleCheck = undefined
     if (parseAndCacheBundledMobileWebBundle(root, manifestPath, raw) !== null) {
       validatedRoot = { appPath, root }
       return true
     }
     return false
   }
+  missingBundleCheck = { appPath, checkedAt: now }
   return false
 }
 

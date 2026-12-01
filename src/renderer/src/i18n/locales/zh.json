@@ -3902,7 +3902,6 @@
         "f58b5c57a6": "新的：",
         "ec8fe71cfc": "更新",
         "44324ef542": "发行说明",
-        "fdd4a364fa": "会话不会被中断",
         "05ad78a6d1": "Orca v{{value0}} 已准备就绪",
         "318d3b4bc7": "关闭更新",
         "9abc59f814": "可用更新",
@@ -7526,12 +7525,15 @@
             "ref": {
               "suggestion": {
                 "toast": {
-                  "670864ab52": "使本地 {{value0}} 保持最新",
                   "84c62e4d7f": "无法开启 {{value0}}",
                   "442552c656": "打开设置并重试",
-                  "34a03a6565": "保持 {{value0}} 最新",
-                  "4a18052018": "本地 {{value0}} 落后于 {{value1}}",
-                  "staleLocalBranch_other": "新工作树已是最新状态，但本地分支 {{branch}} 落后 {{count}} 个提交，因此 AI 差异比较可能会基于过时的历史记录。让 Orca 自动更新此分支。你可以随时在<settings>设置 › {{setting}}</settings>中更改此设置"
+                  "dismiss": "关闭",
+                  "confirmedTitle": "自动同步已开启",
+                  "confirmedBody": "创建工作区时，Orca 会更新 {{branch}}。<settings>设置</settings>",
+                  "promptTitle": "保持 {{branch}} 最新？",
+                  "promptBody_other": "本地 {{branch}} 落后 <count>{{count}} 个提交</count>。Orca 可以自动同步，让 AI 差异对比保持准确。",
+                  "notNow": "暂不",
+                  "keepUpToDate": "保持最新"
                 }
               }
             }
@@ -31233,8 +31235,8 @@
         "disabledDescription": "Antigravity 在 Orca 中仍可正常使用。"
       },
       "disclaimer": {
-        "title": "显示 Antigravity 用量？",
-        "body": "官方不支持从外部应用查询 Antigravity 用量，因此该功能默认关闭。如您不介意再开启。",
+        "title": "在此设备上显示 Antigravity 用量？",
+        "body": "官方不支持从外部应用查询 Antigravity 用量，因此该功能默认关闭。开启后会将此选择保存在此设备上，并检查此处登录的 agy 账号；远程主机各自保留自己的设置。",
         "reassure": "关闭时，Antigravity 在 Orca 中仍可正常使用。",
         "cancel": "取消",
         "confirm": "开启"

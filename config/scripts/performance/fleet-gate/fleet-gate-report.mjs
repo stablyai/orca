@@ -13,7 +13,9 @@ export const METRICS = [
   { key: 'stalls100', label: 'main stalls >100ms', rel: 0.5, abs: 3 },
   { key: 'stallMaxMs', label: 'main stall max ms', rel: 1, abs: 250 },
   { key: 'mainHeapMb', label: 'main heap MB', rel: 0.15, abs: 50 },
-  { key: 'rendererHeapMb', label: 'renderer heap MB', rel: 0.15, abs: 100 }
+  { key: 'rendererHeapMb', label: 'renderer heap MB', rel: 0.15, abs: 100 },
+  // Idle-window gate: combined main and backend idle CPU must stay within base +0.5%.
+  { key: 'mainBackendCpuPct', label: 'main+backend CPU %', rel: 0, abs: 0.5, scenarios: ['idle'] }
 ]
 
 // An idle fleet has no reason to talk: above these NEW fails unless OLD (main) is already above them.
@@ -34,7 +36,8 @@ export function windowMetrics(main, renderer, windowMs) {
     stalls100: main.stalls100,
     stallMaxMs: main.stallMaxMs,
     mainHeapMb: main.heapUsedMb,
-    rendererHeapMb: renderer.heapUsedMb
+    rendererHeapMb: renderer.heapUsedMb,
+    mainBackendCpuPct: main.mainBackendCpuPct
   }
 }
 
@@ -50,6 +53,9 @@ export function compareRuns(runs, scenarios) {
   const rows = []
   for (const scenario of scenarios) {
     for (const metric of METRICS) {
+      if (metric.scenarios && !metric.scenarios.includes(scenario)) {
+        continue
+      }
       const sample = (run) => {
         const window = run.windows[scenario]
         // An undriven window's numbers are kept for diagnosis but never judged.
