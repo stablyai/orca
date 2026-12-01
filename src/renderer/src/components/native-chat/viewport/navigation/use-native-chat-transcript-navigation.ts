@@ -223,6 +223,7 @@ export function useNativeChatNavigation({
   })
   useEffect(() => {
     // A returning reader's own row lies past the subagent's spawn, so its restore pages far enough.
+    // Opening a subagent pages to its spawn as before, outside a bookmark's allowance, even once that is spent.
     if (subagentId !== null && isVisible && !restoring()) {
       startHistoryJump({ kind: 'subagent', agentId: subagentId })
     }

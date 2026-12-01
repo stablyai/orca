@@ -270,10 +270,11 @@ export function useNativeChatReadingPosition({
     }
     if (stored.pages >= NATIVE_CHAT_RESTORE_MAX_PAGES) {
       // Spent: only a row already loaded is landed on; otherwise nothing is read, held or scrolled.
-      freshMountRef.current = false
       if (latest.current.landLoaded(stored) === 'unloaded') {
+        // Still eligible: a page in flight may yet be refunded, so a later reveal checks the allowance again.
         keepUnreached()
       } else {
+        freshMountRef.current = false
         updateEntry(owner, () => undefined)
       }
       return cancel
@@ -290,7 +291,10 @@ export function useNativeChatReadingPosition({
         stored,
         (result) => {
           if (result === 'superseded' && tries < MAX_RESTORE_ATTEMPTS && current()) {
-            frame = requestAnimationFrame(() => (current() ? attempt(tries + 1) : keepUnreached()))
+            // The reader may scroll before the frame; then the bookmark waits instead of moving them.
+            frame = requestAnimationFrame(() =>
+              current() && !gestureRef.current ? attempt(tries + 1) : keepUnreached()
+            )
             return
           }
           if (result === 'landed' || result === 'missing') {
