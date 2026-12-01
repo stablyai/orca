@@ -55,14 +55,14 @@ export async function loadWorktreeRemovalRecords(
   hasRepo: (repoId: string) => boolean = () => true
 ): Promise<void> {
   setWorktreeRemovalRecordsDirectory(directory)
-  const droppedFailureIds: string[] = []
+  let droppedFailure = false
   for (const record of await readWorktreeRemovalRecords(directory)) {
     if (record.failure) {
       // Removed repos have no listing to clear a failed-removal record.
       if (hasRepo(record.repoId)) {
         failedWorktreeRemovals.set(record.worktreeId, record)
       } else {
-        droppedFailureIds.push(record.worktreeId)
+        droppedFailure = true
       }
       continue
     }
@@ -79,8 +79,8 @@ export async function loadWorktreeRemovalRecords(
       }
     }
   }
-  if (droppedFailureIds.length > 0) {
-    await persistWorktreeRemovalRecords(droppedFailureIds)
+  if (droppedFailure) {
+    await persistWorktreeRemovalRecords()
   }
 }
 
@@ -283,7 +283,7 @@ async function settleBackgroundWorktreeRemoval(
   // Notify before persistence; a crash can safely resume and re-derive what remains from Git.
   publishSafely(job.publish)
   if (cleared) {
-    await persistWorktreeRemovalRecords([record.worktreeId])
+    await persistWorktreeRemovalRecords()
   }
 }
 

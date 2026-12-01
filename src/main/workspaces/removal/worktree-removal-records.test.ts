@@ -1,94 +1,15 @@
-import { existsSync } from 'node:fs'
-import type * as FsPromises from 'node:fs/promises'
-import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
-const fsFaults: {
-  failSyncPath: string | null
-  failClosePath: string | null
-  failReadPath: string | null
-  failRmPath: string | null
-  failTruncatePath: string | null
-  persistentRmPath: string | null
-} = vi.hoisted(() => ({
-  failSyncPath: null,
-  failClosePath: null,
-  failReadPath: null,
-  failRmPath: null,
-  failTruncatePath: null,
-  persistentRmPath: null
-}))
-
-vi.mock('node:fs/promises', async (importOriginal) => {
-  const actual = await importOriginal<typeof FsPromises>()
-  return {
-    ...actual,
-    open: async (...args: Parameters<typeof actual.open>) => {
-      const handle = await actual.open(...args)
-      if (fsFaults.failSyncPath && String(args[0]) === fsFaults.failSyncPath && args[1] === 'a') {
-        fsFaults.failSyncPath = null
-        const realSync = handle.sync.bind(handle)
-        let failedOnce = false
-        handle.sync = async () => {
-          if (!failedOnce) {
-            failedOnce = true
-            throw Object.assign(new Error('EIO'), { code: 'EIO' })
-          }
-          return realSync()
-        }
-      }
-      if (fsFaults.failClosePath && String(args[0]) === fsFaults.failClosePath && args[1] === 'a') {
-        fsFaults.failClosePath = null
-        const realClose = handle.close.bind(handle)
-        handle.close = async () => {
-          await realClose()
-          throw Object.assign(new Error('EIO-close'), { code: 'EIO' })
-        }
-      }
-      if (
-        fsFaults.failTruncatePath &&
-        String(args[0]) === fsFaults.failTruncatePath &&
-        args[1] === 'r+'
-      ) {
-        handle.truncate = async () => {
-          throw Object.assign(new Error('EPERM-truncate'), { code: 'EPERM' })
-        }
-      }
-      return handle
-    },
-    readFile: async (...args: Parameters<typeof actual.readFile>) => {
-      if (fsFaults.failReadPath && String(args[0]) === fsFaults.failReadPath) {
-        throw Object.assign(new Error('EACCES'), { code: 'EACCES' })
-      }
-      return actual.readFile(...args)
-    },
-    rm: async (...args: Parameters<typeof actual.rm>) => {
-      if (fsFaults.persistentRmPath && String(args[0]) === fsFaults.persistentRmPath) {
-        throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
-      }
-      if (fsFaults.failRmPath && String(args[0]) === fsFaults.failRmPath) {
-        fsFaults.failRmPath = null
-        throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
-      }
-      return actual.rm(...args)
-    }
-  }
-})
-import {
-  WORKTREE_REMOVAL_JOURNAL_COMPACT_MIN_ENTRIES,
-  readWorktreeRemovalRecords,
-  resetWorktreeRemovalJournalState,
-  worktreeRemovalJournalFile,
-  worktreeRemovalRecordsFile,
-  type WorktreeRemovalRecord
-} from './worktree-removal-records'
+import * as sidecarSnapshot from '../../filesystem/sidecar-snapshot-file'
+import { readWorktreeRemovalRecords, type WorktreeRemovalRecord } from './worktree-removal-records'
 import {
   closeWorktreeRemovalRecords,
   failedWorktreeRemovals,
   pendingWorktreeRemovals,
   persistWorktreeRemovalRecords,
+  recordedWorktreeRemovals,
   recordWorktreeRemoval,
   recordWorktreeTrashPath,
   setWorktreeRemovalRecordsDirectory
@@ -112,274 +33,210 @@ function makeRecord(
   }
 }
 
-describe('worktree removal journal crash recovery and compatibility', () => {
+function createDeferred<T = void>(): {
+  promise: Promise<T>
+  resolve: (value: T) => void
+  reject: (error: unknown) => void
+} {
+  let resolve!: (value: T) => void
+  let reject!: (error: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+describe('worktree removal records group-commit persistence', () => {
   const createdDirs: string[] = []
 
   afterEach(async () => {
-    fsFaults.failSyncPath = null
-    fsFaults.failClosePath = null
-    fsFaults.failReadPath = null
-    fsFaults.failRmPath = null
-    fsFaults.failTruncatePath = null
-    fsFaults.persistentRmPath = null
-    vi.restoreAllMocks()
     await closeWorktreeRemovalRecords()
+    setWorktreeRemovalRecordsDirectory(null)
     pendingWorktreeRemovals.clear()
     failedWorktreeRemovals.clear()
-    resetWorktreeRemovalJournalState()
+    vi.restoreAllMocks()
     for (const dir of createdDirs.splice(0)) {
       await rm(dir, { recursive: true, force: true })
     }
   })
 
-  it('recovers complete entries past a torn trailing append and truncates the torn tail before later writes', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-removal-journal-crash-'))
+  it('does not resolve a durability-awaiting caller from a write that started before its change', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-removal-gc-order-'))
     createdDirs.push(dir)
     setWorktreeRemovalRecordsDirectory(dir)
+
+    const realWrite = sidecarSnapshot.writeSidecarSnapshot
+    const write1Started = createDeferred()
+    const write1Gate = createDeferred()
+    const write2Started = createDeferred()
+    const write2Gate = createDeferred()
+    let writeCount = 0
+
+    vi.spyOn(sidecarSnapshot, 'writeSidecarSnapshot').mockImplementation(async (file, payload) => {
+      writeCount += 1
+      if (writeCount === 1) {
+        write1Started.resolve()
+        await write1Gate.promise
+      } else if (writeCount === 2) {
+        write2Started.resolve()
+        await write2Gate.promise
+      }
+      return realWrite(file, payload)
+    })
 
     const first = makeRecord(1)
     const second = makeRecord(2)
     pendingWorktreeRemovals.set(first.worktreeId, first)
-    pendingWorktreeRemovals.set(second.worktreeId, second)
-    await recordWorktreeRemoval(first)
-    await recordWorktreeRemoval(second)
 
-    const trash1 = '/ws/.orca-trash-11111111-2222-4333-8444-555555555555'
-    await recordWorktreeTrashPath(first.worktreeId, trash1)
-
-    // Simulate a crash mid-append: a truncated line with no trailing newline.
-    await appendFile(
-      worktreeRemovalJournalFile(dir),
-      '{"version":1,"op":"upsert","record":{"worktreeId":"repo::torn',
-      'utf-8'
-    )
-
-    // Simulate restart without closeWorktreeRemovalRecords().
-    pendingWorktreeRemovals.clear()
-    resetWorktreeRemovalJournalState(dir)
-    const recovered = await readWorktreeRemovalRecords(dir)
-    expect(recovered.map((r) => [r.worktreeId, r.trashPath])).toEqual([
-      ['repo::wt-1', trash1],
-      ['repo::wt-2', undefined]
-    ])
-
-    // Subsequent append after restart must truncate the torn tail so the new line stays valid JSON.
-    setWorktreeRemovalRecordsDirectory(dir)
-    const third = makeRecord(3)
-    pendingWorktreeRemovals.set(third.worktreeId, third)
-    await recordWorktreeRemoval(third)
-
-    const afterNextWrite = await readWorktreeRemovalRecords(dir)
-    expect(afterNextWrite.map((r) => r.worktreeId)).toEqual([
-      'repo::wt-1',
-      'repo::wt-2',
-      'repo::wt-3'
-    ])
-  })
-
-  it('reads legacy whole-file snapshots, compacts on orderly close, and ignores stale journals rewritten by older builds', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-removal-journal-compat-'))
-    createdDirs.push(dir)
-
-    const legacyRecord = makeRecord(1, {
-      failure: { message: 'locked', failedAt: 100 }
-    })
-    await writeFile(
-      worktreeRemovalRecordsFile(dir),
-      JSON.stringify({ version: 1, removals: [legacyRecord] }),
-      'utf-8'
-    )
-
-    expect(await readWorktreeRemovalRecords(dir)).toEqual([legacyRecord])
-
-    // Load legacy record, add an incremental update, then close cleanly so the base snapshot is up to date.
-    setWorktreeRemovalRecordsDirectory(dir)
-    failedWorktreeRemovals.set(legacyRecord.worktreeId, legacyRecord)
-    const added = makeRecord(2)
-    pendingWorktreeRemovals.set(added.worktreeId, added)
-    await recordWorktreeRemoval(added)
-    expect(existsSync(worktreeRemovalJournalFile(dir))).toBe(true)
-
-    await closeWorktreeRemovalRecords()
-    expect(existsSync(worktreeRemovalJournalFile(dir))).toBe(false)
-
-    const snapshotJson: unknown = JSON.parse(
-      await readFile(worktreeRemovalRecordsFile(dir), 'utf-8')
-    )
-    expect(snapshotJson).toMatchObject({
-      version: 1,
-      journalId: expect.any(String),
-      removals: [
-        expect.objectContaining({ worktreeId: 'repo::wt-1' }),
-        expect.objectContaining({ worktreeId: 'repo::wt-2' })
-      ]
+    let firstDone = false
+    const firstPromise = recordWorktreeRemoval(first).then(() => {
+      firstDone = true
     })
 
-    // Now append an uncompacted delete + upsert, simulate an older build overwriting the snapshot without journalId,
-    // and verify a newer build does not resurrect records from the stale journal.
-    setWorktreeRemovalRecordsDirectory(dir)
-    pendingWorktreeRemovals.delete(added.worktreeId)
-    await persistWorktreeRemovalRecords([added.worktreeId])
-    const staleAdded = makeRecord(3)
-    pendingWorktreeRemovals.set(staleAdded.worktreeId, staleAdded)
-    await recordWorktreeRemoval(staleAdded)
-    expect(existsSync(worktreeRemovalJournalFile(dir))).toBe(true)
+    await write1Started.promise
 
-    await writeFile(
-      worktreeRemovalRecordsFile(dir),
-      JSON.stringify({ version: 1, removals: [] }),
-      'utf-8'
-    )
-    resetWorktreeRemovalJournalState(dir)
-    expect(await readWorktreeRemovalRecords(dir)).toEqual([])
-  })
-
-  it('truncates an admission written before an fsync error so restart never replays a refused delete', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-removal-journal-fsync-'))
-    createdDirs.push(dir)
-    setWorktreeRemovalRecordsDirectory(dir)
-
-    const kept = makeRecord(1)
-    pendingWorktreeRemovals.set(kept.worktreeId, kept)
-    await recordWorktreeRemoval(kept)
-
-    fsFaults.failSyncPath = worktreeRemovalJournalFile(dir)
-    const refused = makeRecord(2)
-    await expect(recordWorktreeRemoval(refused)).rejects.toThrow('EIO')
-
-    resetWorktreeRemovalJournalState(dir)
-    expect((await readWorktreeRemovalRecords(dir)).map((r) => r.worktreeId)).toEqual(['repo::wt-1'])
-  })
-
-  it('keeps subsequent admissions readable when journal unlink fails during compaction and compacts on read-only close', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-removal-journal-unlink-'))
-    createdDirs.push(dir)
-    setWorktreeRemovalRecordsDirectory(dir)
-
-    const first = makeRecord(1)
-    pendingWorktreeRemovals.set(first.worktreeId, first)
-    await recordWorktreeRemoval(first)
-
-    fsFaults.failRmPath = worktreeRemovalJournalFile(dir)
-    for (let i = 0; i < WORKTREE_REMOVAL_JOURNAL_COMPACT_MIN_ENTRIES - 1; i += 1) {
-      await recordWorktreeTrashPath(
-        first.worktreeId,
-        `/ws/.orca-trash-00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
-      )
-    }
-
-    // Journal unlink failed during compaction, yet the next admission must use the new generation and survive restart.
-    const second = makeRecord(2)
+    // Second admission arrives after Write #1 already started.
     pendingWorktreeRemovals.set(second.worktreeId, second)
-    await recordWorktreeRemoval(second)
+    let secondDone = false
+    const secondPromise = recordWorktreeRemoval(second).then(() => {
+      secondDone = true
+    })
 
-    resetWorktreeRemovalJournalState(dir)
-    expect((await readWorktreeRemovalRecords(dir)).map((r) => r.worktreeId)).toEqual([
-      'repo::wt-1',
-      'repo::wt-2'
-    ])
+    write1Gate.resolve()
+    await firstPromise
+    await write2Started.promise
 
-    // Read-only restart followed by clean close must still compact the leftover journal file.
-    setWorktreeRemovalRecordsDirectory(dir)
-    expect(existsSync(worktreeRemovalJournalFile(dir))).toBe(true)
-    await closeWorktreeRemovalRecords()
-    expect(existsSync(worktreeRemovalJournalFile(dir))).toBe(false)
-    expect((await readWorktreeRemovalRecords(dir)).map((r) => r.worktreeId)).toEqual([
-      'repo::wt-1',
-      'repo::wt-2'
-    ])
+    expect(firstDone).toBe(true)
+    expect(secondDone).toBe(false)
+    expect(recordedWorktreeRemovals.has(first)).toBe(true)
+    expect(recordedWorktreeRemovals.has(second)).toBe(false)
+
+    write2Gate.resolve()
+    await secondPromise
+
+    expect(secondDone).toBe(true)
+    expect(recordedWorktreeRemovals.has(second)).toBe(true)
+    expect(writeCount).toBe(2)
+
+    const loaded = await readWorktreeRemovalRecords(dir)
+    expect(loaded.map((r) => r.worktreeId).sort()).toEqual(['repo::wt-1', 'repo::wt-2'])
   })
 
-  it('keeps an already-synced admission accepted when handle.close() throws', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-removal-journal-close-err-'))
+  it('rejects every durable awaiter in a failed round and retries on the next write', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-removal-gc-fail-'))
     createdDirs.push(dir)
     setWorktreeRemovalRecordsDirectory(dir)
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const realWrite = sidecarSnapshot.writeSidecarSnapshot
+    const existingFailed = makeRecord(0, { failure: { message: 'locked', failedAt: 1 } })
+    failedWorktreeRemovals.set(existingFailed.worktreeId, existingFailed)
+    await persistWorktreeRemovalRecords()
+
+    const retryRecord = makeRecord(0)
+    const freshRecord = makeRecord(1)
+    const extraFailed = makeRecord(2, { failure: { message: 'busy', failedAt: 2 } })
+    pendingWorktreeRemovals.set(retryRecord.worktreeId, retryRecord)
+    pendingWorktreeRemovals.set(freshRecord.worktreeId, freshRecord)
+    failedWorktreeRemovals.set(extraFailed.worktreeId, extraFailed)
+
+    let failNext = true
+    const writeSpy = vi
+      .spyOn(sidecarSnapshot, 'writeSidecarSnapshot')
+      .mockImplementation(async (file, payload) => {
+        if (failNext) {
+          failNext = false
+          throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })
+        }
+        return realWrite(file, payload)
+      })
+
+    const [retryResult, freshResult, bestEffortResult] = await Promise.allSettled([
+      recordWorktreeRemoval(retryRecord),
+      recordWorktreeRemoval(freshRecord),
+      persistWorktreeRemovalRecords()
+    ])
+
+    expect(retryResult.status).toBe('rejected')
+    expect(freshResult.status).toBe('rejected')
+    expect(bestEffortResult.status).toBe('fulfilled')
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(recordedWorktreeRemovals.has(retryRecord)).toBe(false)
+    expect(recordedWorktreeRemovals.has(freshRecord)).toBe(false)
+    expect(failedWorktreeRemovals.has(existingFailed.worktreeId)).toBe(true)
+
+    // Best-effort table change (extraFailed) was not lost: the next write retries and persists it.
+    await persistWorktreeRemovalRecords()
+    expect(writeSpy).toHaveBeenCalledTimes(2)
+
+    const loaded = await readWorktreeRemovalRecords(dir)
+    expect(loaded.map((r) => r.worktreeId).sort()).toEqual(['repo::wt-0', 'repo::wt-2'])
+    expect(loaded.find((r) => r.worktreeId === 'repo::wt-0')?.failure?.message).toBe('locked')
+  })
+
+  it('skips disk writes when nothing changed since the last successful write', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-removal-gc-noop-'))
+    createdDirs.push(dir)
+    setWorktreeRemovalRecordsDirectory(dir)
+
+    const writeSpy = vi.spyOn(sidecarSnapshot, 'writeSidecarSnapshot')
 
     const record = makeRecord(1)
     pendingWorktreeRemovals.set(record.worktreeId, record)
-    fsFaults.failClosePath = worktreeRemovalJournalFile(dir)
-    await expect(recordWorktreeRemoval(record)).resolves.toBeUndefined()
+    await recordWorktreeRemoval(record)
+    expect(writeSpy).toHaveBeenCalledTimes(1)
 
-    resetWorktreeRemovalJournalState(dir)
-    expect((await readWorktreeRemovalRecords(dir)).map((r) => r.worktreeId)).toEqual(['repo::wt-1'])
-  })
-
-  it('never auto-resumes pending snapshot records when the journal is unreadable or has a corrupt complete line', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-removal-journal-corrupt-'))
-    createdDirs.push(dir)
-    setWorktreeRemovalRecordsDirectory(dir)
-
-    const pending = makeRecord(1)
-    const failed = makeRecord(2, { failure: { message: 'locked', failedAt: 100 } })
-    pendingWorktreeRemovals.set(pending.worktreeId, pending)
-    failedWorktreeRemovals.set(failed.worktreeId, failed)
-    await recordWorktreeRemoval(pending)
-    await closeWorktreeRemovalRecords()
-
-    // Snapshot now holds both pending and failed; inject unreadable journal error.
-    fsFaults.failReadPath = worktreeRemovalJournalFile(dir)
-    expect((await readWorktreeRemovalRecords(dir)).map((r) => r.worktreeId)).toEqual(['repo::wt-2'])
-    fsFaults.failReadPath = null
-
-    // Corrupt complete line in journal must also suppress auto-resuming pending snapshot records.
-    await writeFile(worktreeRemovalJournalFile(dir), '{"corrupt":true\n', 'utf-8')
-    expect((await readWorktreeRemovalRecords(dir)).map((r) => r.worktreeId)).toEqual(['repo::wt-2'])
-  })
-
-  it('blocks new admissions with zero journal growth when both journal unlink and truncate persistently fail', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-removal-journal-retire-fail-'))
-    createdDirs.push(dir)
-    setWorktreeRemovalRecordsDirectory(dir)
-
-    const first = makeRecord(1)
-    pendingWorktreeRemovals.set(first.worktreeId, first)
-    await recordWorktreeRemoval(first)
-
-    const journalPath = worktreeRemovalJournalFile(dir)
-    fsFaults.persistentRmPath = journalPath
-    fsFaults.failTruncatePath = journalPath
-
-    for (let i = 0; i < WORKTREE_REMOVAL_JOURNAL_COMPACT_MIN_ENTRIES - 1; i += 1) {
-      await recordWorktreeTrashPath(
-        first.worktreeId,
-        `/ws/.orca-trash-00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
-      )
-    }
-    const sizeAfterFailedRetire = (await readFile(journalPath)).length
-
-    // Subsequent new admissions must reject before appending while retirement debt persists.
-    await expect(recordWorktreeRemoval(makeRecord(2))).rejects.toThrow(
-      'Could not retire compacted worktree removal journal.'
-    )
-    expect((await readFile(journalPath)).length).toBe(sizeAfterFailedRetire)
-
-    // Restoring unlink lets the next admission retire the old journal and succeed.
-    fsFaults.persistentRmPath = null
-    fsFaults.failTruncatePath = null
-    const second = makeRecord(2)
-    pendingWorktreeRemovals.set(second.worktreeId, second)
-    await recordWorktreeRemoval(second)
-    expect((await readWorktreeRemovalRecords(dir)).map((r) => r.worktreeId)).toEqual([
-      'repo::wt-1',
-      'repo::wt-2'
-    ])
-  })
-
-  it('flushes queued dirty prunes during orderly close even if an earlier compaction finished', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-removal-journal-close-prune-'))
-    createdDirs.push(dir)
-    setWorktreeRemovalRecordsDirectory(dir)
-
-    const failed = makeRecord(1, { failure: { message: 'locked', failedAt: 100 } })
-    failedWorktreeRemovals.set(failed.worktreeId, failed)
-    await persistWorktreeRemovalRecords([failed.worktreeId])
-    // Compact so entryCount resets to 0, then queue a prune right before orderly close.
     await persistWorktreeRemovalRecords()
-    failedWorktreeRemovals.delete(failed.worktreeId)
-    void persistWorktreeRemovalRecords([failed.worktreeId])
-    await closeWorktreeRemovalRecords()
+    expect(writeSpy).toHaveBeenCalledTimes(1)
 
-    resetWorktreeRemovalJournalState(dir)
-    expect(await readWorktreeRemovalRecords(dir)).toEqual([])
+    const trashPath = '/ws/.orca-trash-11111111-2222-4333-8444-555555555555'
+    await recordWorktreeTrashPath(record.worktreeId, trashPath)
+    expect(writeSpy).toHaveBeenCalledTimes(2)
+
+    // Repeating the same trash path or calling persist with no mutation performs no write.
+    await recordWorktreeTrashPath(record.worktreeId, trashPath)
+    await persistWorktreeRemovalRecords()
+    expect(writeSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('excludes unrelated unaccepted reservations and drains queued batches on close', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-removal-gc-close-'))
+    createdDirs.push(dir)
+    setWorktreeRemovalRecordsDirectory(dir)
+
+    const realWrite = sidecarSnapshot.writeSidecarSnapshot
+    const write1Started = createDeferred()
+    const write1Gate = createDeferred()
+    let writeCount = 0
+
+    vi.spyOn(sidecarSnapshot, 'writeSidecarSnapshot').mockImplementation(async (file, payload) => {
+      writeCount += 1
+      if (writeCount === 1) {
+        write1Started.resolve()
+        await write1Gate.promise
+      }
+      return realWrite(file, payload)
+    })
+
+    const accepted = makeRecord(1)
+    const unaccepted = makeRecord(2)
+    const queued = makeRecord(3)
+    pendingWorktreeRemovals.set(accepted.worktreeId, accepted)
+    pendingWorktreeRemovals.set(unaccepted.worktreeId, unaccepted)
+
+    const firstPromise = recordWorktreeRemoval(accepted)
+    await write1Started.promise
+
+    // Queue a second batch while Write #1 is in flight, then close immediately.
+    pendingWorktreeRemovals.set(queued.worktreeId, queued)
+    const secondPromise = recordWorktreeRemoval(queued)
+    const closePromise = closeWorktreeRemovalRecords()
+
+    write1Gate.resolve()
+    await Promise.all([firstPromise, secondPromise, closePromise])
+
+    const loaded = await readWorktreeRemovalRecords(dir)
+    expect(loaded.map((r) => r.worktreeId).sort()).toEqual(['repo::wt-1', 'repo::wt-3'])
   })
 })

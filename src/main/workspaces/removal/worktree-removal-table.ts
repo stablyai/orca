@@ -5,14 +5,8 @@ import {
   areWorktreePathsEqual,
   canonicalWorktreePath
 } from '../../git/worktrees/catalog/worktree-path-comparison'
-import {
-  appendWorktreeRemovalJournal,
-  closeWorktreeRemovalJournal,
-  resetWorktreeRemovalJournalState,
-  writeWorktreeRemovalRecords,
-  type WorktreeRemovalJournalOperation,
-  type WorktreeRemovalRecord
-} from './worktree-removal-records'
+import type { WorktreeRemovalRecord } from './worktree-removal-records'
+import { WorktreeRemovalCommitQueue } from './worktree-removal-commit-queue'
 
 const ownedTrashPathRefCounts = new Map<string, number>()
 
@@ -45,6 +39,7 @@ class IndexedFailedWorktreeRemovals extends Map<string, WorktreeRemovalRecord> {
     const previous = this.get(id)
     super.set(id, record)
     trackRecordTrashOwnership(previous, record)
+    markTableDirty()
     return this
   }
 
@@ -56,6 +51,7 @@ class IndexedFailedWorktreeRemovals extends Map<string, WorktreeRemovalRecord> {
     const deleted = super.delete(id)
     if (deleted) {
       trackRecordTrashOwnership(previous, undefined)
+      markTableDirty()
     }
     return deleted
   }
@@ -66,178 +62,75 @@ class IndexedFailedWorktreeRemovals extends Map<string, WorktreeRemovalRecord> {
     for (const record of existing) {
       trackRecordTrashOwnership(record, undefined)
     }
+    if (existing.length > 0) {
+      markTableDirty()
+    }
   }
 }
 
-export const pendingWorktreeRemovals = new WorktreeRemovalReservations(trackRecordTrashOwnership)
 export const recordedWorktreeRemovals = new WeakSet<WorktreeRemovalRecord>()
+export const pendingWorktreeRemovals = new WorktreeRemovalReservations((previous, next) => {
+  trackRecordTrashOwnership(previous, next)
+  if (
+    (previous && recordedWorktreeRemovals.has(previous)) ||
+    (next && recordedWorktreeRemovals.has(next))
+  ) {
+    markTableDirty()
+  }
+})
 // Failed leftovers stay visible until gone/replaced or their repo is removed; never retry without a request.
 export const failedWorktreeRemovals: Map<string, WorktreeRemovalRecord> =
   new IndexedFailedWorktreeRemovals()
 // In-flight listings retain completed records only until their stale Git read is projected.
 export const finishedWorktreeRemovals = new WeakSet<WorktreeRemovalRecord>()
-let recordsDirectory: string | null = null
-const dirtyWorktreeIds = new Set<string>()
-let fullSnapshotRequested = false
-let pendingPersist: { started: boolean; promise: Promise<void> } | null = null
 const claimedTrashPaths = new Set<string>()
 
-export function setWorktreeRemovalRecordsDirectory(directory: string | null): void {
-  recordsDirectory = directory
-  dirtyWorktreeIds.clear()
-  fullSnapshotRequested = false
-  pendingPersist = null
-  if (directory) {
-    resetWorktreeRemovalJournalState(directory)
+const commitQueue = new WorktreeRemovalCommitQueue(
+  (admissions) => journalRecords(admissions),
+  (admissions) => {
+    for (const record of admissions) {
+      recordedWorktreeRemovals.add(record)
+      failedWorktreeRemovals.delete(record.worktreeId)
+    }
   }
+)
+
+function markTableDirty(): void {
+  commitQueue.markDirty()
+}
+
+export function setWorktreeRemovalRecordsDirectory(directory: string | null): void {
+  commitQueue.setDirectory(directory)
 }
 
 export function closeWorktreeRemovalRecords(): Promise<void> {
-  const directory = recordsDirectory
-  const hasPendingChanges = dirtyWorktreeIds.size > 0 || fullSnapshotRequested
-  recordsDirectory = null
-  dirtyWorktreeIds.clear()
-  fullSnapshotRequested = false
-  pendingPersist = null
-  return directory
-    ? closeWorktreeRemovalJournal(directory, journalRecords, hasPendingChanges)
-    : Promise.resolve()
+  return commitQueue.close()
 }
 
-export function persistWorktreeRemovalRecords(changedIds?: Iterable<string>): Promise<void> {
-  if (!recordsDirectory) {
-    return Promise.resolve()
-  }
-  if (changedIds === undefined) {
-    fullSnapshotRequested = true
-    dirtyWorktreeIds.clear()
-  } else if (!fullSnapshotRequested) {
-    let added = false
-    for (const id of changedIds) {
-      dirtyWorktreeIds.add(id)
-      added = true
-    }
-    if (!added) {
-      return Promise.resolve()
-    }
-  }
-  return flushWorktreeRemovalJournal(recordsDirectory)
+export function persistWorktreeRemovalRecords(): Promise<void> {
+  return commitQueue.enqueuePersist()
 }
 
-function journalOperationForId(worktreeId: string): WorktreeRemovalJournalOperation {
-  const pending = pendingWorktreeRemovals.get(worktreeId)
-  if (pending && recordedWorktreeRemovals.has(pending)) {
-    return { op: 'upsert', record: { ...pending } }
-  }
-  const failed = failedWorktreeRemovals.get(worktreeId)
-  if (failed) {
-    return { op: 'upsert', record: { ...failed } }
-  }
-  return { op: 'delete', worktreeId }
-}
-
-function liveJournalRecordCount(): number {
-  return failedWorktreeRemovals.size + pendingWorktreeRemovals.size
-}
-
-function flushWorktreeRemovalJournal(directory: string): Promise<void> {
-  if (!fullSnapshotRequested && dirtyWorktreeIds.size === 0) {
-    return Promise.resolve()
-  }
-  if (pendingPersist && !pendingPersist.started) {
-    return pendingPersist.promise
-  }
-  const entry = { started: false, promise: Promise.resolve() }
-  let batchFullSnapshot = false
-  let batchIds: string[] = []
-  const run = (): Promise<void> =>
-    fullSnapshotRequested
-      ? writeWorktreeRemovalRecords(directory, () => {
-          entry.started = true
-          if (!fullSnapshotRequested && dirtyWorktreeIds.size === 0) {
-            return null
-          }
-          batchFullSnapshot = true
-          fullSnapshotRequested = false
-          dirtyWorktreeIds.clear()
-          return journalRecords()
-        })
-      : appendWorktreeRemovalJournal(
-          directory,
-          () => {
-            entry.started = true
-            if (fullSnapshotRequested || dirtyWorktreeIds.size === 0) {
-              return null
-            }
-            batchIds = [...dirtyWorktreeIds]
-            dirtyWorktreeIds.clear()
-            return batchIds.map(journalOperationForId)
-          },
-          undefined,
-          { liveCount: liveJournalRecordCount, records: journalRecords }
-        )
-
-  const promise = run()
-    .then(() => {
-      if (recordsDirectory === directory && (fullSnapshotRequested || dirtyWorktreeIds.size > 0)) {
-        if (pendingPersist?.promise === promise) {
-          pendingPersist = null
-        }
-        return flushWorktreeRemovalJournal(directory)
-      }
-      return undefined
-    })
-    .catch((error: unknown) => {
-      if (recordsDirectory === directory) {
-        if (batchFullSnapshot) {
-          fullSnapshotRequested = true
-        } else {
-          for (const id of batchIds) {
-            dirtyWorktreeIds.add(id)
-          }
-        }
-      }
-      console.warn('[worktrees] failed to persist worktree removal records', error)
-    })
-    .finally(() => {
-      if (pendingPersist?.promise === promise) {
-        pendingPersist = null
-      }
-    })
-  entry.promise = promise
-  pendingPersist = entry
-  return promise
-}
-
-function journalRecords(candidate?: WorktreeRemovalRecord): WorktreeRemovalRecord[] {
+function journalRecords(
+  admissions?: ReadonlyMap<string, WorktreeRemovalRecord>
+): WorktreeRemovalRecord[] {
   const records = new Map(failedWorktreeRemovals)
   for (const record of pendingWorktreeRemovals.values()) {
     if (recordedWorktreeRemovals.has(record)) {
       records.set(record.worktreeId, record)
     }
   }
-  if (candidate) {
-    records.set(candidate.worktreeId, candidate)
+  if (admissions) {
+    for (const record of admissions.values()) {
+      records.set(record.worktreeId, record)
+    }
   }
   return [...records.values()]
 }
 
-/** Commit only this admission; unrelated reservations must never reach a restart's journal. */
+/** Commit accepted admissions in the next snapshot write; unrelated reservations stay excluded. */
 export function recordWorktreeRemoval(record: WorktreeRemovalRecord): Promise<void> {
-  if (!recordsDirectory) {
-    return Promise.reject(
-      new Error('Could not start deletion. Reopen the workspace and try again.')
-    )
-  }
-  return appendWorktreeRemovalJournal(
-    recordsDirectory,
-    () => [{ op: 'upsert', record: { ...record } }],
-    () => {
-      recordedWorktreeRemovals.add(record)
-      failedWorktreeRemovals.delete(record.worktreeId)
-    },
-    { liveCount: liveJournalRecordCount, records: journalRecords, requireHealthy: true }
-  )
+  return commitQueue.enqueueAdmission(record)
 }
 
 /** Unreadable counts as present: only a checkout proven gone ends a failed delete. */
@@ -285,10 +178,9 @@ export async function recordWorktreeTrashPath(
     adjustOwnedTrashPath(pending.trashPath, -1)
     pending.trashPath = trashPath
     adjustOwnedTrashPath(trashPath, 1)
+    markTableDirty()
   }
-  if (recordedWorktreeRemovals.has(pending)) {
-    await persistWorktreeRemovalRecords([worktreeId])
-  }
+  await persistWorktreeRemovalRecords()
 }
 
 export function findPendingWorktreeRemovalConflict(
