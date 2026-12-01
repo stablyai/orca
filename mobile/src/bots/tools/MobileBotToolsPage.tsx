@@ -316,6 +316,12 @@ export function ToolRow(props: {
       : problem?.kind === 'unconfirmed'
         ? t('bots.tools.unconfirmed', 'Not confirmed')
         : null
+  // Orca's own sentence gets a second line; host text and Won't start keep one.
+  const ownWords =
+    keyMissingLine === null &&
+    signInLine === null &&
+    problem?.kind === 'failed' &&
+    botToolProblemOwnWords(problem)
   const name = props.title ?? botToolAppName(tool.name)
   return (
     <ListRow
@@ -329,7 +335,7 @@ export function ToolRow(props: {
             ? colors.statusRed
             : undefined
       }
-      subtitleLines={1}
+      subtitleLines={ownWords ? 2 : 1}
       leading={props.leading ?? <Wrench size={17} color={colors.textMuted} />}
       navigates
       // A tool that needs a sign-in opens on it; Back from there is the tool's page.
