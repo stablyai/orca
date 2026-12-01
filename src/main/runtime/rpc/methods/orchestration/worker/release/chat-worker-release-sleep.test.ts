@@ -30,12 +30,14 @@ const mocks = vi.hoisted(() => {
     // What completion's observation of the chat reports, once `observed` settles.
     observation: 'live' | 'exited'
     observed: Promise<unknown>
+    observations: number
   } = {
     close: vi.fn(async () => ({ stopped: true, closeAttempted: true })),
     identity: null,
     host: null,
     observation: 'live',
-    observed: Promise.resolve()
+    observed: Promise.resolve(),
+    observations: 0
   }
   return state
 })
@@ -44,6 +46,7 @@ const mocks = vi.hoisted(() => {
 vi.mock('../observation/worker-observation', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   inspectWorkerTerminal: async (_runtime: unknown, db: OrchestrationDb, dispatchId: string) => {
+    mocks.observations += 1
     await mocks.observed
     const terminalHandle = db.getWorkerDispatch(dispatchId)?.agent_terminal_handle ?? null
     return { terminal: null, exact: true, status: mocks.observation, terminalHandle }
@@ -125,6 +128,7 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     mocks.identity = null
     mocks.observation = 'live'
     mocks.observed = Promise.resolve()
+    mocks.observations = 0
     tabs = [{ type: 'agent-session', sessionId: 'worker-chat' }]
     snapshot = { publicationEpoch: 'epoch-1' }
     savedTabs = [{ contentType: 'agent-session', entityId: 'worker-chat' }]
@@ -434,25 +438,41 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     async (message, observation) => {
       const { dispatchId } = claimedWorker()
       mocks.observation = observation
-      const seen = sleepAfterNewerRequest(dispatchId, () => {
-        throw new Error(message)
-      })
+      let rejectSleep = (_error: Error) => {}
+      sleepWorkspaces.mockImplementationOnce(
+        () => new Promise((_resolve, reject) => (rejectSleep = reject))
+      )
+      const pass = reconcileRequestedWorkerTerminalReleases(runtime)
+      // A's Sleep is held in the lane while Keep open, Allow Auto-Close and the timer make B durable.
+      await vi.waitFor(() => expect(sleepWorkspaces).toHaveBeenCalledTimes(1))
+      const newer = claimNewerRequest(dispatchId)
+      // Keep open dropped A's output record; B has none of its own until it captures.
+      expect(db.getWorkerTerminalArchive(dispatchId)).toBeUndefined()
+      // The claim asks for a rerun while A's pass still owns reconciliation: the same pass answers.
+      expect(reconcileRequestedWorkerTerminalReleases(runtime)).toBe(pass)
+      let observeB = () => {}
+      mocks.observed = new Promise<void>((resolve) => (observeB = resolve))
 
-      await expect(reconcileRequestedWorkerTerminalReleases(runtime)).resolves.toMatchObject({
-        attempted: 1,
+      rejectSleep(new Error(message))
+
+      // The rerun reached B and holds it: before it acts, B is field for field what the claim wrote,
+      // count and timestamp included (no error, no settle, no debit), with no archive written for it.
+      await vi.waitFor(() => expect(mocks.observations).toBe(2))
+      expect(db.getWorkerTerminalResourceByOwner(dispatchId)).toEqual(newer)
+      expect(db.getWorkerTerminalArchive(dispatchId)).toBeUndefined()
+      observeB()
+      await expect(pass).resolves.toEqual({
+        attempted: 2,
+        released: 1,
         pending: 1,
-        released: 0,
-        unknown: 0
+        unknown: 0,
+        retained: 0
       })
-      // Field for field, count and timestamp included: no error, no settle and no recovery debit.
-      expect(db.getWorkerTerminalResourceByOwner(dispatchId)).toEqual(seen.newer)
-
-      await expect(reconcileRequestedWorkerTerminalReleases(runtime)).resolves.toMatchObject({
-        attempted: 1,
-        released: 1
-      })
+      // Exactly one close for B: its own Sleep, after A's.
       expect(sleepWorkspaces).toHaveBeenCalledTimes(2)
       expect(mocks.close).not.toHaveBeenCalled()
+      expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('released')
+      expect(db.getWorkerTerminalArchive(dispatchId)).toBeDefined()
     }
   )
 
