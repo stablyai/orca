@@ -36,28 +36,30 @@ export type StatusFeedSession = {
   restartResume?: AgentSessionStatusSummary['restartResume']
 }
 
+type TurnOpenerSession = Pick<StatusFeedSession, 'child' | 'unpublishedTurnOpener'>
+type PublishedTurnWork = Pick<StatusPublication, 'work' | 'childFence'>
+
 /** The published frame can own this opener once it names the turn or its settlement. */
-export function adoptPublishedTurnOpener(
-  session: StatusFeedSession,
-  work?: JournalObserverResult['work']
-): void {
+export function publishTurnWork(
+  session: TurnOpenerSession,
+  work: JournalObserverResult['work'] | undefined,
+  childFence: number | undefined
+): PublishedTurnWork {
   const opener = session.unpublishedTurnOpener
   if (
     opener &&
     (session.child?.fence !== opener.fence ||
-      (work?.liveFence === opener.fence &&
-        (work.activeTurnOpener?.itemId === opener.itemId ||
-          (work.latestTurn?.turn.userItemId === opener.itemId &&
-            work.latestTurn.turn.state !== 'running'))))
+      work?.activeTurnOpener?.itemId === opener.itemId ||
+      work?.settledUnpublishedTurnOpenerId === opener.itemId ||
+      (work?.latestTurn?.turn.userItemId === opener.itemId &&
+        work.latestTurn.turn.state !== 'running'))
   ) {
     delete session.unpublishedTurnOpener
   }
+  return { work, childFence }
 }
 
-function dispatchTurnOpener(
-  session: StatusFeedSession | undefined,
-  published?: JournalObserverResult['work']
-) {
+function dispatchTurnOpener(session: TurnOpenerSession | undefined, published?: PublishedTurnWork) {
   if (!session?.child || session.child.close) {
     return undefined
   }
@@ -66,18 +68,18 @@ function dispatchTurnOpener(
   if (opener?.fence === fence) {
     return opener.body
   }
-  return published?.liveFence === fence ? published.activeTurnOpener?.body : undefined
+  return published?.childFence === fence ? published.work?.activeTurnOpener?.body : undefined
 }
 
 export function publishedChatWork(
-  sessionOf: (id: string) => StatusFeedSession | undefined,
-  published: ReadonlyMap<string, StatusPublication>
+  sessionOf: (id: string) => TurnOpenerSession | undefined,
+  published: ReadonlyMap<string, PublishedTurnWork>
 ) {
   function read(id: string): JournalObserverResult['work'] | undefined
   function read(id: string, kind: 'dispatch-opener'): ReturnType<typeof dispatchTurnOpener>
   function read(id: string, kind?: 'dispatch-opener') {
-    const work = published.get(id)?.work
-    return kind ? dispatchTurnOpener(sessionOf(id), work) : work
+    const publication = published.get(id)
+    return kind ? dispatchTurnOpener(sessionOf(id), publication) : publication?.work
   }
   return read
 }
@@ -140,6 +142,8 @@ export type StatusPublication = {
   firstInputSubmissionKey: string | null
   /** The current work the published summary was read with; absent until a live read. */
   work?: JournalObserverResult['work']
+  /** The reading child can own a turn whose effective work fence predates its lease. */
+  childFence?: number
 }
 
 /** Naming activity does not depend on any readable journal or retained summary. */

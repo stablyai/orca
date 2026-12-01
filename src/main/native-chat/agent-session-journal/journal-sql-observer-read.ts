@@ -5,7 +5,7 @@ import type { JournalObserverRead, JournalObserverResult } from './journal-obser
 import { readJournalSqlStatusState } from './journal-sql-status-state'
 import { readJournalSqlStatusIndicators } from './journal-sql-status-indicators'
 import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
-import { readJournalSqlGoalRows } from './journal-sql-item-reads'
+import { journalCanonicalItemId, readJournalSqlGoalRows } from './journal-sql-item-reads'
 import { agentSessionThreadGoalStartsTurns } from '../../../shared/agent-session/thread-goals/agent-session-thread-goal'
 
 /** Status, cuts and current work share one ready snapshot and one captured live authority. */
@@ -30,6 +30,22 @@ export function readJournalSqlObserver(
     agentSessionThreadGoalStartsTurns(
       readJournalSqlGoalRows(context.scope.db, context.scope.prefix)[0]
     )
+  const workState = readJournalSqlWorkState(context, work, authority)
+  const opener = authority.unpublishedTurnOpener
+  const latest = workState.latestTurn
+  const userItemId = latest?.turn.userItemId
+  if (
+    opener &&
+    !workState.activeTurnOpener &&
+    latest &&
+    latest.turn.state !== 'running' &&
+    userItemId &&
+    userItemId !== opener.itemId &&
+    (context.item(latest.itemId)?.sequence ?? 0) > opener.afterSequence &&
+    journalCanonicalItemId(context.scope.db, context.scope.prefix)(userItemId) === opener.itemId
+  ) {
+    workState.settledUnpublishedTurnOpenerId = opener.itemId
+  }
   return {
     cursor: { epoch: context.epoch, sequence: context.sequence },
     physicalCursor: { epoch: context.scope.epoch, sequence: context.sequence },
@@ -47,6 +63,6 @@ export function readJournalSqlObserver(
       input.firstInputSubmissionKey
     ),
     usageLimitCut: readJournalSqlUsageLimitCut(context),
-    work: readJournalSqlWorkState(context, work, input.authority)
+    work: workState
   }
 }

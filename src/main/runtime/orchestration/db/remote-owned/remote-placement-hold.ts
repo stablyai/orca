@@ -7,7 +7,6 @@ import {
   recordedCreatorIdentity,
   type DispatchCreator
 } from '../dispatch-depth'
-import { getRemoteDispatch } from './remote-dispatch-records'
 import type { RemoteRunLinkRow } from './remote-run-links'
 
 export type RemotePlacementRow = {
@@ -35,7 +34,7 @@ export type RemoteCreatorColumns = {
 
 export function remotePlacementCreator(
   db: OrchestrationDb,
-  link: RemoteRunLinkRow,
+  link: Pick<RemoteRunLinkRow, 'conversation_id'>,
   params: {
     taskId: string
     retryOf?: string
@@ -47,17 +46,18 @@ export function remotePlacementCreator(
   if (!retryOf || (creator.kind !== 'system' && creator.turnSource === 'connector')) {
     return recordedCreatorIdentity(creator)
   }
-  const localPrior = retriesAttemptHere ? db.getDispatchContextById(retryOf) : undefined
-  const remotePrior = retriesAttemptHere ? undefined : getRemoteDispatch(db, retryOf)
-  const prior =
-    localPrior?.task_id === params.taskId
-      ? localPrior
-      : remotePrior?.task_id === params.taskId &&
-          remotePrior.conversation_id === link.conversation_id &&
-          remotePrior.asker_proven === 1
-        ? remotePrior
-        : null
-  return continuedCreatorIdentity(creator, prior)
+  const columns = 'creator_orca_session_id, creator_handle, creator_turn_source'
+  const row = retriesAttemptHere
+    ? db.db
+        .prepare(`SELECT ${columns} FROM dispatch_contexts WHERE id = ? AND task_id = ?`)
+        .get(retryOf, params.taskId)
+    : db.db
+        .prepare(`SELECT ${columns} FROM remote_dispatches
+        WHERE dispatch_id = ? AND task_id = ? AND conversation_id = ? AND asker_proven = 1`)
+        .get(retryOf, params.taskId, link.conversation_id)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Both queries select the same schema-owned creator columns.
+  const prior = row as Omit<RemoteCreatorColumns, 'creator_pane_key'> | undefined
+  return continuedCreatorIdentity(creator, prior ?? null)
 }
 
 export function getRemotePlacement(

@@ -86,6 +86,7 @@ export async function beginStructuredAgentSessionInputHandover(
         const opener = {
           itemId,
           fence,
+          afterSequence: session.journal.cursor().sequence,
           body: { kind, origin, from, automationRun, connectorClaim }
         }
         session.unpublishedTurnOpener = opener

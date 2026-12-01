@@ -158,6 +158,7 @@ export type StructuredAgentSessionHostSession = {
   unpublishedTurnOpener?: {
     itemId: string
     fence: number
+    afterSequence: number
     body: Pick<
       AgentJournalMessageItem,
       'kind' | 'origin' | 'from' | 'automationRun' | 'connectorClaim'

@@ -28,6 +28,7 @@ export function captureStructuredAgentSessionWorkAuthority(
   const record = deps.getConversation(sessionId)
   const child = session.child
   const heldSends = child?.heldSends?.()
+  const opener = session.unpublishedTurnOpener
   return {
     contextId: record?.providerContextBoundary?.operationId ?? null,
     authority: {
@@ -44,7 +45,11 @@ export function captureStructuredAgentSessionWorkAuthority(
       reopenFloor: journal.reopenFloor(),
       operationalRevision: session.operationalRevision ?? 0,
       stopRevision: stop.revision,
-      stop: stop.latest
+      stop: stop.latest,
+      unpublishedTurnOpener:
+        opener && opener.fence === child?.fence
+          ? { itemId: opener.itemId, afterSequence: opener.afterSequence }
+          : undefined
     }
   }
 }

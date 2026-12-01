@@ -93,6 +93,7 @@ export function continuedCreatorIdentity(
           { terminalHandle: prior.creator_handle, orcaSessionId: prior.creator_orca_session_id }
         )
     )
+    // Earlier builds stored NULL for follow-ups; on downgrade they treat this value like NULL.
     identity.creatorTurnSource = inherits ? 'connector-inherited' : null
   }
   return identity

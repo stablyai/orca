@@ -26,11 +26,12 @@ export type JournalWorkAuthority = {
   operationalRevision: number
   stopRevision: number
   stop: JournalLatestStop | null
+  unpublishedTurnOpener?: { itemId: string; afterSequence: number }
 }
 
 export type JournalCurrentWorkAuthority = Omit<
   JournalWorkAuthority,
-  'stop' | 'stopRevision' | 'reopenFloor'
+  'stop' | 'stopRevision' | 'reopenFloor' | 'unpublishedTurnOpener'
 >
 
 export type JournalObserverRead = {
@@ -63,6 +64,7 @@ export type JournalObserverResult = {
     activeTurn: { item: AgentJournalRenderItem; turnId: string } | null
     /** The message that opened the running turn (one sent into it joined it); null when none runs. */
     activeTurnOpener?: AgentJournalRenderItem | null
+    settledUnpublishedTurnOpenerId?: string
     latestTurn: AgentSessionLatestTurn | null
     actionablePrompts: AgentJournalRenderItem[]
     restatedSubmissions: AgentJournalSubmission[]
@@ -80,7 +82,8 @@ export function copyJournalWorkAuthority(authority: JournalWorkAuthority): Journ
       sequence: authority.reopenFloor.sequence
     },
     stopRevision: authority.stopRevision,
-    stop: structuredClone(authority.stop)
+    stop: structuredClone(authority.stop),
+    unpublishedTurnOpener: authority.unpublishedTurnOpener
   }
 }
 

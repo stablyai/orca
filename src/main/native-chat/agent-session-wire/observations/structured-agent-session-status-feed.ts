@@ -7,7 +7,7 @@ import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal
 import { createStructuredAgentSessionStatusReader } from './structured-agent-session-status-reader'
 import { StructuredAgentSessionStatusSubscriptions } from './structured-agent-session-status-subscriptions'
 import {
-  adoptPublishedTurnOpener,
+  publishTurnWork,
   publishedChatWork,
   structuredAgentSessionNamingSnapshot,
   notifyStructuredStatusObservers,
@@ -218,7 +218,7 @@ export class StructuredAgentSessionStatusFeed {
       now: this.deps.now
     })
     notifyStructuredStatusPublication(this.deps, summary)
-    adoptPublishedTurnOpener(session, projection.work)
+    const work = publishTurnWork(session, projection.work, projection.authority?.child?.fence)
     const publication = this.published.get(sessionId)
     const previous = publication?.summary
     const summaryChanged = !previous || !structuredStatusSummariesEqual(previous, summary)
@@ -226,7 +226,7 @@ export class StructuredAgentSessionStatusFeed {
     const reportOnly = !inputChanged && permissionReportOnly(previous, summary)
     if (!summaryChanged && !inputChanged) {
       if (publication && projection.work) {
-        this.published.set(sessionId, { ...publication, work: projection.work })
+        this.published.set(sessionId, { ...publication, ...work })
       }
       if (!this.ownership.matchesLocation(sessionId, session.params.location)) {
         this.sink(summary, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
@@ -236,7 +236,7 @@ export class StructuredAgentSessionStatusFeed {
     this.published.set(sessionId, {
       summary,
       firstInputSubmissionKey: projection.firstInputSubmissionKey,
-      ...(projection.work ? { work: projection.work } : {})
+      ...work
     })
     if (summaryChanged) {
       if (!reportOnly || !this.ownership.matchesLocation(sessionId, session.params.location)) {
