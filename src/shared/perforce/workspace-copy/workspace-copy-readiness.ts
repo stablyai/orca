@@ -6,7 +6,6 @@ import type { WorkspaceCopyHost } from './workspace-copy-host'
 import { copiesDirFor } from './workspace-copy-names'
 import {
   findOwnMarker,
-  pathExists,
   resolveCopySource,
   samePath,
   type CopySource
@@ -177,17 +176,20 @@ export async function checkCopyReadiness(
     return result
   }
   const copiesDir = result.copiesDir
-  if (await pathExists(copiesDir)) {
-    if ((await lstat(copiesDir)).isSymbolicLink()) {
-      result.problems.push(
-        `${copiesDir} is a link or junction. Copies must be on the same drive as the workspace, so it has to be a plain folder.`
-      )
-    }
+  const existing = await lstat(copiesDir).catch(() => null)
+  if (existing?.isSymbolicLink()) {
+    result.problems.push(
+      `${copiesDir} is a link or junction. Copies must be on the same drive as the workspace, so it has to be a plain folder.`
+    )
+  } else if (existing && !existing.isDirectory()) {
+    result.problems.push(
+      `${copiesDir} is a file. Copies are made in a folder of that name, so move or rename the file first.`
+    )
   }
   if (platform === 'macos' && result.source) {
     result.problems.push(...(await macVolumeProblems(result.source.root, copiesDir)))
   }
-  const free = await host.freeBytes((await pathExists(copiesDir)) ? copiesDir : dirname(copiesDir))
+  const free = await host.freeBytes(existing?.isDirectory() ? copiesDir : dirname(copiesDir))
   result.fileSystemFreeBytes = free
   const minFree = options.minFreeBytes ?? 0
   if (free < minFree) {
