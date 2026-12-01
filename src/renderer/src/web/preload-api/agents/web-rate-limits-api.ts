@@ -1,4 +1,5 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
+import type { ExplicitUsageRefreshProvider } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
@@ -13,10 +14,13 @@ import {
 const ACCOUNTS_REFRESH_TIMEOUT_MS = 30_000
 const RESUBSCRIBE_DELAY_MS = 5_000
 
-export function fetchAccountsSnapshot(refreshUsage: boolean): Promise<ProviderAccountsSnapshot> {
+export function fetchAccountsSnapshot(
+  refreshUsage: boolean,
+  refreshProvider?: ExplicitUsageRefreshProvider
+): Promise<ProviderAccountsSnapshot> {
   return callRuntimeResult<ProviderAccountsSnapshot>(
     'accounts.list',
-    { refreshUsage },
+    refreshProvider ? { refreshUsage, refreshProvider } : { refreshUsage },
     ACCOUNTS_REFRESH_TIMEOUT_MS
   )
 }
@@ -117,9 +121,12 @@ function stopStream(): void {
   current?.unsubscribe()
 }
 
-async function readRateLimits(refreshUsage: boolean): Promise<RateLimitState> {
+async function readRateLimits(
+  refreshUsage: boolean,
+  refreshProvider?: ExplicitUsageRefreshProvider
+): Promise<RateLimitState> {
   try {
-    const snapshot = await fetchAccountsSnapshot(refreshUsage)
+    const snapshot = await fetchAccountsSnapshot(refreshUsage, refreshProvider)
     if (snapshot.rateLimits) {
       publishRateLimits(snapshot.rateLimits)
       return snapshot.rateLimits
@@ -160,7 +167,10 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
     refreshClaudeForTarget: refresh,
     fetchInactiveClaudeAccounts: refreshInactive,
     fetchInactiveCodexAccounts: refreshInactive,
-    refreshGrok: refresh,
+    refreshGrok: () => readRateLimits(true, 'grok'),
+    refreshCursor: () => readRateLimits(true, 'cursor'),
+    refreshOpenCodeGo: () => readRateLimits(true, 'opencode-go'),
+    refreshZcode: () => readRateLimits(true, 'zcode'),
     // Why: the server's snapshot is its own fetch target, never a WSL distro's, so fail closed (#42644).
     readUsageForRuntimeTarget: async () => null,
     onUpdate: (callback) => {
