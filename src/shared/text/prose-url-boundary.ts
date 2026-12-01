@@ -44,8 +44,8 @@ function parensClosedInUrl(text: string): Set<number> {
     } else if (char === ')') {
       if (depth > 0) {
         closed.add(i)
+        depth--
       }
-      depth--
     } else if (WHITESPACE.test(char)) {
       depth = 0
     } else if (char === 'h' || char === 'H' || char === 'w' || char === 'W') {

@@ -63,6 +63,7 @@ describe('prose-url-boundary', () => {
   it('keeps a closing paren that balances one inside the url before non-ASCII text', () => {
     expect(findProseUrlEnd('https://example.com/Foo_(bar)・baz')).toBe(-1)
     expect(findProseUrlEnd('https://ja.wikipedia.org/wiki/X_(曖昧さ回避)の')).toBe(-1)
+    expect(findProseUrlEnd('https://example.com/a)/(bar)の')).toBe(-1)
     expect(splitAtProseUrlTerminators('https://example.com/Foo_(bar)대로')).toEqual([
       'https://example.com/Foo_(bar)대로'
     ])
