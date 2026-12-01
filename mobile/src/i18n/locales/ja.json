@@ -7451,7 +7451,8 @@
       "waitingCount": "{{count}} 件のイベント待ち",
       "waitingFor": "{{label}} 待ち",
       "waitingForUntil": "{{label}} 待ち · {{time}} まで",
-      "idle": "アイドル"
+      "idle": "アイドル",
+      "permissionNeeded": "許可が必要です"
     },
     "apps": {
       "line": {

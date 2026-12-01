@@ -32,6 +32,7 @@ import { noteRuntimeEnvironmentSharedControlContact } from '../status/runtime-en
 import { declareWslHostClient } from '../../../wsl/host-lifecycle/wsl-host-client-declaration'
 import { onWslHostIdleStopCleared } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import { declarePairedDesktopAccount } from './paired-desktop-account-declaration'
+import { noteRemoteRuntimeConnectionReady } from './runtime-environment-connection-ready'
 
 type CachedRuntimeConnection = {
   pairingKey: string
@@ -96,7 +97,15 @@ export function sendRemoteRuntimeConnectionRequest<TResult>(
     }
     requestConnections.set(environmentId, cached)
   }
-  return cached.connection.request(method, params, timeoutMs, signal)
+  const { connection } = cached
+  const wasReady = connection.isReady()
+  const response = connection.request<TResult>(method, params, timeoutMs, signal)
+  // A request that opened the socket leaves it ready for work that waits on a ready connection.
+  void response.then(
+    () => !wasReady && connection.isReady() && noteRemoteRuntimeConnectionReady(environmentId),
+    () => undefined
+  )
+  return response
 }
 
 export function closeRemoteRuntimeRequestConnection(environmentId: string): void {
@@ -279,6 +288,7 @@ function getSharedControlConnection(
           const request = (method: string, params: unknown, timeoutMs: number) =>
             connection.request(method, params, timeoutMs)
           declarePairedDesktopAccount(request)
+          noteRemoteRuntimeConnectionReady(environmentId)
           await declareWslHostClient(environmentId, request)
         },
         // Wall-clock time includes suspend, expiring pre-sleep answers.

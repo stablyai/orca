@@ -51,6 +51,9 @@ export type OrchestrationEnvironmentTransport = {
   ): Promise<RuntimeRpcResponse<unknown>>
   /** Fires when a server's status turns verified, so backed-off relays retry at once. */
   onEnvironmentVerified?(listener: (environmentId: string) => void): () => void
+  /** Fires each time a connection to a server becomes ready, so work that only goes out on a ready
+   *  connection starts then. */
+  onEnvironmentReady?(listener: (environmentId: string) => void): () => void
 }
 
 export function fingerprintOrchestrationPeer(publicKeyB64: string): string {

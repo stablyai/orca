@@ -11,8 +11,10 @@ import type {
 import { peerMailPairing } from '../peer-mail/peer-mail-delivery'
 import {
   getPairedServerAccess,
+  listPairedServerPromptBotIds,
   pairedServerAsksWanted
 } from '../../db/federation/paired-server-asks-store'
+import { notifyPairedServerCardsChanged } from './paired-server-card-notices'
 import { PAIRED_CLIENT_BOTS_MAX } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { Bot } from '../../../../../shared/bot-types'
 import { onPeerMailQueued } from '../peer-mail/peer-mail-waiters'
@@ -254,12 +256,41 @@ export function watchPairedServers(
 ): () => void {
   // Approved before a restart: admitted now, not at the server's next answer.
   void admitPairedServerAsks(runtime)
+  // A prompt kept across a restart: rows read before the database opened say so now.
+  if (listPairedServerPromptBotIds(runtime.getOrchestrationDb()).length > 0) {
+    notifyPairedServerCardsChanged(runtime)
+  }
   void announcePairedServers(runtime, transport, ensureLoop)
-  return (
-    transport.onEnvironmentVerified?.(
-      (environmentId) => void announcePairedServers(runtime, transport, ensureLoop, environmentId)
-    ) ?? (() => {})
+  const unverified = transport.onEnvironmentVerified?.(
+    (environmentId) => void announcePairedServers(runtime, transport, ensureLoop, environmentId)
   )
+  // A listening loop stops when its server has no ready connection; it starts again once one is.
+  const unready = transport.onEnvironmentReady?.(
+    (environmentId) => void listenOnReady(runtime, ensureLoop, environmentId)
+  )
+  return () => {
+    unverified?.()
+    unready?.()
+  }
+}
+
+async function listenOnReady(
+  runtime: OrcaRuntimeService,
+  ensureLoop: EnsurePairedServerLoop,
+  environmentId: string
+): Promise<void> {
+  if (!listensForPairedServerAsks(runtime)) {
+    return
+  }
+  // The server's answer as already read: only a server that can send asks is listened to.
+  const asks = await pairedServerAsksFor(
+    runtime,
+    runtime.getOrchestrationDb(),
+    environmentId
+  ).catch(() => null)
+  if (asks) {
+    ensureLoop(environmentId, { forceOnce: false })
+  }
 }
 
 /** Imports an item a server that sends this computer asks queued for it; false for any other item. */

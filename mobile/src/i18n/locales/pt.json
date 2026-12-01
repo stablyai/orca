@@ -7659,7 +7659,8 @@
       "waitingCount": "Aguardando {{count}} eventos",
       "waitingFor": "Aguardando {{label}}",
       "waitingForUntil": "Aguardando {{label}} · até {{time}}",
-      "idle": "Inativo"
+      "idle": "Inativo",
+      "permissionNeeded": "Permissão necessária"
     },
     "apps": {
       "line": {

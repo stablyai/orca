@@ -233,9 +233,12 @@ export const EXECUTION_HOST_METHODS = [
   // Read-only: the chat's worker strip. Stop and Clear stay on the desktop (the host refuses a phone).
   'orchestration.workerDockRead',
   'orchestration.workerDockSubscribe',
-  // A paired server's prompt waits on this computer for its person, as on its phone.
+  // A paired server's prompt waits on this computer for its person, as on its phone. Released phones
+  // still read and remove switched-on servers from an agent's Who can ask.
   'pairedServerAsks.list',
   'pairedServerAsks.decide',
+  'pairedServerAsks.allowances',
+  'pairedServerAsks.disallow',
   // The worker's own host keeps it open and owns its countdown; older phones still report typing and viewing.
   'orchestration.workerTerminalUserInput',
   'orchestration.workerChatTouch',

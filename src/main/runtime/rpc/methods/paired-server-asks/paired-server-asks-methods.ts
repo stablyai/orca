@@ -14,12 +14,15 @@ import {
 } from '../../../orchestration/federation/paired-server-asks/paired-server-ask-decisions'
 import {
   getPairedServerAccess,
+  listPairedServerAccess,
   listPairedServerAsks,
   listPairedServerPrompts
 } from '../../../orchestration/db/federation/paired-server-asks-store'
 import {
+  PairedServerAllowancesParams,
   PairedServerAskDecideParams,
   PairedServerAskListParams,
+  PairedServerDisallowParams,
   PairedServerServersParams,
   PairedServerSetAccessParams,
   type PairedServerListItem
@@ -168,6 +171,46 @@ export const PAIRED_SERVER_ASKS_METHODS = [
         params.allowed
       )
       return { allowed: params.allowed }
+    }
+  }),
+  // A released phone's per-agent "Paired servers" list reads and removes these; each server's
+  // switch now covers every agent, so the list is the servers switched on.
+  defineMethod({
+    name: 'pairedServerAsks.allowances',
+    permission: 'workspace',
+    params: PairedServerAllowancesParams,
+    handler: async (_params, ctx) => {
+      const allowed = listPairedServerAccess(ctx.runtime.getOrchestrationDb()).filter(
+        (row) => row.state === 'allowed'
+      )
+      const names = await serverNames(
+        ctx,
+        allowed.map((row) => row.environmentId)
+      )
+      return {
+        servers: allowed.map((row) => ({
+          serverKey: row.serverKey,
+          environmentId: row.environmentId,
+          serverName: names.get(row.environmentId) ?? null
+        }))
+      }
+    }
+  }),
+  defineMethod({
+    name: 'pairedServerAsks.disallow',
+    permission: 'workspace',
+    params: PairedServerDisallowParams,
+    handler: async (params, ctx) => {
+      requirePerson(ctx, "change whether a paired server's agents may message agents here")
+      const access = getPairedServerAccess(ctx.runtime.getOrchestrationDb(), params.serverKey)
+      if (access) {
+        await setPairedServerAgentAccess(
+          ctx.runtime,
+          { serverKey: params.serverKey, environmentId: access.environmentId },
+          false
+        )
+      }
+      return { removed: true }
     }
   })
 ]

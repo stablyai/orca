@@ -8570,7 +8570,8 @@
       "waitingCount": "正在等待 {{count}} 个事件",
       "waitingFor": "正在等待 {{label}}",
       "waitingForUntil": "正在等待 {{label}} · 直到 {{time}}",
-      "idle": "空闲"
+      "idle": "空闲",
+      "permissionNeeded": "需要权限"
     },
     "panel": {
       "needYou_one": "{{count}} 个需要你",

@@ -14,6 +14,14 @@ export const PairedServerAskDecideParams = lazyZodSchema(() =>
   })
 )
 
+/** A released phone's per-agent list: answered from each server's switch, which covers every agent. */
+export const PairedServerAllowancesParams = lazyZodSchema(() => z.object({ botId: ID }))
+
+/** A released phone removing a server from that list: turns the server's switch off. */
+export const PairedServerDisallowParams = lazyZodSchema(() =>
+  z.object({ botId: ID, serverKey: ID })
+)
+
 export const PairedServerServersParams = lazyZodSchema(() => z.object({}))
 
 /** A server this computer is paired to, and whether its agents may message agents here. */

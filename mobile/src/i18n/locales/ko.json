@@ -8396,7 +8396,8 @@
       "waitingCount": "대기 중인 이벤트: {{count}}개",
       "waitingFor": "{{label}} 대기 중",
       "waitingForUntil": "{{label}} 대기 중 · {{time}}까지",
-      "idle": "유휴 상태"
+      "idle": "유휴 상태",
+      "permissionNeeded": "권한 필요"
     },
     "apps": {
       "line": {

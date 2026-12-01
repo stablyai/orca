@@ -7592,7 +7592,8 @@
       "waitingCount": "等待中的事件：{{count}}",
       "waitingFor": "正在等待 {{label}}",
       "waitingForUntil": "正在等待 {{label}} · 直到 {{time}}",
-      "idle": "閒置"
+      "idle": "閒置",
+      "permissionNeeded": "需要權限"
     },
     "apps": {
       "line": {

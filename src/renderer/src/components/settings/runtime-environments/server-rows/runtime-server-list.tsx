@@ -84,7 +84,10 @@ export function RuntimeServerList({
   const t = useTranslate()
   const { api, pending, targets, resumingId, resume, reload } = managedCatalog
   // The switch only means something while agents run on this computer.
-  const agentAccess = usePairedServerAgentAccess(useBotsEnabled() && environments.length > 0)
+  const agentAccess = usePairedServerAgentAccess(
+    useBotsEnabled() && environments.length > 0,
+    environments.map((environment) => environment.id)
+  )
 
   if (environments.length === 0 && pending.length === 0) {
     return (

@@ -47,6 +47,7 @@ import {
 import type { ManagedServerLifecycle } from '../managed-servers/use-managed-server-lifecycle'
 import type { PairedServerListItem } from '../../../../../../shared/rpc-contract/paired-server-asks-params'
 import { PairedServerAgentAccessSwitch } from '../pairing/PairedServerAgentAccessSwitch'
+import { pairedServerAccessUnsupported } from '../pairing/use-paired-server-agent-access'
 
 const NO_SSH_TARGETS: SshTarget[] = []
 const NO_DUPLICATES: readonly string[] = []
@@ -299,7 +300,10 @@ export function RuntimeServerRow({
             variant="settings"
             serverName={environment.name}
             checked={agentAccess.access === 'allowed'}
-            unsupported={agentAccess.supported === false}
+            unsupported={
+              pairedServerAccessUnsupported(agentAccess, details?.runtimeStatus?.capabilities) ===
+              true
+            }
             onCheckedChange={(allowed) => onAgentAccessChange?.(environment.id, allowed)}
           />
         ) : null}

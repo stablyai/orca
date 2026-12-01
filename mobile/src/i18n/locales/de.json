@@ -7481,7 +7481,8 @@
       "waitingCount": "Ausstehende Ereignisse: {{count}}",
       "waitingFor": "Wartet auf {{label}}",
       "waitingForUntil": "Wartet auf {{label}} · bis {{time}}",
-      "idle": "Inaktiv"
+      "idle": "Inaktiv",
+      "permissionNeeded": "Berechtigung erforderlich"
     },
     "apps": {
       "line": {
