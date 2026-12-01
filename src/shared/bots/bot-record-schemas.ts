@@ -1,3 +1,4 @@
+import { BotCodexAccountIdSchema } from './bot-codex-account-id'
 import * as z from 'zod'
 import { BotImportedFromSchema } from './bot-import'
 import { BotSharedFromSchema } from './bot-shared-from'
@@ -170,6 +171,9 @@ export const BotSchema = lazyZodSchema(() =>
     /** The owner's model and options for `agent`; absent on older bots and dropped by older hosts. */
     // A malformed value reads as unset rather than losing the whole bot.
     launch: BotLaunchSchema.optional().catch(undefined),
+    /** The saved Codex account its new Codex chats and workers start on; absent, the selection's.
+     *  A chat keeps the account it started on. Older hosts drop it. */
+    codexAccountId: BotCodexAccountIdSchema.optional().catch(undefined),
     notifications: BotNotificationsSchema,
     members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS),
     /** The first of slackApps, kept for readers that know one workspace (older Orcas, the phone). */

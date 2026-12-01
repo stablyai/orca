@@ -2059,7 +2059,13 @@
       "soulEmpty": "Henüz talimat yok. Yazmak için çift tıklayın veya Düzenle’yi seçin.",
       "teamDisabled": "Botlar ekibiniz tarafından kapatıldı.",
       "memoryAlreadySaved": "Bu bilgi zaten bellekte.",
-      "memoryNoFact": "Önce birkaç kelime yazın."
+      "memoryNoFact": "Önce birkaç kelime yazın.",
+      "codexAccount": "Codex hesabı",
+      "codexAccountDescription": "Bu botun başlattığı yeni Codex sohbetleri ve worker'ları tarafından kullanılır. Her sohbet başladığı hesabı korur.",
+      "codexAccountFollowSelection": "Seçili hesapla aynı",
+      "codexAccountMissing": "Kaldırılan hesap",
+      "codexAccountUnavailable": "Codex hesapları okunamadı. Atanan hesap korunur.",
+      "codexAccountUnavailableValue": "Kullanılamıyor"
     },
     "automaticUpdates": {
       "title": "Otomatik güncellemeler",

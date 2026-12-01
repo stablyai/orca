@@ -1169,7 +1169,13 @@
       "askNewHomeChat": "새 홈 채팅 전에 확인",
       "askNewHomeChatDescription": "새 홈 채팅이 봇이 이어 가는 대화를 대체하기 전에 확인합니다.",
       "memoryAlreadySaved": "이미 메모리에 있는 내용입니다.",
-      "memoryNoFact": "먼저 내용을 입력하세요."
+      "memoryNoFact": "먼저 내용을 입력하세요.",
+      "codexAccount": "Codex 계정",
+      "codexAccountDescription": "이 봇이 새로 시작하는 Codex 대화와 워커에 사용됩니다. 각 대화는 시작할 때의 계정을 계속 사용합니다.",
+      "codexAccountFollowSelection": "선택한 계정과 동일",
+      "codexAccountMissing": "삭제된 계정",
+      "codexAccountUnavailable": "Codex 계정을 읽을 수 없습니다. 지정된 계정은 유지됩니다.",
+      "codexAccountUnavailableValue": "사용할 수 없음"
     },
     "windowMaterial": {
       "description": "반투명 터미널 뒤에 보이는 것을 정합니다. 다시 시작해야 합니다.",

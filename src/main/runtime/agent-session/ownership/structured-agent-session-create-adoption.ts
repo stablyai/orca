@@ -38,6 +38,8 @@ export type StructuredAgentSessionCreateIntentInput = {
   forkFrom?: { sessionId: string; throughItemId: string }
   resumeFrom?: StructuredAgentSessionResumeSource
   structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
+  /** The Codex account a new chat is pinned to (a worker's starting bot's); absent, its bot home's. */
+  pinnedCodexAccountId?: string
 }
 
 export function resolveCommittedStructuredAgentSessionAdoptionIntent(input: {

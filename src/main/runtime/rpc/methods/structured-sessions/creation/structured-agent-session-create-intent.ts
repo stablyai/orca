@@ -16,6 +16,7 @@ export function structuredAgentSessionCreateIntentFingerprint(params: {
   firstMessage?: StructuredAgentSessionFirstMessage
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
+  pinnedCodexAccountId?: string
 }): string {
   return computeAgentSessionPayloadFingerprint({
     method: 'agentSession.create',
@@ -28,7 +29,9 @@ export function structuredAgentSessionCreateIntentFingerprint(params: {
       tabId: params.tabId,
       firstMessage: params.firstMessage,
       optionsMode: params.optionsMode,
-      options: params.options
+      options: params.options,
+      // Only when set, so an unpinned create keeps the fingerprint clients compute.
+      ...(params.pinnedCodexAccountId ? { pinnedCodexAccountId: params.pinnedCodexAccountId } : {})
     }
   })
 }

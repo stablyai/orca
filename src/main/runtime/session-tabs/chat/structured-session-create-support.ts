@@ -27,6 +27,7 @@ import { isFloatingWorkspaceSelector } from '../../../../shared/workspace/identi
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
+import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentCliInstallationProblem } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
 
 type CreateSupportOptions = { requireInstalledChatProgram?: boolean }
@@ -158,12 +159,8 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       | ((
           context: {
             launchEnv: NodeJS.ProcessEnv
-            location: {
-              executionHostId: string
-              wslDistro: string | null
-              workspaceId: string
-              workspaceKind: 'folder' | 'git-worktree'
-            }
+            location: AgentSessionExecutionLocation
+            pinnedAccountId?: string
           },
           permissionMode?: string
         ) => AgentSessionAccountHome | Promise<AgentSessionAccountHome>)
@@ -190,6 +187,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       input.agent
     )
     const location = await this.resolveStructuredAgentSessionLocation(input.worktree)
+    const pin = this.structuredAgentAccountPinForCreate(input, location.workspaceId)
     const definition = this.requireRegisteredStructuredAgent(input.agent)
     const host = getStructuredAgentSessionHost()
     const committedReplay = resolveCommittedStructuredAgentSessionAdoptionIntent({
@@ -212,7 +210,10 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       ? (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path
       : ''
     const permissionMode = options?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
-    const selectedAccountHome = await resolveAccountHome({ launchEnv, location }, permissionMode)
+    const selectedAccountHome = await resolveAccountHome(
+      { launchEnv, location, ...pin },
+      permissionMode
+    )
     // Adoption pins the transcript's actual account home; fresh-create defaults may open a blank conversation under the old name.
     const adoption =
       resumeFrom && transcriptImport

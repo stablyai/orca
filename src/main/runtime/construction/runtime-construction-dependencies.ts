@@ -1,3 +1,4 @@
+import type { StructuredCodexLaunchHomeInput } from '../agent-session/environment/structured-agent-account-home'
 import type { PairedDeviceAccountLookup } from '../rpc/server/pairing/device-entry'
 import type { paneAgentIdentity } from '../../agent-hooks/server/pane-agent-identity'
 import type {
@@ -102,12 +103,12 @@ export type RuntimeConstructionDependencies = {
   prepareAiVaultSessionResume?: (
     args: AiVaultPrepareSessionResumeArgs
   ) => Promise<AiVaultPrepareSessionResumeResult>
-  prepareCodexStructuredLaunch?: (input: {
-    launchEnv: NodeJS.ProcessEnv
-  }) => string | null | Promise<string | null>
-  resolveCodexStructuredLaunchHome?: (input: {
-    launchEnv: NodeJS.ProcessEnv
-  }) => string | null | Promise<string | null>
+  prepareCodexStructuredLaunch?: (
+    input: StructuredCodexLaunchHomeInput
+  ) => string | null | Promise<string | null>
+  resolveCodexStructuredLaunchHome?: (
+    input: StructuredCodexLaunchHomeInput
+  ) => string | null | Promise<string | null>
   prepareCodexCatalogProbeHome?: (homePath: string) => void | Promise<void>
   buildAgentHookPtyEnv?: () => Record<string, string>
   getDesktopWindowStatus?: () => RuntimeDesktopWindowStatus

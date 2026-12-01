@@ -1922,7 +1922,13 @@
       "soulStats": "{{lines}} lines · {{words}} words",
       "soulDoubleClickHint": "Double-click to edit",
       "soulEmpty": "No instructions yet. Double-click or select Edit to write.",
-      "teamDisabled": "Bots are turned off by your team."
+      "teamDisabled": "Bots are turned off by your team.",
+      "codexAccount": "Codex account",
+      "codexAccountDescription": "Used by new Codex conversations and workers this bot starts. Each conversation keeps the account it started on.",
+      "codexAccountFollowSelection": "Same as the selected account",
+      "codexAccountMissing": "Removed account",
+      "codexAccountUnavailable": "Codex accounts could not be read. The assigned account is kept.",
+      "codexAccountUnavailableValue": "Unavailable"
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",

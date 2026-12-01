@@ -1585,7 +1585,13 @@
       "edit": "Modifier",
       "googleNotConnected": "Pas encore connecté",
       "composioKey": "Clé Composio",
-      "composioKeyDescription": "Une clé pour tous les bots de cet ordinateur, pour les applications que vous connectez via Composio. Vos connexions aux applications sont conservées par Composio."
+      "composioKeyDescription": "Une clé pour tous les bots de cet ordinateur, pour les applications que vous connectez via Composio. Vos connexions aux applications sont conservées par Composio.",
+      "codexAccount": "Compte Codex",
+      "codexAccountDescription": "Utilisé par les nouvelles conversations et les workers Codex que ce bot démarre. Chaque conversation garde le compte avec lequel elle a commencé.",
+      "codexAccountFollowSelection": "Comme le compte sélectionné",
+      "codexAccountMissing": "Compte supprimé",
+      "codexAccountUnavailable": "Impossible de lire les comptes Codex. Le compte attribué est conservé.",
+      "codexAccountUnavailableValue": "Indisponible"
     },
     "windowMaterial": {
       "description": "Ce qui apparaît derrière les terminaux translucides. Nécessite un redémarrage.",

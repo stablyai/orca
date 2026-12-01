@@ -1879,7 +1879,13 @@
       "soulStats": "Строк: {{lines}} · слов: {{words}}",
       "soulDoubleClickHint": "Дважды щёлкните, чтобы изменить",
       "soulEmpty": "Инструкций пока нет. Дважды щёлкните или выберите «Правка», чтобы написать.",
-      "teamDisabled": "Боты отключены вашей командой."
+      "teamDisabled": "Боты отключены вашей командой.",
+      "codexAccount": "Аккаунт Codex",
+      "codexAccountDescription": "Используется новыми разговорами и воркерами Codex, которые запускает этот бот. Каждый разговор сохраняет аккаунт, с которым начался.",
+      "codexAccountFollowSelection": "Как выбранный аккаунт",
+      "codexAccountMissing": "Удалённый аккаунт",
+      "codexAccountUnavailable": "Не удалось прочитать аккаунты Codex. Назначенный аккаунт сохраняется.",
+      "codexAccountUnavailableValue": "Недоступно"
     },
     "automaticUpdates": {
       "title": "Автоматические обновления",

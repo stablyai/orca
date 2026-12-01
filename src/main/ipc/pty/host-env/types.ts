@@ -43,6 +43,8 @@ export type BuildPtyHostEnvOptions = {
 export type CodexHomeLaunchContext = {
   unavailableManagedHomePath?: string
   launchesCodex?: boolean
+  /** A saved host account the launch is pinned to (a bot's), never the selection's. */
+  pinnedAccountId?: string
 }
 
 // Codex hook-trust preparation may await app-server I/O without blocking main (#16441).

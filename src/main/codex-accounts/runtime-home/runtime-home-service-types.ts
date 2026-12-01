@@ -6,6 +6,8 @@ export type CodexHomeLaunchOptions = {
   unavailableManagedHomePath?: string
   /** Hands the launch the config mirror it owes, as data, so it can run on the Codex trust worker. */
   deferConfigSync?: (homes: CodexSettingsPromotionHomes) => void
+  /** A saved host account the launch is pinned to (a bot's), never the selection's. */
+  pinnedAccountId?: string
 }
 
 export type CodexSystemDefaultSnapshot = {

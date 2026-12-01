@@ -174,6 +174,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
     launch,
+    codexAccountId,
     removeMember,
     removeMembers,
     addMembers,
@@ -241,6 +242,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     delete next.permissionMode
   } else if (permissionMode !== undefined) {
     next.permissionMode = permissionMode
+  }
+  if (codexAccountId === null) {
+    delete next.codexAccountId
+  } else if (codexAccountId !== undefined) {
+    next.codexAccountId = codexAccountId
   }
   if (launch) {
     next.launch = launch

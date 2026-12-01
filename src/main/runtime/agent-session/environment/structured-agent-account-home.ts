@@ -46,11 +46,16 @@ export async function resolveStructuredClaudeAccountHomePath(
   )
 }
 
-export type StructuredCodexAccountHomeDeps = {
+export type StructuredCodexLaunchHomeInput = {
   launchEnv: NodeJS.ProcessEnv
+  /** A saved host account the chat is pinned to (its bot's); absent, the selection's. */
+  accountId?: string
+}
+
+export type StructuredCodexAccountHomeDeps = StructuredCodexLaunchHomeInput & {
   /** Resolve create-prepared or side-effect-free read homes identically; null selects env/system defaults. Reads must not sync homes or clear selections. */
   resolveLaunchHome:
-    | ((input: { launchEnv: NodeJS.ProcessEnv }) => string | null | Promise<string | null>)
+    | ((input: StructuredCodexLaunchHomeInput) => string | null | Promise<string | null>)
     | null
 }
 
@@ -58,7 +63,14 @@ export async function resolveStructuredCodexAccountHomePath(
   deps: StructuredCodexAccountHomeDeps
 ): Promise<string> {
   // A create has no process yet, so the current selection is what it must follow.
-  const resolvedHome = await deps.resolveLaunchHome?.({ launchEnv: deps.launchEnv })
+  const resolvedHome = await deps.resolveLaunchHome?.({
+    launchEnv: deps.launchEnv,
+    ...(deps.accountId ? { accountId: deps.accountId } : {})
+  })
+  if (deps.accountId && !resolvedHome?.trim()) {
+    // A pinned chat never falls back to the selection's or the system's account.
+    throw new Error(`Codex account ${deps.accountId} has no home on this host`)
+  }
   const configuredHome = deps.launchEnv.CODEX_HOME
   return (
     resolvedHome?.trim() ||

@@ -128,22 +128,22 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
       }
       // Allow auth rotation to settle; Codex re-reads the file after launch.
     }
-    // Materialize resources and config in this home; the launch caller installs hooks and trust.
     this.lastSyncedAccountId = account.id
     this.lastHostAccountUsedSelfContainedHome = true
     this.sharedAuthRefreshBlockedByManagedTransition = true
     this.markSharedRuntimeAuthManaged(account.id)
-    syncSystemCodexResourcesIntoManagedHome(perAccountHome)
-    const mirrorHomes = {
-      runtimeHomePath: perAccountHome,
-      systemHomePath: getSystemCodexHomePath()
-    }
-    if (deferConfigSync) {
-      deferConfigSync(mirrorHomes)
-    } else {
-      syncSystemConfigIntoManagedCodexHome(mirrorHomes)
-    }
-    return perAccountHome
+    return this.materializeManagedHomeForLaunch(perAccountHome, deferConfigSync)
+  }
+
+  // Resources and config only; the launch caller installs hooks and trust.
+  protected materializeManagedHomeForLaunch(
+    home: string,
+    deferConfigSync?: CodexHomeLaunchOptions['deferConfigSync']
+  ): string {
+    syncSystemCodexResourcesIntoManagedHome(home)
+    const mirrorHomes = { runtimeHomePath: home, systemHomePath: getSystemCodexHomePath() }
+    ;(deferConfigSync ?? syncSystemConfigIntoManagedCodexHome)(mirrorHomes)
+    return home
   }
 
   /** Links this home's history into ~/.codex (fresh private folders when sharing is off). */
