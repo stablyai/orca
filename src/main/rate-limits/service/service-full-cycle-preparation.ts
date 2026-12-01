@@ -28,20 +28,9 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     }
     const providerSignals = this.providerUsageGate.captureAllSignals()
     const force = options?.force === true
-    const hasPairedViewer = this.usageViewers > 0
     const isBlocked = (p: GatedUsageProvider): boolean =>
       providerSignals[p].aborted || !this.isProviderUsageEnabled(p)
     const claudeDisabledAtStart = isBlocked('claude')
-    const opencodeCycle = this.providerUsageGate.resolveCycleConfiguredOnly(
-      'opencode-go',
-      hasPairedViewer,
-      force
-    )
-    const zcodeCycle = this.providerUsageGate.resolveCycleConfiguredOnly(
-      'zcode',
-      hasPairedViewer,
-      force
-    )
     const [opencodeGen0, miniMaxGen0, zcodeGen0] = [
       this.opencodeFetchGeneration,
       this.minimaxFetchGeneration,
@@ -66,28 +55,43 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const codexHome = isBlocked('codex')
       ? { skip: true, homePath: null }
       : await this.resolveCodexHome(codexTarget)
-    const openCodeGoConfig =
-      opencodeCycle.preSkipped || isBlocked('opencode-go')
-        ? EMPTY_OPENCODE_GO_CONFIG
-        : await this.resolveOpenCodeGoConfig()
-    const opencodeSkippedAtPrep = this.providerUsageGate.settleConfiguredOnlySkip(
+    // Evaluate configured-only policies right before each probe so mid-prep changes take effect.
+    const opencodeCycle = this.providerUsageGate.resolveCycleConfiguredOnly(
       'opencode-go',
-      opencodeCycle,
-      hasOpenCodeGoConfiguredCredential(openCodeGoConfig)
+      this.usageViewers > 0,
+      force
     )
+    const opencodeBlockedBeforeProbe = opencodeCycle.preSkipped || isBlocked('opencode-go')
+    const openCodeGoConfig = opencodeBlockedBeforeProbe
+      ? EMPTY_OPENCODE_GO_CONFIG
+      : await this.resolveOpenCodeGoConfig()
+    const opencodeSkippedAtPrep = opencodeBlockedBeforeProbe
+      ? true
+      : this.providerUsageGate.settleConfiguredOnlySkip(
+          'opencode-go',
+          opencodeCycle,
+          hasOpenCodeGoConfiguredCredential(openCodeGoConfig)
+        )
     const miniMaxConfigResult = isBlocked('minimax')
       ? EMPTY_MINIMAX_CONFIG_RESULT
       : await this.resolveMiniMaxConfig()
-    const zcodePlanConfigResult =
-      zcodeCycle.preSkipped || isBlocked('zcode')
-        ? EMPTY_ZCODE_PLAN_CONFIG_RESULT
-        : await this.resolveZcodePlanConfig()
-    const zcodePlanApiKey = zcodePlanConfigResult.config.apiKey
-    const zcodeSkippedAtPrep = this.providerUsageGate.settleConfiguredOnlySkip(
+    const zcodeCycle = this.providerUsageGate.resolveCycleConfiguredOnly(
       'zcode',
-      zcodeCycle,
-      hasZcodeConfiguredCredential(zcodePlanConfigResult)
+      this.usageViewers > 0,
+      force
     )
+    const zcodeBlockedBeforeProbe = zcodeCycle.preSkipped || isBlocked('zcode')
+    const zcodePlanConfigResult = zcodeBlockedBeforeProbe
+      ? EMPTY_ZCODE_PLAN_CONFIG_RESULT
+      : await this.resolveZcodePlanConfig()
+    const zcodePlanApiKey = zcodePlanConfigResult.config.apiKey
+    const zcodeSkippedAtPrep = zcodeBlockedBeforeProbe
+      ? true
+      : this.providerUsageGate.settleConfiguredOnlySkip(
+          'zcode',
+          zcodeCycle,
+          hasZcodeConfiguredCredential(zcodePlanConfigResult)
+        )
     const grokAuthReadResult = isBlocked('grok')
       ? null
       : (await import('../providers/grok/grok-auth')).readGrokAuthSession()

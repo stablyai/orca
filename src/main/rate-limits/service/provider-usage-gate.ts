@@ -31,6 +31,16 @@ export class ProviderUsageGate {
   private readonly configuredOnlySkipped = new Set<'opencode-go' | 'zcode'>()
   // Keep settled readings across hide/disconnect so quick paired reconnects honor MIN_REFETCH_MS.
   private readonly suspendedReadings = new Map<GatedUsageProvider, ProviderRateLimits>()
+  private readonly lastPolicies = new Map<GatedUsageProvider, ProviderUsagePolicy>()
+
+  recordPolicyTransition(
+    provider: GatedUsageProvider,
+    next: ProviderUsagePolicy
+  ): ProviderUsagePolicy | undefined {
+    const previous = this.lastPolicies.get(provider)
+    this.lastPolicies.set(provider, next)
+    return previous
+  }
 
   setMuseUsageEnabledResolver(resolver: MuseUsageEnabledResolver): void {
     this.museUsageEnabledResolver = resolver

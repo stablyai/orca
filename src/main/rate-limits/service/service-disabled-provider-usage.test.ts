@@ -673,4 +673,66 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
       service.stop()
     }
   })
+
+  it('handles mid-preparation hide without poisoning configured-only skip and blocks enabled-to-configured-only downgrades', async () => {
+    const service = new RateLimitService()
+    const policyState: PolicyHarnessState = {
+      disabledTuiAgents: ['zcode'],
+      statusBarVisible: true,
+      statusBarItems: [...DEFAULT_STATUS_BAR_ITEMS]
+    }
+    const authGate1 = Promise.withResolvers<{
+      envPatch: Record<string, string>
+      provenance: string
+      configDir: string
+    }>()
+    service.setClaudeAuthPreparationResolver(() => authGate1.promise)
+    service.setZcodePlanConfigResolver(async () => ({ site: 'zai', apiKey: 'saved-plan-key' }))
+    service.setOpenCodeGoConfigResolver(
+      () => ({ sessionCookie: '', workspaceIdOverride: '' }),
+      async () => ''
+    )
+    wirePolicy(service, policyState)
+
+    try {
+      // Hiding ZCode during earlier preparation awaits must NOT cache a false negative skip.
+      const cycle1 = service.refresh()
+      await vi.advanceTimersByTimeAsync(0)
+      policyState.statusBarVisible = false
+      service.reconcileProviderUsage()
+      authGate1.resolve({ envPatch: {}, provenance: 'system', configDir: '/claude' })
+      await cycle1
+      expect(fetchZcodeRateLimits).not.toHaveBeenCalled()
+
+      // Re-showing ZCode restores automatic polling for the saved key without needing force.
+      service.setClaudeAuthPreparationResolver(async () => ({
+        envPatch: {},
+        provenance: 'system',
+        configDir: '/claude'
+      }))
+      policyState.statusBarVisible = true
+      service.reconcileProviderUsage()
+      const restored = await service.refreshIfStale()
+      expect(restored.zcode?.session?.usedPercent).toBe(88)
+      expect(fetchZcodeRateLimits).toHaveBeenCalledTimes(1)
+
+      // Downgrading OpenCode Go from enabled -> configured-only mid-preparation with no saved key skips fetcher.
+      const authGate2 = Promise.withResolvers<{
+        envPatch: Record<string, string>
+        provenance: string
+        configDir: string
+      }>()
+      service.setClaudeAuthPreparationResolver(() => authGate2.promise)
+      vi.mocked(fetchOpenCodeGoUsage).mockClear()
+      const cycle2 = service.refresh()
+      await vi.advanceTimersByTimeAsync(0)
+      policyState.disabledTuiAgents = ['zcode', 'opencode', 'opencode2']
+      service.reconcileProviderUsage()
+      authGate2.resolve({ envPatch: {}, provenance: 'system', configDir: '/claude' })
+      await cycle2
+      expect(fetchOpenCodeGoUsage).not.toHaveBeenCalled()
+    } finally {
+      service.stop()
+    }
+  })
 })

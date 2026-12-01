@@ -137,6 +137,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
     for (const [provider, slot] of slots) {
       const policy = this.getProviderUsagePolicy(provider)
+      const previousPolicy = this.providerUsageGate.recordPolicyTransition(provider, policy)
       const disabledSnapshot = providerDisabledUsageSnapshot(provider)
       if (policy === 'disabled') {
         if (this.state[slot] !== disabledSnapshot) {
@@ -147,6 +148,9 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
           stateChanged = true
         }
         continue
+      }
+      if (policy === 'configured-only' && previousPolicy === 'enabled') {
+        this.abortProviderUsage(provider)
       }
       if (policy === 'enabled' && (provider === 'opencode-go' || provider === 'zcode')) {
         this.providerUsageGate.clearConfiguredOnlySkipped(provider)
