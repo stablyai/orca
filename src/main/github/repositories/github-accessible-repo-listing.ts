@@ -70,8 +70,9 @@ async function fetchPage(
   { ok: true; page: RawRepo[]; rawCount: number } | Extract<GitHubListReposResult, { ok: false }>
 > {
   const path = `user/repos?per_page=${PAGE_SIZE}&page=${page}&sort=pushed&affiliation=owner,collaborator,organization_member`
+  const effectiveHost = host ?? (process.env.GH_HOST?.trim() || undefined)
   await acquire()
-  noteRepositoryRateLimitSpend({ host }, 'core')
+  noteRepositoryRateLimitSpend({ host: effectiveHost }, 'core')
   try {
     const { stdout } = await ghExecFileAsync(['api', path], {
       encoding: 'utf-8',
@@ -80,13 +81,19 @@ async function fetchPage(
     })
     const parsed: unknown = JSON.parse(stdout)
     if (!Array.isArray(parsed)) {
-      return { ok: false, error: { type: 'unknown', message: 'Unexpected GitHub response.' } }
+      return {
+        ok: false,
+        error: { type: 'invalid_response', message: 'Unexpected GitHub response.' }
+      }
     }
     const rows: RawRepo[] = parsed.filter(isRawRepo)
     return { ok: true, page: rows, rawCount: parsed.length }
   } catch (err) {
     if (err instanceof SyntaxError) {
-      return { ok: false, error: { type: 'unknown', message: 'Unexpected GitHub response.' } }
+      return {
+        ok: false,
+        error: { type: 'invalid_response', message: 'Unexpected GitHub response.' }
+      }
     }
     return { ok: false, error: classifyListReposError(err) }
   } finally {
@@ -98,7 +105,10 @@ export function classifyListReposError(
   err: unknown
 ): Extract<GitHubListReposResult, { ok: false }>['error'] {
   if (isMissingCommandBinaryError(err)) {
-    return { type: 'unknown', message: 'GitHub CLI (gh) is not installed on this host.' }
+    return {
+      type: 'gh_not_installed',
+      message: 'GitHub CLI (gh) is not installed on this host.'
+    }
   }
   const { stderr } = extractExecError(err)
   const s = stderr.toLowerCase()
@@ -132,11 +142,11 @@ export function classifyListReposError(
       .split('\n')
       .find((line) => line.trim())
       ?.trim() ?? ''
+  const detail = firstLine ? firstLine.slice(0, 200) : undefined
   return {
     type: 'unknown',
-    message: firstLine
-      ? `Failed to list repositories: ${firstLine.slice(0, 200)}`
-      : 'Failed to list repositories.'
+    message: detail ? `Failed to list repositories: ${detail}` : 'Failed to list repositories.',
+    ...(detail ? { detail } : {})
   }
 }
 

@@ -110,13 +110,15 @@ export function CloneStep({
       </DialogHeader>
 
       <div className="space-y-3 pt-1">
-        <GitHubRepoPicker
-          runtimeEnvironmentId={runtimeEnvironmentId ?? null}
-          hostLabel={cloneTargetLabel ?? null}
-          selectedUrl={cloneUrl.trim()}
-          disabled={isCloning}
-          onPick={(repo) => onUrlChange(repo.cloneUrl)}
-        />
+        {!submitDisabled && (
+          <GitHubRepoPicker
+            runtimeEnvironmentId={runtimeEnvironmentId ?? null}
+            hostLabel={cloneTargetLabel ?? null}
+            selectedUrl={cloneUrl.trim()}
+            disabled={isCloning}
+            onPick={(repo) => onUrlChange(repo.cloneUrl)}
+          />
+        )}
 
         <div className="space-y-1">
           <label className="text-[11px] font-medium text-muted-foreground">

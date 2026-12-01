@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { ChevronsUpDown, Lock } from 'lucide-react'
+import { ChevronsUpDown, Lock, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Command,
@@ -28,6 +28,7 @@ type GitHubRepoPickerViewProps = {
   disabled?: boolean
   defaultOpen?: boolean
   onPick: (repo: GitHubAccessibleRepo) => void
+  onRefresh?: () => void
 }
 
 function matchesQuery(repo: GitHubAccessibleRepo, terms: string[]): boolean {
@@ -41,7 +42,8 @@ export function GitHubRepoPickerView({
   selectedUrl,
   disabled = false,
   defaultOpen = false,
-  onPick
+  onPick,
+  onRefresh
 }: GitHubRepoPickerViewProps): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(defaultOpen)
@@ -54,7 +56,25 @@ export function GitHubRepoPickerView({
   const selected = repos?.find((repo) => repo.cloneUrl === selectedUrl) ?? null
 
   if (state.status === 'auth_required') {
-    return <GhSignedOutLine host={hostLabel} />
+    return (
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <GhSignedOutLine host={hostLabel} />
+        {onRefresh && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-6 shrink-0 px-1.5 text-xs text-muted-foreground"
+            disabled={disabled}
+            onClick={onRefresh}
+            title={t('auto.components.sidebar.AddRepoSteps.githubRepoRefresh', 'Refresh')}
+            aria-label={t('auto.components.sidebar.AddRepoSteps.githubRepoRefresh', 'Refresh')}
+          >
+            <RefreshCw className="size-3" />
+          </Button>
+        )}
+      </div>
+    )
   }
 
   const triggerLabel =
@@ -70,98 +90,114 @@ export function GitHubRepoPickerView({
       <label className="text-[11px] font-medium text-muted-foreground">
         {t('auto.components.sidebar.AddRepoSteps.githubRepoLabel', 'GitHub repository')}
       </label>
-      <Popover
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next)
-          if (!next) {
-            setQuery('')
-          }
-        }}
-      >
-        <PopoverTrigger asChild>
+      <div className="flex gap-2">
+        <Popover
+          open={open}
+          onOpenChange={(next) => {
+            setOpen(next)
+            if (!next) {
+              setQuery('')
+            }
+          }}
+        >
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              role="combobox"
+              aria-expanded={open}
+              disabled={disabled || state.status !== 'ready'}
+              className="min-w-0 flex-1 justify-between"
+            >
+              <span
+                className={cn(
+                  'min-w-0 truncate text-xs font-normal',
+                  !selected && 'text-muted-foreground'
+                )}
+              >
+                {triggerLabel}
+              </span>
+              <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="start"
+            tone="menu"
+            className="w-[var(--radix-popover-trigger-width)] min-w-[280px]"
+          >
+            <Command shouldFilter={false} surface="menu" density="menu">
+              <CommandInput
+                autoFocus
+                variant="menu"
+                placeholder={t(
+                  'auto.components.sidebar.AddRepoSteps.githubRepoSearch',
+                  'Search repositories...'
+                )}
+                value={query}
+                onValueChange={setQuery}
+              />
+              <CommandList>
+                <CommandEmpty>
+                  {t(
+                    'auto.components.sidebar.AddRepoSteps.githubRepoNoMatch',
+                    'No repositories match. Paste a URL below instead.'
+                  )}
+                </CommandEmpty>
+                {filtered.map((repo) => (
+                  <CommandItem
+                    key={repo.cloneUrl}
+                    value={repo.cloneUrl}
+                    density="menu"
+                    selection="menu"
+                    onSelect={() => {
+                      onPick(repo)
+                      setOpen(false)
+                      setQuery('')
+                    }}
+                  >
+                    <span className="min-w-0 flex-1 truncate">
+                      <span className="text-muted-foreground">{repo.owner}/</span>
+                      {repo.name}
+                    </span>
+                    {repo.private && (
+                      <Lock
+                        className="size-3 text-muted-foreground"
+                        aria-label={t(
+                          'auto.components.sidebar.AddRepoSteps.githubRepoPrivate',
+                          'Private'
+                        )}
+                      />
+                    )}
+                  </CommandItem>
+                ))}
+              </CommandList>
+              {state.status === 'ready' && state.truncated && (
+                <p className="border-t border-border px-2.5 py-[5px] text-[12px] leading-4 text-muted-foreground">
+                  {t(
+                    'auto.components.sidebar.AddRepoSteps.githubRepoTruncated',
+                    'Showing recently pushed repositories. Paste a URL for others.'
+                  )}
+                </p>
+              )}
+            </Command>
+          </PopoverContent>
+        </Popover>
+        {state.status === 'error' && onRefresh && (
           <Button
             type="button"
             variant="outline"
             size="sm"
-            role="combobox"
-            aria-expanded={open}
-            disabled={disabled || state.status !== 'ready'}
-            className="w-full justify-between"
+            className="h-8 shrink-0 px-2"
+            disabled={disabled}
+            onClick={onRefresh}
+            title={t('auto.components.sidebar.AddRepoSteps.githubRepoRefresh', 'Refresh')}
+            aria-label={t('auto.components.sidebar.AddRepoSteps.githubRepoRefresh', 'Refresh')}
           >
-            <span
-              className={cn(
-                'min-w-0 truncate text-xs font-normal',
-                !selected && 'text-muted-foreground'
-              )}
-            >
-              {triggerLabel}
-            </span>
-            <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
+            <RefreshCw className="size-3.5" />
           </Button>
-        </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          tone="menu"
-          className="w-[var(--radix-popover-trigger-width)] min-w-[280px]"
-        >
-          <Command shouldFilter={false} surface="menu" density="menu">
-            <CommandInput
-              autoFocus
-              variant="menu"
-              placeholder={t(
-                'auto.components.sidebar.AddRepoSteps.githubRepoSearch',
-                'Search repositories...'
-              )}
-              value={query}
-              onValueChange={setQuery}
-            />
-            <CommandList>
-              <CommandEmpty>
-                {t(
-                  'auto.components.sidebar.AddRepoSteps.githubRepoNoMatch',
-                  'No repositories match. Paste a URL below instead.'
-                )}
-              </CommandEmpty>
-              {filtered.map((repo) => (
-                <CommandItem
-                  key={repo.cloneUrl}
-                  value={repo.cloneUrl}
-                  density="menu"
-                  selection="menu"
-                  onSelect={() => {
-                    onPick(repo)
-                    setOpen(false)
-                    setQuery('')
-                  }}
-                >
-                  <span className="min-w-0 flex-1 truncate">
-                    <span className="text-muted-foreground">{repo.owner}/</span>
-                    {repo.name}
-                  </span>
-                  {repo.private && (
-                    <Lock
-                      className="size-3 text-muted-foreground"
-                      aria-label={t(
-                        'auto.components.sidebar.AddRepoSteps.githubRepoPrivate',
-                        'Private'
-                      )}
-                    />
-                  )}
-                </CommandItem>
-              ))}
-            </CommandList>
-            {state.status === 'ready' && state.truncated && (
-              <p className="border-t border-border px-2.5 py-[5px] text-[12px] leading-4 text-muted-foreground">
-                {t(
-                  'auto.components.sidebar.AddRepoSteps.githubRepoTruncated',
-                  'Showing recently pushed repositories. Paste a URL for others.'
-                )}
-              </p>
-            )}
-          </Command>
-        </PopoverContent>
-      </Popover>
+        )}
+      </div>
     </div>
   )
 }

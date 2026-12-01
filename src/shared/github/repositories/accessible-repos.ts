@@ -13,13 +13,15 @@ export type GitHubAccessibleRepo = {
 
 export type GitHubListReposErrorType =
   | 'auth_required'
+  | 'gh_not_installed'
+  | 'invalid_response'
   | 'rate_limited'
   | 'network_error'
   | 'unknown'
 
 export type GitHubListReposResult =
   | { ok: true; repos: GitHubAccessibleRepo[]; truncated: boolean }
-  | { ok: false; error: { type: GitHubListReposErrorType; message: string } }
+  | { ok: false; error: { type: GitHubListReposErrorType; message: string; detail?: string } }
 
 export const GITHUB_LIST_REPOS_DEFAULT_LIMIT = 300
 export const GITHUB_LIST_REPOS_MAX_LIMIT = 1000
