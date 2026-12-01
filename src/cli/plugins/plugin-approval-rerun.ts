@@ -59,11 +59,27 @@ export function pendingApprovalsOf(data: unknown): PendingApproval[] {
   return stringRecords(approvals, ['pluginKey', 'approvalFingerprint'])
 }
 
-export type UpdateFailure = { pluginKey: string; code: string; message: string }
+/** `nextSteps` is the plugin's own recovery, sent only with a classified failure's `reason`. */
+export type UpdateFailure = {
+  pluginKey: string
+  code: string
+  message: string
+  reason?: string
+  nextSteps: string[]
+}
 
 export function failedUpdatesOf(data: unknown): UpdateFailure[] {
   const failed = typeof data === 'object' && data !== null && 'failed' in data ? data.failed : null
-  return stringRecords(failed, ['pluginKey', 'code', 'message'])
+  return stringRecords(failed, ['pluginKey', 'code', 'message']).map((failure) => {
+    const reason = 'reason' in failure ? failure.reason : undefined
+    return {
+      pluginKey: failure.pluginKey,
+      code: failure.code,
+      message: failure.message,
+      ...(typeof reason === 'string' ? { reason } : {}),
+      nextSteps: nextStepsOf(failure)
+    }
+  })
 }
 
 /** `update --all` re-runs per plugin: the same command with the key in place of --all. */
@@ -81,10 +97,15 @@ export function perPluginApprovalCommands(
   )
 }
 
-/** A failed plugin's own update reports its error with the steps to fix it. */
+/** A failed plugin's own recovery when the host sent one, else its own update to see how to fix it. */
 export function perPluginFailureCommands(ctx: HandlerContext, failed: UpdateFailure[]): string[] {
-  return failed.map((failure) => {
+  return failed.flatMap((failure) => {
+    if (failure.nextSteps.length > 0) {
+      return failure.nextSteps.map((step) => `${failure.pluginKey}: ${step}`)
+    }
     const command = ['orca', ...perPluginArgs(ctx, failure.pluginKey)]
-    return `To retry ${failure.pluginKey} and see how to fix it, run: ${command.map(quoteCliCommandArgument).join(' ')}`
+    return [
+      `To retry ${failure.pluginKey} and see how to fix it, run: ${command.map(quoteCliCommandArgument).join(' ')}`
+    ]
   })
 }

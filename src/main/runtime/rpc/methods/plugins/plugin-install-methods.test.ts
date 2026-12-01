@@ -137,7 +137,13 @@ describe('plugins.update', () => {
     ).rejects.toMatchObject(failure)
     await expect(updateMethod().handler({ all: true }, context)).resolves.toMatchObject({
       updates: [],
-      failed: [failure]
+      failed: [
+        {
+          ...failure,
+          reason: 'plugin_catalog_registered_twice',
+          nextSteps: expect.arrayContaining([expect.stringContaining('orca plugin catalog rm')])
+        }
+      ]
     })
   })
 

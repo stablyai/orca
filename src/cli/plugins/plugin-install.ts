@@ -188,7 +188,7 @@ function withFailedUpdates(ctx: HandlerContext, error: unknown): unknown {
 }
 
 async function updateAll(ctx: HandlerContext): Promise<void> {
-  const result = await callPlugins<{ updates: UpdateResult[]; failed: UpdateFailure[] }>(
+  const result = await callPlugins<{ updates: UpdateResult[]; failed: unknown[] }>(
     ctx,
     'plugins.update',
     { all: true },
@@ -197,7 +197,8 @@ async function updateAll(ctx: HandlerContext): Promise<void> {
     throw withFailedUpdates(ctx, error)
   })
   const rows = result.updates.map(formatUpdate)
-  const { failed } = result
+  // Why parse: older hosts send rows without a plugin's own recovery steps.
+  const failed = failedUpdatesOf(result)
   if (failed.length > 0) {
     // Why throw after the batch: updates that installed stay installed, but the run failed.
     throw new RuntimeClientError(

@@ -30,6 +30,17 @@ const UP_TO_DATE = {
 }
 const PINNED = { status: 'pinned', pluginKey: 'acme.pin', version: '3.0.0', reason: 'Pinned.' }
 const FAILED = { pluginKey: 'acme.bad', code: 'git_auth_failed', message: 'auth\ndetail' }
+const TWICE = {
+  pluginKey: 'acme.twice',
+  code: 'plugin_install_failed',
+  message: 'acme.twice is installed from a catalog registered under more than one spelling.',
+  reason: 'plugin_catalog_registered_twice',
+  nextSteps: ['Remove the extra spelling: `orca plugin catalog rm cat-2`.', 'Then run it again.']
+}
+const TWICE_STEPS = [
+  'acme.twice: Remove the extra spelling: `orca plugin catalog rm cat-2`.',
+  'acme.twice: Then run it again.'
+]
 
 function updateAll(call: () => Promise<unknown>) {
   return PLUGIN_INSTALL_HANDLERS['plugin update']({
@@ -51,7 +62,11 @@ afterEach(() => {
 
 describe('orca plugin update --all', () => {
   it('fails with every outcome row and the failed plugins when an update failed', async () => {
-    const result = { updates: [UPDATED, UP_TO_DATE, PINNED], approvals: [], failed: [FAILED] }
+    const result = {
+      updates: [UPDATED, UP_TO_DATE, PINNED],
+      approvals: [],
+      failed: [FAILED, TWICE]
+    }
     const error = await updateAll(async () => ({ result }))
 
     expect(error).toBeInstanceOf(RuntimeClientError)
@@ -63,7 +78,9 @@ describe('orca plugin update --all', () => {
     expect(error.message).toContain('Source: github.com/acme/good (v1.1.0)')
     expect(error.message).toContain('acme.same 2.0.0 is up-to-date: No version newer than 2.0.0.')
     expect(error.message).toContain('acme.pin 3.0.0 is pinned: Pinned.')
-    expect(error.message).toContain('1 plugin update(s) failed:\n- acme.bad: auth\n  detail')
+    expect(error.message).toContain(
+      `2 plugin update(s) failed:\n- acme.bad: auth\n  detail\n- acme.twice: ${TWICE.message}`
+    )
 
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     reportCliError(error, true, { commandPath: ['plugin', 'update'] })
@@ -73,8 +90,11 @@ describe('orca plugin update --all', () => {
         code: 'plugin_install_failed',
         data: {
           updates: result.updates,
-          failed: [FAILED],
-          nextSteps: ['To retry acme.bad and see how to fix it, run: orca plugin update acme.bad']
+          failed: [FAILED, TWICE],
+          nextSteps: [
+            'To retry acme.bad and see how to fix it, run: orca plugin update acme.bad',
+            ...TWICE_STEPS
+          ]
         }
       }
     })
@@ -92,7 +112,7 @@ describe('orca plugin update --all', () => {
           data: {
             updates: [UPDATED],
             approvals,
-            failed: [FAILED],
+            failed: [FAILED, TWICE],
             nextSteps: ['Confirm with your user first.', 'To approve acme.wants, run: host form']
           }
         },
@@ -105,12 +125,15 @@ describe('orca plugin update --all', () => {
       return
     }
     expect(cliErrorExitCode(error, ['plugin', 'update'])).toBe(3)
-    expect(error.message).toContain('1 plugin update(s) failed:\n- acme.bad: auth\n  detail')
+    expect(error.message).toContain(
+      `2 plugin update(s) failed:\n- acme.bad: auth\n  detail\n- acme.twice: ${TWICE.message}`
+    )
     expect(error.data).toMatchObject({
       approvals,
-      failed: [FAILED],
+      failed: [FAILED, TWICE],
       nextSteps: [
         'To retry acme.bad and see how to fix it, run: orca plugin update acme.bad',
+        ...TWICE_STEPS,
         'Confirm with your user first.',
         'To approve acme.wants, run: orca plugin update acme.wants --approve ap1-x'
       ]
