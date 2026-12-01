@@ -3,19 +3,21 @@ import type { Dirent } from 'node:fs'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
-import { readHistoryBase } from './codex-rollout-history-base-header'
+import { readHistoryBaseOrTwin } from './codex-rollout-history-base-header'
 import { isNamedOn, recentDates } from './codex-rollout-recent-dates'
-import {
-  linksIntoWsl,
-  lstatUnlessAbsent,
-  pathCrossesIntoWsl,
-  statUnlessAbsent
-} from './codex-rollout-path-probes'
+import { linksIntoWsl, lstatUnlessAbsent, statUnlessAbsent } from './codex-rollout-path-probes'
+import type { OwnFolderMutation } from './codex-rollout-folder-stamps'
 import {
   createCodexRolloutFolderRelists,
   resolveCodexRolloutRoots
 } from './codex-rollout-folder-relists'
-import { createCodexRolloutForkLinks } from './codex-rollout-fork-links'
+
+export type { OwnFolderMutation }
+import {
+  createCodexRolloutForkLinks,
+  hasReturnedDeletedFork,
+  type DeletedForkRecord
+} from './codex-rollout-fork-links'
 import {
   loadCodexRolloutHistoryBaseCache,
   type CodexRolloutHistoryBaseCache
@@ -30,11 +32,11 @@ const PENDING_RETRY_MS = 5000
  * forked chat stores only its own turns and reads the rest from its parent's file. One per sweep.
  */
 export type CodexRolloutHistoryReferences = {
-  /** Reads every folder of these homes not read yet. False: something couldn't be read. */
+  /** Reads every folder of these homes not read yet. False: a folder couldn't be read. */
   prepare(homes: readonly string[]): Promise<boolean>
   /**
    * `prepare`, then re-lists the folders a new or newly archived rollout lands in, when they
-   * changed. False when anything couldn't be read, so no rollout is proven unreferenced.
+   * changed. False when a folder couldn't be read or the re-list cap was reached.
    */
   refresh(homes: readonly string[]): Promise<boolean>
   /** Whether `refresh` would be refused now, without spending anything: cheap, to ask first. */
@@ -46,6 +48,8 @@ export type CodexRolloutHistoryReferences = {
    * could come back under (each home, plain or packed).
    */
   forget(rolloutId: string, paths: readonly string[]): Promise<string | null>
+  /** Updates folder stamps and known names for files unlinked by this sweep. */
+  noteUnlinked(mutations: readonly OwnFolderMutation[]): Promise<void> | void
   save(): Promise<void>
 }
 
@@ -60,20 +64,19 @@ export function createCodexRolloutHistoryReferences(
   let cache: CodexRolloutHistoryBaseCache | undefined
   let warned = false
   let pruned = false
-  // A rollout listed but gone when read was moved (archived, unarchived) or deleted meanwhile.
-  let moved = false
   const seen = new Set<string>()
   // Old rollouts with no header to read: re-listing a folder doesn't read them again.
   const headerless = new Set<string>()
   const forks = createCodexRolloutForkLinks()
   // Each parent's deleted forks by name: a backup can put one back anywhere, even in an old folder.
-  const deletedForks = new Map<string, { rolloutId: string; path: string }[]>()
+  const deletedForks = new Map<string, DeletedForkRecord[]>()
   // Real sessions/archived_sessions folders read in full.
   const walkedRoots = new Set<string>()
   // Each re-listed folder's names when last listed.
   const listedNames = new Map<string, Set<string>>()
-  // Read again on every pass; while any is left, no rollout is proven unreferenced.
-  const pending = new Map<string, Pending>()
+  // Unreadable folders keep the index incomplete; unsettled individual rollouts are skipped per file.
+  const pendingFolders = new Map<string, Pending>()
+  const pendingRollouts = new Map<string, Pending>()
   let pendingRetriedAt = 0
   const relists = createCodexRolloutFolderRelists(signal)
   // Recently named rollout links with no target: a target can appear without a folder changing.
@@ -84,7 +87,7 @@ export function createCodexRolloutHistoryReferences(
     forks.link(rolloutId, base)
   }
 
-  /** False when this rollout's header can't be settled yet. */
+  /** False when this rollout's header can't be settled yet; vanished rollouts settle as gone. */
   const visitRollout = async (path: string, rolloutId: string): Promise<boolean> => {
     if (seen.has(rolloutId)) {
       return true
@@ -94,20 +97,16 @@ export function createCodexRolloutHistoryReferences(
       link(rolloutId, cached)
       return true
     }
-    const header = await readHistoryBase(path)
-    if (header === 'failed' || header === 'vanished') {
-      moved ||= header === 'vanished'
+    const header = await readHistoryBaseOrTwin(path)
+    if (header === 'vanished' || header === 'failed') {
       return header === 'vanished'
     }
     if (header === 'unreadable' || !header.settled) {
       const entry = await statUnlessAbsent(path)
-      // Its age can't be told: read it again next pass. Gone: it moved, or Codex deleted it.
       if (!entry) {
-        moved ||= entry === null
         return entry === null
       }
-      // A header still being written may name a base. An old one never will, and Codex's own
-      // reference scan skips a rollout it can't read: it isn't cached, so a later sweep retries.
+      // Unfinished headers stay uncached for later retries; old unreadable ones stop retrying.
       const old = Date.now() - entry.mtimeMs >= UNFINISHED_HEADER_GRACE_MS
       if (old) {
         headerless.add(rolloutId)
@@ -119,47 +118,57 @@ export function createCodexRolloutHistoryReferences(
     return true
   }
 
-  const visitLink = async (path: string, entry: Pending, visited: Set<string>) => {
-    // Codex's own scan never follows a link inside these folders; one into WSL can start a distro.
+  type VisitOutcome = 'settled' | 'pending-rollout' | 'pending-folder'
+
+  const visitLink = async (
+    path: string,
+    entry: Pending,
+    visited: Set<string>
+  ): Promise<VisitOutcome> => {
+    // Never follow a link into WSL: touching it can start a distro.
     if (await linksIntoWsl(path)) {
-      return true
+      return 'settled'
     }
     const target = await statUnlessAbsent(path)
     if (target === undefined) {
-      return false
+      return entry.rolloutId ? 'pending-rollout' : 'pending-folder'
     }
     dangling.delete(path)
     if (target === null) {
       if (entry.rolloutId) {
         dangling.set(path, entry.rolloutId)
       }
-      return true
+      return 'settled'
     }
     if (target.isFile()) {
-      return !entry.rolloutId || visitRollout(path, entry.rolloutId)
+      return !entry.rolloutId || (await visitRollout(path, entry.rolloutId))
+        ? 'settled'
+        : 'pending-rollout'
     }
     if (!target.isDirectory() || !entry.recursive) {
-      return true
+      return 'settled'
     }
     const real = await realpath(path).catch(() => null)
     if (real === null || visited.has(real)) {
-      return real !== null
+      return real === null ? 'pending-folder' : 'settled'
     }
     visited.add(real)
-    return walk(path, visited, true)
+    return (await walk(path, visited, true)) ? 'settled' : 'pending-folder'
   }
 
   const visit = async (path: string, entry: Pending, visited: Set<string>): Promise<void> => {
-    const settled =
-      entry.kind === 'rollout'
-        ? await visitRollout(path, entry.rolloutId!)
-        : entry.kind === 'folder'
-          ? await walk(path, visited, entry.recursive)
-          : await visitLink(path, entry, visited)
-    if (settled) {
-      pending.delete(path)
+    let outcome: VisitOutcome
+    if (entry.kind === 'rollout') {
+      outcome = (await visitRollout(path, entry.rolloutId!)) ? 'settled' : 'pending-rollout'
+    } else if (entry.kind === 'folder') {
+      outcome = (await walk(path, visited, entry.recursive)) ? 'settled' : 'pending-folder'
     } else {
-      pending.set(path, entry)
+      outcome = await visitLink(path, entry, visited)
+    }
+    pendingFolders.delete(path)
+    pendingRollouts.delete(path)
+    if (outcome !== 'settled') {
+      ;(outcome === 'pending-folder' ? pendingFolders : pendingRollouts).set(path, entry)
     }
   }
 
@@ -215,12 +224,15 @@ export function createCodexRolloutHistoryReferences(
       signal?.throwIfAborted()
       const path = join(folder, name)
       const entry = await lstatUnlessAbsent(path)
-      moved ||= entry === null
+      if (entry === null) {
+        continue
+      }
       if (entry === undefined) {
-        pending.set(path, { kind: 'link', rolloutId, recursive: false })
-      } else if (entry?.isFile() && rolloutId) {
+        const target = rolloutId ? pendingRollouts : pendingFolders
+        target.set(path, { kind: 'link', rolloutId, recursive: false })
+      } else if (entry.isFile() && rolloutId) {
         await visit(path, { kind: 'rollout', rolloutId, recursive: false }, visited)
-      } else if (entry?.isSymbolicLink()) {
+      } else if (entry.isSymbolicLink()) {
         await visit(path, { kind: 'link', rolloutId, recursive: false }, visited)
       }
     }
@@ -240,11 +252,15 @@ export function createCodexRolloutHistoryReferences(
       // New rollouts land in today's dated folders; archiving moves them to the flat folder.
       const walked = roots.filter((root) => walkedRoots.has(root.path))
       const folders = recent ? await relists.settle(walked, dates) : []
-      // A header still being written settles in seconds to minutes: retrying it for every candidate
+      for (const [path, entry] of Array.from(pendingFolders)) {
+        signal?.throwIfAborted()
+        await visit(path, entry, visited)
+      }
+      // A header still being written settles in seconds: retrying it for every candidate
       // in a burst would only repeat the same reads.
-      if (Date.now() - pendingRetriedAt >= PENDING_RETRY_MS) {
+      if (pendingRollouts.size > 0 && Date.now() - pendingRetriedAt >= PENDING_RETRY_MS) {
         pendingRetriedAt = Date.now()
-        for (const [path, entry] of Array.from(pending)) {
+        for (const [path, entry] of Array.from(pendingRollouts)) {
           signal?.throwIfAborted()
           await visit(path, entry, visited)
         }
@@ -271,20 +287,17 @@ export function createCodexRolloutHistoryReferences(
         complete = (await relists.relist(folder, (path) => relistNames(path, visited))) && complete
       }
       complete &&= !recent || (await relists.unchanged(roots, dates))
-      complete &&= pending.size === 0 && !moved
-      if (moved) {
-        // It is somewhere this sweep may not look again: the next pass reads every folder anew.
-        moved = false
-        walkedRoots.clear()
-      }
-      // Once every folder was read in full, cached rollouts no home has any more drop out.
-      if (complete && !pruned) {
+      complete &&= pendingFolders.size === 0
+      // Once every folder was read in full with no pending rollouts, stale cache entries drop out.
+      if (complete && pendingRollouts.size === 0 && !pruned) {
         pruned = true
         cache.prune(seen)
       }
       if (!complete && !warned) {
         warned = true
-        console.warn('[workspace-cleanup] Some Codex rollouts could not be read yet; keeping forks')
+        console.warn(
+          '[workspace-cleanup] Some Codex rollout folders could not be read; keeping forks'
+        )
       }
       return complete
     } catch (error) {
@@ -298,32 +311,9 @@ export function createCodexRolloutHistoryReferences(
     refresh: (homes) => update(homes, true),
     refreshBlocked: async (homes) =>
       relists.blocked((await resolveCodexRolloutRoots(homes, new Set())).roots, recentDates()),
-    isReferenced: async (rolloutId) => {
-      for (const fork of deletedForks.get(rolloutId) ?? []) {
-        // Opening a path through a link into WSL can start a distro: a fork there keeps its parent.
-        if (await pathCrossesIntoWsl(fork.path)) {
-          return true
-        }
-        const entry = await lstatUnlessAbsent(fork.path)
-        // Can't tell: it may be back.
-        if (entry === undefined) {
-          return true
-        }
-        if (entry === null) {
-          continue
-        }
-        // Back, it needs a header read in full: unlike a scan, no age lets an unreadable one pass.
-        const header = await readHistoryBase(fork.path)
-        if (header === 'vanished') {
-          continue
-        }
-        if (typeof header !== 'object' || !header.settled) {
-          return true
-        }
-        link(fork.rolloutId, header.base)
-      }
-      return forks.isReferenced(rolloutId)
-    },
+    isReferenced: async (rolloutId) =>
+      (await hasReturnedDeletedFork(deletedForks.get(rolloutId) ?? [], link)) ||
+      forks.isReferenced(rolloutId),
     forget: async (rolloutId, paths) => {
       cache?.delete(rolloutId)
       seen.delete(rolloutId)
@@ -335,6 +325,12 @@ export function createCodexRolloutHistoryReferences(
         deletedForks.set(base, deleted)
       }
       return forks.forget(rolloutId)
+    },
+    noteUnlinked: (mutations) => {
+      for (const { folder, fileName, before, after } of mutations) {
+        listedNames.get(folder)?.delete(fileName)
+        relists.noteOwnMutation(folder, before, after)
+      }
     },
     save: async () => {
       relists.report()

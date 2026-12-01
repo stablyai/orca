@@ -2,8 +2,8 @@ import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { setTimeout as delay } from 'node:timers/promises'
-import { createCodexRolloutFolderStamps } from './codex-rollout-folder-stamps'
-import { createNestedWslLinkProbe, statUnlessAbsent } from './codex-rollout-path-probes'
+import { createCodexRolloutFolderStamps, type FolderStat } from './codex-rollout-folder-stamps'
+import { createNestedWslLinkProbe, statFolderUnlessAbsent } from './codex-rollout-path-probes'
 
 const RELISTS_PER_SWEEP = 25
 
@@ -51,12 +51,14 @@ export type CodexRolloutFolderRelists = {
   blocked(roots: readonly CodexRolloutRoot[], dates: readonly string[][]): Promise<boolean>
   /** Lists a folder again when it changed; false past the cap, which keeps the candidate. */
   relist(folder: string, list: (folder: string) => Promise<boolean>): Promise<boolean>
+  /** Keeps our own unlinks from spending the external change re-list budget. */
+  noteOwnMutation(folder: string, before: FolderStat | null, after: FolderStat | null): void
   report(): void
 }
 
 /**
- * Re-listing a folder is O(entries), and each deletion in it changes it: a sweep re-lists at most
- * RELISTS_PER_SWEEP changed folders, and later candidates wait for the next sweep.
+ * Re-listing a folder is O(entries): a sweep re-lists at most RELISTS_PER_SWEEP externally changed
+ * folders, and later candidates wait for the next sweep.
  */
 export function createCodexRolloutFolderRelists(signal?: AbortSignal): CodexRolloutFolderRelists {
   const stamps = createCodexRolloutFolderStamps()
@@ -79,7 +81,7 @@ export function createCodexRolloutFolderRelists(signal?: AbortSignal): CodexRoll
 
   const unchanged = async (roots: readonly CodexRolloutRoot[], dates: readonly string[][]) => {
     for (const folder of await foldersOf(roots, dates)) {
-      const entry = await statUnlessAbsent(folder)
+      const entry = await statFolderUnlessAbsent(folder)
       // An unsettled stamp proves nothing: a later change in the same tick can share it.
       if (entry === undefined || (entry && stamps.state(folder, entry) !== 'current')) {
         return false
@@ -94,7 +96,7 @@ export function createCodexRolloutFolderRelists(signal?: AbortSignal): CodexRoll
         (await foldersOf([root], dates)).map(async (folder) => ({
           folder,
           statAt: Date.now(),
-          entry: await statUnlessAbsent(folder)
+          entry: await statFolderUnlessAbsent(folder)
         }))
       )
       return () => {
@@ -109,19 +111,28 @@ export function createCodexRolloutFolderRelists(signal?: AbortSignal): CodexRoll
       const folders = await foldersOf(roots, dates)
       let wait = 0
       for (const folder of left > 0 ? folders : []) {
-        const entry = await statUnlessAbsent(folder)
+        const entry = await statFolderUnlessAbsent(folder)
         if (entry && stamps.state(folder, entry) !== 'current') {
-          wait = Math.max(wait, stamps.unsettledFor(entry.mtimeMs))
+          wait = Math.max(wait, stamps.unsettledFor(entry))
         }
       }
       await delay(wait, undefined, { signal })
       return folders
     },
     unchanged,
-    blocked: async (roots, dates) => left === 0 && !(await unchanged(roots, dates)),
+    blocked: async (roots, dates) => {
+      if (left > 0) {
+        return false
+      }
+      const isBlocked = !(await unchanged(roots, dates))
+      if (isBlocked) {
+        refused += 1
+      }
+      return isBlocked
+    },
     relist: async (folder, list) => {
       const statAt = Date.now()
-      const entry = await statUnlessAbsent(folder)
+      const entry = await statFolderUnlessAbsent(folder)
       if (!entry || stamps.state(folder, entry) === 'current') {
         return entry !== undefined
       }
@@ -135,6 +146,9 @@ export function createCodexRolloutFolderRelists(signal?: AbortSignal): CodexRoll
         stamps.listed(folder, entry, statAt)
       }
       return listed
+    },
+    noteOwnMutation: (folder, before, after) => {
+      stamps.noteOwnMutation(folder, before, after)
     },
     report: () => {
       if (refused > 0) {

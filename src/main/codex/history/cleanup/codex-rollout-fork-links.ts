@@ -1,3 +1,38 @@
+import { readHistoryBase } from './codex-rollout-history-base-header'
+import { lstatUnlessAbsent, pathCrossesIntoWsl } from './codex-rollout-path-probes'
+
+export type DeletedForkRecord = { rolloutId: string; path: string }
+
+/** Re-reads any deleted fork of a parent that reappeared on disk; true if restored or unreadable. */
+export async function hasReturnedDeletedFork(
+  forks: readonly DeletedForkRecord[],
+  onSettled: (rolloutId: string, base: string | null) => void
+): Promise<boolean> {
+  for (const fork of forks) {
+    // Opening a path through a link into WSL can start a distro: a fork there keeps its parent.
+    if (await pathCrossesIntoWsl(fork.path)) {
+      return true
+    }
+    const entry = await lstatUnlessAbsent(fork.path)
+    if (entry === undefined) {
+      return true
+    }
+    if (entry === null) {
+      continue
+    }
+    // Back, it needs a header read in full: unlike a scan, no age lets an unreadable one pass.
+    const header = await readHistoryBase(fork.path)
+    if (header === 'vanished') {
+      continue
+    }
+    if (typeof header !== 'object' || !header.settled) {
+      return true
+    }
+    onSettled(fork.rolloutId, header.base)
+  }
+  return false
+}
+
 export type CodexRolloutForkLinks = {
   link(rolloutId: string, base: string | null): void
   isReferenced(rolloutId: string): boolean

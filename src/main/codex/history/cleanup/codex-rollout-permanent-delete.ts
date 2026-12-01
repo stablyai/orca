@@ -1,5 +1,5 @@
 import { rm, unlink } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { AiVaultAgent } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { invalidateDeletedAiVaultSessionPaths } from '../../../ai-vault/deletion/host-session-delete'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -9,13 +9,15 @@ import { freedBytesOf, readName, readNames, type NameState } from './codex-rollo
 import { holdCodexRolloutForDeletion } from '../rollouts/codex-rollout-deletion-guard'
 import { isEmptyLegacyCopyName, legacyCopyAsideNames } from './codex-rollout-legacy-copy-names'
 import { forgetCodexHistoryDiskUsage } from '../disk-usage/codex-history-disk-usage'
-import { isOpenInCodex } from './codex-rollout-writer-lock'
+import { isOpenInCodex, sweepStaleCodexWriterLocks } from './codex-rollout-writer-lock'
 import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
 import {
   createCodexRolloutHistoryReferences,
-  type CodexRolloutHistoryReferences
+  type CodexRolloutHistoryReferences,
+  type OwnFolderMutation
 } from './codex-rollout-history-references'
 import { codexRolloutHistoryCachePath } from './codex-rollout-history-references-client'
+import { statFolderUnlessAbsent } from './codex-rollout-path-probes'
 import {
   isOutsideProtectedRoots,
   resolveProtectedRoots,
@@ -26,20 +28,42 @@ import {
 type RolloutTarget = { agent: AiVaultAgent; filePath: string }
 type DeleteResult = { deleted: number; failed: number; freedBytes: number }
 
+export type CodexRolloutDeleteKeptReason =
+  | 'openInCodex'
+  | 'forkIndexIncomplete'
+  | 'forkReferenced'
+  | 'relistCap'
+  | 'protectedRoot'
+  | 'changedDuringSweep'
+  | 'alreadyGone'
+
+type NoteRolloutKept = (reason: CodexRolloutDeleteKeptReason, count?: number) => void
+type RemoveNameOutcome = 'removed' | 'protected' | 'absent'
+
 async function removeName(
   path: string,
-  protectedRoots: readonly ProtectedRoot[]
-): Promise<boolean> {
+  realFolder: string,
+  protectedRoots: readonly ProtectedRoot[],
+  mutations: OwnFolderMutation[]
+): Promise<RemoveNameOutcome> {
   try {
     if (!(await isOutsideProtectedRoots(path, protectedRoots))) {
-      return false
+      return 'protected'
     }
+    const before = await statFolderUnlessAbsent(realFolder)
     // Unlink only ever removes the name: never a folder, never a link's target.
     await unlink(path)
-    return true
+    const after = await statFolderUnlessAbsent(realFolder)
+    mutations.push({
+      folder: realFolder,
+      fileName: basename(path),
+      before: before ?? null,
+      after: after ?? null
+    })
+    return 'removed'
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
-      return false
+      return 'absent'
     }
     throw error
   }
@@ -64,7 +88,8 @@ async function deleteRollout(
   references: CodexRolloutHistoryReferences,
   result: DeleteResult,
   deletedPaths: string[],
-  released: string[]
+  released: string[],
+  noteKept?: NoteRolloutKept
 ): Promise<DeleteOutcome> {
   const release = await holdCodexRolloutForDeletion(target.filePath)
   try {
@@ -77,6 +102,7 @@ async function deleteRollout(
       return 'done'
     }
     if (await isOpenInCodex(homes, stem)) {
+      noteKept?.('openInCodex')
       return 'done'
     }
     const names = [
@@ -89,10 +115,12 @@ async function deleteRollout(
     // Before the eligibility checks, which must stay nearest the unlink.
     const rolloutId = codexPhysicalRolloutId(stem)
     if (!rolloutId) {
+      noteKept?.('forkIndexIncomplete')
       return 'done'
     }
-    // Unreadable rollouts prove nothing unreferenced: keep this one.
+    // Unreadable folders prove nothing unreferenced: keep this one.
     if (!(await references.prepare(homes))) {
+      noteKept?.('forkIndexIncomplete')
       return 'done'
     }
     if (await references.isReferenced(rolloutId)) {
@@ -101,11 +129,12 @@ async function deleteRollout(
     // The eligibility check below reads the chat's last folder: skip it when the refresh nearest
     // the unlink would refuse anyway (the sweep's re-list cap is spent).
     if (await references.refreshBlocked(homes)) {
+      noteKept?.('relistCap')
       return 'done'
     }
     const found = await readNames(names)
     // Every name, every extension: a chat resumed or still written anywhere keeps them all.
-    const stillEligible = async (): Promise<boolean> => {
+    const stillEligible = async (): Promise<'eligible' | 'rejected' | 'absent'> => {
       const checked = new Set<string>()
       for (const state of found) {
         if (
@@ -117,12 +146,16 @@ async function deleteRollout(
         }
         checked.add(state.content)
         if (!(await shouldDelete({ agent: 'codex', filePath: state.path }))) {
-          return false
+          return 'rejected'
         }
       }
-      return checked.size > 0
+      return checked.size > 0 ? 'eligible' : 'absent'
     }
-    if (!(await stillEligible())) {
+    const eligibility = await stillEligible()
+    if (eligibility !== 'eligible') {
+      if (eligibility === 'absent') {
+        noteKept?.('alreadyGone')
+      }
       return 'done'
     }
     // Reading takes a while: a name that appeared or changed meanwhile means the chat is in use.
@@ -132,10 +165,12 @@ async function deleteRollout(
       current.length !== found.length ||
       current.some((state) => versions.get(state.path) !== state.version)
     ) {
+      noteKept?.('changedDuringSweep')
       return 'done'
     }
     // The checks above take a while: a fork Codex started meanwhile is in today's folders.
     if (!(await references.refresh(homes))) {
+      noteKept?.('forkIndexIncomplete')
       return 'done'
     }
     if (await references.isReferenced(rolloutId)) {
@@ -144,9 +179,12 @@ async function deleteRollout(
     // The setting, rows and folder, asked once more nearest the unlink: the fork check can wait for
     // a folder to settle, and the user may turn cleanup off or bring the workspace back meanwhile.
     if (!(await stillAllowed())) {
+      noteKept?.('changedDuringSweep')
       return 'done'
     }
     const removed: NameState[] = []
+    const mutations: OwnFolderMutation[] = []
+    let keptByProtectedRoot = false
     // Links first: removing a link's target first would read as the link having changed.
     const order = [...found].sort((a, b) => Number(a.isHardLink) - Number(b.isHardLink))
     try {
@@ -156,19 +194,31 @@ async function deleteRollout(
           continue
         }
         // Checked once more right before its own unlink: a resume opens or writes one name.
-        if (state.version !== versions.get(name.path) || (await isOpenInCodex(homes, stem))) {
+        if (state.version !== versions.get(name.path)) {
+          noteKept?.('changedDuringSweep')
+          return 'done'
+        }
+        if (await isOpenInCodex(homes, stem)) {
+          noteKept?.('openInCodex')
           return 'done'
         }
         // A name reached into the import folder stays: the user's copy survives there anyway.
-        if (await removeName(state.path, protectedRoots)) {
+        const outcome = await removeName(state.path, state.realFolder, protectedRoots, mutations)
+        if (outcome === 'removed') {
           removed.push(state)
           deletedPaths.push(state.path)
+        } else if (outcome === 'protected') {
+          keptByProtectedRoot = true
         }
       }
     } finally {
       result.freedBytes += freedBytesOf(removed)
+      if (mutations.length > 0) {
+        await Promise.resolve(references.noteUnlinked(mutations)).catch(() => undefined)
+      }
     }
     if (removed.length === 0) {
+      noteKept?.(keptByProtectedRoot ? 'protectedRoot' : 'alreadyGone')
       return 'done'
     }
     result.deleted += 1
@@ -212,20 +262,24 @@ export async function deleteCodexRolloutsPermanently(
   // A sweep shares one across its batches and saves it; alone, this call saves its own.
   sweepReferences?: CodexRolloutHistoryReferences,
   // The cheap part of `shouldDelete`, asked once more right before the unlink.
-  stillAllowed: () => Promise<boolean> = async () => true
+  stillAllowed: () => Promise<boolean> = async () => true,
+  noteKept?: NoteRolloutKept
 ): Promise<DeleteResult> {
   const result: DeleteResult = { deleted: 0, failed: 0, freedBytes: 0 }
   const deletedPaths: string[] = []
   const references =
     sweepReferences ?? createCodexRolloutHistoryReferences(codexRolloutHistoryCachePath())
   try {
-    // The first full read happens here, before any rollout is held from a resume, and only when
-    // some target isn't open in Codex: those are skipped before anything else is read.
+    // Sweep stale writer locks once for the batch and do the first full reference read before any
+    // rollout is held from a resume, only when some target isn't actively open in Codex.
     await listHomes()
       .then(async ({ homes }) => {
-        for (const target of targets) {
-          const stem = rolloutStem(homes, target.filePath)
-          if (stem && !(await isOpenInCodex(homes, stem))) {
+        const stems = targets
+          .map((target) => rolloutStem(homes, target.filePath))
+          .filter((stem): stem is string => stem !== null)
+        await sweepStaleCodexWriterLocks(homes, stems)
+        for (const stem of stems) {
+          if (!(await isOpenInCodex(homes, stem))) {
             await references.prepare(homes)
             return
           }
@@ -250,7 +304,8 @@ export async function deleteCodexRolloutsPermanently(
           references,
           result,
           deletedPaths,
-          released
+          released,
+          noteKept
         )
         if (outcome !== 'done') {
           waiting.set(outcome.referencedId, [...(waiting.get(outcome.referencedId) ?? []), target])
@@ -261,6 +316,9 @@ export async function deleteCodexRolloutsPermanently(
         waiting.delete(rolloutId)
         return ready
       })
+    }
+    for (const remaining of waiting.values()) {
+      noteKept?.('forkReferenced', remaining.length)
     }
   } finally {
     if (!sweepReferences) {

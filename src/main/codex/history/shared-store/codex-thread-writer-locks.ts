@@ -252,6 +252,46 @@ export type ThreadLockFoldersHold = {
 
 // Matches no thread lock's name, so the helper counts none as held.
 const NO_THREAD = '-'
+// Keeps ORCA_CODEX_SWEEP_IDS well below OS environment-variable size limits.
+const SWEEP_ID_CHUNK = 200
+
+/**
+ * Probes whether any of `threadIds` has an actively held OS lock in `locksDir`, removing free
+ * stale lock files among them under coordination. Falls back to file presence if no helper runs.
+ */
+export async function holdsAnyThreadLock(
+  locksDir: string,
+  threadIds: readonly string[]
+): Promise<boolean> {
+  if (threadIds.length === 0) {
+    return false
+  }
+  const probe = await startProbe([locksDir], false, threadIds, undefined, threadIds)
+  if (probe && probe.answer !== 'unavailable') {
+    return probe.answer !== 'idle'
+  }
+  for (const id of threadIds) {
+    const present = await lstatIfPresent(join(locksDir, `${id}.lock`)).catch(() => 'error' as const)
+    if (present !== null) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Removes free stale lock files for `threadIds` in `locksDir` in bounded batches, leaving held locks untouched. */
+export async function sweepStaleThreadLocks(
+  locksDir: string,
+  threadIds: readonly string[]
+): Promise<void> {
+  for (let start = 0; start < threadIds.length; start += SWEEP_ID_CHUNK) {
+    const chunk = threadIds.slice(start, start + SWEEP_ID_CHUNK)
+    const probe = await startProbe([locksDir], false, [NO_THREAD], undefined, chunk)
+    if (probe?.answer === 'unavailable') {
+      return
+    }
+  }
+}
 
 /**
  * Holds Codex's coordination in every folder, after deleting free thread locks there as Codex does.

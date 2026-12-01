@@ -1,4 +1,4 @@
-import { open } from 'node:fs/promises'
+import { lstat, open } from 'node:fs/promises'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { extractString } from '../../../../shared/text/trimmed-string'
@@ -94,4 +94,15 @@ export async function readHistoryBase(path: string): Promise<HeaderBase> {
     // A system error with any other code can pass; one without a code is a decode failure.
     return !code || LASTING_READ_ERRORS.has(code) ? 'unreadable' : 'failed'
   }
+}
+
+/** Reads a rollout's header, checking its in-place `.zst`/plain twin once if the path vanished. */
+export async function readHistoryBaseOrTwin(path: string): Promise<HeaderBase> {
+  const header = await readHistoryBase(path)
+  if (header !== 'vanished') {
+    return header
+  }
+  const twin = path.endsWith('.zst') ? path.slice(0, -4) : `${path}.zst`
+  const twinEntry = await lstat(twin).catch(() => null)
+  return twinEntry?.isFile() ? readHistoryBase(twin) : 'vanished'
 }

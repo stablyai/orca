@@ -1,5 +1,6 @@
 import { open, readdir, stat } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { goneFolderKey, goneFolderOf } from './deleted-workspace-folders'
 
@@ -60,30 +61,43 @@ export async function readLastRecordedCwd(
   }
 }
 
+export type IdleGoneFolderVerdict = 'eligible' | 'idleGrace' | 'resumedElsewhere' | 'alreadyGone'
+
 /**
  * Re-read right before deletion: still idle, and not resumed elsewhere since. Orca resumes a chat
  * whose folder is gone at a live workspace's root (#17745), and the transcript keeps its first cwd.
  */
+export async function checkStillIdleInGoneFolder(
+  filePath: string,
+  folderKey: string,
+  now: number,
+  readLastCwd: (filePath: string) => Promise<string | null> = readLastRecordedCwd
+): Promise<IdleGoneFolderVerdict> {
+  try {
+    if (now - (await stat(filePath)).mtimeMs < WORKSPACE_CLEANUP_RULE_GRACE_MS) {
+      return 'idleGrace'
+    }
+    // No recorded location means no proof the chat stayed in the gone folder: keep it.
+    const lastCwd = await readLastCwd(filePath)
+    if (lastCwd === null) {
+      return 'resumedElsewhere'
+    }
+    const lastFolder = await goneFolderOf(lastCwd)
+    return lastFolder !== null && goneFolderKey(lastFolder) === folderKey
+      ? 'eligible'
+      : 'resumedElsewhere'
+  } catch (error) {
+    return isDefinitiveAbsence(error) ? 'alreadyGone' : 'resumedElsewhere'
+  }
+}
+
 export async function isStillIdleInGoneFolder(
   filePath: string,
   folderKey: string,
   now: number,
   readLastCwd: (filePath: string) => Promise<string | null> = readLastRecordedCwd
 ): Promise<boolean> {
-  try {
-    if (now - (await stat(filePath)).mtimeMs < WORKSPACE_CLEANUP_RULE_GRACE_MS) {
-      return false
-    }
-    // No recorded location means no proof the chat stayed in the gone folder: keep it.
-    const lastCwd = await readLastCwd(filePath)
-    if (lastCwd === null) {
-      return false
-    }
-    const lastFolder = await goneFolderOf(lastCwd)
-    return lastFolder !== null && goneFolderKey(lastFolder) === folderKey
-  } catch {
-    return false
-  }
+  return (await checkStillIdleInGoneFolder(filePath, folderKey, now, readLastCwd)) === 'eligible'
 }
 
 const COMPANION_FILE_LIMIT = 2000
@@ -116,46 +130,63 @@ async function companionFiles(filePath: string): Promise<string[] | null> {
 }
 
 /** The chat and every companion it deletes with it: all idle, all last written in the gone folder. */
+export async function checkChatStillIdleInGoneFolder(
+  filePath: string,
+  folderKey: string,
+  now: number
+): Promise<IdleGoneFolderVerdict> {
+  const before = await fileVersion(filePath)
+  if (before === null) {
+    return 'alreadyGone'
+  }
+  const primary = await checkStillIdleInGoneFolder(filePath, folderKey, now)
+  if (primary !== 'eligible') {
+    return primary
+  }
+  const companions = await companionFiles(filePath)
+  if (companions === null) {
+    return 'resumedElsewhere'
+  }
+  const versions = new Map<string, string | null>()
+  for (const companion of companions) {
+    versions.set(companion, await fileVersion(companion))
+    if (companion.endsWith('.jsonl')) {
+      const verdict = await checkStillIdleInGoneFolder(companion, folderKey, now)
+      if (verdict !== 'eligible') {
+        return verdict
+      }
+    } else {
+      const idle = await stat(companion).then(
+        (stats) => now - stats.mtimeMs >= WORKSPACE_CLEANUP_RULE_GRACE_MS,
+        () => false
+      )
+      if (!idle) {
+        return 'idleGrace'
+      }
+    }
+  }
+  // Checking takes a while: the chat or a subagent may have been resumed meanwhile, or a new one added.
+  if ((await fileVersion(filePath)) !== before) {
+    return 'idleGrace'
+  }
+  const after = await companionFiles(filePath)
+  if (after === null || after.length !== companions.length) {
+    return 'idleGrace'
+  }
+  for (const companion of after) {
+    if (!versions.has(companion) || (await fileVersion(companion)) !== versions.get(companion)) {
+      return 'idleGrace'
+    }
+  }
+  return 'eligible'
+}
+
 export async function isChatStillIdleInGoneFolder(
   filePath: string,
   folderKey: string,
   now: number
 ): Promise<boolean> {
-  const before = await fileVersion(filePath)
-  if (before === null || !(await isStillIdleInGoneFolder(filePath, folderKey, now))) {
-    return false
-  }
-  const companions = await companionFiles(filePath)
-  if (companions === null) {
-    return false
-  }
-  const versions = new Map<string, string | null>()
-  for (const companion of companions) {
-    versions.set(companion, await fileVersion(companion))
-    const idle = companion.endsWith('.jsonl')
-      ? await isStillIdleInGoneFolder(companion, folderKey, now)
-      : await stat(companion).then(
-          (stats) => now - stats.mtimeMs >= WORKSPACE_CLEANUP_RULE_GRACE_MS,
-          () => false
-        )
-    if (!idle) {
-      return false
-    }
-  }
-  // Checking takes a while: the chat or a subagent may have been resumed meanwhile, or a new one added.
-  if ((await fileVersion(filePath)) !== before) {
-    return false
-  }
-  const after = await companionFiles(filePath)
-  if (after === null || after.length !== companions.length) {
-    return false
-  }
-  for (const companion of after) {
-    if (!versions.has(companion) || (await fileVersion(companion)) !== versions.get(companion)) {
-      return false
-    }
-  }
-  return true
+  return (await checkChatStillIdleInGoneFolder(filePath, folderKey, now)) === 'eligible'
 }
 
 async function fileVersion(filePath: string): Promise<string | null> {

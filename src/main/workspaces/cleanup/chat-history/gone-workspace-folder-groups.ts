@@ -32,6 +32,17 @@ export type GoneFolderSweepScope = {
   parentIds: Set<string>
 }
 
+export type GoneFolderKeptReason =
+  | 'stillExists'
+  | 'notInParent'
+  | 'listedClaim'
+  | 'changedDuringSweep'
+
+export type GoneFolderSweepStats = {
+  goneFolderGroups: number
+  noteKept: (reason: GoneFolderKeptReason, count?: number) => void
+}
+
 /**
  * Groups chats by the deleted Orca workspace folder their path is in, then removes each group after
  * re-checking the folder and Orca's rows. `remove` asks `stillGone` right before each chat's
@@ -44,7 +55,8 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     folderKey: string,
     chats: T[],
     stillGone: () => Promise<boolean>
-  ) => Promise<ChatHistorySweepResult>
+  ) => Promise<ChatHistorySweepResult>,
+  stats?: GoneFolderSweepStats
 ): Promise<ChatHistorySweepResult> {
   const result: ChatHistorySweepResult = { deleted: 0, failed: 0, freedBytes: 0 }
   const goneByPath = new Map<string, Promise<GoneFolder | null>>()
@@ -61,16 +73,25 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     const folder = await pending
     // Deleted means: the first missing folder sits directly in an Orca workspace parent, and Orca no
     // longer lists it or anything inside it. A missing parent (unmounted volume) never qualifies.
-    if (!folder || !scope.parentIds.has(folder.ancestorId)) {
+    if (!folder) {
+      stats?.noteKept('stillExists')
+      continue
+    }
+    if (!scope.parentIds.has(folder.ancestorId)) {
+      stats?.noteKept('notInParent')
       continue
     }
     const key = goneFolderKey(folder)
     if (scope.listed.claims.has(key)) {
+      stats?.noteKept('listedClaim')
       continue
     }
     const group = byFolder.get(key) ?? { folder, chats: [] }
     group.chats.push(chat)
     byFolder.set(key, group)
+  }
+  if (stats) {
+    stats.goneFolderGroups = byFolder.size
   }
 
   // Re-read Orca's rows after each folder was seen gone, but stat them again only when they changed.
@@ -115,6 +136,7 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     (await isStillGone(folder, siblings))
   for (const [key, { folder, chats: group }] of byFolder) {
     if (!(await stillGone(key, folder))) {
+      stats?.noteKept('changedDuringSweep', group.length)
       continue
     }
     const removed = await remove(key, group, () => stillGone(key, folder))

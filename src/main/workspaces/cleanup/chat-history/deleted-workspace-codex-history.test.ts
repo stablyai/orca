@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  existsSync,
   linkSync,
   lstatSync,
   mkdirSync,
@@ -8,30 +9,84 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  unlinkSync,
   utimesSync,
   writeFileSync
 } from 'node:fs'
+import type * as fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { zstdCompressSync } from 'node:zlib'
+import { spawnProcess } from '@orca/process-host'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import { deleteCodexRolloutsPermanently } from '../../../codex/history/cleanup/codex-rollout-permanent-delete'
 import { sweepDeletedWorkspaceChatHistory } from './deleted-workspace-chat-history'
 
+let onReaddir: ((folder: string) => void) | null = null
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof fsPromises>()
+  return {
+    ...real,
+    readdir: vi.fn(async (...args: Parameters<typeof real.readdir>) => {
+      const entries = await real.readdir(...args)
+      onReaddir?.(String(args[0]))
+      return entries
+    })
+  }
+})
+
+// Holds a thread lock the way Codex does: flock on macOS and Linux, LockFileEx on Windows.
+async function holdThreadLock(lock: string): Promise<() => Promise<void>> {
+  const windows = process.platform === 'win32'
+  const perl = existsSync('/usr/bin/perl') ? '/usr/bin/perl' : 'perl'
+  const holder = spawnProcess({
+    program: windows ? 'powershell.exe' : perl,
+    args: windows
+      ? [
+          '-NoProfile',
+          '-Command',
+          "$l = [IO.File]::Open($env:LOCK, 'OpenOrCreate', 'ReadWrite', 'ReadWrite, Delete'); $l.Lock(0, 1); [Console]::Out.WriteLine('locked'); [void][Console]::In.ReadLine()"
+        ]
+      : [
+          '-MFcntl=:flock',
+          '-e',
+          'open(my $l, "+>>", $ARGV[0]) or die; flock($l, LOCK_EX) or die; $| = 1; print "locked\\n"; <STDIN>',
+          lock
+        ],
+    env: { ...process.env, LOCK: lock },
+    stdio: 'pipe'
+  })
+  const closed = new Promise((resolve) => holder.once('close', resolve))
+  await createInterface({ input: holder.stdout })[Symbol.asyncIterator]().next()
+  return async () => {
+    holder.stdin.end()
+    await closed
+  }
+}
+
 // Fixed and long past: the sweep's own idle check reads the clock, and these files are older than any run.
 const WRITTEN = new Date('2026-01-01T12:00:00.000Z')
 const NOW = Date.parse('2026-01-02T12:00:00.000Z')
 const NAME = (id: string): string =>
   `rollout-2026-11-01T10-00-00-0000000${id}-0000-4000-8000-000000000000.jsonl`
+const NUMBERED_NAME = (date: string, index: number): string =>
+  `rollout-${date}T10-00-00-${String(index).padStart(8, '0')}-0000-4000-8000-000000000000.jsonl`
 const DATED = ['sessions', '2026', '11', '01']
 
 let root: string
 
 afterEach(() => {
+  onReaddir = null
+  vi.useRealTimers()
+  vi.restoreAllMocks()
   vi.unstubAllEnvs()
-  rmSync(root, { recursive: true, force: true })
+  if (root) {
+    rmSync(root, { recursive: true, force: true })
+  }
 })
 
 /** A Codex rollout: the start folder, one turn per later cwd, then a long reply with no cwd. */
@@ -124,9 +179,16 @@ describe('sweepDeletedWorkspaceChatHistory with Codex rollouts', () => {
         rollout(gone, [gone])
       )
 
-      // Resumed under an account and still open there, with no turn written yet.
+      // Resumed under an account and actively held open with an OS writer lock.
       const open = write(join(system, ...DATED, NAME('4')), rollout(gone, [gone]))
-      write(join(account, 'thread-writer-locks', '00000004-0000-4000-8000-000000000000.lock'), '')
+      mkdirSync(join(account, 'thread-writer-locks'), { recursive: true })
+      const releaseOpenLock = await holdThreadLock(
+        join(account, 'thread-writer-locks', '00000004-0000-4000-8000-000000000000.lock')
+      )
+
+      // Left behind with a stale (unlocked) lock file: must still be deleted.
+      const staleLocked = write(join(system, ...DATED, NAME('7')), rollout(gone, [gone]))
+      write(join(account, 'thread-writer-locks', '00000007-0000-4000-8000-000000000000.lock'), '')
 
       // Space returns only for files whose every link went; the backup keeps the last one's.
       const freed =
@@ -134,7 +196,8 @@ describe('sweepDeletedWorkspaceChatHistory with Codex rollouts', () => {
         statSync(sharedPacked).size +
         statSync(sharedArchived).size +
         statSync(aside).size +
-        statSync(reverted).size
+        statSync(reverted).size +
+        statSync(staleLocked).size
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only these store methods
       const store = {
         getSettings: () => ({
@@ -155,7 +218,7 @@ describe('sweepDeletedWorkspaceChatHistory with Codex rollouts', () => {
         getFolderWorkspaces: () => []
       } as unknown as RuntimeStore
       // AI Vault lists one name per rollout.
-      const listed = [shared, resumed, packedOnly, reverted, open].map(
+      const listed = [shared, resumed, packedOnly, reverted, open, staleLocked].map(
         (filePath) =>
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only the fields set here
           ({
@@ -168,17 +231,29 @@ describe('sweepDeletedWorkspaceChatHistory with Codex rollouts', () => {
           }) as AiVaultSession
       )
 
-      const result = await sweepDeletedWorkspaceChatHistory({
-        store,
-        now: NOW,
-        listSessions: async () => listed,
-        isEnabled: () => true,
-        deleteSessions: (targets, shouldDelete) =>
-          deleteCodexRolloutsPermanently(targets, shouldDelete, async () => ({
-            homes,
-            protectedRoots: []
-          }))
-      })
+      let result
+      try {
+        result = await sweepDeletedWorkspaceChatHistory({
+          store,
+          now: NOW,
+          listSessions: async () => listed,
+          isEnabled: () => true,
+          deleteSessions: (targets, shouldDelete, stillGone, noteKept) =>
+            deleteCodexRolloutsPermanently(
+              targets,
+              shouldDelete,
+              async () => ({
+                homes,
+                protectedRoots: []
+              }),
+              undefined,
+              stillGone,
+              noteKept
+            )
+        })
+      } finally {
+        await releaseOpenLock()
+      }
 
       expect(
         [
@@ -193,11 +268,12 @@ describe('sweepDeletedWorkspaceChatHistory with Codex rollouts', () => {
           unusedReservation,
           packedOnly,
           packedLink,
-          reverted
+          reverted,
+          staleLocked
         ].filter(exists)
       ).toEqual([])
       expect([resumed, resumedPacked, open].filter(exists)).toEqual([resumed, resumedPacked, open])
-      expect(result.transcripts).toEqual({ deleted: 3, failed: 0, freedBytes: freed })
+      expect(result.transcripts).toEqual({ deleted: 4, failed: 0, freedBytes: freed })
 
       // A Codex that keeps no writer locks gives no proof a chat isn't open, so its chats stay.
       rmSync(join(account, 'thread-writer-locks'), { recursive: true })
@@ -262,20 +338,26 @@ describe('deleteCodexRolloutsPermanently with forked chats', () => {
     expect(result.deleted).toBe(2)
     expect(result.failed).toBe(0)
 
-    // Codex creates a fork's file empty and writes its header seconds later.
-    const nextParent = write(join(home, ...DATED, NAME('b')), rollout('/gone'))
+    // An unfinished empty rollout does not abort deleting unrelated old rollouts, and stays
+    // uncached so once its header is written, the next sweep sees the fork and keeps its parent.
+    const unrelated = write(join(home, ...DATED, NAME('b')), rollout('/gone'))
     const forkPath = join(home, ...DATED, NAME('c'))
     writeFileSync(forkPath, '')
-    const sweep = () =>
-      deleteCodexRolloutsPermanently(
-        [{ agent: 'codex', filePath: nextParent }],
-        async () => true,
-        async () => ({ homes: [home], protectedRoots: [] })
-      )
-    await sweep()
-    writeFileSync(forkPath, fork('/live', '0000000b-0000-4000-8000-000000000000'))
+    await deleteCodexRolloutsPermanently(
+      [{ agent: 'codex', filePath: unrelated }],
+      async () => true,
+      async () => ({ homes: [home], protectedRoots: [] })
+    )
+    expect(exists(unrelated)).toBe(false)
+
+    const nextParent = write(join(home, ...DATED, NAME('d')), rollout('/gone'))
+    writeFileSync(forkPath, fork('/live', '0000000d-0000-4000-8000-000000000000'))
     utimesSync(forkPath, WRITTEN, WRITTEN)
-    await sweep()
+    await deleteCodexRolloutsPermanently(
+      [{ agent: 'codex', filePath: nextParent }],
+      async () => true,
+      async () => ({ homes: [home], protectedRoots: [] })
+    )
 
     expect(exists(nextParent)).toBe(true)
   })
@@ -401,6 +483,231 @@ describe('deleteCodexRolloutsPermanently across many Codex homes', () => {
 
     expect(exists(target)).toBe(false)
     expect(result.deleted).toBe(1)
+  })
+})
+
+describe('sweepDeletedWorkspaceChatHistory with large backlog, fresh and vanishing rollouts', () => {
+  // Creates and sweeps 2,000 real rollout files on disk across gone workspace folders.
+  it('deletes thousands of old rollouts while keeping fresh, live and locked ones', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-history-'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+    const appWorkspaces = join(root, 'workspaces', 'app')
+    const live = join(appWorkspaces, 'live')
+    mkdirSync(live, { recursive: true })
+    mkdirSync(join(root, 'repos', 'app'), { recursive: true })
+    const home = join(root, 'codex')
+    const locksDir = join(home, 'thread-writer-locks')
+    mkdirSync(locksDir, { recursive: true })
+    mkdirSync(join(home, 'archived_sessions'), { recursive: true })
+
+    const now = new Date()
+    const todayParts = [
+      String(now.getFullYear()),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0')
+    ]
+    const todayDate = todayParts.join('-')
+    const todayFolder = join(home, 'sessions', ...todayParts)
+    const oldFolder = join(home, ...DATED)
+    mkdirSync(todayFolder, { recursive: true })
+    mkdirSync(oldFolder, { recursive: true })
+
+    const compactRollout = (id: string, cwd: string): string =>
+      `${JSON.stringify({
+        type: 'session_meta',
+        payload: {
+          session_id: id,
+          id,
+          timestamp: WRITTEN.toISOString(),
+          cwd,
+          originator: 'codex_cli_rs',
+          cli_version: '0.172.0'
+        }
+      })}\n${JSON.stringify({ type: 'turn_context', payload: { cwd } })}\n`
+
+    const listedSession = (filePath: string, cwd: string, modifiedAt: string): AiVaultSession =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only the fields set here
+      ({
+        executionHostId: 'local',
+        agent: 'codex',
+        sessionId: filePath,
+        cwd,
+        filePath,
+        modifiedAt
+      }) as AiVaultSession
+
+    const totalOld = 2000
+    const todayCount = 40
+    const oldPaths: string[] = []
+    const listed: AiVaultSession[] = []
+    for (let index = 1; index <= totalOld; index += 1) {
+      const gone = join(appWorkspaces, `gone-${index % 10}`)
+      const inToday = index <= todayCount
+      const fileName = NUMBERED_NAME(inToday ? todayDate : '2026-11-01', index)
+      const folder = inToday ? todayFolder : oldFolder
+      const id = `${String(index).padStart(8, '0')}-0000-4000-8000-000000000000`
+      const filePath = write(join(folder, fileName), compactRollout(id, gone))
+      oldPaths.push(filePath)
+      // Stale (unlocked) lock files on several targets must not block deletion.
+      if (index <= 5) {
+        writeFileSync(join(locksDir, `${id}.lock`), '')
+      }
+      listed.push(listedSession(filePath, gone, WRITTEN.toISOString()))
+    }
+
+    // One fresh (<10 min) unfinished rollout in today's folder: must be kept and must not abort the sweep.
+    const freshPath = join(todayFolder, NUMBERED_NAME(todayDate, 900001))
+    writeFileSync(freshPath, '')
+    listed.push(
+      listedSession(
+        freshPath,
+        join(appWorkspaces, 'gone-0'),
+        new Date(now.getTime() - 60_000).toISOString()
+      )
+    )
+
+    // One rollout that vanishes mid-walk (between readdir and header read): must not clear walkedRoots.
+    const vanishingPath = write(
+      join(oldFolder, NUMBERED_NAME('2026-11-01', 900002)),
+      compactRollout('00900002-0000-4000-8000-000000000000', join(appWorkspaces, 'gone-0'))
+    )
+
+    // One rollout in a live workspace and one actively locked rollout to verify per-rule kept logging.
+    const livePath = write(
+      join(oldFolder, NUMBERED_NAME('2026-11-01', 900003)),
+      compactRollout('00900003-0000-4000-8000-000000000000', live)
+    )
+    const activeLockedId = '00900004-0000-4000-8000-000000000000'
+    const activeLockedPath = write(
+      join(oldFolder, NUMBERED_NAME('2026-11-01', 900004)),
+      compactRollout(activeLockedId, join(appWorkspaces, 'gone-0'))
+    )
+    listed.push(
+      listedSession(livePath, live, WRITTEN.toISOString()),
+      listedSession(activeLockedPath, join(appWorkspaces, 'gone-0'), WRITTEN.toISOString())
+    )
+
+    // Settle folder timestamps so initial walk starts settled.
+    utimesSync(todayFolder, WRITTEN, WRITTEN)
+    utimesSync(join(home, 'archived_sessions'), WRITTEN, WRITTEN)
+
+    let sessionsRootWalks = 0
+    let vanished = false
+    onReaddir = (folder) => {
+      if (folder.endsWith('/sessions') || folder.endsWith('\\sessions')) {
+        sessionsRootWalks += 1
+      }
+      if (!vanished && folder.endsWith(join('2026', '11', '01')) && exists(vanishingPath)) {
+        vanished = true
+        unlinkSync(vanishingPath)
+      }
+    }
+
+    const infoLogs: string[] = []
+    vi.spyOn(console, 'info').mockImplementation((...args: unknown[]) => {
+      infoLogs.push(args.map(String).join(' '))
+    })
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only these store methods
+    const store = {
+      getSettings: () => ({
+        workspaceDir: join(root, 'workspaces'),
+        nestWorkspaces: true,
+        workspaceDirHistory: []
+      }),
+      getRepos: () => [
+        {
+          id: 'app',
+          path: join(root, 'repos', 'app'),
+          displayName: 'app',
+          badgeColor: '',
+          addedAt: 0
+        }
+      ],
+      getAllWorktreeMeta: () => ({}),
+      getFolderWorkspaces: () => []
+    } as unknown as RuntimeStore
+
+    const releaseActiveLock = await holdThreadLock(join(locksDir, `${activeLockedId}.lock`))
+    let result
+    try {
+      const references = (
+        await import('../../../codex/history/cleanup/codex-rollout-history-references')
+      ).createCodexRolloutHistoryReferences(join(root, 'user-data', 'bases.json'))
+      result = await sweepDeletedWorkspaceChatHistory({
+        store,
+        now: now.getTime(),
+        listSessions: async () => listed,
+        isEnabled: () => true,
+        deleteSessions: (targets, shouldDelete, stillGone, noteKept) =>
+          deleteCodexRolloutsPermanently(
+            targets,
+            shouldDelete,
+            async () => ({ homes: [home], protectedRoots: [] }),
+            references,
+            stillGone,
+            noteKept
+          )
+      })
+      await references.save()
+    } finally {
+      await releaseActiveLock()
+    }
+
+    expect(vanished).toBe(true)
+    expect(sessionsRootWalks).toBe(1)
+    expect(result.transcripts.deleted).toBe(totalOld)
+    expect(result.transcripts.failed).toBe(0)
+    expect(oldPaths.filter(exists)).toEqual([])
+    expect(exists(freshPath)).toBe(true)
+    expect(exists(livePath)).toBe(true)
+    expect(exists(activeLockedPath)).toBe(true)
+
+    const summary = infoLogs.find((line) => line.includes('Chat history sweep finished:'))
+    expect(summary).toBeDefined()
+    expect(summary).toContain(`deleted=${totalOld}`)
+    expect(summary).toContain('idleGrace:1')
+    expect(summary).toContain('stillExists:1')
+    expect(summary).toContain('openInCodex:1')
+  }, 60_000)
+
+  it('logs when genuine external folder churn exhausts RELISTS_PER_SWEEP', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-history-'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+    const home = join(root, 'codex')
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+    const archived = join(home, 'archived_sessions')
+    mkdirSync(archived, { recursive: true })
+    utimesSync(archived, WRITTEN, WRITTEN)
+
+    const targets = Array.from({ length: 28 }, (_, index) =>
+      write(join(home, ...DATED, NUMBERED_NAME('2026-11-01', index + 1)), rollout('/gone'))
+    )
+    const infoLogs: string[] = []
+    vi.spyOn(console, 'info').mockImplementation((...args: unknown[]) => {
+      infoLogs.push(args.map(String).join(' '))
+    })
+
+    let externalBump = 0
+    const keptReasons: string[] = []
+    const result = await deleteCodexRolloutsPermanently(
+      targets.map((filePath) => ({ agent: 'codex', filePath })),
+      async () => {
+        // Simulate an external archive arriving before each deletion with a settled timestamp.
+        externalBump += 1
+        const stamp = new Date(WRITTEN.getTime() + externalBump * 60_000)
+        utimesSync(archived, stamp, stamp)
+        return true
+      },
+      async () => ({ homes: [home], protectedRoots: [] }),
+      undefined,
+      async () => true,
+      (reason) => keptReasons.push(reason)
+    )
+
+    expect(result.deleted).toBe(25)
+    expect(keptReasons).toContain('relistCap')
+    expect(infoLogs.some((line) => line.includes('folder re-list cap reached'))).toBe(true)
   })
 })
 

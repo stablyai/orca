@@ -105,3 +105,12 @@ export function summarizeWorkspaceCleanupRun(args: {
     ...(args.error ? { error: args.error } : {})
   }
 }
+
+export function formatWorkspaceCleanupRunLog(run: WorkspaceCleanupRun): string {
+  const { removed, archived, kept, failed } = run.counts
+  const chatPart = run.chatHistory
+    ? ` chatHistory={deleted:${run.chatHistory.deleted},failed:${run.chatHistory.failed},freedBytes:${run.chatHistory.freedBytes}}`
+    : ''
+  const errorPart = run.error ? ` error=${JSON.stringify(run.error)}` : ''
+  return `[workspace-cleanup] Run finished (trigger=${run.trigger}, durationMs=${run.finishedAt - run.startedAt}): workspaces={removed:${removed},archived:${archived},kept:${kept},failed:${failed}}${chatPart}${errorPart}`
+}

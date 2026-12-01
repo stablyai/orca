@@ -8,6 +8,7 @@ import type { RolloutName } from './codex-rollout-names'
 export type NameState = {
   name: RolloutName
   path: string
+  realFolder: string
   isHardLink: boolean
   /** dev:ino of the file it reads; null for a dangling link. */
   content: string | null
@@ -49,6 +50,7 @@ export async function readName(name: RolloutName): Promise<NameState | null> {
   return {
     name,
     path: name.path,
+    realFolder,
     isHardLink: entry.isFile(),
     // Some filesystems report inode 0 for every file: those names are checked one by one.
     content: target

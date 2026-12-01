@@ -3,10 +3,34 @@ import { dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 
+export type FolderStampStat = {
+  mtimeMs: number
+  mtimeNs: bigint
+  dev: bigint
+  ino: bigint
+}
+
 /** Null when absent; undefined when it can't be told. */
 export async function statUnlessAbsent(path: string) {
   try {
     return await stat(path)
+  } catch (error) {
+    return isDefinitiveAbsence(error) ? null : undefined
+  }
+}
+
+/** Bigint folder stat for exact nanosecond stamps and NTFS file ids. Null when absent; undefined on other errors. */
+export async function statFolderUnlessAbsent(
+  path: string
+): Promise<FolderStampStat | null | undefined> {
+  try {
+    const entry = await stat(path, { bigint: true })
+    return {
+      mtimeMs: Number(entry.mtimeMs),
+      mtimeNs: entry.mtimeNs,
+      dev: entry.dev,
+      ino: entry.ino
+    }
   } catch (error) {
     return isDefinitiveAbsence(error) ? null : undefined
   }

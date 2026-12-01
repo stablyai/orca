@@ -105,6 +105,11 @@ export function createCodexRolloutHistoryReferencesClient(
       const freed = await call({ op: 'forget', rolloutId, paths })
       return typeof freed === 'string' ? freed : null
     },
+    noteUnlinked: async (mutations) => {
+      if (mutations.length > 0 && worker && !failure) {
+        await call({ op: 'noteUnlinked', mutations })
+      }
+    },
     save: async () => {
       if (worker && !failure) {
         await call({ op: 'save' }).catch((error: unknown) => {

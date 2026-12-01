@@ -29,6 +29,7 @@ import {
   removeWorkspacesForCleanup
 } from './workspace-cleanup-removal-step'
 import {
+  formatWorkspaceCleanupRunLog,
   keptRunOutcome,
   summarizeWorkspaceCleanupRun,
   workspaceCleanupRowDetails
@@ -321,6 +322,7 @@ export class WorkspaceCleanupRunner {
       ...(chatHistory ? { chatHistory } : {}),
       ...(error ? { error } : {})
     })
+    console.info(formatWorkspaceCleanupRunLog(run))
     await this.record(run)
     return run
   }

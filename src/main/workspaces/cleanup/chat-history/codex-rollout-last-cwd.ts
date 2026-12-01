@@ -4,7 +4,11 @@ import {
   readZstdTranscriptSlice,
   zstdTranscriptStream
 } from '../../../native-chat/transcript-streaming/transcript-zstd-decompression'
-import { isStillIdleInGoneFolder, readLastRecordedCwd } from './transcript-last-cwd'
+import {
+  checkStillIdleInGoneFolder,
+  readLastRecordedCwd,
+  type IdleGoneFolderVerdict
+} from './transcript-last-cwd'
 
 // Archived rollouts measured up to 32 MB unpacked; a larger one is kept rather than held in memory.
 const MAX_UNPACKED_BYTES = 64 * 1024 * 1024
@@ -65,10 +69,18 @@ function readLastRolloutCwd(filePath: string): Promise<string | null> {
 }
 
 /** Re-read right before deletion: idle, and its last turn ran in the gone folder, not where it was resumed. */
-export function isCodexRolloutStillIdleInGoneFolder(
+export function checkCodexRolloutStillIdleInGoneFolder(
+  filePath: string,
+  folderKey: string,
+  now: number
+): Promise<IdleGoneFolderVerdict> {
+  return checkStillIdleInGoneFolder(filePath, folderKey, now, readLastRolloutCwd)
+}
+
+export async function isCodexRolloutStillIdleInGoneFolder(
   filePath: string,
   folderKey: string,
   now: number
 ): Promise<boolean> {
-  return isStillIdleInGoneFolder(filePath, folderKey, now, readLastRolloutCwd)
+  return (await checkCodexRolloutStillIdleInGoneFolder(filePath, folderKey, now)) === 'eligible'
 }

@@ -35,6 +35,9 @@ async function run(request: Exclude<CodexRolloutReferencesRequest, { op: 'abort'
       return references.isReferenced(request.rolloutId)
     case 'forget':
       return references.forget(request.rolloutId, request.paths)
+    case 'noteUnlinked':
+      await references.noteUnlinked(request.mutations)
+      return undefined
     case 'save':
       await references.save()
       return undefined
