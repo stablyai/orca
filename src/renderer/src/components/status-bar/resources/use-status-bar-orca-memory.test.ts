@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/diagnostics/status-bar-memory-settings'
 import {
   STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS,
+  STATUS_BAR_ORCA_MEMORY_REFRESH_DUE_MS,
   useStatusBarOrcaMemory,
   type OrcaMemorySample
 } from './use-status-bar-orca-memory'
@@ -36,6 +37,13 @@ function mount(initial: Props) {
     { initialProps: initial }
   )
   return { hook, onSnapshot }
+}
+
+/** Minute by minute, so the hook re-renders between timers as it does outside a test's act. */
+async function advanceByMinutes(minutes: number): Promise<void> {
+  for (let i = 0; i < minutes; i++) {
+    await advanceFakeTime(60_000)
+  }
 }
 
 async function focus(): Promise<void> {
@@ -149,7 +157,7 @@ describe('cadence', () => {
     await focus()
     expect(onSnapshot).not.toHaveBeenCalled()
     expect(hook.result.current.label).toBe('1.0 GB')
-    await advanceFakeTime(STATUS_BAR_MEMORY_MAX_AGE_MS)
+    await advanceByMinutes(10)
     expect(hook.result.current.label).toBeNull()
   })
 
@@ -170,8 +178,8 @@ describe('cadence', () => {
     answer = () => new Promise(() => {})
     const { hook } = mount({ enabled: true, sample: sampleOf(snapshotOf(GB)) })
     await focus()
-    await advanceFakeTime(STATUS_BAR_MEMORY_MAX_AGE_MS)
-    expect(api.reads).toHaveBeenCalledTimes(2)
+    await advanceByMinutes(10)
+    // The 2-minute due refresh never answers; the hide still lands at 10 minutes.
     expect(hook.result.current.label).toBeNull()
   })
 
@@ -230,5 +238,42 @@ describe('cadence', () => {
     await advanceFakeTime(STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS)
     act(() => hook.result.current.onLookedAt())
     expect(api.reads).toHaveBeenCalledTimes(2)
+  })
+
+  it('a focused window refreshes a reading once it is 2 minutes old', async () => {
+    const shown = snapshotOf(GB)
+    const { hook } = mount({ enabled: true, sample: sampleOf(shown) })
+    await focus()
+    expect(api.reads).toHaveBeenCalledTimes(1)
+    await advanceFakeTime(STATUS_BAR_ORCA_MEMORY_REFRESH_DUE_MS - 1_000)
+    expect(api.reads).toHaveBeenCalledTimes(1)
+    await advanceFakeTime(1_000)
+    expect(api.reads).toHaveBeenCalledTimes(2)
+    expect(hook.result.current.label).toBe('1.0 GB')
+  })
+
+  it('a blurred window refreshes nothing, and still hides at 10 minutes', async () => {
+    const { hook } = mount({ enabled: true, sample: sampleOf(snapshotOf(GB)) })
+    await advanceByMinutes(9)
+    expect(api.reads).not.toHaveBeenCalled()
+    expect(hook.result.current.label).toBe('1.0 GB')
+    await advanceByMinutes(1)
+    expect(api.reads).not.toHaveBeenCalled()
+    expect(hook.result.current.label).toBeNull()
+  })
+
+  it('refreshes that bring nothing newer retry at most once a minute until the hide', async () => {
+    answer = () => Promise.reject(new Error('status_bar_refresh_skipped'))
+    const { hook } = mount({ enabled: true, sample: sampleOf(snapshotOf(GB)) })
+    await focus()
+    const afterFocus = api.reads.mock.calls.length
+    // From the 2-minute mark to just before the 10-minute hide: due at 2, 3, ... 9 minutes.
+    await advanceByMinutes(9)
+    const dueReads = api.reads.mock.calls.length - afterFocus
+    expect(dueReads).toBeGreaterThanOrEqual(7)
+    expect(dueReads).toBeLessThanOrEqual(8)
+    expect(hook.result.current.label).toBe('1.0 GB')
+    await advanceByMinutes(1)
+    expect(hook.result.current.label).toBeNull()
   })
 })

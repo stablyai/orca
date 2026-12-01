@@ -77,3 +77,33 @@ describe('store to status bar across a wall clock step back (C1-05)', () => {
     expect(hook.result.current).toEqual({ badge: '2.0 GB', panel: '2.0 GB' })
   })
 })
+
+describe('Windows floor (5 minutes) with a focused window', () => {
+  it('answers from cache between floors without blanking, then shows the next sweep', async () => {
+    const first = snapshotOf(GB, T)
+    // Main on Windows: the cached sweep until 5 minutes have passed, then a new one.
+    const api = installFakeSnapshotApi(() =>
+      Promise.resolve(Date.now() - T < 5 * 60_000 ? first : snapshotOf(2 * GB, Date.now()))
+    )
+    const hook = renderHook(() => useBadgeAndPanel())
+    act(() => {
+      acceptMemorySnapshot(first)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    act(() => api.setActive(true))
+    for (let minute = 1; minute <= 4; minute++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000)
+      })
+      expect(hook.result.current.badge).toBe('1.0 GB')
+    }
+    for (let minute = 5; minute <= 6; minute++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000)
+      })
+    }
+    expect(hook.result.current).toEqual({ badge: '2.0 GB', panel: '2.0 GB' })
+  })
+})

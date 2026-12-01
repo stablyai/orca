@@ -9,6 +9,10 @@ import { formatMemoryCompact } from './popover/resource-usage-metrics'
 
 // Why: focus flapping and repeated hovers inside this gap send no IPC; main answers from its cache anyway.
 export const STATUS_BAR_ORCA_MEMORY_EVENT_GAP_MS = 15_000
+/** While this window is active, a reading this old is refreshed (main's floor still applies: 60 s, 5 min on Windows). */
+export const STATUS_BAR_ORCA_MEMORY_REFRESH_DUE_MS = 2 * 60_000
+/** After a due refresh that brought no newer reading (skipped, failed, or answered from cache), wait this long. */
+export const STATUS_BAR_ORCA_MEMORY_DUE_RETRY_MS = 60_000
 
 /** `sampledAt` is when the oldest reading behind `bytes` was taken; `complete` that every Orca process had a real one. */
 export type OrcaMemorySample = { bytes: number; sampledAt: number; complete: boolean }
@@ -55,6 +59,10 @@ export function useStatusBarOrcaMemory({
   // The newest complete sample seen, so a later partial sweep doesn't blank a valid figure.
   const [lastComplete, setLastComplete] = useState<OrcaMemorySample | null>(null)
   const lastRequestAt = useRef(-Infinity)
+  // Monotonic time of the last due refresh, and a counter that re-arms the timer right after it is sent
+  // (not when it settles, so a refresh that never answers can't hold off the 10-minute hide).
+  const lastDueAt = useRef(-Infinity)
+  const [dueTick, setDueTick] = useState(0)
   // Answers that arrive after the figure is turned off are dropped.
   const enabledRef = useRef(enabled)
 
@@ -121,27 +129,55 @@ export function useStatusBarOrcaMemory({
     }
   }, [active, refresh])
 
-  // Age-out hides the figure at once; an active window also asks for a newer sample.
+  // One timer for the earlier of two deadlines. Hide at 10 minutes, in any window. In an active window
+  // only, refresh once the reading is 2 minutes old; if that brings nothing newer, the next due refresh
+  // waits STATUS_BAR_ORCA_MEMORY_DUE_RETRY_MS after the last, so at most one per minute per window.
   useEffect(() => {
     if (sampledAt === null) {
       return
     }
-    // Capped at the age bound, so a clock that went back can't stretch it; a future stamp fires at once.
     const now = Date.now()
-    const delay = isUnexpired(sampledAt, now)
-      ? Math.min(STATUS_BAR_MEMORY_MAX_AGE_MS, sampledAt + STATUS_BAR_MEMORY_MAX_AGE_MS - now)
-      : 0
-    const timer = setTimeout(
-      () => {
+    if (!isUnexpired(sampledAt, now)) {
+      // Expired, or stamped in the future (the clock went back): hide now and, if active, refresh.
+      const timer = setTimeout(() => {
         setAgedOut(sampledAt)
         if (active) {
           void refresh(true)
         }
-      },
-      Math.max(0, delay)
+      }, 0)
+      return () => clearTimeout(timer)
+    }
+    // Capped at the age bound, so a clock that went back can't stretch it.
+    const hideIn = Math.min(
+      STATUS_BAR_MEMORY_MAX_AGE_MS,
+      sampledAt + STATUS_BAR_MEMORY_MAX_AGE_MS - now
     )
+    const dueIn = active
+      ? Math.max(
+          sampledAt + STATUS_BAR_ORCA_MEMORY_REFRESH_DUE_MS - now,
+          lastDueAt.current + STATUS_BAR_ORCA_MEMORY_DUE_RETRY_MS - performance.now(),
+          0
+        )
+      : Number.POSITIVE_INFINITY
+    if (hideIn <= dueIn) {
+      const timer = setTimeout(
+        () => {
+          setAgedOut(sampledAt)
+          if (active) {
+            void refresh(true)
+          }
+        },
+        Math.max(0, hideIn)
+      )
+      return () => clearTimeout(timer)
+    }
+    const timer = setTimeout(() => {
+      lastDueAt.current = performance.now()
+      void refresh(true)
+      setDueTick((tick) => tick + 1)
+    }, dueIn)
     return () => clearTimeout(timer)
-  }, [sampledAt, active, refresh])
+  }, [sampledAt, active, refresh, dueTick])
 
   // Why gated here: a hover on an inactive window must start nothing, not even IPC.
   const onLookedAt = useCallback((): void => {
