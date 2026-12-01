@@ -1,4 +1,6 @@
+import { Readable, Writable } from 'node:stream'
 import { RELAY_WRITE_CHUNK_CHARS } from '../daemon/protocol/daemon-provider-relay-protocol'
+import type { ProviderRelayRecordTaking } from './relayed-provider-consumption'
 import type { RelayedProviderOutput } from './relayed-provider-output'
 
 export type RelayState = 'attaching' | 'attached' | 'reattaching' | 'detached' | 'exited'
@@ -86,5 +88,38 @@ export function letGoOfExitedRelay(
   return output.settle().finally(() => {
     output.stop()
     unbind()
+  })
+}
+
+export function createRelayedStdout(
+  recordTaking: () => ProviderRelayRecordTaking
+): Readable & { relayRecords: ProviderRelayRecordTaking } {
+  return Object.assign(new Readable({ read() {} }), {
+    relayRecords: {
+      claim: () => recordTaking().claim(),
+      taken: () => recordTaking().taken(),
+      uncounted: () => recordTaking().uncounted(),
+      seq: () => recordTaking().seq?.() ?? null
+    }
+  })
+}
+
+/** Relayed stdin: serializes writes onto the daemon channel and maps stream end to `close()`. */
+export function createRelayedStdin(
+  write: (chunks: unknown[], callback: (error?: Error | null) => void) => void,
+  close: () => Promise<void>
+): Writable {
+  return new Writable({
+    decodeStrings: false,
+    write: (chunk: unknown, _encoding, callback) => write([chunk], callback),
+    writev: (chunks, callback) =>
+      write(
+        chunks.map((entry) => entry.chunk),
+        callback
+      ),
+    final: (callback) => {
+      // stdin end is the agent's close request, as on a direct launch.
+      void close().finally(() => callback())
+    }
   })
 }

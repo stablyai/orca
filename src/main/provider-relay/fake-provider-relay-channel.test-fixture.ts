@@ -15,6 +15,7 @@ export const EMPTY_RELAY_ATTACH: ProviderRelayAttachResult = {
 export function fakeProviderRelayChannel(members: {
   attach: () => Promise<ProviderRelayAttachResult>
   ack?: (relayId: string, seq: number, keepFrom?: number) => Promise<unknown>
+  close?: (relayId: string, grace?: 'brief') => Promise<unknown>
 }): { channel: ProviderRelayChannel; sink: () => ProviderRelaySink } {
   let bound: ProviderRelaySink | null = null
   const fake = {
@@ -28,7 +29,7 @@ export function fakeProviderRelayChannel(members: {
       const timer = setTimeout(run, 1_000)
       return () => clearTimeout(timer)
     },
-    close: async () => ({})
+    close: members.close ?? (async () => ({}))
   }
   return {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a relayed child calls only these members

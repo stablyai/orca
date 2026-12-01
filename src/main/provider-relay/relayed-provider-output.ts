@@ -3,7 +3,7 @@ import { jsonProperty } from '../../shared/json-stream/json-value-property'
 import type * as RelayProtocol from '../daemon/protocol/daemon-provider-relay-protocol'
 import { RelayedProviderHeldOutput } from './relayed-provider-held-output'
 import { RelayedProviderConsumption } from './relayed-provider-consumption'
-import { RelayedProviderAckQueue } from './relayed-provider-ack-queue'
+import { ownAckTimer, RelayedProviderAckQueue } from './relayed-provider-ack-queue'
 import { RelayedProviderDeliveredRequests } from './relayed-provider-delivered-requests'
 import { relayAckFlags, type ProviderRelayAckFlags } from './relayed-provider-cut-keys'
 import { RelayedProviderKeptLines, relayHandOffWaitMs } from './relayed-provider-kept-lines'
@@ -11,8 +11,6 @@ import type { RelayedProviderContinuation } from './relayed-provider-continuatio
 import { startHeldReplayPump, type ReplayPumpHandle } from './relayed-provider-replay-pump'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 
-/** Acks batch this long after output; the daemon asks sooner (relayAckWanted) when it holds a lot. */
-const ACK_DELAY_MS = 1_000
 const seqOf = (value: unknown): number => (typeof value === 'number' ? value : 0)
 
 /**
@@ -64,6 +62,8 @@ type OutputOptions = {
   onHeldCut?: (through: number) => void
   /** Cap for held output before the oldest half is cut; defaults to `HELD_MAX_CHARS`. */
   heldMaxChars?: number
+  /** Cap for held entry count before the oldest half is cut; defaults to `HELD_MAX_ENTRIES`. */
+  heldMaxEntries?: number
 }
 
 /**
@@ -112,7 +112,9 @@ export class RelayedProviderOutput {
   private stopped = false
 
   constructor(private readonly options: OutputOptions) {
-    this.held = options.passWhileHeld ? new RelayedProviderHeldOutput(options.heldMaxChars) : null
+    this.held = options.passWhileHeld
+      ? new RelayedProviderHeldOutput(options.heldMaxChars, options.heldMaxEntries)
+      : null
     options.ackFloor?.wake?.(() => this.scheduleAck())
   }
 
@@ -198,6 +200,15 @@ export class RelayedProviderOutput {
     this.continuation = continuation
   }
 
+  /** Extends an active continuation across another held-output cut, or starts one if none is active. */
+  extendContinuation(create: () => RelayedProviderContinuation, through: number): void {
+    if (this.continuation) {
+      this.continuation.extendCut(through)
+      return
+    }
+    this.continuation = create()
+  }
+
   /** Everything through `seq` (all handed on) was released, acked and given up by the daemon. */
   ackedThrough = (seq = this.pushedSeq): boolean =>
     this.held === null && this.keptFrom === null && this.ackedSeq >= seq
@@ -209,6 +220,9 @@ export class RelayedProviderOutput {
 
   /** Characters currently buffered in the held replay queue. */
   heldChars = (): number => this.held?.retainedChars ?? 0
+
+  /** Entries currently buffered in the held replay queue. */
+  heldEntries = (): number => this.held?.retainedEntries ?? 0
 
   /** Hands held output on in order, in slices; settles once nothing is held or stopped. */
   release(): Promise<void> {
@@ -249,9 +263,8 @@ export class RelayedProviderOutput {
   }
 
   /** Settles once the stream's reader took every line handed on, or after `waitMs` regardless. */
-  allTaken(waitMs: number): Promise<void> {
-    return withTimeout(this.consumption.allTaken(), waitMs, undefined)
-  }
+  allTaken = (waitMs: number): Promise<void> =>
+    withTimeout(this.consumption.allTaken(), waitMs, undefined)
 
   /** No more acks or held replay pushes: the relay was handed off or closed. */
   stop(): void {
@@ -329,9 +342,7 @@ export class RelayedProviderOutput {
     this.cancelAck = null
   }
 
-  private ack(force = false): Promise<void> {
-    return this.acks.ack(force)
-  }
+  private ack = (force = false): Promise<void> => this.acks.ack(force)
 
   private async ackNow(force: boolean): Promise<void> {
     // Only what the chat's reader took: a paused reader's lines are replayed after a crash.
@@ -407,10 +418,4 @@ export class RelayedProviderOutput {
       // Unacked output is replayed on the next attach; a later ack covers it.
     }
   }
-}
-
-function ownAckTimer(run: () => void): () => void {
-  const timer = setTimeout(run, ACK_DELAY_MS)
-  timer.unref?.()
-  return () => clearTimeout(timer)
 }

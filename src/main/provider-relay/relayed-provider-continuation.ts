@@ -60,16 +60,29 @@ export class RelayedProviderContinuation {
   constructor(
     private readonly hook: ProviderRelayItemContinuation,
     private readonly relayId: string,
-    private readonly cutThrough: number,
-    private readonly replayThrough: number,
-    private readonly open: Set<string> | null = null,
-    private readonly cutKeys: ReadonlySet<string> | null = null,
+    private cutThrough: number,
+    private replayThrough: number,
+    private open: Set<string> | null = null,
+    private cutKeys: ReadonlySet<string> | null = null,
     /** Lines through here are saved: a named item's are dropped rather than shown again. */
-    private readonly savedThrough = 0
+    private savedThrough = 0
   ) {
     const awaits = (key: string) => key !== RELAY_CUT_KEYS_OVERFLOW && (hook.awaits?.(key) ?? true)
     const resumable = open !== null || hook.mayResume?.() === true
     this.awaited = new Set(resumable ? [...(cutKeys ?? [])].filter(awaits) : [])
+  }
+
+  /** Extends this continuation across another held-output cut without losing active moved rows. */
+  extendCut(through: number): void {
+    this.cutThrough = Math.max(this.cutThrough, through)
+    this.replayThrough = Math.max(this.replayThrough, through)
+    this.open = null
+    this.cutKeys = null
+    this.savedThrough = 0
+    this.awaited.clear()
+    this.started.clear()
+    this.sinceMoved = 0
+    this.pruned = false
   }
 
   private lastSeq = 0

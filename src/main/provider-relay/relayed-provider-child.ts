@@ -1,7 +1,6 @@
 import { EventEmitter } from 'node:events'
-import { Readable, Writable } from 'node:stream'
+import { Readable, type Writable } from 'node:stream'
 import type { ProviderChild } from '../provider-process/provider-child'
-import { isProviderExitSignal, notifyProviderChild } from '../provider-process/provider-child'
 import type {
   ProviderRelayAttachResult,
   ProviderRelayDetachPolicy,
@@ -9,7 +8,8 @@ import type {
 } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import {
-  letGoOfExitedRelay,
+  createRelayedStdin,
+  createRelayedStdout,
   sendRelayedChunks,
   sendRelayedInput,
   type RelayState
@@ -21,11 +21,14 @@ import {
   RelayedProviderContinuation,
   type ProviderRelayItemContinuation
 } from './relayed-provider-continuation'
+import {
+  EXIT_AFTER_OUTPUT_WAIT_MS,
+  finalizeRelayedExit,
+  RelayedProviderParkedExit
+} from './relayed-provider-exit'
 
 /** How long an attach waits for its preamble's stream events after the reply. */
 const PREAMBLE_WAIT_MS = 10_000
-/** A reader paused this long past an exit (a stuck journal drain) no longer holds the exit back. */
-const EXIT_AFTER_OUTPUT_WAIT_MS = 10_000
 
 export type RelayedProviderChildOptions = {
   channel: ProviderRelayChannel
@@ -42,6 +45,10 @@ export type RelayedProviderChildOptions = {
   ackFloor?: ProviderRelayAckFloor
   /** Re-keys items a cap-cut replay starts inside, so they never overwrite their saved rows. */
   continuation?: ProviderRelayItemContinuation
+  /** Cap for held output before the oldest half is cut; defaults to `HELD_MAX_CHARS`. */
+  heldMaxChars?: number
+  /** How long a paused reader/replay may delay an exit before teardown; defaults to `EXIT_AFTER_OUTPUT_WAIT_MS`. */
+  exitDrainWaitMs?: number
 }
 
 /**
@@ -53,16 +60,8 @@ export const RELAYED_CHILD_HANDED_OFF = 'handedOff'
 
 export class RelayedProviderChild extends EventEmitter implements ProviderChild {
   readonly pid: number
-  readonly stdout: Readable & { relayRecords: ProviderRelayRecordTaking } = Object.assign(
-    new Readable({ read() {} }),
-    {
-      relayRecords: {
-        claim: () => this.output.recordTaking.claim(),
-        taken: () => this.output.recordTaking.taken(),
-        uncounted: () => this.output.recordTaking.uncounted(),
-        seq: () => this.output.recordTaking.seq?.() ?? null
-      }
-    }
+  readonly stdout: Readable & { relayRecords: ProviderRelayRecordTaking } = createRelayedStdout(
+    () => this.output.recordTaking
   )
   readonly stderr = new Readable({ read() {} })
   readonly stdin: Writable
@@ -77,8 +76,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   /** The cursor this child last attached from. */
   attachedFrom = 0
   private state: RelayState = 'attaching'
-  /** An end that came while output was held; it runs once the output is released. */
-  private parkedEnd: { exit: ProviderRelayExit; lost: boolean } | null = null
+  private readonly parkedExit: RelayedProviderParkedExit
   private exitStatus: ProviderRelayExit | null = null
   private unbind: (() => void) | null = null
   private readonly output: RelayedProviderOutput
@@ -94,6 +92,10 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     super()
     this.options = options
     this.pid = options.pid
+    this.parkedExit = new RelayedProviderParkedExit(
+      options.exitDrainWaitMs ?? EXIT_AFTER_OUTPUT_WAIT_MS,
+      (parked) => this.end(parked.exit, parked.lost, true)
+    )
     this.output = new RelayedProviderOutput({
       stdout: this.stdout,
       ack: (seq, keepFrom, flags) => options.channel.ack(options.relayId, seq, keepFrom, flags),
@@ -101,29 +103,25 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
       ...(options.durable ? { durable: options.durable } : {}),
       ...(options.passWhileHeld ? { passWhileHeld: options.passWhileHeld } : {}),
       ...(options.ackFloor ? { ackFloor: options.ackFloor } : {}),
-      onHeldCut: (through) =>
-        options.continuation &&
-        this.output.continueWith(
-          new RelayedProviderContinuation(options.continuation, options.relayId, through, through)
-        )
+      ...(options.heldMaxChars !== undefined ? { heldMaxChars: options.heldMaxChars } : {}),
+      onHeldCut: (through) => {
+        const hook = options.continuation
+        if (hook) {
+          this.output.extendContinuation(
+            () => new RelayedProviderContinuation(hook, options.relayId, through, through),
+            through
+          )
+        }
+      }
     })
     const ready = Promise.withResolvers<void>()
     ;({ promise: this.ready, resolve: this.resolveReady, reject: this.rejectReady } = ready)
     // A failed attach is reported through `exit`; `ready` only says the launch settled.
     this.ready.catch(() => {})
-    this.stdin = new Writable({
-      decodeStrings: false,
-      write: (chunk: unknown, _encoding, callback) => this.input([chunk], callback),
-      writev: (chunks, callback) =>
-        this.input(
-          chunks.map((entry) => entry.chunk),
-          callback
-        ),
-      final: (callback) => {
-        // stdin end is the agent's close request, as on a direct launch.
-        void this.close().finally(() => callback())
-      }
-    })
+    this.stdin = createRelayedStdin(
+      (chunks, callback) => this.input(chunks, callback),
+      () => this.close()
+    )
   }
 
   get relayId(): string {
@@ -155,7 +153,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.unbind = this.options.channel.bind(this.relayId, {
       line: (event, seq, line) => this.output.line(event, seq, line),
       ackWanted: (seq) => void this.output.settle(true, seq),
-      exit: (exit) => this.onExit(exit),
+      exit: (exit) => this.end(exit, false),
       disconnected: () => void this.reattach()
     })
     try {
@@ -185,18 +183,18 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
         // before any later attach on this connection, so it never detaches that one).
         void this.options.channel.detach(this.relayId, this.options.policy()).catch(() => {})
       }
-      this.end({ code: null, signal: null }, true)
+      this.end({ code: null, signal: null }, true, true)
       throw failure
     }
   }
 
   /** Lets held output through, in order, once the consumer can route it. */
   releaseOutput(): void {
+    this.parkedExit.markReleasing()
     void this.output.release().then(() => {
-      const parked = this.parkedEnd
-      this.parkedEnd = null
+      const parked = this.parkedExit.take()
       if (parked) {
-        this.end(parked.exit, parked.lost)
+        this.end(parked.exit, parked.lost, this.output.holding)
       }
     })
   }
@@ -254,6 +252,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.unbindRelay()
     await this.settle(true, waitMs)
     this.state = 'detached'
+    this.parkedExit.clear()
     this.output.stop()
     this.emit(RELAYED_CHILD_HANDED_OFF)
     await this.options.channel.detach(
@@ -290,6 +289,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     }
     if (this.options.quitting?.()) {
       this.state = 'detached'
+      this.parkedExit.clear()
       this.output.stop()
       this.unbindRelay()
       this.emit(RELAYED_CHILD_HANDED_OFF)
@@ -323,41 +323,35 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.unbind = null
   }
 
-  private onExit(exit: ProviderRelayExit): void {
-    this.end(exit, false)
-  }
-
-  private end(exit: ProviderRelayExit, lost: boolean): void {
+  private end(exit: ProviderRelayExit, lost: boolean, force = false): void {
     if (this.state === 'exited' || this.state === 'detached') {
       return
     }
     // Output held for a reattach waits for its chat: the end comes after it, never before the chat exists.
-    if (this.output.holding) {
-      this.parkedEnd ??= { exit, lost }
+    if (this.output.holding && !force) {
+      this.parkedExit.park(exit, lost)
       return
+    }
+    this.parkedExit.take()
+    if (this.output.holding) {
+      this.output.stop()
     }
     this.state = 'exited'
     this.exitStatus = exit
     this.exitCode = exit.code
-    this.signalCode = isProviderExitSignal(exit.signal) ? exit.signal : null
     if (lost) {
       this.outcomeLost = true
     }
-    if (exit.stderrTail) {
-      this.stderr.push(exit.stderrTail)
-    }
-    this.stderr.push(null)
-    this.stdout.push(null)
-    this.stdin.destroy()
-    // The chat hears of the exit only after its reader took the last output (a paused reader
-    // would otherwise end the turn before its last lines), and then a turn later still.
-    const taken = this.output.allTaken(EXIT_AFTER_OUTPUT_WAIT_MS)
-    void taken.then(() => letGoOfExitedRelay(this.output, this.unbindRelay))
-    void taken.then(() =>
-      setImmediate(() => {
-        notifyProviderChild(this, 'exit', exit.code, this.signalCode)
-        setImmediate(() => notifyProviderChild(this, 'close', exit.code, this.signalCode))
-      })
-    )
+    const waitMs = force ? 0 : (this.options.exitDrainWaitMs ?? EXIT_AFTER_OUTPUT_WAIT_MS)
+    this.signalCode = finalizeRelayedExit({
+      child: this,
+      stdout: this.stdout,
+      stderr: this.stderr,
+      stdin: this.stdin,
+      output: this.output,
+      unbind: this.unbindRelay,
+      exit,
+      waitMs
+    })
   }
 }

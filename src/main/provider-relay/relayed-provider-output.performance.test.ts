@@ -154,4 +154,59 @@ describe('relayed provider output replay pump performance contract', () => {
     expect(retainedAtScale[0]).toBeLessThanOrEqual(cap)
     expect(retainedAtScale[1]).toBeLessThanOrEqual(cap)
   })
+
+  it('plateaus retained entries for 10,000 and 100,000 blank records while paused and preserves ordering and acks on resume', async () => {
+    const retainedEntriesAtScale: number[] = []
+
+    for (const blanks of [10_000, 100_000]) {
+      const stdout = new Readable({ read() {} })
+      const acks: number[] = []
+      const output = new RelayedProviderOutput({
+        stdout,
+        passWhileHeld: () => false,
+        ack: async (seq) => {
+          acks.push(seq)
+        }
+      })
+      const taken: number[] = []
+      const reader = createProviderRecordReader({
+        stdout: Object.assign(stdout, { relayRecords: output.recordTaking }),
+        onRecord: (record) => {
+          const n = Number(jsonProperty(record, 'n'))
+          taken.push(n)
+          if (n === 1) {
+            reader.pause()
+          }
+        },
+        onRejected: () => {},
+        onFatal: () => {}
+      })
+      await settle()
+      output.restartAt(0)
+      output.line('relayData', 1, JSON.stringify({ n: 1 }))
+      output.line('relayData', 2, JSON.stringify({ n: 2 }))
+      const released = output.release()
+      await settle()
+      expect(taken).toEqual([1])
+
+      for (let seq = 3; seq <= blanks + 2; seq += 1) {
+        output.line('relayData', seq, '')
+      }
+      const tailSeq = blanks + 3
+      output.line('relayData', tailSeq, JSON.stringify({ n: tailSeq }))
+      retainedEntriesAtScale.push(output.heldEntries())
+      expect(output.heldEntries()).toBeLessThanOrEqual(3)
+
+      reader.resume()
+      await released
+      await settle()
+      expect(taken).toEqual([1, 2, tailSeq])
+      await output.settle()
+      expect(acks.at(-1)).toBe(tailSeq)
+    }
+
+    // Retained entries plateau identically at 10,000 and 100,000 blank records.
+    expect(retainedEntriesAtScale[0]).toBe(retainedEntriesAtScale[1])
+    expect(retainedEntriesAtScale[1]).toBeLessThanOrEqual(3)
+  })
 })

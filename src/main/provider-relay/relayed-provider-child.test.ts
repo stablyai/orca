@@ -6,6 +6,11 @@ import {
 import { jsonProperty } from '../../shared/json-stream/json-value-property'
 import { RelayedProviderChild } from './relayed-provider-child'
 import { createProviderRecordReader } from '../provider-process/provider-record-reader'
+import {
+  CODEX_RELAY_CONTINUATION_RETIRED,
+  CODEX_RELAY_ITEM_CONTINUATION,
+  codexRelayContinuedItemId
+} from '../codex/app-server/codex-relay-item-continuation'
 
 const policy = () => ({ idleStopMs: null, markers: [] })
 /** Enough event-loop turns for every write, ack and exit already queued to play out. */
@@ -143,5 +148,206 @@ describe('relayed provider child', () => {
     const child = new RelayedProviderChild({ channel, relayId: 'r', pid: 42, policy })
     await child.start(2)
     expect(child.initializeLine).toBe('{"id":1,"result":{}}')
+  })
+
+  it('bounds waiting on a paused replay when the agent exits, while unpaused replay drains all records before exit', async () => {
+    // Paused replay: daemon reports exit while reader stays paused after record 1 of 3.
+    const pausedRelay = fakeProviderRelayChannel({
+      attach: async () => EMPTY_RELAY_ATTACH
+    })
+    const pausedChild = new RelayedProviderChild({
+      channel: pausedRelay.channel,
+      relayId: 'r-paused',
+      pid: 42,
+      policy,
+      passWhileHeld: () => false,
+      exitDrainWaitMs: 50
+    })
+    const pausedSeen: string[] = []
+    const pausedReader = createProviderRecordReader({
+      stdout: pausedChild.stdout,
+      onRecord: (record) => {
+        pausedSeen.push(String(jsonProperty(record, 'n')))
+        if (pausedSeen.length === 1) {
+          pausedReader.pause()
+        }
+      },
+      onRejected: () => {},
+      onFatal: () => {}
+    })
+    await pausedChild.start(0)
+    await turns()
+    for (const n of [1, 2, 3]) {
+      pausedRelay.sink().line('relayData', n, JSON.stringify({ n }))
+    }
+    const pausedClosed = new Promise<number | null>((resolve) =>
+      pausedChild.once('close', (code: number | null) => resolve(code))
+    )
+    pausedChild.releaseOutput()
+    await turns()
+    expect(pausedSeen).toEqual(['1'])
+
+    pausedRelay.sink().exit({ code: 0, signal: null })
+    expect(await pausedClosed).toBe(0)
+    expect(pausedChild.exited).toEqual({ code: 0, signal: null })
+    expect(pausedSeen).toEqual(['1'])
+
+    // Explicit close() while paused also establishes exit cleanly.
+    const closeRelay = fakeProviderRelayChannel({
+      attach: async () => EMPTY_RELAY_ATTACH,
+      close: async () => {
+        closeRelay.sink().exit({ code: 0, signal: null })
+      }
+    })
+    const closeChild = new RelayedProviderChild({
+      channel: closeRelay.channel,
+      relayId: 'r-close',
+      pid: 43,
+      policy,
+      passWhileHeld: () => false,
+      exitDrainWaitMs: 50
+    })
+    const closeSeen: string[] = []
+    const closeReader = createProviderRecordReader({
+      stdout: closeChild.stdout,
+      onRecord: (record) => {
+        closeSeen.push(String(jsonProperty(record, 'n')))
+        if (closeSeen.length === 1) {
+          closeReader.pause()
+        }
+      },
+      onRejected: () => {},
+      onFatal: () => {}
+    })
+    await closeChild.start(0)
+    await turns()
+    for (const n of [1, 2, 3]) {
+      closeRelay.sink().line('relayData', n, JSON.stringify({ n }))
+    }
+    const closeFinished = new Promise<number | null>((resolve) =>
+      closeChild.once('close', (code: number | null) => resolve(code))
+    )
+    await closeChild.close()
+    expect(await closeFinished).toBe(0)
+    expect(closeChild.exited).toEqual({ code: 0, signal: null })
+
+    // Unpaused replay still drains all records before emitting exit.
+    const unpausedRelay = fakeProviderRelayChannel({
+      attach: async () => EMPTY_RELAY_ATTACH
+    })
+    const unpausedChild = new RelayedProviderChild({
+      channel: unpausedRelay.channel,
+      relayId: 'r-unpaused',
+      pid: 44,
+      policy,
+      passWhileHeld: () => false,
+      exitDrainWaitMs: 50
+    })
+    const unpausedOrder: string[] = []
+    createProviderRecordReader({
+      stdout: unpausedChild.stdout,
+      onRecord: (record) => {
+        unpausedOrder.push(String(jsonProperty(record, 'n')))
+      },
+      onRejected: () => {},
+      onFatal: () => {}
+    })
+    unpausedChild.on('exit', (code) => unpausedOrder.push(`exit:${code}`))
+    await unpausedChild.start(0)
+    await turns()
+    for (const n of [1, 2, 3]) {
+      unpausedRelay.sink().line('relayData', n, JSON.stringify({ n }))
+    }
+    unpausedRelay.sink().exit({ code: 0, signal: null })
+    const unpausedClosed = new Promise<void>((resolve) => unpausedChild.once('close', resolve))
+    unpausedChild.releaseOutput()
+    await unpausedClosed
+    expect(unpausedOrder).toEqual(['1', '2', '3', 'exit:0'])
+  })
+
+  it('retires every continuation row cleanly when a second held-output cap cut fires during paused release', async () => {
+    const relay = fakeProviderRelayChannel({
+      attach: async () => EMPTY_RELAY_ATTACH
+    })
+    const child = new RelayedProviderChild({
+      channel: relay.channel,
+      relayId: 'r',
+      pid: 45,
+      policy,
+      passWhileHeld: () => false,
+      continuation: CODEX_RELAY_ITEM_CONTINUATION,
+      heldMaxChars: 1_024
+    })
+    const activeContinuations = new Set<string>()
+    let pausedOnce = false
+    const reader = createProviderRecordReader({
+      stdout: child.stdout,
+      onRecord: (record) => {
+        const method = jsonProperty(record, 'method')
+        const params = jsonProperty(record, 'params')
+        const itemId = jsonProperty(params, 'itemId')
+        const nestedId = jsonProperty(jsonProperty(params, 'item'), 'id')
+        const id =
+          typeof itemId === 'string' ? itemId : typeof nestedId === 'string' ? nestedId : null
+        if (method === CODEX_RELAY_CONTINUATION_RETIRED && id) {
+          activeContinuations.delete(id)
+          return
+        }
+        if (id && codexRelayContinuedItemId(id) !== null) {
+          activeContinuations.add(id)
+          if (!pausedOnce) {
+            pausedOnce = true
+            reader.pause()
+          }
+        }
+      },
+      onRejected: () => {},
+      onFatal: () => {}
+    })
+    await child.start(0)
+    await turns()
+
+    const delta = (seq: number) =>
+      JSON.stringify({
+        method: 'item/agentMessage/delta',
+        params: { threadId: 't1', itemId: 'm', delta: `${seq}:${'a'.repeat(180)}` }
+      })
+    // Trigger first cap cut before release so `m` continues on a continuation row.
+    relay.sink().line(
+      'relayData',
+      1,
+      JSON.stringify({
+        method: 'item/started',
+        params: { threadId: 't1', item: { id: 'm', type: 'agentMessage', status: 'inProgress' } }
+      })
+    )
+    for (let seq = 2; seq <= 12; seq += 1) {
+      relay.sink().line('relayData', seq, delta(seq))
+    }
+
+    child.releaseOutput()
+    await turns()
+    expect(pausedOnce).toBe(true)
+    expect(activeContinuations.size).toBe(1)
+
+    // Accumulate enough output while paused to trigger a second cap cut during release.
+    for (let seq = 13; seq <= 40; seq += 1) {
+      relay.sink().line('relayData', seq, delta(seq))
+    }
+    relay.sink().line(
+      'relayData',
+      41,
+      JSON.stringify({
+        method: 'item/completed',
+        params: {
+          threadId: 't1',
+          item: { id: 'm', type: 'agentMessage', status: 'completed', text: 'full answer' }
+        }
+      })
+    )
+
+    reader.resume()
+    await turns()
+    expect([...activeContinuations]).toEqual([])
   })
 })

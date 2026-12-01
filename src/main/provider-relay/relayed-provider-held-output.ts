@@ -1,5 +1,7 @@
 /** Output held while a chat reopens stays under this; past it the oldest half is let go. */
 const HELD_MAX_CHARS = 64 * 1024 * 1024
+/** Bounds retained entry objects when lines are tiny or blank. */
+const HELD_MAX_ENTRIES = 131_072
 
 /** `seq` null is a held request; `line` '' only advances the cursor. */
 export type HeldOutputLine = { seq: number | null; line: string }
@@ -12,22 +14,30 @@ export type HeldOutputLine = { seq: number | null; line: string }
 export function cutHeldOutput(
   held: readonly HeldOutputLine[],
   chars: number,
-  max = HELD_MAX_CHARS
+  max = HELD_MAX_CHARS,
+  maxEntries = HELD_MAX_ENTRIES
 ): { held: HeldOutputLine[]; chars: number; through: number } | null {
-  if (chars <= max) {
+  let leftEntries = 0
+  for (let i = 0; i < held.length; i++) {
+    if (held[i]!.seq !== null) {
+      leftEntries += 1
+    }
+  }
+  if (chars <= max && leftEntries <= maxEntries) {
     return null
   }
   const kept: HeldOutputLine[] = []
   let through: number | null = null
   let left = chars
   let at = 0
-  for (; at < held.length && left > max / 2; at++) {
+  for (; at < held.length && (left > max / 2 || leftEntries > maxEntries / 2); at++) {
     const entry = held[at]!
     if (entry.seq === null) {
       kept.push(entry)
       continue
     }
     left -= entry.line.length
+    leftEntries -= 1
     through = entry.seq
   }
   return through === null
@@ -40,13 +50,21 @@ export class RelayedProviderHeldOutput {
   private lines: HeldOutputLine[] = []
   private releasedTo = 0
   private chars = 0
+  private dataEntries = 0
   /** Requests held, not yet handed on: a reconnect that drops them must have them asked again. */
   private readonly pending = new Set<number>()
 
-  constructor(private readonly maxChars = HELD_MAX_CHARS) {}
+  constructor(
+    private readonly maxChars = HELD_MAX_CHARS,
+    private readonly maxEntries = HELD_MAX_ENTRIES
+  ) {}
 
   get retainedChars(): number {
     return this.chars
+  }
+
+  get retainedEntries(): number {
+    return this.lines.length - this.releasedTo
   }
 
   holdRequest(pendingSeq: number, line: string): void {
@@ -56,19 +74,31 @@ export class RelayedProviderHeldOutput {
 
   /** A line, or (`line` '') only the cursor; past the cap the oldest goes, through the seq returned. */
   hold(seq: number | null, line: string, mayCut: boolean): number | null {
+    // Consecutive cursor-only entries collapse onto one so blank lines never grow the queue.
+    if (seq !== null && line.length === 0 && this.lines.length > this.releasedTo) {
+      const tail = this.lines.at(-1)!
+      if (tail.seq !== null && tail.line.length === 0) {
+        if (seq > tail.seq) {
+          tail.seq = seq
+        }
+        return null
+      }
+    }
     this.lines.push({ seq, line })
     if (seq !== null) {
       this.chars += line.length
+      this.dataEntries += 1
     }
-    if (!mayCut || this.chars <= this.maxChars) {
+    if (!mayCut || (this.chars <= this.maxChars && this.dataEntries <= this.maxEntries)) {
       return null
     }
     const unreleased = this.releasedTo > 0 ? this.lines.slice(this.releasedTo) : this.lines
-    const cut = cutHeldOutput(unreleased, this.chars, this.maxChars)
+    const cut = cutHeldOutput(unreleased, this.chars, this.maxChars, this.maxEntries)
     if (cut) {
       this.lines = cut.held
       this.releasedTo = 0
       this.chars = cut.chars
+      this.dataEntries = cut.held.reduce((count, entry) => count + (entry.seq !== null ? 1 : 0), 0)
     }
     return cut?.through ?? null
   }
@@ -80,6 +110,7 @@ export class RelayedProviderHeldOutput {
     const entry = this.lines[this.releasedTo++]!
     if (entry.seq !== null) {
       this.chars -= entry.line.length
+      this.dataEntries -= 1
     }
     if (this.releasedTo > 1_024 && this.releasedTo * 2 > this.lines.length) {
       this.lines.splice(0, this.releasedTo)
@@ -98,6 +129,7 @@ export class RelayedProviderHeldOutput {
     this.lines = []
     this.releasedTo = 0
     this.chars = 0
+    this.dataEntries = 0
     this.pending.clear()
     return requests
   }
