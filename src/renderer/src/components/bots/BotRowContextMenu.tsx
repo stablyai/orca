@@ -29,7 +29,11 @@ import { updateBot } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
-import { assignBotToSquad, squadForBotKey } from '../../../../shared/bots/bot-squads'
+import {
+  assignBotToSquad,
+  BOT_SQUAD_MAX_MEMBERS,
+  squadForBotKey
+} from '../../../../shared/bots/bot-squads'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -143,16 +147,40 @@ function BotMoveToSquadSubmenu({
         ) : null}
         {squads.map((squad) => {
           const isCurrent = currentSquad?.id === squad.id
+          const isFull = !isCurrent && squad.memberKeys.length >= BOT_SQUAD_MAX_MEMBERS
           return (
             <ContextMenuItem
               key={squad.id}
-              disabled={isCurrent}
-              onSelect={() => setBotSquads(assignBotToSquad(squads, botKey, squad.id))}
+              disabled={isCurrent || isFull}
+              onSelect={() => {
+                const live = useAppStore.getState().botSquads
+                const target = live.find((entry) => entry.id === squad.id)
+                if (
+                  target &&
+                  !target.memberKeys.includes(botKey) &&
+                  target.memberKeys.length >= BOT_SQUAD_MAX_MEMBERS
+                ) {
+                  toast.error(
+                    t(
+                      'bots.squads.squadFullToast',
+                      'Squad “{{name}}” already has the maximum of {{max}} bots.',
+                      { name: target.name, max: BOT_SQUAD_MAX_MEMBERS }
+                    )
+                  )
+                  return
+                }
+                setBotSquads(assignBotToSquad(live, botKey, squad.id))
+              }}
             >
               <span className="flex size-3.5 shrink-0 items-center justify-center">
                 {isCurrent ? <Check className="size-3.5" /> : null}
               </span>
-              <span className="truncate">{squad.name}</span>
+              <span className="min-w-0 flex-1 truncate">{squad.name}</span>
+              {isFull ? (
+                <span className="shrink-0 text-2xs text-muted-foreground">
+                  {t('bots.squads.fullTag', 'Full')}
+                </span>
+              ) : null}
             </ContextMenuItem>
           )
         })}

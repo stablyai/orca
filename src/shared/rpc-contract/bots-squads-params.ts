@@ -50,9 +50,8 @@ export const BotSquadsListSchema = lazyZodSchema(() =>
     .transform((squads) => normalizeBotSquads(squads))
 )
 
-export function createClientUiBotSidebarFields() {
+export function createClientUiBotSquadFields() {
   return {
-    botChatFolds: z.record(z.string(), z.enum(['open', 'folded'])).optional(),
     botSquads: BotSquadsListSchema.optional(),
     botSquadFolds: z
       .record(z.string(), z.enum(['open', 'folded']))

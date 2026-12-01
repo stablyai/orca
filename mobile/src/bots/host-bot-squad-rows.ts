@@ -1,12 +1,18 @@
 import type { BotSidebarEntryActivity } from '../../../src/shared/bots/bot-sidebar-view'
 import { buildBotSidebarSquadRows } from '../../../src/shared/bots/bot-squad-layout'
-import type { BotSquad, BotSquadFold } from '../../../src/shared/bots/bot-squads'
+import {
+  botSquadEntryId,
+  type BotSquad,
+  type BotSquadFold
+} from '../../../src/shared/bots/bot-squads'
 import type { Section, WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
 import { mobileBotSquadFoldKey } from './bot-squad-fold-store'
 import type { ListedHostBots } from './host-bot-listing'
 
 export type DrawnBotEntry = {
   hostKey: string
+  /** Set on depth-1 entries rendered inside a Squad so the phone cap always retains the Squad header. */
+  parentSquadKey?: string
   entry:
     | {
         kind: 'bot'
@@ -94,7 +100,10 @@ export function buildMobileBotEntryRows(
       continue
     }
     result.push({
-      entry: drawn,
+      entry:
+        row.depth === 1 && row.squadId
+          ? { ...drawn, parentSquadKey: botSquadEntryId(row.squadId) }
+          : drawn,
       items: drawn.items.map((item, at) => ({
         row: item.row,
         view: {

@@ -3,6 +3,11 @@
 import { randomUUID } from 'node:crypto'
 import { parseBotAvatar, randomMascotAvatar } from '../../../../shared/bot-avatar'
 import { botCreateOfferBody } from '../../../../shared/bots/bot-proposal'
+import { BOT_SQUAD_MAX_MEMBERS } from '../../../../shared/bots/bot-squads'
+import {
+  formatBotSquadSelectorError,
+  resolveBotSquadSelector
+} from '../../../../shared/bots/bot-squad-selector'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { BotCreateOfferRequest } from '../../../../shared/rpc-contract/bots-params'
 import { botOfSession } from '../../../bots/bot-session-tabs'
@@ -10,6 +15,7 @@ import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { refuseBotGroupRoomCard } from '../../../bots/bot-group-session-access'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { defineMethod, InvalidArgumentError } from '../core'
+import { readRuntimeBotSquads } from './bots-squads'
 
 export const BOT_CREATE_OFFER_METHOD = defineMethod({
   name: 'bots.createOffer',
@@ -39,6 +45,19 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
     if (!host || !destination) {
       throw new InvalidArgumentError('Run this from your chat in Orca.')
     }
+    let targetSquad: { id: string; name: string } | null = null
+    if (proposal.squadId) {
+      const resolved = resolveBotSquadSelector(readRuntimeBotSquads(runtime), proposal.squadId)
+      if (!resolved.ok) {
+        throw new InvalidArgumentError(formatBotSquadSelectorError(proposal.squadId, resolved))
+      }
+      if (resolved.squad.memberKeys.length >= BOT_SQUAD_MAX_MEMBERS) {
+        throw new InvalidArgumentError(
+          `Squad "${resolved.squad.name}" already has the maximum of ${BOT_SQUAD_MAX_MEMBERS} members`
+        )
+      }
+      targetSquad = { id: resolved.squad.id, name: resolved.squad.name }
+    }
     const mascot = parseBotAvatar(randomMascotAvatar(null))
     const offeredAt = Date.now()
     const offerId = randomUUID()
@@ -49,7 +68,11 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
           {
             botId: bot.id,
             offerId,
-            proposal: { ...proposal, ...(mascot?.kind === 'mascot' ? { mascot: mascot.id } : {}) },
+            proposal: {
+              ...proposal,
+              ...(targetSquad ? { squadId: targetSquad.id } : {}),
+              ...(mascot?.kind === 'mascot' ? { mascot: mascot.id } : {})
+            },
             offeredAt
           },
           bot.name
@@ -59,9 +82,10 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
       offeredAt
     )
     const on = proposal.agent ? ` on ${tuiAgentDisplayName(proposal.agent) ?? proposal.agent}` : ''
+    const inSquad = targetSquad ? ` in squad "${targetSquad.name}"` : ''
     return {
       offered: true,
-      message: `Your owner now sees a card proposing ${proposal.name}${on}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}. A "Dismiss" comes back as a message.`
+      message: `Your owner now sees a card proposing ${proposal.name}${on}${inSquad}. Nothing is created until they press Create bot; if they create it, it starts with this purpose in its SOUL.md${proposal.worktrees?.length ? ' and takes over those workspaces' : ''}. A "Dismiss" comes back as a message.`
     }
   }
 })

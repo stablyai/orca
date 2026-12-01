@@ -14,6 +14,8 @@ import {
   type BotSquad
 } from './bot-squads'
 import { buildBotSidebarSquadRows } from './bot-squad-layout'
+import { formatBotSquadSelectorError, resolveBotSquadSelector } from './bot-squad-selector'
+import { proposalCreateParams } from './bot-proposal'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from './bot-sidebar-view'
 
 type TestBot = {
@@ -280,5 +282,30 @@ describe('buildBotSidebarSquadRows layout & sorting', () => {
       'squad:sq-fresh',
       'local/solo'
     ])
+  })
+
+  it('resolves squad selectors by exact id or unambiguous name, rejects ambiguous duplicates, and forwards proposal squadId', () => {
+    const squads: BotSquad[] = [
+      { id: 'sq-1', name: 'Core Team', memberKeys: [], createdAt: 1 },
+      { id: 'sq-2', name: 'core team', memberKeys: [], createdAt: 2 },
+      { id: 'sq-3', name: 'Release', memberKeys: [], createdAt: 3 }
+    ]
+
+    expect(resolveBotSquadSelector(squads, 'sq-2')).toEqual({ ok: true, squad: squads[1] })
+    expect(resolveBotSquadSelector(squads, ' release ')).toEqual({ ok: true, squad: squads[2] })
+
+    const ambiguous = resolveBotSquadSelector(squads, 'Core Team')
+    expect(ambiguous).toEqual({ ok: false, reason: 'ambiguous', matches: [squads[0], squads[1]] })
+    if (!ambiguous.ok) {
+      expect(formatBotSquadSelectorError('Core Team', ambiguous)).toContain('sq-1, sq-2')
+    }
+    expect(resolveBotSquadSelector(squads, 'missing')).toEqual({ ok: false, reason: 'not_found' })
+
+    const params = proposalCreateParams(
+      { name: 'QA Bot', purpose: 'Runs nightly smoke checks.', squadId: 'sq-3' },
+      'claude',
+      { templatePackages: false }
+    )
+    expect(params.squadId).toBe('sq-3')
   })
 })

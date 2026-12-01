@@ -137,7 +137,7 @@ export function useBotSidebarSquadRows(
     () => new Map(entries.map((entry, index) => [entry.id, index])),
     [entries]
   )
-  return useMemo(() => {
+  const rankedRows = useMemo(() => {
     const activityStamps = { worktreeActivityStamps, folderActivityStamps }
     return buildBotSidebarSquadRows({
       entries,
@@ -181,4 +181,53 @@ export function useBotSidebarSquadRows(
     worktreeActivityStamps,
     factsByBotKey
   ])
+
+  const topLevelIds = useMemo(
+    () => rankedRows.filter((row) => row.depth === 0).map((row) => row.id),
+    [rankedRows]
+  )
+  const memberHoldKeys = useMemo(
+    () =>
+      rankedRows.flatMap((row) =>
+        row.kind !== 'squad' && row.depth === 1 ? [`${row.squadId}:${row.id}`] : []
+      ),
+    [rankedRows]
+  )
+  const shownTopIds = useOrderHeldWhileEngaged(topLevelIds, view.sortBy, 'bots')
+  const shownMemberKeys = useOrderHeldWhileEngaged(memberHoldKeys, view.sortBy, 'bots')
+
+  return useMemo(() => {
+    const topById = new Map<string, DesktopBotSidebarDisplayRow>()
+    const childrenBySquadId = new Map<string, DesktopBotSidebarDisplayRow[]>()
+    const memberKeyOrder = new Map(shownMemberKeys.map((key, index) => [key, index]))
+    for (const row of rankedRows) {
+      if (row.depth === 0) {
+        topById.set(row.id, row)
+      } else if (row.squadId) {
+        const list = childrenBySquadId.get(row.squadId) ?? []
+        list.push(row)
+        childrenBySquadId.set(row.squadId, list)
+      }
+    }
+    const ordered: DesktopBotSidebarDisplayRow[] = []
+    for (const id of shownTopIds) {
+      const top = topById.get(id)
+      if (!top) {
+        continue
+      }
+      ordered.push(top)
+      if (top.kind === 'squad') {
+        const children = childrenBySquadId.get(top.squad.id)
+        if (children) {
+          children.sort(
+            (a, b) =>
+              (memberKeyOrder.get(`${top.squad.id}:${a.id}`) ?? 0) -
+              (memberKeyOrder.get(`${top.squad.id}:${b.id}`) ?? 0)
+          )
+          ordered.push(...children)
+        }
+      }
+    }
+    return ordered
+  }, [rankedRows, shownTopIds, shownMemberKeys])
 }

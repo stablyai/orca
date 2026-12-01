@@ -5,6 +5,11 @@ import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle
 import { BOT_AGENTS, isBotAgent, type BotAgent } from '../../shared/bot-types'
 import { BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/bot-templates'
+import { BOT_SQUAD_MAX_MEMBERS, type BotSquad } from '../../shared/bots/bot-squads'
+import {
+  formatBotSquadSelectorError,
+  resolveBotSquadSelector
+} from '../../shared/bots/bot-squad-selector'
 import type { HandedWorkspace } from '../../shared/bots/bot-made-for-workspaces'
 import type {
   RuntimeWorktreePsSummary,
@@ -128,6 +133,25 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
   const field = (name: 'watches' | 'does' | 'reports') =>
     getOptionalStringFlag(flags, name) ?? template?.[name]
   const worktrees = await worktreesOf(client, getRepeatedStringFlag(flags, 'worktree'))
+  const squadSelector = getOptionalStringFlag(flags, 'squad')
+  let squadId: string | undefined
+  if (squadSelector !== undefined) {
+    const squadsRes = await callBots<{ squads: BotSquad[] }>(client, 'bots.squads.list')
+    const resolved = resolveBotSquadSelector(squadsRes.result.squads, squadSelector)
+    if (!resolved.ok) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        formatBotSquadSelectorError(squadSelector, resolved)
+      )
+    }
+    if (resolved.squad.memberKeys.length >= BOT_SQUAD_MAX_MEMBERS) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Squad "${resolved.squad.name}" already has the maximum of ${BOT_SQUAD_MAX_MEMBERS} members`
+      )
+    }
+    squadId = resolved.squad.id
+  }
   const watches = field('watches')
   const does = field('does')
   const reports = field('reports')
@@ -144,7 +168,8 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
       ...(does ? { does } : {}),
       ...(reports ? { reports } : {}),
       ...(template ? { templateId: template.id } : {}),
-      ...(worktrees.length ? { worktrees } : {})
+      ...(worktrees.length ? { worktrees } : {}),
+      ...(squadId ? { squadId } : {})
     },
     agent
   )

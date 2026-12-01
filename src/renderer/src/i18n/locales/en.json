@@ -31425,7 +31425,14 @@
       "rename": "Rename squad…",
       "delete": "Delete squad",
       "chatNeedsTwoBots": "Add at least two bots to this squad before starting a Squad Chat.",
-      "deletedToast": "Deleted “{{name}}”. Member bots moved to top level."
+      "deletedToast": "Deleted “{{name}}”. Member bots moved to top level.",
+      "squadFullToast": "Squad “{{name}}” already has the maximum of {{max}} bots.",
+      "fullTag": "Full",
+      "maxMembersError": "A squad can have at most {{max}} bots.",
+      "missingSquadError": "This squad no longer exists.",
+      "maxCountError": "You can create up to {{max}} squads.",
+      "createFailedError": "Could not create squad. Check the name and limits.",
+      "mixedHostChatUnsupported": "Squad Chat requires all members of “{{name}}” to be on the same host. Move bots from other hosts out of the squad or link an existing group chat."
     }
   },
   "plugins": {

@@ -61,7 +61,9 @@ export const BotProposalSchema = lazyZodSchema(() =>
     /** Workspaces it is made for: its first turn offers to take them over. */
     worktrees: z.array(HandedWorkspaceSchema).max(HANDED_WORKSPACES_MAX).optional(),
     /** The agent a bot's card asks for (`--agent`); absent, the card makes it on its proposer's. */
-    agent: z.enum(BOT_AGENTS).optional()
+    agent: z.enum(BOT_AGENTS).optional(),
+    /** Optional squad id to place the created bot into (`--squad`). */
+    squadId: z.string().trim().min(1).optional()
   })
 )
 
@@ -138,6 +140,7 @@ export function proposalCreateParams(
     ...(template && target.templateNameShown
       ? { templateNameShown: target.templateNameShown }
       : {}),
+    ...(proposal.squadId ? { squadId: proposal.squadId } : {}),
     ...(target.fromOffer ? { fromOffer: target.fromOffer } : {})
   }
 }

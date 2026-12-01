@@ -8,6 +8,7 @@ import { ownerOnly } from './bots-caller-gates'
 import { createBotFromShare } from '../../../bots/sharing/bot-share-create'
 import { botTemplateCreation, createBotFromTemplate } from '../../../bots/bot-template-create'
 import { botShareCreateDeps } from './bots-share-create-deps'
+import { assignCreatedBotToSquad } from './bots-squads'
 import { defineMethod, InvalidArgumentError } from '../core'
 
 export const BOT_CREATE_METHOD = defineMethod({
@@ -15,7 +16,7 @@ export const BOT_CREATE_METHOD = defineMethod({
   permission: 'workspace',
   params: BotCreate,
   handler: async (
-    { handOff, takingOver, fromOffer, fromShare, fromTemplate, ...params },
+    { handOff, takingOver, fromOffer, fromShare, fromTemplate, squadId, ...params },
     context
   ) => {
     const { runtime } = context
@@ -54,6 +55,9 @@ export const BOT_CREATE_METHOD = defineMethod({
       bot = await createBotFromTemplate(botShareCreateDeps(runtime), { ...params, fromTemplate })
     } else {
       bot = await runtime.bots.create(params)
+    }
+    if (squadId) {
+      assignCreatedBotToSquad(runtime, bot.id, squadId)
     }
     // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
     if (takingOver) {

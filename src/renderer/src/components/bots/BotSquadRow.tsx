@@ -137,29 +137,34 @@ export function BotSquadRow({
           ) : null}
 
           {canOpenChat ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost-muted"
-                  size="icon-xs"
-                  className={cn(
-                    'hidden size-5 shrink-0',
-                    'group-hover/squad-row:inline-flex focus-visible:inline-flex'
-                  )}
-                  aria-label={chatActionLabel}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    onOpenSquadChat()
-                  }}
-                >
-                  <MessageSquare className="size-3" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" sideOffset={4}>
-                {chatActionLabel}
-              </TooltipContent>
-            </Tooltip>
+            <span
+              className={cn(
+                '-ml-1 inline-flex h-5 w-0 shrink-0 overflow-hidden opacity-0 pointer-events-none',
+                'group-hover/squad-row:ml-0 group-hover/squad-row:w-5 group-hover/squad-row:opacity-100 group-hover/squad-row:pointer-events-auto',
+                'group-focus-within/squad-row:ml-0 group-focus-within/squad-row:w-5 group-focus-within/squad-row:opacity-100 group-focus-within/squad-row:pointer-events-auto'
+              )}
+            >
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost-muted"
+                    size="icon-xs"
+                    className="size-5 shrink-0"
+                    aria-label={chatActionLabel}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onOpenSquadChat()
+                    }}
+                  >
+                    <MessageSquare className="size-3" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" sideOffset={4}>
+                  {chatActionLabel}
+                </TooltipContent>
+              </Tooltip>
+            </span>
           ) : null}
         </div>
       </ContextMenuTrigger>

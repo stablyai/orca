@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { Check, MessageSquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -17,6 +17,8 @@ import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import {
+  BOT_SQUAD_MAX_COUNT,
+  BOT_SQUAD_MAX_MEMBERS,
   BOT_SQUAD_NAME_MAX_LENGTH,
   createBotSquad,
   linkBotSquadGroup,
@@ -59,14 +61,56 @@ export function BotSquadDialog({
         : []
   )
   const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(editing?.groupKey ?? null)
+  const [error, setError] = useState<string | null>(null)
+  const radioRefs = useRef<(HTMLButtonElement | null)[]>([])
 
   const selectedSet = useMemo(() => new Set(selectedKeys), [selectedKeys])
   const validName = normalizeBotSquadName(name)
+  const atMemberLimit = selectedKeys.length >= BOT_SQUAD_MAX_MEMBERS
+  const radioValues = useMemo<(string | null)[]>(
+    () => [null, ...groups.map((group) => botSidebarEntryKey(group))],
+    [groups]
+  )
+  const activeRadioIndex = Math.max(0, radioValues.indexOf(selectedGroupKey))
 
   const toggleBot = (key: string): void => {
-    setSelectedKeys((current) =>
-      current.includes(key) ? current.filter((item) => item !== key) : [...current, key]
-    )
+    if (selectedSet.has(key)) {
+      setError(null)
+      setSelectedKeys((current) => current.filter((item) => item !== key))
+      return
+    }
+    if (selectedKeys.length >= BOT_SQUAD_MAX_MEMBERS) {
+      setError(
+        t('bots.squads.maxMembersError', 'A squad can have at most {{max}} bots.', {
+          max: BOT_SQUAD_MAX_MEMBERS
+        })
+      )
+      return
+    }
+    setError(null)
+    setSelectedKeys((current) => (current.includes(key) ? current : [...current, key]))
+  }
+
+  const handleRadioKeyDown = (
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    index: number
+  ): void => {
+    let nextIndex: number | null = null
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
+      nextIndex = (index + 1) % radioValues.length
+    } else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
+      nextIndex = (index - 1 + radioValues.length) % radioValues.length
+    } else if (event.key === 'Home') {
+      nextIndex = 0
+    } else if (event.key === 'End') {
+      nextIndex = radioValues.length - 1
+    }
+    if (nextIndex === null) {
+      return
+    }
+    event.preventDefault()
+    setSelectedGroupKey(radioValues[nextIndex] ?? null)
+    radioRefs.current[nextIndex]?.focus()
   }
 
   const handleSubmit = (event: React.FormEvent): void => {
@@ -75,20 +119,39 @@ export function BotSquadDialog({
       return
     }
     if (editing) {
+      if (!squads.some((squad) => squad.id === editing.id)) {
+        setError(t('bots.squads.missingSquadError', 'This squad no longer exists.'))
+        return
+      }
       let next = renameBotSquad(squads, editing.id, validName)
       next = updateBotSquadMembers(next, editing.id, selectedKeys)
       next = linkBotSquadGroup(next, editing.id, selectedGroupKey)
       setBotSquads(next)
-    } else {
-      const id = `squad-${createNonSecureContextUuid().slice(0, 8)}`
-      const next = createBotSquad(squads, {
-        id,
-        name: validName,
-        memberKeys: selectedKeys,
-        groupKey: selectedGroupKey
-      })
-      setBotSquads(next)
+      onClose()
+      return
     }
+    if (squads.length >= BOT_SQUAD_MAX_COUNT) {
+      setError(
+        t('bots.squads.maxCountError', 'You can create up to {{max}} squads.', {
+          max: BOT_SQUAD_MAX_COUNT
+        })
+      )
+      return
+    }
+    const id = `squad-${createNonSecureContextUuid().slice(0, 8)}`
+    const next = createBotSquad(squads, {
+      id,
+      name: validName,
+      memberKeys: selectedKeys,
+      groupKey: selectedGroupKey
+    })
+    if (!next.some((squad) => squad.id === id)) {
+      setError(
+        t('bots.squads.createFailedError', 'Could not create squad. Check the name and limits.')
+      )
+      return
+    }
+    setBotSquads(next)
     onClose()
   }
 
@@ -125,7 +188,10 @@ export function BotSquadDialog({
               value={name}
               maxLength={BOT_SQUAD_NAME_MAX_LENGTH}
               placeholder={t('bots.squads.namePlaceholder', 'e.g. VideoStudio Squad')}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                setName(event.target.value)
+                setError(null)
+              }}
             />
           </div>
 
@@ -146,6 +212,7 @@ export function BotSquadDialog({
                 {bots.map((bot) => {
                   const key = botSidebarEntryKey(bot)
                   const checked = selectedSet.has(key)
+                  const disabled = !checked && atMemberLimit
                   const otherSquad = squadForBotKey(squads, key)
                   const inOtherSquad =
                     otherSquad && otherSquad.id !== editing?.id ? otherSquad.name : null
@@ -155,9 +222,14 @@ export function BotSquadDialog({
                       type="button"
                       role="checkbox"
                       aria-checked={checked}
+                      disabled={disabled}
                       className={cn(
-                        'flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors',
-                        checked ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/50'
+                        'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors',
+                        disabled
+                          ? 'cursor-not-allowed opacity-50'
+                          : checked
+                            ? 'cursor-pointer bg-accent text-accent-foreground'
+                            : 'cursor-pointer hover:bg-accent/50'
                       )}
                       onClick={() => toggleBot(key)}
                     >
@@ -194,8 +266,12 @@ export function BotSquadDialog({
                 className="scrollbar-sleek flex max-h-32 flex-col gap-0.5 overflow-y-auto rounded-md border border-border p-1"
               >
                 <button
+                  ref={(node) => {
+                    radioRefs.current[0] = node
+                  }}
                   type="button"
                   role="radio"
+                  tabIndex={activeRadioIndex === 0 ? 0 : -1}
                   aria-checked={selectedGroupKey === null}
                   className={cn(
                     'flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors',
@@ -204,26 +280,33 @@ export function BotSquadDialog({
                       : 'hover:bg-accent/50'
                   )}
                   onClick={() => setSelectedGroupKey(null)}
+                  onKeyDown={(event) => handleRadioKeyDown(event, 0)}
                 >
                   <span className="min-w-0 flex-1 truncate text-muted-foreground">
                     {t('bots.squads.noLinkedChat', 'None (keep group chats at top level)')}
                   </span>
                   {selectedGroupKey === null ? <Check className="size-3.5 shrink-0" /> : null}
                 </button>
-                {groups.map((group) => {
+                {groups.map((group, groupIndex) => {
+                  const optionIndex = groupIndex + 1
                   const key = botSidebarEntryKey(group)
                   const active = selectedGroupKey === key
                   return (
                     <button
                       key={key}
+                      ref={(node) => {
+                        radioRefs.current[optionIndex] = node
+                      }}
                       type="button"
                       role="radio"
+                      tabIndex={activeRadioIndex === optionIndex ? 0 : -1}
                       aria-checked={active}
                       className={cn(
                         'flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors',
                         active ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/50'
                       )}
                       onClick={() => setSelectedGroupKey(key)}
+                      onKeyDown={(event) => handleRadioKeyDown(event, optionIndex)}
                     >
                       <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" />
                       <span className="min-w-0 flex-1 truncate">{group.name}</span>
@@ -233,6 +316,12 @@ export function BotSquadDialog({
                 })}
               </div>
             </div>
+          ) : null}
+
+          {error ? (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
           ) : null}
 
           <DialogFooter>

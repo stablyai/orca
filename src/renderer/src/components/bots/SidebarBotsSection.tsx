@@ -135,8 +135,7 @@ export function SidebarBotsSection({
   const preview = summarizeBotPreview(facts)
   const { drag, dragIndexById } = useBotSidebarDrag(displayRows, listRef)
   const { openOrCreateSquadChat, removeSquad } = useBotSquadActions({
-    onOpenBot,
-    onFallbackCreateGroup: () => setEditingGroup('new')
+    onOpenBot
   })
   const listShown = !collapsed && displayRows.length > 0
   const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, search.endForReveal)

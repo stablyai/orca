@@ -12,21 +12,11 @@ import {
   linkBotSquadGroup,
   type BotSquad
 } from '../../../../shared/bots/bot-squads'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
 import { botErrorMessage } from './bot-presentation'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 
 /** Opens or creates a Squad's linked group chat, and deletes a Squad without losing its member bots. */
-export function useBotSquadActions({
-  onOpenBot,
-  onFallbackCreateGroup
-}: {
-  onOpenBot: () => void
-  onFallbackCreateGroup: () => void
-}) {
+export function useBotSquadActions({ onOpenBot }: { onOpenBot: () => void }) {
   const t = useTranslate()
   const setBotSquads = useAppStore((s) => s.setBotSquads)
 
@@ -41,14 +31,7 @@ export function useBotSquadActions({
         }
         return
       }
-      const localMembers = members.filter((bot) => bot.hostId === LOCAL_EXECUTION_HOST_ID)
-      const sameHost = members.length >= 2 && new Set(members.map((bot) => bot.hostId)).size === 1
-      const targetHost: { hostId: ExecutionHostId } | null = sameHost
-        ? { hostId: members[0]!.hostId }
-        : localMembers.length > 0
-          ? { hostId: LOCAL_EXECUTION_HOST_ID }
-          : null
-      if (!targetHost || members.length < 2) {
+      if (members.length < 2) {
         toast.info(
           t(
             'bots.squads.chatNeedsTwoBots',
@@ -57,18 +40,26 @@ export function useBotSquadActions({
         )
         return
       }
-      const hostBots = members.filter((bot) => bot.hostId === targetHost.hostId)
-      if (hostBots.length < 2) {
-        onFallbackCreateGroup()
+      const distinctHosts = new Set(members.map((bot) => bot.hostId))
+      if (distinctHosts.size > 1) {
+        // Group chats live on one host; refuse rather than silently dropping remote squad members.
+        toast.error(
+          t(
+            'bots.squads.mixedHostChatUnsupported',
+            'Squad Chat requires all members of “{{name}}” to be on the same host. Move bots from other hosts out of the squad or link an existing group chat.',
+            { name: squad.name }
+          )
+        )
         return
       }
+      const targetHost = { hostId: members[0]!.hostId }
       try {
         const { group: created } = await callBotGroupRpc<{ group: BotGroup }>(
           targetHost,
           'bots.groups.create',
           {
             name: squad.name,
-            botIds: hostBots.map((bot) => bot.id)
+            botIds: members.map((bot) => bot.id)
           }
         )
         const currentSquads = useAppStore.getState().botSquads
@@ -80,7 +71,7 @@ export function useBotSquadActions({
         toast.error(botErrorMessage(error))
       }
     },
-    [onFallbackCreateGroup, onOpenBot, setBotSquads, t]
+    [onOpenBot, setBotSquads, t]
   )
 
   const removeSquad = useCallback(

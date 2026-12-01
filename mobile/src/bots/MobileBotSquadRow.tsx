@@ -59,6 +59,16 @@ export function MobileBotSquadRow({
             <MobileBotNeedsYouCount count={facts.attentionCount} />
           ) : null}
           {facts.workingCount > 0 ? <AgentSpinner status="working" /> : null}
+          {facts.unreadCount > 0 && facts.attentionCount === 0 ? (
+            <View
+              style={styles.unreadDot}
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel={t('bots.squads.unreadCount', '{{count}} unread', {
+                count: facts.unreadCount
+              })}
+            />
+          ) : null}
         </View>
       ) : null}
     </Pressable>
@@ -101,5 +111,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs
+  },
+  unreadDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.textSecondary
   }
 }))

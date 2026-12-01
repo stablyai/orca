@@ -13,6 +13,10 @@ import {
   squadForBotKey,
   type BotSquad
 } from '../../../../shared/bots/bot-squads'
+import {
+  formatBotSquadSelectorError,
+  resolveBotSquadSelector
+} from '../../../../shared/bots/bot-squad-selector'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
   BotSquadAssignParams,
@@ -43,14 +47,29 @@ export function removeDeletedBotFromSquads(runtime: RpcContext['runtime'], botId
   })
 }
 
-function findSquadBySelector(squads: readonly BotSquad[], selector: string): BotSquad | null {
-  const trimmed = selector.trim()
-  const key = trimmed.toLowerCase()
-  return (
-    squads.find((squad) => squad.id === trimmed) ??
-    squads.find((squad) => squad.name.toLowerCase() === key) ??
-    null
-  )
+/** Assigns a newly created local bot into a Squad when the target Squad still exists with room. */
+export function assignCreatedBotToSquad(
+  runtime: RpcContext['runtime'],
+  botId: string,
+  squadId: string
+): void {
+  const existing = readRuntimeBotSquads(runtime)
+  const target = existing.find((squad) => squad.id === squadId)
+  if (!target || target.memberKeys.length >= BOT_SQUAD_MAX_MEMBERS) {
+    return
+  }
+  const botKey = `${LOCAL_EXECUTION_HOST_ID}/${botId}`
+  runtime.updateUIState({
+    botSquads: normalizeBotSquads(assignBotToSquad(existing, botKey, target.id))
+  })
+}
+
+function requireSquadBySelector(squads: readonly BotSquad[], selector: string): BotSquad {
+  const resolved = resolveBotSquadSelector(squads, selector)
+  if (!resolved.ok) {
+    throw new InvalidArgumentError(formatBotSquadSelectorError(selector, resolved))
+  }
+  return resolved.squad
 }
 
 function resolveBotKey(rawKey: string): string {
@@ -104,10 +123,7 @@ export const BOT_SQUAD_METHODS = [
         throw new InvalidArgumentError('Invalid squad name')
       }
       const existing = normalizeBotSquads(runtime.getUIState().botSquads)
-      const target = findSquadBySelector(existing, params.squad)
-      if (!target) {
-        throw new InvalidArgumentError(`No squad named ${params.squad}`)
-      }
+      const target = requireSquadBySelector(existing, params.squad)
       const squads = normalizeBotSquads(renameBotSquad(existing, target.id, name))
       runtime.updateUIState({ botSquads: squads })
       return { squad: squads.find((squad) => squad.id === target.id)!, squads }
@@ -120,10 +136,7 @@ export const BOT_SQUAD_METHODS = [
     handler: (params, { runtime }) => {
       const ui = runtime.getUIState()
       const existing = normalizeBotSquads(ui.botSquads)
-      const target = findSquadBySelector(existing, params.squad)
-      if (!target) {
-        throw new InvalidArgumentError(`No squad named ${params.squad}`)
-      }
+      const target = requireSquadBySelector(existing, params.squad)
       const squads = normalizeBotSquads(deleteBotSquad(existing, target.id))
       const botSquadFolds = pruneBotSquadFolds(normalizeBotSquadFolds(ui.botSquadFolds), squads)
       runtime.updateUIState({ botSquads: squads, botSquadFolds })
@@ -136,10 +149,7 @@ export const BOT_SQUAD_METHODS = [
     params: BotSquadAssignParams,
     handler: (params, { runtime }) => {
       const existing = normalizeBotSquads(runtime.getUIState().botSquads)
-      const target = params.squad === null ? null : findSquadBySelector(existing, params.squad)
-      if (params.squad !== null && !target) {
-        throw new InvalidArgumentError(`No squad named ${params.squad}`)
-      }
+      const target = params.squad === null ? null : requireSquadBySelector(existing, params.squad)
       const botKey = resolveBotKey(params.botKey)
       if (
         target !== null &&
