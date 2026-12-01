@@ -3,7 +3,11 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
-export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
+export function getGitPaneSearchEntries(jiraVisible = true) {
+  return getGitPaneSearchCatalog().filter((entry) => jiraVisible || !('requiresJira' in entry))
+}
+
+const getGitPaneSearchCatalog = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.git.search.25eac7e904', 'Branch prefix'),
     description: translate(
@@ -17,6 +21,7 @@ export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
     ]
   },
   {
+    requiresJira: true,
     title: translate('auto.components.settings.git.search.f760fc929e', 'Jira key casing'),
     description: translate(
       'auto.components.settings.git.search.jiraIssueKeyCasingDescription',

@@ -7,6 +7,7 @@ import {
 } from '@/components/cmd-j/palette-filter'
 import { useAppStore } from '@/store/index'
 import { parseCmdJTaskSourceUrl } from '@/lib/workspace/search/worktrees/worktree-palette-task-url-match'
+import { isTaskIntegrationVisible } from '../../../../../shared/work-items/task-providers'
 import { getWorktreePaletteCreateActionState } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import type { CmdJActiveGroupSnapshot } from '@/components/cmd-j/quick-action-context'
 import type { WorkspaceVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -38,10 +39,15 @@ export function useWorktreeJumpPaletteLocalState({
   // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   liveQueryRef.current = query
   // Showing only bots, a link is searched as a bot name; the recovery row hands it back.
-  const taskSourceUrl = useMemo(
+  const parsedTaskSourceUrl = useMemo(
     () => (scoped ? null : parseCmdJTaskSourceUrl(query)),
     [query, scoped]
   )
+  const sourceVisible = useAppStore(
+    (state) =>
+      !parsedTaskSourceUrl || isTaskIntegrationVisible(state.settings, parsedTaskSourceUrl.provider)
+  )
+  const taskSourceUrl = sourceVisible ? parsedTaskSourceUrl : null
   const paletteSearchQuery = taskSourceUrl ? query.trim() : deferredQuery.trim()
   const deferredCreateAction = useMemo(
     () => getWorktreePaletteCreateActionState({ query: deferredQuery }),
@@ -49,7 +55,7 @@ export function useWorktreeJumpPaletteLocalState({
   )
   const createWorktreeName = taskSourceUrl ? query.trim() : deferredCreateAction.createWorktreeName
   const showCreateAction =
-    !scoped && (deferredCreateAction.showCreateAction || taskSourceUrl !== null)
+    !scoped && sourceVisible && (deferredCreateAction.showCreateAction || taskSourceUrl !== null)
   const [selectedItemId, setSelectedItemId] = useState('')
   const latestQueryRef = useRef('')
   const autoSelectedItemIdRef = useRef<string | null>(null)

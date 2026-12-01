@@ -135,14 +135,16 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
           gitlabInstalled: preflightStatusCurrent && preflightStatus?.glab?.installed === true,
           linearConnected: linearConnected === true
         },
-        defaultTaskSource
+        defaultTaskSource,
+        settings
       ),
     [
       defaultTaskSource,
       linearConnected,
       preferredVisibleTaskProviders,
       preflightStatusCurrent,
-      preflightStatus?.glab?.installed
+      preflightStatus?.glab?.installed,
+      settings
     ]
   )
   const sourceOptions = getSourceOptions()

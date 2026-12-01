@@ -10,6 +10,8 @@ import {
 } from '../../../tasks/screen-state/mobile-task-runtime-operations'
 import {
   filterAvailableTaskProviders,
+  isTaskIntegrationVisible,
+  type TaskIntegrationVisibility,
   normalizeVisibleTaskProviders,
   type TaskProvider
 } from '../../../../../src/shared/work-items/task-providers'
@@ -123,7 +125,8 @@ export function useNewWorkspaceRuntimeContext(
           : null
       const settingsValue = settingsResult?.accepted
         ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
-          (settingsResult.value as NewWorktreeRuntimeSettings & { visibleTaskProviders?: unknown })
+          (settingsResult.value as NewWorktreeRuntimeSettings &
+            TaskIntegrationVisibility & { visibleTaskProviders?: unknown })
         : null
       if (settingsValue) {
         setRuntimeSettings(settingsValue)
@@ -147,7 +150,9 @@ export function useNewWorkspaceRuntimeContext(
       const linearConnected =
         readProbeMember(settledValue(linearRes, taskLinearStatusRead.interpret), 'connected') ===
         true
-      const visibleProviders = normalizeVisibleTaskProviders(settingsValue?.visibleTaskProviders)
+      const visibleProviders = normalizeVisibleTaskProviders(
+        settingsValue?.visibleTaskProviders
+      ).filter((provider) => isTaskIntegrationVisible(settingsValue, provider))
       const availableProviders = filterAvailableTaskProviders(visibleProviders, {
         gitlabInstalled: glabInstalled,
         linearConnected

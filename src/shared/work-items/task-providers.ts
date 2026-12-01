@@ -1,5 +1,22 @@
 export type TaskProvider = 'github' | 'gitlab' | 'linear' | 'jira'
 
+export type TaskIntegrationProvider = Extract<TaskProvider, 'jira' | 'linear'>
+
+export type TaskIntegrationVisibility = {
+  jiraIntegrationVisible?: boolean
+  linearIntegrationVisible?: boolean
+}
+
+export function isTaskIntegrationVisible(
+  settings: TaskIntegrationVisibility | null | undefined,
+  provider: string
+): boolean {
+  if (provider === 'jira' || provider === 'linear') {
+    return settings?.[`${provider}IntegrationVisible`] !== false
+  }
+  return true
+}
+
 export const TASK_PROVIDERS: readonly TaskProvider[] = ['github', 'gitlab', 'linear', 'jira']
 
 const TASK_PROVIDER_SET = new Set<TaskProvider>(TASK_PROVIDERS)
@@ -68,13 +85,20 @@ export function filterAvailableTaskProviders(
 export function restoreAvailableDefaultTaskProvider(
   visibleProviders: readonly TaskProvider[],
   availability: TaskProviderAvailability,
-  preferredProvider: unknown
+  preferredProvider: unknown,
+  integrationVisibility?: TaskIntegrationVisibility | null
 ): TaskProvider[] {
-  const available = filterAvailableTaskProviders(visibleProviders, availability)
+  const available = filterAvailableTaskProviders(
+    visibleProviders.filter((provider) =>
+      isTaskIntegrationVisible(integrationVisibility, provider)
+    ),
+    availability
+  )
 
   // Retain access to a saved default even when other providers become available.
   if (
     isTaskProvider(preferredProvider) &&
+    isTaskIntegrationVisible(integrationVisibility, preferredProvider) &&
     isTaskProviderAvailable(preferredProvider, availability) &&
     !available.includes(preferredProvider)
   ) {
