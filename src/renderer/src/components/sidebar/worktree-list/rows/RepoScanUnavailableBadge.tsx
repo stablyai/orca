@@ -30,6 +30,8 @@ export function RepoScanUnavailableBadge({
   const [detailsOpen, setDetailsOpen] = React.useState(false)
   // Counts copies in the feedback window, so each copy changes the announced text and is read again.
   const [copyCount, showCopyCount] = useCopyFeedbackState(0)
+  // A ref, not render state: copies whose clipboard writes overlap must still get distinct counts.
+  const copySequenceRef = React.useRef(0)
   const copied = copyCount > 0
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   const cardRef = React.useRef<HTMLDivElement>(null)
@@ -263,9 +265,10 @@ export function RepoScanUnavailableBadge({
                   'Copy details'
                 )}
                 onClick={() =>
-                  void window.api.ui
-                    .writeClipboardText(diagnosticText)
-                    .then(() => showCopyCount(copyCount + 1))
+                  void window.api.ui.writeClipboardText(diagnosticText).then(() => {
+                    copySequenceRef.current += 1
+                    showCopyCount(copySequenceRef.current)
+                  })
                 }
               >
                 {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
