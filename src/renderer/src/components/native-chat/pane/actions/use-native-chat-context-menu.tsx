@@ -43,7 +43,8 @@ import {
   noNativeChatContextMenuTarget,
   readNativeChatContextMenuTarget,
   type NativeChatContextMenuTarget,
-  type NativeChatLinkContextResolver
+  type NativeChatLinkContextResolver,
+  type NativeChatSelectionSideChat
 } from './native-chat-context-menu-target'
 import {
   NativeChatContextMenuTargetItems,
@@ -88,6 +89,8 @@ export type NativeChatContextMenuTargetArgs = {
   /** A function resolves per link, for a transcript whose rows come from several workspaces. */
   fileLinkContext?: NativeChatFileLinkContext | null | NativeChatLinkContextResolver
   rewind?: NativeChatRewindSurface
+  /** Absent where this chat can't fork a side chat from a selection. */
+  sideChat?: NativeChatSelectionSideChat
   onFind?: (returnFocusTo: Element | null) => void
 }
 
@@ -152,6 +155,7 @@ export function useNativeChatContextMenu({
   messageListRef,
   fileLinkContext = null,
   rewind,
+  sideChat,
   onFind
 }: UseNativeChatContextMenuArgs): {
   onContextMenuCapture: MouseEventHandler<HTMLElement>
@@ -299,6 +303,11 @@ export function useNativeChatContextMenu({
             onQuote={(text) => {
               flushSync(() => setState((prev) => ({ ...prev, open: false })))
               composerRef.current?.appendText(formatNativeChatQuote(text))
+            }}
+            sideChat={sideChat}
+            onAskInSideChat={(text) => {
+              flushSync(() => setState((prev) => ({ ...prev, open: false })))
+              sideChat?.ask(text)
             }}
             rewind={rewind}
           />

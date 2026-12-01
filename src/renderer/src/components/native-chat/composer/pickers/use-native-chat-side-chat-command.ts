@@ -95,7 +95,7 @@ export function useNativeChatSideChatCommand(args: {
         return true
       }
       const isCurrent = structuredTransport.capturePresentation()
-      void sideChat.open(command.question).then((result) => {
+      void sideChat.open({ question: command.question }).then((result) => {
         if ('refused' in result) {
           if (isCurrent()) {
             onError(result.refused)
