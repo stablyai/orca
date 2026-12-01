@@ -2,7 +2,30 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type * as AsarTransparentFs from '../../filesystem/asar-transparent-fs'
+
+const { rmOverride } = vi.hoisted(() => ({
+  rmOverride: {
+    current: null as
+      | ((
+          actualRm: (path: string, options?: Parameters<typeof rm>[1]) => Promise<void>,
+          path: string,
+          options?: Parameters<typeof rm>[1]
+        ) => Promise<void>)
+      | null
+  }
+}))
+
+vi.mock('../../filesystem/asar-transparent-fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof AsarTransparentFs>()
+  return {
+    ...actual,
+    rm: (path: string, options?: Parameters<typeof rm>[1]) =>
+      rmOverride.current ? rmOverride.current(actual.rm, path, options) : actual.rm(path, options)
+  }
+})
 
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
@@ -30,6 +53,7 @@ describe('worktree-trash legacy sweep roots', () => {
   })
 
   afterEach(async () => {
+    rmOverride.current = null
     await rm(scratchDir, { recursive: true, force: true })
   })
 
@@ -128,6 +152,87 @@ describe('worktree-trash legacy sweep roots', () => {
     const result = await sweepStaleWorktreeTrash(roots)
     expect(result.removed).toBe(0)
     expect(existsSync(replacementFile)).toBe(true)
+  })
+
+  it('keeps pinned directory identity enforced across case aliases on case-insensitive filesystems', async () => {
+    const repoPath = join(scratchDir, 'repos', 'app')
+    const workspaceRoot = join(scratchDir, 'workspaces')
+    const onDiskRepoRoot = join(workspaceRoot, 'App')
+    const replacementTrashEntry = join(
+      onDiskRepoRoot,
+      WORKTREE_TRASH_DIR_NAME,
+      'wt-1700000000000-faceb00c'
+    )
+    const replacementFile = join(replacementTrashEntry, 'keep.txt')
+
+    await mkdir(repoPath, { recursive: true })
+    await mkdir(onDiskRepoRoot, { recursive: true })
+
+    const roots = await collectWorktreeTrashSweepRoots([makeLocalRepo(repoPath)], {
+      workspaceDir: workspaceRoot,
+      nestWorkspaces: true
+    })
+    if (roots.length < 2) {
+      // Case-sensitive filesystem: `workspaces/app` does not alias `workspaces/App`.
+      return
+    }
+
+    const movedAside = join(scratchDir, 'App-original')
+    await rename(onDiskRepoRoot, movedAside)
+    await mkdir(replacementTrashEntry, { recursive: true })
+    await writeFile(replacementFile, 'replacement under case alias\n')
+
+    const result = await sweepStaleWorktreeTrash(roots)
+    expect(result.removed).toBe(0)
+    expect(existsSync(replacementFile)).toBe(true)
+  })
+
+  it('re-verifies the directory chain before retrying a transient Windows lock error', async () => {
+    const repoPath = join(scratchDir, 'repos', 'app')
+    const workspaceRoot = join(scratchDir, 'workspaces')
+    const nestedRepoRoot = join(workspaceRoot, 'app')
+    const trashEntryName = 'wt-1700000000000-deadbeef'
+    const nestedTrashEntry = join(nestedRepoRoot, WORKTREE_TRASH_DIR_NAME, trashEntryName)
+    const externalTree = join(scratchDir, 'external-target')
+    const externalTrashEntry = join(externalTree, WORKTREE_TRASH_DIR_NAME, trashEntryName)
+    const externalFile = join(externalTrashEntry, 'keep.txt')
+
+    await mkdir(repoPath, { recursive: true })
+    await mkdir(nestedTrashEntry, { recursive: true })
+    await writeFile(join(nestedTrashEntry, 'stale.txt'), 'stale\n')
+    await mkdir(externalTrashEntry, { recursive: true })
+    await writeFile(externalFile, 'must survive retry\n')
+
+    const roots = await collectWorktreeTrashSweepRoots([makeLocalRepo(repoPath)], {
+      workspaceDir: workspaceRoot,
+      nestWorkspaces: true
+    })
+
+    const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    let rmCalls = 0
+    const symlinkType = originalPlatform?.value === 'win32' ? 'junction' : 'dir'
+    rmOverride.current = async (actualRm, targetPath, options) => {
+      rmCalls += 1
+      if (rmCalls === 1) {
+        await rename(nestedRepoRoot, join(scratchDir, 'app-swapped-out'))
+        await symlink(externalTree, nestedRepoRoot, symlinkType)
+        throw Object.assign(new Error('resource busy'), { code: 'EBUSY' })
+      }
+      await actualRm(targetPath, options)
+    }
+
+    try {
+      const result = await sweepStaleWorktreeTrash(roots)
+      expect(rmCalls).toBe(1)
+      expect(result.removed).toBe(0)
+      expect(existsSync(externalFile)).toBe(true)
+    } finally {
+      rmOverride.current = null
+      if (originalPlatform) {
+        Object.defineProperty(process, 'platform', originalPlatform)
+      }
+    }
   })
 
   it('never admits a local root for a runtime-owned repo without a connectionId', async () => {

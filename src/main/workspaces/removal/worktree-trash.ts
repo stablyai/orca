@@ -16,11 +16,13 @@ import { getPathOps } from './worktree-removal-home-guard'
 import { WORKTREE_TRASH_SIBLING_PATTERN } from './worktree-trash-rename'
 import {
   applyPinnedIdentities,
+  createPinnedDirectoryIdentities,
   makeVerifiedStep,
   normalizeSweepPath,
   readRealDirectoryIdentity,
   recordPinnedIdentity,
   verifyDirectoryChain,
+  type PinnedDirectoryIdentities,
   type VerifiedDirectoryStep,
   type WorktreeTrashSweepRoot,
   type WorktreeTrashSweepRootInput
@@ -62,12 +64,15 @@ export async function sweepStaleWorktreeTrash(
 ): Promise<{ removed: number }> {
   let removed = 0
   const { signal } = options
-  const legacyTrashCandidates = await collectLegacyTrashRoots(workspaceRoots, signal)
+  const { candidates: legacyTrashCandidates, pinnedIdentities } = await collectLegacyTrashRoots(
+    workspaceRoots,
+    signal
+  )
   for (const candidate of legacyTrashCandidates) {
     if (signal?.aborted) {
       break
     }
-    if (!(await verifyDirectoryChain(candidate.chain))) {
+    if (!(await verifyDirectoryChain(candidate.chain, pinnedIdentities))) {
       continue
     }
     let entries: string[]
@@ -84,15 +89,20 @@ export async function sweepStaleWorktreeTrash(
         continue
       }
       const entryPath = join(candidate.trashRoot, entry)
-      if (!(await verifyDirectoryChain([...candidate.chain, { path: entryPath }]))) {
-        continue
-      }
-      if (signal?.aborted) {
-        break
-      }
+      const entryChain = [...candidate.chain, { path: entryPath }]
+      let verified = false
       try {
-        await removeHostTree(entryPath, { signal })
-        removed += 1
+        await removeHostTree(entryPath, {
+          signal,
+          beforeAttempt: async () => {
+            // Re-verify on every attempt so Windows transient-lock retries cannot follow a swapped ancestor.
+            verified = await verifyDirectoryChain(entryChain, pinnedIdentities)
+            return verified
+          }
+        })
+        if (verified) {
+          removed += 1
+        }
       } catch (error) {
         if (!signal?.aborted) {
           console.warn(
@@ -102,7 +112,7 @@ export async function sweepStaleWorktreeTrash(
         }
       }
     }
-    if (!signal?.aborted && (await verifyDirectoryChain(candidate.chain))) {
+    if (!signal?.aborted && (await verifyDirectoryChain(candidate.chain, pinnedIdentities))) {
       await rmdir(toHostRemovalPath(candidate.trashRoot)).catch(() => {})
     }
   }
@@ -116,8 +126,11 @@ export async function sweepStaleWorktreeTrash(
 async function collectLegacyTrashRoots(
   workspaceRoots: readonly WorktreeTrashSweepRootInput[],
   signal?: AbortSignal
-): Promise<LegacyTrashCandidate[]> {
-  const pinnedIdentities = new Map<string, string | null>()
+): Promise<{
+  candidates: LegacyTrashCandidate[]
+  pinnedIdentities: PinnedDirectoryIdentities
+}> {
+  const pinnedIdentities = createPinnedDirectoryIdentities()
   const normalizedRoots: WorktreeTrashSweepRoot[] = []
   const seenRootKeys = new Set<string>()
 
@@ -173,7 +186,7 @@ async function collectLegacyTrashRoots(
       break
     }
     const rootChain = applyPinnedIdentities(root.verifiedChain, pinnedIdentities)
-    if (!rootChain || !(await verifyDirectoryChain(rootChain))) {
+    if (!rootChain || !(await verifyDirectoryChain(rootChain, pinnedIdentities))) {
       continue
     }
     const directTrashRoot = join(root.path, WORKTREE_TRASH_DIR_NAME)
@@ -208,7 +221,7 @@ async function collectLegacyTrashRoots(
       ])
     }
   }
-  return [...candidates.values()]
+  return { candidates: [...candidates.values()], pinnedIdentities }
 }
 
 /** Workspace roots and verified real nested repo containers of local git repos — every place Orca sweeps for legacy worktree trash. */
