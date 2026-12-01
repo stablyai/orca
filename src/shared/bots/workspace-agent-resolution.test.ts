@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Bot } from '../bot-types'
 import { LOCAL_EXECUTION_HOST_ID, toRuntimeExecutionHostId } from '../execution-host/execution-host'
-import { personWorkspaceKey } from '../workspace/identity/person-workspace-key'
+import { OWNER_VIEW_ACCOUNT, personWorkspaceKey } from '../workspace/identity/person-workspace-key'
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { teammateViewHostId } from '../workspace/identity/teammate-view-owner-name'
 import type { Tab } from '../workspace-layout/tab-groups/tab-types'
@@ -189,5 +189,31 @@ it('finds a shared agent and the viewed teammate’s Home on a teammate’s comp
   expect(resolved?.homeSessionId).toBe(MATE_HOME_SESSION)
   expect(
     isHostedBotChatTab(makeChatTab(VIEW, MATE_HOME_SESSION, { executionHostId: onView }), copy)
+  ).toBe(true)
+})
+
+it('finds the owner’s Home in his workspace on a teammate’s computer, as their host named it', () => {
+  const SHARED = toRuntimeExecutionHostId('shared-atlas')
+  const listed = makeAgent({
+    shares: undefined,
+    chatSessionId: 'other-home-session',
+    shareViewer: {
+      accountId: 'acct-other',
+      ownerName: 'Sam',
+      ownerHomeSessionId: 'owner-home-session',
+      teammates: []
+    }
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a catalog entry's host is any execution host; the record type names only local.
+  const copy = { ...listed, hostId: SHARED } as unknown as Bot
+  const owners = personWorkspaceKey({
+    folderWorkspaceId: copy.folderWorkspaceId,
+    botId: copy.id,
+    accountId: OWNER_VIEW_ACCOUNT
+  })
+  const onView = teammateViewHostId(owners)
+  expect(resolveWorkspaceAgent([copy], owners, onView)?.homeSessionId).toBe('owner-home-session')
+  expect(
+    isHostedBotChatTab(makeChatTab(owners, 'owner-home-session', { executionHostId: onView }), copy)
   ).toBe(true)
 })

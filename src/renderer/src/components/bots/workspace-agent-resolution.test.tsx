@@ -45,7 +45,11 @@ import {
 } from '../../../../shared/remote-runtime/protocol/protocol-version'
 import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
-import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import {
+  OWNER_VIEW_ACCOUNT,
+  personWorkspaceKey
+} from '../../../../shared/workspace/identity/person-workspace-key'
+import { OWNER_UNMADE_HOME_ID } from '../../../../shared/bots/bot-chat-tree-homes'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 
@@ -368,6 +372,32 @@ afterEach(() => {
 })
 
 describe('workspace-scoped agent resolution', () => {
+  it('opens the owner’s Home not made yet from its row in his workspace, never the row’s id', async () => {
+    useAppStore.setState(useAppStore.getInitialState(), true)
+    const envCall = vi.fn(async (request: { method: string }) =>
+      request.method === 'bots.chat.open'
+        ? { ok: true, result: { sessionId: 'owner-home-new' } }
+        : { ok: true, result: VIEW_ENV_STATUS }
+    )
+    vi.stubGlobal('api', {
+      ...window.api,
+      runtimeEnvironments: {
+        ...window.api?.runtimeEnvironments,
+        call: envCall,
+        getStatus: vi.fn(async () => ({ ok: true, result: VIEW_ENV_STATUS }))
+      }
+    })
+    const agent = makeAgent({ chatSessionId: null })
+    publishBots([agent])
+    const owners = personWorkspaceKey({
+      folderWorkspaceId: FOLDER_ID,
+      botId: AGENT_ID,
+      accountId: OWNER_VIEW_ACCOUNT
+    })
+    await openWorkspaceHomeChatRow(agent, OWNER_UNMADE_HOME_ID, owners).catch(() => false)
+    expect(envCall.mock.calls.map(([request]) => request.method)).toContain('bots.chat.open')
+  })
+
   it('names a viewed teammate with no name as a teammate, never blank and never by email', () => {
     useAppStore.setState(useAppStore.getInitialState(), true)
     const unnamed = makeAgent().shares!.map((share) => ({ ...share, name: undefined }))

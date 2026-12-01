@@ -92,7 +92,12 @@ export function botShareListedBots(
       github: null,
       // Their own Home; on their view of the owner's workspace, his.
       chatSessionId: botHome(bot, scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }),
-      shareViewer: { accountId: scope.accountId, ownerName, teammates: joinedTeammates(bot) }
+      shareViewer: {
+        accountId: scope.accountId,
+        ownerName,
+        ...(bot.chatSessionId ? { ownerHomeSessionId: bot.chatSessionId } : {}),
+        teammates: joinedTeammates(bot)
+      }
     }))
 }
 

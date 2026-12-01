@@ -1,4 +1,6 @@
 // Renderer RPC targeting and workspace-scoped chat actions backed by the single shared resolver.
+import { OWNER_VIEW_ACCOUNT } from '../../../../shared/workspace/identity/person-workspace-key'
+import { OWNER_UNMADE_HOME_ID } from '../../../../shared/bots/bot-chat-tree-homes'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { openBotHomeTab, refreshBotHost } from '@/lib/bot-catalog'
 import { readBots } from '@/lib/bot-catalog-snapshot'
@@ -109,9 +111,12 @@ export async function openWorkspaceHomeChatRow(
   if (!resolved.target) {
     return false
   }
+  // Its Home row, made or not: a teammate's placeholder, or the owner's unmade one on his workspace.
   const isWorkspaceHome =
     chatId === resolved.homeSessionId ||
-    (resolved.person !== 'owner' && botHomePlaceholderAccount(chatId) === resolved.person.accountId)
+    (resolved.person !== 'owner' &&
+      (botHomePlaceholderAccount(chatId) === resolved.person.accountId ||
+        (resolved.person.accountId === OWNER_VIEW_ACCOUNT && chatId === OWNER_UNMADE_HOME_ID)))
   const sessionId = isWorkspaceHome
     ? await openWorkspaceHomeChat(resolved.agent, resolved.workspaceId)
     : chatId

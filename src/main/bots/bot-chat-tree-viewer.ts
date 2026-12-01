@@ -1,6 +1,7 @@
 // One chats tree on the agent's host, projected for whoever reads it: every chat of the agent, for the
 // owner and each teammate alike (teammate-rules.ts, rule 1). Only Homes are viewer-relative: the
 // viewer's own is the Home row; everyone else's lists by its person's name.
+import { OWNER_UNMADE_HOME_ID } from '../../shared/bots/bot-chat-tree-homes'
 import type { BotChatTreeChat, BotChatTreeRead } from '../../shared/bots/bot-chat-tree'
 import {
   HOME_CHAT_TITLE,
@@ -29,9 +30,7 @@ export type BotChatTreeViewer = {
   teammateReads?: true
 }
 
-/** The owner's Home not made yet, as a teammate's tree lists it; each viewer's own unmade Home goes
- *  by NO_HOME_CHAT_ID. */
-export const OWNER_UNMADE_HOME_ID = 'no-home'
+export { OWNER_UNMADE_HOME_ID }
 
 /** A person's Home not made yet, by its id on the host. */
 function unmadeHomeId(of: BotHomeOf): string {

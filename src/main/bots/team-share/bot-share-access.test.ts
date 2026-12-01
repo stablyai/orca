@@ -44,12 +44,15 @@ describe('teammate access from the share list', () => {
     }
     const shared = makeTestBot({
       id: 'bot-1',
+      chatSessionId: 'owner-home',
       shares: [{ ...alice, acceptedAt: 1, homeSessionId: 'alice-home' }, unnamed, pending]
     })
     const [listed] = botShareListedBots([shared], { botId: 'bot-1', accountId: 'acct-carol' }, null)
     expect(listed!.shareViewer).toEqual({
       accountId: 'acct-carol',
       ownerName: null,
+      // So a view of the owner's workspace knows its Home tab.
+      ownerHomeSessionId: 'owner-home',
       teammates: [
         { accountId: 'acct-alice', name: 'Alice', joined: true, homeSessionId: 'alice-home' },
         { accountId: 'acct-carol', name: '', joined: true }
@@ -74,14 +77,14 @@ describe('teammate access from the share list', () => {
     installOrcaServerSignIn(null)
   })
 
-  it('lists a teammate the bot’s row and avatar, never its people, connectors or the owner’s chats', () => {
+  it('lists a teammate the bot’s row and avatar, never its people or connectors; the owner’s Home by its id alone', () => {
     const shared = makeTestBot({
       id: 'bot-1',
       avatarColor: '#3366ff',
       members: [{ id: 'U-SECRET', name: 'Secret Person', source: 'slack', workspaceId: 'T1' }],
       handedPairedWorkspaces: [{ environmentId: 'env-secret', worktreeId: 'wt-secret' }],
       slack: { appId: 'A-SECRET', teamId: 'T-SECRET', ownerUserId: 'U-OWNER' },
-      chatSessionId: 'home-chat-secret',
+      chatSessionId: 'owner-home',
       shares: [alice]
     })
     const [listed] = botShareListedBots([shared], { botId: 'bot-1', accountId: 'acct-alice' })
@@ -93,7 +96,8 @@ describe('teammate access from the share list', () => {
       avatarColor: '#3366ff',
       members: [],
       slack: null,
-      chatSessionId: null
+      chatSessionId: null,
+      shareViewer: { ownerHomeSessionId: 'owner-home' }
     })
     expect(JSON.stringify(listed)).not.toMatch(/SECRET|secret|U-OWNER|permissionMode/)
   })

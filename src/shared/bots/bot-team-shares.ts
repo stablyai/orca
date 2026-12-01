@@ -65,6 +65,8 @@ export const BotSharePeopleFields = {
       .object({
         accountId: z.string(),
         ownerName: z.string().nullable(),
+        /** The owner's Home Chat, once opened, so a view of his workspace knows its Home tab. */
+        ownerHomeSessionId: z.string().optional(),
         teammates: z.array(
           z.object({
             accountId: z.string(),

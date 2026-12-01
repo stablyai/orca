@@ -33,6 +33,9 @@ export function botHome(bot: HomeBot, of: BotHomeOf): string | null {
   const viewer = bot.shareViewer
   // A teammate's copy has no share list: its own Home is its pointer, another's as its host named it.
   if (viewer && !bot.shares) {
+    if (of.accountId === OWNER_VIEW_ACCOUNT) {
+      return viewer.ownerHomeSessionId ?? null
+    }
     return viewer.accountId === of.accountId
       ? bot.chatSessionId
       : (viewer.teammates.find((person) => person.accountId === of.accountId)?.homeSessionId ??
@@ -50,7 +53,7 @@ export function botHomes(bot: HomeBot): { of: BotHomeOf; sessionId: string; name
           {
             of: { accountId: share.accountId },
             sessionId: share.homeSessionId,
-            name: share.name ?? share.email
+            name: botSharePersonName(bot, share.accountId)
           }
         ]
       : []
@@ -234,10 +237,10 @@ export function botHomePlaceholderAccount(chatId: string): string | null {
     : null
 }
 
-/** The member asker for an account: as its usable row names it (name, else email), else by its id alone. */
+/** The member asker for an account: as its usable row names it (by name alone), else by its id alone. */
 export function botShareAskerOf(bot: Pick<Bot, 'shares'>, accountId: string): BotRequestPerson {
   const share = usableAccountShare(bot, accountId)
-  return memberAsker(accountId, share ? (share.name ?? share.email) : null)
+  return memberAsker(accountId, share?.name || null)
 }
 
 function memberAsker(accountId: string, name: string | null): BotRequestPerson {

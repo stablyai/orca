@@ -12,6 +12,10 @@ import {
 /** The id an agent without a Home Chat yet lists its Home row by; opening it starts one. */
 export const NO_HOME_CHAT_ID = ''
 
+/** The owner's Home not made yet, as a teammate's tree lists it; each viewer's own unmade Home goes
+ *  by NO_HOME_CHAT_ID. */
+export const OWNER_UNMADE_HOME_ID = 'no-home'
+
 /** The Home row's title, the name the agent's Home tab goes by. */
 export const HOME_CHAT_TITLE = 'Home Chat'
 
