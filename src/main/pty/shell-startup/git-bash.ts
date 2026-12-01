@@ -148,6 +148,34 @@ export function warmGitBashAvailabilityCache(): Promise<boolean> {
   return gitBashProbeInFlight
 }
 
+/** Warm the Git Bash cache up to `timeoutMs`; a slow probe continues in the background. */
+export function warmGitBashAvailabilityWithin(timeoutMs: number): Promise<boolean | undefined> {
+  if (process.platform !== 'win32') {
+    return Promise.resolve(false)
+  }
+  const probe = warmGitBashAvailabilityCache()
+  if (timeoutMs <= 0) {
+    return Promise.resolve(cachedGitBashAvailability?.available)
+  }
+  return new Promise((resolve) => {
+    let settled = false
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true
+        resolve(cachedGitBashAvailability?.available)
+      }
+    }, timeoutMs)
+    timer.unref?.()
+    void probe.then((available) => {
+      if (!settled) {
+        settled = true
+        clearTimeout(timer)
+        resolve(available)
+      }
+    })
+  })
+}
+
 /** Read the last async-probed Git Bash availability without blocking; refreshes in background when stale. */
 export function readCachedGitBashAvailability(): boolean | undefined {
   if (process.platform !== 'win32') {

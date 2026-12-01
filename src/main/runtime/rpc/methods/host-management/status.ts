@@ -4,7 +4,7 @@ import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-d
 import { StatusGetParams } from '../../../../../shared/rpc-contract/host-management/status-params'
 import { readHostMachineWithin } from '../../../hosts/platform-probe/runtime-host-machine'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../../../hosts/platform-probe/runtime-machine-name'
-import { warmGitBashAvailabilityCache } from '../../../../pty/shell-startup/git-bash'
+import { warmGitBashAvailabilityWithin } from '../../../../pty/shell-startup/git-bash'
 
 export const STATUS_METHODS = [
   defineMethod({
@@ -21,7 +21,7 @@ export const STATUS_METHODS = [
       const [, hostMachine] = await Promise.all([
         runtime.machineNameReady(),
         readHostMachineWithin(MACHINE_NAME_PUBLISH_WAIT_MS),
-        warmGitBashAvailabilityCache()
+        warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
       ])
       const snapshot = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
       const hostDescriptor = getPublishedHostDescriptor(runtime.getRuntimeId())

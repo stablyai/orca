@@ -1,16 +1,16 @@
-import {
-  getCachedWindowsTerminalCapabilities,
-  hasCachedWindowsTerminalCapabilities
-} from './windows-terminal-capabilities'
-import { readLocalRuntimeGitBashAvailable } from './local-runtime-capabilities'
+import { getCachedWindowsTerminalCapabilitiesEntry } from './windows-terminal-capabilities'
+import { readLocalRuntimeGitBashObservation } from './local-runtime-capabilities'
 
 /** Best known local Git Bash availability without blocking synchronous launch builders. */
 export function readLocalGitBashAvailability(): boolean | undefined {
-  if (hasCachedWindowsTerminalCapabilities('local')) {
-    const cached = getCachedWindowsTerminalCapabilities('local')
-    if (cached.hostPlatform !== null) {
-      return cached.gitBashAvailable
-    }
+  const runtime = readLocalRuntimeGitBashObservation()
+  const terminal = getCachedWindowsTerminalCapabilitiesEntry('local')
+  const hasTerminal = terminal !== null && terminal.capabilities.hostPlatform !== null
+  if (
+    hasTerminal &&
+    (runtime.available === undefined || terminal.loadedAt >= (runtime.observedAt ?? 0))
+  ) {
+    return terminal.capabilities.gitBashAvailable
   }
-  return readLocalRuntimeGitBashAvailable()
+  return runtime.available
 }
