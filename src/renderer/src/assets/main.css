@@ -1153,10 +1153,8 @@ body[data-modal-overlay-open]
   min-height: 28px;
   background-color: color-mix(in srgb, var(--muted-foreground, #737373) 28%, transparent);
   background-clip: padding-box;
-  /* Why: no right inset — a 3px transparent right border left a visible strip
-     beside the sidebar resize seam that read like a gap in the drag handle. */
-  border: solid transparent;
-  border-width: 3px 0 3px 0;
+  border: 2px solid transparent;
+  border-radius: 9999px;
 }
 
 .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
