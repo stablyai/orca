@@ -2,6 +2,7 @@ import { access } from 'node:fs/promises'
 import { HOST_RESTART_REFUSALS } from '../projection/pane-agent-restart-for-client'
 import { OrcaRuntimeWithRelayHostNotices } from '../../construction/orca-runtime-relay-host-notices'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isResumableTuiAgent } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { heldLaunchConfig } from '../../terminal/launch/launch-evidence'
@@ -165,7 +166,8 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
         if (!pty?.connected || pty.connectionId !== null || isRemoteRuntimePtyId(tab.ptyId)) {
           continue
         }
-        const paneKey = this.paneOfPty(pty).paneKey
+        // A terminal reattached after an Orca restart has no pane binding yet; its chat tab names the pane.
+        const paneKey = this.paneOfPty(pty).paneKey ?? chatTabPaneKey(tab.parentTabId, tab.leafId)
         if (!paneKey) {
           continue
         }
@@ -265,5 +267,13 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithRe
       ...(record.launchConfig ? { launchConfig: record.launchConfig } : {})
     })
     return result.ok ? { ok: true } : { ok: false, reason: HOST_RESTART_REFUSALS[result.reason] }
+  }
+}
+
+function chatTabPaneKey(tabId: string, leafId: string): string | null {
+  try {
+    return makePaneKey(tabId, leafId)
+  } catch {
+    return null
   }
 }
