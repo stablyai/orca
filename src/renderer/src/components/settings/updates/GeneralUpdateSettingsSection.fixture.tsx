@@ -1,95 +1,23 @@
 import { defineFixture, type ComponentFixture } from '../../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
-import type { ReleaseBuild } from '../../../../../shared/updater/release-channel'
 import { updaterCodedMessage } from '../../../../../shared/updater/updater-failure-copy'
 import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { useAppStore } from '@/store'
-import { GeneralSupportStarAction } from '../general/GeneralSupportSection'
-import { GeneralUpdateSettingsSection } from './GeneralUpdateSettingsSection'
+import {
+  DEV_VERSION,
+  NEXT,
+  about,
+  narrow,
+  server,
+  stubApi
+} from './general-update-settings-fixture-kit'
 
 const DAY_MS = 24 * 60 * 60 * 1000
-const VERSION = '1.4.276'
-const NEXT = '1.4.281'
-const DEV_VERSION = '1.4.276-adhoc.20261125223543'
-/**
- * Frame widths whose About card matches the real app (the frame adds 96px around the card):
- * a 720px card at a 1120px window (the column caps at 784px), and the narrowest 256px card at
- * the 600px minimum window beside the 280px settings sidebar.
- */
-const WIDE = 816
-const NARROW = 352
-
 const LONG_ERROR = [
   'Error: net::ERR_CONNECTION_RESET',
   '  at SimpleURLLoader.<anonymous> (node:internal/browser_init:2:114093)',
   '  while GET https://updates.example.test/orca/stable/latest-mac.yml?noCache=1jk2c9xq7 (attempt 3 of 3)',
   'Fallback feed https://mirror-2.example.test/orca/stable/latest-mac.yml returned 503 Service Unavailable'
 ].join('\n')
-
-const BUILDS: ReleaseBuild[] = [
-  ['20261125223543', 'main'],
-  ['20261125191204', 'fix/scroll-jank'],
-  ['20261124220917', 'feat/split-tabs']
-].map(([stamp, name]) => ({
-  tag: `v1.4.276-adhoc.${stamp}`,
-  version: `1.4.276-adhoc.${stamp}`,
-  channel: 'adhoc',
-  name: `1.4.276 · ${name}`,
-  publishedAt: null,
-  releaseUrl: 'https://example.test/release',
-  installerUrl: null
-}))
-
-function server(
-  environmentId: string,
-  name: string,
-  phase: RemoteServerUpdateEntry['phase'],
-  currentVersion: string,
-  extra: Partial<RemoteServerUpdateEntry> = {}
-): RemoteServerUpdateEntry {
-  return {
-    environmentId,
-    name,
-    phase,
-    currentVersion,
-    targetVersion: phase === 'available' ? NEXT : null,
-    progress: null,
-    runtimeId: null,
-    liveTabCount: 0,
-    liveLeafCount: 0,
-    support: null,
-    error: null,
-    ...extra
-  }
-}
-
-const SERVERS = new Map(
-  [
-    server('env-1', 'build-box', 'available', '1.4.270', {
-      liveTabCount: 2,
-      liveLeafCount: 3
-    }),
-    server('env-2', 'gpu-west', 'available', '1.4.268'),
-    server('env-3', 'studio-mini', 'manual', '1.4.259'),
-    server('env-4', 'lab-runner', 'offline', '1.4.262')
-  ].map((entry) => [entry.environmentId, entry])
-)
-
-function stubApi(version = VERSION): void {
-  Reflect.set(window.api, 'updater', {
-    ...window.api.updater,
-    getVersion: async () => version,
-    listBuilds: async () => ({ ok: true, channel: 'adhoc', builds: BUILDS }),
-    check: async () => {},
-    download: async () => {},
-    quitAndInstall: async () => {}
-  })
-  Reflect.set(window.api, 'gh', {
-    ...window.api.gh,
-    checkOrcaStarred: async () => false
-  })
-}
 
 const nextFrame = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 120))
 
@@ -99,34 +27,6 @@ function expand(frame: HTMLElement, label: string): void {
     .find((button) => button.textContent?.trim().startsWith(label))
     ?.click()
 }
-
-function about(
-  updateStatus: UpdateStatus,
-  options: Partial<ComponentFixture> = {}
-): ComponentFixture {
-  return defineFixture({
-    width: WIDE,
-    setup: () => stubApi(),
-    store: {
-      settings: getDefaultSettings('/home/fixture'),
-      updateStatus,
-      remoteServerUpdates: SERVERS,
-      // Opening the list re-checks; fixtures have no paired runtimes, so keep the seeded rows.
-      refreshRemoteServerUpdates: async () => ({ revision: 0 })
-    },
-    render: () => (
-      <div className="settings-view-shell bg-background p-8 text-foreground">
-        <GeneralUpdateSettingsSection headerAction={<GeneralSupportStarAction />} />
-      </div>
-    ),
-    ...options
-  })
-}
-
-const narrow = (fixture: ComponentFixture): ComponentFixture => ({
-  ...fixture,
-  width: NARROW
-})
 
 export const upToDate = about({ state: 'not-available' })
 export const upToDateNarrow = narrow(upToDate)
@@ -375,12 +275,14 @@ export const serversSamePrefixNarrow = narrow(
   )
 )
 
-/** The automatic-restart explanation, shown on keyboard focus of the switch. */
+/** What the chosen update mode does, shown when the label is hovered. */
 export const automaticUpdatesTooltip = about(
   { state: 'not-available' },
   {
     interact: async (frame) => {
-      frame.querySelector<HTMLElement>('[role="switch"]')?.focus()
+      Array.from(frame.querySelectorAll<HTMLElement>('span'))
+        .find((span) => span.textContent === 'Update behavior')
+        ?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
       await wait(700)
     }
   }
