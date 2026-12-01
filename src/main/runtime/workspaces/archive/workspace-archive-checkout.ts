@@ -4,7 +4,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { hasWorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
-import { getEffectiveHooks } from '../../../workspace-hooks/hooks'
+import { loadEffectiveWorkspaceHooks } from '../../../workspace-hooks/load-effective-workspace-hooks'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
@@ -78,7 +78,10 @@ export async function assertLocalBranchSafeToArchive(
   gitOptions: LocalProjectWorktreeGitOptions,
   expected: { ref: string; head: string }
 ): Promise<void> {
-  if (getEffectiveHooks(repo)?.scripts.archive || getEffectiveHooks(repo, path)?.scripts.archive) {
+  if (
+    (await loadEffectiveWorkspaceHooks(repo))?.scripts.archive ||
+    (await loadEffectiveWorkspaceHooks(repo, path))?.scripts.archive
+  ) {
     throw new Error('An archive script was configured after the cleanup check.')
   }
   const files = await readWorktreeAtRiskLocalFiles({
