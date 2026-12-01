@@ -14,7 +14,11 @@ it("reads the host's New bot default agent", async () => {
     ok: true,
     result: { agents: ['claude', 'codex'], defaultAgent: 'codex' }
   })
-  expect(await read).toEqual({ agents: ['claude', 'codex'], defaultAgent: 'codex' })
+  expect(await read).toEqual({
+    agents: ['claude', 'codex'],
+    defaultAgent: 'codex',
+    unavailable: {}
+  })
 })
 
 it("picks an older host's default by the New bot priority, not display order", async () => {
@@ -25,7 +29,11 @@ it("picks an older host's default by the New bot priority, not display order", a
     ok: true,
     result: { agents: ['antigravity', 'grok'] }
   })
-  expect(await read).toEqual({ agents: ['antigravity', 'grok'], defaultAgent: 'grok' })
+  expect(await read).toEqual({
+    agents: ['antigravity', 'grok'],
+    defaultAgent: 'grok',
+    unavailable: {}
+  })
 })
 
 it.each([10, 100])(
