@@ -61,6 +61,11 @@ function installMainProbe({ app, ipcMain, webContents }) {
       if (isBackendMetric(metric)) {
         const sample = readLinuxProcCpu(metric.pid)
         state.backendBaseline.set(metric.pid, {
+          creationTime: typeof metric.creationTime === 'number' ? metric.creationTime : null,
+          cumulativeSec:
+            typeof metric.cpu?.cumulativeCPUUsage === 'number'
+              ? metric.cpu.cumulativeCPUUsage
+              : null,
           ticks: sample?.ticks ?? null,
           start: sample?.start ?? null
         })
@@ -206,19 +211,34 @@ function installMainProbe({ app, ipcMain, webContents }) {
         }
         const before = state.backendBaseline.get(metric.pid)
         const after = readLinuxProcCpu(metric.pid)
+        const creationTime = typeof metric.creationTime === 'number' ? metric.creationTime : null
+        const cumulativeSec =
+          typeof metric.cpu?.cumulativeCPUUsage === 'number' ? metric.cpu.cumulativeCPUUsage : null
+        const sameProcess =
+          Boolean(before) &&
+          (before.start === null || !after || before.start === after.start) &&
+          (before.creationTime === null ||
+            creationTime === null ||
+            before.creationTime === creationTime)
         if (before) {
-          if (before.start !== null && after && before.start !== after.start) {
+          if (!sameProcess) {
             backendExitedMidWindow = true
           } else {
             seenBaselinePids.add(metric.pid)
           }
         }
-        if (after && before && before.ticks !== null && before.start === after.start) {
+        if (after && sameProcess && before.ticks !== null) {
           backendCpuPct += (Math.max(0, after.ticks - before.ticks) * 1_000) / elapsedMs
         } else if (after && !before) {
           backendCpuPct += (Math.max(0, after.ticks) * 1_000) / elapsedMs
+        } else if (cumulativeSec !== null && sameProcess && before.cumulativeSec !== null) {
+          backendCpuPct +=
+            ((Math.max(0, cumulativeSec - before.cumulativeSec) * 1_000) / elapsedMs) * 100
+        } else if (cumulativeSec !== null && !before) {
+          backendCpuPct += ((Math.max(0, cumulativeSec) * 1_000) / elapsedMs) * 100
         } else {
-          backendCpuPct += Math.max(0, metric.cpu?.percentCPUUsage ?? 0)
+          // Without cumulative CPU (or after a PID replacement), invalidate rather than undercount.
+          backendExitedMidWindow = true
         }
       }
       if (seenBaselinePids.size < state.backendBaseline.size) {
