@@ -284,13 +284,17 @@ export function MountedBottomDrawer({
     </>
   )
 
+  const active = visible && interactive
   const overlay = (
     <Animated.View
-      pointerEvents={visible && interactive ? 'auto' : 'none'}
+      pointerEvents={active ? 'auto' : 'none'}
       style={[styles.overlay, { zIndex, elevation: zIndex }]}
-      accessibilityViewIsModal={interactive}
-      aria-modal={interactive}
-      onAccessibilityEscape={interactive ? dismiss : undefined}
+      accessibilityViewIsModal={active}
+      aria-modal={active}
+      accessibilityElementsHidden={!active}
+      importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
+      aria-hidden={!active}
+      onAccessibilityEscape={active ? dismiss : undefined}
     >
       <GestureHandlerRootView style={styles.root}>
         {/* A pinned-under sheet keeps its dim, so a sheet stacked over it deepens the dim instead of flashing it. */}
@@ -298,7 +302,7 @@ export function MountedBottomDrawer({
           style={[styles.backdrop, !dimsBackground && styles.backdropClear, backdropStyle]}
         >
           {/* Sheets carry no close button, so the dimmed backdrop is the screen reader's way out. */}
-          {interactive ? (
+          {active ? (
             <Pressable
               style={styles.backdropPressable}
               onPress={dismiss}

@@ -17,6 +17,8 @@ import type { ListedHostBots } from './host-bot-listing'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { botCreateMenuActions, botGroupMenuActions } from './bot-group-menu-actions'
 
+type DeleteSheet = { kind: 'confirm'; group: BotGroup } | { kind: 'error'; message: string }
+
 export type MobileBotGroupEditor = {
   /** The paired host makes groups, so the Bots "+" offers New group beside New bot. */
   supported: boolean
@@ -53,8 +55,8 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
     local.bots.length + local.groups.length > 1
   const [actions, setActions] = useState<BotGroup | null>(null)
   const [editing, setEditing] = useState<BotGroup | 'new' | null>(null)
-  const [deleting, setDeleting] = useState<BotGroup | null>(null)
-  const [deleteFailure, setDeleteFailure] = useState<string | null>(null)
+  // One active delete sheet at a time; a failure preempts/drops any confirm so only one owns Back and a11y.
+  const [deleteSheet, setDeleteSheet] = useState<DeleteSheet | null>(null)
   // The members sheet picks from the host's full bots, read only when it opens.
   const [bots, setBots] = useState<PhoneBot[]>([])
   const open = (group: Pick<BotGroup, 'id'>) =>
@@ -108,7 +110,13 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
               edit(actions)
             }
           },
-          onDelete: actions && client ? () => setDeleting(actions) : null
+          onDelete:
+            actions && client
+              ? () =>
+                  setDeleteSheet((current) =>
+                    current?.kind === 'error' ? current : { kind: 'confirm', group: actions }
+                  )
+              : null
         })}
       />
       {/* iOS cannot present over a closing sibling Modal; delete confirm and failure share one. */}
@@ -117,17 +125,19 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
           <MobileBotGroupDeleteConfirm
             client={client}
             hostId={hostId}
-            group={deleting}
-            onClose={() => setDeleting(null)}
+            group={deleteSheet?.kind === 'confirm' ? deleteSheet.group : null}
+            onClose={() =>
+              setDeleteSheet((current) => (current?.kind === 'confirm' ? null : current))
+            }
             onDeleted={changed}
-            onError={setDeleteFailure}
+            onError={(message) => setDeleteSheet({ kind: 'error', message })}
           />
         ) : null}
         <ConfirmModal
-          visible={deleteFailure !== null}
-          title={deleteFailure ?? ''}
+          visible={deleteSheet?.kind === 'error'}
+          title={deleteSheet?.kind === 'error' ? deleteSheet.message : ''}
           cancelLabel={null}
-          onCancel={() => setDeleteFailure(null)}
+          onCancel={() => setDeleteSheet((current) => (current?.kind === 'error' ? null : current))}
         />
       </BottomDrawerModalHost>
       {editing && client ? (
