@@ -15,7 +15,6 @@ import type { AgentStatus } from '../../../shared/agent-status/title/agent-title
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { TuiIdleHookTurn } from '../terminal/wait/tui-idle-hook-lane'
 import type { RuledScreen } from '../terminal/wait/screen-input-veto'
-import type { TerminalCursorContext } from '../../../shared/terminal/input/terminal-composer-draft'
 import type {
   TerminalHandlePty,
   TerminalHandleLeaf
@@ -119,7 +118,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract readLiveTerminalScreenLines(ptyId: string | null | undefined): string[] | null
   protected abstract readLiveTerminalLogicalScreenLines(ptyId?: string | null): string[] | null
   protected abstract readCaughtUpRuledScreen(ptyId: string): RuledScreen | null
-  protected abstract readCaughtUpCursor(ptyId: string, rows?: number): TerminalCursorContext | null
+  protected abstract readCaughtUpComposerTypedText(ptyId: string): string | null
   protected abstract readScreenClearingBlockedTailForPty(ptyId: string): string | null
   protected abstract isAgentSettledForDelivery(ptyId: string): boolean
   protected abstract readRuledScreen(ptyId: string | null | undefined): RuledScreen | null

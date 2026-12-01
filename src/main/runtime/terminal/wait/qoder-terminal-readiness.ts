@@ -14,7 +14,7 @@ const EMPTY_PROMPT_BEFORE_CURSOR_RE = /^\s*[>*]\s*$/
 // suggestion from a draft: most themes paint both in custom hex colors. Only its status row counts
 // (right-aligned, above a rule), so transcript text quoting it can't pass a draft as empty.
 const EMPTY_BUFFER_HINT_RE =
-  /(?:\? for shortcuts|press tab twice for more|按 \? 查看快捷键|连续按两次 tab 查看更多)\s*$/
+  /(?:\? for shortcuts|press tab twice for more|\u6309 \? \u67e5\u770b\u5feb\u6377\u952e|\u8fde\u7eed\u6309\u4e24\u6b21 tab \u67e5\u770b\u66f4\u591a)\s*$/
 
 function cursorRestsInEmptyFramedComposer(cursor: TerminalCursorContext | null): boolean {
   return (
