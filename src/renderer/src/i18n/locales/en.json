@@ -930,7 +930,7 @@
         "gitBlameKeywordAuthor": "author",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Show the author and age of the cursor line. Click it to open the commit.",
-        "antigravityToggleDescription": "Off by default per the Antigravity team's guidance. Enabling shows the Antigravity usage meter at your own risk."
+        "antigravityToggleDescription": "Off by default. Not officially supported by Antigravity; use at your own risk."
       },
       "menuBarIcon": {
         "description": "Keep an Orca shortcut and activity indicator in the macOS menu bar.",
@@ -6658,9 +6658,8 @@
             "showUsed": "Show used usage"
           },
           "AntigravityUsageNoticeRow": {
-            "offCompact": "Off",
-            "offByDefault": "Off by default, per Antigravity team's guidance",
-            "whyOptIn": "This meter is off by default because the Antigravity team asked outside tools not to check usage. You'll still see a notice if you run out."
+            "aboutAria": "About Antigravity usage",
+            "whyOptIn": "Off by default. Everything else in Orca works normally."
           }
         }
       },
@@ -25957,9 +25956,8 @@
         "freshRestarts_other": "{{count}} start new conversations, because Orca doesn't know which ones they were in."
       },
       "usageMeter": {
-        "title": "Show Antigravity usage meter",
-        "description": "Off by default per the Antigravity team's guidance. Checks your remaining quota in the background to show it in the status bar. Turning this off only hides the meter; chats, terminals, and account switching continue to work normally.",
-        "enabledNote": "Enabled at your own risk. Turn off anytime if you prefer to follow the Antigravity team's guidance."
+        "title": "Show Antigravity usage",
+        "description": "Not officially supported by Antigravity. Use at your own risk."
       }
     },
     "claude": {
@@ -31817,30 +31815,22 @@
   },
   "antigravity": {
     "usage": {
-      "ownRiskBadge": "Use at your own risk",
       "toast": {
-        "enabledTitle": "Antigravity usage meter enabled",
-        "enabledDescription": "Running at your own risk. Turn it off anytime from the usage menu or Settings.",
-        "disabledTitle": "Antigravity usage meter turned off",
-        "disabledDescription": "Background checks stopped. Chats, terminals, and out-of-quota alerts are unaffected."
+        "enabledTitle": "Antigravity usage enabled",
+        "enabledDescription": "Use at your own risk. Turn off anytime from the usage menu.",
+        "disabledTitle": "Antigravity usage turned off",
+        "disabledDescription": "Everything else in Orca is unaffected."
       },
       "disclaimer": {
-        "title": "Enable Antigravity usage meter?",
-        "subtitle": "This warning is only for the usage meter.",
-        "riskHeading": "Why you have to opt in",
-        "riskBody": "The Antigravity team has asked outside tools not to check usage. If you turn this on, Orca checks your remaining quota in the background for you. Some people have reported account flags from checking usage this way, so use it at your own risk.",
-        "reassureHeading": "What you keep if you leave this off",
-        "reassureBody": "Chats, terminal sessions, account switching, and out-of-quota alerts all continue to work normally without background usage checks.",
-        "checkbox": "I understand this goes against the Antigravity team's guidance and accept the risk.",
-        "keepOff": "Keep off",
-        "confirm": "Enable at my own risk"
+        "title": "Show Antigravity usage?",
+        "body": "Checking Antigravity usage from outside apps isn't officially supported, so this is off by default. If you turn it on, use it at your own risk.",
+        "reassure": "Everything else in Orca works normally without it.",
+        "cancel": "Cancel",
+        "confirm": "Turn on"
       },
-      "ownRiskLead": "Use at your own risk.",
-      "inFeatureDisclaimer": "Only the usage meter runs background checks; using Antigravity in Orca is unaffected if you turn this off.",
-      "turnOff": "Turn off usage meter",
-      "turnOnAction": "Turn on…",
-      "ownRiskTooltip": "Enabled at your own risk. Click for details or to turn off.",
-      "ownRiskShort": "Own risk"
+      "submenuNote": "Not officially supported. Use at your own risk.",
+      "turnOff": "Turn off usage",
+      "turnOnAction": "Turn on…"
     }
   }
 }

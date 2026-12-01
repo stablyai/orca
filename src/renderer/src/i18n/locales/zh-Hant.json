@@ -902,7 +902,7 @@
         "gitBlameKeywordAuthor": "作者",
         "gitBlameKeywordCommit": "提交",
         "gitBlameToggleDescription": "顯示游標所在行的作者，以及修改距今多久。點選即可開啟該提交。",
-        "antigravityToggleDescription": "依 Antigravity 團隊的指引預設關閉。開啟後將在狀態列顯示 Antigravity 用量計，風險自負。"
+        "antigravityToggleDescription": "預設關閉。Antigravity 官方不支援此功能，啟用請自負風險。"
       },
       "menuBarIcon": {
         "description": "在 macOS 選單列中保留 Orca 捷徑和活動指示器。",
@@ -6464,9 +6464,8 @@
             "showUsed": "顯示已用用量"
           },
           "AntigravityUsageNoticeRow": {
-            "offCompact": "已關閉",
-            "offByDefault": "依 Antigravity 團隊的指引預設關閉",
-            "whyOptIn": "由於 Antigravity 團隊要求外部工具不要檢查用量，此用量計預設關閉。配額用完時仍會顯示通知。"
+            "aboutAria": "關於 Antigravity 用量",
+            "whyOptIn": "預設關閉。Orca 中的其他功能皆正常運作。"
           }
         }
       },
@@ -25462,9 +25461,8 @@
         "freshRestarts_other": "{{count}} 個會開始新的對話，因為 Orca 不知道它們原本的對話。"
       },
       "usageMeter": {
-        "title": "顯示 Antigravity 用量計",
-        "description": "依 Antigravity 團隊的指引預設關閉。開啟後會在背景檢查剩餘配額並顯示在狀態列中。關閉只會隱藏用量計，聊天、終端機與切換帳號皆不受影響。",
-        "enabledNote": "已依風險自負方式開啟。若想遵循 Antigravity 團隊的指引，可隨時關閉。"
+        "title": "顯示 Antigravity 用量",
+        "description": "Antigravity 官方不支援。使用請自負風險。"
       }
     },
     "claude": {
@@ -30775,30 +30773,22 @@
   },
   "antigravity": {
     "usage": {
-      "ownRiskBadge": "風險自負",
       "toast": {
-        "enabledTitle": "已開啟 Antigravity 用量計",
-        "enabledDescription": "目前以風險自負方式執行。你隨時可以在用量選單或設定中關閉。",
-        "disabledTitle": "已關閉 Antigravity 用量計",
-        "disabledDescription": "已停止背景檢查。聊天、終端機與配額用盡提醒皆不受影響。"
+        "enabledTitle": "已開啟 Antigravity 用量",
+        "enabledDescription": "使用請自負風險。可隨時在用量選單中關閉。",
+        "disabledTitle": "已關閉 Antigravity 用量",
+        "disabledDescription": "Orca 中的其他功能不受影響。"
       },
       "disclaimer": {
-        "title": "開啟 Antigravity 用量計？",
-        "subtitle": "此提醒僅適用於用量計。",
-        "riskHeading": "為何需要手動開啟",
-        "riskBody": "Antigravity 團隊要求外部工具不要檢查用量。開啟後，Orca 會在背景檢查你的剩餘配額。曾有使用者回報以這種方式檢查用量可能導致帳號被標記，請自行承擔風險。",
-        "reassureHeading": "保持關閉時仍可正常使用的功能",
-        "reassureBody": "聊天、終端機工作階段、帳號切換以及配額用盡提醒皆不需背景檢查，保持關閉仍可正常使用。",
-        "checkbox": "我瞭解這不符合 Antigravity 團隊的指引，並願意自行承擔風險。",
-        "keepOff": "保持關閉",
-        "confirm": "風險自負並開啟"
+        "title": "顯示 Antigravity 用量？",
+        "body": "官方不支援從外部應用程式查詢 Antigravity 用量，因此此功能預設關閉。若要開啟，請自負風險。",
+        "reassure": "關閉狀態下，Orca 中的其他功能皆正常運作。",
+        "cancel": "取消",
+        "confirm": "開啟"
       },
-      "ownRiskLead": "風險自負。",
-      "inFeatureDisclaimer": "只有用量計會在背景檢查配額；關閉後不影響你在 Orca 中正常使用 Antigravity。",
-      "turnOff": "關閉用量計",
-      "turnOnAction": "開啟…",
-      "ownRiskTooltip": "已依風險自負方式開啟。點擊檢視詳情或關閉。",
-      "ownRiskShort": "風險自負"
+      "submenuNote": "官方不支援。使用請自負風險。",
+      "turnOff": "關閉用量",
+      "turnOnAction": "開啟…"
     }
   }
 }

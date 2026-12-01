@@ -31,7 +31,7 @@ import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-perce
 import { getUsageHealthTone } from './usage-health-tone'
 import { UsageBar, UsageDisplayToggle, UsageValue } from './usage-meter'
 import { AntigravityUsageNoticeRow } from './AntigravityUsageNoticeRow'
-import { AntigravityOwnRiskBadge, DetailMetric } from './usage-roster-metrics'
+import { DetailMetric } from './usage-roster-metrics'
 
 type ProviderId = ProviderRateLimits['provider']
 
@@ -167,7 +167,6 @@ export function UsageRow({
           {name}
           {plan ? <span className="font-normal text-muted-foreground"> · {plan}</span> : null}
         </span>
-        {p.provider === 'antigravity' ? <AntigravityOwnRiskBadge mode={mode} /> : null}
         {!hasUsage ? (
           <>
             {/* Why wrap: the chip shows only an alert, so this row is where the message is read. */}

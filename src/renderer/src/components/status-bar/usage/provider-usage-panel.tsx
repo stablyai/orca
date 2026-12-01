@@ -289,7 +289,8 @@ export function ProviderPanel({
 
   if (
     p.status === 'error' &&
-    (signInRequired || (!p.session && !p.weekly && !p.fableWeekly && !p.monthly))
+    (signInRequired ||
+      (!p.session && !p.weekly && !p.fableWeekly && !p.monthly && !p.buckets?.length))
   ) {
     return (
       <div className={`text-xs ${className ?? 'w-full'}`}>
@@ -387,7 +388,7 @@ export function ProviderPanel({
       {p.error ? (
         <ErrorMessage
           message={p.error}
-          stale={!!(p.session || p.weekly || p.fableWeekly || p.monthly)}
+          stale={!!(p.session || p.weekly || p.fableWeekly || p.monthly || p.buckets?.length)}
           inverted={inverted}
         />
       ) : null}

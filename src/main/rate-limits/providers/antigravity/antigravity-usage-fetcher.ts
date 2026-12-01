@@ -261,18 +261,17 @@ async function readAntigravityUsage(
       }
     }
   }
+  // Check valid reading before model-turn evidence (even on timeout) so a billed turn latches unsupported immediately.
+  if (!reading && stdoutShowsModelTurn(result.stdout)) {
+    unsupportedUsageRuntimes.add(runtimeKey)
+    return unavailable(UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
+  }
   if (result.timedOut) {
     return failed(
       'Antigravity usage is not available. The Antigravity CLI did not answer in time.',
       'usage-unavailable',
       now()
     )
-  }
-
-  // Check valid reading before model-turn evidence so successful quota response cannot falsely latch unsupported.
-  if (!reading && stdoutShowsModelTurn(result.stdout)) {
-    unsupportedUsageRuntimes.add(runtimeKey)
-    return unavailable(UNSUPPORTED_USAGE_COMMAND_REASON, 'usage-unavailable', now())
   }
   if (!reading) {
     const failure = classifyAntigravityUsageFailure(`${result.stdout}\n${result.stderr}`)

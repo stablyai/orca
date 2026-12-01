@@ -930,7 +930,7 @@
         "gitBlameKeywordAuthor": "yazar",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "İmlecin bulunduğu satırı kimin, ne zaman değiştirdiğini göster. Commit’i açmak için bilgiye tıklayın.",
-        "antigravityToggleDescription": "Antigravity ekibinin yönergeleri gereği varsayılan olarak kapalıdır. Etkinleştirmek Antigravity kullanım göstergesini kendi sorumluluğunuzda gösterir."
+        "antigravityToggleDescription": "Varsayılan olarak kapalıdır. Antigravity tarafından resmi olarak desteklenmez; sorumluluk size aittir."
       },
       "menuBarIcon": {
         "description": "macOS menü çubuğunda bir Orca kısayolu ve etkinlik göstergesi tutun.",
@@ -6552,9 +6552,8 @@
             "showUsed": "Kullanılan miktarı göster"
           },
           "AntigravityUsageNoticeRow": {
-            "offCompact": "Kapalı",
-            "offByDefault": "Antigravity ekibinin yönergeleri gereği varsayılan olarak kapalı",
-            "whyOptIn": "Antigravity ekibi harici araçların kullanımı kontrol etmemesini istediği için bu gösterge varsayılan olarak kapalıdır. Kotanız bittiğinde yine de bildirim görürsünüz."
+            "aboutAria": "Antigravity kullanımı hakkında",
+            "whyOptIn": "Varsayılan olarak kapalıdır. Orca içindeki diğer her şey normal şekilde çalışır."
           }
         }
       },
@@ -25801,9 +25800,8 @@
         "freshRestarts_other": "Orca hangi konuşmalarda olduklarını bilmediği için {{count}} oturum yeni konuşma başlatır."
       },
       "usageMeter": {
-        "title": "Antigravity kullanım göstergesini göster",
-        "description": "Antigravity ekibinin yönergeleri gereği varsayılan olarak kapalıdır. Durum çubuğunda göstermek için kalan kotanızı arka planda kontrol eder. Kapatmak yalnızca göstergeyi gizler; sohbetler, terminaller ve hesap değiştirme normal şekilde çalışmaya devam eder.",
-        "enabledNote": "Kendi sorumluluğunuzda etkinleştirildi. Antigravity ekibinin yönergelerine uymayı tercih ederseniz istediğiniz zaman kapatabilirsiniz."
+        "title": "Antigravity kullanımını göster",
+        "description": "Antigravity tarafından resmi olarak desteklenmez. Sorumluluk size aittir."
       }
     },
     "claude": {
@@ -31583,30 +31581,22 @@
   },
   "antigravity": {
     "usage": {
-      "ownRiskBadge": "Kendi sorumluluğunuzda",
       "toast": {
-        "enabledTitle": "Antigravity kullanım göstergesi açıldı",
-        "enabledDescription": "Kendi sorumluluğunuzda çalışıyor. Kullanım menüsünden veya Ayarlar’dan istediğiniz zaman kapatabilirsiniz.",
-        "disabledTitle": "Antigravity kullanım göstergesi kapatıldı",
-        "disabledDescription": "Arka plan kontrolleri durduruldu. Sohbetler, terminaller ve kota bitti uyarıları etkilenmez."
+        "enabledTitle": "Antigravity kullanımı açıldı",
+        "enabledDescription": "Sorumluluk size aittir. Kullanım menüsünden istediğiniz zaman kapatabilirsiniz.",
+        "disabledTitle": "Antigravity kullanımı kapatıldı",
+        "disabledDescription": "Orca içindeki diğer her şey etkilenmeden çalışmaya devam eder."
       },
       "disclaimer": {
-        "title": "Antigravity kullanım göstergesi açılsın mı?",
-        "subtitle": "Bu uyarı yalnızca kullanım göstergesi içindir.",
-        "riskHeading": "Neden isteğe bağlı",
-        "riskBody": "Antigravity ekibi harici araçların kullanımı kontrol etmemesini istedi. Bunu açarsanız Orca kalan kotanızı arka planda kontrol eder. Bazı kullanıcılar bu şekilde kullanım kontrolü yaparken hesapların işaretlendiğini bildirdi, bu yüzden kendi sorumluluğunuzda kullanın.",
-        "reassureHeading": "Kapalı bırakırsanız ne değişmez",
-        "reassureBody": "Sohbetler, terminal oturumları, hesap değiştirme ve kota bitti uyarıları arka plan kontrolleri olmadan da normal şekilde çalışmaya devam eder.",
-        "checkbox": "Bunun Antigravity ekibinin yönergelerine aykırı olduğunu anlıyorum ve riski kabul ediyorum.",
-        "keepOff": "Kapalı kalsın",
-        "confirm": "Kendi sorumluluğumda aç"
+        "title": "Antigravity kullanımı gösterilsin mi?",
+        "body": "Dış uygulamalardan Antigravity kullanımını kontrol etmek resmi olarak desteklenmediğinden varsayılan olarak kapalıdır. Açarsanız sorumluluk size aittir.",
+        "reassure": "Bu olmadan da Orca içindeki diğer her şey normal şekilde çalışır.",
+        "cancel": "İptal",
+        "confirm": "Aç"
       },
-      "ownRiskLead": "Kendi sorumluluğunuzda kullanın.",
-      "inFeatureDisclaimer": "Arka plan kontrollerini yalnızca kullanım göstergesi yapar; kapatırsanız Orca’da Antigravity kullanımı etkilenmez.",
-      "turnOff": "Kullanım göstergesini kapat",
-      "turnOnAction": "Aç…",
-      "ownRiskTooltip": "Kendi sorumluluğunuzda açık. Ayrıntılar veya kapatmak için tıklayın.",
-      "ownRiskShort": "Kendi riskiniz"
+      "submenuNote": "Resmi olarak desteklenmez. Sorumluluk size aittir.",
+      "turnOff": "Kullanımı kapat",
+      "turnOnAction": "Aç…"
     }
   }
 }

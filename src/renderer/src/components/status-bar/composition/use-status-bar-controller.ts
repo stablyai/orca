@@ -166,9 +166,9 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   // OpenCode Go usage can use web credentials independently of CLI detection.
   const visibleOpencodeGo = getVisibleUsageProvider('opencode-go', opencodeGo, usageSettings)
   const showOpencodeGo = visibleOpencodeGo !== null && statusBarItems.includes('opencode-go')
-  // Show the off-by-default notice row whenever local agy is detected and the meter isn't active.
+  // Show the off-by-default notice row whenever local agy is detected and opt-in usage is off.
   const showAntigravityUsageNotice =
-    !remoteOwned && !showAntigravity && detectedAgentIds?.includes('antigravity') === true
+    !remoteOwned && !antigravityUsageEnabled && detectedAgentIds?.includes('antigravity') === true
   const showSsh = statusBarItems.includes('ssh')
   const showResourceUsage = statusBarItems.includes('resource-usage')
   const showPorts = statusBarItems.includes('ports')

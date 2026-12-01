@@ -930,7 +930,7 @@
         "gitBlameKeywordAuthor": "Autor",
         "gitBlameKeywordCommit": "Commit",
         "gitBlameToggleDescription": "Autor und Alter der Zeile am Cursor anzeigen. Klicke darauf, um den Commit zu öffnen.",
-        "antigravityToggleDescription": "Standardmäßig aus gemäß den Empfehlungen des Antigravity-Teams. Das Aktivieren zeigt die Antigravity-Nutzungsanzeige auf eigenes Risiko."
+        "antigravityToggleDescription": "Standardmäßig deaktiviert. Von Antigravity nicht offiziell unterstützt; Nutzung auf eigenes Risiko."
       },
       "menuBarIcon": {
         "description": "Eine Orca-Verknüpfung und eine Aktivitätsanzeige in der macOS-Menüleiste anzeigen.",
@@ -6552,9 +6552,8 @@
             "showUsed": "Verbrauchte Nutzung anzeigen"
           },
           "AntigravityUsageNoticeRow": {
-            "offCompact": "Aus",
-            "offByDefault": "Standardmäßig aus, gemäß Empfehlung des Antigravity-Teams",
-            "whyOptIn": "Diese Anzeige ist standardmäßig aus, weil das Antigravity-Team externe Tools gebeten hat, die Nutzung nicht abzufragen. Du erhältst weiterhin einen Hinweis, wenn dein Kontingent erschöpft ist."
+            "aboutAria": "Über die Antigravity-Nutzung",
+            "whyOptIn": "Standardmäßig deaktiviert. Alles andere in Orca funktioniert normal."
           }
         }
       },
@@ -25801,9 +25800,8 @@
         "freshRestarts_other": "{{count}} beginnen neue Gespräche, weil Orca nicht weiß, in welchen sie waren."
       },
       "usageMeter": {
-        "title": "Antigravity-Nutzungsanzeige einblenden",
-        "description": "Standardmäßig aus gemäß den Empfehlungen des Antigravity-Teams. Prüft dein verbleibendes Kontingent im Hintergrund für die Statusleiste. Das Ausschalten blendet nur die Anzeige aus; Chats, Terminals und Kontowechsel funktionieren wie gewohnt weiter.",
-        "enabledNote": "Auf eigenes Risiko aktiviert. Du kannst dies jederzeit ausschalten, um den Empfehlungen des Antigravity-Teams zu folgen."
+        "title": "Antigravity-Nutzung anzeigen",
+        "description": "Von Antigravity nicht offiziell unterstützt. Nutzung auf eigenes Risiko."
       }
     },
     "claude": {
@@ -31161,30 +31159,22 @@
   },
   "antigravity": {
     "usage": {
-      "ownRiskBadge": "Auf eigenes Risiko",
       "toast": {
-        "enabledTitle": "Antigravity-Nutzungsanzeige aktiviert",
-        "enabledDescription": "Läuft auf eigenes Risiko. Du kannst dies jederzeit im Nutzungsmenü oder in den Einstellungen ausschalten.",
-        "disabledTitle": "Antigravity-Nutzungsanzeige ausgeschaltet",
-        "disabledDescription": "Hintergrundprüfungen gestoppt. Chats, Terminals und Kontingentwarnungen sind nicht betroffen."
+        "enabledTitle": "Antigravity-Nutzung aktiviert",
+        "enabledDescription": "Nutzung auf eigenes Risiko. Jederzeit über das Nutzungsmenü deaktivierbar.",
+        "disabledTitle": "Antigravity-Nutzung deaktiviert",
+        "disabledDescription": "Alles andere in Orca bleibt unverändert."
       },
       "disclaimer": {
-        "title": "Antigravity-Nutzungsanzeige aktivieren?",
-        "subtitle": "Dieser Hinweis gilt nur für die Nutzungsanzeige.",
-        "riskHeading": "Warum eine bewusste Zustimmung nötig ist",
-        "riskBody": "Das Antigravity-Team hat externe Tools gebeten, die Nutzung nicht abzufragen. Wenn du dies aktivierst, prüft Orca dein verbleibendes Kontingent im Hintergrund. Einige Nutzer haben berichtet, dass Konten dadurch markiert wurden. Nutzung auf eigenes Risiko.",
-        "reassureHeading": "Was funktioniert, wenn dies aus bleibt",
-        "reassureBody": "Chats, Terminalsitzungen, Kontowechsel und Warnungen bei erschöpftem Kontingent funktionieren auch ohne Hintergrundprüfungen wie gewohnt.",
-        "checkbox": "Mir ist bewusst, dass dies gegen die Empfehlung des Antigravity-Teams verstößt, und ich akzeptiere das Risiko.",
-        "keepOff": "Aus lassen",
-        "confirm": "Auf eigenes Risiko aktivieren"
+        "title": "Antigravity-Nutzung anzeigen?",
+        "body": "Das Abfragen der Antigravity-Nutzung aus externen Apps wird nicht offiziell unterstützt und ist daher standardmäßig deaktiviert. Wenn Sie es aktivieren, geschieht dies auf eigenes Risiko.",
+        "reassure": "Alles andere in Orca funktioniert auch ohne diese Option normal.",
+        "cancel": "Abbrechen",
+        "confirm": "Aktivieren"
       },
-      "ownRiskLead": "Auf eigenes Risiko.",
-      "inFeatureDisclaimer": "Nur die Nutzungsanzeige führt Hintergrundprüfungen aus; die Nutzung von Antigravity in Orca ist nicht betroffen, wenn du sie ausschaltest.",
-      "turnOff": "Nutzungsanzeige ausschalten",
-      "turnOnAction": "Aktivieren…",
-      "ownRiskTooltip": "Auf eigenes Risiko aktiviert. Zum Anzeigen der Details oder Ausschalten klicken.",
-      "ownRiskShort": "Eigenes Risiko"
+      "submenuNote": "Nicht offiziell unterstützt. Nutzung auf eigenes Risiko.",
+      "turnOff": "Nutzung ausschalten",
+      "turnOnAction": "Aktivieren…"
     }
   }
 }

@@ -186,7 +186,7 @@
         "gitBlameKeywordAuthor": "作成者",
         "gitBlameKeywordCommit": "コミット",
         "gitBlameToggleDescription": "カーソル行を最後に変更した人と、その変更からの経過時間を表示します。クリックするとコミットを開きます。",
-        "antigravityToggleDescription": "Antigravity チームの指針に従い既定でオフです。有効にすると自己責任で Antigravity 使用量メーターを表示します。"
+        "antigravityToggleDescription": "デフォルトでオフです。Antigravityでは公式にサポートされていないため、自己責任でご利用ください。"
       },
       "menuBarIcon": {
         "description": "macOS メニューバーに Orca のショートカットとアクティビティインジケーターを表示します。",
@@ -5731,9 +5731,8 @@
             "showUsed": "使用済みの使用量を表示"
           },
           "AntigravityUsageNoticeRow": {
-            "offCompact": "オフ",
-            "offByDefault": "Antigravity チームの指針により既定でオフ",
-            "whyOptIn": "Antigravity チームが外部ツールによる使用量確認を控えるよう案内しているため、既定でオフになっています。上限に達したときの通知は引き続き表示されます。"
+            "aboutAria": "Antigravityの使用状況について",
+            "whyOptIn": "デフォルトでオフです。Orcaのその他の機能は通常通り動作します。"
           }
         }
       },
@@ -25264,9 +25263,8 @@
         "freshRestarts_other": "{{count}} 件は、Orca が元の会話を特定できないため、新規会話を開始します。"
       },
       "usageMeter": {
-        "title": "Antigravity 使用量メーターを表示",
-        "description": "Antigravity チームの指針に従い既定でオフです。ステータスバーに表示するためバックグラウンドで残り割り当てを確認します。オフにしてもメーターが非表示になるだけで、チャット、ターミナル、アカウント切り替えは通常どおり使えます。",
-        "enabledNote": "自己責任で有効になっています。Antigravity チームの指針に従う場合はいつでもオフにできます。"
+        "title": "Antigravityの使用状況を表示",
+        "description": "Antigravityでは公式にサポートされていません。自己責任でご利用ください。"
       }
     },
     "claude": {
@@ -30757,30 +30755,22 @@
   },
   "antigravity": {
     "usage": {
-      "ownRiskBadge": "自己責任",
       "toast": {
-        "enabledTitle": "Antigravity 使用量メーターを有効にしました",
-        "enabledDescription": "自己責任で動作しています。使用量メニューまたは設定からいつでもオフにできます。",
-        "disabledTitle": "Antigravity 使用量メーターをオフにしました",
-        "disabledDescription": "バックグラウンド確認を停止しました。チャット、ターミナル、上限通知には影響しません。"
+        "enabledTitle": "Antigravityの使用状況を有効にしました",
+        "enabledDescription": "自己責任でご利用ください。使用状況メニューからいつでもオフにできます。",
+        "disabledTitle": "Antigravityの使用状況をオフにしました",
+        "disabledDescription": "Orcaのその他の機能には影響ありません。"
       },
       "disclaimer": {
-        "title": "Antigravity 使用量メーターを有効にしますか？",
-        "subtitle": "この注意は使用量メーターのみに適用されます。",
-        "riskHeading": "オプトインが必要な理由",
-        "riskBody": "Antigravity チームは外部ツールによる使用量確認を行わないよう案内しています。これを有効にすると、Orca はバックグラウンドで残り割り当てを確認します。この方法で使用量を確認するとアカウントがフラグ付けされたという報告もあるため、自己責任でご利用ください。",
-        "reassureHeading": "オフのままでも使える機能",
-        "reassureBody": "チャット、ターミナルセッション、アカウント切り替え、上限到達時の通知は、バックグラウンド確認なしでもすべて通常どおり機能します。",
-        "checkbox": "これが Antigravity チームの指針に反することを理解し、リスクを受け入れます。",
-        "keepOff": "オフのままにする",
-        "confirm": "自己責任で有効にする"
+        "title": "Antigravityの使用状況を表示しますか？",
+        "body": "外部アプリからAntigravityの使用状況を確認する機能は公式にサポートされていないため、デフォルトでオフになっています。有効にする場合は自己責任でご利用ください。",
+        "reassure": "オフのままでも、Orcaのその他の機能はすべて通常通り動作します。",
+        "cancel": "キャンセル",
+        "confirm": "オンにする"
       },
-      "ownRiskLead": "自己責任でご利用ください。",
-      "inFeatureDisclaimer": "バックグラウンド確認を行うのは使用量メーターのみです。オフにしても Orca での Antigravity 利用には影響しません。",
-      "turnOff": "使用量メーターをオフにする",
-      "turnOnAction": "オンにする…",
-      "ownRiskTooltip": "自己責任で有効になっています。クリックして詳細を表示またはオフにします。",
-      "ownRiskShort": "自己責任"
+      "submenuNote": "公式サポート対象外です。自己責任でご利用ください。",
+      "turnOff": "使用状況をオフにする",
+      "turnOnAction": "オンにする…"
     }
   }
 }

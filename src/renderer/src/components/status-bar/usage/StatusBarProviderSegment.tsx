@@ -385,12 +385,6 @@ export function ProviderSegment({
           <span className="tabular-nums">{formatCompactExtraUsage(p.extraUsage, t)}</span>
         </>
       ) : null}
-      {provider === 'antigravity' ? (
-        <span
-          aria-hidden="true"
-          className="inline-block size-1.5 shrink-0 rounded-full bg-status-warning"
-        />
-      ) : null}
       {isStale && <AlertTriangle size={11} className="text-muted-foreground/80" />}
     </span>
   )

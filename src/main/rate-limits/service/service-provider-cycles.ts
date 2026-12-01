@@ -225,13 +225,20 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     })
 
     const antigravity = await import('../providers/antigravity/antigravity-usage-fetcher')
-      .then(({ fetchAntigravityRateLimits }) =>
-        fetchAntigravityRateLimits({
+      .then(({ fetchAntigravityRateLimits }) => {
+        if (
+          signal.aborted ||
+          !this.isAntigravityUsageEnabled() ||
+          generation !== this.antigravityFetchGeneration
+        ) {
+          return null
+        }
+        return fetchAntigravityRateLimits({
           signal: this.antigravityUsageFetchSignal(signal),
           target,
           networkProxySettings: this.networkProxySettingsResolver?.()
         })
-      )
+      })
       .catch((err): ProviderRateLimits => ({
         provider: 'antigravity',
         session: null,
@@ -242,6 +249,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       }))
 
     if (
+      !antigravity ||
       signal.aborted ||
       !this.isAntigravityUsageEnabled() ||
       generation !== this.antigravityFetchGeneration

@@ -34,7 +34,7 @@ export function getAntigravityStatusBarToggleSearchEntry(): {
     ],
     toggleDescription: translate(
       'settings.appearance.statusBar.antigravityToggleDescription',
-      "Off by default per the Antigravity team's guidance. Enabling shows the Antigravity usage meter at your own risk."
+      'Off by default. Not officially supported by Antigravity; use at your own risk.'
     )
   }
 }

@@ -564,7 +564,7 @@
         "gitBlameKeywordAuthor": "auteur",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Afficher l'auteur et l'ancienneté de la ligne du curseur. Cliquez dessus pour ouvrir le commit.",
-        "antigravityToggleDescription": "Désactivé par défaut selon les recommandations de l’équipe Antigravity. L’activation affiche la jauge d’utilisation à vos propres risques."
+        "antigravityToggleDescription": "Désactivé par défaut. Non officiellement pris en charge par Antigravity ; à utiliser à vos propres risques."
       },
       "menuBarIcon": {
         "description": "Garder un raccourci Orca et un indicateur d'activité dans la barre de menus macOS.",
@@ -6246,9 +6246,8 @@
             "showUsed": "Afficher l’utilisation consommée"
           },
           "AntigravityUsageNoticeRow": {
-            "offCompact": "Désactivé",
-            "offByDefault": "Désactivé par défaut, selon l’équipe Antigravity",
-            "whyOptIn": "Cette jauge est désactivée par défaut car l’équipe Antigravity a demandé aux outils externes de ne pas vérifier l’utilisation. Vous recevrez toujours une alerte en cas de quota épuisé."
+            "aboutAria": "À propos de l'utilisation d'Antigravity",
+            "whyOptIn": "Désactivé par défaut. Tout le reste dans Orca fonctionne normalement."
           }
         }
       },
@@ -26034,9 +26033,8 @@
         "body_many": "{{count}} sessions Antigravity sont toujours actives sur {{previous}}. Le redémarrage poursuit chaque conversation sur {{next}}. Les sessions occupées interrompent leur travail en cours et redémarrent maintenant."
       },
       "usageMeter": {
-        "title": "Afficher la jauge d’utilisation Antigravity",
-        "description": "Désactivé par défaut selon les recommandations de l’équipe Antigravity. Vérifie votre quota restant en arrière-plan pour l’afficher dans la barre d’état. La désactivation masque uniquement la jauge ; les chats, terminaux et changements de compte continuent de fonctionner normalement.",
-        "enabledNote": "Activé à vos propres risques. Désactivez-le à tout moment si vous préférez suivre les recommandations de l’équipe Antigravity."
+        "title": "Afficher l'utilisation d'Antigravity",
+        "description": "Non officiellement pris en charge par Antigravity. À utiliser à vos propres risques."
       }
     },
     "claude": {
@@ -31646,30 +31644,22 @@
   },
   "antigravity": {
     "usage": {
-      "ownRiskBadge": "À vos propres risques",
       "toast": {
-        "enabledTitle": "Jauge d’utilisation Antigravity activée",
-        "enabledDescription": "Active à vos propres risques. Vous pouvez la désactiver à tout moment depuis le menu d’utilisation ou les Paramètres.",
-        "disabledTitle": "Jauge d’utilisation Antigravity désactivée",
-        "disabledDescription": "Les vérifications en arrière-plan sont arrêtées. Les chats, terminaux et alertes de quota ne sont pas affectés."
+        "enabledTitle": "Utilisation d'Antigravity activée",
+        "enabledDescription": "À vos propres risques. Désactivez-la à tout moment depuis le menu d'utilisation.",
+        "disabledTitle": "Utilisation d'Antigravity désactivée",
+        "disabledDescription": "Tout le reste dans Orca reste inchangé."
       },
       "disclaimer": {
-        "title": "Activer la jauge d’utilisation Antigravity ?",
-        "subtitle": "Cet avertissement concerne uniquement la jauge d’utilisation.",
-        "riskHeading": "Pourquoi une activation volontaire est nécessaire",
-        "riskBody": "L’équipe Antigravity a demandé aux outils externes de ne pas vérifier l’utilisation. Si vous activez cette option, Orca vérifie votre quota restant en arrière-plan. Certains utilisateurs ont signalé des comptes marqués suite à ces vérifications ; utilisez cette option à vos propres risques.",
-        "reassureHeading": "Ce qui continue de fonctionner si vous la laissez désactivée",
-        "reassureBody": "Les chats, les sessions de terminal, le changement de compte et les alertes de quota épuisé fonctionnent tous normalement sans vérification en arrière-plan.",
-        "checkbox": "Je comprends que cela va à l’encontre des recommandations de l’équipe Antigravity et j’accepte le risque.",
-        "keepOff": "Laisser désactivé",
-        "confirm": "Activer à mes propres risques"
+        "title": "Afficher l'utilisation d'Antigravity ?",
+        "body": "La consultation de l'utilisation d'Antigravity depuis des applications externes n'est pas officiellement prise en charge ; elle est donc désactivée par défaut. Si vous l'activez, utilisez-la à vos propres risques.",
+        "reassure": "Tout le reste dans Orca fonctionne normalement sans cela.",
+        "cancel": "Annuler",
+        "confirm": "Activer"
       },
-      "ownRiskLead": "À vos propres risques.",
-      "inFeatureDisclaimer": "Seule la jauge d’utilisation effectue des vérifications en arrière-plan ; l’utilisation d’Antigravity dans Orca n’est pas affectée si vous la désactivez.",
-      "turnOff": "Désactiver la jauge d’utilisation",
-      "turnOnAction": "Activer…",
-      "ownRiskTooltip": "Activé à vos propres risques. Cliquez pour voir les détails ou désactiver.",
-      "ownRiskShort": "À vos risques"
+      "submenuNote": "Non officiellement pris en charge. À vos propres risques.",
+      "turnOff": "Désactiver l'utilisation",
+      "turnOnAction": "Activer…"
     }
   }
 }
