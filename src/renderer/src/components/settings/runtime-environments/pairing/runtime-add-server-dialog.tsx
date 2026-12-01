@@ -18,6 +18,8 @@ type RuntimeAddServerDialogProps = {
   failure: RuntimeHostAccessFailure | null
   onNameChange: (value: string) => void
   onAccessLinkChange: (value: string) => void
+  allowAgents?: boolean
+  onAllowAgentsChange?: (allowed: boolean) => void
   onClose: () => void
   onCloseAutoFocus: (event: Event) => void
   onSubmit: (allowLoopback: boolean) => void
@@ -31,6 +33,8 @@ export function RuntimeAddServerDialog({
   failure,
   onNameChange,
   onAccessLinkChange,
+  allowAgents = false,
+  onAllowAgentsChange,
   onClose,
   onCloseAutoFocus,
   onSubmit
@@ -66,6 +70,9 @@ export function RuntimeAddServerDialog({
           failure={failure}
           onNameChange={onNameChange}
           onAccessLinkChange={onAccessLinkChange}
+          {...(onAllowAgentsChange
+            ? { allowAgents: { checked: allowAgents, onChange: onAllowAgentsChange } }
+            : {})}
           onCancel={onClose}
           onSubmit={onSubmit}
         />

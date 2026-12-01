@@ -45,6 +45,8 @@ import {
   ManagedServerPrimaryAction
 } from '../managed-servers/managed-server-row-content'
 import type { ManagedServerLifecycle } from '../managed-servers/use-managed-server-lifecycle'
+import type { PairedServerListItem } from '../../../../../../shared/rpc-contract/paired-server-asks-params'
+import { PairedServerAgentAccessSwitch } from '../pairing/PairedServerAgentAccessSwitch'
 
 const NO_SSH_TARGETS: SshTarget[] = []
 const NO_DUPLICATES: readonly string[] = []
@@ -78,6 +80,9 @@ type RuntimeServerRowProps = {
   /** Re-probes every server; offered when the host answered but Orca didn't. */
   onRecheck?: () => void
   rechecking?: boolean
+  /** Whether this server's agents may message agents here; absent while unread or agents are off. */
+  agentAccess?: PairedServerListItem
+  onAgentAccessChange?: (environmentId: string, allowed: boolean) => void
 }
 
 export function RuntimeServerRow({
@@ -104,7 +109,9 @@ export function RuntimeServerRow({
   onChanged,
   onRefreshSshTargets,
   onRecheck,
-  rechecking = false
+  rechecking = false,
+  agentAccess,
+  onAgentAccessChange
 }: RuntimeServerRowProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -282,10 +289,20 @@ export function RuntimeServerRow({
 
   const showSshAccess = sshAccessApi !== null && !deployment && !pendingSshAccess
   const footer =
+    agentAccess ||
     pendingSshAccess ||
     expanded ||
     (managed && managedServerHasConfirmation(managed, managedForgettable)) ? (
       <>
+        {agentAccess ? (
+          <PairedServerAgentAccessSwitch
+            variant="settings"
+            serverName={environment.name}
+            checked={agentAccess.access === 'allowed'}
+            unsupported={agentAccess.supported === false}
+            onCheckedChange={(allowed) => onAgentAccessChange?.(environment.id, allowed)}
+          />
+        ) : null}
         {pendingSshAccess && sshAccessApi ? (
           <RuntimeSshAccessControl
             api={sshAccessApi}

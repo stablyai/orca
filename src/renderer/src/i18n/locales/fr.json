@@ -1934,6 +1934,15 @@
         "files": "Issus des fichiers de ce dépôt",
         "open": "Ouvrir {{file}}"
       }
+    },
+    "pairedServerAccess": {
+      "thisServer": "ce serveur",
+      "thisComputer": "cet ordinateur",
+      "title": "Autoriser les agents de {{server}} à écrire aux bots de {{host}}",
+      "updateServer": "Mettez à jour Orca sur {{server}}",
+      "pairingDescription": "Les agents et bots de {{server}} peuvent écrire aux bots locaux sans demander.",
+      "description": "Autorise les agents de code, workers et bots de {{server}} à écrire aux bots de {{host}} sans demander. Effacé si vous retirez {{server}}.",
+      "active": "Actif"
     }
   },
   "menu": {
@@ -22838,7 +22847,10 @@
         "once": "Autoriser une fois",
         "thisServer": "ce serveur",
         "title": "{{from}} veut envoyer un message à {{to}} sur cet ordinateur",
-        "titlePills": "<from>{{from}}</from> veut envoyer un message à <to>{{to}}</to> sur cet ordinateur"
+        "allow": "Autoriser",
+        "notNow": "Pas maintenant",
+        "serverTitle": "Autoriser les agents de {{server}} à écrire aux bots de cet ordinateur ?",
+        "serverTitlePills": "Autoriser les agents de <server>{{server}}</server> à écrire aux bots de cet ordinateur ?"
       },
       "clientAsk": {
         "declined": "Refusé",
@@ -29149,7 +29161,8 @@
       "waitingCount": "Événements en attente : {{count}}",
       "settings": "Paramètres du bot…",
       "waitingFor": "Attend {{label}}",
-      "waitingForUntil": "Attend {{label}} · jusqu’à {{time}}"
+      "waitingForUntil": "Attend {{label}} · jusqu’à {{time}}",
+      "permissionNeeded": "Autorisation requise"
     },
     "items": {
       "view": {
@@ -29497,7 +29510,8 @@
       "permissionTool": "Autorisation · {{tool}}",
       "whereItRuns": "{{need}} · ouvrez-le là où il s’exécute",
       "pairedAsk": "{{from}} veut envoyer un message à {{name}}",
-      "pairedAskDetail": "Autorisation · Envoyer un message à {{name}}"
+      "pairedAskThisServer": "ce serveur",
+      "pairedServerAccess": "Autoriser les agents de {{server}} à écrire aux bots de cet ordinateur ?"
     },
     "panel": {
       "idle": "Inactif",
@@ -30930,17 +30944,6 @@
         "line": "gh est déconnecté sur {{host}}. Exécutez-y <code>gh auth login</code>.",
         "copy": "Copier {{text}}"
       }
-    },
-    "pairedServers": {
-      "add": "Ajouter un serveur appairé",
-      "allAdded": "Tous les serveurs appairés sont ajoutés",
-      "heading": "Serveurs appairés",
-      "info": "À propos des serveurs appairés",
-      "none": "Aucun serveur appairé",
-      "remove": "Retirer",
-      "search": "Rechercher des serveurs appairés",
-      "tooltip": "Les bots et les agents de ces serveurs peuvent solliciter {{name}} sans vous demander à chaque fois.",
-      "removeServer": "Retirer {{server}}"
     },
     "slack": {
       "setup": {

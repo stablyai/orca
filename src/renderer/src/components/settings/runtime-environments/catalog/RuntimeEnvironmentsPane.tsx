@@ -104,6 +104,8 @@ export function RuntimeEnvironmentsPane({
     setPairingCode,
     addServerFailure,
     setAddServerFailure,
+    allowAgents,
+    setAllowAgents,
     closeAddServerForm,
     addEnvironment,
     removeEnvironment
@@ -261,6 +263,8 @@ export function RuntimeEnvironmentsPane({
           setPairingCode(value)
           setAddServerFailure(null)
         }}
+        allowAgents={allowAgents}
+        onAllowAgentsChange={setAllowAgents}
         onClose={closeAddServerForm}
         onCloseAutoFocus={restoreAddFocus}
         onSubmit={(allowLoopback) => void addEnvironment(allowLoopback)}

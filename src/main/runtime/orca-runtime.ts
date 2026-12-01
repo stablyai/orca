@@ -66,6 +66,7 @@ import type { PeerServerAnswerStatus } from './orchestration/federation/peer-mai
 import { LazyPeerMailRelay } from './orchestration/federation/peer-mail/lazy-peer-mail-relay'
 import { structuredAgentSessionHostTabId } from '../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { runtimeBotChatTreeIndex } from '../bots/bot-chat-tree-host'
+import { watchPairedServerAskListening } from './orchestration/federation/paired-server-asks/paired-server-ask-listening'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
 class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
@@ -110,9 +111,10 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
     this.ensureOrchestrationPeerMailRelay()
   }
 
-  ensureOrchestrationPeerMailRelay(environmentId?: string): void {
+  /** `listen` looks at every paired server again, for asks an agent here can now take. */
+  ensureOrchestrationPeerMailRelay(environmentId?: string, options?: { listen: true }): void {
     this.peerMailRelay ??= new LazyPeerMailRelay(this, () => this.orchestrationEnvironmentTransport)
-    this.peerMailRelay.ensure(environmentId)
+    this.peerMailRelay.ensure(environmentId, options)
   }
 
   /** What the pull loop last heard from a paired server, without asking it. */
@@ -207,6 +209,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
     announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))
     this.botSessions = botSessionHooks(this)
     this.botChatTreeIndex = runtimeBotChatTreeIndex(this)
+    watchPairedServerAskListening(this, this.store?.onSettingsChanged?.bind(this.store))
     this.automation.botChat = botGroups.withGroupRoomChats(this, this.automation.botChat)
     syncPRAutoRefreshCadence(this.store)
   }

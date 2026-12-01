@@ -31,6 +31,7 @@ import {
   readBotThreadReplies,
   readBotItemsNeedingOwner,
   readBotWaits,
+  readBotPairedServerAsk,
   readBotWebhooks,
   readBotHostConnectorStatus,
   readConnectorNeedsSignIn,
@@ -149,6 +150,12 @@ export function useHasBot(enabled: boolean): boolean | null {
 /** The bot's waits still waiting, from the last list read; none from an older host. */
 export function useBotWaits(bot: BotRef): readonly BotListWait[] {
   const read = (): readonly BotListWait[] => readBotWaits(bot)
+  return useSyncExternalStore(subscribe, read, read)
+}
+
+/** Whether the agent shows a paired server's prompt, from its host's last list read. */
+export function useBotPairedServerAsk(bot: BotRef): boolean {
+  const read = (): boolean => readBotPairedServerAsk(bot)
   return useSyncExternalStore(subscribe, read, read)
 }
 

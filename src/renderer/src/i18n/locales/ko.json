@@ -1537,6 +1537,15 @@
         "files": "이 저장소 파일에 있는 서버",
         "open": "{{file}} 열기"
       }
+    },
+    "pairedServerAccess": {
+      "thisServer": "이 서버",
+      "thisComputer": "이 컴퓨터",
+      "title": "{{server}}의 에이전트가 {{host}}의 봇에게 메시지를 보내도록 허용",
+      "updateServer": "{{server}}의 Orca를 업데이트하세요",
+      "pairingDescription": "{{server}}의 에이전트와 봇이 묻지 않고 로컬 봇에게 메시지를 보낼 수 있습니다.",
+      "description": "{{server}}의 코딩 에이전트, 워커, 봇이 묻지 않고 {{host}}의 봇에게 메시지를 보낼 수 있습니다. {{server}}를 제거하면 해제됩니다.",
+      "active": "활성"
     }
   },
   "menu": {
@@ -22251,7 +22260,10 @@
         "once": "한 번 허용",
         "thisServer": "이 서버",
         "title": "{{from}}이(가) 이 컴퓨터의 {{to}}에게 메시지를 보내려고 합니다",
-        "titlePills": "메시지 요청: <from>{{from}}</from> → 이 컴퓨터의 <to>{{to}}</to>"
+        "allow": "허용",
+        "notNow": "나중에",
+        "serverTitle": "{{server}}의 에이전트가 이 컴퓨터의 봇에게 메시지를 보내도록 허용할까요?",
+        "serverTitlePills": "<server>{{server}}</server>의 에이전트가 이 컴퓨터의 봇에게 메시지를 보내도록 허용할까요?"
       },
       "clientAsk": {
         "declined": "거절됨",
@@ -29273,7 +29285,8 @@
       "waitingCount": "대기 중인 이벤트: {{count}}개",
       "settings": "봇 설정…",
       "waitingFor": "{{label}} 대기 중",
-      "waitingForUntil": "{{label}} 대기 중 · {{time}}까지"
+      "waitingForUntil": "{{label}} 대기 중 · {{time}}까지",
+      "permissionNeeded": "권한 필요"
     },
     "items": {
       "view": {
@@ -29535,17 +29548,6 @@
       "moreAsks_one": "+{{count}}건의 추가 요청",
       "itemsNeedYou_one": "사용자님을 위해 표시한 항목 {{count}}개"
     },
-    "pairedServers": {
-      "add": "페어링된 서버 추가",
-      "allAdded": "페어링된 서버가 모두 추가되었습니다",
-      "heading": "페어링된 서버",
-      "info": "페어링된 서버 정보",
-      "none": "페어링된 서버 없음",
-      "remove": "제거",
-      "search": "페어링된 서버 검색",
-      "tooltip": "여기에 추가된 서버의 bots와 에이전트는 매번 나에게 묻지 않고 {{name}}에게 요청할 수 있습니다.",
-      "removeServer": "{{server}} 제거"
-    },
     "chats": {
       "replying": "답변 중…",
       "replyingState": "답변 중",
@@ -29615,7 +29617,8 @@
       "permissionTool": "권한 · {{tool}}",
       "whereItRuns": "{{need}} · 실행 중인 곳에서 여세요",
       "pairedAsk": "{{from}}이(가) {{name}}에게 메시지를 보내려고 합니다",
-      "pairedAskDetail": "권한 · {{name}}에게 메시지 보내기"
+      "pairedAskThisServer": "이 서버",
+      "pairedServerAccess": "{{server}}의 에이전트가 이 컴퓨터의 봇에게 메시지를 보내도록 허용할까요?"
     },
     "panel": {
       "idle": "유휴",

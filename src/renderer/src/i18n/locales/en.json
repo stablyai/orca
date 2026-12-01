@@ -2362,6 +2362,15 @@
         "add": "Add a server for this folder",
         "files": "From this folder’s files"
       }
+    },
+    "pairedServerAccess": {
+      "thisServer": "this server",
+      "thisComputer": "this computer",
+      "title": "Let agents on {{server}} message bots on {{host}}",
+      "updateServer": "Update Orca on {{server}}",
+      "pairingDescription": "Agents and bots on {{server}} can message local bots without asking.",
+      "description": "Allows coding agents, workers, and bots on {{server}} to message bots on {{host}} without asking. Cleared if you remove {{server}}.",
+      "active": "Active"
     }
   },
   "menu": {
@@ -23262,7 +23271,10 @@
         "once": "Allow once",
         "thisServer": "this server",
         "title": "{{from}} wants to message {{to}} on this computer",
-        "titlePills": "<from>{{from}}</from> wants to message <to>{{to}}</to> on this computer"
+        "allow": "Allow",
+        "notNow": "Not now",
+        "serverTitle": "Let agents on {{server}} message bots on this computer?",
+        "serverTitlePills": "Let agents on <server>{{server}}</server> message bots on this computer?"
       },
       "clientAsk": {
         "declined": "Declined",
@@ -28094,7 +28106,8 @@
       "waitingCount": "Waiting on {{count}} events",
       "settings": "Bot settings…",
       "disconnected": "Disconnected",
-      "runsOn": "Runs on {{host}}"
+      "runsOn": "Runs on {{host}}",
+      "permissionNeeded": "Permission needed"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -30571,7 +30584,8 @@
       "permissionTool": "Permission · {{tool}}",
       "whereItRuns": "{{need}} · open it where it runs",
       "pairedAsk": "{{from}} wants to message {{name}}",
-      "pairedAskDetail": "Permission · Message {{name}}"
+      "pairedAskThisServer": "this server",
+      "pairedServerAccess": "Let agents on {{server}} message bots on this computer?"
     },
     "upcoming": {
       "empty": "Ask {{name}} in chat to run something on a schedule or when something happens.",
@@ -31149,17 +31163,6 @@
       "itemsNeedYou_other": "{{count}} items it flagged for you",
       "review": "Review",
       "openHome": "Open {{name}}’s Home"
-    },
-    "pairedServers": {
-      "add": "Add a paired server",
-      "allAdded": "Every paired server is added",
-      "heading": "Paired servers",
-      "info": "About paired servers",
-      "none": "No paired servers",
-      "remove": "Remove",
-      "search": "Search paired servers",
-      "tooltip": "Bots and agents on these servers can ask {{name}} without asking you each time.",
-      "removeServer": "Remove {{server}}"
     },
     "failures": {
       "lookUnfinished": "The last look didn't finish.",

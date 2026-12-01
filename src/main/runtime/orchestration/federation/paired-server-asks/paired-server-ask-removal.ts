@@ -12,7 +12,7 @@ import { pairedServerAsksFor } from './paired-server-asks-pull'
 import { tellSender } from '../../../rpc/methods/orchestration/messaging/bot-request-sender-notice'
 import { notifyPairedServerCardsChanged } from './paired-server-card-notices'
 
-/** A deleted agent's cards and admissions are declined, and nothing names it anymore. A failure is
+/** A deleted agent's waiting and admitted asks are declined. A failure is
  *  logged, never thrown: the deletion goes ahead. */
 export function forgetPairedServerAsksOf(runtime: OrcaRuntimeService, botId: string): void {
   try {
@@ -29,9 +29,8 @@ function forgetAsksOf(runtime: OrcaRuntimeService, botId: string): void {
       declineHeldPairedServerAsk(runtime, row)
     }
   }
-  db.db.prepare('DELETE FROM paired_server_introductions WHERE bot_id = ?').run(botId)
-  db.db.prepare('DELETE FROM paired_server_allowances WHERE bot_id = ?').run(botId)
-  notifyPairedServerCardsChanged(runtime, [botId])
+  // A server's prompt it showed moves to the agent the server's next waiting ask names.
+  notifyPairedServerCardsChanged(runtime)
 }
 
 /** Asks an agent here took and hasn't answered: each asker hears the pairing is gone, by the

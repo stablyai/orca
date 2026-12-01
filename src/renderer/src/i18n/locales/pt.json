@@ -3194,6 +3194,15 @@
         "files": "Dos arquivos deste repositório",
         "open": "Abrir {{file}}"
       }
+    },
+    "pairedServerAccess": {
+      "thisServer": "este servidor",
+      "thisComputer": "este computador",
+      "title": "Permitir que agentes em {{server}} enviem mensagens aos bots em {{host}}",
+      "updateServer": "Atualize o Orca em {{server}}",
+      "pairingDescription": "Agentes e bots em {{server}} podem enviar mensagens aos bots locais sem perguntar.",
+      "description": "Permite que agentes de código, workers e bots em {{server}} enviem mensagens aos bots em {{host}} sem perguntar. É apagado se você remover {{server}}.",
+      "active": "Ativo"
     }
   },
   "auto": {
@@ -24019,7 +24028,10 @@
         "once": "Permitir uma vez",
         "thisServer": "este servidor",
         "title": "{{from}} quer enviar uma mensagem para {{to}} neste computador",
-        "titlePills": "<from>{{from}}</from> quer enviar uma mensagem para <to>{{to}}</to> neste computador"
+        "allow": "Permitir",
+        "notNow": "Agora não",
+        "serverTitle": "Permitir que agentes em {{server}} enviem mensagens aos bots deste computador?",
+        "serverTitlePills": "Permitir que agentes em <server>{{server}}</server> enviem mensagens aos bots deste computador?"
       },
       "clientAsk": {
         "declined": "Recusado",
@@ -29507,7 +29519,8 @@
       "markRead": "Marcar como lido",
       "markUnread": "Marcar como não lido",
       "delete": "Excluir bot",
-      "settings": "Configurações do bot…"
+      "settings": "Configurações do bot…",
+      "permissionNeeded": "Permissão necessária"
     },
     "items": {
       "view": {
@@ -29762,17 +29775,6 @@
       "itemsNeedYou_many": "{{count}} itens que marcou para você",
       "itemsNeedYou_other": "{{count}} itens que marcou para você"
     },
-    "pairedServers": {
-      "add": "Adicionar um servidor pareado",
-      "allAdded": "Todos os servidores pareados foram adicionados",
-      "heading": "Servidores pareados",
-      "info": "Sobre os servidores pareados",
-      "none": "Nenhum servidor pareado",
-      "remove": "Remover",
-      "search": "Pesquisar servidores pareados",
-      "tooltip": "Bots e agentes nestes servidores podem pedir a {{name}} sem perguntar a você toda vez.",
-      "removeServer": "Remover {{server}}"
-    },
     "chats": {
       "home": "Home Chat",
       "untitled": "Novo chat",
@@ -29833,7 +29835,6 @@
       "chat": "Seu chat com {{name}}",
       "worker": "Worker: {{name}}",
       "pairedAsk": "{{from}} quer enviar mensagens para {{name}}",
-      "pairedAskDetail": "Permissão · Enviar mensagem para {{name}}",
       "access": "{{person}} pediu acesso",
       "connector": "{{name}} precisa que você entre de novo ou corrija o problema.",
       "fixConnector": "Abrir {{name}}",
@@ -29846,7 +29847,9 @@
       "signInAgain": "{{name}} precisa que você entre de novo.",
       "actionFor": "{{action}}: {{title}}",
       "permissionTool": "Permissão · {{tool}}",
-      "whereItRuns": "{{need}} · abra onde ele é executado"
+      "whereItRuns": "{{need}} · abra onde ele é executado",
+      "pairedAskThisServer": "este servidor",
+      "pairedServerAccess": "Permitir que agentes em {{server}} enviem mensagens aos bots deste computador?"
     },
     "panel": {
       "needYou_many": "{{count}} precisam de você",

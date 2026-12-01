@@ -1528,6 +1528,15 @@
         "files": "このリポジトリのファイルから",
         "open": "{{file}} を開く"
       }
+    },
+    "pairedServerAccess": {
+      "thisServer": "このサーバー",
+      "thisComputer": "このコンピューター",
+      "title": "{{server}} の Agentが {{host}} のボットにメッセージを送ることを許可",
+      "updateServer": "{{server}} の Orca を更新してください",
+      "pairingDescription": "{{server}} の Agentとボットは、確認なしでローカルのボットにメッセージを送れます。",
+      "description": "{{server}} のコーディング Agent、ワーカー、ボットが確認なしで {{host}} のボットにメッセージを送れるようにします。{{server}} を削除すると解除されます。",
+      "active": "有効"
     }
   },
   "menu": {
@@ -6498,7 +6507,7 @@
           "installed": "インストールと検証が完了しました。",
           "updated": "更新と検証が完了しました。",
           "unchanged": "まったく同じバージョンが既にインストールされています。",
-          "partial": "インストール済みですが、一部のエージェントへの配置に対応が必要です。",
+          "partial": "インストール済みですが、一部の Agentへの配置に対応が必要です。",
           "removed": "削除しました。",
           "cancelled": "インストールをキャンセルしました。",
           "incomplete": "インストールが完了しませんでした。"
@@ -22071,7 +22080,10 @@
         "once": "1 回だけ許可",
         "thisServer": "このサーバー",
         "title": "{{from}} がこのコンピュータ上の {{to}} にメッセージを送ろうとしています",
-        "titlePills": "<from>{{from}}</from> がこのコンピュータ上の <to>{{to}}</to> にメッセージを送ろうとしています"
+        "allow": "許可",
+        "notNow": "今はしない",
+        "serverTitle": "{{server}} の Agentがこのコンピュータのボットにメッセージを送ることを許可しますか？",
+        "serverTitlePills": "<server>{{server}}</server> の Agentがこのコンピュータのボットにメッセージを送ることを許可しますか？"
       },
       "clientAsk": {
         "declined": "拒否しました",
@@ -28585,7 +28597,8 @@
       "waitingCount": "待機中のイベント：{{count}} 件",
       "settings": "ボットの設定…",
       "waitingFor": "{{label}} を待機中",
-      "waitingForUntil": "{{label}} を待機中 · {{time}} まで"
+      "waitingForUntil": "{{label}} を待機中 · {{time}} まで",
+      "permissionNeeded": "許可が必要です"
     },
     "items": {
       "view": {
@@ -28847,17 +28860,6 @@
       "moreAsks_one": "ほか {{count}} 件のリクエスト",
       "itemsNeedYou_one": "あなた向けにマークした項目 {{count}} 件"
     },
-    "pairedServers": {
-      "add": "ペアリング済みサーバーを追加",
-      "allAdded": "すべてのペアリング済みサーバーを追加済みです",
-      "heading": "ペアリング済みサーバー",
-      "info": "ペアリング済みサーバーについて",
-      "none": "ペアリング済みサーバーはありません",
-      "remove": "削除",
-      "search": "ペアリング済みサーバーを検索",
-      "tooltip": "これらのサーバー上のボットと Agent は、毎回確認しなくても {{name}} に依頼できます。",
-      "removeServer": "{{server}} を削除"
-    },
     "chats": {
       "replying": "返信中…",
       "replyingState": "返信中",
@@ -28927,7 +28929,8 @@
       "permissionTool": "承認 · {{tool}}",
       "whereItRuns": "{{need}} · 実行元のコンピュータで開いてください",
       "pairedAsk": "{{from}} が {{name}} にメッセージを送ろうとしています",
-      "pairedAskDetail": "権限 · {{name}} にメッセージを送信"
+      "pairedAskThisServer": "このサーバー",
+      "pairedServerAccess": "{{server}} の Agentがこのコンピュータのボットにメッセージを送ることを許可しますか？"
     },
     "panel": {
       "idle": "アイドル",

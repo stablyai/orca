@@ -10,7 +10,7 @@ import type {
 } from '../environment-transport'
 import { peerMailPairing } from '../peer-mail/peer-mail-delivery'
 import {
-  listAllowedBotsOfServer,
+  getPairedServerAccess,
   pairedServerAsksWanted
 } from '../../db/federation/paired-server-asks-store'
 import { PAIRED_CLIENT_BOTS_MAX } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
@@ -27,6 +27,7 @@ import {
   type ServerAsksSupport
 } from './paired-server-asks-pull'
 import { admitPairedServerAsks } from './paired-server-ask-admission'
+import { listensForPairedServerAsks } from './paired-server-ask-listening'
 import { flushPairedServerReturns } from './paired-server-ask-returns'
 import {
   importPairedServerItem,
@@ -93,7 +94,8 @@ export async function refreshPairedServerAsks(
     known === undefined &&
     !holder.asksStale &&
     !holder.forceOnce &&
-    !pairedServerAsksWanted(holder.db, server.environmentId)
+    !pairedServerAsksWanted(holder.db, server.environmentId) &&
+    !listensForPairedServerAsks(runtime)
   ) {
     void readServerAsksSupport(runtime, server).catch(() => undefined)
     return
@@ -143,19 +145,23 @@ async function beginPairedServerAsks(
 }
 
 /** The loop stops taking asks under this session: the server hears it, so sends there fail as
- *  offline at once rather than when its pull times out. */
+ *  offline at once rather than when its pull times out. A server already unreachable isn't told. */
 export function endPairedServerAsks(
   runtime: OrcaRuntimeService,
-  asks: PairedServerAsks | null | undefined
+  asks: PairedServerAsks | null | undefined,
+  options: { unreachable?: boolean } = {}
 ): void {
   if (asks && activeOf(runtime).get(asks.environmentId) === asks) {
     activeOf(runtime).delete(asks.environmentId)
-    void leavePairedServer(runtime, asks)
+    if (!options.unreachable) {
+      void leavePairedServer(runtime, asks)
+    }
   }
 }
 
-/** What a pull names this computer with; on each pull, read afresh, the agents here a person always
- *  lets this server ask (none paused or removed, and none while bots are off here), so a change reaches the server by the next pull. */
+/** What a pull names this computer with; on each pull, read afresh, every active agent here when a
+ *  person lets this server's agents message them (none while agents are off here), so a change
+ *  reaches the server by the next pull. */
 export function pairedServerPullParams(
   runtime: { bots: { enabled(): boolean; list(): readonly Pick<Bot, 'id' | 'name' | 'paused'>[] } },
   db: OrchestrationDb,
@@ -166,12 +172,10 @@ export function pairedServerPullParams(
   if (!asks) {
     return {}
   }
-  const allowed = new Set(listAllowedBotsOfServer(db, asks.serverKey))
   const askable =
-    // Bots off here: none takes an ask, so none is named.
-    allowed.size === 0 || !runtime.bots.enabled()
-      ? []
-      : runtime.bots.list().filter((bot) => allowed.has(bot.id) && !bot.paused)
+    getPairedServerAccess(db, asks.serverKey)?.state === 'allowed' && runtime.bots.enabled()
+      ? runtime.bots.list().filter((bot) => !bot.paused)
+      : []
   const bots = askable
     .slice(0, PAIRED_CLIENT_BOTS_MAX)
     .map((bot) => ({ id: bot.id, name: bot.name }))
@@ -207,12 +211,19 @@ export function admitPairedServerAsksNow(runtime: OrcaRuntimeService, environmen
   void admitPairedServerAsks(runtime, environmentId)
 }
 
+/** Starts a server's pull loop: `forceOnce` pulls once even with nothing to do, to announce. */
+export type EnsurePairedServerLoop = (
+  environmentId: string,
+  options: { forceOnce: boolean }
+) => void
+
 /** At startup, and when a pairing is verified: a capable server this computer hasn't announced
- *  itself to under its current pairing gets one pull, so the server can end the pairing it replaced. */
+ *  itself to under its current pairing gets one pull, so the server can end the pairing it replaced,
+ *  and each capable server is listened to while an agent here can take an ask. */
 export async function announcePairedServers(
   runtime: OrcaRuntimeService,
   transport: OrchestrationEnvironmentTransport | null,
-  pullOnce: (environmentId: string) => void,
+  ensureLoop: EnsurePairedServerLoop,
   only?: string
 ): Promise<void> {
   const paired = await pairedEnvironments(transport)
@@ -228,8 +239,9 @@ export async function announcePairedServers(
     if (paired) {
       followServerRoute(db, asks, paired)
     }
-    if (owesAnnouncement(db, asks)) {
-      pullOnce(environmentId)
+    const forceOnce = owesAnnouncement(db, asks)
+    if (forceOnce || listensForPairedServerAsks(runtime)) {
+      ensureLoop(environmentId, { forceOnce })
     }
   }
 }
@@ -238,14 +250,14 @@ export async function announcePairedServers(
 export function watchPairedServers(
   runtime: OrcaRuntimeService,
   transport: OrchestrationEnvironmentTransport,
-  pullOnce: (environmentId: string) => void
+  ensureLoop: EnsurePairedServerLoop
 ): () => void {
   // Approved before a restart: admitted now, not at the server's next answer.
   void admitPairedServerAsks(runtime)
-  void announcePairedServers(runtime, transport, pullOnce)
+  void announcePairedServers(runtime, transport, ensureLoop)
   return (
     transport.onEnvironmentVerified?.(
-      (environmentId) => void announcePairedServers(runtime, transport, pullOnce, environmentId)
+      (environmentId) => void announcePairedServers(runtime, transport, ensureLoop, environmentId)
     ) ?? (() => {})
   )
 }

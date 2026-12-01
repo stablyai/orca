@@ -3,6 +3,8 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ParseHostAccessLinkResult } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import { RemoteServerFields } from './AddRemoteHostFields'
+import { useBotsEnabled } from '@/lib/bot-catalog'
+import { PairedServerAgentAccessSwitch } from '../../../settings/runtime-environments/pairing/PairedServerAgentAccessSwitch'
 
 export function AddRemoteHostServerFormPanel({
   name,
@@ -14,6 +16,8 @@ export function AddRemoteHostServerFormPanel({
   onNameChange,
   onPairingCodeChange,
   onAllowLoopbackChange,
+  allowAgents,
+  onAllowAgentsChange,
   onSubmit,
   onCancel
 }: {
@@ -26,10 +30,13 @@ export function AddRemoteHostServerFormPanel({
   onNameChange: (value: string) => void
   onPairingCodeChange: (value: string) => void
   onAllowLoopbackChange: (value: boolean) => void
+  allowAgents: boolean
+  onAllowAgentsChange: (value: boolean) => void
   onSubmit: () => void
   onCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const botsEnabled = useBotsEnabled()
   return (
     <>
       <DialogHeader>
@@ -55,6 +62,16 @@ export function AddRemoteHostServerFormPanel({
         onAllowLoopbackChange={onAllowLoopbackChange}
         onSubmit={onSubmit}
       />
+
+      {botsEnabled ? (
+        <PairedServerAgentAccessSwitch
+          variant="pairing"
+          serverName={name}
+          checked={allowAgents}
+          disabled={disabled}
+          onCheckedChange={onAllowAgentsChange}
+        />
+      ) : null}
 
       <p className="text-xs text-muted-foreground">
         {t(

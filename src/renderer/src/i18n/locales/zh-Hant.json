@@ -2244,6 +2244,15 @@
       "keywordDelay": "延遲",
       "keywordCooldown": "等待",
       "keywordSecurity": "安全性"
+    },
+    "pairedServerAccess": {
+      "thisServer": "此伺服器",
+      "thisComputer": "這台電腦",
+      "title": "允許 {{server}} 上的代理程式傳訊息給 {{host}} 上的機器人",
+      "updateServer": "請更新 {{server}} 上的 Orca",
+      "pairingDescription": "{{server}} 上的代理程式和機器人無需詢問即可傳訊息給本機機器人。",
+      "description": "允許 {{server}} 上的程式碼代理程式、worker 和機器人無需詢問即可傳訊息給 {{host}} 上的機器人。移除 {{server}} 後即清除。",
+      "active": "已啟用"
     }
   },
   "menu": {
@@ -22671,7 +22680,10 @@
         "once": "允許一次",
         "thisServer": "此伺服器",
         "title": "{{from}} 想傳訊息給這台電腦上的 {{to}}",
-        "titlePills": "<from>{{from}}</from> 想傳訊息給這台電腦上的 <to>{{to}}</to>"
+        "allow": "允許",
+        "notNow": "暫不",
+        "serverTitle": "允許 {{server}} 上的代理程式傳訊息給這台電腦上的機器人？",
+        "serverTitlePills": "允許 <server>{{server}}</server> 上的代理程式傳訊息給這台電腦上的機器人？"
       },
       "clientAsk": {
         "declined": "已拒絕",
@@ -28350,7 +28362,8 @@
       "waitingCount": "等待中的事件：{{count}}",
       "settings": "機器人設定…",
       "waitingFor": "正在等待 {{label}}",
-      "waitingForUntil": "正在等待 {{label}} · 直到 {{time}}"
+      "waitingForUntil": "正在等待 {{label}} · 直到 {{time}}",
+      "permissionNeeded": "需要權限"
     },
     "items": {
       "view": {
@@ -28612,17 +28625,6 @@
       "moreAsks_one": "另有 {{count}} 個請求",
       "itemsNeedYou_one": "為你標記的 {{count}} 個項目"
     },
-    "pairedServers": {
-      "add": "新增已配對的伺服器",
-      "allAdded": "所有已配對的伺服器都已新增",
-      "heading": "已配對的伺服器",
-      "info": "關於已配對的伺服器",
-      "none": "沒有已配對的伺服器",
-      "remove": "移除",
-      "search": "搜尋已配對的伺服器",
-      "tooltip": "這些伺服器上的機器人和代理程式可以向 {{name}} 提問，不必每次都先問你。",
-      "removeServer": "移除 {{server}}"
-    },
     "chats": {
       "replying": "正在回覆…",
       "replyingState": "正在回覆",
@@ -28692,7 +28694,8 @@
       "permissionTool": "權限 · {{tool}}",
       "whereItRuns": "{{need}} · 請在其執行的位置開啟",
       "pairedAsk": "{{from}} 想傳訊息給 {{name}}",
-      "pairedAskDetail": "權限 · 傳訊息給 {{name}}"
+      "pairedAskThisServer": "此伺服器",
+      "pairedServerAccess": "允許 {{server}} 上的代理程式傳訊息給這台電腦上的機器人？"
     },
     "panel": {
       "idle": "閒置",

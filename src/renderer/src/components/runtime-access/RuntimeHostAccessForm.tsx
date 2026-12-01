@@ -12,6 +12,8 @@ import {
   translateRemotePairingEndpointKind
 } from '@/lib/remote-pairing/remote-pairing-copy'
 import { defaultServerNameForAccessLink } from '../../../../shared/remote-runtime/host-catalog/runtime-host-default-name'
+import { useBotsEnabled } from '@/lib/bot-catalog'
+import { PairedServerAgentAccessSwitch } from '../settings/runtime-environments/pairing/PairedServerAgentAccessSwitch'
 import {
   RuntimeHostAccessFailureAlert,
   type RuntimeHostAccessFailure
@@ -31,6 +33,8 @@ type RuntimeHostAccessFormProps = {
   failure: RuntimeHostAccessFailure | null
   onNameChange: (value: string) => void
   onAccessLinkChange: (value: string) => void
+  /** Whether the new server's agents may message agents here; off unless turned on. */
+  allowAgents?: { checked: boolean; onChange: (allowed: boolean) => void }
   onCancel: () => void
   onSubmit: (allowLoopback: boolean) => void
 }
@@ -43,10 +47,12 @@ export function RuntimeHostAccessForm({
   failure,
   onNameChange,
   onAccessLinkChange,
+  allowAgents,
   onCancel,
   onSubmit
 }: RuntimeHostAccessFormProps): React.JSX.Element {
   const t = useTranslate()
+  const botsEnabled = useBotsEnabled()
   const [allowLoopback, setAllowLoopback] = useState(false)
   const parsed = useMemo(() => parseHostAccessLink(accessLink), [accessLink])
   const tunnelOverrideEnabled =
@@ -195,6 +201,16 @@ export function RuntimeHostAccessForm({
           }
         />
       </div>
+
+      {allowAgents && botsEnabled ? (
+        <PairedServerAgentAccessSwitch
+          variant="pairing"
+          serverName={name.trim() || defaultName}
+          checked={allowAgents.checked}
+          disabled={busy}
+          onCheckedChange={allowAgents.onChange}
+        />
+      ) : null}
 
       {failure ? (
         <RuntimeHostAccessFailureAlert

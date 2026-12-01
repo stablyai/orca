@@ -2283,6 +2283,15 @@
         "files": "Aus den Dateien dieses Repos",
         "open": "{{file}} öffnen"
       }
+    },
+    "pairedServerAccess": {
+      "thisServer": "diesem Server",
+      "thisComputer": "diesem Computer",
+      "title": "Agenten auf {{server}} dürfen Bots auf {{host}} Nachrichten senden",
+      "updateServer": "Orca auf {{server}} aktualisieren",
+      "pairingDescription": "Agenten und Bots auf {{server}} können lokalen Bots ohne Rückfrage Nachrichten senden.",
+      "description": "Erlaubt Coding-Agenten, Workern und Bots auf {{server}}, Bots auf {{host}} ohne Rückfrage Nachrichten zu senden. Wird gelöscht, wenn du {{server}} entfernst.",
+      "active": "Aktiv"
     }
   },
   "menu": {
@@ -22970,7 +22979,10 @@
         "once": "Einmal zulassen",
         "thisServer": "diesen Server",
         "title": "{{from}} möchte {{to}} auf diesem Computer eine Nachricht senden",
-        "titlePills": "<from>{{from}}</from> möchte <to>{{to}}</to> auf diesem Computer eine Nachricht senden"
+        "allow": "Erlauben",
+        "notNow": "Nicht jetzt",
+        "serverTitle": "Agenten auf {{server}} erlauben, Bots auf diesem Computer Nachrichten zu senden?",
+        "serverTitlePills": "Agenten auf <server>{{server}}</server> erlauben, Bots auf diesem Computer Nachrichten zu senden?"
       },
       "clientAsk": {
         "declined": "Abgelehnt",
@@ -28677,7 +28689,8 @@
       "waitingCount": "Ausstehende Ereignisse: {{count}}",
       "settings": "Bot-Einstellungen…",
       "waitingFor": "Wartet auf {{label}}",
-      "waitingForUntil": "Wartet auf {{label}} · bis {{time}}"
+      "waitingForUntil": "Wartet auf {{label}} · bis {{time}}",
+      "permissionNeeded": "Berechtigung erforderlich"
     },
     "items": {
       "view": {
@@ -28944,17 +28957,6 @@
       "itemsNeedYou_one": "{{count}} Element für dich markiert",
       "itemsNeedYou_other": "{{count}} Elemente für dich markiert"
     },
-    "pairedServers": {
-      "add": "Gekoppelten Server hinzufügen",
-      "allAdded": "Alle gekoppelten Server sind hinzugefügt",
-      "heading": "Gekoppelte Server",
-      "info": "Über gekoppelte Server",
-      "none": "Keine gekoppelten Server",
-      "remove": "Entfernen",
-      "search": "Gekoppelte Server durchsuchen",
-      "tooltip": "Bots und Agenten auf diesen Servern können {{name}} fragen, ohne dich jedes Mal zu fragen.",
-      "removeServer": "{{server}} entfernen"
-    },
     "chats": {
       "replying": "Antwortet…",
       "replyingState": "Antwortet",
@@ -29026,7 +29028,8 @@
       "permissionTool": "Berechtigung · {{tool}}",
       "whereItRuns": "{{need}} · dort öffnen, wo es läuft",
       "pairedAsk": "{{from}} möchte {{name}} eine Nachricht senden",
-      "pairedAskDetail": "Berechtigung · {{name}} eine Nachricht senden"
+      "pairedAskThisServer": "diesem Server",
+      "pairedServerAccess": "Agenten auf {{server}} erlauben, Bots auf diesem Computer Nachrichten zu senden?"
     },
     "panel": {
       "idle": "Inaktiv",

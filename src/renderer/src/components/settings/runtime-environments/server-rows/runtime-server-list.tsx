@@ -14,6 +14,8 @@ import { Button } from '../../../ui/button'
 import { migrationPhaseLabel } from '../managed-servers/managed-server-copy'
 import type { RuntimeHostDetails } from '../catalog/runtime-environment-host-details'
 import { RuntimeServerRow } from './runtime-server-row'
+import { useBotsEnabled } from '@/lib/bot-catalog'
+import { usePairedServerAgentAccess } from '../pairing/use-paired-server-agent-access'
 import { ServerListRow } from '../../host-rows/ServerListRow'
 import type { ManagedServerCatalog } from '../managed-servers/use-managed-server-catalog'
 import { useManagedServerLifecycle } from '../managed-servers/use-managed-server-lifecycle'
@@ -81,6 +83,8 @@ export function RuntimeServerList({
 }: RuntimeServerListProps): React.JSX.Element {
   const t = useTranslate()
   const { api, pending, targets, resumingId, resume, reload } = managedCatalog
+  // The switch only means something while agents run on this computer.
+  const agentAccess = usePairedServerAgentAccess(useBotsEnabled() && environments.length > 0)
 
   if (environments.length === 0 && pending.length === 0) {
     return (
@@ -133,7 +137,9 @@ export function RuntimeServerList({
           onCheckForUpdates,
           onRefreshSshTargets: () => void reload().catch(() => {}),
           onRecheck,
-          rechecking
+          rechecking,
+          agentAccess: agentAccess.servers.get(environment.id),
+          onAgentAccessChange: agentAccess.setAccess
         }
         const row =
           api && getOrcadSshDeployment(environment) ? (

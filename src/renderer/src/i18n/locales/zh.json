@@ -1530,6 +1530,15 @@
       "accounts": {
         "description": "可以选择为 Claude、Codex、Antigravity、OpenCode Go、MiniMax 和 Grok 配置账户切换和用量"
       }
+    },
+    "pairedServerAccess": {
+      "thisServer": "此服务器",
+      "thisComputer": "此电脑",
+      "title": "允许 {{server}} 上的代理向 {{host}} 上的机器人发送消息",
+      "updateServer": "请更新 {{server}} 上的 Orca",
+      "pairingDescription": "{{server}} 上的代理和机器人无需询问即可向本地机器人发送消息。",
+      "description": "允许 {{server}} 上的编码代理、worker 和机器人无需询问即可向 {{host}} 上的机器人发送消息。移除 {{server}} 后将清除。",
+      "active": "已启用"
     }
   },
   "menu": {
@@ -22038,7 +22047,10 @@
         "once": "允许一次",
         "thisServer": "此服务器",
         "title": "{{from}} 想给此计算机上的 {{to}} 发消息",
-        "titlePills": "<from>{{from}}</from> 想给此计算机上的 <to>{{to}}</to> 发消息"
+        "allow": "允许",
+        "notNow": "暂不",
+        "serverTitle": "允许 {{server}} 上的代理向此电脑上的机器人发送消息？",
+        "serverTitlePills": "允许 <server>{{server}}</server> 上的代理向此电脑上的机器人发送消息？"
       },
       "clientAsk": {
         "declined": "已拒绝",
@@ -28548,7 +28560,8 @@
       "markRead": "标记为已读",
       "markUnread": "标记为未读",
       "delete": "删除 bot",
-      "settings": "Bot 设置…"
+      "settings": "Bot 设置…",
+      "permissionNeeded": "需要权限"
     },
     "panel": {
       "needYou_other": "{{count}} 个需要你",
@@ -28587,7 +28600,8 @@
       "permissionTool": "权限 · {{tool}}",
       "whereItRuns": "{{need}} · 请在它运行的位置打开",
       "pairedAsk": "{{from}} 想要给 {{name}} 发消息",
-      "pairedAskDetail": "权限 · 给 {{name}} 发消息"
+      "pairedAskThisServer": "此服务器",
+      "pairedServerAccess": "允许 {{server}} 上的代理向此电脑上的机器人发送消息？"
     },
     "chats": {
       "untitled": "新聊天",
@@ -30833,17 +30847,6 @@
         "expired": "登录已过期。请重试",
         "couldNotSignIn": "无法登录。请重试"
       }
-    },
-    "pairedServers": {
-      "add": "添加已配对的服务器",
-      "allAdded": "所有已配对的服务器均已添加",
-      "heading": "已配对的服务器",
-      "info": "关于已配对的服务器",
-      "none": "没有已配对的服务器",
-      "remove": "移除",
-      "removeServer": "移除 {{server}}",
-      "search": "搜索已配对的服务器",
-      "tooltip": "这些服务器上的 bot 和智能体可以向 {{name}} 提问，无需每次征得你的同意"
     }
   },
   "speechModelUpdate": {
