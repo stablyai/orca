@@ -70,10 +70,19 @@ export class PaneForegroundAgentStore {
     return baseline?.[paneKey]
   }
 
+  private releaseRecordCacheIfEmpty(): void {
+    if (this.entries.size === 0 && this.cachedRecord !== null) {
+      this.cachedBase = null
+      this.cachedVersion = -1
+      this.cachedRecord = null
+    }
+  }
+
   readRecord(
     baseline: Record<string, PaneForegroundAgentEntry>
   ): Record<string, PaneForegroundAgentEntry> {
     if (this.entries.size === 0) {
+      this.releaseRecordCacheIfEmpty()
       return baseline
     }
     const version = this.entries.getVersion()
@@ -166,6 +175,7 @@ export class PaneForegroundAgentStore {
       }
     }
     const changed = this.entries.applyBatch(batch, samePaneForegroundAgentEntry)
+    this.releaseRecordCacheIfEmpty()
     if (changed.size > 0 && touchedTabs.size > 0) {
       this.updateTabVersions(touchedTabs)
     }
@@ -200,42 +210,6 @@ export class PaneForegroundAgentStore {
     return this.clearEntries(Array.from(matching), baseline)
   }
 
-  moveKeys(
-    moves: ReadonlyMap<string, string>,
-    baseline: Record<string, PaneForegroundAgentEntry>
-  ): void {
-    if (moves.size === 0) {
-      return
-    }
-    const batch: [string, PaneForegroundAgentEntry | null | undefined][] = []
-    const touchedTabs = new Set<string>()
-    for (const [fromKey, toKey] of moves) {
-      if (fromKey === toKey) {
-        continue
-      }
-      if (!this.entries.has(fromKey)) {
-        continue
-      }
-      const value = this.entries.get(fromKey)!
-      batch.push([fromKey, Object.hasOwn(baseline, fromKey) ? null : undefined])
-      batch.push([toKey, value])
-      const fromTab = paneKeyTabId(fromKey)
-      const toTab = paneKeyTabId(toKey)
-      if (fromTab) {
-        touchedTabs.add(fromTab)
-        this.setTabOverride(fromTab, fromKey, Object.hasOwn(baseline, fromKey) ? null : undefined)
-      }
-      if (toTab) {
-        touchedTabs.add(toTab)
-        this.setTabOverride(toTab, toKey, value)
-      }
-    }
-    const changed = this.entries.applyBatch(batch, samePaneForegroundAgentEntry)
-    if (changed.size > 0 && touchedTabs.size > 0) {
-      this.updateTabVersions(touchedTabs)
-    }
-  }
-
   syncFromStateTransition(
     previous: Record<string, PaneForegroundAgentEntry>,
     next: Record<string, PaneForegroundAgentEntry>
@@ -265,10 +239,11 @@ export class PaneForegroundAgentStore {
       }
     }
     if (deletes.length > 0) {
-      this.entries.applyBatch(deletes)
+      this.entries.applyBatch(deletes, Object.is, 'store-sync')
+      this.releaseRecordCacheIfEmpty()
     }
     if (notifyOnly.size > 0) {
-      this.entries.notifyKeys(notifyOnly)
+      this.entries.notifyKeys(notifyOnly, false, 'store-sync')
     }
     if (touchedTabs.size > 0) {
       this.updateTabVersions(touchedTabs)

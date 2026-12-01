@@ -1,4 +1,5 @@
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { readLiveTabLabel } from '@/store/keyed-subscriptions/live-tab-title-store'
 import {
   getPaletteWorktreeIdentity,
   isPaletteCurrentWorktree,
@@ -89,7 +90,7 @@ function positionScore(entry: SearchableSimulatorTab): number {
 }
 
 export function simulatorPaletteTabTitle(tab: Tab, t?: Translate): string {
-  return formatSimulatorTabLabel(tab.label, t)
+  return formatSimulatorTabLabel(readLiveTabLabel(tab.id, tab.label), t)
 }
 
 function baseResult(

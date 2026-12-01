@@ -1,4 +1,4 @@
-import { KeyedEntityStore } from './keyed-entity-store'
+import { KeyedEntityStore, type KeyedEntityChangeSource } from './keyed-entity-store'
 import { syncLiveTabTitlesFromStateTransition } from './live-tab-title-sync'
 import type { AppState } from '../types'
 
@@ -32,7 +32,9 @@ export class LiveTabTitleStore {
   readonly paneTitles = new KeyedEntityStore<Readonly<Record<number, string>>>()
   readonly terminalTitles = new KeyedEntityStore<string>()
   readonly tabLabels = new KeyedEntityStore<string>()
-  private readonly anyListeners = new Set<(changedTabIds: ReadonlySet<string> | null) => void>()
+  private readonly anyListeners = new Set<
+    (changedTabIds: ReadonlySet<string> | null, source: KeyedEntityChangeSource) => void
+  >()
   private version = 0
   private cachedPaneTitlesBase: AppState['runtimePaneTitlesByTabId'] | null = null
   private cachedPaneTitlesVersion = -1
@@ -46,10 +48,20 @@ export class LiveTabTitleStore {
     return this.anyListeners.size
   }
 
-  subscribeAny(listener: (changedTabIds: ReadonlySet<string> | null) => void): () => void {
+  subscribeAny(
+    listener: (changedTabIds: ReadonlySet<string> | null, source: KeyedEntityChangeSource) => void
+  ): () => void {
     this.anyListeners.add(listener)
     return () => {
       this.anyListeners.delete(listener)
+    }
+  }
+
+  private releasePaneTitlesCacheIfEmpty(): void {
+    if (this.paneTitles.size === 0 && this.cachedPaneTitlesRecord !== null) {
+      this.cachedPaneTitlesBase = null
+      this.cachedPaneTitlesVersion = -1
+      this.cachedPaneTitlesRecord = null
     }
   }
 
@@ -74,9 +86,10 @@ export class LiveTabTitleStore {
         changedTabs.add(tabId)
       }
     }
+    this.releasePaneTitlesCacheIfEmpty()
     if (changedTabs.size > 0) {
       this.version += 1
-      this.emitAny(changedTabs)
+      this.emitAny(changedTabs, 'live')
     }
     return changedTabs
   }
@@ -85,6 +98,7 @@ export class LiveTabTitleStore {
     baseline: AppState['runtimePaneTitlesByTabId']
   ): AppState['runtimePaneTitlesByTabId'] {
     if (this.paneTitles.size === 0) {
+      this.releasePaneTitlesCacheIfEmpty()
       return baseline
     }
     const currentVersion = this.paneTitles.getVersion()
@@ -125,43 +139,55 @@ export class LiveTabTitleStore {
   }): void {
     const changedTabs = new Set<string>()
     if (args.paneDeletes.length > 0) {
-      for (const id of this.paneTitles.applyBatch(args.paneDeletes, samePaneTitleRecord)) {
+      for (const id of this.paneTitles.applyBatch(
+        args.paneDeletes,
+        samePaneTitleRecord,
+        'store-sync'
+      )) {
         changedTabs.add(id)
       }
     }
     if (args.terminalDeletes.length > 0) {
-      for (const id of this.terminalTitles.applyBatch(args.terminalDeletes)) {
+      for (const id of this.terminalTitles.applyBatch(
+        args.terminalDeletes,
+        Object.is,
+        'store-sync'
+      )) {
         changedTabs.add(id)
       }
     }
     if (args.labelDeletes.length > 0) {
-      for (const id of this.tabLabels.applyBatch(args.labelDeletes)) {
+      for (const id of this.tabLabels.applyBatch(args.labelDeletes, Object.is, 'store-sync')) {
         changedTabs.add(id)
       }
     }
+    this.releasePaneTitlesCacheIfEmpty()
     if (args.paneNotifyOnly.size > 0) {
-      this.paneTitles.notifyKeys(args.paneNotifyOnly)
+      this.paneTitles.notifyKeys(args.paneNotifyOnly, false, 'store-sync')
       args.paneNotifyOnly.forEach((id) => changedTabs.add(id))
     }
     if (args.terminalNotifyOnly.size > 0) {
-      this.terminalTitles.notifyKeys(args.terminalNotifyOnly)
+      this.terminalTitles.notifyKeys(args.terminalNotifyOnly, false, 'store-sync')
       args.terminalNotifyOnly.forEach((id) => changedTabs.add(id))
     }
     if (args.labelNotifyOnly.size > 0) {
-      this.tabLabels.notifyKeys(args.labelNotifyOnly)
+      this.tabLabels.notifyKeys(args.labelNotifyOnly, false, 'store-sync')
       args.labelNotifyOnly.forEach((id) => changedTabs.add(id))
     }
     if (changedTabs.size > 0) {
       this.version += 1
-      this.emitAny(changedTabs)
+      this.emitAny(changedTabs, 'store-sync')
     }
   }
 
-  private emitAny(changedTabIds: ReadonlySet<string> | null): void {
+  private emitAny(
+    changedTabIds: ReadonlySet<string> | null,
+    source: KeyedEntityChangeSource
+  ): void {
     for (const listener of Array.from(this.anyListeners)) {
       if (this.anyListeners.has(listener)) {
         try {
-          listener(changedTabIds)
+          listener(changedTabIds, source)
         } catch (error) {
           console.error('Live tab title observer failed', error)
         }

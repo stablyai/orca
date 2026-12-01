@@ -1,6 +1,10 @@
 import { readRecordChanges } from '../record-transitions/keyed-record-change-reads'
 
-export type KeyedEntityChangeListener = (changedKeys: ReadonlySet<string> | null) => void
+export type KeyedEntityChangeSource = 'live' | 'store-sync'
+export type KeyedEntityChangeListener = (
+  changedKeys: ReadonlySet<string> | null,
+  source: KeyedEntityChangeSource
+) => void
 
 /**
  * Returns keys whose value reference changed between two record snapshots, using addressed
@@ -130,7 +134,8 @@ export class KeyedEntityStore<T> {
 
   applyBatch(
     entries: Iterable<readonly [string, T | undefined]>,
-    isEqual: (a: T, b: T) => boolean = Object.is
+    isEqual: (a: T, b: T) => boolean = Object.is,
+    source: KeyedEntityChangeSource = 'live'
   ): Set<string> {
     const changed = new Set<string>()
     for (const [key, value] of entries) {
@@ -148,7 +153,7 @@ export class KeyedEntityStore<T> {
     }
     if (changed.size > 0) {
       this.version += 1
-      this.emit(changed)
+      this.emit(changed, false, source)
     }
     return changed
   }
@@ -213,7 +218,11 @@ export class KeyedEntityStore<T> {
     }
   }
 
-  notifyKeys(keys: Iterable<string>, wholesale = false): void {
+  notifyKeys(
+    keys: Iterable<string>,
+    wholesale = false,
+    source: KeyedEntityChangeSource = 'store-sync'
+  ): void {
     const changed = new Set(keys)
     if (!wholesale && changed.size === 0) {
       return
@@ -224,10 +233,14 @@ export class KeyedEntityStore<T> {
         changed.add(key)
       }
     }
-    this.emit(changed, wholesale)
+    this.emit(changed, wholesale, source)
   }
 
-  private emit(changedKeys: ReadonlySet<string>, wholesale = false): void {
+  private emit(
+    changedKeys: ReadonlySet<string>,
+    wholesale = false,
+    source: KeyedEntityChangeSource = 'live'
+  ): void {
     // Collect before invoking so listeners unsubscribed mid-dispatch are skipped safely.
     const keyed: [Set<() => void>, () => void][] = []
     for (const key of changedKeys) {
@@ -243,7 +256,7 @@ export class KeyedEntityStore<T> {
     for (const listener of Array.from(this.anyListeners)) {
       if (this.anyListeners.has(listener)) {
         try {
-          listener(anyPayload)
+          listener(anyPayload, source)
         } catch (error) {
           console.error('Keyed store observer failed', error)
         }

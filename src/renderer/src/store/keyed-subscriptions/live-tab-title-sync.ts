@@ -9,7 +9,8 @@ type TitleTransitionState = Pick<
 
 /**
  * Drop overrides for tabs removed or explicitly overwritten by a Zustand state transition and
- * wake keyed subscribers for those changed keys without discarding untouched workspaces' overrides.
+ * wake keyed subscribers for those changed keys without discarding untouched workspaces' overrides
+ * or tabs moved across worktrees (e.g. worktree renames) with unchanged baseline titles/labels.
  */
 export function syncLiveTabTitlesFromStateTransition(
   store: LiveTabTitleStore,
@@ -39,71 +40,78 @@ export function syncLiveTabTitlesFromStateTransition(
   }
 
   if (next.tabsByWorktree !== previous.tabsByWorktree) {
-    for (const worktreeId of changedRecordKeys(previous.tabsByWorktree, next.tabsByWorktree)) {
-      const prevTabs = previous.tabsByWorktree[worktreeId] ?? []
-      const nextTabs = next.tabsByWorktree[worktreeId] ?? []
-      const prevById = new Map(prevTabs.map((tab) => [tab.id, tab]))
-      const nextById = new Map(nextTabs.map((tab) => [tab.id, tab]))
-      for (const prevTab of prevTabs) {
-        const nextTab = nextById.get(prevTab.id)
-        if (!nextTab) {
-          if (store.terminalTitles.has(prevTab.id)) {
-            terminalDeletes.push([prevTab.id, undefined])
-          } else {
-            terminalNotifyOnly.add(prevTab.id)
-          }
-          if (
-            store.paneTitles.has(prevTab.id) &&
-            !Object.hasOwn(next.runtimePaneTitlesByTabId, prevTab.id)
-          ) {
-            paneDeletes.push([prevTab.id, undefined])
-          }
-        } else if (nextTab.title !== prevTab.title) {
-          if (store.terminalTitles.has(prevTab.id)) {
-            terminalDeletes.push([prevTab.id, undefined])
-          } else {
-            terminalNotifyOnly.add(prevTab.id)
-          }
+    const changedWorktrees = changedRecordKeys(previous.tabsByWorktree, next.tabsByWorktree)
+    const prevById = new Map<string, { title: string }>()
+    const nextById = new Map<string, { title: string }>()
+    for (const worktreeId of changedWorktrees) {
+      for (const tab of previous.tabsByWorktree[worktreeId] ?? []) {
+        prevById.set(tab.id, tab)
+      }
+      for (const tab of next.tabsByWorktree[worktreeId] ?? []) {
+        nextById.set(tab.id, tab)
+      }
+    }
+    for (const [tabId, prevTab] of prevById) {
+      const nextTab = nextById.get(tabId)
+      if (!nextTab) {
+        if (store.terminalTitles.has(tabId)) {
+          terminalDeletes.push([tabId, undefined])
+        } else {
+          terminalNotifyOnly.add(tabId)
+        }
+        if (store.paneTitles.has(tabId) && !Object.hasOwn(next.runtimePaneTitlesByTabId, tabId)) {
+          paneDeletes.push([tabId, undefined])
+        }
+      } else if (nextTab.title !== prevTab.title) {
+        if (store.terminalTitles.has(tabId)) {
+          terminalDeletes.push([tabId, undefined])
+        } else {
+          terminalNotifyOnly.add(tabId)
         }
       }
-      for (const nextTab of nextTabs) {
-        if (!prevById.has(nextTab.id)) {
-          if (store.terminalTitles.has(nextTab.id)) {
-            terminalDeletes.push([nextTab.id, undefined])
-          } else {
-            terminalNotifyOnly.add(nextTab.id)
-          }
+    }
+    for (const tabId of nextById.keys()) {
+      if (!prevById.has(tabId)) {
+        if (store.terminalTitles.has(tabId)) {
+          terminalDeletes.push([tabId, undefined])
+        } else {
+          terminalNotifyOnly.add(tabId)
         }
       }
     }
   }
 
   if (next.unifiedTabsByWorktree !== previous.unifiedTabsByWorktree) {
-    for (const worktreeId of changedRecordKeys(
+    const changedWorktrees = changedRecordKeys(
       previous.unifiedTabsByWorktree,
       next.unifiedTabsByWorktree
-    )) {
-      const prevTabs = previous.unifiedTabsByWorktree[worktreeId] ?? []
-      const nextTabs = next.unifiedTabsByWorktree[worktreeId] ?? []
-      const prevById = new Map(prevTabs.map((tab) => [tab.id, tab]))
-      const nextById = new Map(nextTabs.map((tab) => [tab.id, tab]))
-      for (const prevTab of prevTabs) {
-        const nextTab = nextById.get(prevTab.id)
-        if (!nextTab || nextTab.label !== prevTab.label) {
-          if (store.tabLabels.has(prevTab.id)) {
-            labelDeletes.push([prevTab.id, undefined])
-          } else {
-            labelNotifyOnly.add(prevTab.id)
-          }
+    )
+    const prevById = new Map<string, { label: string }>()
+    const nextById = new Map<string, { label: string }>()
+    for (const worktreeId of changedWorktrees) {
+      for (const tab of previous.unifiedTabsByWorktree[worktreeId] ?? []) {
+        prevById.set(tab.id, tab)
+      }
+      for (const tab of next.unifiedTabsByWorktree[worktreeId] ?? []) {
+        nextById.set(tab.id, tab)
+      }
+    }
+    for (const [tabId, prevTab] of prevById) {
+      const nextTab = nextById.get(tabId)
+      if (!nextTab || nextTab.label !== prevTab.label) {
+        if (store.tabLabels.has(tabId)) {
+          labelDeletes.push([tabId, undefined])
+        } else {
+          labelNotifyOnly.add(tabId)
         }
       }
-      for (const nextTab of nextTabs) {
-        if (!prevById.has(nextTab.id)) {
-          if (store.tabLabels.has(nextTab.id)) {
-            labelDeletes.push([nextTab.id, undefined])
-          } else {
-            labelNotifyOnly.add(nextTab.id)
-          }
+    }
+    for (const tabId of nextById.keys()) {
+      if (!prevById.has(tabId)) {
+        if (store.tabLabels.has(tabId)) {
+          labelDeletes.push([tabId, undefined])
+        } else {
+          labelNotifyOnly.add(tabId)
         }
       }
     }

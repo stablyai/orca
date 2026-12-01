@@ -129,14 +129,15 @@ function collectRemovedTabPrefixes(
   const changes = readRecordChanges(next, previous)
   const prefixes: string[] = []
   if (changes?.kind === 'addressed') {
+    const surviving = new Set<string>()
     for (const worktreeId of changes.keys) {
-      const prevTabs = previous[worktreeId] ?? []
-      if (prevTabs.length === 0) {
-        continue
+      for (const tab of next[worktreeId] ?? []) {
+        surviving.add(tab.id)
       }
-      const nextIds = new Set((next[worktreeId] ?? []).map((tab) => tab.id))
-      for (const tab of prevTabs) {
-        if (!nextIds.has(tab.id)) {
+    }
+    for (const worktreeId of changes.keys) {
+      for (const tab of previous[worktreeId] ?? []) {
+        if (!surviving.has(tab.id)) {
           prefixes.push(`${tab.id}:`)
         }
       }

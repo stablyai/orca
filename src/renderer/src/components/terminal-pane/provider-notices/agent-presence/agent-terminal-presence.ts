@@ -163,8 +163,8 @@ export function whenAgentTerminalAppears(agent: NoticeAgent, onAppear: () => voi
     }
   })
   const foregroundStore = paneForegroundAgentStoreFor(useAppStore)
-  unsubscribeForeground = foregroundStore.entries.subscribeAny((changedKeys) => {
-    if (!active) {
+  unsubscribeForeground = foregroundStore.entries.subscribeAny((changedKeys, source) => {
+    if (!active || source !== 'live') {
       return
     }
     const baseline = useAppStore.getState().paneForegroundAgentByPaneKey

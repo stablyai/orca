@@ -90,9 +90,17 @@ export function dashboardSnapshotInputsChanged(
 /** Keep subscription outside the effect to avoid react-doctor’s cleanup false positive; callers must invoke the returned disposer. */
 export function watchSnapshotInputs(onChanged: () => void): () => void {
   const stopNames = subscribeStructuredChatTabNames(onChanged)
-  const stopLiveTitles = liveTabTitleStoreFor(useAppStore).subscribeAny(() => onChanged())
-  const stopLiveForeground = paneForegroundAgentStoreFor(useAppStore).entries.subscribeAny(() =>
-    onChanged()
+  const stopLiveTitles = liveTabTitleStoreFor(useAppStore).subscribeAny((_ids, source) => {
+    if (source === 'live') {
+      onChanged()
+    }
+  })
+  const stopLiveForeground = paneForegroundAgentStoreFor(useAppStore).entries.subscribeAny(
+    (_keys, source) => {
+      if (source === 'live') {
+        onChanged()
+      }
+    }
   )
   const unsubscribeStore = subscribeAppStoreWithStatuses(
     (state, previousState, statuses, previousStatuses) => {

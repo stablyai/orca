@@ -459,6 +459,35 @@ describe('keyed store subscriptions N/10N scaling', () => {
     expect(
       readLiveTerminalTabTitle('tab-0', store.getState().tabsByWorktree['wt-0']![0]!.title, store)
     ).toBe('⠙ Claude Code — live B')
+
+    // Worktree rename moving a tab across worktree keys preserves its live title and label overrides.
+    store
+      .getState()
+      .setRuntimePaneTitle('tab-0', 1, '⠹ Claude Code — renamed wt', { alsoTabTitle: true })
+    store.setState((s) => ({
+      tabsByWorktree: replaceTabBuckets(s.tabsByWorktree, [
+        ['wt-0', []],
+        ['wt-renamed', s.tabsByWorktree['wt-0'] ?? []]
+      ]),
+      unifiedTabsByWorktree: replaceTabBuckets(s.unifiedTabsByWorktree, [
+        ['wt-0', []],
+        ['wt-renamed', s.unifiedTabsByWorktree['wt-0'] ?? []]
+      ])
+    }))
+    expect(readLiveTerminalTabTitle('tab-0', 'fallback', store)).toBe('⠹ Claude Code — renamed wt')
+    expect(readLiveTabLabel('ut-tab-0', 'fallback', store)).toBe('⠹ Claude Code — renamed wt')
+
+    // Store-sync transitions emit source='store-sync' (never 'live') so dual subscribers do not double-publish.
+    const sources: string[] = []
+    const unsubAny = liveTabTitleStoreFor(store).subscribeAny((_ids, source) => {
+      sources.push(source)
+    })
+    store
+      .getState()
+      .setRuntimePaneTitle('tab-0', 1, '⠸ Claude Code — live tick', { alsoTabTitle: true })
+    store.getState().setRuntimePaneTitle('tab-0', 1, '✳ Claude Code', { alsoTabTitle: true })
+    unsubAny()
+    expect(sources).toEqual(['live', 'store-sync'])
   })
 
   it('reuses structured-chat-tab-index across non-chat bucket replacements without scanning all workspaces', () => {
