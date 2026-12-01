@@ -4,10 +4,7 @@ import type { CodexSession } from '../session-lifecycle/codex-structured-session
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
 import type { interruptCodexTurn } from './codex-structured-turn-cancellation'
-import {
-  restateKeptCodexBackgroundWork,
-  type KeptCodexTurn
-} from '../threads/codex-kept-turn-ordinals'
+import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
 import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 
@@ -255,7 +252,7 @@ export function finishKeptCodexReattach(
 ): void {
   restateKeptCodexBackgroundWork(
     session.backgroundTasks,
-    kept.turns as readonly KeptCodexTurn[],
+    kept.turns,
     session.connection.relay?.endedWork()?.command,
     session.connection.relay?.openWork()?.command ?? kept.open,
     kept.spawns,

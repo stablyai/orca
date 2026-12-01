@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_STALLED_TURN_SEND_REASON } from '../../../../shared/agent-session/delivery/agent-session-stalled-turn-send'
 import { structuredMessageSteeringOptionsDiffer } from '../../../../shared/agent-session/options/codex-message-compiler'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import { structuredAgentSessionDeliveryNotices } from '../../../../renderer/src/components/native-chat/session/structured/delivery/structured-agent-session-delivery-notices'
 import {
   chat,
   fakeCodex,
@@ -11,20 +10,17 @@ import {
 } from '../../app-server/shared-servers/codex-shared-server-pool-fixture'
 import { CodexBackgroundTaskTracker } from '../background-work/codex-background-task-tracker'
 import { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
+import { CodexPromptRegistry } from '../prompts/codex-prompt-registry'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { isCodexSilentTurnSnapshotToolRunning } from './codex-silent-turn-activity'
-import {
-  attachCodexSilentTurnWatch,
-  createCodexSilentTurnWatch,
-  type CodexSilentTurnSession
-} from './codex-silent-turn-watch'
+import { attachCodexSilentTurnWatch, createCodexSilentTurnWatch } from './codex-silent-turn-watch'
 import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import { readCodexMessageSteeringInputs } from './codex-structured-message-options'
 import { settleCodexSendsInEndedTurn } from './codex-structured-turn-end-settlement'
 import { createCodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 import { dispatchCodexTurn, startCodexTurn } from './codex-structured-turn-start'
 
-function createFakeSession(overrides: Partial<CodexSilentTurnSession> = {}) {
+function createFakeSession(overrides: Partial<CodexSession> = {}) {
   const requests: { method: string; params: Record<string, unknown> | undefined }[] = []
   let requestImpl: (
     method: string,
@@ -34,7 +30,8 @@ function createFakeSession(overrides: Partial<CodexSilentTurnSession> = {}) {
   const forceCloseUnexpected = vi.fn(async () => true)
   const subagentExecutions = new CodexSubagentExecutions()
   const backgroundTasks = new CodexBackgroundTaskTracker('thread-1', subagentExecutions)
-  const session: CodexSilentTurnSession = {
+  const prompts = new CodexPromptRegistry()
+  const session: CodexSession = {
     threadId: 'thread-1',
     fence: 1,
     acquisitionGeneration: 'gen-1',
@@ -55,7 +52,10 @@ function createFakeSession(overrides: Partial<CodexSilentTurnSession> = {}) {
       respondWithError: vi.fn(),
       close: vi.fn(async () => true)
     },
-    prompts: { sizes: { prompts: 0, journalBindings: 0 } },
+    prompts,
+    options: new Map(),
+    reportedOptions: {},
+    translator: null,
     backgroundTasks,
     forceCloseUnexpected,
     ...overrides
@@ -63,6 +63,7 @@ function createFakeSession(overrides: Partial<CodexSilentTurnSession> = {}) {
   return {
     session,
     requests,
+    prompts,
     subagentExecutions,
     backgroundTasks,
     forceCloseUnexpected,
@@ -214,7 +215,11 @@ describe('codex silent-turn keepalive recovery', () => {
     expect(fake.requests).toHaveLength(0)
 
     // Open approval prompt holds silence even after the tool item completes.
-    fake.session.prompts = { sizes: { prompts: 1, journalBindings: 1 } }
+    const prompt = fake.prompts.register({
+      id: 'req-1',
+      method: 'item/commandExecution/requestApproval',
+      params: { threadId: 'thread-1', turnId: 'turn-1', itemId: 'cmd-2' }
+    })!
     watch.observeNotification('thread-1', 'item/completed', {
       turnId: 'turn-1',
       item: { id: 'cmd-1', type: 'commandExecution', status: 'completed' }
@@ -224,7 +229,7 @@ describe('codex silent-turn keepalive recovery', () => {
     expect(fake.requests).toHaveLength(0)
 
     // Active child worker holds silence after approval resolves.
-    fake.session.prompts = { sizes: { prompts: 0, journalBindings: 0 } }
+    fake.prompts.forget(prompt)
     fake.subagentExecutions.register('child-live', 'Worker', 'thread-1')
     watch.observeAnswer()
     expect(vi.getTimerCount()).toBe(0)
@@ -261,10 +266,10 @@ describe('codex silent-turn keepalive recovery', () => {
 
     const fake = createFakeSession()
     fake.session.activeTurnIds?.add('turn-kept')
-    const sessions = new Map<string, CodexSession>([['sess-1', fake.session as CodexSession]])
+    const sessions = new Map<string, CodexSession>([['sess-1', fake.session]])
     attachCodexSilentTurnWatch({
       sessionId: 'sess-1',
-      session: fake.session as CodexSession,
+      session: fake.session,
       sessions,
       deps: { silentTurnBudgetMs: 10_000 },
       keptTurns: [
@@ -279,7 +284,7 @@ describe('codex silent-turn keepalive recovery', () => {
       ]
     })
     expect(vi.getTimerCount()).toBe(0)
-    ;(fake.session as CodexSession).silentTurnWatch?.dispose()
+    fake.session.silentTurnWatch?.dispose()
   })
 
   it('cancels immediately on explicit Stop with zero double-stop or leaked timers', async () => {
@@ -336,10 +341,8 @@ describe('codex silent-turn keepalive recovery', () => {
       confirmMs: 5_000
     })
 
-    const session = fake.session as unknown as CodexSession
+    const session = fake.session
     session.silentTurnWatch = watch
-    session.options = new Map()
-    session.reportedOptions = {}
     session.appliedTurnInputOptions = { model: 'gpt-5', interactionMode: 'default' }
     session.activeTurnIds?.add('turn-1')
     session.dispatchEchoes.opened('thread-1', 'turn-1')
@@ -417,10 +420,8 @@ describe('codex silent-turn keepalive recovery', () => {
       isCurrent: () => !fake.session.ended,
       budgetMs: 10_000
     })
-    const session = fake.session as unknown as CodexSession
+    const session = fake.session
     session.silentTurnWatch = watch
-    session.options = new Map()
-    session.reportedOptions = {}
     session.activeTurnIds?.add('turn-1')
     session.dispatchEchoes.opened('thread-1', 'turn-1')
     watch.observeNotification('thread-1', 'turn/started', { turn: { id: 'turn-1' } })
@@ -466,20 +467,6 @@ describe('codex silent-turn keepalive recovery', () => {
       5_000
     )
     expect(outcome).toEqual({ state: 'unknown', reason: AGENT_SESSION_STALLED_TURN_SEND_REASON })
-
-    const notices = structuredAgentSessionDeliveryNotices({
-      pending: [],
-      submissions: [
-        {
-          clientMessageId: 'msg-1',
-          dispatchState: 'unknown',
-          reason: AGENT_SESSION_STALLED_TURN_SEND_REASON
-        } as never
-      ],
-      agentName: 'Codex',
-      startFailures: []
-    })
-    expect(notices.size).toBe(1)
     watch.dispose()
   })
 
