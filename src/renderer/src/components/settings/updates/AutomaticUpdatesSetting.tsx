@@ -1,8 +1,5 @@
 import { useId, useState } from 'react'
-import { Info } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '../../ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
@@ -12,6 +9,7 @@ import {
   resolveAutomaticUpdateMode,
   type AutomaticUpdateMode
 } from '../../../../../shared/updater/automatic-update-mode'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import {
@@ -63,26 +61,19 @@ export function AutomaticUpdatesSetting(): React.JSX.Element {
       description={description}
       keywords={['update', 'automatic', 'behavior', 'disable', 'off', 'manual', 'check', 'install']}
     >
+      {/* What the chosen mode does is a tooltip on the label, so the row stays one line; screen
+          readers get it as the control's description. */}
       <SettingsRow
-        label={<span id={labelId}>{title}</span>}
-        labelAccessory={
+        label={
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t('settings.automaticUpdates.info', 'About automatic updates')}
-              >
-                <Info className="size-3.5" />
-              </Button>
+              <span id={labelId}>{title}</span>
             </TooltipTrigger>
             <TooltipContent side="top" sideOffset={4} className="max-w-xs">
-              {description}
+              {activeDescription}
             </TooltipContent>
           </Tooltip>
         }
-        description={<span id={descriptionId}>{activeDescription}</span>}
         control={
           teamDisabled ? (
             <span className="text-settings-detail font-medium text-muted-foreground">
@@ -108,6 +99,9 @@ export function AutomaticUpdatesSetting(): React.JSX.Element {
           )
         }
       />
+      <span id={descriptionId} className="sr-only">
+        {activeDescription}
+      </span>
     </SearchableSetting>
   )
 }
