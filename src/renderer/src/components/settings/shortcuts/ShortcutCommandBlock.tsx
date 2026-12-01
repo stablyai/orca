@@ -129,7 +129,7 @@ export function ShortcutCommandBlock({
       forceVisible
       className="group/shortcut @container/shortcut-row flex max-w-none flex-col"
     >
-      <div className="-mx-2 flex flex-col gap-1 rounded-md px-2 py-1 transition-colors hover:bg-accent/40 focus-within:bg-accent/40 @max-[416px]/shortcut-row:py-1.5">
+      <div className="relative -mx-2 flex flex-col gap-1 rounded-md px-2 py-1 transition-colors hover:bg-accent/40 focus-within:bg-accent/40 @max-[416px]/shortcut-row:py-1.5">
         <div className="flex min-h-7 items-center gap-3 @max-[416px]/shortcut-row:flex-col @max-[416px]/shortcut-row:items-stretch @max-[416px]/shortcut-row:gap-1.5">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
             <TruncatedSidebarLabel
@@ -175,13 +175,20 @@ export function ShortcutCommandBlock({
             ) : null}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1 @max-[416px]/shortcut-row:w-full @max-[416px]/shortcut-row:min-w-0 @max-[416px]/shortcut-row:shrink @max-[416px]/shortcut-row:flex-wrap @max-[416px]/shortcut-row:items-start @max-[416px]/shortcut-row:justify-end">
+          <div
+            className={cn(
+              'flex shrink-0 items-center gap-1 @max-[416px]/shortcut-row:w-full @max-[416px]/shortcut-row:min-w-0 @max-[416px]/shortcut-row:shrink @max-[416px]/shortcut-row:items-start @max-[416px]/shortcut-row:justify-end',
+              clearOnly
+                ? '@max-[416px]/shortcut-row:flex-nowrap'
+                : '@max-[416px]/shortcut-row:flex-wrap'
+            )}
+          >
             {/* Show Reset for every modified action, including disabled actions; reveal controls on hover/focus. */}
             <div
               className={cn(
                 'flex shrink-0 items-center gap-0.5',
                 !clearOnly &&
-                  'can-hover:opacity-0 transition-opacity group-hover/shortcut:opacity-100 group-focus-within/shortcut:opacity-100'
+                  'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 can-hover:group-hover/shortcut:pointer-events-auto can-hover:group-hover/shortcut:opacity-100 can-hover:group-focus-within/shortcut:pointer-events-auto can-hover:group-focus-within/shortcut:opacity-100 can-hover:@max-[416px]/shortcut-row:absolute can-hover:@max-[416px]/shortcut-row:top-1 can-hover:@max-[416px]/shortcut-row:right-0 can-hover:@max-[416px]/shortcut-row:z-10 can-hover:@max-[416px]/shortcut-row:rounded-md can-hover:@max-[416px]/shortcut-row:bg-card can-hover:@max-[416px]/shortcut-row:pl-2'
               )}
             >
               {!clearOnly && hasBinding && !showAppendSlot ? (
