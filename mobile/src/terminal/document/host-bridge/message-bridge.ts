@@ -53,7 +53,9 @@ export function startMessageBridge(scope: TerminalDocumentScope) {
   // when symbols finish decoding, evict fallback glyphs from the WebGL atlas and repaint.
   if (document.fonts && !document.fonts.check(...TERMINAL_FONT_PROBE)) {
     const symbolCompletion: TerminalFontCompletion = { loaded: null, failed: null }
+    symbolFontCompletions.set(scope, symbolCompletion)
     symbolCompletion.loaded = () => {
+      symbolFontCompletions.delete(scope)
       try {
         scope.webglAddon?.clearTextureAtlas?.()
       } catch {}
@@ -118,6 +120,8 @@ function waitForTerminalFont(scope: TerminalDocumentScope, reportReady: () => vo
 
 type TerminalFontCompletion = { loaded: (() => void) | null; failed: (() => void) | null }
 
+const symbolFontCompletions = new WeakMap<TerminalDocumentScope, TerminalFontCompletion>()
+
 // Detach document callbacks on disposal even if the browser's font promise stays pending.
 function observeFontCompletion(loaded: Promise<FontFace[]>, completion: TerminalFontCompletion) {
   loaded.then(
@@ -127,6 +131,12 @@ function observeFontCompletion(loaded: Promise<FontFace[]>, completion: Terminal
 }
 
 export function stopMessageBridge(scope: TerminalDocumentScope) {
+  const symbolCompletion = symbolFontCompletions.get(scope)
+  if (symbolCompletion) {
+    symbolCompletion.loaded = null
+    symbolCompletion.failed = null
+    symbolFontCompletions.delete(scope)
+  }
   scope.cancelFontReadiness?.()
   scope.cancelFontReadiness = null
   if (scope.uninstallHostTransport) {

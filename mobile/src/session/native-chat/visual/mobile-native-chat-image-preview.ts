@@ -64,14 +64,20 @@ const TOO_LARGE = Symbol('too large for one reply')
 const MAX_CACHED_CHAT_IMAGES = 40
 const MAX_CACHED_CHAT_IMAGE_CHARS = 24 * 1024 * 1024
 
+type InFlightImageRead = {
+  promise: Promise<string | null>
+  controller: AbortController
+  waiters: number
+}
+
 type ClientImageCache = {
   entries: Map<string, string>
   chars: number
-  inFlight: Map<string, Promise<string | null>>
+  inFlight: Map<string, InFlightImageRead>
 }
 
-// Per-client bounded LRU + in-flight dedup prevents FlatList recycling and tab switches from re-downloading multi-MB host images,
-// while automatically isolating hosts and releasing cache entries when a client disconnects.
+// Per-client bounded LRU (for immutable attachment-store paths) + ref-counted in-flight dedup
+// avoids re-downloading multi-MB stored images across FlatList recycling without serving stale mutable files.
 const chatImageCacheByClient = new WeakMap<RpcClient, ClientImageCache>()
 
 function cacheForClient(client: RpcClient): ClientImageCache {
@@ -123,49 +129,77 @@ export async function readHostChatImage(
   path: string,
   signal: AbortSignal
 ): Promise<string | null> {
+  if (signal.aborted) {
+    return null
+  }
+  const immutable = isAgentSessionAttachmentStorePath(path)
   const cache = cacheForClient(source.client)
   const cacheKey = `${source.worktreeId}\0${path}`
-  const cached = readCachedChatImage(cache, cacheKey)
-  if (cached !== undefined) {
-    return cached
-  }
-  const existing = cache.inFlight.get(cacheKey)
-  if (existing) {
-    return existing
-  }
-  const load = (async (): Promise<string | null> => {
-    const { client, worktreeId } = source
-    try {
-      const options = { timeoutMs: 15_000, budgetSpansConnect: true }
-      const image = await withImageReadSlot(signal, async () => {
-        if (!isAgentSessionAttachmentStorePath(path)) {
-          return hostImageRead.interpret(
-            await hostImageRead.request(client, { worktree: `id:${worktreeId}`, path }, options)
-          )
-        }
-        const reply = await storedImageRead.request(client, { path }, options)
-        return !reply.ok && reply.error.message === 'file_too_large'
-          ? TOO_LARGE
-          : storedImageRead.interpret(reply)
-      })
-      const uri =
-        image === TOO_LARGE
-          ? await readStoredImageInRanges(client, path, signal)
-          : image?.isImage && image.content
-            ? buildImageDataUri(image.mimeType, image.content)
-            : null
-      if (uri !== null) {
-        writeCachedChatImage(cache, cacheKey, uri)
-      }
-      return uri
-    } catch {
-      return null
-    } finally {
-      cache.inFlight.delete(cacheKey)
+  if (immutable) {
+    const cached = readCachedChatImage(cache, cacheKey)
+    if (cached !== undefined) {
+      return cached
     }
-  })()
-  cache.inFlight.set(cacheKey, load)
-  return load
+  }
+  let entry = cache.inFlight.get(cacheKey)
+  if (!entry) {
+    const controller = new AbortController()
+    const sharedSignal = controller.signal
+    const promise = (async (): Promise<string | null> => {
+      const { client, worktreeId } = source
+      try {
+        const options = { timeoutMs: 15_000, budgetSpansConnect: true }
+        const image = await withImageReadSlot(sharedSignal, async () => {
+          if (!immutable) {
+            return hostImageRead.interpret(
+              await hostImageRead.request(client, { worktree: `id:${worktreeId}`, path }, options)
+            )
+          }
+          const reply = await storedImageRead.request(client, { path }, options)
+          return !reply.ok && reply.error.message === 'file_too_large'
+            ? TOO_LARGE
+            : storedImageRead.interpret(reply)
+        })
+        const uri =
+          image === TOO_LARGE
+            ? await readStoredImageInRanges(client, path, sharedSignal)
+            : image?.isImage && image.content
+              ? buildImageDataUri(image.mimeType, image.content)
+              : null
+        if (immutable && uri !== null) {
+          writeCachedChatImage(cache, cacheKey, uri)
+        }
+        return uri
+      } catch {
+        return null
+      } finally {
+        cache.inFlight.delete(cacheKey)
+      }
+    })()
+    entry = { promise, controller, waiters: 0 }
+    cache.inFlight.set(cacheKey, entry)
+  }
+  const activeEntry = entry
+  activeEntry.waiters += 1
+  let released = false
+  const releaseWaiter = (): void => {
+    if (released) {
+      return
+    }
+    released = true
+    activeEntry.waiters -= 1
+    if (activeEntry.waiters <= 0) {
+      activeEntry.controller.abort()
+    }
+  }
+  signal.addEventListener('abort', releaseWaiter, { once: true })
+  try {
+    const result = await activeEntry.promise
+    return signal.aborted ? null : result
+  } finally {
+    signal.removeEventListener('abort', releaseWaiter)
+    releaseWaiter()
+  }
 }
 
 /** A stored image too large for one reply, from hosts that read attachments in ranges; older hosts

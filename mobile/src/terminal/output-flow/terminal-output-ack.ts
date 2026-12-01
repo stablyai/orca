@@ -23,7 +23,7 @@ export type TerminalOutputAck = {
 export function createTerminalOutputAck(args: {
   client: Pick<RpcClient, 'sendRequest'>
   capabilities: Record<string, 1>
-  // Only a terminal that reports what xterm parsed may ask; a native route can't, and its stream would stall.
+  // Only a terminal that reports what xterm parsed may ask; otherwise its stream would stall.
   terminal: TerminalWebViewHandle | undefined
   isCurrent: () => boolean
 }): TerminalOutputAck {
