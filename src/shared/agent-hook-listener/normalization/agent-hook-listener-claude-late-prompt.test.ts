@@ -291,7 +291,11 @@ describe('Claude prompt event arriving after its turn', () => {
       background_tasks: [SHELL],
       last_assistant_message: 'STARTED-H2'
     })
-    const wakeStart = claude({ hook_event_name: 'UserPromptSubmit', prompt_id: SECOND, prompt: done })
+    const wakeStart = claude({
+      hook_event_name: 'UserPromptSubmit',
+      prompt_id: SECOND,
+      prompt: done
+    })
     expect(wakeStart?.state).toBe('working')
     expect(wakeStart?.turnCompletedAt).toBeUndefined()
     const wakeEnd = claude({
@@ -328,7 +332,11 @@ describe('Claude prompt event arriving after its turn', () => {
       })
       expect(typeof held?.turnCompletedAt).toBe('number')
       expect(held?.lastAssistantMessage).toBe('FIRST-FINISHED')
-      const settled = claude({ hook_event_name: 'UserPromptSubmit', prompt_id: SECOND, prompt: done })
+      const settled = claude({
+        hook_event_name: 'UserPromptSubmit',
+        prompt_id: SECOND,
+        prompt: done
+      })
       expect(settled?.turnCompletedAt).toBe(held?.turnCompletedAt)
       expect(settled?.mainAgent?.taskWakeup).toBeUndefined()
     } finally {

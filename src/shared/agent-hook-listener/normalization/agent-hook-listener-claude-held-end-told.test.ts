@@ -234,13 +234,6 @@ describe.each([
 
   it('preserves monitoring completion on a Stop-hook continuation without un-deduping plain Stop repeats', () => {
     told({ hook_event_name: 'UserPromptSubmit', prompt_id: FIRST, prompt: 'monitor' })
-    told({
-      hook_event_name: 'PostToolUse',
-      prompt_id: FIRST,
-      tool_name: 'Agent',
-      tool_response: { isAsync: true, status: 'async_launched', agentId: AGENT }
-    })
-    told({ hook_event_name: 'SubagentStart', agent_id: AGENT })
     const firstStop = told({
       hook_event_name: 'Stop',
       prompt_id: FIRST,
@@ -248,7 +241,6 @@ describe.each([
     })
     expect(firstStop?.turnCompletedAt).toBeUndefined()
 
-    told({ hook_event_name: 'SubagentStop', agent_id: AGENT, background_tasks: [SHELL] })
     const continuation = told({
       hook_event_name: 'Stop',
       prompt_id: FIRST,
