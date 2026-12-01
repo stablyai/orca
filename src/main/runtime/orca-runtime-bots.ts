@@ -82,9 +82,13 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
 
   readonly bots = new BotController({
     getStore: () => this.store,
-    notifyBotsWritten: (catalogChanged) => {
+    notifyBotsWritten: (catalogChanged, botId) => {
       if (catalogChanged) {
         this.notifyReposChanged()
+      }
+      // A bot renamed or deleted: items linking its items show its name.
+      if (catalogChanged && botId) {
+        this.botItems.notifyLinking({ botId })
       }
       this.botWriteListeners.forEach((listener) => listener())
       this.botChangeNotices.changed({ kinds: ['bot'] })

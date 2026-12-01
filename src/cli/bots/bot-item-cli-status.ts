@@ -41,7 +41,15 @@ export type BotItemsView = {
 }
 
 function jsonItem(item: BotItem): Record<string, unknown> {
-  return { ...item, status: jsonStatus(item.status) }
+  return {
+    ...item,
+    status: jsonStatus(item.status),
+    links: item.links.map((link) =>
+      link.kind === 'item' && link.item
+        ? { ...link, item: { ...link.item, status: jsonStatus(link.item.status) } }
+        : link
+    )
+  }
 }
 
 function jsonEvent(event: BotItemEvent): BotItemEvent {

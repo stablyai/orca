@@ -2,7 +2,7 @@
 import type { Bot } from '../../shared/bot-types'
 import { botItemEventId, type BotItem } from '../../shared/bots/bot-items'
 import { botItemQuestionView } from '../../shared/bots/bot-item-ask'
-import type { BotItemLinkJoin } from './bot-items-link-join'
+import { linkedItemView, type BotItemLinkJoin } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemRecord } from './bot-items-schema'
 
@@ -48,7 +48,11 @@ export async function botItemViewsFromRows(
       closeNote: summary ? null : item.closeNote,
       wait: wait && waitText !== null ? { text: waitText, at: wait.createdAt } : null,
       links: (rows.links[item.uid] ?? []).map((link) =>
-        deps.join.linkView(link, workers.get(link.ref))
+        deps.join.linkView(
+          link,
+          workers.get(link.ref),
+          linkedItemView(rows.linked[link.ref], nameOf)
+        )
       ),
       version: item.version,
       lastEventId: botItemEventId(item.lastEventId),

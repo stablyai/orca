@@ -8,6 +8,16 @@ import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/add
 /** The Chat's tab name. */
 export const BOT_CHAT_NAME = 'Home'
 
+/** Whether `chatId` (a lineage root) is the bot's current Home Chat. */
+export function isHomeChat(
+  bot: Pick<Bot, 'chatSessionId'> | undefined,
+  chatId: string,
+  root: (id: string) => string
+): boolean {
+  const home = bot?.chatSessionId
+  return home ? root(home) === chatId : false
+}
+
 /** A chat Orca named Home: the bot's Chat, or one replaced before replaced Homes were renamed. */
 export function bearsBotHomeName(conversation: {
   conversationName?: string

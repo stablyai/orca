@@ -1,6 +1,7 @@
+import { botItemLinkedItemName } from './bot-item-link-names'
 import { botItemWorkerState, type BotItemLinkRow } from './bot-item-link-rows'
 
-/** The kinds a Links list filters by; web links and automations show only under all. */
+/** The kinds a Links list filters by; web links, other items and automations show only under all. */
 export type BotItemLinkKind = 'workers' | 'prs' | 'files'
 export type BotItemLinkFilter = 'all' | BotItemLinkKind
 export const BOT_ITEM_LINK_KINDS: readonly BotItemLinkKind[] = ['workers', 'prs', 'files']
@@ -16,6 +17,7 @@ function botItemLinkKind(row: BotItemLinkRow): BotItemLinkKind | null {
     case 'file':
       return 'files'
     case 'web':
+    case 'item':
     case 'automation':
       return null
   }
@@ -50,6 +52,8 @@ function searchFields(row: BotItemLinkRow): (string | null | undefined)[] {
       return [row.name, row.path]
     case 'automation':
       return [row.name]
+    case 'item':
+      return row.item ? [row.item.title, botItemLinkedItemName(row.item)] : []
   }
 }
 
