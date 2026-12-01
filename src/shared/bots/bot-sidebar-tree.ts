@@ -2,6 +2,7 @@
 // and the phone's host list both draw, so order, folds, paging and trailing text never diverge.
 import { visibleWithOverflow } from '../list-overflow'
 import {
+  CHAT_TREE_CAPS,
   chatFoldCounts,
   type BotChatFold,
   type BotChatTranslate,
@@ -81,21 +82,18 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
     const foldable = workspaces.length > 0
     const open = foldable && input.foldOf(chat.chatId) === 'open'
     const steps = input.stepsOf(chat.chatId)
-    const keep = (line: T): boolean => line.id === input.activeLineId
-    const page = visibleWithOverflow(workspaces, chatLinesLimit(workspaces, liveIds, steps), keep)
-    // Counted from the next step's page: the open line kept past the cap already shows, and a step
-    // that would leave one line hidden shows it too.
-    const next =
-      page.hiddenCount === 0
-        ? page
-        : visibleWithOverflow(workspaces, chatLinesLimit(workspaces, liveIds, steps + 1), keep)
+    const limit = chatLinesLimit(workspaces, liveIds, steps)
+    const page = visibleWithOverflow(workspaces, limit, (line) => line.id === input.activeLineId)
     return {
       chat,
       foldable,
       open,
       trailing: chatTrailing(chat, foldable && !open),
       lines: page.visible,
-      paging: page.hiddenCount === 0 ? null : { count: next.visible.length - page.visible.length },
+      paging:
+        page.hiddenCount === 0
+          ? null
+          : { count: nextStepCount(workspaces, limit, page.visible.length, input.activeLineId) },
       steps
     }
   })
@@ -107,6 +105,20 @@ export function buildBotSidebarTree<T extends { id: string }>(input: {
     ),
     notes: botSidebarLineNotes(input.chats)
   }
+}
+
+/** The lines a chat's next step adds: the open line kept past the cap already shows, and a step that
+ *  would leave one line hidden shows it too. */
+function nextStepCount(
+  lines: readonly { id: string }[],
+  limit: number,
+  shown: number,
+  keptId: string | null
+): number {
+  const nextLimit = limit + CHAT_TREE_CAPS.step
+  const keptPastNext = shown > limit && lines.findIndex((line) => line.id === keptId) >= nextLimit
+  const next = Math.min(lines.length, nextLimit) + (keptPastNext ? 1 : 0)
+  return (next >= lines.length - 1 ? lines.length : next) - shown
 }
 
 /** Folded: what runs or waits, else when it last moved. A replying chat's spinner says enough. */
