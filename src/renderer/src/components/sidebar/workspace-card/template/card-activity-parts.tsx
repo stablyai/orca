@@ -2,6 +2,7 @@ import React, { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import WorktreeCardAgents from '../activity/WorktreeCardAgents'
+import { WorktreeCardPortRows } from '../activity/WorktreeCardPortRows'
 import { WorktreeCardLineAgents } from '../activity/worktree-card-line-agents'
 import { WorktreeCardLineAgentMore } from '../activity/worktree-card-line-agent-more'
 import {
@@ -65,6 +66,13 @@ export const CARD_ACTIVITY_PARTS = {
       executionHostId={card.worktree.hostId}
       // Why: counterbalance the card stack gap so agents right after the title read as one group.
       className={props.tight === true ? '-mt-1' : 'mt-0'}
+    />
+  )),
+  PortRows: part([], (_props, _children, card) => (
+    <WorktreeCardPortRows
+      worktreeId={card.worktree.id}
+      executionHostId={card.worktree.hostId}
+      ports={card.workspacePorts}
     />
   )),
   LineAgents: part([], (_props, _children, card) => (
